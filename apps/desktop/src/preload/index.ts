@@ -174,6 +174,7 @@ import {
   type AgentIdentities,
   type AgentIdentity,
   type NewAgent,
+  KeptRuleNamed,
 } from '../shared/runtime-ipc'
 import type {
   MemoryAmendmentAsked,
@@ -462,13 +463,15 @@ const runtime: RuntimeBridge = Object.freeze({
   removeProviderConnection: (input: { provider: Provider; connectionId: string }) =>
     command({ kind: 'removeProviderConnection', ...input }),
   providerVersions: () => command({ kind: 'providerVersions' }),
-  keptRules: () => command({ kind: 'keptRules' }),
-  removeKeptRule: (input: { provider: Provider; file: string; kept: string }) =>
+  keptRules: (connectionId?: string) =>
+    command({ kind: 'keptRules', ...(connectionId === undefined ? {} : { connectionId }) }),
+  removeKeptRule: (input: KeptRuleNamed) =>
     command({
       kind: 'removeKeptRule',
       provider: input.provider,
       file: input.file,
       kept: input.kept,
+      ...(input.connectionId === undefined ? {} : { connectionId: input.connectionId }),
     }),
   providerSetup: () => command({ kind: 'providerSetup' }),
   providerUsage: () => command({ kind: 'providerUsage' }),

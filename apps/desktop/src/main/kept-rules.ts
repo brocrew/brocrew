@@ -1,9 +1,28 @@
 import { realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
-import { providerRecord, type Provider } from '@brobot2/shared'
+import { providerRecord, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import type { KeptRuleRemoved, KeptRules, KeptRulesFile } from '../shared/runtime-ipc'
-import { providerKnowledge } from './providers/index'
+import { providerKnowledge } from './providers/provider-table'
 import { NO_LONGER_KEPT } from '../shared/kept-rule-words'
+
+/**
+ * The folders to look in for the rules of conversations that ran in one place: on one server's
+ * connection, or on this computer when none is named. A server's folder counts once the server has
+ * said it in full; before its first start a conversation records what was typed.
+ */
+export function ruleFoldersOf<T extends { readonly provider: Provider; readonly cwd: string }>(
+  records: readonly T[],
+  serverOf: (record: T) => string | undefined,
+  connection?: string,
+): string[] {
+  const there = records.filter(
+    (record) =>
+      serverOf(record) === connection && (connection === undefined || record.cwd.startsWith('/')),
+  )
+  return SUPPORTED_PROVIDERS.flatMap((provider) =>
+    providerKnowledge[provider].keptRules.projectFolders(there),
+  )
+}
 
 /**
  * projectFiles are settings files already located (locating one runs git off the main

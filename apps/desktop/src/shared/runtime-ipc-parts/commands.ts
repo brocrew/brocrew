@@ -223,8 +223,14 @@ export type RuntimeCommand =
   | { kind: 'checkApiKey'; provider: Provider; connectionId?: string }
   | { kind: 'providerVersions' }
   /** Every rule an *Always allow* kept beyond its conversation, file by file ({@link KeptRules}). */
-  | { kind: 'keptRules' }
-  | { kind: 'removeKeptRule'; provider: Provider; file: string; kept: string }
+  | { kind: 'keptRules'; connectionId?: string }
+  | {
+      kind: 'removeKeptRule'
+      provider: Provider
+      file: string
+      kept: string
+      connectionId?: string
+    }
   /** How a person puts each provider's own login on this computer ({@link ProviderSetup}). */
   | { kind: 'providerSetup' }
   /** ⚑ **Each provider's newest usage reading, per metered window** ({@link ProviderUsageReading}). */

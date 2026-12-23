@@ -30,6 +30,7 @@ import type { ListedProcess } from './process-listing'
 import type {
   RuntimeChangeMessage,
   RuntimeStatesMessage,
+  KeptRuleNamed,
   KeptRuleRemoved,
   KeptRules,
   ProviderVersion,
@@ -107,9 +108,12 @@ export interface RuntimeHostDeps {
    * without reading any other provider's. Absent: it cannot be told.
    */
   providerVersion?(connection: ProviderConnection): Promise<ProviderVersion>
-  /** Rules an Always allow kept beyond its conversation. Absent: the list is empty. */
-  keptRules?(): Promise<KeptRules>
-  removeKeptRule?(input: { provider: Provider; file: string; kept: string }): KeptRuleRemoved
+  /**
+   * Rules an Always allow kept beyond its conversation, on this computer or on the server of the
+   * connection named. Absent: the list is empty.
+   */
+  keptRules?(connectionId?: string): Promise<KeptRules>
+  removeKeptRule?(input: KeptRuleNamed): KeptRuleRemoved | Promise<KeptRuleRemoved>
   /**
    * One listing of this computer's processes, for measuring the ones this app started.
    * Absent: nothing is measured, and the answer says so.

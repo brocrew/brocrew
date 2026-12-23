@@ -67,9 +67,23 @@ export type ApiKeyChanged = ApiKeyStatus & {
 /** Every provider's kept rules, file by file ({@link KeptRulesFile}). */
 export type KeptRules = Readonly<Record<Provider, readonly KeptRulesFile[]>>
 
+/** One rule of the list; `connectionId` when it is kept on that connection's server. */
+export interface KeptRuleNamed {
+  readonly provider: Provider
+  readonly file: string
+  readonly kept: string
+  readonly connectionId?: string
+}
+
 /** What Remove did: the rule is gone from its file, or why it was not removed. */
 export type KeptRuleRemoved =
-  { readonly removed: true } | { readonly removed: false; readonly why: string }
+  | { readonly removed: true }
+  | {
+      readonly removed: false
+      readonly why: string
+      /** The server gave no answer: the rule may be gone all the same. */
+      readonly unanswered?: true
+    }
 
 /**
  * ⚑ **One reading of a provider's metered window** — the newest one this app has seen, whether or

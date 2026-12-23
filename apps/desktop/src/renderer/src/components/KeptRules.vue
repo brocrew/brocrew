@@ -1,58 +1,111 @@
 <script setup lang="ts">
 import ProviderLabel from './ProviderLabel.vue'
-import { onMounted, ref, shallowRef, useId, watch } from 'vue'
+import { onMounted, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import type { KeptRules, Provider } from '../../../shared/runtime-ipc'
 import { grantRulesSaid } from '../lib/permission-offer'
 import { readableError } from '../lib/session-record'
+import { RULES_AFTER_THE_UPDATE } from '../../../shared/kept-rule-words'
 import { usePersistentToggle } from '../composables/usePersistentToggle'
 
 /**
  * The rules an *Always allow* kept beyond its conversation, per provider and file by file, each with
- * a Remove. ⚑ Read when the page opens and again after each removal; a removal edits only the file
- * the rule is kept in, and main checks the rule is still there first.
+ * a Remove: this computer's, then each server's under its name. ⚑ Read when the page opens and again
+ * after each removal; a removal edits only the file the rule is kept in, and main checks the rule is
+ * still there first. Each server is read by itself, so one that is off holds up no other.
  */
 const props = defineProps<{
   providers: readonly Provider[]
+  servers?: readonly { readonly id: string; readonly provider: Provider; readonly name: string }[]
 }>()
 
 const client = useClientApi()
-const kept = shallowRef<KeptRules | null>(null)
-const unread = ref<string | null>(null)
-const refused = ref<string | null>(null)
+const here = placeRead()
+const servers = shallowRef<
+  readonly { id: string; provider: Provider; name: string; at: ReturnType<typeof placeRead> }[]
+>([])
 const removing = ref(false)
 /** How many reads have failed and removals been refused, so each one is news, even repeated. */
 const failures = ref(0)
 
-async function read(): Promise<void> {
-  try {
-    kept.value = await client.sessions.keptRules()
-    unread.value = null
-  } catch (error) {
-    unread.value = readableError(error)
-    failures.value += 1
-  }
-}
+/** The rules kept in one place, on this computer or on the server of the connection named. */
+function placeRead(connectionId?: string) {
+  const kept = shallowRef<KeptRules | null>(null)
+  const unread = ref<string | null>(null)
+  const refused = ref<string | null>(null)
 
-async function remove(provider: Provider, file: string, rule: string): Promise<void> {
-  removing.value = true
-  refused.value = null
-  try {
-    const done = await client.sessions.removeKeptRule({ provider, file, kept: rule })
-    if (!done.removed) {
-      refused.value = done.why
+  async function read(): Promise<void> {
+    try {
+      kept.value = await (connectionId === undefined
+        ? client.sessions.keptRules()
+        : client.sessions.keptRules(connectionId))
+      unread.value = null
+    } catch (error) {
+      unread.value = readableError(error)
       failures.value += 1
     }
-  } catch (error) {
-    refused.value = readableError(error)
-    failures.value += 1
-  } finally {
-    removing.value = false
-    await read()
   }
+
+  const lists = (provider: Provider, file: string, rule: string): boolean =>
+    kept.value?.[provider]
+      ?.find((one) => one.file === file)
+      ?.rules.some((one) => one.kept === rule) ?? false
+
+  async function remove(provider: Provider, file: string, rule: string): Promise<void> {
+    removing.value = true
+    refused.value = null
+    let unanswered = false
+    let why: string | null = null
+    try {
+      const done = await client.sessions.removeKeptRule({
+        provider,
+        file,
+        kept: rule,
+        ...(connectionId === undefined ? {} : { connectionId }),
+      })
+      if (!done.removed) {
+        why = `Not removed: ${done.why}`
+        unanswered = done.unanswered === true
+      }
+    } catch (error) {
+      why = `Not removed: ${readableError(error)}`
+    } finally {
+      await read()
+      // Without an answer the list says whether the rule is gone; unread, nobody can say.
+      if (unanswered && unread.value !== null) why = "Couldn't confirm that the rule is gone."
+      else if (unanswered && !lists(provider, file, rule)) why = null
+      if (why !== null) {
+        refused.value = why
+        failures.value += 1
+      }
+      removing.value = false
+    }
+  }
+  return reactive({ kept, unread, refused, read, remove })
 }
 
-onMounted(read)
+onMounted(() => {
+  void here.read()
+  watch(
+    () => props.servers ?? [],
+    (now) => {
+      servers.value = now.map((server) => {
+        const known = servers.value.find((one) => one.id === server.id)
+        if (known) return { ...server, at: known.at }
+        const at = placeRead(server.id)
+        void at.read()
+        return { ...server, at }
+      })
+    },
+    { immediate: true },
+  )
+})
+
+/** This computer first, then the provider's servers. */
+const placesOf = (provider: Provider) => [
+  { id: 'here', name: 'This computer', at: here },
+  ...servers.value.filter((server) => server.provider === provider),
+]
 
 /** Whether the section is open, remembered on this computer; open the first time. */
 const open = usePersistentToggle('brobot2.providers.open.kept-rules', true)
@@ -83,11 +136,11 @@ watch(failures, () => (open.value = true))
     </h2>
     <div v-show="open" :id="bodyId" class="kept-body">
       <p class="about">Always allowed for this provider. Removal applies next start.</p>
-      <p v-if="unread !== null" class="note" data-cy="kept-rules-unread">
-        They could not be read just now: {{ unread }}
+      <p v-if="here.unread !== null" class="note" data-cy="kept-rules-unread">
+        They could not be read just now: {{ here.unread }}
       </p>
-      <p v-if="refused !== null" class="note" data-cy="kept-rules-refused">
-        Not removed: {{ refused }}
+      <p v-if="here.refused !== null" class="note" data-cy="kept-rules-refused">
+        {{ here.refused }}
       </p>
       <div
         v-for="provider in props.providers"
@@ -97,37 +150,56 @@ watch(failures, () => (open.value = true))
         :data-provider="provider"
       >
         <h3><ProviderLabel :provider="provider" /></h3>
-        <p
-          v-if="kept !== null && (kept[provider]?.length ?? 0) === 0"
-          class="none"
-          data-cy="kept-rules-none"
+        <div
+          v-for="place in placesOf(provider)"
+          :key="place.id"
+          class="place"
+          data-cy="kept-rules-place"
         >
-          None kept.
-        </p>
-        <div v-for="file in kept?.[provider] ?? []" :key="file.file" class="file">
-          <p class="path" data-cy="kept-rules-file">{{ file.file }}</p>
-          <p v-if="file.unreadable !== undefined" class="note" data-cy="kept-rules-unreadable">
-            It could not be read: {{ file.unreadable }}.
+          <h4 v-if="placesOf(provider).length > 1">{{ place.name }}</h4>
+          <template v-if="place.at !== here">
+            <p v-if="place.at.unread !== null" class="note" data-cy="kept-rules-server-unread">
+              <template v-if="place.at.unread !== RULES_AFTER_THE_UPDATE"
+                >They could not be read just now: </template
+              >{{ place.at.unread }}
+            </p>
+            <p v-else-if="place.at.kept === null" class="none">Checking…</p>
+            <p v-if="place.at.refused !== null" class="note" data-cy="kept-rules-server-refused">
+              {{ place.at.refused }}
+            </p>
+          </template>
+          <p
+            v-if="place.at.kept !== null && (place.at.kept[provider]?.length ?? 0) === 0"
+            class="none"
+            data-cy="kept-rules-none"
+          >
+            None kept.
           </p>
-          <p v-if="file.notEditedHere !== undefined" class="note" data-cy="kept-rules-not-here">
-            Remove a rule from this file yourself: {{ file.notEditedHere }}.
-          </p>
-          <ul>
-            <li v-for="one in file.rules" :key="one.kept" data-cy="kept-rule">
-              <span class="rule">{{ grantRulesSaid([one.rule]) }}</span>
-              <button
-                v-if="file.notEditedHere === undefined"
-                type="button"
-                class="remove danger"
-                data-cy="kept-rule-remove"
-                :aria-label="`Remove ${grantRulesSaid([one.rule])}`"
-                :disabled="removing"
-                @click="remove(provider, file.file, one.kept)"
-              >
-                Remove
-              </button>
-            </li>
-          </ul>
+          <div v-for="file in place.at.kept?.[provider] ?? []" :key="file.file" class="file">
+            <p class="path" data-cy="kept-rules-file">{{ file.file }}</p>
+            <p v-if="file.unreadable !== undefined" class="note" data-cy="kept-rules-unreadable">
+              It could not be read: {{ file.unreadable }}.
+            </p>
+            <p v-if="file.notEditedHere !== undefined" class="note" data-cy="kept-rules-not-here">
+              Remove a rule from this file yourself: {{ file.notEditedHere }}.
+            </p>
+            <ul>
+              <li v-for="one in file.rules" :key="one.kept" data-cy="kept-rule">
+                <span class="rule">{{ grantRulesSaid([one.rule]) }}</span>
+                <button
+                  v-if="file.notEditedHere === undefined"
+                  type="button"
+                  class="remove danger"
+                  data-cy="kept-rule-remove"
+                  :aria-label="`Remove ${grantRulesSaid([one.rule])}`"
+                  :disabled="removing"
+                  @click="place.at.remove(provider, file.file, one.kept)"
+                >
+                  Remove
+                </button>
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
     </div>
@@ -141,6 +213,12 @@ watch(failures, () => (open.value = true))
 /* The content lays out as the section's own children, folded or not. */
 .kept-body {
   display: contents;
+}
+h4 {
+  margin: var(--space-3) 0 0;
+  color: var(--text);
+  font-size: var(--type-small);
+  font-weight: var(--fw-medium, 500);
 }
 h3 {
   margin: var(--space-4) 0 0;
