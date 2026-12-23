@@ -235,6 +235,16 @@ function whatTheyAreDoing(
   return wasRead ? { it: 'not-right-now' } : { it: 'not-read' }
 }
 
+/** What one row of an agent's list on its Team card says. */
+export interface DirectoryRow {
+  readonly conversation: string
+  readonly title: string
+  readonly word: string | null
+  readonly detail: string | undefined
+  readonly says: string | null
+  readonly hint: string
+}
+
 /** One of an agent's conversations on its Team card, from the rail's list, running or not. */
 export interface TheirConversation {
   readonly namingPiece: WorkThatNamesIt | null
