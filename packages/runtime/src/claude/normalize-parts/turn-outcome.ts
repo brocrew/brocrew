@@ -60,13 +60,16 @@ export class ClaudeLimitWatch {
   }
 }
 
-/** What the main agent's last reply was refused over, in Claude's own error word. */
+/** What the main agent's last request was refused over, in Claude's own word. */
 export class ClaudeRefusalWatch {
   private word: string | undefined
 
   observe(message: SDKMessage): void {
     if (message.type === 'assistant' && message.parent_tool_use_id === null)
       this.word = message.error
+    // Its reply is only an invalid request; the result says the conversation no longer fits.
+    else if (message.type === 'result' && message.terminal_reason === 'prompt_too_long')
+      this.word = message.terminal_reason
   }
 
   turnEnded(outcome: 'completed' | 'failed' | 'interrupted'): string | undefined {

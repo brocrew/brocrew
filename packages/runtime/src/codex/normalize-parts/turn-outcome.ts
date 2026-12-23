@@ -31,7 +31,8 @@ export function isCodexUsageLimitCode(code: unknown): boolean {
 
 /** What Codex refused the turn over, by its error code, where the next step is a person's. */
 export function codexRefusedOver(code: unknown): RefusedOver | undefined {
-  return code === 'modelNotFound' ? 'model' : undefined
+  if (code === 'modelNotFound') return 'model'
+  return code === 'contextWindowExceeded' ? 'length' : undefined
 }
 
 export function codexTurnHitItsUsageLimit(params: unknown): boolean {

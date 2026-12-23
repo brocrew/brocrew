@@ -22,6 +22,7 @@ const KEY_REFUSED_NOTICE = 'Key refused. Check its balance or switch connection.
 /** What a person does next where the provider's own words don't say it: the same for every provider. */
 const NEXT_STEP: Record<RefusedOver, string> = {
   model: 'Choose another model, then send your message again.',
+  length: 'This conversation is full. Start a new one.',
 }
 
 export function billingNotice(name: string | undefined, onAKey: boolean): string {
