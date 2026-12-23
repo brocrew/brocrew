@@ -258,7 +258,9 @@ function toolFixture(sharedStore?: ProfileStore) {
   store.create('hidden', 'panel', { description: 'private off metadata' })
   store.setFlags('hidden', { enabled: false })
   let epoch = 1,
-    generation = 1
+    closed = false,
+    generation: number | null = 1
+  const leaving = deferred<(error: Error) => void>()
   store.shared ??= {
     identity: () => String(epoch),
     admission: () => ({ identity: String(epoch) }),
@@ -269,10 +271,15 @@ function toolFixture(sharedStore?: ProfileStore) {
   const cookies = vi.fn(async () => [])
   class FakePage extends EventEmitter {
     isClosed() {
-      return false
+      return closed
     }
     url() {
       return 'https://fictional.invalid/'
+    }
+    goto() {
+      return new Promise((_resolve, reject) => {
+        leaving.resolve(reject)
+      })
     }
     context() {
       return { cookies }
@@ -296,7 +303,7 @@ function toolFixture(sharedStore?: ProfileStore) {
   tab.refs = new Set(['e1'])
   const serializer = createKeyedSerializer()
   const browser = {
-    state: () => ({ generation }),
+    state: () => (generation === null ? null : { generation }),
     operate: async (_name: string, fn: () => Promise<unknown>) => fn(),
     exclusive: async (_name: string, fn: () => Promise<unknown>) => fn(),
     usePage: vi.fn(async () => {}),
@@ -328,23 +335,65 @@ function toolFixture(sharedStore?: ProfileStore) {
       epoch++
     },
     replace: () => {
-      generation++
+      generation = 2
+    },
+    /** Chrome goes away under a navigation: Playwright's own error arrives after the tab closed. */
+    closeChromeWhileNavigating: async () => {
+      const fail = await leaving.promise
+      generation = null
+      closed = true
+      fail(new Error('page.goto: Target page, context or browser has been closed'))
+    },
+    refuseNavigation: async () => {
+      const fail = await leaving.promise
+      epoch++
+      fail(new Error('page.goto: net::ERR_ABORTED'))
     },
   }
 }
-it.each(['target replacement', 'generation'] as const)(
-  'fences submit after fill awaits a %s change',
-  async (change) => {
-    const f = toolFixture()
-    const call = f.call('fill', { tabId: f.tab.id, ref: 'e1', text: 'fictional', submit: true })
-    await f.filling.promise
-    if (change === 'target replacement') f.revoke()
-    else f.replace()
-    f.filled.resolve()
-    await expect(call).rejects.toThrow('unavailable')
-    expect(f.press).not.toHaveBeenCalled()
-  },
-)
+const CHECK_SETTINGS = 'profile is unavailable — check Settings → Plugins → Chrome'
+const PAGE_CLOSED = 'the page was closed — call open_tab again'
+it.each([
+  ['target replacement', CHECK_SETTINGS],
+  ['generation', PAGE_CLOSED],
+] as const)('fences submit after fill awaits a %s change, and says why', async (change, words) => {
+  const f = toolFixture()
+  const call = f.call('fill', { tabId: f.tab.id, ref: 'e1', text: 'fictional', submit: true })
+  await f.filling.promise
+  if (change === 'target replacement') f.revoke()
+  else f.replace()
+  f.filled.resolve()
+  await expect(call).rejects.toMatchObject({ message: words })
+  expect(f.press).not.toHaveBeenCalled()
+})
+it('says that the page was closed when Chrome goes away during navigate', async () => {
+  const f = toolFixture()
+  const call = f.call('navigate', { tabId: f.tab.id, url: 'https://fictional.invalid/next' })
+  await f.closeChromeWhileNavigating()
+  await expect(call).rejects.toMatchObject({ message: PAGE_CLOSED })
+})
+it('still names Settings when the profile stops being allowed during navigate', async () => {
+  const f = toolFixture()
+  const call = f.call('navigate', { tabId: f.tab.id, url: 'https://fictional.invalid/next' })
+  await f.refuseNavigation()
+  await expect(call).rejects.toMatchObject({ message: CHECK_SETTINGS })
+})
+it('says that the page was closed when Chrome goes away while open_tab makes it', async () => {
+  const f = toolFixture()
+  const made = deferred<Page>()
+  const making = deferred()
+  f.deps.browser.ensure = async () => ({ generation: 1 })
+  f.deps.browser.onPage = () => () => {}
+  f.deps.browser.newPage = () => {
+    making.resolve()
+    return made.promise
+  }
+  const call = f.call('open_tab', { profile: 'fern', url: 'https://fictional.invalid/' })
+  await making.promise
+  f.replace()
+  made.resolve(f.tab.page)
+  await expect(call).rejects.toMatchObject({ message: PAGE_CLOSED })
+})
 it('fences queued work when its admitted target is replaced before the queue drains', async () => {
   const f = toolFixture()
   const blocker = deferred()
