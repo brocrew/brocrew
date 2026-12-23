@@ -3,6 +3,7 @@ import type { SkipNote } from '../../shared/rows-unread'
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import { FOLD_EVENT_TYPES, FOLD_TERM } from './fold-index'
 import { foldWatchTriggers, watchFoldWrites } from './fold-write-watch'
+import { WORKER_KEEPS_ITS_HINT } from './optional-indexes'
 
 /** One ledger's kept fold: the generation and newest fold row it was read at, and its answer. */
 export interface KeptFold<T> {
@@ -119,9 +120,10 @@ export function createLedgerFoldState(
   }
   watchTheFolds()
 
-  // A kept answer stays current while this is unchanged.
+  // A kept answer stays current while this is unchanged. Asked once per conversation by every
+  // window read: without its hint a worker lets SQLite plan it, about half a millisecond a call.
   const selectNewestFoldRow = db.prepare(
-    `SELECT max(ordinal) AS through FROM events
+    `${WORKER_KEEPS_ITS_HINT}SELECT max(ordinal) AS through FROM events
         INDEXED BY events_fold_idx
       WHERE ${FOLD_TERM} AND session_id = ? AND generation = ?`,
   )

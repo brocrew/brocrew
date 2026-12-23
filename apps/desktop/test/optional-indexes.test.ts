@@ -158,7 +158,11 @@ it('window and limits canonical answers survive removal of every optional read i
   // Only the fold reads that mark their hint reach SQLite with one.
   const hinted = workerQueries.filter((sql) => /\bINDEXED\s+BY\b/i.test(sql))
   expect(hinted.every((sql) => sql.startsWith(WORKER_KEEPS_ITS_HINT))).toBe(true)
-  expect(new Set(hinted).size).toBe(2)
+  // The two kind-index fold reads, and the two per-conversation looks every window read makes
+  // once for each conversation: at the newest fold row, and at whether it is a service.
+  expect(new Set(hinted).size).toBe(4)
+  for (const look of ['SELECT max(ordinal) AS through', 'SELECT 1 AS yes FROM provider_session'])
+    expect(hinted.some((sql) => sql.includes(look))).toBe(true)
   for (const sql of workerQueries.filter(
     (sql) =>
       sql.includes('likelihood') &&
