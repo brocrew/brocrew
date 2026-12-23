@@ -46,8 +46,8 @@ import {
  *
  * | reader | what it gets | cut |
  * |---|---|---|
- * | **the model that called** — Codex | the row, then the JSON (`probe:codex-tool-answer`) | none |
- * | **the model that called** — Claude | the row, then the JSON, as two text blocks (`probe:claude-tool-answer`, arm B — the shape the app ships since `675`) | none |
+ * | **the model that called** — Codex | the row, then the JSON (measured) | none |
+ * | **the model that called** — Claude | the row, then the JSON, as two text blocks (measured — the shape the app ships since `675`) | none |
  * | **a person** — the transcript's tool row, both providers | the ROW, one line | ⛔ **`TOOL_SUMMARY_MAX` (200)** — then `…`, and on Codex a count |
  * | **a person** — the whole-answer panel (`462`) | everything | none, but **only while the conversation runs** |
  * | **a person** — the `tool_refused` notice | tool · rail · permanence · the remedy WORD | no sentence at all |

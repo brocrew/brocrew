@@ -15,8 +15,8 @@ import { parseRuntimeEvent } from '../src/events'
 /**
  * 🔴 **680 · a refusal is not the speaker's words — Ruling R28, on the frames themselves.**
  *
- * ⚑ **Every frame below is one the SDK really handed this adapter**, kept by
- * `smoke/model-floor-refusal-probe.smoke.ts` on 2026-09-24 through the product's own `ClaudeRuntime`
+ * ⚑ **Every frame below is one the SDK really handed this adapter**, kept on
+ * 2026-09-24 through the product's own `ClaudeRuntime`
  * and committed as `fixtures/claude-model-floor-refusal.json`. ⛔ The 0.3.218 refusal can never be
  * produced again once the pin is past the floor, which is why the frames are the test's input rather
  * than a description of them.

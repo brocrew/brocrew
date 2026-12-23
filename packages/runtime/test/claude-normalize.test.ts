@@ -211,7 +211,7 @@ describe('normalizeMessage — Claude → content RuntimeEvents', () => {
     // ⚠️ **This assertion is the exact inverse of the one it replaces**, and the reason is a
     // measurement. The old test pinned `status:'compacting'` as chatter because the phase had
     // *"never been observed"*, with `compaction_delta` taken as the real signal instead.
-    // `pnpm run probe:compacting` drove a session past its window twice: a
+    // A real session was driven past its window twice: a
     // genuine auto-compaction each time (`before=211221 after=30747 trigger=auto`), **zero**
     // `compaction_delta` frames, and this frame, verbatim, in both.
     const compacting = { type: 'system', subtype: 'status', status: 'compacting', session_id: 's' }

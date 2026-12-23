@@ -73,6 +73,21 @@ BroBot behaves like the CLIs it runs: it adds no file- or folder-access restrict
 `smoke:claude` / `smoke:codex` exercise the adapters directly. Both talk to the live providers over
 the network, so neither is part of `pnpm run ci`.
 
+Each `probe:*` command asks one question of the installed program; its file's header says which. Run
+them by hand for a new version:
+
+- **New Claude version:** `probe:claude-installed`, `probe:claude-limit-notice`,
+  `probe:claude-provider-burst`, `probe:claude-usage-windows`, `probe:claude-stopped-word`,
+  `probe:claude-launch-id`, `probe:claude-resume-model`, `probe:claude-work-folders`,
+  `probe:claude-scan-after-cd`, `probe:tool-calls-as-the-cli`, `probe:permission-markers`,
+  `probe:scheduling-receipts`, `probe:per-task-stop`, then `smoke:claude`.
+- **New Codex version:** `probe:codex-command-always`, `probe:codex-early-interrupt`,
+  `probe:codex-cancel-interrupt`, `probe:codex-resume-model`, `probe:codex-reopen-grant`,
+  `probe:codex-lost-thread`, `probe:codex-mcp-tool-approval`, `probe:codex-approval-reason`,
+  `probe:codex-exec-permission`, `probe:codex-work-folders`, `probe:codex-dynamic-tools`,
+  `probe:codex-memory`, `probe:codex-memory-store`, then `smoke:codex`.
+- **New Electron version:** `probe:nav`, `probe:drop`, `probe:draft-restart`.
+
 To run a second dev app beside another, launch it **hidden** (`--brobot-hidden` — never shown,
 titled `BroBot — test`, no Dock icon) — every port free, its own `--user-data-dir`, the switch after
 `--`, and `ELECTRON_RUN_AS_NODE` cleared (an agent's shell may

@@ -98,8 +98,7 @@ describe('who may be told a memory write will show up (330)', () => {
  * other provider, whose store is the same shape — an index the provider injects, and the memories it
  * points at, which the agent opens only if it chooses to.
  *
- * ⚑ **The boundary is measured, not assumed** (§3.1, and `probe:claude-memory-topics` is the
- * measurement). Three arms against a real 2.1.218 child in one session:
+ * ⚑ **The boundary is measured, not assumed** (§3.1). Three arms against a real 2.1.218 child in one session:
  *
  * ```text
  * CONTROL     a token that exists only in MEMORY.md         → answered, no tool at all

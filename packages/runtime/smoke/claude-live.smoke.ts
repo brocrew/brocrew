@@ -161,9 +161,8 @@ const CHEAP_CLAUDE = 'claude-haiku-4-5-20251001'
  * sonnet                      phases [started, progress, ended]   outcome completed   usage present  1 child call
  * ```
  *
- * So this pays for ONE dispatching turn, exactly as `reject-question-probe` already does for the
- * same reason and with the same finding ("a probe that cannot provoke the shape it measures reports
- * nothing"). ⛔ **No assertion moved** — §3.1d asserts precisely what it asserted before, against a
+ * So this pays for ONE dispatching turn, because a probe that
+ * cannot provoke the shape it measures reports nothing. ⛔ **No assertion moved** — §3.1d asserts precisely what it asserted before, against a
  * model that can satisfy it.
  */
 const DISPATCH_REPORTING_CLAUDE = 'sonnet'

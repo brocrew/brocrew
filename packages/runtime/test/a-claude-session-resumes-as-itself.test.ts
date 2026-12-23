@@ -158,8 +158,8 @@ describe('ClaudeRuntime — honest resume', () => {
 /**
  * 🔴 **715 · R64 — a `cd` is not a different conversation.**
  *
- * `probe:claude-resume-after-cd` measured bundled CLI 2.1.281 sending `system/init` at every
- * turn and naming `<launch>/sub` after `cd sub && pwd`. Version 2.1.218 kept `<launch>` for
+ * Measured: bundled CLI 2.1.281 sends `system/init` at every
+ * turn and names `<launch>/sub` after `cd sub && pwd`. Version 2.1.218 kept `<launch>` for
  * the same move. A later init in a resumed session must not trigger a fatal initial-resume
  * mismatch merely because Bash changed cwd.
  *
@@ -251,7 +251,7 @@ describe('715 · R64 — the resume barrier proves identity once, on the first i
   })
 
   it('a later init naming ANOTHER session, with no reset before it, is not a resume either', async () => {
-    // ⚑ `probe:claude-resume-after-cd`'s `fresh-clear` arm: after `/clear`, the next init carries an
+    // ⚑ Measured: after `/clear`, the next init carries an
     // id that is neither the old one nor the one `conversation_reset` named. ⚑ `721` · R75: THAT init
     // moves the ref, because a reset came first (the `199` block above). With no reset, R64 stands.
     const { fq, handle, events, consumer } = await resumed()
@@ -367,7 +367,7 @@ describe('715 · R64 — the resume barrier proves identity once, on the first i
    * 🔴 **721 · R76 — a reset before the first init is the person's own command.** ⚑ The ruling
    * (`715` F-2): *"On a resume, a first init that follows a `conversation_reset` in the same launch
    * is accepted, and the ref moves as R75 says. A first init with no reset before it is held to R64's
-   * exact match, as now."* ⚑ Measured (`probe:claude-resume-after-cd` arm `resumed-clear`): a
+   * exact match, as now."* ⚑ Measured: a
    * reopened conversation whose first message is `/clear` sends ONLY
    * `conversation_reset{session_id: <the resumed id>, new_conversation_id: R}` then `system/init`
    * naming a new id B — and died here: *"resume mismatch: expected T@…, got B@…"*.

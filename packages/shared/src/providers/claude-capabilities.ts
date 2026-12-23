@@ -121,7 +121,7 @@ export const CLAUDE_CAPABILITIES: ProviderCapabilities = {
     checkedAgainst:
       'Claude Agent SDK 0.3.322: `SDKToolProgressMessage` carries progress metadata without command output, ' +
       '`get_task_output` reads only background shell or Monitor tasks, and `BashOutput` describes the result. ' +
-      'Earlier live evidence: `probe:command-output` row C captured 45 frames, with output first appearing in the tool result.',
+      'Earlier live evidence: one turn captured 45 frames, with output first appearing in the tool result.',
   },
   /**
    * `unwired`: `get_task_output` returns the last 8 KiB of a running background shell or Monitor task. Showing it

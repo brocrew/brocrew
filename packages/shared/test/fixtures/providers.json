@@ -68,7 +68,7 @@
       "commandOutput": {
         "state": "absent",
         "reason": "Claude reports foreground command output when the command finishes.",
-        "checkedAgainst": "Claude Agent SDK 0.3.322: `SDKToolProgressMessage` carries progress metadata without command output, `get_task_output` reads only background shell or Monitor tasks, and `BashOutput` describes the result. Earlier live evidence: `probe:command-output` row C captured 45 frames, with output first appearing in the tool result."
+        "checkedAgainst": "Claude Agent SDK 0.3.322: `SDKToolProgressMessage` carries progress metadata without command output, `get_task_output` reads only background shell or Monitor tasks, and `BashOutput` describes the result. Earlier live evidence: one turn captured 45 frames, with output first appearing in the tool result."
       },
       "backgroundCommandOutput": {
         "state": "unwired",
@@ -227,7 +227,7 @@
       "backgroundWake": {
         "state": "absent",
         "reason": "A command Codex leaves running in the background never reaches the model again when it ends, so it drives nothing: work whose turn ended over one is stalled, as any other.",
-        "checkedAgainst": "`smoke/codex-background-probe.smoke.ts` against the bundled codex-cli 0.146.0 (`275`): no `item/completed` ever arrives for a background terminal, the stream names none, and `turn/completed` does not wait for it."
+        "checkedAgainst": "A live capture of the bundled codex-cli 0.146.0 (`275`): no `item/completed` ever arrives for a background terminal, the stream names none, and `turn/completed` does not wait for it."
       },
       "turnProvenance": {
         "state": "absent",

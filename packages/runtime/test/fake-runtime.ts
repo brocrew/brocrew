@@ -1122,8 +1122,8 @@ export class FakeSessionHandle implements SessionHandle {
    * could only express two of them would let a test pass over the third**, and the third is the one
    * this dispatch exists for.
    *
-   * ⚑ **The default is a real reading cut down**, not an invented one: `probe:tool-inventory`
-   * measured a Claude child publishing 37 names — 32 built-ins and the five `mcp__brobot__*` — with
+   * ⚑ **The default is a real reading cut down**, not an invented one: a Claude
+   * child was measured publishing 37 names — 32 built-ins and the five `mcp__brobot__*` — with
    * `brobot [connected]` in `mcp_servers`, against a control that published 32 and no server.
    *
    * ⛔ The Fake reports and never calls one. There is no `SessionHandle` member behind this on any

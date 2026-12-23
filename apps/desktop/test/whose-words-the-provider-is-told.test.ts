@@ -44,7 +44,7 @@ import { BufferedClaudeQuery } from '../../../packages/runtime/test/buffered-cla
  * handed. ⛔ ***"This captures what the provider put in its model-bound request, not a hosted
  * model's obedience to the text."*** It also does not say what the CLI does with the stamp: the
  * model-bound request is byte-identical for no stamp, `human` and `peer`
- * (`probe:claude-origin-wire`).
+ * (measured).
  *
  * ## 🔴 The rows are the brief's §3, derived from the doors rather than copied from it
  *

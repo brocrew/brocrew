@@ -484,7 +484,7 @@ describe('395 · telling a Codex interruption from a Codex fault', () => {
 /**
  * 🔴 **713 · `R59` — Codex's own compaction, asked for, and run as the turn it is.**
  *
- * ⚑ **The wire is the one `probe:codex-command-as-typed` measured on the bundled 0.146.0**:
+ * ⚑ **The wire is the one measured on the bundled 0.146.0**:
  * `thread/compact/start` answers `{}`; then `turn/started` names a NEW turn; then a
  * `contextCompaction` item opens and closes under it; then `turn/completed`. ⛔ The answer carries
  * no turn id, so the turn binds from its `turn/started` — the one bind this adapter takes from a

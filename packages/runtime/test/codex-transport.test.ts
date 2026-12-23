@@ -544,7 +544,7 @@ describe('233 · exited is the process, not the teardown bound', () => {
  *
  * ## What was measured before a line was changed
  *
- * `pnpm run probe:orphan-descendant` drives this class over a real leader that spawns a real
+ * This class was driven over a real leader that spawns a real
  * descendant and then exits on stdin EOF — the tree 202's own source named and did not build. On
  * `20110e0`:
  *

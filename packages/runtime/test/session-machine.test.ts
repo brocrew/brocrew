@@ -308,7 +308,7 @@ describe('the terminal that arrives with no turn to close (122)', () => {
     m.endWait()
     const before = events.length
     // The provider's own terminal — `result/success`, measured on the wire 1.6–2.5s after a
-    // rejected AskUserQuestion by `probe:reject-question`, on two separate runs.
+    // rejected AskUserQuestion, on two separate runs.
     m.completeTurn('completed')
     // ⛔ **NOTHING is emitted, and both halves of that matter.** No `turn`, because there is no turn
     // and inventing one would be a boundary the provider never drew (039/086). And no `status`,
@@ -350,7 +350,7 @@ describe('the terminal that arrives with no turn to close (122)', () => {
  * 122 left this window saying `idle` and said why: a `working` promised a Stop button that did
  * nothing. {@link SessionMachine.forceEnd} makes the button work, so the truer word is available —
  * and the thing that makes it safe to latch is that the burst has a real ending. Measured on the
- * wire by `probe:out-of-turn`: a backgrounded `Bash` woke the agent 18.3 s after its turn had ended,
+ * wire: a backgrounded `Bash` woke the agent 18.3 s after its turn had ended,
  * the SDK ran a whole agent loop, and closed it with **exactly one `result/success` at +27.1 s**.
  */
 describe('working outside a turn (123)', () => {

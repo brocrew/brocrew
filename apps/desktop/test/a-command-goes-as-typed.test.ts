@@ -1,7 +1,7 @@
 import { waitFor } from './lib/f093-host'
 import type { HandedPath } from '../src/shared/attachment-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,7 +18,6 @@ import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { classifyHandedPath } from '../src/main/runtime/handed-path'
 import {
   A_PERSON_SENT_IT,
-  messageNamingItsSender,
   THE_PERSON_AT_A_WINDOW,
   type TurnOrigin,
 } from '../src/main/runtime/turn-origin'
@@ -58,9 +57,8 @@ import { anUnblockingWait } from './helpers/permission-card-on'
  * still framed; an agent's `/clear` is still framed; a `/word` the provider did not publish is still
  * framed once the list is known; and a path is never a command.
  *
- * ⚠️ **What this cannot say**: whether the CLI then RAN the command. That is the provider's half and
- * it is measured where it can be — `probe:claude-command-as-typed` (the CLI, bare vs framed, stamped
- * vs not).
+ * ⚠️ **What this cannot say**: whether the CLI then RAN the command. That is the provider's
+ * half.
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -856,18 +854,5 @@ describe('708 · the rule itself — `a-command-goes-as-typed.ts`, with nothing 
   it('the command refusal gives the attachment action for both recognition paths', () => {
     expect(aCommandTakesNoAttachments()).toBe('Commands take no attachments. Remove them.')
     expect(aCommandTakesNoAttachments()).toBe('Commands take no attachments. Remove them.')
-  })
-
-  it('⛔ the probes send the PRODUCT’s frame — their copy is the bytes `messageNamingItsSender` writes', () => {
-    // ⚑ `probe:claude-command-as-typed` and `probe:codex-command-as-typed` cannot import this app,
-    // so they hold a copy; a copy that drifted would measure a frame the product no longer sends.
-    const source = readFileSync(
-      join(here, '../../../packages/runtime/smoke/command-as-typed-evidence.ts'),
-      'utf8',
-    )
-    const literal = /export const A_PERSONS_FRAME =\s*'((?:[^'\\]|\\.)*)'/.exec(source)?.[1]
-    expect(literal, 'A_PERSONS_FRAME was renamed or is no longer one literal').toBeDefined()
-    const copy = JSON.parse(`"${(literal ?? '').replaceAll('"', '\\"')}"`) as string
-    expect(copy).toBe(messageNamingItsSender('', THE_PERSON_AT_A_WINDOW))
   })
 })

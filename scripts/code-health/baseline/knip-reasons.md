@@ -8,9 +8,6 @@ Each entry identifies an external consumer, a compile-time check, or a fixture w
 - `binaries|apps/desktop/test/saved-methods.test.ts|mkfifo`. The saved-methods test puts a POSIX pipe at the index path.
 - `binaries|apps/desktop/test/the-dock-label-tells-workspaces-apart.test.ts|mkfifo`. The Dock label tests put POSIX pipes at the workspace name and list paths.
 - `binaries|apps/desktop/test/workflow-output.test.ts|mkfifo`. The workflow output test substitutes a POSIX pipe for a file.
-- `binaries|packages/runtime/smoke/codex-background-probe.smoke.ts|pgrep`. The smoke probe checks whether its own uniquely named fixture process is still running.
-- `binaries|packages/runtime/smoke/command-output-probe.smoke.ts|pgrep`. The command output smoke probe checks the lifetime of its own fixture subprocess.
-- `binaries|packages/runtime/smoke/steer-probe.smoke.ts|pgrep`. The steering smoke probe checks whether its own fixture subprocess survived.
 - `binaries|packages/runtime/test/the-same-choices-the-cli-offers.test.ts|mkfifo`. The provider test puts POSIX pipes at the persisted rules and approvals paths.
 - `binaries|scripts/app-closes-check.mjs|sample`. The macOS shutdown check captures the hung test process's thread sample.
 - `binaries|scripts/check-plugins.mjs|go`. The plugin check runs the installed Go toolchain for Go-based plugin code.

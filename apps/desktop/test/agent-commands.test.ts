@@ -22,7 +22,7 @@ holdTheCatalogue()
  * **The commands the agent already has** (279) — the renderer half.
  *
  * ⛔ **The fixture is the live catalogue, cut down**, and the two providers are BOTH here on purpose.
- * `probe:provider-commands` measured Claude publishing 44 `/`-typed rows that mix its built-ins with
+ * A live reading found Claude publishing 44 `/`-typed rows that mix its built-ins with
  * its skills, and Codex publishing 6 `$`-typed skills with no slash command anywhere on its
  * protocol. A suite that exercised one of them would pass over a palette telling a Codex user to
  * type `/compact` — which is the defect `279` §2's *"visibly distinguishable"* exists to prevent.

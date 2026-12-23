@@ -36,7 +36,7 @@ import { waitWithin as waitFor } from './helpers/test-timing'
  *
  * ⛔ **The `working` at 553 could never be retracted.** `SessionMachine.completeTurn` returned
  * early on a null turn, so the provider's own terminal — `result/success`, measured on the wire
- * 2,490 ms after a rejected `AskUserQuestion` by `probe:reject-question` — was dropped in silence.
+ * 2,490 ms after a rejected `AskUserQuestion` — was dropped in silence.
  * From there `send` refused, `interrupt()` returned immediately because there was no turn to
  * interrupt, and the queue flush waits for an `idle` that could not arrive. The message at 570 had
  * no way out of the app; 571 is the user cancelling it himself, which is the only control that

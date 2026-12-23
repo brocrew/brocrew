@@ -165,8 +165,8 @@ export const REOPEN_COSTS: readonly ReopenCost[] = [
     how:
       '`741` · R99 (corrected): a reopen leaves planning, whoever started the plan, as both CLIs’ ' +
       'own resumes do (measured, `740`/`741`) — the host resumes a row that planned as released ' +
-      'and writes the release, and each provider tells the model in its own words (the plan-resume ' +
-      'probes); the plan go-ahead pointer is cleared, and a finished turn had already cleared it',
+      'and writes the release, and each provider tells the model in its own words; the ' +
+      'plan go-ahead pointer is cleared, and a finished turn had already cleared it',
     sweeps: [],
     person: { isTold: 'leaves plan mode' },
   },

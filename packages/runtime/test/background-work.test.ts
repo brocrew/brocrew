@@ -10,7 +10,7 @@ import { parseRuntimeEvent, type RuntimeEvent } from '../src/index'
  * **Work that outlives the turn** (247) — the runtime half.
  *
  * ⛔ **Every Claude frame below is verbatim from the live capture**, not composed from `sdk.d.ts`.
- * `smoke/background-reach-probe.smoke.ts` ran four turns against the pinned SDK with an app-shaped
+ * Four turns ran against the pinned SDK with an app-shaped
  * launch; Haiku and Sonnet both emitted `"run_in_background": true` off a one-sentence request, and
  * and on 2 of 4 runs Haiku did so on a turn that never asked for it. Measured false-settled windows
  * on the committed artefact: **26 630 ms** and **28 198 ms**, and the control — a one-second command

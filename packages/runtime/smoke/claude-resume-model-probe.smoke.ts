@@ -17,8 +17,8 @@ import { runEvidence, runScratch } from './run-paths'
  * a provider fact: measure it and say it; do not assume."* ⚑ The adapter hands the SDK `model` and
  * `resume` together (`claude-runtime.ts` `resume`), and the SDK turns them into `--model` and
  * `--resume` on the CLI with no reconciliation. ⚠️ **What the CLI then does is the CLI's own
- * decision**, and every resume this repository ever ran (`179`'s
- * `resume-agent-info`, `claude-live`) named the model it was started with.
+ * decision**, and every resume this repository ever ran (`claude-live` among
+ * them) named the model it was started with.
  *
  * ## ⚑ The instrument — a loopback MESSAGES endpoint, `314`'s idea on the other provider
  *

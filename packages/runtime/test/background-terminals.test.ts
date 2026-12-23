@@ -17,7 +17,7 @@ import type { RuntimeEvent } from '../src/events'
  * 275 · **The Codex stop, and the level that makes it reachable.**
  *
  * ⛔ **Every fixture below is a row the live wire actually produced**, copied from
- * `smoke/codex-background-probe.smoke.ts`'s evidence rather than invented: the `exec-…` item id, the
+ * a capture rather than invented: the `exec-…` item id, the
  * five-digit `processId` that is NOT the OS pid, `osPid: null`, and `{terminated:true}` /
  * `{terminated:false}` / `-32600`. A test written against a shape nobody observed would pass over
  * an adapter that could not read a real answer.

@@ -186,7 +186,7 @@ describe('ClaudeRuntime — message flow', () => {
 
     /**
      * 🔴 **721 · R75 — the ref follows the TRANSCRIPT: the next init's id, never
-     * `new_conversation_id`.** ⚑ Measured (`probe:claude-resume-after-cd`, `715`, CLI 2.1.281 and
+     * `new_conversation_id`.** ⚑ Measured (`715`, CLI 2.1.281 and
      * 2.1.218): a `/clear` sends `conversation_reset{new_conversation_id: R}` and then, adjacent,
      * `system/init` naming a THIRD id B — and R has no transcript on disk (resuming it: *"session not
      * found"*), while B does and reopens. ⛔ **This test used to plant the reset ALONE and expect R**:
@@ -515,7 +515,7 @@ describe('the machine’s own announcements are not evidence about the provider 
 
 describe('a burst the provider starts by itself (123)', () => {
   /**
-   * The shape `probe:out-of-turn` measured on the wire: the foreground turn ends, and 18 s later a
+   * The shape measured on the wire: the foreground turn ends, and 18 s later a
    * background task finishes and the SDK wakes its own main agent — no `user_turn`, no turn of ours,
    * a whole agent loop, and one `result/success` at the end of it.
    */

@@ -222,8 +222,8 @@ export class QuestionAnswers {
    * ## ⛔ Why an id alone is not a question
    *
    * ⚠️ **A provider's request id is session-local** ([[a-provider-request-id-is-session-local]]):
-   * Codex numbers its server requests per connection — measured for `item/tool/call` by
-   * `probe:codex-request-ids`, every connection starting at `0` — so two children's questions CAN
+   * Codex numbers its server requests per connection — measured for `item/tool/call`:
+   * every connection starting at `0` — so two children's questions CAN
    * carry one id; whether a question draws on the same counter was not read, and a child that made a
    * tool call first may be one ahead. ⛔ **Until `679` both doors took the LAST routing for
    * the id across every asker** — the child that asked most recently — and `675` F-b's answer went to
