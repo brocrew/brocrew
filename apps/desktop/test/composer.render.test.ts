@@ -24,7 +24,7 @@ import { firstMessageBelongsTo } from '../src/renderer/src/composables/useRuntim
  * The multi-line composer (Slice 2 · 015). The contract under test: Enter is a NEWLINE, sending
  * is deliberate — the button or ⌘/Ctrl-Enter — and none of the non-idle states regressed. The
  * keydown decision is a pure exported function because these tests run in node with no DOM to
- * type into; the live smoke types into the real one.
+ * type into.
  */
 
 /**
@@ -482,10 +482,9 @@ describe('a frozen turn can be abandoned without answering it (094)', () => {
   })
 
   it('a launch is stoppable under its OWN name, never the turn one (102, re-homed by 103)', async () => {
-    // ⚠️ **The `data-cy` is the load-bearing half.** A quarter of the live smoke waits on
-    // `interrupt-session` to mean *"a turn is running"*, and `startSession` returns while the app is
-    // still on the launcher — so a launcher rendering that name while busy would satisfy those
-    // waits on a surface with no turn on it. The paired positive is what makes the absence mean
+    // ⚠️ **The `data-cy` is the load-bearing half.** `interrupt-session` means *"a turn is
+    // running"*, so a launcher rendering that name while busy would claim a turn on a surface with
+    // none. The paired positive is what makes the absence mean
     // something: the button IS there, under its own name.
     //
     // ⚠️ **The claim is 102's, unchanged; what moved is where the answer comes from.** 102 asked

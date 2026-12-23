@@ -48,7 +48,7 @@ import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
  *    the words are the adapter's, never this app's). It arrives from
  *    outside this repo and no assertion anywhere bounds its length.
  *  - **`command-error` is the adapter's diagnostic** — `085` made reading it forbidden precisely
- *    because it is not a contract, and seven live-smoke steps show it verbatim.
+ *    because it is not a contract.
  *  - **`provider-is-fixed` carries a provider NAME** from the same place.
  *
  * ⚠️ **And nothing on this surface sets `overflow-wrap`** — `base.css` declares it only for

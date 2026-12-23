@@ -168,8 +168,7 @@ describe('§2 · wherever a session in that mode appears — the mark NAMES it a
     await nextTick()
     const pill = m.q('session-approval-indicator')
     const said = (pill.textContent ?? '').replace(/\s+/g, ' ').trim()
-    // ⚑ **The word, and nothing but the word** — the live smokes read this element with `/YOLO/`
-    // over its trimmed text, so that is what has to survive.
+    // ⚑ **The word, and nothing but the word** in the mark.
     expect(said, 'the mark grew a clause again without this file being told').toBe('Auto')
 
     const title = pill.getAttribute('title') ?? ''

@@ -374,8 +374,7 @@ describe('258 · the header pill and the bar it points at', () => {
   })
 
   it('⚠️ the `data-status` attribute is UNTOUCHED — it is still the host’s word', async () => {
-    // `162`'s finding, kept: `data-status` is `props.status` and an instrument reads it; only the
-    // derived `data-standing` moves.
+    // `data-status` is `props.status`; only the derived `data-standing` moves.
     const chip = tag(await pane(TURN_SCHEDULED), 'session-status')
     expect(chip).toContain('data-status="idle"')
     expect(chip).toContain('data-standing="scheduled"')

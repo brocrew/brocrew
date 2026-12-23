@@ -23,7 +23,7 @@ const showBuildDetails = computed(() => import.meta.env.DEV)
 
 /**
  * ⚑ **What build is this** (331), as one string, because the element it lands in is read by
- * `innerText` in two smokes and by a person in one second.
+ * a person in one second.
  *
  * `id` is a short sha, or `dev`, or `unknown` — the main process decided which and this does not
  * second-guess it. ⛔ **`dirty` is read as a field, never recovered from the text**: the producer

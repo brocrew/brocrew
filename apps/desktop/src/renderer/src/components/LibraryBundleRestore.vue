@@ -23,7 +23,7 @@ const selectedClientApi = useClientApi()
  * you just exported — main defaults the dialog to the app's own exports directory. The field is for
  * the one somebody sent you, which is the case the whole feature is for: a path out of a chat
  * window is pasted, not browsed to. `NewConversation`'s cwd control is the same pair for the same
- * reason, and its typed half is the one this app's own smoke can drive.
+ * reason.
  */
 const { bundlePath, restoring, restored, restoreBundle, clearRestored } = useBundleImport(
   selectedClientApi,

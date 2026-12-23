@@ -28,14 +28,6 @@ export const SUN_PATH_MAX = 104
  */
 export const GATE_SOCKET = 'one-host.sock'
 
-/** Keep the probes' existing socket bound and remove the unused directory on failure. */
-export function checkProbeGatePath(userDataDir) {
-  if (join(userDataDir, GATE_SOCKET).length > SUN_PATH_MAX) {
-    rmSync(userDataDir, { recursive: true, force: true })
-    throw new Error(`the one-host gate socket path would exceed ${String(SUN_PATH_MAX)} bytes.`)
-  }
-}
-
 /**
  * A base short enough that the gate can exist, and private enough to hold provider homes.
  *
@@ -227,17 +219,5 @@ function prune(evidenceRoot, scratchRoot, keep) {
   for (const name of runs.slice(0, Math.max(0, runs.length - keep))) {
     rmSync(join(evidenceRoot, name), { recursive: true, force: true })
     rmSync(join(scratchRoot, name), { recursive: true, force: true })
-  }
-}
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-export async function waitFor(what, predicate, timeoutMs = 60_000, pollMs = 250) {
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    const value = await predicate()
-    if (value) return value
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
-    await sleep(pollMs)
   }
 }

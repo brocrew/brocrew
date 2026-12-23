@@ -415,7 +415,7 @@ describe('the WHOLESALE session grant an opaque tool can be asked for (058)', ()
     // 058's second stated hazard. 050's fix was that the guard reads the mode through a FUNCTION and
     // is installed in every query, so turning yolo off starts prompting again. The grant work sits
     // inside that same guard, one line below the mode check, which is exactly the sort of edit that
-    // could capture a value by accident. Asserted at the unit level; smoke step 22 does it live.
+    // could capture a value by accident. Asserted at the unit level.
     const { fq, handle, events, consumer, sdkOptions } = await startFake({ approvalMode: 'auto' })
     expect(
       await sdkToolCall(sdkOptions(), 'Bash', { command: 'echo ALPHA' }, toolOpts('tu_1')),

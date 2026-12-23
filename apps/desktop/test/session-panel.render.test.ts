@@ -20,8 +20,8 @@ import { busySession, feed } from './lib/a-busy-session'
  * answer anything here.
  *
  * What it deliberately does NOT claim: that clicking a row scrolls. There is no layout in an SSR
- * render — every scroll number is zero and `scrollIntoView` does not exist — so that claim belongs
- * to the live smoke (step 29) and is made nowhere else.
+ * render — every scroll number is zero and `scrollIntoView` does not exist — so no
+ * test here makes that claim.
  */
 
 describe('the panel renders as a way in, and says so when there is nothing (037)', () => {

@@ -708,9 +708,8 @@ describe('§12 · 468 · the sentence in the gap, and the refusal that used to b
 })
 
 /**
- * The live smoke reads a decision row's answers by `button[data-permission-decision]`. The queue's
- * door to the conversation is one of the card's buttons, so a read of every button counts it as an
- * answer. The smoke's own source pins that it uses this selector.
+ * A decision row's answers are read by `button[data-permission-decision]`. The queue's door to the
+ * conversation is one of the card's buttons, so a read of every button counts it as an answer.
  */
 describe('§13 · a decision row’s answers are the buttons that carry a decision', () => {
   const KEY = 'sess_worker-9:req_p'

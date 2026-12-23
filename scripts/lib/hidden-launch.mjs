@@ -43,7 +43,7 @@ export async function pidsLaunchedOn(userDataDir) {
  * `CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly)` through JXA, which ships with
  * macOS: no module to install, about 0.1 s a read. It touches no app, no port and no user data.
  */
-export async function onScreenWindowsOf(pids) {
+async function onScreenWindowsOf(pids) {
   if (process.platform !== 'darwin' || pids.length === 0) return null
   const script =
     'ObjC.import("CoreGraphics");' +

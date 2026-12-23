@@ -258,7 +258,7 @@ describe('the top bar states and does not act (079 §1)', () => {
     // The mark says only “YOLO”, matching the mode that uses
     // `--dangerously-skip-permissions`. `the-conversation-header.test.ts` §2 asserts that
     // disclosure clauses stay out of the mark while both facts remain in `yoloTitle`. This
-    // block pins the visible word read by two live smoke steps using `/YOLO/`.
+    // block pins the visible word.
     expect(auto).toContain('Auto')
     expect(auto, 'the word it was named after is gone').not.toContain('AUTO')
     // ⚠️ **And the two clauses really are off this surface**, so the shortening is measured here

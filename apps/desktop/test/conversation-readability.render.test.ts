@@ -106,8 +106,8 @@ describe('an answered permission collapses', () => {
     expect(html).toContain('>Not answered<')
     expect(html).toContain('data-outcome="unanswered"')
     expect(html).toContain('session closed')
-    // Still answered ENOUGH to stop being actionable: the resume smoke tells open cards from
-    // settled ones by exactly this marker, so a settled card must always carry it.
+    // Still answered ENOUGH to stop being actionable: open cards are told from settled
+    // ones by exactly this marker, so a settled card must always carry it.
     expect(html).toContain('data-cy="permission-answered"')
     expect(html).not.toContain('data-cy="permission-allow"')
   })

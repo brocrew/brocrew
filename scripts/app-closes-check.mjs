@@ -14,8 +14,7 @@
  * ⚠️ **Nothing in this repository could have caught that, and the sibling file says why.**
  * `window-opens-check.mjs` reaps its app with **SIGKILL**, in as many words: *"this app is a
  * throwaway on a temp directory that is about to be deleted, and its orderly teardown takes up to
- * 20 s"*. Every live smoke does the same. So the one thing no instrument here has ever done is let
- * BroBot quit — `window:check` proves an app opens, and until this file nothing proved one closes.
+ * 20 s"*. `window:check` proves an app opens, and until this file nothing proved one closes.
  *
  * ## ⚑ What it asserts, and why each one is not decoration
  *

@@ -187,7 +187,7 @@ describe('636 §2 · the header pill, where the defect was seen', () => {
     // The replaced sentence is absent from the bar.
     expect(word.textContent).not.toContain('Idle')
     expect(clipped(word), 'the standing word is cut').toBe(false)
-    // ⚑ **The key a stylesheet and a smoke select on** — a word with a space in it is a key
+    // ⚑ **The key a stylesheet selects on** — a word with a space in it is a key
     // nobody can select on, which is why the enum stayed one token.
     expect(word.getAttribute('data-standing')).toBe('elsewhere')
   })
