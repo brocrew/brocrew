@@ -97,7 +97,7 @@ import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
-import { RateLimitWatch, normalizeNotification } from './normalize'
+import { RateLimitWatch, codexRefusedOver, normalizeNotification } from './normalize'
 import {
   CHILD_STATE_UNKNOWN,
   type ChildInputOutcome,
@@ -835,10 +835,10 @@ export class CodexSessionHandle implements SessionHandle {
                     readOptionalString(readField(error.refusal, 'data'), 'codexErrorInfo'),
                   )
                 : undefined
-            this.machine.failTurn(
-              `turn/start failed: ${errorMessage(error)}`,
-              providerFailure === undefined ? undefined : { providerFailure },
-            )
+            this.machine.failTurn(`turn/start failed: ${errorMessage(error)}`, {
+              providerFailure,
+              refusedOver: codexRefusedOver(providerFailure?.code),
+            })
           }
         },
       )

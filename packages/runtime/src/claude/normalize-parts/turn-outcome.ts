@@ -60,23 +60,19 @@ export class ClaudeLimitWatch {
   }
 }
 
-export class ClaudeBillingWatch {
-  private replyRefusedBilling = false
+/** What the main agent's last reply was refused over, in Claude's own error word. */
+export class ClaudeRefusalWatch {
+  private word: string | undefined
 
   observe(message: SDKMessage): void {
-    if (
-      message.type === 'assistant' &&
-      message.error === 'billing_error' &&
-      message.parent_tool_use_id === null
-    ) {
-      this.replyRefusedBilling = true
-    }
+    if (message.type === 'assistant' && message.parent_tool_use_id === null)
+      this.word = message.error
   }
 
-  turnEnded(outcome: 'completed' | 'failed' | 'interrupted'): boolean {
-    const refused = this.replyRefusedBilling
-    this.replyRefusedBilling = false
-    return refused && outcome === 'failed'
+  turnEnded(outcome: 'completed' | 'failed' | 'interrupted'): string | undefined {
+    const { word } = this
+    this.word = undefined
+    return outcome === 'failed' ? word : undefined
   }
 }
 

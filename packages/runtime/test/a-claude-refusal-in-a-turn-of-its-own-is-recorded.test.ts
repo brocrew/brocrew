@@ -53,6 +53,15 @@ const billingFrames: Frame[] = [
   },
 ]
 
+/** The refusal of a model that is gone, or that the account may not use. */
+const modelFrames: Frame[] = billingFrames.map((frame) =>
+  JSON.parse(
+    JSON.stringify(frame)
+      .replaceAll('Credit balance is too low', 'There is an issue with the fictional model')
+      .replace('billing_error', 'model_not_found'),
+  ),
+)
+
 /** The refusal of a provider that blocks the message. */
 const blockFrames: Frame[] = [
   {
@@ -91,6 +100,7 @@ const limited = {
   limit: { provider: 'claude', window: 'five_hour', resetsAt: AHEAD_S * 1000 },
 }
 const unbilled = { type: 'turn', state: 'failed', billingRefused: true, onAKey: true }
+const noModel = { type: 'turn', state: 'failed', refusedOver: 'model' }
 const blocked = {
   type: 'turn',
   state: 'failed',
@@ -101,6 +111,7 @@ describe('a refusal in a loop the CLI ran for itself', () => {
   it.each([
     ['the usage limit', limitFrames, limited],
     ['the bill', billingFrames, unbilled],
+    ['the model', modelFrames, noModel],
     ['a block', blockFrames, blocked],
   ])('control: %s, after the loop wrote something, is on its turn', async (_, frames, ending) => {
     const { endings } = await endingsOfItsOwnLoop([WROTE_FIRST, ...frames])
@@ -110,6 +121,7 @@ describe('a refusal in a loop the CLI ran for itself', () => {
   it.each([
     ['the usage limit', limitFrames, limited, '5-hour limit'],
     ['the bill', billingFrames, unbilled, 'Credit balance'],
+    ['the model', modelFrames, noModel, 'fictional model'],
     ['a block', blockFrames, blocked, 'fictional request'],
   ])(
     '%s, refused before the loop wrote anything, is on a turn opened before its words',

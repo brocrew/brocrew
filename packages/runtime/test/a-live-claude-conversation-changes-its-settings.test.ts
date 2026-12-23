@@ -122,6 +122,25 @@ describe('the settings a live conversation can change (076)', () => {
     await consumer
   })
 
+  it.each([
+    ["Model 'fictional-birch' not found", 'model'],
+    ["Model 'fictional-birch' isn't available for your account", 'model'],
+    ["Model 'fictional-birch' isn't included in your plan. Run /upgrade to see plans", 'model'],
+    ["Couldn't check whether your account can use this model. Try again.", undefined],
+    ['Network error. Please check your internet connection · model not changed', undefined],
+  ])('a switch refused with "%s" ends its turn refused over: %s', async (said, over) => {
+    const { fq, handle, events, consumer } = await live()
+    fq.setModel = () => Promise.reject(new Error(said))
+    await handle.setModel('fictional-birch')
+    await expect(handle.send('go')).rejects.toThrow(said)
+    const ending = events.find((event) => event.type === 'turn')
+    expect(ending).toMatchObject({ state: 'failed', wordOf: 'this-app' })
+    expect(ending?.type === 'turn' && ending.refusedOver).toBe(over)
+
+    await handle.close()
+    await consumer
+  })
+
   it('turning plan mode ON is a control; turning it OFF belongs to the plan card (the 076 ruling)', async () => {
     // `setPlanMode(false)` IS the go-ahead — one state transition, one name. On this provider the
     // go-ahead already has a surface: the model raises `ExitPlanMode`, the adapter shows the card,

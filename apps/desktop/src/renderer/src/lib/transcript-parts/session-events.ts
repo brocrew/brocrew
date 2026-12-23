@@ -200,11 +200,12 @@ export function foldEvent(
       notice(
         state,
         event.state === 'completed' ? 'info' : 'warn',
-        event.wordOf === 'this-app'
-          ? `turn ${event.state} — ${THE_APPS_OWN_WORD}`
-          : event.state === 'failed' && event.limit !== undefined
-            ? `turn ${event.state} — ${aTurnsLimitSays(event.limit, at)}`
-            : `turn ${event.state}`,
+        event.nextStep ??
+          (event.wordOf === 'this-app'
+            ? `turn ${event.state} — ${THE_APPS_OWN_WORD}`
+            : event.state === 'failed' && event.limit !== undefined
+              ? `turn ${event.state} — ${aTurnsLimitSays(event.limit, at)}`
+              : `turn ${event.state}`),
       )
       return
     }

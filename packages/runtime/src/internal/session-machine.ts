@@ -1,6 +1,6 @@
 import { rememberJoinedAppTurnEnding } from '../turn-ending-ownership'
 import type { SessionStatus } from '@brobot2/shared'
-import type { ProviderTurnFailure, RuntimeEvent, TurnLimit } from '../events'
+import type { ProviderTurnFailure, RefusedOver, RuntimeEvent, TurnLimit } from '../events'
 import type { SessionRef } from '../session-ref'
 import { TURN_REFUSED, TurnInProgress } from '../turn-in-progress'
 import { isProviderWork } from './provider-work'
@@ -324,7 +324,11 @@ export class SessionMachine {
   failTurn(
     message: string,
     /** The message never left this app, so a burst it was to join keeps running. */
-    said: { readonly neverSent?: true; readonly providerFailure?: ProviderTurnFailure } = {},
+    said: {
+      readonly neverSent?: true
+      readonly providerFailure?: ProviderTurnFailure | undefined
+      readonly refusedOver?: RefusedOver | undefined
+    } = {},
   ): void {
     if (this.isTerminal || !this.turn) return
     const interrupted = this.turn.interruptRequested
@@ -352,6 +356,7 @@ export class SessionMachine {
           state: 'failed',
           wordOf: 'this-app',
           ...(said.providerFailure === undefined ? {} : { providerFailure: said.providerFailure }),
+          ...(said.refusedOver === undefined ? {} : { refusedOver: said.refusedOver }),
           ...endingMarksOf(ended),
         },
         ended,
