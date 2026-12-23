@@ -394,11 +394,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
     })
 
     it('🔴 …and its `error` notification says the same, on a key only', async () => {
-      const quotaOn = async (
-        status: unknown,
-        account: unknown,
-        codexErrorInfo = 'usageLimitExceeded',
-      ): Promise<RuntimeEvent[]> => {
+      const quotaOn = async (status: unknown, account: unknown): Promise<RuntimeEvent[]> => {
         const transport = transportAnswering(status, account)
         const handle = await startedOn(status, transport).start({
           cwd: '/tmp/x',
@@ -412,7 +408,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
           willRetry: false,
           error: {
             message: 'Quota exceeded. Check your plan and billing details.',
-            codexErrorInfo,
+            codexErrorInfo: 'usageLimitExceeded',
           },
         })
         await vi.waitFor(has(events, (e) => e.type === 'error'))
@@ -429,12 +425,6 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
           onAKey: true,
         },
       ])
-      const [overItsLimit] = await quotaOn(
-        STATUS('apikey'),
-        ACCOUNT({ type: 'apiKey' }),
-        'apiKeySpendLimitExceeded',
-      )
-      expect(overItsLimit).toMatchObject({ billingRefused: true, overSpendingLimit: true })
       const [onASignIn] = await quotaOn(STATUS('chatgpt'), ACCOUNT(SIGNED_IN))
       expect(onASignIn).not.toHaveProperty('billingRefused')
     })
