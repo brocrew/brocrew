@@ -201,10 +201,11 @@ try {
       const both = async (when) => { for (const n of ['H-1', 'G-1']) { await go(n); await wait(900); const t = await words('main'); log(when, n, t.slice(0, 130), ' … ', t.slice(-900)); await shot(`given-${when.replace(/ /g, '-')}-${n}`) } }
       await say('G-1', `CALL give_work ${JSON.stringify({ profile: 'brobot', to, title: 'A made-up job', brief: 'Count the files, a slow 8 one.', definition_of_done: 'Counted, a slow 8 one.' })}`)
       log('WORKING THERE', to, await until(async () => /holding/.test(sh('answers', hung).split('|').at(-1)), 40)); await both('BEFORE')
-      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 13000)); log('ON THE SERVER', sh('answers', hung), '|', sh('door', hung, 'shut'))
-      appDir = join(here, 'apps/desktop-next'); mark = Date.now(); ({ app, page } = await open()); await wait(6000); sh('door', hung, 'open'); await wait(1000)
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 13000)); log('ON THE SERVER', sh('answers', hung), '|', process.env.AWAY === 'no' ? 'in reach' : sh('door', hung, 'shut'))
+      appDir = join(here, 'apps/desktop-next'); mark = Date.now(); ({ app, page } = await open()); if (process.env.AWAY !== 'no') { await wait(6000); sh('door', hung, 'open'); await wait(1000)
       await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900)
-      log('CHECKED IN SETTINGS', await page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=server-check]')]; b.forEach((e) => e.click()); return b.length })); await wait(9000); await both('AFTER 9 s')
+      log('CHECKED IN SETTINGS', await page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=server-check]')]; b.forEach((e) => e.click()); return b.length })); }
+      await wait(9000); await both('AFTER 9 s')
       await wait(45000); await both('AFTER A MINUTE'); log('PROGRAM', sh('version', hung) === old ? 'not replaced' : 'replaced')
       await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('THE END'); process.exit(0)
     }
