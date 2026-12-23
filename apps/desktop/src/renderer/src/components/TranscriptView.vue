@@ -292,8 +292,8 @@ defineExpose({ focusItem })
     </div>
 
     <!-- Focus finds the row wrapper by item id. The wrapper gives every entry that target without
-         requiring component attribute fallthrough. Scroll anchoring uses the stable ledger ordinal
-         because a prepend renumbers the per-fold ids. Rows without an ordinal cannot be anchors. -->
+         requiring component attribute fallthrough. Scroll anchoring uses the ledger ordinal. Rows
+         without one cannot be anchors. -->
     <template v-for="row in rows" :key="rowKey(row, keyOf)">
       <!-- EXT-013: settled calls can share one row. Focus uses the first member's id and the scroll
            anchor uses the last member's ordinal, which stays stable when a prepend extends the run.

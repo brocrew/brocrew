@@ -132,8 +132,9 @@ export function applyEvent(
   if (workAncestry !== undefined) acceptWorkAncestry(state, workAncestry)
   replayAncestry(state, workAncestry?.baseline ?? [], false)
   replayAncestry(state, ancestryContext ?? [], true)
-  // Counted from the event's place in the ledger, so a re-fold gives every row the id it had. A row
-  // that stays on the page is then the same row: the reader keeps their place and what they opened.
+  // Counted from the event's place in the ledger, so a re-fold gives a row whose event is still held
+  // the id it had. On the page it is then the same row: the reader keeps their place and what they
+  // opened.
   if (ordinal !== undefined) state.seq = Math.max(state.seq, ordinal * IDS_PER_EVENT)
   const before = state.seq
   const from = state.items.length
