@@ -134,6 +134,7 @@ export interface PreparedLaunch {
   /** The profile's memory folder, as written and as the file system resolves it. */
   readonly memoryFolders: readonly string[]
   readonly onOllama: boolean
+  readonly baseUrl: string
   /** Whether BroCrew's instructions and tools fit a model; true where that is not known. */
   fits(model: string, signal: AbortSignal): Promise<boolean>
   close(): Promise<void>
@@ -252,6 +253,7 @@ export async function prepareLaunch(
     },
     mcpServers: Object.keys(servers),
     onOllama: limits.onOllama,
+    baseUrl: start.baseUrl,
     fits: async (model, signal) => isEnough((await contextsFor(model, [model], signal)).get(model)),
     memoryFolders: [home, await realpath(home)].map(opencodeMemoryDir),
     async close() {

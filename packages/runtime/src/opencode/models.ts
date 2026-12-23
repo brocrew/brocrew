@@ -1,5 +1,5 @@
 import type { ApiKeyCheck } from '../provider-auth-policy'
-import { StartFailed, StartRefused } from '../runtime'
+import { StartRefused } from '../runtime'
 import {
   isRecord,
   readField,
@@ -25,8 +25,6 @@ export type EndpointListing =
   | { readonly models: readonly EndpointModel[] }
   | {
       readonly refused: Extract<ApiKeyCheck, { ok: false }>
-      /** False when no usable answer came back, which is not the endpoint refusing. */
-      readonly answered: boolean
       readonly cause?: unknown
     }
 
@@ -42,6 +40,9 @@ function effortsOf(entry: unknown): Pick<EndpointModel, 'efforts' | 'defaultEffo
   }
 }
 
+export const notReached = (baseUrl: string): string =>
+  `Couldn't reach ${new URL(baseUrl).host}. Check that it's running and try again.`
+
 /**
  * The models the connection's endpoint serves, as it lists them, or why not. A connection check
  * and a start both read it here, so they agree on what works.
@@ -55,11 +56,9 @@ export async function readEndpointModels(
   const { host } = new URL(url)
   const refused = (reason: string, more?: { rejected: true }): EndpointListing => ({
     refused: { ok: false, reason, ...more },
-    answered: true,
   })
   const unusable = (reason: string, cause?: unknown): EndpointListing => ({
     refused: { ok: false, reason },
-    answered: false,
     cause,
   })
   let response: Response
@@ -69,7 +68,7 @@ export async function readEndpointModels(
       signal: signal ? AbortSignal.any([signal, within]) : within,
     })
   } catch (cause) {
-    return unusable(`Couldn't reach ${host}.`, cause)
+    return unusable(notReached(url), cause)
   }
   const { status } = response
   if ((status === 401 || status === 403) && !start.apiKey)
@@ -105,10 +104,9 @@ export async function endpointModels(
 ): Promise<readonly EndpointModel[]> {
   const read = await readEndpointModels(start, signal)
   if ('models' in read) return read.models
-  const { refused, answered, cause } = read
-  if (!answered) throw new StartFailed(refused.reason, { cause })
+  const { refused, cause = refused } = read
   throw new StartRefused('opencode', 'for the model list', refused.reason, {
-    cause: refused,
+    cause,
     isOurWords: true,
   })
 }

@@ -239,7 +239,6 @@ describe('an OpenCode launch', () => {
     const host = new URL(baseUrl).host
     const refusal = (reason: string, more = {}) => ({
       refused: { ok: false, reason, ...more },
-      answered: true,
     })
     expect(await read('wrong')).toEqual(
       refusal(`${host} did not accept this key.`, { rejected: true }),
@@ -257,7 +256,16 @@ describe('an OpenCode launch', () => {
     answers = { status: 200, body: '<html>' }
     expect(await read('own-key')).toMatchObject({
       refused: { ok: false, reason: 'Check the model URL.' },
-      answered: false,
+    })
+  })
+
+  it('says that the model server is not there when a conversation starts', async () => {
+    const gone = new OpencodeRuntime('/opt/opencode', { baseUrl: 'http://127.0.0.1:9/v1' }, () => {
+      throw new Error('No program is started.')
+    })
+    await expect(gone.start(options())).rejects.toMatchObject({
+      said: "Couldn't reach 127.0.0.1:9. Check that it's running and try again.",
+      isOurWords: true,
     })
   })
 
@@ -340,6 +348,12 @@ describe('an OpenCode turn a model cannot run', () => {
       'Internal error: the prompt is longer than the context length currently available to the model',
       TOO_LITTLE,
     ],
+    [
+      'Internal error: ECONNREFUSED: Unable to connect. Is the computer able to access the url?',
+      expect.stringMatching(
+        /^Couldn't reach 127\.0\.0\.1:\d+\. Check that it's running and try again\.$/,
+      ),
+    ],
   ])('says %s in one plain line, and runs on the next model', async (raw, line) => {
     const { acp, handle, seen } = await onOllama()
     await handle.send('go')
@@ -367,6 +381,20 @@ describe('an OpenCode turn a model cannot run', () => {
     })
     acp.prompt!.resolve({ stopReason: 'end_turn' })
     await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' }))
+  })
+
+  it('says a turn was refused over a model that is gone', async () => {
+    const { acp, handle, seen } = await onOllama()
+    await handle.send('go')
+    const raw = "Internal error: model 'large:latest' not found"
+    acp.prompt!.reject(new StdioRequestRefused('session/prompt', { code: -32603, message: raw }))
+    await vi.waitFor(() =>
+      expect(seen('turn').at(-1)).toMatchObject({
+        state: 'failed',
+        refusedOver: 'model',
+        providerFailure: { message: raw },
+      }),
+    )
   })
 
   it('sends nothing to a model switched to with too little context, until it has enough', async () => {
