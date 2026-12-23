@@ -67,17 +67,17 @@ export interface GiveWorkHost {
   readonly theProviderOfConversation: (conversation: string) => Provider | null
   readonly thePairItRunsOn: (conversation: string) => ModelAndEffort | null
   readonly whyItKeepsItsConnection: NonNullable<GiveFacts['whyItKeepsItsConnection']>
-  readonly switchedFor: (conversation: string, choice: ModelAndEffort) => WhatItRunsOn['how']
+  readonly switchedFor: (
+    conversation: string,
+    choice: ModelAndEffort,
+    piece: string,
+  ) => WhatItRunsOn['how']
   /** The model or effort a give names replaces a person's pick still on its way; answers the undo. */
   readonly aGiveNamed: (
     conversation: string,
     named: { readonly model: boolean; readonly effort: boolean },
   ) => () => void
-  readonly switchedBack: (
-    conversation: string,
-    wrote: ModelAndEffort,
-    was: ModelAndEffort | null,
-  ) => void
+  readonly aGiveLeftUnsent: (conversation: string, piece: string) => void
   readonly keptFor: (
     conversation: string,
     spelled: readonly string[],
@@ -268,16 +268,16 @@ export class GiveWork {
     const applied: { how: WhatItRunsOn['how'] } = { how: 'unchanged' }
     const named = { model: asked.model !== undefined, effort: asked.effort !== undefined }
     let putThePicksBack = (): void => {}
-    const chooseForDelivery = (to: string): ModelAndEffort | null | undefined => {
+    const chooseForDelivery = (to: string): boolean => {
       const first = reached === null
       reached = to
-      const switchedFrom = switchForDelivery(to)
+      const isSwitched = switchForDelivery(to)
       if (first && goes.to === 'the-one-it-has' && applied.how !== 'another-provider') {
         putThePicksBack = h.aGiveNamed(to, named)
       }
-      return switchedFrom
+      return isSwitched
     }
-    const switchForDelivery = (to: string): ModelAndEffort | null | undefined => {
+    const switchForDelivery = (to: string): boolean => {
       if (goes.to === 'the-one-it-has' && choice !== null && applied.how !== 'switched') {
         if (h.theProviderOfConversation(to) !== choosing?.provider) {
           applied.how = 'another-provider'
@@ -285,27 +285,21 @@ export class GiveWork {
           this.keepFirstChoice(to, choice, asked.connectionId)
           applied.how = 'switched'
         } else {
-          // The saved pair: a program out of reach may not hold what an earlier give named.
-          const saved = store.whatItRunsOn(to)
-          const was =
-            saved?.model == null ? null : { model: saved.model, effort: saved.reasoningEffort }
-          applied.how = h.switchedFor(to, choice)
-          if (applied.how === 'switched') return was
+          applied.how = h.switchedFor(to, choice, giving.piece)
+          return applied.how === 'switched'
         }
       }
-      return undefined
+      return false
     }
     const deliver = (
       to: string,
       onAStop?: (to: string) => Promise<QueueOutcome>,
     ): Promise<QueueOutcome> => {
       const alreadyRecorded = reached !== null
-      const switchedFrom = chooseForDelivery(to)
+      const isSwitched = chooseForDelivery(to)
       return h.queueTheBrief(to, giving.brief, by, giving, onAStop).catch((error: unknown) => {
-        if (switchedFrom !== undefined && choice !== null) {
-          h.switchedBack(to, choice, switchedFrom)
-          applied.how = 'unchanged'
-        }
+        if (isSwitched || !alreadyRecorded) h.aGiveLeftUnsent(to, giving.piece)
+        if (isSwitched) applied.how = 'unchanged'
         if (!alreadyRecorded) putThePicksBack()
         throw error
       })

@@ -63,7 +63,7 @@ interface ServiceConversationsHost {
   startTheServiceFor(conversation: string, messageId: string): void
   startsInFlight(): Map<string, Promise<string>>
   startupRepairs(): Set<string>
-  switchedFor(conversation: string, choice: ModelAndEffort): WhatItRunsOn['how']
+  switchedFor(conversation: string, choice: ModelAndEffort, piece: string): WhatItRunsOn['how']
   takeQueued(session: HostedSession, queued: QueuedMessage): boolean
   tellWhoeverGaveTheWork(holder: string): void
   theIdsItStandsFor(sessionId: string): readonly string[]
@@ -348,7 +348,7 @@ export class ServiceConversations {
     if (session !== null) {
       this.host.publishOurs(session, row)
       session.mailbox.push(brief)
-      if (pair !== undefined) this.host.switchedFor(conversation, pair)
+      if (pair !== undefined) this.host.switchedFor(conversation, pair, head.piece)
       this.host.publishStateIfChanged(session)
       this.host.flushQueued(session)
     } else {
@@ -359,7 +359,7 @@ export class ServiceConversations {
       this.host
         .heldAtAStop()
         .set(conversation, [...(this.host.heldAtAStop().get(conversation) ?? []), brief])
-      if (pair !== undefined) this.host.switchedFor(conversation, pair)
+      if (pair !== undefined) this.host.switchedFor(conversation, pair, head.piece)
       this.host.startTheServiceFor(conversation, brief.id)
     }
     this.host.theWorldMoved('work')

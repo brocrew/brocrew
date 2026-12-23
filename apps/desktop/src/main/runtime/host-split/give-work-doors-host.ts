@@ -37,4 +37,6 @@ export interface GiveWorkDoorsHost {
   theIdsItStandsFor(sessionId: string): readonly string[]
   oneWaitReadPerAnswer: PerAnswerReads['oneWaitReadPerAnswer']
   record(session: HostedSession, write: () => void, table?: string): void
+  /** The model a withdrawn give asked for is no longer asked for: what it held back may go. */
+  theModelWentBack(session: HostedSession): void
 }

@@ -88,6 +88,7 @@ interface PieceEndingsHost {
   heldTaskLines(held: readonly HeldPiece[], limit: number): readonly string[]
   holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   itIsAService(conversation: string): boolean
+  aGiveLeftUnsent(conversation: string, piece: string): void
   itsGiversWaitMayHaveMoved(piece: string): void
   itsHolderStoppedWith(row: Pick<PieceRow, 'owner' | 'piece'>): boolean
   nameByItsWork(conversation: string): string
@@ -807,6 +808,7 @@ export class PieceEndings {
         ...(waiting.attachments.length === 0 ? {} : { attachments: [...waiting.attachments] }),
         ...waiting.authorship,
       })
+      if (waiting.rebrief !== true) this.host.aGiveLeftUnsent(piece.owner, piece.piece)
       took = true
     }
     return took
@@ -854,7 +856,10 @@ export class PieceEndings {
       ...queued.authorship,
     })
     this.host.theWorldMoved('work')
-    if (queued.piece !== undefined) this.host.itsGiversWaitMayHaveMoved(queued.piece)
+    if (queued.piece === undefined) return
+    // A changed brief follows one that was sent.
+    if (queued.rebrief !== true) this.host.aGiveLeftUnsent(session.id, queued.piece)
+    this.host.itsGiversWaitMayHaveMoved(queued.piece)
   }
 
   showWhatIsDown(entry: RuntimeEventMessage, show: () => void): void {

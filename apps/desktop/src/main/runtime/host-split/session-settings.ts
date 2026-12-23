@@ -54,6 +54,8 @@ interface SessionSettingsHost {
   require(sessionId: string, by: Caller): HostedSession
   stateMayHaveMoved(conversation: string): void
   theOneInItsPlace(sessionId: string): string
+  /** A model or effort a person chose is no longer one that withdrawn work takes back. */
+  aPersonChose(conversation: string): void
   /** Where a press stands among a person's messages to that conversation. */
   stampAPress(conversation: string): PressStamp
   /** What a refused pick held: a person's words sent after it end unsent, and it is said. */
@@ -298,7 +300,13 @@ export class SessionSettings {
         return now
       })
       await modelFirst
-      return await this.applyTheSetting(sessionId, change, by, { pressed, pick, alongside })
+      const applied = await this.applyTheSetting(sessionId, change, by, {
+        pressed,
+        pick,
+        alongside,
+      })
+      if (stands()) this.host.aPersonChose(sessionId)
+      return applied
     } catch (error) {
       if (pick.keptByTheQuit !== undefined) return pick.keptByTheQuit
       if (stands()) {

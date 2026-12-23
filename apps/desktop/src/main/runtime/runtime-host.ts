@@ -1054,10 +1054,9 @@ export class RuntimeHost implements LiveHost {
       thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
       whyItKeepsItsConnection: (conversation, connectionId) =>
         this.giveWorkDoors.whyItKeepsItsConnection(conversation, connectionId),
-      switchedFor: (conversation, choice) => this.giveWorkDoors.switchedFor(conversation, choice),
+      switchedFor: (...args) => this.giveWorkDoors.switchedFor(...args),
       aGiveNamed: (conversation, named) => this.sessionSettings.aGiveNamed(conversation, named),
-      switchedBack: (conversation, wrote, was) =>
-        this.giveWorkDoors.switchedBack(conversation, wrote, was),
+      aGiveLeftUnsent: (...args) => this.giveWorkDoors.aGiveLeftUnsent(...args),
       keptFor: (conversation, spelled) =>
         this.questionDelivery.keepFilesForSend(conversation, spelled),
       theBriefTo: (conversation, giving, by, onRecorded, deliver) =>
@@ -2815,6 +2814,7 @@ export class RuntimeHost implements LiveHost {
     heldTaskLines: (...args) => this.givenWork.heldTaskLines(...args),
     holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     itIsAService: (...args) => this.serviceStarts.itIsAService(...args),
+    aGiveLeftUnsent: (...args) => this.giveWorkDoors.aGiveLeftUnsent(...args),
     itsGiversWaitMayHaveMoved: (...args) => this.changeTracking.itsGiversWaitMayHaveMoved(...args),
     itsHolderStoppedWith: (...args) => this.itsHolderStoppedWith(...args),
     nameByItsWork: (...args) => this.nameByItsWork(...args),
@@ -4165,6 +4165,7 @@ export class RuntimeHost implements LiveHost {
     settingRows: () => this.settingRows,
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
+    aPersonChose: (conversation) => this.giveWorkDoors.aPersonChose(conversation),
     thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
     noteUserCommand: (...args) => this.noteUserCommand(...args),
     stampAPress: (conversation) => this.sendAndQueue.stampAPress(conversation),
@@ -4747,6 +4748,12 @@ export class RuntimeHost implements LiveHost {
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
       oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
       record: (...args) => this.registration.record(...args),
+      theModelWentBack: (session) => {
+        delete session.refusedUnsent
+        this.publishStateIfChanged(session)
+        // Once the withdrawal under way has taken out all it takes.
+        queueMicrotask(() => this.flushQueued(session))
+      },
     })
   }
 
