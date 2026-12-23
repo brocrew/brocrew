@@ -66,6 +66,8 @@ import ProviderVersionPart from './ProviderVersionPart.vue'
 const props = withDefaults(
   defineProps<{
     setupRequested?: boolean
+    /** The setup asked for is a sign-in to a connection that is already in use. */
+    setupForSignIn?: boolean
     /** The list owns these readings. */
     access: ProviderAccess
     provider: Provider
@@ -387,6 +389,7 @@ const resourcesWarn = computed(() =>
 const cardRoot = ref<HTMLElement | null>(null)
 const {
   settingUp,
+  forSignIn,
   setupExternal,
   setupCheckFailure,
   setupStep,
@@ -425,6 +428,7 @@ useFocusKept(
     null,
 )
 const connections = ref<InstanceType<typeof ProviderConnections> | null>(null)
+const setupTitle = computed(() => (forSignIn.value ? `Sign in to ${name.value}` : 'Add connection'))
 /** A key has one way in: the new-key sheet, which never writes over a saved one. */
 function addKeyInstead(): void {
   closeSetup()
@@ -539,7 +543,7 @@ defineExpose({ beginSetup })
         :login-moved="props.loginMoved"
         :keep-controls="controlsBusy || keyHasFocus"
         :rename-off="controlsBusy"
-        @sign-in="beginSetup"
+        @sign-in="beginSetup()"
         @listed="(count) => emit('listed', count)"
         @server-readiness="emit('authChanged', DEFAULT_PROFILE_ID)"
       >
@@ -682,11 +686,12 @@ defineExpose({ beginSetup })
     </div>
 
     <!-- The steps open over the page, so nothing on it moves. -->
-    <OverlayHost v-if="!programMissing && settingUp" label="Add connection" @close="closeSetup">
-      <SheetShell glyph="+" @close="closeSetup">
-        <template #header
-          ><strong>Add connection</strong><small>{{ name }}</small></template
-        >
+    <OverlayHost v-if="!programMissing && settingUp" :label="setupTitle" @close="closeSetup">
+      <SheetShell :glyph="forSignIn ? name.slice(0, 1) : '+'" @close="closeSetup">
+        <template #header>
+          <strong data-cy="setup-title">{{ setupTitle }}</strong>
+          <small v-if="!forSignIn">{{ name }}</small>
+        </template>
         <template #body>
           <section class="inline-setup" data-cy="provider-inline-setup">
             <div class="setup-heading">
