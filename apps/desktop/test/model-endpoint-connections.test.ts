@@ -6,6 +6,7 @@ import type { AgentRuntime } from '@brobot2/runtime'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   createConnections,
+  opencodeAuth,
   opencodeConnectionInputs,
   opencodeConnectionLaunch,
 } from '../src/main/connections'
@@ -231,6 +232,28 @@ it('lists models for a key check and prepares each runtime with its own inputs',
       }),
     ],
   ])
+})
+
+it.each([
+  [localUrl, "Couldn't reach Ollama. Open it, then press Check again."],
+  ['http://localhost:11434/v1', "Couldn't reach Ollama. Open it, then press Check again."],
+  [
+    'http://192.0.2.7:11434/v1',
+    "Couldn't reach Ollama at 192.0.2.7:11434. Check that it's running, then press Check again.",
+  ],
+])('says the Ollama at %s is ready only while it answers', async (baseUrl, reason) => {
+  const { face, resolve } = await connections()
+  const { id } = await added(face, localKind, 'Fictional local endpoint', { baseUrl })
+  const auth = opencodeAuth({ homeOf: () => 'fictional-profile-folder' } as never)
+  const looks = () => auth.check('fern', undefined, resolve(id))
+  const server = vi.fn<typeof fetch>().mockRejectedValue(new Error('refused'))
+  vi.stubGlobal('fetch', server)
+  expect(await looks()).toEqual({ state: 'unknown', reason, server: 'cannot-connect' })
+
+  server.mockResolvedValue(Response.json({ data: [{ id: 'fictional-model' }] }))
+  expect(await looks()).toMatchObject({ state: 'usable' })
+  server.mockResolvedValue(new Response('', { status: 500 }))
+  expect(await looks()).not.toHaveProperty('server')
 })
 
 it('keeps an SSH execution host on its existing route and validates model URLs separately', async () => {

@@ -4,7 +4,12 @@ import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/pro
 import type { HomeAuthOperations, ProviderHomeStrategy } from '../access'
 import type { ApiKeys } from '../secrets'
 import { connectionLaunch } from '../prepare'
-import { checkOpencodeEndpoint, opencodeApiKey, opencodeLocal } from './model-endpoint'
+import {
+  checkOpencodeEndpoint,
+  ollamaUnreachedSays,
+  opencodeApiKey,
+  opencodeLocal,
+} from './model-endpoint'
 
 type PrepareFolder = (profileId: string) => Promise<string>
 
@@ -18,10 +23,12 @@ export function opencodeAuth(paths: ProviderHomePaths): HomeAuthOperations {
   return {
     signInHeld: () => false,
     credentialHome: (profileId) => paths.homeOf(profileId),
-    check: async () => READY,
-    async probe(_profileId, signal, connection): Promise<AuthState> {
+    async check(_profileId, signal, connection): Promise<AuthState> {
       const checked = await checkOpencodeEndpoint(connection, null, signal)
-      return checked.ok ? READY : { state: 'unknown', reason: checked.reason }
+      if (checked.ok) return READY
+      return checked.unreached
+        ? { state: 'unknown', reason: ollamaUnreachedSays(connection), server: 'cannot-connect' }
+        : { state: 'unknown', reason: checked.reason }
     },
     reprovision: () => 'unchanged',
     signIn: async () => {

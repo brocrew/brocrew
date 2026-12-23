@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import type { AuthState } from '@brobot2/runtime'
 import type { ProviderConnection } from '@brobot2/shared'
 import { createConnections } from '../src/main/connections'
 import { registeredKinds } from '../src/main/connections/kinds'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
+import type { ProviderAuthOps } from '../src/main/providers'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aDoor, withADoor } from './helpers/a-door'
 import { closeAfterEach } from './helpers/a-fern-codex-world'
@@ -13,12 +15,13 @@ import { RuntimeHost } from './helpers/test-host'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 
 const provider = 'opencode'
+const READY: AuthState = { state: 'usable', login: 'none', expiresAt: null }
 const localKind = 'opencode-local'
 let world: ReturnType<typeof aServiceWorld> | undefined
 let host: RuntimeHost | undefined
 closeAfterEach(() => ({ world, host }))
 
-async function setup() {
+async function setup(check: (id: string) => Promise<AuthState> = async () => READY) {
   const opened = aServiceWorld()
   world = opened
   const { db, folder, store, window } = opened
@@ -54,8 +57,8 @@ async function setup() {
         },
         keys: connections.keys,
         programLogin: {
-          check: async () => ({ state: 'usable', login: 'none', expiresAt: null }),
-          probe: async () => ({ state: 'usable', login: 'none', expiresAt: null }),
+          check: (...[, , , { id }]: Parameters<ProviderAuthOps['check']>) => check(id),
+          probe: async () => READY,
         } as never,
         launch: async (id) => {
           prepared.push(
@@ -137,6 +140,55 @@ it('reopens only the conversation whose model URL changed', async () => {
     prepared.filter(({ id }) => id === first.connection.id).map((row) => row.baseUrl),
   ).toContain(nextUrl)
   expect(otherLaunches()).toHaveLength(initialOtherLaunchCount)
+})
+
+describe('two connections with a server of their own', () => {
+  const OFF: AuthState = { state: 'unknown', reason: 'Fictional.', server: 'cannot-connect' }
+
+  async function two(second: () => Promise<AuthState>) {
+    let other = ''
+    const world = await setup((id) => (id === other ? second() : Promise.resolve(READY)))
+    const add = async (name: string, port: number) =>
+      (
+        (await world.run({
+          kind: 'addProviderConnection',
+          provider,
+          kindId: localKind,
+          name,
+          fields: { baseUrl: `http://127.0.0.1:${port}/v1` },
+        })) as { connection: ProviderConnection }
+      ).connection.id
+    const awake = await add('Fictional awake endpoint', 11434)
+    other = await add('Fictional other endpoint', 12434)
+    const standings = async (read: string) => {
+      const { connections } = await world.host.providerLaunchChoices(provider, 'fern', read)
+      return [awake, other].map((id) => connections!.find((one) => one.id === id)?.auth?.state)
+    }
+    return { ...world, awake, other, standings }
+  }
+
+  it('offers the one that works when the one being read is off', async () => {
+    const { other, standings } = await two(async () => OFF)
+    expect(await standings(other)).toEqual(['usable', 'unknown'])
+  })
+
+  it('waits for a silent one only until its first answer', async () => {
+    let answer: (auth: AuthState) => void = () => {}
+    const second = vi
+      .fn<() => Promise<AuthState>>()
+      .mockResolvedValueOnce(OFF)
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      .mockResolvedValue(READY)
+    const { awake, moved, standings } = await two(second)
+    expect(await standings(awake)).toEqual(['usable', 'unknown'])
+    moved.length = 0
+    expect(await standings(awake)).toEqual(['usable', 'unknown'])
+    expect(moved).toEqual([])
+
+    answer(READY)
+    await vi.waitFor(() => expect(moved).toEqual([{ what: 'models', provider }]))
+    expect(await standings(awake)).toEqual(['usable', 'usable'])
+  })
 })
 
 it('lists a model downloaded meanwhile once the connection is checked again', async () => {

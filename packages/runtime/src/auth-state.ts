@@ -76,7 +76,7 @@ export type AuthState =
       readonly reason: string
       readonly timedOut?: true
       /**
-       * On a server's connection: it could not be reached or set up, or the link to a server that
+       * On a connection to a server: it could not be reached or set up, or the link to a server that
        * answered before has dropped.
        */
       readonly server?: 'cannot-connect' | 'disconnected'

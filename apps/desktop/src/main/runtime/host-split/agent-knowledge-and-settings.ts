@@ -346,7 +346,8 @@ export class AgentKnowledgeAndSettings {
       const own = ownOf.get(row.id)
       if (own) return own.auth
       if (row.id === judged.answers) return judged.auth
-      return this.host.checkProviderAuth(provider, profileId, false, row.id)
+      const look = this.host.checkProviderAuth(provider, profileId, false, row.id)
+      return row.baseUrl === undefined ? look : this.asItLastAnswered(provider, row.id, look)
     }
     const judge = async (row: ProviderConnection) => ({
       ...row,
@@ -367,6 +368,27 @@ export class AgentKnowledgeAndSettings {
       ),
       ...removed,
     ]
+  }
+
+  /** What each model server last answered, by connection. */
+  private readonly modelServersSaid = new Map<string, AuthState>()
+
+  /**
+   * Its last answer at once, as a silent one takes long, and the lists are read again if it moved.
+   * Only the first is waited for: a window that was refused its list would not hear of it later.
+   */
+  private asItLastAnswered(
+    provider: Provider,
+    connectionId: string,
+    look: Promise<AuthState>,
+  ): Promise<AuthState> | AuthState {
+    const before = this.modelServersSaid.get(connectionId)
+    void look.then((now) => {
+      this.modelServersSaid.set(connectionId, now)
+      if (before !== undefined && !isDeepStrictEqual(now, before))
+        this.host.modelCatalogues().listsMoved(provider)
+    })
+    return before ?? look
   }
 
   /** What a removed connection offers: no model, and the connections still there to pick. */
