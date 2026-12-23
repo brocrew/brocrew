@@ -26,8 +26,11 @@ export function clearTempFilesDaily(
     if (running) return
     const worker = start({ kind: 'clear-temp-files', data })
     running = worker
-    worker.once('message', (reply: { ok: boolean; value?: TempFilesCleared }) => {
-      if (!reply.ok || reply.value === undefined) return
+    worker.once('message', (reply: { ok: boolean; value?: TempFilesCleared; error?: string }) => {
+      if (!reply.ok || reply.value === undefined) {
+        console.warn(`temp files were not cleared: ${reply.error ?? 'no answer'}`)
+        return
+      }
       kept = reply.value.kept
       const { cleared, held } = reply.value
       if (cleared.length + kept.length + held.length > 0)
