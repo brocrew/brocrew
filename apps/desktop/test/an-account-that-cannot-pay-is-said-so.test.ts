@@ -8,10 +8,7 @@ import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/t
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { ProviderDouble } from './lib/provider-double'
 import type { Provider } from '@brobot2/shared'
-import {
-  billingNotice,
-  transcriptMessageForDisplay,
-} from '../src/main/error-presentation'
+import { billingNotice, transcriptMessageForDisplay } from '../src/main/error-presentation'
 import type { SessionStore } from '../src/main/db/session-store'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { keyPolicies } from '../src/main/connections/index'
