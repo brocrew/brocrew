@@ -3,7 +3,8 @@ import type { AuthState } from '@brobot2/runtime'
 /**
  * What a check of the program's login says once a refusal remembered of that login is weighed. A
  * check ends the refusal it began under, unless the provider says a check cannot; one remembered
- * and not ended makes a usable login stale. An answer about some other login is left as it came.
+ * and not ended makes a usable login stale. Where no check can end it, neither does one that could
+ * not say. An answer about some other login is left as it came.
  */
 export function weighedSignInCheck(
   result: AuthState,
@@ -17,8 +18,11 @@ export function weighedSignInCheck(
   },
 ): { readonly auth: AuthState; readonly endsTheRefusal: boolean } {
   const asItCame = { auth: result, endsTheRefusal: false }
-  if (result.state !== 'usable' || result.notTheProgramLogin === true || !check.reached)
-    return asItCame
+  const refusalHolds =
+    result.state === 'usable'
+      ? result.notTheProgramLogin !== true
+      : result.state === 'unknown' && check.remembers?.aCheckEndsIt === false
+  if (!refusalHolds || !check.reached) return asItCame
   if (
     check.probe &&
     check.remembers?.aCheckEndsIt !== false &&

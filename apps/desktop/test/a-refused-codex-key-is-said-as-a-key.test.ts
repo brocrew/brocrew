@@ -25,10 +25,9 @@ import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
  * A Codex profile runs on the OpenAI API key a person saved in Providers: BroBot logs its home in
  * with the key, and Codex answers the launch's own sign-in probe with an `apiKey` account. When
  * OpenAI then refuses the key (401), Codex says `unauthorized` — and the conversation read
- * *"This profile’s sign-in was rejected… Start a new conversation to sign in again — the launcher will
- * offer it"*, while the launcher offers no sign-in at all as long as a key is saved. The runtime
+ * that the sign-in was refused, while a sign-in changes nothing as long as a key is saved. The runtime
  * marks the refusal `onAKey` (its own test is in `codex-runtime.test.ts`), and each surface says the
- * key. A profile on its ChatGPT sign-in keeps its notice word for word.
+ * key. A profile on its ChatGPT sign-in is told where to sign in again.
  *
  * ⚑ **And a refused Codex turn is a refused login, as a Claude one is** (§3–§4). A Codex turn that
  * failed on `unauthorized` used to stall its piece as *"its turn ended with this work still open"*,
@@ -80,17 +79,21 @@ describe('§1 · the conversation’s notice names the credential Codex refused'
     expect(notice?.text).not.toContain('Incorrect API key provided')
   })
 
-  it('⚑ control: on a ChatGPT sign-in, today’s words exactly', () => {
+  it('🔴 on a ChatGPT sign-in: the provider, and where to sign in again', () => {
+    expect(noticesFor(started('codex'), REFUSED(false)).at(-1)?.text).toBe(
+      'Codex refused this sign-in. Sign in again in Settings → Providers.',
+    )
+
     const [notice] = noticesFor(REFUSED(false))
     expect(notice?.text).toBe(
-      'This profile’s sign-in was rejected, so this conversation cannot continue. Start a new conversation to sign in again — the launcher will offer it.',
+      'The provider refused this sign-in. Sign in again in Settings → Providers.',
     )
   })
 })
 
 describe('§1b · a refused sign-in this app replaces by itself says so', () => {
-  const TODAY =
-    'This profile’s sign-in was rejected, so this conversation cannot continue. Start a new conversation to sign in again — the launcher will offer it.'
+  const refusedBy = (name: string) =>
+    `${name} refused this sign-in. Sign in again in Settings → Providers.`
   /** The refused turn's row, with the host's fact that the app replaces a refused copy. */
   const replaced = (onAKey = false): RuntimeEvent => ({
     ...REFUSED(onAKey),
@@ -118,12 +121,12 @@ describe('§1b · a refused sign-in this app replaces by itself says so', () => 
     )
   })
 
-  it('an older error without the adapter observation keeps the recorded generic notice', () => {
-    expect(errorOf(started('claude'), REFUSED(false))).toBe(TODAY)
+  it('an older error without the adapter observation gets the general notice', () => {
+    expect(errorOf(started('claude'), REFUSED(false))).toBe(refusedBy('Claude'))
   })
 
-  it('Codex without the replacement fact keeps its existing sentence', () => {
-    expect(errorOf(started('codex'), REFUSED(false))).toBe(TODAY)
+  it('Codex without the replacement fact is told where to sign in again', () => {
+    expect(errorOf(started('codex'), REFUSED(false))).toBe(refusedBy('Codex'))
   })
 
   it('⛔ a saved API key keeps its own sentence, whatever the fact says', () => {
@@ -132,10 +135,10 @@ describe('§1b · a refused sign-in this app replaces by itself says so', () => 
     expect(errorOf(started('codex'), replaced(true))).toBe(key)
   })
 
-  it('⛔ a row with no provider to name reads as today, even with the fact', () => {
-    expect(errorOf(replaced())).toBe(TODAY)
+  it('⛔ a row with no provider to name names none, even with the fact', () => {
+    expect(errorOf(replaced())).toBe(refusedBy('The provider'))
     // An older row carries neither.
-    expect(errorOf(REFUSED(false))).toBe(TODAY)
+    expect(errorOf(REFUSED(false))).toBe(refusedBy('The provider'))
   })
 })
 
