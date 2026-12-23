@@ -54,6 +54,7 @@ import {
   ipcMain as pluginIpcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   powerMonitor,
   protocol,
   session,
@@ -105,6 +106,7 @@ import {
   themeDefaultsFor,
 } from './themes/defaults'
 import { registerThemeIpc } from './themes/ipc'
+import { systemFollowsTheme } from './themes/system-scheme'
 import { themePictureSampler } from './themes/picture-samples'
 import { themeRoots } from './themes/state'
 import { ThemeStore } from './themes/store'
@@ -770,6 +772,7 @@ function start(ownership: HostGateVerdict): void {
       })
       await themes.start()
       if (memoryJournal.closing) return
+      systemFollowsTheme(nativeTheme, themes)
       workspaceStartup(app)?.assertDatabase()
       stopThemeIpc = registerThemeIpc(ipcMain, themes, (change) => {
         phoneAccess.themeChanged(change)

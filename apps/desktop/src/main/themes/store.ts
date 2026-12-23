@@ -256,6 +256,11 @@ export class ThemeStore implements ThemeAssetRegistry {
       : DEFAULT_THEME_BACKGROUND
   }
 
+  /** Whether the active theme's content is drawn light or dark. */
+  scheme(): 'light' | 'dark' {
+    return this.registry.get(this.active)?.loaded?.resolved.content?.scheme ?? 'light'
+  }
+
   titleBar(): TitleBarPalette {
     const theme = this.registry.get(this.active)?.loaded?.resolved
     if (!theme || this.active === 'classic') return CLASSIC_TITLE_BAR
