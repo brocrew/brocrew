@@ -36,7 +36,7 @@ export function storageParts(
       meaning: 'Installed plugins, catalogues and their data',
       colour: '#6d858f',
     },
-    cache: { name: 'Cache', meaning: 'Temporary files BroCrew can rebuild', colour: '#8b9460' },
+    cache: { name: 'Cache', meaning: 'Files BroCrew can rebuild', colour: '#8b9460' },
     'other-app-data': {
       name: 'Other app data',
       meaning: 'Settings and remaining app files',
