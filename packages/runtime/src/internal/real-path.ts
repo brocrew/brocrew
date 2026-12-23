@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from 'node:fs'
+import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
 /**
@@ -23,6 +23,21 @@ export function realResolve(path: string): string | null {
       tail.push(basename(head))
       head = parent
     }
+  }
+}
+
+/**
+ * Whether two paths are one folder on disk, as when one of them reaches it through a link: one
+ * folder has one device and file number. A folder that cannot be looked up is only itself.
+ */
+export function sameFolder(one: string, other: string): boolean {
+  if (one === other) return true
+  try {
+    const first = statSync(one, { bigint: true })
+    const second = statSync(other, { bigint: true })
+    return first.ino !== 0n && first.ino === second.ino && first.dev === second.dev
+  } catch {
+    return false
   }
 }
 

@@ -1,6 +1,5 @@
-import { statSync } from 'node:fs'
-
 import { checklistRun } from '../../native-run'
+import { sameFolder } from '../../internal/real-path'
 import { readCodexSkill, codexErrorIsAUsageLimit } from '../normalize'
 import { boundCommands } from '../../provider-commands'
 import { CODEX_COMMAND_PREFIX } from '../command-prefix'
@@ -52,19 +51,6 @@ export function validateCodexProtocolVersion(response: unknown): void {
   )
 }
 
-// Codex records a thread's folder resolved and answers a resume with that record, so a folder
-// reached through a link is written two ways. One folder has one device and file number.
-function sameFolder(written: string, answered: string): boolean {
-  if (written === answered) return true
-  try {
-    const one = statSync(written, { bigint: true })
-    const other = statSync(answered, { bigint: true })
-    return one.ino !== 0n && one.ino === other.ino && one.dev === other.dev
-  } catch {
-    return false
-  }
-}
-
 // A resume must prove both id and cwd in the response; only a start may use its known launch cwd.
 export function validatedThreadRef(
   response: unknown,
@@ -89,6 +75,7 @@ export function validatedThreadRef(
     )
   }
   if (opening === 'resumed' && targetRef) {
+    // Codex records a thread's folder resolved and answers a resume with that record.
     if (
       candidate.sessionId !== targetRef.sessionId ||
       !sameFolder(targetRef.cwd, parsed.data.cwd)

@@ -40,6 +40,7 @@ import type { LaunchSetting } from '../launch-settings'
 import { sessionAccountFrom, type SessionAccount } from '../session-account'
 import { sessionRefSchema, type SessionRef } from '../session-ref'
 import { AsyncQueue } from '../internal/async-queue'
+import { sameFolder } from '../internal/real-path'
 import type { ClaudeAuthTokenProviderAsync } from './auth'
 import { providerSignInWords, rejectedCredentialCause } from './credential-rejection'
 import { didNotAnswerInTime, withDeadline, withTimeout } from '../internal/bounded'
@@ -715,13 +716,16 @@ export class ClaudeSessionHandle implements SessionHandle {
     }
     if (this.opening === 'resumed' && this._targetRef) {
       const sameConversation = afterTheirReset || candidate.sessionId === this._targetRef.sessionId
-      if (!sameConversation || rawInitCwd !== this._targetRef.cwd) {
+      // Claude reports its folder resolved, which differs once a link has taken the folder's place.
+      if (!sameConversation || !sameFolder(this._targetRef.cwd, rawInitCwd)) {
         this.failResume(
           `resume mismatch: expected ${this._targetRef.sessionId}@${this._targetRef.cwd}, ` +
             `got ${candidate.sessionId}@${rawInitCwd || '(empty cwd)'}`,
         )
         return null
       }
+      // The conversation keeps the folder as it was written.
+      return { ...parsed.data, cwd: this._targetRef.cwd }
     }
     return parsed.data
   }
