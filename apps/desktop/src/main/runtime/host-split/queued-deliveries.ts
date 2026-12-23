@@ -256,7 +256,11 @@ export class QueuedDeliveries {
         session.flushing = null
         this.host.stateMayHaveMoved(session.id)
         if (endedWhatItTookWithoutATurn) this.flush(session)
-        else this.host.reopenForWhatWaits(session)
+        else {
+          // A compaction asked for while this prepared its turn goes first, and nothing else starts it.
+          this.host.compactBeforeTheNextInput(session)
+          this.host.reopenForWhatWaits(session)
+        }
       },
       (error: unknown) => {
         session.flushing = null
