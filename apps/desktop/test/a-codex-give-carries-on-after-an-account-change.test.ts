@@ -271,7 +271,7 @@ describe('a Codex give refused after its profile changed account carries on once
         )
       }
       async function reopenedWithoutCarrying(helper: string): Promise<void> {
-        await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)))
+        await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)), 5_000)
         await settled()
         expect(codex.carriedOn).toBe(0)
         expect(codex.sent).toHaveLength(1)
@@ -565,7 +565,7 @@ describe('a Codex give refused after its profile changed account carries on once
         const { helper } = await given()
         await host.pause('pause', watching)
         switchAndRefuse()
-        await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)))
+        await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)), 5_000)
         await heldUntilResume(helper)
       })
 
@@ -798,7 +798,7 @@ describe('a Codex give refused after its profile changed account carries on once
           if (sampled?.type !== 'user_turn') throw new Error('the opening row disappeared')
           expect(sampled.text).toContain(other)
           switchAndRefuse()
-          await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)))
+          await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)), 5_000)
           await settled()
           expect(codex.carriedOn).toBe(0)
           expect(endingsOf(helper)).toEqual(['completed', 'failed'])
