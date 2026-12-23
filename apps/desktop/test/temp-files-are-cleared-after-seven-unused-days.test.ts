@@ -497,18 +497,34 @@ it('does not lose the work in a worktree elsewhere when a copy of it is in the f
   expect(git(live, 'status', '--porcelain')).toBe('?? new.txt')
 })
 
-it('keeps a code copy with a change in its submodule', () => {
+it.each(['a changed file in it', 'another commit chosen, saved elsewhere'])(
+  'keeps a code copy with a change to its submodule: %s',
+  (change) => {
+    const files = ['-c', 'protocol.file.allow=always']
+    const source = repository(join(root, 'source'))
+    const lib = repository(join(root, 'lib'))
+    git(lib, 'commit', '-q', '--allow-empty', '-m', 'second')
+    git(source, ...files, 'submodule', '--quiet', 'add', lib, 'lib')
+    git(source, 'config', '-f', '.gitmodules', 'submodule.lib.ignore', 'all')
+    git(source, 'commit', '-qam', 'lib')
+    const copy = clone(join(tmp, 'job'))
+    git(copy, ...files, 'submodule', '--quiet', 'update', '--init')
+    git(join(copy, 'lib'), 'remote', 'set-url', 'origin', 'https://example.invalid/lib.git')
+    if (change.startsWith('another')) git(join(copy, 'lib'), 'switch', '-q', '--detach', 'HEAD~1')
+    else writeFileSync(join(copy, 'lib', 'notes.txt'), 'changed')
+    expect(clearAfter(8).kept).toEqual([{ name: 'job', why: 'unsaved' }])
+  },
+)
+
+it('deletes a code copy whose submodule is saved elsewhere too', () => {
   const files = ['-c', 'protocol.file.allow=always']
   const source = repository(join(root, 'source'))
   git(source, ...files, 'submodule', '--quiet', 'add', repository(join(root, 'lib')), 'lib')
-  git(source, 'config', '-f', '.gitmodules', 'submodule.lib.ignore', 'all')
   git(source, 'commit', '-qam', 'lib')
   const copy = clone(join(tmp, 'job'))
   git(copy, ...files, 'submodule', '--quiet', 'update', '--init')
   git(join(copy, 'lib'), 'remote', 'set-url', 'origin', 'https://example.invalid/lib.git')
-  expect(clearAfter(6.9).kept).toEqual([])
-  writeFileSync(join(copy, 'lib', 'notes.txt'), 'changed')
-  expect(clearAfter(8).kept).toEqual([{ name: 'job', why: 'unsaved' }])
+  expect(clearAfter(8).cleared).toEqual(['job'])
 })
 
 it('does not lose the commits of a submodule in a worktree', () => {
