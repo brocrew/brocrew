@@ -4,7 +4,11 @@ import { runtimeEventSchema } from '../src/events'
 import type { ThreadItem } from '../src/codex/protocol/v2/ThreadItem'
 import { completedTurn } from './fixtures/codex-protocol'
 
+// Spread in, so the message also type-checks against a Codex whose protocol lacks or requires it.
+const newerFields = { fileEnvironment: null }
+
 const empty = {
+  ...newerFields,
   type: 'agentMessage',
   id: 'fictional-message',
   text: '',
