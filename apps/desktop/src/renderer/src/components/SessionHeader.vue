@@ -563,6 +563,11 @@ const panelToggleName = computed(() =>
   flex-wrap: wrap;
 }
 
+/* Check again doesn't make the line taller, so the conversation below stays where it is. */
+.session-header:not(.compact) > .header-state > .bb-button {
+  margin-block: calc(-1 * var(--space-7));
+}
+
 /* Under its ⋯, ending where the ⋯ ends. */
 .more-menu {
   position: fixed;

@@ -24,6 +24,7 @@ import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { ownerName } from './whose-words'
 import { NO_SURFACE, type UnclaimedSession } from './unclaimed-sessions'
 import type { OneLook } from './answer-reads'
+import { type HostedSession, livenessFor } from './hosted-session'
 import { whyNoSettingForItsNextStart } from './reopens'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { ReopenAndAttach } from './reopen-and-attach'
@@ -98,15 +99,6 @@ export class WindowLooksAndClaims {
     arrived?: Promise<void>,
   ): Promise<ResumedSession> {
     const thisLook = this.startLooking(sessionId, sink)
-    const opening = this.host.slots().get(sessionId)
-    if (
-      arrived === undefined &&
-      claim &&
-      opening?.session === null &&
-      opening.ownerId === null &&
-      recordedServerLaunch(this.deps.store, sessionId) !== undefined
-    )
-      arrived = opening.arrived
     const waiting =
       arrived !== undefined || this.host.startupRepairs().has(sessionId)
         ? this.host.beginOwnedWait(sink.ownerId)
@@ -202,10 +194,12 @@ export class WindowLooksAndClaims {
     if (looking.size === 0) this.host.lookingAtItsRecord().delete(sessionId)
   }
 
-  serverReattached(sessionId: string, liveness: SessionLiveness): void {
-    for (const look of this.host.lookingAtItsRecord().get(sessionId)?.values() ?? []) {
-      if (look.sink.alive && look.sink.aPersonIsBehindIt)
-        look.sink.sendLiveness({ sessionId, liveness, serverReattached: true })
+  serverAnswered(sessionId: string, session: HostedSession | null): void {
+    for (const { sink } of this.host.lookingAtItsRecord().get(sessionId)?.values() ?? []) {
+      if (!sink.alive || !sink.aPersonIsBehindIt) continue
+      const liveness =
+        session === null ? this.recordedHandover(sessionId, sink).liveness : livenessFor(session)
+      sink.sendLiveness({ sessionId, liveness, serverReattached: true })
     }
   }
 
