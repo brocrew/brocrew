@@ -236,6 +236,9 @@ export function doorOverModules(
               `connection ${id} is removed, but its service on ${of.host} may still be there: ${errorMessage(error)}`,
             ),
           )
+        // Added again, it is set up again: what it last answered no longer holds.
+        serverAnswers.delete(id)
+        reachedServers.delete(id)
       },
       addServer,
     },
@@ -243,9 +246,20 @@ export function doorOverModules(
     ownStanding: (connectionId) => {
       const running = serverChecks.get(connectionId)
       if (running !== undefined) return running.standing
+      const current = recorded().find((one) => one.id === connectionId)
       const connection =
-        recorded().find((one) => one.id === connectionId) ??
+        current ??
         SUPPORTED_PROVIDERS.map((provider) => removed(provider, connectionId)).find(Boolean)
+      // A check sets the server up, so a removed one is not asked.
+      if (current === undefined && connection?.sshHost != null)
+        return Promise.resolve({
+          offered: false,
+          auth: {
+            state: 'unknown',
+            reason: 'This connection was removed.',
+            server: 'cannot-connect',
+          },
+        })
       const stop = new AbortController()
       const standing = ownStandingOf(connection, keys, keyCommands.refusals, {
         link: servers,

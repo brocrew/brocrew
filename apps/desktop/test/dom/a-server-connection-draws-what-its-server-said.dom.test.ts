@@ -202,7 +202,7 @@ it('Remove asks first, in the server words, and removes it the way any connectio
   inPane('server-remove')!.click()
   await settle()
   expect(said(inPane('server-remove-confirmation'))).toContain(
-    'Remove this server? Nothing on the server is deleted.',
+    'Remove this server? Its conversations stop until you add it again.',
   )
   inPane('server-remove-cancel')!.click()
   await settle()

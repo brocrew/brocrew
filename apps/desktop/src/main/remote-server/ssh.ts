@@ -38,7 +38,7 @@ export function spawnSsh(
   )
 }
 
-interface SshResult {
+export interface SshResult {
   readonly code: number | null
   readonly stdout: string
   readonly stderr: string

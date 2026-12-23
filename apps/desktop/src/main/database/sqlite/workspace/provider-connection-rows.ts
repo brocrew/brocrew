@@ -112,6 +112,27 @@ export function deleteConnectionRow(db: AppDatabase, id: string): void {
   db.prepare('DELETE FROM provider_connection WHERE id = ?').run(id)
 }
 
+/** The provider's removed row that ran on this SSH host, the last added first. */
+export function removedServerRow(
+  db: AppDatabase,
+  provider: string,
+  sshHost: string,
+): { readonly id: string } | undefined {
+  return db
+    .prepare(
+      `SELECT id FROM provider_connection
+       WHERE provider = ? AND ssh_host = ? AND enabled = 0 ORDER BY rowid DESC LIMIT 1`,
+    )
+    .get(provider, sshHost) as { id: string } | undefined
+}
+
+/** Enable a removed row under a name; `false` when the provider already has one by this name. */
+export function enableConnectionRow(db: AppDatabase, id: string, name: string): boolean {
+  return unlessTheNameIsTaken(() =>
+    db.prepare('UPDATE provider_connection SET name = ?, enabled = 1 WHERE id = ?').run(name, id),
+  )
+}
+
 /** Disable a row under a new name; `false` when the provider already has one by this name. */
 export function disableConnectionRow(db: AppDatabase, id: string, name: string): boolean {
   return unlessTheNameIsTaken(() =>

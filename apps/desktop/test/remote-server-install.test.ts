@@ -113,6 +113,8 @@ if [ "$verb" = disable ]; then
   if [ "$3" = --now ] && [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null; then
     while kill -0 "$(cat "$pid")" 2>/dev/null; do sleep 0.02; done
   fi
+  # As the real one, it ends as failed when the unit's file is gone.
+  [ -f "$HOME/.config/systemd/user/$unit.service" ] || exit 1
 fi
 if [ "$verb" = restart ] && [ ! -f "${root}/no-start" ]; then
   [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
@@ -412,14 +414,23 @@ describe.skipIf(process.platform === 'win32')(
           throw new Error('No turn runs in this test')
         },
       }
-      const door = aDoorOverServers(link, records, undefined, {
-        remove: async (id) => {
-          records.splice(
-            records.findIndex((one) => one.id === id),
-            1,
-          )
+      const gone: ProviderConnection[] = []
+      const door = aDoorOverServers(
+        link,
+        records,
+        undefined,
+        {
+          remove: async (id) => {
+            gone.push(
+              ...records.splice(
+                records.findIndex((one) => one.id === id),
+                1,
+              ),
+            )
+          },
         },
-      })
+        (provider, id) => gone.find((one) => one.provider === provider && one.id === id),
+      )
       return { door, add: (id: string, provider: Provider) => records.push(onTheBox(id, provider)) }
     }
     const setUpsDone = () => calls('done.log', 'server.mjs.XXXXXX')
@@ -450,6 +461,50 @@ describe.skipIf(process.platform === 'win32')(
       expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
       expect(unitOf('c2')).toEqual({ running: true, enabled: true })
     })
+
+    it('asks nothing of a server for a connection removed there', async () => {
+      say('linger', 'yes')
+      const { door } = aDoorOnTheBox([[CONNECTION, 'claude']])
+      expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
+      await door.connections.remove(CONNECTION, 'claude')
+      expect(door.lastServerStanding(CONNECTION)).toBeUndefined()
+
+      const asked = calls('ssh.log', '')
+      expect(await door.ownStanding(CONNECTION)).toMatchObject({
+        offered: false,
+        auth: { state: 'unknown', reason: 'This connection was removed.' },
+      })
+      expect(calls('ssh.log', '')).toBe(asked)
+      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+    })
+
+    it.each(['still there', 'deleted meanwhile'] as const)(
+      'sets a removed connection up again once it is added again, with its folder %s',
+      async (folder) => {
+        say('linger', 'yes')
+        const { door, add } = aDoorOnTheBox([[CONNECTION, 'claude']])
+        expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
+        const memory = join(agentHostFolder(home, CONNECTION), 'profiles/brobot/claude/memory')
+        mkdirSync(memory, { recursive: true })
+        writeFileSync(join(memory, 'MEMORY.md'), '- A fictional fact\n')
+        await door.connections.remove(CONNECTION, 'claude')
+        expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+        if (folder === 'deleted meanwhile')
+          rmSync(agentHostFolder(home, CONNECTION), { recursive: true })
+
+        add(CONNECTION, 'claude')
+        expect(await door.ownStanding(CONNECTION)).toMatchObject({
+          offered: true,
+          auth: { state: 'usable' },
+        })
+        expect(unitOf(CONNECTION)).toEqual({ running: true, enabled: true })
+        expect(existsSync(join(memory, 'MEMORY.md'))).toBe(folder === 'still there')
+        // It stays set up: nothing of the removal is left to undo it later.
+        const enabled = calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)
+        expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
+        expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(enabled)
+      },
+    )
 
     it.each(['runs to its end', 'is ended by its ssh being gone'] as const)(
       'leaves nothing of a connection removed while its first setup runs on the server, which %s, and no other service is touched',

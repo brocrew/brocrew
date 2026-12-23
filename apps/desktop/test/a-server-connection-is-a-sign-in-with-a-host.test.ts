@@ -155,6 +155,52 @@ describe('adding a server', () => {
     await f.remove(id)
     expect(f.list('codex').map((one) => one.id)).toEqual(['codex:sign-in'])
   })
+
+  it('brings a removed server back when its address is added again, under the name now given', async () => {
+    const f = await face()
+    const { id } = f.addServer(add)
+    await f.remove(id)
+    const again = f.addServer({ ...add, name: 'Back again' })
+    expect(again).toMatchObject({ id, name: 'Back again', host: 'build-box' })
+    expect(f.list('codex').map((one) => one.id)).toEqual(['codex:sign-in', id])
+    // Each time, not only once.
+    await f.remove(id)
+    expect(f.addServer(add).id).toBe(id)
+  })
+
+  it('takes another user, another address or another provider for another server', async () => {
+    const f = await face()
+    const { id } = f.addServer({ ...add, host: 'ana@build-box' })
+    await f.remove(id)
+    for (const [name, host] of [
+      ['Another user', 'ben@build-box'],
+      ['No user', 'build-box'],
+      ['Another address', 'ana@build-box-2'],
+    ] as const)
+      expect(f.addServer({ ...add, name, host }).id).not.toBe(id)
+    expect(f.addServer({ ...add, name: 'Same', host: ' ana@build-box ' }).id).toBe(id)
+  })
+
+  it('brings back the one added last, then the one before it', async () => {
+    const f = await face()
+    const first = f.addServer(add).id
+    const second = f.addServer({ ...add, name: 'Second' }).id
+    await f.remove(first)
+    await f.remove(second)
+    expect(f.addServer(add).id).toBe(second)
+    expect(f.addServer({ ...add, name: 'Second' }).id).toBe(first)
+  })
+
+  it('leaves the removed one removed when its new name is taken', async () => {
+    const f = await face()
+    const { id } = f.addServer(add)
+    await f.remove(id)
+    f.addServer({ ...add, name: 'Taken', host: 'other' })
+    expect(() => f.addServer({ ...add, name: 'Taken' })).toThrow(
+      'A connection with this name already exists.',
+    )
+    expect(f.addServer(add).id).toBe(id)
+  })
 })
 
 describe('the door over a server connection', () => {

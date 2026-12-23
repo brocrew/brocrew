@@ -113,7 +113,7 @@ async function remove(): Promise<void> {
         <p class="line">
           {{
             onServer
-              ? 'Remove this server? Nothing on the server is deleted.'
+              ? 'Remove this server? Its conversations stop until you add it again.'
               : 'Remove this connection?'
           }}
         </p>
