@@ -1,9 +1,5 @@
-import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
+import { swiftDriver } from './lib/swift-driver'
 
 /**
  * The Mac helper's transcript, compiled with a driver that feeds it recognition results in order.
@@ -11,8 +7,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
  * carries speech metadata; the final one after Stop), and the audio seconds its words span, which
  * the recognizer leaves at zero when it gives no timing.
  */
-const NATIVE = fileURLToPath(new URL('../native/voice/transcript.swift', import.meta.url))
-const DRIVER = `
+const transcript = swiftDriver(
+  'transcript.swift',
+  `
 var transcript = Transcript()
 while let line = readLine() {
     let parts = line.components(separatedBy: "\\t")
@@ -21,45 +18,18 @@ while let line = readLine() {
         closesUtterance: parts[1] == "closes")
 }
 print(transcript.text)
-`
+`,
+)
 const onMac = process.platform === 'darwin'
-let dir = ''
-let compiled: { status: number | null; stderr: string } = { status: null, stderr: '' }
-
-// Compiled once. A failed compile fails each case by itself.
-beforeAll(() => {
-  if (!onMac) return
-  dir = mkdtempSync(join(tmpdir(), 'voice-transcript-'))
-  writeFileSync(join(dir, 'main.swift'), DRIVER)
-  compiled = spawnSync(
-    '/usr/bin/xcrun',
-    [
-      'swiftc',
-      '-module-cache-path',
-      join(dir, 'cache'),
-      NATIVE,
-      join(dir, 'main.swift'),
-      '-o',
-      join(dir, 'driver'),
-    ],
-    { encoding: 'utf8' },
-  )
-}, 120_000)
-
-afterAll(() => {
-  if (dir) rmSync(dir, { recursive: true, force: true })
-})
 
 type Step = [text: string, closes?: 'closes' | '', span?: [start: number, end: number]]
 
 function heard(...steps: Step[]): string {
-  const input = steps
-    .map(([text, closes = '', [start, end] = [0, 0]]) => [text, closes, start, end].join('\t'))
-    .join('\n')
-  expect(compiled.status, compiled.stderr).toBe(0)
-  const run = spawnSync(join(dir, 'driver'), [], { input: `${input}\n`, encoding: 'utf8' })
-  expect(run.status, run.stderr).toBe(0)
-  return run.stdout.trim()
+  return transcript(
+    steps
+      .map(([text, closes = '', [start, end] = [0, 0]]) => [text, closes, start, end].join('\t'))
+      .join('\n'),
+  )
 }
 
 it.runIf(onMac)('keeps the words when the silence stop ends on an empty result', () => {

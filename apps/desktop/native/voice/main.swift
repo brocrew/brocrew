@@ -77,8 +77,8 @@ final class LocalVoice {
                 }
                 if let result, result.isFinal {
                     self.finish(text: self.transcript.text)
-                } else if error != nil {
-                    self.deliver(orElse: "recognition")
+                } else if let error {
+                    self.deliver(orElse: recognitionFailure(error as NSError))
                 }
             }
         }
