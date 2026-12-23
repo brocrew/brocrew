@@ -391,7 +391,8 @@ export class SharedSkillLibrary {
           await flushSkillTree(target, this.fs, this.platform, this.userData)
           if (await exists(source, this.fs)) {
             await assertSkillPathsAreReal(this.userData, [source], this.fs)
-            await retrying(() => this.fs.rm(source, { recursive: true }), retry)
+            // Just copied: a removal cut short by a brief hold would leave a part to import again.
+            await retrying(() => this.fs.rm(source, { recursive: true }), identical ? retry : {})
           }
           await syncFolder(sourceRoot, this.fs)
           for (const previous of state.receipts) {

@@ -25,6 +25,25 @@ async function anOldSkill(profile: string, name: string): Promise<string> {
   return folder
 }
 
+it('waits out a brief hold on a skill an agent’s start has just copied', async () => {
+  const held = await anOldSkill('lark', 'new-recipe')
+  let refusals = 2
+  const fs: RecoveryFs = {
+    ...nodeFs,
+    rm: async (path, options) => {
+      if (path === held && refusals > 0) {
+        refusals -= 1
+        throw Object.assign(new Error('fictional held file'), { code: 'EBUSY' })
+      }
+      return nodeFs.rm(path, options)
+    },
+  }
+  const library = new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'win32')
+  await library.convert()
+  expect(await readdir(join(root, 'provider-homes/default/lark/codex/skills'))).toEqual([])
+  expect(await readdir(library.active)).toEqual(['new-recipe'])
+})
+
 describe.each([...new Set([process.platform, 'win32' as const])])('moving on %s', (platform) => {
   it('is tried once at an agent’s start, and done once it is allowed', async () => {
     const refused = await anOldSkill('lark', 'kept-recipe')

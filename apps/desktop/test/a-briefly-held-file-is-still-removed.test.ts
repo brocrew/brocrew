@@ -65,6 +65,23 @@ describe.runIf(process.platform === 'win32')('while another program briefly hold
     expect(existsSync(source)).toBe(false)
   }, 30_000)
 
+  it('moves it whole at an agent’s start too', async () => {
+    const source = join(root, 'provider-homes/default/lark/codex/skills/recipe-check')
+    await mkdir(source, { recursive: true })
+    await writeFile(
+      join(source, 'SKILL.md'),
+      '---\nname: recipe-check\ndescription: Fictional.\n---\n',
+    )
+    await writeFile(join(source, 'notes.md'), 'Fictional notes.')
+    const library = new SharedSkillLibrary(root, homesIn(root))
+    holdBriefly(join(source, 'notes.md'))
+
+    await library.convert()
+
+    expect(await readdir(library.active)).toEqual(['recipe-check'])
+    expect(existsSync(source)).toBe(false)
+  }, 30_000)
+
   it('records a plugin’s profile change', async () => {
     const id = '11111111-1111-4111-a111-111111111114'
     const ledger = new PluginProfileLedger(root)
