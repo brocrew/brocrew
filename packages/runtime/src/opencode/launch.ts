@@ -119,7 +119,7 @@ export interface PreparedLaunch {
   readonly memoryFolders: readonly string[]
   readonly onOllama: boolean
   /** Whether BroCrew's instructions and tools fit a model; true where that is not known. */
-  fits(model: string): Promise<boolean>
+  fits(model: string, signal: AbortSignal): Promise<boolean>
   close(): Promise<void>
 }
 
@@ -230,7 +230,7 @@ export async function prepareLaunch(
     },
     mcpServers: Object.keys(servers),
     onOllama: limits.onOllama,
-    fits: async (model) => isEnough((await contextsFor(model, [model])).get(model)),
+    fits: async (model, signal) => isEnough((await contextsFor(model, [model], signal)).get(model)),
     memoryFolders: [home, await realpath(home)].map((folder) => join(folder, 'memory')),
     async close() {
       if (instructions) await rm(instructions, { force: true })

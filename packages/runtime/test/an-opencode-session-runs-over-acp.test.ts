@@ -45,6 +45,9 @@ let sentKeys: (string | undefined)[] = []
 let shows: Record<string, unknown> = {}
 /** What `/api/ps` answers of the models that are loaded. */
 let loaded: { name: string; context_length: number }[] = []
+/** A model is still being read from disk, and how many loads were asked for. */
+let isLoading = false
+let loads = 0
 /** Set to have the endpoint answer something else. */
 let answers: { status: number; body?: string } | undefined
 let endpoint: Server
@@ -58,8 +61,12 @@ beforeEach(async () => {
   answers = undefined
   shows = {}
   loaded = []
+  isLoading = false
+  loads = 0
   endpoint = createServer((request, response) => {
     if (request.url === '/api/generate' || request.url === '/api/ps') {
+      if (request.url === '/api/generate') loads += 1
+      if (isLoading) return
       response.end(JSON.stringify({ models: loaded }))
       return
     }
@@ -381,7 +388,9 @@ describe('an OpenCode turn a model cannot run', () => {
     await handle.setModel('other-model')
     await handle.send('go')
     await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'failed' }))
-    expect(seen('error')).toEqual([expect.objectContaining({ message: TOO_LITTLE })])
+    expect(seen('error')).toEqual([
+      expect.objectContaining({ presentation: expect.objectContaining({ message: TOO_LITTLE }) }),
+    ])
     expect(prompts()).toBe(0)
 
     loaded = [{ name: 'other-model', context_length: 64_000 }]
@@ -389,6 +398,24 @@ describe('an OpenCode turn a model cannot run', () => {
     await vi.waitFor(() => expect(prompts()).toBe(1))
     acp.prompt!.resolve({ stopReason: 'end_turn' })
     await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' }))
+  })
+
+  it('stops at once while a model switched to is loading, and asks again at the next send', async () => {
+    const { acp, handle, seen } = await onOllama({ systemHint: 'Rye and oat. '.repeat(2_000) })
+    isLoading = true
+    const before = loads
+    await handle.setModel('other-model')
+    const sent = handle.send('go')
+    await vi.waitFor(() => expect(loads).toBe(before + 1))
+    await handle.interrupt()
+    await sent
+    expect(seen('turn').at(-1)).toMatchObject({ state: 'interrupted' })
+
+    isLoading = false
+    loaded = [{ name: 'other-model', context_length: 4_096 }]
+    await handle.send('go')
+    await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'failed' }))
+    expect(acp.requests.filter((one) => one.method === 'session/prompt')).toEqual([])
   })
 
   it.each(['refused', 'completed'])(

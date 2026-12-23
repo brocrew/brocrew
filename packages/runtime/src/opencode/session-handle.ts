@@ -44,7 +44,7 @@ import type { SessionRef } from '../session-ref'
 import type { ToolAnswer } from '../tool-answer'
 import { isRecord, readOptionalString, readString } from '../wire-values'
 import { endpointModelOf, opencodeModel, type PreparedLaunch } from './launch'
-import { modelFailure, tooLittleContext } from './model-failure'
+import { modelFailure } from './model-failure'
 import { OpencodeNormalizer, type MessageReceipt } from './normalize'
 import { mcpToolOf } from './tool-naming'
 import { elicitationAnswer, permissionAnswer, permissionCard, questionsOf } from './requests'
@@ -108,6 +108,8 @@ export class OpencodeSessionHandle implements SessionHandle {
   private closing: Promise<void> | null = null
   /** The model last found to have room for what every request carries. */
   private fitting: string | undefined
+  /** Ends the wait for a model that is being loaded to see whether it has that room. */
+  private checking: AbortController | undefined
 
   constructor(
     private readonly transport: StdioTransport,
@@ -323,6 +325,7 @@ export class OpencodeSessionHandle implements SessionHandle {
     this.settleCards()
     if (this.machine.hasActiveTurn) {
       this.machine.requestInterrupt()
+      this.checking?.abort()
       this.transport.notify('session/cancel', { sessionId: this.sessionRef.sessionId })
       return Promise.resolve()
     }
@@ -353,6 +356,7 @@ export class OpencodeSessionHandle implements SessionHandle {
 
   private async doClose(): Promise<void> {
     this.machine.beginClose()
+    this.checking?.abort()
     this.settleCards()
     await this.transport.close()
     await this.prepared.close()
@@ -387,18 +391,18 @@ export class OpencodeSessionHandle implements SessionHandle {
       return
     }
     const model = this.models.effective
-    const isTooSmall =
-      model !== undefined && model !== this.fitting && !(await this.prepared.fits(model))
-    if (!isTooSmall) this.fitting = model
+    const isTooSmall = model !== undefined && model !== this.fitting && !(await this.fits(model))
     // OpenCode ignores a cancel with no prompt out, so a stop asked meanwhile ends the turn here.
     if (this.machine.stopAskedOfTheOpenWork) {
       this.machine.failTurn('Stopped before it was sent.', { neverSent: true })
       return
     }
     if (isTooSmall) {
-      this.machine.failTurn(tooLittleContext(this.prepared.onOllama), { neverSent: true })
+      const said = `What every request carries exceeds the context length of ${model}.`
+      this.machine.failTurn(said, { neverSent: true })
       return
     }
+    this.fitting = model
     const command = /^\/(\S+)/.exec(text.trim())?.[1]
     if (command !== undefined && this.unrunnable.has(command)) {
       this.machine.failTurn(`OpenCode’s /${command} can’t run here yet.`, { neverSent: true })
@@ -414,6 +418,11 @@ export class OpencodeSessionHandle implements SessionHandle {
         (answer) => this.answered(answer),
         (error: unknown) => this.refused(error),
       )
+  }
+
+  private fits(model: string): Promise<boolean> {
+    this.checking = new AbortController()
+    return this.prepared.fits(model, this.checking.signal)
   }
 
   private takeInput(): void {
