@@ -42,6 +42,7 @@ export {
   claudeKeychainTokenProviderAsync,
   claudeKeychainTokenProviderForALaunch,
   claudeAuthHealthAsync,
+  claudeLoginNow,
   claudeLoginState,
   claudeLoginStateWithAKey,
   defaultKeychainReader,
