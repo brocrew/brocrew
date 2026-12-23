@@ -71,13 +71,3 @@ export async function checkOpencodeEndpoint(
   )
   return 'refused' in read ? read.refused : { ok: true }
 }
-
-const HERE = new Set(['127.0.0.1', 'localhost', '[::1]'])
-
-/** What to do about an Ollama server that doesn't answer. */
-export function ollamaUnreachedSays({ baseUrl }: Pick<ProviderConnection, 'baseUrl'>): string {
-  const at = URL.parse(baseUrl ?? '')
-  return at === null || HERE.has(at.hostname)
-    ? "Couldn't reach Ollama. Open it, then press Check again."
-    : `Couldn't reach Ollama at ${at.host}. Check that it's running, then press Check again.`
-}

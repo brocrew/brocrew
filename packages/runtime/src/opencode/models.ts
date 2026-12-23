@@ -1,5 +1,5 @@
 import type { ApiKeyCheck } from '../provider-auth-policy'
-import { StartFailed, StartRefused } from '../runtime'
+import { StartRefused } from '../runtime'
 import {
   isRecord,
   readField,
@@ -26,8 +26,6 @@ export type EndpointListing =
   | {
       /** `unreached`: nothing answered at its address. */
       readonly refused: Extract<ApiKeyCheck, { ok: false }> & { readonly unreached?: true }
-      /** False when no usable answer came back, which is not the endpoint refusing. */
-      readonly answered: boolean
       readonly cause?: unknown
     }
 
@@ -43,6 +41,23 @@ function effortsOf(entry: unknown): Pick<EndpointModel, 'efforts' | 'defaultEffo
   }
 }
 
+const HERE = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+/** What to do about an Ollama that isn't there. */
+export function ollamaUnreachedSays(baseUrl: string, then: string): string {
+  const { host, hostname } = new URL(baseUrl)
+  return HERE.has(hostname)
+    ? `Couldn't reach Ollama. Open it, then ${then}.`
+    : `Couldn't reach Ollama at ${host}. Check that it's running, then ${then}.`
+}
+
+/** What a conversation says when its model server isn't there. One that takes no key is an Ollama. */
+export const unreachedSays = ({ baseUrl, apiKey }: OpencodeStart): string =>
+  apiKey === undefined
+    ? ollamaUnreachedSays(baseUrl, 'send your message again')
+    : `Couldn't reach ${new URL(baseUrl).host}. Send your message again in a moment. ` +
+      'If it still fails, check the address in Settings → Providers.'
+
 /**
  * The models the connection's endpoint serves, as it lists them, or why not. A connection check
  * and a start both read it here, so they agree on what works.
@@ -56,11 +71,9 @@ export async function readEndpointModels(
   const { host } = new URL(url)
   const refused = (reason: string, more?: { rejected: true }): EndpointListing => ({
     refused: { ok: false, reason, ...more },
-    answered: true,
   })
   const unusable = (reason: string, cause?: unknown): EndpointListing => ({
     refused: { ok: false, reason },
-    answered: false,
     cause,
   })
   let response: Response
@@ -72,7 +85,6 @@ export async function readEndpointModels(
   } catch (cause) {
     return {
       refused: { ok: false, reason: `Couldn't reach ${host}.`, unreached: true },
-      answered: false,
       cause,
     }
   }
@@ -110,10 +122,10 @@ export async function endpointModels(
 ): Promise<readonly EndpointModel[]> {
   const read = await readEndpointModels(start, signal)
   if ('models' in read) return read.models
-  const { refused, answered, cause } = read
-  if (!answered) throw new StartFailed(refused.reason, { cause })
-  throw new StartRefused('opencode', 'for the model list', refused.reason, {
-    cause: refused,
+  const { refused, cause = refused } = read
+  const said = refused.unreached ? unreachedSays(start) : refused.reason
+  throw new StartRefused('opencode', 'for the model list', said, {
+    cause,
     isOurWords: true,
   })
 }
