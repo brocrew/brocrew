@@ -437,7 +437,7 @@ it('keeps a git folder whose files are elsewhere', () => {
 
 it('keeps a git folder git cannot read', () => {
   // Nor may it take one higher up for this one.
-  git(root, 'init', '-q')
+  repository(root, 'top.txt')
   write(join(tmp, 'broken', '.git'), 'gitdir: /nowhere/at/all')
   write(join(tmp, 'hollow', '.git', 'description'))
   expect(clearAfter(8).kept).toEqual([
