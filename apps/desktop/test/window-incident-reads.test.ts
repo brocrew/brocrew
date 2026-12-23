@@ -99,8 +99,9 @@ describe('window incident dependency reuse', () => {
       const first = f.store.messagesWaitingIn('one', unread)
       expect(first).toEqual(snapshot.owners[0]?.messages)
       expect(unread.count).toBe(1)
-      Object.assign(first, { 0: 'Changed by a caller.' })
-      expect(f.store.messagesWaitingIn('one')).toEqual(snapshot.owners[0]?.messages)
+      // The worker's facts are answered as they are: no copy is made for a read.
+      expect(first).toBe(snapshot.owners[0]?.messages)
+      expect(f.store.messagesWaitingIn('one')).toBe(first)
       expect(f.store.lastAskToStop('one', unread)).toBeNull()
       expect(f.store.reconciliationOwners()).toEqual(['one'])
       for (const [read] of [f.store.reconciliationWork(), f.store.openPiecesOf('one')]) {
@@ -126,11 +127,10 @@ describe('window incident dependency reuse', () => {
     expect(f.stop).toHaveBeenCalledOnce()
   })
 
-  it('reuses only the two facts in scope, separates owners and row bounds, and isolates mutations', () => {
+  it('reuses only the two facts in scope, separates owners and row bounds, and answers a kept fact as it is', () => {
     const { cache, store, held, stop, routes } = fixture()
     const first = cache.run(() => store.messagesWaitingIn('one'))
-    Object.assign(first, { 0: 'a caller changed its array' })
-    expect(cache.run(() => store.messagesWaitingIn('one'))).toEqual([])
+    expect(cache.run(() => store.messagesWaitingIn('one'))).toBe(first)
     cache.run(() => {
       store.messagesWaitingIn('two')
       store.messagesWaitingIn('one', undefined, 1)
