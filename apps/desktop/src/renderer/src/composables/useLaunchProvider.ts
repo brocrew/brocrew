@@ -80,6 +80,7 @@ export function useLaunchProvider(
                 ? selectedConnectionReady.value
                 : ready,
             program: program === undefined ? null : { standing: program.standing },
+            setUp: (modelLists.choices(provider as Provider)?.connections?.length ?? 0) > 0,
           }
         }),
       })
