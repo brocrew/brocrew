@@ -27,7 +27,12 @@ export interface ProfileSignIn {
   /** What the last gesture said, in the words of whoever produced it. Never a credential. */
   readonly notice: string | null
   readonly noticeSummary?: string | null
-  check(probe?: boolean): Promise<void>
+  check(): Promise<void>
+  /**
+   * A person's Check again. A refused sign-in is asked of the provider's program, which may have
+   * renewed it; signed out, reading the login finds a new one, and the program has none to try.
+   */
+  checkAgain(): Promise<void>
   signIn(): Promise<void>
   copyMachineSignIn(): Promise<void>
   cancel(): Promise<void>
@@ -107,7 +112,8 @@ export function useProfileSignIn(
     get noticeSummary() {
       return gesture.noticeSummary
     },
-    check: (probe = false) => gesture.check(undefined, probe),
+    check: () => gesture.check(),
+    checkAgain: () => gesture.check(undefined, fact.auth?.state === 'stale'),
     signIn: () => gesture.signIn(),
     copyMachineSignIn: () => gesture.copyMachineSignIn(),
     cancel: () => gesture.cancel(),
