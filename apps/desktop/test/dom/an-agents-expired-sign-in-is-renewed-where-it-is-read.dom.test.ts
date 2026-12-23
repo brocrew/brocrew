@@ -165,6 +165,33 @@ describe('an agent’s expired sign-in, renewed where it is read', () => {
     })
   })
 
+  it.each([
+    { provider: 'codex', width: 390, from: 24, wide: 342 },
+    { provider: 'codex', width: 1200, from: 220, wide: 760 },
+    { provider: 'claude', width: 390, from: 24, wide: 342 },
+    { provider: 'claude', width: 1200, from: 220, wide: 760 },
+  ] as const)(
+    'the $provider panel is as wide as the message box and sits right above it, $width px wide',
+    async ({ provider, width, from, wide }) => {
+      theBridge()
+      const r = record([])
+      r.meta = { ...SESSION, provider, ref: { ...META.ref!, provider } }
+      r.error = EXPIRED.reason
+      const m = mount(
+        ConversationPane as Component,
+        paneProps({ record: r, capabilities: CAPABILITY_FIXTURE }),
+        { width, height: 900 },
+      )
+      await settled()
+      const place = (el: Element) => {
+        const box = el.getBoundingClientRect()
+        return { from: box.left - m.host.getBoundingClientRect().left, wide: box.width }
+      }
+      expect(place(m.host.querySelector('.composer')!)).toEqual({ from, wide })
+      expect(place(m.q('pane-sign-in').querySelector('.sign-in-panel')!)).toEqual({ from, wide })
+    },
+  )
+
   it('⚑ the control: with no refusal on screen it asks nothing and draws nothing', async () => {
     const runtime = theBridge()
     const r = record([])
