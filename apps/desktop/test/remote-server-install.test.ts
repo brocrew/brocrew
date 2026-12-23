@@ -397,8 +397,8 @@ describe.skipIf(process.platform === 'win32')(
     /** The app's door over connections on the stand-in server, which a test removes from. */
     function aDoorOnTheBox(
       first: readonly [string, Provider][],
-      /** Holds what a removal does on the server. */
-      mayRemove: Promise<void> = Promise.resolve(),
+      /** What a removal waits for: before the app has put the connection away, and on the server. */
+      waits: { readonly inTheApp?: Promise<void>; readonly onTheServer?: Promise<void> } = {},
     ) {
       const onTheBox = (id: string, provider: Provider): ProviderConnection => ({
         id,
@@ -413,8 +413,10 @@ describe.skipIf(process.platform === 'win32')(
       const link: ServerLink = {
         check: (of, signal) => checkAgentHost(of, program, options({ signal })),
         models: (of, signal) => agentHostModels(of, options({ signal })),
-        remove: (of) =>
-          mayRemove.then(() => removeAgentHost(of.host, of.connection, options().ssh)),
+        remove: async (of) => {
+          await waits.onTheServer
+          await removeAgentHost(of.host, of.connection, options().ssh)
+        },
         runtime: () => {
           throw new Error('No turn runs in this test')
         },
@@ -426,6 +428,7 @@ describe.skipIf(process.platform === 'win32')(
         undefined,
         {
           remove: async (id) => {
+            await waits.inTheApp
             gone.push(
               ...records.splice(
                 records.findIndex((one) => one.id === id),
@@ -511,10 +514,31 @@ describe.skipIf(process.platform === 'win32')(
       },
     )
 
+    it('does not set a removed connection up again for a check asked while the app was putting it away', async () => {
+      say('linger', 'yes')
+      const slow = deferredRelease()
+      const { door } = aDoorOnTheBox([[CONNECTION, 'claude']], { inTheApp: slow.promise })
+      expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
+      const removed = door.connections.remove(CONNECTION, 'claude')
+      // Its ssh is slow: it asks the server only once the removal has ended there.
+      say('hold', '')
+      const asked = calls('ssh.log', 'bridge')
+      const late = door.ownStanding(CONNECTION)
+      await vi.waitFor(() => expect(calls('ssh.log', 'bridge')).toBe(asked + 1))
+      slow.release()
+      await removed
+      rmSync(join(server, 'hold'))
+      expect((await late)?.offered).toBe(false)
+      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+      expect(existsSync(join(agentHostFolder(home, CONNECTION), 'removed'))).toBe(true)
+    })
+
     it('sets a connection up after its removal, when it is added again while that still runs', async () => {
       say('linger', 'yes')
       const slow = deferredRelease()
-      const { door, add } = aDoorOnTheBox([[CONNECTION, 'claude']], slow.promise)
+      const { door, add } = aDoorOnTheBox([[CONNECTION, 'claude']], {
+        onTheServer: slow.promise,
+      })
       expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
       const removed = door.connections.remove(CONNECTION, 'claude')
       await vi.waitFor(() =>

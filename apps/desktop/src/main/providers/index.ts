@@ -226,9 +226,10 @@ export function doorOverModules(
       add,
       update,
       remove: async (id, provider) => {
-        serverChecks.get(id)?.stop.abort()
         const onItsServer = recorded().find((one) => one.id === id && one.sshHost != null)
         await remove(id, provider)
+        // Only now is no further check of it begun, so none is left that could set it up again.
+        serverChecks.get(id)?.stop.abort()
         if (onItsServer === undefined || servers?.remove === undefined) return
         const of = { host: onItsServer.sshHost!, connection: id, provider: onItsServer.provider }
         const removal = servers
