@@ -88,6 +88,15 @@ it(`first start, mode ${MODE}`, async () => {
     line('file', Math.round(statSync(FILE).size / 1e6), 'MB, 0.2.71 state')
     return
   }
+  if (MODE === 'fill') {
+    // Made-up conversations into the database an older build wrote: no migrations, nothing dropped.
+    const db = openDatabase(FILE, { fileMustExist: true })
+    seed(db, dirname(FILE))
+    db.pragma('wal_checkpoint(TRUNCATE)')
+    db.close()
+    line('filled with', CONVERSATIONS, 'conversations;', Math.round(statSync(FILE).size / 1e6), 'MB')
+    return
+  }
   if (MODE === 'reset') {
     const db = openDatabase(FILE, { fileMustExist: true })
     drop(db)

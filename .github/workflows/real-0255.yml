@@ -1,0 +1,59 @@
+# Scratch (never merged): the published 0.2.55 writes a workspace on Windows, a few made-up conversations are
+# added, and the 8c5832f9 build is installed over it and started. Started by a tag named real-0255-win-*.
+name: Real 0.2.55 workspace on Windows
+
+on:
+  push:
+    tags: ['real-0255-win-*']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  update:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: The two installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /c/bc/installers && cd /c/bc/installers
+          curl -fsSL -o old.exe https://github.com/brocrew/brocrew/releases/download/v0.2.55/BroCrew-Setup-0.2.55-x64.exe
+          echo "1eb5ffb672ac4477cfc3429861a3d04d9d8bdac3fb4206ebf24760007b2b6b30  old.exe" | sha256sum -c -
+          gh run download 51348978612 --repo "$GITHUB_REPOSITORY" -n brobot2-windows -D newdl
+          cp "$(find newdl -name 'BroCrew-Setup-*.exe' | head -1)" new.exe
+          sha256sum old.exe new.exe
+      - name: The published 0.2.55 writes its own workspace
+        shell: bash
+        run: |
+          node scripts/real-0255-windows.mjs --phase old --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size old
+      - name: A few made-up conversations are added, with the app closed
+        shell: bash
+        env:
+          FS_MODE: fill
+          FS_FILE: C:\bc\data\brobot2.sqlite
+          FS_CONV: '20'
+        run: pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart.test.ts --maxWorkers=1 2>&1 | grep -E "^FS |FAIL|Error|rror:" ; ls -la /c/bc/data | head -5
+      - name: The build of the release source goes over it and starts
+        shell: bash
+        run: |
+          node scripts/real-0255-windows.mjs --phase new --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size new
+      - name: Keep the evidence, whatever happened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-0255-windows
+          path: |
+            C:\bc\evidence
+            C:\bc\data\logs
+          if-no-files-found: warn
