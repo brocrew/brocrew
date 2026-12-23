@@ -138,7 +138,10 @@ export interface SignInGesture {
   auth: AuthState | null
   /** The pair the gesture in flight was started for. */
   readonly running: SignInPair | null
-  /** `draw` decides what this surface shows of the answer, when it arrives. */
+  /**
+   * `draw` decides what this surface shows of the answer, when it arrives. `probe` asks the
+   * provider's program, and reads the sign-in as without it where the program could not say.
+   */
   check(draw?: (said: AuthState) => AuthState | null, probe?: boolean): Promise<void>
   signIn(): Promise<void>
   copyMachineSignIn(): Promise<void>
@@ -207,13 +210,17 @@ export function createSignInGesture(options: SignInGestureOptions): SignInGestur
     async check(draw: (said: AuthState) => AuthState | null = (said) => said, probe = false) {
       await withGesture('checking', async (asked) => {
         const ticket = ticketFor(options.fact(asked))
+        const ask = (ofTheProgram: boolean) =>
+          options.bridge().checkProviderAuth({
+            ...literal(asked),
+            ...(ofTheProgram ? { probe: true as const } : {}),
+          })
         let said: AuthState
         let answered = true
         try {
-          said = await options.bridge().checkProviderAuth({
-            ...literal(asked),
-            ...(probe ? { probe: true as const } : {}),
-          })
+          said = await ask(probe)
+          // The program could not say, which hides neither a refused sign-in nor a missing one.
+          if (probe && said.state === 'unknown') said = await ask(false)
         } catch (error) {
           said = { state: 'unknown', reason: readableError(error) }
           answered = false
