@@ -383,20 +383,6 @@ describe('an OpenCode turn a model cannot run', () => {
     await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' }))
   })
 
-  it('says a turn was refused over a model that is gone', async () => {
-    const { acp, handle, seen } = await onOllama()
-    await handle.send('go')
-    const raw = "Internal error: model 'large:latest' not found"
-    acp.prompt!.reject(new StdioRequestRefused('session/prompt', { code: -32603, message: raw }))
-    await vi.waitFor(() =>
-      expect(seen('turn').at(-1)).toMatchObject({
-        state: 'failed',
-        refusedOver: 'model',
-        providerFailure: { message: raw },
-      }),
-    )
-  })
-
   it('sends nothing to a model switched to with too little context, until it has enough', async () => {
     const { acp, handle, seen } = await onOllama({ systemHint: 'Rye and oat. '.repeat(2_000) })
     const prompts = () => acp.requests.filter((one) => one.method === 'session/prompt').length
@@ -711,14 +697,17 @@ describe('an OpenCode turn', () => {
     expect(await arrived('turn')).toMatchObject({ state: 'interrupted' })
   })
 
-  it('says on the failed turn why its model was turned down', async () => {
+  it.each([
+    'Internal error: The model small-model does not exist.',
+    "Internal error: model 'large:latest' not found",
+  ])('says on the failed turn why its model was turned down: %s', async (message) => {
     const { acp, handle, arrived } = await started()
     await handle.send('go')
-    const message = 'Internal error: The model small-model does not exist.'
     acp.prompt!.reject(new StdioRequestRefused('session/prompt', { code: -32603, message }))
     expect(await arrived('turn')).toEqual({
       type: 'turn',
       state: 'failed',
+      refusedOver: 'model',
       providerFailure: { message },
     })
     expect(await arrived('error')).toMatchObject({ message })
