@@ -482,6 +482,7 @@ const fromPane: PanelFromThePane = {
         <TranscriptView
           :key="props.record.sessionId"
           ref="view"
+          class="live-transcript"
           :items="transcript.items"
           :session-id="props.record.sessionId"
           :queued-disclosures="props.record.meta?.queued ?? null"
