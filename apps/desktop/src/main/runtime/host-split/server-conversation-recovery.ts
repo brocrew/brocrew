@@ -53,7 +53,8 @@ interface ConversationHost {
     arrived?: Promise<void>,
   ): Promise<ResumedSession>
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
-  reattached(session: HostedSession): void
+  /** Tells the windows showing its record, so they look again at what it is now. */
+  serverAnswered(id: string): void
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
   /** Whether words that would start it wait in this conversation. */
@@ -294,6 +295,7 @@ export class ServerConversationRecovery {
     this.checking.add(sessionId)
     const stopped = () =>
       this.host.slot(sessionId) !== held || held.launch.signal.aborted || this.host.quitting()
+    let answered = false
     try {
       let failure: string | undefined
       const reconnect = async () => {
@@ -332,6 +334,7 @@ export class ServerConversationRecovery {
         else result?.session?.dispose()
         return this.host.recordedHandover(sessionId, sink)
       }
+      answered = result !== null
       if (result?.status.status === 'gone') {
         if (store.theOpenTurn(sessionId)) {
           const ending = {
@@ -489,7 +492,6 @@ export class ServerConversationRecovery {
           session,
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
-      if (!live && parent === null) this.host.reattached(session)
       return look(true)
     } finally {
       this.checking.delete(sessionId)
@@ -497,6 +499,7 @@ export class ServerConversationRecovery {
         if (held.session === null) await this.host.finishReservation(held)
         held.settle()
       }
+      if (answered && !live) this.host.serverAnswered(sessionId)
       this.refreshRetry()
     }
   }

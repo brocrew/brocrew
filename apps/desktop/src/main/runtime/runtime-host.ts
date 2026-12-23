@@ -552,7 +552,7 @@ import {
   sqliteWorkRecords,
   sqliteWorkReplies,
 } from '../database/index'
-import { type HostedSession, livenessFor } from './host-split/hosted-session'
+import type { HostedSession } from './host-split/hosted-session'
 import {
   type WhatAReopenWaitsFor,
   REOPEN_LOOP_GUARD_MS,
@@ -7132,8 +7132,8 @@ export class RuntimeHost implements LiveHost {
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
     launches: () => this.launches,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
-    reattached: (session) =>
-      this.windowLooksAndClaims.serverReattached(session.id, livenessFor(session)),
+    serverAnswered: (id) =>
+      this.windowLooksAndClaims.serverAnswered(id, this.slots.get(id)?.session ?? null),
     paused: () => this.everythingPaused.paused,
     hasRunnableMessagesWaitingIn: (id) => this.hasRunnableMessagesWaitingIn(id),
     wakeForItsWords: (id, stillGoes) =>

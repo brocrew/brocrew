@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
+import { defineComponent, h } from 'vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import { META, mount, windowCleanup } from './harness'
 
@@ -34,4 +35,17 @@ it('a connected conversation shows neither', async () => {
   await expect
     .element(page.getByRole('button', { name: 'Check again', exact: true }))
     .not.toBeInTheDocument()
+})
+
+it('the conversation below stays where it is when its server is lost and comes back', () => {
+  const props = { status: 'working', facets: { doing: 'working' } }
+  const withServer = (state: string) =>
+    h(SessionHeader, { ...props, session: { ...META, liveness: { state, since: 0 } } } as never)
+  const { all } = mount(
+    defineComponent(() => () => h('div', [withServer('live'), withServer('disconnected')])),
+    {},
+  )
+  const [live, disconnected] = all('session-header').map((one) => one.offsetHeight)
+  expect(live).toBeGreaterThan(0)
+  expect(disconnected).toBe(live)
 })
