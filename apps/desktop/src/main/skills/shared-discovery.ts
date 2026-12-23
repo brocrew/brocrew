@@ -33,6 +33,9 @@ export function profileSkillAccess(
   return store.agentIdentityOf(profile) === null ? null : { profileId: profile }
 }
 
+const notMoved = (error: unknown): void =>
+  console.warn(`Old skills could not be moved; trying again at the next start: ${String(error)}`)
+
 /** One editable tree. Watching invalidates the page; native readers reload at each turn boundary. */
 export class SharedSkillDiscovery {
   readonly library: SharedSkillLibrary
@@ -45,14 +48,17 @@ export class SharedSkillDiscovery {
   private promptSkills?: PromptSkillsReading
   private refreshingPromptSkills = false
   private closed = false
+  /** Settles once the app's start has tried the move; a failed one stops no agent. */
+  private readonly ready: Promise<void>
   constructor(
     readonly userData: string,
-    private readonly ready: Promise<void>,
+    moved: Promise<void>,
     private readonly shipped: () => VerifiedBuiltInSkills,
     library: SharedSkillLibrary,
     private readonly access?: (profileId: string) => ProfileSkillAccess | null,
   ) {
     this.library = library
+    this.ready = moved.catch(notMoved)
   }
   private invalidate = () => {
     this.generation++
@@ -151,7 +157,7 @@ export class SharedSkillDiscovery {
   }
   async prepareLaunch(): Promise<void> {
     await this.root()
-    await this.library.convert(async () => [])
+    await this.library.convert().catch(notMoved)
     this.generation++
     this.cached = undefined
     await this.refreshPromptSkills()

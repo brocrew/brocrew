@@ -105,6 +105,18 @@ export interface PreparedBeforeStart {
   readonly builtInSkills: PreparedBuiltInSkills | undefined
 }
 
+/** The shared skills folder; an agent starts without it when it cannot be used. */
+async function sharedSkillsFor(folders: AgentFolderOps): Promise<string | undefined> {
+  try {
+    const root = await folders.sharedSkillsRoot?.()
+    if (root) await folders.prepareSharedSkills?.()
+    return root
+  } catch (error) {
+    console.warn(`An agent starts without the shared skills: ${String(error)}`)
+    return undefined
+  }
+}
+
 /** Places the skills and reads the instruction files, writing the profile's file into the folder. */
 export async function prepareBeforeStart(
   folders: AgentFolderOps,
@@ -114,8 +126,7 @@ export async function prepareBeforeStart(
   const { provider, cwd, providerHome } = request
   let builtInSkills: PreparedBuiltInSkills | undefined
   if (folders.prepareBuiltInSkills) {
-    const sharedRoot = await folders.sharedSkillsRoot?.()
-    if (sharedRoot) await folders.prepareSharedSkills?.()
+    const sharedRoot = await sharedSkillsFor(folders)
     const { pack, skills, isCurrent, inUseUntil } = local
     const installed = await folders.prepareBuiltInSkills({
       provider,
