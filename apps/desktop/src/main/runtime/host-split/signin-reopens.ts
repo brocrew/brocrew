@@ -26,6 +26,7 @@ import type { QueuedMessage } from '../queued-message'
 import type { LaunchRegistry } from '../launch-registry'
 import type { SessionStore } from '../../db/session-store'
 import type { RuntimeHostDeps } from '../host-dependencies'
+import { logInfo } from '../../logging/log'
 
 /** What SignInReopens reaches in RuntimeHost, each read only when called. */
 interface SignInReopensHost {
@@ -295,19 +296,19 @@ export class SignInReopens {
   /**
    * Card 1377: a Claude process keeps the token it started with, and a turn it starts itself (a
    * scheduled wake-up, a finished background command) goes out on it with no gate to catch it. So
-   * once a renewal has moved the login, every other idle conversation that began before it is
-   * reopened now, not at its next send. One with a turn, held words, background work, a
-   * scheduled job or “Allow for this conversation” approvals is left as it is: a reopen would end
-   * that work or those approvals, and it is recovered as before if its token fails first. The reopen
-   * says nothing in the conversation, since it costs the person nothing; one that fails is counted
-   * in the log line and warned of, and the conversation is then as an ended one is.
+   * once a renewal has moved the login, every other idle conversation that began before it and is
+   * still on the old one is reopened now, not at its next send. Every conversation that recovers
+   * from that renewal starts a round of this, so the time alone would reopen again what an earlier
+   * round moved. One with a turn, held words, background work, a scheduled job or “Allow for this
+   * conversation” approvals is left as it is: a reopen would end that work or those approvals, and
+   * it is recovered as before if its token fails first. The reopen says nothing in the conversation,
+   * since it costs the person nothing; one that fails is counted in the log line and warned of, and
+   * the conversation is then as an ended one is.
    */
   async reopenTheIdleOnTheNewLogin(provider: Provider, since: number): Promise<void> {
     // Only where a login change reaches every life: elsewhere only the lives on that sign-in move.
     if (providerDescriptor(provider).signIn.changeReaches !== 'every-life') return
-    let reopened = 0
-    let kept = 0
-    let failed = 0
+    const counts = { reopened: 0, left: 0, failed: 0 }
     for (const { session } of [...this.host.slots().values()]) {
       if (
         session === null ||
@@ -316,23 +317,20 @@ export class SignInReopens {
         !this.deps.door.reachedByTheProgramLogin(session.provider).has(session.connection.id)
       )
         continue
-      if (this.host.keptStopped(session.id)) continue
-      if (!this.isIdleWithNothingPending(session)) {
-        kept++
-        continue
-      }
-      const outcome = await this.reopenIfStillIdle(session)
-      if (outcome === 'reopened') reopened++
-      else if (outcome === 'failed') failed++
+      counts[await this.reopenIfIdleOnTheOldLogin(session)]++
     }
-    console.info(
-      `runtime host: the ${provider} login was renewed; ${reopened} idle conversations reopened on it, ${kept} left as they were (busy, holding work or holding approvals)` +
-        (failed === 0 ? '' : `, ${failed} could not be reopened`),
+    logInfo(
+      'sign-in',
+      `the ${provider} login was renewed; ${counts.reopened} idle conversations reopened on it, ${counts.left} left as they were (busy, holding work or approvals, or not found on the old one)` +
+        (counts.failed === 0 ? '' : `, ${counts.failed} could not be reopened`),
     )
   }
 
   private isIdleWithNothingPending(session: HostedSession): boolean {
     return (
+      !this.host.launches().closed &&
+      !this.host.keptStopped(session.id) &&
+      this.host.slots().get(session.id)?.session === session &&
       this.whatAReopenWaitsFor(session) === null &&
       !scheduleHeld(session.scheduled) &&
       session.grantedForTheConversation !== true
@@ -340,17 +338,16 @@ export class SignInReopens {
   }
 
   /** A reopen the person is told nothing of: it has no reason said, so the conversation draws no line. */
-  private async reopenIfStillIdle(session: HostedSession): Promise<'reopened' | 'left' | 'failed'> {
-    let done = false
+  private async reopenIfIdleOnTheOldLogin(
+    session: HostedSession,
+  ): Promise<'reopened' | 'left' | 'failed'> {
+    let outcome: 'reopened' | 'left' = 'left'
     try {
       await this.host.signInReopens().run(async () => {
-        if (
-          this.host.launches().closed ||
-          this.host.keptStopped(session.id) ||
-          this.host.slots().get(session.id)?.session !== session ||
-          !this.isIdleWithNothingPending(session)
-        )
-          return
+        // Asked of an idle one only: a busy one is recovered on its own.
+        if (!this.isIdleWithNothingPending(session)) return
+        if ((await session.handle.checkSignIn?.()) !== true) return
+        if (!this.isIdleWithNothingPending(session)) return
         const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
         await this.host.timedReopen('runtime sign-in reopen close', () =>
           this.host.close(session.id, THE_APP_ITSELF),
@@ -358,7 +355,7 @@ export class SignInReopens {
         await this.host.timedReopen('runtime sign-in renewed resume', () =>
           this.host.resumeSession(session.id, watching, null, undefined, 'not-read'),
         )
-        done = true
+        outcome = 'reopened'
       })
     } catch (error) {
       console.warn(
@@ -366,7 +363,7 @@ export class SignInReopens {
       )
       return 'failed'
     }
-    return done ? 'reopened' : 'left'
+    return outcome
   }
 
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean {
