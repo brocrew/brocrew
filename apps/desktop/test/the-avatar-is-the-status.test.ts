@@ -559,7 +559,7 @@ describe('§3 · one derivation', () => {
     // stripped, opens with no `v-if` between `<button` and its hook.
     const card = withoutProse(
       readFileSync(
-        join(import.meta.dirname, '../src/renderer/src/components/TeamWorkspace.vue'),
+        join(import.meta.dirname, '../src/renderer/src/components/TeamDirectory.vue'),
         'utf8',
       ),
     )

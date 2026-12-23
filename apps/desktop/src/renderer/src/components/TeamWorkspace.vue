@@ -1,62 +1,18 @@
 <script setup lang="ts">
-import ConversationRow from './ConversationRow.vue'
-import LoadingCards from './LoadingCards.vue'
-import ProviderLabel from './ProviderLabel.vue'
 import { tabDestination } from '../lib/tab-destination'
 import { computed, ref } from 'vue'
-import AgentBookButton from './AgentBookButton.vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import type { AgentStore } from '../lib/agent-store'
-import { AGENT_REMOVAL_MEANS } from '../../../shared/agent-roster'
-import { activityWords } from '../lib/agent-state'
-import {
-  workerDescription,
-  workerLabel,
-  workerState,
-  type ListedConversation,
-} from '../lib/conversation-list'
-import {
-  doingSays,
-  doingTone,
-  teamRoster,
-  theirConversations,
-  type TeamFilter,
-  type TeamMemberView,
-} from '../lib/team-roster'
-import { useAgentStore } from '../composables/useAgentStore'
-import { useMinuteClock } from '../composables/useMinuteClock'
-import AgentState from './AgentState.vue'
-import SearchBox from './SearchBox.vue'
+import type { ListedConversation } from '../lib/conversation-list'
+import TeamDirectory from './TeamDirectory.vue'
 import TeamForest from './TeamForest.vue'
 import ForestWindows from './ForestWindows.vue'
 import TeamProfileGraph from './TeamProfileGraph.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
 import type { ForestWindow } from '../../../shared/the-whole-forest'
 import { NEW_AGENT } from '../lib/where-agents-are-created'
-import { agentProviderSays, providerNamesIn } from '../lib/front-door-words'
-import { counted } from '../../../shared/count-words'
-import { useClientProviders } from '../client-provider/injection'
-import { useProviderNames } from '../composables/useProviderNames'
 
-/**
- * 🔴 **593 · the card says what each agent is DOING, and the plate is how it says it.**
- *
- * Show both which agents exist and what they are doing, using conversation/work facts instead of identity cards alone.
- *
- * ⚠️ **This is a MOUNT of {@link AgentState} and not an extraction.** The brief asked for the
- * avatar-plus-state to be given an address; it has had one since `082` —
- * `components/AgentState.vue`, with every rule in `lib/agent-state.ts` — and the rest of the app
- * already draws it, the rail among them. ⚑ **This page was the one surface with no plate at all.**
- *
- * ⛔ **651 · this sentence used to count them** — *"the FOURTEENTH mount… thirteen call sites across
- * nine components"* — which was TRUE at `593` and has been stale since. ⚠️ Nothing read the
- * number and the argument never needed it, so it is gone rather than updated: a count in prose ages
- * the moment anything else mounts the component
- * ([[a-number-can-survive-the-death-of-its-derivation]]).
- */
-const nameOf = useProviderNames(useClientProviders())
-const names = computed(() => providerNamesIn(nameOf))
 const props = withDefaults(
   defineProps<{
     agents: AgentIdentities | null
@@ -112,7 +68,6 @@ const emit = defineEmits<{
    */
   openConversation: [id: string]
 }>()
-const store = props.store ?? useAgentStore()
 
 /**
  * 🔴 **641 · which of the two views this page is showing.**
@@ -134,6 +89,34 @@ const showing = ref<TeamView>('roster')
 const strip = ref<HTMLElement | null>(null)
 
 /**
+ * What each tab is drawn from. A tab that is not shown keeps the last it was given, so nothing is
+ * redrawn behind the shown one, and showing it again gives it today's.
+ */
+const directory = computed<InstanceType<typeof TeamDirectory>['$props']>((was) =>
+  was && showing.value !== 'roster'
+    ? was
+    : {
+        agents: props.agents,
+        focusedIdentity: props.focusedIdentity,
+        beingDone: props.beingDone,
+        held: props.held,
+        conversations: props.conversations,
+      },
+)
+interface ForestTab {
+  readonly drawn: InstanceType<typeof TeamForest>['$props']
+  readonly filter: InstanceType<typeof ForestWindows>['$props']
+}
+const forestTab = computed<ForestTab>((was) =>
+  was && showing.value !== 'forest'
+    ? was
+    : {
+        drawn: { view: props.forest, pending: props.forestPending, error: props.forestError },
+        filter: { window: props.forestWindow, counts: props.forestCounts },
+      },
+)
+
+/**
  * ⛔ **A `role="tablist"` PROMISES arrow keys** — `SessionInstructions.vue`'s own rule, copied with
  * its behaviour rather than with its look: *"a promise a control does not keep is worse than a
  * plainer control"*. ⚑ Roving tabindex with it, so the strip is ONE stop in the page's tab order.
@@ -150,131 +133,6 @@ function steer(event: KeyboardEvent, at: number): void {
   showing.value = key
   // Focus follows the selected tab. The profile graph reads on its first entry.
   strip.value?.querySelector<HTMLButtonElement>(`[data-cy="team-tab-${key}"]`)?.focus()
-}
-/**
- * ⛔ **The LIVE minute, for the age line and for nothing else**: one re-render a minute, scheduled to
- * the rollover.
- *
- * ⚑ **593 · it is declared ABOVE the fold**, because {@link TeamRosterInput.now} takes it — a fold
- * that read `Date.now()` itself was not a function of its arguments, and no test could pin the
- * freshness line it produced.
- */
-const minute = useMinuteClock()
-const query = ref('')
-const filter = ref<TeamFilter>('all')
-const draftNames = ref<Record<string, string>>({})
-const busy = ref<string | null>(null)
-const message = ref<string | null>(null)
-
-const view = computed(() =>
-  teamRoster({
-    source: props.agents,
-    query: query.value,
-    filter: filter.value,
-    beingDone: props.beingDone,
-    now: minute.value,
-    listed: props.conversations ?? null,
-  }),
-)
-const visibleMembers = computed(() => {
-  const members = view.value?.members ?? []
-  return props.focusedIdentity
-    ? members.filter((member) => member.identity.id === props.focusedIdentity)
-    : members
-})
-const draftFor = (slug: string, current: string | null): string =>
-  draftNames.value[slug] ?? current ?? ''
-
-async function rename(slug: string, current: string | null): Promise<void> {
-  busy.value = slug
-  const sent = draftNames.value[slug]
-  message.value = await store.renameTo(slug, draftFor(slug, current).trim() || null)
-  // Once the name is saved the field follows the store, so a later rename elsewhere shows. An edit
-  // typed while the save was in flight is still unsaved and stays.
-  if (message.value === null && draftNames.value[slug] === sent) delete draftNames.value[slug]
-  busy.value = null
-}
-
-async function remove(slug: string): Promise<void> {
-  busy.value = slug
-  message.value = await store.remove(slug)
-  busy.value = null
-}
-
-/**
- * 🔴 **Each agent's conversations, from the one list** (593; ⚑ D-016 · the rail's list, narrowed) —
- * see {@link theirConversations}. ⛔ `null` is *the list has not answered yet*.
- */
-const held = computed(() => new Set(props.held))
-function shelfOf(slug: string): ReturnType<typeof theirConversations> {
-  return theirConversations(props.conversations, slug, held.value, names.value)
-}
-
-/** The line under a name says what the rows below it do not; the idle sentence says nothing new. */
-function doingNeedsItsLine(what: TeamMemberView['doing']): boolean {
-  return what.it !== 'not-right-now'
-}
-
-/** An idle row says no word: the title alone is the row, and a state is said where there is one. */
-function quietIdle(word: string | undefined): string | null {
-  return word === undefined || word === 'idle' ? null : word
-}
-
-/** Everything a conversation's row says on its hover: its title, its state, what it does, where. */
-function conversationHint(
-  member: TeamMemberView,
-  conversation: string,
-  row?: NonNullable<ReturnType<typeof shelfOf>>[number],
-): string {
-  const activity = member.atWork.find((one) => one.conversation === conversation)
-  const doing = activity
-    ? `${activity.doing ? activityWords(activity.doing) : 'Nothing published'} · ${activity.since}`
-    : null
-  return [
-    row?.named ?? member.heading,
-    row?.worker ? workerLabel(member.heading, row.worker, row.namingPiece) : null,
-    row?.worker ? workerDescription(row.worker, props.agents?.identities ?? null) : null,
-    row ? (row.detail ?? workerState(row.word, row.namingPiece)) : null,
-    doing,
-    row?.says,
-    row?.place,
-  ]
-    .filter(Boolean)
-    .join('\n')
-}
-
-/** One row of an agent's list: the shared list's conversations, then live ones it does not carry. */
-interface DirectoryRow {
-  conversation: string
-  title: string
-  word: string | null
-  detail: string | undefined
-  says: string | null
-  hint: string
-}
-function directoryRows(member: TeamMemberView): DirectoryRow[] {
-  const listed = shelfOf(member.identity.slug) ?? []
-  const known = new Set(listed.map((row) => row.conversation))
-  return [
-    ...listed.map((row) => ({
-      conversation: row.conversation,
-      title: row.named ?? member.heading,
-      word: quietIdle(row.word),
-      detail: row.detail,
-      says: row.says,
-      hint: conversationHint(member, row.conversation, row),
-    })),
-    ...member.atWork
-      .filter((one) => !known.has(one.conversation))
-      .map((one) => ({
-        conversation: one.conversation,
-        title: member.heading,
-        word: one.doing ? activityWords(one.doing) : null,
-        detail: undefined,
-        says: null,
-        hint: conversationHint(member, one.conversation),
-      })),
-  ]
 }
 
 /**
@@ -343,18 +201,12 @@ function pressForest(row: ForestRow): void {
       data-cy="team-panel-forest"
     >
       <TeamForest
-        :view="props.forest"
-        :pending="props.forestPending"
-        :error="props.forestError"
+        v-bind="forestTab.drawn"
         @retry="emit('forestWindow', props.forestWindow)"
         @press="pressForest"
       >
         <template #filters>
-          <ForestWindows
-            :window="props.forestWindow"
-            :counts="props.forestCounts"
-            @choose="emit('forestWindow', $event)"
-          />
+          <ForestWindows v-bind="forestTab.filter" @choose="emit('forestWindow', $event)" />
         </template>
       </TeamForest>
     </div>
@@ -376,245 +228,13 @@ function pressForest(row: ForestRow): void {
       aria-labelledby="team-tab-roster"
       data-cy="team-panel-roster"
     >
-      <LoadingCards v-if="view === null" :count="3" data-cy="team-loading" />
-      <template v-else>
-        <div class="team-controls" data-cy="team-controls">
-          <SearchBox>
-            <input
-              v-model="query"
-              type="search"
-              aria-label="Search team"
-              placeholder="Search team"
-            />
-          </SearchBox>
-          <select class="bb-input" v-model="filter" aria-label="Filter team">
-            <option value="all">Everyone</option>
-            <option value="never-run">Never run</option>
-            <option value="worked">Has run</option>
-          </select>
-        </div>
-
-        <p v-if="message" class="team-message" data-cy="team-message">{{ message }}</p>
-
-        <div class="team-count-bar" data-cy="team-count-bar">
-          <span class="team-count" data-cy="team-count">{{ view.total }}</span>
-          <span>{{ view.total === 1 ? 'identity' : 'identities' }}</span>
-          <span
-            v-if="view.homeFoldersWithoutIdentity.length > 0"
-            class="team-count-note"
-            data-cy="team-count-note"
-            >+ {{ view.homeFoldersWithoutIdentity.length }}
-            {{ view.homeFoldersWithoutIdentity.length === 1 ? 'folder' : 'folders' }} without an
-            agent</span
-          >
-        </div>
-
-        <p v-if="view.total === 0" data-cy="team-none">No agents yet. Create one with New agent.</p>
-        <p v-else-if="view.members.length === 0" data-cy="team-no-match">
-          No identity here matches that.
-        </p>
-
-        <section class="team-grid" data-cy="team-members" aria-label="Team members">
-          <article
-            v-for="member in visibleMembers"
-            :key="member.identity.id"
-            class="team-card bb-card"
-            :data-cy="`team-card-${member.identity.slug}`"
-          >
-            <div class="card-head">
-              <AgentState size="card" v-bind="member.facets" :label="member.heading" />
-              <div class="card-who">
-                <button
-                  class="team-card-heading"
-                  type="button"
-                  :data-cy="`team-open-${member.identity.slug}`"
-                  @click="emit('open', member.identity.slug)"
-                >
-                  <strong
-                    class="team-heading-text"
-                    :data-cy="`team-name-${member.identity.slug}`"
-                    :title="member.heading"
-                    >{{ member.heading }}</strong
-                  >
-                </button>
-                <p class="who-line">
-                  <span class="team-slug">{{ member.identity.slug }}</span>
-                  <span
-                    v-if="props.agents?.services?.includes(member.identity.slug) === true"
-                    class="team-service-tag"
-                    :data-cy="`team-service-${member.identity.slug}`"
-                    >Service</span
-                  >
-                </p>
-                <p
-                  v-if="doingNeedsItsLine(member.doing)"
-                  class="team-now"
-                  :class="doingTone(member.doing)"
-                  :data-doing="member.doing.it"
-                  :data-cy="
-                    member.doing.it === 'never-run'
-                      ? `team-never-run-${member.identity.slug}`
-                      : `team-now-${member.identity.slug}`
-                  "
-                >
-                  <span class="dot"></span>{{ doingSays(member.doing) }}
-                </p>
-              </div>
-            </div>
-
-            <p v-if="shelfOf(member.identity.slug) === null" class="shelf-quiet">
-              The list of conversations has not answered yet.
-            </p>
-            <p
-              v-else-if="
-                directoryRows(member).length === 0 &&
-                (!member.neverRun || props.focusedIdentity === member.identity.id)
-              "
-              class="shelf-quiet"
-            >
-              No conversation on the list runs as it.
-            </p>
-            <ol
-              v-if="directoryRows(member).length > 0"
-              class="team-conversations"
-              :aria-label="`Conversations of ${member.heading}`"
-              :data-cy="`team-shelf-${member.identity.slug}`"
-            >
-              <li
-                v-for="row in directoryRows(member)"
-                :key="row.conversation"
-                class="team-conversation"
-                :data-cy="`team-conversation-${row.conversation}`"
-              >
-                <ConversationRow
-                  form="compact"
-                  id-prefix="team-shelf"
-                  :row="{
-                    id: row.conversation,
-                    facets: null,
-                    plateLabel: row.title,
-                    head: 'plain',
-                    title: row.title,
-                    status: {
-                      word: row.word,
-                      detail: row.detail,
-                      tail: row.says ? [row.says] : [],
-                    },
-                  }"
-                >
-                  <template #title>
-                    <button
-                      class="team-open"
-                      type="button"
-                      :title="row.hint"
-                      :aria-description="row.detail"
-                      :data-cy="`team-conversation-go-${row.conversation}`"
-                      @click="emit('openConversation', row.conversation)"
-                    >
-                      {{ row.title }}
-                    </button>
-                  </template>
-                </ConversationRow>
-              </li>
-            </ol>
-
-            <div class="card-foot">
-              <AgentBookButton
-                :profile-slug="member.identity.slug"
-                :data-cy="`team-shapes-${member.identity.slug}`"
-                @open="(profile) => emit('openShapes', profile)"
-              />
-
-              <details class="card-more">
-                <summary :data-cy="`team-more-${member.identity.slug}`">Details</summary>
-                <div class="more-body">
-                  <p class="more-fact">
-                    <span class="more-key">Engine</span>
-                    <ProviderLabel
-                      v-if="member.use.runsOn.provider !== null"
-                      :provider="member.use.runsOn.provider"
-                      :data-cy="`team-provider-${member.identity.slug}`"
-                    />
-                    <span v-else :data-cy="`team-provider-${member.identity.slug}`">{{
-                      agentProviderSays(member.use.runsOn, names)
-                    }}</span>
-                  </p>
-                  <p class="more-fact">
-                    <span class="more-key">Recorded</span>
-                    <span :data-cy="`team-recorded-${member.identity.slug}`">{{
-                      counted(member.use.conversations, 'conversation')
-                    }}</span>
-                  </p>
-                  <div class="team-actions">
-                    <input
-                      class="bb-input"
-                      :value="draftFor(member.identity.slug, member.identity.displayName)"
-                      maxlength="200"
-                      :aria-label="`Display name for ${member.heading}`"
-                      @input="
-                        draftNames[member.identity.slug] = ($event.target as HTMLInputElement).value
-                      "
-                    />
-                    <button
-                      class="bb-button"
-                      type="button"
-                      :disabled="busy === member.identity.slug"
-                      :data-cy="`team-rename-${member.identity.slug}`"
-                      @click="rename(member.identity.slug, member.identity.displayName)"
-                    >
-                      Save name
-                    </button>
-                    <button
-                      class="bb-button"
-                      type="button"
-                      :disabled="!member.canRemove || busy === member.identity.slug"
-                      :title="member.canRemove ? 'Remove identity' : member.heldSays.join('; ')"
-                      :data-cy="`team-remove-${member.identity.slug}`"
-                      @click="remove(member.identity.slug)"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                  <p
-                    v-if="!member.canRemove"
-                    class="team-refusal"
-                    :data-cy="`team-removal-refusal-${member.identity.slug}`"
-                  >
-                    This cannot be removed yet: {{ member.heldSays.join('; ') }}.
-                  </p>
-                </div>
-              </details>
-            </div>
-          </article>
-        </section>
-        <p class="team-removal-means" data-cy="team-removal-means">{{ AGENT_REMOVAL_MEANS }}</p>
-
-        <p v-if="view.asOf" class="team-asof" data-cy="team-asof">Updated {{ view.asOf }}</p>
-
-        <section
-          v-if="view.homeFoldersWithoutIdentity.length"
-          class="team-orphans"
-          data-cy="team-other-home-folders"
-        >
-          <h2>
-            {{
-              view.homeFoldersWithoutIdentity.length === 1
-                ? 'Another home folder'
-                : 'Other home folders'
-            }}
-          </h2>
-          <p data-cy="team-other-home-folders-says">
-            {{
-              view.homeFoldersWithoutIdentity.length === 1
-                ? 'Folder without an agent. Create an agent with this name.'
-                : 'Folders without an agent. Create agents with these names.'
-            }}
-          </p>
-          <ul>
-            <li v-for="folder in view.homeFoldersWithoutIdentity" :key="folder">{{ folder }}</li>
-          </ul>
-        </section>
-      </template>
+      <TeamDirectory
+        v-bind="directory"
+        :store="props.store"
+        @open="emit('open', $event)"
+        @open-shapes="emit('openShapes', $event)"
+        @open-conversation="emit('openConversation', $event)"
+      />
     </div>
   </section>
 </template>

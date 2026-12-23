@@ -29,7 +29,7 @@ import type { ResolvedMessageLink } from '../../src/renderer/src/lib/message-lin
 import { openPanel, panelRead } from './conversation-panel-screen'
 import { drawnReady } from './drawn'
 import { conv, forestOf, forestDrawn, readingOf } from './forest-fixture'
-import { mount, META } from './harness'
+import { mount, META, type Mounted } from './harness'
 import { deferred } from '../helpers/test-timing'
 import { renderChatMarkdown } from '../../src/renderer/src/lib/markdown'
 
@@ -494,9 +494,17 @@ function overlayKey(key: 'Escape' | 'Tab', shiftKey = false) {
   expect(event.defaultPrevented).toBe(true)
 }
 
+/** The Team page opens on its Directory, and a tab that is not shown is not redrawn. */
+async function openTeamGraph(m: Mounted): Promise<void> {
+  m.q('rail-team').click()
+  await expect.poll(() => m.all('team-tab-forest').length).toBe(1)
+  m.q('team-tab-forest').click()
+  await nextTick()
+}
+
 it('refreshes Team after work changes and stops requesting its forest on another page', async () => {
   const m = mount(RuntimeScreen, {})
-  m.q('rail-team').click()
+  await openTeamGraph(m)
   await expect.poll(() => m.all('forest-empty').length).toBe(1)
   runtime.forestReading.mockResolvedValueOnce(readingOf([conv('neri', null)]))
   changed({ what: 'work' })
@@ -525,7 +533,7 @@ it('shows a failed startup read without hiding the successful app information', 
 it('says the forest could not be read instead of displaying an empty Team', async () => {
   runtime.forestReading.mockRejectedValueOnce(new Error('The work ledger is unavailable'))
   const m = mount(RuntimeScreen, {})
-  m.q('rail-team').click()
+  await openTeamGraph(m)
   await expect.poll(() => runtime.forestReading.mock.calls.length).toBe(1)
   await nextTick()
   expect(m.q('forest-error').textContent).toContain('Could not finish reading the graph.')
@@ -1161,10 +1169,9 @@ it('asks the read layer for every selected time window and pairs its supplied co
     readingOf([conv('aster', null)], scope, { counts }),
   )
   const m = mount(RuntimeScreen, {})
-  m.q('rail-team').click()
+  await openTeamGraph(m)
   await expect.poll(() => m.all('forest-drawn')[0]?.textContent).toBe('1 conversation')
   expect(runtime.forestReading).toHaveBeenLastCalledWith({ is: 'the-workspace', window: 'day' })
-  m.q('team-tab-forest').click()
   for (const window of ['active', 'hour', 'day', 'week', 'all'] as const) {
     m.q(`forest-window-${window}`).click()
     await expect
@@ -1289,7 +1296,7 @@ it('workspace graph windows preserve the independent conversation relationship m
   )
   const m = mount(RuntimeScreen, {})
   try {
-    m.q('rail-team').click()
+    await openTeamGraph(m)
     await expect.poll(() => m.all('forest-drawn')[0]?.textContent).toBe('1 conversation')
     expect(useWhoCalledWhom().forest.value).toBe(remembered)
   } finally {

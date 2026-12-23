@@ -495,6 +495,7 @@ const {
   sinceLastHere,
   theForest,
   theForestView,
+  conversationsHeld,
   titleRevision,
   work,
   workRevision,
@@ -748,7 +749,7 @@ onUnmounted(() => {
             :agents="agentStore.identities.value"
             :store="agentStore"
             :being-done="beingDone"
-            :held="store.live.value.map((record) => record.sessionId)"
+            :held="conversationsHeld"
             :conversations="rail?.theOneList ?? null"
             :forest="theForestView"
             :forest-window="forestWindow"
