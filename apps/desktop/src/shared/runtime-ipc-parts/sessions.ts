@@ -201,8 +201,8 @@ export interface CreateSessionInput {
   /** The saved connection explicitly chosen for this conversation. */
   connectionId?: string
   /**
-   * Omitted on this machine: the profile's own home. Not confined: any existing directory the
-   * app can enter is accepted (`checkSessionCwd`).
+   * Omitted on this machine: a new folder of its own in the profile's. Not confined: any existing
+   * directory the app can enter is accepted (`checkSessionCwd`).
    */
   cwd?: string
   /**

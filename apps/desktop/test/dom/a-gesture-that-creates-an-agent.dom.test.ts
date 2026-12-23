@@ -687,9 +687,9 @@ describe('§6 · a conversation started as an identity a person created', () => 
   it('⛔ with no folder chosen, the sheet says where it runs rather than leaving it blank', async () => {
     const f = placed()
     await settled()
-    // ⚑ No folder is a legal answer, said rather than refused. ⚠️ D-016 · it is the app's own
-    // workspace now, not a project's missing folder.
-    expect(f.m.q('start-as-agent-no-folder').textContent).toMatch(/home/i)
+    // No folder is a legal answer, said rather than refused: the conversation gets a new one of
+    // its own.
+    expect(f.m.q('start-as-agent-no-folder').textContent).toBe('Its own folder')
     expect(f.m.all('start-as-agent-folder')).toHaveLength(0)
   })
 
