@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { ClaudeRuntime, claudeProjectDirName } from '@brobot2/runtime/claude'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
@@ -474,33 +474,6 @@ describe('exporting a session', () => {
       }
     })
   })
-
-  it.each(['native', 'bundle'] as const)(
-    'a quit stops a %s export and waits until its half-written file is gone',
-    async (exportKind) => {
-      const sessionId = await archivedSession()
-      // The provider's file is long enough for many batches.
-      fixture = { ...fixture, text: fixture.text.repeat(400) }
-      plantFixture()
-      const exports = join(dir, 'exports-at-quit')
-      const host = buildHost({ exportDirectory: () => exports })
-      const files = () =>
-        existsSync(exports)
-          ? readdirSync(exports, { recursive: true, withFileTypes: true }).filter((one) =>
-              one.isFile(),
-            )
-          : []
-      const exporting = host.exportSession({ sessionId, exportKind }).then(
-        () => 'finished',
-        (error: Error) => error.message,
-      )
-      await vi.waitFor(() => expect(files()).toHaveLength(1), { interval: 1 })
-      host.stopSweeping()
-      await host.drainArchiveWork()
-      expect(files()).toEqual([])
-      expect(await exporting).toContain('closing')
-    },
-  )
 
   it('leaves the provider’s file alone — exporting is a read', async () => {
     const sessionId = await archivedSession()

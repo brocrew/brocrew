@@ -225,3 +225,13 @@ export function createSpawnedReader(deps: SpawnedReaderDeps): SpawnedReader {
 function theAgentsRows(table: string, rootPid: number): ProcessRow[] {
   return parseProcessTable(table).filter((row) => !(row.ppid === rootPid && row.name === 'ps'))
 }
+
+/** Whether a process with this id runs, whoever owns it. */
+export function processRuns(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+  }
+}
