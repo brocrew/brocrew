@@ -178,7 +178,7 @@ export class SharedSkillLibrary {
         await assertSkillPathsAreReal(this.userData, [target], this.fs)
         if (!(await exists(target, this.fs))) continue
         await flushSkillTree(target, this.fs, this.platform, this.userData)
-        await this.fs.rm(hidden, { recursive: true })
+        await retrying(() => this.fs.rm(hidden, { recursive: true }))
         await syncFolder(parent, this.fs, this.platform)
         receipt.retained = false
         await commit()
@@ -232,7 +232,7 @@ export class SharedSkillLibrary {
                   stat.isDirectory() &&
                   (await ordinarySkillTree(target, this.fs)).sha256 === staged.sha256
                 ) {
-                  await this.fs.rm(stage, { recursive: true, force: true })
+                  await retrying(() => this.fs.rm(stage, { recursive: true, force: true }))
                   await syncFolder(imports, this.fs)
                   receipt.done = true
                   await commit()
@@ -298,7 +298,7 @@ export class SharedSkillLibrary {
             receipt.keptBoth = collision(source, preferred, receipt.target)
           state.receipts.push(receipt)
           await commit()
-          if (identical) await this.fs.rm(stage, { recursive: true, force: true })
+          if (identical) await retrying(() => this.fs.rm(stage, { recursive: true, force: true }))
           else await publish(receipt)
         } catch (error) {
           if (!state.receipts.some((receipt) => receipt.stage === stageName))
@@ -373,7 +373,7 @@ export class SharedSkillLibrary {
           await flushSkillTree(target, this.fs, this.platform, this.userData)
           if (await exists(source, this.fs)) {
             await assertSkillPathsAreReal(this.userData, [source], this.fs)
-            await this.fs.rm(source, { recursive: true })
+            await retrying(() => this.fs.rm(source, { recursive: true }))
           }
           await syncFolder(sourceRoot, this.fs)
           for (const previous of state.receipts) {

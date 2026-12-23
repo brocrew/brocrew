@@ -10,6 +10,7 @@ import { createProfileStore } from '../src/profiles/store.js'
 import { createSharedProfileStore } from '../src/profiles/sharedStore.js'
 import { identity, ownerState, withSharedLock } from '../src/profiles/sharedLock.js'
 import { removeTempHome, removeTempHomes } from '../../shared/test/remove-temp-home.js'
+import { holdBriefly } from '../../shared/test/held-file.js'
 const roots: string[] = []
 const children: ReturnType<typeof spawn>[] = []
 afterEach(async () => {
@@ -234,6 +235,19 @@ it('lock waits are bounded and cannot remove a live owner; birth mismatch handle
   expect(ownerState(owner)).toBe('alive')
   expect(ownerState({ ...owner, birth: 'different-birth' })).toBe('gone')
 })
+it.runIf(process.platform === 'win32')(
+  'lets the registry lock go although another program briefly holds its ticket',
+  () => {
+    const f = fixture()
+    const locks = path.join(f.shared, 'registry.lock')
+    withSharedLock(f.shared, identity(), () =>
+      holdBriefly(path.join(locks, fs.readdirSync(locks)[0]!, 'ticket')),
+    )
+    expect(fs.readdirSync(locks)).toEqual([])
+    expect(withSharedLock(f.shared, identity(), () => 'next', 100)).toBe('next')
+  },
+  30_000,
+)
 it('a waiter outlasts a live holder past two seconds and enters once the holder dies inside', async () => {
   const f = fixture()
   const holder = f.start('hold', 'holder')

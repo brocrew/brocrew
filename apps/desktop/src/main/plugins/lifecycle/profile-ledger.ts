@@ -12,7 +12,7 @@ import {
 } from '../node-host-files'
 import { openFileNotThroughALink, pinDirectory } from '../private-files'
 import { refuse } from './refusals'
-import { pathExists, writeAtomically } from '../../recovery/files'
+import { pathExists, retrying, writeAtomically } from '../../recovery/files'
 const Previous = z
   .string()
   .regex(/^[a-f0-9]{64}$/)
@@ -114,7 +114,7 @@ export class PluginProfileLedger {
       } finally {
         await handle.close()
       }
-      await unlink(path)
+      await retrying(() => unlink(path))
     }
     const names = (await readdir(location.folder))
       .filter((name) => !TEMPORARY.test(name))
@@ -171,7 +171,7 @@ export class PluginProfileLedger {
   private async prune(folder: string, names: readonly string[]) {
     const pin = pinDirectory(folder)
     try {
-      for (const name of names) await unlink(join(folder, name))
+      for (const name of names) await retrying(() => unlink(join(folder, name)))
     } finally {
       try {
         pin.sync()

@@ -1,9 +1,17 @@
 import { readOfferedResource } from './lib/read-offered-resource'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Server as McpServer } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -185,6 +193,23 @@ describe.skipIf(process.platform === 'win32')('a BroCrew tool call from the serv
     expect(seen['summary']).toBe('done')
     expect(existsSync(first!)).toBe(false)
     expect(existsSync(second!)).toBe(false)
+  })
+
+  it('gives the tool’s answer although the copy it was given cannot be removed', async () => {
+    const report = aServerFile('report.md', 'the result')
+    let folder = ''
+    const answer = await fromHere().aroundToolCall(
+      'reply_to_parent',
+      { resources: [report] },
+      (args) => {
+        folder = dirname((args['resources'] as string[])[0]!)
+        chmodSync(folder, 0o500)
+        return Promise.resolve(answerOf('sent'))
+      },
+    )
+    expect(answer.text).toBe('sent')
+    chmodSync(folder, 0o700)
+    rmSync(folder, { recursive: true })
   })
 
   it('lets the files go when the tool throws', async () => {

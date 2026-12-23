@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { holdBriefly } from '../../../plugins/shared/test/held-file'
 import * as methods from '../src/main/saved-method-service'
 import * as memory from '../src/main/runtime/agent-memory'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
@@ -187,6 +188,17 @@ describe('saved methods change only through a recoverable profile operation', ()
     })
     expect((await api.undo('lark', removed.change!.id, person)).ok).toBe(false)
   })
+  it.runIf(process.platform === 'win32')(
+    'deletes a method although another program briefly holds its file',
+    async () => {
+      const api = await service({
+        seams: { beforeUnlink: (name) => holdBriefly(path(name)) },
+      })
+      expect((await api.remove('lark', selection(api), person)).ok).toBe(true)
+      expect(existsSync(path('review.md'))).toBe(false)
+    },
+    30_000,
+  )
   it('refuses recreated files and external edits rather than overwriting them', async () => {
     const api = await service()
     const removed = await api.remove('lark', selection(api), person)

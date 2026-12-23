@@ -118,7 +118,7 @@ export function withSharedLock<T>(
       }
       if (name !== token && state === 'gone') {
         // Unique names are never reused. Removing this dead contender cannot remove a successor.
-        fs.rmSync(path.join(locks, name), { recursive: true, force: true })
+        retry(() => fs.rmSync(path.join(locks, name), { recursive: true, force: true }))
         continue
       }
       let ticket: number | null = null
@@ -152,7 +152,7 @@ export function withSharedLock<T>(
     const number = Math.max(0, ...contenders().map((c) => c.ticket ?? 0)) + 1
     const temp = path.join(mine, 'choosing')
     fs.writeFileSync(temp, String(number), { mode: 0o600, flag: 'wx' })
-    fs.renameSync(temp, path.join(mine, 'ticket'))
+    retry(() => fs.renameSync(temp, path.join(mine, 'ticket')))
     let asked = Date.now()
     const unidentified = new Map<string, number>()
     for (;;) {
@@ -177,7 +177,8 @@ export function withSharedLock<T>(
       pause()
     }
   } finally {
-    fs.rmSync(mine, { recursive: true, force: true })
+    // One left behind belongs to this live process, so every later caller would wait for it.
+    retry(() => fs.rmSync(mine, { recursive: true, force: true }))
   }
 }
 /** Durable replace, keeping arbitrary unknown fields in the caller's object. */
