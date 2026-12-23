@@ -47,6 +47,8 @@ while [ "$1" != "--" ]; do shift; done; shift
 shift
 echo "Welcome to the server" >&2
 echo "Welcome to the server"
+# The account's own settings, not the folders this test run is given.
+unset CLAUDE_CONFIG_DIR CODEX_HOME
 HOME="${home}" exec sh -c "$*"
 `,
       { mode: 0o755 },
