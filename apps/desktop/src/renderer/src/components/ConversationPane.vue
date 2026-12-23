@@ -342,7 +342,6 @@ function openProviders(): void {
 /** Getters, so the changing fields stay reactive. */
 const fromPane: PanelFromThePane = {
   canOpenInputs: true,
-  openProviders,
   get approvalSaving() {
     return props.record.busy
   },

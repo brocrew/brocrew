@@ -42,7 +42,6 @@ import { useAgentPanel } from '../composables/useAgentPanel'
 import { useConversationControls } from '../composables/useConversationControls'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useConversationModelPick } from '../composables/useConversationModelPick'
-import { useSignInOfConversation } from '../composables/useProfileSignIn'
 import { useClientProviders } from '../client-provider/injection'
 import {
   parentCardOf,
@@ -157,8 +156,6 @@ const capability = computed(() => {
   const declared = props.capabilities?.[provider]
   return {
     compact: declared?.requestCompaction ?? null,
-    signIn: declared?.signIn ?? null,
-    reprovision: declared?.reprovisionAuth ?? null,
   }
 })
 
@@ -237,12 +234,6 @@ const controls = useConversationControls({
   setApprovalMode: (mode) => emit('setApprovalMode', mode),
   setSessionSetting: (body) => emit('setSessionSetting', body),
 })
-/** The sign-in this conversation depends on, shared with its pane; `null` without a profile. */
-const signInClient = useClientProviders()
-const profileSignIn = computed(() => {
-  const { session, profile } = props
-  return session && profile ? useSignInOfConversation(session, profile, signInClient) : null
-})
 const telemetry = computed(
   () => new Map(agent.panel.value.subAgents.cards.map((card) => [card.conversation, card])),
 )
@@ -309,9 +300,6 @@ const panel = computed(() => sessionPanel(props.state))
       :conversation="props.conversation"
       :files-stale="props.filesStale"
       :compact-capability="capability?.compact"
-      :profile-sign-in="profileSignIn"
-      :sign-in-capability="capability?.signIn ?? null"
-      :reprovision-capability="capability?.reprovision ?? null"
       @navigate="(itemId) => emit('navigate', itemId)"
       @open-asset="(asset) => emit('openAsset', asset)"
       @open-conversation="(conversation) => emit('openConversation', conversation)"
