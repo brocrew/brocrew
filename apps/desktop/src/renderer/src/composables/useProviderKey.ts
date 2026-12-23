@@ -171,7 +171,12 @@ export function useProviderKey(
             text: said.note ?? 'Key works.',
             tone: 'note',
           }
-        : { text: said.reason, summary: 'Key check failed. Try again.', tone: 'warn' }
+        : {
+            text: said.reason,
+            summary:
+              said.rejected === true ? 'Key refused. Replace it.' : 'Key check failed. Try again.',
+            tone: 'warn',
+          }
     } catch (error) {
       keySaid.value = {
         text: readableError(error),

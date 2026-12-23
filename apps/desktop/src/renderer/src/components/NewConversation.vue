@@ -43,7 +43,7 @@ import { signInFact } from '../composables/useProfileSignIn'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
-import { runsOnSignIn } from '../lib/connection-kinds'
+import { runsOnSignIn, takesAKey } from '../lib/connection-kinds'
 import type { SendIntent } from '../lib/session-store'
 import PromptComposer from './PromptComposer.vue'
 import SessionHeader from './SessionHeader.vue'
@@ -169,6 +169,8 @@ const connectionKinds = useConnectionKinds(signInClient)
 /** A provider whose kinds offer no sign-in is set up by adding a connection. */
 const lacking = (provider: Provider): string =>
   connectionKinds.of(provider)?.some(runsOnSignIn) === false ? 'set up' : 'signed in'
+const notReady = (provider: Provider): string =>
+  `${providerName(provider) ?? 'This provider'} isn't ${lacking(provider)}.`
 const signInHere = createSignInGesture({
   pair: () => ({ provider: props.defaultProvider, profileId: profileId.value }),
   bridge: () => signInClient,
@@ -402,6 +404,15 @@ async function checkServer(): Promise<void> {
     checkingServer.value = false
   }
 }
+/** What keeps the key the page starts on from working, in its own words. */
+const keyProblem = computed(() => {
+  const row = launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)
+  const kind = connectionKinds.of(props.defaultProvider)?.find(({ id }) => id === row?.kind)
+  const auth = launchChoices.value?.auth
+  return kind && takesAKey(kind) && (auth?.state === 'stale' || auth?.state === 'absent')
+    ? auth.reason
+    : null
+})
 const providerProblems = computed(() =>
   providerChecks.value.flatMap(({ provider, check }) =>
     check.state === 'settled' && check.reason !== null
@@ -411,7 +422,9 @@ const providerProblems = computed(() =>
             said:
               provider === props.defaultProvider && unreachedServer.value !== null
                 ? `${unreachedServer.value} can't be reached.`
-                : `${providerName(provider) ?? 'This provider'} isn't ${lacking(provider)}.`,
+                : provider === props.defaultProvider && keyProblem.value !== null
+                  ? `${providerName(provider) ?? 'This provider'}: ${keyProblem.value}`
+                  : notReady(provider),
           },
         ]
       : [],
@@ -435,7 +448,13 @@ const providerFailure = computed(() => {
     props.team?.profileId,
     readConnectionId.value,
   )
-  return check.state === 'settled' ? check.reason : null
+  if (check.state !== 'settled' || check.reason === null) return null
+  const auth = launchChoices.value?.auth
+  const signedOut = auth?.state === 'absent' && (auth.why ?? 'no-login') === 'no-login'
+  return signedOut &&
+    connectionKinds.signsIn(props.defaultProvider, readConnectionId.value ?? '') === true
+    ? notReady(props.defaultProvider)
+    : check.reason
 })
 const headerProvider = computed(() =>
   launchReadiness.value === null
@@ -471,6 +490,7 @@ const canPickReadyServer = computed(
         ),
     ),
 )
+const SET_UP = 'Set up a provider'
 const launchBlocked = computed<SendBlock[]>(() => {
   if (awaitedServer.value !== undefined && !connectionChosen.value)
     return [{ words: shownEmpty.value }]
@@ -479,14 +499,20 @@ const launchBlocked = computed<SendBlock[]>(() => {
   const choosingServer =
     launchReadiness.value?.[props.defaultProvider] === false && canPickReadyServer.value
   if (choosingServer) return [{ words: shownEmpty.value }]
-  return unreachedServer.value === null || providerFailure.value === null
-    ? [{ words: approvalBlocked.value }]
-    : [
+  const words = approvalBlocked.value
+  if (providerFailure.value === null) return [{ words }]
+  if (unreachedServer.value !== null)
+    return [{ words, fix: { label: 'Check again', press: () => void checkServer() } }]
+  const setUpHere =
+    !props.touch && !onAServer.value && launchReadiness.value?.[props.defaultProvider] === false
+  return setUpHere
+    ? [
         {
-          words: approvalBlocked.value,
-          fix: { label: 'Check again', press: () => void checkServer() },
+          words,
+          fix: { label: SET_UP, press: () => emit('open-providers', props.defaultProvider) },
         },
       ]
+    : [{ words }]
 })
 
 const recentHeadingId = useId()
@@ -703,7 +729,7 @@ watch(
                 data-cy="new-provider-setup"
                 @click="emit('open-providers')"
               >
-                Set up a provider
+                {{ SET_UP }}
               </button>
             </template>
           </div>

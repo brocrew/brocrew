@@ -358,6 +358,20 @@ describe('§1 · 25cca325 · the API key field — a refused key stays in its fi
     expect(m.q('provider-key-said').classList.contains('warn')).toBe(true)
   })
 
+  it('says to replace a key the provider refused, where another try cannot help', async () => {
+    const reason = 'Anthropic did not accept this key.'
+    const { m } = theCard({
+      apiKeyStatus: async () => ({ ...A_KEY }),
+      checkApiKey: async () => ({ ok: false, rejected: true, reason }),
+    })
+    await settled()
+    await open(m, 'API key')
+    m.q('provider-key-check').click()
+    await settled()
+    expect(text(m.q('provider-key-said'))).toBe('Key refused. Replace it.')
+    expect(m.host.querySelector('[data-cy="provider-key"]')?.textContent).toContain(reason)
+  })
+
   it('⚑ Remove: the key connection needs a key, and the field is offered again', async () => {
     const { m, runtime } = theCard(savedKey(A_KEY))
     await settled()
