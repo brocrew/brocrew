@@ -258,6 +258,7 @@ export class ReopenAndAttach {
         ? {}
         : { handedOnTheServer: agent.handedOnTheServer }),
       ...(onAServer(connection) ? { configNow: () => agent.afterStart().config } : {}),
+      readSavedMethods: agent.readSavedMethods,
       id: sessionId,
       provider: row.provider,
       cwd: row.cwd,

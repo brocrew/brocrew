@@ -1,4 +1,5 @@
 import type { PickOnItsWay } from '../../../shared/agent-state-contracts'
+import type { LaunchedAgent } from '../../agent-launch'
 import type { ProviderFailureEpisode, SessionStore } from '../../db/session-store'
 import type { WorkAncestryRead } from '../work-ancestry'
 import {
@@ -123,6 +124,8 @@ interface HostedSession extends LiveHistoryState {
    * a server has it: its folders are not on this Mac, so they are never read from this disk.
    */
   readonly configNow?: () => ProviderConfigInfo
+  /** Its saved methods, from the machine it runs on: a server's as that server last said them. */
+  readonly readSavedMethods: LaunchedAgent['readSavedMethods']
   readonly profileId: string
   readonly createdApprovalMode: 'ask' | 'auto'
   /** The last agent descriptor pushed, so a reroute publishes once and a repeat does not (081). */

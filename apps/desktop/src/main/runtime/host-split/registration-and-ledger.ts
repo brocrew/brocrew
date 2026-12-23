@@ -105,6 +105,7 @@ export class RegistrationAndLedger {
       memoryNotes: ReturnType<LaunchedAgent['afterStart']>['memoryNotes']
       /** For a conversation on a server: its folders' last reading, there. */
       configNow?: () => ProviderConfigInfo
+      readSavedMethods: LaunchedAgent['readSavedMethods']
       connection: ProviderConnection
       renewal?: HostedSession['renewal']
       /** Present when the program runs on a server ({@link HostedSession.handedOnTheServer}). */
@@ -152,6 +153,7 @@ export class RegistrationAndLedger {
       cwd: options.cwd,
       providerHome: options.providerHome,
       ...(options.configNow ? { configNow: options.configNow } : {}),
+      readSavedMethods: options.readSavedMethods,
       profileId: options.profileId,
       connection: options.connection,
       renewal: options.renewal,
