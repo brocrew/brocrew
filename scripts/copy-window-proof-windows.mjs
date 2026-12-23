@@ -640,9 +640,10 @@ async function main() {
   summary.install = installed
   if (installed.exe === null || !existsSync(DB)) throw new Error('no new program or no seed database')
   say('the data folder holds', Math.round(statSync(DB).size / 1e6), 'MB')
-  await whole(installed.exe, 'whole')
+  // The cuts first: the question for a release is whether the workspace is whole after one.
   if (CUTS > 0)
     for (const way of ['quit', 'kill']) await cutInTheCopy(installed.exe, way, way === 'quit' ? 'Q-copy' : 'K-copy')
+  await whole(installed.exe, 'whole')
   say('done')
 }
 

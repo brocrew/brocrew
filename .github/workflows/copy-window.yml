@@ -21,7 +21,11 @@ jobs:
       - id: sizes
         shell: bash
         run: |
-          if [[ "$GITHUB_REF_NAME" == *smoke* ]]; then
+          if [[ "$GITHUB_REF_NAME" == *cut1000* ]]; then
+            matrix='{"include":[{"size":"large","conversations":1000,"cuts":1}]}'
+          elif [[ "$GITHUB_REF_NAME" == *rest* ]]; then
+            matrix='{"include":[{"size":"medium","conversations":200,"cuts":1},{"size":"huge","conversations":2000,"cuts":0}]}'
+          elif [[ "$GITHUB_REF_NAME" == *smoke* ]]; then
             matrix='{"include":[{"size":"small","conversations":20,"cuts":1}]}'
           else
             matrix='{"include":[{"size":"medium","conversations":200,"cuts":1},{"size":"large","conversations":1000,"cuts":1},{"size":"huge","conversations":2000,"cuts":0}]}'
