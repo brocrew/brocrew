@@ -5,7 +5,7 @@ jobs:
   walk:
     runs-on: ubuntu-24.04
     timeout-minutes: 65
-    strategy: { fail-fast: false, matrix: { include: [{ kind: every, provider: claude, part: checking, delay: 0, shard: 1, queue: 0, sha: 6cb787fe69dc1075625d52ecc43d53bfb1927acc }, { kind: every, provider: codex, part: checking, delay: 0, shard: 1, queue: 0, sha: 6cb787fe69dc1075625d52ecc43d53bfb1927acc }, { kind: every, provider: claude, part: slow, delay: 500, shard: 1, queue: 0, sha: 6cb787fe69dc1075625d52ecc43d53bfb1927acc }, { kind: every, provider: codex, part: ended, delay: 0, shard: 1, queue: 0, sha: 6cb787fe69dc1075625d52ecc43d53bfb1927acc }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ kind: every, provider: claude, part: network, delay: 0, shard: 1, queue: 0, sha: 8c5832f9ee9f072dc4f84188e758130c9ac7ec3c }, { kind: every, provider: claude, part: network, delay: 0, shard: 1, queue: 0, sha: a8eadbbdd92de182b4e9f62fa104391764797079 }, { kind: every, provider: codex, part: network, delay: 0, shard: 1, queue: 0, sha: 8c5832f9ee9f072dc4f84188e758130c9ac7ec3c }, { kind: every, provider: codex, part: network, delay: 0, shard: 1, queue: 0, sha: a8eadbbdd92de182b4e9f62fa104391764797079 }] } }
     env: { KIND: '${{ matrix.kind }}', PROVIDER: '${{ matrix.provider }}', PART: '${{ matrix.part }}', DELAY: '${{ matrix.delay }}', QUEUE: '${{ matrix.queue }}', AWAY: '${{ matrix.away }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
     steps:
       - uses: actions/checkout@v7

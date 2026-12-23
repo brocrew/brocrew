@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network/.test(process.env.PART ?? '')
     if (process.env.PART === 'given') await begin('G-1', OK, 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
     if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
@@ -141,6 +141,17 @@ try {
       const again_ = Date.now(), before = new Set(await ids()); log('START BESIDE', await begun(OK, 'Beside it: hello.')); log('ANSWERED BESIDE', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !before.has(id)), 60), 'whole', ((Date.now() - again_) / 1000).toFixed(1) + 's'); await shot('dropped-beside')
       const third = Date.now(), had = new Set(await ids()); log('A LOCAL START', await begun(LOCAL, 'Local beside it: hello.')); log('ANSWERED LOCALLY', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !had.has(id)), 60), 'whole', ((Date.now() - third) / 1000).toFixed(1) + 's')
       log('BACK', sh('heal', 'network', hung)); await wait(5000); log('START THERE AGAIN', await begun(H, 'Back again: hello.')); log('ANSWERED THERE', await until(async () => /Answer \d+\./.test(await words('main')), 60), '|', (await main()).slice(0, 160)); await end()
+    }
+    if (PART === 'network') {
+      // The start page notices that its server is gone; then the network is back. What does the page say, and when can a conversation start there?
+      const now = async () => `${await face()} | send ${await page.locator('[data-cy=send-prompt]').first().isEnabled().catch(() => null)} | check ${await page.locator('[data-cy=notice-fix]').count()} | ${(await main()).slice(0, 230)}`
+      const fill = async () => { await page.locator('[data-cy=prompt-input]').first().fill('Back again: hello.', { timeout: 5000 }).catch(() => {}); if (await page.locator('[data-cy=server-folder]').count()) await page.locator('[data-cy=server-folder]').first().fill('/home/walk/w') }
+      await press('[data-cy=new-conversation]'); await wait(3000); await fill(); log('BEFORE', await now()); log('DROPPED', sh('hit', 'network', hung)); await press('[data-cy=send-prompt]'); await wait(6000); log('CANCEL', await cancel())
+      log('NOTICED', await until(async () => /Disconnected|can.t|reach/i.test(await words('main')), 100), await now()); await shot('network-gone'); log('BACK', sh('heal', 'network', hung)); const back = Date.now(), at_ = () => ((Date.now() - back) / 1000).toFixed(0) + ' s'
+      for (const s of [5, 20, 40, 65, 95]) { await wait(Math.max(0, back + s * 1000 - Date.now())); log('PAGE LEFT ALONE', at_(), await now()) }
+      await shot('network-left-alone'); await press('[data-cy=rail-settings]'); await wait(1500); await press('[data-cy=new-conversation]'); await wait(4000); await fill(); log('PAGE OPENED ANEW', at_(), await now()); await wait(12000); log('PAGE OPENED ANEW', at_(), await now()); await shot('network-opened-anew')
+      log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => /^Check again$/.test(e.innerText.trim())); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(8000); await fill(); await wait(300); log('AFTER THE CHECK', at_(), await now())
+      log('START', await press('[data-cy=send-prompt]'), await until(async () => /Answer \d+\./.test(await words('main')), 40)); await shot('network-the-end'); await end()
     }
     if (PART === 'given') {
       // Another agent gave the work; its agent finishes while BroCrew is closed, and a check replaces the program there.
