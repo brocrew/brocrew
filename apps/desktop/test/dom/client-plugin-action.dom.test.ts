@@ -185,9 +185,7 @@ it('ignores an old action reply after disposal and leaves the next view independ
 
 it('keeps an absent injected capability explicit and preserves the existing client prop override', async () => {
   const absent = screen()
-  await vi.waitFor(() =>
-    expect(absent.host.textContent).toContain("Couldn't load the plugin catalogue"),
-  )
+  await vi.waitFor(() => expect(absent.host.textContent).toContain("Couldn't load plugins"))
   expect(absent.all('plugin-card')).toHaveLength(0)
   const f = fixture(),
     explicit = screen(undefined, f.client)

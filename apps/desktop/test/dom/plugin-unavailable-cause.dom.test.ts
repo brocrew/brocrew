@@ -98,9 +98,9 @@ it('an open Plugins page recovers by itself after its first list failed', async 
       : original(input)
   const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 760, height: 900 })
   await vi.waitFor(() =>
-    expect(m.q('plugins-list-status').textContent).toContain("Couldn't load the plugin catalogue"),
+    expect(m.q('plugins-list-status').textContent).toContain("Couldn't load plugins"),
   )
-  // The service answers again; the page says "Try again" but offers no way to do it.
+  // The service answers again; the page recovers without a press.
   await toTheNextHealthRead()
   await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(2))
   expect(m.all('plugins-list-status')).toHaveLength(0)
