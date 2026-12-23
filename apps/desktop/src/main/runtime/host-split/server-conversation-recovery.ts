@@ -68,6 +68,8 @@ interface ConversationHost {
 
 export class ServerConversationRecovery {
   private readonly checking = new Set<string>()
+  /** For each conversation being checked, the question to its server under way, or the next one. */
+  private readonly asking = new Map<string, () => Promise<unknown>>()
   private retryTimer: ReturnType<typeof setInterval> | undefined
   private closed = false
   private afterRestart: string[] = []
@@ -197,6 +199,35 @@ export class ServerConversationRecovery {
     this.refreshRetry()
   }
 
+  /**
+   * Has the conversations of a connection take in what its agent host kept for them, before it is
+   * replaced and forgets it; says whether there were any. One whose first question failed waits for
+   * the check that replaces it, so it is asked again from here.
+   */
+  async takeInAnswersFrom(connectionId: string): Promise<boolean> {
+    const ids = this.retryIds().filter(
+      (id) =>
+        (this.checking.has(id) || this.needsStatus(id)) &&
+        recordedServerLaunch(this.deps.store, id)?.connectionId === connectionId,
+    )
+    await Promise.all(
+      ids.map(async (id) => {
+        if (!this.checking.has(id))
+          void this.checkStatus(
+            id,
+            this.host.slot(id)?.session?.sink ?? NO_SURFACE,
+            THE_APP_ITSELF,
+          ).catch((error) => console.warn(`Could not recheck ${id}: ${errorMessage(error)}`))
+        let asked: (() => Promise<unknown>) | undefined
+        for (let ask = this.asking.get(id); ask && ask !== asked; ask = this.asking.get(id)) {
+          asked = ask
+          await ask().catch(() => {})
+        }
+      }),
+    )
+    return ids.length > 0
+  }
+
   stop(): void {
     this.closed = true
     this.refreshRetry()
@@ -313,11 +344,19 @@ export class ServerConversationRecovery {
         )
         return { status: connected, server, session: connected.session }
       }
-      const result = await reconnect()
+      const first = reconnect()
+      this.asking.set(sessionId, () => first)
+      const result = await first
         .catch(async (error: unknown) => {
           if (stopped()) throw error
-          const standing = await this.deps.door.ownStanding(launch.connectionId)
-          if (standing === null) throw error
+          const taken = new Promise<Awaited<typeof first>>((resolve) => {
+            this.asking.set(sessionId, async () => resolve(await reconnect()))
+          })
+          const check = this.deps.door.ownStanding(launch.connectionId)
+          if (check === null) throw error
+          const early = await Promise.race([taken, check.then(() => null)])
+          if (early !== null) return early
+          const standing = await check
           if (standing.auth.state !== 'usable') {
             failure = 'reason' in standing.auth ? standing.auth.reason : undefined
             return null
@@ -495,6 +534,7 @@ export class ServerConversationRecovery {
       return look(true)
     } finally {
       this.checking.delete(sessionId)
+      this.asking.delete(sessionId)
       if (!slot) {
         if (held.session === null) await this.host.finishReservation(held)
         held.settle()

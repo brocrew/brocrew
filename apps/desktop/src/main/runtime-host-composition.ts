@@ -345,14 +345,18 @@ export async function composeRuntimeHost(
       beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
     },
   })
-  const serverLink = agentHostLinkOver(agentHostFile(), (plugin) => {
-    try {
-      const root = wiring.pluginRoot?.()
-      return root ? pluginHome(root, plugin) : undefined
-    } catch {
-      return undefined
-    }
-  })
+  const serverLink = agentHostLinkOver(
+    agentHostFile(),
+    (plugin) => {
+      try {
+        const root = wiring.pluginRoot?.()
+        return root ? pluginHome(root, plugin) : undefined
+      } catch {
+        return undefined
+      }
+    },
+    (connection) => runtimeHost.takeInAnswersFrom(connection),
+  )
   const pastWorkSearchReader = startPastWorkSearch(database.name)
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,

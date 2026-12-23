@@ -1,4 +1,4 @@
-import type { ModelChoice } from '@brobot2/runtime'
+import { withDeadline, type ModelChoice } from '@brobot2/runtime'
 import {
   agentHostVersion,
   AGENT_HOST_STEP_LIMIT_MS,
@@ -39,7 +39,15 @@ interface AgentHostCheckOptions {
   readonly signal?: AbortSignal
   /** How long to wait, in seconds, for the freshly installed agent host to start. */
   readonly startWait?: number
+  /**
+   * Run before an older agent host is replaced, which forgets every answer it still keeps: takes
+   * in the ones the app has not had yet, and says whether any conversation was asked about.
+   */
+  readonly beforeReplacing?: () => Promise<boolean>
 }
+
+/** How long an older agent host is kept for the answers it still has. */
+const ANSWERS_LIMIT_MS = 30_000
 
 /** The check running for each server connection, and how many callers still wait for it. */
 interface Shared {
@@ -114,10 +122,27 @@ async function checkOnce(
   const ask = <T>(op: string, args?: unknown, wait?: number) =>
     askAgentHost<T>(host, connection, op, args, ssh, options.signal, wait)
   try {
-    const running = await ask<AgentHostStatus>('status').catch((error) => {
-      if (error instanceof NoAnswer) return null
-      throw error
-    })
+    const status = () =>
+      ask<AgentHostStatus>('status').catch((error) => {
+        if (error instanceof NoAnswer) return null
+        throw error
+      })
+    let running = await status()
+    if (
+      options.beforeReplacing &&
+      running !== null &&
+      running.version !== program.version &&
+      running.running === 0
+    ) {
+      // An answer that never arrives, as from an agent host that is stuck, doesn't keep it in place.
+      const asked = await withDeadline(
+        options.beforeReplacing(),
+        ANSWERS_LIMIT_MS,
+        'the agent host',
+      ).catch(() => true)
+      // An answer taken in can let the next message go to it.
+      if (asked) running = await status()
+    }
     if (running?.version !== program.version) {
       if (running !== null && running.running > 0) {
         return {
