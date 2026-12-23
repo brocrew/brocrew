@@ -44,7 +44,7 @@ import type { SessionRef } from '../session-ref'
 import type { ToolAnswer } from '../tool-answer'
 import { isRecord, readOptionalString, readString } from '../wire-values'
 import { endpointModelOf, opencodeModel, type PreparedLaunch } from './launch'
-import { modelFailure } from './model-failure'
+import { modelFailure, tooLittleContext } from './model-failure'
 import { OpencodeNormalizer, type MessageReceipt } from './normalize'
 import { mcpToolOf } from './tool-naming'
 import { elicitationAnswer, permissionAnswer, permissionCard, questionsOf } from './requests'
@@ -106,6 +106,8 @@ export class OpencodeSessionHandle implements SessionHandle {
   /** Set while a prompt is out, so it is told once that its input was taken. */
   private accepted: (() => void) | undefined
   private closing: Promise<void> | null = null
+  /** The model last found to have room for what every request carries. */
+  private fitting: string | undefined
 
   constructor(
     private readonly transport: StdioTransport,
@@ -115,6 +117,7 @@ export class OpencodeSessionHandle implements SessionHandle {
     this.normalizer = new OpencodeNormalizer(prepared.mcpServers)
     this.approvals = new ApprovalModeSwitch(options.approvalMode)
     this.models = new NextTurnSetting(options.model)
+    this.fitting = options.model
     this.efforts = new NextTurnSetting(options.effort)
     this.plan = new NextTurnSetting(options.planPhase)
     this.folders = new NextTurnSetting<readonly string[]>([...options.workFolders])
@@ -383,9 +386,17 @@ export class OpencodeSessionHandle implements SessionHandle {
       this.machine.failTurn(wordsOf(error), { neverSent: true })
       return
     }
+    const model = this.models.effective
+    const isTooSmall =
+      model !== undefined && model !== this.fitting && !(await this.prepared.fits(model))
+    if (!isTooSmall) this.fitting = model
     // OpenCode ignores a cancel with no prompt out, so a stop asked meanwhile ends the turn here.
     if (this.machine.stopAskedOfTheOpenWork) {
       this.machine.failTurn('Stopped before it was sent.', { neverSent: true })
+      return
+    }
+    if (isTooSmall) {
+      this.machine.failTurn(tooLittleContext(this.prepared.onOllama), { neverSent: true })
       return
     }
     const command = /^\/(\S+)/.exec(text.trim())?.[1]

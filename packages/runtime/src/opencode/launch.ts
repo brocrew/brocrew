@@ -6,8 +6,9 @@ import { agentGitHubEnv, buildChildEnv } from '../internal/child-env'
 import { SpawnStdioTransport, type StdioTransport } from '../internal/stdio-transport'
 import { managedPluginHttpServers } from '../managed-plugin-mcp'
 import { StartRefused, type ProviderRuntimeContext } from '../runtime'
-import { CANT_USE_TOOLS } from './model-failure'
-import { ollamaContexts, unusableModels } from './model-limits'
+import { declaredToolsetOf } from '../tool-inventory'
+import { CANT_USE_TOOLS, tooLittleContext } from './model-failure'
+import { ollamaContexts, unusableModels, type ModelContext } from './model-limits'
 import { endpointModels, type EndpointModel } from './models'
 import type { OpencodeStart } from './start'
 import { opencodeName } from './tool-naming'
@@ -99,6 +100,17 @@ const stillDenied = (mcpServers: readonly string[]) => ({
   explore: { permissions: rules('deny', ['edit', ...toolsOf(mcpServers)]) },
 })
 
+type OpencodeContext = ProviderRuntimeContext & { systemHint?: string }
+
+/** More characters than any of BroCrew's text takes for a token, so the count is never too high. */
+const CHARS_PER_TOKEN = 5
+
+/** At least how many tokens of every request are BroCrew's instructions and tools. */
+function ownTokens({ systemHint, agentTools }: OpencodeContext): number {
+  const tools = agentTools ? JSON.stringify(declaredToolsetOf(agentTools)) : ''
+  return Math.floor(((systemHint?.length ?? 0) + tools.length) / CHARS_PER_TOKEN)
+}
+
 export interface PreparedLaunch {
   readonly launch: Omit<OpencodeLaunch, 'program'>
   /** Every MCP server declared to the child, BroCrew's first when it has one. */
@@ -106,13 +118,15 @@ export interface PreparedLaunch {
   /** The profile's memory folder, as written and as the file system resolves it. */
   readonly memoryFolders: readonly string[]
   readonly onOllama: boolean
+  /** Whether BroCrew's instructions and tools fit a model; true where that is not known. */
+  fits(model: string): Promise<boolean>
   close(): Promise<void>
 }
 
 /** Make the private folders, serve BroCrew's tools, and write down what the child is told. */
 export async function prepareLaunch(
   start: OpencodeStart,
-  context: ProviderRuntimeContext & { systemHint?: string },
+  context: OpencodeContext,
   cwd: string,
   check: HostedToolCheck,
 ): Promise<PreparedLaunch> {
@@ -129,14 +143,16 @@ export async function prepareLaunch(
   const unusable = limits.unusable.get(asked)
   if (unusable !== undefined)
     throw new StartRefused('opencode', 'the model', CANT_USE_TOOLS, { cause: unusable })
-  const contexts = limits.onOllama
-    ? await ollamaContexts(
-        start,
-        asked,
-        models.map(({ id }) => id),
-        context.signal,
-      )
-    : undefined
+  const contextsFor = async (model: string, ids: readonly string[], signal?: AbortSignal) =>
+    limits.onOllama ? ollamaContexts(start, model, ids, signal) : new Map<string, ModelContext>()
+  const least = ownTokens(context)
+  const isEnough = (known?: ModelContext) => !known?.isKept || known.tokens >= least
+  const ids = models.map(({ id }) => id)
+  const contexts = await contextsFor(asked, ids, context.signal)
+  if (!isEnough(contexts.get(asked))) {
+    const cause = `${String(contexts.get(asked)?.tokens)} tokens, and ${String(least)} are needed`
+    throw new StartRefused('opencode', 'the model', tooLittleContext(true), { cause })
+  }
   const home = context.providerHome
   const folders = {
     XDG_CONFIG_HOME: join(home, 'config'),
@@ -185,7 +201,7 @@ export async function prepareLaunch(
     providers: {
       [PROVIDER_ID]: connectionProvider(
         start,
-        models.map((model) => ({ context: contexts?.get(model.id), ...model })),
+        models.map((model) => ({ context: contexts.get(model.id)?.tokens, ...model })),
       ),
     },
     policies: ONLY_THE_CONNECTION,
@@ -214,6 +230,7 @@ export async function prepareLaunch(
     },
     mcpServers: Object.keys(servers),
     onOllama: limits.onOllama,
+    fits: async (model) => isEnough((await contextsFor(model, [model])).get(model)),
     memoryFolders: [home, await realpath(home)].map((folder) => join(folder, 'memory')),
     async close() {
       if (instructions) await rm(instructions, { force: true })

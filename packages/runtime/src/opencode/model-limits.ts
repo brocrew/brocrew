@@ -16,6 +16,12 @@ export interface ModelLimits {
   readonly onOllama: boolean
 }
 
+export interface ModelContext {
+  readonly tokens: number
+  /** The server cuts a longer request to it. Its MLX engine does not. */
+  readonly isKept: boolean
+}
+
 /** Ollama's own routes, beside its `/v1`. A keyed endpoint is not a model server to ask. */
 function ollamaAt(start: OpencodeStart): string | undefined {
   if (start.apiKey !== undefined || !start.baseUrl.endsWith('/v1')) return undefined
@@ -70,8 +76,8 @@ export async function ollamaContexts(
   asked: string,
   ids: readonly string[],
   signal?: AbortSignal,
-): Promise<ReadonlyMap<string, number>> {
-  const contexts = new Map<string, number>()
+): Promise<ReadonlyMap<string, ModelContext>> {
+  const contexts = new Map<string, ModelContext>()
   const ollama = ollamaAt(start)
   if (ollama === undefined) return contexts
   const limitsOf = async (model: string) => {
@@ -96,7 +102,7 @@ export async function ollamaContexts(
     const { most, own, mlx } = limits[at]!
     const given = id === asked ? inForce : own > 0 ? own : isServers ? inForce : NaN
     const room = mlx ? most : Math.min(given, most > 0 ? most : Infinity)
-    if (room > 0) contexts.set(id, room)
+    if (room > 0) contexts.set(id, { tokens: room, isKept: !mlx })
   }
   return contexts
 }

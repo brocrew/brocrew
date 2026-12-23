@@ -43,6 +43,8 @@ let keyless = false
 let sentKeys: (string | undefined)[] = []
 /** What `/api/show` answers for a model; a model left out is one the server says nothing of. */
 let shows: Record<string, unknown> = {}
+/** What `/api/ps` answers of the models that are loaded. */
+let loaded: { name: string; context_length: number }[] = []
 /** Set to have the endpoint answer something else. */
 let answers: { status: number; body?: string } | undefined
 let endpoint: Server
@@ -55,7 +57,12 @@ beforeEach(async () => {
   sentKeys = []
   answers = undefined
   shows = {}
+  loaded = []
   endpoint = createServer((request, response) => {
+    if (request.url === '/api/generate' || request.url === '/api/ps') {
+      response.end(JSON.stringify({ models: loaded }))
+      return
+    }
     if (request.url === '/api/show') {
       let body = ''
       request.on('data', (chunk) => (body += chunk))
@@ -319,10 +326,10 @@ describe('an OpenCode turn a model cannot run', () => {
     shows = { 'small-model': { capabilities: ['completion', 'tools'] } }
   })
 
-  async function onOllama() {
+  async function onOllama(more: Partial<StartOptions> = {}) {
     const acp = new ScriptedAcp()
     const handle = await new OpencodeRuntime('/opt/opencode', { baseUrl }, () => acp).start(
-      options(),
+      options(more),
     )
     handles.push(handle)
     const events: RuntimeEvent[] = []
@@ -363,6 +370,23 @@ describe('an OpenCode turn a model cannot run', () => {
       method: 'session/set_config_option',
       params: { sessionId: 'ses_1', configId: 'model', value: 'brocrew/other-model' },
     })
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' }))
+  })
+
+  it('sends nothing to a model switched to with too little context, until it has enough', async () => {
+    const { acp, handle, seen } = await onOllama({ systemHint: 'Rye and oat. '.repeat(2_000) })
+    const prompts = () => acp.requests.filter((one) => one.method === 'session/prompt').length
+    loaded = [{ name: 'other-model', context_length: 4_096 }]
+    await handle.setModel('other-model')
+    await handle.send('go')
+    await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'failed' }))
+    expect(seen('error')).toEqual([expect.objectContaining({ message: TOO_LITTLE })])
+    expect(prompts()).toBe(0)
+
+    loaded = [{ name: 'other-model', context_length: 64_000 }]
+    await handle.send('go')
+    await vi.waitFor(() => expect(prompts()).toBe(1))
     acp.prompt!.resolve({ stopReason: 'end_turn' })
     await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' }))
   })
