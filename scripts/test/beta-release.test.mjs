@@ -156,6 +156,13 @@ describe('§3 · both workflows publish through it, on the tags that name them',
     }
   })
 
+  it('stamps a build its beta tag publishes as a released one', () => {
+    for (const name of ['macos.yml', 'windows.yml'])
+      expect(workflow(name), name).toContain(
+        "BROCREW_RELEASE_BUILD: ${{ github.ref_type == 'tag' && '1' || '0' }}",
+      )
+  })
+
   it('⚑ the Mac build signs ad hoc and is checked before it is published', () => {
     const mac = workflow('macos.yml')
     expect(mac).toContain('run: pnpm --filter @brobot2/desktop package:mac-beta')

@@ -10,7 +10,7 @@ import { ASKED_TO_STOP, type WhereAnAskLanded } from '../../../shared/how-work-s
 import { AStartThatDidNotHappen, SessionStillStarting, unavailableOn } from '../session-unavailable'
 import { type AgentToolAnswer } from '@brobot2/runtime'
 import { aServerNotReached } from '@brobot2/runtime/remote'
-import { PROVIDER_DESCRIPTORS, type Provider, providerDescriptor } from '@brobot2/shared'
+import { type Provider, providerDescriptor, visibleProviderDescriptors } from '@brobot2/shared'
 import { type ReplyOutcome, theStoppedWork } from '../reply-rails'
 import { TOOL_SENTENCES, refuseTool } from './refusals'
 import { type ToolName } from './catalog'
@@ -198,10 +198,12 @@ export const AS_A_DELIVERY: Readonly<Record<NewBriefDelivery, TellDelivery>> = {
 export function theRuleOfAStopForWords(provider: Provider | undefined, called: string): string {
   if (provider === undefined) {
     return (
-      PROVIDER_DESCRIPTORS.map(
-        (descriptor, index) =>
-          `${index === 0 ? 'On' : 'on'} ${descriptor.displayName}, ${descriptor.words.interruptSummary}`,
-      ).join('; ') + '.'
+      visibleProviderDescriptors(false)
+        .map(
+          (descriptor, index) =>
+            `${index === 0 ? 'On' : 'on'} ${descriptor.displayName}, ${descriptor.words.interruptSummary}`,
+        )
+        .join('; ') + '.'
     )
   }
   const words = providerDescriptor(provider).words.stopForWords

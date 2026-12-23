@@ -1,5 +1,10 @@
 import { didNotAnswerInTime, theDefaultByName, withDeadline } from '@brobot2/runtime'
-import { additionalConnectionId, compatibilityConnectionId, type Provider } from '@brobot2/shared'
+import {
+  additionalConnectionId,
+  compatibilityConnectionId,
+  OFFERED_PROVIDERS,
+  type Provider,
+} from '@brobot2/shared'
 import { DEFAULT_PROFILE_ID, PROVIDER_NAME, type AgentProviderSet } from '../../shared/runtime-ipc'
 import type { ModelCatalogue, ModelList } from '../../shared/model-choice-contracts'
 import { foldProfileName } from '../../shared/identity'
@@ -261,6 +266,7 @@ export class ModelCatalogues {
     }
     const lists: ListsAsLastRead = {}
     for (const provider of Object.keys(PROVIDER_NAME) as Provider[]) {
+      if (provider !== selectedProvider && !OFFERED_PROVIDERS.includes(provider)) continue
       // Nothing is resolved here: an unnamed list is the one the default was last read on, and
       // before any unnamed read, the one Connections says stands in.
       const asked =

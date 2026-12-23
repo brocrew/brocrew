@@ -1,5 +1,5 @@
 import { computed, onMounted, watch } from 'vue'
-import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import { onAServer as runsOnServer } from '@brobot2/shared'
 import type { NewConversationProps } from '../lib/new-conversation-props'
 import { useModelLists } from './useModelLists'
@@ -70,7 +70,7 @@ export function useLaunchConnection(
   const connectionPickable = computed(
     () =>
       props.choices.connectionId !== undefined ||
-      SUPPORTED_PROVIDERS.some((provider) => {
+      OFFERED_PROVIDERS.some((provider) => {
         const connectionId = provider === props.defaultProvider ? readConnectionId.value : undefined
         const held = lists.value.held(provider, props.team?.profileId, connectionId)
         const rows = held?.state === 'answered' ? (held.connections ?? []) : []

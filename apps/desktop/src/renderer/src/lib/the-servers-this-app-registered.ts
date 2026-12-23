@@ -1,3 +1,4 @@
+import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import { agoWords } from './clock'
 import { EXTERNAL_MCP_EVERYONE } from '../../../shared/external-mcp'
 import type {
@@ -47,7 +48,7 @@ export function whatEachProviderDoesWithThem(
   capabilities: ProviderCapabilityMap | null,
 ): readonly ProviderStanding[] {
   if (capabilities === null) return []
-  return (Object.keys(capabilities) as Provider[]).flatMap((provider) => {
+  return OFFERED_PROVIDERS.flatMap((provider) => {
     const status: CapabilityStatus | undefined = capabilities[provider]?.externalMcpServers
     if (status === undefined) return []
     return [

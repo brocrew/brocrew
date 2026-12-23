@@ -7,7 +7,7 @@ import {
 } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
-import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import { visibleProviderDescriptors } from '@brobot2/shared'
 import { type ToolName, agentToolInput } from './catalog'
 import { theRuleOfAStopForWords, whatADeliveryMet, whatBecameOfTheStop } from './delivery'
 import { agentStateWords } from '../../../shared/agent-state'
@@ -444,9 +444,12 @@ export function createInterruptAgentTool(
 
     description:
       'Ask the turn a conversation is running to stop, by any of its labels. Any conversation may do this; the conversation is told who stopped it and why. Its conversation stays open and can be given more work. That turn may end there, throwing away what it was part-way through, or may finish anyway; get_agent_status says which once it has stopped working. Work it already recorded and what it already did stay as they were. The stop also ends commands that turn started: ' +
-      PROVIDER_DESCRIPTORS.map(
-        (descriptor) => `on ${descriptor.displayName}, ${descriptor.words.interruptActionSummary}`,
-      ).join('; ') +
+      visibleProviderDescriptors(false)
+        .map(
+          (descriptor) =>
+            `on ${descriptor.displayName}, ${descriptor.words.interruptActionSummary}`,
+        )
+        .join('; ') +
       '.' +
       " A command an earlier turn left running keeps running, unless the conversation waits to be reopened on the current sign-in: then it is reopened now, which stops that work. The answer names what the stop ended and what still runs. A turn waiting on the person's approval is not stopped: the answer says what it is waiting for, and only the person can settle it.",
     input: {

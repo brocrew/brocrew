@@ -489,10 +489,10 @@ describe('§4 · the form and the wire agree about what a creation is', () => {
     expect(form).toContain('isPathSegment(folded.value)')
   })
 
-  it('⛔ neither provider is typed into the renderer — the options come from the supported list', () => {
+  it('⛔ neither provider is typed into the renderer — the options come from the offered list', () => {
     // `provider-neutrality.test.ts` owns the tree-wide rule; this is the same rule asked of the one
     // file that has to OFFER both, where the temptation to type them is highest.
     expect(form).not.toMatch(/'(claude|codex)'/)
-    expect(form).toContain('[...SUPPORTED_PROVIDERS]')
+    expect(form).toContain('[...OFFERED_PROVIDERS]')
   })
 })

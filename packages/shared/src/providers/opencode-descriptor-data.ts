@@ -27,6 +27,7 @@ export const OPENCODE_DESCRIPTOR_DATA = {
     },
   },
   debugOnly: false,
+  notPublicYet: true,
   ownNotesPlacement: 'profile-bundle',
   connectionKind: 'standard',
   connections: CONNECTIONS,

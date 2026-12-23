@@ -409,9 +409,11 @@ describe('the public update feed', () => {
       const built = (
         config as unknown as (env: { command: string; mode: string }) => {
           main: { define: Record<string, string> }
+          renderer: { define: Record<string, string> }
         }
       )({ command: 'build', mode: 'production' })
-      expect(built.main.define.__BROCREW_RELEASE_BUILD__).toBe(flag === '1' ? 'true' : 'false')
+      for (const { define } of [built.main, built.renderer])
+        expect(define.__BROCREW_RELEASE_BUILD__).toBe(flag === '1' ? 'true' : 'false')
     },
   )
 

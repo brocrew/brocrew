@@ -9,6 +9,8 @@ export interface ProviderDescriptor {
   readonly displayName: string
   readonly defaultModelByName: { readonly model: string; readonly effort: string } | null
   readonly debugOnly: boolean
+  /** Not offered in a released build. What another build saved with it stays, and still opens. */
+  readonly notPublicYet?: true
   readonly ownNotesPlacement: 'profile-bundle' | 'first-lead'
   readonly connectionKind: 'standard'
   readonly connections: ProviderConnectionCapabilities
@@ -84,18 +86,30 @@ export const PROVIDER_DESCRIPTORS = [
 
 export type Provider = (typeof PROVIDER_DESCRIPTORS)[number]['id']
 
+/** Set by the release workflow, the only builds that are published. */
+declare const __BROCREW_RELEASE_BUILD__: boolean | undefined
+
+const isOffered = ({ notPublicYet }: ProviderDescriptor): boolean =>
+  !notPublicYet || typeof __BROCREW_RELEASE_BUILD__ === 'undefined' || !__BROCREW_RELEASE_BUILD__
+
 /** Keep declaration order within each group, with experimental providers last when visible. */
 export function visibleProviderDescriptors(
   debugMode: boolean,
   descriptors: readonly ProviderDescriptor[] = PROVIDER_DESCRIPTORS,
 ): readonly ProviderDescriptor[] {
-  const ordinary = descriptors.filter((descriptor) => !descriptor.debugOnly)
+  const offered = descriptors.filter(isOffered)
+  const ordinary = offered.filter((descriptor) => !descriptor.debugOnly)
   return debugMode
-    ? [...ordinary, ...descriptors.filter((descriptor) => descriptor.debugOnly)]
+    ? [...ordinary, ...offered.filter((descriptor) => descriptor.debugOnly)]
     : ordinary
 }
 
 export const SUPPORTED_PROVIDERS: readonly Provider[] = PROVIDER_DESCRIPTORS.map(
+  (descriptor) => descriptor.id,
+)
+
+/** The providers a person or an agent can start on in this build; stored work uses them all. */
+export const OFFERED_PROVIDERS: readonly Provider[] = PROVIDER_DESCRIPTORS.filter(isOffered).map(
   (descriptor) => descriptor.id,
 )
 

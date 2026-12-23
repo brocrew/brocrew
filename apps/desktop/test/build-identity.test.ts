@@ -207,7 +207,7 @@ describe('the stamp is wired into the build', () => {
     }) as unknown as {
       main: { define: Record<string, string>; plugins: { name: string }[] }
       preload: Record<string, unknown>
-      renderer: Record<string, unknown>
+      renderer: { define: Record<string, string> }
     }
     return resolved
   }
@@ -231,7 +231,8 @@ describe('the stamp is wired into the build', () => {
     const resolved = forCommand('build')
     expect(resolved.main.define).toBeDefined()
     expect(resolved.preload.define).toBeUndefined()
-    expect(resolved.renderer.define).toBeUndefined()
+    // The window is built with whether it is a released build, and nothing of which build it is.
+    expect(Object.keys(resolved.renderer.define)).toEqual(['__BROCREW_RELEASE_BUILD__'])
   })
 })
 
