@@ -45,6 +45,12 @@ import { WindowReadUnavailable } from '../database/window-reads'
 
 /** A read with an older or unknown token is cold. */
 const TOKENS_KEPT = 256
+/**
+ * The window reader's page cache in KiB: the 16 MB the main writer has. The other workers keep the
+ * 4 MB `openWorkerReader` gives. Re-reading one busy conversation asks for thousands of pages, and
+ * the next read of another needs the same ones again; 4 MB held fewer than half of them.
+ */
+const WINDOW_READER_CACHE_KIB = 16_000
 /** A queued read can still name a base after two other routing replies advance it. */
 const ROUTING_SNAPSHOTS_KEPT = 3
 
@@ -287,7 +293,12 @@ export class WindowReadEngine {
     file: string,
     private readonly madeBy?: string,
   ) {
-    this.db = openWorkerReader(file, 'window-reader', () => new WindowReadUnavailable())
+    this.db = openWorkerReader(
+      file,
+      'window-reader',
+      () => new WindowReadUnavailable(),
+      (reader) => reader.pragma(`cache_size = -${String(WINDOW_READER_CACHE_KIB)}`),
+    )
   }
 
   read(input: WindowReadQuery, abandoned: () => boolean = () => false): WindowReadResult {
