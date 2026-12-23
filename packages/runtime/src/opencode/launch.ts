@@ -9,7 +9,7 @@ import { StartRefused, type ProviderRuntimeContext } from '../runtime'
 import { declaredToolsetOf } from '../tool-inventory'
 import { CANT_USE_TOOLS, tooLittleContext } from './model-failure'
 import { ollamaContexts, unusableModels, type ModelContext } from './model-limits'
-import { endpointModels, type EndpointModel, unreachedInAConversation } from './models'
+import { endpointModels, type EndpointModel, unreachedSays } from './models'
 import type { OpencodeStart } from './start'
 import { opencodeName } from './tool-naming'
 
@@ -254,7 +254,7 @@ export async function prepareLaunch(
     },
     mcpServers: Object.keys(servers),
     onOllama: limits.onOllama,
-    ifUnreached: unreachedInAConversation(start),
+    ifUnreached: unreachedSays(start),
     fits: async (model, signal) => isEnough((await contextsFor(model, [model], signal)).get(model)),
     memoryFolders: [home, await realpath(home)].map(opencodeMemoryDir),
     async close() {

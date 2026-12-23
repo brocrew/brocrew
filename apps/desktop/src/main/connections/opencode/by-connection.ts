@@ -1,5 +1,5 @@
 import type { AgentRuntime, AuthState } from '@brobot2/runtime'
-import { unreachedSays, type OpencodeStart } from '@brobot2/runtime/opencode'
+import { ollamaUnreachedSays, type OpencodeStart } from '@brobot2/runtime/opencode'
 import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import type { HomeAuthOperations, ProviderHomeStrategy } from '../access'
 import type { ApiKeys } from '../secrets'
@@ -22,7 +22,7 @@ export function opencodeAuth(paths: ProviderHomePaths): HomeAuthOperations {
       const checked = await checkOpencodeEndpoint(connection, null, signal)
       if (checked.ok) return READY
       if (!checked.unreached) return { state: 'unknown', reason: checked.reason }
-      const reason = unreachedSays({ baseUrl: connection.baseUrl! }, 'press Check again')
+      const reason = ollamaUnreachedSays(connection.baseUrl!, 'press Check again')
       return { state: 'unknown', reason, server: 'cannot-connect' }
     },
     reprovision: () => 'unchanged',

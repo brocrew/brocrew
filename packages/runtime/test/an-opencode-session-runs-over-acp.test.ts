@@ -263,7 +263,7 @@ describe('an OpenCode launch', () => {
     [{}, "Couldn't reach Ollama. Open it, then send your message again."],
     [
       { apiKey: 'own-key' },
-      "Couldn't reach 127.0.0.1:9. Check that it's running, then send your message again.",
+      "Couldn't reach 127.0.0.1:9. Send your message again in a moment. If it still fails, check the address in Settings → Providers.",
     ],
   ])('says what to do when its model server is not there: %o', async (key, said) => {
     const start = { baseUrl: 'http://127.0.0.1:9/v1', ...key }

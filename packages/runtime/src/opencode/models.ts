@@ -43,17 +43,20 @@ function effortsOf(entry: unknown): Pick<EndpointModel, 'efforts' | 'defaultEffo
 
 const HERE = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
-/** What to do about a model server that isn't there. One that takes no key is an Ollama. */
-export function unreachedSays({ baseUrl, apiKey }: OpencodeStart, then: string): string {
+/** What to do about an Ollama that isn't there. */
+export function ollamaUnreachedSays(baseUrl: string, then: string): string {
   const { host, hostname } = new URL(baseUrl)
-  if (apiKey === undefined && HERE.has(hostname))
-    return `Couldn't reach Ollama. Open it, then ${then}.`
-  return `Couldn't reach ${apiKey === undefined ? 'Ollama at ' : ''}${host}. Check that it's running, then ${then}.`
+  return HERE.has(hostname)
+    ? `Couldn't reach Ollama. Open it, then ${then}.`
+    : `Couldn't reach Ollama at ${host}. Check that it's running, then ${then}.`
 }
 
-/** The same in a conversation, which has no other way to try again. */
-export const unreachedInAConversation = (start: OpencodeStart): string =>
-  unreachedSays(start, 'send your message again')
+/** What a conversation says when its model server isn't there. One that takes no key is an Ollama. */
+export const unreachedSays = ({ baseUrl, apiKey }: OpencodeStart): string =>
+  apiKey === undefined
+    ? ollamaUnreachedSays(baseUrl, 'send your message again')
+    : `Couldn't reach ${new URL(baseUrl).host}. Send your message again in a moment. ` +
+      'If it still fails, check the address in Settings → Providers.'
 
 /**
  * The models the connection's endpoint serves, as it lists them, or why not. A connection check
@@ -120,7 +123,7 @@ export async function endpointModels(
   const read = await readEndpointModels(start, signal)
   if ('models' in read) return read.models
   const { refused, cause = refused } = read
-  const said = refused.unreached ? unreachedInAConversation(start) : refused.reason
+  const said = refused.unreached ? unreachedSays(start) : refused.reason
   throw new StartRefused('opencode', 'for the model list', said, {
     cause,
     isOurWords: true,
