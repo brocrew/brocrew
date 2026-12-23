@@ -22,6 +22,14 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
    */
   let leftTheEnd: boolean | null = null
 
+  /**
+   * The box's size when the follow last looked at it. A scroll event seen at another size comes from
+   * the resize, not from the reader: the text has wrapped again and the end has moved, and the
+   * ResizeObserver is about to bring the box back to it.
+   */
+  let lookedAt = ''
+  const sizeOf = (node: HTMLElement): string => `${node.clientWidth}x${node.clientHeight}`
+
   function measure(node: HTMLElement): boolean {
     endInView.value = node.scrollHeight - node.scrollTop - node.clientHeight <= thresholdPx
     if (!endInView.value && leftTheEnd === false) leftTheEnd = true
@@ -30,7 +38,7 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
 
   function onScroll(): void {
     const node = el.value
-    if (!node) return
+    if (!node || (stuck && sizeOf(node) !== lookedAt)) return
     const atEnd = measure(node)
     if (leftTheEnd === false) return
     if (atEnd) leftTheEnd = null
@@ -56,6 +64,7 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
     // No write when already at the end: a same-value write cancels a smooth scroll in flight.
     if (stuck && node.scrollHeight - node.clientHeight - node.scrollTop >= 1)
       node.scrollTop = node.scrollHeight
+    lookedAt = sizeOf(node)
     measure(node)
   }
 
@@ -71,15 +80,11 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   })
 
   // Pin on mount for content already there (in setup the template ref is still null).
-  // A panel mounted hidden has no height, so a ResizeObserver pins again when its box resizes.
-  let resized: ResizeObserver | null = null
-  onMounted(() => {
-    toNewest()
-    if (el.value && typeof ResizeObserver !== 'undefined') {
-      resized = new ResizeObserver(toNewest)
-      resized.observe(el.value)
-    }
-  })
+  onMounted(toNewest)
+
+  // Pin again whenever the box changes size: a window made narrower, or a panel mounted hidden,
+  // which has no height at first.
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(toNewest)
   onBeforeUnmount(() => resized?.disconnect())
 
   // A box drawn again, such as a folded card opened, has not been left yet: it starts at its end.
@@ -88,7 +93,9 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   watch(
     el,
     (box) => {
+      resized?.disconnect()
       if (!box) return
+      resized?.observe(box)
       if (drawn) resume()
       drawn = true
     },
