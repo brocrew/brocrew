@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { clearTempFiles, UNUSED_FOR_MS } from '../src/main/temp-files/clear'
-import { openPaths } from '../src/main/temp-files/open-files'
+import { isOpenOnWindows, openPaths } from '../src/main/temp-files/open-files'
 
 const windows = process.platform === 'win32'
 const DAY = 24 * 60 * 60 * 1000
@@ -247,6 +247,7 @@ it.skipIf(process.platform !== 'darwin')('keeps an open item whatever its name',
     '日本語',
     'tab\there',
     'back\\slash',
+    'esc\u001b[0m',
     'new\nline',
     'e\u0301te\u0301',
   ]) {
@@ -269,6 +270,8 @@ it('does not lose the files of a program that still runs from an item', async ()
   const gone = new Promise((ended) => child.once('exit', ended))
   try {
     await new Promise((started) => child.stdout.once('data', started))
+    // Asked by itself too: a scanner may hold a new program for a moment, which looks the same.
+    if (windows) expect(isOpenOnWindows(join(tmp, 'tool'), [program])).toBe(true)
     expect(clearAfter(8, windows ? [] : openPaths()).held).toEqual(['tool'])
     expect(readdirSync(join(tmp, 'tool')).sort()).toHaveLength(2)
   } finally {
@@ -462,6 +465,44 @@ it('deletes a worktree, and only its record goes from the main copy', () => {
   expect(git(main, 'status', '--porcelain')).toBe('')
   git(main, 'switch', '-q', 'work')
 })
+
+it('takes away the record of a worktree that names it by a relative path', () => {
+  const main = repository(join(root, 'elsewhere', 'main'))
+  git(main, 'worktree', 'add', '-q', '--relative-paths', '-b', 'work', join(tmp, 'job'))
+  expect(clearAfter(8).cleared).toEqual(['job'])
+  git(main, 'switch', '-q', 'work')
+})
+
+it.skipIf(windows || process.getuid?.() === 0)(
+  'leaves the record of a worktree while part of its item could not be deleted',
+  () => {
+    const main = repository(join(root, 'elsewhere', 'main'))
+    git(main, 'worktree', 'add', '-q', '-b', 'work', join(tmp, 'job', 'tree'))
+    write(join(tmp, 'job', 'fixed', 'a.txt'))
+    chmodSync(join(tmp, 'job', 'fixed'), 0o555)
+    clearAfter(8)
+    const [left] = readdirSync(tmp)
+    chmodSync(join(tmp, left!, 'fixed'), 0o755)
+    expect(git(main, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(2)
+    // The next run finishes it.
+    clearAfter(8)
+    expect(readdirSync(tmp)).toEqual([])
+  },
+)
+
+it.skipIf(process.platform !== 'darwin')(
+  'sees what is open whatever the case of the path given',
+  () => {
+    const handle = openSync(write(join(tmp, 'job', 'a.txt')), 'r')
+    const result = clearTempFiles(join(root, 'APP DATA'), {
+      now: () => Date.now() + 8 * DAY,
+      open: openPaths,
+      platform: process.platform,
+    })
+    closeSync(handle)
+    expect(result.held).toEqual(['job'])
+  },
+)
 
 it('keeps a worktree with changes, with commits on no branch, or that was locked', () => {
   const main = repository(join(root, 'elsewhere', 'main'))

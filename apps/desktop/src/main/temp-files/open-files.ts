@@ -39,7 +39,7 @@ export function openIn(open: readonly string[], folder: string, name: string): b
   if (open.some((path) => path === item || path.startsWith(item + sep))) return true
   return (
     !PLAIN_NAME.test(name.normalize()) &&
-    open.some((path) => path.startsWith(here) && path.includes('\\'))
+    open.some((path) => path.startsWith(here) && /[\\^]/.test(path))
   )
 }
 
