@@ -46,7 +46,7 @@ import type { SessionRef } from '../session-ref'
 import type { ToolAnswer } from '../tool-answer'
 import { isRecord, readOptionalString, readString } from '../wire-values'
 import { endpointModelOf, opencodeModel, type PreparedLaunch } from './launch'
-import { modelFailure } from './model-failure'
+import { modelFailure, refusesTheModel } from './model-failure'
 import { OpencodeNormalizer, type MessageReceipt } from './normalize'
 import { mcpToolOf } from './tool-naming'
 import { elicitationAnswer, permissionAnswer, permissionCard, questionsOf } from './requests'
@@ -461,24 +461,26 @@ export class OpencodeSessionHandle implements SessionHandle {
     this.takeInput()
     this.endTurnOutput()
     const message = wordsOf(error)
-    const login =
+    const said =
       codeOf(error) === AUTH_REQUIRED
         ? { loginRefused: true as const, ...(this.options.onAKey && { onAKey: true as const }) }
-        : undefined
-    this.completePrompt('failed', message, login)
+        : refusesTheModel(message)
+          ? { refusedOver: 'model' as const }
+          : undefined
+    this.completePrompt('failed', message, said)
   }
 
   /**
    * An answer to a prompt is the open turn's own: OpenCode sends no end for a run it started
    * itself, so no other ending is owed that it could be.
    */
-  private completePrompt(outcome: TurnOutcome, message?: string, login?: RefusedLoginSaid): void {
+  private completePrompt(outcome: TurnOutcome, message?: string, refused?: RefusedLoginSaid): void {
     // Says why to whoever gave the work, in the line a person reads. A refused key has its own mark
     // and way forward.
-    const plain = modelFailure(message ?? '', this.prepared.onOllama)?.presentation.message
+    const plain = modelFailure(message ?? '', this.prepared)?.presentation.message
     const why =
-      message === undefined || login !== undefined ? undefined : { message: plain ?? message }
-    this.machine.completeTurn(outcome, message, undefined, 'the-open-turn', login, why)
+      message === undefined || refused?.loginRefused ? undefined : { message: plain ?? message }
+    this.machine.completeTurn(outcome, message, undefined, 'the-open-turn', refused, why)
   }
 
   /**
@@ -545,9 +547,7 @@ export class OpencodeSessionHandle implements SessionHandle {
 
   private emit(event: RuntimeEvent): void {
     this.coalescer.feed(
-      event.type === 'error'
-        ? { ...event, ...modelFailure(event.message, this.prepared.onOllama) }
-        : event,
+      event.type === 'error' ? { ...event, ...modelFailure(event.message, this.prepared) } : event,
     )
   }
 
