@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder/.test(process.env.PART ?? '')
     if (process.env.PART === 'together') await begin('L-1', LOCAL, 'Local one: hello.')
     if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -186,6 +186,20 @@ try {
       writeFileSync('/tmp/walk-refuse', ''); await again('both refused', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000)
       await say('L-1', 'Local 1.'); await say('H-1', 'Together 7.'); await wait(9000); for (const t of [1, 2]) { await seen(`5 look ${t}`, 'L-1', t === 2); await seen(`5 look ${t}`, 'H-1', t === 2); await wait(6000) }
       rmSync('/tmp/walk-refuse'); await end()
+    }
+    if (PART === 'folder') {
+      // A conversation on the server with nothing typed as its folder: where its agent works, and what is left after Remove and after the help page's commands.
+      const empty = async (name, text) => {
+        const before = new Set(await ids()); await press('[data-cy=new-conversation]'); await until(async () => (await page.locator('[data-cy=model-picker-face]').count()) > 0, 60); const took = await pick(H); await wait(600)
+        await page.locator('[data-cy=prompt-input]').first().fill(text); await press('[data-cy=choose-auto]'); await wait(300); const field = page.locator('[data-cy=server-folder]').first(); await field.fill('')
+        log('THE FIELD', took, 'value', JSON.stringify(await field.inputValue()), 'says', await field.getAttribute('placeholder')); await shot('folder-field')
+        await until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 60); await press('[data-cy=send-prompt]'); await until(async () => (conv[name] = (await ids()).find((id) => !before.has(id))) !== undefined, 40); await wait(P === 'codex' ? 20000 : 10000); log('STARTED', name, await main())
+      }
+      await empty('E-1', 'RUN echo made-up-work > made-by-the-agent.txt; pwd THEN say where.'); await shot('folder-conversation'); log('MADE', sh('made', hung))
+      await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(1500); log('ROWS', (await rows(P)).join(' || ').slice(0, 500))
+      const button = (c) => page.evaluate(([c, box]) => { const e = [...document.querySelectorAll('[data-cy=provider-connection]')].find((x) => x.textContent.includes(box))?.querySelector(`[data-cy=${c}]`); if (!e) return 'none'; e.click(); return 'ok' }, [c, H])
+      log('REMOVE', await button('server-remove')); await wait(700); log('ASKED', await page.locator('[data-cy=server-remove-confirmation]').allInnerTexts()); await shot('folder-remove-asks'); log('CONFIRM', await button('server-remove-confirm')); await wait(9000); log('ROWS AFTER', (await rows(P)).join(' || ').slice(0, 500), '|', await page.locator('[data-cy=server-remove-said]').allInnerTexts())
+      log('AFTER REMOVE', sh('made', hung)); log('THE COMMANDS', sh('wipe', hung)); log('AFTER THE COMMANDS', sh('made', hung)); await end()
     }
     if (PART === 'older') {
       // An agent works on the server with the released version's program; the next version opens and starts new conversations on that program.
