@@ -136,6 +136,16 @@ const {
   signInBarCost,
   signInChangedSays,
 } = useConversationSignIn(props, transcript, control, emit)
+/**
+ * Whether the refusal shown in the conversation has its own button; else the panel below offers it.
+ * While a command runs the button is only briefly away, so the panel does not step in for it.
+ */
+const refusalHasItsButton = computed(
+  () =>
+    signInRefused.value !== null &&
+    (props.record.meta?.cannotTakeAMessage ?? null) === null &&
+    control.value.ended,
+)
 
 const {
   canStopBackgroundWork,
@@ -327,9 +337,16 @@ onUnmounted(() => {
 })
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
+
+function openProviders(): void {
+  const provider = props.record.meta?.provider
+  if (provider !== undefined) emit('openProviders', provider)
+}
+
 /** Getters, so the changing fields stay reactive. */
 const fromPane: PanelFromThePane = {
   canOpenInputs: true,
+  openProviders,
   get approvalSaving() {
     return props.record.busy
   },
@@ -503,12 +520,10 @@ const fromPane: PanelFromThePane = {
           :identities="props.identities ?? null"
           :provider="props.record.meta?.provider ?? null"
           :can-recover-sign-in="
-            signInRefused !== null &&
+            refusalHasItsButton &&
             props.record.phase !== 'closing' &&
-            (props.record.meta?.cannotTakeAMessage ?? null) === null &&
             profileSignIn !== null &&
-            canReopenSignIn &&
-            control.ended
+            canReopenSignIn
           "
           :sign-in-expired="signInNeeded"
           :sign-in-renewed="signInRenewedFor === props.record.sessionId"
@@ -609,7 +624,7 @@ const fromPane: PanelFromThePane = {
           Cancel sign-in
         </button>
         <div
-          v-if="profileSignIn && signInNeeded && !signInRefused"
+          v-if="profileSignIn && signInNeeded && !refusalHasItsButton"
           class="pane-sign-in"
           data-cy="pane-sign-in"
         >
@@ -626,6 +641,11 @@ const fromPane: PanelFromThePane = {
             :busy="profileSignIn.busy"
             :notice="profileSignIn.notice"
             :notice-summary="profileSignIn.noticeSummary"
+            :offer-providers="
+              (props.capabilities?.[props.record.meta!.provider]?.signIn.state ?? 'available') !==
+              'available'
+            "
+            @open-providers="openProviders()"
             @check="profileSignIn.checkAgain()"
             @reprovision="profileSignIn.copyMachineSignIn()"
             @sign-in="profileSignIn.signIn()"
