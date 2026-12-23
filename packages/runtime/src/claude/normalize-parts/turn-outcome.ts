@@ -60,7 +60,14 @@ export class ClaudeLimitWatch {
   }
 }
 
-/** What the main agent's last request was refused over, in Claude's own word. */
+/** Why Claude ended a turn in a conversation that stays too long after it compacted by itself. */
+const TOO_LONG: ReadonlySet<unknown> = new Set([
+  'prompt_too_long',
+  'blocking_limit',
+  'rapid_refill_breaker',
+])
+
+/** What the main agent's last request was refused over: Claude's own error word, or its length. */
 export class ClaudeRefusalWatch {
   private word: string | undefined
 
@@ -68,8 +75,8 @@ export class ClaudeRefusalWatch {
     if (message.type === 'assistant' && message.parent_tool_use_id === null)
       this.word = message.error
     // Its reply is only an invalid request; the result says the conversation no longer fits.
-    else if (message.type === 'result' && message.terminal_reason === 'prompt_too_long')
-      this.word = message.terminal_reason
+    else if (message.type === 'result' && TOO_LONG.has(message.terminal_reason))
+      this.word = 'length'
   }
 
   turnEnded(outcome: 'completed' | 'failed' | 'interrupted'): string | undefined {
