@@ -89,8 +89,8 @@ try {
         const t = text(document.querySelector('main')), send = at('send-prompt'), log = at('transcript'), said_ = text(log)
         const own = [...document.querySelectorAll('[data-cy=user-message]')], five = own.find((e) => /Kept words 5\./.test(e.innerText)), numbers = said_.match(/Answer \d+\./g) ?? []
         let box = log; while (box && !(box.scrollHeight > box.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement
-        const why = [...document.querySelectorAll('.liveness-detail, .turn-error, [data-cy=session-error], [data-cy=pane-server-sign-in]')].map(text), sheet = at('start-as-agent')
-        const now = JSON.stringify({ ...(why.length ? { why } : {}), ...(sheet ? { sheet: text(sheet).slice(0, 150) } : {}), face: text(at('model-picker-face')), blocked: text(at('send-blocked')), send: send ? !send.disabled : null, page: /Checking providers…/.test(t) ? 'Checking providers…' : '', conversation: log ? { head: t.slice(0, 110), away: /Disconnected\./.test(t), ...(/Checking…/.test(t) ? { checking: true } : {}), own: own.length, ownTwice: own.length - new Set(own.map((e) => e.innerText.trim())).size, answers: numbers.length, answersTwice: numbers.length - new Set(numbers).size, five: five ? Math.round(five.getBoundingClientRect().top) : null, below: box ? Math.round(box.scrollHeight - box.clientHeight - box.scrollTop) : null } : null })
+        const why = [...document.querySelectorAll('.liveness-detail, .turn-error, [data-cy=session-error], [data-cy=pane-server-sign-in], [data-cy=pane-sign-in], [data-cy=composer-notice]')].map((e) => `${e.dataset.cy ?? e.className}: ${text(e)}`), sheet = at('start-as-agent')
+        const now = JSON.stringify({ typed: (at('prompt-input')?.value ?? '').slice(0, 60), ...(why.length ? { why } : {}), ...(sheet ? { sheet: text(sheet).slice(0, 150) } : {}), face: text(at('model-picker-face')), blocked: text(at('send-blocked')), send: send ? !send.disabled : null, page: /Checking providers…/.test(t) ? 'Checking providers…' : '', conversation: log ? { head: t.slice(0, 110), away: /Disconnected\./.test(t), ...(/Checking…/.test(t) ? { checking: true } : {}), own: own.length, ownTwice: own.length - new Set(own.map((e) => e.innerText.trim())).size, answers: numbers.length, answersTwice: numbers.length - new Set(numbers).size, five: five ? Math.round(five.getBoundingClientRect().top) : null, below: box ? Math.round(box.scrollHeight - box.clientHeight - box.scrollTop) : null } : null })
         if (now !== last) said.push(Math.round(performance.now() - from) + 'ms ' + now); last = now
       }, 40)
     })
@@ -118,8 +118,8 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address/.test(process.env.PART ?? '')
-    if (process.env.PART === 'together') await begin('L-1', LOCAL, 'Local one: hello.')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason/.test(process.env.PART ?? '')
+    if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
     if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
@@ -203,6 +203,32 @@ try {
       log('READY', await until(async () => /Ready/.test((await ready_()) ?? ''), 120), await ready_())
       await begin('A-1', 'By address', 'Address one: hello.'); await moved('A-1', 'helper-box', 'After the move, by address.', () => sh('byaddress', 'helper-box', old))
       for (const n of ['H-1', 'A-1']) { await go(n); await wait(700); log(n, 'turn failed', ((await words('[data-cy=transcript]')).match(/turn failed/g) ?? []).length) }
+      await end()
+    }
+    if (PART === 'reason') {
+      // Why a message didn't go, after leaving its conversation and coming back: nobody signed in on the server, signed in meanwhile, and the server out of reach.
+      const look = async (what, shoot = true) => {
+        const state = await page.evaluate(() => {
+          const vis = (e) => e.getClientRects().length > 0, txt = (e) => e.innerText.replace(/\s+/g, ' ').trim().slice(0, 260), all = (c) => [...document.querySelectorAll(c)].filter(vis).map(txt), t = document.querySelector('[data-cy=transcript]')?.innerText ?? ''
+          return { typed: document.querySelector('[data-cy=prompt-input]')?.value, boxes: all('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in]'), red: all('[data-cy=session-error], .turn-error'), notice: all('[data-cy=composer-notice]'), login: (t.match(/run \/login/g) ?? []).length, tail: t.replace(/\s+/g, ' ').slice(-200) }
+        })
+        log(what, JSON.stringify(state)); if (shoot) await shot('reason-' + what.replace(/[^a-z0-9]+/gi, '-'))
+      }
+      const back = async (what, seconds, leave = 'L-1') => {
+        await record(); const from = Date.now(); await press(`[data-cy="open-session-${conv['H-1']}"]`); await wait(350); await look(`${what} at once`); await wait(Math.max(0, from + seconds * 1000 - Date.now())); await recorded(what); await look(`${what} after ${seconds} s`)
+      }
+      const settings = async () => { await press('[data-cy=rail-settings]'); await wait(2500) }
+      await again('signed out while closed', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await recorded('opening'); await wait(3000)
+      await say('H-1', 'Reason 1.'); await wait(8000); await look('sent')
+      // 1: still signed out
+      await go('L-1'); await wait(2500); await back('1 come back', 12); await settings(); await back('1 come back from Settings', 12)
+      if (!(await page.locator('[data-cy=prompt-input]').first().inputValue())) { log('NOTHING LEFT IN THE BOX', 'the next cases send a message of their own'); await say('H-1', 'Reason 2.'); await wait(8000); await look('sent again') }
+      // 3: out of reach on coming back, silently and with a refusal at once
+      await go('L-1'); await wait(1500); log('NETWORK', sh('hit', 'network', hung)); await back('3 network cut', 80); log('NETWORK', sh('heal', 'network', hung)); await wait(35000); await look('3 network back')
+      await go('L-1'); await wait(1500); log('DOOR', sh('door', hung, 'shut')); await back('3 refused at once', 15); log('DOOR', sh('door', hung, 'open')); await wait(35000); await look('3 door open')
+      // 2: signed in meanwhile
+      await go('L-1'); await wait(1500); log('SIGNED IN', sh('signin', hung)); await back('2 signed in meanwhile', 12)
+      const typed = await page.locator('[data-cy=prompt-input]').first().inputValue(); log('SEND', JSON.stringify(typed), typed ? await press('[data-cy=send-prompt]') : 'nothing in the box'); if (!typed) await say('H-1', 'Reason 3.'); await wait(P === 'codex' ? 14000 : 8000); await look('2 answered')
       await end()
     }
     if (PART === 'rules') {
