@@ -478,9 +478,6 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
   overflow-y: auto;
   padding: var(--space-12) var(--space-24);
 }
-#settings-panel-plugins {
-  padding-inline: var(--space-12);
-}
 .general-panel {
   gap: var(--space-8);
 }

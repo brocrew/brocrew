@@ -18,7 +18,11 @@ const connectionId = 'claude:sign-in'
 const listedDefault = 'fictional-new-model'
 const chosen = 'fictional-earlier-model'
 
-function stoppedWithNoModel(lastPicked: ModelAndEffort | null, cannotWork = new Set<string>()) {
+function stoppedWithNoModel(
+  lastPicked: ModelAndEffort | null,
+  cannotWork = new Set<string>(),
+  touch = false,
+) {
   const prior = record([])
   prior.phase = 'recorded'
   prior.meta = {
@@ -72,6 +76,7 @@ function stoppedWithNoModel(lastPicked: ModelAndEffort | null, cannotWork = new 
           h(ConversationPane, {
             ...paneProps({ record: active.value, draft: 'Continue the fictional conversation.' }),
             firstModelPicker: selection.picker.value,
+            touch,
             onSend: (text: string) => send(text, selection.choiceFor(active.value)),
           })
       },
@@ -132,3 +137,20 @@ it('drops a held pick once the list says its model cannot work', async () => {
   expect(view.q('model-picker-face').textContent).toContain('Choose a model')
   expect((view.q('send-prompt') as HTMLButtonElement).disabled).toBe(true)
 })
+
+it.each([
+  { width: 700, touch: false, from: 24 },
+  { width: 1200, touch: false, from: 220 },
+  { width: 390, touch: true, from: 8 },
+])(
+  'starts the model button where the message box starts, $width px wide (touch: $touch)',
+  async ({ width, touch, from }) => {
+    const { view } = stoppedWithNoModel(null, undefined, touch)
+    view.host.style.width = `${width}px`
+    await settleProviderLaunch()
+    const left = (el: Element) =>
+      el.getBoundingClientRect().left - view.host.getBoundingClientRect().left
+    expect(left(view.host.querySelector('.composer')!)).toBe(from)
+    expect(left(view.q('model-picker-face'))).toBe(from)
+  },
+)

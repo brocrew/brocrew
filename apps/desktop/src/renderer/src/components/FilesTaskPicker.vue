@@ -223,7 +223,7 @@ footer {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px;
+  padding: 16px var(--dialog-padding);
   border-top: var(--border-width) solid var(--line);
 }
 button,
@@ -251,7 +251,7 @@ button:disabled {
 .picker-body {
   min-height: 0;
   overflow: auto;
-  padding: 16px;
+  padding: 16px var(--dialog-padding);
   display: grid;
   gap: 12px;
 }

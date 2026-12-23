@@ -685,6 +685,8 @@ const fromPane: PanelFromThePane = {
 
         <ModelPicker
           v-if="props.firstModelPicker"
+          class="first-model"
+          :class="{ compact: props.touch }"
           :key="`first-model-${props.record.sessionId}`"
           v-bind="props.firstModelPicker"
         />
