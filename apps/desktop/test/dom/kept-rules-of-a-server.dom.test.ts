@@ -42,7 +42,7 @@ function aPage(
     { width: 900, height: 700 },
   )
   const places = () =>
-    m.all('kept-rules-place').map((one) => one.textContent?.replace(/\s+/g, ' ').trim())
+    m.all('kept-rules-place').map((one) => one.innerText.replace(/\s+/g, ' ').trim())
   return { m, places, remove }
 }
 
@@ -78,7 +78,7 @@ it('says when a server’s older program can’t tell its rules yet, and why ano
 })
 
 it('leaves a folded list folded when a server can’t be read', async () => {
-  let fail = (_: Error): void => {}
+  let fail: (error: Error) => void = () => {}
   const { m, places } = aPage((id) =>
     id === 'c1' ? new Promise((_, reject) => (fail = reject)) : Promise.resolve(NONE),
   )

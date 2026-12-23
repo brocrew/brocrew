@@ -167,8 +167,8 @@ it('uses injected versions and resources on arrival and focus, then stops after 
   window.dispatchEvent(new Event('focus'))
   await settle()
   expect(out.api.providerResources).toHaveBeenCalledTimes(2)
-  // The screen's listener, and the card's connections and their records.
-  expect(out.off).toHaveBeenCalledTimes(3)
+  // The screen's listener, the card's connections and their records, and the open details' servers.
+  expect(out.off).toHaveBeenCalledTimes(4)
   expect(out.usageOff).toHaveBeenCalledTimes(1)
   expect(out.forbidden).not.toHaveBeenCalled()
 })
