@@ -201,11 +201,11 @@ try {
       const OLD = appDir, NEXT = join(here, 'apps/desktop-next'), ms = process.env.DELAY ?? '0', version = () => sh('version', hung), old = version()
       const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }, since = () => ((Date.now() - mark) / 1000).toFixed(1) + 's'
       await begin('A-1', H, 'The careful one: hello.', 'choose-auto'); if (ms !== '0') log('SLOW', sh('slow', hung, ms)); let i = 0
-      for (const after of ms === '0' ? [0, 700, 1500, 2500, 4000] : [500, 4000, 9000, 16000, 25000]) {
+      for (const after of process.env.QUEUE === '1' ? [500, 700, 850, 1000, 1150, 1300, 1450, 1600] : ms === '0' ? [0, 700, 1500, 2500, 4000] : [500, 4000, 9000, 16000, 25000]) {
         i += 1; const said = P === 'claude' ? `RUN echo ${i} >> /home/walk/w/ran.txt THEN early ${i}, a slow 45 one.` : `Early ${i}, a slow 45 one.`, key = new RegExp(`early ${i}, a slow`, 'i')
         await quit(); appDir = NEXT; mark = Date.now(); ({ app, page } = await open()); const shown = since(); await wait(after); await record()
         log(`TRY ${i}`, '| window', shown, '| written', since(), await say('A-1', said)); let replaced = null, last = ''
-        for (const end = Date.now() + 110000; Date.now() < end; ) {
+        for (const end = Date.now() + (process.env.QUEUE === '1' ? 66000 : 110000); Date.now() < end; ) {
           if (replaced === null && version() !== old) { replaced = since(); log(`TRY ${i}`, 'PROGRAM REPLACED at', replaced) }
           const t = await words('main'), head = t.slice(0, 190), now = [/Disconnected\./.test(head) ? 'Disconnected' : /Checking…/.test(head) ? 'Checking' : /Starting/.test(head) ? 'Starting' : / Active/.test(head) ? 'Active' : 'Idle', 'in transcript ' + (await page.locator('[data-cy=user-message]').allInnerTexts()).filter((x) => key.test(x)).length, 'in box ' + key.test(await page.locator('[data-cy=prompt-input]').first().inputValue().catch(() => page.locator('[data-cy=prompt-input]').first().innerText().catch(() => ''))), 'failed ' + (t.match(/turn failed/g) ?? []).length].join(', ')
           if (now !== last) { log(`TRY ${i}`, since(), now); last = now } await wait(700)
