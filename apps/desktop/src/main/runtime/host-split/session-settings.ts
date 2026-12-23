@@ -55,8 +55,8 @@ interface SessionSettingsHost {
   theOneInItsPlace(sessionId: string): string
   /** Where a press stands among a person's messages to that conversation. */
   stampAPress(conversation: string): PressStamp
-  /** Ends a person's held messages sent after a press, unsent, saying why. */
-  endAPersonsWordsSentAfter(session: HostedSession, pressed: PressStamp, why: string): void
+  /** What a refused pick held: a person's words sent after it end unsent, and it is said. */
+  aPickWasRefused(session: HostedSession, pressed: PressStamp, why: string): void
   /** What a pick on its way held may go. */
   letWhatAPickHeldGo(session: HostedSession): void
   thePairItRunsOn(conversation: string): ModelAndEffort | null
@@ -264,7 +264,7 @@ export class SessionSettings {
         await this.onceStarted(sessionId, (now) => {
           const session = this.host.slots().get(now)?.session ?? null
           if (session !== null && stands()) {
-            this.host.endAPersonsWordsSentAfter(session, pick.pressed, errorMessage(error))
+            this.host.aPickWasRefused(session, pick.pressed, errorMessage(error))
           }
         })
       }

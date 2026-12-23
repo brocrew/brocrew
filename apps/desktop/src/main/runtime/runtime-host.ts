@@ -4169,7 +4169,7 @@ export class RuntimeHost implements LiveHost {
     thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
     noteUserCommand: (...args) => this.noteUserCommand(...args),
     stampAPress: (conversation) => this.sendAndQueue.stampAPress(conversation),
-    endAPersonsWordsSentAfter: (...args) => this.heldQueue.endAPersonsWordsSentAfter(...args),
+    aPickWasRefused: (...args) => this.heldQueue.aPickWasRefused(...args),
     letWhatAPickHeldGo: (session) => {
       this.publishStateIfChanged(session)
       this.compactionRequests.compactBeforeTheNextInput(session)
@@ -5141,6 +5141,7 @@ export class RuntimeHost implements LiveHost {
   })
 
   private readonly heldQueue: HeldQueue = new HeldQueue(() => this.deps, {
+    emit: (session, message) => this.emit(session, message),
     paused: () => this.everythingPaused.paused,
     anEarlierPressIsUnsettled: (conversation, pressed) =>
       this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed),

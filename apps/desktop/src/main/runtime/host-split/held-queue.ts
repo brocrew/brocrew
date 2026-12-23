@@ -6,7 +6,7 @@ import { type Caller } from '../conversation-caller'
 import { PROVIDER_COMMAND_PREFIX, withDeadline } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
 import { prepareHandedFiles } from './handed-files'
-import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
+import type { RuntimeChangeMessage, RuntimeEventMessage } from '../../../shared/runtime-ipc'
 import { MAX_TURN_PARTS } from '../../../shared/runtime-ipc'
 import { heldOrder, type PressStamp } from '../../../shared/mailbox'
 import type { HandedPath } from '../../../shared/attachment-contracts'
@@ -44,6 +44,7 @@ interface HeldQueueHost {
   aContinuationLetGo(conversation: string, noticeId: string, why: NotContinuedBecause): void
   aServiceBrief(session: HostedSession, queued: QueuedMessage): boolean
   compactBeforeTheNextInput(session: HostedSession): void
+  emit(session: HostedSession, message: RuntimeEventMessage): void
   flushQueued(session: HostedSession): void
   givenBriefNoticeStillGoes(pieceId: string, noticeId: string): boolean
   howItsQuestionEnded(asker: string, requestId: string): Exclude<RequestState, 'open'> | null
@@ -266,12 +267,27 @@ export class HeldQueue {
     this.host.publishStateIfChanged(session)
   }
 
-  /** A person's words sent after a press that was refused end here: they were meant for what it set. */
-  endAPersonsWordsSentAfter(session: HostedSession, pressed: PressStamp, why: string): void {
+  /**
+   * A pick was refused: a person's words sent after it end here, unsent, since they were meant for
+   * what it set. The rest go on what the conversation still runs on, and the conversation says so.
+   */
+  aPickWasRefused(session: HostedSession, pressed: PressStamp, why: string): void {
     const press = { pressed, since: pressed.at }
     for (const queued of session.mailbox.filter(aPersonsOwn)) {
       if (heldOrder(press, queued) < 0) this.abandonHeldMessage(session, queued, why)
     }
+    if (!somethingRunnableIsHeld(session)) return
+    this.host.emit(session, {
+      sessionId: session.id,
+      ordinal: session.ordinal++,
+      at: this.host.now()(),
+      event: {
+        type: 'error',
+        message: why,
+        presentation: { message: 'Couldn’t switch the model.' },
+        fatal: false,
+      },
+    })
   }
 
   goesAlone(session: HostedSession, text: string, from: TurnOrigin | null): boolean {

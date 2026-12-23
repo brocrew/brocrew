@@ -277,6 +277,14 @@ describe('the turn after a model pick', () => {
         reason: 'abandoned',
         detail: expect.stringContaining('is not available') as string,
       })
+      // The conversation keeps its model, and says the switch failed.
+      expect(scratch.store.findLive(worker)?.model).toBe('fern-first')
+      expect(scratch.store.events(worker).map(({ event }) => event)).toContainEqual(
+        expect.objectContaining({
+          type: 'error',
+          presentation: { message: 'Couldn’t switch the model.' },
+        }),
+      )
     })
   })
 
