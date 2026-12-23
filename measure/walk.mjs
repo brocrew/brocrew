@@ -216,7 +216,7 @@ try {
         await say('H-1', 'Busy 1, a slow 120 one.'); await wait(1500); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); appDir = join(here, 'apps/desktop'); mark = Date.now(); ({ app, page } = await open()); await wait(5000)
         log('DETAILS', await details(), 'read', await read()); log('PLACES WITH THE RELEASED PROGRAM', await places()); await shot('rules-older-program'); await closed(); await begin('N-1', H, 'New one: hello.')
       } else {
-        const ask = P === 'codex' ? 'RUN! touch kept-a.txt THEN once.' : 'RUN touch kept-a.txt THEN once.', card = () => page.locator('[data-cy=permission-card]').last().innerText({ timeout: 3000 }).then((t) => t.replace(/\s+/g, ' ').slice(0, 700), () => 'no card')
+        const ask = P === 'codex' ? 'RUN! touch kept-a.txt THEN once.' : 'RUN npm run made-up THEN once.', card = () => page.locator('[data-cy=permission-card]').last().innerText({ timeout: 3000 }).then((t) => t.replace(/\s+/g, ' ').slice(0, 700), () => 'no card')
         const always = async () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=permission-allow_always]')].at(-1); if (!b) return 'no such button'; b.click(); return 'pressed' })
         const open_ = () => page.locator('[data-cy=permission-allow], [data-cy=permission-deny]').count()
         await begin('R-1', H, ask); log('ASKS', await until(async () => (await open_()) > 0, 40), await card()); await shot('rules-asks'); log('ALWAYS ALLOW', await always()); await wait(P === 'codex' ? 14000 : 6000); log('AFTER', (await main()).slice(-300)); log('ON THE SERVER', sh('rules', hung))
