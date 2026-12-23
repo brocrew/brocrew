@@ -106,8 +106,12 @@ export class ClaudeSessionSettings {
     return this.ruleFile ?? undefined
   }
 
-  noteAlwaysRulesFile(): void {
-    const { files } = localSettingsFilesOf(this.cwd)
+  /** The file the app itself keeps an always answer in; null: Claude Code keeps it. */
+  answersFile: string | null = null
+
+  noteAlwaysRulesFile(answersFolder?: string): void {
+    const { files } = localSettingsFilesOf(answersFolder ?? this.cwd)
+    this.answersFile = answersFolder === undefined ? null : (files[0] ?? null)
     this.localSettingsFiles = files
     this.ruleFile = files[0] ?? null
   }

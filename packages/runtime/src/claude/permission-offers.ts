@@ -244,6 +244,19 @@ export function alwaysGrantOf(row: readonly PermissionUpdate[]): PermissionUpdat
   )
 }
 
+/** Allow rules as Claude Code's settings spell them. */
+export function allowRulesOf(updates: readonly PermissionUpdate[]): string[] {
+  return updates.flatMap((update) =>
+    update.type === 'addRules' && update.behavior === 'allow'
+      ? update.rules.map(({ toolName, ruleContent }) =>
+          ruleContent === undefined
+            ? toolName
+            : `${toolName}(${ruleContent.replace(/[\\()]/g, '\\$&')})`,
+        )
+      : [],
+  )
+}
+
 export function wholeToolsOf(updates: readonly PermissionUpdate[]): string[] {
   return updates.flatMap((update) =>
     update.type === 'addRules' && update.behavior === 'allow'

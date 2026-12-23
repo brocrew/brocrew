@@ -245,8 +245,8 @@ export class ClaudeSessionHandle implements SessionHandle {
     return this.turnSettings.launchFlagSettings(providerHome, kept)
   }
 
-  noteAlwaysRulesFile(): void {
-    this.turnSettings.noteAlwaysRulesFile()
+  noteAlwaysRulesFile(answersFolder?: string): void {
+    this.turnSettings.noteAlwaysRulesFile(answersFolder)
   }
 
   launchLocalFiles(): readonly string[] {

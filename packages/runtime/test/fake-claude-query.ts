@@ -345,6 +345,8 @@ export async function startFake(
     workFolders?: readonly string[]
     /** A scratch folder launched in AND used as the provider home, for kept rules on disk. */
     home?: string
+    /** The folder the app keeps this agent's always answers in. */
+    answersFolder?: string
     /**
      * What the CLI answers when asked who is signed in, when a test is about the account; `null`
      * for a query that cannot be asked.
@@ -386,6 +388,7 @@ export async function startFake(
     ...(opts.planMode === undefined ? {} : { planMode: opts.planMode }),
     ...(opts.agentTools === undefined ? {} : { agentTools: opts.agentTools }),
     ...(opts.workFolders === undefined ? {} : { workFolders: opts.workFolders }),
+    ...(opts.answersFolder === undefined ? {} : { answersFolder: opts.answersFolder }),
   })
   const events: RuntimeEvent[] = []
   const consumer = collect(handle, events)

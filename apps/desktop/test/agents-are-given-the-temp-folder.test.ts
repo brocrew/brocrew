@@ -31,6 +31,7 @@ it('gives a start the shared folder, and one of its own named by its address', a
       throw new Error('not read here')
     },
     tempFolder: () => makeTempFolder(data),
+    answersFolder: (profileId, cwd) => (cwd === '/work' ? `/homes/${profileId}` : undefined),
   }
   const door = {
     recorded: () => [],
@@ -52,6 +53,7 @@ it('gives a start the shared folder, and one of its own named by its address', a
     providerHome: '/home',
     tempFolder: tempFolder(data),
     scratchFolder: join(tempFolder(data), 'W3.7.12'),
+    answersFolder: '/homes/mira',
   })
   expect(existsSync(tempFolder(data))).toBe(true)
 })

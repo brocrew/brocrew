@@ -178,7 +178,7 @@ describe('each launch reads the build, and a build it cannot read costs only the
     expect(told).toContain('## This conversation')
     expect(told).toContain(
       `- Your working directory is \`${lastContext().cwd}\`.\n` +
-        '- This folder persists: files you leave here are still here in later conversations.',
+        '- This folder persists: files you leave here stay. Other conversations start elsewhere: give them full paths.',
     )
     expect(told).toContain('- Ask when something is destructive or ambiguous.')
     expect(told).not.toMatch(ANY_BUILD_LINE)

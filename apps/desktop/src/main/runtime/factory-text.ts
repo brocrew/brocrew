@@ -251,7 +251,7 @@ export interface TheBuildRunning {
 function dynamicLayer(context: InstructionContext): string[] {
   const lines: string[] = [
     `- Your working directory is \`${context.cwd}\`.`,
-    '- This folder persists: files you leave here are still here in later conversations.',
+    '- This folder persists: files you leave here stay. Other conversations start elsewhere: give them full paths.',
     ...(context.tempFolder === undefined
       ? []
       : [

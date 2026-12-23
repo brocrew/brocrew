@@ -21,6 +21,7 @@ interface AgentFolderInputs {
   readonly savedMethodsFolder: (profile: string) => string
   readonly resolveCwd: AgentFolderOps['resolveCwd']
   readonly tempFolder?: AgentFolderOps['tempFolder']
+  readonly answersFolder?: AgentFolderOps['answersFolder']
   /** The built-in skills this build ships. */
   readonly shipped: () => VerifiedBuiltInSkills
   /** The text pack read for a launch that brings none. */
@@ -42,6 +43,7 @@ export function agentFoldersOver(inputs: AgentFolderInputs): AgentFolderOps {
     resolveCwd: inputs.resolveCwd,
     ...inputs.shared,
     ...(inputs.tempFolder ? { tempFolder: inputs.tempFolder } : {}),
+    ...(inputs.answersFolder ? { answersFolder: inputs.answersFolder } : {}),
     skillsToSend: (pack) => (pack?.kind === 'read' ? pack.pack.skills : inputs.shipped()),
     prepareBuiltInSkills: ({ pack, skills, ...input }) =>
       prepareBuiltInSkills({

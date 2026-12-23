@@ -62,7 +62,7 @@ BroBot behaves like the CLIs it runs: it adds no file- or folder-access restrict
 
 **Rules about a project are the person's, not the app's.** A rule such as "never merge" or "never touch production" belongs in the instructions a person gives their agents. BroBot is generic: it can run a coding workflow, and it can plan a vacation.
 
-**Where an agent can be pointed stays written down, because it is a real fact.** `checkSessionCwd` admits any existing searchable directory, and a conversation starts in its profile's own home unless a person or the give names a folder — so a conversation can be pointed at a real repository today. Agents run as the OS user, with nobody necessarily watching and credentials at reachable paths. That is as true of a vacation-planning agent with a browser as of a coding one.
+**Where an agent can be pointed stays written down, because it is a real fact.** `checkSessionCwd` admits any existing searchable directory, and a conversation starts in a new folder of its own, inside its profile's, unless a person or the give names a folder — so a conversation can be pointed at a real repository today. Agents run as the OS user, with nobody necessarily watching and credentials at reachable paths. That is as true of a vacation-planning agent with a browser as of a coding one.
 
 **Approval modes on new conversations.** A conversation started by a give inherits the giver's approval mode. Each provider applies its own approval and sandbox behavior for that mode. A give to an existing conversation uses the mode it already runs in.
 
