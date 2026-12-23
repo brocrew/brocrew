@@ -120,6 +120,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
         screen.q('provider-inline-setup').closest('[role="dialog"]')?.querySelector('small')
           ?.textContent,
       ).toBe('Codex')
+      expect(document.querySelector('[data-cy="setup-title"]')?.textContent).toBe('Add connection')
     } finally {
       unmountAll()
       window.api = original
