@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import type { Stats } from 'node:fs'
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
 import type { KeptWhy } from '../../shared/storage'
 import { tempFolder } from './folder'
-import { forgetWorktree, unsavedWorkIn, type GitFolder, type Worktree } from './unsaved-work'
-import { openPaths } from './open-files'
+import { forgetWorktree, unsavedWorkIn, type GitFolder } from './unsaved-work'
+import { isOpenOnWindows, openIn, openPaths } from './open-files'
 
 export const UNUSED_FOR_MS = 7 * 24 * 60 * 60 * 1000
 /** An item is renamed to this before it is deleted; one left by a stopped run is deleted next time. */
@@ -62,11 +62,6 @@ function lookThrough(item: string, disk: number, since: number): 'recent' | 'uns
   return found
 }
 
-const isOpen = (paths: readonly string[], item: string): boolean => {
-  const at = item.normalize()
-  return paths.some((path) => path === at || path.startsWith(at + sep))
-}
-
 /** Deletes a folder or a link itself; on a failure what is left is tried again next time. */
 function remove(path: string): void {
   try {
@@ -111,18 +106,23 @@ export function clearTempFiles(data: string, seams: Seams = SEAMS): TempFilesCle
       kept.push({ name, why: 'unsure' })
       continue
     }
-    const worktrees: Worktree[] = []
+    const records: string[] = []
     const why = inside
-      .map((repo) => unsavedWorkIn(repo, item, worktrees))
+      .map((repo) => unsavedWorkIn(repo, item, records))
       .reduce<KeptWhy | null>((worst, one) => (worst === 'unsaved' ? worst : (one ?? worst)), null)
     if (why !== null) {
       kept.push({ name, why })
       continue
     }
-    // Windows itself refuses to rename what is open.
-    if (seams.platform !== 'win32') {
+    if (seams.platform === 'win32') {
+      // Windows refuses to rename a folder with something open in it, but not always an open file.
+      if (isOpenOnWindows(item)) {
+        held.push(name)
+        continue
+      }
+    } else {
       open ??= seams.open()
-      if (open === null || isOpen(open, realpathSync(folder) + sep + name)) {
+      if (open === null || openIn(open, realpathSync.native(folder), name)) {
         held.push(name)
         continue
       }
@@ -138,7 +138,7 @@ export function clearTempFiles(data: string, seams: Seams = SEAMS): TempFilesCle
     }
     remove(going)
     cleared.push(name)
-    if (!existsSync(going)) worktrees.forEach(forgetWorktree)
+    if (!existsSync(going)) records.forEach(forgetWorktree)
   }
   return result
 }

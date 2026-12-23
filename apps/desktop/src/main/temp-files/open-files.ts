@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process'
+import { closeSync, constants, lstatSync, openSync } from 'node:fs'
+import { join, sep } from 'node:path'
 
 /** Every path this user's programs have open, their working folders included; null: unreadable. */
 export function openPaths(): readonly string[] | null {
@@ -25,4 +27,31 @@ export function openPaths(): readonly string[] | null {
   const paths = listed.split('\n').flatMap((line) => (line.startsWith('n/') ? [line.slice(1)] : []))
   // This process always has files open, so an empty list is a list that could not be read.
   return paths.length === 0 ? null : paths.map((path) => path.normalize())
+}
+
+/** `lsof` writes some signs as codes, so an item with such a name can't be told from another. */
+const PLAIN_NAME = /^[\p{L}\p{N} !#$%&'()+,\-.;=@[\]^_`{}~]+$/u
+
+/** Whether something in `folder`'s item is open; true too when its name can't be compared. */
+export function openIn(open: readonly string[], folder: string, name: string): boolean {
+  const here = folder.normalize() + sep
+  const item = join(folder, name).normalize()
+  if (open.some((path) => path === item || path.startsWith(item + sep))) return true
+  return (
+    !PLAIN_NAME.test(name.normalize()) &&
+    open.some((path) => path.startsWith(here) && path.includes('\\'))
+  )
+}
+
+/** Opens a file with nobody else allowed, which fails while a program has it open. */
+const ALONE = 0x10000000
+
+export function isOpenOnWindows(item: string): boolean {
+  if (!lstatSync(item).isFile()) return false
+  try {
+    closeSync(openSync(item, constants.O_RDONLY | ALONE))
+    return false
+  } catch {
+    return true
+  }
 }

@@ -2,6 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import {
   appendFileSync,
   closeSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -9,6 +10,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -162,6 +164,35 @@ it('keeps an item in which a program has a file open, until it lets go', () => {
   expect(clearAfter(8, windows ? [] : openPaths()).cleared).toEqual(['open'])
 })
 
+it('keeps a file directly in the folder that a program has open', () => {
+  const log = write(join(tmp, 'server.log'))
+  const handle = openSync(log, 'a')
+  try {
+    expect(clearAfter(8, windows ? [] : openPaths()).held).toEqual(['server.log'])
+    expect(existsSync(log)).toBe(true)
+  } finally {
+    closeSync(handle)
+  }
+  expect(clearAfter(8, windows ? [] : openPaths()).cleared).toEqual(['server.log'])
+})
+
+it.skipIf(process.platform !== 'darwin')('keeps an open item whatever its name', () => {
+  for (const name of [
+    '🦀 crab',
+    '👩🏽‍💻',
+    '日本語',
+    'tab\there',
+    'back\\slash',
+    'new\nline',
+    'e\u0301te\u0301',
+  ]) {
+    const handle = openSync(write(join(tmp, name, 'a.txt')), 'r')
+    expect(clearAfter(8, openPaths()).held, JSON.stringify(name)).toEqual([name])
+    closeSync(handle)
+    expect(clearAfter(8, openPaths()).cleared, JSON.stringify(name)).toEqual([name])
+  }
+})
+
 it('keeps an item a program is running in', async () => {
   const folder = join(tmp, 'günstig')
   mkdirSync(folder)
@@ -262,6 +293,38 @@ it('keeps a repository without files of its own that holds the only copy', () =>
   expect(clearAfter(8).kept).toEqual([{ name: 'store.git', why: 'unsaved' }])
 })
 
+it.each(['--skip-worktree', '--assume-unchanged'])(
+  'keeps a code copy with a change git was told not to mention (%s)',
+  (flag) => {
+    const copy = clone(join(tmp, 'job'))
+    git(copy, 'update-index', flag, 'notes.txt')
+    writeFileSync(join(copy, 'notes.txt'), 'changed')
+    expect(clearAfter(8).kept).toEqual([{ name: 'job', why: 'unsure' }])
+  },
+)
+
+it('keeps a code copy in the middle of a rebase', () => {
+  const copy = clone(join(tmp, 'job'))
+  mkdirSync(join(copy, '.git', 'rebase-merge'))
+  expect(clearAfter(8).kept).toEqual([{ name: 'job', why: 'unsure' }])
+})
+
+it('keeps a git folder whose files are elsewhere', () => {
+  const files = join(root, 'elsewhere', 'project')
+  mkdirSync(dirname(files))
+  git(
+    root,
+    'clone',
+    '-q',
+    '--separate-git-dir',
+    join(tmp, 'store'),
+    repository(join(root, 'source')),
+    files,
+  )
+  git(files, 'remote', 'set-url', 'origin', 'https://example.invalid/notes.git')
+  expect(clearAfter(8).kept).toEqual([{ name: 'store', why: 'unsure' }])
+})
+
 it('keeps a git folder git cannot read', () => {
   write(join(tmp, 'broken', '.git'), 'gitdir: /nowhere/at/all')
   write(join(tmp, 'hollow', '.git', 'description'))
@@ -306,12 +369,47 @@ it('keeps a worktree with changes, with commits on no branch, or that was locked
   })
 })
 
-it('keeps a main copy while a worktree elsewhere needs it', () => {
+it('never touches a worktree elsewhere of which a copy is in the folder', () => {
+  const main = repository(join(root, 'elsewhere', 'main'))
+  const live = join(root, 'elsewhere', 'live')
+  git(main, 'worktree', 'add', '-q', '-b', 'work', live)
+  cpSync(live, join(tmp, 'copy'), { recursive: true })
+  write(join(live, 'new.txt'), 'only here')
+  const before = contents(live)
+  expect(clearAfter(8)).toEqual({
+    cleared: [],
+    kept: [{ name: 'copy', why: 'unsure' }],
+    held: [],
+  })
+  expect(contents(live)).toEqual(before)
+  expect(git(live, 'status', '--porcelain')).toBe('?? new.txt')
+})
+
+it('keeps a worktree with a submodule, whose commits are in its record', () => {
+  const lib = repository(join(root, 'elsewhere', 'lib'))
+  const main = repository(join(root, 'elsewhere', 'main'))
+  const files = ['-c', 'protocol.file.allow=always']
+  git(main, ...files, 'submodule', '--quiet', 'add', lib, 'lib')
+  git(main, 'commit', '-qm', 'lib')
+  const tree = join(tmp, 'job')
+  git(main, 'worktree', 'add', '-q', '-b', 'work', tree)
+  git(tree, ...files, 'submodule', '--quiet', 'update', '--init')
+  git(join(tree, 'lib'), 'switch', '-qc', 'fix')
+  git(join(tree, 'lib'), 'commit', '-q', '--allow-empty', '-m', 'only here')
+  git(tree, 'add', 'lib')
+  git(tree, 'commit', '-qm', 'use it')
+  expect(clearAfter(8).kept).toEqual([{ name: 'job', why: 'unsure' }])
+})
+
+it('keeps a main copy while a worktree elsewhere needs it, even one that is away', () => {
   const main = clone(join(tmp, 'main'))
   const tree = join(root, 'elsewhere', 'tree')
   mkdirSync(dirname(tree))
   git(main, 'worktree', 'add', '-q', '--detach', tree)
   expect(clearAfter(8).kept).toEqual([{ name: 'main', why: 'unsure' }])
+  renameSync(tree, `${tree} away`)
+  expect(clearAfter(8).kept).toEqual([{ name: 'main', why: 'unsure' }])
+  renameSync(`${tree} away`, tree)
   git(main, 'worktree', 'remove', '--force', tree)
   expect(clearAfter(8).cleared).toEqual(['main'])
 })

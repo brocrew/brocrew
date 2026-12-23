@@ -1,18 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { isInside } from '@brobot2/shared/paths'
 import type { KeptWhy } from '../../shared/storage'
 
 export interface GitFolder {
   readonly path: string
   readonly bare: boolean
-}
-
-/** A worktree whose main copy is elsewhere: that copy keeps a record of it. */
-export interface Worktree {
-  readonly main: string
-  readonly path: string
 }
 
 const OWN_GIT = Object.fromEntries(
@@ -72,14 +66,42 @@ function remotesElsewhere(run: (args: readonly string[]) => string): string[] {
 
 const real = (path: string): string => realpathSync.native(path)
 
+/** Whether a file here is marked so that `git status` says nothing of its changes. */
+function hidesAChange(run: (args: readonly string[]) => string, files: string | null): boolean {
+  if (files === null) return false
+  return run(['ls-files', '-v', '-z'])
+    .split('\0')
+    .some((line) => /^[a-zS] /.test(line) && existsSync(join(files, line.slice(2))))
+}
+
+/** Whether a git folder found on its own belongs to files that are not in `item`. */
+function filesElsewhere(
+  run: (args: readonly string[]) => string,
+  path: string,
+  item: string,
+): boolean {
+  const setting = (name: string): string => {
+    try {
+      return run(['config', '--get', name]).trim()
+    } catch (error) {
+      if ((error as { status?: number }).status === 1) return ''
+      throw error
+    }
+  }
+  if (setting('core.bare') === 'true') return false
+  const files = setting('core.worktree')
+  return files === '' || !isInside(real(item), real(resolve(path, files)))
+}
+
 /**
  * Whether deleting `item` would lose work in this git folder: `unsaved` when it would, `unsure` when
- * git could not say, null when all of it is saved elsewhere. Worktrees are added to `worktrees`.
+ * git could not say, null when all of it is saved elsewhere. For a worktree, the folder in which its
+ * main copy keeps the record of it is added to `records`.
  */
 export function unsavedWorkIn(
   { path, bare }: GitFolder,
   item: string,
-  worktrees: Worktree[],
+  records: string[],
 ): KeptWhy | null {
   const run = (args: readonly string[]): string =>
     git(bare ? ['--git-dir', path] : ['-C', path], dirname(path), args)
@@ -97,33 +119,42 @@ export function unsavedWorkIn(
     ])
       .trim()
       .split('\n') as [string, string]
+    // A rebase stopped halfway keeps part of its work beside the branches.
+    if (['rebase-merge', 'rebase-apply'].some((one) => existsSync(join(own, one)))) return 'unsure'
+    if (hidesAChange(run, bare ? null : path)) return 'unsure'
     if (!isInside(real(item), real(common))) {
+      const record = join(own, 'gitdir')
+      // Its submodules' commits are in the record, which goes with it.
+      if (existsSync(join(own, 'locked')) || existsSync(join(own, 'modules'))) return 'unsure'
       // The branches stay in the main copy; only commits on none of them would go.
-      if (existsSync(join(own, 'locked'))) return 'unsure'
       const lost = ['rev-list', '-1', 'HEAD', '--not', '--branches', '--tags', '--remotes']
       if (run(lost) !== '') return 'unsaved'
-      const recorded = join(own, 'gitdir')
-      if (existsSync(recorded))
-        worktrees.push({ main: common, path: dirname(readFileSync(recorded, 'utf8').trim()) })
+      if (!existsSync(record)) return null
+      // A copied worktree still names the original, whose record it is.
+      const recorded = resolve(own, readFileSync(record, 'utf8').trim())
+      if (!existsSync(recorded) || real(recorded) !== real(join(path, '.git'))) return 'unsure'
+      records.push(own)
       return null
     }
+    if (bare && filesElsewhere(run, path, item)) return 'unsure'
     const saved = remotesElsewhere(run).map((name) => `--remotes=${name}`)
     if (run(['rev-list', '-1', '--all', '--not', ...saved]) !== '') return 'unsaved'
-    // A worktree elsewhere cannot do without this copy.
+    // A worktree elsewhere cannot do without this copy, and its disk may only be away.
     const used = run(['worktree', 'list', '--porcelain'])
       .split('\n')
       .flatMap((line) => (line.startsWith('worktree ') ? [line.slice(9)] : []))
-      .some((tree) => existsSync(tree) && !isInside(real(item), real(tree)))
+      .some((tree) => !isInside(real(item), existsSync(tree) ? real(tree) : tree))
     return used ? 'unsure' : null
   } catch {
     return 'unsure'
   }
 }
 
-/** Removes the main copy's record of a deleted worktree, which frees its branch. No file changes. */
-export function forgetWorktree({ main, path }: Worktree): void {
+/** Removes the main copy's record of a deleted worktree, which frees its branch. Nothing else goes. */
+export function forgetWorktree(record: string): void {
+  if (basename(dirname(record)) !== 'worktrees') return
   try {
-    git(['--git-dir', main], dirname(main), ['worktree', 'remove', '--force', path])
+    rmSync(record, { recursive: true, force: true, maxRetries: 3 })
   } catch {
     // Git drops the record itself later.
   }
