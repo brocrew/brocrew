@@ -177,6 +177,8 @@ export class EventDelivery {
         this.host.stateMayHaveMoved(session.id)
         return
       }
+      // The quit of one conversation closes the link that all on its server share. They end as it does.
+      if (error instanceof RemoteSessionDisconnected && this.host.isClosing()) return
       ending = 'stream-failed'
       this.host.streamBroke(session)
       deliver({
