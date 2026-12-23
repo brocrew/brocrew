@@ -248,6 +248,8 @@ export class AgentInputReads {
         running,
       }
     }
+    // The memory page below reads the disk too: never both in one stretch of the main thread.
+    if (read !== undefined) await new Promise<void>((resolve) => setImmediate(resolve))
     const versions = (await this.host.providerVersions())[provider]
     const toolInventory = this.deps.store.newestOfType?.(sessionId, 'tool_inventory') ?? null
     const published =
