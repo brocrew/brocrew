@@ -4274,6 +4274,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly turnHandover = new TurnHandover(() => this.deps, {
     slots: () => this.slots,
+    stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     now: () => this.now(),
     aTurnIsHandedOver: (session, whose, askedForTheStop, nothingRuns) =>
       this.pieceEndings.aTurnIsHandedOver(session, whose, askedForTheStop, nothingRuns),

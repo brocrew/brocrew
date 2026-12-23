@@ -286,6 +286,7 @@ export class SignInReopens {
       status !== 'idle' ||
       session.holdingQueue > 0 ||
       session.handingOver.length > 0 ||
+      session.inputsNotYetTaken > 0 ||
       this.host.somethingIsOnItsWayTo(session)
     ) {
       return 'its-turn'

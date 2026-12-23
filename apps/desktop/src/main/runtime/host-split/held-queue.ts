@@ -210,6 +210,7 @@ export class HeldQueue {
       session.handle.status() === 'idle' &&
       !somethingRunnableIsHeld(session) &&
       !this.host.somethingIsOnItsWayTo(session) &&
+      session.inputsNotYetTaken === 0 &&
       session.holdingQueue === 0 &&
       !planning.effective &&
       !planning.requested

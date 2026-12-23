@@ -260,6 +260,8 @@ interface HostedSession extends LiveHistoryState {
   >
   stopStillAsked: Promise<void> | null
   handingOver: readonly QueuedMessage[]
+  /** How many inputs its provider was handed and has not taken yet: until it has, it reads idle. */
+  inputsNotYetTaken: number
   usageRefusableInput?: readonly QueuedMessage[]
   diedOnAStaleSignIn?: true
   /** The window that ran it is leaving, so its stop does not keep that window looking at it. */

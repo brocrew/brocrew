@@ -251,6 +251,7 @@ export class RegistrationAndLedger {
       openCards: new Map(),
       stopStillAsked: null,
       handingOver: [],
+      inputsNotYetTaken: 0,
       liveness: new LivenessTracker(() => {
         this.host.livenessChanged()
         if (session.sink.alive) {
