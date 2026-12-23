@@ -6,6 +6,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`)
@@ -44,6 +45,19 @@ function mains() {
   const out = ps("Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '*\\Programs\\*BroCrew*' } | Select-Object ProcessId,CommandLine,ExecutablePath | ConvertTo-Json -Compress").stdout
   return rows(out).filter((r) => !String(r.CommandLine ?? '').includes('--type='))
 }
+/** What the data holds, so that the update can be shown to have left it whole. */
+function counts(label, check = false) {
+  const db = new DatabaseSync(join(DATA, 'brobot2.sqlite'), { readOnly: true })
+  try {
+    const one = (sql) => Number(Object.values(db.prepare(sql).get())[0])
+    const facts = { label, conversations: one('SELECT count(*) FROM provider_session'), events: one('SELECT count(*) FROM events'), turns: one('SELECT count(*) FROM turn') }
+    if (check) facts.quickCheck = db.prepare('PRAGMA quick_check').all().map((row) => Object.values(row)[0]).join(';')
+    say('data', JSON.stringify(facts))
+    return facts
+  } finally {
+    db.close()
+  }
+}
 function desktopShot(label) {
   const path = join(OUT, `${label}.png`)
   ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $bmp.Save('${path}')`)
@@ -78,6 +92,7 @@ async function main() {
   const env = { ...process.env }
   delete env.BROCREW_QA
   delete env.BROCREW_SKIP_UPDATE_CHECK
+  summary.dataBefore = counts('before the old build starts')
   const child = spawn(exe, [`--user-data-dir=${DATA}`, `--remote-debugging-port=${PORT}`], { env, stdio: 'ignore' })
   let exited = false
   child.on('exit', () => { exited = true })
@@ -105,7 +120,7 @@ async function main() {
     if (Date.now() > end) { summary.notes.push('the release did not come in time'); return }
     await sleep(60_000)
   }
-  if (DRY) { desktopShot('dry-end'); return }
+  if (DRY) { desktopShot('dry-end'); summary.dataNow = counts('dry run, data as it is', true); return }
   const p = await page()
   if (kind === 'available') await evaluate(p.webSocketDebuggerUrl, 'window.api.updates.download()')
   const downloadStart = Date.now()
@@ -139,6 +154,12 @@ async function main() {
   summary.mainsBefore = before
   summary.oldExited = exited
   desktopShot('came-back-60s')
+  summary.dataAfter = counts('a minute after the new build came back')
+  for (const row of mains()) spawnSync('taskkill', ['/PID', String(row.ProcessId), '/T'], { windowsHide: true })
+  await sleep(8000)
+  for (const row of mains()) spawnSync('taskkill', ['/PID', String(row.ProcessId), '/T', '/F'], { windowsHide: true })
+  summary.dataAtTheEnd = counts('after the new build is closed', true)
+  summary.dataKept = ['conversations', 'turns'].every((key) => summary.dataAfter[key] >= summary.dataBefore[key]) && summary.dataAfter.events >= summary.dataBefore.events
   say('after', JSON.stringify(summary.cameBack), summary.mainProcessesAfterAMinute)
 }
 main().catch((e) => { summary.notes.push(String(e?.stack ?? e)); say('FAILED', String(e?.stack ?? e)); process.exitCode = 1 }).finally(save)
