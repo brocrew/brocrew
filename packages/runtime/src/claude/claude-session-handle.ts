@@ -633,6 +633,10 @@ export class ClaudeSessionHandle implements SessionHandle {
             limit,
             this.resultIsTheTurns(message) ? 'the-open-turn' : 'not-the-open-turn',
             said,
+            // Told to whoever gave the work. A usage limit, a bill and a block have words of their own.
+            outcome.message && !limit && !said.billingRefused && !said.blocked
+              ? { message: outcome.message.replace(/^turn failed: /, '') }
+              : undefined,
           )
           this.endings.settled(consumed, this.machine.openTurnId)
         }
@@ -801,10 +805,14 @@ export class ClaudeSessionHandle implements SessionHandle {
     try {
       const applyingTurnId = this.machine.activeTurnId
       await this.turnSettings.applyPendingSettings((error) => {
+        const message = errorMessage(error)
         if (this.machine.activeTurnId === applyingTurnId)
-          this.machine.failTurn(`could not apply the queued settings: ${errorMessage(error)}`, {
+          this.machine.failTurn(`could not apply the queued settings: ${message}`, {
             neverSent: true,
-            refusedOver: refusesTheModel(errorMessage(error)) ? 'model' : undefined,
+            ...(refusesTheModel(message) && {
+              refusedOver: 'model' as const,
+              providerFailure: { message },
+            }),
           })
       })
     } catch (error) {
