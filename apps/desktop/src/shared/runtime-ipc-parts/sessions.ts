@@ -59,9 +59,10 @@ export interface CreatedSession {
   config: ProviderConfigInfo
   /**
    * Read at launch, not refreshed while the session runs; an edit to the instruction files
-   * shows at the next start or resume.
+   * shows at the next start or resume. Absent on a `recorded` handover, so that opening a
+   * conversation reads none of these files: `whatThisAgentWasGiven` answers with them.
    */
-  instructions: SessionInstructions
+  instructions?: SessionInstructions
   /** The mode in effect now; `pendingApprovalMode` is the one the next message takes. */
   approvalMode: ApprovalModeDisclosure['approvalMode']
   pendingApprovalMode: ApprovalModeDisclosure['pendingApprovalMode']

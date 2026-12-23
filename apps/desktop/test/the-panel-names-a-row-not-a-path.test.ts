@@ -124,19 +124,19 @@ describe('356 · a row, resolved by the host that launched the session', () => {
 
     const created = await start()
 
-    expect(created.instructions.provider.map((one) => one.scope)).toEqual([
+    expect(created.instructions!.provider.map((one) => one.scope)).toEqual([
       'profile',
       'project',
       'unknown',
     ])
     // …and the provider's own ORDER survives, because the order is its claim and not ours.
-    expect(created.instructions.provider.map((one) => one.path)).toEqual(runtime.sources)
+    expect(created.instructions!.provider.map((one) => one.path)).toEqual(runtime.sources)
   })
 
   it('⚑ …and a provider that reports nothing leaves the list empty rather than inventing a layer', async () => {
     const created = await start()
 
-    expect(created.instructions.provider).toEqual([])
+    expect(created.instructions!.provider).toEqual([])
   })
 
   /* ---------------------------------------------------------------------- §2 · the read */

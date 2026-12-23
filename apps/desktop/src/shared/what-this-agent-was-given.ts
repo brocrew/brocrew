@@ -1,4 +1,4 @@
-import type { RefusedInstruction } from './instruction-contracts'
+import type { RefusedInstruction, SessionInstructions } from './instruction-contracts'
 import type { InjectedInstructionKind } from './injected-instruction-kind'
 import type { ContextReading, LaunchSetting, LaunchSettingValue } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
@@ -537,6 +537,11 @@ export interface WhatThisAgentWasGiven {
   readonly provider: Provider
   readonly profileId: string | null
   readonly readAt: number
+  /**
+   * What its launch was told, for the launch record: the running launch's own texts, else its
+   * files as they are now. Always set by the read.
+   */
+  readonly instructions?: SessionInstructions
   readonly launch: GivenLaunch
   readonly placement: 'system-prompt' | 'first-message'
   readonly files: readonly GivenFile[]

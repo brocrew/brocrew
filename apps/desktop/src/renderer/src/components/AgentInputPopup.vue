@@ -110,6 +110,9 @@ async function read(): Promise<void> {
 }
 onMounted(() => void read())
 
+/** The window's own copy where it controls the conversation; else the one the read answers with. */
+const instructions = computed(() => props.instructions ?? given.value?.instructions)
+
 const when = (at: number): string => fullTime(at)
 
 const messages = computed(() => messagesOf(props.state))
@@ -628,8 +631,8 @@ const versionLine = computed(() =>
       />
 
       <InstructionOverviewDisclosures
-        v-if="tab === 0 && (props.instructions || given)"
-        :reported-files="props.instructions?.provider"
+        v-if="tab === 0 && (instructions || given)"
+        :reported-files="instructions?.provider"
         :provider-parts="given?.providerParts"
         :copy-notice="copyNotice"
         :on-read-instruction="props.onReadInstruction"
@@ -637,10 +640,10 @@ const versionLine = computed(() =>
       />
       <LaunchInstructionEvidence
         v-if="
-          props.instructions &&
+          instructions &&
           (given === null || shown?.key === 'system-prompt' || shown?.key === 'files-and-folder')
         "
-        :instructions="props.instructions"
+        :instructions="instructions"
         :relaunched="props.relaunched"
       />
     </div>

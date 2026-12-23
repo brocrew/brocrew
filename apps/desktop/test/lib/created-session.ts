@@ -1,5 +1,10 @@
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
 
+/** A session a launch answered with, which always has its texts. */
+export type CreatedSessionWithItsTexts = CreatedSession & {
+  instructions: NonNullable<CreatedSession['instructions']>
+}
+
 /**
  * A session a window asked for, with nothing extra told, no queue, and nobody commanding it. A
  * test names only what it is about (`createdSession({ sessionId: 'sess_a', provider: 'codex' })`);
@@ -12,7 +17,10 @@ type Overrides = Omit<Partial<CreatedSession>, 'config'> & {
   config?: Partial<CreatedSession['config']>
 }
 
-export function createdSession({ config, ...overrides }: Overrides = {}): CreatedSession {
+export function createdSession({
+  config,
+  ...overrides
+}: Overrides = {}): CreatedSessionWithItsTexts {
   return {
     hasACommander: false,
     // 523 · a conversation a window started: it is not handed back, it is ended.

@@ -104,9 +104,10 @@ describe.sequential('⛔ F093 · nothing is composed into the person’s own pro
     // ⚑ The premise: the look really is about the person's own folder.
     expect(looked.providerHome).toBe(codexHome)
     expect(looked.ranAsNobody).toBe('user-home')
-    expect(looked.instructions.injected).toEqual([])
+    expect(looked.instructions).toBeUndefined()
 
     const read = await host.whatThisAgentWasGiven('sess_theirs')
+    expect(read.instructions?.injected).toEqual([])
     expect(read.launch).toEqual({ recorded: false, why: 'before-this-build', running: false })
     expect(read.files).toEqual([])
     expect(read.thisConversation).toBeNull()

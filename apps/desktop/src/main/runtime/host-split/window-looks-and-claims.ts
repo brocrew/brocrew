@@ -24,10 +24,8 @@ import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { ownerName } from './whose-words'
 import { NO_SURFACE, type UnclaimedSession } from './unclaimed-sessions'
 import type { OneLook } from './answer-reads'
-import { NO_INSTRUCTIONS } from './hosted-session'
 import { whyNoSettingForItsNextStart } from './reopens'
 import { type SessionSlot, onItsWayOut } from './session-slot'
-import type { LaunchInstructionFacts } from './launch-instruction-facts'
 import type { ReopenAndAttach } from './reopen-and-attach'
 import { NO_PROVIDER_CONFIG, recordedServerLaunch, serverStopIsPending } from '../host-connections'
 
@@ -54,8 +52,6 @@ interface WindowLooksAndClaimsHost {
   providerHomeFor(
     session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
   ): string | null
-  composesInItsOwnHome(providerHome: string): boolean
-  instructionContext: LaunchInstructionFacts['instructionContext']
   canFirstStartAsANormalConversation(row: RecordedSession): boolean
   prepareInitialProviderLimitFacts(): void
   providerBlockDisclosure(
@@ -81,7 +77,7 @@ type WindowLooksAndClaimsDeps = {
     | 'theOpenTurn'
     | 'howATurnEnded'
   >
-} & Pick<RuntimeHostDeps, 'readInstructions' | 'readProviderConfig' | 'mainThreadWork'>
+} & Pick<RuntimeHostDeps, 'readProviderConfig' | 'mainThreadWork'>
 
 /** A window's look at a conversation, a claim of one nobody holds, and its hand-back. */
 export class WindowLooksAndClaims {
@@ -242,19 +238,6 @@ export class WindowLooksAndClaims {
     const recordedMode = launch?.approvalMode ?? null
     const approvalMode = recordedMode ?? 'ask'
     const described = describeApprovalMode(row.provider, approvalMode)
-    const instructions =
-      homeHere !== null && this.host.composesInItsOwnHome(providerHome)
-        ? this.timed('look instructions', () =>
-            this.deps.readInstructions?.(
-              row.provider,
-              row.cwd,
-              providerHome,
-              this.host.instructionContext(row.profileId, row.cwd, parent, sessionId),
-              undefined,
-              'a-look',
-            ),
-          )
-        : undefined
     const ranAsNobody = row.restoredFromBundle ? 'bundle' : row.foundInUserHome ? 'user-home' : null
     const canFirstStart = this.host.canFirstStartAsANormalConversation(row)
     this.host.prepareInitialProviderLimitFacts()
@@ -272,7 +255,6 @@ export class WindowLooksAndClaims {
         homeHere === null
           ? NO_PROVIDER_CONFIG
           : this.deps.readProviderConfig(row.provider, homeHere),
-      instructions: instructions?.instructions ?? NO_INSTRUCTIONS,
       approvalMode,
       pendingApprovalMode: null,
       approvalNote:
