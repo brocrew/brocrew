@@ -690,6 +690,26 @@ describe('normalizeNotification — full ThreadItem coverage + error shape (007 
       },
     ])
   })
+
+  const lost = (message: string, httpStatusCode: number | null, willRetry = true) =>
+    normalizeNotification('error', {
+      error: { message, codexErrorInfo: { responseStreamDisconnected: { httpStatusCode } } },
+      willRetry,
+      threadId: 't',
+      turnId: 'u',
+    })[0]
+
+  it.each([
+    ['Reconnecting... 2/5', null, true, { attempt: 2, of: 5 }],
+    ['Reconnecting... waiting for network', null, true, {}],
+    // The service answered, or nothing is tried again: not a connection being looked for.
+    ['Reconnecting... 2/5', 503, true, undefined],
+    ['stream disconnected before completion', null, false, undefined],
+  ])('"%s" with status %s, tried again %s: unreached %o', (said, status, again, fact) => {
+    const event = lost(said, status, again)
+    expect(event).toMatchObject({ type: 'error', message: said, fatal: false })
+    expect(event?.type === 'error' ? event.unreached : null).toEqual(fact)
+  })
 })
 
 describe('tool-result status is affirmative-only and exhaustive (060 P2)', () => {

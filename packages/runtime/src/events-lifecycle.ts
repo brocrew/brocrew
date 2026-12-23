@@ -132,7 +132,8 @@ export const errorPresentationSchema = z.object({
   providersWords: z.literal(true).optional(),
   level: z.enum(['warn', 'error']).optional(),
   terminal: z.boolean().optional(),
-  repeat: z.enum(['each', 'same-message-once']).optional(),
+  /** `in-place` counts up in the line before it, when that is the same kind of line. */
+  repeat: z.enum(['each', 'same-message-once', 'in-place']).optional(),
 })
 export type ErrorPresentation = z.infer<typeof errorPresentationSchema>
 
@@ -188,6 +189,16 @@ export const errorEventSchema = z.object({
   thinking: z.literal(true).optional(),
   /** The adapter ended the session after a check failed; the provider did not stop on its own. */
   endedByItsAdapter: z.literal(true).optional(),
+  /** The provider couldn't be reached and is tried again, so its tries are one line that counts up. */
+  unreached: z
+    .object({
+      /** Which try is next, and of how many, where the provider says so. */
+      attempt: z.number().optional(),
+      of: z.number().optional(),
+      /** The machine the agent runs on has no network at all. */
+      noNetwork: z.literal(true).optional(),
+    })
+    .optional(),
   /** Set when this app wrote the line about the conversation: no fault in the turn it came during. */
   wordOf: z.literal('this-app').optional(),
 })

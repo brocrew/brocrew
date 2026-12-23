@@ -325,7 +325,14 @@ export interface TranscriptState {
    * (user_turn, provider_turn), not at its end. Not carried across a window release,
    * so a rebuilt fold can draw the cause again.
    */
-  lastError: { raw: string; shown: string; diagnostic?: string; signInNotice?: string } | null
+  lastError: {
+    raw: string
+    shown: string
+    diagnostic?: string
+    signInNotice?: string
+    /** The line the next try of the same kind is written into. */
+    countsUp?: string | undefined
+  } | null
   /**
    * Replaced by each frame that states the level, never merged. Carried across a
    * window release because it describes the present, not the windowed events.

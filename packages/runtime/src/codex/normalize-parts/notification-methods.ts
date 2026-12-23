@@ -1,4 +1,5 @@
 import { wrapUnknown, type RuntimeEvent, type UnknownCategory } from '../../events'
+import { unreached } from '../../internal/unreached'
 import { readField, readString } from '../../wire-values'
 import type { ServerNotification } from '../protocol/ServerNotification'
 
@@ -52,6 +53,16 @@ const WARNING_METHODS_ARE_GENERATED: WarningMethod extends ServerNotification['m
 export function isWarningMethod(method: string): method is WarningMethod {
   void WARNING_METHODS_ARE_GENERATED
   return (WARNING_METHODS as readonly string[]).includes(method)
+}
+
+/** Codex tries a lost connection again; one that got an HTTP status did reach the service. */
+export function codexUnreached(params: unknown, said: string) {
+  const info = readField(readField(params, 'error'), 'codexErrorInfo')
+  const lost = readField(info, 'responseStreamDisconnected')
+  if (readField(params, 'willRetry') !== true || readField(lost, 'httpStatusCode') !== null)
+    return {}
+  const [, attempt, of] = /(\d+)\/(\d+)$/.exec(said) ?? []
+  return attempt === undefined ? unreached() : unreached(Number(attempt), Number(of))
 }
 
 export function warningMessage(method: string, params: unknown): string {

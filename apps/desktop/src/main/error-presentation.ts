@@ -6,6 +6,7 @@ import { errorFactsForEvent } from '../shared/error-diagnostic'
 import { providerDefinitions } from './providers'
 
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
+type Unreached = NonNullable<ErrorEvent['unreached']>
 type Display = Required<Omit<ErrorPresentation, 'providersWords' | 'whileOpen'>> &
   Pick<ErrorPresentation, 'providersWords'>
 
@@ -22,6 +23,12 @@ const KEY_REFUSED_NOTICE = 'Key refused. Check its balance or switch connection.
 /** What a person does next where the provider's own words don't say it: the same for every provider. */
 const NEXT_STEP: Record<RefusedOver, string> = {
   model: 'Choose another model, then send your message again.',
+}
+
+function unreachedNotice(name: string, { attempt, of, noNetwork }: Unreached): string {
+  const count =
+    attempt === undefined ? '' : of === undefined ? ` (${attempt})` : ` (${attempt} of ${of})`
+  return `Can’t reach ${name}. Trying again${count}.${noNetwork === true ? ' Check your connection.' : ''}`
 }
 
 export function billingNotice(name: string | undefined, onAKey: boolean): string {
@@ -104,6 +111,13 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       level: 'error',
       terminal: observed.billingRefused === true ? false : observed.fatal,
       repeat: 'same-message-once',
+    })
+  if (observed.unreached !== undefined)
+    return presented(observed, {
+      message: unreachedNotice(name ?? 'the provider', observed.unreached),
+      level: 'warn',
+      terminal: false,
+      repeat: 'in-place',
     })
   const supplied = errorPresentationSchema.safeParse(observed.presentation)
   if (supplied.success && supplied.data.message.trim() !== '') {
