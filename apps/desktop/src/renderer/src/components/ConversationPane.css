@@ -113,10 +113,16 @@
   font-size: var(--type-caption);
 }
 
-/* The first model is chosen right above the message box and starts where the box starts. */
-.first-model {
+/* What sits right above the message box is placed like the box: in the middle, with its side
+   spacing. */
+.first-model,
+.pane-sign-in {
   --side: var(--space-12);
-  margin-inline: max(var(--side), calc((100% - var(--measure-message)) / 2));
+  --beside: max(var(--side), calc((100% - var(--measure-message)) / 2));
+}
+
+.first-model {
+  margin-inline: var(--beside);
 }
 
 .first-model.compact {
@@ -126,7 +132,7 @@
 /* The profile's sign-in panel, in the same strip as the refusal it answers. */
 .pane-sign-in {
   flex: 0 0 auto;
-  padding: var(--space-3) var(--space-11);
+  padding: var(--space-3) var(--beside);
   border-top: var(--border-width) solid var(--line);
 }
 
