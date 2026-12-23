@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { StdioRequestRefused } from '../src/internal/stdio-transport'
 import { OpencodeRuntime, readEndpointModels } from '../src/opencode'
 import { OpencodeSessionHandle } from '../src/opencode/session-handle'
+import { StoppedBeforeSend } from '../src/managed-plugin-session'
 import { ResumeError, type SessionHandle, type StartOptions } from '../src/runtime'
 import type { AgentToolset, RuntimeEvent } from '../src/index'
 import { ScriptedAcp, type Frame } from './helpers/scripted-opencode-acp'
@@ -387,8 +388,8 @@ describe('an OpenCode turn a model cannot run', () => {
     loaded = [{ name: 'other-model', context_length: 4_096, runner: 'llamacpp' }]
     await handle.setModel('other-model')
     // A send that is rejected gives the message back; each one asks the server again.
-    await expect(handle.send('go')).rejects.toThrow(TOO_LITTLE)
-    await expect(handle.send('go')).rejects.toThrow(TOO_LITTLE)
+    await expect(handle.send('go')).rejects.toThrow('Not sent: other-model has')
+    await expect(handle.send('go')).rejects.toThrow('Not sent: other-model has')
     const shown = expect.objectContaining({ message: TOO_LITTLE, repeat: 'same-message-once' })
     await vi.waitFor(() =>
       expect(seen('error')).toEqual([
@@ -414,12 +415,12 @@ describe('an OpenCode turn a model cannot run', () => {
     const sent = handle.send('go')
     await vi.waitFor(() => expect(loads).toBe(before + 1))
     await handle.interrupt()
-    await sent
+    await expect(sent).rejects.toBeInstanceOf(StoppedBeforeSend)
     expect(seen('turn').at(-1)).toMatchObject({ state: 'interrupted' })
 
     isLoading = false
     loaded = [{ name: 'other-model', context_length: 4_096, runner: 'llamacpp' }]
-    await expect(handle.send('go')).rejects.toThrow(TOO_LITTLE)
+    await expect(handle.send('go')).rejects.toThrow('Not sent: other-model has')
     expect(acp.requests.filter((one) => one.method === 'session/prompt')).toEqual([])
   })
 
@@ -625,9 +626,22 @@ describe('an OpenCode turn', () => {
     await handle.setPlanMode(true)
     const sending = handle.send('go')
     await handle.interrupt()
-    await sending
+    await expect(sending).rejects.toBeInstanceOf(StoppedBeforeSend)
     expect(await arrived('turn')).toMatchObject({ state: 'interrupted' })
     expect(acp.requests.map((request) => request.method)).not.toContain('session/prompt')
+  })
+
+  it('gives a message back when its settings cannot be applied, and takes the next', async () => {
+    const { acp, handle, arrived } = await started()
+    acp.refusedOption = 'mode'
+    await handle.setPlanMode(true)
+    await expect(handle.send('go')).rejects.toThrow('no such mode')
+    expect(await arrived('turn')).toMatchObject({ state: 'failed' })
+    expect(acp.requests.map((request) => request.method)).not.toContain('session/prompt')
+    acp.refusedOption = undefined
+    await handle.send('go')
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    await vi.waitFor(() => expect(handle.status()).toBe('idle'))
   })
 
   it('offers compact and skills, and says a command cannot run', async () => {
