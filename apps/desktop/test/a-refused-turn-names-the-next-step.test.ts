@@ -3,7 +3,7 @@ import type { RuntimeEvent } from '@brobot2/runtime'
 import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import { transcriptMessageForDisplay } from '../src/main/error-presentation'
-import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
+import { applyEvent, createTranscript, THE_APPS_OWN_WORD } from '../src/renderer/src/lib/transcript'
 
 /**
  * A provider's own words say what went wrong, not what a person can do in this app. The line under
@@ -60,12 +60,14 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
     ])
   })
 
-  it('a failure with no such step reads as before', () => {
-    expect(rowsOf(provider, refused('The fictional service is busy.', undefined))).toEqual([
-      'The fictional service is busy.',
-      'turn failed',
-    ])
-  })
+  it.each([[{}], [{ wordOf: 'this-app' }]])(
+    'a failure with no such step says why, and not again that it failed: %j',
+    (more) => {
+      expect(rowsOf(provider, refused('The fictional service is busy.', undefined, more))).toEqual([
+        'The fictional service is busy.',
+      ])
+    },
+  )
 
   const tried = (attempt: number): RuntimeEvent => ({
     type: 'error',
@@ -74,6 +76,93 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
     unanswered: { attempt, of: 10 },
   })
   const name = providerDescriptor(provider).displayName
+
+  const error = (message: string, more: object = {}): RuntimeEvent => ({
+    type: 'error',
+    message,
+    fatal: false,
+    ...more,
+  })
+  const failed = (more: object = {}): RuntimeEvent => ({ type: 'turn', state: 'failed', ...more })
+  const ours = { wordOf: 'this-app' }
+
+  it('a failure of this app’s own says why once, whether it ends the turn or the conversation', () => {
+    const why = 'The fictional settings could not be applied.'
+    expect(rowsOf(provider, [error(why), failed(ours)])).toEqual([why])
+    expect(rowsOf(provider, [error(why, { fatal: true }), failed(ours)])).toEqual([why])
+  })
+
+  // How OpenCode records it: the error in its own words, and the message again on the ending.
+  const FULL = 'The fictional request exceeds the context length.'
+  const PLAIN = 'This fictional model has too little context.'
+  it.each<[string, RuntimeEvent[], string]>([
+    [
+      'the ending carries the same message',
+      [
+        error('Fictional model gone.'),
+        failed({ providerFailure: { message: 'Fictional model gone.' } }),
+      ],
+      'Fictional model gone.',
+    ],
+    [
+      'the row and the ending say it in plainer words than the error',
+      [
+        error(FULL, { presentation: { message: PLAIN, level: 'error' } }),
+        failed({ providerFailure: { message: PLAIN } }),
+      ],
+      PLAIN,
+    ],
+    [
+      'the key is refused, which only the ending is marked with',
+      [error('Fictional authentication required.'), failed({ loginRefused: true, onAKey: true })],
+      'Fictional authentication required.',
+    ],
+  ])('says why once when %s', (_, events, why) => {
+    expect(rowsOf(provider, events)).toEqual([why])
+  })
+
+  const STILL = 'still working — no activity for 120s. The fictional turn can be interrupted.'
+  const GONE = { providerFailure: { message: 'The fictional host no longer has this turn.' } }
+  const WARNING = 'A fictional warning about the network.'
+  it.each<[string, RuntimeEvent[], string[]]>([
+    ['nothing was said', [], []],
+    ['it was still working, then failed', [error(STILL, { stall: true })], [STILL]],
+    ['a warning came before', [error(WARNING)], [WARNING]],
+    ['the ending gives no reason', [error(WARNING), error('turn failed')], [WARNING]],
+    ['the reason is "unknown"', [error('turn failed: unknown')], ['unknown']],
+    [
+      'the ending repeats what only counted up',
+      [tried(1), error('turn failed: fictional failure; retrying (attempt 1/10)')],
+      [`No answer from ${name} yet. Trying again (1 of 10).`],
+    ],
+    ['the reason is a code', [error('turn failed: error_max_turns')], ['error_max_turns']],
+    [
+      'the agent went on after the reason',
+      [error('turn failed: A fictional end.'), { type: 'assistant_message', text: 'Going on.' }],
+      ['A fictional end.'],
+    ],
+    [
+      'it only counts up',
+      [tried(1), tried(2)],
+      [`No answer from ${name} yet. Trying again (2 of 10).`],
+    ],
+  ])('still says that the turn failed when %s', (_, before, rows) => {
+    expect(rowsOf(provider, [...before, failed()])).toEqual([...rows, 'turn failed'])
+  })
+
+  it('still says that the turn failed when the ending is about something else than the warning', () => {
+    const other = failed({ providerFailure: { message: 'A fictional other reason.' } })
+    expect(rowsOf(provider, [error(WARNING), other])).toEqual([WARNING, 'turn failed'])
+  })
+
+  it.each<[string, RuntimeEvent[], string[]]>([
+    ['nothing else', [], []],
+    ['a turn that was still working', [error(STILL, { stall: true })], [STILL]],
+    ['a warning', [error(WARNING)], [WARNING]],
+  ])('a server that lost the turn, after %s, still says that it failed', (_, before, rows) => {
+    const said = rowsOf(provider, [...before, failed({ ...ours, ...GONE })])
+    expect(said).toEqual([...rows, `turn failed — ${THE_APPS_OWN_WORD}`])
+  })
 
   it('a provider that is not answering is one line that counts up', () => {
     expect(rowsOf(provider, [tried(1), tried(2), tried(3)])).toEqual([
@@ -93,10 +182,6 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
     const waiting: RuntimeEvent = { ...tried(1), unanswered: {} } as RuntimeEvent
     expect(
       rowsOf(provider, [waiting, waiting, ...refused('Fictional connection lost.', undefined)]),
-    ).toEqual([
-      `No answer from ${name} yet. Trying again.`,
-      'Fictional connection lost.',
-      'turn failed',
-    ])
+    ).toEqual([`No answer from ${name} yet. Trying again.`, 'Fictional connection lost.'])
   })
 })
