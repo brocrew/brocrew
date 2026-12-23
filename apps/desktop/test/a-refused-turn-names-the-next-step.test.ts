@@ -37,7 +37,7 @@ const refused = (
 ): RuntimeEvent[] => [
   { type: 'error', message: said, fatal: false },
   { type: 'error', message: `turn failed: ${said}`, fatal: false },
-  { type: 'turn', state: 'failed', ...(over && { refusedOver: over }) },
+  { type: 'turn', state: 'failed', ...(over && { refusedOver: over }), ...more },
 ]
 
 describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
