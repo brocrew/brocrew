@@ -39,6 +39,10 @@ const verdict = shallowRef<StartupVerdict | null>(null)
 /** What is running: drawn as a progress line, and every press waits for it. */
 const busy = ref<string | null>(null)
 const progress = ref<{ done: number; total: number } | null>(null)
+/** The update's steps differ in length, so its bar only moves, whatever progress the window was given before. */
+const updating = computed(
+  () => verdict.value?.kind === 'working' && verdict.value.what === 'update',
+)
 const compacting = computed(
   () => verdict.value?.kind === 'working' && verdict.value.what === 'compact',
 )
@@ -421,7 +425,7 @@ const messagePaths = useMessagePaths(
             >
               <span v-if="busy">{{ busy }}</span>
               <ProgressBar
-                :phase="percent === null ? 'checking' : 'downloading'"
+                :phase="percent === null || updating ? 'checking' : 'downloading'"
                 :received="percent ?? 0"
                 :total="100"
                 :aria-label="busy ?? words.heading"

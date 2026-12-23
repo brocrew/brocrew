@@ -498,6 +498,23 @@ describe('starting up', () => {
     expect(labels(view)).toEqual([])
   })
 
+  it('an update after a copy that reported all its progress draws a bar with no value, at every step', async () => {
+    const { view, bridge } = await open({ verdict: { kind: 'working', what: 'checkpoint' } })
+    bridge.reportProgress(3, 3)
+    await settle()
+    expect(view.q('recovery-progress').querySelector('progress')?.value).toBe(100)
+
+    bridge.deliver({ kind: 'working', what: 'update' })
+    await settle()
+    const bar = () => view.q('recovery-progress').querySelector('progress')
+    expect(bar()?.hasAttribute('value')).toBe(false)
+
+    bridge.deliver({ kind: 'working', what: 'update', step: { done: 1, total: 6 } })
+    await settle()
+    expect(view.q('recovery-heading').textContent?.trim()).toBe('Updating…')
+    expect(bar()?.hasAttribute('value')).toBe(false)
+  })
+
   it('an update says which of its steps is running, once there is more than one', async () => {
     const { view, bridge } = await open({
       verdict: { kind: 'working', what: 'update', step: { done: 2, total: 6 } },
