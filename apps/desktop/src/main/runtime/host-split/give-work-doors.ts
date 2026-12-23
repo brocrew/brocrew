@@ -251,8 +251,9 @@ export class GiveWorkDoors {
   }
 
   switchedBack(conversation: string, wrote: ModelAndEffort, was: ModelAndEffort | null): void {
-    const now = this.thePairItRunsOn(conversation)
-    if (now === null || now.model !== wrote.model || now.effort !== wrote.effort) return
+    // The saved pair, not the provider's: a program out of reach never took the one it was told.
+    const now = this.host.deps().store.whatItRunsOn(conversation)
+    if (now?.model !== wrote.model || now.reasoningEffort !== wrote.effort) return
     this.thePairSetOn(conversation, was)
   }
 

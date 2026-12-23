@@ -149,7 +149,12 @@ export function providerIsYetToStart(
   state: AgentState | null | undefined,
   launching?: boolean,
 ): boolean {
-  return launching !== true && status === 'idle' && state?.is === 'active'
+  return (
+    launching !== true &&
+    status === 'idle' &&
+    state?.is === 'active' &&
+    state.waitingForAPick === undefined
+  )
 }
 
 export function agentStateArm(facts: AgentStateArmFacts): AgentStateName {

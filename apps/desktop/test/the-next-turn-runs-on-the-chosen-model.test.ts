@@ -7,6 +7,10 @@ import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { whatHeldWordsWaitFor } from '../src/main/runtime/session-disclosures'
+import { useHeaderStanding } from '../src/renderer/src/composables/useHeaderStanding'
+import { facetsOfState } from '../src/renderer/src/lib/agent-state'
+import { isWorking } from '../src/renderer/src/lib/who-is-idle'
+import { providerIsYetToStart } from '../src/shared/agent-state'
 import { answerOn } from './helpers/call-tool'
 import { RecordingSink, fixtureProviderConfig } from './lib/host-fixture'
 import { homesPerProfileUnder, hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -480,6 +484,17 @@ describe('the turn after a model pick', () => {
     expect(scratch.store.findLive(worker)?.model).toBe('fern-large')
   })
 
+  it('a give its conversation’s program is out of reach of leaves the saved model as it was', async () => {
+    const { other, worker } = await aWorker('running')
+    const outOfReach = new Error('The fictional link was lost.')
+    vi.spyOn(FakeSessionHandle.prototype, 'setModel').mockRejectedValue(outOfReach)
+    vi.mocked(FakeSessionHandle.prototype.send).mockRejectedValue(outOfReach)
+    answerTheList()
+    const given = await giveTo({ other, worker }, 'work that is not taken', 'fern-small')
+    expect(given.structured, given.text).not.toMatchObject({ outcome: 'ok' })
+    expect(scratch.store.findLive(worker)?.model).toBe('fern-first')
+  })
+
   it('a compaction waits for the pick', async () => {
     const { worker } = await aWorker('running')
     const handle = handles.at(-1)!
@@ -544,4 +559,14 @@ it('held words name a pick of another connection too, and a running turn before 
     whatHeldWordsWaitFor({ handle: { status: () => status }, nextConnectionPick: () => picked })
   expect(held('idle')).toBe('model')
   expect(held('working')).toBeNull()
+})
+
+it('a conversation waiting for a pick says so in its header, works on nothing, and takes a Send', () => {
+  const state = { is: 'active', waitingForAPick: 'model' } as const
+  const header = useHeaderStanding({ facets: facetsOfState(state), state } as never)
+  expect(header.statusLabel.value).toBe('Waiting for the model switch')
+  expect(isWorking(state)).toBe(false)
+  expect(isWorking({ is: 'active' })).toBe(true)
+  expect(providerIsYetToStart('idle', state)).toBe(false)
+  expect(providerIsYetToStart('idle', { is: 'active' })).toBe(true)
 })

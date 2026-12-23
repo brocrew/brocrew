@@ -28,10 +28,13 @@ export function useHeaderStanding(
   const onPurpose = computed(() =>
     standing.value === 'elsewhere' ? (props.waitsOnPurpose ?? null) : null,
   )
-  /** A wait on another agent the host's state names, in the list's and agent panel's words. */
+  /** A wait the host's state names, on another agent or a pick, in the list's and panel's words. */
   const namedWait = computed(() =>
-    standing.value === 'elsewhere' &&
-    (props.state?.is === 'waiting-on-an-answer' || props.state?.is === 'waiting-on-a-worker')
+    (standing.value === 'elsewhere' &&
+      (props.state?.is === 'waiting-on-an-answer' || props.state?.is === 'waiting-on-a-worker')) ||
+    (standing.value === 'working' &&
+      props.state?.is === 'active' &&
+      props.state.waitingForAPick !== undefined)
       ? capitalise(standingWord(props.facets, props.state))
       : undefined,
   )

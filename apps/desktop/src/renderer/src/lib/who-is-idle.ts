@@ -59,8 +59,12 @@ export function workingWords(count: number): string {
   return `${count} working`
 }
 
-/** Running a turn. A background job is not a turn: its row reads "running in the background". */
+/**
+ * Running a turn. A background job is not a turn: its row reads "running in the background". Nor is
+ * a wait for a model or effort pick, which holds the words that would open one.
+ */
 export function isWorking(state: AgentState): boolean {
+  if (state.is === 'active' && state.waitingForAPick !== undefined) return false
   return facetsOfState(state).doing === 'working'
 }
 
