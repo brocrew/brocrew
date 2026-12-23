@@ -17,7 +17,7 @@ import { ipcMain } from './app-ipc'
 import startStorageWorker from './db/storage.worker?nodeWorker'
 import { StorageService } from './storage/service'
 import { storageRoots, storageScope } from './storage/host-roots'
-import { clearTempFilesDaily, type DailyTempFiles } from './temp-files/daily'
+import { clearTempFilesDaily } from './temp-files/daily'
 import { startEventRetention } from './storage/event-retention'
 import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
 import { clearHttpCache } from './storage/cache'
@@ -239,7 +239,6 @@ let stopThemeIpc: (() => void) | undefined
 let stopProviderSetup: (() => Promise<void>) | undefined
 let stopStorageIpc: (() => void) | undefined
 let stopVoiceIpc: (() => void) | undefined
-let tempFiles: DailyTempFiles | undefined
 const appDockLabel = createDockLabelLifetime(() => presentation.hidden)
 
 let soleAtThisLaunch = false
@@ -425,10 +424,9 @@ function registerIpc(
         }),
       ),
   )
-  const daily = clearTempFilesDaily(storageData, storageMaintenance)
-  tempFiles = daily
-  stopStorageIpc = registerStorageIpc(ipcMain, storage, {
-    keptTempFiles: daily.kept,
+  const tempFiles = clearTempFilesDaily(storageData, storageMaintenance)
+  const stopStorageCalls = registerStorageIpc(ipcMain, storage, {
+    keptTempFiles: tempFiles.kept,
     reveal: (path) => shell.showItemInFolder(path),
     clearCache: () => clearHttpCache(storage, () => session.defaultSession.clearCache()),
     pruneBackups: recoveryCopies.pruneBackups,
@@ -437,6 +435,10 @@ function registerIpc(
       !event.sender.isDestroyed() &&
       event.senderFrame === event.sender.mainFrame,
   })
+  stopStorageIpc = () => {
+    tempFiles.stop()
+    stopStorageCalls()
+  }
   stopVoiceIpc = registerVoiceIpc(
     ipcMain,
     new VoiceService((state) => {
@@ -614,8 +616,6 @@ function stopWindowServices(): void {
   stopThemeIpc = undefined
   stopStorageIpc?.()
   stopStorageIpc = undefined
-  tempFiles?.stop()
-  tempFiles = undefined
   stopVoiceIpc?.()
   stopVoiceIpc = undefined
   appDockLabel.stop()
