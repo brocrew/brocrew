@@ -521,7 +521,11 @@ describe.skipIf(process.platform === 'win32')(
         expect(door.recorded().some((one) => one.id === CONNECTION)).toBe(false),
       )
       add(CONNECTION, 'claude')
+      const asked = calls('ssh.log', '')
       const standing = door.ownStanding(CONNECTION)
+      // Asked now, it would answer ready and then be stopped by the removal.
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect(calls('ssh.log', '')).toBe(asked)
       slow.release()
       await removed
       expect((await standing)?.offered).toBe(true)
