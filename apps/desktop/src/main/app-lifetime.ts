@@ -25,6 +25,8 @@ export interface AppLifetimeDeps {
    * Asked after the sessions close, because a refused message goes back into its window's drafts.
    */
   keepUnsentDrafts?: () => Promise<void>
+  /** Told when a quit is given up because the unsent drafts could not be kept; the app stays open. */
+  quitGivenUp?: (error: unknown) => void
   /**
    * Stops new import work before the database closes. Work already running is {@link
    * AppLifetimeDeps.drainArchiveWork}'s.
@@ -273,11 +275,12 @@ export function createAppLifetime(deps: AppLifetimeDeps): AppLifetime {
           }
           askElectronToQuit('BroCrew failed to quit:')
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           clearForcedExit()
           quitRepeated = false
           shutdown = null
           deps.log('BroCrew is staying open because its unsent drafts were not saved')
+          deps.quitGivenUp?.(error)
         })
       // An update can already be preparing the same close when Electron asks to quit.
       if (closingDatabase) armForcedExit()

@@ -23,6 +23,8 @@ export interface DraftWriter {
    * write is in flight.
    */
   quitSaves(): Promise<'saved' | 'failed'>
+  /** The error of the newest save, while what it carried is still not written. */
+  readonly lastFailure: unknown
 }
 
 export function createDraftWriter(storage: DraftStorage): DraftWriter {
@@ -33,11 +35,16 @@ export function createDraftWriter(storage: DraftStorage): DraftWriter {
   let saved = 0
   let lastSavedAt: number | null = null
   let lastFailed = false
+  let lastFailure: unknown
   let failed: SavedDrafts | null = null
   const listeners = new Set<() => void>()
   const retired = new Set<string>()
 
   return {
+    get lastFailure() {
+      return lastFailure
+    },
+
     retire(slots) {
       for (const slot of slots) retired.add(slot)
       return this.write({ drafts: [], cleared: [...slots] })
@@ -78,6 +85,7 @@ export function createDraftWriter(storage: DraftStorage): DraftWriter {
         try {
           const outcome = await storage.persist(next)
           failed = null
+          lastFailure = undefined
           if (outcome === 'saved') {
             lastFailed = false
             saved += 1
@@ -89,6 +97,7 @@ export function createDraftWriter(storage: DraftStorage): DraftWriter {
           console.warn(`the unsent drafts could not be saved: ${String(error)}`)
           failed = next
           lastFailed = true
+          lastFailure = error
         }
         if (frame !== undefined) expected?.delete(frame)
       }
