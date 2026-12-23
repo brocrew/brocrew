@@ -96,8 +96,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       observed.billingRefused === true)
   )
     return presented(observed, {
-      message:
-        observed.billingRefused === true ? KEY_WITHOUT_CREDIT_NOTICE : KEY_REJECTED_NOTICE,
+      message: observed.billingRefused === true ? KEY_WITHOUT_CREDIT_NOTICE : KEY_REJECTED_NOTICE,
       level: 'error',
       terminal: observed.billingRefused === true ? false : observed.fatal,
       repeat: 'same-message-once',
