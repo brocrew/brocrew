@@ -46,6 +46,8 @@ version) D exec -u walk $2 bash -c 'for f in /home/walk/.brocrew/c/*/server.mjs;
 answers) D exec $2 bash -c 'grep -E "answered|holding|caller left" /run/user/1001/turns.log | tail -2 | paste -sd"|"' ;;
 turns) D exec $2 bash -c 'grep -E "person messages" /run/user/1001/turns.log | cut -c12-900' ;;
 slow) D exec $2 tc qdisc replace dev eth0 root netem delay ${3}ms && echo "$2 answers ${3} ms later" ;;
+stuck) D exec $2 touch /home/walk/stuck && echo "the first conversation asked about gets no answer" ;;
+restart) D exec -u walk $2 bash -c 'export XDG_RUNTIME_DIR=/run/user/1001; pkill -KILL -f "server.mjs serve"; sleep 2; systemctl --user list-units --plain --no-legend "brocrew*" | cut -c1-90' ;;
 signout)
   # only the made-up sign-ins of these throwaway servers
   D exec $2 bash -c 'printf "%s" "{\"env\": {\"ANTHROPIC_BASE_URL\": \"http://127.0.0.1:8765\", \"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC\": \"1\"}}" > /etc/claude-code/managed-settings.json'

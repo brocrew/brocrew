@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle/.test(process.env.PART ?? '')
     if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
     if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
@@ -141,6 +141,34 @@ try {
       const again_ = Date.now(), before = new Set(await ids()); log('START BESIDE', await begun(OK, 'Beside it: hello.')); log('ANSWERED BESIDE', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !before.has(id)), 60), 'whole', ((Date.now() - again_) / 1000).toFixed(1) + 's'); await shot('dropped-beside')
       const third = Date.now(), had = new Set(await ids()); log('A LOCAL START', await begun(LOCAL, 'Local beside it: hello.')); log('ANSWERED LOCALLY', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !had.has(id)), 60), 'whole', ((Date.now() - third) / 1000).toFixed(1) + 's')
       log('BACK', sh('heal', 'network', hung)); await wait(5000); log('START THERE AGAIN', await begun(H, 'Back again: hello.')); log('ANSWERED THERE', await until(async () => /Answer \d+\./.test(await words('main')), 60), '|', (await main()).slice(0, 160)); await end()
+    }
+    if (/^(stuck|frozen|idle)$/.test(PART)) {
+      const OLD = appDir, NEXT = join(here, 'apps/desktop-next'), version = () => sh('version', hung), old = version(), ms = process.env.DELAY ?? '0'
+      const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }, since = () => ((Date.now() - mark) / 1000).toFixed(1) + 's'
+      const row_ = async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900); return (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 260) }
+      const check = async () => page.evaluate((H) => { const e = [...document.querySelectorAll('[data-cy=provider-connection]')].find((x) => x.textContent.includes(H)); const b = e?.querySelector('[data-cy=server-check]') ?? document.querySelector('[data-cy=server-check]'); b?.click(); return b ? 'pressed' : 'no button' }, H)
+      const seen = async (n) => { await go(n); await wait(800); const t = await words('[data-cy=transcript]'); return `${n}: ${/Waits here[^]*Answer \d+\./.test(t.slice(t.lastIndexOf('Waits here'))) ? 'ANSWER THERE' : 'no answer'}${/turn failed/.test(t) ? ', turn failed' : ''} | ${(await main()).slice(0, 150)}` }
+      if (PART === 'idle') {
+        if (ms !== '0') log('SLOW', sh('slow', hung, ms))
+        for (let i = 1; i <= 4; i++) {
+          await quit(); appDir = NEXT; mark = Date.now(); ({ app, page } = await open()); const shown = since()
+          const replaced = await until(async () => version() !== old, 90); log('NOTHING WAITING', i, '| window', shown, '| program replaced', replaced, 'whole', since()); await wait(3000)
+          await quit(); appDir = OLD; mark = Date.now(); ({ app, page } = await open()); log('BACK', i, await until(async () => version() === old, 90)); await wait(3000)
+        }
+        await quit(); log('THE END'); process.exit(0)
+      }
+      await begin('H-2', H, 'The second one: hello.')
+      for (const n of ['H-1', 'H-2']) await say(n, `Waits here ${n}, a slow 8 one.`)
+      await wait(1500); await quit(); await new Promise((r) => setTimeout(r, 13000)); log('ON THE SERVER', sh('answers', hung))
+      if (PART === 'stuck') log('ONE IS STUCK', sh('stuck', hung)); else log('FROZEN', sh('hit', 'program', hung))
+      appDir = NEXT; mark = Date.now(); ({ app, page } = await open()); let when = null
+      for (const s of [8, 25, 45, 75]) { while (Date.now() < mark + s * 1000) { if (when === null && version() !== old) { when = since(); log('PROGRAM REPLACED at', when) } await wait(500) } log(`AFTER ${s} s`, await seen('H-1'), '||', await seen('H-2')) }
+      log('ROW', await row_()); log('CHECK AGAIN', await check(), since()); await wait(3000); await shot(`${PART}-checking`)
+      for (let i = 0; i < 80 && when === null; i++) { if (version() !== old) { when = since(); log('PROGRAM REPLACED at', when) } await wait(500) }
+      log('ROW LATER', since(), await row_()); await shot(`${PART}-row`); log('CONVERSATIONS', await seen('H-1'), '||', await seen('H-2')); await shot(`${PART}-conversation`)
+      if (when === null) { log('SERVICE RESTARTED', sh('restart', hung)); await wait(4000); log('ROW', await row_()); log('CHECK AGAIN', await check()); log('PROGRAM', await until(async () => version() !== old, 60)); await wait(8000); log('ROW', await row_()); log('CONVERSATIONS', await seen('H-1'), '||', await seen('H-2')) }
+      for (const n of ['H-1', 'H-2']) { await say(n, `Afterwards ${n}.`); log('SENT AFTERWARDS', n, await until(async () => { const t = await words('[data-cy=transcript]'); return /Answer \d+\./.test(t.slice(t.lastIndexOf('Afterwards'))) && t.includes(`Afterwards ${n}`) }, 40)) }
+      await quit(); log('THE END'); process.exit(0)
     }
     if (PART === 'network') {
       // The start page notices that its server is gone; then the network is back. What does the page say, and when can a conversation start there?
