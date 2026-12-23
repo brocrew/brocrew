@@ -328,12 +328,15 @@ export class HomeLaunchesAndSignIns {
     const key = providerDefinitions[provider].signInKey(profileId)
     // Claim before the first await or opening a browser.
     const admitted = ops.claimSignIn(provider, profileId)
+    let result: ProviderSignInResult
     try {
-      return await this.host.runSignIn(admitted, provider, profileId, key, connection)
+      result = await this.host.runSignIn(admitted, provider, profileId, key, connection)
     } finally {
       // Only a path that started nothing still holds the claims here.
       admitted.release()
-      this.host.providerLoginChanged(provider, profileId)
     }
+    // One that was cancelled or failed leaves open conversations on the login they had.
+    if (result.success) this.host.providerLoginChanged(provider, profileId)
+    return result
   }
 }
