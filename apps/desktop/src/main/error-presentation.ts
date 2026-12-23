@@ -1,3 +1,8 @@
+import {
+  KEY_OVER_ITS_SPENDING_LIMIT,
+  KEY_REJECTED,
+  KEY_WITHOUT_CREDIT,
+} from '../shared/api-key-error'
 import { errorPresentationSchema, type ErrorPresentation, type RefusedOver } from '@brobot2/runtime'
 import { SUPPORTED_PROVIDERS, providerDescriptor, type Provider } from '@brobot2/shared'
 import type { TranscriptEvent } from '../shared/conversation-events'
@@ -17,15 +22,13 @@ const AUTH_ERROR_NOTICE =
 const GENERIC_STALE_NOTICE =
   'The sign-in this conversation was launched with is no longer valid. Its transcript is kept. ' +
   'Check the provider’s sign-in in Providers before continuing.'
-const KEY_REFUSED_NOTICE = 'Key refused. Check its balance or switch connection.'
 
 /** What a person does next where the provider's own words don't say it: the same for every provider. */
 const NEXT_STEP: Record<RefusedOver, string> = {
   model: 'Choose another model, then send your message again.',
 }
 
-export function billingNotice(name: string | undefined, onAKey: boolean): string {
-  if (onAKey) return KEY_REFUSED_NOTICE
+export function billingNotice(name: string | undefined): string {
   if (name === undefined) {
     return (
       'The provider would not run this turn on the account this conversation runs on, because of ' +
@@ -100,7 +103,12 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       observed.billingRefused === true)
   )
     return presented(observed, {
-      message: KEY_REFUSED_NOTICE,
+      message:
+        observed.billingRefused !== true
+          ? KEY_REJECTED
+          : observed.overSpendingLimit === true
+            ? KEY_OVER_ITS_SPENDING_LIMIT
+            : KEY_WITHOUT_CREDIT,
       level: 'error',
       terminal: observed.billingRefused === true ? false : observed.fatal,
       repeat: 'same-message-once',
@@ -117,7 +125,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
   }
   if (observed.billingRefused === true)
     return presented(observed, {
-      message: billingNotice(name, observed.onAKey === true),
+      message: billingNotice(name),
       level: 'error',
       terminal: false,
       repeat: 'same-message-once',
