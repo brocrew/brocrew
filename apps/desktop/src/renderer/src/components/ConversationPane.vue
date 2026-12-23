@@ -44,6 +44,7 @@ import ConversationMain from './ConversationMain.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
 import SignInPanel from './SignInPanel.vue'
+import ServerConnectionPart from './ServerConnectionPart.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import { recordFailureWords } from '../lib/front-door-words'
 import { DISCONNECTED_BLOCK } from '../lib/send-refusals'
@@ -122,6 +123,7 @@ const {
   providerName,
   profileSignIn,
   signInRefused,
+  serverSignIn,
   signInTarget,
   signInRenewedFor,
   signInSetup,
@@ -560,13 +562,29 @@ const fromPane: PanelFromThePane = {
         <!-- This session's own failures, next to the session they belong to rather than at the top
              of the app, where they would be indistinguishable from another chat's. -->
         <p
-          v-if="props.record.error && props.record.error !== DISCONNECTED_BLOCK"
+          v-if="
+            props.record.error &&
+            props.record.error !== DISCONNECTED_BLOCK &&
+            props.record.error !== serverSignIn.replaced.value
+          "
           class="pane-error"
           data-cy="session-error"
         >
           {{ errorWords ?? props.record.error }}
         </p>
         <ErrorDetails v-if="props.record.error && errorWords" :detail="props.record.error" />
+        <div
+          v-if="serverSignIn.signedOut.value && serverSignIn.server.value"
+          class="pane-sign-in"
+          data-cy="pane-server-sign-in"
+        >
+          <ServerConnectionPart
+            :connection="serverSignIn.server.value"
+            :actions="['check']"
+            :access="serverSignIn.access.value!"
+            half="said"
+          />
+        </div>
         <ProviderSetupProgress
           v-if="signInRefused && signInTarget === props.record.sessionId"
           :progress="signInSetup.state.value?.progress ?? ''"

@@ -197,6 +197,13 @@ export function foldEvent(
         }
       }
       if (event.blocked !== undefined) return
+      // The refusal above it already says why this turn failed.
+      if (
+        event.state === 'failed' &&
+        event.loginRefused === true &&
+        state.turnErrorRows.some((row) => row.signInRefused)
+      )
+        return
       notice(
         state,
         event.state === 'completed' ? 'info' : 'warn',
@@ -255,7 +262,8 @@ export function foldEvent(
             shown,
             event.presentation?.providersWords === true,
           )
-          if (event.cause === 'auth' && event.onAKey !== true) said.signInRefused = true
+          if ((event.cause === 'auth' || event.cause === 'auth_stale') && event.onAKey !== true)
+            said.signInRefused = true
         }
         state.lastError = { raw: event.message, shown, diagnostic: sentence }
         if (event.presentation?.terminal ?? event.fatal)
