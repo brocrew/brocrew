@@ -58,7 +58,12 @@ export function apiRetryMessage(message: Extract<SDKMessage, { type: 'system' }>
 /** Claude Code writes null for the status of a request that got no answer at all. */
 export function claudeUnreached(message: Extract<SDKMessage, { type: 'system' }>) {
   return readField(message, 'error_status') === null
-    ? { unreached: { attempt: readNumber(message, 'attempt'), of: readNumber(message, 'max_retries') } }
+    ? {
+        unreached: {
+          attempt: readNumber(message, 'attempt'),
+          of: readNumber(message, 'max_retries'),
+        },
+      }
     : {}
 }
 
