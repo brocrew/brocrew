@@ -48,7 +48,7 @@ describe('233 · CodexSessionHandle.awaitProcessExit', () => {
 })
 
 /**
- * Shapes measured by smoke/codex-background-probe.smoke.ts. The level's own behaviour is tested
+ * Shapes measured on the wire. The level's own behaviour is tested
  * in background-terminals.test.ts; these tests cover the handle.
  */
 describe('CodexSessionHandle — stopping one live command (275)', () => {

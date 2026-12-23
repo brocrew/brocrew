@@ -1123,8 +1123,8 @@ async function runCodexSmoke(): Promise<void> {
     // ⛔ **`174` §5b: "the card is provider-neutral, but the Codex RPC that fills it has never run
     // against the real provider."** `codex-runtime.ts` raises `user_input_request` from
     // `item/tool/requestUserInput`, it is unit-tested against a fake transport, and until now
-    // nothing had ever watched Codex send one. UI step 34 proves the whole path on Claude, so the
-    // interesting half here is the RPC: does the tool exist, does our neutral card carry what it
+    // nothing had ever watched Codex send one. The half
+    // measured here is the RPC: does the tool exist, does our neutral card carry what it
     // said, and does an answer get back to the model.
     //
     // ⚠️ **It has to run in PLAN MODE, and that is a MEASUREMENT rather than a preference.** Asked

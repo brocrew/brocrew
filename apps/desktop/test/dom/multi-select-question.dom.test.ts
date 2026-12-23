@@ -463,7 +463,7 @@ describe('the answer that is not on the list, and the words around it (143)', ()
 
   it('a question with no options at all still answers exactly as it always did', async () => {
     // ⚑ Non-vacuity for the whole describe: the pure free-form question keeps its original
-    // `user-input-answer-` hook, which is what the live smoke's card reader drives.
+    // `user-input-answer-` hook.
     const { m, sent } = card([{ id: 'q0', prompt: 'name it', options: [] }])
     expect(m.all('user-input-other-q0')).toHaveLength(0)
     const field = m.q('user-input-answer-q0') as HTMLInputElement

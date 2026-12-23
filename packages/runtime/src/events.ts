@@ -202,7 +202,7 @@ export function parseRuntimeEvent(
   }
 }
 
-/** Prefixed onto the claimed type in an erased event's label. The live smoke matches on it. */
+/** Prefixed onto the claimed type in an erased event's label. */
 export const DEGRADED_LABEL_PREFIX = 'degraded:'
 
 /** Label for an erased event whose type is not echoed; `degradedFrom` is then unset. */

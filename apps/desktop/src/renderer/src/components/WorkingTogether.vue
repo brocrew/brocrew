@@ -377,7 +377,7 @@ function chipWord(card: CastCard): string | undefined {
 
       <!-- Avoid repeating the root conversation's name and state; the large avatar above the band already identifies it. -->
 
-      <!-- List small agent chips side by side, first spawned conversations and then other conversations given work. Selecting a chip opens its agent as a Graph card does. Preserve `cast-children-strip`, which `tab-flow.mjs` uses. -->
+      <!-- List small agent chips side by side, first spawned conversations and then other conversations given work. Selecting a chip opens its agent as a Graph card does. -->
       <!-- Count the Sub-agents strip and show each small plate, state-colored dot and name. Draw an empty box only for a known zero with no other agent on the strip. -->
       <CardSection
         class="sub-agents"

@@ -377,8 +377,7 @@ describe('work folders ride the flag layer beside the kept rules — Claude', ()
  * `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` — set here since 026, from its name — makes the CLI
  * `return { mode: 'default' }` before it looks at anything else, and writes the reason to a stderr
  * nobody reads. Three hypotheses died first (the toggle never calls the session layer; the guard
- * hook out-votes the mode; the streaming prompt), and each one is a control in
- * `smoke/plan-mode-probe.smoke.ts`.
+ * hook out-votes the mode; the streaming prompt).
  *
  * So there are two fixes and they are different in kind. Not setting the variable makes the
  * PROVIDER's plan mode real again — the system reminder, the plan file in the app's own home,
@@ -575,7 +574,7 @@ describe('the tools a conversation has (358)', () => {
   })
 
   it('⛔ a launch with NO toolset publishes `declared: null` — and still publishes the child’s list', async () => {
-    // ⚑ The control arm of `probe:tool-inventory`, at the fold: the same frame, no toolset, and the
+    // ⚑ The control, at the fold: the same frame, no toolset, and the
     // five names absent from what the child saw. Without this the assertion above is a string found
     // in a stream rather than a fact about the toolset.
     const { fq, handle, events, consumer } = await startFake()

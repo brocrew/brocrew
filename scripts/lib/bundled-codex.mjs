@@ -14,7 +14,7 @@ const REPO_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
  * Absolute (real) path of the pinned codex binary, or an Error naming the fix. Throws rather
  * than falling back: a script that silently used a PATH codex would defeat the pin.
  */
-export function bundledCodexBinary() {
+function bundledCodexBinary() {
   const desktopRequire = createRequire(join(REPO_ROOT, 'apps', 'desktop', 'package.json'))
   let packageJson
   try {

@@ -58,7 +58,7 @@ export interface EffortLaunchCase {
 }
 
 /**
- * Claude's catalogue as measured — `pnpm run probe:model-effort`, and re-measured live for `274`:
+ * Claude's catalogue as measured live:
  * `opus` and `sonnet` report five levels each and **`haiku` reports no effort fields at all**. The
  * absent `efforts` key is the shape that matters and is why it is written out rather than `[]`.
  */

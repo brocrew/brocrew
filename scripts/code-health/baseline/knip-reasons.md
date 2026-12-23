@@ -8,9 +8,6 @@ Each entry identifies an external consumer, a compile-time check, or a fixture w
 - `binaries|apps/desktop/test/saved-methods.test.ts|mkfifo`. The saved-methods test puts a POSIX pipe at the index path.
 - `binaries|apps/desktop/test/the-dock-label-tells-workspaces-apart.test.ts|mkfifo`. The Dock label tests put POSIX pipes at the workspace name and list paths.
 - `binaries|apps/desktop/test/workflow-output.test.ts|mkfifo`. The workflow output test substitutes a POSIX pipe for a file.
-- `binaries|packages/runtime/smoke/codex-background-probe.smoke.ts|pgrep`. The smoke probe checks whether its own uniquely named fixture process is still running.
-- `binaries|packages/runtime/smoke/command-output-probe.smoke.ts|pgrep`. The command output smoke probe checks the lifetime of its own fixture subprocess.
-- `binaries|packages/runtime/smoke/steer-probe.smoke.ts|pgrep`. The steering smoke probe checks whether its own fixture subprocess survived.
 - `binaries|packages/runtime/test/the-same-choices-the-cli-offers.test.ts|mkfifo`. The provider test puts POSIX pipes at the persisted rules and approvals paths.
 - `binaries|scripts/app-closes-check.mjs|sample`. The macOS shutdown check captures the hung test process's thread sample.
 - `binaries|scripts/check-plugins.mjs|go`. The plugin check runs the installed Go toolchain for Go-based plugin code.
@@ -18,10 +15,6 @@ Each entry identifies an external consumer, a compile-time check, or a fixture w
 - `binaries|scripts/lib/windows-owned-launch.mjs|netstat`. The Windows launch helper finds the PID listening on the test port.
 - `binaries|scripts/macos-packaged-check.mjs|hdiutil`. The macOS package check attaches and detaches a test disk image.
 - `binaries|scripts/macos-packaged-check.mjs|plutil`. The macOS package check reads the app bundle's plist.
-- `binaries|scripts/packaged-smoke.mjs|du`. The packaged smoke check measures the bundled Codex directory.
-- `binaries|scripts/resume-live-smoke.mjs|sqlite3`. The resume smoke probe queries its fixture SQLite database.
-- `binaries|scripts/ui-live-smoke.mjs|caffeinate`. The macOS live smoke probe keeps the machine awake for its own process lifetime.
-- `binaries|scripts/ui-live-smoke/provider-records.mjs|sqlite3`. The smoke helper queries a temporary copy of the fixture ledger.
 - `devDependencies|apps/desktop/package.json|@vitest/browser`. Vitest loads the browser runner for the desktop DOM and look projects.
 - `exports|apps/desktop/drizzle.config.ts|default`. Drizzle Kit loads this default for the desktop migration generation and check commands.
 - `exports|apps/desktop/test/fixtures/owned-process-group.ts|PluginSupervisor`. The supervisor and long-home tests require the bundled export in spawned Node processes.
@@ -60,7 +53,6 @@ Each entry identifies an external consumer, a compile-time check, or a fixture w
 - `files|scripts/gates/plugin-v2/reload-source/fixture.mjs|scripts/gates/plugin-v2/reload-source/fixture.mjs`. The reload projector copies the pinned fixture named by reload-inputs.json.
 - `files|scripts/gates/plugin-v2/reload-source/main-app-controller.mjs|scripts/gates/plugin-v2/reload-source/main-app-controller.mjs`. The reload projection reads and imports this pinned controller into its test app.
 - `files|scripts/gates/plugin-v2/verify-reload.mjs|scripts/gates/plugin-v2/verify-reload.mjs`. The documented reload proof command runs this verifier and the controls test reads its source.
-- `files|scripts/lib/owned-launcher.mjs|scripts/lib/owned-launcher.mjs`. The UI smoke settings pass this launcher path to the child process and the owned-process tests read it.
 - `files|scripts/test-voice-fixture.mjs|scripts/test-voice-fixture.mjs`. The voice fixture instructions run this script to check the stored audio with the local helper.
 - `types|apps/desktop/src/main/providers/program-policy.ts|ProviderProgramOperations`. The desktop provider registry and both provider entries refer to this type through import expressions.
 - `unlisted|scripts/gates/plugin-packaged/provider-fixture.mjs|@modelcontextprotocol/sdk`. The packaged provider fixture imports the SDK client from the desktop installation by path.

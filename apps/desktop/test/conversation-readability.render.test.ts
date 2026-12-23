@@ -13,10 +13,10 @@ import type {
  *
  * Two things here are geometry, which a unit test cannot see, and two are markup, which is where
  * the geometry is decided. What this file pins is the second kind: WHICH elements exist in each
- * state, because that is what the stylesheet keys off and what the live smoke then measures.
+ * state, because that is what the stylesheet keys off.
  *
  * The expand-again half of the disclosure is deliberately NOT here — it needs a real click on a
- * real DOM, so `smoke:ui` owns it. An SSR test that reached into the component's `open` ref to
+ * real DOM. An SSR test that reached into the component's `open` ref to
  * fake the click would assert that the template can render, which is not the claim.
  */
 
@@ -106,8 +106,8 @@ describe('an answered permission collapses', () => {
     expect(html).toContain('>Not answered<')
     expect(html).toContain('data-outcome="unanswered"')
     expect(html).toContain('session closed')
-    // Still answered ENOUGH to stop being actionable: the resume smoke tells open cards from
-    // settled ones by exactly this marker, so a settled card must always carry it.
+    // Still answered ENOUGH to stop being actionable: open cards are told from settled
+    // ones by exactly this marker, so a settled card must always carry it.
     expect(html).toContain('data-cy="permission-answered"')
     expect(html).not.toContain('data-cy="permission-allow"')
   })

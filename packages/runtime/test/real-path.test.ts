@@ -88,14 +88,14 @@ describe('realResolve — absent is not dangling (183, from 182 H1)', () => {
 
   it('⛔ a component past `NAME_MAX` is an ABSENCE — 183 shipped this wrong and measured it', () => {
     // ⛔ **The first version of this predicate refused everything that was not `ENOENT`/`ENOTDIR`,
-    // and `smoke:ui` failed twice within the hour.** `NAME_MAX` is 255 on macOS, and every guard
+    // and real conversations failed twice within the hour.** `NAME_MAX` is 255 on macOS, and every guard
     // built on this function resolves EVERY STRING in a tool input against a root — so ordinary
     // prose becomes one component far past that:
     //
-    //   * step 41 — a 272-byte `Bash` command resolved to `<cwd>/echo "padding …"`, `lstat` said
+    //   * a 272-byte `Bash` command resolved to `<cwd>/echo "padding …"`, `lstat` said
     //     `ENAMETOOLONG`, the path was called unplaceable and the hook DENIED the call. No card
     //     ever appeared.
-    //   * step 66 — a paragraph of memory `content` did the same, and every memory write got a card
+    //   * a paragraph of memory `content` did the same, and every memory write got a card
     //     instead of the exemption.
     //
     // ⚑ **The reasoning that admits it is `canNameAFile`'s own**: a name the kernel refuses cannot

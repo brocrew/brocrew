@@ -46,7 +46,7 @@ import { runEvidence, runScratch } from './run-paths'
  *
  * ## ⛔ The question, and why `720`'s arms could not answer it
  *
- * `probe:codex-external-mcp` arms H–J found Codex's OWN approval of a model's external tool call on
+ * Arms H–J of an earlier probe found Codex's OWN approval of a model's external tool call on
  * `mcpServer/elicitation/request` — a zero-field `form` marked `_meta.codex_approval_kind:
  * 'mcp_tool_call'`, naming the server, the parameters (`tool_params_display`) and offering
  * `persist: ["session","always"]`. ⚠️ **Those arms ACCEPTED it themselves**, so they measured Codex
@@ -308,7 +308,7 @@ interface McpTraffic {
 }
 
 /**
- * ⛔ **A real external MCP server over streamable HTTP** — `probe:codex-external-mcp`'s, with ten
+ * ⛔ **A real external MCP server over streamable HTTP**, with ten
  * tools: `note_it` and `note_that`, which only record that they ran; `look_it_up`, `hinted`,
  * `destructive_only` and `open_world_only`, the same with annotations; `titled_tool`, with titles;
  * `ask_nothing`, which asks the person a ZERO-FIELD form of its own (a card since `728`, R93);

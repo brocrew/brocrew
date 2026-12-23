@@ -22,8 +22,7 @@ export function useHeaderStanding(
    * Derive the status pill through {@link standingOf} from the same `facets` object as the plate. A separate status-to-word map can disagree with the plate during updates.
    *
    * ⚠️ **`props.status` is still a prop, and still on `data-status`.** It is the host's raw word,
-   * which is what three live smokes read the attribute for and what a diagnostic should say; the
-   * LABEL is the app's one answer. Do not re-introduce a visible string derived from it.
+   * which is what a diagnostic should say; the LABEL is the app's one answer. Do not re-introduce a visible string derived from it.
    */
   const standing = computed(() => standingOf(props.facets))
   const onPurpose = computed(() =>

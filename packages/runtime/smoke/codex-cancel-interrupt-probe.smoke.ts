@@ -2,8 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-// 🔒 **A deep import, and deliberately** — `codex-tool-answer-probe.smoke.ts`'s reason, verbatim:
-// this probe owns its spawn so it can put the loopback provider's `env_key` in the child
+// 🔒 **A deep import, and deliberately**: this probe owns its spawn so it can put the loopback provider's `env_key` in the child
 // environment, which `createSpawnTransportFactory` sanitizes away.
 import { SpawnCodexTransport } from '../src/codex/codex-transport'
 import { bundledCodexBinary } from './bundled-codex'

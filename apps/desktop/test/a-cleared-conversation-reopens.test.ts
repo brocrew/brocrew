@@ -26,7 +26,7 @@ import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
  * `FakeRuntime`, whose reset ISSUES the new id to its provider — so it reopens, and it was green on
  * `main` while every real `/clear`ed conversation was unreopenable (*a double can build a world
  * production cannot*). ⚑ Here the product's own `ClaudeRuntime` runs over scripted SDK frames in the
- * measured order (`probe:claude-resume-after-cd`, `715`): `conversation_reset{new_conversation_id: R}`
+ * measured order (`715`): `conversation_reset{new_conversation_id: R}`
  * then `system/init` naming B — and the provider "has on disk" only the ids an init announced, as
  * Claude's does (R has no transcript; resuming it is *"session not found"*).
  */

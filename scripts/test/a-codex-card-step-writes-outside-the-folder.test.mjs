@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { liveScriptSource } from './live-script-source.mjs'
 
 /**
  * `ask` on Codex is the Codex CLI's default preset (`workspace-write` + `on-request`), so a write
@@ -20,51 +19,7 @@ import { liveScriptSource } from './live-script-source.mjs'
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const read = (path) => readFileSync(join(REPO, path), 'utf8')
 
-/** The source of one `ui-live-smoke` step: from its title to the next step's `step(` call. */
-function uiStep(source, title) {
-  const at = source.indexOf(title)
-  expect(at, `step "${title}" is not in ui-live-smoke.mjs`).toBeGreaterThan(-1)
-  const next = source.indexOf('await step(', at + title.length)
-  return source.slice(at, next === -1 ? undefined : next)
-}
-
 describe('738 · a Codex card step writes OUTSIDE the folder (R96)', () => {
-  const ui = liveScriptSource('ui-live-smoke.mjs')
-
-  it('⚑ the UI smoke’s helper refuses a folder `ask` writes unasked, by the shared census of it', () => {
-    const at = ui.indexOf('function outsideWhatAskWrites(cwd, name) {')
-    expect(at).toBeGreaterThan(-1)
-    const body = ui.slice(at, ui.indexOf('\n}\n', at))
-    expect(body).toContain('const unasked = writableUnasked(dir, cwd)')
-    expect(body).toMatch(/if \(unasked !== null\) \{\s*throw new Error\(/)
-    expect(ui).toContain("import { writableUnasked } from '../lib/unasked-roots.mjs'")
-  })
-
-  it('⛔ step 18 — both writes outside, or its “no card on the next turn” holds under either mode', () => {
-    const body = uiStep(ui, "'18 yolo, flipped mid-conversation")
-    expect(body).toContain("const outside = outsideWhatAskWrites(cwd, 'yolo-outside')")
-    expect(body).toContain("const first = join(outside, 'ask.txt')")
-    expect(body).toContain("const second = join(outside, 'auto.txt')")
-  })
-
-  it('⛔ step 51 — the card nobody answers is raised by a write outside the folder', () => {
-    const body = uiStep(ui, "'51 a question that outlived its turn")
-    expect(body).toContain(
-      "const cardTarget = join(outsideWhatAskWrites(cardCwd, 'expired-card-outside'), 'expire.txt')",
-    )
-    expect(body).toContain('`Create a file at the absolute path ${cardTarget} containing exactly `')
-    expect(body).not.toContain("join(cardCwd, 'expire.txt')")
-  })
-
-  it('⛔ step 53 — each arm’s write is outside its folder, on both providers alike', () => {
-    const body = uiStep(ui, "'53 a turn frozen on a card can be stopped")
-    expect(body).toContain(
-      "const target = join(outsideWhatAskWrites(cwd, `stop-094-${provider}-outside`), 'stop.txt')",
-    )
-    expect(body).toContain('`Create a file at the absolute path ${target} containing exactly OK `')
-    expect(body).not.toContain("join(cwd, 'stop.txt')")
-  })
-
   it('⛔ smoke:codex — every write an approval step makes is outside, but §3.1d’s one control', () => {
     const codex = read('packages/runtime/smoke/codex-live.smoke.ts')
     expect(codex).toContain("const outside = runScratch('codex-smoke-outside')")

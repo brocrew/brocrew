@@ -318,7 +318,7 @@ describe('how a provider spells a server’s tool (358)', () => {
   })
 
   it('current adapters qualify core MCP names with the same convention', () => {
-    // Claude: `probe:tool-inventory` read `mcp__brobot__spawn_agent` out of `system/init.tools`.
+    // Claude: a live session gave `mcp__brobot__spawn_agent` in `system/init.tools`.
     expect(qualifyWith(CLAUDE_TOOL_NAMING, 'brobot', 'spawn_agent')).toBe(
       'mcp__brobot__spawn_agent',
     )

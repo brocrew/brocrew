@@ -95,8 +95,7 @@ export const anOpenGate = (): ResumeGate => ({
 })
 
 /**
- * ⛔ **Claude on a RESUME, in Claude's order** (`agent-rows.test.ts` records the measurement,
- * `probe:resume-agent-info`).
+ * ⛔ **Claude on a RESUME, in Claude's order** (`agent-rows.test.ts` records the measurement).
  *
  * ⚑ **What the Fake does instead, and why it hides the defect:** its constructor calls
  * `sessionStarted(ref, opening)` (`fake-runtime.ts`), which publishes `session: resumed` and then

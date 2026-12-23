@@ -19,10 +19,7 @@ import { channelGap, mount, paintedBackground, unmountAll, visible, type Mounted
  * a preload module — is not reachable from a test page at all. So the bridge is stubbed here and
  * what is asserted is the COMPOSER's half: which paths it resolves, what it sends across, what it
  * stages, what it refuses, and what it paints while you are still holding the drag.
- *
- * ⚑ **The other half is measured live**, in `ui-live-smoke.mjs` step `11f`, where a real Electron
- * window with the real preload receives a CDP-dispatched drag over a file this run created. The two
- * together are the claim; neither alone is.
+ * The preload's half needs a real Electron window and is not covered here.
  *
  * ⚠️ **And `dropping` is asserted as PAINT, not as a class name** — the standing
  * `brobot2-ssr-tests-pass-vacuously` rule. *"You could not tell it would accept the drop"* is the

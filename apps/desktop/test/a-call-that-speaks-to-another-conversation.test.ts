@@ -137,8 +137,8 @@ describe('§1 · which calls are these two tools', () => {
       wholeCall('undeclared', 'mcp__brobot__reply_to_parent'),
       // the other provider's spelling, under this session's convention
       wholeCall('wrong-convention', 'brobot__message_agent'),
-      // ⚠️ a bare name — Codex without a namespace; measured never to arrive (`a-codex-agent-
-      // spawns-an-agent.smoke.ts` asserts the namespaced form), and not guessed at
+      // ⚠️ a bare name — Codex without a namespace; measured never to arrive, and not
+      // guessed at
       wholeCall('bare', 'message_agent'),
       // ⚑ the positive, in the same fold
       wholeCall('ours', 'mcp__brobot__message_agent'),

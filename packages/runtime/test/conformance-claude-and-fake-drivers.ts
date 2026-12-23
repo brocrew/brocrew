@@ -535,7 +535,7 @@ const claudeDriver: Driver = {
         'same, and one step further: there is no channel to a running sub-agent at all. The ' +
         'parent model dispatches it and reads its result; a person cannot get a word in (296)',
       // ⛔ **Measured before it was declared** (300 §3), because `030` and `029` are this project's
-      // two `absent`s that were false and both were type readings. `probe:command-output` row C ran
+      // two `absent`s that were false and both were type readings. A live run gave it
       // a twelve-second command printing a nonce only the process could produce and captured every
       // frame with `includePartialMessages` — wider than this app's own launch: 53 frames, the first
       // carrying the output at 18,404 ms, which is the `tool_result`. Nine seconds of silence while

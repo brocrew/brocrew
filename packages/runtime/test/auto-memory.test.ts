@@ -18,8 +18,7 @@ import {
  * Pin memory to the profile so changing projects does not reset it. Check the directory sent
  * through claudeAutoMemoryDir and whether anything reachable from a session can redirect it.
  *
- * ⚑ The scoping ITSELF is proven live, with four real sessions, in `smoke/auto-memory-probe.smoke.ts`
- * — a path string is not evidence that two profiles cannot read each other's memory.
+ * ⚑ The scoping ITSELF was measured live, with four real sessions — a path string is not evidence that two profiles cannot read each other's memory.
  */
 
 describe('🔴 the directory we send is the PROFILE’s, and no cwd reaches it (166)', () => {

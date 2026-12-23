@@ -6,9 +6,9 @@ import { censusOf, pageTemplatesIn, typescriptAt } from '../lib/page-ipc-census.
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 
-// Derived, never listed: every smoke script whose text names the bridge. A new smoke joins the
+// Derived, never listed: every script whose text names the bridge. A new script joins the
 // census by existing; one that stops naming the bridge leaves it by not.
-const files = ['scripts', 'scripts/ui-live-smoke', 'scripts/lib']
+const files = ['scripts', 'scripts/lib']
   .flatMap((directory) =>
     readdirSync(join(root, directory))
       .filter((name) => name.endsWith('.mjs'))
@@ -66,7 +66,7 @@ beforeAll(() => {
   census = censusOf(root, files, planted)
 }, 180_000)
 
-describe('665 · every field a smoke reads off the bridge exists on the type the bridge declares', () => {
+describe('665 · every field a script reads off the bridge exists on the type the bridge declares', () => {
   it('🔴 the planted control: seven drifts in three pages, all found; nothing else from them', () => {
     const fromPlants = census.findings.filter((finding) => finding.file === 'planted')
     expect(fromPlants.map(({ read, type }) => ({ read, type }))).toEqual([
@@ -96,13 +96,13 @@ describe('665 · every field a smoke reads off the bridge exists on the type the
     ])
   })
 
-  it('⛔ covers the smokes that drive the bridge, and cannot go quiet on a page it could not read', () => {
-    for (const smoke of [
-      'scripts/ui-live-smoke.mjs',
-      'scripts/resume-live-smoke.mjs',
-      'scripts/packaged-smoke.mjs',
+  it('⛔ covers the scripts that drive the bridge, and cannot go quiet on a page it could not read', () => {
+    for (const script of [
+      'scripts/app-closes-check.mjs',
+      'scripts/draft-survives-a-restart-probe.mjs',
+      'scripts/upgrade-path.mjs',
     ]) {
-      expect(files).toContain(smoke)
+      expect(files).toContain(script)
     }
     for (const file of files) {
       expect(census.pages.filter((page) => page.file === file).length, file).toBeGreaterThan(0)
@@ -128,7 +128,7 @@ describe('665 · every field a smoke reads off the bridge exists on the type the
     expect(found.prose.map((one) => one.line)).toEqual([4])
   })
 
-  it('🔴 no smoke reads a field its bridge does not declare', () => {
+  it('🔴 no script reads a field its bridge does not declare', () => {
     expect(census.findings.filter((finding) => finding.file !== 'planted')).toEqual([])
   })
 })

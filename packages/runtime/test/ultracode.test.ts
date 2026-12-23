@@ -16,7 +16,7 @@ import { capabilitiesFor, type ResumeOptions, type StartOptions } from '../src/i
  * rejected by the provider’s type.
  *
  * Everything here is about keeping the two axes apart, and about the three things 106 measured on a
- * real login (`smoke/model-effort-probe.smoke.ts`) that decide how the control may behave:
+ * real login that decide how the control may behave:
  *
  *  1. The CLI accepts the setting with **no error and no acknowledgement** — and accepts a key no
  *     `Settings` declares just as quietly. So acceptance is not confirmation, and nothing may report
@@ -381,7 +381,7 @@ describe('the guard for the axis that moved — Settings keys (106)', () => {
    * list so the review is visible as a review. ⛔ **None is offered as a control by this dispatch.**
    * Six bear on something this app already does and are named in 680's report for a decision:
    * `crossSessionInbound` and `dialogExpiry` (the CLI's own cross-session peer messages, and how long
-   * a held one waits — BroBot's peer turns ride stdin, which `probe:claude-origin-wire` measured is
+   * a held one waits — BroBot's peer turns ride stdin, which was measured to be
    * not held), `autoContinueAtUsageLimit` (the walls, 586), `maxEffortLevel` (the effort menu, 677),
    * `promptCacheTtl` (what a turn costs), and `workflowSizeGuideline` (ultracode's workflows). The
    * rest are UI, marketplace, managed-policy or login-gateway keys a child of this app never reads,

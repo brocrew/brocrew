@@ -140,8 +140,8 @@ describe('notification classification is exhaustive over the GENERATED union (06
         },
       },
       'thread/compacted': { threadId: 'th_1', turnId: 'tn_1' },
-      // 096: a real aggregate off the wire, structurally verbatim — the shape the live probe
-      // measured (`packages/runtime/smoke/file-change-probe.smoke.ts`), with a `diff --git` header
+      // 096: a real aggregate off the wire, structurally verbatim — the shape measured
+      // live, with a `diff --git` header
       // per file and git's own add/delete markers.
       'turn/diff/updated': {
         threadId: 'th_1',
@@ -650,9 +650,8 @@ describe('context readings and compaction boundaries (087)', () => {
  * `dynamicToolCall` to the constant `'tool'`, so all five of this app's own tools — spawn, message,
  * end, list, status — would have appeared in a Codex transcript as five identical rows.
  *
- * ⚑ **The WIRE oracle is `smoke:codex-spawn`**, which asserts the row a real child produced is
- * `brobot__spawn_agent`. `327` §3's rule stands: a green unit test proves the normalizer, so the
- * spelling below is measured elsewhere and pinned here.
+ * ⚑ **The spelling below was measured on the wire**: the row a real child produced is
+ * `brobot__spawn_agent`. A green unit test proves only the normalizer.
  */
 describe('348 · the name of a dynamic tool call', () => {
   const rowFor = (item: Record<string, unknown>): { type: string; name?: string } =>

@@ -12,8 +12,8 @@ import { join } from 'node:path'
  * The auto-memory directory this app sends: one per profile, derived from nothing about the session.
  *
  * It is set through `Settings.autoMemoryDirectory` in `Options.settings` (the flag-settings layer,
- * which ranks above user, project and local settings); `smoke/auto-memory-probe.smoke.ts` checks that
- * it moves a real session's memory directory. `settingSources: []` means the agent cannot override it
+ * which ranks above user, project and local settings); measured: it
+ * moves a real session's memory directory. `settingSources: []` means the agent cannot override it
  * from a `.claude/settings.json` it writes into its cwd.
  *
  * The CLI only accepts an absolute path of at least three characters with no NUL or UNC prefix. A
@@ -36,8 +36,8 @@ export function claudeAutoMemoryIndex(providerHome: string): string {
  * Whether a file name in the memory directory is a memory topic. `MEMORY.md` is only an index; each
  * memory is its own file beside it.
  *
- * Only the index is loaded into the CLI's system prompt (`smoke/claude-memory-topics.smoke.ts` checks
- * both halves); a topic file reaches the model only when it reads it with an ordinary file tool, so
+ * Only the index is loaded into the CLI's system prompt (both halves
+ * measured); a topic file reaches the model only when it reads it with an ordinary file tool, so
  * topics are `'on-request'`. The CLI can attach up to five memory files per turn when a server-side
  * flag that defaults off is on, or when its own environment variable is set; if so `'on-request'`
  * understates it, which is the safe direction (never claim the model has read something).

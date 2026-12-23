@@ -510,7 +510,7 @@ describe('session persistence', () => {
   it('⛔ has the ref ON DISK before the renderer is told it (163)', async () => {
     // A second connection, opened before anything is written and never handed to the app. What it
     // can see is what a NEXT LAUNCH sees: committed rows, no finalizer, no drain — the state a
-    // SIGKILL leaves. `smoke:ui` step 44 is the live half of this.
+    // SIGKILL leaves.
     const onDisk = scratch.alsoClose(openDatabase(join(dir, 'brobot2.sqlite')))
     const refOnDisk = (sessionId: string): string | null =>
       (
@@ -565,7 +565,7 @@ describe('session persistence', () => {
     // Nothing at all: created, never sent to. The old sentence is TRUE of this one and stays.
     refless('sess_untouched')
     // A turn was taken and the process went before the handshake came back — the shape a SIGKILL
-    // mid-first-turn leaves, and the one `smoke:ui` 44 kills the app to produce.
+    // mid-first-turn leaves.
     refless('sess_killed_early')
     store.append('sess_killed_early', 0, { type: 'user_turn', text: 'count to forty' }, 1_000)
     store.append('sess_killed_early', 1, { type: 'status', state: 'working' }, 1_001)

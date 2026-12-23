@@ -70,17 +70,13 @@ const LAUNCHERS = walk(SCRIPTS)
   }))
 
 describe('every Electron launcher under scripts/', () => {
-  it('the walk finds them — the gates, the three live smokes and the probes', () => {
+  it('the walk finds them — the gates and the probes', () => {
     const names = LAUNCHERS.map((one) => one.name)
     for (const known of [
       'window-opens-check.mjs',
       'app-closes-check.mjs',
-      'ui-live-smoke/app-launch.mjs',
-      'resume-live-smoke.mjs',
-      'packaged-smoke.mjs',
       'windows-packaged-check.mjs',
       'macos-packaged-check.mjs',
-      'one-app-probe.mjs',
     ]) {
       expect(names, `${known} was not found — the search shape is broken`).toContain(known)
     }
@@ -97,17 +93,11 @@ describe('every Electron launcher under scripts/', () => {
     expect(verdictOf(source)).toBe('hidden')
   })
 
-  it('the gates and the live smokes are hidden — the launches that run most', () => {
+  it('the gates are hidden — the launches that run most', () => {
     const hidden = new Set(
       LAUNCHERS.filter((one) => one.verdict === 'hidden').map((one) => one.name),
     )
-    for (const name of [
-      'window-opens-check.mjs',
-      'app-closes-check.mjs',
-      'ui-live-smoke/app-launch.mjs',
-      'resume-live-smoke.mjs',
-      'packaged-smoke.mjs',
-    ]) {
+    for (const name of ['window-opens-check.mjs', 'app-closes-check.mjs']) {
       expect(hidden.has(name), `${name} does not pass ${HIDDEN_LAUNCH_ARG}`).toBe(true)
     }
   })
@@ -118,7 +108,6 @@ describe('every Electron launcher under scripts/', () => {
         .map((one) => one.name)
         .sort()
     expect(by('visible')).toEqual([
-      'lane-geometry-probe.mjs',
       'lib/mac-native-upgrade.mjs',
       'lib/mac-update-test.mjs',
       'lib/upgrade-run/system.mjs',
@@ -130,7 +119,6 @@ describe('every Electron launcher under scripts/', () => {
       'drop-hazard-probe.mjs',
       'lib/mac-upgrade-preservation.mjs',
       'nav-order-probe.mjs',
-      'one-app-probe.mjs',
     ])
   })
 

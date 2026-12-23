@@ -376,7 +376,7 @@ describe('CodexRuntime — approvals', () => {
      605 · an EXTERNAL MCP server asks the person something — `HO-090` §1, withdrawing `HO-042` §3
      ─────────────────────────────────────────────────────────────────────────────────────────── */
 
-  /** The frame the bundled 0.146.0 app-server really sends — `probe:codex-external-mcp` arm F. */
+  /** The frame the bundled 0.146.0 app-server really sends. */
   const ELICITATION = {
     // ⛔ **`turnId: null` is the measured value and the whole reason this needs its own scope
     // rule.** Every other supported shape declares it non-nullable; this one does not, and the
@@ -699,7 +699,7 @@ describe('CodexRuntime — approvals', () => {
    * 🔴 **736 · R97 — the elicitation's Cancel is the provider's cancel, and NOTHING MORE** (amends
    * `720`'s R74). ⚑ R97: *"Cancel does what the CLI's Cancel does — BroBot adds no stop of its
    * own."* ⚑ **Measured**: after `{action:'cancel'}` alone the turn RAN ON to `completed`
-   * (`probe:codex-external-mcp` arm H, bundled 0.146.0), as the Codex terminal's own Esc does
+   * (bundled 0.146.0), as the Codex terminal's own Esc does
    * (`736`'s scratch of it) — so the card says its Cancel stops nothing, and the press asks nothing.
    * ⛔ On `main`: the Cancel also sent `turn/interrupt` to the card's own turn after the answer
    * (R74, arm J), and the in-turn card carried no `cancelStopsNothing`.

@@ -160,13 +160,11 @@ describe('the drawer shows one body at a time, and a click is what moves it', ()
   })
 
   /**
-   * **The ref row says whether it is a ref, and the text alone cannot** (163, from `smoke:ui` 44).
+   * **The ref row says whether it is a ref, and the text alone cannot** (163).
    *
    * A Claude session has no ref until its first turn's `system/init`, so the row renders a
-   * placeholder until then — *"— (not announced yet)"*, which is a **non-empty string**. Step 44
-   * waited for `textContent.length > 0` before killing the app, read that em-dash as a thread id,
-   * and so killed it during exactly the window it was written to wait past. Every reading of that
-   * step since has been about a session the provider had never named.
+   * placeholder until then — *"— (not announced yet)"*, which is a **non-empty string**. A check
+   * that waits for `textContent.length > 0` reads that em-dash as a thread id.
    *
    * `data-announced` is the answer that is not prose: it cannot drift with the copy, and a test
    * asking "has the ref landed" cannot accidentally ask "is this row on screen".

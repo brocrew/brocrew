@@ -2,7 +2,7 @@ import { closeSync, existsSync, openSync, readdirSync, readSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 /** Every file and folder under `dir`: its path relative to `dir`, spelled with `/`. */
-export function entriesUnder(dir) {
+function entriesUnder(dir) {
   let entries
   try {
     entries = readdirSync(dir, { withFileTypes: true, recursive: true })
@@ -40,7 +40,7 @@ function asarEntries(archive) {
 }
 
 /** What of Claude Code `entries` hold: each `claude` program, and each Agent SDK platform package once. */
-export function claudeCodeIn(entries) {
+function claudeCodeIn(entries) {
   const found = new Set()
   for (const { path, isFile } of entries) {
     const parts = path.split('/')

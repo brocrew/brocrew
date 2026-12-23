@@ -65,8 +65,8 @@ export const PROVIDER = (process.env.BROBOT_LIFECYCLE_PROVIDER ?? 'codex') as Pr
  *
  * ⚠️ Measured, on this runner: `gpt-5.6-luna` — the model the two spawn smokes use, and the cheaper
  * of the two — reliably did the first two items of a five-item brief and then ended its turn without
- * the finishing call. ⚑ `gpt-5.6-sol` is what `smoke:resume` already runs on and is still small; the
- * whole model choice is one env var away for a one-off.
+ * the finishing call. ⚑ `gpt-5.6-sol` is still small; the whole model
+ * choice is one env var away for a one-off.
  */
 export const MODEL =
   process.env.BROBOT_LIFECYCLE_MODEL ??

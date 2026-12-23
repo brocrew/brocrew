@@ -178,7 +178,7 @@ describe('§1 · the screen asks for nothing, and the composer is what is left',
     // predicted this file would *"go RED the day the roster gains a create button"* and it did not,
     // twice. ⛔ **A list of absences cannot say anything about a presence**, so the presence is
     // asserted rather than left to the closed set below to imply: these three came back under the
-    // names a person's click and a live instrument already know, and a rename would have made the
+    // same names, and a rename would have made the
     // list above read clean with the control on the screen.
     await page.viewport(REAL.width, REAL.height)
     const { m } = await open()
@@ -228,8 +228,8 @@ describe('§1 · the screen asks for nothing, and the composer is what is left',
    * ⛔ **The first version of this census ran in ONE state**, and its own comment conceded the gap
    * while pointing at an assertion that enumerates `.note` elements rather than hooks. A picker
    * smuggled into any conditional branch — inside `v-if="modelChoices"`, beside `model-remedy` in
-   * the refused arm, inside the blocking group — would have passed the closed set, both named-hook
-   * lists and the live instrument's list at once. ⚑ Which is `435 §2.1`'s regression, one layer
+   * the refused arm, inside the blocking group — would have passed the closed set, and both named-hook
+   * lists. ⚑ Which is `435 §2.1`'s regression, one layer
    * further in than the rename it was written about.
    */
   const STATES: {

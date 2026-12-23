@@ -168,7 +168,7 @@ describe('the provider working outside a turn (123)', () => {
     return created.sessionId
   }
 
-  /** …and then the provider wakes its own agent, exactly as `probe:out-of-turn` measured. */
+  /** …and then the provider wakes its own agent, exactly as measured on the wire. */
   async function theBurstBegins(id: string): Promise<void> {
     fq.emit(says('[MAIN] The background run finished — here is what it found.'))
     await waitFor(() => statuses().at(-1) === 'working', `the burst in ${id}`)
@@ -367,7 +367,7 @@ describe('the provider working outside a turn (123)', () => {
     ).toEqual(['kick off the long thing in the background'])
 
     // ⚑ **The burst's own terminal is the boundary it waits for.** Measured on the wire: an unbidden
-    // burst ends with exactly one `result/success` (`probe:out-of-turn`, +27.1 s after the turn that
+    // burst ends with exactly one `result/success` (+27.1 s after the turn that
     // preceded it).
     fq.emit(result())
     await waitFor(

@@ -40,10 +40,9 @@ import type { AgentToolset } from '../src/agent-tools'
  * `item/completed` — `457`'s probe measured `contentItems` `null` on `item/started` and populated on
  * completion, and that is the array §2 reads.
  *
- * ⛔ **The Claude half is asserted STRUCTURALLY here, and MEASURED by a probe.** §4 pins what
- * `claudeMcpServersFor` SENDS; `675`'s `probe:claude-tool-answer` runs the bundled CLI against a
- * loopback endpoint — no login — and records what the model and the stream receive. ⚠️ This file
- * used to say every live Claude arm needs the Keychain login; the probe is the counter-example.
+ * ⛔ **The Claude half is asserted STRUCTURALLY here, and was MEASURED.** §4 pins what
+ * `claudeMcpServersFor` SENDS; what the model and the stream receive
+ * was recorded from the bundled CLI against a loopback endpoint (`675`).
  */
 
 const here = dirname(fileURLToPath(import.meta.url))

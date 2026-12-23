@@ -99,7 +99,7 @@ describe('conformance · the gap ledger (186)', () => {
       // ⚑ **`commandOutput` JOINED this list in 300, and it is the first entry here that a live
       // turn had to settle rather than a `.d.ts`.** `Query` declaring no reader of a task's output
       // is a claim about the schema, and this project has shipped two `absent`s that were exactly
-      // that and were false (029, 030). So `probe:command-output` ran a real command printing a
+      // that and were false (029, 030). So a live turn ran a real command printing a
       // nonce only the process could produce: 53 frames, and the first one carrying a byte of it
       // was the receipt. ⛔ An absence, measured — and `245`'s finding is why it is the provider's
       // rather than our pin's: the output goes to the MODEL, through its own tools (`TaskOutput` until

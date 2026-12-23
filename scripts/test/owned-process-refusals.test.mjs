@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { liveScriptSource } from './live-script-source.mjs'
 import { fakeProcesses, identity, lifecycleOver } from './owned-process-fakes.mjs'
 
 describe('ownership-scoped teardown', () => {
   /**
    * The refusal has to name the state it refused on.
    *
-   * `signal` answers a boolean, and the one `smoke:ui` step that signals one launch twice died on
+   * `signal` answers a boolean, and a script that signalled one launch twice died on
    * "its saved process identity no longer matches", a sentence true of exactly one of the six ways
    * this can decline and false of the one at hand (a launcher that had simply finished). Each arm
    * below is a DIFFERENT sentence: a shared one would pass over the defect this exists to remove.
@@ -152,12 +151,6 @@ describe('ownership-scoped teardown', () => {
         `pid ${launcher.pid} is not a process this launch remembered`,
       )
       expect(signals).toEqual([[app.pid, 'SIGINT']])
-
-      // The smoke aims its second signal there: one to the launch's group, then one to the app.
-      const smoke = liveScriptSource('ui-live-smoke.mjs')
-      expect(smoke).toMatch(
-        /own\.signal\('SIGINT'\)\s+await sleep\(50\)\s+own\.signalApp\('SIGINT'\)/,
-      )
     })
   })
 })

@@ -258,8 +258,7 @@ export const RM_NAMES = { blockedPath: '/tmp/x/zz736.txt' }
  *
  * ⚠️ **What this model is NOT: proof of what the CLI does.** The decision lives in the `claude`
  * program the SDK spawns; the SDK is only a transport. So steps 1 and 2 cannot be verified here at
- * any cost. `ui-live-smoke.mjs` step 22 tests them end to end against the real provider, and is
- * unrun.
+ * any cost.
  *
  * It fails LOUDLY on anything it does not model rather than falling through to a default: a silent
  * default is how the test it replaced came to pass while production was broken.

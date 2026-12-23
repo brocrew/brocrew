@@ -79,8 +79,7 @@ const launchChoice = {
 /**
  * The four frames of the compaction window, in the shapes `normalize.ts` reads.
  *
- * ⚠️ **`compacting` and `compactResult` are quoted from the wire** — `probe:compacting` captured the
- * pair, and `normalize.ts` prints the bytes in its own comment. `boundary` carries the numbers from
+ * ⚠️ **`compacting` and `compactResult` are quoted from the wire**, and `normalize.ts` prints the bytes in its own comment. `boundary` carries the numbers from
  * ordinal 1830 of the live ledger.
  */
 const compacting = (): SDKMessage =>
