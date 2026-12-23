@@ -62,6 +62,17 @@ const modelFrames: Frame[] = billingFrames.map((frame) =>
   ),
 )
 
+/** The refusal of a conversation too long for its model. */
+const lengthFrames = (reason: string): Frame[] =>
+  billingFrames.map((frame) =>
+    JSON.parse(
+      JSON.stringify(frame)
+        .replaceAll('Credit balance is too low', 'Prompt is too long')
+        .replace('billing_error', 'invalid_request')
+        .replace('"api_error"', `"${reason}"`),
+    ),
+  )
+
 /** The refusal of a provider that blocks the message. */
 const blockFrames: Frame[] = [
   {
@@ -101,6 +112,7 @@ const limited = {
 }
 const unbilled = { type: 'turn', state: 'failed', billingRefused: true, onAKey: true }
 const noModel = { type: 'turn', state: 'failed', refusedOver: 'model' }
+const tooLong = { type: 'turn', state: 'failed', refusedOver: 'length' }
 const blocked = {
   type: 'turn',
   state: 'failed',
@@ -112,6 +124,9 @@ describe('a refusal in a loop the CLI ran for itself', () => {
     ['the usage limit', limitFrames, limited],
     ['the bill', billingFrames, unbilled],
     ['the model', modelFrames, noModel],
+    ['its length', lengthFrames('prompt_too_long'), tooLong],
+    ['a length nothing helps', lengthFrames('blocking_limit'), tooLong],
+    ['a length that comes back', lengthFrames('rapid_refill_breaker'), tooLong],
     ['a block', blockFrames, blocked],
   ])('control: %s, after the loop wrote something, is on its turn', async (_, frames, ending) => {
     const { endings } = await endingsOfItsOwnLoop([WROTE_FIRST, ...frames])

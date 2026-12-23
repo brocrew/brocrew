@@ -45,6 +45,7 @@ export class ClaudeEndingWatch {
         ? { billingRefused: true, ...(onAKey ? { onAKey: true } : {}) }
         : {}),
       ...(refused === 'model_not_found' ? { refusedOver: 'model' } : {}),
+      ...(refused === 'length' ? { refusedOver: refused } : {}),
     }
   }
 

@@ -52,6 +52,14 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
     ])
   })
 
+  it('a conversation that is full: its words, then the next step', () => {
+    const said = 'The fictional prompt is too long.'
+    expect(rowsOf(provider, refused(said, 'length'))).toEqual([
+      said,
+      'This conversation is full. Start a new one.',
+    ])
+  })
+
   it('a failure with no such step reads as before', () => {
     expect(rowsOf(provider, refused('The fictional service is busy.', undefined))).toEqual([
       'The fictional service is busy.',
