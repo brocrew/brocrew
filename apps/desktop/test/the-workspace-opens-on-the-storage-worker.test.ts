@@ -76,7 +76,16 @@ const request = (folder: string, existing = false) => ({
 })
 const steps = () => {
   const said: string[] = []
-  return { said, migration: { begun: () => said.push('begun'), ended: () => said.push('ended') } }
+  const built: [number, number][] = []
+  return {
+    said,
+    built,
+    migration: {
+      begun: () => said.push('begun'),
+      ended: () => said.push('ended'),
+      building: (done: number, total: number) => built.push([done, total]),
+    },
+  }
 }
 const recorded = (db: AppDatabase): number | null => {
   const record = migrationsRecordedIn(db)
@@ -120,6 +129,19 @@ it('a new workspace is migrated on the worker; main opens it ready', async () =>
   expect(recorded(db)).toBe(build.length)
   // Main's first write comes after the open, so it never meets the index build's write lock.
   expect(routingIndexes(db)).toBe(2)
+})
+
+it('says before each index it builds how many are built, of how many this open builds, and nothing once they all exist', async () => {
+  const folder = aFolder()
+  const first = steps()
+  await opening().open(request(folder), first.migration)
+  const total = first.built.length
+  expect(total).toBeGreaterThan(1)
+  expect(first.built).toEqual(Array.from({ length: total }, (_, done) => [done, total]))
+
+  const again = steps()
+  await opening().open(request(folder, true), again.migration)
+  expect(again.built).toEqual([])
 })
 
 it('the migrations end before the routing indexes build, so the start can say it is updating', () => {

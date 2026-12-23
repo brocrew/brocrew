@@ -13,6 +13,10 @@ export const ROUTED_PARENT = `(CASE WHEN json_valid(payload) THEN json_extract(p
 /** Who a routed question went to, when its row reads as JSON. */
 export const ROUTED_TO = `(CASE WHEN json_valid(payload) THEN json_extract(payload, '$.to') END)`
 
+/**
+ * Each index added here is built at the next start of every workspace that lacks it. One on `events` reads the whole table
+ * once: about 35 seconds at 23 GB, with the update window showing its step meanwhile.
+ */
 const INDEXES = [
   {
     name: TURN_ENDING_EVIDENCE_INDEX,
@@ -65,12 +69,14 @@ const pagesInUse = (db: AppDatabase): number =>
  * Routing can use slower reads; direct card navigation needs its index.
  *
  * An index that exists is never rebuilt, so one whose definition changes takes a new name, and the old name goes on the retired list.
- * Each index built or dropped is said with its time, and a build with the space it took.
+ * Each index built or dropped is said with its time, and a build with the space it took. Before each build, `building` is told how
+ * many of the missing indexes are built and how many were missing when this open began.
  */
 export function createRoutingParentIndex(
   db: AppDatabase,
   warn: (line: string) => void = console.warn,
   said: (line: string) => void = () => undefined,
+  building: (done: number, total: number) => void = () => undefined,
 ): void {
   const failed = (doing: string, began: number, error: unknown) =>
     warn(
@@ -86,8 +92,9 @@ export function createRoutingParentIndex(
       failed(`${name} could not be dropped`, began, error)
     }
   }
-  for (const { name, on } of INDEXES) {
-    if (inTheSchema(db, 'index', name)) continue
+  const missing = INDEXES.filter(({ name }) => !inTheSchema(db, 'index', name))
+  for (const [done, { name, on }] of missing.entries()) {
+    building(done, missing.length)
     const began = performance.now()
     const pages = pagesInUse(db)
     try {

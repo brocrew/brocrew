@@ -27,6 +27,7 @@ export function createRecoveryWindowLifetime({
   let workingOnNow: WorkingOn | null = null
   let workingTimer: ReturnType<typeof setTimeout> | null = null
   let workingShown: WorkingOn | null = null
+  let step: { done: number; total: number } | null = null
   let checkingTheData = false
   let closedWhileCheckingSaid = false
 
@@ -41,11 +42,24 @@ export function createRecoveryWindowLifetime({
     if (workingTimer !== null) clearTimeout(workingTimer)
     workingTimer = null
     workingOnNow = null
+    step = null
+  }
+
+  /** The update's verdict says which index is being built, so a window that opens late still shows it. */
+  function working(what: WorkingOn): StartupVerdict {
+    return what === 'update' && step !== null
+      ? { kind: 'working', what, step }
+      : { kind: 'working', what }
+  }
+
+  function sayStep(done: number, total: number): void {
+    step = { done, total }
+    if (recoveryCalls !== null && workingShown === 'update') showRecovery(working('update'))
   }
 
   function sayWorkingIfItTakesLong(what: WorkingOn): void {
     if (recoveryCalls !== null) {
-      if (workingShown !== null && workingShown !== what) showRecovery({ kind: 'working', what })
+      if (workingShown !== null && workingShown !== what) showRecovery(working(what))
       return
     }
     workingOnNow = what
@@ -54,14 +68,14 @@ export function createRecoveryWindowLifetime({
     if (what === 'checkpoint') {
       if (workingTimer !== null) clearTimeout(workingTimer)
       workingTimer = null
-      showRecovery({ kind: 'working', what })
+      showRecovery(working(what))
       return
     }
     if (workingTimer !== null) return
     workingTimer = setTimeout(() => {
       workingTimer = null
       if (workingOnNow !== null && recoveryCalls === null) {
-        showRecovery({ kind: 'working', what: workingOnNow })
+        showRecovery(working(workingOnNow))
       }
     }, SAY_WORKING_AFTER_MS)
   }
@@ -148,6 +162,7 @@ export function createRecoveryWindowLifetime({
     checking,
     stopCheckingTheData,
     sayWorkingIfItTakesLong,
+    sayStep,
     progress,
     showFailure,
     showAgain,

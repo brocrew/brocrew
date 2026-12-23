@@ -6,7 +6,10 @@ import {
   type WorkspaceDatabaseOpening,
 } from '../db/open-workspace-database'
 
-type Opening = Omit<WorkspaceDatabaseOpening, 'openFailed' | 'migrate' | 'warn' | 'indexed'>
+type Opening = Omit<
+  WorkspaceDatabaseOpening,
+  'openFailed' | 'migrate' | 'warn' | 'indexed' | 'building'
+>
 
 /**
  * The start's database open, run on the storage worker: open, refuse a newer database, migrate and
@@ -17,7 +20,10 @@ type Opening = Omit<WorkspaceDatabaseOpening, 'openFailed' | 'migrate' | 'warn' 
  * ends mid-build, and the next open builds them again.
  */
 export function workspaceOpening(start: (request: { kind: 'open'; opening: Opening }) => Worker): {
-  open(opening: Opening, migration: { begun(): void; ended(): void }): Promise<void>
+  open(
+    opening: Opening,
+    migration: { begun(): void; ended(): void; building(done: number, total: number): void },
+  ): Promise<void>
   stop(): Promise<void>
 } {
   let stopped = false
@@ -41,6 +47,8 @@ export function workspaceOpening(start: (request: { kind: 'open'; opening: Openi
             migration.ended()
           } else if ('warning' in message) console.warn(message.warning)
           else if ('indexed' in message) logInfo('database', message.indexed)
+          else if ('building' in message)
+            migration.building(message.building.done, message.building.total)
           else answer = message
         })
         current.once('error', (error) => {

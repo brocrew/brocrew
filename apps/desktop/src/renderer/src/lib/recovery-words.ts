@@ -205,11 +205,20 @@ const WORKING_HEADING = {
   update: 'Updating…',
 } as const
 
+/** Which of the update's steps is running; one step alone is not worth saying. */
+function stepWords(step: { done: number; total: number } | undefined): string[] {
+  if (step === undefined || step.total < 2) return []
+  return [`Step ${Math.min(step.done + 1, step.total)} of ${step.total}`]
+}
+
 /** Work that must not be interrupted: no action is offered until the next verdict arrives. */
 function workingWords(verdict: Extract<StartupVerdict, { kind: 'working' }>): RecoveryWords {
   return {
     heading: WORKING_HEADING[verdict.what],
-    body: verdict.what === 'compact' ? [] : ['Keep BroCrew open until this finishes.'],
+    body:
+      verdict.what === 'compact'
+        ? []
+        : ['Keep BroCrew open until this finishes.', ...stepWords(verdict.step)],
     actions: [],
   }
 }
