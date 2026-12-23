@@ -150,3 +150,145 @@ describe('§1 · the first anchor, and the rule it must not break', () => {
     expect(box.scrollTop).toBe(0)
   })
 })
+
+it('a reader back at the end is followed, also when a line lands before the browser says so', async () => {
+  const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
+  const page = paged(run(1_000, 60))
+  // The first new line is short, so the end stays in view when it lands.
+  const short = document.createElement('style')
+  short.textContent =
+    '.entry[data-ordinal="1060"] { height: 8px; min-height: 0; margin: 0; padding: 0; overflow: hidden }'
+  page.view.host.append(short)
+  await frame()
+  const box = page.box()
+  box.scrollTop -= 300
+  await frame()
+  await frame()
+  const tall = box.scrollHeight
+  box.scrollTop = tall
+  await page.append()
+  expect(box.scrollHeight - tall).toBeGreaterThan(0)
+  expect(box.scrollHeight - tall).toBeLessThanOrEqual(40)
+  await frame()
+  await frame()
+  await page.append()
+  await page.append()
+  expect(fromBottom(box)).toBe(0)
+})
+
+describe('the window changes size', () => {
+  const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
+  // The left menu folds and the side panel moves after the window, so the box changes in steps.
+  const CHANGES: [string, [width: number, height: number][]][] = [
+    [
+      'narrower',
+      [
+        [700, 500],
+        [520, 500],
+        [420, 500],
+      ],
+    ],
+    [
+      'narrower and lower',
+      [
+        [700, 420],
+        [520, 360],
+        [420, 300],
+      ],
+    ],
+    [
+      'lower',
+      [
+        [900, 420],
+        [900, 340],
+        [900, 260],
+      ],
+    ],
+    [
+      'wider',
+      [
+        [1000, 500],
+        [1100, 500],
+        [1200, 500],
+      ],
+    ],
+  ]
+  async function resize(view: Mounted, steps: [width: number, height: number][]) {
+    for (const [width, height] of steps) {
+      view.host.style.width = `${width}px`
+      view.host.style.height = `${height}px`
+      await frame()
+    }
+    await frame()
+    await frame()
+  }
+
+  it.each(CHANGES)('%s: a reader at the end stays there and still follows', async (_, steps) => {
+    const page = paged(run(1_000, 60))
+    await frame()
+    expect(fromBottom(page.box())).toBe(0)
+    await resize(page.view, steps)
+    expect(fromBottom(page.box())).toBe(0)
+    await page.append()
+    expect(fromBottom(page.box())).toBe(0)
+  })
+
+  it.each(CHANGES)('%s: a reader who scrolled up keeps the row they read', async (_, steps) => {
+    const page = paged(run(1_000, 60))
+    await frame()
+    const box = page.box()
+    box.scrollTop = 1_000
+    await frame()
+    const top = () => box.getBoundingClientRect().top
+    // The row at the top edge: it holds its place, and the rows below move as it wraps.
+    const row = page.rows().find((one) => one.getBoundingClientRect().bottom > top())!
+    const was = row.getBoundingClientRect().top - top()
+    await resize(page.view, steps)
+    await page.append()
+    expect(Math.abs(row.getBoundingClientRect().top - top() - was)).toBeLessThanOrEqual(1)
+    expect(fromBottom(box)).toBeGreaterThan(500)
+  })
+
+  // The browser moves a box up when it grows past its end or its text gets shorter, and says so before
+  // or after the size is seen.
+  it.each([
+    ['before', true],
+    ['after', false],
+  ])(
+    'taller and back: a reader a little way up is not taken to the end, the scroll told %s the size',
+    async (_, laidOutAtOnce) => {
+      const page = paged(run(1_000, 60))
+      await frame()
+      const box = page.box()
+      box.scrollTop -= 300
+      await frame()
+      await frame()
+      const setHeight = async (height: number): Promise<void> => {
+        page.view.host.style.height = `${height}px`
+        if (laidOutAtOnce) box.getBoundingClientRect()
+        await frame()
+        await frame()
+      }
+      await setHeight(900)
+      const [other, last] = page.rows().slice(-2)
+      other!.style.display = 'none'
+      await frame()
+      await frame()
+      // The browser can move the box along when the text it holds on to is pushed down.
+      last!.style.paddingBottom = '24px'
+      if (fromBottom(box) <= 24) box.scrollTop = box.scrollHeight
+      await frame()
+      await frame()
+      await page.append()
+      // Back in small steps, as when the window's edge is dragged.
+      for (let height = 870; height >= 500; height -= 37) await setHeight(height)
+      await page.append()
+      expect(fromBottom(box)).toBeGreaterThanOrEqual(300)
+      box.scrollTop = box.scrollHeight
+      await frame()
+      await frame()
+      await page.append()
+      expect(fromBottom(box)).toBe(0)
+    },
+  )
+})

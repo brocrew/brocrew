@@ -15,12 +15,24 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   const endInView = ref(true)
 
   /**
-   * After a gesture released the follow: whether the end has left the view since, or `null` when
-   * nothing released it. While the end has not left, no scroll re-arms the follow: a jump's first
-   * frames still sit near the end, and a scroll event the follow's own pin queued can arrive after
-   * the release. Once it has left, arriving at the end again re-arms it, wherever the end now is.
+   * After a gesture released the follow, or the end came into the view of a reader who had left it
+   * without their scroll, as when the window grows: whether the end has left the view since, or
+   * `null` when neither happened. While the end has not left, no scroll re-arms the follow: a jump's
+   * first frames still sit near the end, a scroll event the follow's own pin queued can arrive after
+   * the release, and the browser can move the box along with the text. Once it has left, arriving at
+   * the end again re-arms it, wherever the end now is.
    */
   let leftTheEnd: boolean | null = null
+
+  /**
+   * The box's size when the follow last looked at it. A scroll event seen at another size comes from
+   * the resize, not from the reader: the text has wrapped again and the end has moved, and the
+   * ResizeObserver is about to bring the box back to it.
+   */
+  let lookedAt = ''
+  /** Where the last scroll event found the box. */
+  let was = 0
+  const sizeOf = (node: HTMLElement): string => `${node.clientWidth}x${node.clientHeight}`
 
   function measure(node: HTMLElement): boolean {
     endInView.value = node.scrollHeight - node.scrollTop - node.clientHeight <= thresholdPx
@@ -31,7 +43,13 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   function onScroll(): void {
     const node = el.value
     if (!node) return
+    const down = node.scrollTop > was
+    was = node.scrollTop
+    if (stuck && sizeOf(node) !== lookedAt) return
     const atEnd = measure(node)
+    // A reader arrives at the end on the way down. A box that grew, or whose text got shorter, is
+    // moved up by the browser until its end is in view.
+    if (atEnd && !stuck && !down) leftTheEnd = false
     if (leftTheEnd === false) return
     if (atEnd) leftTheEnd = null
     stuck = atEnd
@@ -56,7 +74,11 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
     // No write when already at the end: a same-value write cancels a smooth scroll in flight.
     if (stuck && node.scrollHeight - node.clientHeight - node.scrollTop >= 1)
       node.scrollTop = node.scrollHeight
-    measure(node)
+    lookedAt = sizeOf(node)
+    const away = !endInView.value
+    // A box further down than its last scroll event said has a move down still to be told, so that
+    // event decides whether the reader arrived.
+    if (measure(node) && away && !stuck && node.scrollTop <= was) leftTheEnd = false
   }
 
   function resume(): void {
@@ -71,15 +93,11 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   })
 
   // Pin on mount for content already there (in setup the template ref is still null).
-  // A panel mounted hidden has no height, so a ResizeObserver pins again when its box resizes.
-  let resized: ResizeObserver | null = null
-  onMounted(() => {
-    toNewest()
-    if (el.value && typeof ResizeObserver !== 'undefined') {
-      resized = new ResizeObserver(toNewest)
-      resized.observe(el.value)
-    }
-  })
+  onMounted(toNewest)
+
+  // Pin again whenever the box changes size: a window made narrower, or a panel mounted hidden,
+  // which has no height at first.
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(toNewest)
   onBeforeUnmount(() => resized?.disconnect())
 
   // A box drawn again, such as a folded card opened, has not been left yet: it starts at its end.
@@ -88,7 +106,9 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   watch(
     el,
     (box) => {
+      resized?.disconnect()
       if (!box) return
+      resized?.observe(box)
       if (drawn) resume()
       drawn = true
     },
