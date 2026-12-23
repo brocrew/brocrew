@@ -91,9 +91,7 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
       { type: 'turn', state: 'failed', billingRefused: true, onAKey: true },
     )
     const errors = notices.filter((notice) => notice.level === 'error')
-    expect(errors.map((notice) => notice.text)).toEqual([billingNotice('claude', true)])
-    const said = billingNotice('claude', true)
-    expect(said).toBe('Key refused. Check its balance or switch connection.')
+    expect(errors.map((notice) => notice.text)).toEqual(['Key refused. Check its balance or switch connection.'])
     expect(notices.map((notice) => notice.text).join(' ')).not.toContain(BILLING)
   })
 
@@ -101,7 +99,7 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
     const [notice] = noticesFor(started('claude'), refusedBill(BILLING, false)).filter(
       (one) => one.level === 'error',
     )
-    expect(notice?.text).toBe(billingNotice('claude', false))
+    expect(notice?.text).toBe(billingNotice('claude'))
     expect(notice?.text).not.toContain('the API key saved')
   })
 
@@ -110,7 +108,6 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
     const [notice] = noticesFor(started('codex'), refusedBill(quota, true)).filter(
       (one) => one.level === 'error',
     )
-    expect(notice?.text).toBe(billingNotice('codex', true))
     expect(notice?.text).toBe('Key refused. Check its balance or switch connection.')
   })
 
@@ -126,7 +123,7 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
   it('⚑ control: an error the provider did not mark is its own sentence, as before', () => {
     const notices = noticesFor(started('claude'), { type: 'error', message: BILLING, fatal: false })
     expect(notices.map((notice) => notice.text)).toContain(BILLING)
-    expect(notices.map((notice) => notice.text)).not.toContain(billingNotice('claude', true))
+    expect(notices.map((notice) => notice.text)).not.toContain('Key refused. Check its balance or switch connection.')
   })
 })
 
