@@ -255,6 +255,19 @@ it('keeps connection controls hidden while installation details are still loadin
   expect(modelList).not.toHaveBeenCalled()
 })
 
+it('says where to get a missing program this app does not install', async () => {
+  const { m, props } = fixture()
+  const help = { label: 'Installing the fictional program', url: 'https://harbor.example/docs' }
+  Object.assign(props, {
+    setup: null,
+    version: { ...MISSING, program: { ...MISSING.program!, help } },
+  })
+  await settle()
+  expect(m.host.textContent).not.toContain('Reading installation details…')
+  expect(m.q('provider-version-said').textContent?.trim()).toBe('No fictional installed program.')
+  expect(m.q('provider-version-help').getAttribute('href')).toBe(help.url)
+})
+
 it('shows the missing program first and alone even when setup was requested', async () => {
   const { m, modelList } = fixture()
   await settle()
