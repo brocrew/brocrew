@@ -168,22 +168,6 @@ export class SessionSettings {
     }
   }
 
-  /**
-   * Before a turn: the provider holds the model the conversation's row does, or the turn does not
-   * start. They differ only where a switch was not taken: a give's own is told without waiting, and
-   * a program its server kept running while this app was closed never heard what was saved. Where
-   * they agree nothing is asked of the provider, a model it no longer offers included. An effort
-   * never stops a turn: a provider starts without one it does not know.
-   */
-  async itsProviderHoldsItsModel(session: HostedSession): Promise<void> {
-    const row = this.deps.store.whatItRunsOn(session.id)
-    if (row?.model == null || session.handle.settings.model.requested === row.model) return
-    await session.handle.setModel(row.model)
-    tellTheHandle(session.handle, session.id, {
-      effort: { value: row.reasoningEffort ?? undefined },
-    })
-  }
-
   /** A give named a model or an effort after these picks: they write nothing, and hold nothing. */
   aGiveNamed(
     sessionId: string,

@@ -5121,7 +5121,6 @@ export class RuntimeHost implements LiveHost {
 
   private readonly turnGate = new TurnGate({
     noPickIsOnItsWay: (sessionId) => this.sessionSettings.noPickIsOnItsWay(sessionId),
-    itsProviderHoldsItsModel: (session) => this.sessionSettings.itsProviderHoldsItsModel(session),
     itStoppedUnder: (session) => this.sendBlock.itStoppedUnder(session),
     anEarlierSendIsUnsettled: (conversation, pressed) =>
       this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed, 'send'),

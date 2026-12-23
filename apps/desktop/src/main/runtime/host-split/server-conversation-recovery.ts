@@ -17,6 +17,7 @@ import {
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionEnding } from '../session-disclosures'
 import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
+import { tellTheHandle } from './tell-the-handle'
 import type { Launching } from './launching'
 import type { LaunchRegistry } from '../launch-registry'
 import type { RegistrationAndLedger } from './registration-and-ledger'
@@ -367,6 +368,16 @@ export class ServerConversationRecovery {
           : { ...handover, liveness: { ...handover.liveness, detail: failure } }
       }
       const handle = result.session
+      // Its program ran on through the outage, so it never heard a model or effort saved since.
+      const saved = store.whatItRunsOn(sessionId)
+      if (!handle.released && saved?.model != null) {
+        const { model, reasoningEffort } = handle.settings
+        const effort = saved.reasoningEffort ?? undefined
+        tellTheHandle(handle, sessionId, {
+          ...(saved.model === model.requested ? {} : { model: saved.model }),
+          ...(effort === reasoningEffort.requested ? {} : { effort: { value: effort } }),
+        })
+      }
       const start = store.nextOrdinal(sessionId)
       const session =
         live ??

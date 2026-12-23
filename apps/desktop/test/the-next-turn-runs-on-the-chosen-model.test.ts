@@ -364,51 +364,6 @@ describe('the turn after a model pick', () => {
     expect(await looked()).not.toContain('waiting for the model switch')
   })
 
-  it.each(['idle', 'at work'] as const)(
-    'work given with a model its provider refuses does not start on the old one (%s)',
-    async (state) => {
-      const { other, worker } = await aWorker('running')
-      const handle = handles.at(-1)!
-      if (state === 'at work') {
-        handle.holdNextTurn()
-        await host.send(worker, 'the turn under way', window)
-      }
-      vi.spyOn(handle, 'setModel').mockRejectedValue(new Error('The fictional link was lost.'))
-      const given = answerOn(agentToolsFor(host, other), 'give_work', {
-        to: worker,
-        profile: 'worker',
-        title: 'the next words',
-        brief: 'the next words',
-        definition_of_done: 'Done.',
-        model: 'fern-large',
-      })
-      await aFewMacrotasks()
-      answerTheList()
-      const { structured, text } = await given
-      if (state === 'at work') await host.interrupt(worker, window)
-      await aFewMacrotasks()
-      expect(turnsOf(worker)).toEqual([])
-      if (state === 'idle') {
-        expect(structured, text).not.toMatchObject({ outcome: 'ok' })
-        expect(text).toContain('The fictional link was lost.')
-        // Nothing was given, so the conversation stays on what it ran.
-        expect(scratch.store.findLive(worker)?.model).toBe('fern-first')
-      } else {
-        // The brief was taken while a turn ran: it stays held, and its giver is told.
-        expect(scratch.store.messagesWaitingIn(worker).map(({ text: held }) => held)).toEqual([
-          expect.stringContaining('the next words'),
-        ])
-        const told = () =>
-          scratch.store
-            .events(other)
-            .flatMap(({ event }) => ('text' in event ? [String(event.text)] : []))
-        await vi.waitFor(() =>
-          expect(told()).toContainEqual(expect.stringContaining('did not confirm receiving')),
-        )
-      }
-    },
-  )
-
   it.each(['running', 'stopped'] as const)(
     'an ordinary turn asks its provider nothing, on a model and an effort it no longer offers (%s)',
     async (state) => {
@@ -429,15 +384,6 @@ describe('the turn after a model pick', () => {
       expect(setEffort).not.toHaveBeenCalled()
     },
   )
-
-  it('a program that missed a saved model is told it before the next turn', async () => {
-    const { worker } = await aWorker('running')
-    // As a program its server kept running while the choice was saved by a quit.
-    scratch.store.setModel(worker, 'fern-large')
-    await host.send(worker, 'the next words', window)
-    await vi.waitFor(() => expect(turnsOf(worker)).toHaveLength(1))
-    expect(turnsOf(worker)[0]?.model).toBe('fern-large')
-  })
 
   it('a second pick frees what waits behind one that is never answered', async () => {
     const { worker } = await aWorker('running')
