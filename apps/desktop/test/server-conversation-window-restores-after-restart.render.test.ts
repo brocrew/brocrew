@@ -8,6 +8,7 @@ import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { useSurface } from '../src/renderer/src/composables/useSurface'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
+import type { SessionRecord } from '../src/renderer/src/lib/session-record'
 import type {
   ResumedSession,
   ReleasedSession,
@@ -32,9 +33,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it.each([
+const timesShown = (record: Readonly<SessionRecord> | null): number =>
+  (record?.control.items ?? []).filter((item) => 'text' in item && item.text === 'Keep working.')
+    .length
+
+it.each<{ held: boolean; owner: string; helper?: true }>([
   { held: false, owner: 'restored' },
   { held: true, owner: 'restored' },
+  { held: true, owner: 'restored', helper: true },
   { held: false, owner: 'another-window' },
   { held: true, owner: 'departed' },
   { held: true, owner: 'navigated-away' },
@@ -42,8 +48,8 @@ it.each([
   { held: false, owner: 'handed-back' },
   { held: false, owner: 'retry-navigated-away' },
 ])(
-  'restores the saved server conversation without stealing or retaining a departed window ($held, $owner)',
-  async ({ held, owner }) => {
+  'restores the saved server conversation without stealing or retaining a departed window ($held, $owner, $helper)',
+  async ({ held, owner, helper }) => {
     const retries = owner.startsWith('retry')
     const f = fixture('drop')
     const original = f.host()
@@ -60,6 +66,7 @@ it.each([
     const interrupted = vi.spyOn(providerHandle, 'interrupt')
     await original.recordOpenForQuit()
     await original.closeAll()
+    if (helper) vi.spyOn(f.world.store, 'parentOf').mockReturnValue('fictional-giver')
     f.nextLink()
     const reply = deferredRelease()
     const attached = deferredRelease()
@@ -130,6 +137,12 @@ it.each([
         return surface
       })!
       const restoring = mounted[0]!()
+      if (held) {
+        // Its server hasn't answered: the conversation is on screen as this app recorded it.
+        await vi.waitFor(() => expect(store.get(id)?.meta?.liveness.state).toBe('disconnected'))
+        expect(shown.activeId.value).toBe(id)
+        expect(timesShown(store.get(id))).toBe(1)
+      }
       await new Promise<void>((resolve) => setImmediate(resolve))
       if (owner === 'navigated-away') {
         gestures.dispatchEvent(new Event('click'))
@@ -193,16 +206,20 @@ it.each([
         expect(livenessMessages).toContainEqual(expect.objectContaining({ serverReattached: true }))
       }
       if (owner === 'departed') {
-        expect(shown.activeId.value).toBeNull()
-        expect((await app.look(id, other, true)).handover).toBe('attached')
+        await vi.waitFor(async () =>
+          expect((await app.look(id, other, true)).handover).toBe('attached'),
+        )
+        expect(store.isLive(id)).toBe(false)
       } else if (owner === 'navigated-away' || owner === 'retry-navigated-away') {
         // As with ordinary navigation, the window keeps its live conversation off screen.
+        await vi.waitFor(() => expect(store.isLive(id)).toBe(true))
         expect(shown.place.value).toBe('sessions')
         expect((await app.look(id, other, true)).handover).toBe('recorded')
         expect((await app.look(id, sink, true)).handover).toBe('attached')
       } else {
         expect(shown.activeId.value).toBe(id)
-        expect(store.isLive(id)).toBe(owner !== 'another-window')
+        await vi.waitFor(() => expect(store.isLive(id)).toBe(owner !== 'another-window'))
+        expect(timesShown(store.get(id))).toBe(1)
       }
       expect(app.unclaimedSessions().some((one) => one.sessionId === id)).toBe(false)
       f.expectOriginalTurn(id)

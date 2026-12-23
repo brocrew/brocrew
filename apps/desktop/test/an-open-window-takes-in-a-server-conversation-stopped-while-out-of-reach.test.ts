@@ -1,10 +1,13 @@
 import { expect, it, vi } from 'vitest'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
+import { THE_APPS_OWN_WORD } from '../src/renderer/src/lib/transcript-parts/lifecycle'
 import type { SessionStore } from '../src/renderer/src/lib/session-store-contract'
 import type { ResumedSession, SessionLiveness } from '../src/shared/runtime-ipc'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { deferredRelease } from './helpers/test-timing'
 import { stoppedWhileOutOfReach } from './lib/a-server-conversation-stopped-while-out-of-reach'
+import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 import { fakeBridge } from './lib/session-store-double'
 
@@ -71,4 +74,44 @@ it.each(['codex', 'claude'] as const)(
     }
   },
   30_000,
+)
+
+it.each(['codex', 'claude'] as const)(
+  'a window that opened a %s conversation from its record shows it as ended once its server answers without it',
+  async (provider) => {
+    const f = fixture('drop', [], undefined, provider)
+    const original = f.host()
+    const oldWindow = new RecordingSink('old-window')
+    const id = await create(original, oldWindow, f.connection.id, undefined, provider)
+    await executeRuntimeCommand(original, oldWindow, { kind: 'send', sessionId: id, text: 'Go.' })
+    await vi.waitFor(() => expect(f.world.store.theOpenTurn(id)).not.toBeNull())
+    await original.recordOpenForQuit()
+    await original.closeAll()
+    // The server was started again and answers late: it no longer has the conversation.
+    f.nextLink(true)
+    const reply = deferredRelease()
+    const asked = vi.fn(async () => await reply.promise)
+    f.holdStatusReply(asked)
+    const app = f.host()
+    try {
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled())
+      const window = aWindow(app, new RecordingSink('restored-window'))
+      expect(await window.look(id)).toBe(id)
+      expect(shown(window, id)).toEqual({ state: 'disconnected', open: false })
+      reply.release()
+      await vi.waitFor(() => expect(shown(window, id)).toEqual({ state: 'ended', open: false }))
+      // The page is read again and marks the turn that got no answer.
+      await vi.waitFor(() =>
+        expect(JSON.stringify(window.get(id)?.control.items)).toContain(
+          `turn failed — ${THE_APPS_OWN_WORD}`,
+        ),
+      )
+    } finally {
+      reply.release()
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      f.close()
+      await f.world.cleanUp()
+    }
+  },
 )
