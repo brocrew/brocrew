@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many/.test(process.env.PART ?? '')
     if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
     if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
@@ -141,6 +141,20 @@ try {
       const again_ = Date.now(), before = new Set(await ids()); log('START BESIDE', await begun(OK, 'Beside it: hello.')); log('ANSWERED BESIDE', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !before.has(id)), 60), 'whole', ((Date.now() - again_) / 1000).toFixed(1) + 's'); await shot('dropped-beside')
       const third = Date.now(), had = new Set(await ids()); log('A LOCAL START', await begun(LOCAL, 'Local beside it: hello.')); log('ANSWERED LOCALLY', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !had.has(id)), 60), 'whole', ((Date.now() - third) / 1000).toFixed(1) + 's')
       log('BACK', sh('heal', 'network', hung)); await wait(5000); log('START THERE AGAIN', await begun(H, 'Back again: hello.')); log('ANSWERED THERE', await until(async () => /Answer \d+\./.test(await words('main')), 60), '|', (await main()).slice(0, 160)); await end()
+    }
+    if (PART === 'many') {
+      // Many agents finish while BroCrew is closed. The server is out of reach as the next version opens; then a check finds it back and asks for all of them at once.
+      const count = Number(process.env.QUEUE), names = ['H-1'], ms = process.env.DELAY ?? '0'
+      for (let i = 2; i <= count; i++) { names.push(`H-${i}`); await begin(`H-${i}`, H, `Number ${i}: hello.`) }
+      const old = sh('version', hung); for (const n of names) await say(n, `Waits here ${n}, a slow 45 one.`); await wait(1500)
+      const open_ = async () => page.evaluate((ids_) => ids_.filter((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return /active/i.test((s?.closest('li') ?? s)?.innerText ?? '') }).length, names.map((n) => conv[n]))
+      log('WORKING AT THE QUIT', await open_(), 'of', count); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 55000)); log('ANSWERED THERE', sh('turns', hung).split('\n').filter((l) => /Waits here[^"]*"\]$/.test(l.trim())).length, 'of', count)
+      if (ms !== '0') log('SLOW', sh('slow', hung, ms)); sh('door', hung, 'shut'); appDir = join(here, 'apps/desktop-next'); mark = Date.now(); ({ app, page } = await open()); await wait(5000)
+      await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900); log('OPEN BEFORE THE CHECK', await open_()); sh('door', hung, 'open'); await wait(1000)
+      const from = Date.now(), at_ = () => ((Date.now() - from) / 1000).toFixed(1) + 's'; log('CHECKED', await page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=server-check]')]; b.forEach((e) => e.click()); return b.length }))
+      let last = null, replaced = null; while (Date.now() - from < 110000 && (replaced === null || Date.now() - from < 60000)) { const n = await open_(); if (n !== last) { log('STILL WAITING FOR THEIR ANSWER', n, 'at', at_()); last = n } if (replaced === null && sh('version', hung) !== old) { replaced = at_(); log('PROGRAM REPLACED at', replaced) } await wait(400) }
+      let got = 0; for (const n of names) { await go(n); await wait(500); const t = await words('[data-cy=transcript]'); const has = /Answer \d+\. I see/.test(t.slice(t.lastIndexOf('Waits here ' + n + ', a slow 45 one. Show'))); got += has ? 1 : 0; if (!has) log('NO ANSWER', n, t.slice(-200)) }
+      log('ANSWERS', got, 'of', count); await shot('many'); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('THE END'); process.exit(0)
     }
     if (/^(stuck|frozen|idle)$/.test(PART)) {
       const OLD = appDir, NEXT = join(here, 'apps/desktop-next'), version = () => sh('version', hung), old = version(), ms = process.env.DELAY ?? '0'
