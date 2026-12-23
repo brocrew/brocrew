@@ -32,6 +32,7 @@ import {
   apiRetryMessage,
   claudeBlock,
   refusalNotice,
+  claudeUnanswered,
 } from './normalize-parts/system-notices'
 import {
   messageTypeCategory,
@@ -230,7 +231,14 @@ export function normalizeMessage(
         return [{ type: 'background_work', running: [], source: message.subtype }]
       }
       if (message.subtype === 'api_retry') {
-        return [{ type: 'error', message: apiRetryMessage(message), fatal: false }]
+        return [
+          {
+            type: 'error',
+            message: apiRetryMessage(message),
+            fatal: false,
+            ...claudeUnanswered(message),
+          },
+        ]
       }
       if (message.subtype === 'session_writes_lost') {
         const lost = message.lost

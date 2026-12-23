@@ -11,6 +11,7 @@ import { errorFactsForEvent } from '../shared/error-diagnostic'
 import { providerDefinitions } from './providers'
 
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
+type Unanswered = NonNullable<ErrorEvent['unanswered']>
 type Display = Required<Omit<ErrorPresentation, 'providersWords' | 'whileOpen'>> &
   Pick<ErrorPresentation, 'providersWords'>
 
@@ -49,6 +50,12 @@ export function replacedSignInNotice(name: string): string {
     'when a newer sign-in to the same account is on this computer, and reopens this conversation. ' +
     `Signing in to ${name} again on the ${name} card in Providers gives it one.`
   )
+}
+
+function unansweredNotice(name: string, { attempt, of }: Unanswered): string {
+  const count =
+    attempt === undefined ? '' : of === undefined ? ` (${attempt})` : ` (${attempt} of ${of})`
+  return `No answer from ${name} yet. Trying again${count}.`
 }
 
 function signInWords(event: ErrorEvent, name: string | undefined): ErrorEvent {
@@ -112,6 +119,13 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       level: 'error',
       terminal: observed.billingRefused === true ? false : observed.fatal,
       repeat: 'same-message-once',
+    })
+  if (observed.unanswered !== undefined)
+    return presented(observed, {
+      message: unansweredNotice(name ?? 'the provider', observed.unanswered),
+      level: 'warn',
+      terminal: false,
+      repeat: 'in-place',
     })
   const supplied = errorPresentationSchema.safeParse(observed.presentation)
   if (supplied.success && supplied.data.message.trim() !== '') {

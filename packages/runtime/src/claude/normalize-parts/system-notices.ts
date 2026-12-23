@@ -3,7 +3,7 @@ import { providerDescriptor } from '@brobot2/shared'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { assistantErrorWords } from '../assistant-error'
 import { truncateToolSummary as truncate } from '../tool-summary'
-import { readString } from '../../wire-values'
+import { readField, readNumber, readString } from '../../wire-values'
 
 export function informationalLevel(message: Extract<SDKMessage, { type: 'system' }>): string {
   const level = (message as unknown as { level?: unknown }).level
@@ -53,6 +53,18 @@ export function apiRetryMessage(message: Extract<SDKMessage, { type: 'system' }>
   ].filter(Boolean)
   const why = typeof m.error === 'string' ? assistantErrorWords(m.error) : 'claude hit an API error'
   return `${why}; retrying${parts.length ? ` (${parts.join(', ')})` : ''}`
+}
+
+/** Claude Code writes null for the status of a request without an answer: no connection, or one lost. */
+export function claudeUnanswered(message: Extract<SDKMessage, { type: 'system' }>) {
+  return readField(message, 'error_status') === null
+    ? {
+        unanswered: {
+          attempt: readNumber(message, 'attempt'),
+          of: readNumber(message, 'max_retries'),
+        },
+      }
+    : {}
 }
 
 function refusalDetail(message: Extract<SDKMessage, { type: 'system' }>): string {

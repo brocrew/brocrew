@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
-import type { Provider } from '@brobot2/shared'
+import { providerDescriptor, type Provider } from '@brobot2/shared'
 import { transcriptMessageForDisplay } from '../src/main/error-presentation'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 
@@ -55,6 +55,39 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
   it('a failure with no such step reads as before', () => {
     expect(rowsOf(provider, refused('The fictional service is busy.', undefined))).toEqual([
       'The fictional service is busy.',
+      'turn failed',
+    ])
+  })
+
+  const tried = (attempt: number): RuntimeEvent => ({
+    type: 'error',
+    message: `fictional failure; retrying (attempt ${attempt}/10)`,
+    fatal: false,
+    unanswered: { attempt, of: 10 },
+  })
+  const name = providerDescriptor(provider).displayName
+
+  it('a provider that is not answering is one line that counts up', () => {
+    expect(rowsOf(provider, [tried(1), tried(2), tried(3)])).toEqual([
+      `No answer from ${name} yet. Trying again (3 of 10).`,
+    ])
+  })
+
+  it('a second outage in the same turn, after the agent went on, is a line of its own', () => {
+    const wentOn: RuntimeEvent = { type: 'assistant_message', text: 'Fictional progress.' }
+    expect(rowsOf(provider, [tried(1), tried(2), wentOn, tried(1)])).toEqual([
+      `No answer from ${name} yet. Trying again (2 of 10).`,
+      `No answer from ${name} yet. Trying again (1 of 10).`,
+    ])
+  })
+
+  it('without a count it is one line all the same, and the failure that ends it is its own', () => {
+    const waiting: RuntimeEvent = { ...tried(1), unanswered: {} } as RuntimeEvent
+    expect(
+      rowsOf(provider, [waiting, waiting, ...refused('Fictional connection lost.', undefined)]),
+    ).toEqual([
+      `No answer from ${name} yet. Trying again.`,
+      'Fictional connection lost.',
       'turn failed',
     ])
   })
