@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentRuntime, ProviderRuntimeContext } from '@brobot2/runtime'
 import type { RemoteRuntime } from '@brobot2/runtime/remote'
@@ -91,7 +92,7 @@ export interface LaunchedAgent {
     | 'beforeSkillDiscovery'
     | 'tempFolder'
     | 'scratchFolder'
-    | 'answersFolder'
+    | 'agentFolder'
   > & { readonly providerHome: string }
   /**
    * Read once the program has started, which writes some of these files itself. On a server it is
@@ -126,6 +127,8 @@ export type AgentDoor = DoorOfTheHost & {
     connectionId?: string,
     address?: string,
   ): string
+  /** A conversation there never started or was deleted: its folder goes when nothing is in it. */
+  leaveFolder?(profileId: string, folder: string): void
 }
 
 function skillOptions(
@@ -170,6 +173,7 @@ export function withAgentLaunch(
       onAServer(door.recorded().find((one) => one.id === connectionId))
         ? (asked ?? '').trim()
         : folders.resolveCwd(profileId, asked, address),
+    leaveFolder: (profileId, folder) => folders.dropUnusedFolder?.(profileId, folder),
     async launchAgent(agent) {
       const { provider, profileId, folder: cwd } = agent
       const record = door.recorded().find((one) => one.id === agent.connectionId)
@@ -228,7 +232,9 @@ export function withAgentLaunch(
       const launched = await door.launch(agent.connectionId, profileId, agent.owned)
       const providerHome = launched.folder
       const tempFolder = folders.tempFolder?.()
-      const answersFolder = folders.answersFolder?.(profileId, cwd)
+      const agentFolder = folders.agentFolder?.(profileId, cwd)
+      // An empty one may have gone with another conversation that used it.
+      if (agentFolder !== undefined) mkdirSync(cwd, { recursive: true })
       const { instructions, builtInSkills } = await prepareBeforeStart(
         folders,
         { provider, profileId, cwd, providerHome, context: agent.context() },
@@ -248,7 +254,7 @@ export function withAgentLaunch(
           ...(tempFolder === undefined
             ? {}
             : { tempFolder, scratchFolder: join(tempFolder, agent.address) }),
-          ...(answersFolder === undefined ? {} : { answersFolder }),
+          ...(agentFolder === undefined ? {} : { agentFolder }),
         },
         afterStart: () => {
           const { config, memoryNotes } = readAfterStart(folders, provider, providerHome)

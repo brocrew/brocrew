@@ -18,7 +18,7 @@ describe('the conversation block at this launch', () => {
       build: { id: 'fictional-build', commit: 'a'.repeat(40), dirty: false, schema: 7 },
     })
     expect(text).toContain(
-      '- Your working directory is `/tmp/fictional-work`.\n- This folder persists: files you leave here stay. Other conversations start elsewhere: give them full paths.',
+      '- Your working directory is `/tmp/fictional-work`.\n- This folder persists: files you leave here stay.',
     )
     expect(text).toContain('- Ask when something is destructive or ambiguous.')
     expect(text).toContain('This conversation was started by Ada.')

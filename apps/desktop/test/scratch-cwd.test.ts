@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { profileHome } from '../src/main/profiles'
 import {
-  answersFolder,
+  agentFolder,
   checkSessionCwd,
   expandHome,
   resolveSessionCwd,
@@ -48,14 +48,14 @@ describe('resolveSessionCwd', () => {
     const own = ['W52', 'W52', 'W3.7'].map((one) =>
       resolveSessionCwd(userData, 'reviewer', undefined, one),
     )
-    for (const cwd of [home, ...own]) expect(answersFolder(userData, 'reviewer', cwd)).toBe(home)
+    for (const cwd of [home, ...own]) expect(agentFolder(userData, 'reviewer', cwd)).toBe(home)
     for (const cwd of [
       join(home, 'work'),
       userData,
       join(own[0]!, 'deeper'),
       join(userData, 'W52'),
     ])
-      expect(answersFolder(userData, 'reviewer', cwd), cwd).toBeUndefined()
+      expect(agentFolder(userData, 'reviewer', cwd), cwd).toBeUndefined()
   })
 
   it('accepts an existing directory', () => {

@@ -229,6 +229,8 @@ export interface InstructionContext {
    * another conversation started this one.
    */
   readonly root: string | 'not-yet-numbered' | null
+  /** The profile's folder, when `cwd` is another; absent: `cwd` is it, or it is not known. */
+  readonly profileFolder?: string
   /** The folder for throwaway files on the machine it runs on; absent: it has none. */
   readonly tempFolder?: string
   /** The person's own instructions for this profile; null or blank adds no section. */
@@ -251,7 +253,11 @@ export interface TheBuildRunning {
 function dynamicLayer(context: InstructionContext): string[] {
   const lines: string[] = [
     `- Your working directory is \`${context.cwd}\`.`,
-    '- This folder persists: files you leave here stay. Other conversations start elsewhere: give them full paths.',
+    `- This folder persists: files you leave here stay.${
+      context.profileFolder === undefined
+        ? ''
+        : ` Older files and your other conversations' folders are in \`${context.profileFolder}\`: use full paths.`
+    }`,
     ...(context.tempFolder === undefined
       ? []
       : [

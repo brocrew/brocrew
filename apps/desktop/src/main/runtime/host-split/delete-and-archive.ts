@@ -34,7 +34,7 @@ import { counted } from '../../../shared/count-words'
 import { type TakeBackReady, type PieceEndings } from './piece-endings'
 import type { ServiceStarts } from './service-starts'
 
-type DeleteAndArchiveDeps = Pick<RuntimeHostDeps, 'resourcesRoot' | 'store'>
+type DeleteAndArchiveDeps = Pick<RuntimeHostDeps, 'door' | 'resourcesRoot' | 'store'>
 
 /** What DeleteAndArchive reaches in RuntimeHost, each read only when called. */
 interface DeleteAndArchiveHost {
@@ -405,6 +405,7 @@ export class DeleteAndArchive {
             'has it open, then delete again.',
         }
       }
+      const ranIn = tree.flatMap((one) => this.deps.store.recordedOne(one) ?? [])
       let wasStarred: boolean
       let deleted: TreeDeleted
       let showEndings: readonly (() => void)[]
@@ -543,6 +544,8 @@ export class DeleteAndArchive {
         this.host.takeBackWhatALaterFactMadeFalse(piece, 'taken-back-by-person')
         void this.host.tellItsGiverThePieceEnded(piece, 'closed', null, { who: 'a-person' })
       }
+      for (const { profileId, cwd } of ranIn)
+        if (profileId !== null) this.deps.door.leaveFolder?.(profileId, cwd)
       const root = this.deps.resourcesRoot?.() ?? null
       if (root !== null) {
         // Asked again at each removal: a keep in the awaits between can name the same bytes again.

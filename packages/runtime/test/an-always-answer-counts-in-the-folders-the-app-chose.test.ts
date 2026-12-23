@@ -17,9 +17,9 @@ afterEach(() => {
 })
 
 /** Answers one card with always in a conversation at `cwd`; what Claude Code was then told. */
-async function always(cwd: string, answersFolder?: string) {
+async function always(cwd: string, agentFolder?: string) {
   mkdirSync(cwd, { recursive: true })
-  const fake = await startFake({ home: cwd, ...(answersFolder ? { answersFolder } : {}) })
+  const fake = await startFake({ home: cwd, ...(agentFolder ? { agentFolder } : {}) })
   const answer = fake.canUse('Bash', { command: 'make build' }, toolOpts('one', CLI_SUGGESTS.make))
   await vi.waitFor(has(fake.events, (event) => event.type === 'permission_request'))
   const { grants } = firstOfType(fake.events, 'permission_request').scope
@@ -30,9 +30,9 @@ async function always(cwd: string, answersFolder?: string) {
   await fake.consumer
   return { told: told.updatedPermissions?.map((one) => one.destination), file: grants?.alwaysFile }
 }
-const allowedAt = async (cwd: string, answersFolder?: string): Promise<unknown> => {
+const allowedAt = async (cwd: string, agentFolder?: string): Promise<unknown> => {
   mkdirSync(cwd, { recursive: true })
-  const fake = await startFake({ home: cwd, ...(answersFolder ? { answersFolder } : {}) })
+  const fake = await startFake({ home: cwd, ...(agentFolder ? { agentFolder } : {}) })
   const { settings } = fake.sdkOptions()
   await fake.handle.close()
   fake.fq.end()

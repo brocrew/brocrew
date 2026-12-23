@@ -107,7 +107,7 @@ import { locateOffTheMainThread, settingsLocations } from './settings-locations'
 import { snapshotFor } from './provider-snapshots'
 import { ThemeStore } from './themes/store'
 import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'
-import { answersFolder, resolveSessionCwd } from './runtime/scratch-cwd'
+import { agentFolder, dropUnusedFolder, resolveSessionCwd } from './runtime/scratch-cwd'
 import { resourcesRoot } from './resources/resources'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
@@ -369,7 +369,8 @@ export async function composeRuntimeHost(
     savedMethodsFolder: (profile) => savedMethodsFolder(userData, profile),
     resolveCwd: (profileId, requested, address) =>
       resolveSessionCwd(userData, profileId, requested, address),
-    answersFolder: (profileId, cwd) => answersFolder(userData, profileId, cwd),
+    agentFolder: (profileId, cwd) => agentFolder(userData, profileId, cwd),
+    dropUnusedFolder: (profileId, cwd) => dropUnusedFolder(userData, profileId, cwd),
     tempFolder: () => makeTempFolder(userData),
     shipped: shippedSkills,
     readTextPack: () => readTextPack(process.env, app.isPackaged, shippedVersion),

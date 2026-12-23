@@ -993,7 +993,7 @@ describe('the workspace rules in the conversation block', () => {
       const text = thisConversationText(context({ profileSlug }))
       expect(text).toContain(
         '- Your working directory is `/tmp/work`.\n' +
-          '- This folder persists: files you leave here stay. Other conversations start elsewhere: give them full paths.\n' +
+          '- This folder persists: files you leave here stay.\n' +
           '- Ask when something is destructive or ambiguous.',
       )
       expect(text.split('This folder persists:').length - 1).toBe(1)

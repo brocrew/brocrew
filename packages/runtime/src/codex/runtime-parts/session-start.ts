@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import type { CodexTransport } from '../codex-transport'
 import { agentGitHubEnv } from '../../internal/child-env'
 import type { ConfigReadResponse } from '../protocol/v2/ConfigReadResponse'
@@ -59,6 +61,7 @@ export function openingParams(
   workRoots: readonly string[],
   managedPluginMcp: readonly ManagedPluginMcpServer[] | undefined,
   coreMcp?: AgentMcpLaunch,
+  rootMarker?: string,
 ) {
   return threadOpeningParams(
     {
@@ -72,6 +75,7 @@ export function openingParams(
       managedPluginMcp,
       coreMcp,
       coreToolNames: agentTools?.tools.map((one) => one.name),
+      rootMarker,
     },
     opening === 'started' ? null : targetRef!.sessionId,
   )
@@ -136,4 +140,21 @@ export async function logInWithCodexKey(
   const state = await probeCodexAuth(transport)
   if (signIn?.answersOnAKey?.(state) !== true)
     throw new AuthUnavailableError('codex', 'Codex did not start with the selected API key')
+}
+
+/**
+ * Codex looks above `cwd` for `AGENTS.md` only from a folder that holds a marker. The provider's home
+ * marks the agent's own folder, so a file there counts in the folders the app chose inside it.
+ */
+export function agentInstructionsMarker(
+  agentFolder: string | undefined,
+  providerHome: string,
+  cwd: string,
+): string | undefined {
+  return agentFolder !== undefined &&
+    agentFolder !== cwd &&
+    dirname(providerHome) === agentFolder &&
+    existsSync(join(agentFolder, 'AGENTS.md'))
+    ? basename(providerHome)
+    : undefined
 }

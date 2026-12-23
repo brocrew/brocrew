@@ -30,6 +30,7 @@ import {
   withKeyErrorDetail,
 } from './runtime-parts/session-views'
 import {
+  agentInstructionsMarker,
   enrolledGitHubShellOverrides,
   openingParams,
   assertPromptingProfile,
@@ -197,6 +198,7 @@ export class CodexSessionHandle implements SessionHandle {
     apiKey?: string,
     private readonly signIn?: CodexFolderSignIn,
     private readonly tempFolder?: string,
+    private readonly agentFolder?: string,
   ) {
     this._targetRef = targetRef ?? null
     this.managedPluginReadiness = new ManagedPluginSessionReadiness(
@@ -454,6 +456,7 @@ export class CodexSessionHandle implements SessionHandle {
         workRoots,
         this.managedPluginMcp,
         coreMcp,
+        agentInstructionsMarker(this.agentFolder, this.providerHome, this.cwd),
       ),
     )
     const answerBytes = this.transport.responseBytes?.(

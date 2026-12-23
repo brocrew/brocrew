@@ -1,4 +1,4 @@
-import { accessSync, constants, mkdirSync, statSync } from 'node:fs'
+import { accessSync, constants, mkdirSync, rmdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { afterTheHome } from '../../shared/home-spelling'
@@ -49,18 +49,24 @@ export function resolveSessionCwd(
 }
 
 /**
- * Where a conversation's answers to stop asking are kept, for one in a folder BroCrew chose: the
- * profile's folder, so they count in all of those. None for a folder a person or the work named.
+ * The profile's folder, for a conversation in a folder BroCrew chose: what is kept there for the
+ * agent counts in all of those. None for a folder a person or the work named.
  */
-export function answersFolder(
-  userData: string,
-  profileId: string,
-  cwd: string,
-): string | undefined {
+export function agentFolder(userData: string, profileId: string, cwd: string): string | undefined {
   const home = profileHome(userData, profileId)
   return cwd === home || (dirname(cwd) === home && OWN_FOLDER.test(basename(cwd)))
     ? home
     : undefined
+}
+
+/** Removes a folder BroCrew chose that nothing was ever put in; one that holds anything stays. */
+export function dropUnusedFolder(userData: string, profileId: string, cwd: string): void {
+  if (cwd === profileHome(userData, profileId) || !agentFolder(userData, profileId, cwd)) return
+  try {
+    rmdirSync(cwd)
+  } catch {
+    // It holds something, or is gone.
+  }
 }
 
 /**
