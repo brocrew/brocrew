@@ -250,6 +250,55 @@ describe('an agent’s expired sign-in, renewed where it is read', () => {
     },
   )
 
+  it('🔴 a message its provider refused shows the panel too, under what says so', async () => {
+    const runtime = theBridge()
+    const refused = (onAKey: boolean) => {
+      const r = record([
+        { type: 'session', state: 'started', ref: SESSION.ref! },
+        { type: 'user_turn', text: 'Read the fictional menu.' },
+        {
+          type: 'error',
+          message: 'Your access token could not be refreshed. Please log out and sign in again.',
+          fatal: false,
+          cause: 'auth',
+          ...(onAKey ? { onAKey: true as const } : {}),
+          presentation: {
+            message: onAKey
+              ? 'Key refused. Check its balance or switch connection.'
+              : 'Codex refused this sign-in. Sign in again in Settings → Providers.',
+            level: 'error',
+            terminal: false,
+            repeat: 'each',
+          },
+        },
+        { type: 'turn', state: 'failed', loginRefused: true },
+      ] satisfies TranscriptEvent[])
+      r.meta = SESSION
+      return mount(
+        ConversationPane as Component,
+        paneProps({ record: r, capabilities: CAPABILITY_FIXTURE }),
+        { width: 1200, height: 900 },
+      )
+    }
+    const onAKey = refused(true)
+    await settled()
+    expect(runtime.checkProviderAuth).not.toHaveBeenCalled()
+    expect(onAKey.host.querySelector('[data-cy="pane-sign-in"]')).toBeNull()
+
+    const m = refused(false)
+    await settled()
+    expect(m.q('notice-error').innerText).toContain(
+      'Codex refused this sign-in. Sign in again in Settings → Providers.',
+    )
+    expect(runtime.checkProviderAuth).toHaveBeenCalledExactlyOnceWith({
+      provider: 'codex',
+      profileId: PROFILE,
+    })
+    m.q('pane-sign-in').querySelector<HTMLElement>('[data-cy="sign-in-start"]')!.click()
+    await settled()
+    expect(runtime.signInProvider).toHaveBeenCalledWith({ provider: 'codex', profileId: PROFILE })
+  })
+
   it('⚑ the control: with no refusal on screen it asks nothing and draws nothing', async () => {
     const runtime = theBridge()
     const r = record([])
