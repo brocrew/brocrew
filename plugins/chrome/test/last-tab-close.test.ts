@@ -116,3 +116,27 @@ it('looks again for a Chrome that took too long to end, and opens a new one once
   expect((await f.browser.ensure('fern')).generation).toBe(2)
   expect(f.launch).toHaveBeenCalledTimes(2)
 })
+
+it('opens Chrome again at once when the last one goes away before it answers the close', async () => {
+  const f = browserFixture({ closeMs: 40 })
+  vi.spyOn(chromeLiveness, 'inspectChrome').mockReturnValue('ended')
+  vi.spyOn(chromeLiveness, 'readChromeProcessList').mockResolvedValue('fictional listing')
+  f.launch
+    .mockResolvedValueOnce(f.context as unknown as BrowserContext)
+    .mockResolvedValueOnce(new Context() as unknown as BrowserContext)
+  await f.browser.ensure('fern')
+  let connected = true
+  const send = vi.fn(() => {
+    connected = false
+    f.context.emit('close')
+    f.context.driver.emit('disconnected')
+    return new Promise(() => {})
+  })
+  Object.assign(f.context.driver, {
+    isConnected: () => connected,
+    newBrowserCDPSession: async () => ({ send, detach: async () => {} }),
+  })
+  await f.browser.requestClose('fern', new AbortController().signal, true)
+  expect((await f.browser.ensure('fern')).generation).toBe(2)
+  expect(send).toHaveBeenCalledExactlyOnceWith('Browser.close')
+})
