@@ -404,16 +404,25 @@ it('shows a persistent catalogue failure only after the bounded post-Check retri
   expect(modelList).toHaveBeenCalledTimes(before + 6)
 })
 
-it('drops late setup completion after the card closes and cancels its own operation', async () => {
-  const { m, bridge, publish, readVersions } = fixture()
+it('an install keeps going when the card closes, and the card shows it finish on return', async () => {
+  const { m, props, bridge, publish, readVersions } = fixture()
   await settle()
   m.q('install-program').click()
   await settle()
   m.unmount()
-  publish({ phase: 'installed', progress: 'Installed.', exitCode: 0 })
   await settle()
-  expect(bridge.cancel).toHaveBeenCalledExactlyOnceWith('claude')
-  expect(readVersions).not.toHaveBeenCalled()
+  expect(bridge.cancel).not.toHaveBeenCalled()
+  const back = mount(
+    defineComponent({ setup: () => () => h(ScreenCard, { ...props }) }),
+    {},
+    { width: 800, height: 1200 },
+  )
+  await settle()
+  expect(back.q('install-progress').textContent).toContain('Downloading Claude Code')
+  expect(back.q('install-program').hasAttribute('disabled')).toBe(true)
+  publish({ phase: 'installed', progress: 'Installed.', exitCode: 0 })
+  await vi.waitFor(() => expect(readVersions).toHaveBeenCalledTimes(1))
+  expect(bridge.cancel).not.toHaveBeenCalled()
 })
 
 it('does not start a catalogue retry when a pending Check finishes after close', async () => {
