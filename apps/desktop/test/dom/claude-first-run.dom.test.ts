@@ -53,6 +53,11 @@ async function checkAgain(m: ReturnType<typeof mount>): Promise<HTMLButtonElemen
     (button) => button.textContent?.trim() === 'Check again',
   )!
 }
+/** Every button that reads "Cancel sign-in". */
+const cancelSignIns = (m: ReturnType<typeof mount>): Element[] =>
+  [...m.host.querySelectorAll('button')].filter(
+    (button) => button.textContent?.trim() === 'Cancel sign-in',
+  )
 async function settle() {
   for (let i = 0; i < 6; i++) {
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -295,6 +300,7 @@ it('runs one mocked installer gesture, reports progress, and cancels without a t
   expect(bridge.install).toHaveBeenCalledExactlyOnceWith('claude')
   expect(m.q('install-program').hasAttribute('disabled')).toBe(true)
   expect(m.q('install-progress').textContent).toContain('Downloading Claude Code')
+  expect(cancelSignIns(m)).toHaveLength(0)
   m.q('install-program').click()
   expect(bridge.install).toHaveBeenCalledTimes(1)
   m.q('install-cancel').click()
@@ -383,6 +389,7 @@ it('uses CLI-owned browser sign-in and automatically retries a warming model cat
   expect(m.q('native-sign-in-link').getAttribute('href')).toBe(
     'https://claude.ai/oauth/authorize?state=fictional-harbor',
   )
+  expect(cancelSignIns(m).length).toBeGreaterThan(0)
   signedIn()
   publish({
     phase: 'signed-in',
