@@ -104,40 +104,6 @@ export class CapturingRuntime extends FakeRuntime {
 /** ⚑ Bounded: 400 × 10 ms at most, then a named failure. */
 export { waitFor } from './host-fixture'
 
-/**
- * `agent-folders.ts`'s own wiring over a throwaway folder: compose, publish for a launch only, and
- * read.
- */
-export function instructionsAsTheAppReadsThem(
-  userData: string,
-): NonNullable<RuntimeHostDeps['readInstructions']> {
-  return (provider, cwd, providerHome, context, _pack, use) => {
-    const composed = profileBundleSpans(context)
-    const bundle =
-      use === 'a-launch'
-        ? publishProfileBundle(provider, providerHome, composed.text)
-        : profileBundleAt(provider, providerHome, composed.text)
-    const read = readSessionInstructions({
-      provider,
-      cwd,
-      providerHome,
-      bundle,
-      bundleComposed: composed,
-      thisConversation: thisConversationSpans(context, toolsToldInTextFor(provider)),
-      workspaceFile: join(brobotWorkspace(userData), CLAUDE_INSTRUCTIONS_FILE),
-      workspaceOwnFiles: workspaceOwnFilesIn(userData),
-      home: userData,
-    })
-    return {
-      instructions: read.instructions,
-      systemHint: read.systemHint ?? undefined,
-      ...(read.firstTurnLead === null ? {} : { firstTurnLead: read.firstTurnLead }),
-      memoryLoaded: read.memoryLoaded,
-      profileFile: read.profileFile,
-    }
-  }
-}
-
 export class F093World {
   readonly userData = mkdtempSync(join(tmpdir(), 'brobot2-f093-gaps-'))
   readonly project = join(this.userData, 'project')
@@ -193,10 +159,32 @@ export class F093World {
       whichBuild: () => ({ id: 'abc1234', commit: 'abc1234def', dirty: false, schema: 7 }),
       ...(withInstructions
         ? {
-            readInstructions: (...asked) => ({
-              ...instructionsAsTheAppReadsThem(userData)(...asked),
-              context: asked[3],
-            }),
+            readInstructions: (provider, cwd, providerHome, context, _pack, use) => {
+              const composed = profileBundleSpans(context)
+              const bundle =
+                use === 'a-launch'
+                  ? publishProfileBundle(provider, providerHome, composed.text)
+                  : profileBundleAt(provider, providerHome, composed.text)
+              const read = readSessionInstructions({
+                provider,
+                cwd,
+                providerHome,
+                bundle,
+                bundleComposed: composed,
+                thisConversation: thisConversationSpans(context, toolsToldInTextFor(provider)),
+                workspaceFile: join(brobotWorkspace(userData), CLAUDE_INSTRUCTIONS_FILE),
+                workspaceOwnFiles: workspaceOwnFilesIn(userData),
+                home: userData,
+              })
+              return {
+                instructions: read.instructions,
+                systemHint: read.systemHint ?? undefined,
+                ...(read.firstTurnLead === null ? {} : { firstTurnLead: read.firstTurnLead }),
+                memoryLoaded: read.memoryLoaded,
+                profileFile: read.profileFile,
+                context,
+              }
+            },
           }
         : {}),
       ...extra,
