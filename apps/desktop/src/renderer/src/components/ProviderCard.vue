@@ -172,6 +172,7 @@ const signInAccess = createProviderAccess(
   subscription,
 )
 const { auth: signInAuth, authBusy, asked, withGesture, check } = signInAccess
+const signingIn = computed(() => authBusy.value === 'signing-in' || nativeSetup.signingIn.value)
 const authNotice = ref<string | null>(null)
 const authNoticeSummary = ref<string | null>(null)
 /** Whether the notice above warns or refuses, rather than saying how a gesture is going. */
@@ -579,7 +580,7 @@ defineExpose({ beginSetup })
                     Sign out
                   </button>
                   <button
-                    v-if="authBusy === 'signing-in' || (nativeSignIn && nativeSetup.busy.value)"
+                    v-if="signingIn"
                     type="button"
                     data-cy="provider-cancel-sign-in"
                     @click="cancelSignIn"
@@ -615,12 +616,7 @@ defineExpose({ beginSetup })
                     >
                       {{ signInAuth.state === 'stale' ? 'Sign in again' : 'Sign in' }}
                     </button>
-                    <button
-                      v-if="nativeSetup.busy.value"
-                      type="button"
-                      class="bb-button"
-                      @click="cancelSignIn"
-                    >
+                    <button v-if="signingIn" type="button" class="bb-button" @click="cancelSignIn">
                       Cancel sign-in
                     </button>
                     <button
@@ -686,13 +682,7 @@ defineExpose({ beginSetup })
         </template>
         <template #unlisted>
           <ProviderLimitLines v-if="!programMissing" v-bind="limitLines" />
-          <button
-            v-if="authBusy === 'signing-in' || nativeSetup.busy.value"
-            type="button"
-            @click="cancelSignIn"
-          >
-            Cancel sign-in
-          </button>
+          <button v-if="signingIn" type="button" @click="cancelSignIn">Cancel sign-in</button>
         </template>
       </ProviderConnections>
     </div>
@@ -751,7 +741,7 @@ defineExpose({ beginSetup })
                 Use an API key
               </button>
               <button
-                v-if="authBusy === 'signing-in' || nativeSetup.busy.value"
+                v-if="signingIn"
                 type="button"
                 class="bb-button"
                 data-cy="setup-cancel-sign-in"
