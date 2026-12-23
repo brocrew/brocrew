@@ -385,9 +385,7 @@ const providerChecks = computed(() =>
 /** The server the page starts on, when it could not be reached. */
 const unreachedServer = computed(() => {
   const row = launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)
-  return onAServer.value && row?.auth?.state === 'unknown' && row.auth.server !== undefined
-    ? row.name
-    : null
+  return row?.auth?.state === 'unknown' && row.auth.server !== undefined ? row.name : null
 })
 /** The way back from a server that could not be reached: check it again, then read its list. */
 const checkingServer = ref(false)

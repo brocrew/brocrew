@@ -24,7 +24,8 @@ export interface EndpointModel {
 export type EndpointListing =
   | { readonly models: readonly EndpointModel[] }
   | {
-      readonly refused: Extract<ApiKeyCheck, { ok: false }>
+      /** `unreached`: nothing answered at its address. */
+      readonly refused: Extract<ApiKeyCheck, { ok: false }> & { readonly unreached?: true }
       /** False when no usable answer came back, which is not the endpoint refusing. */
       readonly answered: boolean
       readonly cause?: unknown
@@ -69,7 +70,11 @@ export async function readEndpointModels(
       signal: signal ? AbortSignal.any([signal, within]) : within,
     })
   } catch (cause) {
-    return unusable(`Couldn't reach ${host}.`, cause)
+    return {
+      refused: { ok: false, reason: `Couldn't reach ${host}.`, unreached: true },
+      answered: false,
+      cause,
+    }
   }
   const { status } = response
   if ((status === 401 || status === 403) && !start.apiKey)
