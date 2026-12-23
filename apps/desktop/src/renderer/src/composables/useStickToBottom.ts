@@ -76,7 +76,9 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
       node.scrollTop = node.scrollHeight
     lookedAt = sizeOf(node)
     const away = !endInView.value
-    if (measure(node) && away && !stuck) leftTheEnd = false
+    // A box further down than its last scroll event said has a move down still to be told, so that
+    // event decides whether the reader arrived.
+    if (measure(node) && away && !stuck && node.scrollTop <= was) leftTheEnd = false
   }
 
   function resume(): void {

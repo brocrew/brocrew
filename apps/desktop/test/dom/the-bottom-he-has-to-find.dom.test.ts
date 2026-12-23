@@ -151,6 +151,31 @@ describe('§1 · the first anchor, and the rule it must not break', () => {
   })
 })
 
+it('a reader back at the end is followed, also when a line lands before the browser says so', async () => {
+  const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
+  const page = paged(run(1_000, 60))
+  // The first new line is short, so the end stays in view when it lands.
+  const short = document.createElement('style')
+  short.textContent =
+    '.entry[data-ordinal="1060"] { height: 8px; min-height: 0; margin: 0; padding: 0; overflow: hidden }'
+  page.view.host.append(short)
+  await frame()
+  const box = page.box()
+  box.scrollTop -= 300
+  await frame()
+  await frame()
+  const tall = box.scrollHeight
+  box.scrollTop = tall
+  await page.append()
+  expect(box.scrollHeight - tall).toBeGreaterThan(0)
+  expect(box.scrollHeight - tall).toBeLessThanOrEqual(40)
+  await frame()
+  await frame()
+  await page.append()
+  await page.append()
+  expect(fromBottom(box)).toBe(0)
+})
+
 describe('the window changes size', () => {
   const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
   // The left menu folds and the side panel moves after the window, so the box changes in steps.
