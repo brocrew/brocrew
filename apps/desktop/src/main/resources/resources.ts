@@ -355,7 +355,15 @@ export function keepResource(
       ? (temporary: string) => prepareResourceClone(sourcePath, temporary, bytes.length, matches)
       : undefined
     writing = true
-    writeAtomicallySync(kept, bytes, { prepare })
+    // Its last step opens the kept file, which Electron would take for a folder if it ends in `.asar`.
+    // The write ends before it returns, so nothing else runs with this set.
+    const before = process.noAsar
+    process.noAsar = true
+    try {
+      writeAtomicallySync(kept, bytes, { prepare })
+    } finally {
+      process.noAsar = before
+    }
     return { ok: true, created: true }
   } catch (error) {
     // Nothing stood at the name before the write, so whatever stands there now is this call's,
