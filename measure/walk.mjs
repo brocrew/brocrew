@@ -217,7 +217,7 @@ try {
       log('SETTINGS', await (async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(1500); return (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 200) })())
       await go('H-1'); log('THE FIRST ONE ENDS', await until(async () => /Answer \d+\. I see[^]*Busy 1/.test((await words('[data-cy=transcript]')).split('Show what was sent').at(-1)), 200), which())
       await press('[data-cy=new-conversation]'); await wait(1000); log('REPLACED ONCE QUIET', await until(async () => version() !== old, 60)); await wait(6000); log('MODELS', which(), await list())
-      await say('N-1', 'On the new program.'); await wait(14000); log('CARRIES ON', which(), (await words('[data-cy=transcript]')).slice(-330)); await begin('N-3', H, 'New on the new program: hello.')
+      await go('N-1'); await page.locator('[data-cy=prompt-input]').first().fill('On the new program.'); log('SEND IS FREE AFTER', await until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 90)); await shot('older-carries-on'); await say('N-1', 'On the new program.'); await wait(14000); log('CARRIES ON', which(), (await words('[data-cy=transcript]')).slice(-330)); await begin('N-3', H, 'New on the new program: hello.')
       for (const n of ['H-1', 'N-1', 'N-2', 'N-3']) { await go(n); await wait(700); log(n, 'turn failed', ((await words('[data-cy=transcript]')).match(/turn failed/g) ?? []).length) } await end()
     }
     if (PART === 'busy') {
