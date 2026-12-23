@@ -162,4 +162,11 @@ async function main() {
   summary.dataKept = ['conversations', 'turns'].every((key) => summary.dataAfter[key] >= summary.dataBefore[key]) && summary.dataAfter.events >= summary.dataBefore.events
   say('after', JSON.stringify(summary.cameBack), summary.mainProcessesAfterAMinute)
 }
-main().catch((e) => { summary.notes.push(String(e?.stack ?? e)); say('FAILED', String(e?.stack ?? e)); process.exitCode = 1 }).finally(save)
+main()
+  .catch((e) => { summary.notes.push(String(e?.stack ?? e)); say('FAILED', String(e?.stack ?? e)); process.exitCode = 1 })
+  .finally(() => {
+    save()
+    // The app this run started must not keep the run alive: end what is left of BroCrew, and leave.
+    for (const row of mains()) spawnSync('taskkill', ['/PID', String(row.ProcessId), '/T', '/F'], { windowsHide: true })
+    process.exit(process.exitCode ?? 0)
+  })
