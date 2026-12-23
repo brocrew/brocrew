@@ -44,7 +44,7 @@ function runClaude(
 }
 
 /** The `claude` the account's PATH runs, so the sign-in command names that same program. */
-function claudeOnPath(env: NodeJS.ProcessEnv): string | null {
+export function claudeOnPath(env: NodeJS.ProcessEnv): string | null {
   for (const folder of (env['PATH'] ?? '').split(delimiter).filter(Boolean)) {
     const program = join(folder, 'claude')
     try {
