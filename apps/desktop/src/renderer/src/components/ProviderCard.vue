@@ -37,6 +37,7 @@ import { modelsAfterConnection } from '../lib/models-after-connection'
 import { useProviderSetup } from '../composables/useProviderSetup'
 import { useProviderCardUsage } from '../composables/useProviderCardUsage'
 import { useProviderCardSetup } from '../composables/useProviderCardSetup'
+import ProgramNotice from './ProgramNotice.vue'
 import ProviderInstall from './ProviderInstall.vue'
 import ProviderLimitLines from './ProviderLimitLines.vue'
 import ProviderMark from './ProviderMark.vue'
@@ -497,7 +498,7 @@ defineExpose({ beginSetup })
         </span>
         <h2>{{ name }}</h2>
       </div>
-      <p v-if="programMissing && !props.setup?.install" class="line" role="status">
+      <p v-if="programMissing && props.setup === undefined" class="line" role="status">
         Reading installation details…
       </p>
       <ProviderInstall
@@ -510,6 +511,11 @@ defineExpose({ beginSetup })
         :docs="props.setup?.install?.docs ?? ''"
         @install="nativeSetup.install()"
         @cancel="nativeSetup.cancel()"
+      />
+      <!-- One this app can't install says where to get it. -->
+      <ProgramNotice
+        v-else-if="programMissing && props.version?.program"
+        :program="props.version.program"
       />
       <ProviderBandFacts v-else :version="props.version" :running="bandRunning" />
       <button
