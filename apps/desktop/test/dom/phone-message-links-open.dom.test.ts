@@ -103,6 +103,21 @@ it('a link with a title and a label in the place of its id goes to the Mac as wr
     .not.toBe('none')
 })
 
+it('a number that nothing holds is plain text on the phone, as typed', async () => {
+  const { host, link } = await phoneWithMessage((body) =>
+    body.kind === 'resolveLink'
+      ? Promise.resolve(
+          Response.json({
+            value: { state: 'none', kind: 'piece', title: null, status: null, opens: null },
+          }),
+        )
+      : undefined,
+  )
+  await expect.poll(() => link()).toBeNull()
+  expect(host.textContent).toContain('Ask W10 about it.')
+  expect(host.textContent).not.toContain('Unavailable')
+})
+
 it('a link to a place the phone cannot open, such as an agent, shows as unavailable', async () => {
   const { link } = await phoneWithMessage((body) =>
     body.kind === 'resolveLink'

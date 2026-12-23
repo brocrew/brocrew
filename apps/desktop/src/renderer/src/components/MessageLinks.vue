@@ -8,6 +8,7 @@ import {
   type ResolveMessageLink,
   type ResolvedMessageLink,
 } from '../lib/message-links'
+import { A_LABEL } from '../../../shared/link-resolution'
 import { TOAST_MS } from '../lib/overlay-store'
 
 const props = defineProps<{
@@ -30,6 +31,8 @@ const reads = new Map<string, Promise<ResolvedMessageLink>>()
 const inFlight = new Map<string, { reading: Promise<ResolvedMessageLink>; fresh: boolean }>()
 const freshAfter = new Map<string, Promise<ResolvedMessageLink>>()
 const finished = new Set<string>()
+/** How long a number that nothing holds is remembered: the work may be given a moment later. */
+const NO_OWNER_MS = 3000
 const scanned = new WeakSet<Element>()
 let observer: MutationObserver | null = null
 let active: HTMLButtonElement | null = null
@@ -101,6 +104,12 @@ function settled(
 ): void {
   if (inFlight.get(target)?.reading === reading) inFlight.delete(target)
   if (!alive || reads.get(target) !== reading) return
+  if (answer?.state === 'none')
+    setTimeout(() => {
+      if (reads.get(target) !== reading) return
+      reads.delete(target)
+      finished.delete(target)
+    }, NO_OWNER_MS)
   paintTarget(target, answer)
   finished.add(target)
   while (finished.size > 512) {
@@ -165,8 +174,17 @@ function copyText(event: ClipboardEvent): void {
   event.preventDefault()
 }
 
+/** A number nothing holds, typed as plain words, is plain words again: no icon, nothing to press. */
+function asText(button: HTMLButtonElement, target: string): void {
+  if (active === button) hide()
+  button.replaceWith(document.createTextNode(target))
+}
+
 function paint(button: HTMLButtonElement, answer: ResolvedMessageLink | null): void {
   if (!alive || !button.isConnected) return
+  const target = button.getAttribute(MESSAGE_LINK_ATTRIBUTE)!
+  // A link written with a title keeps its place and says so when pressed; only a bare number goes.
+  if (answer?.state === 'none' && A_LABEL.test(target)) return asText(button, target)
   const unavailable = answer === null || answer.state === 'unavailable' || answer.opens === null
   button.dataset.linkState = unavailable ? 'unavailable' : answer.state
   if (unavailable) button.setAttribute('aria-description', LINK_UNAVAILABLE)

@@ -86,7 +86,7 @@ chatRenderer.core.ruler.after('text_join', 'work-label-links', (state) => {
       if (token.type !== 'text' || linked) {
         children.push(token)
       } else {
-        const labels = /(?<![\w./\\-])W\d+(?:\.\d+)*(?![\w/\\-]|\.[\w/\\])/g
+        const labels = /(?<![\w./\\-])W[1-9]\d*(?:\.[1-9]\d*)*(?![\w/\\-]|\.[\w/\\])/g
         let start = 0
         for (const hit of token.content.matchAll(labels)) {
           const text = new state.Token('text', '', 0)

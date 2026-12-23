@@ -10,6 +10,7 @@ import {
   parseLinkTarget,
   unavailableLink,
   deletedLink,
+  noOwnerLink,
   linkKindOf,
   type LinkResolution,
 } from '../src/shared/link-resolution'
@@ -36,7 +37,7 @@ function fullRead(world: AServiceWorld, host: RuntimeHost, target: string): Link
         }
   }
   if (parsed.kind === 'piece' && 'label' in parsed && pieceNumbersOf(parsed.label) === null)
-    return unavailableLink('piece')
+    return noOwnerLink()
   const piece =
     parsed.kind === 'piece'
       ? 'label' in parsed
@@ -44,7 +45,7 @@ function fullRead(world: AServiceWorld, host: RuntimeHost, target: string): Link
         : world.store.workById(parsed.id)
       : null
   if (parsed.kind === 'piece' && piece === null)
-    return 'label' in parsed ? unavailableLink('piece') : deletedLink('piece')
+    return 'label' in parsed ? noOwnerLink() : deletedLink('piece')
   const id = parsed.kind === 'conversation' ? parsed.id : piece!.owner
   if (world.store.recordedOne(id) === null)
     return parsed.kind === 'conversation' ? deletedLink(parsed.kind) : unavailableLink(parsed.kind)
