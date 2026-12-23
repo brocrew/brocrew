@@ -78,7 +78,7 @@ try {
     // One hanging server beside a healthy one and a local connection, for one provider.
     const P = process.env.PROVIDER, H = P === 'claude' ? 'Claude box' : 'Codex box', hung = P === 'claude' ? 'claude-box' : 'codex-box', OK = P === 'claude' ? 'Second box' : 'Helper box', LOCAL = 'This computer'
     // Codex isn't bundled for Linux, so the connection on this computer is a Claude one in both walks.
-    const key = 'sk-ant-fictional-walk-not-a-real-key', of = (box) => (box === LOCAL ? 'claude' : P), modelOf = (box) => (of(box) === 'claude' ? 'haiku' : '.')
+    const key = 'sk-ant-fictional-walk-not-a-real-key', of = (box) => (box === LOCAL ? 'claude' : box === 'Helper box' ? 'codex' : P), modelOf = (box) => (of(box) === 'claude' ? 'haiku' : '.')
     log('local connection', await page.evaluate(async ([provider, key]) => JSON.stringify(await window.api.runtime.addProviderConnection({ provider, kindId: `${provider}-api-key`, name: 'This computer', fields: { key } }).catch(() => window.api.runtime.addProviderConnection({ provider, name: 'This computer', key })).catch((e) => 'refused ' + e)).slice(0, 160), ['claude', key])); await wait(3000)
     const face = async () => (await words('[data-cy=model-picker-face]').catch(() => 'no face'))
     // Writes down every change of what the page says, by itself, every 40 ms.
@@ -119,7 +119,7 @@ try {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
     const UPDATE = /update|dropped|given|network/.test(process.env.PART ?? '')
-    if (process.env.PART === 'given') await begin('G-1', OK, 'The giver: hello.')
+    if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
     if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
     await begin('H-1', H, 'Kept words 1.')
