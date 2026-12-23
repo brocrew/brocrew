@@ -10,7 +10,7 @@ import { createProfileStore } from '../src/profiles/store.js'
 import { createSharedProfileStore } from '../src/profiles/sharedStore.js'
 import { identity, ownerState, withSharedLock } from '../src/profiles/sharedLock.js'
 import { removeTempHome, removeTempHomes } from '../../shared/test/remove-temp-home.js'
-import { holdBriefly } from '../../../packages/runtime/test/helpers/held-file.js'
+import { holdBriefly } from '../../shared/test/held-file.js'
 const roots: string[] = []
 const children: ReturnType<typeof spawn>[] = []
 afterEach(async () => {

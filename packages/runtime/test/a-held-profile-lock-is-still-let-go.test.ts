@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { withProviderHomeLock } from '../src/internal/provider-home'
-import { holdBriefly } from './helpers/held-file'
+import { holdBriefly } from '../../../plugins/shared/test/held-file'
 
 it.runIf(process.platform === 'win32')(
   'lets a profile’s lock go although another program briefly holds its file',

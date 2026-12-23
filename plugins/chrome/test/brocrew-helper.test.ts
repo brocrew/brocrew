@@ -17,7 +17,7 @@ import {
 } from '../src/browser/brocrewHelper.js'
 import { HELPER_ID, listExtensions } from '../src/extensions.js'
 import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
-import { holdBriefly } from '../../../packages/runtime/test/helpers/held-file.js'
+import { holdBriefly } from '../../shared/test/held-file.js'
 
 const shipped = fileURLToPath(new URL('../helper/', import.meta.url))
 const workerSource = fs.readFileSync(path.join(shipped, 'worker.js'), 'utf8')

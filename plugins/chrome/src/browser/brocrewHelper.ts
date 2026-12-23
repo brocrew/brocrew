@@ -100,7 +100,11 @@ export function copyHelper(source: string, profileDir: string, helperDir?: strin
     }
     verify()
   } finally {
-    retry(() => fs.rmSync(staging, { recursive: true, force: true }))
+    try {
+      retry(() => fs.rmSync(staging, { recursive: true, force: true }))
+    } catch {
+      // A copy still held must not cost the helper that is already in place.
+    }
   }
   return folder
 }
