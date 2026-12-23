@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy/.test(process.env.PART ?? '')
     if (process.env.PART === 'together') await begin('L-1', LOCAL, 'Local one: hello.')
     if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -169,6 +169,22 @@ try {
       writeFileSync('/tmp/walk-refuse', ''); await again('both refused', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000)
       await say('L-1', 'Local 1.'); await say('H-1', 'Together 7.'); await wait(9000); for (const t of [1, 2]) { await seen(`5 look ${t}`, 'L-1', t === 2); await seen(`5 look ${t}`, 'H-1', t === 2); await wait(6000) }
       rmSync('/tmp/walk-refuse'); await end()
+    }
+    if (PART === 'busy') {
+      // Agents on the server work without a pause across an update: what a person can still do there, and when the older program goes.
+      const version = () => sh('version', hung), old = version(), since = () => ((Date.now() - mark) / 1000).toFixed(0) + ' s', which = () => (version() === old ? 'OLD program' : 'NEW program')
+      const page_ = async (what) => { await press('[data-cy=rail-settings]'); await wait(900); await press('[data-cy=new-conversation]'); await wait(6000); log(what, since(), which(), '| face', await face(), '| send', await page.locator('[data-cy=send-prompt]').first().isEnabled().catch(() => null), '|', (await main()).slice(0, 260)); await shot(`busy-${what.replace(/[^a-z]+/gi, '-')}`) }
+      const row_ = async (what) => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900); await page.evaluate(() => document.querySelectorAll('[data-cy=server-check]').forEach((e) => e.click())); await wait(5000); log(what, since(), which(), '|', (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 230)); await shot(`busy-${what.replace(/[^a-z]+/gi, '-')}`) }
+      await begin('H-2', H, 'The second one: hello.')
+      await say('H-1', 'Busy 1, a slow 70 one.'); await wait(1500); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+      appDir = join(here, 'apps/desktop-next'); mark = Date.now(); ({ app, page } = await open()); await wait(5000); log('OPENED', which())
+      await page_('START PAGE WHILE BUSY'); await row_('SETTINGS WHILE BUSY')
+      await say('H-2', 'Busy 2, a slow 70 one.'); await wait(4000); log('AN OPEN CONVERSATION STILL TAKES WORDS', since(), which(), (await main()).slice(0, 130))
+      await page_('START PAGE STILL BUSY'); const free = await until(async () => /answered/.test(sh('answers', hung).split('|').at(-1) ?? '') && !/holding/.test(sh('answers', hung).split('|').at(-1) ?? ''), 150); log('ALL ANSWERED', free, since(), which())
+      const start = Date.now(); while (Date.now() - start < 65000 && version() === old) await wait(1000); log('LEFT ALONE FOR', ((Date.now() - start) / 1000).toFixed(0) + ' s', which()); await go('H-1'); await wait(3000); log('A CONVERSATION OPENED', which())
+      await say('H-1', 'Small words.'); await wait(9000); log('A MESSAGE SENT AND ANSWERED', which(), (await words('[data-cy=transcript]')).slice(-120)); await page_('START PAGE WHEN FREE'); log('PROGRAM', which()); await wait(4000); log('PROGRAM', which()); await page_('START PAGE ONCE MORE')
+      for (const n of ['H-1', 'H-2']) { await go(n); await wait(800); const t = await words('[data-cy=transcript]'); log(n, 'turn failed', (t.match(/turn failed/g) ?? []).length, '|', t.slice(-170)) }
+      await end()
     }
     if (PART === 'early') {
       // A person writes to a conversation on the server right after opening the next version, while the program there is still to be replaced.
