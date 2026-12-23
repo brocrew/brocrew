@@ -258,20 +258,24 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
 
   /**
    * Hold a person's interrupt-and-send at the handover: the provider's `send` is entered, says so,
-   * and then waits for a gate before it refuses. The returned `release` lets it go.
+   * and then waits for a gate before it refuses, or takes the words as it would have. The returned
+   * `release` lets it go.
    */
   const holdsASendAtTheHandover = (
     nth: number,
+    then: 'refuse' | 'take' = 'refuse',
   ): { entered: () => boolean; release: () => void } => {
     let entered = false
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    vi.spyOn(handleOf(nth), 'send').mockImplementation(async () => {
+    const takes = handleOf(nth).send.bind(handleOf(nth))
+    vi.spyOn(handleOf(nth), 'send').mockImplementation(async (...words) => {
       entered = true
       await gate
-      throw new Error('the provider refused it')
+      if (then === 'refuse') throw new Error('the provider refused it')
+      await takes(...words)
     })
     return { entered: () => entered, release }
   }
@@ -788,6 +792,53 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     // With the hold gone, the same conversation is stopped.
     await fire(theOneLive())
     await waitFor(() => stopped(0), 'A to be stopped once the hold was let go')
+  })
+
+  it('a countdown that runs out before the provider has taken a message stops nothing, and the message is answered', async () => {
+    const a = await opens('agent-a')
+    await settle()
+    const first = theOneLive()
+
+    // Its server answers late: until then the conversation reads idle.
+    const hold = holdsASendAtTheHandover(0, 'take')
+    const pending = host.send(a, 'still on its way', window)
+    await waitFor(hold.entered, 'the send to reach the provider')
+    await fire(first)
+    expect(stopLines()).toEqual([])
+    expect(handleOf(0).status()).toBe('idle')
+
+    hold.release()
+    await pending
+    await waitFor(() => lastSaid(a)?.is === 'needs-you', 'the turn to run')
+    await answersItsCard(a, 0)
+    expect(
+      ledger(a).filter(
+        (event) => event.type === 'assistant_message' && event.text.includes('still on its way'),
+      ).length,
+    ).toBeGreaterThan(0)
+
+    // The quiet after that turn is counted as any other.
+    await fire(theOneLive())
+    await waitFor(() => stopped(0), 'A to be stopped')
+  })
+
+  it('a message the provider refuses late leaves the conversation counted again', async () => {
+    const a = await opens('agent-a')
+    await settle()
+    const first = theOneLive()
+
+    const hold = holdsASendAtTheHandover(0)
+    const pending = host.send(a, 'still on its way', window)
+    pending.catch(() => {})
+    await waitFor(hold.entered, 'the send to reach the provider')
+    await fire(first)
+    expect(stopLines()).toEqual([])
+
+    hold.release()
+    await expect(pending).rejects.toThrow('the provider refused it')
+    await settle()
+    await fire(theOneLive())
+    await waitFor(() => stopped(0), 'A to be stopped')
   })
 
   it('a Stop and send whose handover is refused leaves its words held, and a conversation holding them is not counted quiet', async () => {
