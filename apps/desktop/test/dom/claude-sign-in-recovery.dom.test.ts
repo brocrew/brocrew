@@ -187,6 +187,26 @@ describe('Claude sign-in recovery where the error is read', () => {
     expect((m.q('claude-sign-in-action') as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('a sign-in still running when the conversation opens again shows, can be cancelled, and reopens', async () => {
+    const api = bridge(STALE)
+    const SIGNING: ProviderSetupState = {
+      ...SETUP,
+      phase: 'signing-in',
+      progress: 'Finish signing in in your browser.',
+      authUrl: 'https://claude.ai/oauth/authorize?code=fake',
+    }
+    api.providerSetup.state.mockResolvedValue(SIGNING)
+    const reopen = vi.fn()
+    const m = scene({ onReopenSignIn: reopen })
+    await settled()
+    expect(m.q('native-sign-in-link').getAttribute('href')).toBe(SIGNING.authUrl)
+    expect(m.host.innerText).toContain('Cancel sign-in')
+    api.runtime.checkProviderAuth.mockResolvedValue(USABLE)
+    api.changed({ ...SETUP, phase: 'signed-in', progress: 'Signed in.' })
+    await vi.waitFor(() => expect(reopen).toHaveBeenCalledTimes(1))
+    expect(api.providerSetup.signIn).not.toHaveBeenCalled()
+  })
+
   it('a recording retains the explanation and Details without a live recovery action', async () => {
     bridge(USABLE)
     const r = record(events.map(signInObservation))
