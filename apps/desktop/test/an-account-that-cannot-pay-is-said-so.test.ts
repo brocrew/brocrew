@@ -7,11 +7,8 @@ import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { ProviderDouble } from './lib/provider-double'
-import { providerDescriptor, type Provider } from '@brobot2/shared'
-import {
-  billingNotice as suppliedBillingNotice,
-  transcriptMessageForDisplay,
-} from '../src/main/error-presentation'
+import type { Provider } from '@brobot2/shared'
+import { billingNotice, transcriptMessageForDisplay } from '../src/main/error-presentation'
 import type { SessionStore } from '../src/main/db/session-store'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { keyPolicies } from '../src/main/connections/index'
@@ -46,9 +43,6 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 const BILLING = 'Credit balance is too low'
-const billingNotice = (provider: Provider, onAKey: boolean) =>
-  suppliedBillingNotice(providerDescriptor(provider).displayName, onAKey)
-
 const started = (provider: Provider): RuntimeEvent => ({
   type: 'session',
   state: 'started',
@@ -91,9 +85,9 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
       { type: 'turn', state: 'failed', billingRefused: true, onAKey: true },
     )
     const errors = notices.filter((notice) => notice.level === 'error')
-    expect(errors.map((notice) => notice.text)).toEqual([billingNotice('claude', true)])
-    const said = billingNotice('claude', true)
-    expect(said).toBe('Key refused. Check its balance or switch connection.')
+    expect(errors.map((notice) => notice.text)).toEqual([
+      'No credit left on this key. Add credit or use another key.',
+    ])
     expect(notices.map((notice) => notice.text).join(' ')).not.toContain(BILLING)
   })
 
@@ -101,7 +95,7 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
     const [notice] = noticesFor(started('claude'), refusedBill(BILLING, false)).filter(
       (one) => one.level === 'error',
     )
-    expect(notice?.text).toBe(billingNotice('claude', false))
+    expect(notice?.text).toBe(billingNotice('Claude'))
     expect(notice?.text).not.toContain('the API key saved')
   })
 
@@ -110,8 +104,7 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
     const [notice] = noticesFor(started('codex'), refusedBill(quota, true)).filter(
       (one) => one.level === 'error',
     )
-    expect(notice?.text).toBe(billingNotice('codex', true))
-    expect(notice?.text).toBe('Key refused. Check its balance or switch connection.')
+    expect(notice?.text).toBe('No credit left on this key. Add credit or use another key.')
   })
 
   it('⚑ a second refusal in the same turn is said once', () => {
@@ -126,7 +119,9 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
   it('⚑ control: an error the provider did not mark is its own sentence, as before', () => {
     const notices = noticesFor(started('claude'), { type: 'error', message: BILLING, fatal: false })
     expect(notices.map((notice) => notice.text)).toContain(BILLING)
-    expect(notices.map((notice) => notice.text)).not.toContain(billingNotice('claude', true))
+    expect(notices.map((notice) => notice.text)).not.toContain(
+      'No credit left on this key. Add credit or use another key.',
+    )
   })
 })
 

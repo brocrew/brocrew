@@ -139,7 +139,13 @@ export function withKeyErrorDetail(
   if (event.type !== 'error' || !launchedOnAKey) return event
   if (event.cause === 'auth') return { ...event, onAKey: true }
   if (method === 'error' && codexErrorIsAUsageLimit(params)) {
-    return { ...event, billingRefused: true, onAKey: true }
+    const isACap = readField(readField(params, 'error'), 'codexErrorInfo') !== 'usageLimitExceeded'
+    return {
+      ...event,
+      billingRefused: true,
+      onAKey: true,
+      ...(isACap && { overSpendingLimit: true as const }),
+    }
   }
   return event
 }

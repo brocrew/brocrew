@@ -1,3 +1,4 @@
+import { withKeyErrorDetail } from '../src/codex/runtime-parts/session-views'
 import { readFileSync } from 'node:fs'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
@@ -185,6 +186,22 @@ describe('F074 · a usage limit is recorded in the turn’s ending', () => {
     ])('recognizes %s in a failed turn and an error notification', (codexErrorInfo) => {
       expect(codexTurnHitItsUsageLimit(failed(codexErrorInfo))).toBe(true)
       expect(codexErrorIsAUsageLimit({ error: { codexErrorInfo } })).toBe(true)
+    })
+
+    it.each([
+      ['usageLimitExceeded', undefined],
+      ['apiKeySpendLimitExceeded', true],
+      ['projectSpendLimitExceeded', true],
+      ['organizationSpendLimitExceeded', true],
+    ])('on a key, %s is over a spending limit: %s', (codexErrorInfo, isOver) => {
+      const said = withKeyErrorDetail(
+        { type: 'error', message: 'x', fatal: false },
+        'error',
+        { error: { codexErrorInfo } },
+        true,
+      )
+      expect(said).toMatchObject({ billingRefused: true, onAKey: true })
+      expect(said.type === 'error' && said.overSpendingLimit).toBe(isOver)
     })
 
     it('excludes transient rate limits and completed turns', () => {
