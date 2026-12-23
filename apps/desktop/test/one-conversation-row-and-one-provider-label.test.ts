@@ -36,7 +36,7 @@ const CONVERSATION_SURFACES = [
   'SessionLibraryRow.vue',
   'CommandPalette.vue',
   'ForestCard.vue',
-  'TeamDirectory.vue',
+  'TeamShelf.vue',
   'WorkingTogether.vue',
   'SessionHeader.vue',
   'AttentionQueue.vue',
@@ -55,7 +55,8 @@ describe('one conversation row', () => {
   })
 
   it('no surface draws a conversation plate of its own beside the shared row', () => {
-    const own = CONVERSATION_SURFACES.flatMap((file) =>
+    // The Team card holds its agent's rows through TeamShelf, so it is looked at too.
+    const own = [...CONVERSATION_SURFACES, 'TeamDirectory.vue'].flatMap((file) =>
       [...templateOf(join(components, file)).matchAll(/<AgentState\b[^>]*>/g)].map(
         (match) => `${file}: ${match[0]}`,
       ),

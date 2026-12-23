@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ConversationRow from './ConversationRow.vue'
+import TeamShelf from './TeamShelf.vue'
 import LoadingCards from './LoadingCards.vue'
 import ProviderLabel from './ProviderLabel.vue'
 import { computed, ref } from 'vue'
@@ -20,9 +20,11 @@ import {
   doingTone,
   teamRoster,
   theirConversations,
+  type DirectoryRow,
   type TeamFilter,
   type TeamMemberView,
 } from '../lib/team-roster'
+import { keptRowsIfSame } from '../lib/kept-if-same'
 import { useAgentStore } from '../composables/useAgentStore'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import AgentState from './AgentState.vue'
@@ -110,9 +112,7 @@ async function remove(slug: string): Promise<void> {
  * see {@link theirConversations}. ⛔ `null` is *the list has not answered yet*.
  */
 const held = computed(() => new Set(props.held))
-function shelfOf(slug: string): ReturnType<typeof theirConversations> {
-  return theirConversations(props.conversations, slug, held.value, names.value)
-}
+type Listed = NonNullable<ReturnType<typeof theirConversations>>[number]
 
 /** The line under a name says what the rows below it do not; the idle sentence says nothing new. */
 function doingNeedsItsLine(what: TeamMemberView['doing']): boolean {
@@ -125,11 +125,7 @@ function quietIdle(word: string | undefined): string | null {
 }
 
 /** Everything a conversation's row says on its hover: its title, its state, what it does, where. */
-function conversationHint(
-  member: TeamMemberView,
-  conversation: string,
-  row?: NonNullable<ReturnType<typeof shelfOf>>[number],
-): string {
+function conversationHint(member: TeamMemberView, conversation: string, row?: Listed): string {
   const activity = member.atWork.find((one) => one.conversation === conversation)
   const doing = activity
     ? `${activity.doing ? activityWords(activity.doing) : 'Nothing published'} · ${activity.since}`
@@ -147,17 +143,10 @@ function conversationHint(
     .join('\n')
 }
 
-/** One row of an agent's list: the shared list's conversations, then live ones it does not carry. */
-interface DirectoryRow {
-  conversation: string
-  title: string
-  word: string | null
-  detail: string | undefined
-  says: string | null
-  hint: string
-}
+/** An agent's rows: the shared list's conversations, then live ones it does not carry. */
 function directoryRows(member: TeamMemberView): DirectoryRow[] {
-  const listed = shelfOf(member.identity.slug) ?? []
+  const listed =
+    theirConversations(props.conversations, member.identity.slug, held.value, names.value) ?? []
   const known = new Set(listed.map((row) => row.conversation))
   return [
     ...listed.map((row) => ({
@@ -180,6 +169,25 @@ function directoryRows(member: TeamMemberView): DirectoryRow[] {
       })),
   ]
 }
+
+/** Each agent's rows. A row that says what it said before is that row, and is not drawn again. */
+const shelves = computed<ReadonlyMap<string, readonly DirectoryRow[]>>(
+  (was) =>
+    new Map(
+      visibleMembers.value.map((member) => {
+        const slug = member.identity.slug
+        const rows = keptRowsIfSame(
+          was?.get(slug),
+          directoryRows(member),
+          (row) => row.conversation,
+        )
+        return [slug, rows] as const
+      }),
+    ),
+)
+const openConversation = (id: string): void => emit('openConversation', id)
+const rowsOf = (member: TeamMemberView): readonly DirectoryRow[] =>
+  shelves.value.get(member.identity.slug) ?? []
 </script>
 
 <template>
@@ -265,61 +273,25 @@ function directoryRows(member: TeamMemberView): DirectoryRow[] {
             </div>
           </div>
 
-          <p v-if="shelfOf(member.identity.slug) === null" class="shelf-quiet">
+          <p v-if="props.conversations === null" class="shelf-quiet">
             The list of conversations has not answered yet.
           </p>
           <p
             v-else-if="
-              directoryRows(member).length === 0 &&
+              rowsOf(member).length === 0 &&
               (!member.neverRun || props.focusedIdentity === member.identity.id)
             "
             class="shelf-quiet"
           >
             No conversation on the list runs as it.
           </p>
-          <ol
-            v-if="directoryRows(member).length > 0"
-            class="team-conversations"
-            :aria-label="`Conversations of ${member.heading}`"
-            :data-cy="`team-shelf-${member.identity.slug}`"
-          >
-            <li
-              v-for="row in directoryRows(member)"
-              :key="row.conversation"
-              class="team-conversation"
-              :data-cy="`team-conversation-${row.conversation}`"
-            >
-              <ConversationRow
-                form="compact"
-                id-prefix="team-shelf"
-                :row="{
-                  id: row.conversation,
-                  facets: null,
-                  plateLabel: row.title,
-                  head: 'plain',
-                  title: row.title,
-                  status: {
-                    word: row.word,
-                    detail: row.detail,
-                    tail: row.says ? [row.says] : [],
-                  },
-                }"
-              >
-                <template #title>
-                  <button
-                    class="team-open"
-                    type="button"
-                    :title="row.hint"
-                    :aria-description="row.detail"
-                    :data-cy="`team-conversation-go-${row.conversation}`"
-                    @click="emit('openConversation', row.conversation)"
-                  >
-                    {{ row.title }}
-                  </button>
-                </template>
-              </ConversationRow>
-            </li>
-          </ol>
+          <TeamShelf
+            v-if="rowsOf(member).length > 0"
+            :rows="rowsOf(member)"
+            :agent="member.heading"
+            :slug="member.identity.slug"
+            @open="openConversation"
+          />
 
           <div class="card-foot">
             <AgentBookButton
