@@ -228,7 +228,7 @@ it('keeps an item in which a program has a file open, until it lets go', () => {
   expect(clearAfter(8, windows ? [] : openPaths()).cleared).toEqual(['open'])
 })
 
-it('keeps a file directly in the folder that a program has open', () => {
+it('does not lose a log a program is still writing directly in the folder', () => {
   const log = write(join(tmp, 'server.log'))
   const handle = openSync(log, 'a')
   try {
@@ -257,7 +257,7 @@ it.skipIf(process.platform !== 'darwin')('keeps an open item whatever its name',
   }
 })
 
-it('keeps a program that runs from an item, its working folder elsewhere', async () => {
+it('does not lose the files of a program that still runs from an item', async () => {
   const program = join(tmp, 'tool', windows ? 'server.exe' : 'server')
   write(join(tmp, 'tool', 'data.json'), '{}')
   copyFileSync(process.execPath, program)
@@ -465,7 +465,7 @@ it('keeps a worktree with changes, with commits on no branch, or that was locked
   })
 })
 
-it('never touches a worktree elsewhere of which a copy is in the folder', () => {
+it('does not lose the work in a worktree elsewhere when a copy of it is in the folder', () => {
   const main = repository(join(root, 'elsewhere', 'main'))
   const live = join(root, 'elsewhere', 'live')
   git(main, 'worktree', 'add', '-q', '-b', 'work', live)
@@ -495,7 +495,7 @@ it('keeps a code copy with a change in its submodule', () => {
   expect(clearAfter(8).kept).toEqual([{ name: 'job', why: 'unsaved' }])
 })
 
-it('keeps a worktree with a submodule, whose commits are in its record', () => {
+it('does not lose the commits of a submodule in a worktree', () => {
   const lib = repository(join(root, 'elsewhere', 'lib'))
   const main = repository(join(root, 'elsewhere', 'main'))
   const files = ['-c', 'protocol.file.allow=always']
