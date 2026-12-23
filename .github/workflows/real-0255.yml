@@ -38,11 +38,15 @@ jobs:
             --base 'C:\bc' --out 'C:\bc\evidence' --size old
       - name: A few made-up conversations are added, with the app closed
         shell: bash
+        continue-on-error: true
         env:
           FS_MODE: fill
           FS_FILE: C:\bc\data\brobot2.sqlite
           FS_CONV: '20'
-        run: pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart.test.ts --maxWorkers=1 2>&1 | grep -E "^FS |FAIL|Error|rror:" ; ls -la /c/bc/data | head -5
+        run: |
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart.test.ts --maxWorkers=1 > /c/bc/fill.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*m//g' /c/bc/fill.log | tail -40
+          grep -q "^FS filled" /c/bc/fill.log
       - name: The build of the release source goes over it and starts
         shell: bash
         run: |
