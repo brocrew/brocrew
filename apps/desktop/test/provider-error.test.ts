@@ -448,7 +448,7 @@ for (const refusal of [
     )
     expect(notices(state)).toEqual([
       'overSpendingLimit' in refusal
-        ? 'Spending limit reached on this key. Raise it or use another key.'
+        ? 'Spending limit reached for this key. Raise it or use another key.'
         : 'billingRefused' in refusal
           ? 'No credit left on this key. Add credit or use another key.'
           : 'Key refused. Replace the key or switch connection.',
