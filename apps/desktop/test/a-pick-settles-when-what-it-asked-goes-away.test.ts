@@ -7,7 +7,7 @@ import type { AServiceWorld } from './helpers/a-service-world'
 import { withADoor } from './helpers/a-door'
 
 /**
- * The window holds a conversation's sends until its pick is answered. A stopped program or a removed
+ * A conversation's next turn waits until its pick is answered. A stopped program or a removed
  * connection does not end a list read already out, so the pick is still waiting after either; what
  * these show is that it is answered once the read itself ends.
  */

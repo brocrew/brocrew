@@ -63,6 +63,7 @@ interface SignInReopensHost {
   reconcileWork(holders?: ReadonlySet<string>): void
   letGoOfItsMissedJobs(conversation: string, why: string, notice?: AppNotice): boolean
   itsReopenDidNotHelp(session: HostedSession): boolean
+  aPickComesFirst(session: HostedSession): boolean
   holdUntilItStarts(
     sessionId: string,
     text: string,
@@ -274,7 +275,7 @@ export class SignInReopens {
   }
 
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean {
-    if (error instanceof TurnInProgress && session.nextConnectionPick() !== undefined) return true
+    if (error instanceof TurnInProgress && this.host.aPickComesFirst(session)) return true
     if (!(error instanceof ItsSignInMovedOn)) return false
     return !aPersonIsAsking(by) || !this.host.itsReopenDidNotHelp(session)
   }

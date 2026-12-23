@@ -22,6 +22,9 @@ import {
 import { type Provider } from '@brobot2/shared'
 import type { RecordedSession, SessionStore } from '../../db/session-store'
 import type { SessionSettingRows } from '../../database/index'
+import type { PressStamp } from '../../../shared/mailbox'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import { tellTheHandle } from './tell-the-handle'
 import { whyNoSettingForItsNextStart } from './reopens'
 import type { HostedSession } from './hosted-session'
 import { onItsWayOut, type SessionSlot } from './session-slot'
@@ -50,6 +53,12 @@ interface SessionSettingsHost {
   require(sessionId: string, by: Caller): HostedSession
   stateMayHaveMoved(conversation: string): void
   theOneInItsPlace(sessionId: string): string
+  /** Where a press stands among a person's messages to that conversation. */
+  stampAPress(conversation: string): PressStamp
+  /** Ends a person's held messages sent after a press, unsent, saying why. */
+  endAPersonsWordsSentAfter(session: HostedSession, pressed: PressStamp, why: string): void
+  /** What a pick on its way held may go. */
+  letWhatAPickHeldGo(session: HostedSession): void
   thePairItRunsOn(conversation: string): ModelAndEffort | null
   noteUserCommand(
     sessionId: string,
@@ -70,9 +79,12 @@ interface SetAlongside {
   effort?: string
 }
 
-/** A model or effort a person picked that is not on its conversation's row yet. */
+/** A model or effort a person picked that is not on its conversation's row yet: no turn starts. */
 interface PendingPick {
   readonly sessionId: string
+  readonly pressed: PressStamp
+  /** Settles once the pick is answered or refused. */
+  readonly done: Promise<void>
   /** What they picked; a part only a provider's list could name is left out. */
   readonly picked: {
     readonly model?: string
@@ -127,11 +139,48 @@ export class SessionSettings {
 
   private quitHasBegun = false
 
+  /** The picks stay on their way, so nothing they hold goes out while the app closes. */
   keepThePendingPicks(): void {
     this.quitHasBegun = true
-    const pending = [...this.newestSettingPress.values()]
-    this.newestSettingPress.clear()
-    for (const pick of pending) this.keepAsPicked(pick)
+    for (const pick of this.newestSettingPress.values()) this.keepAsPicked(pick)
+  }
+
+  private picksOnTheirWay(sessionId: string): PendingPick[] {
+    const itself = this.host.theOneInItsPlace(sessionId)
+    return [...this.newestSettingPress.values()].filter(
+      (pick) => this.host.theOneInItsPlace(pick.sessionId) === itself,
+    )
+  }
+
+  /** Whether a model or effort pick is still being applied: the next turn waits for it. */
+  aPickIsOnItsWay(sessionId: string): boolean {
+    return this.picksOnTheirWay(sessionId).length > 0
+  }
+
+  /** For a turn with no words to hold: waits until no pick is on its way. */
+  async noPickIsOnItsWay(sessionId: string): Promise<void> {
+    for (;;) {
+      const picks = this.picksOnTheirWay(sessionId)
+      if (picks.length === 0) return
+      // A quit leaves its picks on their way, so what waits for them never goes in this run.
+      if (this.quitHasBegun) throw new Error('BroCrew is closing.')
+      await Promise.all(picks.map((pick) => pick.done))
+    }
+  }
+
+  /** A give named a model or an effort after these picks: they write nothing, and hold nothing. */
+  aGiveNamed(sessionId: string, named: { readonly model: boolean; readonly effort: boolean }): void {
+    const itself = this.host.theOneInItsPlace(sessionId)
+    const model = named.model && this.newestSettingPress.delete(`model:${itself}`)
+    const effort =
+      (named.model || named.effort) && this.newestSettingPress.delete(`reasoningEffort:${itself}`)
+    if (model || effort) this.letGo(itself)
+  }
+
+  private letGo(sessionId: string): void {
+    if (this.aPickIsOnItsWay(sessionId)) return
+    const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session ?? null
+    if (session !== null) this.host.letWhatAPickHeldGo(session)
   }
 
   /** Saved with no list asked; its change then writes nothing more and answers what the row holds. */
@@ -174,30 +223,59 @@ export class SessionSettings {
     by: Caller,
     alongside: SetAlongside,
   ): Promise<SessionSettingChanged> {
+    if (change.kind === 'planMode') {
+      return this.applyTheSetting(await this.onceStarted(sessionId), change, by)
+    }
     sessionId = this.host.theOneInItsPlace(sessionId)
-    const starting = this.host.slots().get(sessionId)
-    if (starting?.session === null && !onItsWayOut(starting)) {
-      await Promise.allSettled([starting.arrived])
-      sessionId = this.host.theOneInItsPlace(sessionId)
-    }
-    // Gate before asking any provider list, then check again after the await.
-    if (change.kind !== 'planMode' && this.aSettingForItsNextStart(sessionId, by) === null) {
-      this.host.require(sessionId, by)
-    }
-    if (change.kind === 'planMode') return this.applyTheSetting(sessionId, change, by)
     const pressed = `${change.kind}:${sessionId}`
-    const pick: PendingPick = { sessionId, picked: this.whatWasPicked(sessionId, change) }
-    if (this.quitHasBegun) return this.keepAsPicked(pick)
+    // An effort picked after a model is set after it, so the model's own effort never replaces it.
+    const modelFirst =
+      change.kind === 'reasoningEffort'
+        ? this.newestSettingPress.get(`model:${sessionId}`)?.done
+        : undefined
+    let done = (): void => {}
+    const pick: PendingPick = {
+      sessionId,
+      pressed: this.host.stampAPress(sessionId),
+      done: new Promise((resolve) => (done = resolve)),
+      picked: this.whatWasPicked(sessionId, change),
+    }
     this.newestSettingPress.delete(pressed)
     this.newestSettingPress.set(pressed, pick)
+    if (this.quitHasBegun) return this.keepAsPicked(pick)
+    const stands = (): boolean => this.newestSettingPress.get(pressed) === pick
     try {
+      sessionId = await this.onceStarted(sessionId)
+      // Gate before asking any provider list, then check again after the await.
+      if (this.aSettingForItsNextStart(sessionId, by) === null) this.host.require(sessionId, by)
+      await modelFirst
       return await this.applyTheSetting(sessionId, change, by, { pressed, pick, alongside })
     } catch (error) {
       if (pick.keptByTheQuit !== undefined) return pick.keptByTheQuit
+      if (stands()) {
+        // Words sent after it were meant for what it picked; a start under way holds them till then.
+        const session = this.host.slots().get(await this.onceStarted(sessionId))?.session ?? null
+        if (session !== null && stands()) {
+          this.host.endAPersonsWordsSentAfter(session, pick.pressed, errorMessage(error))
+        }
+      }
       throw error
     } finally {
-      if (this.newestSettingPress.get(pressed) === pick) this.newestSettingPress.delete(pressed)
+      if (stands() && pick.keptByTheQuit === undefined) {
+        this.newestSettingPress.delete(pressed)
+        this.letGo(sessionId)
+      }
+      done()
     }
+  }
+
+  /** The conversation there now, once a start of it under way has ended. */
+  private async onceStarted(sessionId: string): Promise<string> {
+    const starting = this.host.slots().get(this.host.theOneInItsPlace(sessionId))
+    if (starting?.session === null && !onItsWayOut(starting)) {
+      await Promise.allSettled([starting.arrived])
+    }
+    return this.host.theOneInItsPlace(sessionId)
   }
 
   /** The settings a conversation's row holds, as its next start will run them. */
@@ -248,7 +326,8 @@ export class SessionSettings {
       change.kind === 'planMode'
         ? { named: change, list: null, provider: undefined }
         : await this.theSettingNamed(sessionId, change)
-    sessionId = this.host.theOneInItsPlace(sessionId)
+    // A message can have begun a start while the list was read.
+    sessionId = await this.onceStarted(sessionId)
     if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
     const overtaken =
       press !== undefined && this.newestSettingPress.get(press.pressed) !== press.pick
@@ -269,6 +348,14 @@ export class SessionSettings {
           .settingRows()
           .keepAPersonsChoice(sessionId, this.theChoiceNamed(named, requestedConnection))
         this.setAlongside(named, press)
+        // A start that read the row before that write runs what it read until it is told.
+        const started = this.host.slots().get(sessionId)?.session
+        if (started != null) {
+          tellTheHandle(started.handle, sessionId, {
+            ...(named.kind === 'model' ? { model: named.model } : {}),
+            ...(named.effort === undefined ? {} : { effort: { value: named.effort ?? undefined } }),
+          })
+        }
       }
       const row = this.deps.store.findLive(sessionId)
       const connectionId = this.deps.store.connectionOf(sessionId)
@@ -324,12 +411,16 @@ export class SessionSettings {
         // A later press, made while the model was set, sets its own effort.
         if (
           named.effort !== undefined &&
+          press?.pick.keptByTheQuit === undefined &&
           (press === undefined || this.newestSettingPress.get(press.pressed) === press.pick)
         ) {
           await session.handle.setReasoningEffort(named.effort ?? undefined)
           this.setAlongside(named, press)
         }
         if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
+        if (this.aGiveReplaced(press)) {
+          return { settings: settingsDisclosure(session), thePick: null }
+        }
         await this.host.recordCommand(
           session,
           () => {
@@ -347,6 +438,9 @@ export class SessionSettings {
       case 'reasoningEffort':
         await session.handle.setReasoningEffort(named.effort ?? undefined)
         if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
+        if (this.aGiveReplaced(press)) {
+          return { settings: settingsDisclosure(session), thePick: null }
+        }
         await this.host.recordCommand(
           session,
           () =>
@@ -395,6 +489,11 @@ export class SessionSettings {
       list === null ? null : await this.aPersonPickedItFor(sessionId, session.provider, pair, list)
     this.host.publishStateIfChanged(session)
     return { settings: settingsDisclosure(session), thePick }
+  }
+
+  /** Whether a give took this press's place while the provider was told: the give wrote its own. */
+  private aGiveReplaced(press: { readonly pressed: string } | undefined): boolean {
+    return press !== undefined && !this.newestSettingPress.has(press.pressed)
   }
 
   /** An effort the person named with a model, once set, where it is not the one it ran at. */

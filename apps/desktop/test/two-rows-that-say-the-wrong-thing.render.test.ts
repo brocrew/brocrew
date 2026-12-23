@@ -120,7 +120,7 @@ describe('a held message that has already handed its work over', () => {
     expect(row).toMatchObject({ outcome: null, messageId: 'msg_1', label: 'W1.12' })
 
     const words = stateWords(await renderRow(row!))
-    expect(words).toBe('on its list as W1.12 · these words go when the turn ends')
+    expect(words).toBe('on its list as W1.12 · these words are waiting to be sent')
     // The incorrect sentence is absent; the positive above proves the row actually draws
     // content.
     expect(words).not.toContain('not sent')
@@ -132,7 +132,7 @@ describe('a held message that has already handed its work over', () => {
 
     expect(row).toMatchObject({ outcome: null })
     expect(row?.label).toBeUndefined()
-    expect(stateWords(await renderRow(row!))).toBe('not sent · waiting for the turn to end')
+    expect(stateWords(await renderRow(row!))).toBe('waiting to be sent')
   })
 
   it('every ending has words of its own, and none of them is silence', async () => {
@@ -201,7 +201,7 @@ describe('a held message that has already handed its work over', () => {
     const row = heldRow(state)
 
     expect(row?.label).toBeUndefined()
-    expect(stateWords(await renderRow(row!))).toBe('not sent · waiting for the turn to end')
+    expect(stateWords(await renderRow(row!))).toBe('waiting to be sent')
     expect(state.piecesGiven.get('work_3b480f7e')?.label).toBe('W1.12')
   })
 
@@ -212,7 +212,7 @@ describe('a held message that has already handed its work over', () => {
     expect(row).toMatchObject({ outcome: null })
     expect(row?.messageId).toBeUndefined()
     expect(row?.label).toBeUndefined()
-    expect(stateWords(await renderRow(row!))).toBe('not sent · waiting for the turn to end')
+    expect(stateWords(await renderRow(row!))).toBe('waiting to be sent')
   })
 
   it('work that went straight out marks nothing', () => {

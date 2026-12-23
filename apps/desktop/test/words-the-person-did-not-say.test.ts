@@ -710,7 +710,7 @@ describe('413 · words the person did not say', () => {
       // 🔴 **Measured before it was fixed**: sending `m_work` spliced out the QUESTION's row and
       // left the work's on screen with no ending it could ever receive. ⚑ Both halves are damage —
       // a child's question vanishes from the surface a person reads it on, and a message that HAS
-      // gone says *not sent · waiting for the turn to end* for ever.
+      // gone says *waiting to be sent* for ever.
       const state = foldOf([
         { type: 'message_queued', messageId: 'm_work', kind: 'work', text: 'the work' },
         {

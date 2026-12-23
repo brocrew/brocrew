@@ -17,11 +17,13 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
  * reads the provider's model list first; each case starts a turn while that read is still out.
  */
 
-/** Neither `fern-large` nor `fern-small` offers an effort, so only the list says how each runs. */
+/** Only the list says which effort a model picked alone runs at. */
 const ROWS: ModelChoice[] = ['fern-first', 'fern-large', 'fern-small'].map((id) => ({
   id,
   label: id,
-  efforts: [],
+  efforts:
+    id === 'fern-first' ? [] : ['low', 'high'].map((level) => ({ id: level, label: level })),
+  ...(id === 'fern-first' ? {} : { defaultEffort: 'low' }),
   ...(id === 'fern-first' ? { isDefault: true as const } : {}),
 }))
 
@@ -40,7 +42,13 @@ describe('the turn after a model pick', () => {
   let answerTheList: () => void
   let listAnswer: Promise<void>
   /** Each turn a provider took: its conversation there, its words and the model it ran on. */
-  let turns: { readonly at: string; readonly text: string; readonly model: string | undefined }[]
+  let turns: {
+    readonly at: string
+    readonly text: string
+    readonly model: string | undefined
+    readonly effort: string | undefined
+  }[]
+  let handles: Map<string, FakeSessionHandle>
 
   beforeEach(() => {
     root = scratch.folder('brobot2-next-turn-root-')
@@ -48,6 +56,7 @@ describe('the turn after a model pick', () => {
     holding = false
     listAnswer = new Promise((resolve) => (answerTheList = resolve))
     turns = []
+    handles = new Map()
     const send = FakeSessionHandle.prototype.send
     vi.spyOn(FakeSessionHandle.prototype, 'send').mockImplementation(async function (
       this: FakeSessionHandle,
@@ -58,9 +67,15 @@ describe('the turn after a model pick', () => {
         at: this.ref?.sessionId ?? '',
         text: args[0],
         model: this.settings.model.effective,
+        effort: this.settings.reasoningEffort.effective,
       })
     })
     class HeldCatalogue extends FakeRuntime {
+      override async start(...args: Parameters<FakeRuntime['start']>) {
+        const handle = await super.start(...args)
+        handles.set(handle.ref.sessionId, handle)
+        return handle
+      }
       override async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
         await super.listModels(context)
         listReads++
@@ -259,6 +274,110 @@ describe('the turn after a model pick', () => {
         detail: expect.stringContaining('is not available') as string,
       })
     })
+  })
+
+  it('an effort picked after a model is what the next turn runs at', async () => {
+    const { worker } = await aWorker('running')
+    const model = pick(worker, 'fern-large')
+    const effort = host.setSessionSetting(
+      worker,
+      { kind: 'reasoningEffort', effort: 'high' },
+      window,
+    )
+    const sent = host.send(worker, 'the next words', window)
+    await aFewMacrotasks()
+    answerTheList()
+    await Promise.all([model, effort, sent])
+    await vi.waitFor(() => expect(turnsOf(worker)).toHaveLength(1))
+    expect(turnsOf(worker)[0]).toMatchObject({ model: 'fern-large', effort: 'high' })
+    expect(scratch.store.findLive(worker)).toMatchObject({
+      model: 'fern-large',
+      reasoningEffort: 'high',
+    })
+  })
+
+  /** The worker at work on a turn that ends only when stopped. */
+  const aWorkerAtWork = async () => {
+    const { worker } = await aWorker('running')
+    const handle = handles.get(scratch.store.recordedOne(worker)?.ref?.sessionId ?? '')!
+    handle.holdNextTurn()
+    await host.send(worker, 'the turn under way', window)
+    await vi.waitFor(() => expect(handle.status()).toBe('working'))
+    return { worker, handle }
+  }
+
+  it.each(['the pick', 'the stop'] as const)(
+    'Stop and send runs on the picked model when %s ends first',
+    async (first) => {
+      const { worker, handle } = await aWorkerAtWork()
+      let stop = (): void => {}
+      const stopping = new Promise<void>((resolve) => (stop = resolve))
+      const interrupt = handle.interrupt.bind(handle)
+      vi.spyOn(handle, 'interrupt').mockImplementation(async () => {
+        await stopping
+        await interrupt()
+      })
+      const picked = pick(worker, 'fern-large')
+      const sent = host.sendInterrupting(worker, 'the next words', window)
+      await aFewMacrotasks()
+      if (first === 'the pick') answerTheList()
+      else stop()
+      await aFewMacrotasks()
+      expect(turnsOf(worker)).toEqual([])
+      answerTheList()
+      stop()
+      await Promise.all([picked, sent])
+      await vi.waitFor(() => expect(turnsOf(worker)).not.toHaveLength(0))
+      await aFewMacrotasks()
+      expect(turnsOf(worker).map(({ model }) => model)).toEqual(['fern-large'])
+    },
+  )
+
+  it('a compaction waits for the pick', async () => {
+    const { worker } = await aWorker('running')
+    const compact = vi.spyOn(FakeSessionHandle.prototype, 'compact')
+    const ranOn: (string | undefined)[] = []
+    compact.mockImplementation(function (this: FakeSessionHandle) {
+      ranOn.push(this.settings.model.requested)
+      return Promise.resolve({ compacted: true as const })
+    })
+    const picked = pick(worker, 'fern-large')
+    const compacted = host.compactForAPerson(worker)
+    await aFewMacrotasks()
+    expect(ranOn).toEqual([])
+    answerTheList()
+    await Promise.all([picked, compacted])
+    expect(ranOn).toEqual(['fern-large'])
+  })
+
+  it('the go-ahead on a plan waits for the pick', async () => {
+    const { worker } = await aWorker('running')
+    await host.setSessionSetting(worker, { kind: 'planMode', on: true }, window)
+    const picked = pick(worker, 'fern-large')
+    const goAhead = host.endPlanMode(worker, window, 'the next words')
+    await aFewMacrotasks()
+    expect(turnsOf(worker)).toEqual([])
+    answerTheList()
+    await Promise.all([picked, goAhead])
+    await vi.waitFor(() => expect(turnsOf(worker)).not.toHaveLength(0))
+    await aFewMacrotasks()
+    expect(turnsOf(worker).map(({ model }) => model)).toEqual(['fern-large'])
+  })
+
+  it('a message still waiting at a quit is not sent on the old model', async () => {
+    const { worker } = await aWorker('running')
+    const picked = pick(worker, 'fern-large')
+    const sent = host.send(worker, 'the next words', window)
+    await aFewMacrotasks()
+    const recorded = host.recordOpenForQuit()
+    answerTheList()
+    await Promise.all([picked, sent, recorded])
+    await aFewMacrotasks()
+    expect(turnsOf(worker)).toEqual([])
+    expect(scratch.store.findLive(worker)?.model).toBe('fern-large')
+    expect(scratch.store.messagesWaitingIn(worker).map(({ text }) => text)).toEqual([
+      'the next words',
+    ])
   })
 
   it('reads the list for the pick', async () => {

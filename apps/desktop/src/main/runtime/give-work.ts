@@ -68,6 +68,11 @@ export interface GiveWorkHost {
   readonly thePairItRunsOn: (conversation: string) => ModelAndEffort | null
   readonly whyItKeepsItsConnection: NonNullable<GiveFacts['whyItKeepsItsConnection']>
   readonly switchedFor: (conversation: string, choice: ModelAndEffort) => WhatItRunsOn['how']
+  /** The model or effort a give names replaces a person's pick of it still on its way. */
+  readonly aGiveNamed: (
+    conversation: string,
+    named: { readonly model: boolean; readonly effort: boolean },
+  ) => void
   readonly switchedBack: (
     conversation: string,
     wrote: ModelAndEffort,
@@ -263,7 +268,13 @@ export class GiveWork {
     const applied: { how: WhatItRunsOn['how'] } = { how: 'unchanged' }
     const named = { model: asked.model !== undefined, effort: asked.effort !== undefined }
     const chooseForDelivery = (to: string): ModelAndEffort | null | undefined => {
+      const first = reached === null
       reached = to
+      const switchedFrom = switchForDelivery(to)
+      if (first && goes.to === 'the-one-it-has') h.aGiveNamed(to, named)
+      return switchedFrom
+    }
+    const switchForDelivery = (to: string): ModelAndEffort | null | undefined => {
       if (goes.to === 'the-one-it-has' && choice !== null && applied.how !== 'switched') {
         if (h.theProviderOfConversation(to) !== choosing?.provider) {
           applied.how = 'another-provider'

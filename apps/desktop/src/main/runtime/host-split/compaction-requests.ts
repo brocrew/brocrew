@@ -39,7 +39,7 @@ interface CompactionRequestsHost {
     askedForTheStop: boolean,
     nothingRuns?: boolean,
   ): WhoseTurnItIs
-  assertSignInCurrent(session: HostedSession, verb: 'send' | 'queue'): Promise<void>
+  readyWithNoWords(session: HostedSession): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   flushQueued(session: HostedSession): void
   itIsAService(conversation: string): boolean
@@ -137,7 +137,7 @@ export class CompactionRequests {
         session.handingOver.length === 0 &&
         !somethingRunnableIsHeld(session) &&
         session.explicitCompaction === undefined,
-      checkSignIn: (session) => this.host.assertSignInCurrent(session, 'send'),
+      checkSignIn: (session) => this.host.readyWithNoWords(session),
       request: (session, requestedBy, run) =>
         this.requestNativeCompaction(session, requestedBy, run),
       reportFailure: (id, error) => {
@@ -205,7 +205,7 @@ export class CompactionRequests {
     request: CompactionRequest,
   ): Promise<void> {
     try {
-      await this.host.assertSignInCurrent(session, 'send')
+      await this.host.readyWithNoWords(session)
       if (session.explicitCompaction !== request) return
       if (this.host.paused()) {
         delete session.explicitCompaction

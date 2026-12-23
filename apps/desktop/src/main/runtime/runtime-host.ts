@@ -1054,6 +1054,7 @@ export class RuntimeHost implements LiveHost {
       whyItKeepsItsConnection: (conversation, connectionId) =>
         this.giveWorkDoors.whyItKeepsItsConnection(conversation, connectionId),
       switchedFor: (conversation, choice) => this.giveWorkDoors.switchedFor(conversation, choice),
+      aGiveNamed: (conversation, named) => this.sessionSettings.aGiveNamed(conversation, named),
       switchedBack: (conversation, wrote, was) =>
         this.giveWorkDoors.switchedBack(conversation, wrote, was),
       keptFor: (conversation, spelled) =>
@@ -4167,6 +4168,12 @@ export class RuntimeHost implements LiveHost {
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
     noteUserCommand: (...args) => this.noteUserCommand(...args),
+    stampAPress: (conversation) => this.sendAndQueue.stampAPress(conversation),
+    endAPersonsWordsSentAfter: (...args) => this.heldQueue.endAPersonsWordsSentAfter(...args),
+    letWhatAPickHeldGo: (session) => {
+      this.compactionRequests.compactBeforeTheNextInput(session)
+      this.flushQueued(session)
+    },
   })
 
   setApprovalMode(
@@ -4193,17 +4200,18 @@ export class RuntimeHost implements LiveHost {
       const what = text === undefined ? 'leave planning' : 'start work on the plan'
       throw new Error(`cannot ${what}: this conversation is ${why}`)
     }
-    let copyWait: ItsSignInMovedOn | undefined
+    // What the go-ahead waits for: a sign-in being copied, or a pick on its way.
+    let itWaitsFor: ItsSignInMovedOn | TurnInProgress | undefined
     if (text !== undefined) {
       try {
         await this.turnGate.assertCanTakeTurn(session, 'send', { text, attached: 0, from: null })
       } catch (error) {
-        if (
-          !(error instanceof ItsSignInMovedOn) ||
-          this.homeCopies.get(session.provider)?.get(sessionSignInKey(session))?.state !== 'pending'
-        )
-          throw error
-        copyWait = error
+        const aCopy =
+          error instanceof ItsSignInMovedOn &&
+          this.homeCopies.get(session.provider)?.get(sessionSignInKey(session))?.state === 'pending'
+        const aPick = error instanceof TurnInProgress && this.turnGate.aPickComesFirst(session)
+        if (!aCopy && !aPick) throw error
+        itWaitsFor = error
       }
     }
     await session.handle.setPlanMode(false)
@@ -4230,7 +4238,9 @@ export class RuntimeHost implements LiveHost {
     }
     const moveHandoff = this.turnHandover.beginMoveHandoff(session, false)
     try {
-      if (copyWait !== undefined) throw copyWait
+      if (itWaitsFor === undefined && this.turnGate.aPickComesFirst(session))
+        itWaitsFor = new TurnInProgress()
+      if (itWaitsFor !== undefined) throw itWaitsFor
       session.wordsJustHandedOver = text
       session.wordsItWasHandedFor = [text]
       session.leadJustHandedOver = null
@@ -4238,7 +4248,7 @@ export class RuntimeHost implements LiveHost {
       this.pieceEndings.aTurnIsHandedOver(session, { aPersons: true, names: [] }, false)
       await this.turnHandover.sendTheAppsWords(session, text)
     } catch (error) {
-      if (error instanceof TurnInProgress || (copyWait !== undefined && error === copyWait)) {
+      if (error instanceof TurnInProgress || (itWaitsFor !== undefined && error === itWaitsFor)) {
         try {
           await this.queuedDeliveries.queueAs(
             sessionId,
@@ -5109,6 +5119,8 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly turnGate = new TurnGate({
+    aPickIsOnItsWay: (sessionId) => this.sessionSettings.aPickIsOnItsWay(sessionId),
+    noPickIsOnItsWay: (sessionId) => this.sessionSettings.noPickIsOnItsWay(sessionId),
     itStoppedUnder: (session) => this.sendBlock.itStoppedUnder(session),
     anEarlierSendIsUnsettled: (conversation, pressed) =>
       this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed, 'send'),
@@ -5304,6 +5316,7 @@ export class RuntimeHost implements LiveHost {
     aPersonsWindowTakesIt: (...args) => this.deliveryAndWindow.aPersonsWindowTakesIt(...args),
     appendInTheTransaction: (...args) => this.actionsAndTakeBacks.appendInTheTransaction(...args),
     assertCanTakeTurn: (...args) => this.turnGate.assertCanTakeTurn(...args),
+    noPickIsOnItsWay: (sessionId) => this.sessionSettings.noPickIsOnItsWay(sessionId),
     deliverAnswer: (...args) => this.questionsItRaises.deliverAnswer(...args),
     deliverWhenItRuns: (...args) => this.deliveryAndWindow.deliverWhenItRuns(...args),
     emitOurs: (...args) => this.emitOurs(...args),
@@ -5481,7 +5494,7 @@ export class RuntimeHost implements LiveHost {
     stopsOnTheirWay: () => this.stopsOnTheirWay,
     aTurnIsHandedOver: (session, whose, askedForTheStop, nothingRuns) =>
       this.pieceEndings.aTurnIsHandedOver(session, whose, askedForTheStop, nothingRuns),
-    assertSignInCurrent: (session, verb) => this.turnGate.assertSignInCurrent(session, verb),
+    readyWithNoWords: (session) => this.turnGate.readyWithNoWords(session),
     ensureRunning: (sessionId, window) => this.deliveryAndWindow.ensureRunning(sessionId, window),
     flushQueued: (session) => this.flushQueued(session),
     itIsAService: (conversation) => this.serviceStarts.itIsAService(conversation),
@@ -7532,7 +7545,7 @@ export class RuntimeHost implements LiveHost {
     if (before === null) return
     try {
       this.turnGate.assertAcceptsMessages(before, 'send')
-      await this.turnGate.assertSignInCurrent(before, 'send')
+      await this.turnGate.readyWithNoWords(before)
     } catch (error) {
       console.warn(`runtime host did not carry ${sessionId} on: ${errorMessage(error)}`)
       return
@@ -7599,6 +7612,7 @@ export class RuntimeHost implements LiveHost {
     letGoOfItsMissedJobs: (conversation, why, notice) =>
       this.wakeUpRuns.letGoOfItsMissedJobs(conversation, why, notice),
     itsReopenDidNotHelp: (session) => this.itsReopenDidNotHelp(session),
+    aPickComesFirst: (session) => this.turnGate.aPickComesFirst(session),
     holdUntilItStarts: (sessionId, text, facts, kind, kept, id, left) =>
       this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
     forgetARefusedLogin: (key, provider) =>

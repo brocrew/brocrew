@@ -8,7 +8,7 @@ import { type Provider } from '@brobot2/shared'
 import { prepareHandedFiles } from './handed-files'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { MAX_TURN_PARTS } from '../../../shared/runtime-ipc'
-import type { PressStamp } from '../../../shared/mailbox'
+import { heldOrder, type PressStamp } from '../../../shared/mailbox'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { QueuedMessageEvent, MailboxKind } from '../../../shared/conversation-events'
 import type { WaitingMessage } from '../../db/session-store'
@@ -264,6 +264,14 @@ export class HeldQueue {
       ...queued.authorship,
     })
     this.host.publishStateIfChanged(session)
+  }
+
+  /** A person's words sent after a press that was refused end here: they were meant for what it set. */
+  endAPersonsWordsSentAfter(session: HostedSession, pressed: PressStamp, why: string): void {
+    const press = { pressed, since: pressed.at }
+    for (const queued of session.mailbox.filter(aPersonsOwn)) {
+      if (heldOrder(press, queued) < 0) this.abandonHeldMessage(session, queued, why)
+    }
   }
 
   goesAlone(session: HostedSession, text: string, from: TurnOrigin | null): boolean {
