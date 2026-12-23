@@ -234,6 +234,8 @@ export interface KeptRulePolicy {
   projectFolders(
     records: readonly { readonly provider: Provider; readonly cwd: string }[],
   ): string[]
+  /** The file a project folder keeps such rules in; it may run git. Absent: none is kept there. */
+  projectFile?(folder: string): string
   files(homes: readonly string[], projectFiles: readonly string[]): KeptRulesFile[]
   remove(file: string, kept: string): void
 }

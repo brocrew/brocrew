@@ -1,11 +1,15 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { SUPPORTED_PROVIDERS, providerRecord } from '@brobot2/shared'
+import { providerRecord } from '@brobot2/shared'
 import type { ServerRulesRequest } from '@brobot2/shared/remote-server'
-import { projectLocalSettingsFile } from '@brobot2/runtime/claude'
-import { readKeptRules, removeKeptRule, type WhereRulesAreKept } from '../main/kept-rules'
-import { providerDefinitions } from '../main/providers/provider-table'
+import {
+  accountsOwnFolders,
+  projectRuleFiles,
+  readKeptRules,
+  removeKeptRule,
+  type WhereRulesAreKept,
+} from '../main/kept-rules'
 import type { Operations } from './listen'
 
 /**
@@ -18,15 +22,13 @@ export function serverKeptRules(root: string, env = process.env, home = homedir)
     return {
       projectFiles: {
         ...providerRecord(() => []),
-        [provider]: folders.map(projectLocalSettingsFile),
+        [provider]: projectRuleFiles(provider, folders),
       },
       homes: (existsSync(profiles) ? readdirSync(profiles) : []).map((profile) => ({
         provider,
         path: join(profiles, profile, provider),
       })),
-      personsOwn: SUPPORTED_PROVIDERS.map((one) =>
-        providerDefinitions[one].discovery.userHome(env, home),
-      ),
+      personsOwn: accountsOwnFolders(env, home),
     }
   }
   return {

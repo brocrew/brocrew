@@ -1,4 +1,4 @@
-import { persistedRulesFile } from '@brobot2/runtime/claude'
+import { persistedRulesFile, projectLocalSettingsFile } from '@brobot2/runtime/claude'
 import type { KeptRule, KeptRulesFile } from '../../../shared/runtime-ipc'
 import { NO_LONGER_KEPT } from '../../../shared/kept-rule-words'
 import { readSmall, rewrite } from '../kept-rule-io'
@@ -51,6 +51,7 @@ export const keptRules: KeptRulePolicy = {
   projectFolders: (records) => [
     ...new Set(records.filter((one) => one.provider === 'claude').map((one) => one.cwd)),
   ],
+  projectFile: projectLocalSettingsFile,
   files: (homes, projectFiles) =>
     [...new Set([...homes.map(persistedRulesFile), ...projectFiles])].flatMap(
       (file) => claudeRulesIn(file) ?? [],

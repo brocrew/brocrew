@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { providerRecord, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import type { KeptRuleRemoved, KeptRules, KeptRulesFile } from '../shared/runtime-ipc'
-import { providerKnowledge } from './providers/provider-table'
+import { providerDefinitions, providerKnowledge } from './providers/provider-table'
 import { NO_LONGER_KEPT } from '../shared/kept-rule-words'
 
 /**
@@ -34,6 +34,16 @@ export interface WhereRulesAreKept {
   /** The person's own provider folders: rules in them are listed but not removed here. */
   readonly personsOwn: readonly string[]
 }
+
+/** The files these project folders keep their rules in, found now: that may run git. */
+export function projectRuleFiles(provider: Provider, folders: readonly string[]): string[] {
+  const { projectFile } = providerKnowledge[provider].keptRules
+  return projectFile === undefined ? [] : folders.map(projectFile)
+}
+
+/** The provider folders of the account this runs in. */
+export const accountsOwnFolders = (env: NodeJS.ProcessEnv, home: () => string): string[] =>
+  SUPPORTED_PROVIDERS.map((provider) => providerDefinitions[provider].discovery.userHome(env, home))
 
 export function readKeptRules(where: WhereRulesAreKept): KeptRules {
   const homesOf = (provider: Provider): string[] =>
