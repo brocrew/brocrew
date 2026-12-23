@@ -2,8 +2,10 @@ import { isRecord, readField, readNumber, readString } from '../wire-values'
 import type { OpencodeStart } from './start'
 
 const ANSWERS_WITHIN_MS = 5_000
-/** A large local model is read from disk; the first turn would wait for the same load. */
-const LOADS_WITHIN_MS = 60_000
+/** How long a start waits for a local model to load; the first turn waits for the rest. */
+export const MODEL_LOAD_WAIT_MS = 60_000
+/** A load Ollama's caller leaves is dropped, so it is left to finish well past that wait. */
+const LOAD_ENDS_WITHIN_MS = 600_000
 
 const NO_TOOLS = 'No tool support'
 
@@ -60,8 +62,8 @@ export async function unusableModels(
 /**
  * The context each of an Ollama server's models runs with. Past it Ollama drops the oldest
  * messages and says nothing, so OpenCode has to know it. Only a loaded model's is reported, so
- * `asked` is loaded, which its first turn needs anyway. The others get what the server gave it, or
- * less where their own maximum or setting is less. A model whose context is not known is left out.
+ * `asked` is loaded, which its first turn needs anyway. A model whose context is not known, such
+ * as one that would run with a server default nothing here shows, is left out.
  */
 export async function ollamaContexts(
   start: OpencodeStart,
@@ -72,23 +74,48 @@ export async function ollamaContexts(
   const contexts = new Map<string, number>()
   const ollama = ollamaAt(start)
   if (ollama === undefined) return contexts
-  await answered(`${ollama}/generate`, LOADS_WITHIN_MS, signal, { model: asked })
-  const loaded = readField(await answered(`${ollama}/ps`, ANSWERS_WITHIN_MS, signal), 'models')
-  const itself = (Array.isArray(loaded) ? loaded : []).find((one) =>
-    [asked, `${asked}:latest`].includes(readString(one, 'name')),
-  )
-  const inForce = readNumber(itself, 'context_length')
-  await Promise.all(
-    ids.map(async (id) => {
-      const shown = await answered(`${ollama}/show`, ANSWERS_WITHIN_MS, signal, { model: id })
-      const info = Object.entries(readField(shown, 'model_info') ?? {}) as [string, unknown][]
-      const most = Number(info.find(([name]) => name.endsWith('.context_length'))?.[1])
-      const set = Number(/^num_ctx\s+(\d+)/m.exec(readString(shown, 'parameters'))?.[1])
+  const limitsOf = async (model: string) => {
+    const shown = await answered(`${ollama}/show`, ANSWERS_WITHIN_MS, signal, { model })
+    const info = Object.entries(readField(shown, 'model_info') ?? {}) as [string, unknown][]
+    return {
+      most: Number(info.find(([name]) => name.endsWith('.context_length'))?.[1]),
+      own: Number(/^num_ctx\s+(\d+)/m.exec(readString(shown, 'parameters'))?.[1]),
       // Its MLX engine reports a setting and does not keep to it.
-      const mlx = readString(readField(shown, 'details'), 'runner') === 'mlx'
-      const room = Math.min(...(mlx ? [most] : [inForce ?? NaN, set || Infinity, most || Infinity]))
-      if (room > 0 && Number.isFinite(room)) contexts.set(id, room)
-    }),
-  )
+      mlx: readString(readField(shown, 'details'), 'runner') === 'mlx',
+    }
+  }
+  await loadedOrWaited(`${ollama}/generate`, asked, signal)
+  const [inForce, itself, ...limits] = await Promise.all([
+    contextInForce(ollama, asked, signal),
+    limitsOf(asked),
+    ...ids.map(limitsOf),
+  ])
+  // A context of the asked model's own, or cut to its maximum, is not what another would get.
+  const isServers = !itself.mlx && !(itself.own > 0) && inForce < itself.most
+  for (const [at, id] of ids.entries()) {
+    const { most, own, mlx } = limits[at]!
+    const given = id === asked ? inForce : own > 0 ? own : isServers ? inForce : NaN
+    const room = mlx ? most : Math.min(given, most > 0 ? most : Infinity)
+    if (room > 0) contexts.set(id, room)
+  }
   return contexts
+}
+
+/** Wait for a model to load, and past the wait leave it loading for the first turn. */
+async function loadedOrWaited(url: string, model: string, signal?: AbortSignal): Promise<void> {
+  let waited: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    answered(url, LOAD_ENDS_WITHIN_MS, signal, { model }),
+    new Promise((resolve) => (waited = setTimeout(resolve, MODEL_LOAD_WAIT_MS))),
+  ])
+  clearTimeout(waited)
+}
+
+/** The context a loaded model runs with, or `NaN` when the server does not say. */
+async function contextInForce(ollama: string, model: string, signal?: AbortSignal) {
+  const running = readField(await answered(`${ollama}/ps`, ANSWERS_WITHIN_MS, signal), 'models')
+  const itself = (Array.isArray(running) ? running : []).find((one) =>
+    [model, `${model}:latest`].includes(readString(one, 'name')),
+  )
+  return readNumber(itself, 'context_length') ?? NaN
 }

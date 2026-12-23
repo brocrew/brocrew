@@ -1,4 +1,5 @@
 export { OpencodeRuntime, createOpencodeRuntime } from './opencode/runtime'
+export { MODEL_LOAD_WAIT_MS } from './opencode/model-limits'
 export { readEndpointModels } from './opencode/models'
 export type { OpencodeStart } from './opencode/start'
 export { OPENCODE_TOOL_NAMING } from './opencode/tool-naming'

@@ -2,8 +2,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { prepareLaunch, type PreparedLaunch } from '../src/opencode/launch'
+import { MODEL_LOAD_WAIT_MS } from '../src/opencode/model-limits'
 
 type Row = Record<string, unknown>
 
@@ -16,6 +17,11 @@ let shows: Record<string, Row>
 let loaded: Row[]
 /** Every request in order, a load with its model. */
 let asked: string[]
+/** Routes that answer an error, and ones that never answer. */
+let failing: string[]
+let silent: string[]
+/** Loads whose caller went away before the answer. */
+let left: number
 const launches: PreparedLaunch[] = []
 
 const shown = (most: number, more: Row = {}): Row => ({
@@ -30,6 +36,9 @@ beforeEach(async () => {
   shows = { rye: shown(262_144), oat: shown(8_192) }
   loaded = []
   asked = []
+  failing = []
+  silent = []
+  left = 0
   let isLoaded = false
   server = createServer((request, response) => {
     let body = ''
@@ -38,6 +47,14 @@ beforeEach(async () => {
       const { model } = JSON.parse(body || '{}') as { model?: string }
       const route = request.url!.replace(/^\/(v1|api)\//, '')
       asked.push(model && route === 'generate' ? `load ${model}` : route)
+      if (silent.includes(route)) {
+        response.on('close', () => (left += 1))
+        return
+      }
+      if (failing.includes(route)) {
+        response.writeHead(500).end()
+        return
+      }
       if (route === 'generate') isLoaded = true
       const answer = {
         models: { data: rows },
@@ -53,6 +70,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   for (const launch of launches.splice(0)) await launch.close()
+  server.closeAllConnections()
   server.close()
   await rm(home, { recursive: true, force: true })
 })
@@ -85,15 +103,28 @@ it('tells OpenCode the context Ollama runs the model with, once it is loaded', a
   expect(asked).not.toContain('load oat')
 })
 
-it('uses a smaller setting of a model’s own, and finds a model named without its tag', async () => {
-  rows = [{ id: 'rye:latest' }, { id: 'oat' }]
-  shows = {
-    rye: shown(262_144),
-    'rye:latest': shown(262_144),
-    oat: shown(262_144, { parameters: 'temperature 1\nnum_ctx                        16384' }),
-  }
-  loaded = [{ name: 'rye:latest', context_length: 64_000 }]
-  expect(await told('rye')).toEqual({ 'rye:latest': 64_000, oat: 16_384, rye: 64_000 })
+it('finds a model named without its tag, among others that are loaded', async () => {
+  rows = [{ id: 'oat' }]
+  loaded = [
+    { name: 'oat', context_length: 2_048 },
+    { name: 'rye:latest', context_length: 64_000 },
+  ]
+  expect((await told('rye'))['rye']).toBe(64_000)
+})
+
+it('gives another model its own setting, whatever the asked one runs with', async () => {
+  shows['oat'] = shown(262_144, { parameters: 'temperature 1\nnum_ctx              131072' })
+  loaded = [{ name: 'rye', context_length: 4_096 }]
+  expect(await told('rye')).toEqual({ rye: 4_096, oat: 131_072 })
+})
+
+it.each([
+  ['its own setting', shown(262_144, { parameters: 'num_ctx 131072' }), 131_072],
+  ['its own maximum', shown(8_192), 8_192],
+])('does not give another model what the asked one gets from %s', async (_, rye, context) => {
+  shows = { rye, oat: shown(262_144) }
+  loaded = [{ name: 'rye', context_length: context }]
+  expect(await told('rye')).toEqual({ rye: context, oat: undefined })
 })
 
 it('uses the model’s own maximum on the engine that does not keep to the setting', async () => {
@@ -104,6 +135,34 @@ it('uses the model’s own maximum on the engine that does not keep to the setti
 
 it('says nothing of a context Ollama does not report', async () => {
   expect(await told('rye')).toEqual({ rye: undefined, oat: undefined })
+})
+
+it('asks a server that is not Ollama to load nothing', async () => {
+  rows = [{ id: 'rye', max_model_len: 32_768 }]
+  shows = {}
+  expect(await told('rye')).toEqual({ rye: 32_768 })
+  expect(asked).toEqual(['models', 'show'])
+})
+
+it.each(['generate', 'ps'])('starts without a size when %s fails', async (route) => {
+  failing = [route]
+  loaded = [{ name: 'rye', context_length: 64_000 }]
+  expect(await told('rye')).toEqual({ rye: undefined, oat: undefined })
+})
+
+it('starts after a minute of loading, and leaves the model loading', async () => {
+  silent = ['generate']
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const start = told('rye')
+    await vi.waitFor(() => expect(asked).toContain('load rye'))
+    expect(asked).not.toContain('ps')
+    await vi.advanceTimersByTimeAsync(MODEL_LOAD_WAIT_MS)
+    expect(await start).toEqual({ rye: undefined, oat: undefined })
+    expect(left).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it.each(['context_length', 'context_window', 'max_model_len'])(
