@@ -79,7 +79,7 @@ try {
     const P = process.env.PROVIDER, H = P === 'claude' ? 'Claude box' : 'Codex box', hung = P === 'claude' ? 'claude-box' : 'codex-box', OK = P === 'claude' ? 'Second box' : 'Helper box', LOCAL = 'This computer'
     // Codex isn't bundled for Linux, so the connection on this computer is a Claude one in both walks.
     const key = 'sk-ant-fictional-walk-not-a-real-key', of = (box) => (box === LOCAL ? 'claude' : P), modelOf = (box) => (of(box) === 'claude' ? 'haiku' : '.')
-    log('local connection', await page.evaluate(async ([provider, key]) => JSON.stringify(await window.api.runtime.addProviderConnection({ provider, kindId: `${provider}-api-key`, name: 'This computer', fields: { key } }).catch((e) => 'refused ' + e)).slice(0, 160), ['claude', key])); await wait(3000)
+    log('local connection', await page.evaluate(async ([provider, key]) => JSON.stringify(await window.api.runtime.addProviderConnection({ provider, kindId: `${provider}-api-key`, name: 'This computer', fields: { key } }).catch(() => window.api.runtime.addProviderConnection({ provider, name: 'This computer', key })).catch((e) => 'refused ' + e)).slice(0, 160), ['claude', key])); await wait(3000)
     const face = async () => (await words('[data-cy=model-picker-face]').catch(() => 'no face'))
     // Writes down every change of what the page says, by itself, every 40 ms.
     const record = () => page.evaluate(() => {
