@@ -302,6 +302,10 @@ function resetToTheOldState() {
   const db = new DatabaseSync(DB, { readOnly: false })
   try {
     for (const name of SIX) db.exec(`DROP INDEX IF EXISTS ${name}`)
+    // As the last release leaves it: the newest migration not yet applied, so this start makes the copy first.
+    db.exec('DROP TABLE IF EXISTS scheduled_work')
+    db.exec('DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)')
+    summary.migrationsRecordedBefore = db.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get().n
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
   } finally {
     db.close()
@@ -493,7 +497,7 @@ async function windowFacts(page) {
       return {
         heading: document.querySelector('[data-cy="recovery-heading"]')?.textContent?.trim() ?? null,
         body: [...document.querySelectorAll('[data-cy="recovery-body"]')].map((el) => el.textContent.trim()),
-        bar: bar ? { hasValue: bar.hasAttribute('value'), x: box.x, y: box.y, width: box.width, height: box.height } : null,
+        bar: bar ? { hasValue: bar.hasAttribute('value'), position: bar.position, x: box.x, y: box.y, width: box.width, height: box.height } : null,
       }
     })()`,
     returnByValue: true,
