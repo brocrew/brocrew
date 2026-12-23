@@ -23,6 +23,8 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   let leftTheEnd: boolean | null = null
 
   function measure(node: HTMLElement): boolean {
+    // Behind another tab the box has no height, which says nothing of where the reader is.
+    if (node.clientHeight === 0) return endInView.value
     endInView.value = node.scrollHeight - node.scrollTop - node.clientHeight <= thresholdPx
     if (!endInView.value && leftTheEnd === false) leftTheEnd = true
     return endInView.value

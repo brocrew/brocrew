@@ -254,7 +254,7 @@ function focusItem(itemId: string, behavior: ScrollBehavior = 'smooth'): boolean
 let flashTimer = 0
 onScopeDispose(() => window.clearTimeout(flashTimer))
 
-defineExpose({ focusItem })
+defineExpose({ focusItem, endInView })
 </script>
 
 <template>

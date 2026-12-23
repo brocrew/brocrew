@@ -2,7 +2,16 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { agentName } from '../../../shared/runtime-ipc'
 
-import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  provide,
+  reactive,
+  ref,
+  watchEffect,
+} from 'vue'
 
 import { attachmentsNotRestored, joiningTheBox, withTheseToo } from '../lib/drafts'
 import { TAB_OF_THE_BAND } from '../lib/drawer'
@@ -192,6 +201,18 @@ const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
+
+// A full window keeps its oldest entries under a reader who is away from its end.
+watchEffect(
+  (onCleanup) => {
+    const window = props.record.window
+    window.readerAway = view.value?.endInView === false
+    onCleanup(() => {
+      window.readerAway = false
+    })
+  },
+  { flush: 'post' },
+)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
 

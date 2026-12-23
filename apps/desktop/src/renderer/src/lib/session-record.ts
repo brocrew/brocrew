@@ -33,6 +33,7 @@ import {
   carryForward,
   createWindow,
   foldWindow,
+  holdForReader,
   liveDisposition,
   openAt,
   prependPage,
@@ -389,6 +390,7 @@ export function acceptEvent(record: SessionRecord, message: RuntimeEventMessage)
   // ⚠️ **The control projection folds it anyway (064).** "Not on screen" and "not happening" are
   // different sentences, and reading the second off the first is 061 finding 5. Where the reader
   // has scrolled decides what is rendered and NOTHING else.
+  holdForReader(record.window)
   const behind = liveDisposition(record.window) === 'behind'
   let liveWindow = record.window
   let state = record.transcript

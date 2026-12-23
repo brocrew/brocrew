@@ -98,6 +98,52 @@ function overflow(record: SessionRecord, extra = 10): SessionRecord {
   return record
 }
 
+/** A window with room for no more, one event short of dropping its oldest. */
+function full(): SessionRecord {
+  const record = opened(0, 3)
+  while (record.window.entries.length < WINDOW_MAX_EVENTS)
+    acceptEvent(record, message(record.nextOrdinal, chatter(record.nextOrdinal)))
+  return record
+}
+
+describe('a full window and a reader who has scrolled up', () => {
+  it('leaves everything they read as it is, and goes on with the conversation', () => {
+    const record = full()
+    record.window.readerAway = true
+    const shown = record.transcript
+    const items = [...shown.items]
+
+    acceptEvent(record, message(record.nextOrdinal, permissionRequest('req_full')))
+    acceptEvent(record, message(record.nextOrdinal, { type: 'status', state: 'working' }))
+
+    // The same state object, so the page draws no row again.
+    expect(record.transcript).toBe(shown)
+    expect(shown.items).toEqual(items)
+    expect(record.window.entries).toHaveLength(WINDOW_MAX_EVENTS)
+    expect(record.window.from).toBe(0)
+    expect(record.window.atTail, 'Jump to latest is offered').toBe(false)
+    expect(record.window.behind).toBe(2)
+    expect(record.control.status).toBe('working')
+    expect(sessionPanel(record.control).waiting).toBe(1)
+  })
+
+  it('drops its oldest entries for a reader at the end', () => {
+    const record = full()
+    acceptEvent(record, message(record.nextOrdinal, chatter(record.nextOrdinal)))
+    expect(record.window.atTail).toBe(true)
+    expect(record.window.entries.length).toBeLessThan(WINDOW_MAX_EVENTS)
+    expect(record.window.from).toBeGreaterThan(0)
+  })
+
+  it('has room for a reader who has scrolled up until it is full', () => {
+    const record = opened(0, 3)
+    record.window.readerAway = true
+    acceptEvent(record, message(3, chatter(3)))
+    expect(record.window.atTail).toBe(true)
+    expect(record.window.entries).toHaveLength(4)
+  })
+})
+
 describe('one fold, two projections (061 finding 5)', () => {
   it('is literally the same object while the window holds the tail', () => {
     // Not "kept in step" — the same state. There is no second fold to pay for, and nothing that

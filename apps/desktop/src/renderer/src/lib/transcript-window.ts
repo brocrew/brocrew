@@ -41,6 +41,8 @@ export interface WindowState {
   targeted?: true
 
   behind: number
+  /** The page showing this window is scrolled away from its end, as the page last said. */
+  readerAway?: boolean
 }
 
 export function createWindow(): WindowState {
@@ -457,6 +459,15 @@ export function prependPage(
     }
   }
   return { released, tail }
+}
+
+/**
+ * A full window drops its oldest entries for a new one, and the rows that stay are drawn again. Under
+ * a reader who has scrolled up that takes away the place they read, so the window lets go of the
+ * newest end instead: what they read stays as it is, and Jump to latest brings them back.
+ */
+export function holdForReader(window: WindowState): void {
+  if (window.readerAway && window.entries.length >= WINDOW_MAX_EVENTS) window.atTail = false
 }
 
 export function liveDisposition(window: WindowState): 'fold' | 'behind' {
