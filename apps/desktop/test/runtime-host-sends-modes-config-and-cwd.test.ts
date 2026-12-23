@@ -584,8 +584,8 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
     // ⛔ **And the renderer is told the SAME thing the model was** (158). The pair is the point: an
     // injection the user cannot see is exactly what this ticket is about, so asserting the adapter
     // got the text without asserting the disclosure carries it would re-open the hole one layer up.
-    expect(claude.instructions.injected.map((i) => i.text)).toEqual(['workspace instructions'])
-    expect(codex.instructions.injected, 'nothing injected ⇒ nothing to show').toEqual([])
+    expect(claude.instructions!.injected.map((i) => i.text)).toEqual(['workspace instructions'])
+    expect(codex.instructions!.injected, 'nothing injected ⇒ nothing to show').toEqual([])
     await host.closeAll()
   })
 

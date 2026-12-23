@@ -442,7 +442,7 @@ it(
         claudeSink,
       )
       expect(
-        claude.instructions.injected.filter((item) => item.kind === 'repository-conventions'),
+        claude.instructions!.injected.filter((item) => item.kind === 'repository-conventions'),
         'Claude was given no repository conventions',
       ).toHaveLength(1)
       await claudeHost.send(claude.sessionId, ASK_SHARED, claudeSink)
@@ -470,15 +470,15 @@ it(
         codexSink,
       )
       // 1 · the app appended no file at all…
-      expect(codex.instructions.injected, 'BroBot sent Codex a copy').toEqual([])
+      expect(codex.instructions!.injected, 'BroBot sent Codex a copy').toEqual([])
       // ⚑ **D-024 · R1 — …and the one text it does send Codex carries none of the bytes**: this
       // conversation's own block, in front of the first message. Asserted present first, so the
       // negative measures. 🔴 **D-039** — that text now opens with how to use the brobot tools
       // (factory text, `toolsToldInTextFor`), which carries none of the repository's bytes either;
       // the block named here is still in it, after that section.
-      expect(codex.instructions.composed).toContain('## This conversation')
+      expect(codex.instructions!.composed).toContain('## This conversation')
       expect(
-        codex.instructions.composed,
+        codex.instructions!.composed,
         'BroBot sent Codex a copy in front of the first message',
       ).not.toContain(shared)
       // 2 · …the durable leaf holds none of the repository's bytes…
@@ -486,11 +486,11 @@ it(
       expect(readFileSync(join(codexHome, BUNDLE_LEAF.codex), 'utf8')).not.toContain(shared)
       // 3 · …and the PROVIDER's own report names the file once. ⚑ This is the oracle: the list comes
       // off the handle, not from anything this app derived.
-      const named = codex.instructions.provider.filter((one) =>
+      const named = codex.instructions!.provider.filter((one) =>
         one.path.endsWith(join(repo, 'AGENTS.md')),
       )
       say(
-        `codex · instructionSources: ${codex.instructions.provider.map((o) => o.path).join(', ')}`,
+        `codex · instructionSources: ${codex.instructions!.provider.map((o) => o.path).join(', ')}`,
       )
       expect(named.length, 'Codex was told about the repository file more than once').toBe(1)
       await codexHost.send(codex.sessionId, ASK_SHARED, codexSink)
