@@ -574,6 +574,17 @@ it('shares one fresh request across focus and repeated hover, and a click reads 
   expect(open).not.toHaveBeenCalled()
 })
 
+it('a link with a title and a label in place of its id is asked of the host as written and opens', async () => {
+  const { view, resolve, open } = fixture(
+    '[W1.381.1.1 · A fictional helper](brocrew://conversation/W1.381.1.1)',
+  )
+  await expect.poll(() => view.q('message-link').dataset.linkState).toBe('available')
+  expect(resolve).toHaveBeenCalledWith('brocrew://conversation/W1.381.1.1')
+  expect(view.q('message-link').textContent).not.toContain('Unavailable')
+  view.q('message-link').click()
+  await expect.poll(() => open.mock.calls.length).toBe(1)
+})
+
 it('keeps middle click and drag internal, and copies link text from its context menu', async () => {
   const { view, open } = fixture('[Fictional draft](brocrew://conversation/fictional-draft)')
   await expect.poll(() => view.q('message-link').dataset.linkState).toBe('available')
