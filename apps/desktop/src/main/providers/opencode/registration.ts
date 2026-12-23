@@ -1,3 +1,4 @@
+import { MODEL_LOAD_WAIT_MS } from '@brobot2/runtime/opencode'
 import { usageWindowDetails } from '../../../shared/usage-window'
 import type { ProviderFacts } from '../provider-facts'
 import { authPolicy } from './auth-policy'
@@ -26,7 +27,10 @@ export const opencodeFacts: ProviderFacts = {
     ],
   },
   deletionWords: [],
-  launch: { freshTimeoutMs: 30_000, resumeTimeoutMs: 60_000 },
+  launch: {
+    freshTimeoutMs: MODEL_LOAD_WAIT_MS + 30_000,
+    resumeTimeoutMs: MODEL_LOAD_WAIT_MS + 30_000,
+  },
   workspaceInstructionFile,
   usageWindow: (window) => usageWindowDetails(window, null),
   authPolicy,
