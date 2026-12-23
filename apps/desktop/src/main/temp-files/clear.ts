@@ -38,7 +38,7 @@ interface Inside {
   /** Files Windows runs as they are, without keeping the folder they are in. */
   readonly programs: string[]
 }
-const PROGRAM = /\.(exe|com|dll|node)$/i
+const PROGRAM = /\.(exe|com|scr|dll|ocx|node|pyd)$/i
 
 /**
  * What is in an item: `recent` as soon as one thing in it is, else what has to be asked about. A link is
