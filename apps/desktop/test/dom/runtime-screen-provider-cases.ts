@@ -15,6 +15,7 @@ import {
   compatibilityConnectionId,
   PROVIDER_DESCRIPTORS,
   SUPPORTED_PROVIDERS,
+  type ProviderConnection,
   type ProviderDescriptor,
 } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -206,7 +207,10 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
   async function placedProviderScreen(
     resolve: ClientProviderApi['resolveProviderLaunch'],
     rememberModel = false,
+    /** Servers recorded here; the first was used last and says nothing when it is asked. */
+    servers: readonly ProviderConnection[] = [],
   ) {
+    const hanging = servers[0]
     const original = window.api
     providersBridge()
     const providerRuntime = window.api.runtime
@@ -219,11 +223,22 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     replaceFixtureAgentStore(createAgentStore(window.api.runtime))
     const api: ClientProviderApi = {
       ...windowClient(),
+      ...(hanging && {
+        providerConnections: async () => [...providerConnectionFixtures(), ...servers],
+      }),
       providerLaunchChoices: async (input) => {
+        if (
+          input.profileId === 'editor' &&
+          input.provider === hanging?.provider &&
+          (input.connectionId ?? hanging.id) === hanging.id
+        )
+          return new Promise<never>(() => {})
         const choices = await window.api.runtime.providerLaunchChoices(input)
-        const connection = providerConnectionFixtures().find(
-          ({ provider, authMethod }) => provider === input.provider && authMethod === 'sign-in',
-        )!
+        const connection =
+          servers.find(({ id }) => id === input.connectionId) ??
+          providerConnectionFixtures().find(
+            ({ provider, authMethod }) => provider === input.provider && authMethod === 'sign-in',
+          )!
         const first = choices.list.models[0]
         const lastPicked =
           rememberModel && first !== undefined ? { model: first.id, effort: null } : null
@@ -298,6 +313,53 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       model,
     })
     expect(runtime.send).not.toHaveBeenCalled()
+  })
+
+  it('starts as another agent on another connection while the server used last says nothing', async () => {
+    const server = (id: string, name: string): ProviderConnection => ({
+      id,
+      provider: 'codex',
+      name,
+      authMethod: 'sign-in',
+      credentialSource: 'provider-sign-in',
+      sshHost: id,
+      enabled: true,
+    })
+    const resolve = vi.fn<ClientProviderApi['resolveProviderLaunch']>(async () => ({
+      ...suppliedPlacedProvider('codex'),
+      connectionId: 'fir-box',
+    }))
+    const screen = await placedProviderScreen(resolve, true, [
+      server('fir-box', 'Fir box'),
+      server('elm-box', 'Elm box'),
+    ])
+    const create = vi.spyOn(sessions, 'create').mockResolvedValue(null)
+    useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
+    await expect.poll(() => screen.all('start-as-agent').length).toBe(1)
+    const sheet = screen.q('start-as-agent')
+    const part = <T extends HTMLElement>(cy: string) => sheet.querySelector<T>(`[data-cy="${cy}"]`)
+    await expect.poll(() => part('model-picker-face')?.textContent).toContain('Fir box · Checking…')
+    expect(part('send-blocked')?.textContent).toContain('Fir box · Checking…')
+    part('model-picker-face')!.click()
+    await expect.poll(() => screen.all('model-picker-choose-codex').length).toBe(1)
+    screen.q('model-picker-choose-codex').click()
+    const other = '[data-connection="elm-box"] input'
+    await expect.poll(() => screen.host.querySelector(other)).not.toBeNull()
+    screen.host.querySelector<HTMLInputElement>(other)!.click()
+    await expect.poll(() => screen.all('model-picker-row').length).toBeGreaterThan(0)
+    await expect.poll(() => screen.q('model-picker-take').hasAttribute('disabled')).toBe(false)
+    screen.q('model-picker-take').click()
+    await expect.poll(() => part('send-blocked')).toBeNull()
+    const prompt = part<HTMLTextAreaElement>('prompt-input')!
+    prompt.value = 'Read this fictional draft.'
+    prompt.dispatchEvent(new Event('input'))
+    await nextTick()
+    part('send-prompt')!.click()
+    await expect.poll(() => create.mock.calls.length).toBe(1)
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      profileId: 'editor',
+      connectionId: 'elm-box',
+    })
   })
 
   it("reads every provider's launch readiness for the profile, so the Team popup never waits on one nobody asked", async () => {
