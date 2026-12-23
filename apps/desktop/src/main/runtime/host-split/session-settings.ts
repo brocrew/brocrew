@@ -22,6 +22,7 @@ import {
 import { type Provider } from '@brobot2/shared'
 import type { RecordedSession, SessionStore } from '../../db/session-store'
 import type { SessionSettingRows } from '../../database/index'
+import type { PickOnItsWay } from '../../../shared/agent-state-contracts'
 import type { PressStamp } from '../../../shared/mailbox'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { tellTheHandle } from './tell-the-handle'
@@ -56,7 +57,11 @@ interface SessionSettingsHost {
   /** Where a press stands among a person's messages to that conversation. */
   stampAPress(conversation: string): PressStamp
   /** What a refused pick held: a person's words sent after it end unsent, and it is said. */
-  aPickWasRefused(session: HostedSession, pressed: PressStamp, why: string): void
+  aPickWasRefused(
+    session: HostedSession,
+    pick: { readonly of: PickOnItsWay; readonly pressed: PressStamp },
+    why: string,
+  ): void
   /** What a pick on its way held may go. */
   letWhatAPickHeldGo(session: HostedSession): void
   thePairItRunsOn(conversation: string): ModelAndEffort | null
@@ -82,6 +87,7 @@ interface SetAlongside {
 /** A model or effort a person picked that is not on its conversation's row yet: no turn starts. */
 interface PendingPick {
   readonly sessionId: string
+  readonly of: PickOnItsWay
   readonly pressed: PressStamp
   /** Settles once the pick is answered or refused. */
   readonly done: Promise<void>
@@ -145,16 +151,18 @@ export class SessionSettings {
     for (const pick of this.newestSettingPress.values()) this.keepAsPicked(pick)
   }
 
-  private picksOnTheirWay(sessionId: string): PendingPick[] {
+  /** The picks still being applied there, by what was pressed; each kept under the id it was made on. */
+  private picksOnTheirWay(sessionId: string): [string, PendingPick][] {
     const itself = this.host.theOneInItsPlace(sessionId)
-    return [...this.newestSettingPress.values()].filter(
-      (pick) => this.host.theOneInItsPlace(pick.sessionId) === itself,
+    return [...this.newestSettingPress].filter(
+      ([, pick]) => this.host.theOneInItsPlace(pick.sessionId) === itself,
     )
   }
 
-  /** Whether a model or effort pick is still being applied: the next turn waits for it. */
-  aPickIsOnItsWay(sessionId: string): boolean {
-    return this.picksOnTheirWay(sessionId).length > 0
+  /** What the next turn waits for: a model pick still being applied, else an effort's, else none. */
+  thePickOnItsWay(sessionId: string): PickOnItsWay | null {
+    const kinds = this.picksOnTheirWay(sessionId).map(([, pick]) => pick.of)
+    return kinds.includes('model') ? 'model' : (kinds[0] ?? null)
   }
 
   /** For a turn with no words to hold: waits until no pick is on its way. */
@@ -164,7 +172,7 @@ export class SessionSettings {
       if (picks.length === 0) return
       // A quit leaves its picks on their way, so what waits for them never goes in this run.
       if (this.quitHasBegun) throw new Error('BroCrew is closing.')
-      await Promise.all(picks.map((pick) => pick.done))
+      await Promise.all(picks.map(([, pick]) => pick.done))
     }
   }
 
@@ -173,15 +181,15 @@ export class SessionSettings {
     sessionId: string,
     named: { readonly model: boolean; readonly effort: boolean },
   ): void {
-    const itself = this.host.theOneInItsPlace(sessionId)
-    const model = named.model && this.newestSettingPress.delete(`model:${itself}`)
-    const effort =
-      (named.model || named.effort) && this.newestSettingPress.delete(`reasoningEffort:${itself}`)
-    if (model || effort) this.letGo(itself)
+    const replaced = this.picksOnTheirWay(sessionId).filter(
+      ([, pick]) => named.model || (named.effort && pick.of === 'effort'),
+    )
+    for (const [pressed] of replaced) this.newestSettingPress.delete(pressed)
+    if (replaced.length > 0) this.letGo(sessionId)
   }
 
   private letGo(sessionId: string): void {
-    if (this.aPickIsOnItsWay(sessionId)) return
+    if (this.thePickOnItsWay(sessionId) !== null) return
     const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session ?? null
     this.host.stateMayHaveMoved(sessionId)
     if (session !== null) this.host.letWhatAPickHeldGo(session)
@@ -240,6 +248,7 @@ export class SessionSettings {
     let done = (): void => {}
     const pick: PendingPick = {
       sessionId,
+      of: change.kind === 'model' ? 'model' : 'effort',
       pressed: this.host.stampAPress(sessionId),
       done: new Promise((resolve) => (done = resolve)),
       picked: this.whatWasPicked(sessionId, change),
@@ -264,7 +273,7 @@ export class SessionSettings {
         await this.onceStarted(sessionId, (now) => {
           const session = this.host.slots().get(now)?.session ?? null
           if (session !== null && stands()) {
-            this.host.aPickWasRefused(session, pick.pressed, errorMessage(error))
+            this.host.aPickWasRefused(session, pick, errorMessage(error))
           }
         })
       }

@@ -143,6 +143,9 @@ export interface BackgroundWhat {
   readonly full: string
 }
 
+/** Which pick a conversation's next turn waits for while it is applied. */
+export type PickOnItsWay = 'model' | 'effort'
+
 /**
  * ⚑ **One agent's state** — see this file's head for the order the arms are asked in.
  *
@@ -161,7 +164,7 @@ export type AgentState =
       /** Its start is on its way and no provider runs it yet: a person's Stop stops that start. */
       readonly starting?: true
       /** No turn runs: words are held until a model or effort pick has been applied. */
-      readonly waitingForAPick?: true
+      readonly waitingForAPick?: PickOnItsWay
     }
   | {
       readonly is: 'waiting-on-an-answer'
@@ -233,7 +236,7 @@ export interface AgentStateFacts {
   /** A start is on its way and no provider runs it yet. */
   readonly starting?: boolean
   /** No turn runs: words are held until a model or effort pick has been applied. */
-  readonly waitingForAPick?: boolean
+  readonly waitingForAPick?: PickOnItsWay
   /**
    * What to call the conversation that owes an answer to a question it asked — named by the piece it
    * owns, as {@link AgentState}'s `from` is — or `null`.

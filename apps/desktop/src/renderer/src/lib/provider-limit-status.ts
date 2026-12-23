@@ -5,7 +5,7 @@ import type {
   QueuedMessageDisclosure,
 } from '../../../shared/runtime-ipc'
 
-import { WAITING_FOR_A_PICK } from '../../../shared/agent-state'
+import { waitingForAPick } from '../../../shared/agent-state'
 import { fullTime } from './clock'
 import { resetWords, usageProviderName, type UsageProviderNames } from './usage-limit'
 import { limitsDisplayWords } from './limits-display'
@@ -140,15 +140,10 @@ export function messageLimitDisplay(
   now: number,
   names?: UsageProviderNames,
 ): MessageLimitDisplay | null {
-  if (disclosure?.waitsForAPick === true) {
-    const word = `not sent · ${WAITING_FOR_A_PICK}`
-    return {
-      word,
-      short: word,
-      heldWord: WAITING_FOR_A_PICK,
-      heldShort: WAITING_FOR_A_PICK,
-      detail: word,
-    }
+  if (disclosure?.waitsForAPick !== undefined) {
+    const heldWord = waitingForAPick(disclosure.waitsForAPick)
+    const word = `not sent · ${heldWord}`
+    return { word, short: word, heldWord, heldShort: heldWord, detail: word }
   }
   if (disclosure?.holdReasonStatus === 'unavailable') {
     return {

@@ -248,7 +248,7 @@ export class ProviderLimitReads {
 
   providerLimitDisclosures(
     session: HostedSession,
-    queued = queuedDisclosure(session.mailbox),
+    queued = queuedDisclosure(session.mailbox, session.thePickOnItsWay()),
   ): ProviderLimitDisclosure {
     const now = this.host.now()
     const origins = new Map(session.mailbox.map((message) => [message.id, aPersonsOwn(message)]))

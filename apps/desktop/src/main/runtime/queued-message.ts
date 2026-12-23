@@ -1,3 +1,4 @@
+import type { PickOnItsWay } from '../../shared/agent-state-contracts'
 import { heldOrder, type PressStamp } from '../../shared/mailbox'
 import type { HandedPath } from '../../shared/attachment-contracts'
 import type {
@@ -92,10 +93,10 @@ export interface QueuedMessage {
  */
 export const queuedDisclosure = (
   mailbox: readonly QueuedMessage[] | null | undefined,
-  waitsForAPick = false,
+  waitsForAPick: PickOnItsWay | null = null,
 ): readonly QueuedMessageDisclosure[] =>
   (mailbox ?? []).map((queued) => ({
-    ...(waitsForAPick ? { waitsForAPick } : {}),
+    ...(waitsForAPick === null ? {} : { waitsForAPick }),
     id: queued.id,
     kind: queued.kind,
     text: queued.text,

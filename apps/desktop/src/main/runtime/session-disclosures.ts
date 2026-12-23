@@ -1,3 +1,4 @@
+import type { PickOnItsWay } from '../../shared/agent-state-contracts'
 import type { AgentInfo, RuntimeEvent, SessionHandle } from '@brobot2/runtime'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import {
@@ -154,7 +155,7 @@ export function sessionDisclosures(session: {
   currentProviderLimits?: () => ProviderLimitDisclosure
   reportedBefore?: ReportedModel | null
   nextConnectionPick?: () => SessionSettingsDisclosure['nextConnection']
-  aPickIsOnItsWay?: () => boolean
+  thePickOnItsWay?: () => PickOnItsWay | null
   grants?: readonly HeldGrant[]
   recordedOn?: string
 }): {
@@ -177,7 +178,7 @@ export function sessionDisclosures(session: {
     approval: approvalDisclosure(session),
     plan: { planNeedsGoAhead: session.handle.planNeedsGoAhead },
     settings,
-    queued: queuedDisclosure(session.mailbox, session.aPickIsOnItsWay?.() === true),
+    queued: queuedDisclosure(session.mailbox, session.thePickOnItsWay?.() ?? null),
     ...session.currentProviderLimits?.(),
     // The latched flag: `checkSignIn()` can need a Keychain read, too costly on every publish.
     ...(session.handle.signInSuperseded === undefined

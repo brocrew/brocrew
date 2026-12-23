@@ -190,13 +190,12 @@ export class WorkCardReads {
       this.deps.store.theOpenTurn(sessionId) !== null &&
       recordedServerLaunch(this.deps.store, sessionId) !== undefined
     const waitingForAPick =
-      session !== null &&
-      status === 'idle' &&
-      somethingRunnableIsHeld(session) &&
-      session.aPickIsOnItsWay()
+      session !== null && status === 'idle' && somethingRunnableIsHeld(session)
+        ? session.thePickOnItsWay()
+        : null
     const active =
       detachedTurn ||
-      waitingForAPick ||
+      waitingForAPick !== null ||
       this.host.startsInFlight().has(sessionId) ||
       this.host.arrivals().has(sessionId) ||
       (slot !== undefined && !going && (slot.session === null || status === 'working' || replying))
@@ -219,7 +218,7 @@ export class WorkCardReads {
         active,
         ...(status === 'waiting_permission' ? { parkedOnACard: true } : {}),
         ...(starting ? { starting } : {}),
-        ...(waitingForAPick ? { waitingForAPick } : {}),
+        ...(waitingForAPick === null ? {} : { waitingForAPick }),
         waitingOnTheAnswerOf: owed.waitingOnTheAnswerOf,
         waitingOnTheAnswerSince: owed.waitingOnTheAnswerSince,
         owesAnAnswerTo: owed.owesAnAnswerTo,

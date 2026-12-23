@@ -1,3 +1,4 @@
+import type { PickOnItsWay } from '../../../shared/agent-state-contracts'
 import type { ProviderFailureEpisode, SessionStore } from '../../db/session-store'
 import type { WorkAncestryRead } from '../work-ancestry'
 import {
@@ -107,8 +108,8 @@ interface HostedSession extends LiveHistoryState {
   /** How the login this life started on is renewed; absent where it runs on a key or none renews. */
   readonly renewal?: LoginRenewalOperations
   readonly nextConnectionPick: () => SessionSettingsDisclosure['nextConnection']
-  /** Whether a model or effort pick is still being applied: the next turn waits for it. */
-  readonly aPickIsOnItsWay: () => boolean
+  /** The model or effort pick still being applied, which the next turn waits for, or none. */
+  readonly thePickOnItsWay: () => PickOnItsWay | null
   readonly currentProviderLimits: () => ProviderLimitDisclosure
   readonly id: string
   readonly provider: Provider
@@ -336,7 +337,7 @@ export {
 
 /** Whether words wait for a pick: a connection its next start runs on, or a model on its way. */
 export function aPickComesFirst(
-  session: Pick<HostedSession, 'nextConnectionPick' | 'aPickIsOnItsWay'>,
+  session: Pick<HostedSession, 'nextConnectionPick' | 'thePickOnItsWay'>,
 ): boolean {
-  return session.nextConnectionPick() !== undefined || session.aPickIsOnItsWay()
+  return session.nextConnectionPick() !== undefined || session.thePickOnItsWay() !== null
 }

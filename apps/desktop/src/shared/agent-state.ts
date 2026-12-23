@@ -6,6 +6,7 @@ import type {
   BackgroundLevel,
   BackgroundRow,
   BackgroundWhat,
+  PickOnItsWay,
   ScheduleLevel,
   ScheduledRow,
 } from './agent-state-contracts'
@@ -134,7 +135,7 @@ export const IN_THE_BACKGROUND = 'running in the background'
 export const SCHEDULED = 'scheduled'
 
 /** What a conversation and its held words wait for while a model or effort pick is applied. */
-export const WAITING_FOR_A_PICK = 'waiting for the model switch'
+export const waitingForAPick = (pick: PickOnItsWay): string => `waiting for the ${pick} switch`
 
 /**
  * 🔴 **0.2.40 · the host names `active` before the provider has started anything** — a message on its
@@ -210,7 +211,8 @@ export function agentStateOf(facts: AgentStateFacts, now: number): AgentState {
     }
   }
   if (arm === 'active' && facts.starting === true) return { is: arm, starting: true }
-  if (arm === 'active' && facts.waitingForAPick === true) return { is: arm, waitingForAPick: true }
+  if (arm === 'active' && facts.waitingForAPick !== undefined)
+    return { is: arm, waitingForAPick: facts.waitingForAPick }
   if (arm === 'needs-you') {
     return facts.active && facts.parkedOnACard !== true ? { is: arm, working: true } : { is: arm }
   }
@@ -236,7 +238,7 @@ export function agentStateWords(state: AgentState): string {
     case 'needs-you':
       return 'needs you'
     case 'active':
-      return state.waitingForAPick === true ? WAITING_FOR_A_PICK : 'active'
+      return state.waitingForAPick === undefined ? 'active' : waitingForAPick(state.waitingForAPick)
     case 'waiting-on-an-answer':
       return `waiting on an answer from ${state.from}`
     case 'owes-an-answer': {

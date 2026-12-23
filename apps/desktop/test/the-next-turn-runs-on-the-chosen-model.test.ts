@@ -345,9 +345,12 @@ describe('the turn after a model pick', () => {
     },
   )
 
-  it('says what it waits for, then nothing once the words have gone', async () => {
+  it.each(['model', 'effort'] as const)('says it waits for the %s switch', async (of) => {
     const { other, worker } = await aWorker('running')
-    const picked = pick(worker, 'fern-large')
+    const picked =
+      of === 'model'
+        ? pick(worker, 'fern-large')
+        : host.setSessionSetting(worker, { kind: 'reasoningEffort', effort: 'high' }, window)
     const told = answerOn(agentToolsFor(host, other), 'message_agent', {
       agent: worker,
       text: 'the next words',
@@ -355,13 +358,13 @@ describe('the turn after a model pick', () => {
     await aFewMacrotasks()
     const looked = async () =>
       (await answerOn(agentToolsFor(host, other), 'get_agent_status', { agent: worker })).text
-    expect(await looked()).toContain('waiting for the model switch')
+    expect(await looked()).toContain(`waiting for the ${of} switch`)
     const held = () => window.liveness.flatMap(({ queued }) => queued ?? [])
-    expect(held().at(-1)).toMatchObject({ text: 'the next words', waitsForAPick: true })
+    expect(held().at(-1)).toMatchObject({ text: 'the next words', waitsForAPick: of })
     answerTheList()
     await Promise.all([picked, told])
     await vi.waitFor(() => expect(turnsOf(worker)).toHaveLength(1))
-    expect(await looked()).not.toContain('waiting for the model switch')
+    expect(await looked()).not.toContain('waiting for the')
   })
 
   it.each(['running', 'stopped'] as const)(

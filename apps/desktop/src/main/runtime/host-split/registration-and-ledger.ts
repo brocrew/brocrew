@@ -1,3 +1,4 @@
+import type { PickOnItsWay } from '../../../shared/agent-state-contracts'
 import type { LaunchedAgent } from '../../agent-launch'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { NOTHING_IN_THE_BACKGROUND, NOTHING_SCHEDULED } from '../../../shared/agent-state'
@@ -36,7 +37,7 @@ import { nextConnectionPick } from '../host-connections'
 
 /** What RegistrationAndLedger reaches in RuntimeHost, each read only when called. */
 interface RegistrationHost {
-  aPickIsOnItsWay(sessionId: string): boolean
+  thePickOnItsWay(sessionId: string): PickOnItsWay | null
   deliveryFailures(): { session: HostedSession; errors: RecordWriteFailed[] } | null
   launches(): ReturnType<typeof createLaunchRegistry>
   livesWithUnrecordedWrites(): WeakSet<HostedSession>
@@ -145,7 +146,7 @@ export class RegistrationAndLedger {
         : { handedOnTheServer: options.handedOnTheServer }),
       currentProviderLimits: () => this.host.providerLimitDisclosures(session),
       nextConnectionPick: () => nextConnectionPick(this.deps, id, session.connection),
-      aPickIsOnItsWay: () => this.host.aPickIsOnItsWay(id),
+      thePickOnItsWay: () => this.host.thePickOnItsWay(id),
       id,
       provider,
       cwd: options.cwd,

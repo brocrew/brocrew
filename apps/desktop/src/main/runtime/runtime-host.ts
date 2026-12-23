@@ -5141,7 +5141,6 @@ export class RuntimeHost implements LiveHost {
   })
 
   private readonly heldQueue: HeldQueue = new HeldQueue(() => this.deps, {
-    emit: (session, message) => this.emit(session, message),
     paused: () => this.everythingPaused.paused,
     anEarlierPressIsUnsettled: (conversation, pressed) =>
       this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed),
@@ -7200,7 +7199,7 @@ export class RuntimeHost implements LiveHost {
     () => this.deps,
     {
       livenessChanged: () => this.serverConversations.refreshRetry(),
-      aPickIsOnItsWay: (sessionId) => this.sessionSettings.aPickIsOnItsWay(sessionId),
+      thePickOnItsWay: (sessionId) => this.sessionSettings.thePickOnItsWay(sessionId),
       deliveryFailures: () => this.deliveryFailures,
       launches: () => this.launches,
       livesWithUnrecordedWrites: () => this.livesWithUnrecordedWrites,
