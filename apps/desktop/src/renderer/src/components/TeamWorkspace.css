@@ -19,6 +19,10 @@
 .showing-forest > .team-tabs {
   flex-shrink: 0;
 }
+.team-forest-panel,
+#team-panel-profile-graph {
+  padding-top: var(--space-10);
+}
 .team-forest-panel {
   display: flex;
   min-height: 0;

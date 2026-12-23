@@ -381,7 +381,8 @@ it.each([
     const panel = document.getElementById('settings-panel-plugins')!
     const content = panel.getBoundingClientRect()
     const css = getComputedStyle(panel)
-    expect(box.width).toBeGreaterThan(600)
+    // Below 560 px the bundled plugins switch to their narrow page.
+    expect(box.width).toBeGreaterThan(560)
     expect(Math.abs(box.left - content.left - parseFloat(css.paddingLeft))).toBeLessThanOrEqual(1)
     expect(Math.abs(box.right - content.right + parseFloat(css.paddingRight))).toBeLessThanOrEqual(
       1,

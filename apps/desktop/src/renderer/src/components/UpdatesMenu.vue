@@ -367,6 +367,12 @@ onMounted(async () => {
   gap: var(--space-1);
 }
 
+/* The question before an update: its sheet spaces the lines. */
+p,
+ul {
+  margin: 0;
+}
+
 button {
   min-height: var(--control-h);
   padding: var(--space-4) var(--space-6);
