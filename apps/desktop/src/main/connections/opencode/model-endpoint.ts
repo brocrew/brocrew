@@ -62,7 +62,7 @@ export async function checkOpencodeEndpoint(
   connection: ProviderConnection,
   key: string | null,
   signal?: AbortSignal,
-): Promise<ApiKeyCheck> {
+): Promise<ApiKeyCheck & { readonly unreached?: true }> {
   const start = startOf(connection)
   const deadline = AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS)
   const read = await readEndpointModels(

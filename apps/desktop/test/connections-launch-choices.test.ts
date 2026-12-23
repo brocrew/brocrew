@@ -1,3 +1,4 @@
+import { resolveProviderLaunch } from '../src/main/models/launch'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import type { ApiKeyStatus, AuthState } from '../src/shared/runtime-ipc'
@@ -316,3 +317,21 @@ for (const provider of ['claude', 'codex'] as const) {
     ).toMatchObject({ provider: other, connectionId: `${other}:sign-in` })
   })
 }
+
+it.each<[string, boolean | null, boolean | null, string]>([
+  ['one that could not be checked before one not set up', false, null, 'opencode'],
+  ['the usual one while neither is known', null, null, 'codex'],
+  ['the usual one when neither is set up', false, false, 'codex'],
+])('a first start opens on %s', (_, usual, other, opens) => {
+  const { provider } = resolveProviderLaunch(
+    {
+      askedProvider: null,
+      providers: [
+        { provider: 'codex', ready: usual },
+        { provider: 'opencode', ready: other },
+      ],
+    },
+    null,
+  )
+  expect(provider).toBe(opens)
+})

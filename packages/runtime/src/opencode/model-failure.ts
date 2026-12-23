@@ -1,5 +1,4 @@
 import type { ErrorPresentation } from '../events-lifecycle'
-import { notReached } from './models'
 
 export const CANT_USE_TOOLS = 'This model can’t use tools. Pick another model.'
 
@@ -21,12 +20,12 @@ export const tooLittleContext = (onOllama: boolean): string =>
 /** The plain line for a failure a person can do something about, in place of the server's. */
 export function modelFailure(
   said: string,
-  { onOllama, baseUrl }: { readonly onOllama: boolean; readonly baseUrl: string },
+  { onOllama, ifUnreached }: { readonly onOllama: boolean; readonly ifUnreached: string },
 ): { presentation: ErrorPresentation } | undefined {
   let message: string
   if (NO_TOOLS_SAID.test(said)) message = CANT_USE_TOOLS
   else if (TOO_SMALL_SAID.test(said)) message = tooLittleContext(onOllama)
-  else if (NOT_REACHED_SAID.test(said)) message = notReached(baseUrl)
+  else if (NOT_REACHED_SAID.test(said)) message = ifUnreached
   else return undefined
   return { presentation: { message, level: 'error', repeat: 'same-message-once' } }
 }

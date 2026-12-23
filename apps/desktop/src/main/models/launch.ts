@@ -47,9 +47,15 @@ export function resolveProviderLaunch(
     provider,
     ready: program?.standing === 'missing' ? false : ready,
   }))
-  const first = readiness.find((one) => one.ready === true)?.provider ?? null
-  const isReady = (provider: Provider): boolean =>
-    readiness.some((one) => one.provider === provider && one.ready === true)
+  const standing = (provider: Provider) => readiness.find((one) => one.provider === provider)?.ready
+  const first =
+    readiness.find((one) => one.ready === true)?.provider ??
+    // One that could not be checked is set up, which the preferred one is known not to be.
+    (standing(preferred) === false
+      ? readiness.find((one) => one.ready === null)?.provider
+      : undefined) ??
+    null
+  const isReady = (provider: Provider): boolean => standing(provider) === true
   const selected = input.askedConnectionId !== undefined && input.askedProvider !== null
   return {
     readiness,

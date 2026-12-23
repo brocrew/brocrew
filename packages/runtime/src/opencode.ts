@@ -1,6 +1,6 @@
 export { OpencodeRuntime, createOpencodeRuntime } from './opencode/runtime'
 export { MODEL_LOAD_WAIT_MS } from './opencode/model-limits'
 export { opencodeMemoryDir } from './opencode/launch'
-export { readEndpointModels } from './opencode/models'
+export { readEndpointModels, unreachedSays } from './opencode/models'
 export type { OpencodeStart } from './opencode/start'
 export { OPENCODE_TOOL_NAMING, opencodeToolName } from './opencode/tool-naming'

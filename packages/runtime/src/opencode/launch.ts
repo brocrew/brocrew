@@ -9,7 +9,7 @@ import { StartRefused, type ProviderRuntimeContext } from '../runtime'
 import { declaredToolsetOf } from '../tool-inventory'
 import { CANT_USE_TOOLS, tooLittleContext } from './model-failure'
 import { ollamaContexts, unusableModels, type ModelContext } from './model-limits'
-import { endpointModels, type EndpointModel } from './models'
+import { endpointModels, type EndpointModel, unreachedInAConversation } from './models'
 import type { OpencodeStart } from './start'
 import { opencodeName } from './tool-naming'
 
@@ -134,7 +134,8 @@ export interface PreparedLaunch {
   /** The profile's memory folder, as written and as the file system resolves it. */
   readonly memoryFolders: readonly string[]
   readonly onOllama: boolean
-  readonly baseUrl: string
+  /** What a person is told when the model server is no longer there. */
+  readonly ifUnreached: string
   /** Whether BroCrew's instructions and tools fit a model; true where that is not known. */
   fits(model: string, signal: AbortSignal): Promise<boolean>
   close(): Promise<void>
@@ -253,7 +254,7 @@ export async function prepareLaunch(
     },
     mcpServers: Object.keys(servers),
     onOllama: limits.onOllama,
-    baseUrl: start.baseUrl,
+    ifUnreached: unreachedInAConversation(start),
     fits: async (model, signal) => isEnough((await contextsFor(model, [model], signal)).get(model)),
     memoryFolders: [home, await realpath(home)].map(opencodeMemoryDir),
     async close() {

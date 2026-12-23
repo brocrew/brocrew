@@ -259,14 +259,18 @@ describe('an OpenCode launch', () => {
     })
   })
 
-  it('says that the model server is not there when a conversation starts', async () => {
-    const gone = new OpencodeRuntime('/opt/opencode', { baseUrl: 'http://127.0.0.1:9/v1' }, () => {
+  it.each([
+    [{}, "Couldn't reach Ollama. Open it, then send your message again."],
+    [
+      { apiKey: 'own-key' },
+      "Couldn't reach 127.0.0.1:9. Check that it's running, then send your message again.",
+    ],
+  ])('says what to do when its model server is not there: %o', async (key, said) => {
+    const start = { baseUrl: 'http://127.0.0.1:9/v1', ...key }
+    const gone = new OpencodeRuntime('/opt/opencode', start, () => {
       throw new Error('No program is started.')
     })
-    await expect(gone.start(options())).rejects.toMatchObject({
-      said: "Couldn't reach 127.0.0.1:9. Check that it's running and try again.",
-      isOurWords: true,
-    })
+    await expect(gone.start(options())).rejects.toMatchObject({ said, isOurWords: true })
   })
 
   it('lists the endpoint models, the first as the default', async () => {
@@ -350,9 +354,7 @@ describe('an OpenCode turn a model cannot run', () => {
     ],
     [
       'Internal error: ECONNREFUSED: Unable to connect. Is the computer able to access the url?',
-      expect.stringMatching(
-        /^Couldn't reach 127\.0\.0\.1:\d+\. Check that it's running and try again\.$/,
-      ),
+      "Couldn't reach Ollama. Open it, then send your message again.",
     ],
   ])('says %s in one plain line, and runs on the next model', async (raw, line) => {
     const { acp, handle, seen } = await onOllama()

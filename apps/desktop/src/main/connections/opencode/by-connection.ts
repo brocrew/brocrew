@@ -1,5 +1,5 @@
 import type { AgentRuntime, AuthState } from '@brobot2/runtime'
-import type { OpencodeStart } from '@brobot2/runtime/opencode'
+import { unreachedSays, type OpencodeStart } from '@brobot2/runtime/opencode'
 import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import type { HomeAuthOperations, ProviderHomeStrategy } from '../access'
 import type { ApiKeys } from '../secrets'
@@ -18,10 +18,12 @@ export function opencodeAuth(paths: ProviderHomePaths): HomeAuthOperations {
   return {
     signInHeld: () => false,
     credentialHome: (profileId) => paths.homeOf(profileId),
-    check: async () => READY,
-    async probe(_profileId, signal, connection): Promise<AuthState> {
+    async check(_profileId, signal, connection): Promise<AuthState> {
       const checked = await checkOpencodeEndpoint(connection, null, signal)
-      return checked.ok ? READY : { state: 'unknown', reason: checked.reason }
+      if (checked.ok) return READY
+      if (!checked.unreached) return { state: 'unknown', reason: checked.reason }
+      const reason = unreachedSays({ baseUrl: connection.baseUrl! }, 'press Check again')
+      return { state: 'unknown', reason, server: 'cannot-connect' }
     },
     reprovision: () => 'unchanged',
     signIn: async () => {

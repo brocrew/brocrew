@@ -24,7 +24,8 @@ export interface EndpointModel {
 export type EndpointListing =
   | { readonly models: readonly EndpointModel[] }
   | {
-      readonly refused: Extract<ApiKeyCheck, { ok: false }>
+      /** `unreached`: nothing answered at its address. */
+      readonly refused: Extract<ApiKeyCheck, { ok: false }> & { readonly unreached?: true }
       readonly cause?: unknown
     }
 
@@ -40,8 +41,19 @@ function effortsOf(entry: unknown): Pick<EndpointModel, 'efforts' | 'defaultEffo
   }
 }
 
-export const notReached = (baseUrl: string): string =>
-  `Couldn't reach ${new URL(baseUrl).host}. Check that it's running and try again.`
+const HERE = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+/** What to do about a model server that isn't there. One that takes no key is an Ollama. */
+export function unreachedSays({ baseUrl, apiKey }: OpencodeStart, then: string): string {
+  const { host, hostname } = new URL(baseUrl)
+  if (apiKey === undefined && HERE.has(hostname))
+    return `Couldn't reach Ollama. Open it, then ${then}.`
+  return `Couldn't reach ${apiKey === undefined ? 'Ollama at ' : ''}${host}. Check that it's running, then ${then}.`
+}
+
+/** The same in a conversation, which has no other way to try again. */
+export const unreachedInAConversation = (start: OpencodeStart): string =>
+  unreachedSays(start, 'send your message again')
 
 /**
  * The models the connection's endpoint serves, as it lists them, or why not. A connection check
@@ -68,7 +80,10 @@ export async function readEndpointModels(
       signal: signal ? AbortSignal.any([signal, within]) : within,
     })
   } catch (cause) {
-    return unusable(notReached(url), cause)
+    return {
+      refused: { ok: false, reason: `Couldn't reach ${host}.`, unreached: true },
+      cause,
+    }
   }
   const { status } = response
   if ((status === 401 || status === 403) && !start.apiKey)
@@ -105,7 +120,8 @@ export async function endpointModels(
   const read = await readEndpointModels(start, signal)
   if ('models' in read) return read.models
   const { refused, cause = refused } = read
-  throw new StartRefused('opencode', 'for the model list', refused.reason, {
+  const said = refused.unreached ? unreachedInAConversation(start) : refused.reason
+  throw new StartRefused('opencode', 'for the model list', said, {
     cause,
     isOurWords: true,
   })
