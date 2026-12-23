@@ -6,13 +6,14 @@ import { join } from 'node:path'
 
 const HOLD = `$held = [IO.File]::Open($env:HELD_FILE, 'Open', 'Read', 'ReadWrite')
 [IO.File]::WriteAllText($env:HELD_SAID, '')
-Start-Sleep -Milliseconds 600
+[Threading.Thread]::Sleep(600)
 $held.Close()`
 
 /**
  * Windows only: another program holds `path` open for a moment, as a virus scanner or an indexer
  * does, so it can be read but neither renamed nor removed. Returns once it is held; it lets go by
- * itself, even while this process waits without handling events.
+ * itself, even while this process waits without handling events. A thread's own sleep, because
+ * Start-Sleep held the file twice as long as asked on a busy machine.
  */
 export function holdBriefly(path: string): void {
   const said = join(tmpdir(), `held-${randomUUID()}`)
