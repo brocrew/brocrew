@@ -725,6 +725,52 @@ describe('an OpenCode turn', () => {
     acp.prompt!.resolve({ stopReason: 'end_turn' })
   })
 
+  it('keeps what was asked for apart from what is in effect until the next turn', async () => {
+    const { acp, handle } = await started()
+    await handle.setApprovalMode('auto')
+    await handle.setReasoningEffort('high')
+    handle.setWorkFolders!(['/orchard'])
+    expect(handle.approval).toEqual({ effective: 'ask', requested: 'auto' })
+    expect(handle.settings.reasoningEffort).toEqual({ effective: undefined, requested: 'high' })
+    expect(handle.workFolders).toEqual({ effective: [], requested: ['/orchard'] })
+    expect(handle.blanketGrants).toEqual([])
+
+    await handle.send('go')
+    expect(acp.requests).toContainEqual({
+      method: 'session/resume',
+      params: expect.objectContaining({ additionalDirectories: ['/orchard'] }),
+    })
+    expect(handle.approval).toEqual({ effective: 'auto', requested: 'auto' })
+    expect(handle.workFolders).toEqual({ effective: ['/orchard'], requested: ['/orchard'] })
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+  })
+
+  it('waits for a person until the wait is released, once', async () => {
+    const { acp, handle } = await started()
+    await handle.send('go')
+    const release = handle.waitForAPerson!()
+    const other = handle.waitForAPerson!()
+    release()
+    release()
+    expect(handle.status()).toBe('waiting_permission')
+    other()
+    expect(handle.status()).toBe('working')
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+  })
+
+  it('takes no more settings once it is closing', async () => {
+    const { handle } = await started()
+    expect(handle.providerPid).toBe(4242)
+    expect(handle.isRetiring!()).toBe(false)
+    const closed = handle.close()
+    expect(handle.isRetiring!()).toBe(true)
+    await closed
+    await handle.awaitProcessExit!()
+    await expect(handle.setModel('other-model')).rejects.toThrow('no longer active')
+    await expect(handle.setReasoningEffort('low')).rejects.toThrow('no longer active')
+    await expect(handle.setPlanMode(true)).rejects.toThrow('no longer active')
+  })
+
   it('compacts as a turn and says that instructions are not read', async () => {
     const { acp, handle } = await started()
     expect(await handle.compact('keep the numbers')).toEqual({
@@ -835,6 +881,19 @@ describe('an OpenCode permission request', () => {
     })
   })
 
+  it('shows a tool’s arguments and an edit’s new text', async () => {
+    const { acp, handle, seen } = await started()
+    await handle.send('go')
+    acp.ask(1, 'session/request_permission', permission('brobot_unknown_tool', { loaves: 2 }))
+    const content = [{ type: 'diff', path: '/work/rye.txt', newText: 'seeded' }]
+    const toolCall = { toolCallId: 't2', name: 'write', kind: 'edit', content }
+    acp.ask(2, 'session/request_permission', { toolCall, options: [] })
+    await vi.waitFor(() => expect(seen('permission_request')).toHaveLength(2))
+    const [tool, edit] = seen('permission_request')
+    expect(tool!.mcpToolCall?.parameters).toEqual([{ name: 'loaves', value: '2' }])
+    expect(edit!.detail).toBe('/work/rye.txt\nseeded')
+  })
+
   it('lets the agent edit its own memory without a card, and nothing beside it', async () => {
     const { acp, handle, arrived, seen } = await started()
     await handle.send('go')
@@ -931,6 +990,31 @@ describe('an OpenCode question', () => {
         { id: 9, result: { action: 'accept', content: { q0_custom: 'Monday' } } },
       ]),
     )
+  })
+
+  it('sends a number as a number, and cancels a question a stop leaves open', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    const ask = (id: number) =>
+      acp.ask(id, 'elicitation/create', {
+        mode: 'form',
+        message: 'Questions',
+        requestedSchema: { type: 'object', properties: { loaves: { type: 'integer' } } },
+      })
+    ask(1)
+    const card = await arrived('user_input_request')
+    await handle.respondUserInput(card.id, { kind: 'answer', answers: { loaves: '12' } })
+    await vi.waitFor(() =>
+      expect(acp.responses).toEqual([
+        { id: 1, result: { action: 'accept', content: { loaves: 12 } } },
+      ]),
+    )
+    ask(2)
+    await vi.waitFor(() => expect(handle.status()).toBe('waiting_permission'))
+    await handle.interrupt()
+    await vi.waitFor(() => expect(acp.responses).toHaveLength(2))
+    expect(acp.responses[1]).toEqual({ id: 2, result: { action: 'decline' } })
+    acp.prompt!.resolve({ stopReason: 'cancelled' })
   })
 })
 
