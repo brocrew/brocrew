@@ -124,6 +124,7 @@ const {
   profileSignIn,
   signInRefused,
   serverSignIn,
+  refusalLeftToTheBox,
   signInTarget,
   signInRenewedFor,
   signInSetup,
@@ -576,9 +577,7 @@ const fromPane: PanelFromThePane = {
              of the app, where they would be indistinguishable from another chat's. -->
         <p
           v-if="
-            props.record.error &&
-            props.record.error !== DISCONNECTED_BLOCK &&
-            props.record.error !== serverSignIn.replaced.value
+            props.record.error && props.record.error !== DISCONNECTED_BLOCK && !refusalLeftToTheBox
           "
           class="pane-error"
           data-cy="session-error"

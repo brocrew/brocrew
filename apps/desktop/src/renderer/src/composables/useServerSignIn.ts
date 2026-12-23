@@ -1,13 +1,15 @@
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
 import type { SessionRecord } from '../lib/session-record'
 import { signInFact } from './useProfileSignIn'
+import { useConnectionKinds } from './useConnectionKinds'
 import { useProviderConnections } from './useProviderConnections'
 
 /**
  * The sign-in on the server a conversation runs on, asked once the server refused something for it.
- * It is the reading Providers shows, so both say the same and offer the same command.
+ * It is the reading Providers shows, so both say the same and offer the same command. A saved key is
+ * asked about the same way, to know whether it still can't be used.
  */
 export function useServerSignIn(
   record: () => SessionRecord,
@@ -17,20 +19,33 @@ export function useServerSignIn(
   enabled: boolean,
 ) {
   const connections = useProviderConnections(() => enabled)
-  const server = computed(() => {
+  const kinds = useConnectionKinds(client)
+  const connection = computed(() => {
     const id = record().meta?.connectionId
-    const row = connections.value.find((one) => one.id === id)
+    return connections.value.find((one) => one.id === id) ?? null
+  })
+  const server = computed(() => {
+    const row = connection.value
     return row?.sshHost == null ? null : { id: row.id, provider: row.provider, host: row.sshHost }
   })
+  /** The connection that answers for itself; this computer's sign-in is asked for the profile. */
+  const answers = computed(() => {
+    const row = connection.value
+    return server.value !== null || (row && kinds.signsIn(row.provider, row.id) === false)
+      ? row
+      : null
+  })
+  /** Whether the connections, and so which one answers, are not known yet. */
+  const unread = computed(() => connections.value.length === 0)
   /** The error of a message refused for want of a sign-in; no other error is about the server's. */
   const refusedMessage = computed(() =>
     record().errorRefusedAs === 'sign-in' ? record().error : null,
   )
   const access = shallowRef<ProviderAccess | null>(null)
   watch(
-    () => server.value?.id,
+    () => answers.value?.id,
     () => {
-      const of = server.value
+      const of = answers.value
       access.value =
         of === null
           ? null
@@ -62,15 +77,5 @@ export function useServerSignIn(
       access.value?.authBusy.value === 'idle'
     )
   })
-  /** The error the server's own words replace, also once it is signed in again. */
-  const replaced = ref<string | null>(null)
-  watch(
-    [signedOut, refusedMessage],
-    ([out, message]) => {
-      if (message === null) replaced.value = null
-      else if (out) replaced.value = message
-    },
-    { immediate: true },
-  )
-  return { server, access, signedOut, replaced }
+  return { server, access, unread, signedOut, refusedMessage }
 }
