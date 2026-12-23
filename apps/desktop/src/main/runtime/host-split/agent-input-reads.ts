@@ -27,7 +27,8 @@ import { readAgentMemoryPaged, type AgentMemoryInputs } from '../agent-memory'
 import { AGENT_MEMORY_NOTES_SHOWN } from '../instructions'
 import type { SnapshotAnswer } from '../../../shared/provider-snapshots'
 import type { SessionSlot } from './session-slot'
-import type { HostedSession } from './hosted-session'
+import { type HostedSession, NO_INSTRUCTIONS } from './hosted-session'
+import { instructionsFor } from '../session-disclosures'
 import type { ProviderVersion } from '../../../shared/runtime-ipc'
 import type { TurnAsSent } from '../../../shared/turn-as-sent'
 import type { ResumableSession, SessionStore } from '../../db/session-store'
@@ -165,7 +166,7 @@ export class AgentInputReads {
     return versions.find((one) => one.text.trim() === rendered)?.version ?? null
   }
 
-  composesInItsOwnHome(providerHome: string): boolean {
+  private composesInItsOwnHome(providerHome: string): boolean {
     const root = this.deps.providerHomesRoot?.()
     if (root === undefined) return true
     const inside = relative(resolvePath(root), resolvePath(providerHome))
@@ -194,6 +195,27 @@ export class AgentInputReads {
       : (live?.launchGave ?? (stored === undefined ? null : aLaunchRecordIn(stored, provider)))
     const running = live !== null
     const build = this.host.theBuildRunning()
+    const composing = (): InstructionContext =>
+      this.host.instructionContext(
+        row.profileId,
+        row.cwd,
+        this.deps.store.parentOf(sessionId),
+        sessionId,
+      )
+    // A running launch that kept its record holds all it was told, so its files are not read again.
+    const read =
+      (kept === null || !running) &&
+      providerHome !== null &&
+      this.composesInItsOwnHome(providerHome)
+        ? this.deps.readInstructions?.(
+            provider,
+            row.cwd,
+            providerHome,
+            composing(),
+            undefined,
+            'a-look',
+          )
+        : undefined
     let record = kept
     let launch: WhatThisAgentWasGiven['launch']
     if (record !== null) {
@@ -205,30 +227,13 @@ export class AgentInputReads {
         running,
       }
     } else {
-      const context = this.host.instructionContext(
-        row.profileId,
-        row.cwd,
-        this.deps.store.parentOf(sessionId),
-        sessionId,
-      )
-      const read =
-        providerHome !== null && this.composesInItsOwnHome(providerHome)
-          ? this.deps.readInstructions?.(
-              provider,
-              row.cwd,
-              providerHome,
-              context,
-              undefined,
-              'a-look',
-            )
-          : undefined
       record = this.whatALaunchGave(
         provider,
         sessionId,
         this.host.agentToolsForSession(sessionId),
         providerKnowledge[provider].instructions.given.nativeFiles(row.cwd),
         read,
-        () => context,
+        composing,
       )
       launch = {
         recorded: false,
@@ -244,6 +249,8 @@ export class AgentInputReads {
         running,
       }
     }
+    // The memory page below reads the disk too: never both in one stretch of the main thread.
+    if (read !== undefined) await new Promise<void>((resolve) => setImmediate(resolve))
     const versions = (await this.host.providerVersions())[provider]
     const toolInventory = this.deps.store.newestOfType?.(sessionId, 'tool_inventory') ?? null
     const published =
@@ -257,7 +264,7 @@ export class AgentInputReads {
         (before) => this.deps.store.newestOfType?.(sessionId, 'tool_inventory', before) ?? null,
       ) ?? null
     const context = this.host.contextOfConversation(sessionId, live)
-    return whatItWasGiven({
+    const given = whatItWasGiven({
       sessionId,
       provider,
       profileId: row.profileId,
@@ -294,6 +301,10 @@ export class AgentInputReads {
       context,
       now: Date.now(),
     })
+    return {
+      ...given,
+      instructions: live !== null ? instructionsFor(live) : (read?.instructions ?? NO_INSTRUCTIONS),
+    }
   }
 
   private snapshotForWhatItRunsOn(

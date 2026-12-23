@@ -587,7 +587,7 @@ describe('state does not outlive the conversation it belongs to', () => {
     // ⛔ Nothing between `RuntimeScreen` and this component carries a `:key`, so the session is
     // swapped in place — and `reading` is keyed by INDEX. Without the reset, row 0 of the NEXT
     // conversation shows the previous one's bytes under the sentence "Read just now, from disk".
-    const { host, show } = swappableTold(A.instructions)
+    const { host, show } = swappableTold(A.instructions!)
 
     // ⚑ **583 · the preview lives on the `not-held` tab.**
     await press(host, 'input-reported-files')
@@ -596,7 +596,7 @@ describe('state does not outlive the conversation it belongs to', () => {
     await nextTick()
     expect(host.textContent, 'the preview did not open at all').toContain('A CONVERSATION AGO')
 
-    await show(B.instructions)
+    await show(B.instructions!)
 
     // …and the block is still on screen, so this is a reset rather than an unmount. ⚑ Paired on the
     // sheet's own unconditional row since `527`, because that is the surface the reset happens on.

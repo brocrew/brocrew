@@ -266,14 +266,14 @@ describe('session profile', () => {
 
       expect(created.providerHome).toBe(alpha.home)
       // 158 — the profile's own instructions, appended to the prompt as text.
-      const profileMemory = created.instructions.injected.find(
+      const profileMemory = created.instructions!.injected.find(
         (item) => item.kind === 'profile-memory',
       )
       expect(profileMemory?.path).toBe(join(alpha.home, 'CLAUDE.md'))
       expect(profileMemory?.text).toContain('BROBOT-167-ALPHA')
       // 166 — the memory the agent writes for itself, read for display and NOT appended.
-      expect(created.instructions.agentMemory[0]?.path).toBe(alpha.memoryIndex)
-      expect(created.instructions.agentMemory[0]?.text).toContain('BROBOT-167-ALPHA')
+      expect(created.instructions!.agentMemory[0]?.path).toBe(alpha.memoryIndex)
+      expect(created.instructions!.agentMemory[0]?.text).toContain('BROBOT-167-ALPHA')
 
       // ⛔ **The negative that is the whole ticket**: the other profile's home is right there on the
       // same disk, one directory across, and nothing of it reaches this session — not through the
@@ -295,7 +295,7 @@ describe('session profile', () => {
 
       expect(created.profileId).toBe(DEFAULT_PROFILE_ID)
       expect(created.providerHome).toBe(brobot.home)
-      expect(created.instructions.agentMemory[0]?.text).toContain('BROBOT-167-DEFAULT')
+      expect(created.instructions!.agentMemory[0]?.text).toContain('BROBOT-167-DEFAULT')
       expect(JSON.stringify(created.instructions)).not.toContain('BROBOT-167-ALPHA')
       await host.closeAll()
     })
@@ -317,10 +317,10 @@ describe('session profile', () => {
 
       expect(resumed.profileId).toBe('alpha')
       expect(resumed.providerHome).toBe(alpha.home)
-      expect(resumed.instructions.agentMemory[0]?.path).toBe(alpha.memoryIndex)
-      expect(resumed.instructions.agentMemory[0]?.text).toContain('BROBOT-167-ALPHA')
+      expect(resumed.instructions!.agentMemory[0]?.path).toBe(alpha.memoryIndex)
+      expect(resumed.instructions!.agentMemory[0]?.text).toContain('BROBOT-167-ALPHA')
       expect(
-        resumed.instructions.injected.find((item) => item.kind === 'profile-memory')?.text,
+        resumed.instructions!.injected.find((item) => item.kind === 'profile-memory')?.text,
       ).toContain('BROBOT-167-ALPHA')
       expect(JSON.stringify(resumed.instructions)).not.toContain('BROBOT-167-DEFAULT')
       await relaunched.closeAll()
@@ -341,7 +341,7 @@ describe('session profile', () => {
       const relaunched = hostWithInstructions()
       const resumed = await relaunched.resumeSession(created.sessionId, new DiscardingSink())
 
-      expect(resumed.instructions.agentMemory[0]?.text).toContain('BROBOT-167-EDITED')
+      expect(resumed.instructions!.agentMemory[0]?.text).toContain('BROBOT-167-EDITED')
       await relaunched.closeAll()
     })
 

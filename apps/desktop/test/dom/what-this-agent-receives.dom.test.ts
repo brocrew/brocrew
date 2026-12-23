@@ -245,6 +245,22 @@ describe('launch evidence', () => {
 })
 
 describe('instructions', () => {
+  it('draws the launch record the read answers with, for a window that holds none', async () => {
+    const m = popup(
+      givenAnswer({
+        instructions: { ...META.instructions, composed: 'As the agent was told.', note: 'Read.' },
+      }),
+    )
+    await settle()
+    await press(m, 'input-tab-1')
+    const evidence = m.q('input-launch-evidence') as HTMLDetailsElement
+    evidence.open = true
+    ;(m.q('told-composition') as HTMLDetailsElement).open = true
+    await settle()
+    expect(m.q('instructions-note').textContent).toContain('Read.')
+    expect(evidence.textContent).toContain('As the agent was told.')
+  })
+
   it('shows BroBot’s file by section, with who wrote its own instructions and when', async () => {
     const m = popup()
     await settle()

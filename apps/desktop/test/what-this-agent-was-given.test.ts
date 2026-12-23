@@ -44,7 +44,7 @@ import {
   type WhatThisAgentWasGiven,
 } from '../src/shared/what-this-agent-was-given'
 import { profileBundleSpans, thisConversationSpans } from '../src/main/runtime/factory-text'
-import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
+import { profileBundleAt, publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { CLAUDE_INSTRUCTIONS_FILE } from '../src/main/providers/claude/layout.mjs'
 import { brobotWorkspace, workspaceOwnFilesIn } from '../src/main/runtime/workspace'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
@@ -122,14 +122,14 @@ describe('what an agent was given', () => {
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
       whichBuild: () => ({ id: 'abc1234', commit: 'abc1234def', dirty: false, schema: 7 }),
-      // `main/index.ts`'s own wiring: the snapshots this build carries.
       providerSnapshot: (provider, model) => snapshotFor(provider, model),
       // `main/index.ts`'s own wiring, copied: compile, publish, read.
       ...(withInstructions
         ? {
-            readInstructions: (provider, cwd, providerHome, context) => {
+            readInstructions: (provider, cwd, providerHome, context, _pack, use) => {
               const composed = profileBundleSpans(context)
-              const bundle = publishProfileBundle(provider, providerHome, composed.text)
+              const publish = use === 'a-launch' ? publishProfileBundle : profileBundleAt
+              const bundle = publish(provider, providerHome, composed.text)
               const read = readSessionInstructions({
                 provider,
                 cwd,

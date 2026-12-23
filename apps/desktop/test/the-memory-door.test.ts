@@ -348,7 +348,7 @@ describe('§3 · ⚠️ a change reaches the agent from its NEXT conversation', 
     const first = await host.createSession({ provider: 'claude', profileId: 'brobot' }, sink)
     // ⚠️ **This is the object a window draws** — `CreatedSession.instructions`, whose own docblock
     // is *"nothing here should be refreshed in place"*.
-    expect(JSON.stringify(first.instructions.agentMemory)).toContain(THE_FALSE_NOTE.trim())
+    expect(JSON.stringify(first.instructions!.agentMemory)).toContain(THE_FALSE_NOTE.trim())
 
     expect(
       (
@@ -367,11 +367,11 @@ describe('§3 · ⚠️ a change reaches the agent from its NEXT conversation', 
 
     // 🔴 **The running conversation's record is unchanged** — the removal mutated nothing it points
     // at, which is what *never* in that table cell has to mean.
-    expect(JSON.stringify(first.instructions.agentMemory)).toContain(THE_FALSE_NOTE.trim())
+    expect(JSON.stringify(first.instructions!.agentMemory)).toContain(THE_FALSE_NOTE.trim())
     // ⛔ **…and the NEXT conversation does not have it**, which is the half that makes the first
     // one a property of the copy rather than of a reader that answers nothing.
     const second = await host.createSession({ provider: 'claude', profileId: 'brobot' }, sink)
-    expect(JSON.stringify(second.instructions.agentMemory)).not.toContain(THE_FALSE_NOTE.trim())
+    expect(JSON.stringify(second.instructions!.agentMemory)).not.toContain(THE_FALSE_NOTE.trim())
   })
 })
 

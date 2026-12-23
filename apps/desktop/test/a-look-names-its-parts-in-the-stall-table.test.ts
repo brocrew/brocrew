@@ -17,7 +17,7 @@ const partsOf = (work: MainThreadWork): string[] =>
     .filter((what) => what.startsWith('look '))
     .sort()
 
-it('names the attach, the record and its instructions read, each where it runs', async () => {
+it('names the attach and the record, each where it runs', async () => {
   world = new F093World()
   const work = new MainThreadWork()
   const host = world.buildHost(true, { mainThreadWork: work })
@@ -28,5 +28,5 @@ it('names the attach, the record and its instructions read, each where it runs',
   expect(partsOf(work)).toEqual(['look attach', 'look disclosure'])
 
   await host.look(sessionId, new RecordingSink('webContents:2'), false)
-  expect(partsOf(work)).toEqual(['look instructions', 'look record'])
+  expect(partsOf(work)).toEqual(['look record'])
 })

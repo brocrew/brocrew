@@ -1,6 +1,6 @@
 import { withPaneFacts } from '../lib/pane-facts'
 import { suppliesConnectionReads } from '../../look/fixtures/connection-reads'
-import { createdSession } from '../lib/created-session'
+import { type CreatedSessionWithItsTexts, createdSession } from '../lib/created-session'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { PermissionRequestEvent } from '../../src/renderer/src/lib/transcript-tool-contracts'
 import { attentionToACardNobodyHolds } from '../../src/renderer/src/lib/attention'
@@ -462,7 +462,7 @@ export function permissionButtons(row: Element): HTMLElement[] {
   return [...row.querySelectorAll<HTMLElement>('[data-permission-decision]')]
 }
 
-export const META: CreatedSession = createdSession({
+export const META: CreatedSessionWithItsTexts = createdSession({
   cwd: '/work/checkout',
   profileId: DEFAULT_PROFILE_ID,
   config: { model: 'claude-opus-5' },

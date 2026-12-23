@@ -7087,15 +7087,6 @@ export class RuntimeHost implements LiveHost {
       refusalTranslated: (error, refused) =>
         this.firstMessageStarts.refusalTranslated(error, refused),
       providerHomeFor: (session) => this.providerHomeFor(session),
-      composesInItsOwnHome: (providerHome) =>
-        this.agentInputReads.composesInItsOwnHome(providerHome),
-      instructionContext: (profileId, cwd, parentSessionId, conversation) =>
-        this.launchInstructionFacts.instructionContext(
-          profileId,
-          cwd,
-          parentSessionId,
-          conversation,
-        ),
       canFirstStartAsANormalConversation: (row) =>
         this.deliveryAndWindow.canFirstStartAsANormalConversation(row),
       prepareInitialProviderLimitFacts: () =>
