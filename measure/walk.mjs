@@ -118,7 +118,8 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given/.test(process.env.PART ?? '')
+    if (process.env.PART === 'given') await begin('G-1', OK, 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
     if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
     await begin('H-1', H, 'Kept words 1.')
@@ -140,6 +141,19 @@ try {
       const again_ = Date.now(), before = new Set(await ids()); log('START BESIDE', await begun(OK, 'Beside it: hello.')); log('ANSWERED BESIDE', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !before.has(id)), 60), 'whole', ((Date.now() - again_) / 1000).toFixed(1) + 's'); await shot('dropped-beside')
       const third = Date.now(), had = new Set(await ids()); log('A LOCAL START', await begun(LOCAL, 'Local beside it: hello.')); log('ANSWERED LOCALLY', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !had.has(id)), 60), 'whole', ((Date.now() - third) / 1000).toFixed(1) + 's')
       log('BACK', sh('heal', 'network', hung)); await wait(5000); log('START THERE AGAIN', await begun(H, 'Back again: hello.')); log('ANSWERED THERE', await until(async () => /Answer \d+\./.test(await words('main')), 60), '|', (await main()).slice(0, 160)); await end()
+    }
+    if (PART === 'given') {
+      // Another agent gave the work; its agent finishes while BroCrew is closed, and a check replaces the program there.
+      const old = sh('version', hung), to = await page.evaluate((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return (s?.closest('li') ?? s)?.innerText.match(/W\d+(\.\d+)*/)?.[0] ?? null }, conv['H-1'])
+      const both = async (when) => { for (const n of ['H-1', 'G-1']) { await go(n); await wait(900); const t = await words('main'); log(when, n, t.slice(0, 130), ' … ', t.slice(-900)); await shot(`given-${when.replace(/ /g, '-')}-${n}`) } }
+      await say('G-1', `CALL give_work ${JSON.stringify({ profile: 'brobot', to, title: 'A made-up job', brief: 'Count the files, a slow 8 one.', definition_of_done: 'Counted, a slow 8 one.' })}`)
+      log('WORKING THERE', to, await until(async () => /holding/.test(sh('answers', hung).split('|').at(-1)), 40)); await both('BEFORE')
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 13000)); log('ON THE SERVER', sh('answers', hung), '|', sh('door', hung, 'shut'))
+      appDir = join(here, 'apps/desktop-next'); mark = Date.now(); ({ app, page } = await open()); await wait(6000); sh('door', hung, 'open'); await wait(1000)
+      await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900)
+      log('CHECKED IN SETTINGS', await page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=server-check]')]; b.forEach((e) => e.click()); return b.length })); await wait(9000); await both('AFTER 9 s')
+      await wait(45000); await both('AFTER A MINUTE'); log('PROGRAM', sh('version', hung) === old ? 'not replaced' : 'replaced')
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('THE END'); process.exit(0)
     }
     if (PART === 'update') {
       // The agent finishes on the server while BroCrew is closed; then another version of BroCrew is opened.
