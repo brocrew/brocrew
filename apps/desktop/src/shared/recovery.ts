@@ -16,6 +16,8 @@ export type StartupVerdict =
   | {
       readonly kind: 'working'
       readonly what: 'check' | 'checkpoint' | 'restore' | 'return' | 'compact' | 'update'
+      /** For `update`: the indexes built so far, of the indexes this start builds. */
+      readonly step?: { readonly done: number; readonly total: number }
     }
   | {
       readonly kind: 'failed'

@@ -34,6 +34,8 @@ interface WorkspaceStartupRecoveryOptions {
   checking(): void
   settled(): void
   working(what: WorkingOn): void
+  /** The update's index builds: how many are built, of how many this start builds. */
+  indexing(done: number, total: number): void
   progress: ProgressListener
 }
 
@@ -43,6 +45,7 @@ export function createWorkspaceStartupRecovery({
   checking,
   settled,
   working,
+  indexing,
   progress,
 }: WorkspaceStartupRecoveryOptions) {
   let recoveryService: RecoveryService | null = null
@@ -114,6 +117,7 @@ export function createWorkspaceStartupRecovery({
             checking()
             indexes.began()
           },
+          building: indexing,
         },
       )
     } catch (error) {

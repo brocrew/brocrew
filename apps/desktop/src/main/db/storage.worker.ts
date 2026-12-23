@@ -33,6 +33,7 @@ if (port) {
               ...request.opening,
               warn: (line) => port.postMessage({ warning: line }),
               indexed: (line) => port.postMessage({ indexed: line }),
+              building: (done, total) => port.postMessage({ building: { done, total } }),
               migrate: (apply) => {
                 port.postMessage({ migrating: true })
                 apply()
