@@ -14,7 +14,7 @@ async function askRules<T>(of: ServerTarget, op: string, args: unknown, ssh: Ssh
     return await askAgentHost<T>(of.host, of.connection, op, args, ssh, undefined, 30_000, 'rules')
   } catch (error) {
     if (error instanceof NoAnswer && error.said.startsWith(KNOWS_NO_RULES)) {
-      throw new Error(RULES_AFTER_THE_UPDATE)
+      throw new Error(RULES_AFTER_THE_UPDATE, { cause: error })
     }
     throw error
   }

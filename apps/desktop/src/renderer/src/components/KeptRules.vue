@@ -21,7 +21,7 @@ const props = defineProps<{
 
 const client = useClientApi()
 const here = placeRead()
-const servers = shallowRef<
+const onServers = shallowRef<
   readonly { id: string; provider: Provider; name: string; at: ReturnType<typeof placeRead> }[]
 >([])
 const removing = ref(false)
@@ -92,8 +92,8 @@ onMounted(() => {
   watch(
     () => props.servers ?? [],
     (now) => {
-      servers.value = now.map((server) => {
-        const known = servers.value.find((one) => one.id === server.id)
+      onServers.value = now.map((server) => {
+        const known = onServers.value.find((one) => one.id === server.id)
         if (known) return { ...server, at: known.at }
         const at = placeRead(server.id)
         void at.read()
@@ -107,7 +107,7 @@ onMounted(() => {
 /** This computer first, then the provider's servers. */
 const placesOf = (provider: Provider) => [
   { id: 'here', name: 'This computer', at: here },
-  ...servers.value.filter((server) => server.provider === provider),
+  ...onServers.value.filter((server) => server.provider === provider),
 ]
 
 /** Whether the section is open, remembered on this computer; open the first time. */
