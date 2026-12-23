@@ -137,7 +137,7 @@ describe('an OpenCode launch', () => {
     expect(config['model']).toBe('brocrew/small-model')
     expect(config['mcp'].servers['brobot']).toMatchObject({ type: 'remote', codemode: false })
     const asks = config['permissions'].map((rule) => rule.action)
-    expect(asks).toEqual(['edit', 'shell', 'webfetch', 'brobot_*'])
+    expect(asks).toEqual(['edit', 'shell', 'webfetch', 'websearch', 'brobot_*'])
     expect(await readFile(config['instructions'][0]!, 'utf8')).toBe('Be brief.')
     expect(acp.launch!.env['XDG_DATA_HOME']).toBe(join(home, 'data'))
     expect(acp.launch!.cwd).toBe('/work')
