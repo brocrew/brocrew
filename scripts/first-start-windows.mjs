@@ -511,66 +511,32 @@ async function main() {
   summary.update = { ...update, entries: installedEntries().map((one) => one.DisplayVersion) }
   if (update.exe === null) throw new Error('the new installer left no program')
 
-  // U2: the default workspace, which the installer's own restart reopens (--force-run), in the same way.
+  // U2: no data folder named, as a person starts it from the shortcut: the old build opens the first
+  // workspace this machine has registered (here the one of the case above), and the installer's own
+  // restart (--force-run) reopens the same. The update options are the ones the old build gives.
   if (DEFAULT_UPDATE) {
     resetToTheOldState()
     const again = runInstaller(OLD, 'old again, over the new one')
     summary.oldAgain = again
-    const since = Date.now()
-    const probe = spawn(again.exe, [`--remote-debugging-port=${PORT}`], {
+    const run = spawn(again.exe, [`--remote-debugging-port=${PORT}`], {
       env: { ...process.env, BROCREW_QA: '1', BROCREW_SKIP_UPDATE_CHECK: '1' },
       stdio: 'ignore',
     })
-    const folder = await until(() => defaultFolderMade(since), 180_000, 1000)
-    if (folder === null) {
-      const names = (root) => (root && existsSync(root) ? readdirSync(root).slice(0, 60).join(',') : '')
-      summary.notes.push(
-        `no default data folder was made by the old build; probe exited ${String(probe.exitCode)}; APPDATA: ${names(process.env.APPDATA)}; LOCALAPPDATA: ${names(process.env.LOCALAPPDATA)}`,
-      )
-      const tree = (dir, depth) =>
-        !existsSync(dir) || depth > 4
-          ? []
-          : readdirSync(dir).flatMap((name) => {
-              const inner = join(dir, name)
-              try {
-                return statSync(inner).isDirectory()
-                  ? tree(inner, depth + 1)
-                  : [`${inner} ${statSync(inner).size}`]
-              } catch {
-                return []
-              }
-            })
-      summary.notes.push(`files under the app data folder: ${tree(join(process.env.APPDATA ?? '', '@brobot2'), 0).slice(0, 60).join(' | ')}`)
-      for (const row of processesOf(again.folder)) taskkill(row.ProcessId)
-    }
-    if (folder !== null) {
-      askToClose(probe.pid)
-      await sleep(8000)
-      taskkill(probe.pid)
-      for (const name of ['brobot2.sqlite', 'brobot2.sqlite-wal', 'brobot2.sqlite-shm'])
-        rmSync(join(folder, name), { force: true })
-      copyFileSync(DB, join(folder, 'brobot2.sqlite'))
-      LOG = join(folder, 'logs', 'brocrew.log')
-      const run = spawn(again.exe, [`--remote-debugging-port=${PORT}`], {
-        env: { ...process.env, BROCREW_QA: '1', BROCREW_SKIP_UPDATE_CHECK: '1' },
-        stdio: 'ignore',
-      })
-      const record = { child: run, exitedAt: null }
-      run.on('exit', () => {
-        record.exitedAt = Date.now()
-      })
-      await until(() => hasFirstListEnd(), 180_000, 1000)
-      await sleep(5000)
-      const byDefault = await updateTheWayTheOldBuildDoes(
-        'U-default',
-        ['--updated', '/S', '--force-run'],
-        record,
-      )
-      summary.updateByDefault = { ...byDefault.facts, defaultFolderFiles: readdirSync(folder).slice(0, 12) }
-      for (const row of processesOf(again.folder)) taskkill(row.ProcessId)
-      LOG = join(DATA, 'logs', 'brocrew.log')
-      save()
-    }
+    const record = { child: run, exitedAt: null }
+    run.on('exit', () => {
+      record.exitedAt = Date.now()
+    })
+    const ready = await until(() => hasFirstListEnd(), 180_000, 1000)
+    summary.defaultStart = { listEnded: ready !== null, indexes: builtCount() }
+    await sleep(5000)
+    const byDefault = await updateTheWayTheOldBuildDoes(
+      'U-default',
+      ['--updated', '/S', '--force-run'],
+      record,
+    )
+    summary.updateByDefault = byDefault.facts
+    for (const row of processesOf(again.folder)) taskkill(row.ProcessId)
+    save()
   }
 
   if (DEFAULT_UPDATE) {
