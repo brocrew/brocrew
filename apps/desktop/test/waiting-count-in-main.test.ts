@@ -365,6 +365,91 @@ describe('how much waits on a person, counted in main', () => {
     },
   )
 
+  // Card 1676: what can put something on the count, a turn's end included, is counted at once, even
+  // right after another read. A turn's start and queued words can only take something off, so they
+  // wait in a conversation that has nothing on it.
+  const rowsAfterARead: readonly [string, 'at once' | 'later', TranscriptEvent][] = [
+    ['a new question', 'at once', { type: 'request_routed', requestId: 'req_n', to: 'a-person' }],
+    [
+      'a person’s answer',
+      'at once',
+      { type: 'user_decision', requestId: 'req_n', outcome: 'allow' },
+    ],
+    ['a withdrawn question', 'at once', { type: 'question_withdrawn', requestId: 'req_n' }],
+    ['a turn’s end', 'at once', { type: 'turn', state: 'completed' }],
+    ['a failure', 'at once', { type: 'status', state: 'errored' }],
+    ['a background level', 'at once', { type: 'background_work', running: [] }],
+    ['a turn’s start', 'later', { type: 'user_turn', text: 'Fictional words.' }],
+    ['a working status', 'later', { type: 'status', state: 'working' }],
+    [
+      'queued words',
+      'later',
+      { type: 'message_queued', messageId: 'held-1', text: 'Fictional words.' },
+    ],
+  ] as unknown as readonly [string, 'at once' | 'later', TranscriptEvent][]
+  it.each(rowsAfterARead)('counts %s %s', async (_name, when, row) => {
+    const pm = conversation('sess_pm', 'project-manager')
+    append(pm, { type: 'user_turn', text: 'Fictional first words.' } as TranscriptEvent)
+    host.tellTheWaitingCount()
+    await aTurnOfTheLoop()
+    const read = vi.spyOn(host, 'waitingOnAPerson')
+    append(pm, row)
+    await aTurnOfTheLoop()
+    await aTurnOfTheLoop()
+    expect(read).toHaveBeenCalledTimes(when === 'at once' ? 1 : 0)
+  })
+
+  const startsATurn = { type: 'user_turn', text: 'Fictional words.' } as TranscriptEvent
+  const twoTurnsOfTheLoop = async (): Promise<void> => {
+    await aTurnOfTheLoop()
+    await aTurnOfTheLoop()
+  }
+
+  it.each(['holder', 'giver'] as const)(
+    'counts a turn’s start at once in the %s of work on the count, so the next question still bounces',
+    async (who) => {
+      const pm = conversation('sess_pm', 'project-manager')
+      const worker = conversation('sess_worker', 'worker')
+      append(pm, startsATurn)
+      let rows: unknown[] = [{ piece: 'work_f', holder: 'sess_else', giver: null, [who]: pm }]
+      inPart('listingsAndWindowReads', 'readWorkIncidentsForAPerson').mockImplementation(
+        () =>
+          ({ rows, ledgers: 1, rowsUnread: 0, walk: 'every-conversation-that-routed' }) as never,
+      )
+      host.tellTheWaitingCount()
+      expect(told).toEqual([1])
+
+      signalClock += ATTENTION_SIGNAL_INTERVAL_MS
+      rows = []
+      append(pm, startsATurn)
+      await twoTurnsOfTheLoop()
+      expect(told).toEqual([1, 0])
+      expect(bounce).not.toHaveBeenCalled()
+
+      signalClock += ATTENTION_SIGNAL_INTERVAL_MS
+      aDecisionOnlyAPersonCanMake(worker, 'req_next')
+      await twoTurnsOfTheLoop()
+      expect(told).toEqual([1, 0, 1])
+      expect(bounce).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('counts a turn’s start at once while the last read was short', async () => {
+    const pm = conversation('sess_pm', 'project-manager')
+    append(pm, startsATurn)
+    inPart('listingsAndWindowReads', 'readWorkIncidentsForAPerson').mockReturnValue({
+      rows: [],
+      ledgers: 1,
+      rowsUnread: 1,
+      walk: 'every-conversation-that-routed',
+    } as never)
+    host.tellTheWaitingCount()
+    const read = vi.spyOn(host, 'waitingOnAPerson')
+    append(pm, startsATurn)
+    await twoTurnsOfTheLoop()
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
   it('reads nothing before its first tell, and the first tell reads what moved before it', async () => {
     const pm = conversation('sess_pm', 'project-manager')
     const read = vi.spyOn(host, 'waitingOnAPerson')
