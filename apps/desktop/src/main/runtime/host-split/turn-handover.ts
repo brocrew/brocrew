@@ -1,5 +1,10 @@
 import type { TurnBlockFacts } from '../work-reads'
-import type { HostedSession, ProviderHandover, WhoseTurnItIs } from './hosted-session'
+import {
+  countedUntilTaken,
+  type HostedSession,
+  type ProviderHandover,
+  type WhoseTurnItIs,
+} from './hosted-session'
 import { type Caller, aPersonIsAsking, sessionSpeakingAs } from '../conversation-caller'
 import type { UserTurnEvent, LeadInFront } from '../../../shared/human-answer-contracts'
 import { TURN_ATTRIBUTION_KEYS, type RuntimeEventMessage } from '../../../shared/runtime-ipc'
@@ -57,6 +62,7 @@ interface AnOrdinaryInput {
 /** What TurnHandover reaches in RuntimeHost, each read only when called. */
 interface TurnHandoverHost {
   slots(): ReadonlyMap<string, SessionSlot>
+  stateMayHaveMoved(conversation: string): void
   now(): number
   aTurnIsHandedOver(
     session: HostedSession,
@@ -90,8 +96,18 @@ export class TurnHandover {
     return this.readDeps()
   }
 
+  /** Sends one input, counted until its provider has taken or refused it. */
+  private send(
+    session: HostedSession,
+    ...input: Parameters<SessionHandle['send']>
+  ): ReturnType<SessionHandle['send']> {
+    return countedUntilTaken(session, session.handle.send(...input), (moved) =>
+      this.host.stateMayHaveMoved(moved),
+    )
+  }
+
   sendTheAppsWords(session: HostedSession, text: string): Promise<void> {
-    return session.handle.send(text, this.host.stampFor(null, []))
+    return this.send(session, text, this.host.stampFor(null, []))
   }
 
   beginImmediateMoveHandoff(session: HostedSession, by: Caller, turn: UserTurnEvent): object {
@@ -235,8 +251,8 @@ export class TurnHandover {
         const stamp = this.host.stampFor(from, handed)
         return {
           accepted: onWaitingToSend
-            ? session.handle.send(text, stamp, undefined, onWaitingToSend)
-            : session.handle.send(text, stamp),
+            ? this.send(session, text, stamp, undefined, onWaitingToSend)
+            : this.send(session, text, stamp),
         }
       } catch (error) {
         session.itsTurnIs = kept
@@ -483,10 +499,10 @@ export class TurnHandover {
             }
           : undefined
       const accepted = onWaitingToSend
-        ? session.handle.send(words, stamp, onInputAccepted, onWaitingToSend)
+        ? this.send(session, words, stamp, onInputAccepted, onWaitingToSend)
         : onInputAccepted
-          ? session.handle.send(words, stamp, onInputAccepted)
-          : session.handle.send(words, stamp)
+          ? this.send(session, words, stamp, onInputAccepted)
+          : this.send(session, words, stamp)
       // Observe refusal without adding an await or replacing the original success promise.
       void accepted.catch(restore)
       return {

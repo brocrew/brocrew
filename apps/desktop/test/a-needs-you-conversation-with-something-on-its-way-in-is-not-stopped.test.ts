@@ -35,6 +35,7 @@ import { ProviderDouble, type Countdown } from './helpers/quiet-conversation-pro
  * |---|---|---|
  * | 1 | a countdown that runs out while a message is arriving stops nothing; the same conversation, nothing arriving, is stopped | the idle-stop tests stop a *needs you* conversation only with nothing on its way |
  * | 2 | the same for a start still in flight | same |
+ * | 3 | the same for words or a compaction the provider has not taken yet, while the conversation reads idle | same |
  *
  * The harness is the idle-stop file's: a real host over SQLite, a provider double, and the host's
  * own countdowns read through a call-through `setTimeout` spy and run out by hand. The arrival and
@@ -265,4 +266,73 @@ describe('the idle stop and what is on its way into a conversation that needs yo
     expect(stopLines()).toHaveLength(1)
     await expectQuestionSurvivesStopAndWake(helper, requestId)
   })
+
+  /** Holds the provider's next `door` until `release`, then lets it through or refuses it. */
+  const holdsAt = (door: 'send' | 'compact', then: 'take' | 'refuse') => {
+    const handle = handles.at(-1)
+    if (handle === undefined) throw new Error('no conversation is open')
+    let entered = false
+    let release = (): void => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const through = async <T>(take: () => Promise<T>): Promise<T> => {
+      entered = true
+      await gate
+      if (then === 'refuse') throw new Error('the provider refused it')
+      return take()
+    }
+    const { send, compact } = handle
+    if (door === 'send')
+      vi.spyOn(handle, 'send').mockImplementation((...words) =>
+        through(() => send.apply(handle, words)),
+      )
+    else handle.compact = (reason) => through(() => compact(reason))
+    return { handle, entered: () => entered, release: () => release() }
+  }
+  const hands = {
+    send: (id: string) => host.send(id, 'still on its way', window),
+    compact: (id: string) => host.compactForAPerson(id),
+  }
+
+  it.each(['send', 'compact'] as const)(
+    '⛔ a countdown that runs out before the provider has taken a %s stops nothing, and its turn runs',
+    async (door) => {
+      const id = await opens('worker-c')
+      await settle()
+      const held = holdsAt(door, 'take')
+      const handed = hands[door](id)
+      await waitFor(held.entered, 'the provider to be handed it')
+      await fire(countdownOf(id))
+      expect(stopLines()).toEqual([])
+      expect(held.handle.status()).toBe('idle')
+
+      held.release()
+      await handed
+      await letTheTurnFinish(id)
+      expect(ledger(id).filter((event) => event.type === 'turn')).toHaveLength(1)
+      await settle()
+      await fire(countdownOf(id))
+      expect(stopLines()).toHaveLength(1)
+    },
+  )
+
+  it.each(['send', 'compact'] as const)(
+    '⚑ a %s the provider refuses late leaves the conversation counted again',
+    async (door) => {
+      const id = await opens('worker-c')
+      await settle()
+      const held = holdsAt(door, 'refuse')
+      const refused = hands[door](id).catch(() => {})
+      await waitFor(held.entered, 'the provider to be handed it')
+      await fire(countdownOf(id))
+      expect(stopLines()).toEqual([])
+
+      held.release()
+      await refused
+      await settle()
+      await fire(countdownOf(id))
+      expect(stopLines()).toHaveLength(1)
+    },
+  )
 })

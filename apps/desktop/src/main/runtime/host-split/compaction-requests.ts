@@ -11,7 +11,12 @@ import {
   compactConversation,
   type CompactionRequest,
 } from '../compact-conversation'
-import type { HostedSession, WhoseTurnItIs, WordsForTheNextStart } from './hosted-session'
+import {
+  countedUntilTaken,
+  type HostedSession,
+  type WhoseTurnItIs,
+  type WordsForTheNextStart,
+} from './hosted-session'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { describeConversation } from '../../../shared/conversation-address'
 import type { CompactResult } from '@brobot2/runtime'
@@ -42,6 +47,7 @@ interface CompactionRequestsHost {
   readyWithNoWords(session: HostedSession): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   flushQueued(session: HostedSession): void
+  stateMayHaveMoved(conversation: string): void
   itIsAService(conversation: string): boolean
   keptStopped(sessionId: string): boolean
   publishOurs(session: HostedSession, event: PendingCompactionEvent | QueuedMessageEvent): void
@@ -250,7 +256,9 @@ export class CompactionRequests {
       }
     }
     try {
-      const result = await run()
+      const result = await countedUntilTaken(session, run(), (moved) =>
+        this.host.stateMayHaveMoved(moved),
+      )
       if (!result.compacted) undo()
       return result
     } catch (error) {

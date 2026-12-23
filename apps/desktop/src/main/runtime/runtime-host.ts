@@ -4274,6 +4274,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly turnHandover = new TurnHandover(() => this.deps, {
     slots: () => this.slots,
+    stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     now: () => this.now(),
     aTurnIsHandedOver: (session, whose, askedForTheStop, nothingRuns) =>
       this.pieceEndings.aTurnIsHandedOver(session, whose, askedForTheStop, nothingRuns),
@@ -5481,6 +5482,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly compactionRequests = new CompactionRequests(() => this.deps, {
+    stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     paused: (): boolean => this.everythingPaused.paused,
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
     slots: () => this.slots,
