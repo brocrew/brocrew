@@ -5482,6 +5482,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly compactionRequests = new CompactionRequests(() => this.deps, {
+    stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     paused: (): boolean => this.everythingPaused.paused,
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
     slots: () => this.slots,

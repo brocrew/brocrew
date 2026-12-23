@@ -1,5 +1,10 @@
 import type { TurnBlockFacts } from '../work-reads'
-import type { HostedSession, ProviderHandover, WhoseTurnItIs } from './hosted-session'
+import {
+  countedUntilTaken,
+  type HostedSession,
+  type ProviderHandover,
+  type WhoseTurnItIs,
+} from './hosted-session'
 import { type Caller, aPersonIsAsking, sessionSpeakingAs } from '../conversation-caller'
 import type { UserTurnEvent, LeadInFront } from '../../../shared/human-answer-contracts'
 import { TURN_ATTRIBUTION_KEYS, type RuntimeEventMessage } from '../../../shared/runtime-ipc'
@@ -96,15 +101,9 @@ export class TurnHandover {
     session: HostedSession,
     ...input: Parameters<SessionHandle['send']>
   ): ReturnType<SessionHandle['send']> {
-    const accepted = session.handle.send(...input)
-    session.inputsNotYetTaken += 1
-    const answered = (): void => {
-      session.inputsNotYetTaken -= 1
-      // An idle countdown that ran out meanwhile is armed again if the input was refused.
-      this.host.stateMayHaveMoved(session.id)
-    }
-    accepted.then(answered, answered)
-    return accepted
+    return countedUntilTaken(session, session.handle.send(...input), (moved) =>
+      this.host.stateMayHaveMoved(moved),
+    )
   }
 
   sendTheAppsWords(session: HostedSession, text: string): Promise<void> {

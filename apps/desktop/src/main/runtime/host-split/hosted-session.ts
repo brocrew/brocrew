@@ -305,6 +305,22 @@ function livenessFor(
   }
 }
 
+/** Counts one input until its provider has taken or refused it; `moved` then looks at it again. */
+function countedUntilTaken<T>(
+  session: HostedSession,
+  taken: Promise<T>,
+  moved: (conversation: string) => void,
+): Promise<T> {
+  session.inputsNotYetTaken += 1
+  const answered = (): void => {
+    session.inputsNotYetTaken -= 1
+    // An idle countdown that ran out meanwhile is armed again if the input was refused.
+    moved(session.id)
+  }
+  taken.then(answered, answered)
+  return taken
+}
+
 const TURN_ENDINGS: ReadonlySet<SessionStatus> = new Set<SessionStatus>([
   'idle',
   'ended',
@@ -323,6 +339,7 @@ const NO_INSTRUCTIONS: SessionInstructions = {
 }
 
 export {
+  countedUntilTaken,
   type HostedSession,
   type ItsToolsMoved,
   livenessFor,
