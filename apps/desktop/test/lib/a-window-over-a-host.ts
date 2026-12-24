@@ -1,3 +1,4 @@
+import { expect } from 'vitest'
 import { ClaudeQueryDouble } from './scripted-claude-query'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { RuntimeHost, type RuntimeEventSink } from '../../src/main/runtime/runtime-host'
@@ -69,3 +70,16 @@ export class Window {
 
 export const frame = (value: Record<string, unknown>): SDKMessage => value as unknown as SDKMessage
 export const REVOKED = 'Failed to authenticate. API Error: 401 OAuth access token has been revoked.'
+/** Claude Code's word that its login was refused, as the last of the turn. */
+export const refused = () =>
+  frame({
+    type: 'assistant',
+    message: {
+      role: 'assistant',
+      model: '<synthetic>',
+      content: [{ type: 'text', text: REVOKED }],
+    },
+    error: 'authentication_failed',
+  })
+/** What an agent reads once its cut-off turn goes on. */
+export const GOES_ON = expect.stringMatching(/^Your turn was cut off at .*then continue\.$/)
