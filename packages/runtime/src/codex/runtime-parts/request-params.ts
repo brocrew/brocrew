@@ -18,7 +18,7 @@ import {
 } from '../../runtime'
 import type { ExternalMcpReach } from '../../external-mcp'
 import { codexExternalMcpConfig } from '../external-mcp'
-import type { KeptToolApproval } from '../kept-tool-approvals'
+import { keptToolsEntry, pluginApprovalOwner, type KeptToolApproval } from '../kept-tool-approvals'
 import { CodexExited, CodexRequestRefused } from '../codex-transport'
 import type { ClientInfo } from '../protocol/ClientInfo'
 import type { CollaborationMode } from '../protocol/CollaborationMode'
@@ -140,24 +140,29 @@ function threadConfigOverlay(
   }
   if (workRoots.length > 0) overlay['sandbox_workspace_write.writable_roots'] = [...workRoots]
   return withCodexCoreMcp(
-    withPluginCallWait(withManagedPluginMcp(overlay, managedPluginMcp), managedPluginMcp),
+    withPluginSettings(withManagedPluginMcp(overlay, managedPluginMcp), managedPluginMcp, kept),
     coreMcp,
     coreToolNames,
   )
 }
 
-/** Each plugin's entry says how long a call may take; left unsaid, Codex cuts it at 60 seconds. */
-function withPluginCallWait(
+/** Each plugin's entry carries its kept tools, and how long a call may take: Codex's own is 60 seconds. */
+function withPluginSettings(
   config: { [key: string]: JsonValue | undefined },
-  plugins: readonly ManagedPluginMcpServer[] = [],
+  plugins: readonly ManagedPluginMcpServer[],
+  kept: readonly KeptToolApproval[],
 ): { [key: string]: JsonValue | undefined } {
   const servers = config['mcp_servers']
   if (typeof servers !== 'object' || servers === null || Array.isArray(servers)) return config
   const waited = { ...servers }
-  for (const { name } of plugins) {
-    const entry = waited[name]
+  for (const plugin of plugins) {
+    const entry = waited[plugin.name]
     if (typeof entry === 'object' && entry !== null && !Array.isArray(entry))
-      waited[name] = { ...entry, tool_timeout_sec: CORE_TOOL_WAIT_SECONDS }
+      waited[plugin.name] = {
+        ...entry,
+        tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
+        ...keptToolsEntry(kept, pluginApprovalOwner(plugin)),
+      }
   }
   return { ...config, mcp_servers: waited }
 }

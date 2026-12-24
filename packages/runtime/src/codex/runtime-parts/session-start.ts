@@ -12,7 +12,7 @@ import type { ExternalMcpReach } from '../../external-mcp'
 import type { ManagedPluginMcpServer } from '../../managed-plugin-mcp'
 import type { McpCallsInFlight } from '../external-mcp'
 import type { AgentMcpLaunch } from '../../agent-mcp-http'
-import { keptToolApprovals } from '../kept-tool-approvals'
+import { belongsTo, type ApprovalOwner, type keptToolApprovals } from '../kept-tool-approvals'
 import { approvalProfileProblems, sandboxTypeOf, threadOpeningParams } from './request-params'
 
 export async function enrolledGitHubShellOverrides(
@@ -93,17 +93,15 @@ export function assertPromptingProfile(
   }
 }
 
-// Rehydrate only grants whose endpoint still matches a declaration on this launch.
+// Rehydrate only grants that still belong to something declared on this launch.
 export function grantKeptTools(
   kept: ReturnType<typeof keptToolApprovals>,
-  externalMcp: ExternalMcpReach | undefined,
+  owners: readonly ApprovalOwner[],
   mcpCalls: McpCallsInFlight,
 ): void {
   for (const approval of kept) {
-    const declared = externalMcp?.servers.some(
-      (one) => one.name === approval.server && one.url === approval.url,
-    )
-    if (declared === true) mcpCalls.grant(approval.server, approval.tool)
+    if (owners.some((owner) => belongsTo(approval, owner)))
+      mcpCalls.grant(approval.server, approval.tool)
   }
 }
 

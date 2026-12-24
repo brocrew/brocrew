@@ -84,7 +84,7 @@ import type { SessionStatus } from '@brobot2/shared'
 import type { AgentToolset } from '../agent-tools'
 import type { ExternalMcpReach } from '../external-mcp'
 import { McpCallsInFlight } from './external-mcp'
-import { keptToolApprovals } from './kept-tool-approvals'
+import { approvalOwners, keptToolApprovals, type ApprovalOwner } from './kept-tool-approvals'
 import { ApprovalModeSwitch, type ApprovalModeState } from '../approval-mode'
 import type { CommandTail } from '../command-output'
 import type { ToolAnswer } from '../tool-answer'
@@ -168,6 +168,8 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly patches = new PatchTargets()
 
   private readonly mcpCalls = new McpCallsInFlight()
+  /** What this launch can keep an approval for: its connected servers and its plugins. */
+  private readonly approvalOwners: readonly ApprovalOwner[]
 
   // Per-handle history: a second conversation must not inherit another conversation's warning state.
   private readonly rateLimits = new RateLimitWatch()
@@ -208,12 +210,13 @@ export class CodexSessionHandle implements SessionHandle {
       },
     )
     this.approvals = new ApprovalModeSwitch(approvalMode)
+    this.approvalOwners = approvalOwners(externalMcp, managedPluginMcp)
     this.requests = new CodexRequestLifecycle({
       transport,
       cwd,
       providerHome,
       agentTools,
-      externalMcp,
+      approvalOwners: this.approvalOwners,
       machine: this.machine,
       approvals: this.approvals,
       patches: this.patches,
@@ -430,7 +433,7 @@ export class CodexSessionHandle implements SessionHandle {
       this.startPhase('skills-registered')
     }
     const kept = keptToolApprovals(this.providerHome)
-    grantKeptTools(kept, this.externalMcp, this.mcpCalls)
+    grantKeptTools(kept, this.approvalOwners, this.mcpCalls)
     const workRoots = this.sendingWorkFolders(this.approvals.effective, this.folders.effective)
     const coreMcp = await this.requests.openCoreMcp()
     this.startPhase('thread-sent')
