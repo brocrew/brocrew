@@ -31,3 +31,25 @@ it.each(['commentary', 'final'] as const)(
     expect(view.host.textContent).not.toContain('partial words.')
   },
 )
+
+it('stays at the end of a growing answer while a message waits under it', async () => {
+  const state = reactive(createTranscript())
+  applyEvent(state, { type: 'assistant_delta', text: 'The plan begins.' })
+  const view = mount(TranscriptView, { items: state.items }, { width: 390, height: 300 })
+  const box = view.q('transcript')
+  const fromTheEnd = (): number => box.scrollHeight - box.scrollTop - box.clientHeight
+  applyEvent(state, {
+    type: 'message_queued',
+    messageId: 'waiting',
+    kind: 'work',
+    text: 'The key is under the pot.',
+  })
+  await nextTick()
+  for (let line = 0; line < 20; line += 1) {
+    applyEvent(state, { type: 'assistant_delta', text: `\n\nLine ${line} of the plan.` })
+    await nextTick()
+  }
+  await nextTick()
+  expect(box.scrollHeight).toBeGreaterThan(box.clientHeight + 300)
+  expect(fromTheEnd()).toBeLessThanOrEqual(1)
+})
