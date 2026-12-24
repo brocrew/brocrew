@@ -342,6 +342,25 @@ describe('the Scheduled page', () => {
     expect(work.cancelScheduledWork).toHaveBeenCalledTimes(1)
   })
 
+  it('a note typed before Cancel goes with it, in the box a to-do uses', async () => {
+    const work = stub(ROWS)
+    const m = await page(work)
+    m.q('scheduled-add-note-ada-to-ada').click()
+    await settled()
+    const note = m.q('scheduled-note-ada-to-ada') as HTMLTextAreaElement
+    expect(note.classList).toContain('note-box')
+    note.value = 'We talk every day now.'
+    note.dispatchEvent(new Event('input', { bubbles: true }))
+    rowIn(m, 'upcoming', 'ada-to-ada').querySelector<HTMLButtonElement>('button.bb-button')!.click()
+    await settled()
+    expect(work.cancelScheduledWork).toHaveBeenCalledWith({
+      id: 'ada-to-ada',
+      reason: 'We talk every day now.',
+    })
+    // A due reminder is dismissed, not cancelled: it takes no note.
+    expect(m.all(`scheduled-add-note-${STANDUP_DUE}`)).toHaveLength(0)
+  })
+
   it('a daily reminder left undismissed twice is due twice, each dismissed at its own time', async () => {
     const work = stub([
       row({

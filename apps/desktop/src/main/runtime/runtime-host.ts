@@ -2128,8 +2128,8 @@ export class RuntimeHost implements LiveHost {
     changed: () => this.theWorldMoved('scheduled-work'),
     workChanged: () => this.theWorldMoved('work'),
     checkSchedule: () => this.workReconciler?.checkScheduledWork(),
-    append: (...args) => this.ledgerWrites.appendInTheTransaction(...args),
-    reminder: (...args) => this.ledgerWrites.wordsThisAppHolds(...args),
+    ledger: () => this.ledgerWrites,
+    tell: (...args) => this.pieceEndings.holdANoticeForItsNextInput(...args),
     brief: (...args) => this.givenWork.briefForTheNextStart(...args),
     give: (target, ...args) =>
       this.queuedDeliveries.recordTheGive(
@@ -2161,8 +2161,8 @@ export class RuntimeHost implements LiveHost {
     return this.scheduledWork.list()
   }
 
-  cancelScheduledWork(id: string): boolean {
-    return this.scheduledWork.cancel(id)
+  cancelScheduledWork(id: string, reason?: string): boolean {
+    return this.scheduledWork.cancel(id, null, reason)
   }
 
   dismissScheduledReminder(occurrence: ScheduledOccurrence): boolean {

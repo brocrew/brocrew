@@ -9,11 +9,12 @@
  */
 import { computed, ref, watch } from 'vue'
 import { usePersonsQueue, type TodoCard } from '../lib/persons-queue'
-import { TODO_CANT, TODO_DONE, TODO_NOTE } from '../lib/work-waits'
+import { TODO_CANT, TODO_DONE } from '../lib/work-waits'
 import { legacyQuestionFiles } from '../lib/legacy-question-files'
 import { cardLead } from '../lib/card-lead'
 import FileRows from './FileRows.vue'
 import CardTime from './CardTime.vue'
+import NoteBox from './NoteBox.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
 const props = withDefaults(
@@ -93,17 +94,13 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
           @open-document="queue.openFile"
         />
       </div>
-      <textarea
+      <NoteBox
         v-if="(answerable && noting) || (card.ended && note)"
         v-model="note"
         :readonly="card.ended"
-        class="todo-note"
-        rows="2"
-        :placeholder="TODO_NOTE"
-        :aria-label="TODO_NOTE"
         :disabled="card.pending"
         :data-cy="`${cy}-todo-note-${card.row.key}`"
-      ></textarea>
+      />
       <p
         v-if="card.said !== null && !whole"
         class="todo-said-line"
@@ -302,18 +299,6 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
 
 .todo-more[aria-expanded='true'] .icon {
   transform: rotate(-90deg);
-}
-
-.todo-note {
-  width: 100%;
-  padding: var(--space-3) var(--space-5);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--type-reading);
-  resize: vertical;
 }
 
 .todo-said-line {

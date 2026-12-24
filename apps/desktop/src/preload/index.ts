@@ -21,7 +21,10 @@ import type { SessionSettingChanged } from '../shared/model-choice-contracts'
 import type { ListingAnswer } from '../shared/listing-published'
 import { LISTING_POSTED_KIND, type ListingPosting } from '../shared/answer-repeats'
 import type { PublicationEpoch } from '../shared/data-version'
-import type { ScheduledOccurrence, ScheduledWorkId } from '../shared/scheduled-work-contract'
+import type {
+  ScheduledOccurrence,
+  ScheduledWorkCancellation,
+} from '../shared/scheduled-work-contract'
 import type { PersonsQueueAnswer } from '../shared/persons-published'
 import { providerSetupBridge } from './provider-setup'
 import type { RulesBaseline } from '../shared/agent-rules'
@@ -308,7 +311,7 @@ const runtime: RuntimeBridge = Object.freeze({
     }),
   readWorkspace: (): Promise<WorkspaceReading> => command({ kind: 'readWorkspace' }),
   readScheduledWork: () => command({ kind: 'readScheduledWork' }),
-  cancelScheduledWork: (input: ScheduledWorkId) =>
+  cancelScheduledWork: (input: ScheduledWorkCancellation) =>
     command({ kind: 'cancelScheduledWork', ...input }),
   dismissScheduledReminder: (input: ScheduledOccurrence) =>
     command({ kind: 'dismissScheduledReminder', ...input }),

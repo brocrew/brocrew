@@ -93,6 +93,8 @@ export const APP_NOTICES = [
   // job when it starts again, so this app tells it.
   'a-scheduled-job-that-will-not-run',
   'a-scheduled-reminder',
+  // A person, or the conversation that made it, cancelled a schedule this conversation relied on.
+  'a-schedule-that-was-cancelled',
   // 🔴 Restarting the app, or its server out of reach, stopped background work this conversation
   // was running, and this app started it again to tell it what stopped.
   'background-work-a-restart-stopped',
@@ -218,6 +220,8 @@ export const NOTICE_MEANS: Readonly<Record<AppNotice, string>> = {
     'was stopped, is no longer on its schedule, or is one this app does not start it for. You did ' +
     'not write them, and they were not sent on anybody’s behalf.',
   'a-scheduled-reminder': 'BroCrew delivered a scheduled reminder to this conversation.',
+  'a-schedule-that-was-cancelled':
+    'This app reports a cancellation. These words were not sent on anybody’s behalf.',
   'background-work-a-restart-stopped':
     'This app put these words here because background work this conversation was running stopped, ' +
     'as the app restarted or while its server was out of reach. You did not write them, and they ' +

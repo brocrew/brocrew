@@ -100,6 +100,7 @@ describe('to-dos in the conversation', () => {
     m.q('inline-todo-add-note-req_report').click()
     await nextTick()
     const note = m.q('inline-todo-note-req_report') as HTMLTextAreaElement
+    expect(note.classList).toContain('note-box')
     note.value = 'The title matches.'
     note.dispatchEvent(new Event('input', { bubbles: true }))
     m.q('inline-todo-done-req_report').click()

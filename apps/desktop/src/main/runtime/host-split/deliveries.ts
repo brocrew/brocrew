@@ -62,6 +62,7 @@ const ITS_PIECE_HAD_ENDED = {
 const NOTICES_FOR_ITS_NEXT_INPUT: ReadonlySet<AppNotice> = new Set<AppNotice>([
   'a-conversation-was-compacted',
   'a-queued-message-was-cancelled',
+  'a-schedule-that-was-cancelled',
   'a-piece-closed',
   'a-piece-a-person-closed',
   'a-piece-taken-back',

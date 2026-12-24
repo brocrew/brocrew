@@ -17,7 +17,7 @@ export interface ScheduledWork {
   /** The last read failed. */
   readonly failed: ShallowRef<boolean>
   refresh(): Promise<void>
-  cancel(id: string): Promise<boolean>
+  cancel(id: string, reason: string): Promise<boolean>
   dismiss(id: string, dueAt: number): Promise<boolean>
 }
 
@@ -103,7 +103,8 @@ function scheduledWorkOver(client: ScheduledWorkClient, notify: (text: string) =
       rows,
       failed,
       refresh,
-      cancel: (id) => settle(() => client.cancelScheduledWork({ id })),
+      cancel: (id, reason) =>
+        settle(() => client.cancelScheduledWork(reason.trim() === '' ? { id } : { id, reason })),
       dismiss: (id, dueAt) => settle(() => client.dismissScheduledReminder({ id, dueAt })),
     },
     stop: () => stop(),

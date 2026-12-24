@@ -11,6 +11,7 @@ import {
   type ScheduledSection,
 } from '../lib/scheduled-list'
 import MarkdownWords from './MarkdownWords.vue'
+import NoteBox from './NoteBox.vue'
 import OverlayHost from './OverlayHost.vue'
 import ScheduledJobDialog from './ScheduledJobDialog.vue'
 import SheetEntry from './SheetEntry.vue'
@@ -49,13 +50,19 @@ function rowsOf(key: ScheduledSection, entries: readonly ScheduledEntry[]) {
 }
 
 const busy = ref(new Set<string>())
+/** Why a schedule is cancelled, for the rows whose note box is open. */
+const notes = ref(new Map<string, string>())
+function toggleNote(id: string): void {
+  if (notes.value.has(id)) notes.value.delete(id)
+  else notes.value.set(id, '')
+}
 const opened = ref<{ entry: ScheduledEntry; section: ScheduledSection } | null>(null)
 
 async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<void> {
   const key = `${section}:${entry.key}`
   busy.value = new Set(busy.value).add(key)
   try {
-    if (entry.dueAt === null) await work.cancel(entry.row.id)
+    if (entry.dueAt === null) await work.cancel(entry.row.id, notes.value.get(entry.row.id) ?? '')
     else await work.dismiss(entry.row.id, entry.dueAt)
   } finally {
     const left = new Set(busy.value)
@@ -132,6 +139,23 @@ async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<vo
                 >
                   {{ part.action }}
                 </button>
+                <button
+                  v-if="part.key === 'upcoming'"
+                  type="button"
+                  class="bb-button bb-button--quiet"
+                  :aria-expanded="notes.has(entry.row.id)"
+                  :data-cy="`scheduled-add-note-${entry.key}`"
+                  @click="toggleNote(entry.row.id)"
+                >
+                  Add a note
+                </button>
+              </template>
+              <template v-if="part.key === 'upcoming' && notes.has(entry.row.id)" #below>
+                <NoteBox
+                  :model-value="notes.get(entry.row.id)!"
+                  :data-cy="`scheduled-note-${entry.key}`"
+                  @update:model-value="notes.set(entry.row.id, $event)"
+                />
               </template>
             </SheetEntry>
           </ol>

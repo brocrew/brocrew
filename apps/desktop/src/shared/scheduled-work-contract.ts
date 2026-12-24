@@ -61,13 +61,18 @@ export interface ScheduledWorkId {
   readonly id: string
 }
 
+/** A person's cancellation, with why when they said. */
+export interface ScheduledWorkCancellation extends ScheduledWorkId {
+  readonly reason?: string
+}
+
 export interface ScheduledOccurrence extends ScheduledWorkId {
   readonly dueAt: number
 }
 
 export interface ScheduledWorkClient {
   readScheduledWork(): Promise<readonly ScheduledWorkRow[]>
-  cancelScheduledWork(input: ScheduledWorkId): Promise<boolean>
+  cancelScheduledWork(input: ScheduledWorkCancellation): Promise<boolean>
   dismissScheduledReminder(input: ScheduledOccurrence): Promise<boolean>
   claimScheduledReminderToast(input: ScheduledOccurrence): Promise<boolean>
   onScheduledWorkChanged(listener: () => void): () => void

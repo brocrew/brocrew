@@ -36,6 +36,7 @@ defineEmits<{ toggle: [] }>()
       <div v-if="$slots.end" class="end"><slot name="end" /></div>
       <div v-if="$slots.line && !open" class="line"><slot name="line" /></div>
     </div>
+    <div v-if="$slots.below" class="below"><slot name="below" /></div>
     <div v-if="open" class="body">
       <slot />
       <div v-if="$slots.actions" class="actions"><slot name="actions" /></div>
@@ -58,7 +59,9 @@ defineEmits<{ toggle: [] }>()
   gap: var(--space-8);
 }
 .end {
+  display: flex;
   flex: none;
+  gap: var(--space-4);
 }
 /* The line sits under the open button, and the end control stays centred on both. */
 .row.with-line {
@@ -76,6 +79,9 @@ defineEmits<{ toggle: [] }>()
 .row.with-line .end {
   grid-row: 1 / span 2;
   grid-column: 2;
+}
+.below {
+  padding-bottom: var(--space-5);
 }
 .row > .line {
   padding-bottom: var(--space-5);
