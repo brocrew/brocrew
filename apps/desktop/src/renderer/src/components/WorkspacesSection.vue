@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { binWord, fileManagerHere, platformHere } from '../lib/this-computer'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   WorkspaceDeleteVerdict,
   WorkspaceFolderVerdict,
@@ -8,6 +8,7 @@ import type {
   WorkspaceState,
 } from '../../../shared/workspaces'
 import { sizeWords } from '../../../shared/byte-words'
+import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { readableError } from '../lib/session-record'
 import { revealStorageFolder } from '../lib/reveal-storage-folder'
 import { useClientApi } from '../client-provider/injection'
@@ -75,16 +76,32 @@ const STATE_WORD: Readonly<Record<WorkspaceState, string>> = {
 
 const thisOne = computed(() => rows.value?.find((row) => row.isThisOne) ?? null)
 
-async function refresh(): Promise<void> {
-  const b = bridge()
+/** Why the list couldn't be read, said only while there is none to show. */
+const unread = ref<string | null>(null)
+const refresh = oneReadAtATime(async () => {
   try {
-    rows.value = await b.list()
+    rows.value = await bridge().list()
   } catch (error) {
-    said.value = { text: readableError(error), warn: true }
+    unread.value = readableError(error)
   }
-}
+})
+const words = computed(
+  () =>
+    said.value ??
+    (rows.value === null && unread.value !== null ? { text: unread.value, warn: true } : null),
+)
 
-onMounted(refresh)
+/** A workspace opens, closes or crashes without a word to this window, so a list in view asks. */
+const ASK_AGAIN_MS = 2000
+function askAgain(): void {
+  if (!busy.value && document.visibilityState === 'visible') void refresh('scheduled')
+}
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  void refresh()
+  timer = setInterval(askAgain, ASK_AGAIN_MS)
+})
+onBeforeUnmount(() => clearInterval(timer))
 
 /** ⚑ One act: busy while it runs, its words shown, the list read again after. */
 async function act(
@@ -408,13 +425,13 @@ const bin = binWord(platformHere())
       + New or open…
     </button>
     <p
-      v-if="said"
+      v-if="words"
       class="said"
-      :class="{ warn: said.warn }"
+      :class="{ warn: words.warn }"
       role="status"
       data-cy="workspaces-said"
     >
-      {{ said.text }}
+      {{ words.text }}
     </p>
     <div
       v-if="selected === 'new' || chosen"

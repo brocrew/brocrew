@@ -123,8 +123,9 @@ const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 3, timerMs: 
 const text = (element: Element | null): string =>
   element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 
-async function section(rows?: WorkspaceRow[]) {
+async function section(rows?: WorkspaceRow[], firstReadFails = false) {
   const fake = fakeWorkspaces(rows)
+  if (firstReadFails) fake.list.mockRejectedValueOnce(new Error('Fictional: no list.'))
   let current: WorkspacesClient = fake
   const reveal = vi.fn<StorageBridge['reveal']>(async function (this: StorageBridge) {
     expect(this).toBe(storage)
@@ -648,5 +649,62 @@ describe('injected workspace capabilities', () => {
     await settle()
     expect(fake.list).toHaveBeenCalledTimes(2)
     expect(m.host.isConnected).toBe(false)
+  })
+})
+
+describe('while the list is open', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('it follows a workspace that opens and closes, and Delete goes and comes with it', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { m, fake } = await section([HERE, RESEARCH])
+    const later = async (list: () => Promise<WorkspaceRow[]>) => {
+      fake.list.mockImplementation(list)
+      vi.advanceTimersByTime(2000)
+      await settle()
+    }
+    const state = () => m.all('workspace-row')[1]?.dataset.state
+    const mayDelete = () => m.all(`workspace-delete:${RESEARCH.path}`).length > 0
+    await selectActions(m, 'other')
+    expect(state()).toBe('closed')
+    expect(mayDelete()).toBe(true)
+
+    await later(async () => [HERE, { ...RESEARCH, state: 'open' }])
+    expect(state()).toBe('open')
+    expect(mayDelete()).toBe(false)
+
+    // An ask that fails changes nothing and says nothing; the next one is right again.
+    await later(() => Promise.reject(new Error('Fictional: no answer.')))
+    expect(state()).toBe('open')
+    expect(m.host.textContent).not.toContain('Fictional')
+    await later(async () => [HERE, RESEARCH])
+    expect(state()).toBe('closed')
+    expect(mayDelete()).toBe(true)
+
+    // Nobody is asked while the window is out of sight or the list is closed.
+    fake.list.mockClear()
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    vi.advanceTimersByTime(10_000)
+    expect(fake.list).not.toHaveBeenCalled()
+    seen.mockReturnValue('visible')
+    vi.advanceTimersByTime(2000)
+    await settle()
+    expect(fake.list).toHaveBeenCalledOnce()
+    unmountAll()
+    vi.advanceTimersByTime(10_000)
+    expect(fake.list).toHaveBeenCalledOnce()
+  })
+
+  it("a list that couldn't be read says so only until it can", async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { m } = await section([HERE, RESEARCH], true)
+    expect(text(m.q('workspaces-said'))).toBe('Fictional: no list.')
+    vi.advanceTimersByTime(2000)
+    await settle()
+    expect(m.all('workspaces-said')).toHaveLength(0)
+    expect(m.all('workspace-row')).toHaveLength(2)
   })
 })
