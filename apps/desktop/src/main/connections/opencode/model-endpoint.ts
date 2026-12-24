@@ -18,6 +18,12 @@ function modelUrl(value: string): string {
   return url.href.replace(/\/+$/, '')
 }
 
+/** An Ollama address as people type it: without `http://`, or without the path of its API. */
+function ollamaUrl(value: string): string {
+  const url = modelUrl(value.includes('://') ? value : `http://${value.trim()}`)
+  return new URL(url).pathname === '/' ? `${url}/v1` : url
+}
+
 const baseUrlField = { name: 'baseUrl', label: 'Model URL', secret: false } as const
 
 function startOf(record?: ProviderConnection): OpencodeStart {
@@ -36,7 +42,7 @@ export const opencodeLocal: ConnectionKind<OpencodeStart> = {
   ],
   note: 'This computer or another; compatible servers work too.',
   help: { label: 'Set up Ollama', url: 'https://docs.ollama.com/integrations/opencode' },
-  modelUrl,
+  modelUrl: ollamaUrl,
   prepare: async ({ record }) => startOf(record),
 }
 
