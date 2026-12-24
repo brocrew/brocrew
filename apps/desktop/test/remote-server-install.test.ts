@@ -119,7 +119,10 @@ fi
 if [ "$verb" = restart ] && [ ! -f "${root}/no-start" ]; then
   [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
   line=$(sed -n 's/^ExecStart=//p' "$HOME/.config/systemd/user/$unit.service")
+  # As systemd's restart, it returns once the program it started can be stopped.
+  rm -f "$pid"
   nohup sh -c "echo \\$\\$ > '$pid'; exec $line" >/dev/null 2>&1 &
+  while [ ! -s "$pid" ]; do sleep 0.02; done
 fi
 `
 /** Stops the program a unit runs, as `systemctl stop` would; true when one was running. */
