@@ -724,6 +724,19 @@ export function handRefusedBack(
 }
 
 /**
+ * Sends a suggested answer that was pressed under a message. It goes past the box, which keeps
+ * what is typed there; one that did not go joins the box, so its words are not lost.
+ */
+export async function sendPastTheBox(
+  book: DraftBook,
+  key: string,
+  text: string,
+  send: () => Promise<boolean>,
+): Promise<void> {
+  if (!(await send())) handRefusedBack(book, key, text, [])
+}
+
+/**
  * ⚑ **D-010 · and its files JOIN what is staged** — `restore`'s own rule (236 §5): what is staged
  * stays, the returned paths join it, one already there is not added twice, and the ceiling binds —
  * with how many did not fit returned, so the composer can say so ({@link attachmentsNotRestored}).

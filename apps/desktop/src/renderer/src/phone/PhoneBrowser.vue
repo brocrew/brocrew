@@ -67,6 +67,7 @@ import {
   draftSlot,
   joiningTheBox,
   puttingItBack,
+  sendPastTheBox,
   takenOutOfTheBox,
 } from '../lib/drafts'
 import { draftsToSave, restoreDrafts, withCardDrafts } from '../lib/kept-drafts'
@@ -416,25 +417,43 @@ async function send(
   const store = conversationStore.value
   if (!sessionId || !store) return
   // A queued message stays in the box until the Mac has it: a lost connection can hold the answer.
-  await drafts.send(
-    draftSlot(sessionId),
-    async () =>
-      (await pressIn(sessionId, () =>
-        sendFromConversation(store, sessionId, text, intent, attachments, {
-          firstChoice,
-          choice,
-          async continueIt(pair) {
-            const came = await store.startAndSend(sessionId, text, attachments, pair)
-            if (selected.value === sessionId && came?.tookItsPlace && came.openHere) {
-              selected.value = came.tookItsPlace
-              if (conversationStore.value !== store)
-                void conversationStore.value?.look(came.tookItsPlace)
-            }
-            return came?.sent ?? false
-          },
-        }),
-      )) ?? false,
+  await drafts.send(draftSlot(sessionId), () =>
+    submitTo(store, sessionId, text, intent, attachments, choice),
   )
+}
+
+async function submitTo(
+  store: SessionStore,
+  sessionId: string,
+  text: string,
+  intent: SendIntent,
+  attachments: HandedPath[],
+  choice?: ConversationStartChoice,
+): Promise<boolean> {
+  const sent = await pressIn(sessionId, () =>
+    sendFromConversation(store, sessionId, text, intent, attachments, {
+      firstChoice,
+      choice,
+      async continueIt(pair) {
+        const came = await store.startAndSend(sessionId, text, attachments, pair)
+        if (selected.value === sessionId && came?.tookItsPlace && came.openHere) {
+          selected.value = came.tookItsPlace
+          if (conversationStore.value !== store)
+            void conversationStore.value?.look(came.tookItsPlace)
+        }
+        return came?.sent ?? false
+      },
+    }),
+  )
+  return sent ?? false
+}
+
+/** A suggested answer pressed under a message. */
+async function sendAnswer(text: string, intent: SendIntent): Promise<void> {
+  const store = conversationStore.value
+  const id = selected.value
+  if (!id || !store) return
+  await sendPastTheBox(drafts, draftSlot(id), text, () => submitTo(store, id, text, intent, []))
 }
 
 function stop(sessionId: string): Promise<void> {
@@ -730,6 +749,7 @@ onUnmounted(() => {
           :on-jump-to-latest="jumpToLatestForActive"
           :submit="send"
           :send-away="sendAfterAttaching"
+          @send="sendAnswer"
           @update:draft="(text) => drafts.write(draftKey, text)"
           @interrupt="stop(active.sessionId)"
           @open-conversation="(id) => open(id)"
