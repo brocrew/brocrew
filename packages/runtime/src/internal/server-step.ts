@@ -1,5 +1,17 @@
 import { execFile } from 'node:child_process'
+import type { Provider } from '@brobot2/shared'
 import { AGENT_HOST_STEP_LIMIT_MS } from '@brobot2/shared/remote-server'
+import { StartRefused } from '../runtime'
+
+/** A provider whose program is gone from the server; Check again on its row puts it back. */
+export function programNotOnTheServer(provider: Provider, program: string): StartRefused {
+  return new StartRefused(
+    provider,
+    'its program',
+    `${program} isn’t on the server. Press Check again on its row in Settings → Providers.`,
+    { cause: undefined, isOurWords: true },
+  )
+}
 
 /** Runs one step of a provider's set-up on the server, as long as any server step may take. */
 export function runServerStep(

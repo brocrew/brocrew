@@ -1,4 +1,7 @@
-import { expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { runAgentHost } from '../src/server/command'
 
 vi.mock('../src/server/command', async (original) => ({
@@ -15,5 +18,12 @@ it('offers Claude readiness, model listing and a runtime next to Codex', async (
     models: expect.any(Function),
     runtime: expect.any(Function),
   })
+  const folder = mkdtempSync(join(tmpdir(), 'claude-on-the-path-'))
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+    rmSync(folder, { recursive: true, force: true })
+  })
+  writeFileSync(join(folder, 'claude'), '', { mode: 0o755 })
+  vi.stubEnv('PATH', folder)
   expect(providers.claude!.runtime!().provider).toBe('claude')
 })

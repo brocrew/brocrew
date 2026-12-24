@@ -18,7 +18,7 @@ import {
 import type { AuthState } from '../auth-state'
 import type { AgentRuntime, ModelChoice } from '../runtime'
 import { withProviderHomeLock } from '../internal/provider-home'
-import { runServerStep } from '../internal/server-step'
+import { programNotOnTheServer, runServerStep } from '../internal/server-step'
 import { probeCodexAuthInHome } from './codex-login'
 import { createSpawnTransportFactory } from './codex-runtime'
 import { CODEX_PROTOCOL_VERSION } from './protocol-version'
@@ -208,7 +208,7 @@ export function codexAgentHostProvider(
     readiness: () => codexServerReadiness(seams),
     runtime: (): AgentRuntime => {
       const { binary, home, installed } = placesOf(seams)
-      if (!existsSync(installed)) throw new Error('Codex is not installed.')
+      if (!existsSync(installed)) throw programNotOnTheServer('codex', 'Codex')
       return bindCodexServerRuntime(runtimeFor(binary), home)
     },
     models: async (): Promise<ModelChoice[]> => {
