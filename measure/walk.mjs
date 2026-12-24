@@ -9,7 +9,7 @@ const CASE = KIND === 'restart' ? 'program' : KIND.startsWith('gap') ? 'network'
 let mark = t0
 const log = (...said) => console.log('STEP', ((Date.now() - t0) / 1000).toFixed(1) + 's', `[${((Date.now() - mark) / 1000).toFixed(0)}]`, ...said)
 const sh = (...args) => { try { return execFileSync(join(here, 'measure/servers.sh'), args, { encoding: 'utf8', timeout: 90000 }).trim() } catch (e) { return 'FAILED ' + String(e.stdout ?? '') + String(e.stderr ?? e).slice(0, 300) } }
-let appDir = join(here, process.env.PART === 'older' || (process.env.PART === 'rules' && process.env.QUEUE === '1') ? 'other/apps/desktop' : 'apps/desktop')
+let appDir = join(here, process.env.PART === 'older' || (process.env.PART === 'rules' && process.env.QUEUE === '1') || (process.env.PART === 'asks' && process.env.QUEUE === '3') ? 'other/apps/desktop' : 'apps/desktop')
 const open = async () => {
   const app = await _electron.launch({ args: [appDir, `--user-data-dir=${join(root, 'data')}`, '--no-sandbox', '--password-store=basic'], executablePath: process.env.ELECTRON, env: { ...process.env, HOME: root }, timeout: 60000 })
   app.process().stdout.on('data', (d) => String(d).split('\n').filter((l) => /server|link|remote|interrupt|stop|clos|wait|put away|reopen|quit|shut/i.test(l)).forEach((l) => log('APP', l.slice(0, 260))))
@@ -249,11 +249,32 @@ try {
       const asked = async (n) => { await say('R-1', ask(n)); log('ASKS', n, await until(async () => (await openNow()) > 0, 40)); await wait(700) }
       const approve = async (n) => { await go('R-1'); log('APPROVE', n, await press(ALLOW)); await wait(9000); log('MADE', n, sh('file', hung)); await look(`${n}-approved`) }
       const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }
+      const { execFileSync: run_ } = await import('node:child_process')
+      const badge = async (when) => log(when, 'NUMBER', await page.evaluate(() => document.querySelector('[data-cy=rail-waiting]')?.innerText.replace(/\s+/g, ' ')), '| on the dock', await app.evaluate(({ app }) => app.getBadgeCount()).catch((e) => String(e).slice(0, 60)))
+      const seen = async (when) => { await badge(when); await look(when) }
+      const reopen = async (dir) => { if (dir) appDir = join(here, dir); mark = Date.now(); ({ app, page } = await open()) }
+      const later = (n, s) => `${ask(n)} AFTER ${s} seconds.`
+      const deny = async (n) => { await go('R-1'); log('DENY', n, await press('[data-cy=permission-deny]')); await wait(6000); log('MADE', n, sh('file', hung)); await look(`${n}-denied`) }
       await begin('R-1', H, 'Asking one: hello.')
-      await asked('net'); log('NETWORK', sh('hit', 'network', hung)); log('GONE AFTER', await until(async () => /Disconnected/.test(await main()), 100)); await look('net-away'); log('APPROVE WHILE AWAY', await press(ALLOW)); await wait(4000); await look('net-pressed'); log('MADE', sh('file', hung)); log('NETWORK', sh('heal', 'network', hung)); log('MET AGAIN', await until(async () => !/Disconnected/.test(await main()), 60)); await wait(3000); await look('net-back'); await approve('net')
-      await asked('quit'); await quit(); mark = Date.now(); ({ app, page } = await open()); await wait(1500); await look('quit-2s'); await at(12); await look('quit-12s'); await approve('quit')
-      await asked('shut'); await quit(); log('DOOR', sh('door', hung, 'shut')); mark = Date.now(); ({ app, page } = await open()); await wait(6000); await look('shut-6s'); log('DOOR', sh('door', hung, 'open')); const from = Date.now(); log('OPEN BY ITSELF', await until(async () => (await openNow()) > 0, 75)); await look('shut-back'); await approve('shut')
-      await asked('ended'); await quit(); log('ENDED', sh('heal', 'ended', hung)); mark = Date.now(); ({ app, page } = await open()); await wait(9000); await look('ended'); await say('R-1', 'What happened there?'); await wait(9000); await look('ended-asked'); log('MADE', sh('file', hung)); log('IT WAS TOLD', sh('results', hung))
+      if (process.env.QUEUE === '3') {
+        // The released version asks and is quit; the new one opens while the released server program still runs the turn.
+        await asked('update'); await quit(); await reopen('apps/desktop'); await wait(8000); await seen('update'); log('MADE', sh('file', hung)); await say('R-1', ask('afterupdate')); log('ASKS', 'afterupdate', await until(async () => (await openNow()) > 0, 60)); await quit(); await reopen(); await wait(5000); await seen('afterupdate'); await approve('afterupdate'); await end()
+      }
+      if (process.env.QUEUE === '1') {
+        await asked('quit'); await quit(); await reopen(); await wait(2500); await seen('quit'); await approve('quit')
+        // First asked while BroCrew is closed.
+        await say('R-1', later('night', 25)); await wait(2500); await quit(); log('CLOSED'); await new Promise((r) => setTimeout(r, 35000)); await reopen(); await wait(4000); await seen('night'); await approve('night')
+        await say('R-1', later('nightno', 15)); await wait(2500); await quit(); await new Promise((r) => setTimeout(r, 25000)); await reopen(); await wait(4000); await deny('nightno')
+        await asked('shut'); await quit(); log('DOOR', sh('door', hung, 'shut')); await reopen(); await wait(6000); await seen('shut-away'); log('TAKE IT OVER', await press('[data-cy=permission-take-it-over]')); await wait(2500); await look('shut-taken'); log('DOOR', sh('door', hung, 'open')); log('OPEN BY ITSELF', await until(async () => (await openNow()) > 0, 75)); await seen('shut-back'); await approve('shut'); await end()
+      }
+      // The computer sleeps: BroCrew and its links stand still and nothing reaches the server; the agent asks meanwhile.
+      const tree = () => { const all = run_('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)); const found = [app.process().pid]; for (let i = 0; i < found.length; i++) for (const [pid, parent] of all) if (parent === found[i]) found.push(pid); return found }
+      await say('R-1', later('sleep', 20)); await wait(2500); const asleep = tree(); for (const pid of asleep) process.kill(pid, 'SIGSTOP'); sh('hit', 'network', hung); log('ASLEEP', asleep.length, 'programs'); await new Promise((r) => setTimeout(r, 150000)); sh('heal', 'network', hung); for (const pid of asleep) try { process.kill(pid, 'SIGCONT') } catch {}
+      const woke = Date.now(); log('AWAKE'); log('CARD THERE', await until(async () => (await openNow()) > 0, 120), ((Date.now() - woke) / 1000).toFixed(0) + 's'); await seen('sleep'); await approve('sleep')
+      // Pressed as the link is lost: the server has the answer, its word never comes back.
+      await asked('moment'); log('SLOW', sh('slow', hung, '6000')); await wait(500); await go('R-1'); log('APPROVE', await press(ALLOW)); log('RAN THERE', await until(async () => /note-moment/.test(sh('file', hung)), 30)); log('NETWORK', sh('hit', 'network', hung)); log('GONE AFTER', await until(async () => /Disconnected/.test(await main()), 100)); await look('moment-away'); sh('slow', hung, '0'); sh('heal', 'network', hung); log('MET AGAIN', await until(async () => !/Disconnected/.test(await main()), 75)); await wait(4000); await seen('moment-back')
+      // Stop pressed while away wins.
+      await asked('stop'); sh('hit', 'network', hung); log('GONE AFTER', await until(async () => /Disconnected/.test(await main()), 100)); await stop('R-1'); await look('stop-away'); sh('heal', 'network', hung); log('MET AGAIN', await until(async () => !/Disconnected/.test(await main()), 75)); await wait(5000); await seen('stop-back'); log('MADE', sh('file', hung))
       await end()
     }
     if (PART === 'rules') {

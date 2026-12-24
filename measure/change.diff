@@ -1,28 +1,65 @@
+diff --git a/apps/desktop/src/main/runtime/host-split/hosted-session.ts b/apps/desktop/src/main/runtime/host-split/hosted-session.ts
+index d64e68b7d..04b9e94d0 100644
+--- a/apps/desktop/src/main/runtime/host-split/hosted-session.ts
++++ b/apps/desktop/src/main/runtime/host-split/hosted-session.ts
+@@ -266,6 +266,8 @@ interface HostedSession extends LiveHistoryState {
+     string,
+     { readonly asked: ProviderRequestEvent; readonly at: number; readonly ordinal: number }
+   >
++  /** By request id, what records the first answer that got no word back from its server. */
++  answersWithoutWord: Map<string, () => void>
+   stopStillAsked: Promise<void> | null
+   handingOver: readonly QueuedMessage[]
+   /** How many inputs its provider was handed and has not taken yet: until it has, it reads idle. */
+diff --git a/apps/desktop/src/main/runtime/host-split/provider-answers.ts b/apps/desktop/src/main/runtime/host-split/provider-answers.ts
+index 1aa49258a..a85c70756 100644
+--- a/apps/desktop/src/main/runtime/host-split/provider-answers.ts
++++ b/apps/desktop/src/main/runtime/host-split/provider-answers.ts
+@@ -198,6 +198,9 @@ export class ProviderAnswers {
+           },
+           (error: unknown) => {
+             clearTimeout(bound)
++            // The first one is what its server may have taken: later ones met a link already lost.
++            if (answerRefusalOf(error) === null && !session.answersWithoutWord.has(requestId))
++              session.answersWithoutWord.set(requestId, taken)
+             if (released) throw error
+             const refused = this.refusalOf(session.id, requestId, error)
+             if (refused === null) throw error
+diff --git a/apps/desktop/src/main/runtime/host-split/registration-and-ledger.ts b/apps/desktop/src/main/runtime/host-split/registration-and-ledger.ts
+index 07f6cba05..9ee995260 100644
+--- a/apps/desktop/src/main/runtime/host-split/registration-and-ledger.ts
++++ b/apps/desktop/src/main/runtime/host-split/registration-and-ledger.ts
+@@ -251,6 +251,7 @@ export class RegistrationAndLedger {
+       holdingQueue: 0,
+       cancelsThatStopNothing: new Set(),
+       openCards: new Map(),
++      answersWithoutWord: new Map(),
+       stopStillAsked: null,
+       handingOver: [],
+       inputsNotYetTaken: 0,
 diff --git a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-index 3ca62fd7b..e5fc26f92 100644
+index 3ca62fd7b..3a8d2d451 100644
 --- a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
 +++ b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-@@ -534,11 +534,29 @@ export class ServerConversationRecovery {
+@@ -482,6 +482,11 @@ export class ServerConversationRecovery {
+       // recorded one, before what the server kept is replayed, so a window attaching is told a
+       // running turn is running and offers Stop.
+       if (!live) session.beingDone.observe({ type: 'status', state: row.status }, Date.now())
++      for (const id of result.status.answered ?? []) {
++        session.openCards.delete(id)
++        session.answersWithoutWord.get(id)?.()
++      }
++      session.answersWithoutWord.clear()
+       const undelivered = result.status.events ?? []
+       const turn = store.theOpenTurn(sessionId)
+       const { status } = result
+@@ -534,11 +539,15 @@ export class ServerConversationRecovery {
        if (!handle.released) this.metAgain.add(session)
        this.refreshStop(session)
        this.host.sendTheStopStillOwed(session, result.status.status === 'working')
-+      const stillOpen = new Set(result.status.open ?? [])
-+      for (const id of stillOpen) {
-+        if (session.openCards.has(id)) continue
-+        const asked = store
-+          .events(sessionId)
-+          .findLast(
-+            ({ event }) =>
-+              (event.type === 'permission_request' || event.type === 'user_input_request') &&
-+              event.id === id,
-+          )
-+        if (asked !== undefined)
-+          session.openCards.set(id, {
-+            asked: asked.event as never,
-+            at: asked.at,
-+            ordinal: asked.ordinal,
-+          })
-+      }
++      const open = result.status.open ?? []
++      for (const request of open) this.keepOpen(session, request)
++      const stillOpen = new Set(open.map(({ id }) => id))
        const raised = store.questionsRaisedIn(sessionId)
        for (const request of store.routedRequestsOf(sessionId)) {
          if (
@@ -33,20 +70,72 @@ index 3ca62fd7b..e5fc26f92 100644
          )
            continue
          this.host.interruptRequest(session, request.requestId)
+@@ -593,6 +602,27 @@ export class ServerConversationRecovery {
+     }
+   }
+ 
++  /**
++   * Its provider still waits on this request. Its card is open as it was recorded, or is opened
++   * now if the link was lost on its way here. Ids are its program's own, so one recorded before
++   * this program started is another request.
++   */
++  private keepOpen(
++    session: HostedSession,
++    request: Extract<RuntimeEvent, { type: 'permission_request' | 'user_input_request' }>,
++  ): void {
++    if (session.openCards.has(request.id)) return
++    const store = this.deps.store
++    const from = store.newestOfType?.(session.id, 'launched')?.ordinal
++    let row = store.newestOfType?.(session.id, request.type, undefined, from)
++    while (row?.event.type === request.type && row.event.id !== request.id)
++      row = store.newestOfType?.(session.id, request.type, row.ordinal, from)
++    if (row?.event.type !== request.type) return this.host.deliver(session, request)
++    session.openCards.set(request.id, { asked: row.event, at: row.at, ordinal: row.ordinal })
++    if (request.type === 'permission_request' && request.cancelStopsNothing === true)
++      session.cancelsThatStopNothing.add(request.id)
++  }
++
+   /** Its server may have gone on with it all the same, so it is asked again before the next one. */
+   aReopenFailed(sessionId: string): void {
+     this.askedThisRun.delete(sessionId)
+diff --git a/apps/desktop/src/main/runtime/host-split/window-looks-and-claims.ts b/apps/desktop/src/main/runtime/host-split/window-looks-and-claims.ts
+index 8adb6eeb6..ae1f81aa9 100644
+--- a/apps/desktop/src/main/runtime/host-split/window-looks-and-claims.ts
++++ b/apps/desktop/src/main/runtime/host-split/window-looks-and-claims.ts
+@@ -277,7 +277,8 @@ export class WindowLooksAndClaims {
+       },
+       history: this.host.historyWindow(sessionId, {}),
+       handover: 'recorded',
+-      ...(running ? {} : { liveFrom: this.deps.store.nextOrdinal(sessionId) }),
++      // One its server may still run is not over: its open card is not settled by being looked at.
++      ...(running || detached ? {} : { liveFrom: this.deps.store.nextOrdinal(sessionId) }),
+       hasACommander: parent !== null,
+       startedWithoutAWindow: parent !== null,
+       mayHandItBack: false,
 diff --git a/packages/runtime/src/remote/runtime.ts b/packages/runtime/src/remote/runtime.ts
-index 402a37f6e..a8163ff32 100644
+index 402a37f6e..2e0d7a622 100644
 --- a/packages/runtime/src/remote/runtime.ts
 +++ b/packages/runtime/src/remote/runtime.ts
-@@ -101,6 +101,8 @@ interface RemoteTurnStatus {
+@@ -24,6 +24,7 @@ import type { SessionRef } from '../session-ref'
+ import {
+   launchCallbacks,
+   type LaunchCallback,
++  type OpenRequest,
+   type RemoteEvent,
+   type RemoteSessionState,
+ } from './state'
+@@ -101,6 +102,10 @@ interface RemoteTurnStatus {
    readonly answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
    readonly ending?: Extract<RuntimeEvent, { type: 'turn' }>
    readonly ref?: SessionRef | null
-+  /** The requests its provider still waits on. Absent from a server that ends them. */
-+  readonly open?: readonly string[]
++  /** What its provider still waits on. A server that ends such a turn sends none. */
++  readonly open?: readonly OpenRequest[]
++  /** The requests of its latest turn whose answer its provider has taken. */
++  readonly answered?: readonly string[]
  }
  
  interface RemoteSessionHandle extends SessionHandle {
-@@ -724,7 +726,7 @@ export function createRemoteRuntime(
+@@ -724,7 +729,7 @@ export function createRemoteRuntime(
      try {
        const { state, released, ...status } = await link.ask<
          RemoteTurnStatus & { state?: RemoteSessionState; released?: RemoteSessionState }
@@ -56,24 +145,124 @@ index 402a37f6e..a8163ff32 100644
          session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
          prior?.dispose?.()
 diff --git a/packages/runtime/src/remote/server.ts b/packages/runtime/src/remote/server.ts
-index d0dee05cf..b18ef8a8d 100644
+index d0dee05cf..f79242411 100644
 --- a/packages/runtime/src/remote/server.ts
 +++ b/packages/runtime/src/remote/server.ts
-@@ -465,7 +465,8 @@ export function turnOperations(deps: {
+@@ -19,6 +19,7 @@ import {
+   remoteMethods,
+   sessionState,
+   type LaunchCallback,
++  type OpenRequest,
+   type RemoteSessionState,
+ } from './state'
+ import { TOOL_INTERRUPTED, toolsOnServer, type CheckedAtTheHost, type RemoteTools } from './tools'
+@@ -73,7 +74,10 @@ interface Session {
+   undelivered: RuntimeEvent[]
+   bridge: { current?: ToolLink }
+   offered: RemoteTools | undefined
+-  approvals: Set<string>
++  /** What its provider asked and still waits on, by request id. */
++  approvals: Map<string, OpenRequest>
++  /** The requests of this turn its provider has taken an answer to. */
++  answered: string[]
+   waits: Map<string, () => void>
+   /** Ends once every event of its handle has been told, the stream's end included. */
+   told?: Promise<void>
+@@ -152,11 +156,13 @@ function releaseIfIdle(session: Session, onTheAppsMachine: boolean): void {
+ 
+ function recordEvent(session: Session, event: RuntimeEvent): void {
+   if (event.type === 'permission_request' || event.type === 'user_input_request') {
+-    session.approvals.add(event.id)
++    session.approvals.set(event.id, event)
+   } else if (event.type === 'request_resolved') {
+     session.approvals.delete(event.id)
+-  } else if (event.type === 'turn') {
++  } else if (event.type === 'status' && event.state !== 'waiting_permission') {
++    // One can outlast its turn, as the app's own cards do.
+     session.approvals.clear()
++  } else if (event.type === 'turn') {
+     session.ending = event
+     session.awaitingEnding = false
+   } else if (
+@@ -170,8 +176,10 @@ function recordEvent(session: Session, event: RuntimeEvent): void {
+ 
+ function turnStatus(session: Session | undefined) {
+   if (!session) return { status: 'gone' as const }
+-  if (isWorking(session)) return { status: 'working' as const }
++  const answered = session.answered.length > 0 ? { answered: session.answered } : {}
++  if (isWorking(session)) return { status: 'working' as const, ...answered }
+   return {
++    ...answered,
+     status: 'finished' as const,
+     answer: session.answer,
+     ending: session.ending,
+@@ -276,7 +284,8 @@ export function turnOperations(deps: {
+             undelivered: [],
+             bridge,
+             offered: tools,
+-            approvals: new Set(),
++            approvals: new Map(),
++            answered: [],
+             waits: new Map(),
+           }
+           session = started
+@@ -454,7 +463,7 @@ export function turnOperations(deps: {
+         closedHere.delete((raw as { key: string }).key)
+       })
+       operation('turn.reconnect', async (raw) => {
+-        const { key } = raw as { key: string }
++        const { key, keepsRequests } = raw as { key: string; keepsRequests?: boolean }
+         const session = sessions.get(key)
+         if (!session) return statusOf(key)
+         if (!session.handle)
+@@ -465,7 +474,8 @@ export function turnOperations(deps: {
            }
          // Client registrations can be gone even when the shared link stays open.
          detach(session)
 -        if (session.approvals.size) await session.handle.interrupt()
-+        const { keepsRequests } = raw as { keepsRequests?: boolean }
++        // An app that does not say it keeps them open would leave the provider waiting for good.
 +        if (session.approvals.size && keepsRequests !== true) await session.handle.interrupt()
          if (sessions.get(key) !== session) return turnStatus(undefined)
          if (!session.handle)
            return {
-@@ -481,6 +482,7 @@ export function turnOperations(deps: {
+@@ -481,6 +491,7 @@ export function turnOperations(deps: {
          return {
            ...turnStatus(session),
            state: stateOf(session.handle),
-+          open: [...session.approvals],
++          open: [...session.approvals.values()],
            events: session.undelivered.splice(0),
          }
        })
+@@ -523,6 +534,7 @@ export function turnOperations(deps: {
+             (args[1] as TurnProvenance | null) ?? undefined,
+             () => {
+               session.awaitingEnding = true
++              session.answered = []
+               session.answer = undefined
+               session.ending = undefined
+               link.tell(`event:${key}`, { state: stateOf(handle), accepted: args[2] })
+@@ -548,6 +560,7 @@ export function turnOperations(deps: {
+         }
+         if (method === 'respondPermission' || method === 'respondUserInput') {
+           session.approvals.delete(args[0] as string)
++          session.answered.push(args[0] as string)
+         }
+         if (method === 'close') {
+           // The close's own last events, its `ended` among them, go out before its answer.
+diff --git a/packages/runtime/src/remote/state.ts b/packages/runtime/src/remote/state.ts
+index 788902ad0..9eccc10d8 100644
+--- a/packages/runtime/src/remote/state.ts
++++ b/packages/runtime/src/remote/state.ts
+@@ -1,6 +1,12 @@
+ import type { RuntimeEvent } from '../events'
+ import type { SessionHandle, StartOptions } from '../runtime'
+ 
++/** A request of a provider that a person answers. */
++export type OpenRequest = Extract<
++  RuntimeEvent,
++  { type: 'permission_request' | 'user_input_request' }
++>
++
+ export interface RemoteSessionState {
+   ref: SessionHandle['ref']
+   launchedAs: SessionHandle['launchedAs']

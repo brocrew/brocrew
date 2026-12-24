@@ -58,6 +58,7 @@ async function answerClaude(req, res, body) {
   const run = /RUN (.+?) THEN/.exec(last)?.[1]
   // one command for each time it was asked to run one
   const alreadyRan = parts.filter((p) => p.type === 'tool_result').length >= mine.filter((m) => /RUN .+? THEN/.test(m)).length
+  if (run && !alreadyRan && asked.stream && /AFTER (\d+) seconds/.test(last)) await new Promise((done) => setTimeout(done, Number(/AFTER (\d+) seconds/.exec(last)[1]) * 1000))
   if (run && asked.stream && !alreadyRan && (asked.tools ?? []).some((tool) => tool.name === 'Bash')) {
     note(`claude turn ${n}: runs ${run}`)
     const say = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
@@ -155,6 +156,7 @@ createServer((req, res) => {
     // "RUN! <command> THEN" asks to run it outside the sandbox, so a person is asked first.
     const does = /RUN!? (.+?) THEN/.exec(last)?.[1], outside = /RUN! /.test(last)
     if (does && pending === undefined) {
+      if (/AFTER (\d+) seconds/.test(last)) await new Promise((done) => setTimeout(done, Number(/AFTER (\d+) seconds/.exec(last)[1]) * 1000))
       const said = /<cwd>(.*?)<\/cwd>/.exec(body)?.[1]
       note(`turn ${n}: works in ${said}`)
       note(`turn ${n}: runs ${does}`)
