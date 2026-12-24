@@ -158,7 +158,7 @@ async function jumpWhileStreaming(
   live.say()
   await nextTick()
   await nextTick()
-  await new Promise((done) => setTimeout(done, 1_000))
+  await scrollStopped(box)
   const row = target.getBoundingClientRect()
   const seen = box.getBoundingClientRect()
   expect(
