@@ -283,7 +283,7 @@ try {
       const count = async (name, when) => {
         await go(name); await wait(700)
         const rows = await page.evaluate(() => { const t = document.querySelector('[data-cy=transcript]'); return (t?.innerText ?? '').split('\n').map((l) => l.trim()).filter(Boolean) })
-        const from = rows.findLastIndex((l) => /^Refused \d\./.test(l)), since = rows.slice(Math.max(0, from))
+        const from = rows.findLastIndex((l) => /^Refused (by mistake )?\d\./.test(l)), since = rows.slice(Math.max(0, from))
         const same = {}; for (const l of since) if (l.length > 25) same[l.slice(0, 160)] = (same[l.slice(0, 160)] ?? 0) + 1
         log(when, name, '| lines that name the refusal: since this message', since.filter((l) => l.match(LINE)).length, 'in all', rows.filter((l) => l.match(LINE)).length, '| turn failed since', since.filter((l) => /turn failed/.test(l)).length, '| repeated', JSON.stringify(Object.entries(same).filter(([, n]) => n > 1)))
         log(when, name, 'SAYS', JSON.stringify(since).slice(0, 1500)); log(when, name, 'PAGE', (await main()).slice(0, 220), '| boxes', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in], [data-cy=composer-notice], [data-cy=session-error], .turn-error')].filter((e) => e.getClientRects().length).map((e) => `${e.dataset.cy ?? e.className}: ${e.innerText.replace(/\s+/g, ' ').slice(0, 200)}`)))); await shot(`refused-${when.replace(/ /g, '-')}-${name}`)
@@ -299,6 +299,9 @@ try {
       // By keyboard, while the key is still refused.
       await go('H-1'); await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); let tabs = 0; for (const key of ['Shift+Tab', 'Tab']) { for (tabs = 1; tabs <= 25; tabs++) { await page.keyboard.press(key); if (/Check again.*in the box/.test(await where())) break } if (tabs <= 25) { log('KEYBOARD', key, tabs, 'times, on', await where()); break } }
       if (tabs <= 25) { await page.keyboard.press('Enter'); await wait(600); log('AFTER ENTER', await where(), '|', await box()); await wait(12000); log('ONCE CHECKED', await where(), '|', await box()); await shot('refused-keyboard') } else log('KEYBOARD', 'never on Check again', await where())
+      // A refusal by mistake: the same key is taken again without anybody signing in, then refused once more in two conversations at about the same time.
+      log('TAKEN AGAIN', sh('refuse', hung, 'off')); await say('H-1', 'Refused by mistake 4.'); await wait(25000); await count('H-1', 'same key taken again'); log('BOX', await box()); await settings('same key taken again')
+      log('REFUSED AGAIN', sh('refuse', hung, 'on')); await say('H-1', 'Refused 4.'); await say('N-1', 'Refused 4.'); await wait(30000); await settings('two refused together'); await count('H-1', 'two together'); await count('N-1', 'two together')
       // Another made-up key is saved there, which is taken.
       log('NEW KEY', sh('newkey', hung)); await go('H-1'); log('BOX', await box(), '| CHECK AGAIN', await checkInBox(), '| gone', await until(async () => (await box()) === 'no box', 60)); await shot('refused-new-key'); await settings('new key')
       await say('H-1', 'Refused 5.'); await wait(25000); await count('H-1', 'message 5 new key'); await begin('N-2', H, 'Refused 6.'); await wait(6000); await count('N-2', 'message 6 new key')
