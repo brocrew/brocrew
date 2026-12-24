@@ -1,26 +1,34 @@
-import type { Dialog, Download, FileChooser, Page } from 'playwright-core'
+import type { Dialog, Download, FileChooser, Frame, Page } from 'playwright-core'
 import { unwrapBrowserHandle, type ProfileBrowser } from './browser/profileBrowser.js'
 import { untilAbort } from './browser/waitForBrowser.js'
 import { settledWithin } from './settled.js'
 export class TabError extends Error {}
 const RING_SIZE = 200
 const CHOOSER_RESTORE_MS = 1000
-/** How long Chrome lets a page do what needs a press after one. */
-const PRESS_LASTS_MS = 5000
-/** How many presses each document in the page has had, in any of its frames. */
-async function pressesIn(page: Page): Promise<Map<number, number>> {
-  const presses = new Map<number, number>()
-  const read = page.frames().map(async (frame) => {
-    const [document, had] = await frame.evaluate(() => {
-      const { eventCounts } = performance as unknown as { eventCounts: Map<string, number> }
-      const kinds = ['pointerdown', 'mousedown', 'touchstart', 'keydown']
-      return [performance.timeOrigin, kinds.reduce((n, kind) => n + eventCounts.get(kind)!, 0)]
-    })
-    presses.set(document, had)
-  })
-  await settledWithin(Promise.allSettled(read), CHOOSER_RESTORE_MS)
-  return presses
-}
+/** Chrome lets a page do what needs a press for 5 seconds after one, and listening is one too. */
+const CATCHING_MS = 5000 + 1000
+/** Whether a person presses in this document while dialogs are caught. */
+const personPresses = (frame: Frame): Promise<boolean> =>
+  frame
+    .evaluate(
+      (ms) =>
+        new Promise<boolean>((done) => {
+          const heard = new AbortController()
+          const end = (pressed: boolean) => {
+            heard.abort()
+            done(pressed)
+          }
+          for (const kind of ['pointerdown', 'keydown'])
+            addEventListener(kind, (event) => event.isTrusted && end(true), {
+              capture: true,
+              signal: heard.signal,
+            })
+          setTimeout(() => end(false), ms)
+        }),
+      // Never ends before the catching does.
+      CATCHING_MS + 1000,
+    )
+    .catch(() => false)
 interface Ring<T> {
   push(entry: Omit<T, 'seq'>): T
   since(since?: number): T[]
@@ -78,8 +86,11 @@ export interface TabState {
   fileChooser: {
     accept?: (chooser: FileChooser) => void
     letGo?: () => void
-    /** An action is preparing to catch dialogs; the one before it must not switch that off. */
-    preparing?: boolean
+    /**
+     * An action is preparing to catch dialogs; the one before it must not switch that off. `over`:
+     * its time has run out meanwhile.
+     */
+    preparing?: 'yes' | 'over'
   }
   notes: string[]
   closed: boolean
@@ -241,29 +252,17 @@ export class TabRegistry {
     const target = ref ? `ref ${ref}` : "the upload control's ref"
     const note = `Nothing was chosen. No system dialog was shown. Use upload_file with ${target} and the file paths.`
     let reported = false
-    // After the action: the presses the page had had by then, so that a later one is a person's.
-    let later: { presses: Promise<Map<number, number>>; timer?: NodeJS.Timeout } | undefined
-    const caughtLater = async (
-      before: Promise<Map<number, number>>,
-      open?: () => Promise<void>,
-    ) => {
-      const [now, then] = await Promise.all([pressesIn(page), before])
-      if ([...now].some(([document, had]) => had > (then.get(document) ?? 0))) {
-        // The agent's next action has begun and catches dialogs itself.
-        if (tab.fileChooser.letGo !== letGo || tab.fileChooser.preparing) return
-        await end()
-        // Chrome shows the dialog now, for the person who asked for it.
-        await open?.()
-      } else if (!reported) {
-        reported = true
-        tab.notes.push(note)
-      }
+    const tell = () => {
+      if (!reported) tab.notes.push(note)
+      reported = true
     }
+    // After the action, and once a person has pressed: Chrome is shown its own dialogs again.
+    let later: NodeJS.Timeout | undefined
+    let theirs: Promise<unknown> | undefined
     const report = (event: { backendNodeId?: number }) => {
       if (!later) reported ||= !tab.fileChooser.accept
-      // showOpenFilePicker has no input to press again: catching ends, and the next press works.
-      else if (event.backendNodeId === undefined)
-        void caughtLater(later.presses).catch(() => undefined)
+      // showOpenFilePicker names no input, so receive never hears of it.
+      else if (event.backendNodeId === undefined && !theirs) tell()
     }
     const receive = (chooser: FileChooser) => {
       const accept = tab.fileChooser.accept
@@ -272,20 +271,29 @@ export class TabRegistry {
       if (accept) {
         tab.fileChooser.accept = undefined
         accept(chooser)
-      } else if (!later) {
-        reported = true
-        drop()
-      } else {
-        const open = () => element.evaluate((input) => (input as HTMLElement).click())
-        void caughtLater(later.presses, open)
+      } else if (theirs) {
+        // Caught in the moment of letting go, as after Enter: press again for the person.
+        void theirs
+          .then(() => element.evaluate((input) => (input as HTMLElement).click()))
           .catch(() => undefined)
           .finally(drop)
+      } else {
+        if (later) tell()
+        reported = true
+        drop()
       }
     }
+    const listen = (frame: Frame) =>
+      void personPresses(frame).then((pressed) => {
+        // While the agent's next action begins, that action catches dialogs itself.
+        if (pressed && tab.fileChooser.letGo === letGo && !tab.fileChooser.preparing)
+          theirs ??= intercept(false)!.catch(() => undefined)
+      })
     const letGo = () => {
-      clearTimeout(later?.timer)
+      clearTimeout(later)
       if (tab.fileChooser.letGo === letGo) tab.fileChooser.letGo = undefined
       page.off('filechooser', receive)
+      page.off('framenavigated', listen)
       if (session) {
         session.off('Page.fileChooserOpened', report)
         detach(session)
@@ -296,21 +304,16 @@ export class TabRegistry {
       if (channel && !page.isClosed()) await settledWithin(intercept(false)!, CHOOSER_RESTORE_MS)
       letGo()
     }
-    // The page can still ask for a file for as long as Chrome counts the agent's own press. Our
-    // count of the presses renews that, so the time starts when it is done.
+    // The page can still ask for a file for as long as Chrome counts the agent's own press.
     const stop = () => {
       if (!channel) letGo()
       else {
-        const catching: typeof later = { presses: pressesIn(page) }
-        later = catching
-        const runOut = () => {
-          if (tab.fileChooser.preparing) catching.timer?.refresh()
+        page.on('framenavigated', listen)
+        page.frames().forEach(listen)
+        later = setTimeout(() => {
+          if (tab.fileChooser.preparing) tab.fileChooser.preparing = 'over'
           else void end()
-        }
-        void catching.presses.then(() => {
-          if (tab.fileChooser.letGo === letGo)
-            catching.timer = setTimeout(runOut, PRESS_LASTS_MS).unref()
-        })
+        }, CATCHING_MS).unref()
       }
       return reported ? [note] : []
     }
@@ -326,19 +329,23 @@ export class TabRegistry {
         )
       }
       signal.throwIfAborted()
-      tab.fileChooser.preparing = true
+      tab.fileChooser.preparing = 'yes'
       const enabling = intercept(true)
       page.on('filechooser', receive)
       if (enabling) await untilAbort(enabling, signal)
       previous?.()
       tab.fileChooser.letGo = letGo
     } catch (error) {
-      // The action before this one may still be catching; it ends that itself.
-      if (previous && tab.fileChooser.letGo === previous) letGo()
-      else await end()
+      // The action before this one may still be catching; it ends that itself, unless it's over.
+      if (previous && tab.fileChooser.letGo === previous && tab.fileChooser.preparing !== 'over')
+        letGo()
+      else {
+        previous?.()
+        await end()
+      }
       throw error
     } finally {
-      tab.fileChooser.preparing = false
+      tab.fileChooser.preparing = undefined
     }
     return stop
   }

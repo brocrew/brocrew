@@ -223,7 +223,6 @@ it('leaves the native chooser available to a person between agent actions', asyn
   await tab.page.getByRole('button', { name: 'Add document' }).click()
   await tab.page.waitForFunction(() => document.body.dataset.chooserCanceled === 'yes')
   expect(tab.notes).toEqual([])
-  expect(tab.page.listenerCount('filechooser')).toBe(0)
 }, 30_000)
 
 it.each([
@@ -245,29 +244,68 @@ it.each([
     const ref = /button "Agent" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
     const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
     const mine = (input === 'f' ? tab.page.mainFrame() : tab.page.frames()[1]).getByText('Mine')
-    await call('click', { tabId, ref })
-    await mine.click()
-    await expect.poll(() => tab.page.title()).toBe('dialog')
+    for (const press of [() => mine.click(), () => mine.press('Enter')]) {
+      await tab.page.evaluate(() => (document.title = 'Frames'))
+      await call('click', { tabId, ref })
+      await press()
+      await expect.poll(() => tab.page.title()).toBe('dialog')
+    }
     expect(tab.notes).toEqual([])
   },
   30_000,
 )
 
-it('lets go when a person presses for the newer file picker, so that the next press works', async () => {
-  // No page in this test leaves it open: Chrome refuses it at once while dialogs are caught.
+it('gives a person their dialog on a page that opens after the agent has clicked', async () => {
+  const pick = 'showOpenFilePicker().catch((error) => (document.title = error.message))'
+  fixture(
+    'next.html',
+    `<!doctype html><title>Next</title><button onclick="f.click()">Mine</button>
+    <input id="f" type="file" hidden oncancel="document.title = 'dialog'"><button onclick="${pick}">Newer</button>`,
+  )
+  const page = fixture(
+    'first.html',
+    `<!doctype html><title>First</title>
+    <button onclick="setTimeout(() => (location.href = 'next.html'), 400)">On</button>`,
+  )
+  const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: page }))
+  await call('wait_for', { tabId, text: 'On' })
+  const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
+  for (const [mine, title] of [
+    ['Mine', /^dialog$/],
+    ['Newer', /The user aborted/],
+  ] as const) {
+    await call('navigate', { tabId, url: page })
+    const ref = /button "On" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
+    await call('click', { tabId, ref })
+    await tab.page.getByText(mine).click({ delay: 80 })
+    await expect.poll(() => tab.page.title()).toMatch(title)
+  }
+  expect(tab.notes).toEqual([])
+}, 30_000)
+
+it('opens the newer file picker for a person at their first press, not for the page', async () => {
+  // Without a window Chrome refuses both ways; only its reason says whether it was caught.
   const page = fixture(
     'picker.html',
-    `<!doctype html><title>Picker</title><button>Agent</button>
-    <button onclick="showOpenFilePicker().catch((e) => document.title = e.name)">Mine</button>`,
+    `<!doctype html><title>Picker</title><script>
+      const pick = () => showOpenFilePicker().catch((error) => (document.title = error.message))
+    </script><button onclick="setTimeout(pick, 300)">Agent</button><button onclick="pick()">Mine</button>`,
   )
   const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: page }))
   await call('wait_for', { tabId, text: 'Agent' })
   const ref = /button "Agent" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
   const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
   await call('click', { tabId, ref })
-  expect(tab.page.listenerCount('filechooser')).toBe(1)
-  await tab.page.getByText('Mine').click()
-  await expect.poll(() => tab.page.listenerCount('filechooser')).toBe(0)
+  await expect.poll(() => tab.page.title()).toMatch(/Intercepted/)
+  expect(tab.notes.splice(0)).toEqual([expect.stringMatching(/upload_file/)])
+  await tab.page.evaluate(() => (document.title = 'Intercepted, so far'))
+  // A finger holds the button down for about a tenth of a second.
+  await tab.page.getByText('Mine').click({ delay: 80 })
+  await expect.poll(() => tab.page.title()).not.toMatch(/Intercepted/)
+  // Enter leaves no time to let go: the picker stays shut, but it was the person's press.
+  await call('hover', { tabId, ref })
+  await tab.page.getByText('Mine').press('Enter')
+  await expect.poll(() => tab.page.title()).toMatch(/Intercepted/)
   expect(tab.notes).toEqual([])
 }, 30_000)
 
@@ -300,7 +338,7 @@ it('catches for an action that begins while the catching of the one before it ru
   const channel = page._channel
   const slowly = async (params: { enabled: boolean }) => {
     await channel.updateSubscription(params)
-    if (params.enabled) await new Promise((resolve) => setTimeout(resolve, 5500))
+    if (params.enabled) await new Promise((resolve) => setTimeout(resolve, 6500))
   }
   page._channel = new Proxy(channel, {
     get: (real, name) => (name === 'updateSubscription' ? slowly : Reflect.get(real, name)),
