@@ -220,6 +220,13 @@ try {
       const settings = async () => { await press('[data-cy=rail-settings]'); await wait(2500) }
       await again('signed out while closed', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await recorded('opening'); await wait(3000)
       await say('H-1', 'Reason 1.'); await wait(8000); await look('sent')
+      if (process.env.QUEUE === '3') {
+        // Only the server out of reach: what stands there, and what Check again says once it is back, signed out and signed in.
+        const checkAgain = async (what) => { await record(); log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => /^Check again$/.test(e.innerText.trim()) && e.getClientRects().length > 0); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(9000); await recorded(what); await look(what) }
+        await go('L-1'); await wait(1500); log('NETWORK', sh('hit', 'network', hung)); await back('3 network cut', 80); await checkAgain('3 checked while cut'); log('NETWORK', sh('heal', 'network', hung)); await wait(20000); await look('3 network back, left alone'); await checkAgain('3 network back, checked')
+        await go('L-1'); await wait(1500); log('DOOR', sh('door', hung, 'shut')); await back('3 refused at once', 15); log('DOOR', sh('door', hung, 'open')); log('SIGNED IN', sh('signin', hung)); await wait(3000); await look('3 door open, signed in, left alone'); await checkAgain('3 door open, signed in, checked')
+        const typed = await page.locator('[data-cy=prompt-input]').first().inputValue(); log('SEND', JSON.stringify(typed), typed ? await press('[data-cy=send-prompt]') : 'nothing in the box'); if (!typed) await say('H-1', 'Reason 3.'); await wait(P === 'codex' ? 14000 : 8000); await look('3 answered'); await end()
+      }
       // 1: still signed out
       await go('L-1'); await wait(2500); await back('1 come back', 12); await settings(); await back('1 come back from Settings', 12)
       if (!(await page.locator('[data-cy=prompt-input]').first().inputValue())) { log('NOTHING LEFT IN THE BOX', 'the next cases send a message of their own'); await say('H-1', 'Reason 2.'); await wait(8000); await look('sent again') }
