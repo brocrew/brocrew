@@ -23,7 +23,7 @@ const rows = (store: SessionStore, id: string): string[] =>
     const row = event as unknown as Record<string, unknown>
     const said = [row.text, row.reason, row.because, row.requestId, row.state]
       .find((one) => typeof one === 'string')
-    return `${event.type}${said === undefined ? '' : `(${String(said).replace(/\s+/g, ' ').slice(0, 70)})`}`
+    return `${event.type}${said === undefined ? '' : `(${String(said).replace(/\s+/g, ' ').slice(0, 45)})`}`
   })
 
 for (const provider of ['claude', 'codex'] as const)
@@ -126,8 +126,10 @@ for (const provider of ['claude', 'codex'] as const)
             await pause(300)
           }
           sent.length = 0
-          const before = (who: string) => `${who}: ${rows(scratch.store, who).length} rows`
-          log.push(`before: ${before(giver)}; ${before(worker)}`)
+          const since = new Map([
+            [giver, rows(scratch.store, giver).length],
+            [worker, rows(scratch.store, worker).length],
+          ])
           trap.armed = true
           const doing: Promise<unknown> =
             thing === 'agent-message'
@@ -154,8 +156,8 @@ for (const provider of ['claude', 'codex'] as const)
           await pause(500)
           log.push(`provider of the receiver was handed: ${sent.join(' | ') || 'nothing'}`)
           const show = (when: string, store: SessionStore) => {
-            log.push(`${when}, giver: ${rows(store, giver).slice(-9).join(' ')}`)
-            log.push(`${when}, receiver: ${rows(store, worker).slice(-9).join(' ')}`)
+            log.push(`${when}, sender/answerer: ${rows(store, giver).slice(since.get(giver)!).join(' ')}`)
+            log.push(`${when}, receiver: ${rows(store, worker).slice(since.get(worker)!).join(' ')}`)
           }
           show('what is left at that moment', scratch.store)
           // The next start: a copy of what the database held at that moment, a new host over it.
