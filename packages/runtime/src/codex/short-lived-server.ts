@@ -95,11 +95,12 @@ export function closeShortLivedServer(server: ShortLivedServer | undefined): voi
 /**
  * Lets an app-server whose answer nobody waits for any more end by itself. It may be renewing the
  * sign-in: ended in the middle of that, the old one is used up and the new one is never saved.
+ * Resolves once it is gone.
  */
-export function leaveShortLivedServer(server: ShortLivedServer | undefined): void {
+export function leaveShortLivedServer(server: ShortLivedServer | undefined): Promise<void> {
   server?.bootSettled()
   server?.cancel.release()
-  void Promise.resolve(server?.transport.close(FINISHES_WITHIN_MS)).catch(() => {
+  return Promise.resolve(server?.transport.close(FINISHES_WITHIN_MS)).catch(() => {
     // The caller already has its answer; what is left of the program is not its concern.
   })
 }
