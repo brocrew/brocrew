@@ -371,20 +371,24 @@ describe('§2 · the press, through the conversation', () => {
 
 /** A small window: the buttons fill what is left for the conversation, the line above them doesn't fit. */
 describe('an answer that did not go, in a small window', () => {
+  /** What was scrolled or resized has been drawn, and the conversation has taken note of it. */
+  const drawn = async () => {
+    for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame)
+  }
   const inASmallWindow = async (press: boolean) => {
     const record = reactive(conversation('sess_small', codexToolCard(), waiting)) as SessionRecord
     const m = await pane(record)
     const transcript = m.q('transcript')
     transcript.style.cssText += '; flex: none; height: 230px'
-    await nextTick()
+    await drawn()
     const always = m.q('permission-allow_always')
     always.scrollIntoView({ block: 'start' })
+    await drawn()
     if (press) always.click()
     await nextTick()
     markAnswerRefused(record.transcript, 'number:60', NOT_KEPT_740)
     requestDraft(record, 'number:60').sent = false
-    await nextTick()
-    await new Promise((drawn) => requestAnimationFrame(drawn))
+    await drawn()
     const line = m.q('permission-refused').getBoundingClientRect()
     const room = transcript.getBoundingClientRect()
     return line.top >= room.top - 1 && line.bottom <= room.bottom + 1
