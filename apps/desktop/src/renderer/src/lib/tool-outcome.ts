@@ -67,16 +67,14 @@ export const TOOL_OUTCOME_WORD: Readonly<Record<ToolOutcome, string>> = {
 }
 
 /**
- * The provider's durationMs wins over subtracting stamps, which also counts transport.
+ * A reported durationMs wins over subtracting stamps, which also counts transport.
  * A detached call is timed to background.endedAt, since its receipt lands while it runs.
  * at is the call's stamp, which ToolItem does not carry.
  */
 export function toolTook(item: ToolItem, at: number | undefined): string | null {
-  if (item.background === undefined) {
-    const reported = item.result?.durationMs
-    if (reported !== undefined && Number.isFinite(reported) && reported >= 0)
-      return durationWords(reported)
-  }
+  const reported = (item.background ?? item.result)?.durationMs
+  if (reported !== undefined && Number.isFinite(reported) && reported >= 0)
+    return durationWords(reported)
   const to = item.background ? item.background.endedAt : item.result?.at
   if (at === undefined || to === undefined) return null
   const ms = to - at

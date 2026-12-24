@@ -321,6 +321,8 @@ export interface DetachedWork {
    * to the receipt, which arrives when the work detaches.
    */
   endedAt?: number
+  /** How long the work took where it ran, which toolTook prefers to {@link endedAt}. */
+  durationMs?: number
 }
 
 /**
