@@ -9,9 +9,16 @@ const NOBODY_SIGNED_IN = 'Not logged in'
 const SIGN_IN_ON_THIS_SERVER =
   "Claude isn't signed in on this server. Settings → Providers shows how to sign in."
 
+/** How Claude begins to say that the key it runs on is refused. */
+const KEY_NOT_TAKEN = 'Invalid API key'
+
+/** Said in their place: the key is one put on the server, outside BroCrew. */
+const SERVER_KEY_REFUSED = 'Key refused. Replace it on the server.'
+
 /**
  * What a server says of a request refused where no account sign-in was: that nobody is signed in,
- * or Claude's own words where it runs on a key. The app words a refused one, for every provider.
+ * or that its key is refused, or Claude's own words for anything else said where it runs on a key.
+ * The app words a refused sign-in, for every provider.
  */
 export function providerSignInWords(event: RuntimeEvent, onItsOwnKey: boolean): RuntimeEvent {
   if (event.type !== 'error' || (event.cause !== 'auth' && event.cause !== 'auth_stale'))
@@ -25,9 +32,18 @@ export function providerSignInWords(event: RuntimeEvent, onItsOwnKey: boolean): 
         repeat: 'same-message-once',
       },
     }
-  return onItsOwnKey
-    ? { ...event, presentation: { message: event.message, providersWords: true } }
-    : event
+  if (!onItsOwnKey) return event
+  return {
+    ...event,
+    presentation: event.message.startsWith(KEY_NOT_TAKEN)
+      ? {
+          message: SERVER_KEY_REFUSED,
+          details: event.message,
+          level: 'error',
+          repeat: 'same-message-once',
+        }
+      : { message: event.message, providersWords: true },
+  }
 }
 
 export async function rejectedCredentialCause(
