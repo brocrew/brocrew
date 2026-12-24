@@ -1,3 +1,4 @@
+import { nextStepAfter } from '../../../../shared/refusal-next-step'
 import { heldProviderName } from '../held-provider-names'
 import { A_RENEWED_SIGN_IN_SAYS } from '../../../../shared/a-renewed-sign-in'
 import { aTurnsLimitSays } from '../usage-limit'
@@ -119,6 +120,7 @@ export function foldEvent(
       state.lastError = null
       state.turnErrorRows = []
       state.lastErrorEvent = null
+      state.nobodySentThisTurn = true
       if (event.oneShotCameDue === undefined) {
         notice(
           state,
@@ -185,6 +187,8 @@ export function foldEvent(
         if (event.state === 'failed' && event.limit !== undefined)
           notice(state, 'warn', aTurnsLimitSays(event.limit, at))
       }
+      const nextStep = state.nobodySentThisTurn ? nextStepAfter(event, true) : event.nextStep
+      state.nobodySentThisTurn = null
       {
         const item = currentSignInNotice(state)
         if (item?.signIn) {
@@ -207,7 +211,7 @@ export function foldEvent(
       if (event.blocked !== undefined) return
       if (
         event.state === 'failed' &&
-        event.nextStep === undefined &&
+        nextStep === undefined &&
         event.limit === undefined &&
         reasonStandsAbove(state, event)
       )
@@ -215,7 +219,7 @@ export function foldEvent(
       notice(
         state,
         event.state === 'completed' ? 'info' : 'warn',
-        event.nextStep ??
+        nextStep ??
           (event.wordOf === 'this-app'
             ? `turn ${event.state} — ${THE_APPS_OWN_WORD}`
             : event.state === 'failed' && event.limit !== undefined

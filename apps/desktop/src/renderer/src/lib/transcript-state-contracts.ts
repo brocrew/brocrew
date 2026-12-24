@@ -282,6 +282,8 @@ export interface TranscriptState {
   turnErrorRows: NoticeItem[]
   /** The rows that warn of a usage limit, for as long as what they say is true. */
   limitWarnings: { row: NoticeItem; window: string; resetsAt: number | null }[]
+  /** Whether this turn began with nobody's message; `null` while nothing has said who began it. */
+  nobodySentThisTurn: boolean | null
   /** The last error this turn recorded, so its ending can tell whether that is why it failed. */
   lastErrorEvent: {
     readonly message: string

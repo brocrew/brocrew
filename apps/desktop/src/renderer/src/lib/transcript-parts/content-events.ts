@@ -70,6 +70,9 @@ export function foldEvent(
 ): void {
   switch (event.type) {
     case 'user_turn': {
+      // A message a person sent counts, also beside another one in the same turn.
+      state.nobodySentThisTurn =
+        state.nobodySentThisTurn !== false && event.attribution === 'app_authored'
       const moved = moveOriginOf(event.movedFrom)
       if (moved !== undefined) {
         const uncertain = state.items.find(
