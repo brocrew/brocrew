@@ -539,19 +539,30 @@ const approvalBlocked = computed(
 const connectionChosen = computed(
   () => modelMatchesProvider.value && props.choices.connectionId !== undefined,
 )
-const canPickReadyServer = computed(
-  () =>
-    !props.team &&
-    !connectionChosen.value &&
-    !onAServer.value &&
-    providers.value.some((provider) =>
-      lists.value
-        .choices(provider)
-        ?.connections?.some(
-          (connection) => runsOnServer(connection) && connection.auth?.state === 'usable',
-        ),
-    ),
+const readyServers = computed(() =>
+  providers.value.filter((provider) =>
+    lists.value
+      .choices(provider)
+      ?.connections?.some(
+        (connection) => runsOnServer(connection) && connection.auth?.state === 'usable',
+      ),
+  ),
 )
+const canPickReadyServer = computed(
+  () => !props.team && !connectionChosen.value && !onAServer.value && readyServers.value.length > 0,
+)
+const firstProvider = computed(() => {
+  if (
+    props.team ||
+    props.choices.provider !== null ||
+    connectionChosen.value ||
+    !lists.value.choices(props.defaultProvider)?.beforeFirstPick
+  )
+    return undefined
+  const usable = (provider: Provider) =>
+    launchReadiness.value?.[provider] === true || readyServers.value.includes(provider)
+  return usable(props.defaultProvider) ? undefined : providers.value.find(usable)
+})
 const SET_UP = 'Set up a provider'
 const checkIt = computed(() => ({
   label: checking.value ? 'Checking…' : 'Check again',
@@ -843,6 +854,7 @@ watch(
                     :fixed="Boolean(props.team && props.busy)"
                     :connection-id="readConnectionId"
                     :connection-provider="props.defaultProvider"
+                    :first-provider="firstProvider"
                     :empty="touch ? 'Choose connection and model' : shownEmpty"
                     take-words="Start on this"
                     :take="startOn"

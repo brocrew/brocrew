@@ -90,6 +90,8 @@ const faceWords = computed(() =>
 let selectionRead = 0
 let selectionPublished = 0
 let draftEdit = 0
+// Hold the opening tab through list refreshes. A click always takes precedence.
+let firstProvider: Provider | undefined
 let opening = 0
 let focusWhileWaiting: Element | null | undefined
 const resolvedReadiness = ref<Readonly<Partial<Record<Provider, boolean | null>>> | null>(null)
@@ -357,6 +359,11 @@ async function seed(keepDraft = false): Promise<void> {
       answer.readiness.map(({ provider, ready }) => [provider, ready]),
     )
     if (edit !== draftEdit) return
+    if (firstProvider !== undefined && draftEdit === 0) {
+      await selectProvider(firstProvider, false, undefined, true)
+      await focusArrived(ours)
+      return
+    }
     const provider = answer.pickerProvider
     const keepEmpty =
       startsOn.value === null &&
@@ -443,6 +450,7 @@ async function focusArrived(read = selectionRead): Promise<void> {
 
 async function open(): Promise<void> {
   const ours = ++opening
+  firstProvider = props.firstProvider
   draftEdit = 0
   focusWhileWaiting = undefined
   isOpen.value = true

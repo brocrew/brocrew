@@ -3,7 +3,7 @@ import type { Provider, ProviderProgram } from '../../../shared/runtime-ipc'
 import type { ModelList, ReportedModel } from '../../../shared/model-choice-contracts'
 import type { OfferedConnection } from '../../../shared/provider-launch'
 import { sameModel, theEffortToPick, theListedRow } from '../../../shared/model-choice'
-import { statusSaid, unreachedSaid } from './connection-kinds'
+import { SETTING_UP_SERVER, statusSaid, unreachedSaid } from './connection-kinds'
 import { modelField } from './model-field'
 import {
   inTheListsSpelling,
@@ -25,6 +25,8 @@ export interface ModelPickerProps {
   /** Stored read route, including conversations with no selected model. */
   connectionId?: string
   connectionProvider?: Provider
+  /** Only the tab to open, never a choice of connection or model. */
+  firstProvider?: Provider
   readiness?: Readonly<Partial<Record<Provider, boolean | null>>> | null
   programs?: Readonly<Partial<Record<Provider, ProviderProgram>>> | null
   setUp?: (provider: Provider) => void
@@ -57,6 +59,7 @@ export const modelPickerDefaults = {
   connectionName: undefined,
   connectionId: undefined,
   connectionProvider: undefined,
+  firstProvider: undefined,
   readiness: null,
   programs: null,
   setUp: undefined,
@@ -129,7 +132,7 @@ export function modelPickerSection(
     held?.state === 'unread' || (held?.state === 'answered' && !held.refreshing)
       ? held.why
       : undefined
-  const field = modelField({
+  let field = modelField({
     catalogue:
       failure !== undefined
         ? { ok: false, reason: 'refused', detail: failure }
@@ -145,6 +148,14 @@ export function modelPickerSection(
   const current = startsOn?.provider === provider ? startsOn.model : null
   const chosen = connections.find((row) => row.id === selectedConnectionId)
   const ofItsServer = chosen === undefined ? null : unreachedSaid(chosen)
+  if (
+    recordedConnectionId === undefined &&
+    chosen?.sshHost == null &&
+    field.state === 'refused' &&
+    ready !== true &&
+    lists.choices(provider, profileId, readConnectionId)?.settingUpServer
+  )
+    field = { state: 'asking', choices: null, message: SETTING_UP_SERVER, tone: 'note' }
   return {
     provider,
     ready,

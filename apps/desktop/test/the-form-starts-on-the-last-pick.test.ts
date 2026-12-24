@@ -123,6 +123,7 @@ describe('the form starts on the last pick', () => {
     const choices = await read()
     expect(choices.defaultConnectionId).toBe('claude:sign-in')
     expect(choices.defaultModel).toEqual(PLAN)
+    expect(choices.beforeFirstPick).not.toBe(true)
     expect((await resolved()).connectionId).toBe('claude:sign-in')
   })
 
