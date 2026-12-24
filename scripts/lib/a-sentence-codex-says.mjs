@@ -1,7 +1,11 @@
 // The sentences of Codex's that BroCrew matches, read from the constants the product matches them
 // with, so the check at a Codex update and the product can never hold two spellings.
 
-const MATCHED = ['CODEX_SIGN_IN_REFUSED_AT_ROUTING', 'CODEX_ASKS_TO_SIGN_IN_AGAIN']
+const MATCHED = [
+  'CODEX_SIGN_IN_REFUSED_AT_ROUTING',
+  'CODEX_STOPPED_FOR_A_NEW_LOGIN',
+  'CODEX_ASKS_TO_SIGN_IN_AGAIN',
+]
 
 /** Each constant's name and sentence, from the text of `packages/runtime/src/codex/auth-probe.ts`. */
 export function theSentencesCodexIsKnownBy(authProbeSource) {
