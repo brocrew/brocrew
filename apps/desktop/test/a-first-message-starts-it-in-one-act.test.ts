@@ -416,7 +416,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
     )
 
     it.each([
-      { didNotStart: undefined, said: 'Your message did not go in: the provider fell over.' },
+      { didNotStart: undefined, said: 'Claude stopped unexpectedly. Try again.' },
       {
         didNotStart: {},
         said: "Claude couldn't start. Try again.",
@@ -426,9 +426,8 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
       async ({ didNotStart, said }) => {
         // ⚑ The undo is for a start that is still running. One that ended on its own is that ending's.
         // ⚑ **D-017 · R3 — a provider's failure is a STOP**: a message starts it again. ⚑ **D-017b** —
-        // the refusal is led by what happened to the message (*"Your message did not go in"*), never
-        // by the stop (*"It stopped as it started"*), and opens on what the provider failed with,
-        // never on the door's *unknown session* about the slot it took away.
+        // the refusal says what the provider's program did and what to do, never the door's
+        // *unknown session* about the slot it took away.
         const id = await aConversationTheQuitStopped()
         const resumed = host.resumeSession.bind(host)
         host.resumeSession = async (...args) => {
