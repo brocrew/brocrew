@@ -637,7 +637,8 @@ function ledgersOfTheStates() {
     for (const { s, n, open } of turns) (out[s] ??= {})._turns = `${n} turns, ${open} open`
     const status = db.prepare(`SELECT id AS s, status FROM provider_session WHERE id LIKE 'state-%'`).all()
     for (const { s, status: st } of status) (out[s] ??= {})._status = st
-    const reminders = db.prepare(`SELECT id, next_due_at AS due, delivered_at AS delivered FROM scheduled_work WHERE id LIKE 'state-%'`).all()
+    const hasReminders = db.prepare("SELECT 1 AS yes FROM sqlite_master WHERE name = 'scheduled_work'").get() !== undefined
+    const reminders = hasReminders ? db.prepare(`SELECT id, next_due_at AS due, delivered_at AS delivered FROM scheduled_work WHERE id LIKE 'state-%'`).all() : []
     out._reminders = reminders
     out._details = db
       .prepare(
