@@ -20,7 +20,6 @@ jobs:
       matrix:
         include:
           - { name: plain, spin: 0 }
-          - { name: loaded, spin: 3 }
     defaults:
       run:
         shell: bash
@@ -55,9 +54,9 @@ jobs:
           nproc || true
           start=$(date +%s)
           rounds=0
-          while [ $(( $(date +%s) - start )) -lt 1500 ]; do
+          while [ $(( $(date +%s) - start )) -lt 1380 ]; do
             rounds=$((rounds + 1))
-            pnpm exec vitest run --project '!dom' --no-file-parallelism apps/desktop/test/scratch-c1814.test.ts -t "comes due while starts due" > repeat/round-$rounds.log 2>&1 || true
+            SCRATCH_REPEATS=2 pnpm exec vitest run --project '!dom' --no-file-parallelism apps/desktop/test/scratch-c1814.test.ts -t "comes due while starts due" > repeat/round-$rounds.log 2>&1 || true
             sed 's/\x1b\[[0-9;]*m//g' repeat/round-$rounds.log | grep -E "SCRATCH-FAIL" | cut -c1-1500 || true
             sed 's/\x1b\[[0-9;]*m//g' repeat/round-$rounds.log | grep -E "^ +Tests " || true
           done

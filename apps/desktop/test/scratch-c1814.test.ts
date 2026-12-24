@@ -370,11 +370,33 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     )
     if (a === undefined || b === undefined || c === undefined) throw new Error('three were opened')
     const handlesBefore = world.handles.length
-    restartsAt(local(9, 28, 14, 40))
-    // A and B are due at once; C, at its job's lead.
     const t0 = performance.now()
+    const stamps: Array<[string, number]> = []
+    const T = (): number => Math.round(performance.now() - t0)
+    const realPush = world.handles.push.bind(world.handles)
+    world.handles.push = (...items) => {
+      const n = world.handles.length - handlesBefore + items.length
+      stamps.push([`handle+${String(n)}`, T()])
+      return realPush(...items)
+    }
+    world.infoSpy.mockImplementation((...args: unknown[]) => {
+      stamps.push([String(args[0]).slice(0, 40), T()])
+    })
+    restartsAt(local(9, 28, 14, 40))
+    stamps.push(['restarted', T()])
+    // A and B are due at once; C, at its job's lead.
+    let lastLook = -1000
+    let lastN = -1
     try {
-      await waitFor(() => world.handles.length === handlesBefore + 1, 'the first start at once')
+      await waitFor(() => {
+        const n = world.handles.length - handlesBefore
+        if (n !== lastN || T() - lastLook > 40) {
+          stamps.push([`look n=${String(n)}`, T()])
+          lastLook = T()
+          lastN = n
+        }
+        return n === 1
+      }, 'the first start at once')
     } catch (error) {
       const h = world.host as unknown as Record<string, unknown>
       const wakes = [...(h.wakeUps as Map<string, { startAt: number; failed: number; timer: unknown; forATimeAhead: boolean }>)].map(
@@ -395,12 +417,12 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
             slots: [...(h.slots as Map<string, unknown>).keys()].length,
             pacedAgoMs: Math.round(performance.now() - (h.lastPacedStart as number)),
             warns: world.warnSpy.mock.calls.map((x) => String(x[0]).slice(0, 200)),
-            infos: world.infoSpy.mock.calls.map((x) => String(x[0]).slice(0, 120)),
+            stamps,
           }),
       )
       throw error
     }
-    console.log('SCRATCH-OK ' + String(Math.round(performance.now() - t0)))
+    console.log('SCRATCH-OK ' + String(Math.round(performance.now() - t0)) + ' ' + JSON.stringify(stamps))
     world.clock = DUE - LEAD
     timerCall(wakeUpsOf(world.host).get(c)?.timer ?? null).fn()
     await waitFor(() => world.handles.length === handlesBefore + 3, 'all three to be started')
