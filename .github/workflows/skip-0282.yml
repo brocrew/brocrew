@@ -1,0 +1,105 @@
+name: Paired Windows startup indexes
+on:
+  push:
+    tags: ['index-pair-win-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pair:
+    runs-on: windows-2022
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Prepare installer inputs
+        id: order
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /c/bc/installers /c/bc/evidence
+          case "$GITHUB_REF_NAME" in
+            index-pair-win-1-*) first=release; second=main; states=yes; other=no;;
+            index-pair-win-2-*) first=main; second=release; states=yes; other=no;;
+            index-pair-win-3-*) first=release; second=main; states=no; other=yes;;
+            *) exit 1;;
+          esac
+          for key in first second states other; do echo "$key=${!key}" >> "$GITHUB_OUTPUT"; done
+          for key in main release; do
+            echo "$key=$(node -p "require('./scripts/skip-0282.json').$key")" >> "$GITHUB_OUTPUT"
+          done
+          curl -fsSL --retry 3 -o /c/bc/installers/old.exe https://github.com/brocrew/brocrew/releases/download/v0.2.71/BroCrew-Setup-0.2.71-x64.exe
+          echo "6e133373cf46f86083242a10cc41bd7a4c0d0caaf6f2c1631caba269a5224ac9  /c/bc/installers/old.exe" | sha256sum -c -
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.order.outputs.release }}
+          name: brobot2-windows
+          path: C:\bc\release
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.order.outputs.main }}
+          name: brobot2-windows
+          path: C:\bc\main
+      - name: Public build writes its workspace
+        shell: pwsh
+        run: |
+          foreach ($variant in 'main','release') {
+            $file = @(Get-ChildItem -Path "C:\bc\$variant" -Recurse -Filter 'BroCrew-Setup-*.exe')
+            if ($file.Count -ne 1) { throw 'Expected one installer' }
+            Move-Item -LiteralPath $file[0].FullName -Destination "C:\bc\installers\$variant.exe"
+          }
+          Get-FileHash C:\bc\installers\*.exe | Select-Object Path,Hash | ConvertTo-Json | Set-Content C:\bc\evidence\installers.json
+          node scripts/skip-0282-windows.mjs --phase old --old C:\bc\installers\old.exe --base C:\bc --out C:\bc\evidence --size old
+      - name: Add fictional conversations once and retain the original
+        shell: bash
+        env:
+          FS_MODE: fill
+          FS_STATES: '1'
+          FS_FILE: C:\bc\data\brobot2.sqlite
+          FS_CONV: '1000'
+        run: |
+          set -euo pipefail
+          df -h /c | tail -1
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart.test.ts --maxWorkers=1 > /c/bc/evidence/fill.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*m//g' /c/bc/evidence/fill.log | tail -25
+          grep -q 'FS filled' /c/bc/evidence/fill.log
+          node scripts/skip-0282-windows.mjs --phase save --base 'C:\bc' --out 'C:\bc\evidence'
+          df -h /c | tail -1
+      - name: First control and ${{ steps.order.outputs.first }} start
+        run: node scripts/skip-0282-windows.mjs --phase new --base C:\bc --out C:\bc\evidence --size ${{ steps.order.outputs.first }} --states ${{ steps.order.outputs.states }} --new C:\bc\installers\${{ steps.order.outputs.first }}.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: first-result
+          path: C:\bc\evidence
+      - name: Put public build back before restoring the original
+        run: |
+          $install = Start-Process -FilePath C:\bc\installers\old.exe -ArgumentList '/S' -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Failed to reinstall' }
+      - name: Second control and ${{ steps.order.outputs.second }} start
+        run: node scripts/skip-0282-windows.mjs --phase new --base C:\bc --out C:\bc\evidence --size ${{ steps.order.outputs.second }} --states ${{ steps.order.outputs.states }} --new C:\bc\installers\${{ steps.order.outputs.second }}.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-results
+          path: C:\bc\evidence
+      - name: Repeat plain SQLite changing the state reads
+        run: node scripts/skip-0282-windows.mjs --phase new --base C:\bc --out C:\bc\evidence --size contrast --states ${{ steps.order.outputs.other }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: contrast-result
+          path: C:\bc\evidence
+      - name: Put public build back before restoring the original
+        run: |
+          $install = Start-Process -FilePath C:\bc\installers\old.exe -ArgumentList '/S' -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Failed to reinstall' }
+      - name: Separate installer and cold reads from program startup
+        run: node scripts/skip-0282-windows.mjs --phase new --base C:\bc --out C:\bc\evidence --size diagnostic --states yes --new C:\bc\installers\release.exe
+      - name: Keep timing evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: index-timings
+          path: C:\bc\evidence
