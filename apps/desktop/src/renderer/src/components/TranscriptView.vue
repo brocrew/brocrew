@@ -145,7 +145,12 @@ const latestSignInNotice = computed(() => {
 const answerAvailable = (callId: string): boolean =>
   props.canReadToolAnswer?.(callId) ?? props.canReadToolAnswers
 
-defineEmits<TranscriptViewEmits>()
+const emit = defineEmits<TranscriptViewEmits>()
+
+function openMoveSource(sessionId: string): void {
+  if (props.openMoveSource) props.openMoveSource(sessionId)
+  else emit('openConversation', sessionId)
+}
 
 // Follows what is shown, plus the text length of the last item above any waiting messages, so a
 // streaming reply keeps the follow while a message waits under it.
@@ -380,7 +385,7 @@ defineExpose({ focusItem })
           :item="row.item"
           :can-open-move-source="props.canOpenMoveSource"
           :paths="props.paths"
-          @open-conversation="(id) => $emit('openConversation', id)"
+          @open-conversation="openMoveSource"
         />
         <AnsweredQuestionEntry
           v-else-if="
@@ -457,7 +462,7 @@ defineExpose({ focusItem })
           :can-restore="props.canRestoreQueued"
           :can-cancel-recorded="props.canCancelRecorded"
           :held="heldIds"
-          @open-conversation="(sessionId) => $emit('openConversation', sessionId)"
+          @open-conversation="openMoveSource"
           :can-stop="props.canStopTurn"
           @cancel="(messageId) => $emit('cancelQueued', messageId)"
           @stop="(messageId) => $emit('stopQueued', messageId)"

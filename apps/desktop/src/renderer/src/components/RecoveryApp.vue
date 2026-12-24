@@ -366,7 +366,7 @@ const messagePaths = useMessagePaths(
                 :can-open-workflow-output="false"
                 :can-restore-queued="false"
                 :can-open-move-source="(id) => sourceInCopy(id) !== undefined"
-                @open-conversation="openMoveSource"
+                :open-move-source="openMoveSource"
                 :paths="messagePaths"
                 data-cy="recovery-transcript"
               />

@@ -696,7 +696,7 @@ onUnmounted(() => {
             :title="linkedHistory.title"
             :session-id="linkedHistory.sessionId"
             :load-older="olderLinkedHistory"
-            @open-conversation="openFoundConversation"
+            :open-move-source="openFoundConversation"
           />
           <!-- 🔴 **606 · `EXT-008` §3's first destination** — *Waiting on you*: what a person OWES,
                ⛔ **complete regardless of age** (`HO-025` §2). ⚑ **D-017 · R19 — from the host's

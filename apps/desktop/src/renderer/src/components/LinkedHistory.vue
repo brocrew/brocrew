@@ -10,8 +10,8 @@ const props = defineProps<{
   title: string
   sessionId?: string
   loadOlder: () => Promise<void>
+  openMoveSource: (sessionId: string) => void
 }>()
-defineEmits<{ openConversation: [sessionId: string] }>()
 const transcript = computed(() => {
   const read = foldWindow(props.history.entries)
   markReadOnly(read, 'Read-only.')
@@ -44,7 +44,7 @@ const transcript = computed(() => {
       :can-open-child-work="false"
       :can-open-workflow-output="false"
       :can-restore-queued="false"
-      @open-conversation="(id) => $emit('openConversation', id)"
+      :open-move-source="openMoveSource"
     />
   </section>
 </template>

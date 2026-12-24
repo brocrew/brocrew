@@ -170,6 +170,7 @@ export interface TranscriptViewProps {
   /** Whether a message that waits in a {@link recorded} conversation can be taken back. */
   canCancelRecorded?: boolean
   canOpenMoveSource?: (sessionId: string) => boolean
+  openMoveSource?: (sessionId: string) => void
   /**
    * This conversation's paths, so a path a message names can be opened or shown. Absent or null:
    * every path stays plain text.
