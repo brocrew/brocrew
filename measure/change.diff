@@ -51,108 +51,8 @@ index efeeb26f5..3ed62cfa9 100644
          runsOn: h.whatItRunsOnNow(owner, judged, applied.how, null, named),
          startedIn: null,
          givenFolder: giving.givenFolder,
-diff --git a/apps/desktop/src/main/runtime/host-split/given-work.ts b/apps/desktop/src/main/runtime/host-split/given-work.ts
-index b998ec869..cf11c45b0 100644
---- a/apps/desktop/src/main/runtime/host-split/given-work.ts
-+++ b/apps/desktop/src/main/runtime/host-split/given-work.ts
-@@ -273,9 +273,13 @@ export class GivenWork {
-     onRecorded: (to: string) => void,
-     deliver: (to: string, onAStop?: (to: string) => Promise<QueueOutcome>) => Promise<QueueOutcome>,
-   ): Promise<QueueOutcome> {
-+    const handedOver: typeof deliver = async (to, onAStop) => {
-+      const held = await deliver(to, onAStop)
-+      return (await this.aRecordedBriefWasDelivered(to, giving.piece)) ? { outcome: 'sent' } : held
-+    }
-     const recordAndStart = async (to: string): Promise<QueueOutcome> => {
-       const live = this.host.slots().get(to)?.session ?? null
--      if (live !== null && !this.host.itStoppedUnder(live)) return deliver(to)
-+      if (live !== null && !this.host.itStoppedUnder(live)) return handedOver(to)
-       const queued = this.briefForTheNextStart(giving, by)
-       this.host.recordTheGive(live ?? to, giving, queued.messageId, null, { queued })
-       onRecorded(to)
-@@ -287,7 +291,7 @@ export class GivenWork {
-     const deliverAfterArrival = async (address: string): Promise<QueueOutcome> => {
-       const to = this.host.theOneInItsPlace(address)
-       if (this.host.startupRepairs().has(to)) await this.host.settleBeforeUse(to)
--      return this.host.runsNow(to) ? deliver(to, recordAndStart) : recordAndStart(to)
-+      return this.host.runsNow(to) ? handedOver(to, recordAndStart) : recordAndStart(to)
-     }
-     const inArrivalOrder = (address: string): Promise<QueueOutcome> =>
-       this.host.afterWhatArrivedFirst(address, () => deliverAfterArrival(address))
-@@ -302,7 +306,7 @@ export class GivenWork {
-       pending.add(givingNow)
-       this.liveGives.set(conversation, pending)
-       try {
--        return await deliver(conversation, (address) => {
-+        return await handedOver(conversation, (address) => {
-           const before = givingNow.beforeSchedule
-           if (before === null) return inArrivalOrder(address)
-           // Keep earlier arrivals ahead of the fallback without waiting on the schedule itself.
-diff --git a/apps/desktop/src/main/runtime/host-split/held-queue.ts b/apps/desktop/src/main/runtime/host-split/held-queue.ts
-index 408f45197..d54c20784 100644
---- a/apps/desktop/src/main/runtime/host-split/held-queue.ts
-+++ b/apps/desktop/src/main/runtime/host-split/held-queue.ts
-@@ -85,7 +85,6 @@ interface HeldQueueHost {
-   acceptedWithoutReceipt(): Map<string, Set<string>>
-   arrivals(): Map<string, Promise<void>>
-   caughtSendsAwaitingAStart(): Map<string, Set<CaughtSendHold>>
--  deliveriesInFlight(): WeakMap<HostedSession, Set<Promise<void>>>
-   deliveryWaitMs(): number
-   heldAtAStop(): Map<string, QueuedMessage[]>
-   launches(): LaunchRegistry
-@@ -173,26 +172,6 @@ export class HeldQueue {
-     return true
-   }
- 
--  workSetsOffTo(session: HostedSession): { arrived: () => void } {
--    let release = (): void => {}
--    const onItsWay = new Promise<void>((resolve) => {
--      release = resolve
--    })
--    const inFlight = this.host.deliveriesInFlight().get(session) ?? new Set<Promise<void>>()
--    inFlight.add(onItsWay)
--    this.host.deliveriesInFlight().set(session, inFlight)
--    let arrived = false
--    return {
--      arrived: () => {
--        if (arrived) return
--        arrived = true
--        inFlight.delete(onItsWay)
--        release()
--        this.host.stateMayHaveMoved(session.id)
--      },
--    }
--  }
--
-   /**
-    * Arming and expiry both use the live session. Ledger-held questions and work can outlive a stop.
-    * Provider-held cards, in-flight deliveries and plans still need the running session.
-@@ -218,15 +197,15 @@ export class HeldQueue {
-   }
- 
-   async theWorkOnItsWayTo(session: HostedSession, giveUpAt: number): Promise<void> {
--    const onItsWay: Promise<unknown>[] = [...(this.host.deliveriesInFlight().get(session) ?? [])]
--    if (session.flushing !== null) onItsWay.push(session.flushing)
-     const left = giveUpAt - Date.now()
--    if (onItsWay.length === 0 || left <= 0) return
--    await withDeadline(Promise.allSettled(onItsWay), left, 'work on its way').catch(() => {
--      console.warn(
--        `runtime session ${session.id} waited ${this.host.deliveryWaitMs()}ms for work on its way and decided anyway`,
--      )
--    })
-+    if (session.flushing === null || left <= 0) return
-+    await withDeadline(Promise.allSettled([session.flushing]), left, 'work on its way').catch(
-+      () => {
-+        console.warn(
-+          `runtime session ${session.id} waited ${this.host.deliveryWaitMs()}ms for work on its way and decided anyway`,
-+        )
-+      },
-+    )
-   }
- 
-   itTakesAMessageStraightIn(
 diff --git a/apps/desktop/src/main/runtime/host-split/queued-deliveries.ts b/apps/desktop/src/main/runtime/host-split/queued-deliveries.ts
-index 179b7bf74..f3cff4954 100644
+index 179b7bf74..09e70d1f9 100644
 --- a/apps/desktop/src/main/runtime/host-split/queued-deliveries.ts
 +++ b/apps/desktop/src/main/runtime/host-split/queued-deliveries.ts
 @@ -40,7 +40,7 @@ import {
@@ -160,19 +60,11 @@ index 179b7bf74..f3cff4954 100644
  import { RecordWriteFailed } from '../record-write'
  import { TurnInProgress } from '@brobot2/runtime'
 -import { aServerNotReached } from '@brobot2/runtime/remote'
-+import { aServerNotReached, RemoteSessionDisconnected } from '@brobot2/runtime/remote'
++import { aServerNotReached, mayHaveArrived } from '@brobot2/runtime/remote'
  import {
    newQueuedMessageId,
    rowOfHeldMessage,
-@@ -111,7 +111,6 @@ interface QueuedDeliveriesHost {
-   itTakesAMessageStraightIn: HeldQueue['itTakesAMessageStraightIn']
-   itWaitsForItsLimit(session: HostedSession, aPersonsOwn: boolean): boolean
-   theReceiverOf: ServiceStarts['theReceiverOf']
--  workSetsOffTo(session: HostedSession): { arrived: () => void }
-   sendAs(
-     sessionId: string,
-     text: string,
-@@ -169,6 +168,7 @@ interface QueuedDeliveriesHost {
+@@ -169,6 +169,7 @@ interface QueuedDeliveriesHost {
      | 'aCallersWordsGoNow'
      | 'takeQueued'
      | 'abandonHeldMessage'
@@ -180,117 +72,34 @@ index 179b7bf74..f3cff4954 100644
    >
    sendBlock(): Pick<SendBlock, 'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure'>
    turnHandover(): Pick<
-@@ -482,6 +482,7 @@ export class QueuedDeliveries {
-         // server out of reach refused nothing, and its words go once it is back.
-         const isRefused = handover !== undefined && aServerNotReached(error) === null
-         const why = isRefused ? errorMessage(error) : undefined
-+        const mayHaveArrived = error instanceof RemoteSessionDisconnected && error.mayHaveArrived
-         for (const { queued } of sending) {
-           if (!heldQueue.holdsQueued(session, queued)) continue
-           // A new brief drives nothing itself: it still goes with the next words that do.
 @@ -490,6 +491,9 @@ export class QueuedDeliveries {
              delete queued.alone
            }
            this.host.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure, why)
 +          // Given work that arrived would be done twice if it went again once the server is back.
-+          if (mayHaveArrived && queued.piece !== undefined && queued.rebrief !== true)
++          if (mayHaveArrived(error) && queued.piece !== undefined && queued.rebrief !== true)
 +            heldQueue.endItUnsent(session, queued, { reason: 'handover' })
          }
        }
        return false
-@@ -683,8 +687,10 @@ export class QueuedDeliveries {
-         )
-       }
-     }
-+    const giving = facts.giving ?? null
-     let idle = false
--    if (!itsSignInMovedOn && !itsQuestionIsOver) {
-+    // Given work is recorded before its provider has it, so it is held first and then handed over.
-+    if (giving === null && !itsSignInMovedOn && !itsQuestionIsOver) {
-       // Card 743 · a press behind an earlier press still in its checks is held, never sent first.
-       const straightIn =
-         this.host.itTakesAMessageStraightIn(session, mode) &&
-@@ -692,7 +698,6 @@ export class QueuedDeliveries {
-       // A held message needs the current limit fact before its first publication too.
-       idle = !this.host.itWaitsForItsLimit(session, from?.who === 'a-person') && straightIn
-     }
--    const giving = facts.giving ?? null
-     const carried = facts.giving ?? facts.rebriefing ?? null
-     const theRebriefMark = facts.rebriefing === undefined ? {} : { rebrief: true as const }
-     const toProfile =
-@@ -732,7 +737,6 @@ export class QueuedDeliveries {
-       }
-     }
-     if (idle) {
--      const onItsWay = giving === null ? null : this.host.workSetsOffTo(session)
-       try {
-         await this.host.sendAs(sessionId, text, by, attachments, {
-           facts,
-@@ -743,13 +747,11 @@ export class QueuedDeliveries {
-         })
-       } catch (error) {
-         if (error instanceof ItStoppedUnderTheDelivery && onAStop !== undefined) {
--          onItsWay?.arrived()
+@@ -746,6 +750,17 @@ export class QueuedDeliveries {
+           onItsWay?.arrived()
            return onAStop(sessionId)
          }
++        if (giving !== null && mayHaveArrived(error)) {
++          // An agent there may be at it already: the piece stands, and its brief is not sent again.
++          const sent = messageToHold(
++            whoseWordsTheseAre(by, this.host.profileOf(), facts, says ?? undefined),
++            this.host.thePieceTheseWordsDrive(session.id, facts),
++          )
++          this.recordTheGive(session, giving, sent.id, null, { queued: rowOfHeldMessage(sent) })
++          this.host.tellGiverOfItsUnstartedBrief(session.id, sent, sent.id, 'handoff-unconfirmed')
++          this.host.heldQueue().endItUnsent(session, sent, { reason: 'handover' })
++          return { outcome: 'queued', messageId: sent.id }
++        }
          if (!(error instanceof TurnInProgress) && !this.host.aReopenCarriesIt(error, by, session)) {
            throw error
          }
--        onItsWay?.arrived()
-         return this.queueAs(
-           sessionId,
-           text,
-@@ -762,10 +764,7 @@ export class QueuedDeliveries {
-           onAStop,
-           pressed,
-         )
--      } finally {
--        onItsWay?.arrived()
-       }
--      if (giving !== null) this.recordTheGive(session, giving, null)
-       if (says !== null) {
-         this.host.noteTheSending(
-           from,
-diff --git a/apps/desktop/src/main/runtime/runtime-host.ts b/apps/desktop/src/main/runtime/runtime-host.ts
-index cb04e6e6d..f91b69a76 100644
---- a/apps/desktop/src/main/runtime/runtime-host.ts
-+++ b/apps/desktop/src/main/runtime/runtime-host.ts
-@@ -651,10 +651,6 @@ export class RuntimeHost implements LiveHost {
-    */
-   private readonly settingAside = new Map<string, SetAsideFor>()
-   private readonly bringingBack = new Map<string, BringingBack>()
--  /**
--   * Hold deliveries until their piece is recorded, so concurrent messages get the right framing.
--   */
--  private readonly deliveriesInFlight = new WeakMap<HostedSession, Set<Promise<void>>>()
-   private readonly keptFiles: KeptFiles
-   private readonly now: () => number
-   private readonly modelCatalogues: ModelCatalogues
-@@ -5013,7 +5009,6 @@ export class RuntimeHost implements LiveHost {
-     itWaitsForItsLimit: (session, aPersonsOwn) =>
-       this.limitHold.itWaitsForItsLimit(session, aPersonsOwn),
-     theReceiverOf: (to, facts) => this.serviceStarts.theReceiverOf(to, facts),
--    workSetsOffTo: (session) => this.heldQueue.workSetsOffTo(session),
-     sendAs: (sessionId, text, by, attachments, how) =>
-       this.sendBlock.sendAs(sessionId, text, by, attachments, how),
-     noteTheSending: (origin, target, kind, about, messageId, toProfile, words, receiver) =>
-@@ -5179,7 +5174,6 @@ export class RuntimeHost implements LiveHost {
-     acceptedWithoutReceipt: () => this.acceptedWithoutReceipt,
-     arrivals: () => this.arrivals,
-     caughtSendsAwaitingAStart: () => this.caughtSendsAwaitingAStart,
--    deliveriesInFlight: () => this.deliveriesInFlight,
-     deliveryWaitMs: () => this.deliveryWaitMs,
-     heldAtAStop: () => this.heldAtAStop,
-     launches: () => this.launches,
-@@ -5191,7 +5185,7 @@ export class RuntimeHost implements LiveHost {
-   })
- 
-   private somethingIsOnItsWayTo(session: HostedSession): boolean {
--    return (this.deliveriesInFlight.get(session)?.size ?? 0) > 0 || session.flushing !== null
-+    return session.flushing !== null
-   }
- 
-   private flushQueued(session: HostedSession): void {
 diff --git a/apps/desktop/src/main/runtime/send-receipt.ts b/apps/desktop/src/main/runtime/send-receipt.ts
 index db93875c6..8e42725fc 100644
 --- a/apps/desktop/src/main/runtime/send-receipt.ts
@@ -344,7 +153,7 @@ index 3383737cc..802b48ea2 100644
      readonly queueStalledAt?: number
      /** The giver's stalled pieces in the conversation it went to, with why. */
 diff --git a/apps/desktop/src/main/runtime/tool-families/delivery.ts b/apps/desktop/src/main/runtime/tool-families/delivery.ts
-index 76ed34d33..4a267c25a 100644
+index 76ed34d33..7047c0594 100644
 --- a/apps/desktop/src/main/runtime/tool-families/delivery.ts
 +++ b/apps/desktop/src/main/runtime/tool-families/delivery.ts
 @@ -10,7 +10,7 @@ import { type TakeBackRefused } from '../host-split/host-command-contracts'
@@ -352,16 +161,15 @@ index 76ed34d33..4a267c25a 100644
  import { AStartThatDidNotHappen, SessionStillStarting, unavailableOn } from '../session-unavailable'
  import { type AgentToolAnswer } from '@brobot2/runtime'
 -import { aServerNotReached } from '@brobot2/runtime/remote'
-+import { aServerNotReached, RemoteSessionDisconnected } from '@brobot2/runtime/remote'
++import { aServerNotReached, mayHaveArrived } from '@brobot2/runtime/remote'
  import { type Provider, providerDescriptor, visibleProviderDescriptors } from '@brobot2/shared'
  import { type ReplyOutcome, theStoppedWork } from '../reply-rails'
  import { TOOL_SENTENCES, refuseTool } from './refusals'
-@@ -332,6 +332,8 @@ export function whatADeliveryMet(
+@@ -332,6 +332,7 @@ export function whatADeliveryMet(
      )
      return refusalAnswer(aWakeRefused(unwoken, agent))
    }
-+  if (error instanceof RemoteSessionDisconnected && error.mayHaveArrived)
-+    return refusalAnswer(refuseTool('that-server-may-have-it', { agent }))
++  if (mayHaveArrived(error)) return refusalAnswer(refuseTool('that-server-may-have-it', { agent }))
    const unreached = aServerNotReached(error)
    if (unreached !== null) {
      return refusalAnswer(
@@ -395,6 +203,21 @@ index aa575a4af..b9b614baa 100644
    'no-piece-by-that-name':
      'no piece by that name is available to this call, so nothing was done. Check its label or id with search_work or list_tasks.',
    // Fallback for anEndedPieceSaid, used for a state it does not name.
+diff --git a/apps/desktop/src/renderer/src/components/QueuedMessage.vue b/apps/desktop/src/renderer/src/components/QueuedMessage.vue
+index dd615f0fd..4074eee79 100644
+--- a/apps/desktop/src/renderer/src/components/QueuedMessage.vue
++++ b/apps/desktop/src/renderer/src/components/QueuedMessage.vue
+@@ -281,7 +281,9 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label
+                   ? null
+                   : item.outcome === null
+                     ? 'held · not sent'
+-                    : `not sent · ${item.outcome}`,
++                    : item.outcome === 'handover'
++                      ? 'delivery unconfirmed'
++                      : `not sent · ${item.outcome}`,
+             ]
+               .filter(Boolean)
+               .join(' · '),
 diff --git a/apps/desktop/src/shared/refusals.ts b/apps/desktop/src/shared/refusals.ts
 index 0d75f6166..3e5f37307 100644
 --- a/apps/desktop/src/shared/refusals.ts
@@ -408,27 +231,28 @@ index 0d75f6166..3e5f37307 100644
    // No piece available to the call matches this name.
    'no-piece-by-that-name',
    // The piece ended, so status, brief, close and kept-file changes are refused. Its title may change.
-diff --git a/apps/desktop/test/a-codex-give-carries-on-after-an-account-change.test.ts b/apps/desktop/test/a-codex-give-carries-on-after-an-account-change.test.ts
-index e37094909..f70cb4082 100644
---- a/apps/desktop/test/a-codex-give-carries-on-after-an-account-change.test.ts
-+++ b/apps/desktop/test/a-codex-give-carries-on-after-an-account-change.test.ts
-@@ -306,13 +306,9 @@ describe('a Codex give refused after its profile changed account carries on once
-         const original = opened.event
-         expect(original.parts).toBeUndefined()
-         expect(original.piece).toBe(piece)
--        const untilEnd = [
--          'status',
--          'work_given',
--          ...beforeRefusal.map((event) => event.type),
--          'error',
--          'turn',
--        ]
-+        const untilEnd = ['status', ...beforeRefusal.map((event) => event.type), 'error', 'turn']
-+        // The give is recorded before its turn opens.
-+        expect(store.newestOfType?.(helper, 'work_given')?.ordinal).toBeLessThan(opened.ordinal)
-         switchAndRefuse()
-         await soon(() => expect(codex.carriedOn).toBe(1))
-         await soon(() => expect(endingsOf(helper).at(-1)).toBe('completed'))
+diff --git a/apps/desktop/src/shared/stalled-work.ts b/apps/desktop/src/shared/stalled-work.ts
+index d30c96e91..87fb84c94 100644
+--- a/apps/desktop/src/shared/stalled-work.ts
++++ b/apps/desktop/src/shared/stalled-work.ts
+@@ -40,13 +40,10 @@ export const UNDRIVEN_SENTENCES: Readonly<Record<TaskStallCause, string>> = {
+   turn_ended: 'its turn ended with this work still open.',
+   turn_interrupted: 'it was stopped.',
+   app_restarted: 'the app restarted while it was open.',
+-  // 🔴 **648 · it said *the app stopped*, and not every producer is the app stopping** (`624`'s
+-  // repair, one member over). ⛔ A vanished attachment path ends a held message while the app runs
+-  // on. ⚑ **The member's own
+-  // headline was already the true sentence** — *the message carrying this work was never sent* —
+-  // and the specific reason rides {@link UnqueuedMessageEvent.detail}, where a person reads it on
+-  // the row the message left behind.
+-  message_never_sent: 'the message carrying it was never sent.',
++  // True of everything that ends a brief unsent: an attachment that vanished, a restart, a link lost
++  // on the way, after which nobody can say whether it arrived. The specific reason rides
++  // {@link UnqueuedMessageEvent.detail}, where a person reads it on the row the message left behind.
++  message_never_sent: "it isn't confirmed that its message arrived.",
+   could_not_be_reopened:
+     'the conversation it was given to could not be reopened, and a new conversation of the same agent took its place.',
+   background_stopped:
 diff --git a/apps/desktop/test/a-message-on-its-way-when-the-link-is-lost.test.ts b/apps/desktop/test/a-message-on-its-way-when-the-link-is-lost.test.ts
 new file mode 100644
 index 000000000..170256065
@@ -509,27 +333,39 @@ index fe1620528..64146ff6b 100644
        expect(everyRail().some((one) => one.rail === 'not-a-conversation-below-you')).toBe(false)
        expect(walked).toEqual(everyRail().map((one) => `${one.vocabulary} · ${one.rail}`))
      })
-diff --git a/apps/desktop/test/given-work-is-recorded-before-it-goes.test.ts b/apps/desktop/test/given-work-is-recorded-before-it-goes.test.ts
+diff --git a/apps/desktop/test/a-task-row-that-lies-about-its-holder.test.ts b/apps/desktop/test/a-task-row-that-lies-about-its-holder.test.ts
+index cef0508f1..fc6762025 100644
+--- a/apps/desktop/test/a-task-row-that-lies-about-its-holder.test.ts
++++ b/apps/desktop/test/a-task-row-that-lies-about-its-holder.test.ts
+@@ -303,7 +303,9 @@ describe('648 · a task row that lies about its holder', () => {
+       // 🔴 **`message_never_sent` said *the app stopped before the message carrying it was sent*,
+       // and §1.1 is a producer where the app did not stop.** ⛔ A cause is only as true as its
+       // widest producer, which is `624`'s repair one member over.
+-      expect(undrivenSentence('message_never_sent')).toBe('the message carrying it was never sent')
++      expect(undrivenSentence('message_never_sent')).toBe(
++        "it isn't confirmed that its message arrived",
++      )
+       // ⚑ **The control: the retired sentence is not merely absent, it CONTRADICTS §1.1** — the app
+       // is still running there, which is what makes this a measurement rather than a restatement.
+       expect(undrivenSentence('message_never_sent')).not.toContain('the app stopped')
+diff --git a/apps/desktop/test/given-work-whose-server-link-breaks.test.ts b/apps/desktop/test/given-work-whose-server-link-breaks.test.ts
 new file mode 100644
-index 000000000..deafa01e4
+index 000000000..04056d5b8
 --- /dev/null
-+++ b/apps/desktop/test/given-work-is-recorded-before-it-goes.test.ts
-@@ -0,0 +1,262 @@
-+import { join } from 'node:path'
++++ b/apps/desktop/test/given-work-whose-server-link-breaks.test.ts
+@@ -0,0 +1,221 @@
 +import { afterEach, describe, expect, it, vi } from 'vitest'
-+import { FakeRuntime } from '@brobot2/runtime/testing'
-+import { openDatabase } from '../src/main/db/connection'
-+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
++import type { SessionStore } from '../src/main/db/session-store'
 +import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-+import type { RuntimeHost } from './helpers/test-host'
++import type { RuntimeHost } from '../src/main/runtime/runtime-host'
++import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 +import { deferredRelease } from './helpers/test-timing'
 +import { create, fixture } from './lib/a-server-conversation'
 +import { RecordingSink } from './lib/host-fixture'
-+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 +
 +/**
-+ * Work given to an idle, open conversation is recorded before its provider has it. Whatever
-+ * happens on the way, the piece stands, its giver can read how it went, and it is sent once.
++ * Work given on a server is on its way when the link is lost: its agent may be at it already. The
++ * piece stands, its giver can read how it went, and it is sent once.
 + */
 +
 +const BRIEF = 'Water the fictional plants.'
@@ -572,7 +408,7 @@ index 000000000..deafa01e4
 +  'given work whose server link breaks: %s',
 +  (provider) => {
 +    async function onAServer(
-+      how: 'it arrived' | 'it never arrived',
++      how: 'it arrived' | 'it never arrived' | 'it waited its turn, then arrived',
 +      then: (on: {
 +        app: RuntimeHost
 +        giver: string
@@ -597,6 +433,15 @@ index 000000000..deafa01e4
 +          send: (...args: unknown[]) => Promise<void>
 +        }
 +        const send = proto.send
++        const waits = how === 'it waited its turn, then arrived'
++        if (waits) {
++          handle.holdNextTurn()
++          await executeRuntimeCommand(app, sink, {
++            kind: 'send',
++            sessionId: worker,
++            text: 'Look out of the window first.',
++          })
++        }
 +        const sent = vi.spyOn(proto, 'send')
 +        if (how === 'it never arrived') f.dropNextInput(() => left.release())
 +        else
@@ -606,8 +451,12 @@ index 000000000..deafa01e4
 +            return send.apply(this, args)
 +          })
 +        const giving = callOn(app, giver, 'give_work', giveTo(worker, 'brobot'))
++        if (waits) {
++          await giving
++          handle['machine'].completeTurn('completed')
++        }
 +        await left.promise
-+        if (how === 'it arrived') f.loseTheLinkUnnoticed()
++        if (how !== 'it never arrived') f.loseTheLinkUnnoticed()
 +        else f.client.close()
 +        const said = (await giving).text
 +        await then({
@@ -678,6 +527,24 @@ index 000000000..deafa01e4
 +        expect(briefs()).toBe(1)
 +      }))
 +
++    it('that waited its turn is not sent again either', () =>
++      onAServer(
++        'it waited its turn, then arrived',
++        async ({ app, giver, worker, store, said, briefs, goOn, meetAgain }) => {
++          expect(said).toContain('Task W1.1 held for')
++          goOn()
++          await meetAgain()
++          // Its next message opens it again, and would take along whatever still waits for it.
++          await callOn(app, giver, 'message_agent', { agent: worker, text: 'Any news?' })
++          await new Promise((done) => setTimeout(done, 500))
++          expect(briefs()).toBe(1)
++          expect(endingsIn(store, worker)).toEqual(['handover'])
++          expect(noticesIn(store, giver)).toContainEqual(
++            expect.stringContaining('did not confirm receiving the brief for task W1.1'),
++          )
++        },
++      ))
++
 +    it('that never arrived does not start late, and can be closed and given again', () =>
 +      onAServer('it never arrived', async ({ app, giver, worker, store, briefs, meetAgain }) => {
 +        await meetAgain()
@@ -708,75 +575,6 @@ index 000000000..deafa01e4
 +      }))
 +  },
 +)
-+
-+describe('given work when BroCrew dies', () => {
-+  const scratch = hostsOverAScratchDatabase('fictional-give-', {
-+    synthetic: true,
-+    idsAcrossHosts: true,
-+  })
-+
-+  it.each(['codex', 'claude'] as const)('still stands in the next run: %s', async (provider) => {
-+    const runtime = new FakeRuntime(provider)
-+    const start = vi.spyOn(runtime, 'start')
-+    const window = new RecordingSink('fictional-window')
-+    const host = scratch.host({ createRuntime: () => runtime })
-+    const cwd = scratch.folder('fictional-root-')
-+    const open = async (profileId: string) =>
-+      (await host.createSession({ provider, profileId, approvalMode: 'auto', cwd }, window))
-+        .sessionId
-+    const giver = await open('fictional-giver')
-+    const worker = await open('fictional-worker')
-+    const handle = await start.mock.results[1]!.value
-+    const send = handle.send.bind(handle)
-+    const [itHasIt, never] = [deferredRelease(), deferredRelease()]
-+    // What a process that died at this moment leaves behind: its database as it stands now.
-+    const left = join(scratch.dir, 'left.sqlite')
-+    vi.spyOn(handle, 'send').mockImplementationOnce(async (...args: unknown[]) => {
-+      await send(...args)
-+      scratch.db.prepare('VACUUM INTO ?').run(left)
-+      itHasIt.release()
-+      await never.promise
-+    })
-+    const giving = callOn(host, giver, 'give_work', giveTo(worker, 'fictional-worker'))
-+    await itHasIt.promise
-+    try {
-+      const store = createSessionStore(scratch.alsoClose(openDatabase(left)))
-+      const next = new FakeRuntime(provider)
-+      const sent: string[] = []
-+      for (const opening of ['start', 'resume'] as const) {
-+        const opens = next[opening].bind(next) as (...args: unknown[]) => Promise<typeof handle>
-+        vi.spyOn(next, opening).mockImplementation(async (...args: unknown[]) => {
-+          const opened = await opens(...args)
-+          const its = opened.send.bind(opened)
-+          opened.send = (...words: unknown[]) => {
-+            sent.push(String(words[0]))
-+            return its(...words)
-+          }
-+          return opened
-+        })
-+      }
-+      const later = scratch.host({ store, createRuntime: () => next })
-+      expect(store.piecesOwnedBy(worker)).toEqual([
-+        expect.objectContaining({ label: 'W1.1', title: 'Plants', giver }),
-+      ])
-+      await later.resumeSession(giver, window)
-+      await later.resumeSession(worker, window)
-+      await new Promise((done) => setTimeout(done, 300))
-+      expect(sent.filter((text) => text.includes(BRIEF))).toEqual([])
-+      const again = await callOn(
-+        later,
-+        giver,
-+        'give_work',
-+        giveTo(worker, 'fictional-worker', 'Fish'),
-+      )
-+      expect(again.structured).toMatchObject({ outcome: 'ok', label: 'W1.2' })
-+      expect((await callOn(later, worker, 'reply_to_parent', DONE)).text).toContain('W1.1 answered')
-+    } finally {
-+      never.release()
-+      await giving.catch(() => undefined)
-+    }
-+  })
-+})
 diff --git a/apps/desktop/test/the-act-inside-the-cut.test.ts b/apps/desktop/test/the-act-inside-the-cut.test.ts
 index 000f75dc0..07f18db05 100644
 --- a/apps/desktop/test/the-act-inside-the-cut.test.ts
@@ -789,11 +587,23 @@ index 000f75dc0..07f18db05 100644
    'SPAWN_RAILS|malformed-request': 'Send exactly the fields this tool documents',
    'SPAWN_RAILS|its-provider-is-not-chosen': 'Ask a person to choose a provider for',
    'SPAWN_RAILS|no-piece-to-give-from': 'Do the work here until you hold a piece',
+diff --git a/packages/runtime/src/remote.ts b/packages/runtime/src/remote.ts
+index c6cf273e2..cfa9d8a96 100644
+--- a/packages/runtime/src/remote.ts
++++ b/packages/runtime/src/remote.ts
+@@ -2,6 +2,7 @@ export { createRemoteRuntime, theKeyAfter, type RemoteRuntime } from './remote/r
+ export {
+   aServerLostBy,
+   aServerNotReached,
++  mayHaveArrived,
+   RemoteSessionDisconnected,
+   ServerNotReached,
+ } from './remote/errors'
 diff --git a/packages/runtime/src/remote/errors.ts b/packages/runtime/src/remote/errors.ts
-index 769195464..ceec11d1d 100644
+index 769195464..38bc97d65 100644
 --- a/packages/runtime/src/remote/errors.ts
 +++ b/packages/runtime/src/remote/errors.ts
-@@ -8,7 +8,11 @@ import type { SessionRef } from '../session-ref'
+@@ -8,12 +8,20 @@ import type { SessionRef } from '../session-ref'
  
  /** The client lost delivery while the session may still be running on its server. */
  export class RemoteSessionDisconnected extends Error {
@@ -806,6 +616,15 @@ index 769195464..ceec11d1d 100644
      super(cause.message, { cause })
      this.name = 'RemoteSessionDisconnected'
    }
+ }
+ 
++/** Whether words were on their way to a server when its link was lost, so they may have arrived. */
++export const mayHaveArrived = (error: unknown): boolean =>
++  error instanceof RemoteSessionDisconnected && error.mayHaveArrived
++
+ /** The server a launch or a send needed could not be reached: the link to it was lost. */
+ export class ServerNotReached extends Error {
+   /** What the link said as it closed; null when this failure did not come from the link. */
 diff --git a/packages/runtime/src/remote/runtime.ts b/packages/runtime/src/remote/runtime.ts
 index 74c99e9b2..402a37f6e 100644
 --- a/packages/runtime/src/remote/runtime.ts
