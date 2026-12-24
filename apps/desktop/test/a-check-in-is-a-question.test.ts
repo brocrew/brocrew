@@ -13,7 +13,7 @@ import {
   toolRemedyOf,
   refuseTool,
 } from '../src/main/runtime/agent-tools'
-import { PERMANENCE_SAID, RAIL_PERMANENCES } from '../src/shared/refusals'
+import { PERMANENCE_SAID, refusalForAPerson, RAIL_PERMANENCES } from '../src/shared/refusals'
 
 import { theConversationCalled } from '../src/shared/piece-called'
 
@@ -260,7 +260,11 @@ describe('§4 · ⚑ the vocabulary is closed, and the new member declares every
 
 describe('§5 · 🔴 `HO-095` §3.4 — a sentence that was true of the ARGUMENTS and read as the ACT', () => {
   it('⛔ `permanent` scopes itself to the EXACT call, and leaves the remedy to the rail', () => {
-    expect(PERMANENCE_SAID.permanent).toBe('This exact call can never succeed.')
+    expect(PERMANENCE_SAID.permanent).toBe('The same call would be refused again now.')
+    // A refusal recorded before 24 Dec 2026 still loses its old closing words for the person.
+    expect(refusalForAPerson('Name a piece. This exact call can never succeed.')).toBe(
+      'Name a piece.',
+    )
     expect(PERMANENCE_SAID.permanent).not.toContain('change the call')
   })
 

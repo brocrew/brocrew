@@ -5,7 +5,7 @@
 
 /** How long a refusal is expected to be true for. */
 export const RAIL_PERMANENCES = [
-  /** This exact call can never succeed. Change the call, not the world. */
+  /** The same call would be refused again: change the call. */
   'permanent',
   /** Somebody has to decide something: a switch, a grant, a directory that must exist. */
   'until-a-person-changes-it',
@@ -22,15 +22,18 @@ export function isRailPermanence(said: unknown): said is RailPermanence {
 
 /** The classification sentences a model receives after the reason and fix. */
 export const PERMANENCE_SAID: Readonly<Record<RailPermanence, string>> = {
-  permanent: 'This exact call can never succeed.',
+  permanent: 'The same call would be refused again now.',
   'until-a-person-changes-it': 'This refusal holds until somebody changes it.',
   'while-this-holds': 'This refusal holds only while the reason lasts.',
 }
 
+/** What `permanent` said until 24 Dec 2026; recorded refusals still hold it. */
+const PERMANENT_SAID_BEFORE = 'This exact call can never succeed.'
+
 /** Hide classification in the person's quote; the recorded model answer stays unchanged. */
 export function refusalForAPerson(text: string): string {
   const original = text
-  for (const sentence of Object.values(PERMANENCE_SAID))
+  for (const sentence of [...Object.values(PERMANENCE_SAID), PERMANENT_SAID_BEFORE])
     text = text.replace(` ${sentence}`, '').replace(sentence, '')
   return text === original ? text : text.trim()
 }

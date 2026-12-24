@@ -256,7 +256,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
       expect(notice.told).toContain(ANSWER_ACT)
       expect(notice.toldInPart).toBeUndefined()
       expect(toldClause(notice.told, notice.toldInPart === true)).toBe(
-        ` · it was told: “${whole.replace(' This exact call can never succeed.', '')}”`,
+        ` · it was told: “${whole.replace(' The same call would be refused again now.', '')}”`,
       )
     }
   })

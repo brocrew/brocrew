@@ -37,7 +37,7 @@ it.each(['codex', 'claude'] as const)(
         'it may have arrived. Look at the conversation before you send it again.',
       )
       expect(said.text).not.toContain('nothing was done')
-      expect(said.text).not.toContain('can never succeed')
+      expect(said.text).not.toContain('would be refused again')
       expect(taken).toHaveBeenCalledOnce()
     } finally {
       mayGoOn.release()

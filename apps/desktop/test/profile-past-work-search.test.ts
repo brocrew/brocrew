@@ -700,7 +700,7 @@ it('exposes the real tool with archived results and rejects widened scope or mal
     expect(pastWorkSearchQuery.safeParse(input).success).toBe(false)
     expect((await tool.call(input)).structured).toMatchObject({
       outcome: 'refused',
-      rail: 'work-search-invalid',
+      rail: 'malformed-request',
     })
   }
   expect(w.store.searchPastWork('fictional-unrecorded', 'archivequartz')).toEqual({

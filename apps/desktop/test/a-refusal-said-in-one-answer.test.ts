@@ -83,7 +83,7 @@ function added(before: AgentToolAnswer): string {
   return after.text.slice(before.text.length)
 }
 
-const NEVER = 'This exact call can never succeed.'
+const NEVER = 'The same call would be refused again now.'
 const UNTIL = 'This refusal holds until somebody changes it.'
 const WHILE = 'This refusal holds only while the reason lasts.'
 

@@ -38,6 +38,7 @@ import { filesHoldingThoseWords, noFileHoldsThoseWords } from '../agent-tool-ans
 import { namedByItsWorkOnce } from './listings'
 import { pieceLine } from '../../../shared/piece-called'
 import { refuseTool } from './refusals'
+import { workRequestRefused } from '../spawn-rails'
 import { roomForTheReplyPath, SHORT_REPLY_CHARACTERS, shortList } from './long-replies'
 
 export function senderPayload(from: WhoSentIt): Record<string, unknown> {
@@ -712,40 +713,41 @@ export function createSearchPastWorkTool(
     call: (args: Record<string, unknown>) =>
       (async () => {
         const input = pastWorkSearchQuery.safeParse(args)
-        const found = input.success
-          ? ((await host.searchPastWork?.(
-              me,
-              input.data.words,
-              input.data.profile,
-              input.data.cursor,
-              input.data.in === 'transcripts'
-                ? { from: input.data.from, to: input.data.to }
-                : input.data.from === undefined && input.data.to === undefined
-                  ? undefined
-                  : {
-                      from: input.data.from,
-                      to: input.data.to,
-                      includeWork: true,
-                    },
-            )) ?? {
-              ok: false as const,
-              reason: 'unavailable' as const,
-            })
-          : { ok: false as const, reason: 'invalid' as const }
+        if (!input.success) {
+          const takes = Object.keys(pastWorkSearchQuery.shape)
+          const detail = workRequestRefused(input.error.issues, args, takes)
+          return refusalAnswer(refuseTool('malformed-request', detail))
+        }
+        const found = (await host.searchPastWork?.(
+          me,
+          input.data.words,
+          input.data.profile,
+          input.data.cursor,
+          input.data.in === 'transcripts'
+            ? { from: input.data.from, to: input.data.to }
+            : input.data.from === undefined && input.data.to === undefined
+              ? undefined
+              : {
+                  from: input.data.from,
+                  to: input.data.to,
+                  includeWork: true,
+                },
+        )) ?? {
+          ok: false as const,
+          reason: 'unavailable' as const,
+        }
         if (!found.ok) {
           const refused = pastWorkSearchRefusal(found.reason)
           return answer(refused, `refused (${refused.rail}): ${refused.reason}`)
         }
-        const continuing = input.success && input.data.cursor !== undefined
-        const transcriptsOnly = input.success && input.data.in === 'transcripts'
-        const query = input.success
-          ? {
-              words: input.data.words,
-              profile: input.data.profile,
-              from: input.data.from,
-              to: input.data.to,
-            }
-          : undefined
+        const continuing = input.data.cursor !== undefined
+        const transcriptsOnly = input.data.in === 'transcripts'
+        const query = {
+          words: input.data.words,
+          profile: input.data.profile,
+          from: input.data.from,
+          to: input.data.to,
+        }
         const parts = pastWorkSearchParts(found, continuing, transcriptsOnly, query)
         const whole = pastWorkSearchPartsInWords(parts)
         const matched = found.hits.length
