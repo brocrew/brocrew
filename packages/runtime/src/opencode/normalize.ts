@@ -4,11 +4,20 @@ import { wrapUnknown } from '../events'
 import { ToolAnswers, type ToolAnswer } from '../tool-answer'
 import { MAX_CHANGED_FILES, type FileChange } from '../file-change'
 import { qualifyWith } from '../tool-inventory'
-import { clip, isRecord, readNumber, readOptionalString, readString } from '../wire-values'
+import {
+  clip,
+  isRecord,
+  readField,
+  readNumber,
+  readOptionalString,
+  readString,
+} from '../wire-values'
 import { mcpToolOf, OPENCODE_TOOL_NAMING } from './tool-naming'
 
 /** Set on the updates of a sub-agent's own session, which arrive in the same stream. */
 const CHILD_META = 'opencode/child-session'
+/** Set on an update that says a request failed and is tried again. */
+const RETRY_META = 'opencode/retry'
 const SUMMARY_CHARS = 200
 
 interface Tool {
@@ -22,6 +31,15 @@ export interface MessageReceipt {
   readonly args: unknown
   readonly answer: string
   readonly messageAct: string
+}
+
+/** A request tried again because nothing came back; a server that answered has a status. */
+function unanswered(retry: unknown): RuntimeEvent[] {
+  const error = readField(retry, 'error')
+  if (!isRecord(error) || error['status'] !== undefined) return []
+  const message = readString(error, 'message')
+  const attempt = readNumber(retry, 'attempt')
+  return [{ type: 'error', message, fatal: false, unanswered: { attempt } }]
 }
 
 /**
@@ -94,13 +112,14 @@ export class OpencodeNormalizer {
       }
       case 'compaction_update':
         return this.compaction(update)
+      case 'session_info_update':
+        return child ? [] : unanswered(readField(update['_meta'], RETRY_META))
       // An echo of the input, a summary the app does not show, and settings the handle reads itself.
       case 'user_message_chunk':
       case 'compaction_summary_chunk':
       case 'config_option_update':
       case 'current_mode_update':
       case 'available_commands_update':
-      case 'session_info_update':
         return []
       default:
         return [wrapUnknown('opencode', update, 'unrecognized', kind)]
