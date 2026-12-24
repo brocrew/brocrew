@@ -1,0 +1,55 @@
+# Scratch (never merged): the test of two starts due at once, run on a Windows runner whose waits look late (every 700 ms).
+name: Late looks on Windows
+
+on:
+  push:
+    tags: ['late-1814-*']
+
+permissions:
+  contents: read
+
+jobs:
+  late:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      BROCREW_VITEST_NODE_ONLY: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Use the profile's temp folder by its long name
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
+          "TEMP=$temp" >> $env:GITHUB_ENV
+          "TMP=$temp" >> $env:GITHUB_ENV
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --config.package-import-method=copy
+      - name: Give the runner the two CLI homes
+        run: mkdir -p ~/.claude ~/.codex
+      - name: The test, five times, with waits that look every 700 ms
+        run: |
+          mkdir -p late
+          for n in 1 2 3 4 5; do
+            pnpm exec vitest run --project '!dom' --no-file-parallelism apps/desktop/test/a-stopped-conversation-is-started-in-time-for-the-jobs-it-scheduled.test.ts -t "comes due while starts due" > late/run-$n.log 2>&1 || true
+            echo "run $n:"
+            sed 's/\x1b\[[0-9;]*m//g' late/run-$n.log | grep -E "^ +Tests |timed out waiting" | sort -u | cut -c1-200
+          done
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: late-looks
+          path: late
