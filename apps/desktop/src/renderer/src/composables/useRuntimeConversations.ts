@@ -126,8 +126,14 @@ export function useRuntimeConversations({
   onBeforeUnmount(draftKeeping.stop)
 
   const startFromSheet: SheetStart = async (input, firstMessage, attachments, told) => {
-    await drafts.send(newAgentDraftSlot(input.profileId), () =>
-      start(input, firstMessage, attachments, 'sheet', told),
+    await drafts.sendFromPage(newAgentDraftSlot(input.profileId), (opened) =>
+      start(input, firstMessage, attachments, 'sheet', {
+        refused: told.refused,
+        opened(sessionId) {
+          told.opened?.()
+          opened(sessionId)
+        },
+      }),
     )
   }
 
@@ -138,8 +144,8 @@ export function useRuntimeConversations({
 
   interface LaunchTold {
     navigated?(): void
-    opened?(): void
-    refused?: LaunchRefused
+    opened?(sessionId: string): void
+    refused?: LaunchRefused | undefined
   }
 
   const frontDoorLaunch = createLaunchGuard()
@@ -149,10 +155,11 @@ export function useRuntimeConversations({
     firstMessage: string,
     attachments: HandedPath[] = [],
   ): Promise<void> {
-    await drafts.send(draftSlot(null), async () => {
+    await drafts.sendFromPage(draftSlot(null), async (opened) => {
       let accepted = false
       await frontDoorLaunch.run(async (release) => {
         accepted = await start(input, firstMessage, attachments, 'front-door', {
+          opened,
           navigated: release,
         })
       })
@@ -184,7 +191,7 @@ export function useRuntimeConversations({
       saveApproval: (mode) => agentStore.setApprovalDefault(mode),
       refused: told.refused,
       opened(sessionId) {
-        told.opened?.()
+        told.opened?.(sessionId)
         showConversation(sessionId, from)
         told.navigated?.()
         if (door === 'front-door') {
