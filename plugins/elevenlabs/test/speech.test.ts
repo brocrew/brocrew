@@ -150,6 +150,15 @@ it('8. reports the voice used, synthesis and playback separately', async () => {
   })
 })
 
+it('says first that the key is missing, whatever an agent asks for', async () => {
+  const f = await boot({ withKey: false })
+  const missing =
+    'The ElevenLabs key is missing. The person can add it in Settings → Plugins → ElevenLabs.'
+  expect(await f.refuse('speak', { text: 'Test' })).toBe(missing)
+  expect(await f.refuse('list_voices')).toBe(missing)
+  expect(await f.refuse('choose_voice', choose('voice-a'))).toBe(missing)
+})
+
 it('9. speaks nothing before an agent chooses, then reuses its voice', async () => {
   const f = await boot()
   const refusal = await f.refuse('speak', { text: 'Test' })

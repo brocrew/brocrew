@@ -43,10 +43,25 @@ function fixture() {
   const submitted: Array<Record<string, unknown>> = []
   let reads = 0
   let lastKey = ''
+  let opening = false
   window.addEventListener('message', (event) => {
     const { channel, requestId, method, payload } = event.data ?? {}
     if (channel !== 'brocrew-plugin-ui:v1' || (method !== 'read' && method !== 'proposeConfig'))
       return
+    // As the app does, one change at a time: another while the browser opens is refused.
+    if (method === 'proposeConfig' && (opening || payload.action === 'get-key')) {
+      submitted.push(payload)
+      const ok = !opening && !(window as unknown as { refuse?: boolean }).refuse
+      const answer = () => window.postMessage({ channel, requestId, ok, data: {} }, location.origin)
+      if (!ok) return answer()
+      opening = true
+      setTimeout(() => {
+        opening = false
+        snapshot.configRevision++
+        answer()
+      }, 80)
+      return
+    }
     if (method === 'proposeConfig') {
       submitted.push(payload)
       snapshot.configRevision++
@@ -161,6 +176,40 @@ it('says a permission is missing when ElevenLabs names none this plugin knows', 
   await p.shows('key-result', 'ElevenLabs refused this key: a permission is missing.')
   p.press('check-key')
   await p.shows('key-balance', 'Balance is not available to this key: a permission is missing.')
+})
+
+it('leads to ElevenLabs’ page for keys, and keeps what is typed', async () => {
+  const p = await openPage()
+  expect(p.button('get-key').textContent).toBe('Get a key from ElevenLabs')
+  p.input('key').value = 'half-a-ke'
+  p.input('intro-template').value = 'Typed but not saved'
+  p.press('get-key')
+  await vi.waitFor(() => expect(p.history).toEqual([{ action: 'get-key' }]))
+  await vi.waitFor(() => expect(p.button('get-key').matches(':disabled')).toBe(false))
+  expect(p.input('key').value).toBe('half-a-ke')
+  expect(p.input('intro-template').value).toBe('Typed but not saved')
+  // It belongs to the key box, and goes with it.
+  p.submit('key-form')
+  await p.shows('key-status', 'Saved')
+  expect(p.button('get-key').offsetHeight).toBe(0)
+})
+
+it('takes a double-click on the link as one, and a press that works clears an old failure', async () => {
+  const p = await openPage()
+  const status = () => p.doc.getElementById('status')?.textContent
+  p.press('get-key')
+  p.press('get-key')
+  await vi.waitFor(() => expect(p.button('get-key').matches(':disabled')).toBe(false))
+  expect(p.history).toEqual([{ action: 'get-key' }])
+  expect(status()).toBe('')
+  const page = p.doc.defaultView as unknown as { refuse?: boolean }
+  page.refuse = true
+  p.press('get-key')
+  await p.shows('status', 'Plugin unavailable. Try again.')
+  page.refuse = false
+  await vi.waitFor(() => expect(p.button('get-key').matches(':disabled')).toBe(false))
+  p.press('get-key')
+  await vi.waitFor(() => expect(status()).toBe(''))
 })
 
 it('tells the person at once that a saved key was refused', async () => {

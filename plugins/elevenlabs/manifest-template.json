@@ -122,6 +122,7 @@
             "type": "string",
             "maxLength": 16,
             "enum": [
+              "get-key",
               "save-key",
               "remove-key",
               "check-key",
@@ -182,6 +183,10 @@
       {
         "id": "key-save",
         "text": "Save key"
+      },
+      {
+        "id": "key-get",
+        "text": "Get a key from ElevenLabs"
       },
       {
         "id": "key-replace",

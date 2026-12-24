@@ -7,12 +7,16 @@ import type { voiceStore } from './state.js'
 const nonBlank = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0
 
+/** ElevenLabs' own page for keys, as its quickstart links it. */
+export const KEYS_PAGE = 'https://elevenlabs.io/app/api/api-keys'
+
 export function registerAdminRoutes(
   app: Express,
   store: ReturnType<typeof voiceStore>,
   speech: ReturnType<typeof speechService>,
   logger: Logger,
   version: string,
+  openBrowser: (url: string) => Promise<void>,
 ) {
   let keyResult: 'works' | 'refused' | 'unavailable' | 'missing' | null = null
   let keyMissing = ''
@@ -160,6 +164,9 @@ export function registerAdminRoutes(
           previewResult = ''
           // A saved key is checked at once, so a wrong one is told so here and now.
           await checkKey(request.signal)
+          return res.json({ applied: true })
+        case 'get-key':
+          await openBrowser(KEYS_PAGE)
           return res.json({ applied: true })
         case 'check-key':
           if (!store.key()) break

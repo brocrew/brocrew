@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { CALLER_IDENTITY_FEATURE } from '../../shared/conversation-messages.js'
 import { buildElevenLabsPackage } from '../build.mjs'
 import manifest from '../manifest-template.json'
+import { KEYS_PAGE } from '../src/adminRoutes.js'
 import { adminToken, boot, KEY, OTHER_KEY, temporary } from './fixture.js'
 
 it('offers exactly three tools and keeps the settings route private', async () => {
@@ -24,6 +25,14 @@ it('offers exactly three tools and keeps the settings route private', async () =
   expect((await f.view()).assignments).toEqual([])
   await f.apply({ action: 'remove-key' })
   expect((await f.view()).keySaved).toBe(false)
+})
+
+it('opens ElevenLabs’ page for keys in the person’s browser, and changes nothing', async () => {
+  const f = await boot({ withKey: false })
+  const before = await f.view()
+  expect((await f.apply({ action: 'get-key' })).body).toEqual({ applied: true })
+  expect(f.opened).toEqual([KEYS_PAGE])
+  expect(await f.view()).toEqual(before)
 })
 
 const loaded = async (f: Awaited<ReturnType<typeof boot>>) => {

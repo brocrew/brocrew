@@ -150,12 +150,14 @@ export async function boot({
 } = {}) {
   provider ??= await fakeProvider()
   const logs: string[] = []
+  const opened: string[] = []
   const app = await startElevenLabs(
     { home, port: 0, token, adminToken },
     {
       baseUrl: provider.baseUrl,
       player,
       logger: createLogger('fixture', (line) => logs.push(line)),
+      openBrowser: async (url) => void opened.push(url),
     },
   )
   const url = `http://127.0.0.1:${(app.httpServer.address() as AddressInfo).port}`
@@ -218,5 +220,19 @@ export async function boot({
     return result.content[0].text
   }
   if (withKey) expect((await apply({ action: 'save-key', key: KEY })).status).toBe(200)
-  return { home, provider, logs, request, apply, view, client, primary, raw, call, refuse, stop }
+  return {
+    home,
+    provider,
+    logs,
+    opened,
+    request,
+    apply,
+    view,
+    client,
+    primary,
+    raw,
+    call,
+    refuse,
+    stop,
+  }
 }
