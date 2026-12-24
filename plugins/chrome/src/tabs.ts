@@ -5,9 +5,9 @@ import { settledWithin } from './settled.js'
 export class TabError extends Error {}
 const RING_SIZE = 200
 const CHOOSER_RESTORE_MS = 1000
-/** How long Chrome lets a page do what needs a press after one. */
-const PRESS_LASTS_MS = 5000
-/** Whether a person presses in this document before the time is over. */
+/** Chrome lets a page do what needs a press for 5 seconds after one, and listening is one too. */
+const CATCHING_MS = 5000 + 1000
+/** Whether a person presses in this document while dialogs are caught. */
 const personPresses = (frame: Frame): Promise<boolean> =>
   frame
     .evaluate(
@@ -25,7 +25,8 @@ const personPresses = (frame: Frame): Promise<boolean> =>
             })
           setTimeout(() => end(false), ms)
         }),
-      PRESS_LASTS_MS,
+      // Never ends before the catching does.
+      CATCHING_MS + 1000,
     )
     .catch(() => false)
 interface Ring<T> {
@@ -85,8 +86,11 @@ export interface TabState {
   fileChooser: {
     accept?: (chooser: FileChooser) => void
     letGo?: () => void
-    /** An action is preparing to catch dialogs; the one before it must not switch that off. */
-    preparing?: boolean
+    /**
+     * An action is preparing to catch dialogs; the one before it must not switch that off. `over`:
+     * its time has run out meanwhile.
+     */
+    preparing?: 'yes' | 'over'
   }
   notes: string[]
   closed: boolean
@@ -253,7 +257,7 @@ export class TabRegistry {
       reported = true
     }
     // After the action, and once a person has pressed: Chrome is shown its own dialogs again.
-    let later: { timer?: NodeJS.Timeout } | undefined
+    let later: NodeJS.Timeout | undefined
     let theirs: Promise<unknown> | undefined
     const report = (event: { backendNodeId?: number }) => {
       if (!later) reported ||= !tab.fileChooser.accept
@@ -283,10 +287,10 @@ export class TabRegistry {
       void personPresses(frame).then((pressed) => {
         // While the agent's next action begins, that action catches dialogs itself.
         if (pressed && tab.fileChooser.letGo === letGo && !tab.fileChooser.preparing)
-          theirs ??= intercept(false)
+          theirs ??= intercept(false)!.catch(() => undefined)
       })
     const letGo = () => {
-      clearTimeout(later?.timer)
+      clearTimeout(later)
       if (tab.fileChooser.letGo === letGo) tab.fileChooser.letGo = undefined
       page.off('filechooser', receive)
       page.off('framenavigated', listen)
@@ -304,20 +308,12 @@ export class TabRegistry {
     const stop = () => {
       if (!channel) letGo()
       else {
-        const catching: typeof later = {}
-        later = catching
         page.on('framenavigated', listen)
         page.frames().forEach(listen)
-        const runOut = () => {
-          if (tab.fileChooser.preparing) catching.timer?.refresh()
+        later = setTimeout(() => {
+          if (tab.fileChooser.preparing) tab.fileChooser.preparing = 'over'
           else void end()
-        }
-        // Listening counts as a press for Chrome too, so the time starts once every frame does.
-        const begun = Promise.allSettled(page.frames().map((frame) => frame.evaluate(() => true)))
-        void settledWithin(begun, CHOOSER_RESTORE_MS).then(() => {
-          if (tab.fileChooser.letGo === letGo)
-            catching.timer = setTimeout(runOut, PRESS_LASTS_MS).unref()
-        })
+        }, CATCHING_MS).unref()
       }
       return reported ? [note] : []
     }
@@ -333,19 +329,23 @@ export class TabRegistry {
         )
       }
       signal.throwIfAborted()
-      tab.fileChooser.preparing = true
+      tab.fileChooser.preparing = 'yes'
       const enabling = intercept(true)
       page.on('filechooser', receive)
       if (enabling) await untilAbort(enabling, signal)
       previous?.()
       tab.fileChooser.letGo = letGo
     } catch (error) {
-      // The action before this one may still be catching; it ends that itself.
-      if (previous && tab.fileChooser.letGo === previous) letGo()
-      else await end()
+      // The action before this one may still be catching; it ends that itself, unless it's over.
+      if (previous && tab.fileChooser.letGo === previous && tab.fileChooser.preparing !== 'over')
+        letGo()
+      else {
+        previous?.()
+        await end()
+      }
       throw error
     } finally {
-      tab.fileChooser.preparing = false
+      tab.fileChooser.preparing = undefined
     }
     return stop
   }

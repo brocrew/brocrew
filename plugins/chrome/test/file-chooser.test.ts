@@ -244,9 +244,12 @@ it.each([
     const ref = /button "Agent" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
     const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
     const mine = (input === 'f' ? tab.page.mainFrame() : tab.page.frames()[1]).getByText('Mine')
-    await call('click', { tabId, ref })
-    await mine.click()
-    await expect.poll(() => tab.page.title()).toBe('dialog')
+    for (const press of [() => mine.click(), () => mine.press('Enter')]) {
+      await tab.page.evaluate(() => (document.title = 'Frames'))
+      await call('click', { tabId, ref })
+      await press()
+      await expect.poll(() => tab.page.title()).toBe('dialog')
+    }
     expect(tab.notes).toEqual([])
   },
   30_000,
@@ -299,6 +302,10 @@ it('opens the newer file picker for a person at their first press, not for the p
   // A finger holds the button down for about a tenth of a second.
   await tab.page.getByText('Mine').click({ delay: 80 })
   await expect.poll(() => tab.page.title()).not.toMatch(/Intercepted/)
+  // Enter leaves no time to let go: the picker stays shut, but it was the person's press.
+  await call('hover', { tabId, ref })
+  await tab.page.getByText('Mine').press('Enter')
+  await expect.poll(() => tab.page.title()).toMatch(/Intercepted/)
   expect(tab.notes).toEqual([])
 }, 30_000)
 
@@ -331,7 +338,7 @@ it('catches for an action that begins while the catching of the one before it ru
   const channel = page._channel
   const slowly = async (params: { enabled: boolean }) => {
     await channel.updateSubscription(params)
-    if (params.enabled) await new Promise((resolve) => setTimeout(resolve, 5500))
+    if (params.enabled) await new Promise((resolve) => setTimeout(resolve, 6500))
   }
   page._channel = new Proxy(channel, {
     get: (real, name) => (name === 'updateSubscription' ? slowly : Reflect.get(real, name)),
