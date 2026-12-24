@@ -70,6 +70,8 @@ export interface TranscriptViewProps {
    * and after the fetch, and only this component holds the scroll element.
    */
   loadOlder?: () => Promise<void>
+  /** Adds what follows the last row, where the window has let go of the newest one. */
+  loadNewer?: () => void
   /** Takes a piece back from the service it is on, as a person, and answers in words. */
   takeBack?: (piece: string) => Promise<string>
   /**

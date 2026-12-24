@@ -463,7 +463,7 @@ export function liveDisposition(window: WindowState): 'fold' | 'behind' {
   return window.atTail ? 'fold' : 'behind'
 }
 
-const LOAD_OLDER_THRESHOLD_PX = 400
+const LOAD_MORE_THRESHOLD_PX = 400
 
 /** A scroll container, reduced to the three numbers this arithmetic needs. */
 export interface ScrollView {
@@ -474,9 +474,14 @@ export interface ScrollView {
 /** Whether `view` is near enough to the top that the page before it should be fetched. */
 export function shouldLoadOlder(
   view: Pick<ScrollView, 'scrollTop'>,
-  thresholdPx = LOAD_OLDER_THRESHOLD_PX,
+  thresholdPx = LOAD_MORE_THRESHOLD_PX,
 ): boolean {
   return view.scrollTop <= thresholdPx
+}
+
+/** Whether `view` is near enough to its last row that what follows it should be added. */
+export function shouldLoadNewer(view: ScrollView & { clientHeight: number }): boolean {
+  return view.scrollHeight - view.scrollTop - view.clientHeight <= LOAD_MORE_THRESHOLD_PX
 }
 
 export function anchorAfterPrepend(before: ScrollView, afterScrollHeight: number): number {

@@ -6,6 +6,7 @@ import type { HistoryWindow, RuntimeEventMessage } from '../src/shared/runtime-i
 import {
   NOT_REACHED_THIS_WINDOW,
   acceptEvent,
+  appendHeld,
   controlHoldsTheStart,
   createSessionRecord,
   openWindow,
@@ -110,6 +111,60 @@ it('a window that drops its oldest entries gives every row that stays the id it 
   expect(record.window.from).toBeGreaterThan(0)
   expect(stayed.length).toBeGreaterThan(1_000)
   expect(stayed.map((item) => item.id)).toEqual(stayed.map((item) => before.get(item.ordinal)))
+})
+
+describe('a reader who scrolls down out of history', () => {
+  const ordinals = (record: SessionRecord) => record.window.entries.map((entry) => entry.ordinal)
+  const upTo = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, index) => from + index)
+  const say = (record: SessionRecord, event = chatter(record.nextOrdinal)) =>
+    acceptEvent(record, message(record.nextOrdinal, event))
+
+  it('gets every row back in order, then the newest, and holds no more than before', () => {
+    const record = scrolledBack(opened(10_000, 2_500))
+    for (let more = 0; more < 200; more += 1) say(record)
+    say(record, permissionRequest('req_1'))
+    const newest = record.nextOrdinal - 1
+    const held = () => record.window.entries.length + (record.tail?.entries.length ?? 0)
+    const before = held()
+
+    let steps = 0
+    while (!record.window.atTail && (steps += 1) < 20) {
+      const last = record.window.entries.at(-1)!.ordinal
+      appendHeld(record)
+      const now = ordinals(record)
+      expect(now).toEqual(upTo(record.window.from, now.at(-1)!))
+      expect(now.at(-1)).toBeGreaterThan(last)
+      expect(now, 'the row they read is still there').toContain(last)
+      expect(record.window.entries.length).toBeLessThanOrEqual(WINDOW_MAX_EVENTS)
+      expect(held()).toBeLessThanOrEqual(before)
+    }
+
+    expect(record.window.atTail).toBe(true)
+    expect(ordinals(record).at(-1)).toBe(newest)
+    expect(record.tail).toBeNull()
+    expect(record.control).toBe(record.transcript)
+    expect(record.transcript.requestItems.has('req_1')).toBe(true)
+    say(record)
+    expect(ordinals(record).at(-1)).toBe(newest + 1)
+  })
+
+  it('can turn back halfway, and no row is there twice or missing', () => {
+    const record = scrolledBack(opened(10_000, 2_500))
+    appendHeld(record)
+    expect(record.window.atTail).toBe(false)
+    prependOlder(record, page(record.window.from - 2_500, 2_500))
+    const all = [...ordinals(record), ...record.tail!.entries.map((entry) => entry.ordinal)]
+    expect(all).toEqual(upTo(all[0]!, 12_499))
+  })
+
+  it('stays where it is once more was written than is held, so nothing is left out unseen', () => {
+    const record = overflow(scrolledBack(opened(10_000, 2_500)))
+    const before = ordinals(record)
+    appendHeld(record)
+    expect(record.window.atTail).toBe(false)
+    expect(ordinals(record)).toEqual(before)
+  })
 })
 
 describe('one fold, two projections (061 finding 5)', () => {

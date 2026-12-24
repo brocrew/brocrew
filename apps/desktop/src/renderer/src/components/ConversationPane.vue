@@ -11,6 +11,7 @@ import {
   profileItRunsAs,
   requestDraft,
   type RequestDraft,
+  appendHeld,
 } from '../lib/session-record'
 import {
   GO_AHEAD_LABEL,
@@ -527,6 +528,7 @@ const fromPane: PanelFromThePane = {
           :has-older="props.record.window.hasOlder"
           :turn-aligned="props.record.window.turnAligned"
           :load-older="props.onLoadOlder"
+          :load-newer="() => appendHeld(props.record)"
           :take-back="props.onTakeBack"
           :at-tail="props.record.window.atTail"
           :jump-to-latest="props.onJumpToLatest"

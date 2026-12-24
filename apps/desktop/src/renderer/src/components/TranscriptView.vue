@@ -8,6 +8,7 @@ import { repliedAfter } from '../lib/asked-without-waiting'
 import { isAwaitingAnswer, itemKey, type ImageItem, type TranscriptItem } from '../lib/transcript'
 import { drawsAsACard } from '../lib/draws-as-a-card'
 import { visibleItems } from '../lib/transcript-mode'
+import { shouldLoadNewer } from '../lib/transcript-window'
 import { takenBackGoAheadsThatMayCarryOn } from '../lib/plan-mode'
 import { rowKey, transcriptRows, type TranscriptRow } from '../lib/tool-runs'
 import { everyResourceAReportNames } from '../lib/the-document-a-report-names'
@@ -46,6 +47,7 @@ const props = withDefaults(defineProps<TranscriptViewProps>(), {
   hasOlder: false,
   turnAligned: true,
   loadOlder: undefined,
+  loadNewer: undefined,
   atTail: true,
   jumpToLatest: undefined,
   touch: false,
@@ -231,6 +233,8 @@ const older = useOlderHistory({
 let focusedAt: number | undefined
 
 function onScroll(): void {
+  // Whether the reader scrolls. A conversation opened again is put at its end, and adds nothing.
+  const wasAway = !endInView.value
   followBottom()
   const cardScroll = focusedAt !== undefined && el.value?.scrollTop === focusedAt
   focusedAt = undefined
@@ -238,6 +242,16 @@ function onScroll(): void {
   // Not without a loader, and not while the end is in view: the follow's own scrollTop writes
   // fire scroll too, and on short content they land in the fetch band.
   if (props.loadOlder && !endInView.value) older.onScroll()
+  if (wasAway && !props.atTail && props.loadNewer) void goOnBelow(props.loadNewer)
+}
+
+/** Goes on under a reader who scrolls down to the last row of a window without the newest one. */
+async function goOnBelow(loadNewer: () => void): Promise<void> {
+  const box = el.value!
+  if (!shouldLoadNewer(box) || older.loading.value) return
+  await older.keepPlace(loadNewer)
+  // With nothing left to scroll, no scroll says that they arrived at the newest row.
+  if (props.atTail && box.scrollHeight - box.scrollTop - box.clientHeight < 1) resumeFollow()
 }
 
 const jumping = ref(false)

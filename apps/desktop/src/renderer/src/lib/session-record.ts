@@ -29,6 +29,7 @@ import { itemById } from './transcript-parts/items'
 import { copyHumanAnswers } from './human-answers'
 import {
   WINDOW_MAX_EVENTS,
+  WINDOW_RELEASE_CHUNK,
   appendLive,
   carryForward,
   createWindow,
@@ -519,6 +520,35 @@ export function prependOlder(record: SessionRecord, page: HistoryWindow): void {
   record.transcript = refold(record, record.window.entries, carry, page.toolsInForce ?? null)
   // Nothing was released, so the window still holds the tail and there is still one projection.
   if (record.tail === null) record.control = record.transcript
+}
+
+/**
+ * Moves the next events back below the window's last one, from the tail that kept them when a page
+ * back let go of them. At the newest event the two projections are one again. Does nothing where the
+ * tail does not go on from the window: that way back is {@link reopenAtLatest}.
+ */
+export function appendHeld(record: SessionRecord): void {
+  const { window, tail } = record
+  if (window.atTail || tail === null) return
+  const next = (window.entries.at(-1)?.ordinal ?? -1) + 1
+  const at = tail.entries.findIndex((entry) => entry.ordinal === next)
+  if (at < 0) return
+  const moved = tail.entries.slice(at, at + WINDOW_RELEASE_CHUNK)
+  tail.entries = tail.entries.slice(at + moved.length)
+  for (const message of moved) appendLive(window, message)
+  delete window.targeted
+  if (tail.entries.length > 0) {
+    tail.from = tail.entries[0]!.ordinal
+    tail.hasOlder = true
+    record.transcript = refold(record, window.entries, record.transcript)
+    return
+  }
+  const carry = carryForward(record.control, window.entries, true)
+  record.transcript = foldWindow(window.entries, record.liveFrom, carry)
+  record.control = record.transcript
+  record.tail = null
+  window.atTail = true
+  window.behind = 0
 }
 
 export function reopenAtLatest(record: SessionRecord, page: HistoryWindow): void {
