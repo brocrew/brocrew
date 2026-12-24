@@ -250,6 +250,12 @@ it.each([
   vi.stubGlobal('fetch', server)
   expect(await looks()).toEqual({ state: 'unknown', reason, server: 'cannot-connect' })
 
+  server.mockResolvedValue(Response.json({ data: [] }))
+  expect(await looks()).toEqual({
+    state: 'unknown',
+    reason: 'Ollama has no models yet. Download one, then press Check again.',
+    server: 'cannot-connect',
+  })
   server.mockResolvedValue(Response.json({ data: [{ id: 'fictional-model' }] }))
   expect(await looks()).toMatchObject({ state: 'usable' })
   server.mockResolvedValue(new Response('', { status: 500 }))

@@ -250,10 +250,15 @@ describe('an OpenCode launch', () => {
       refusal(`${host} refused this key. Check its permissions.`),
     )
     answers = { status: 200, body: '{"data":[]}' }
-    expect(await read('own-key')).toEqual(refusal(`${host} lists no models.`))
+    expect(await read('own-key')).toEqual(refusal(`${host} lists no models.`, { why: 'empty' }))
     await expect(runtimeOver(new ScriptedAcp()).start(options())).rejects.toThrow(
       'lists no models.',
     )
+    const ollama = new OpencodeRuntime('/opt/opencode', { baseUrl }, () => new ScriptedAcp())
+    await expect(ollama.start(options())).rejects.toMatchObject({
+      said: 'Ollama has no models yet. Download one, then send your message again.',
+      isOurWords: true,
+    })
     answers = { status: 200, body: '<html>' }
     expect(await read('own-key')).toMatchObject({
       refused: { ok: false, reason: 'Check the model URL.' },
