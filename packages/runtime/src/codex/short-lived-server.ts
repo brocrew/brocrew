@@ -12,6 +12,9 @@ import { initializeParams } from './runtime-parts/request-params'
  * it in the turn its answer arrives. An abort queued in between lands after the request it follows.
  */
 
+/** Codex answers a question about the account, or gives it up, within this time. */
+const FINISHES_WITHIN_MS = 15_000
+
 /** A spawned app-server, the tie from the caller's signal to it, and the home's boot gate. */
 export interface ShortLivedServer {
   readonly transport: CodexTransport
@@ -42,6 +45,8 @@ export function deadlineBudget(ms: number): Budget {
  * A spawn that throws lets the gate go before the error reaches the caller. The tie is made on the
  * line after the spawn, because the child exists from there; `cancelWith` tears down on a signal
  * that had already aborted, which is what makes it safe to wire after an await.
+ *
+ * One that `mayFinish` is not cut off by the signal: see {@link leaveShortLivedServer}.
  */
 export function spawnShortLivedServer(
   bootSettled: () => void,
@@ -49,15 +54,18 @@ export function spawnShortLivedServer(
   providerHome: string,
   cwd: string,
   signal: AbortSignal | undefined,
+  mayFinish = false,
 ): ShortLivedServer {
   let transport: CodexTransport
   try {
-    transport = transports({ cwd, providerHome })
+    transport = transports({ cwd, providerHome, ...(mayFinish && { mayOutliveTheApp: true }) })
   } catch (error) {
     bootSettled()
     throw error
   }
-  const cancel = cancelWith(signal, () => transport.close())
+  const cancel = cancelWith(signal, () =>
+    transport.close(mayFinish ? FINISHES_WITHIN_MS : undefined),
+  )
   return { transport, cancel, bootSettled }
 }
 
@@ -82,4 +90,16 @@ export function closeShortLivedServer(server: ShortLivedServer | undefined): voi
   server?.bootSettled()
   server?.cancel.release()
   return server?.transport.close()
+}
+
+/**
+ * Lets an app-server whose answer nobody waits for any more end by itself. It may be renewing the
+ * sign-in: ended in the middle of that, the old one is used up and the new one is never saved.
+ */
+export function leaveShortLivedServer(server: ShortLivedServer | undefined): void {
+  server?.bootSettled()
+  server?.cancel.release()
+  void Promise.resolve(server?.transport.close(FINISHES_WITHIN_MS)).catch(() => {
+    // The caller already has its answer; what is left of the program is not its concern.
+  })
 }
