@@ -274,7 +274,7 @@ export function createMessageAgentTool(
         if (destination === null) return refusalAnswer(refuseTool('no-such-agent', { agent }))
         const linking = host.afterTheModelLink(destination)
         if (linking !== null) await linking
-        const picked = await host.firstChoiceForMessage(destination, names.data)
+        const picked = await host.firstChoiceForMessage(destination, names.data, me)
         if ('refusal' in picked) {
           return answer({ outcome: 'refused', ...picked.refusal }, picked.refusal.reason)
         }

@@ -31,7 +31,11 @@ import {
   providerConnections,
   staysOnItsMachine,
 } from '../host-connections'
-import { connectionsOffered, theConnectionsSaid } from '../connections-said'
+import {
+  connectionsOffered,
+  theConnectionsSaid,
+  type ConnectionForAgents,
+} from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
 import { CHECKING_A_FOLDER } from './unclaimed-sessions'
@@ -589,20 +593,34 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().deleteHandAddedModel(provider, model)
   }
 
-  connectionsForAgents() {
-    return connectionsOffered(this.deps.door.connections.list())
+  /**
+   * The set-up connections an agent can name, with the one the `reader` conversation runs on and
+   * those whose server could not be reached just now. No server is asked for it.
+   */
+  connectionsForAgents(reader?: string): readonly ConnectionForAgents[] {
+    const own = reader === undefined ? null : this.connectionIdOf(reader)
+    return connectionsOffered(this.deps.door.connections.list()).map((one) => ({
+      ...one,
+      ...(one.id === own && { isTheReaders: true as const }),
+      ...(one.host !== undefined &&
+        this.deps.door.serverNotReached?.(one.host) && { cannotBeReached: true as const }),
+    }))
   }
 
-  /** The set-up connections an agent can name in a refusal. */
-  theConnectionsAgentsCanUse(): string {
-    return theConnectionsSaid(this.connectionsForAgents())
+  /** The connection a conversation runs on now, or is recorded on. */
+  connectionIdOf(conversation: string): string | null {
+    const live = this.host.slots().get(conversation)?.session?.connection.id
+    return live ?? this.deps.store.connectionOf(conversation)
   }
 
   theConnectionNamed(
     requested: string,
     named: Provider | null,
     preferred: Provider | null,
+    /** The conversation that reads a refusal. */
+    reader?: string,
   ): ProviderConnection {
+    const choices = () => theConnectionsSaid(this.connectionsForAgents(reader))
     const resolved = (provider: Provider): ProviderConnection[] => {
       try {
         return [this.deps.door.chosen(provider, requested)]
@@ -620,14 +638,14 @@ export class AgentKnowledgeAndSettings {
     const connection =
       candidates.length === 1 ? candidates[0] : candidates.find((row) => row.provider === preferred)
     if (connection === undefined) {
-      const choices = this.theConnectionsAgentsCanUse()
+      const said = choices()
       throw new ProviderConnectionUnavailable(
-        `The selected connection is unavailable${choices === '' ? '' : `.${choices}`}`,
+        `The selected connection is unavailable${said === '' ? '' : `.${said}`}`,
       )
     }
     if (named === null) return connection
     throw new ProviderConnectionUnavailable(
-      `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${this.theConnectionsAgentsCanUse()}`,
+      `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${choices()}`,
     )
   }
 

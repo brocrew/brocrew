@@ -50,6 +50,7 @@ import {
   connectionModelsSaid,
   connectionNeedsAttention,
   theConnectionsSaid,
+  type ConnectionForAgents,
 } from '../connections-said'
 import { z } from 'zod'
 
@@ -642,7 +643,7 @@ export function createListProfilesTool(
   host: Pick<AgentToolHost, 'agentRecord' | 'nameByItsWork' | 'profilesVisibleTo'>,
   by: Caller,
   me: string,
-  connectionsForAgents: () => readonly ConnectionView[],
+  connectionsForAgents: () => readonly ConnectionForAgents[],
   modelsOf: ModelsOfAConnection,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
@@ -737,6 +738,9 @@ export function createListProfilesTool(
             name: one.name,
             provider: one.provider,
             needs_attention: connectionNeedsAttention(one),
+            ...(one.host === undefined ? {} : { server: one.host }),
+            ...(one.isTheReaders && { you_run_on_it: true }),
+            ...(one.cannotBeReached && { cannot_be_reached: true }),
             ...(rows === undefined
               ? {}
               : { models: rows.map((row) => row.id), model_names: rows.map((row) => row.label) }),

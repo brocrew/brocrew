@@ -60,9 +60,9 @@ export interface GiveWorkHost {
   readonly isAConversation: (conversation: string) => boolean
   readonly profileOf: (conversation: string) => string | null
   readonly connectionNamed: NonNullable<GiveFacts['connectionNamed']>
-  readonly launchChoices: () => Promise<
-    Pick<SpawnRefusalDetail, 'connections' | 'models' | 'modelListProblems'>
-  >
+  readonly launchChoices: (
+    giver: string,
+  ) => Promise<Pick<SpawnRefusalDetail, 'connections' | 'models' | 'modelListProblems'>>
   readonly connectionOf: (conversation: string) => string | null
   readonly theProviderOfConversation: (conversation: string) => Provider | null
   readonly thePairItRunsOn: (conversation: string) => ModelAndEffort | null
@@ -189,7 +189,10 @@ export class GiveWork {
       if (refusal.rail !== 'name-the-connection-and-model') return admission
       return {
         ok: false,
-        refusal: refuse(refusal.rail, { ...refusal.detail, ...(await h.launchChoices()) }),
+        refusal: refuse(refusal.rail, {
+          ...refusal.detail,
+          ...(await h.launchChoices(giver.sessionId)),
+        }),
       }
     }
     const { asked, under, goes } = admission
@@ -209,7 +212,7 @@ export class GiveWork {
         refusal: refuse('name-the-connection-and-model', {
           missing: ['model'],
           ...(goes.to === 'a-new-conversation' ? {} : { continuing: true as const }),
-          ...(await h.launchChoices()),
+          ...(await h.launchChoices(giver.sessionId)),
         }),
       }
     }
@@ -614,7 +617,8 @@ export class GiveWork {
       agentExists: (profileSlug) => h.store().agentIdentityOf(profileSlug) !== null,
       conversationAt: (address) => this.conversationAt(address),
       needsStartChoice: (conversation) => this.needsStartChoice(conversation),
-      connectionNamed: h.connectionNamed,
+      connectionNamed: (requested, named, preferred) =>
+        h.connectionNamed(requested, named, preferred, giving.sessionId),
       whyItKeepsItsConnection: h.whyItKeepsItsConnection,
       recentWith: (profileSlug) => {
         const recent = h

@@ -5,6 +5,7 @@ import { removeAgentHost } from './install'
 import { aServerLostBy, createRemoteRuntime } from '@brobot2/runtime/remote'
 import type { WirePrepareRequest, WirePrepareAnswer } from '../prepare-agent'
 import { agentHostBridge } from './session-link'
+import { serverNotReached } from './ssh'
 import type { ServerTarget } from '@brobot2/shared'
 
 type Target = ServerTarget
@@ -63,6 +64,7 @@ export function agentHostLinkOver(
       // Copying a file there names no folder of the conversation's.
       handedOnTheServer(serverFiles({ host: of.host, connection: of.connection, cwd: '/' })),
     models: (of: Target, signal?: AbortSignal) => agentHostModels(of, { signal }),
+    notReached: (host: string) => serverNotReached(host),
     remove: (of: Target) => removeAgentHost(of.host, of.connection, {}),
   }
 }

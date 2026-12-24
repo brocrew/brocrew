@@ -1047,10 +1047,8 @@ export class RuntimeHost implements LiveHost {
       profileOf: (conversation) =>
         this.profileOf(conversation) ?? this.slots.get(conversation)?.profileId ?? null,
       connectionNamed: (...asked) => this.agentBookAndModels.theConnectionNamed(...asked),
-      launchChoices: () => this.startChoices.launchChoicesForGive(),
-      connectionOf: (conversation) =>
-        this.slots.get(conversation)?.session?.connection.id ??
-        this.deps.store.connectionOf(conversation),
+      launchChoices: (giver) => this.startChoices.launchChoicesForGive(giver),
+      connectionOf: (conversation) => this.agentBookAndModels.connectionIdOf(conversation),
       theProviderOfConversation: (conversation) =>
         this.giveWorkDoors.theProviderOfConversation(conversation),
       thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
@@ -4613,8 +4611,9 @@ export class RuntimeHost implements LiveHost {
   firstChoiceForMessage(
     conversation: string,
     names: Partial<ConversationStartChoice>,
+    sender: string,
   ): Promise<{ choice?: ConversationStartChoice } | { refusal: SpawnRefusal }> {
-    return this.startChoices.firstChoiceForMessage(conversation, names)
+    return this.startChoices.firstChoiceForMessage(conversation, names, sender)
   }
 
   /** Keep the recipient's message before opening a stopped conversation. */
@@ -6397,6 +6396,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly startChoices = new StartChoices(() => this.deps, {
     modelCatalogues: () => this.modelCatalogues,
+    connectionsForAgents: (reader) => this.agentBookAndModels.connectionsForAgents(reader),
     runsNow: (conversation) => this.runsNow(conversation),
     theProviderOfConversation: (conversation) =>
       this.giveWorkDoors.theProviderOfConversation(conversation),
@@ -6420,8 +6420,8 @@ export class RuntimeHost implements LiveHost {
         { kind: 'service', identityCreatedAt: created.createdAt },
         true,
       ),
-    serviceConnection: (id, fallback) => this.startChoices.connectionNamed(id, fallback),
-    connectionChoices: () => this.startChoices.connectionChoices(),
+    serviceConnection: (...asked) => this.startChoices.connectionNamed(...asked),
+    connectionChoices: (reader) => this.startChoices.connectionChoices(reader),
     modelChoices: (connectionId) => this.startChoices.modelChoices(connectionId),
     recordServiceConversation: (created, start) =>
       this.serviceConversations.recordTheStandingConversation(created, start),
@@ -6438,7 +6438,7 @@ export class RuntimeHost implements LiveHost {
       this,
       sessionId,
       this.agentBookAndModels.theListsAsLastRead(sessionId),
-      () => this.agentBookAndModels.connectionsForAgents(),
+      () => this.agentBookAndModels.connectionsForAgents(sessionId),
       (one) => this.modelCatalogues.theListsAsLastRead(one.provider, one.id)[one.provider],
     )
   }

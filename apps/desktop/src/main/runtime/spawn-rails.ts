@@ -141,6 +141,7 @@ export interface GiveFacts {
     requested: string,
     named: Provider | null,
     preferred: Provider | null,
+    reader?: string,
   ) => ProviderConnection
   /** Why a give naming `connectionId` cannot go to a conversation that has started, or `null`. */
   readonly whyItKeepsItsConnection?: (conversation: string, connectionId: string) => string | null

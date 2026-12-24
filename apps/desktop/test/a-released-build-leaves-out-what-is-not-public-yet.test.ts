@@ -38,7 +38,7 @@ async function inABuild(released: boolean | undefined) {
     ...shared,
     TOOL_INPUT_ENUMS,
     forAgents: connectionsForAgents().map((one) => one.id),
-    forAStart: new StartChoices(() => deps, {} as never).connectionChoices(),
+    forAStart: new StartChoices(() => deps, { connectionsForAgents } as never).connectionChoices(),
     EVERY_PROVIDER_NAME,
     A_PROVIDER_FOLDER,
     /** Everything `list_profiles` answers, as an agent reads it. */

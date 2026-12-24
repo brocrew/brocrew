@@ -4,7 +4,7 @@ import { createAskQuestionTool, createWithdrawQuestionTool } from './tool-famili
 import { AGENT_TOOL_INSTRUCTIONS, AGENT_TOOL_SERVER, type ToolName } from './tool-families/catalog'
 import { type AgentToolAnswer, type AgentToolDefinition, type AgentToolset } from '@brobot2/runtime'
 import { type AgentToolHost } from './tool-families/host'
-import type { ConnectionView } from '../../shared/connection-views'
+import type { ConnectionForAgents } from './connections-said'
 import { type Caller, agentCallerId } from './conversation-caller'
 import { type ListsAsLastRead, theEffortsSaid, theModelsSaid } from '../models/model-rails'
 import { aLaunchRefused, aLaunchThatDidNotStart } from './tool-families/launch-failures'
@@ -89,7 +89,7 @@ export function agentToolsFor(
   sessionId: string,
   /** Each provider's list as the app last read it, named in give_work's and create_agent's fields. */
   lists: ListsAsLastRead = {},
-  connections: () => readonly ConnectionView[] = () => [],
+  connections: () => readonly ConnectionForAgents[] = () => [],
   modelsOf: ModelsOfAConnection = () => undefined,
 ): AgentToolset {
   const by: Caller = { ownerId: agentCallerId(sessionId) }

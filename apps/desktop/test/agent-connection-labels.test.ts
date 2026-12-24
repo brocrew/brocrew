@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import type { ConnectionView } from '../src/shared/connection-views'
-import { connectionSaid, theConnectionsSaid } from '../src/main/runtime/connections-said'
+import {
+  connectionsSaid,
+  theConnectionsSaid,
+  type ConnectionForAgents,
+} from '../src/main/runtime/connections-said'
 import { StartChoices } from '../src/main/runtime/host-split/start-choices'
 
 const connections: readonly ConnectionView[] = [
@@ -34,11 +38,13 @@ const connections: readonly ConnectionView[] = [
   },
 ]
 
+let listed: readonly ConnectionView[] = []
 const choices = new StartChoices(
   () => {
-    throw new Error('The explicit connection list needs no host dependencies.')
+    throw new Error('The list of connections needs no host dependencies.')
   },
   {
+    connectionsForAgents: () => listed,
     modelCatalogues: vi.fn(),
     runsNow: vi.fn(),
     theProviderOfConversation: vi.fn(),
@@ -53,22 +59,44 @@ it('lists connections with exactly the existing punctuation and attention notes'
   )
 })
 
-it('lists start choices with exactly the existing labels and no attention notes', () => {
-  expect(choices.connectionChoices(connections)).toEqual([
+it('lists start choices in the same words', () => {
+  listed = connections
+  expect(choices.connectionChoices()).toEqual([
     'Fern (team) (fern, Claude)',
-    'Moss key (moss, Codex)',
-    'Reed key (reed, Codex)',
+    'Moss key (moss, Codex, needs attention)',
+    'Reed key (reed, Codex, needs attention)',
     'Pine key (pine, Claude)',
   ])
 })
 
 it('says nothing when either list is empty', () => {
+  listed = []
   expect(theConnectionsSaid([])).toBe('')
-  expect(choices.connectionChoices([])).toEqual([])
+  expect(choices.connectionChoices()).toEqual([])
 })
 
-it('builds the common label with an optional attention note', () => {
-  const one = { id: 'fern', name: 'Fern (team)', provider: 'claude' as const }
-  expect(connectionSaid(one)).toBe('Fern (team) (fern, Claude)')
-  expect(connectionSaid(one, true)).toBe('Fern (team) (fern, Claude, needs attention)')
+const [here] = connections
+const onABox = (id: string, more: Partial<ConnectionForAgents> = {}): ConnectionForAgents => ({
+  ...here!,
+  id,
+  name: id,
+  host: `${id}.example`,
+  ...more,
+})
+
+it('says where each connection is once one is on a server, and which cannot be reached', () => {
+  expect(
+    connectionsSaid([here!, onABox('mill'), onABox('barn', { cannotBeReached: true })]),
+  ).toEqual([
+    'Fern (team) (fern, Claude, on this computer)',
+    'mill (mill, Claude, on server mill.example)',
+    "barn (barn, Claude, on server barn.example, can't be reached)",
+  ])
+})
+
+it('says which connection the reader runs on, wherever that is', () => {
+  const [ownHere] = connectionsSaid([{ ...here!, isTheReaders: true }, onABox('mill')])
+  expect(ownHere).toBe('Fern (team) (fern, Claude, on this computer, you run on it)')
+  const [, ownThere] = connectionsSaid([here!, onABox('mill', { isTheReaders: true })])
+  expect(ownThere).toBe('mill (mill, Claude, on server mill.example, you run on it)')
 })

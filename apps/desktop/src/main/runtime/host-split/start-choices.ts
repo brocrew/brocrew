@@ -4,13 +4,18 @@ import type { ModelCatalogues } from '../../models/catalogues'
 import { PROVIDER_NAME, type ConversationStartChoice } from '../../../shared/runtime-ipc'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { missingStartChoices, refuse, type SpawnRefusal } from '../spawn-rails'
-import { connectionModelsSaid, connectionSaid, connectionsOffered } from '../connections-said'
+import {
+  connectionModelsSaid,
+  connectionsSaid,
+  type ConnectionForAgents,
+} from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { aModelTheListDoesNotHold } from '../../models/model-rails'
 
 /** What StartChoices reaches in RuntimeHost, each read only when called. */
 interface StartChoicesHost {
   modelCatalogues(): ModelCatalogues
+  connectionsForAgents(reader?: string): readonly ConnectionForAgents[]
   runsNow(conversation: string): boolean
   theProviderOfConversation(conversation: string): Provider | null
   profileOf(conversation: string): string | null
@@ -18,6 +23,7 @@ interface StartChoicesHost {
     requested: string,
     named: Provider | null,
     preferred: Provider | null,
+    reader?: string,
   ): ProviderConnection
 }
 
@@ -28,21 +34,15 @@ export class StartChoices {
     private readonly host: StartChoicesHost,
   ) {}
 
-  connectionChoices(
-    connections: readonly {
-      readonly id: string
-      readonly name: string
-      readonly provider: Provider
-    }[] = connectionsOffered(this.deps().door.connections.list()),
-  ): readonly string[] {
-    return connections.map((one) => connectionSaid(one))
+  connectionChoices(reader?: string): readonly string[] {
+    return connectionsSaid(this.host.connectionsForAgents(reader))
   }
 
   /** The connection a new service names, on the provider its record says or `fallback`. */
-  connectionNamed(id: string, fallback: Provider | null): ProviderConnection {
+  connectionNamed(id: string, fallback: Provider | null, reader?: string): ProviderConnection {
     const recorded = this.deps().door.recorded()
     const provider = recorded.find((one) => one.id === id)?.provider ?? null
-    return this.host.theConnectionNamed(id, provider, fallback)
+    return this.host.theConnectionNamed(id, provider, fallback, reader)
   }
 
   modelChoices(connectionId?: string): readonly string[] {
@@ -56,8 +56,8 @@ export class StartChoices {
     )
   }
 
-  async launchChoicesForGive() {
-    const connections = connectionsOffered(this.deps().door.connections.list())
+  async launchChoicesForGive(giver: string) {
+    const connections = this.host.connectionsForAgents(giver)
     const lists = await Promise.all(
       connections.map(async ({ id, name, provider, status }) => {
         const label = `${name} (${id})`
@@ -77,7 +77,7 @@ export class StartChoices {
       }),
     )
     return {
-      connections: this.connectionChoices(connections),
+      connections: connectionsSaid(connections),
       models: lists.flatMap(({ models }) => (models === undefined ? [] : [models])),
       modelListProblems:
         connections.length === 0
@@ -90,6 +90,7 @@ export class StartChoices {
   async firstChoiceForMessage(
     conversation: string,
     names: Partial<ConversationStartChoice>,
+    sender: string,
   ): Promise<{ choice?: ConversationStartChoice } | { refusal: SpawnRefusal }> {
     const row = this.deps().store.findLive(conversation)
     if (this.host.runsNow(conversation) || row?.model !== null) return {}
@@ -99,14 +100,19 @@ export class StartChoices {
           continuing: true,
           sendingMessage: true,
           missing: missingStartChoices(names),
-          connections: this.connectionChoices(),
+          connections: this.connectionChoices(sender),
           models: this.modelChoices(names.connectionId),
         }),
       }
     }
     const provider = this.host.theProviderOfConversation(conversation)
     try {
-      const connection = this.host.theConnectionNamed(names.connectionId, provider, provider)
+      const connection = this.host.theConnectionNamed(
+        names.connectionId,
+        provider,
+        provider,
+        sender,
+      )
       // A model its connection's list does not hold is refused here, with the lists, and not left
       // to fail after the message is held. A list that could not be read judges nothing.
       const list =
@@ -125,7 +131,7 @@ export class StartChoices {
             continuing: true,
             sendingMessage: true,
             missing: ['model'],
-            connections: this.connectionChoices(),
+            connections: this.connectionChoices(sender),
             models: this.modelChoices(connection.id),
           }),
         }

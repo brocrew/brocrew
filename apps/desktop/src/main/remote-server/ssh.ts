@@ -25,17 +25,42 @@ const OPTIONS = ['-T', ...CONNECTION_OPTIONS]
 /** ssh's own exit status for a failure of its own, as opposed to the command's. */
 export const SSH_FAILED = 255
 
+/** When each server last answered anything, and when ssh last could not reach it or lost it. */
+const answeredAt = new Map<string, number>()
+const failedAt = new Map<string, number>()
+
+/** How long a failure still says something of a server that nobody has tried since. */
+const FAILURE_HOLDS_MS = 5 * 60_000
+
+/** Whether the app could not reach this server just now, as far as it knows without asking it. */
+export function serverNotReached(host: string): boolean {
+  return Date.now() - (failedAt.get(host) ?? -Infinity) < FAILURE_HOLDS_MS
+}
+
+/** Every contact with a server starts here, so what each one shows of it is kept here. */
 export function spawnSsh(
   host: string,
   command: string,
   seams: SshSeams = {},
   signal?: AbortSignal,
 ): ChildProcess {
-  return spawn(
+  const child = spawn(
     seams.program ?? 'ssh',
     [...OPTIONS, ...(seams.extraArgs ?? []), '--', host, command],
     { stdio: ['pipe', 'pipe', 'pipe'], signal },
   )
+  let lastHeard = Date.now()
+  child.stdout!.on('data', () => {
+    lastHeard = Date.now()
+    answeredAt.set(host, lastHeard)
+    failedAt.delete(host)
+  })
+  child.once('exit', (code) => {
+    // An old link can be given up after a newer one has already been answered.
+    if (code === SSH_FAILED && (answeredAt.get(host) ?? 0) <= lastHeard)
+      failedAt.set(host, Date.now())
+  })
+  return child
 }
 
 export interface SshResult {

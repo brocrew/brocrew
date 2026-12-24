@@ -27,8 +27,8 @@ export interface AgentCreationOperations {
   /** The profile a conversation runs as, live or as recorded; `null` when neither says. */
   profileOf(conversation: string): string | null
   keepServiceKind(created: AgentIdentity): void
-  serviceConnection(id: string, provider: Provider | null): ProviderConnection
-  connectionChoices(): readonly string[]
+  serviceConnection(id: string, provider: Provider | null, reader?: string): ProviderConnection
+  connectionChoices(reader?: string): readonly string[]
   modelChoices(connectionId?: string): readonly string[]
   recordServiceConversation(created: AgentIdentity, start: ServiceStart): string
   removeAgent(profile: string): AgentRemoved
@@ -81,7 +81,7 @@ export class AgentCreation {
   ): Promise<CreateAgentOutcome> {
     // Its provider: the one it names, else the creator's.
     const inherited = this.ops.theProviderOfConversation(me)
-    const start = this.serviceStart(said, inherited)
+    const start = this.serviceStart(said, inherited, me)
     if (start !== null && 'rail' in start) return { ok: false, refusal: start }
     const provider = start?.connection.provider ?? said.provider ?? inherited
     const created = await this.ops
@@ -135,6 +135,7 @@ export class AgentCreation {
   private serviceStart(
     said: NewAgent,
     inherited: Provider | null,
+    reader?: string,
   ): ServiceStart | SpawnRefusal | null {
     if (said.asAService !== true) return null
     const connectionId = said.connectionId?.trim()
@@ -146,12 +147,12 @@ export class AgentCreation {
       return refuse('name-the-connection-and-model', {
         creatingService: true,
         missing,
-        connections: this.ops.connectionChoices(),
+        connections: this.ops.connectionChoices(reader),
         models: this.ops.modelChoices(connectionId),
       })
     }
     return {
-      connection: this.ops.serviceConnection(connectionId, said.provider ?? inherited),
+      connection: this.ops.serviceConnection(connectionId, said.provider ?? inherited, reader),
       model,
       effort: said.effort?.trim() || null,
     }

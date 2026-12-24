@@ -125,6 +125,7 @@ export interface AgentToolHost {
   firstChoiceForMessage(
     conversation: string,
     names: Partial<ConversationStartChoice>,
+    sender: string,
   ): Promise<{ choice?: ConversationStartChoice } | { refusal: SpawnRefusal }>
   holdAgentMessageForStart(
     sessionId: string,

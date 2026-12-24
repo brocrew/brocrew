@@ -7,14 +7,6 @@ export function connectionsOffered(views: readonly ConnectionView[]): readonly C
   return views.filter((one) => OFFERED_PROVIDERS.includes(one.provider))
 }
 
-/** The label an agent can name, with an attention note only when the caller knows one. */
-export function connectionSaid(
-  one: Pick<ConnectionView, 'id' | 'name' | 'provider'>,
-  needsAttention = false,
-): string {
-  return `${one.name} (${one.id}, ${PROVIDER_NAME[one.provider]}${needsAttention ? ', needs attention' : ''})`
-}
-
 /** A connection and the models its list holds: name (id): the ids, or none. */
 export function connectionModelsSaid(
   one: Pick<ConnectionView, 'id' | 'name'>,
@@ -23,17 +15,38 @@ export function connectionModelsSaid(
   return `${one.name} (${one.id}): ${models.map((row) => row.id).join(', ') || 'none'}`
 }
 
+/** A connection as one agent reads it. */
+export interface ConnectionForAgents extends ConnectionView {
+  /** The reading agent's own conversation runs on it. */
+  readonly isTheReaders?: true
+  /** Its server could not be reached just now; absent where that is not known. */
+  readonly cannotBeReached?: true
+}
+
 export function connectionNeedsAttention({ status }: Pick<ConnectionView, 'status'>): boolean {
   return status.state === 'absent' || status.state === 'stale'
 }
 
 /**
- * The connections an agent can name, in the words a refusal and the profile list share:
- * name (id, provider). A status is said only where one needs attention, never as "ready", and no
- * models are named.
+ * The connections an agent can name, one label each: name (id, provider). Where each one is, is
+ * said once any of them is on a server. A status is said only where something is wrong.
  */
-export function theConnectionsSaid(views: readonly ConnectionView[]): string {
-  if (views.length === 0) return ''
-  const said = views.map((one) => connectionSaid(one, connectionNeedsAttention(one)))
-  return ` Connections you can use: ${said.join('; ')}.`
+export function connectionsSaid(views: readonly ConnectionForAgents[]): readonly string[] {
+  const saysWhere = views.some((one) => one.host !== undefined)
+  return views.map((one) => {
+    const notes = [
+      one.id,
+      PROVIDER_NAME[one.provider],
+      saysWhere && (one.host === undefined ? 'on this computer' : `on server ${one.host}`),
+      one.isTheReaders && 'you run on it',
+      one.cannotBeReached && "can't be reached",
+      connectionNeedsAttention(one) && 'needs attention',
+    ]
+    return `${one.name} (${notes.filter(Boolean).join(', ')})`
+  })
+}
+
+/** The same labels as a sentence, for a refusal and the profile list. */
+export function theConnectionsSaid(views: readonly ConnectionForAgents[]): string {
+  return views.length === 0 ? '' : ` Connections you can use: ${connectionsSaid(views).join('; ')}.`
 }
