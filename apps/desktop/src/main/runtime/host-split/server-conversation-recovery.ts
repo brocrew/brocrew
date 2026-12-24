@@ -381,12 +381,17 @@ export class ServerConversationRecovery {
           sink,
           startingOrdinal: start,
           continuesARecording: true,
-          reattachingServerSession: true,
+          reattachedLifeFrom: store.newestOfType?.(sessionId, 'launched')?.ordinal ?? start,
         })
       // Registered again after a restart, it has seen no status of its own. It starts from the
       // recorded one, before what the server kept is replayed, so a window attaching is told a
       // running turn is running and offers Stop.
       if (!live) session.beingDone.observe({ type: 'status', state: row.status }, Date.now())
+      for (const id of result.status.answered ?? []) {
+        session.openCards.delete(id)
+        session.answersWithoutWord.get(id)?.()
+      }
+      session.answersWithoutWord.clear()
       const undelivered = result.status.events ?? []
       const turn = store.theOpenTurn(sessionId)
       const { status } = result
@@ -439,11 +444,16 @@ export class ServerConversationRecovery {
       if (!handle.released) this.metAgain.add(session)
       this.refreshStop(session)
       this.host.sendTheStopStillOwed(session, result.status.status === 'working')
+      // A stop still owed ends them.
+      const open = session.serverStopRequested ? [] : (result.status.open ?? [])
+      for (const request of open) this.keepOpen(session, request)
+      const stillOpen = new Set(open.map(({ id }) => id))
       const raised = store.questionsRaisedIn(sessionId)
       for (const request of store.routedRequestsOf(sessionId)) {
         if (
           !REQUEST_IS_OPEN[request.state] ||
-          raised.get(request.requestId)?.raisedBy === 'this-app'
+          raised.get(request.requestId)?.raisedBy === 'this-app' ||
+          stillOpen.has(request.requestId)
         )
           continue
         this.host.interruptRequest(session, request.requestId)
@@ -484,6 +494,27 @@ export class ServerConversationRecovery {
       }
       this.refreshRetry()
     }
+  }
+
+  /**
+   * Its provider still waits on this request. Its card is open as it was recorded, or is opened
+   * now if the link was lost on its way here. Ids are its program's own, so one recorded before
+   * this program started is another request.
+   */
+  private keepOpen(
+    session: HostedSession,
+    request: Extract<RuntimeEvent, { type: 'permission_request' | 'user_input_request' }>,
+  ): void {
+    if (session.openCards.has(request.id)) return
+    const store = this.deps.store
+    const from = store.newestOfType?.(session.id, 'launched')?.ordinal
+    let row = store.newestOfType?.(session.id, request.type, undefined, from)
+    while (row?.event.type === request.type && row.event.id !== request.id)
+      row = store.newestOfType?.(session.id, request.type, row.ordinal, from)
+    if (row?.event.type !== request.type) return this.host.deliver(session, request)
+    session.openCards.set(request.id, { asked: row.event, at: row.at, ordinal: row.ordinal })
+    if (request.type === 'permission_request' && request.cancelStopsNothing === true)
+      session.cancelsThatStopNothing.add(request.id)
   }
 
   aReopenFailed(sessionId: string, error: unknown): void {

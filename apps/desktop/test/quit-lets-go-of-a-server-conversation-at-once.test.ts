@@ -52,3 +52,28 @@ it.each(['idle', 'working'] as const)(
   },
   30_000,
 )
+
+it('a quit writes no failure into any of the conversations that share a server', async () => {
+  const made = fixture('normal')
+  const app = made.host()
+  const sink = new RecordingSink('fictional-window')
+  const ids = [
+    await create(app, sink, made.connection.id),
+    await create(app, sink, made.connection.id),
+    await create(app, sink, made.connection.id),
+  ]
+  for (const id of ids)
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'A turn.' })
+  await vi.waitFor(() =>
+    expect(ids.map((id) => made.world.store.theOpenTurn(id))).toEqual([null, null, null]),
+  )
+  try {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    for (const id of ids)
+      expect(made.world.store.events(id).filter(({ event }) => event.type === 'error')).toEqual([])
+  } finally {
+    made.close()
+    await made.world.cleanUp()
+  }
+})

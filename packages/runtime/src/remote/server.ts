@@ -19,6 +19,7 @@ import {
   remoteMethods,
   sessionState,
   type LaunchCallback,
+  type OpenRequest,
   type RemoteSessionState,
 } from './state'
 import { TOOL_INTERRUPTED, toolsOnServer, type CheckedAtTheHost, type RemoteTools } from './tools'
@@ -73,7 +74,10 @@ interface Session {
   undelivered: RuntimeEvent[]
   bridge: { current?: ToolLink }
   offered: RemoteTools | undefined
-  approvals: Set<string>
+  /** What its provider asked and still waits on, by request id. */
+  approvals: Map<string, OpenRequest>
+  /** The requests of this turn its provider has taken an answer to. */
+  answered: string[]
   waits: Map<string, () => void>
   /** Ends once every event of its handle has been told, the stream's end included. */
   told?: Promise<void>
@@ -152,11 +156,13 @@ function releaseIfIdle(session: Session, onTheAppsMachine: boolean): void {
 
 function recordEvent(session: Session, event: RuntimeEvent): void {
   if (event.type === 'permission_request' || event.type === 'user_input_request') {
-    session.approvals.add(event.id)
+    session.approvals.set(event.id, event)
   } else if (event.type === 'request_resolved') {
     session.approvals.delete(event.id)
-  } else if (event.type === 'turn') {
+  } else if (event.type === 'status' && event.state !== 'waiting_permission') {
+    // One can outlast its turn, as the app's own cards do.
     session.approvals.clear()
+  } else if (event.type === 'turn') {
     session.ending = event
     session.awaitingEnding = false
   } else if (
@@ -170,8 +176,10 @@ function recordEvent(session: Session, event: RuntimeEvent): void {
 
 function turnStatus(session: Session | undefined) {
   if (!session) return { status: 'gone' as const }
-  if (isWorking(session)) return { status: 'working' as const }
+  const answered = session.answered.length > 0 ? { answered: session.answered } : {}
+  if (isWorking(session)) return { status: 'working' as const, ...answered }
   return {
+    ...answered,
     status: 'finished' as const,
     answer: session.answer,
     ending: session.ending,
@@ -273,7 +281,8 @@ export function turnOperations(deps: {
             undelivered: [],
             bridge,
             offered: tools,
-            approvals: new Set(),
+            approvals: new Map(),
+            answered: [],
             waits: new Map(),
           }
           session = started
@@ -449,7 +458,7 @@ export function turnOperations(deps: {
         closedHere.delete((raw as { key: string }).key)
       })
       operation('turn.reconnect', async (raw) => {
-        const { key } = raw as { key: string }
+        const { key, keepsRequests } = raw as { key: string; keepsRequests?: boolean }
         const session = sessions.get(key)
         if (!session) return statusOf(key)
         if (!session.handle)
@@ -460,7 +469,8 @@ export function turnOperations(deps: {
           }
         // Client registrations can be gone even when the shared link stays open.
         detach(session)
-        if (session.approvals.size) await session.handle.interrupt()
+        // An app that does not say it keeps them open would leave the provider waiting for good.
+        if (session.approvals.size && keepsRequests !== true) await session.handle.interrupt()
         if (sessions.get(key) !== session) return turnStatus(undefined)
         if (!session.handle)
           return {
@@ -476,6 +486,7 @@ export function turnOperations(deps: {
         return {
           ...turnStatus(session),
           state: stateOf(session.handle),
+          open: [...session.approvals.values()],
           events: session.undelivered.splice(0),
         }
       })
@@ -518,6 +529,7 @@ export function turnOperations(deps: {
             (args[1] as TurnProvenance | null) ?? undefined,
             () => {
               session.awaitingEnding = true
+              session.answered = []
               session.answer = undefined
               session.ending = undefined
               link.tell(`event:${key}`, { state: stateOf(handle), accepted: args[2] })
@@ -543,6 +555,7 @@ export function turnOperations(deps: {
         }
         if (method === 'respondPermission' || method === 'respondUserInput') {
           session.approvals.delete(args[0] as string)
+          session.answered.push(args[0] as string)
         }
         if (method === 'close') {
           // The close's own last events, its `ended` among them, go out before its answer.

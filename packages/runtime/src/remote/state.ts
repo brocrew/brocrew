@@ -1,6 +1,12 @@
 import type { RuntimeEvent } from '../events'
 import type { SessionHandle, StartOptions } from '../runtime'
 
+/** A request of a provider that a person answers. */
+export type OpenRequest = Extract<
+  RuntimeEvent,
+  { type: 'permission_request' | 'user_input_request' }
+>
+
 export interface RemoteSessionState {
   ref: SessionHandle['ref']
   launchedAs: SessionHandle['launchedAs']

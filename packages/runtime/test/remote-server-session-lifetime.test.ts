@@ -264,45 +264,87 @@ it('interrupts a detached approval on reconnect without granting it', async () =
   await handle.close()
 })
 
-it('interrupts an unseen approval when a disposed client reconnects on the same link', async () => {
-  const { start, first } = fixture()
-  const runtime = createRemoteRuntime('codex', first.client)
-  const remote = await runtime.start({
+it.each(['keeps requests open', 'is from before requests were kept'] as const)(
+  'an unseen approval, asked about by an app that %s',
+  async (app) => {
+    const { start, first } = fixture()
+    const runtime = createRemoteRuntime('codex', first.client)
+    const remote = await runtime.start({
+      cwd: '/fictional-work',
+      providerHome: '/fictional-home',
+      approvalMode: 'ask',
+    })
+    const handle = await start.mock.results[0]!.value
+    const answered = vi.spyOn(handle, 'respondPermission')
+    const interrupted = vi.spyOn(handle, 'interrupt')
+    const packets: string[] = []
+    first.toClient.on('data', (chunk) => packets.push(String(chunk)))
+    try {
+      handle.holdNextTurn()
+      await remote.send('Keep working.')
+      remote.dispose()
+      const permission = handle.simulatePermission('unseen-after-dispose', {
+        action: 'Fictional command',
+        detail: 'No action will be executed.',
+        availableDecisions: ['allow', 'deny', 'cancel'],
+      })
+      await vi.waitFor(() =>
+        expect(packets.some((packet) => packet.includes('unseen-after-dispose'))).toBe(true),
+      )
+      const key = remote.serverSessionKey
+      if (app === 'keeps requests open') {
+        const { open, session } = await runtime.reconnect(key, undefined, '/fictional-work')
+        expect(interrupted).not.toHaveBeenCalled()
+        expect(open).toMatchObject([{ type: 'permission_request', id: 'unseen-after-dispose' }])
+        await session!.respondPermission('unseen-after-dispose', { outcome: 'allow' })
+        expect(await permission).toMatchObject({ outcome: 'allow' })
+        expect(answered).toHaveBeenCalledOnce()
+        expect(await runtime.checkStatus(key)).toMatchObject({ answered: ['unseen-after-dispose'] })
+        return
+      }
+      // It would close the card and leave the provider waiting, so the turn ends instead.
+      await first.client.ask('turn.reconnect', { key })
+      expect(interrupted).toHaveBeenCalledOnce()
+      expect(await permission).toMatchObject({ outcome: 'deny' })
+      expect(answered).not.toHaveBeenCalled()
+    } finally {
+      await handle.interrupt()
+      await handle.close()
+    }
+  },
+)
+
+it('hands back an approval that outlasts its turn', async () => {
+  const { start, turns, first } = fixture()
+  const remote = await createRemoteRuntime('codex', first.client).start({
     cwd: '/fictional-work',
     providerHome: '/fictional-home',
     approvalMode: 'ask',
   })
   const handle = await start.mock.results[0]!.value
-  const answered = vi.spyOn(handle, 'respondPermission')
-  const interrupted = vi.spyOn(handle, 'interrupt')
-  const packets: string[] = []
-  first.toClient.on('data', (chunk) => packets.push(String(chunk)))
-  try {
-    handle.holdNextTurn()
-    await remote.send('Keep working.')
-    remote.dispose()
-    const permission = handle.simulatePermission('unseen-after-dispose', {
-      action: 'Fictional command',
-      detail: 'No action will be executed.',
-      availableDecisions: ['allow', 'deny', 'cancel'],
-    })
-    await vi.waitFor(() =>
-      expect(packets.some((packet) => packet.includes('unseen-after-dispose'))).toBe(true),
-    )
-    await runtime.reconnect(remote.serverSessionKey, undefined, '/fictional-work')
-    expect(interrupted).toHaveBeenCalledOnce()
-    await vi.waitFor(async () =>
-      expect(await runtime.checkStatus(remote.serverSessionKey)).toMatchObject({
-        status: 'finished',
-        ending: { state: 'interrupted' },
-      }),
-    )
-    expect(await permission).toMatchObject({ outcome: 'deny' })
-    expect(answered).not.toHaveBeenCalled()
-  } finally {
-    await handle.interrupt()
-    await handle.close()
-  }
+  handle.holdNextTurn()
+  await remote.send('Send a helper out.')
+  const answered = handle.waitForAPerson()
+  const permission = handle.simulatePermission('from-the-helper', {
+    action: 'Fictional command',
+    detail: 'No action will be executed.',
+    availableDecisions: ['allow', 'deny', 'cancel'],
+  })
+  handle['machine'].completeTurn('completed')
+  first.close()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+
+  const runtime = createRemoteRuntime('codex', peer(turns).client)
+  const { open, session } = await runtime.reconnect(
+    remote.serverSessionKey,
+    undefined,
+    '/fictional-work',
+  )
+  expect(open).toMatchObject([{ id: 'from-the-helper' }])
+  await session!.respondPermission('from-the-helper', { outcome: 'allow' })
+  expect(await permission).toMatchObject({ outcome: 'allow' })
+  answered()
+  await session!.close()
 })
 
 it('settles a tool call from a dropped link and sends a new call through the new link', async () => {

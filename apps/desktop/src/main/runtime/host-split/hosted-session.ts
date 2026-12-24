@@ -258,6 +258,8 @@ interface HostedSession extends LiveHistoryState {
     string,
     { readonly asked: ProviderRequestEvent; readonly at: number; readonly ordinal: number }
   >
+  /** By request id, what records the first answer that got no word back from its server. */
+  answersWithoutWord: Map<string, () => void>
   stopStillAsked: Promise<void> | null
   handingOver: readonly QueuedMessage[]
   /** How many inputs its provider was handed and has not taken yet: until it has, it reads idle. */
