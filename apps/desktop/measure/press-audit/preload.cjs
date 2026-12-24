@@ -30,6 +30,18 @@ const called = {address:'W1',title:'Fictional inventory',profileFallback:false}
 const listed = {...session,status:'working',running:'held',state,named:null,called,adoptedAt:null,hasTranscript:true,lastEnding:null,updatedAt:now,child:null,resumeRefusal:null}
 const epoch = { run:'press-fixture',n:0 }
 let seq = 0
+const archivedId = 'sess_archived_fixture'
+const archived = {
+  id: archivedId, recordId: archivedId, provider:'claude', providerSessionId:'archived-native',
+  cwd,title:'Archived fictional inventory',preview:'A moved message',createdAt:now-60000,
+  updatedAt:now-20000, bytes:null, origin:'ours',onDisk:false,readable:true,derived:null,
+  lastEnding:'completed', unresumableReason:null,child:null,archivedAt:now-10000,
+}
+const archiveEvents = [
+  {type:'user_turn',text:'Fictional words moved between conversations.',
+    movedFrom:{sessionId,name:'Fictional inventory'}},
+]
+const archiveHistory = {...history,entries:archiveEvents.map((event,ordinal)=>({event,ordinal,at:now+ordinal}))}
 const calls = []
 const subscriptions = new Set()
 const listen = () => () => {}
@@ -44,7 +56,13 @@ const method = (name, answer) => async (...args) => { calls.push([name,...args])
 contextBridge.exposeInMainWorld('pressEvidence', { calls: () => calls })
 contextBridge.exposeInMainWorld('api',{
   runtime:{
-    attachOpen:async () => [session], look:async () => session, latestHistory:async () => history,
+    attachOpen:async () => [session],
+    look:async ({sessionId:id}) => { calls.push(['look',id]);return session },
+    latestHistory:async ({sessionId:id}) => id === archivedId ? archiveHistory : history,
+    listLibrary:async () => ({entries:[archived],matched:1,skipped:[],skippedTotal:0,
+      counts:{total:1,ours:1,userHome:0,restored:0,imported:0,notImported:0,onlyHere:0,providers:[{provider:'claude',total:1}]}}),
+    resolveLink:async () => ({state:'archived',kind:'conversation',title:archived.title,
+      status:null,opens:{sessionId:archivedId}}),
     currentEpoch:async () => epoch,
     listConversations:async () => ({resumable:[listed],unresumable:[],published:{epoch,seq:++seq,covers:{population:'listing',complete:true}}}),
     listResumable:async () => [listed], listUnresumable:empty, listStarredConversations:empty,
