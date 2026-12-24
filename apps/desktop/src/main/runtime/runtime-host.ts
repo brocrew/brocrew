@@ -96,6 +96,7 @@ import { ModelProbe } from './host-split/model-probe'
 import { catalogueConnections, recordedServerLaunch } from './host-connections'
 import type {
   AddProviderConnectionInput,
+  UpdatedProviderConnection,
   UpdateProviderConnectionInput,
 } from '../../shared/provider-connection-edit'
 import { AgentKnowledge } from './host-split/agent-knowledge'
@@ -4119,6 +4120,8 @@ export class RuntimeHost implements LiveHost {
       .catch((error: unknown) => {
         throw signal.aborted ? this.launching.stoppedWhileStarting(slot, error) : error
       })
+    // A launch that renewed the login itself has no recovery behind it to move the idle ones.
+    if (launched.loginRenewed) this.signInReopening.theLoginWasRenewed(provider, this.now())
     return { ...launched, loginRenewed: renewedForIt || launched.loginRenewed }
   }
 
@@ -6339,7 +6342,9 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.capabilities()
   }
 
-  updateProviderConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection> {
+  updateProviderConnection(
+    input: UpdateProviderConnectionInput,
+  ): Promise<UpdatedProviderConnection> {
     return this.providerCredentials.updateConnection(input)
   }
   providerCatalogue(): ReturnType<typeof registeredProviderCatalogue> {
@@ -7599,8 +7604,7 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
     signInReopens: () => this.signInReopens,
-    writeIntoItsLedger: (sessionId, row, landed) =>
-      this.ledgerWrites.writeIntoItsLedger(sessionId, row, landed),
+    writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
     timedReopen: (phase, work) => this.timedReopen(phase, work),
     runsNow: (sessionId) => this.runsNow(sessionId),
     aSignInChanged: (provider, lifeSince, oldTag, reporter) =>
@@ -7623,6 +7627,7 @@ export class RuntimeHost implements LiveHost {
     carryOnAfterARepair: (sessionId, decided, continuation) =>
       this.carryOnAfterARepair(sessionId, decided, continuation),
     aReopenIsDecided: (sessionId) => this.aReopenIsDecided(sessionId),
+    close: (sessionId, by) => this.close(sessionId, by),
   })
 
   private reopenForWhatWaits(

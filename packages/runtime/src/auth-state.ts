@@ -10,11 +10,8 @@ interface ServerProgram {
   readonly standing: ProviderProgramStanding
 }
 
-/**
- * Why there is no login to run on: none here, one that has expired, or a login file that is there
- * but could not be read just now.
- */
-export type LoginAbsence = 'no-login' | 'expired' | 'unreadable'
+/** Why there is no login to run on: none here, or one that has expired. */
+export type LoginAbsence = 'no-login' | 'expired'
 
 /** Every unusable state carries a reason a person can read. */
 export type AuthState =

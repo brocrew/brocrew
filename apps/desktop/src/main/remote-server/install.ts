@@ -163,3 +163,28 @@ export async function removeAgentHost(
   if (removed.code !== 0)
     throw new Error(`Removal on the server failed: ${lastLineOf(removed.stderr)}`)
 }
+
+/** How long a server may take to say which one it is; a person waits for it. */
+const LOOK_LIMIT_MS = 15_000
+
+/**
+ * Which server an address leads to: the running machine and the home folder on it, so that two
+ * names of one server are told from two servers, and whether this connection's agents have worked
+ * there. The line is marked, since a login can print others before it.
+ */
+export async function lookAtServer(
+  host: string,
+  connection: string,
+  seams: SshSeams,
+  wait = LOOK_LIMIT_MS,
+): Promise<{ readonly server: string; readonly worked: boolean }> {
+  const limit = AbortSignal.timeout(wait)
+  const script = `worked=no; [ ! -d "${agentHostFolder('$HOME', connection)}/profiles" ] || worked=yes
+echo "brocrew-server $(cat /proc/sys/kernel/random/boot_id):$(stat -c %d:%i "$HOME") $worked"`
+  const looked = await runSsh(host, inSh(script), seams, { signal: limit }).catch((error) => {
+    throw limit.aborted ? new Error("The server didn't answer in time.") : error
+  })
+  const said = /^brocrew-server ([\w-]+:\d+:\d+) (yes|no)$/m.exec(looked.stdout)
+  if (!said) throw new Error(lastLineOf(looked.stderr))
+  return { server: said[1]!, worked: said[2] === 'yes' }
+}

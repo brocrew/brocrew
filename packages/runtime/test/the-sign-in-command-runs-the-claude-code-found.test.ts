@@ -193,8 +193,8 @@ describe('everything that tells a person to run Claude Code names the same comma
     expect(asked).toBe(1)
   })
 
-  it('🔴 the sentence when BroBot could not renew an expired login', () => {
-    expect(claudeLoginNotRenewed('not-renewed', 'win32', command)).toContain(
+  it('🔴 the sentence when no Claude Code was found to renew an expired login', () => {
+    expect(claudeLoginNotRenewed('not-installed', 'win32', command)).toContain(
       `open PowerShell and run \`${command}\`, log in again`,
     )
   })

@@ -206,6 +206,13 @@ export function foldEvent(
         }
       }
       if (event.blocked !== undefined) return
+      // The refusal above it already says why this turn failed.
+      if (
+        event.state === 'failed' &&
+        event.loginRefused === true &&
+        state.turnErrorRows.some((row) => row.signInRefused)
+      )
+        return
       if (
         event.state === 'failed' &&
         event.nextStep === undefined &&

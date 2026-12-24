@@ -14,7 +14,8 @@ export function useProviderSetup(
   const api = useClientProviders()
   const state = shallowRef<ProviderSetupState | null>(null)
   const failure = ref<string | null>(null)
-  const admitting = ref(false)
+  /** Pressed, and not yet reported by the main process. */
+  const admitting = ref<Operation | null>(null)
   let unsubscribe: (() => void) | undefined
   let alive = true
   let read = 0
@@ -23,14 +24,21 @@ export function useProviderSetup(
 
   const busy = computed(
     () =>
-      admitting.value ||
+      admitting.value !== null ||
       ['installing', 'signing-in', 'cancelling'].includes(state.value?.phase ?? ''),
+  )
+  /** From the press on a sign-in until it ends or is being cancelled; an installation isn't one. */
+  const signingIn = computed(
+    () => admitting.value === 'signIn' || state.value?.phase === 'signing-in',
   )
   function accept(next: ProviderSetupState, event: boolean): void {
     if (!alive || next.provider !== provider()) return
     state.value = next
     if (event) events++
     if (next.phase === 'failed' || next.phase === 'cancelled') intent = null
+    // A sign-in or install started before this page opened, here or in a closed window.
+    if (intent === null && next.phase === 'installing') intent = { operation: 'install' }
+    if (intent === null && next.phase === 'signing-in') intent = { operation: 'signIn' }
     const finished =
       next.phase === 'installed' ? 'install' : next.phase === 'signed-in' ? 'signIn' : null
     if (finished === null || intent?.operation !== finished) return
@@ -51,7 +59,7 @@ export function useProviderSetup(
     const id = provider()
     state.value = null
     failure.value = null
-    admitting.value = false
+    admitting.value = null
     try {
       const next = await api.setup.state(id)
       if (alive && ours === read && before === events) accept(next, false)
@@ -63,7 +71,7 @@ export function useProviderSetup(
     if (busy.value) return
     failure.value = null
     intent = { operation, completed: after }
-    admitting.value = true
+    admitting.value = operation
     const ours = read
     const id = provider()
     try {
@@ -82,7 +90,7 @@ export function useProviderSetup(
         failure.value = readableError(error)
       }
     } finally {
-      if (alive && ours === read) admitting.value = false
+      if (alive && ours === read) admitting.value = null
     }
   }
   async function cancel(): Promise<void> {
@@ -93,9 +101,8 @@ export function useProviderSetup(
       if (alive) failure.value = readableError(error)
     }
   }
-  watch(provider, (_next, before) => {
+  watch(provider, () => {
     if (!enabled()) return
-    if (intent !== null) void api.setup.cancel(before).catch(() => {})
     intent = null
     void refresh()
   })
@@ -108,12 +115,12 @@ export function useProviderSetup(
     alive = false
     read++
     unsubscribe?.()
-    if (intent !== null) void api.setup.cancel(provider()).catch(() => {})
     intent = null
   })
   return {
     state,
     busy,
+    signingIn,
     error: computed(() => failure.value ?? (state.value?.error ? state.value.progress : null)),
     install: () => run('install'),
     signIn: (after?: () => void) => run('signIn', after),

@@ -2,6 +2,7 @@ import type { ConnectionKindView, ConnectionView } from '../connection-views'
 import type {
   AddedProviderConnection,
   AddProviderConnectionInput,
+  UpdatedProviderConnection,
   UpdateProviderConnectionInput,
 } from '../provider-connection-edit'
 import type {
@@ -253,7 +254,7 @@ export interface ProviderBridge {
    * what the door itself learned.
    */
   connectionViews(provider?: Provider): Promise<readonly ConnectionView[]>
-  updateProviderConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection>
+  updateProviderConnection(input: UpdateProviderConnectionInput): Promise<UpdatedProviderConnection>
   addProviderConnection(input: AddProviderConnectionInput): Promise<AddedProviderConnection>
   addServerConnection(input: {
     provider: Provider

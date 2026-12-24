@@ -50,8 +50,7 @@ const noticeOf = async (cause: 'auth_stale' | 'auth', drawnWhole = false): Promi
     presentation:
       cause === 'auth'
         ? {
-            message:
-              'This profile’s sign-in was rejected, so this conversation cannot continue. Start a new conversation to sign in again — the launcher will offer it.',
+            message: 'Claude refused this sign-in. Sign in again in Settings → Providers.',
             level: 'error',
             terminal: false,
             repeat: 'each',
@@ -99,7 +98,7 @@ describe('§2 · F6 · the stale sign-in notice', () => {
 
   it('⚑ the planted control — the OTHER credential notice is unchanged, and still says sign in again', async () => {
     const text = await noticeOf('auth')
-    expect(text).toContain('sign in again')
+    expect(text).toContain('Sign in again')
     expect(text).not.toContain('send it a message to carry on')
   })
 })

@@ -47,14 +47,16 @@ export function nameConnectionRow(
   name: string,
   description: string | null,
   baseUrl?: string,
+  sshHost?: string,
 ): boolean {
   return unlessTheNameIsTaken(() =>
     db
       .prepare(
-        `UPDATE provider_connection SET name = ?, description = ?, base_url = COALESCE(?, base_url)
+        `UPDATE provider_connection SET name = ?, description = ?, base_url = COALESCE(?, base_url),
+            ssh_host = COALESCE(?, ssh_host)
           WHERE id = ? AND provider = ?`,
       )
-      .run(name, description, baseUrl ?? null, row.id, row.provider),
+      .run(name, description, baseUrl ?? null, sshHost ?? null, row.id, row.provider),
   )
 }
 
@@ -124,6 +126,19 @@ export function removedServerRow(
        WHERE provider = ? AND ssh_host = ? AND enabled = 0 ORDER BY rowid DESC LIMIT 1`,
     )
     .get(provider, sshHost) as { id: string } | undefined
+}
+
+/** The SSH hosts of the provider's removed servers, the last added first. */
+export function removedServerHosts(db: AppDatabase, provider: string): string[] {
+  return (
+    db
+      .prepare(
+        `SELECT ssh_host FROM provider_connection
+         WHERE provider = ? AND ssh_host IS NOT NULL AND enabled = 0
+         GROUP BY ssh_host ORDER BY max(rowid) DESC`,
+      )
+      .all(provider) as { ssh_host: string }[]
+  ).map((row) => row.ssh_host)
 }
 
 /** Enable a removed row under a name; `false` when the provider already has one by this name. */

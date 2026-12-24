@@ -37,10 +37,10 @@ const CLAUDE_RENEWAL_TIME_LIMIT_MS = 60_000
 const CLAUDE_CHECK_TIME_LIMIT_MS = 30_000
 
 /**
- * A later call may retry a failed login after this, so a passing failure (such as a
- * network not back yet) does not stick.
+ * A later call may retry a failed login after this. Short, so a network that was not back yet costs
+ * a person seconds; nothing retries by itself.
  */
-const CLAUDE_RENEWAL_RETRY_MS = 5 * 60_000
+const CLAUDE_RENEWAL_RETRY_MS = 15_000
 
 const STOP_GRACE_MS = 5_000
 
@@ -349,6 +349,8 @@ export function claudeLoginRenewer(
       notRenewed = null
       return 'renewed'
     }
+    // Claude Code empties a login its provider refused: there is none left to renew, only to replace.
+    if (after !== null && tokenOf(after) === null) return 'not-needed'
     console.warn('Claude Code ran without replacing the login BroCrew could not use.')
     failed(token)
     return 'not-renewed'

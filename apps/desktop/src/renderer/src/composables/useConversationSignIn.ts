@@ -4,7 +4,9 @@ import { useSignInOfConversation, type ProfileSignIn } from './useProfileSignIn'
 import { useClientApi } from '../client-provider/injection'
 import { useProviderNames } from './useProviderNames'
 import { useProviderSetup } from './useProviderSetup'
+import { useServerSignIn } from './useServerSignIn'
 import { profileItRunsAs, type SessionRecord } from '../lib/session-record'
+import type { NoticeItem } from '../lib/transcript'
 import { reopeningHeldBy, reopeningSays } from '../lib/reopening'
 
 /**
@@ -42,14 +44,25 @@ export function useConversationSignIn(
       ? useSignInOfConversation(meta, profileId, signInClient)
       : null
   })
-  const signInRefused = computed(() => {
+  /** The newest such notice since the person's last message. */
+  function noticeSince(is: (notice: NoticeItem) => boolean): string | null {
     for (let index = transcript.value.items.length - 1; index >= 0; index--) {
       const item = transcript.value.items[index]
       if (item?.kind === 'user') return null
-      if (item?.kind === 'notice' && item.signIn?.state === 'refused') return item.id
+      if (item?.kind === 'notice' && is(item)) return item.id
     }
     return null
-  })
+  }
+  /** A refusal whose notice carries its own sign-in button. */
+  const signInRefused = computed(() => noticeSince((item) => item.signIn?.state === 'refused'))
+  /** One whose notice only says it: the panel under it offers the sign-in. */
+  const signInRefusedInWords = computed(() => noticeSince((item) => item.signInRefused === true))
+  const serverSignIn = useServerSignIn(
+    () => props.record,
+    () => signInRefusedInWords.value,
+    signInClient,
+    props.desktopActions !== false,
+  )
   const signInTarget = ref<string | null>(null)
   const signInRenewedFor = ref<string | null>(null)
   const signInSetup = useProviderSetup(
@@ -65,13 +78,26 @@ export function useConversationSignIn(
     },
     () => props.desktopActions !== false,
   )
+  // A sign-in already running for this provider when the conversation opens is the one it waits for.
+  watch(
+    () => [signInSetup.state.value?.phase, signInRefused.value] as const,
+    ([phase, refused]) => {
+      if (phase === 'signing-in' && refused) signInTarget.value = props.record.sessionId
+    },
+    { immediate: true },
+  )
   async function signInAgain(): Promise<void> {
     signInRenewedFor.value = null
     signInTarget.value = props.record.sessionId
     await signInSetup.signIn()
   }
   watch(
-    () => [profileSignIn.value, props.record.error, signInRefused.value] as const,
+    () =>
+      [
+        profileSignIn.value,
+        props.record.error,
+        signInRefused.value ?? signInRefusedInWords.value,
+      ] as const,
     ([signIn, error, refused], before) => {
       if (refused !== before?.[2]) signInRenewedFor.value = null
       if (signIn === null || (error === null && !refused)) return
@@ -88,6 +114,32 @@ export function useConversationSignIn(
   const signInNeeded = computed(() => {
     const state = profileSignIn.value?.auth?.state
     return state === 'stale' || state === 'absent'
+  })
+  const signInBoxed = computed(() => signInNeeded.value || serverSignIn.saysWhy.value)
+  /**
+   * The refused sign-in whose words wait for what is known now: a box has said it, or the person
+   * comes back to it and may have put it right meanwhile.
+   */
+  const waitsForACheck = ref<string | null>(null)
+  watch(
+    () => [props.record.sessionId, serverSignIn.refusedMessage.value, signInBoxed.value] as const,
+    ([sessionId, message, boxed], before) => {
+      if (boxed || sessionId !== before?.[0]) waitsForACheck.value = message
+      else if (message !== before[1]) waitsForACheck.value = null
+    },
+    { immediate: true },
+  )
+  /** Its words stay away while a box says it, while it is checked, and once it works. */
+  const refusalLeftToTheBox = computed(() => {
+    const message = serverSignIn.refusedMessage.value
+    if (props.desktopActions === false || message === null || message !== waitsForACheck.value)
+      return false
+    const own = profileSignIn.value
+    const access = serverSignIn.access.value
+    if (own === null && access === null) return serverSignIn.unread.value
+    const auth = own?.auth ?? access?.auth.value ?? null
+    const asking = (own?.busy ?? access?.authBusy.value) === 'checking'
+    return signInBoxed.value || asking || auth === null || auth.state === 'usable'
   })
 
   /**
@@ -140,6 +192,8 @@ export function useConversationSignIn(
     providerName,
     profileSignIn,
     signInRefused,
+    serverSignIn,
+    refusalLeftToTheBox,
     signInTarget,
     signInRenewedFor,
     signInSetup,

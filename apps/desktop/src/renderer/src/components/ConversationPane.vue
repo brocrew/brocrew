@@ -44,6 +44,7 @@ import ConversationMain from './ConversationMain.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
 import SignInPanel from './SignInPanel.vue'
+import ServerConnectionPart from './ServerConnectionPart.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import { recordFailureWords } from '../lib/front-door-words'
 import { DISCONNECTED_BLOCK } from '../lib/send-refusals'
@@ -124,6 +125,8 @@ const {
   providerName,
   profileSignIn,
   signInRefused,
+  serverSignIn,
+  refusalLeftToTheBox,
   signInTarget,
   signInRenewedFor,
   signInSetup,
@@ -134,6 +137,16 @@ const {
   signInBarCost,
   signInChangedSays,
 } = useConversationSignIn(props, transcript, control, emit)
+/**
+ * Whether the refusal shown in the conversation has its own button; else the panel below offers it.
+ * While a command runs the button is only briefly away, so the panel does not step in for it.
+ */
+const refusalHasItsButton = computed(
+  () =>
+    signInRefused.value !== null &&
+    (props.record.meta?.cannotTakeAMessage ?? null) === null &&
+    control.value.ended,
+)
 
 const {
   canStopBackgroundWork,
@@ -325,6 +338,12 @@ onUnmounted(() => {
 })
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
+
+function openProviders(): void {
+  const provider = props.record.meta?.provider
+  if (provider !== undefined) emit('openProviders', provider)
+}
+
 /** Getters, so the changing fields stay reactive. */
 const fromPane: PanelFromThePane = {
   canOpenInputs: true,
@@ -501,12 +520,10 @@ const fromPane: PanelFromThePane = {
           :identities="props.identities ?? null"
           :provider="props.record.meta?.provider ?? null"
           :can-recover-sign-in="
-            signInRefused !== null &&
+            refusalHasItsButton &&
             props.record.phase !== 'closing' &&
-            (props.record.meta?.cannotTakeAMessage ?? null) === null &&
             profileSignIn !== null &&
-            canReopenSignIn &&
-            control.ended
+            canReopenSignIn
           "
           :sign-in-expired="signInNeeded"
           :sign-in-renewed="signInRenewedFor === props.record.sessionId"
@@ -569,13 +586,34 @@ const fromPane: PanelFromThePane = {
         <!-- This session's own failures, next to the session they belong to rather than at the top
              of the app, where they would be indistinguishable from another chat's. -->
         <p
-          v-if="props.record.error && props.record.error !== DISCONNECTED_BLOCK"
+          v-if="
+            props.record.error && props.record.error !== DISCONNECTED_BLOCK && !refusalLeftToTheBox
+          "
           class="pane-error"
           data-cy="session-error"
         >
           {{ errorWords ?? props.record.error }}
         </p>
         <ErrorDetails v-if="props.record.error && errorWords" :detail="props.record.error" />
+        <div
+          v-if="serverSignIn.saysWhy.value && serverSignIn.server.value"
+          class="pane-sign-in"
+          data-cy="pane-server-sign-in"
+        >
+          <ServerConnectionPart
+            :connection="serverSignIn.server.value"
+            :actions="['check']"
+            :access="serverSignIn.access.value!"
+            half="said"
+          />
+          <ServerConnectionPart
+            v-if="serverSignIn.access.value!.authBusy.value === 'checking'"
+            :connection="serverSignIn.server.value"
+            :actions="['check']"
+            :access="serverSignIn.access.value!"
+            half="actions"
+          />
+        </div>
         <ProviderSetupProgress
           v-if="signInRefused && signInTarget === props.record.sessionId"
           :progress="signInSetup.state.value?.progress ?? ''"
@@ -591,7 +629,7 @@ const fromPane: PanelFromThePane = {
           Cancel sign-in
         </button>
         <div
-          v-if="profileSignIn && signInNeeded && !signInRefused"
+          v-if="profileSignIn && signInNeeded && !refusalHasItsButton"
           class="pane-sign-in"
           data-cy="pane-sign-in"
         >
@@ -608,7 +646,12 @@ const fromPane: PanelFromThePane = {
             :busy="profileSignIn.busy"
             :notice="profileSignIn.notice"
             :notice-summary="profileSignIn.noticeSummary"
-            @check="profileSignIn.check(true)"
+            :offer-providers="
+              (props.capabilities?.[props.record.meta!.provider]?.signIn.state ?? 'available') !==
+              'available'
+            "
+            @open-providers="openProviders()"
+            @check="profileSignIn.checkAgain()"
             @reprovision="profileSignIn.copyMachineSignIn()"
             @sign-in="profileSignIn.signIn()"
             @cancel-sign-in="profileSignIn.cancel()"

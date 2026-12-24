@@ -54,6 +54,11 @@ async function checkAgain(m: ReturnType<typeof mount>): Promise<HTMLButtonElemen
     (button) => button.textContent?.trim() === 'Check again',
   )!
 }
+/** Every button that reads "Cancel sign-in". */
+const cancelSignIns = (m: ReturnType<typeof mount>): Element[] =>
+  [...m.host.querySelectorAll('button')].filter(
+    (button) => button.textContent?.trim() === 'Cancel sign-in',
+  )
 async function settle() {
   for (let i = 0; i < 6; i++) {
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -297,6 +302,7 @@ it('runs one mocked installer gesture, reports progress, and cancels without a t
   expect(bridge.install).toHaveBeenCalledExactlyOnceWith('claude')
   expect(m.q('install-program').hasAttribute('disabled')).toBe(true)
   expect(m.q('install-progress').textContent).toContain('Downloading Claude Code')
+  expect(cancelSignIns(m)).toHaveLength(0)
   m.q('install-program').click()
   expect(bridge.install).toHaveBeenCalledTimes(1)
   m.q('install-cancel').click()
@@ -369,6 +375,7 @@ it('uses CLI-owned browser sign-in and automatically retries a warming model cat
   expect(m.q('native-sign-in-link').getAttribute('href')).toBe(
     'https://claude.ai/oauth/authorize?state=fictional-harbor',
   )
+  expect(cancelSignIns(m).length).toBeGreaterThan(0)
   signedIn()
   publish({
     phase: 'signed-in',
@@ -417,16 +424,25 @@ it('shows a persistent catalogue failure only after the bounded post-Check retri
   expect(modelList).toHaveBeenCalledTimes(before + 6)
 })
 
-it('drops late setup completion after the card closes and cancels its own operation', async () => {
-  const { m, bridge, publish, readVersions } = fixture()
+it('an install keeps going when the card closes, and the card shows it finish on return', async () => {
+  const { m, props, bridge, publish, readVersions } = fixture()
   await settle()
   m.q('install-program').click()
   await settle()
   m.unmount()
-  publish({ phase: 'installed', progress: 'Installed.', exitCode: 0 })
   await settle()
-  expect(bridge.cancel).toHaveBeenCalledExactlyOnceWith('claude')
-  expect(readVersions).not.toHaveBeenCalled()
+  expect(bridge.cancel).not.toHaveBeenCalled()
+  const back = mount(
+    defineComponent({ setup: () => () => h(ScreenCard, { ...props }) }),
+    {},
+    { width: 800, height: 1200 },
+  )
+  await settle()
+  expect(back.q('install-progress').textContent).toContain('Downloading Claude Code')
+  expect(back.q('install-program').hasAttribute('disabled')).toBe(true)
+  publish({ phase: 'installed', progress: 'Installed.', exitCode: 0 })
+  await vi.waitFor(() => expect(readVersions).toHaveBeenCalledTimes(1))
+  expect(bridge.cancel).not.toHaveBeenCalled()
 })
 
 it('does not start a catalogue retry when a pending Check finishes after close', async () => {
