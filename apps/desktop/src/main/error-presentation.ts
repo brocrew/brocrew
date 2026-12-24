@@ -120,7 +120,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
   if (
     event.onAServer === true &&
     event.onAKey !== true &&
-    event.presentation?.providersWords !== true &&
+    event.presentation === undefined &&
     (event.cause === 'auth' || event.cause === 'auth_stale')
   )
     return presented(event, {
