@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MovedFrom from './MovedFrom.vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import type { TranscriptItem, UserItem } from '../lib/transcript'
@@ -12,6 +13,7 @@ import AttachmentChips from './AttachmentChips.vue'
 
 const props = defineProps<{
   item: UserItem & Pick<TranscriptItem, 'at' | 'ordinal'>
+  canOpenMoveSource?: (sessionId: string) => boolean
   /** This conversation's paths. Absent: a path in the message stays plain text. */
   paths?: PathsHere | null
 }>()
@@ -42,14 +44,13 @@ const paths = usePathsIn(
         <!-- Keep time outside the body so copying and searching return the person's words. -->
         <span class="time">{{ clockTime(item.at) }}</span>
       </div>
-      <button
+      <MovedFrom
         v-if="item.movedFrom"
-        type="button"
+        :origin="item.movedFrom"
+        :can-open="canOpenMoveSource"
         data-cy="moved-from"
-        @click="emit('openConversation', item.movedFrom.sessionId)"
-      >
-        Moved from {{ item.movedFrom.name }}.
-      </button>
+        @open-conversation="(id) => emit('openConversation', id)"
+      />
       <div
         class="msg-body"
         data-cy="user-message"
