@@ -3,10 +3,11 @@
 import { spawnSync } from 'node:child_process'
 import { rowsOf } from './windows-update-test.mjs'
 
-function powershell(script) {
+/** Runs `script` in Windows PowerShell and answers what it printed. */
+export function powershell(script) {
   const run = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
     encoding: 'utf8',
-    timeout: 60_000,
+    timeout: 120_000,
     windowsHide: true,
   })
   if (run.status !== 0)

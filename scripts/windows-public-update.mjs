@@ -53,7 +53,7 @@ import {
   mainProcesses,
   rowsOf,
 } from './lib/windows-update-test.mjs'
-import { pictureOfTheScreen, showsItsWindow } from './lib/windows-screen.mjs'
+import { pictureOfTheScreen, powershell, showsItsWindow } from './lib/windows-screen.mjs'
 import { readUpdateFile } from './release-check.mjs'
 
 /** From the press on Restart to update until the new version runs. A slow hosted machine took 200 s. */
@@ -120,16 +120,6 @@ const summary = {
   steps: {},
 }
 
-function powershell(script) {
-  const run = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-    encoding: 'utf8',
-    timeout: 120_000,
-    windowsHide: true,
-  })
-  if (run.status !== 0)
-    throw new Error(`PowerShell exited ${String(run.status)}: ${String(run.stderr).slice(0, 400)}`)
-  return run.stdout
-}
 const appsEntries = () =>
   broBotEntries(
     rowsOf(
@@ -141,7 +131,7 @@ const appsEntries = () =>
 const broBotProcesses = () =>
   rowsOf(
     powershell(
-      `Get-CimInstance Win32_Process -Filter "Name='BroCrew.exe'" | Select-Object ProcessId,CommandLine,ExecutablePath | ConvertTo-Json -Compress`,
+      `Get-CimInstance Win32_Process -Filter "Name='BroCrew.exe'" | Select-Object ProcessId,CommandLine,ExecutablePath,@{n='Created';e={$_.CreationDate.ToUniversalTime().ToString('o')}} | ConvertTo-Json -Compress`,
     ),
   )
 
@@ -162,15 +152,14 @@ const namedFolder =
     : null
 const dataFolder = namedFolder ?? defaultFolder
 const appLog = join(dataFolder, 'logs', 'brocrew.log')
-/** Whether a window of the app has been given its list of conversations since `time`. */
-const listedSince = (time) =>
+/** Whether a launch of the app that began after `time` has given its window the conversations. */
+const listedByALaunchSince = (time) =>
   readFileSync(appLog, 'utf8')
     .split('\n')
-    .some(
-      (line) =>
-        /\(startup\)\s+first-list end/.test(line) &&
-        line.slice(1, 25) >= new Date(time).toISOString(),
-    )
+    .some((line) => {
+      const launch = /\(startup\)\s+first-list end \{ launch: '([^']+)'/.exec(line)?.[1]
+      return launch !== undefined && Date.parse(launch) >= Date.parse(time)
+    })
 if (existsSync(defaultFolder) || existsSync(dataFolder) || appsEntries().length > 0) {
   console.error('BroCrew is already installed here, or has data: refusing.')
   process.exit(2)
@@ -276,16 +265,22 @@ try {
   await press(old.cdp, '[data-cy="updates-restart"]')
 
   // ── BroCrew comes back by itself, once, as the new version ───────────────────────────────────
+  // One deadline, counted from the press; a failure waits no longer than that either.
   const back = await until(
     () => {
       if (appsEntries()[0]?.DisplayVersion !== after.version) return null
       const started = cameBack(broBotProcesses(), namedFolder)
-      if (started === null || !showsItsWindow(started.ProcessId) || !listedSince(pressed))
+      // The list must have been given to this very process: a launch that began after it did.
+      if (
+        started === null ||
+        !showsItsWindow(started.ProcessId) ||
+        !listedByALaunchSince(started.Created)
+      )
         return null
       backAt = Date.now()
       return started
     },
-    COMES_BACK_WITHIN_MS,
+    pressed + COMES_BACK_WITHIN_MS - Date.now(),
     3_000,
   )
   summary.steps.back = back && { ...back, seconds: (backAt - pressed) / 1000 }
