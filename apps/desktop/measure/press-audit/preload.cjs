@@ -27,7 +27,7 @@ const session = {
   instructions:{injected:[],agentMemory:[],provider:[],refused:[],note:'',recallsReported:false,writesReported:false,composed:null},
 }
 const called = {address:'W1',title:'Fictional inventory',profileFallback:false}
-const listed = {...session,status:'working',running:'held',state,named:null,called,adoptedAt:null,hasTranscript:true,lastEnding:null,updatedAt:now,child:null,resumeRefusal:null}
+const listed = {...session,status:'working',running:'in-a-window',state,named:null,called,adoptedAt:null,hasTranscript:true,lastEnding:null,updatedAt:now,child:null,resumeRefusal:null}
 const epoch = { run:'press-fixture',n:0 }
 let seq = 0
 const archivedId = 'sess_archived_fixture'
@@ -39,7 +39,7 @@ const archived = {
 }
 const archiveEvents = [
   {type:'user_turn',text:'Fictional words moved between conversations.',
-    movedFrom:{sessionId,name:'Fictional inventory'}},
+    movedFrom:{sessionId,name:'Fictional inventory',ordinal:0,requestId:'req_move_fixture'}},
 ]
 const archiveHistory = {...history,entries:archiveEvents.map((event,ordinal)=>({event,ordinal,at:now+ordinal}))}
 const calls = []
@@ -86,4 +86,22 @@ contextBridge.exposeInMainWorld('api',{
   },
   onNavigate:listen,onClosing:listen,onLocalZone:listen,localZone:no,
   getAppInfo:async () => ({name:'BroCrew',windowTitle:'BroCrew',version:'0.0.0',step:'fixture',workspace:{name:'Fictional shelves',path:cwd,isDefault:false},build:{id:'fixture',commit:'',dirty:false,branches:null},db:{migrationsApplied:0,providerSessionCount:1}}),
+})
+
+const recoveryRow = (id,title) => ({
+  id,title,agent:'Fictional worker',provider:'claude',providerName:'Claude',createdAt:now-60000,updatedAt:now,
+})
+contextBridge.exposeInMainWorld('recovery',{
+  zone:no,onProgress:listen,onVerdict:listen,
+  verdict:async () => ({kind:'history-only',database:'/fictional/copy.sqlite',gate:{
+    format:'brobot-history-only',version:1,restoreId:'restore-fixture',checkpointId:'checkpoint-fixture',
+    checkpointCreatedAt:new Date(now).toISOString(),installed:[],preserved:'fictional-copy',preservedFiles:[],
+  }}),
+  history:{
+    conversations:async () => [recoveryRow(archivedId,archived.title),recoveryRow(sessionId,'Fictional inventory')],
+    transcript:async (id) => {
+      calls.push(['recovery.transcript',id])
+      return id === archivedId ? archiveHistory.entries : history.entries
+    },
+  },
 })

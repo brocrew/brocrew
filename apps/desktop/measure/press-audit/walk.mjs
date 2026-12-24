@@ -14,6 +14,8 @@ const faults = []
 try {
   page = await app.firstWindow()
   page.on('pageerror',(error) => faults.push(error.message))
+  page.on('console', message => faults.push(message.text()))
+  await page.waitForURL(/index\.html$/, {timeout: 10000})
   const find = name => page.locator(`[data-cy="${name}"]`)
   await find('rail-conversations').waitFor({timeout:20000})
   for (const [name,press] of [
@@ -50,9 +52,27 @@ try {
     }
     await page.screenshot({path:join(out,name+'-after.png')})
   }
+  try {
+    let recovery = app.windows().find(w => w.url().endsWith('/recovery.html'))
+    if (!recovery) recovery = app.windows().find(w => w !== page) ?? await app.waitForEvent('window', {timeout:10000})
+    await recovery.waitForURL(/recovery\.html$/, {timeout:10000})
+    await recovery.locator('[data-cy="recovery-conversation"]').getByText('Archived fictional inventory').click({timeout:15000})
+    const link = recovery.locator('[data-cy="moved-from"]')
+    await link.screenshot({path:join(out,'recovery-moved-from-button.png')})
+    const before = await recovery.evaluate(() => window.pressEvidence.calls())
+    await link.click()
+    await recovery.waitForTimeout(300)
+    const after = await recovery.evaluate(() => window.pressEvidence.calls())
+    await writeFile(join(out,'recovery-moved-from.json'),JSON.stringify({
+      before,after,title:await recovery.locator('[data-cy="recovery-reader-title"]').innerText(),
+    },null,2))
+    await recovery.screenshot({path:join(out,'recovery-moved-from-after.png')})
+  } catch (error) {
+    await writeFile(join(out,'recovery-moved-from.json'),JSON.stringify({error:error.message},null,2))
+  }
 } finally {
   if (page) {
-    await writeFile(join(out,'diagnostics.json'),JSON.stringify({faults,body:await page.locator('body').innerText()},null,2))
+    await writeFile(join(out,'diagnostics.json'),JSON.stringify({faults,...await page.evaluate(() => ({url: location.href, scripts: [...document.scripts].map(script => script.src), body: document.body.innerText, bridge: Object.keys(window.api ?? {})}))},null,2))
     await page.screenshot({path:join(out,'window.png')})
   }
   await app.close()

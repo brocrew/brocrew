@@ -27,6 +27,15 @@ jobs:
           git rev-parse HEAD HEAD^{tree}
           mkdir -p "$RUNNER_TEMP/press-evidence"
           xvfb-run -a pnpm --filter @brobot2/desktop exec node measure/press-audit/walk.mjs
+      - if: always()
+        run: |
+          for file in "$RUNNER_TEMP/press-evidence/"*.json "$RUNNER_TEMP/press-evidence/boot.log"; do
+            if test -f "$file"; then
+              basename "$file"
+              head -c 8000 "$file"
+              echo
+            fi
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
