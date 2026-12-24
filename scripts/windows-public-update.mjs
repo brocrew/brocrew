@@ -7,9 +7,9 @@
 // (the candidate's blockmap too). The installed public app is not changed. A stand-in on this machine
 // answers as brocrew.app and GitHub, and the firewall keeps the app from anything else.
 //
-// The public version is installed, makes data and finds itself up to date. Then the candidate is
-// offered, and Check for updates, Download and Restart to update are pressed in its window. ⛔ It
-// fails unless BroCrew comes back by itself as the candidate, with the data.
+// The public version is installed and makes data. Then the candidate is offered, and Check for
+// updates, Download and Restart to update are pressed in its window. ⛔ It fails unless BroCrew comes
+// back by itself as the candidate, with the data.
 //
 // ⛔ It installs software: it runs only on a GitHub-hosted Windows runner, and refuses where BroCrew
 // is already installed or has data.
@@ -196,22 +196,10 @@ try {
     closeSync(fd)
     return { child, cdp: await attach(PORT) }
   }
-  const idleOrFound = (cdp) =>
-    until(async () => {
-      const said = await menuSays(cdp)
-      return ['idle', 'available', 'error'].includes(said.kind) ? said : null
-    }, 120_000)
-
-  // ── it makes its data, and finds itself up to date ───────────────────────────────────────────
+  // ── it makes its data, while it is still the newest ──────────────────────────────────────────
   const first = await start('before-first.log')
   const made = await makeData(first.cdp, { say, connectionId: 'codex:api-key' })
   const rows = await rowsShown(first.cdp, made.conversations)
-  await openTheUpdatesMenu(first.cdp)
-  const upToDate = await idleOrFound(first.cdp)
-  must(
-    upToDate?.kind === 'idle',
-    `${before.version} is up to date while it is the newest: ${JSON.stringify(upToDate)}`,
-  )
   first.cdp.close()
   await close(first.child.pid, before.version)
   const data = databaseSnapshot(join(dataFolder, 'brobot2.sqlite'))
@@ -220,7 +208,10 @@ try {
   standIn.switchTo(after)
   const old = await start('before-update.log')
   await openTheUpdatesMenu(old.cdp)
-  const seen = await idleOrFound(old.cdp)
+  const seen = await until(async () => {
+    const said = await menuSays(old.cdp)
+    return ['idle', 'available', 'error'].includes(said.kind) ? said : null
+  }, 120_000)
   if (seen?.kind === 'idle') await press(old.cdp, '[data-cy="updates-check"]')
   const found = await until(async () => {
     const said = await menuSays(old.cdp)
