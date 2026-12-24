@@ -44,7 +44,7 @@ import { signInFact } from '../composables/useProfileSignIn'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
-import { runsOnSignIn, takesAKey } from '../lib/connection-kinds'
+import { runsOnSignIn, serverNotReached, takesAKey } from '../lib/connection-kinds'
 import type { SendIntent } from '../lib/session-store'
 import PromptComposer from './PromptComposer.vue'
 import SessionHeader from './SessionHeader.vue'
@@ -453,7 +453,7 @@ function keyProblem(provider: Provider): string | null {
 }
 function problemSaid(provider: Provider): string {
   if (provider === props.defaultProvider && unreachedServer.value !== null)
-    return `${unreachedServer.value} can't be reached.`
+    return serverNotReached(unreachedServer.value)
   const ofItsKey = keyProblem(provider)
   return ofItsKey === null
     ? notReady(provider)

@@ -819,9 +819,9 @@ describe.skipIf(process.platform === 'win32')(
       try {
         const answer = await checkAgentHost({ ...TARGET, host: 'lan-box' }, program, options())
         expect(answer).toMatchObject({ state: 'cannot-connect', command: 'ssh lan-box' })
-        expect(answer.reason).toBe(
-          'ssh: connect to host lan-box port 22: No route to host. ' +
-            'If Terminal connects, allow BroCrew in Privacy & Security → Local Network (macOS 15+).',
+        expect(answer.reason).toBe('ssh: connect to host lan-box port 22: No route to host')
+        expect(answer.hint).toBe(
+          'If Terminal connects, allow BroCrew in Privacy & Security → Local Network (macOS 15+).',
         )
       } finally {
         Object.defineProperty(process, 'platform', { value: platform, configurable: true })

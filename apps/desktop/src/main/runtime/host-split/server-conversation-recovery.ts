@@ -358,7 +358,9 @@ export class ServerConversationRecovery {
           if (early !== null) return early
           const standing = await check
           if (standing.auth.state !== 'usable') {
-            failure = 'reason' in standing.auth ? standing.auth.reason : undefined
+            const { reason } = standing.auth
+            const hint = standing.auth.state === 'unknown' ? standing.auth.hint : undefined
+            failure = hint === undefined ? reason : `${reason}. ${hint}`
             return null
           }
           return reconnect()

@@ -162,9 +162,10 @@ async function checkOnce(
     return error instanceof SshFailed
       ? {
           state: 'cannot-connect',
-          reason: withLocalNetworkSwitch(reason),
+          reason,
           command: `ssh ${pasteQuoted(host)}`,
           linkFailed: true,
+          ...localNetworkSwitch(reason),
         }
       : { state: 'cannot-connect', reason }
   }
@@ -172,11 +173,13 @@ async function checkOnce(
 
 /** From macOS 15, ssh to an address on the person's own network can fail this way while BroCrew
  * lacks its Local Network permission, though Terminal, which is exempt, connects. Other causes
- * give the same words, so the line says when it applies. */
-function withLocalNetworkSwitch(reason: string): string {
+ * give the same words, so the hint says when it applies. */
+function localNetworkSwitch(reason: string): Pick<ServerState, 'hint'> {
   return process.platform === 'darwin' && reason.includes('No route to host')
-    ? `${reason}. If Terminal connects, allow BroCrew in Privacy & Security → Local Network (macOS 15+).`
-    : reason
+    ? {
+        hint: 'If Terminal connects, allow BroCrew in Privacy & Security → Local Network (macOS 15+).',
+      }
+    : {}
 }
 
 /** The model list the server's provider reads, without installing anything. */
