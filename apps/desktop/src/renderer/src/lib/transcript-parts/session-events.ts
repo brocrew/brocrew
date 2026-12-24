@@ -299,9 +299,15 @@ export function foldEvent(
           }
           return
         }
+        const signInRefused =
+          (event.cause === 'auth' || event.cause === 'auth_stale') && event.onAKey !== true
+        // What a provider sends for itself is kept as a row and never drawn.
+        const lastSaid = state.items.filter((item) => item.kind !== 'unknown').at(-1)
         if (
           event.presentation?.repeat !== 'same-message-once' ||
-          state.lastError?.shown !== shown
+          state.lastError?.shown !== shown ||
+          // After other words it is why the turn stopped now, so it is said again below them.
+          (signInRefused && !(lastSaid?.kind === 'notice' && lastSaid.signInRefused === true))
         ) {
           const said = notice(
             state,
@@ -310,8 +316,7 @@ export function foldEvent(
             event.presentation?.providersWords === true,
             event.didNotStart?.printed,
           )
-          if ((event.cause === 'auth' || event.cause === 'auth_stale') && event.onAKey !== true)
-            said.signInRefused = true
+          if (signInRefused) said.signInRefused = true
         }
         state.lastError = {
           raw: event.message,
