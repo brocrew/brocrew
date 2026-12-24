@@ -20,7 +20,6 @@ export interface HomeAuthOperations {
   ): Promise<AuthState>
   reprovision(
     profileId: string,
-    stillWanted: (() => boolean) | undefined,
     connection: ProviderConnection,
   ): ReprovisionOutcome | Promise<ReprovisionOutcome>
   signIn(

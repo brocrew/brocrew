@@ -214,27 +214,6 @@ export interface CheckProviderAuthInput extends ProviderProfileInput {
   probe?: boolean
 }
 
-/** The result of a person's request to replace this install's profile sign-ins. */
-export interface ProviderHomesReprovision {
-  readonly replaced: number
-  readonly pending: number
-  readonly skipped: number
-  readonly failed: number
-  readonly profiles: readonly (
-    | { readonly profileId: string; readonly state: 'replaced' | 'pending' }
-    | {
-        readonly profileId: string
-        readonly state: 'skipped'
-        readonly reason: 'not-the-program-login' | 'key-status-unavailable' | 'unchanged'
-      }
-    | {
-        readonly profileId: string
-        readonly state: 'failed'
-        readonly reason: 'copy-failed' | 'restart-failed' | 'stop-failed'
-      }
-  )[]
-}
-
 export interface ProviderProfileInput {
   provider: Provider
   profileId?: string
@@ -326,11 +305,6 @@ export interface ProviderBridge {
    * program, not inferred from an error sentence.
    */
   checkProviderAuth(input: CheckProviderAuthInput): Promise<AuthState>
-  /** Re-copy this install’s profile homes, preserving keys and running tasks; reopen idle sessions. */
-  reprovisionProviderHomes(input: {
-    provider: Provider
-    statusOnly?: boolean
-  }): Promise<ProviderHomesReprovision>
   /** Withdraw an in-flight sign-in. Safe when there is none. */
   cancelProviderSignIn(input: ProviderProfileInput): Promise<void>
 }

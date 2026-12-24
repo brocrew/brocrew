@@ -248,7 +248,6 @@ export type RuntimeCommand =
   // Keyed by profile, because a credential belongs to a provider home.
   | ({ kind: 'checkProviderAuth' } & CheckProviderAuthInput)
   | ({ kind: 'reprovisionProviderAuth' } & ProviderProfileInput & { connectionId?: string })
-  | { kind: 'reprovisionProviderHomes'; provider: Provider; statusOnly?: boolean }
   | ({ kind: 'signInProvider' } & ProviderProfileInput & { connectionId?: string })
   | ({ kind: 'cancelProviderSignIn' } & ProviderProfileInput)
   | { kind: 'agentIdentities' }

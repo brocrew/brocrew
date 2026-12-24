@@ -511,8 +511,8 @@ function forwardAuth(auth: Readonly<Record<Provider, HomeAuthOperations>>): Prov
     probe: (provider, profileId, signal, connection) =>
       auth[provider].probe?.(profileId, signal, connection) ??
       auth[provider].check(profileId, signal, connection),
-    reprovision: (provider, profileId, stillWanted, connection) =>
-      auth[provider].reprovision(profileId, stillWanted, connection),
+    reprovision: (provider, profileId, connection) =>
+      auth[provider].reprovision(profileId, connection),
     signIn: (provider, profileId, signal, connection) =>
       auth[provider].signIn(profileId, signal, connection),
   }
