@@ -26,6 +26,7 @@ import type {
   RoutedRequest,
 } from '../../../shared/question-contracts'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
+import type { RuntimeEventMessage } from '../../../shared/runtime-ipc'
 import type { MoveReceipt } from '../../../shared/move-contracts'
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import type { SessionModelsStore } from '../../database/sqlite/agents/store-operations'
@@ -373,6 +374,11 @@ export interface SessionStore
   beginGeneration(sessionId: string): number
   clearOrphanBuilds(running: ReadonlySet<string>, owners?: ReadonlySet<string>): number
   settleOrphanRuns(at: number, running: ReadonlySet<string>, owners?: ReadonlySet<string>): number
+  /**
+   * Writes the ending a close writes into a conversation whose turn the app found open at a start
+   * and closed `unknown`, when nothing in the conversation ends it yet; the row it wrote, if any.
+   */
+  markTheCutTurn(sessionId: string, turnId: string, at: number): RuntimeEventMessage | null
   whatACrashLeftRunning(running: ReadonlySet<string>): readonly LeftRunning[]
   recordedTurnOpening(sessionId: string, turnId: string): UserTurnEvent | null
   recordedTurnMessage(
