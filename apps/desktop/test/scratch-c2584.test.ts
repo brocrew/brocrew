@@ -38,6 +38,14 @@ describe('a parent coming back reads its holders given work in the window worker
       }
     },
   })
+  const framesOf = (): string =>
+    (new Error().stack ?? '')
+      .split('\n')
+      .slice(2, 14)
+      .filter((line) => line.includes('/src/main/'))
+      .map((line) => line.trim().replace(/^at /, '').replace(/\(.*\/src\/main\//, '(').replace(/^.*\/src\/main\//, ''))
+      .join(' < ')
+
   const events = (id: string) => world.store.events(id).map((entry) => entry.event)
   const cardOn = permissionCardOn(events)
   const toldAbout = (parent: string) =>
@@ -69,26 +77,19 @@ describe('a parent coming back reads its holders given work in the window worker
     world.window.alive = false
     // A second store object, as a new launch has.
     const store = createSessionStore(world.db, world.tick)
-    const foldedOnMain = vi.spyOn(store, 'piecesGivenBy')
+    const real = store.piecesGivenBy.bind(store)
+    const seen: string[] = []
+    const foldedOnMain = vi.spyOn(store, 'piecesGivenBy').mockImplementation((...args) => {
+      seen.push(`${String(args[0])}${args[2] === 'open' ? ' open' : ' all'} :: ${framesOf()}`)
+      return real(...args)
+    })
     asked.length = 0
-    return { pm, worker, next: world.buildHost(store), foldedOnMain }
+    return { pm, worker, next: world.buildHost(store), foldedOnMain, seen }
   }
-
-  const framesOf = (): string =>
-    (new Error().stack ?? '')
-      .split('\n')
-      .slice(2, 14)
-      .filter((line) => line.includes('/src/main/'))
-      .map((line) => line.trim().replace(/^at /, '').replace(/\(.*\/src\/main\//, '(').replace(/^.*\/src\/main\//, ''))
-      .join(' < ')
 
   const probeOne = async (label: string, run: (ctx: Awaited<ReturnType<typeof theAppDiesHoldingTheWork>>) => Promise<void>, workerGivesToo: boolean) => {
     const ctx = await theAppDiesHoldingTheWork(workerGivesToo)
-    const seen: string[] = []
-    ctx.foldedOnMain.mockImplementation(function (this: unknown, ...args: unknown[]) {
-      seen.push(`${String(args[0])}${args[2] === 'open' ? ' open' : ' all'} :: ${framesOf()}`)
-      return []
-    })
+    const seen = ctx.seen
     await run(ctx)
     await new Promise((resolve) => setTimeout(resolve, 600))
     console.log(`PROBE ${label}: ${seen.length} main calls\n` + seen.map((line) => '  ' + line).join('\n'))
