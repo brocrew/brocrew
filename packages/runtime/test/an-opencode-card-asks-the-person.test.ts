@@ -182,6 +182,38 @@ describe('an OpenCode question', () => {
     )
   })
 
+  it('shows the choices by their titles, and answers with their values', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    const choices = [
+      { const: 'allow', title: 'Allow search via Crumb' },
+      { const: 'disable', title: 'Disable web search' },
+    ]
+    acp.ask(3, 'elicitation/create', {
+      mode: 'form',
+      message: 'Web Search',
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          one: { type: 'string', oneOf: choices },
+          many: { type: 'array', items: { anyOf: choices } },
+        },
+      },
+    })
+    const card = await arrived('user_input_request')
+    const shown = [{ label: 'Allow search via Crumb' }, { label: 'Disable web search' }]
+    expect(card.questions.map((question) => question.options)).toEqual([shown, shown])
+    await handle.respondUserInput(card.id, {
+      kind: 'answer',
+      answers: { one: 'Disable web search', many: ['Allow search via Crumb'] },
+    })
+    await vi.waitFor(() =>
+      expect(acp.responses).toEqual([
+        { id: 3, result: { action: 'accept', content: { one: 'disable', many: ['allow'] } } },
+      ]),
+    )
+  })
+
   it('sends a number as a number, and cancels a question a stop leaves open', async () => {
     const { acp, handle, arrived } = await started()
     await handle.send('go')
