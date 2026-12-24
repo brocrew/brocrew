@@ -35,6 +35,12 @@ const {
 } = props.apiKey
 useFocusKept(() => keyBusy.value)
 
+const emit = defineEmits<{ checked: [] }>()
+function checkAgain(): void {
+  void checkKey()
+  emit('checked')
+}
+
 /** Focus leaving the controls for something outside them ends the keep. */
 function focusLeft(event: FocusEvent, part: HTMLElement | null): void {
   if (!(event.relatedTarget instanceof Node) || !part?.contains(event.relatedTarget))
@@ -63,7 +69,7 @@ function focusLeft(event: FocusEvent, part: HTMLElement | null): void {
             type="button"
             data-cy="provider-key-check"
             :disabled="keyBusy || !keyStatus?.set"
-            @click="checkKey"
+            @click="checkAgain"
           >
             {{ keyChecking ? 'Checking…' : 'Check again' }}
           </button>

@@ -23,7 +23,7 @@ import type { ScheduledOccurrence, ScheduledWorkId } from '../scheduled-work-con
 import type { ForestScope } from '../the-whole-forest'
 import type { NewAgent } from './identity'
 import type { ExportAsked, LibraryQuery, SetStarredConversation } from './library'
-import type { CheckProviderAuthInput, ProviderProfileInput } from './providers'
+import type { CheckProviderAuthInput, ProgramToTry, ProviderProfileInput } from './providers'
 import type {
   ChildWorkInput,
   FilesKeptScope,
@@ -221,7 +221,7 @@ export type RuntimeCommand =
   | { kind: 'setApiKey'; provider: Provider; key: string; connectionId?: string }
   | { kind: 'removeApiKey'; provider: Provider; connectionId?: string }
   | { kind: 'checkApiKey'; provider: Provider; connectionId?: string }
-  | { kind: 'providerVersions' }
+  | { kind: 'providerVersions'; tryStarting?: ProgramToTry }
   /** Every rule an *Always allow* kept beyond its conversation, file by file ({@link KeptRules}). */
   | { kind: 'keptRules'; connectionId?: string }
   | {

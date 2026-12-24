@@ -48,6 +48,8 @@ export interface ClaudeChildWitness {
   close(): Promise<void>
   /** At most the newest STDERR_TAIL_BYTES characters. */
   readonly stderrTail: string
+  /** It ran and has ended, unlike one that never started. */
+  readonly ended: boolean
   /** The same for a person to read; undefined when it said nothing. */
   readonly printed: string | undefined
   /**
@@ -156,6 +158,9 @@ export function watchClaudeChild(
     },
     get stderrTail(): string {
       return stderrTail
+    },
+    get ended(): boolean {
+      return child !== null && dead && spawnFailure === null
     },
     get printed(): string | undefined {
       return whatItPrinted(stderrTail)

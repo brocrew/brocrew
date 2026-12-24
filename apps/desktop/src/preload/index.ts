@@ -106,6 +106,7 @@ import {
   type ProviderAnswerAck,
   type ProviderProfileInput,
   type CheckProviderAuthInput,
+  type ProgramToTry,
   type ProviderSignInResult,
   type ReprovisionOutcome,
   type ProviderHomesReprovision,
@@ -462,7 +463,8 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'addServerConnection', ...input }),
   removeProviderConnection: (input: { provider: Provider; connectionId: string }) =>
     command({ kind: 'removeProviderConnection', ...input }),
-  providerVersions: () => command({ kind: 'providerVersions' }),
+  providerVersions: (tryStarting?: ProgramToTry) =>
+    command({ kind: 'providerVersions', ...(tryStarting && { tryStarting }) }),
   keptRules: (connectionId?: string) =>
     command({ kind: 'keptRules', ...(connectionId === undefined ? {} : { connectionId }) }),
   removeKeptRule: (input: KeptRuleNamed) =>

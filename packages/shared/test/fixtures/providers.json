@@ -92,6 +92,7 @@
       }
     },
     "programName": "Claude Code",
+    "modelListStartsProgram": true,
     "signIn": {
       "changeReaches": "every-life",
       "changeWords": "this computer has moved on to a different one since — a renewal counts",
@@ -237,6 +238,7 @@
       }
     },
     "programName": "Codex",
+    "modelListStartsProgram": true,
     "signIn": {
       "changeReaches": "lives-on-the-sign-in",
       "changeWords": "the workspace’s Codex sign-in has moved to another account since",
@@ -402,6 +404,7 @@
       }
     },
     "programName": "OpenCode",
+    "modelListStartsProgram": false,
     "signIn": {
       "changeReaches": "lives-on-the-sign-in",
       "changeWords": "its connection has changed since",

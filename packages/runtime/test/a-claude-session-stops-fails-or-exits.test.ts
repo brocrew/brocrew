@@ -1,7 +1,14 @@
 import { EventEmitter } from 'node:events'
 import type { ModelInfo, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
-import { type RuntimeEvent, type SessionHandle, type SessionRef } from '../src/index'
+import {
+  type RuntimeEvent,
+  type SessionHandle,
+  type SessionRef,
+  spawnNoWaitClearsOf,
+  StartFailed,
+  startFailureOf,
+} from '../src/index'
 import { ClaudeRuntime, type ClaudeQuery } from '../src/claude'
 import { AsyncQueue } from '../src/internal/async-queue'
 import { SessionMachine } from '../src/internal/session-machine'
@@ -843,6 +850,47 @@ describe('240 §3 · the CLI’s stderr is back in the sentence a person reads',
     ).toBeDefined()
     return (fatal as { message: string }).message
   }
+
+  it.each([
+    { when: 'its program ended', exits: true },
+    { when: 'its program still runs', exits: false },
+  ])('a model list that fails while $when says whether the program started', async ({ exits }) => {
+    const spawned = fakeChildWithStderr()
+    const fq = new FakeQuery()
+    fq.supportedModels = async () => {
+      spawned.write('ENOSPC: no space left on device\n')
+      if (exits) spawned.child.emit('exit', 1, null)
+      throw new Error('fictional list failure')
+    }
+    const failure: unknown = await spawningRuntime(fq, () => spawned.child as never)
+      .listModels({ providerHome: '/tmp/x/home' })
+      .catch((error: unknown) => error)
+    expect(failure).toMatchObject({ message: 'fictional list failure' })
+    expect(startFailureOf(failure)?.printed).toBe(
+      exits ? 'ENOSPC: no space left on device' : undefined,
+    )
+    expect(failure instanceof StartFailed).toBe(exits)
+    if (!exits) spawned.child.emit('exit', 0, null)
+  })
+
+  it('a model list whose program cannot be run fails with the spawn error itself', async () => {
+    const spawned = fakeChildWithStderr()
+    spawned.child.pid = undefined
+    const refused = Object.assign(new Error('spawn EACCES'), {
+      code: 'EACCES',
+      syscall: 'spawn claude',
+    })
+    const fq = new FakeQuery()
+    fq.supportedModels = async () => {
+      spawned.child.emit('error', refused)
+      throw new Error('Failed to spawn Claude Code process: spawn EACCES')
+    }
+    const failure: unknown = await spawningRuntime(fq, () => spawned.child as never)
+      .listModels({ providerHome: '/tmp/x/home' })
+      .catch((error: unknown) => error)
+    expect(failure).toBe(refused)
+    expect(spawnNoWaitClearsOf(failure)).toBe('EACCES')
+  })
 
   it('⛔ appends what the CLI said on its way out to the fatal error', async () => {
     const { fq, events, consumer, write } = await startWithStderr()

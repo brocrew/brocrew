@@ -26,6 +26,8 @@ async function aModelListEndedBy(end: (launches: LaunchRegistry) => void) {
       homeCopyJobs: () => new Map(),
       rememberHomeLaunch: () => {},
       howAFailureReads: (error) => String((error as Error).message),
+      aListWasRead: () => {},
+      aListFailed: () => {},
     },
   )
   const asked = probe.askProviderForModels('claude', 'default')

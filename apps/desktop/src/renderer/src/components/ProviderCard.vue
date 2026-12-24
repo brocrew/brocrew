@@ -9,7 +9,8 @@ import type {
   ProviderCapabilityMap,
   ProviderResources,
   ProviderUsageReading,
-  ProviderVersion,
+  ProgramToTry,
+  ProviderProgramNow,
 } from '../../../shared/runtime-ipc'
 import { A_STANDING_WARNS, DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 import type { ProviderCondition } from '../../../shared/provider-limit'
@@ -83,7 +84,7 @@ const props = withDefaults(
      * where — one a person installed, or the copy BroBot carries — and how it stands against the
      * tested versions where a range applies.
      */
-    version: ProviderVersion | null
+    version: ProviderProgramNow | null
     /** The newest reading per window — `null` before the read lands; `[]` is *no reading yet*. */
     readings: readonly ProviderUsageReading[] | null
     /** What its agents use right now — `null` before the first sample. */
@@ -102,7 +103,7 @@ const props = withDefaults(
      */
     setup?: ProviderSetupSays | null
     /** Reads the program and its version again; resolves once it answered. */
-    readVersions: () => Promise<void>
+    readVersions: (tryStarting?: ProgramToTry) => Promise<void>
     /** Which parts are open; a part not named is open. */
     open?: Readonly<Partial<Record<ProviderPart, boolean>>>
   }>(),
@@ -183,11 +184,17 @@ function noticeSays(text: string | null, warns: boolean, summary?: string): void
   authNoticeSummary.value = text === null ? null : (summary ?? text)
   authNoticeWarns.value = warns
 }
+/** Starts the program a connection runs on, to say whether it does. */
+const checkProgram = (connectionId?: string): Promise<void> =>
+  props.readVersions({ provider: props.provider, connectionId })
 /** A person's Check again: the login, and the program and its version with it. */
 async function aPersonChecksAgain(publishChange = true): Promise<void> {
   const provider = props.provider
   const target = signInAccess
   const probe = publishChange && props.descriptor.signIn.manualProbe === true
+  // Not waited for: a program that hangs must not hold up what the sign-in answers. The app says
+  // when it learned something, and the versions are read again then.
+  void checkProgram(subscription())
   await Promise.all([props.readVersions(), target.check(probe)])
   const late = target.unanswered.value
   await access.readDefault()
@@ -538,6 +545,8 @@ defineExpose({ beginSetup })
         :provider="props.provider"
         :name="name"
         :missing="programMissing"
+        :did-not-start="props.version?.didNotStart"
+        @check-program="checkProgram"
         :install-name="props.setup?.tool ?? name"
         :sign-in-auth="signInAuth"
         :sign-in-last-usable="signInAccess.lastUsable.value"

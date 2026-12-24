@@ -15,7 +15,8 @@ import type {
   Provider,
   ProviderCapabilityMap,
   ProviderResources,
-  ProviderVersion,
+  ProgramToTry,
+  ProviderProgramNow,
 } from '../../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 import { useVisibleProviders } from '../composables/useVisibleProviders'
@@ -172,7 +173,7 @@ const open = computed(() =>
 
 /* ------------------------------------------------------------------ provider-wide facts */
 
-const versions = shallowRef<Readonly<Record<Provider, ProviderVersion>> | null>(null)
+const versions = shallowRef<Readonly<Record<Provider, ProviderProgramNow>> | null>(null)
 /** ⚑ The window's one holder: the title bar reads the same answer, asked once, newest ask first. */
 const usage = useProviderUsage()
 const resources = shallowRef<Readonly<Record<Provider, ProviderResources>> | null>(null)
@@ -191,20 +192,20 @@ let versionsAsked = 0
  * the same lookup, such as the sign-in command with the program's full path. Both are read again
  * whenever the versions are, so a program installed from the setup steps is named by its path.
  */
-async function readVersions(): Promise<void> {
+async function readVersions(tryStarting?: ProgramToTry): Promise<void> {
   const mine = ++versionsAsked
   void readProviderSetup(client).then((said) => {
     // A read that failed keeps the facts already in hand.
     if (said !== null && mine === versionsAsked) setup.value = said
   })
-  let read: Readonly<Record<Provider, ProviderVersion>>
+  let read: Readonly<Record<Provider, ProviderProgramNow>>
   try {
-    read = await client.providerVersions()
+    read = await client.providerVersions(tryStarting)
   } catch (error) {
     const reason = readableError(error)
     read = Object.fromEntries(
       providers.value.map((provider) => [provider, { version: null, reason }]),
-    ) as Record<Provider, ProviderVersion>
+    ) as Record<Provider, ProviderProgramNow>
   }
   if (mine === versionsAsked) versions.value = read
 }
@@ -272,7 +273,7 @@ onMounted(() => {
       emit('usageMoved')
     } else if (message.what === 'login' || message.what === 'key') {
       if (providers.value.includes(message.provider)) void readAccess(message.provider)
-    }
+    } else if (message.what === 'models') void readVersions()
   })
   document.addEventListener('visibilitychange', lookAgain)
   window.addEventListener('focus', lookAgain)
