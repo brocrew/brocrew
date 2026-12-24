@@ -112,6 +112,21 @@ it('a window that drops its oldest entries gives every row that stays the id it 
   expect(stayed.map((item) => item.id)).toEqual(stayed.map((item) => before.get(item.ordinal)))
 })
 
+it.each<[string, TranscriptEvent]>([
+  ['user', { type: 'user_turn', text: 'And then?' }],
+  ['queued', { type: 'message_queued', messageId: 'msg_1', kind: 'work', text: 'And then?' }],
+])('shows a %s message that came while the newest page was on its way', (kind, said) => {
+  const record = scrolledBack(opened(10_000, 2_500))
+  const asRead = page(10_000, record.nextOrdinal - 10_000)
+  acceptEvent(record, message(record.nextOrdinal, said))
+
+  reopenAtLatest(record, asRead)
+
+  expect(record.window.entries.at(-1)!.ordinal).toBe(record.nextOrdinal - 1)
+  expect(record.transcript.items.at(-1)).toMatchObject({ kind, text: 'And then?' })
+  expect(record.control).toBe(record.transcript)
+})
+
 describe('one fold, two projections (061 finding 5)', () => {
   it('is literally the same object while the window holds the tail', () => {
     // Not "kept in step" — the same state. There is no second fold to pay for, and nothing that

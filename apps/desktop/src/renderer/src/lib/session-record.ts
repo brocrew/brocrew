@@ -530,7 +530,10 @@ export function reopenAtLatest(record: SessionRecord, page: HistoryWindow): void
   // the window was sent can be missing from the saved history when saving it failed.
   const last = page.entries.at(-1)
   const liveIsNewer = last !== undefined && last.ordinal + 1 < record.nextOrdinal
+  // What was said while the page was on its way is not in it. A phone hears it before the page lands.
+  const since = record.tail?.entries.filter((entry) => last && entry.ordinal > last.ordinal) ?? []
   openAt(record.window, page, record.sessionId)
+  for (const message of since) appendLive(record.window, message)
   // ⚑ **D-035** — the window now begins where this page does, so its tools there go in first.
   record.transcript = foldWindow(
     record.window.entries,
