@@ -827,7 +827,8 @@ export class ClaudeSessionHandle implements SessionHandle {
     this.launchedOnAKey = true
   }
 
-  signInRenewedHere = () => onlyRenewedHere(this.launchCredential, this.authTokenProviderAsync)
+  // Claude's login names no account: only one this app renewed is certainly the same one's.
+  signInIsTheSameAccount = () => onlyRenewedHere(this.launchCredential, this.authTokenProviderAsync)
 
   signInTag(): string | null {
     return null
