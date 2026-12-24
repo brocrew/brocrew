@@ -2,29 +2,31 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import {
-  theProgramStillSays,
-  theSentenceCodexRefusesASignInWith,
-} from '../lib/a-sentence-codex-says.mjs'
+import { theProgramStillSays, theSentencesCodexIsKnownBy } from '../lib/a-sentence-codex-says.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const read = (path) => readFileSync(join(ROOT, path), 'utf8')
 
 /**
- * # The one sentence of Codex's the product matches is checked at every Codex update
+ * # The sentences of Codex's the product matches are checked at every Codex update
  *
- * Codex gives a sign-in refused at workspace routing no type, so the product matches its sentence,
- * whole. `pnpm run protocol:check`, run at every Codex update, fails when the bundled program no
- * longer holds it. This file checks the reading of the constant and the search, on fictional bytes,
- * and that the check is wired in.
+ * Codex gives a sign-in refused at workspace routing, and one it can no longer renew, no type, so the
+ * product matches its sentences. `pnpm run protocol:check`, run at every Codex update, fails when the
+ * bundled program no longer holds one. This file checks the reading of the constants and the search,
+ * on fictional bytes, and that the check is wired in.
  */
-describe('the sentence Codex refuses a sign-in with, checked at a Codex update', () => {
-  it('🔒 is read from the constant the product matches with', () => {
+describe('the sentences Codex refuses a sign-in with, checked at a Codex update', () => {
+  it('🔒 are read from the constants the product matches with', () => {
     expect(
-      theSentenceCodexRefusesASignInWith(read('packages/runtime/src/codex/auth-probe.ts')),
-    ).toBe('workspace routing discovery unauthorized (401)')
+      theSentencesCodexIsKnownBy(read('packages/runtime/src/codex/auth-probe.ts')).map(
+        ({ sentence }) => sentence,
+      ),
+    ).toEqual([
+      'workspace routing discovery unauthorized (401)',
+      'Please log out and sign in again.',
+    ])
     // ⛔ A file that no longer declares it there is an error, never an empty sentence.
-    expect(() => theSentenceCodexRefusesASignInWith('export const SOMETHING_ELSE = 1\n')).toThrow()
+    expect(() => theSentencesCodexIsKnownBy('export const SOMETHING_ELSE = 1\n')).toThrow()
   })
 
   it('🔴 a program that words it differently, or drops it, is told from one that holds it whole', () => {
@@ -44,7 +46,7 @@ describe('the sentence Codex refuses a sign-in with, checked at a Codex update',
     const check = read('scripts/check-protocol.mjs')
     expect(check).toContain("'packages/runtime/src/codex/auth-probe.ts'")
     expect(check).toMatch(
-      /if \(!theProgramStillSays\(readFileSync\(codex\), sentence\)\) \{[\s\S]*?process\.exit\(1\)/,
+      /if \(theProgramStillSays\(program, sentence\)\) continue[\s\S]*?process\.exit\(1\)/,
     )
   })
 })

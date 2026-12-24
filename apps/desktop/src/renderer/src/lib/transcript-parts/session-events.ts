@@ -243,6 +243,7 @@ export function foldEvent(
       if (
         event.presentation?.providersWords !== true &&
         event.onAKey !== true &&
+        event.onAServer !== true &&
         (event.cause === 'auth_stale' || event.signIn !== undefined)
       ) {
         const needsSignIn = event.signIn?.state === 'refused'
