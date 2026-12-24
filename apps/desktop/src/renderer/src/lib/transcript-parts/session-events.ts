@@ -236,7 +236,7 @@ export function foldEvent(
         ending: errorFacts?.ending?.sentence,
         progress:
           event.stall === true ||
-          event.unanswered !== undefined ||
+          (event.unanswered !== undefined && event.unanswered.gaveUp !== true) ||
           event.providerLimit !== undefined ||
           event.signIn?.state === 'retrying',
       }
@@ -272,13 +272,21 @@ export function foldEvent(
         // Display words come from the provider boundary; raw diagnostics still identify repeats.
         const shown = presentation
         const last = state.items.at(-1)
+        // Once the provider gave up, its line counts no further: it is the reason for the ending.
+        const countsOn =
+          event.presentation?.repeat === 'in-place' && event.unanswered?.gaveUp !== true
         if (
           event.presentation?.repeat === 'in-place' &&
           last?.kind === 'notice' &&
           last.id === state.lastError?.countsUp
         ) {
           last.text = shown
-          state.lastError = { ...state.lastError, raw: event.message, shown, diagnostic: sentence }
+          state.lastError = {
+            raw: event.message,
+            shown,
+            diagnostic: sentence,
+            ...(countsOn && { countsUp: last.id }),
+          }
           return
         }
         if (
@@ -299,7 +307,7 @@ export function foldEvent(
           raw: event.message,
           shown,
           diagnostic: sentence,
-          ...(event.presentation?.repeat === 'in-place' && { countsUp: state.items.at(-1)?.id }),
+          ...(countsOn && { countsUp: state.items.at(-1)?.id }),
         }
         if (event.presentation?.terminal ?? event.fatal)
           markTerminal(state, NOTHING_WAITS_FOR_THIS_ANSWER)
