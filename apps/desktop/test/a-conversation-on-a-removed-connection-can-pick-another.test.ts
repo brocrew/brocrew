@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import { addProviderConnection, removeProviderConnection } from '../src/main/connections/records'
+import {
+  addProviderConnection,
+  addServerConnection,
+  removeProviderConnection,
+} from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { RuntimeHost } from './helpers/test-host'
 import type { AServiceWorld } from './helpers/a-service-world'
@@ -11,11 +15,15 @@ let world: AServiceWorld
 let host: RuntimeHost
 closeAfterEach(() => ({ host, world }))
 
-async function fixture() {
+async function fixture(on: 'a key' | 'a server' = 'a key') {
   const codex = aFernCodexWorld(true)
   world = codex.world
   const { native, homeOf } = codex
-  const added = addProviderConnection(world.db, { provider: 'codex', name: 'Fictional bakery' })
+  const input = { provider: 'codex', name: 'Fictional bakery' } as const
+  const added =
+    on === 'a server'
+      ? addServerConnection(world.db, { ...input, host: 'fictional-oven' })
+      : addProviderConnection(world.db, input)
   let serial = 0
   const started = () =>
     new RuntimeHost(
@@ -33,10 +41,15 @@ async function fixture() {
     await host.closeAll()
     host = started()
   }
+  // No server is reached here, so a conversation of one starts on this Mac and is recorded there.
+  const connectionId = on === 'a server' ? 'codex:sign-in' : added.id
   const created = await host.createSession(
-    { provider: 'codex', profileId: 'fern', connectionId: added.id, model: 'fictional-small' },
+    { provider: 'codex', profileId: 'fern', connectionId, model: 'fictional-small' },
     world.window,
   )
+  world.db
+    .prepare('UPDATE provider_session SET connection_id = ? WHERE id = ?')
+    .run(added.id, created.sessionId)
   world.db
     .prepare('UPDATE provider_connection SET name = ?, enabled = 0 WHERE id = ?')
     .run('Fictional bakery (removed)', added.id)
@@ -123,5 +136,17 @@ it('refuses a named removed connection and starts on a newly named connection af
   ).rejects.toThrow('unavailable')
   const next = await host.createSession({ ...input, connectionId: 'codex:sign-in' }, world.window)
   expect(next.connectionId).toBe('codex:sign-in')
+  expect(world.store.connectionOf(sessionId)).toBe(added.id)
+})
+
+it.each([
+  ['a server', 'This server was removed. Start a new conversation to go on.'],
+  ['a key', 'The selected connection is unavailable'],
+] as const)('says why a message cannot go when %s was removed', async (on, why) => {
+  const { added, sessionId, restart } = await fixture(on)
+  await restart()
+
+  const answer = await host.send(sessionId, 'Is the oven still warm?', world.window)
+  expect(answer?.kept.why).toBe(why)
   expect(world.store.connectionOf(sessionId)).toBe(added.id)
 })
