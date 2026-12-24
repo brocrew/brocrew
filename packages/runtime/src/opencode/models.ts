@@ -109,8 +109,10 @@ export async function readEndpointModels(
   } catch (cause) {
     return unusable('Check the model URL.', cause)
   }
-  if (!isRecord(body) || !Array.isArray(body['data'])) return unusable('Check the model URL.')
-  const models = body['data'].flatMap((entry) => {
+  // An Ollama before 0.40.16 lists nothing as null.
+  const listed = isRecord(body) ? (body['data'] === null ? [] : body['data']) : undefined
+  if (!Array.isArray(listed)) return unusable('Check the model URL.')
+  const models = listed.flatMap((entry) => {
     const id = readOptionalString(entry, 'id')
     if (id === undefined) return []
     // The names compatible servers use for it.

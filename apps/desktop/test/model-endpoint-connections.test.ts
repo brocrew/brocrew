@@ -264,6 +264,14 @@ it.each([
 
 it.each([
   ['192.0.2.7:11434', 'http://192.0.2.7:11434/v1'],
+  ['localhost', 'http://localhost:11434/v1'],
+  ['build-box/v1', 'http://build-box:11434/v1'],
+  ['build-box:8080', 'http://build-box:8080/v1'],
+  ['build-box:80', 'http://build-box/v1'],
+  ['build-box/ollama', 'http://build-box/ollama'],
+  ['[::1]', 'http://[::1]:11434/v1'],
+  ['http://build-box', 'http://build-box/v1'],
+  ['http:/build-box:11434', 'http://build-box:11434/v1'],
   ['build-box:11434/v1', 'http://build-box:11434/v1'],
   [' http://192.0.2.7:11434/ ', 'http://192.0.2.7:11434/v1'],
   ['http://192.0.2.7:11434/v1/', 'http://192.0.2.7:11434/v1'],

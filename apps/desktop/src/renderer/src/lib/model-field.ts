@@ -8,6 +8,8 @@ type ModelFieldTone = 'note' | 'warn'
 
 export interface ModelField {
   retry?: boolean
+  /** What its button says, where it is not "Try again". */
+  retryWords?: string
   detail?: string
   notSetUp?: boolean
   state: ModelFieldState

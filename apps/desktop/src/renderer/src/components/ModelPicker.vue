@@ -712,7 +712,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
               data-cy="model-picker-retry"
               @click="retry(section.provider)"
             >
-              Try again
+              {{ section.field.retryWords ?? 'Try again' }}
             </button>
           </div>
         </fieldset>
@@ -778,7 +778,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
             data-cy="model-picker-retry"
             @click="retry(section.provider)"
           >
-            Try again
+            {{ section.field.retryWords ?? 'Try again' }}
           </button>
 
           <div
