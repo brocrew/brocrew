@@ -7,7 +7,10 @@ import type { WindowReadQuery } from '../src/main/database/window-read-protocol'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 
-it('shows the conversation list while a writer moves after every consistent snapshot', async () => {
+type Read = (query: WindowReadQuery) => Promise<ReturnType<WindowReadEngine['read']>>
+
+/** One conversation in a real database, and a host whose window reads go through `read`. */
+function aListedConversation() {
   const world = aServiceWorld()
   world.store.create({
     id: 'fictional-root',
@@ -17,28 +20,37 @@ it('shows the conversation list while a writer moves after every consistent snap
     approvalMode: 'ask',
   })
   const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
+  const store = (row: Parameters<typeof world.store.append>[2]) =>
+    world.store.append(
+      'fictional-root',
+      world.store.nextOrdinal('fictional-root'),
+      row,
+      world.clock++,
+    )
+  const hostReading = (read: Read) =>
+    aLibraryHost(world.folder, {
+      store: world.store,
+      windowReader: { read, close: async () => engine.close() },
+      afterFirstWindowLoad: new Promise<void>(() => {}),
+      windowWriterStamp: windowWriterSampler(world.db, () => true),
+      limitsWriterStamp: limitsWriterSampler(world.db, () => true),
+    })
+  return { world, engine, store, hostReading }
+}
+
+it('shows the conversation list while a writer moves after every consistent snapshot', async () => {
+  const { world, engine, store, hostReading } = aListedConversation()
   let writing = true
   let writes = 0
   const read = vi.fn(async (query: WindowReadQuery) => {
     const result = engine.read(query)
     if (query.kind === 'listing' && writing) {
-      world.store.append(
-        'fictional-root',
-        world.store.nextOrdinal('fictional-root'),
-        { type: 'status', state: writes % 2 === 0 ? 'working' : 'idle' },
-        world.clock++,
-      )
+      store({ type: 'status', state: writes % 2 === 0 ? 'working' : 'idle' })
       writes++
     }
     return result
   })
-  const host = aLibraryHost(world.folder, {
-    store: world.store,
-    windowReader: { read, close: async () => engine.close() },
-    afterFirstWindowLoad: new Promise<void>(() => {}),
-    windowWriterStamp: windowWriterSampler(world.db, () => true),
-    limitsWriterStamp: limitsWriterSampler(world.db, () => true),
-  })
+  const host = hostReading(read)
   try {
     for (let n = 0; n < 3; n++) {
       const answer = await host.listConversations()
@@ -64,12 +76,7 @@ it('shows the conversation list while a writer moves after every consistent snap
 
     read.mockImplementation(async (query) => {
       const result = engine.read(query)
-      world.store.append(
-        'fictional-root',
-        world.store.nextOrdinal('fictional-root'),
-        { type: 'status', state: 'idle' },
-        world.clock++,
-      )
+      store({ type: 'status', state: 'idle' })
       return result
     })
     const asked = read.mock.calls.length
@@ -107,40 +114,23 @@ it('shows the conversation list while a writer moves after every consistent snap
 })
 
 it.each([
-  ['what an agent is doing now', { type: 'activity', phase: 'thinking' }, false],
-  ['a state', { type: 'status', state: 'working' }, true],
+  {
+    stored: 'what an agent is doing now',
+    event: { type: 'activity', phase: 'thinking' },
+    again: false,
+  },
+  { stored: 'a state', event: { type: 'status', state: 'working' }, again: true },
 ] as const)(
-  'a list read while %s is stored is asked for again: %s',
-  async (_name, event, again) => {
-    const world = aServiceWorld()
-    world.store.create({
-      id: 'fictional-worker',
-      provider: 'claude',
-      profileId: 'fictional',
-      cwd: world.folder,
-      approvalMode: 'ask',
-    })
-    const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
-    const store = (row: Parameters<typeof world.store.append>[2]) =>
-      world.store.append(
-        'fictional-worker',
-        world.store.nextOrdinal('fictional-worker'),
-        row,
-        world.clock++,
-      )
+  'a list read while $stored is stored is asked for again: $again',
+  async ({ event, again }) => {
+    const { world, engine, store, hostReading } = aListedConversation()
     store({ type: 'status', state: 'idle' })
     const read = vi.fn(async (query: WindowReadQuery) => {
       const result = engine.read(query)
       if (query.kind === 'listing') store(event)
       return result
     })
-    const host = aLibraryHost(world.folder, {
-      store: world.store,
-      windowReader: { read, close: async () => engine.close() },
-      afterFirstWindowLoad: new Promise<void>(() => {}),
-      windowWriterStamp: windowWriterSampler(world.db, () => true),
-      limitsWriterStamp: limitsWriterSampler(world.db, () => true),
-    })
+    const host = hostReading(read)
     try {
       const answer = await host.listConversations()
       expect(read).toHaveBeenCalledTimes(1)
