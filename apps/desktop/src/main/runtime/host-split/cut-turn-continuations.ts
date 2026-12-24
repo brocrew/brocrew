@@ -15,6 +15,7 @@ import {
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { THE_APP_ITSELF, type Caller, type RuntimeEventSink } from '../conversation-caller'
 import type { HostedSession, WordsForTheNextStart } from './hosted-session'
+import type { LedgerWrites } from './ledger-writes'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import {
   isRunnableHeldMessage,
@@ -89,6 +90,7 @@ interface CutTurnContinuationsHost {
     rootlessReading?: () => boolean | undefined,
   ): string | 'unknown' | null
   watchingTheCut(): Map<string, RuntimeEventSink>
+  writeIntoItsLedger: LedgerWrites['writeIntoItsLedger']
 }
 
 type CutTurnContinuationsDeps = {
@@ -533,9 +535,21 @@ export class CutTurnContinuations {
 
   aPersonEndedItsWait(conversation: string): void {
     const record = this.host.cutsKept().cuts[conversation]
-    if (record?.kind === 'limit' && record.state === 'pending') {
+    if (record?.kind === 'limit' && record.state === 'pending')
       this.notContinued(conversation, 'stopped')
-    }
+    if (record?.kind !== 'program' || isFinal(record.state)) return
+    // Written as any stop is, so whoever gave the work hears whose it was.
+    this.host.writeIntoItsLedger(conversation, { type: 'work_interrupted', by: 'a-person' })
+    this.notContinued(conversation, 'stopped')
+    // It may have started again already and only hold its words, as while everything is paused.
+    const session = this.host.slots().get(conversation)?.session
+    if (session) this.letGoOfAContinuationNotForThisLife(session)
+  }
+
+  /** A person stopped every turn: one whose program died is not started again by itself either. */
+  aPersonStoppedEveryTurn(): void {
+    for (const [conversation, record] of Object.entries(this.host.cutsKept().cuts))
+      if (record.kind === 'program') this.aPersonEndedItsWait(conversation)
   }
 
   /** The limits' cuts of `provider` this run still continues, a person's own first, then newest. */

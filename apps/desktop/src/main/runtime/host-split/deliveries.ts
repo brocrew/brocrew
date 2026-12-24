@@ -204,6 +204,7 @@ type IntoItsLedger =
   | WorkInterruptedEvent
   | WorkSentEvent
   | MessageSentEvent
+  | WorkInterruptedEvent
   | UnqueuedMessageEvent
   | QueuedMessageEvent
   | QuestionAskedEvent

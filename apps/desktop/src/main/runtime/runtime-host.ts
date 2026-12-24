@@ -1828,6 +1828,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly cutTurnContinuations = new CutTurnContinuations(() => this.deps, {
+    writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
     aTurnWentIn: () => this.aTurnWentIn,
     arrivals: () => this.arrivals,
     continuationLife: () => this.continuationLife,
@@ -5499,6 +5500,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly everythingPaused = new EverythingPaused(() => this.deps.pause ?? NOT_KEPT, {
     slots: () => this.slots,
+    aPersonStoppedEveryTurn: () => this.cutTurnContinuations.aPersonStoppedEveryTurn(),
     heldAtAStop: () => this.heldAtAStop.keys(),
     interrupt: (id, by) => {
       this.noteUserCommand(id, 'interrupted', by)

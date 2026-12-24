@@ -13,6 +13,8 @@ const inATurn = (session: HostedSession | null): boolean =>
 /** What the pause reaches in RuntimeHost, each read only when called. */
 interface EverythingPausedHost {
   slots(): ReadonlyMap<string, SessionSlot>
+  /** Ends the wait of every conversation whose program died and that would start again by itself. */
+  aPersonStoppedEveryTurn(): void
   /** Every stopped conversation that holds words from its stop. */
   heldAtAStop(): Iterable<string>
   /** The window's Stop, as its button presses it. */
@@ -58,6 +60,7 @@ export class EverythingPaused {
     if (act !== 'read') this.set(act !== 'resume')
     if (act === 'stopTurns' || act === 'endProcesses') {
       if (act === 'endProcesses') this.host.endProviderReads()
+      this.host.aPersonStoppedEveryTurn()
       const all = [...this.host.slots().values()]
       const asked = act === 'stopTurns' ? all.filter(({ session }) => inATurn(session)) : all
       const settled = await Promise.allSettled(
