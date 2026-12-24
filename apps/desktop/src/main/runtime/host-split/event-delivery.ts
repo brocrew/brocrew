@@ -57,6 +57,7 @@ interface EventDeliveryHost {
   compactBeforeTheNextInput(session: HostedSession): void
   copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   emit(session: HostedSession, message: RuntimeEventMessage): void
+  endItsOwnWordsAfterAStop(session: HostedSession): void
   endOnAMovedSignIn(session: HostedSession, wasFor: WhatAFailedTurnWasFor): Promise<void>
   flushQueued(session: HostedSession): void
   forgetARefusedLogin(key: string | null, provider: Provider): boolean
@@ -548,6 +549,7 @@ export class EventDelivery {
         if (!this.host.aReopenIsBeingDecidedFor().has(session.id))
           this.host.compactBeforeTheNextInput(session)
         if (wake !== undefined) this.host.wakeForOwedQuestions(session, wake)
+        this.host.endItsOwnWordsAfterAStop(session)
         this.host.flushQueued(session)
       }
     }
