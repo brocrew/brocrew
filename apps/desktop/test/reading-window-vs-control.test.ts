@@ -127,6 +127,30 @@ it.each<[string, TranscriptEvent]>([
   expect(record.control).toBe(record.transcript)
 })
 
+it.each(['before', 'after'])(
+  'knows the newest answer that came %s the page a question overtook',
+  (answered) => {
+    const record = scrolledBack(opened(10_000, 2_500))
+    const old = { promptOrdinal: 12_000, prompt: 'Which bed first?', final: null }
+    const asRead = {
+      ...page(10_000, record.nextOrdinal - 10_000),
+      humanAnswers: { active: old, latest: old },
+    }
+    const say = (event: TranscriptEvent) => acceptEvent(record, message(record.nextOrdinal, event))
+    const answer = { type: 'assistant_message', text: 'Then water it.', phase: 'final' } as const
+    say({ type: 'user_turn', text: 'And then?', humanInitiated: true })
+    if (answered === 'before') say(answer)
+    reopenAtLatest(record, asRead)
+    if (answered === 'after') say(answer)
+
+    expect(record.transcript.items.at(-1)).toMatchObject({ humanFinal: true })
+    expect(record.transcript.humanAnswers.latest).toMatchObject({
+      prompt: 'And then?',
+      final: { text: 'Then water it.' },
+    })
+  },
+)
+
 describe('one fold, two projections (061 finding 5)', () => {
   it('is literally the same object while the window holds the tail', () => {
     // Not "kept in step" — the same state. There is no second fold to pay for, and nothing that
