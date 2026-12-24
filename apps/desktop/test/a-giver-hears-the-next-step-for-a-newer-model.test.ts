@@ -1,7 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { SessionMachine } from '../../../packages/runtime/src/internal/session-machine'
-import { aServiceWorld } from './helpers/a-service-world'
-import { reconcile } from './helpers/reconcile-and-deliver'
+import { givenWorkAtItsTurn, reconcile } from './helpers/given-work-at-its-turn'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 
 /** A model too new for the program it runs on: the giver hears what the person is told to do. */
@@ -12,21 +10,8 @@ it.each([
 ] as const)(
   'tells the giver of a %s conversation to update %s or choose another model',
   async (provider, outdated, said) => {
-    const world = aServiceWorld()
-    let release!: () => void
-    world.turnsWait = new Promise<void>((resolve) => {
-      release = resolve
-    })
+    const { world, host, giver, given, machine, release } = await givenWorkAtItsTurn(provider)
     try {
-      world.anAgent('giver', 'normal')
-      world.anAgent('helper', 'normal', provider)
-      const host = world.aHost()
-      const giver = await world.aPersonOpens(host, 'giver')
-      const given = await world.gives(host, giver, 'helper')
-      if (!given.ok) throw new Error('The fictional give was refused.')
-      const handle = world.handleOf('helper')
-      await vi.waitFor(() => expect(handle.status()).toBe('working'))
-      const machine = (handle as unknown as { machine: SessionMachine }).machine
       machine.completeTurn(
         'failed',
         `turn failed: ${said}`,
