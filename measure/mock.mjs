@@ -29,6 +29,7 @@ const personSaid = (text) => {
   return said.find((one) => /slow \d/.test(one)) ?? said.at(-1)
 }
 
+const QUESTION = (n) => ({ who_answers: 'a-person', question: `Which flour, try ${n}?`, options: ['Rye', 'Wheat'] })
 const BETWEEN = 'BETWEEN THE STEPS: the first one is through.'
 
 /** Claude Code's Messages API: every turn answered with the person messages it was sent. */
@@ -92,7 +93,22 @@ async function answerClaude(req, res, body) {
   }
   const knows = parts.filter((p) => p.type === 'tool_result' || (p.role === 'assistant' && p.type === 'text' && p.text === BETWEEN)).map((p) => (p.type === 'text' ? p.text : JSON.stringify(p.content))).join(' + ')
   const woken = JSON.stringify(after).includes('task-notification') || (asked.messages ?? []).slice(-1).some((m) => JSON.stringify(m).includes('task-notification'))
-  const text = /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows}` : behind ? (woken ? `Answer ${n}. WOKEN BY MY OWN WORK.` : `Answer ${n}. LEFT IT RUNNING.`) : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. ${seen}`
+  const asks = /ASK AFTER (\d+) seconds/.exec(last)
+  if (asks && asked.stream) {
+    const got = parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /ASK AFTER/.test(p.text ?? '')) + 1).filter((p) => p.type === 'tool_result').map((p) => JSON.stringify(p.content))
+    if (got.length === 0 || (got.length < 3 && /interrupted/.test(got.at(-1)))) {
+      if (got.length === 0) await new Promise((done) => setTimeout(done, Number(asks[1]) * 1000))
+      note(`claude turn ${n}: asks, try ${got.length + 1}; read before: ${got.at(-1) ?? 'nothing'}`)
+      const say = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      say({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })
+      say({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: `toolu_${n}_${Date.now()}`, name: 'mcp__brobot__ask_question', input: {} } })
+      say({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(QUESTION(got.length + 1)) } })
+      say({ type: 'content_block_stop', index: 0 }); say({ type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 10 } }); say({ type: 'message_stop' }); res.end()
+      return
+    }
+  }
+  const text = asks ? `Answer ${n}. ASKED.` : /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows}` : behind ? (woken ? `Answer ${n}. WOKEN BY MY OWN WORK.` : `Answer ${n}. LEFT IT RUNNING.`) : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. ${seen}`
   if (!asked.stream) {
     res.writeHead(200, { 'content-type': 'application/json' }).end(
       JSON.stringify({ id, type: 'message', role: 'assistant', model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }),
@@ -169,6 +185,18 @@ createServer((req, res) => {
     if (steps && since === 1) send({ type: 'response.output_item.done', item: { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text: BETWEEN }] } })
     // Codex may put a message of its own after a result, so results are counted from the person's message on.
     const ranOnce = !steps && results(input.findLastIndex((i) => i.type === 'message' && i.role === 'user' && /RUN!? .+? THEN/.test(textOf(i))) + 1).length > 0
+    const asks = /ASK AFTER (\d+) seconds/.exec(last)
+    if (asks) {
+      const got = results(input.findLastIndex((i) => i.type === 'message' && i.role === 'user' && /ASK AFTER/.test(textOf(i))) + 1).map((i) => JSON.stringify(i.output))
+      if (got.length === 0 || (got.length < 3 && /interrupted/.test(got.at(-1)))) {
+        if (got.length === 0) await new Promise((done) => setTimeout(done, Number(asks[1]) * 1000))
+        note(`turn ${n}: asks, try ${got.length + 1}; read before: ${got.at(-1) ?? 'nothing'}`)
+        send({ type: 'response.output_item.done', item: { type: 'custom_tool_call', id: `ctc_${n}`, call_id: `call_${n}`, name: 'exec', input: `const r = await tools.mcp__brobot__ask_question(${JSON.stringify(QUESTION(got.length + 1))});\ntext(typeof r === 'string' ? r : JSON.stringify(r))` } })
+        send({ type: 'response.completed', response: { id, usage: { input_tokens: 10, input_tokens_details: null, output_tokens: 10, output_tokens_details: null, total_tokens: 20 } } })
+        res.end()
+        return
+      }
+    }
     if (does && (steps ? since < 2 : !ranOnce)) {
       if (/AFTER (\d+) seconds/.test(last)) await new Promise((done) => setTimeout(done, Number(/AFTER (\d+) seconds/.exec(last)[1]) * 1000))
       const said = /<cwd>(.*?)<\/cwd>/.exec(body)?.[1]
@@ -197,7 +225,7 @@ createServer((req, res) => {
       }
     }
     const knows = () => input.filter((i) => /_call_output$/.test(i.type) || (i.type === 'message' && i.role === 'assistant' && textOf(i).includes(BETWEEN))).map((i) => (i.type === 'message' ? BETWEEN : typeof i.output === 'string' ? i.output : JSON.stringify(i.output))).join(' + ')
-    const text = /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows()}` : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : pending ?? `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. I also see ${(asked.input ?? []).filter((item) => item.type === 'message' && item.role === 'assistant').length} answers of mine.`
+    const text = asks ? `Answer ${n}. ASKED.` : /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows()}` : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : pending ?? `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. I also see ${(asked.input ?? []).filter((item) => item.type === 'message' && item.role === 'assistant').length} answers of mine.`
     send({
       type: 'response.output_item.done',
       item: { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text }] },

@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -288,17 +288,25 @@ try {
         log(when, name, '| lines that name the refusal: since this message', since.filter((l) => l.match(LINE)).length, 'in all', rows.filter((l) => l.match(LINE)).length, '| turn failed since', since.filter((l) => /turn failed/.test(l)).length, '| repeated', JSON.stringify(Object.entries(same).filter(([, n]) => n > 1)))
         log(when, name, 'SAYS', JSON.stringify(since).slice(0, 1500)); log(when, name, 'PAGE', (await main()).slice(0, 220), '| boxes', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in], [data-cy=composer-notice], [data-cy=session-error], .turn-error')].filter((e) => e.getClientRects().length).map((e) => `${e.dataset.cy ?? e.className}: ${e.innerText.replace(/\s+/g, ' ').slice(0, 200)}`)))); await shot(`refused-${when.replace(/ /g, '-')}-${name}`)
       }
-      log('REFUSED FROM NOW ON', sh('refuse', hung, 'on'))
-      for (const n of [1, 2]) { await say('H-1', `Refused ${n}.`); await wait(30000); await count('H-1', `message ${n}`); log('THE STAND-IN REFUSED', sh('refusals', hung)) }
-      await begin('N-1', H, 'Refused 3.'); await wait(8000); await count('N-1', 'message 3'); await say('N-1', 'Refused 4.'); await wait(30000); await count('N-1', 'message 4')
       const settings = async (when) => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(1500); log(when, 'SETTINGS', (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 400), '| buttons', JSON.stringify(await page.evaluate((box) => { const r = [...document.querySelectorAll('[data-cy=provider-connection]')].find((e) => e.textContent.includes(box)); return [...(r?.querySelectorAll('button, code') ?? [])].map((b) => b.innerText.trim()).filter(Boolean) }, H))); await shot(`refused-${when.replace(/ /g, '-')}-settings`) }
       const box = () => page.evaluate(() => { const e = [...document.querySelectorAll('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in]')].find((x) => x.getClientRects().length); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 300) : 'no box' })
       const where = () => page.evaluate(() => { const e = document.activeElement; return `${e?.tagName} ${e?.innerText?.trim().slice(0, 30) ?? ''} ${e?.dataset?.cy ?? ''}${e?.closest('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in]') ? ' in the box' : ''}` })
       const checkInBox = () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=pane-server-sign-in] button, [data-cy=pane-sign-in] button')].find((e) => e.innerText.trim() === 'Check again' && e.offsetParent); b?.click(); return b ? 'pressed' : 'no such button' })
-      await settings('refused')
-      // By keyboard, while the key is still refused.
-      await go('H-1'); await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); let tabs = 0; const stops = []; for (const key of ['Shift+Tab', 'Tab']) { await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); for (tabs = 1; tabs <= 25; tabs++) { await page.keyboard.press(key); await wait(60); stops.push(await where()); if (/Check again.*in the box/.test(stops.at(-1))) break } if (tabs <= 25) { log('KEYBOARD', key, tabs, 'times, on', await where()); break } }
+      const byKeyboard = async () => {
+      await go('H-1'); log('THE BOX STANDS THERE AFTER', await until(async () => (await box()) !== 'no box', 30)); await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); let tabs = 0; const stops = []; for (const key of ['Shift+Tab', 'Tab']) { await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); for (tabs = 1; tabs <= 25; tabs++) { await page.keyboard.press(key); await wait(60); stops.push(await where()); if (/Check again.*in the box/.test(stops.at(-1))) break } if (tabs <= 25) { log('KEYBOARD', key, tabs, 'times, on', await where()); break } }
       if (tabs <= 25) { await page.keyboard.press('Enter'); await wait(600); log('AFTER ENTER', await where(), '|', await box()); await wait(12000); log('ONCE CHECKED', await where(), '|', await box()); await shot('refused-keyboard') } else log('KEYBOARD', 'never on Check again', JSON.stringify(stops).slice(0, 1500), '| box', await box())
+      }
+      log('REFUSED FROM NOW ON', sh('refuse', hung, 'on'))
+      if (process.env.QUEUE === '1') {
+        // Short: a new conversation begun while the server still reads Ready, then an open one, two messages each; the settings and the keyboard.
+        await begin('N-1', H, 'Refused 1.'); await wait(20000); await count('N-1', 'new, message 1'); await say('N-1', 'Refused 2.'); await wait(25000); await count('N-1', 'new, message 2')
+        for (const n of [3, 4]) { await say('H-1', `Refused ${n}.`); await wait(25000); await count('H-1', `open, message ${n}`) }
+        await settings('refused'); await byKeyboard(); await go('N-1'); await wait(3000); log('BOX IN THE NEW ONE', await box()); await end()
+      }
+      for (const n of [1, 2]) { await say('H-1', `Refused ${n}.`); await wait(30000); await count('H-1', `message ${n}`); log('THE STAND-IN REFUSED', sh('refusals', hung)) }
+      await begin('N-1', H, 'Refused 3.'); await wait(8000); await count('N-1', 'message 3'); await say('N-1', 'Refused 4.'); await wait(30000); await count('N-1', 'message 4')
+      await settings('refused')
+      await byKeyboard()
       // A refusal by mistake: the same key is taken again without anybody signing in, then refused once more in two conversations at about the same time.
       log('TAKEN AGAIN', sh('refuse', hung, 'off')); await say('H-1', 'Refused by mistake 4.'); await wait(25000); await count('H-1', 'same key taken again'); log('BOX', await box()); await settings('same key taken again')
       log('REFUSED AGAIN', sh('refuse', hung, 'on')); await say('H-1', 'Refused 4.'); await say('N-1', 'Refused 4.'); await wait(30000); await settings('two refused together'); await count('H-1', 'two together'); await count('N-1', 'two together')
@@ -368,6 +376,18 @@ try {
       // The server is away as BroCrew opens, and then no longer knows the request.
       await say('A-1', ask('gone')); log('ASKS', await until(async () => (await page.locator(ALLOW).count()) > 0, 40)); await quit(); log('SERVER AWAY', sh('door', hung, 'shut')); mark = Date.now(); ({ app, page } = await open()); await wait(3000); await go('A-1'); log('THE CONVERSATION OPENS AFTER', await until(async () => (await page.locator('[data-cy=transcript]').count()) > 0, 150)); await card('server away'); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); log('SERVER BACK', sh('door', hung, 'open')); await wait(95000); await card('server back'); log('WAITING ON YOU SAYS', await page.evaluate(() => document.querySelector('[data-cy=rail-waiting]')?.innerText.replace(/\s+/g, ' '))); log('ALLOW', await press(ALLOW)); await wait(600); await card('at once after the press'); await wait(12000); await card('later')
       log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => e.innerText.trim() === 'Check again' && e.offsetParent); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(8000); await card('checked again'); await say('A-1', 'Go on.'); await wait(12000); await card('goes on'); await end()
+    }
+    if (PART === 'question') {
+      // An agent asks the person with BroCrew's own question while the line is dead; then the same with an ordinary quit while a question waits.
+      const head = async () => (await words('main')).slice(0, 230), met = async (s) => until(async () => !/Disconnected\.|Checking…/.test(await head()), s)
+      const state = async (when) => { await go('Q-1'); await wait(900); const t = (await words('[data-cy=transcript]')).split('ASK AFTER').at(-1); log(when, 'ASKING…', (t.match(/asking…/g) ?? []).length, '| INTERRUPTED', (t.match(/call was interrupted/g) ?? []).length, '| ASKED', (t.match(/Answer \d+\. ASKED/g) ?? []).length, '| options', await page.locator('[data-cy=question-option]').count(), '| waiting', await page.evaluate(() => document.querySelector('[data-cy=rail-waiting]')?.innerText.replace(/\s+/g, ' ')), '| text', t.slice(0, 700)); await shot(`question-${when.replace(/ /g, '-')}`) }
+      const reply = async () => page.evaluate(() => { const o = [...document.querySelectorAll('[data-cy=question-option]')].find((e) => /Rye/.test(e.innerText)); if (!o) return 'no option'; (o.querySelector('input') ?? o).click(); return 'chosen' }).then(async (did) => { await wait(600); return did + ' / ' + (await page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=question-send]')].find((e) => e.offsetParent && !e.disabled); if (!b) return 'no send button'; b.click(); return b.innerText.trim() })) })
+      await begin('Q-1', H, 'Q-1: hello.', 'choose-auto'); await begin('W-1', H, 'W-1: hello.')
+      await say('Q-1', 'ASK AFTER 12 seconds, please.'); await wait(3000); log('NETWORK GOES', sh('hit', 'network', hung)); log('NOTICED', await until(async () => /Disconnected\./.test(await head()), 150)); await wait(8000); await state('away'); log('NETWORK BACK', sh('heal', 'network', hung)); log('MET', await met(90)); const back = Date.now()
+      log('ASKED AGAIN AFTER', await until(async () => (await page.locator('[data-cy=question-option]').count()) > 0, 150), 'of', ((Date.now() - back) / 1000).toFixed(1) + 's'); await state('back')
+      log('WHAT THE AGENT READ', sh('turns', hung).split('\n').length, sh('tries', hung))
+      // An ordinary quit while this question waits.
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 4000)); mark = Date.now(); ({ app, page } = await open()); await wait(9000); await state('after a quit'); log('REPLY', await reply()); await wait(12000); await state('answered'); log('ON THE SERVER', sh('tries', hung)); await end()
     }
     if (PART === 'rules') {
       // "Always allow" in a conversation on the server: what the one list shows of it, and whether Remove takes it back.

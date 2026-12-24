@@ -76,6 +76,7 @@ file) D exec $2 bash -c 'find /home/walk /tmp -name "*walk-note*" -type f 2>/dev
 results) D exec $2 bash -c 'grep -o "tool answered.*" /run/user/1001/turns.log | uniq | tail -6 | cut -c1-400' | paste -sd'|' - ;;
 refuse) # on: the stand-in on the server refuses the made-up key; off: as before
   if [ "$3" = on ]; then D exec $2 bash -c 'touch /tmp/walk-refuse; chmod 644 /tmp/walk-refuse'; else D exec $2 rm -f /tmp/walk-refuse; fi; echo "refuse $3" ;;
+tries) D exec $2 bash -c 'grep -E "asks, try|Which flour|Rye" /run/user/1001/turns.log | grep -v "input kinds" | tail -8 | cut -c1-500' ;;
 newkey) # a second made-up key is kept on the server, which the stand-in takes also while it refuses the first
   D exec $2 bash -c 'sed -i "s/sk-ant-fictional-walk-not-a-real-key/sk-ant-fictional-walk-second-key/" /etc/claude-code/managed-settings.json'
   D exec -u walk $2 bash -c 'export HOME=/home/walk; C=$(find ~/.brocrew/codex -path "*vendor*" -name codex -type f 2>/dev/null | head -1); [ -z "$C" ] || printf %s sk-fictional-walk-second-key | CODEX_HOME=$HOME/.brocrew/codex-home "$C" login --with-api-key 2>&1 | tail -1'; echo new key ;;
