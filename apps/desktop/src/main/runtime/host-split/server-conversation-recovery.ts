@@ -16,6 +16,7 @@ import {
   whichServerStarted,
 } from '../host-connections'
 import type { RuntimeHostDeps } from '../host-dependencies'
+import type { RestartCuts } from './restart-cuts'
 import type { SessionEnding } from '../session-disclosures'
 import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import { tellTheHandle } from './tell-the-handle'
@@ -41,6 +42,8 @@ interface ConversationHost {
   pump(session: HostedSession): Promise<void>
   deliver(session: HostedSession, event: RuntimeEvent): void
   interruptRequest(session: HostedSession, requestId: string): void
+  keepWhatItsServerCut: RestartCuts['keepWhatItsServerCut']
+  reconcileWork(holders: ReadonlySet<string>): void
   sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
   flushQueued(session: HostedSession): void
@@ -361,6 +364,7 @@ export class ServerConversationRecovery {
     if (!live && (by !== THE_APP_ITSELF || !this.asked.has(sessionId))) this.sayItIsAsked(sessionId)
     let answered = false
     let failure: string | undefined
+    let cut: ReturnType<typeof store.theOpenTurn> = null
     try {
       const reconnect = async () => {
         if (stopped()) return null
@@ -410,7 +414,10 @@ export class ServerConversationRecovery {
       }
       answered = result !== null
       if (result?.status.status === 'gone') {
-        if (store.theOpenTurn(sessionId)) {
+        cut = store.theOpenTurn(sessionId)
+        if (cut) {
+          // Kept before its ending is written, which has the lists of what waits read again.
+          this.host.keepWhatItsServerCut(sessionId, cut)
           const ending = {
             type: 'turn',
             state: 'failed',
@@ -595,6 +602,8 @@ export class ServerConversationRecovery {
         if (held.session === null) await this.host.finishReservation(held)
         held.settle()
       }
+      // Nothing holds it any more, so a person is shown it now rather than at the next look.
+      if (cut) this.host.reconcileWork(new Set([sessionId]))
       if (answered && !live) {
         this.asked.delete(sessionId)
         this.host.recordChanged(sessionId)
