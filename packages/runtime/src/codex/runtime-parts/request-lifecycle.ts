@@ -1,7 +1,7 @@
 import type { AgentToolset } from '../../agent-tools'
 import type { ApprovalModeSwitch } from '../../approval-mode'
 import type { RuntimeEvent } from '../../events'
-import type { ApprovalOwner } from '../kept-tool-approvals'
+import type { ApprovalOwner } from '../approval-owners'
 import { RequestBroker } from '../../internal/request-broker'
 import type { SessionMachine } from '../../internal/session-machine'
 import { MessageActCalls, messageActFromReceipt } from '../../message-act'

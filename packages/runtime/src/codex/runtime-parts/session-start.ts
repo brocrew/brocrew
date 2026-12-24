@@ -12,7 +12,8 @@ import type { ExternalMcpReach } from '../../external-mcp'
 import type { ManagedPluginMcpServer } from '../../managed-plugin-mcp'
 import type { McpCallsInFlight } from '../external-mcp'
 import type { AgentMcpLaunch } from '../../agent-mcp-http'
-import { belongsTo, type ApprovalOwner, type keptToolApprovals } from '../kept-tool-approvals'
+import { belongsTo, type ApprovalOwner } from '../approval-owners'
+import type { keptToolApprovals } from '../kept-tool-approvals'
 import { approvalProfileProblems, sandboxTypeOf, threadOpeningParams } from './request-params'
 
 export async function enrolledGitHubShellOverrides(

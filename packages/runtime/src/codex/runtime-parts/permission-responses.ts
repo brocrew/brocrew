@@ -3,7 +3,8 @@ import { AnswerRefused } from '../../answer-refused'
 import type { RequestBroker } from '../../internal/request-broker'
 import type { SessionMachine } from '../../internal/session-machine'
 import type { McpCallsInFlight } from '../external-mcp'
-import { keepToolApproval, keptToolApprovalsFile, type ApprovalOwner } from '../kept-tool-approvals'
+import type { ApprovalOwner } from '../approval-owners'
+import { keepToolApproval, keptToolApprovalsFile } from '../kept-tool-approvals'
 import type { CommandExecutionApprovalDecision } from '../protocol/v2/CommandExecutionApprovalDecision'
 import {
   permissionAnswerState,

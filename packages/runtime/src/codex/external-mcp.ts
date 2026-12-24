@@ -17,7 +17,8 @@ import type { GrantRule } from '../permission'
 import type { ExternalMcpReach } from '../external-mcp'
 import { wordsForACard } from '../words-on-a-card'
 import { CORE_TOOL_WAIT_SECONDS } from './core-tool-deadline'
-import { keptToolsEntry, type KeptToolApproval } from './kept-tool-approvals'
+import { keptToolsEntry } from './approval-owners'
+import type { KeptToolApproval } from './kept-tool-approvals'
 import type { JsonValue } from './protocol/serde_json/JsonValue'
 
 export function codexExternalMcpConfig(
