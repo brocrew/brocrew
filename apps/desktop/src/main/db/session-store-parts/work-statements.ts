@@ -324,6 +324,10 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
           WHERE agent_identity_id = ?
           ORDER BY updated_at DESC, id DESC`,
     ),
+    oneOnAServer: db.prepare(
+      `SELECT 1 FROM provider_session AS s JOIN provider_connection AS c ON c.id = s.connection_id
+          WHERE s.agent_identity_id = ? AND c.ssh_host IS NOT NULL LIMIT 1`,
+    ),
     recentGivenFrom: db.prepare(
       `SELECT s.id,
                 (SELECT w.title FROM work AS w INDEXED BY work_owner_idx

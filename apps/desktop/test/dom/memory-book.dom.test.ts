@@ -171,6 +171,14 @@ async function open(value = initial()) {
 }
 
 describe('memory in the agent book', () => {
+  it('says it shows only this computer, for an agent that has worked on a server', async () => {
+    const line = 'Only what it remembers on this computer.'
+    const elsewhere = await open({ ...initial(), alsoOnServers: true })
+    expect(elsewhere.view.q('memory-this-computer').textContent?.trim()).toBe(line)
+    unmountAll()
+    expect((await open()).view.host.textContent).not.toContain(line)
+  })
+
   it('reads memory from the injected agent client', async () => {
     const { view, reads } = await open()
     expect(view.q('memory-store-claude').textContent).toContain('Original note')

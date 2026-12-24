@@ -113,6 +113,7 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
       addServer: () => {
         throw new Error('This test adds no server')
       },
+      isRecorded: () => true,
       keys: keysOver(
         () => (['claude', 'codex'] as const).flatMap((p) => listProviderConnections(world.db, p)),
         { apiKeys: { status: (provider, id) => keys!.status(provider, id) } },

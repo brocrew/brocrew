@@ -211,6 +211,8 @@ export interface AgentMemoryReading {
   readonly profileId: string
   /** One per `Provider`, in a fixed order. */
   readonly stores: readonly AgentMemoryStore[]
+  /** The agent has worked on a server, whose memory is there and not in these stores. */
+  readonly alsoOnServers?: true
   /** Newest first. */
   readonly amendments: readonly MemoryAmendment[]
   /** When this reading was asked for, before the first file was read. */

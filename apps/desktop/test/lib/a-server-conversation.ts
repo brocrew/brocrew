@@ -156,7 +156,10 @@ export function fixture(
       startGapMs?: number
       resumeTimeouts?: Partial<Record<'codex' | 'claude', number>>
     } = {},
-    ofThisComputer: Pick<RuntimeHostDeps, 'readPromptSkills' | 'readSavedMethodsFor'> = {},
+    ofThisComputer: Pick<
+      RuntimeHostDeps,
+      'readPromptSkills' | 'readSavedMethodsFor' | 'providersMoved'
+    > = {},
   ) =>
     new RuntimeHost({
       ...timing,

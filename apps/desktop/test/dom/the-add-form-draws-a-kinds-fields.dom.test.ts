@@ -20,7 +20,11 @@ it('Add connection offers the server kind and draws its form from its fields', a
     status: { state: 'unknown', reason: 'Not checked.' },
   }))
   Object.assign(window.api.runtime, {
-    connectionKinds: async () => [...connectionKindFixtures('codex'), serverKindFixture('codex')],
+    connectionKinds: async () => {
+      const server = serverKindFixture('codex')
+      const fields = server.fields.map((field) => ({ ...field, suggestions: ['ana@old-box'] }))
+      return [...connectionKindFixtures('codex'), { ...server, fields }]
+    },
     addServerConnection: added,
     onProvidersChanged: () => () => {},
   })
@@ -39,10 +43,11 @@ it('Add connection offers the server kind and draws its form from its fields', a
   const server = sheet.querySelector<HTMLInputElement>('[data-cy=connection-field-host]')!
   expect(server.placeholder).toBe('build-box or you@host')
   expect(server.type).toBe('text')
+  expect([...server.list!.options].map((one) => one.value)).toEqual(['ana@old-box'])
   expect(sheet.querySelector('[data-cy=provider-key-input]')).toBeNull()
   const note = sheet.querySelector('[data-cy=connection-sheet-note]')
   expect(note?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-    'First run ssh <server> once in Terminal. · Help',
+    'Agents remember separately on each server. First run ssh <server> once in Terminal. · Help',
   )
   expect(said(note!.querySelector('code'))).toBe('ssh <server>')
   const help = sheet.querySelector<HTMLAnchorElement>('[data-cy=connection-sheet-help]')!

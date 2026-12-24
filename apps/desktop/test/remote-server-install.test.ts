@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -23,7 +24,12 @@ import {
 } from '@brobot2/shared/remote-server'
 import { buildAgentHost } from '../../../scripts/build-agent-host.mjs'
 import { checkAgentHost, agentHostModels, agentHostFrom } from '../src/main/remote-server/check'
-import { installAgentHost, NODE_VERSION, removeAgentHost } from '../src/main/remote-server/install'
+import {
+  installAgentHost,
+  NODE_VERSION,
+  lookAtServer,
+  removeAgentHost,
+} from '../src/main/remote-server/install'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ServerLink } from '../src/main/connections/server-link'
 import { aDoorOverServers } from './helpers/a-door'
@@ -58,6 +64,8 @@ fi
 if [ "$host" = lan-box ]; then
   echo "ssh: connect to host lan-box port 22: No route to host" >&2; exit 255
 fi
+# It takes the connection, and then nothing more comes.
+[ "$host" = silent-box ] && exec sleep 60
 [ -f "${root}/noise" ] && echo "Welcome to the server"
 echo "$*" >> "${root}/ssh.log"
 # The server program is slow to answer while the test holds it.
@@ -468,6 +476,26 @@ describe.skipIf(process.platform === 'win32')(
       expect(calls('systemctl.log', enabled)).toBe(1)
       expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
       expect(unitOf('c2')).toEqual({ running: true, enabled: true })
+    })
+
+    it('tells which server an address leads to, and whether its agents have worked there', async (ctx) => {
+      ctx.skip(process.platform !== 'linux', 'reads the running machine as a Linux server says it')
+      const look = (host: string) => lookAtServer(host, CONNECTION, options().ssh)
+      const before = await look('build-box')
+      expect(before.worked).toBe(false)
+      mkdirSync(join(agentHostFolder(home, CONNECTION), 'profiles'), { recursive: true })
+      expect(await look('another-name')).toEqual({ ...before, worked: true })
+      await expect(look('unreachable')).rejects.toThrow('Could not resolve hostname unreachable')
+      // Another home folder on that machine is another server to it, as another user's is.
+      renameSync(home, join(server, 'h-of-another'))
+      mkdirSync(home)
+      expect((await look('build-box')).server).not.toBe(before.server)
+    })
+
+    it('does not wait for ever for a server that takes the connection and stays silent', async () => {
+      await expect(lookAtServer('silent-box', CONNECTION, options().ssh, 300)).rejects.toThrow(
+        "The server didn't answer in time.",
+      )
     })
 
     it('asks nothing of a server for a connection removed there', async () => {

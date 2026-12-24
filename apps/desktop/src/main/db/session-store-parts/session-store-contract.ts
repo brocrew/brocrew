@@ -548,6 +548,8 @@ export interface SessionStore
   pieceOfItsChainHeldBy(piece: string, owner: string): string | null
   turnBlockPiecesOwnedBy(owner: string, unread?: RowsUnread): readonly PieceRow[]
   openPiecesOf(owner: string, unread?: RowsUnread): readonly PieceRow[]
+  /** Whether a conversation of the profile ran on a server, a removed one included. */
+  hasWorkedOnAServer(profileSlug: string): boolean
   conversationsOf(profileSlug: string): readonly {
     readonly conversation: string
     readonly parent: string | null

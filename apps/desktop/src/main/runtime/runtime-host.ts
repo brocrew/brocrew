@@ -96,6 +96,7 @@ import { ModelProbe } from './host-split/model-probe'
 import { catalogueConnections, recordedServerLaunch } from './host-connections'
 import type {
   AddProviderConnectionInput,
+  UpdatedProviderConnection,
   UpdateProviderConnectionInput,
 } from '../../shared/provider-connection-edit'
 import { AgentKnowledge } from './host-split/agent-knowledge'
@@ -6341,7 +6342,9 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.capabilities()
   }
 
-  updateProviderConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection> {
+  updateProviderConnection(
+    input: UpdateProviderConnectionInput,
+  ): Promise<UpdatedProviderConnection> {
     return this.providerCredentials.updateConnection(input)
   }
   providerCatalogue(): ReturnType<typeof registeredProviderCatalogue> {
