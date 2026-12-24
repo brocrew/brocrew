@@ -3,6 +3,7 @@ import {
   type Provider,
   type ProviderConnection,
   hasProgramSignIn,
+  onAServer,
   providerRecord,
   SUPPORTED_PROVIDERS,
 } from '@brobot2/shared'
@@ -44,7 +45,7 @@ import type {
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { Launch, LaunchRegistry } from '../launch-registry'
 import { ProfileUnopenable } from '../../profiles'
-import type { SessionSlot } from './session-slot'
+import { onItsWayOut, type SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -71,6 +72,7 @@ interface ProviderCredentialsHost {
   rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
   readsAnOlderLogin(session: HostedSession): boolean
   publishStateIfChanged(session: HostedSession): void
+  stopNowIfIdle(conversation: string, why: string): boolean
 }
 
 type ProviderCredentialsDeps = Pick<
@@ -355,11 +357,34 @@ export class ProviderCredentials {
     if (remove === undefined) {
       return { removed: false, why: 'This build of BroCrew cannot remove a kept rule.' }
     }
+    let done: KeptRuleRemoved
     try {
-      return await remove(input)
+      done = await remove(input)
     } catch (error) {
       return { removed: false, why: errorMessage(error) }
     }
+    const maybeGone = done.removed || done.unanswered === true
+    return maybeGone && this.someoneIsStillAtWork(input) ? { ...done, stillAtWork: true } : done
+  }
+
+  /**
+   * A provider reads the kept rules when a conversation starts. So the idle ones in the rule's place
+   * are stopped now, as they would be by themselves minutes later, and whether another is left there
+   * is the answer. One whose server is out of reach can't be stopped from here.
+   */
+  private someoneIsStillAtWork({ provider, connectionId }: KeptRuleNamed): boolean {
+    const there = [...this.host.slots().values()].filter((slot) => {
+      if (slot.provider !== provider || onItsWayOut(slot)) return false
+      const on = slot.session?.connection
+      if (connectionId === undefined) return on === undefined || !onAServer(on)
+      return (on?.id ?? slot.connectionId ?? connectionId) === connectionId
+    })
+    const left = there.filter(
+      ({ id, session }) =>
+        session?.liveness.current.state === 'disconnected' ||
+        !this.host.stopNowIfIdle(id, 'a rule it started with was removed'),
+    )
+    return left.length > 0
   }
 
   /**

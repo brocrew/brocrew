@@ -76,7 +76,10 @@ export interface KeptRuleNamed {
 }
 
 /** What Remove did: the rule is gone from its file, or why it was not removed. */
-export type KeptRuleRemoved =
+export type KeptRuleRemoved = {
+  /** An agent there started with the rule and is still at work: it can go on using it. */
+  readonly stillAtWork?: true
+} & (
   | { readonly removed: true }
   | {
       readonly removed: false
@@ -84,6 +87,7 @@ export type KeptRuleRemoved =
       /** The server gave no answer: the rule may be gone all the same. */
       readonly unanswered?: true
     }
+)
 
 /**
  * ⚑ **One reading of a provider's metered window** — the newest one this app has seen, whether or

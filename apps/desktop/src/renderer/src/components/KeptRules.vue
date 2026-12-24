@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import ProviderLabel from './ProviderLabel.vue'
-import { onMounted, reactive, ref, shallowRef, useId, watch } from 'vue'
+import { nextTick, onMounted, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import type { KeptRules, Provider } from '../../../shared/runtime-ipc'
 import { grantRulesSaid } from '../lib/permission-offer'
 import { readableError } from '../lib/session-record'
-import { RULES_AFTER_THE_UPDATE } from '../../../shared/kept-rule-words'
+import { RULES_AFTER_THE_UPDATE, STILL_HOLDS } from '../../../shared/kept-rule-words'
 import { usePersistentToggle } from '../composables/usePersistentToggle'
 
 /**
@@ -25,6 +25,7 @@ const onServers = shallowRef<
   readonly { id: string; provider: Provider; name: string; at: ReturnType<typeof placeRead> }[]
 >([])
 const removing = ref(false)
+const section = ref<HTMLElement | null>(null)
 /**
  * How many reads of this computer have failed and removals been refused, so each one is news, even
  * repeated. A server that is off or not updated yet is not: its words wait where they are.
@@ -36,6 +37,7 @@ function placeRead(connectionId?: string) {
   const kept = shallowRef<KeptRules | null>(null)
   const unread = ref<string | null>(null)
   const refused = ref<string | null>(null)
+  const stillHolds = ref(false)
 
   async function read(): Promise<void> {
     try {
@@ -57,6 +59,8 @@ function placeRead(connectionId?: string) {
   async function remove(provider: Provider, file: string, rule: string): Promise<void> {
     removing.value = true
     refused.value = null
+    stillHolds.value = false
+    let atWork = false
     let unanswered = false
     let why: string | null = null
     try {
@@ -66,6 +70,7 @@ function placeRead(connectionId?: string) {
         kept: rule,
         ...(connectionId === undefined ? {} : { connectionId }),
       })
+      atWork = done.stillAtWork === true
       if (!done.removed) {
         why = `Not removed: ${done.why}`
         unanswered = done.unanswered === true
@@ -80,11 +85,19 @@ function placeRead(connectionId?: string) {
       if (why !== null) {
         refused.value = why
         failures.value += 1
+      } else if (atWork) {
+        stillHolds.value = true
+        // It stands above the list, and the rule was pressed anywhere in it.
+        void nextTick(() =>
+          section.value
+            ?.querySelector(`[data-still-holds="${connectionId ?? 'here'}"]`)
+            ?.scrollIntoView({ block: 'nearest' }),
+        )
       }
       removing.value = false
     }
   }
-  return reactive({ kept, unread, refused, read, remove })
+  return reactive({ kept, unread, refused, stillHolds, read, remove })
 }
 
 onMounted(() => {
@@ -119,7 +132,7 @@ watch(failures, () => (open.value = true))
 </script>
 
 <template>
-  <section class="icon-card" data-cy="kept-rules">
+  <section ref="section" class="icon-card" data-cy="kept-rules">
     <span class="icon-card-icon" aria-hidden="true"
       ><svg class="icon"><use href="#i-sliders" /></svg
     ></span>
@@ -145,6 +158,14 @@ watch(failures, () => (open.value = true))
       <p v-if="here.refused !== null" class="note" data-cy="kept-rules-refused">
         {{ here.refused }}
       </p>
+      <p
+        v-if="here.stillHolds"
+        class="note"
+        data-cy="kept-rules-still-holds"
+        data-still-holds="here"
+      >
+        {{ STILL_HOLDS }}
+      </p>
       <div
         v-for="provider in props.providers"
         :key="provider"
@@ -169,6 +190,14 @@ watch(failures, () => (open.value = true))
             <p v-else-if="place.at.kept === null" class="none">Checking…</p>
             <p v-if="place.at.refused !== null" class="note" data-cy="kept-rules-server-refused">
               {{ place.at.refused }}
+            </p>
+            <p
+              v-if="place.at.stillHolds"
+              class="note"
+              data-cy="kept-rules-server-still-holds"
+              :data-still-holds="place.id"
+            >
+              {{ STILL_HOLDS }}
             </p>
           </template>
           <p
