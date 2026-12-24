@@ -83,6 +83,7 @@ class SessionGrants {
 
 export const WHY_THIS_GUARD_ASKS = {
   questions: 'BroCrew routes questions and plans to the user, in every mode',
+  resources: "A resource's address goes to its server, like a tool's arguments",
 } as const
 
 const OUR_OWN_ASK_REASONS: readonly string[] = Object.values(WHY_THIS_GUARD_ASKS)

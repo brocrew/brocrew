@@ -382,11 +382,24 @@ describe('the PreToolUse guard reads the mode LIVE (050)', () => {
     // `handleCanUseTool` and its auto-approve early return. Answering `allow` here would skip the
     // callback and quietly change what plan+yolo does (030).
     const { handle, fq, consumer, sdkOptions } = await session('auto')
-    for (const tool of ['Bash', 'Write', 'WebFetch', 'Task', 'SomeUnknownMcpTool']) {
+    for (const tool of ['Bash', 'Write', 'WebFetch', 'ReadMcpResourceTool', 'SomeUnknownMcpTool']) {
       expect(await fire(sdkOptions(), tool, { file_path: '/tmp/x/a.txt' }), tool).toEqual({
         continue: true,
       })
     }
+    fq.end()
+    await handle.close()
+    await consumer
+  })
+
+  it('in ask it asks before a resource is read from a server, and leaves the rest to Claude Code', async () => {
+    const { handle, fq, consumer, sdkOptions } = await session('ask')
+    const read = { server: 'notes', uri: 'notes://find/flour' }
+    expect(await fire(sdkOptions(), 'ReadMcpResourceTool', read)).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'ask' },
+    })
+    for (const tool of ['ListMcpResourcesTool', 'WebSearch', 'Read'])
+      expect(await fire(sdkOptions(), tool), tool).toEqual({ continue: true })
     fq.end()
     await handle.close()
     await consumer

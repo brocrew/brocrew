@@ -227,6 +227,9 @@ function promptGuardHooks(
 
             if (isAutoApprove({ approvalMode: effectiveMode() })) return { continue: true }
 
+            // Claude Code reads a server's resource without asking; a server's tool it asks about.
+            if (input.tool_name === 'ReadMcpResourceTool') return askFor('resources')
+
             return { continue: true }
           },
         ],
