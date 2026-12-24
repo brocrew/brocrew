@@ -69,7 +69,6 @@ import type {
   KeptRules,
   ProviderCapabilityMap,
   ProviderConfigInfo,
-  ProviderHomesReprovision,
   ProviderProgramNow,
   ProviderResources,
   ProviderSignInResult,
@@ -379,7 +378,6 @@ export interface RuntimeCommandResults {
   /** Whether this profile's credential can still run a turn. */
   checkProviderAuth: AuthState
   reprovisionProviderAuth: ReprovisionOutcome
-  reprovisionProviderHomes: ProviderHomesReprovision
   /** How the sign-in ended, INCLUDING what the credential looks like afterwards. */
   signInProvider: ProviderSignInResult
   /** Nothing — cancelling is an acknowledgement, and cancelling nothing is still success. */
