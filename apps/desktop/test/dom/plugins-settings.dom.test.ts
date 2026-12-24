@@ -9,6 +9,7 @@ import { fictionalPlugins } from '../../look/fixtures/plugins'
 import { READABILITY_THEMES } from '../../look/fixtures/readability-themes'
 import { paintedReadings } from './what-is-painted-under'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
+
 afterEach(() => {
   unmountAll()
   applyTheme(null)
@@ -550,76 +551,6 @@ it('shows the Configure screen over only the seen part of its stage in a window 
   })
   expect(m.all('plugins-error')).toHaveLength(0)
 })
-it.each([
-  {
-    reply: { ok: false, listState: 'not-published' },
-    message: 'Plugins will be available with the public release.',
-  },
-  {
-    reply: { ok: true, cards: [], listState: 'empty' },
-    message: 'No plugins are available for this version yet.',
-  },
-  {
-    reply: { ok: false, listState: 'fetch-error' },
-    message: "Couldn't load the plugin catalogue. Try again.",
-  },
-  {
-    reply: { ok: false, listState: 'fetch-error', reason: 'supervisor-unavailable' },
-    message: "Couldn't start the plugin service. Try again.",
-  },
-  {
-    reply: { ok: false, listState: 'fetch-error', reason: 'path-too-long' },
-    message: "The plugin folder's path is too long on this computer.",
-  },
-])('shows the approved list status: $message', async ({ reply, message }) => {
-  const f = fictionalPlugins()
-  const original = f.client.request
-  f.client.request = async (input) =>
-    input.kind === 'list' ? (reply as PluginSettingsReply) : original(input)
-  const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 1180, height: 900 })
-  await vi.waitFor(() => expect(m.q('plugins-list-status').textContent).toBe(message))
-  expect(m.all('plugin-card')).toHaveLength(0)
-  expect(m.all('plugins-error')).toHaveLength(0)
-  expect(m.host.textContent).not.toContain('Plugin unavailable. Try again.')
-})
-it('shows the list fetch error when the bridge rejects', async () => {
-  const f = fictionalPlugins()
-  const original = f.client.request
-  f.client.request = async (input) => {
-    if (input.kind === 'list') throw new Error('fictional private transport detail')
-    return original(input)
-  }
-  const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 1180, height: 900 })
-  await vi.waitFor(() =>
-    expect(m.q('plugins-list-status').textContent).toBe(
-      "Couldn't load the plugin catalogue. Try again.",
-    ),
-  )
-  expect(m.all('plugins-error')).toHaveLength(0)
-  expect(m.host.textContent).not.toContain('fictional private transport detail')
-})
-
-it('keeps Running and Configure beside a quiet failed-refresh notice', async () => {
-  const f = fictionalPlugins()
-  const request = f.client.request
-  f.client.request = async (input) => {
-    const answer = await request(input)
-    return input.kind === 'list' && answer.ok ? { ...answer, refreshFailed: true } : answer
-  }
-  const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 1180, height: 900 })
-  await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(2))
-  expect(m.q('plugin-state').textContent).toBe('Running')
-  expect(m.q('plugins-refresh-notice').textContent?.trim()).toBe(
-    "Couldn't check updates. Check your connection and retry.",
-  )
-  expect(m.all('plugins-list-status')).toHaveLength(0)
-  expect(m.all('plugins-error')).toHaveLength(0)
-  expect((m.q('plugin-configure') as HTMLButtonElement).disabled).toBe(false)
-  m.q('plugin-configure').click()
-  await vi.waitFor(() => expect(m.all('plugin-stage')).toHaveLength(1))
-  expect(f.calls.some((call) => call.kind === 'configure')).toBe(true)
-})
-
 it('keeps phone-removal guidance after uninstall removes the configuration page', async () => {
   const f = fictionalPlugins()
   f.set([

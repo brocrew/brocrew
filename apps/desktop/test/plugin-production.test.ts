@@ -146,8 +146,9 @@ describe.skipIf(process.platform === 'win32')(
           { id: 'chrome', installed: true, state: 'Running', updatesUnavailable: true },
         ])
         await expect(f.controller.uninstall('chrome')).resolves.toBeUndefined()
-        expect(await f.controller.catalogue()).toEqual([running])
-        expect(await f.controller.catalogue(true)).toEqual([running])
+        const described = { ...running, description: list.entries[0]!.description }
+        expect(await f.controller.catalogue()).toEqual([described])
+        expect(await f.controller.catalogue(true)).toEqual([described])
         expect(readPluginInstructions(f.controller)).toMatchObject([
           {
             id: 'whatsapp',
@@ -335,6 +336,17 @@ describe.skipIf(process.platform === 'win32')(
       })
       await f.controller.install('fictional-bakery')
       expect(f.peer.install).toHaveBeenCalledWith('fictional-bakery')
+    })
+    it('shows a person the same description that agents get', async () => {
+      const f = await setup()
+      f.controller.start(f.options)
+      expect(await f.controller.ready!()).toBe(true)
+      const forAgents = readPluginInstructions(f.controller)![0]!
+      expect(forAgents.description).toBeTruthy()
+      expect(await settingsCall(f.controller)({ kind: 'list' })).toMatchObject({
+        ok: true,
+        cards: [{ id: forAgents.id, description: forAgents.description }],
+      })
     })
     it('a person retry after no network reloads the list and permits one Install without restarting', async () => {
       const f = await setup()

@@ -136,19 +136,25 @@ async function refreshHealth() {
 const listMessage = computed(() => {
   switch (listState.value) {
     case 'not-published':
-      return 'Plugins will be available with the public release.'
+      return "Couldn't load plugins."
     case 'empty':
       return 'No plugins are available for this version yet.'
     case 'fetch-error':
       if (listFailureReason.value === 'path-too-long')
         return pluginUnavailableNotice('path-too-long')
       if (listFailureReason.value === 'supervisor-unavailable')
-        return "Couldn't start the plugin service. Try again."
-      return "Couldn't load the plugin catalogue. Try again."
+        return "Couldn't start the plugin service."
+      return "Couldn't load plugins. Check your connection."
     default:
       return ''
   }
 })
+/** Another try can help, unless there is nothing to show or the folder's path is too long. */
+const listRetryable = computed(
+  () =>
+    listState.value === 'not-published' ||
+    (listState.value === 'fetch-error' && listFailureReason.value !== 'path-too-long'),
+)
 const unavailable = 'Plugin unavailable. Try again.'
 function actionFailure(action: string, answer: PluginSettingsReply, consent = false): string {
   const detail = !answer.ok && 'detail' in answer ? answer.detail : undefined
@@ -227,6 +233,26 @@ async function request(input: PluginSettingsRequest): Promise<PluginSettingsRepl
   } catch {
     return failure('The Settings request failed before a reply was received.')
   }
+}
+async function readList() {
+  const answer = await request({ kind: 'list' })
+  if (!alive) return
+  refreshFailed.value = 'refreshFailed' in answer && answer.refreshFailed === true
+  if (answer.ok && answer.cards) {
+    cards.value = answer.cards
+    listState.value = answer.listState ?? (answer.cards.length ? 'ready' : 'empty')
+  } else {
+    listState.value = 'listState' in answer ? (answer.listState ?? 'fetch-error') : 'fetch-error'
+    listFailureReason.value = 'reason' in answer ? answer.reason : undefined
+  }
+}
+async function readListAgain() {
+  busy.value = true
+  if (!cards.value.length) listState.value = null
+  // Reading the list ends every review the app prepared.
+  reviews.value.clear()
+  await readList()
+  busy.value = false
 }
 function bounds() {
   const box = stage.value?.getBoundingClientRect()
@@ -457,17 +483,8 @@ onMounted(async () => {
     }) ?? (() => {})
   window.addEventListener('resize', move)
   window.addEventListener('scroll', move, true)
-  const answer = await request({ kind: 'list' })
-  if (!alive) return
-  if (answer.ok && answer.cards) {
-    cards.value = answer.cards
-    refreshFailed.value = answer.refreshFailed === true
-    listState.value = answer.listState ?? (answer.cards.length ? 'ready' : 'empty')
-  } else {
-    listState.value = 'listState' in answer ? (answer.listState ?? 'fetch-error') : 'fetch-error'
-    listFailureReason.value = 'reason' in answer ? answer.reason : undefined
-  }
-  scheduleHealth()
+  await readList()
+  if (alive) scheduleHealth()
 })
 onUnmounted(() => {
   retirePreparation(true)
@@ -502,16 +519,40 @@ onUnmounted(() => {
       />
     </SearchBox>
     <LoadingCards v-if="listState === null" :count="3" data-cy="plugins-list-loading" />
-    <p v-if="listMessage" role="status" class="plugin-error" data-cy="plugins-list-status">
+    <p
+      v-if="listMessage"
+      role="status"
+      class="plugin-error plugins-list-message"
+      data-cy="plugins-list-status"
+    >
       {{ listMessage }}
+      <button
+        v-if="listRetryable"
+        class="bb-button"
+        type="button"
+        :disabled="busy"
+        data-cy="plugins-list-retry"
+        @click="readListAgain"
+      >
+        Try again
+      </button>
     </p>
     <p
       v-if="refreshFailed && !selected"
       role="status"
-      class="plugin-trust"
+      class="plugin-trust plugins-list-message"
       data-cy="plugins-refresh-notice"
     >
-      Couldn't check updates. Check your connection and retry.
+      Couldn't check for updates. Check your connection.
+      <button
+        class="bb-button"
+        type="button"
+        :disabled="busy"
+        data-cy="plugins-refresh-retry"
+        @click="readListAgain"
+      >
+        Try again
+      </button>
     </p>
     <p v-if="errorNotice" role="status" class="plugin-error" data-cy="plugins-error">
       {{ errorNotice }}
@@ -557,6 +598,7 @@ onUnmounted(() => {
       >
         <div class="plugin-card-copy">
           <h2>{{ card.name }}</h2>
+          <p v-if="card.description" data-cy="plugin-description">{{ card.description }}</p>
           <span class="plugin-state"
             ><span data-cy="plugin-state">{{ card.state }}</span
             ><span v-if="card.installed && card.installedVersion" data-cy="plugin-version">
@@ -801,6 +843,12 @@ onUnmounted(() => {
   margin: 0;
   max-width: 62ch;
   line-height: 1.6;
+}
+.plugins-list-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 .plugin-cards {
   display: flex;

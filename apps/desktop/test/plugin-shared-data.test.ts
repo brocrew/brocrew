@@ -300,8 +300,7 @@ it('adds host-owned shared access to visible consent and marks an update as chan
   const installed = releaseDisclosure(verified(fixturePackage('chrome', false)))
   expect(current.permissions.resources.at(-1)).toEqual({
     id: SHARED_DATA_PERMISSION,
-    label:
-      'Shared plugin data on this computer, accessible to other plugin owners; workspaces using the same plugin owner share its settings',
+    label: 'Data your workspaces share on this computer',
     read: true,
     write: true,
   })
