@@ -1,4 +1,4 @@
-import { readEndpointModels, type OpencodeStart } from '@brobot2/runtime/opencode'
+import { readEndpointModels, type NoList, type OpencodeStart } from '@brobot2/runtime/opencode'
 import type { ApiKeyCheck } from '@brobot2/runtime/provider-module'
 import type { ProviderConnection } from '@brobot2/shared'
 import type { ConnectionKind } from '../kind'
@@ -62,7 +62,7 @@ export async function checkOpencodeEndpoint(
   connection: ProviderConnection,
   key: string | null,
   signal?: AbortSignal,
-): Promise<ApiKeyCheck & { readonly unreached?: true }> {
+): Promise<ApiKeyCheck & { readonly why?: NoList }> {
   const start = startOf(connection)
   const deadline = AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS)
   const read = await readEndpointModels(

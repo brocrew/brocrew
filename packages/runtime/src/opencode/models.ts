@@ -21,11 +21,13 @@ export interface EndpointModel {
   readonly defaultEffort?: string
 }
 
+/** Nothing answered at the address, or what answered has no model at all. */
+export type NoList = 'unreached' | 'empty'
+
 export type EndpointListing =
   | { readonly models: readonly EndpointModel[] }
   | {
-      /** `unreached`: nothing answered at its address. */
-      readonly refused: Extract<ApiKeyCheck, { ok: false }> & { readonly unreached?: true }
+      readonly refused: Extract<ApiKeyCheck, { ok: false }> & { readonly why?: NoList }
       readonly cause?: unknown
     }
 
@@ -43,18 +45,21 @@ function effortsOf(entry: unknown): Pick<EndpointModel, 'efforts' | 'defaultEffo
 
 const HERE = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
-/** What to do about an Ollama that isn't there. */
-export function ollamaUnreachedSays(baseUrl: string, then: string): string {
+/** What to do about an Ollama that isn't there, or has no model. */
+export function ollamaSays(why: NoList, baseUrl: string, then: string): string {
+  if (why === 'empty') return `Ollama has no models yet. Download one, then ${then}.`
   const { host, hostname } = new URL(baseUrl)
   return HERE.has(hostname)
     ? `Couldn't reach Ollama. Open it, then ${then}.`
     : `Couldn't reach Ollama at ${host}. Check that it's running, then ${then}.`
 }
 
+const SEND_AGAIN = 'send your message again'
+
 /** What a conversation says when its model server isn't there. One that takes no key is an Ollama. */
 export const unreachedSays = ({ baseUrl, apiKey }: OpencodeStart): string =>
   apiKey === undefined
-    ? ollamaUnreachedSays(baseUrl, 'send your message again')
+    ? ollamaSays('unreached', baseUrl, SEND_AGAIN)
     : `Couldn't reach ${new URL(baseUrl).host}. Send your message again in a moment. ` +
       'If it still fails, check the address in Settings → Providers.'
 
@@ -69,7 +74,10 @@ export async function readEndpointModels(
   const url = `${start.baseUrl}/models`
   const within = AbortSignal.timeout(LIST_ANSWERS_WITHIN_MS)
   const { host } = new URL(url)
-  const refused = (reason: string, more?: { rejected: true }): EndpointListing => ({
+  const refused = (
+    reason: string,
+    more?: { rejected: true } | { why: NoList },
+  ): EndpointListing => ({
     refused: { ok: false, reason, ...more },
   })
   const unusable = (reason: string, cause?: unknown): EndpointListing => ({
@@ -84,7 +92,7 @@ export async function readEndpointModels(
     })
   } catch (cause) {
     return {
-      refused: { ok: false, reason: `Couldn't reach ${host}.`, unreached: true },
+      refused: { ok: false, reason: `Couldn't reach ${host}.`, why: 'unreached' },
       cause,
     }
   }
@@ -112,7 +120,7 @@ export async function readEndpointModels(
       readNumber(entry, 'max_model_len')
     return [{ id, ...(context !== undefined && context > 0 && { context }), ...effortsOf(entry) }]
   })
-  return models.length === 0 ? refused(`${host} lists no models.`) : { models }
+  return models.length === 0 ? refused(`${host} lists no models.`, { why: 'empty' }) : { models }
 }
 
 /** What a start declares to OpenCode: exactly these, so a conversation reaches no other account. */
@@ -123,7 +131,12 @@ export async function endpointModels(
   const read = await readEndpointModels(start, signal)
   if ('models' in read) return read.models
   const { refused, cause = refused } = read
-  const said = refused.unreached ? unreachedSays(start) : refused.reason
+  const said =
+    refused.why === 'unreached'
+      ? unreachedSays(start)
+      : refused.why === 'empty' && start.apiKey === undefined
+        ? ollamaSays('empty', start.baseUrl, SEND_AGAIN)
+        : refused.reason
   throw new StartRefused('opencode', 'for the model list', said, {
     cause,
     isOurWords: true,
