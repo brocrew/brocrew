@@ -457,11 +457,6 @@ export async function executeRuntimeCommand(
     case 'connectionKinds':
     case 'connectionViews':
       return executeConnectionCommand(host, command)
-    case 'reprovisionProviderHomes':
-      return (await host.reprovisionProviderHomes(
-        command.provider,
-        command.statusOnly,
-      )) satisfies Answer<'reprovisionProviderHomes'>
     case 'cancelProviderSignIn':
       return (await host.cancelProviderSignIn(
         command.provider,

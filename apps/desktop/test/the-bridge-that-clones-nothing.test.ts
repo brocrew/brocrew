@@ -372,7 +372,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   removeProviderConnection: { how: 'plain-by-construction' },
   profiles: { how: 'nothing' },
   checkProviderAuth: { how: 'plain-by-construction' },
-  reprovisionProviderHomes: { how: 'plain-by-construction' },
   reprovisionProviderAuth: { how: 'plain-by-construction' },
   signInProvider: { how: 'plain-by-construction' },
   createAgent: { how: 'plain-by-construction' },
