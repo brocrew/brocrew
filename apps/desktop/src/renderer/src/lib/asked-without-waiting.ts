@@ -52,19 +52,23 @@ export function questionsWithChoices(
 interface Row {
   readonly kind: string
   readonly id: string
+  /** How a held message ended; `null` while it waits, absent on other rows. */
+  readonly outcome?: unknown
 }
 
 /**
  * ⚑ **The assistant messages a person has replied after** — every assistant row followed, anywhere
  * later, by a message of theirs (`user`) or one held for the turn's end (`queued`). Their choices are
- * spent: the conversation has moved on, and whatever was sent is on the record below.
+ * spent: the conversation has moved on, and whatever was sent is on the record below. A held message
+ * that was taken back answered nothing; one whose delivery is only unconfirmed still counts.
  */
 export function repliedAfter(items: readonly Row[]): ReadonlySet<string> {
   const replied = new Set<string>()
   let seenAReply = false
   for (let at = items.length - 1; at >= 0; at -= 1) {
     const item = items[at]!
-    if (item.kind === 'user' || item.kind === 'queued') seenAReply = true
+    const takenBack = item.outcome === 'cancelled' || item.outcome === 'retracted'
+    if (item.kind === 'user' || (item.kind === 'queued' && !takenBack)) seenAReply = true
     else if (item.kind === 'assistant' && seenAReply) replied.add(item.id)
   }
   return replied

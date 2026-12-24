@@ -51,12 +51,26 @@ describe('provider follow-ups 1 · asked without waiting', () => {
       { kind: 'assistant', id: 'a1' },
       { kind: 'user', id: 'u1' },
       { kind: 'assistant', id: 'a2' },
-      { kind: 'queued', id: 'q1' },
+      { kind: 'queued', id: 'q1', outcome: null },
       { kind: 'assistant', id: 'a3' },
     ]
     // A message sent after a1, and one HELD after a2, both spend their choices; a3 is still open.
     expect([...repliedAfter(rows)].sort()).toEqual(['a1', 'a2'])
     expect(repliedAfter([{ kind: 'assistant', id: 'a1' }]).size).toBe(0)
+  })
+
+  it.each([
+    ['cancelled', 0],
+    ['retracted', 0],
+    // Either may have reached the agent, so a second answer isn't invited.
+    ['handover', 1],
+    ['abandoned', 1],
+  ])('a held message that ended as %s spends the choices of %i messages', (outcome, spent) => {
+    const rows = [
+      { kind: 'assistant', id: 'a1' },
+      { kind: 'queued', id: 'q1', outcome },
+    ]
+    expect(repliedAfter(rows).size).toBe(spent)
   })
 
   it('the card draws the choices and says a press is a message that unblocks nothing', async () => {
