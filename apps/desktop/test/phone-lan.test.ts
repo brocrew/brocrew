@@ -382,7 +382,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           await reopened
           await reloading.promise
           await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
-          expect(await option.evaluate((button) => button.closest('[inert]') !== null)).toBe(false)
+          const held = option.locator('xpath=ancestor::*[@inert or @aria-disabled="true"]')
+          expect(await held.count()).toBe(0)
         } finally {
           releaseListing.resolve()
         }
