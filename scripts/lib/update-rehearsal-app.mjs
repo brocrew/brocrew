@@ -353,6 +353,14 @@ export async function menuSays(cdp) {
     }`)
 }
 
+/** Whether the log holds a launch, begun after `since`, that gave its window the conversations. */
+export function listedByALaunchSince(log, since) {
+  return log.split('\n').some((line) => {
+    const launch = /\(startup\)\s+first-list end \{ launch: '([^']+)'/.exec(line)?.[1]
+    return launch !== undefined && Date.parse(launch) >= since
+  })
+}
+
 /** A picture of the window, kept as evidence. */
 export async function screenshot(cdp, file) {
   const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })

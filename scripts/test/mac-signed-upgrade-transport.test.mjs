@@ -7,7 +7,11 @@ import { createServer, request as httpRequest } from 'node:http'
 import { Agent, request as httpsRequest } from 'node:https'
 import { connect as tlsConnect } from 'node:tls'
 import { pipeline } from 'node:stream/promises'
-import { requestFor, startControlledTransport } from '../mac-signed-upgrade-transport.mjs'
+import {
+  offeredAgain,
+  requestFor,
+  startControlledTransport,
+} from '../mac-signed-upgrade-transport.mjs'
 
 vi.mock('node:stream/promises', { spy: true })
 
@@ -45,6 +49,29 @@ test("another version's blockmap is not found, on either host, without failing t
     ],
   ])
     assert.equal(requestFor(host, path, build).kind, 'missing')
+})
+
+test('a build offered again takes the next number in what the stand-in says, on the same files', () => {
+  const release = {
+    version: '0.2.12',
+    directory: '/release',
+    manifest: 'version: 0.2.12\nfiles:\n  - url: BroCrew-Setup-0.2.12-x64.exe\n',
+    names: ['BroCrew-Setup-0.2.12-x64.exe', 'latest.yml'],
+  }
+  const again = offeredAgain(release)
+  assert.equal(again.version, '0.2.13')
+  assert.equal(again.manifest, 'version: 0.2.13\nfiles:\n  - url: BroCrew-Setup-0.2.12-x64.exe\n')
+  assert.equal(again.directory, '/release')
+  assert.equal(
+    requestFor(
+      'github.com',
+      '/brocrew/brocrew/releases/download/v0.2.13/BroCrew-Setup-0.2.12-x64.exe',
+      again,
+    ).name,
+    'BroCrew-Setup-0.2.12-x64.exe',
+  )
+  // Windows reads latest.yml from the stand-in's words too, not from the release's file.
+  assert.equal(requestFor('brocrew.app', '/update/latest.yml', again).kind, 'manifest')
 })
 
 async function throughProxy(proxy, path) {

@@ -26,11 +26,12 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { startControlledTransport } from './mac-signed-upgrade-transport.mjs'
+import { offeredAgain, startControlledTransport } from './mac-signed-upgrade-transport.mjs'
 import { packagedCandidateLineage } from './lib/mac-candidate-lineage.mjs'
 import { databaseSnapshot } from './lib/mac-update-test.mjs'
 import { dataPreserved } from './lib/mac-upgrade-preservation.mjs'
@@ -39,6 +40,7 @@ import {
   aScriptedModel,
   attach,
   codexConfigFor,
+  listedByALaunchSince,
   menuSays,
   openTheUpdatesMenu,
   press,
@@ -59,7 +61,7 @@ import {
 import { pictureOfTheScreen, powershell, showsItsWindow } from './lib/windows-screen.mjs'
 import { readUpdateFile } from './release-check.mjs'
 
-/** From the press on Restart to update until the new version runs. A slow hosted machine took 200 s. */
+/** From the press on Restart to update until BroCrew runs again; a hosted machine takes about 30 s. */
 const COMES_BACK_WITHIN_MS = 420_000
 const PORT = 9339
 
@@ -155,14 +157,6 @@ const namedFolder =
     : null
 const dataFolder = namedFolder ?? defaultFolder
 const appLog = join(dataFolder, 'logs', 'brocrew.log')
-/** Whether a launch of the app that began after `time` has given its window the conversations. */
-const listedByALaunchSince = (time) =>
-  readFileSync(appLog, 'utf8')
-    .split('\n')
-    .some((line) => {
-      const launch = /\(startup\)\s+first-list end \{ launch: '([^']+)'/.exec(line)?.[1]
-      return launch !== undefined && Date.parse(launch) >= Date.parse(time)
-    })
 if (existsSync(defaultFolder) || existsSync(dataFolder) || appsEntries().length > 0) {
   console.error('BroCrew is already installed here, or has data: refusing.')
   process.exit(2)
@@ -170,7 +164,81 @@ if (existsSync(defaultFolder) || existsSync(dataFolder) || appsEntries().length 
 
 let model = null
 let standIn = null
+let exe = null
 let exitCode = 1
+
+/**
+ * From a running BroCrew: Check for updates, Download and Restart to update, pressed as a person
+ * presses them, until BroCrew is back by itself and the candidate is the installed version.
+ */
+async function takeTheUpdate(cdp, offered, hop) {
+  const running = (await cdp.evaluate('return await window.api.updates.read()')).version
+  // The app's own first look, 30 s after a start, is left to find nothing new first: the offer
+  // is then found by the press on Check for updates.
+  await openTheUpdatesMenu(cdp)
+  must(
+    Boolean(await until(async () => /^Up to date/.test((await menuSays(cdp)).said ?? ''), 120_000)),
+    `${running} has looked by itself and found nothing newer`,
+  )
+  standIn.switchTo(offered)
+  await press(cdp, '[data-cy="updates-check"]')
+  const found = await until(async () => {
+    const said = await menuSays(cdp)
+    return said.kind === 'available' || said.kind === 'error' ? said : null
+  }, 120_000)
+  must(
+    found?.said === `BroCrew ${offered.version} is available.`,
+    `${running} finds ${offered.version}: ${JSON.stringify(found)}`,
+  )
+  await press(cdp, '[data-cy="updates-download"]')
+  const ready = await until(
+    async () => {
+      const said = await menuSays(cdp)
+      return said.kind === 'ready' || said.kind === 'error' ? said : null
+    },
+    600_000,
+    2_000,
+  )
+  await screenshot(cdp, join(results, `${hop}-ready-to-restart.png`))
+  must(
+    ready?.said === `BroCrew ${offered.version} is ready.`,
+    `downloaded, ready to restart: ${JSON.stringify(ready)}`,
+  )
+  const pressed = Date.now()
+  let backAt = null
+  await press(cdp, '[data-cy="updates-restart"]')
+
+  // ── BroCrew comes back by itself, once ───────────────────────────────────────────────────────
+  // One deadline, counted from the press; a failure waits no longer than that either.
+  const back = await until(
+    () => {
+      if (appsEntries()[0]?.DisplayVersion !== after.version) return null
+      const started = cameBack(broBotProcesses(), namedFolder)
+      // The list must have been given to this very process: a launch that began after it did.
+      if (
+        started === null ||
+        !showsItsWindow(started.ProcessId) ||
+        !listedByALaunchSince(readFileSync(appLog, 'utf8'), Date.parse(started.Created))
+      )
+        return null
+      backAt = Date.now()
+      return started
+    },
+    pressed + COMES_BACK_WITHIN_MS - Date.now(),
+    3_000,
+  )
+  summary.steps[`update ${hop}`] = back && { ...back, seconds: (backAt - pressed) / 1000 }
+  must(
+    back !== null && backAt - pressed <= COMES_BACK_WITHIN_MS,
+    `BroCrew came back by itself as ${after.version}, its window on the screen with the conversations listed, within ${String(COMES_BACK_WITHIN_MS / 1000)} s of the press; installed: ${JSON.stringify(appsEntries())}; running: ${JSON.stringify(mainProcesses(broBotProcesses()))}`,
+  )
+  check(back.exact, `on the ${values.workspace} workspace: ${JSON.stringify(back.args)}`)
+  check(
+    String(back.ExecutablePath).toLowerCase() === exe.toLowerCase(),
+    `it runs from the installed folder: ${String(back.ExecutablePath)}`,
+  )
+  return back
+}
 try {
   must(
     before.version !== after.version,
@@ -191,7 +259,7 @@ try {
     `${before.version} is installed (exit ${String(install.status)}): ${JSON.stringify(installed)}`,
   )
   const installDir = installFolderOf(installed[0])
-  const exe = join(installDir, 'BroCrew.exe')
+  exe = join(installDir, 'BroCrew.exe')
   // The app's only way out is the proxy on this machine: it cannot ask the real feed.
   powershell(
     `New-NetFirewallRule -DisplayName 'public update check' -Direction Outbound -Action Block -Program '${exe}' | Out-Null`,
@@ -229,73 +297,7 @@ try {
 
   // ── the new version is offered: check, download and restart, as a person presses ─────────────
   const old = await start('before-update.log')
-  // The app's own first look, 30 s after a start, is left to find nothing new first: the candidate
-  // is then found by the press on Check for updates.
-  await openTheUpdatesMenu(old.cdp)
-  must(
-    Boolean(
-      await until(async () => /^Up to date/.test((await menuSays(old.cdp)).said ?? ''), 120_000),
-    ),
-    `${before.version} has looked by itself and found nothing newer`,
-  )
-  standIn.switchTo(after)
-  await press(old.cdp, '[data-cy="updates-check"]')
-  const found = await until(async () => {
-    const said = await menuSays(old.cdp)
-    return said.kind === 'available' || said.kind === 'error' ? said : null
-  }, 120_000)
-  summary.steps.found = found
-  must(
-    found?.said === `BroCrew ${after.version} is available.`,
-    `${before.version} finds ${after.version}: ${JSON.stringify(found)}`,
-  )
-  await press(old.cdp, '[data-cy="updates-download"]')
-  const ready = await until(
-    async () => {
-      const said = await menuSays(old.cdp)
-      return said.kind === 'ready' || said.kind === 'error' ? said : null
-    },
-    600_000,
-    2_000,
-  )
-  await screenshot(old.cdp, join(results, '1-ready-to-restart.png'))
-  must(
-    ready?.said === `BroCrew ${after.version} is ready.`,
-    `downloaded, ready to restart: ${JSON.stringify(ready)}`,
-  )
-  const pressed = Date.now()
-  let backAt = null
-  await press(old.cdp, '[data-cy="updates-restart"]')
-
-  // ── BroCrew comes back by itself, once, as the new version ───────────────────────────────────
-  // One deadline, counted from the press; a failure waits no longer than that either.
-  const back = await until(
-    () => {
-      if (appsEntries()[0]?.DisplayVersion !== after.version) return null
-      const started = cameBack(broBotProcesses(), namedFolder)
-      // The list must have been given to this very process: a launch that began after it did.
-      if (
-        started === null ||
-        !showsItsWindow(started.ProcessId) ||
-        !listedByALaunchSince(started.Created)
-      )
-        return null
-      backAt = Date.now()
-      return started
-    },
-    pressed + COMES_BACK_WITHIN_MS - Date.now(),
-    3_000,
-  )
-  summary.steps.back = back && { ...back, seconds: (backAt - pressed) / 1000 }
-  must(
-    back !== null && backAt - pressed <= COMES_BACK_WITHIN_MS,
-    `BroCrew came back by itself as ${after.version}, its window on the screen with the conversations listed, within ${String(COMES_BACK_WITHIN_MS / 1000)} s of the press; installed: ${JSON.stringify(appsEntries())}; running: ${JSON.stringify(mainProcesses(broBotProcesses()))}`,
-  )
-  check(back.exact, `on the ${values.workspace} workspace: ${JSON.stringify(back.args)}`)
-  check(
-    String(back.ExecutablePath).toLowerCase() === exe.toLowerCase(),
-    `it runs from the installed folder: ${String(back.ExecutablePath)}`,
-  )
+  const back = await takeTheUpdate(old.cdp, after, '1')
   await sleep(30_000)
   const running = mainProcesses(broBotProcesses())
   check(
@@ -331,8 +333,21 @@ try {
   const on = await goesOn(again.cdp, made.conversations[0])
   check(on.answered, `a conversation from before is answered (${String(on.seconds)} s)`)
   await screenshot(again.cdp, join(results, '3-after.png'))
-  again.cdp.close()
-  await close(again.child.pid, after.version)
+  // ── the new version can itself update: it is offered its own installer as the next version ──
+  if (failures.length === 0) {
+    // An installer that ran has written the program as a new file; the version cannot show it.
+    const program = statSync(exe, { bigint: true }).ino
+    const twice = await takeTheUpdate(again.cdp, offeredAgain(after), '4')
+    again.cdp.close()
+    check(
+      statSync(exe, { bigint: true }).ino !== program,
+      'the installer ran and wrote the program anew',
+    )
+    await close(twice.ProcessId, `${after.version}, as its own update started it`)
+  } else {
+    again.cdp.close()
+    await close(again.child.pid, after.version)
+  }
 
   const asked = (name) =>
     standIn.requests.some(

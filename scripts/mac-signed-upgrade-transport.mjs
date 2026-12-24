@@ -34,6 +34,7 @@ export function requestFor(host, path, build) {
             url.pathname.endsWith('.blockmap'))
         ? decodeURIComponent(url.pathname.split('/').at(-1))
         : null
+  if (name === 'latest.yml' && build.names.includes(name)) return { kind: 'manifest' }
   // On Windows the app first asks for the installed version's blockmap, to download only what
   // changed. It isn't served here, so the app downloads the whole installer.
   if (name?.endsWith('.blockmap') && !build.names.includes(name)) return { kind: 'missing' }
@@ -42,6 +43,19 @@ export function requestFor(host, path, build) {
     'Controlled transport received an unexpected request.',
   )
   return { kind: 'asset', name }
+}
+
+/**
+ * The same release named as the next version, so that it can be offered to itself. Only what the
+ * stand-in says changes; the files are the release's own.
+ */
+export function offeredAgain(release) {
+  const version = release.version.replace(/\d+$/, (patch) => String(Number(patch) + 1))
+  return {
+    ...release,
+    version,
+    manifest: release.manifest.replace(/^version:.*/m, `version: ${version}`),
+  }
 }
 
 function atomFor(version) {
