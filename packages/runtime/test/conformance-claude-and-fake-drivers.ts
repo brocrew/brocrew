@@ -189,6 +189,7 @@ const CONTRACT_MEMBERS: Record<keyof SessionHandle, string> = {
   launchSettings: 'the settings a launch gave the provider that change what it sends its model',
   signInSuperseded: 'the machine sign-in moved on without this session (147)',
   checkSignIn: 'look now, and latch the answer (147/149)',
+  signInRenewedHere: 'whether only this app’s own renewals changed the launch’s login',
   signInCopyAtLaunch:
     'the copy of its sign-in its provider program was started on, by what tells one copy from another',
   signInTag: 'a confirmed native account tag, or null: reads nothing when asked',
@@ -684,6 +685,7 @@ const fakeDriver: Driver = {
       checkSignIn:
         'same — and adding it to the base double would make the host call it at every turn ' +
         'boundary in all 564 cases that drive this class',
+      signInRenewedHere: 'same: no machine sign-in for this app to renew',
       signInCopyAtLaunch: 'same: the Fake keeps no copy of a sign-in for a profile',
       carryOn: 'same: nothing for a turn with no words to follow',
       signInTag: 'same: no machine sign-in to tag, so its readings come untagged',
