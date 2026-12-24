@@ -101,6 +101,7 @@ type LedgerEventsMethods = Pick<
   | 'abandonGeneration'
   | 'clearOrphanBuilds'
   | 'settleOrphanRuns'
+  | 'markTheTurnsTheStopCut'
   | 'whatACrashLeftRunning'
   | 'recordedTurnMessage'
   | 'recordedTurnOpening'
@@ -425,43 +426,52 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
   } = createTurnEvidenceRead(db, activeGeneration, selectOpenTurn)
 
   /**
-   * The ending a close writes, for a turn the app was stopped under: the turn's table row ends
-   * "unknown" and stays so, which is what a cut turn is read by, and the conversation says the app
-   * ended it, in the same words as after a close.
+   * The conversations whose open turn a stop cut, with the time of the launch's settling, until their
+   * mark is written.
+   * The mark comes after the launch has settled the work they held, because a piece's stall reads
+   * the rows in order: written first, "it was stopped" would stand where "the app restarted while
+   * it was open" does.
    */
-  function markTheCutTurn(sessionId: string, at: number): void {
-    const generation = activeGeneration(sessionId)
-    const max = selectMaxOrdinal.get(sessionId, generation) as
-      { max_ordinal: number | null } | undefined
-    try {
-      appendTx(
-        sessionId,
-        (max?.max_ordinal ?? -1) + 1,
-        { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
-        at,
-        generation,
-        false,
-      )
-    } catch (error) {
-      skipTheLedger(sessionId, error, undefined)
-    }
-  }
+  const cutByTheStop = new Map<string, number>()
 
   const settleOrphanRunsTx = db.transaction(
-    (at: number, running: ReadonlySet<string>, owners?: ReadonlySet<string>): number => {
+    (
+      at: number,
+      running: ReadonlySet<string>,
+      owners?: ReadonlySet<string>,
+    ): { readonly settled: number; readonly cut: ReadonlyMap<string, number> } => {
       const rows = selectRunningSessions.all() as { id: string }[]
       const stranded = rows.filter(
         (row) => !running.has(row.id) && (owners === undefined || owners.has(row.id)),
       )
+      const cut = new Map<string, number>()
       for (const row of stranded) {
         // Crash time unknown: a cut turn ends at its last recorded moment, never later than now.
         const endedAt = Math.min(at, theLastMoment(row.id) ?? at)
         const wasOpen = settleTx(row.id, 'unknown', at, null, endedAt)
-        if (wasOpen && at - endedAt <= A_CUT_TURN_IS_MARKED_WITHIN_MS) markTheCutTurn(row.id, endedAt)
+        if (wasOpen && at - endedAt <= A_CUT_TURN_IS_MARKED_WITHIN_MS) cut.set(row.id, at)
       }
-      return stranded.length
+      return { settled: stranded.length, cut }
     },
   )
+
+  /**
+   * Says, in the conversation, what a close says of a turn: the app ended it. The turn's table row
+   * stays "unknown", which is what a cut turn is read by.
+   */
+  const markTheCutTurnTx = db.transaction((sessionId: string, at: number): void => {
+    const generation = activeGeneration(sessionId)
+    const max = selectMaxOrdinal.get(sessionId, generation) as
+      { max_ordinal: number | null } | undefined
+    appendTx(
+      sessionId,
+      (max?.max_ordinal ?? -1) + 1,
+      { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
+      at,
+      generation,
+      false,
+    )
+  })
 
   const whereAskProvenanceWasRecorded = db.prepare(
     `SELECT 1 FROM events INDEXED BY events_kind_owner_idx
@@ -747,7 +757,21 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     },
 
     settleOrphanRuns(at, running, owners) {
-      return settleOrphanRunsTx(at, running, owners)
+      const { settled, cut } = settleOrphanRunsTx(at, running, owners)
+      for (const [id, settledAt] of cut) cutByTheStop.set(id, settledAt)
+      return settled
+    },
+
+    markTheTurnsTheStopCut(owners) {
+      for (const [id, settledAt] of cutByTheStop) {
+        if (owners !== undefined && !owners.has(id)) continue
+        cutByTheStop.delete(id)
+        try {
+          markTheCutTurnTx(id, settledAt)
+        } catch (error) {
+          skipTheLedger(id, error, undefined)
+        }
+      }
     },
 
     whatACrashLeftRunning,

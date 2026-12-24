@@ -1415,6 +1415,7 @@ export class RuntimeHost implements LiveHost {
       asked += this.deps.store.settleStrandedRequests(repairTime(), openNow(), askedSkipped)
       readSchedulesAndCuts()
       repairWork()
+      this.deps.store.markTheTurnsTheStopCut()
       captureBackground()
     }
     const sayRepairs = (): void => {
@@ -1516,6 +1517,7 @@ export class RuntimeHost implements LiveHost {
           yield () => {
             const one = new Set([owner])
             repairWork(one)
+            host.deps.store.markTheTurnsTheStopCut(one)
             captureBackground(one)
             host.startupRepairs.delete(owner)
           }

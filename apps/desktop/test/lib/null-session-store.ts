@@ -135,6 +135,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   beginGeneration: () => 0,
   clearOrphanBuilds: () => 0,
   settleOrphanRuns: () => 0,
+  markTheTurnsTheStopCut: () => undefined,
   whatACrashLeftRunning: () => [],
   recordedTurnOpening: () => null,
   recordedTurnMessage: () => null,

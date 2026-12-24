@@ -373,6 +373,11 @@ export interface SessionStore
   beginGeneration(sessionId: string): number
   clearOrphanBuilds(running: ReadonlySet<string>, owners?: ReadonlySet<string>): number
   settleOrphanRuns(at: number, running: ReadonlySet<string>, owners?: ReadonlySet<string>): number
+  /**
+   * Writes the ending a close writes into each conversation whose open turn the last
+   * `settleOrphanRuns` found cut, once each; `owners` limits it.
+   */
+  markTheTurnsTheStopCut(owners?: ReadonlySet<string>): void
   whatACrashLeftRunning(running: ReadonlySet<string>): readonly LeftRunning[]
   recordedTurnOpening(sessionId: string, turnId: string): UserTurnEvent | null
   recordedTurnMessage(
