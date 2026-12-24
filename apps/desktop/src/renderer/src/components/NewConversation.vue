@@ -44,7 +44,7 @@ import { signInFact } from '../composables/useProfileSignIn'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
-import { runsOnSignIn, serverNotReached, takesAKey } from '../lib/connection-kinds'
+import { runsOnSignIn, takesAKey, unreachedSaid } from '../lib/connection-kinds'
 import type { SendIntent } from '../lib/session-store'
 import PromptComposer from './PromptComposer.vue'
 import SessionHeader from './SessionHeader.vue'
@@ -395,10 +395,12 @@ const providerChecks = computed(() =>
 /** What to say of the server the page starts on while it is not reached; whether it was before. */
 const unreached = computed(() => {
   const row = launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)
-  if (row?.auth?.state !== 'unknown' || row.auth.server === undefined) return null
-  // A model server's own reason says what to do; one over SSH gives only a state.
-  const said = row.sshHost === undefined ? row.auth.reason : serverNotReached(row.name)
-  return { said, disconnected: row.auth.server === 'disconnected' }
+  const said = row === undefined ? null : unreachedSaid(row)
+  if (said === null) return null
+  return {
+    said,
+    disconnected: row?.auth?.state === 'unknown' && row.auth.server === 'disconnected',
+  }
 })
 const unreachedServer = computed(() => unreached.value?.said ?? null)
 /** The way back from a server that could not be reached: check it again, then read its list. */

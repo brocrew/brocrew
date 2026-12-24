@@ -3,7 +3,7 @@ import type { Provider, ProviderProgram } from '../../../shared/runtime-ipc'
 import type { ModelList, ReportedModel } from '../../../shared/model-choice-contracts'
 import type { OfferedConnection } from '../../../shared/provider-launch'
 import { sameModel, theEffortToPick, theListedRow } from '../../../shared/model-choice'
-import { statusSaid } from './connection-kinds'
+import { statusSaid, unreachedSaid } from './connection-kinds'
 import { modelField } from './model-field'
 import {
   inTheListsSpelling,
@@ -144,6 +144,7 @@ export function modelPickerSection(
   })
   const current = startsOn?.provider === provider ? startsOn.model : null
   const chosen = connections.find((row) => row.id === selectedConnectionId)
+  const ofItsServer = chosen === undefined ? null : unreachedSaid(chosen)
   return {
     provider,
     ready,
@@ -166,13 +167,15 @@ export function modelPickerSection(
     list,
     // A set-up connection that is failing says where it stands, never that nothing is set up.
     field:
-      field.notSetUp === true && chosen !== undefined
-        ? {
-            ...field,
-            message: `${said(chosen)}. Check it in Settings → Providers.`,
-            retry: true,
-          }
-        : field,
+      ofItsServer !== null && field.retry === true
+        ? { ...field, message: ofItsServer, retryWords: 'Check again' }
+        : field.notSetUp === true && chosen !== undefined
+          ? {
+              ...field,
+              message: `${said(chosen)}. Check it in Settings → Providers.`,
+              retry: true,
+            }
+          : field,
     rows: thePickerRows(list, current).map((one) => ({
       ...one,
       mark: one.row === null && isNoLongerListed(list, one.id) ? NO_LONGER_LISTED : null,

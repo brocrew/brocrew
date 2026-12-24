@@ -3,6 +3,7 @@ import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import type { AttentionWords, ConnectionKindView } from '../../../shared/connection-views'
+import type { OfferedConnection } from '../../../shared/provider-launch'
 import type { AuthState } from '../../../shared/runtime-ipc'
 
 /** Whether a kind is set up by a key a person types. */
@@ -33,6 +34,17 @@ export function statusSaid(
 
 /** What a server whose link failed says, wherever a person meets it. */
 export const serverNotReached = (name: string): string => `Can't connect to ${name}.`
+
+/** What to say of a connection whose server could not be reached; null where that is not so. */
+export function unreachedSaid({
+  auth,
+  name,
+  sshHost,
+}: Pick<OfferedConnection, 'auth' | 'name' | 'sshHost'>): string | null {
+  if (auth?.state !== 'unknown' || auth.server === undefined) return null
+  // A model server's own reason says what to do; one over SSH gives only a state.
+  return sshHost === undefined ? auth.reason : serverNotReached(name)
+}
 
 export interface ConnectionKinds {
   /** A kind's own status words; `undefined` until known. */
