@@ -38,7 +38,7 @@ index 07f6cba05..9ee995260 100644
        handingOver: [],
        inputsNotYetTaken: 0,
 diff --git a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-index 3ca62fd7b..3a8d2d451 100644
+index 3ca62fd7b..852db9b3c 100644
 --- a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
 +++ b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
 @@ -482,6 +482,11 @@ export class ServerConversationRecovery {
@@ -53,11 +53,12 @@ index 3ca62fd7b..3a8d2d451 100644
        const undelivered = result.status.events ?? []
        const turn = store.theOpenTurn(sessionId)
        const { status } = result
-@@ -534,11 +539,15 @@ export class ServerConversationRecovery {
+@@ -534,11 +539,16 @@ export class ServerConversationRecovery {
        if (!handle.released) this.metAgain.add(session)
        this.refreshStop(session)
        this.host.sendTheStopStillOwed(session, result.status.status === 'working')
-+      const open = result.status.open ?? []
++      // A stop still owed ends them.
++      const open = session.serverStopRequested ? [] : (result.status.open ?? [])
 +      for (const request of open) this.keepOpen(session, request)
 +      const stillOpen = new Set(open.map(({ id }) => id))
        const raised = store.questionsRaisedIn(sessionId)
@@ -70,7 +71,7 @@ index 3ca62fd7b..3a8d2d451 100644
          )
            continue
          this.host.interruptRequest(session, request.requestId)
-@@ -593,6 +602,27 @@ export class ServerConversationRecovery {
+@@ -593,6 +603,27 @@ export class ServerConversationRecovery {
      }
    }
  
