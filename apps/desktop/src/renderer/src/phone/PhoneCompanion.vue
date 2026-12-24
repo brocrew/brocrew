@@ -228,7 +228,7 @@ defineExpose({ showConversation, screen })
       </button>
     </header>
     <p v-if="!connected" class="phone-stale" role="status">
-      Not connected. If this stays, show the QR code on your Mac and scan it.
+      Not connected. If this stays, press Show QR code on your computer and scan it.
     </p>
     <div ref="pages" class="phone-pages">
       <section

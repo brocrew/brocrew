@@ -47,5 +47,5 @@ it('the phone counts and lists an agent whose provider must be chosen', async ()
   choose()!.click()
   await expect
     .poll(() => host.querySelector('.phone-notice')?.textContent)
-    .toContain('Set up a provider on the Mac.')
+    .toContain('Set up a provider on your computer.')
 })

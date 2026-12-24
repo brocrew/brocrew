@@ -3,7 +3,8 @@ import { expect, it } from 'vitest'
 import { oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
 import { askedOfAPerson, handover, routedProviderQuestion, SESSION } from './helpers/queue-fixtures'
 
-const NEXT_STEP = 'Not connected. If this stays, show the QR code on your Mac and scan it.'
+const NEXT_STEP =
+  'Not connected. If this stays, press Show QR code on your computer and scan it.'
 
 const todo = routedProviderQuestion(
   askedOfAPerson({ requestId: 'req_fictional', askedBy: 'sess_fictional_asker' }),
@@ -66,7 +67,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1').each(['restarted', 'asleep'] a
         if (gone === 'restarted') return
 
         access.wake()
-        await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
+        await phone.getByTitle('Computer · Connected', { exact: true }).waitFor()
         expect(await phone.getByText(NEXT_STEP).count()).toBe(0)
         expect(await phone.locator(note).inputValue()).toBe('Half a note')
       } finally {

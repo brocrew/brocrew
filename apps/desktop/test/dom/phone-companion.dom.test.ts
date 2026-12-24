@@ -187,7 +187,14 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
 
   connected.value = false
   await nextTick()
-  expect(host.querySelector('.phone-stale')?.textContent).toContain('Not connected.')
+  const stale = host.querySelector<HTMLElement>('.phone-stale')!
+  expect(stale.textContent).toContain('Not connected.')
+  // The whole line fits a narrow phone and pushes the page down rather than covering it.
+  expect(stale.scrollWidth).toBeLessThanOrEqual(stale.clientWidth)
+  expect(shell.scrollWidth).toBeLessThanOrEqual(width)
+  expect(host.querySelector('.phone-pages')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    stale.getBoundingClientRect().bottom,
+  )
   draft.focus()
   expect(document.activeElement).not.toBe(draft)
   await back(() =>

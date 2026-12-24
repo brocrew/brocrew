@@ -35,7 +35,7 @@ async function press(): Promise<void> {
     ></span>
     <div class="bb-setting-copy">
       <h2>Phone access</h2>
-      <p v-if="state.on">Scan with your phone on the same Wi-Fi. Keep this Mac awake.</p>
+      <p v-if="state.on">Scan with your phone on the same Wi-Fi. Keep this computer awake.</p>
       <p v-else>Use BroCrew from your phone on the same Wi-Fi.</p>
       <img
         v-if="state.on"

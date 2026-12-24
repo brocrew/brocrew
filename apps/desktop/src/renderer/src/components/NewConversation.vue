@@ -747,7 +747,7 @@ watch(
               {{ problem.said }}
             </p>
             <p v-if="checkingProviders" class="note">Checking providers…</p>
-            <p v-if="noProviderFound && touch" class="note">Set up a provider on the Mac.</p>
+            <p v-if="noProviderFound && touch" class="note">Set up a provider on your computer.</p>
             <template v-else-if="noProviderFound">
               <p v-if="providerProblems.length === 0" class="note">
                 Set up a provider to start a conversation.
