@@ -1827,6 +1827,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly cutTurnContinuations = new CutTurnContinuations(() => this.deps, {
+    writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
     aTurnWentIn: () => this.aTurnWentIn,
     arrivals: () => this.arrivals,
     continuationLife: () => this.continuationLife,

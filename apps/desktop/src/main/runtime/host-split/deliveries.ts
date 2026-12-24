@@ -36,6 +36,7 @@ import type {
   WorkStatusSetEvent,
   WorkRebriefedEvent,
   WorkClosedEvent,
+  WorkInterruptedEvent,
   WorkSentEvent,
 } from '../../../shared/task-contracts'
 import { FolderNotThere } from '../../prepare-agent'
@@ -199,6 +200,7 @@ type IntoItsLedger =
   | WorkClosedEvent
   | WorkSentEvent
   | MessageSentEvent
+  | WorkInterruptedEvent
   | UnqueuedMessageEvent
   | QueuedMessageEvent
   | QuestionAskedEvent

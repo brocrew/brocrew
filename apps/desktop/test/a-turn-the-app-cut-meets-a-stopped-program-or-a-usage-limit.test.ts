@@ -343,6 +343,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         await waitFor(() => !running(now, a), 'the conversation to end')
         await press()
         expect(stateOf(a)).toEqual({ ended: 'stopped' })
+        expect(now.store.lastAskToStop(a)).toMatchObject({ by: 'a-person' })
         await new Promise((resolve) => setTimeout(resolve, PROGRAM_WAIT + 4 * GAP + 400))
         await now.host.pause('resume', window)
         await settle()
@@ -351,6 +352,23 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         const sent = await now.host.startAndSend(a, 'go on, please', window)
         expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
         expect(askedFor(now, a)).toBe(2)
+      },
+    )
+
+    it.each(['stopTurns', 'endProcesses'] as const)(
+      '⛔ %s once it has started again and only holds its words: they do not go after Resume',
+      async (act) => {
+        const a = await aTurnRunsIn()
+        itsProgramStops(a)
+        await waitFor(() => !running(now, a), 'the conversation to end')
+        await now.host.pause('pause', window)
+        await waitFor(() => stateOf(a) === 'queued', 'its words to be held')
+        await now.host.pause(act, window)
+        expect(stateOf(a)).toEqual({ ended: 'stopped' })
+        await now.host.pause('resume', window)
+        await settle()
+        expect(continuations(a)).toEqual([])
+        expect(now.store.messagesWaitingIn(a)).toEqual([])
       },
     )
 
