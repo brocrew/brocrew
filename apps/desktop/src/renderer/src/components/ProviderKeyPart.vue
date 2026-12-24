@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { ConnectionKindView } from '../../../shared/connection-views'
 import { useFocusKept } from '../composables/useFocusKept'
 import type { useProviderKey } from '../composables/useProviderKey'
+import CheckAgainButton from './CheckAgainButton.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import ConnectionSheet from './ConnectionSheet.vue'
 
@@ -59,14 +60,12 @@ function focusLeft(event: FocusEvent, part: HTMLElement | null): void {
           {{ keyRefusedSays }}
         </p>
         <div class="actions">
-          <button
-            type="button"
+          <CheckAgainButton
             data-cy="provider-key-check"
+            :checking="keyChecking"
             :disabled="keyBusy || !keyStatus?.set"
-            @click="checkKey"
-          >
-            {{ keyChecking ? 'Checking…' : 'Check again' }}
-          </button>
+            @check="checkKey"
+          />
           <button
             type="button"
             data-cy="provider-key-replace"

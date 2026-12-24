@@ -28,6 +28,7 @@ import { useModelLists } from '../composables/useModelLists'
 import type { ProviderSetupSays } from '../lib/provider-setup'
 import { useProviderKey } from '../composables/useProviderKey'
 import CopyButton from './CopyButton.vue'
+import CheckAgainButton from './CheckAgainButton.vue'
 import SignInPanel from './SignInPanel.vue'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
@@ -417,13 +418,12 @@ const controlsBusy = computed(
     nativeSetup.busy.value,
 )
 // Check again and Sign in turn their buttons off; the sign-in sheet is drawn outside this card.
-useFocusKept(
-  () => setupBusy.value || setupChecking.value || authBusy.value !== 'idle',
-  () =>
+useFocusKept(() => setupBusy.value || setupChecking.value || authBusy.value !== 'idle', {
+  meanwhile: () =>
     document.querySelector<HTMLElement>('[data-cy="setup-cancel-sign-in"]') ??
     cardRoot.value?.querySelector<HTMLElement>('[data-cy="provider-cancel-sign-in"]') ??
     null,
-)
+})
 const connections = ref<InstanceType<typeof ProviderConnections> | null>(null)
 const servers = computed(() => connections.value?.onServers ?? [])
 /** A key has one way in: the new-key sheet, which never writes over a saved one. */
@@ -560,14 +560,15 @@ defineExpose({ beginSetup })
             <div class="part-body">
               <template v-if="signInAuth?.state === 'usable'">
                 <div class="actions">
-                  <button
-                    type="button"
+                  <CheckAgainButton
+                    :checking="authBusy === 'checking'"
                     :disabled="authBusy !== 'idle'"
-                    @click="aPersonChecksAgain()"
+                    @check="aPersonChecksAgain()"
                   >
-                    <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
-                    {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
-                  </button>
+                    <template #icon>
+                      <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+                    </template>
+                  </CheckAgainButton>
                   <button
                     v-if="canSignInAgain"
                     type="button"
@@ -625,14 +626,12 @@ defineExpose({ beginSetup })
                     >
                       Cancel sign-in
                     </button>
-                    <button
-                      type="button"
+                    <CheckAgainButton
                       class="bb-button"
+                      :checking="authBusy === 'checking'"
                       :disabled="setupBusy"
-                      @click="aPersonChecksAgain()"
-                    >
-                      {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
-                    </button>
+                      @check="aPersonChecksAgain()"
+                    />
                   </div>
                   <ProviderSetupProgress
                     :progress="nativeSetup.state.value?.progress ?? ''"
