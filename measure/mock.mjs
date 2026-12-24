@@ -30,6 +30,7 @@ const personSaid = (text) => {
 }
 
 const QUESTION = (n) => ({ who_answers: 'a-person', question: `Which flour, try ${n}?`, options: ['Rye', 'Wheat'] })
+const HEARD = (body) => (body.match(/your background work there stopped|stopped your background work/g) ?? []).length
 const BETWEEN = 'BETWEEN THE STEPS: the first one is through.'
 
 /** Claude Code's Messages API: every turn answered with the person messages it was sent. */
@@ -53,6 +54,7 @@ async function answerClaude(req, res, body) {
   const n = turns
   const model = asked.model ?? 'stand-in'
   note(`claude turn ${n} (${model}, ${asked.stream ? 'streamed' : 'whole'}): ${mine.length} person messages: ${JSON.stringify(mine)}`)
+  if (HEARD(body)) note(`claude turn ${n}: heard ${HEARD(body)} times what stopped; the last words: ${JSON.stringify(mine.at(-1)).slice(0, 220)}`)
   const last = mine.at(-1) ?? ''
   const id = `msg_standin_${n}_${Date.now()}`
   const parts = (asked.messages ?? []).flatMap((m) => (Array.isArray(m.content) ? m.content.map((part) => ({ role: m.role, ...part })) : [{ role: m.role, type: 'text', text: m.content }]))
@@ -165,6 +167,7 @@ createServer((req, res) => {
       .map(personSaid)
     turns += 1
     const n = turns
+    if (HEARD(body)) note(`turn ${n}: heard ${HEARD(body)} times what stopped; the last words: ${JSON.stringify(mine.at(-1)).slice(0, 220)}`)
     note(`turn ${n}: ${mine.length} person messages: ${JSON.stringify(mine)}`)
     const last_item = (asked.input ?? []).at(-1)
     if (last_item?.type === 'custom_tool_call_output' || last_item?.type === 'function_call_output') {

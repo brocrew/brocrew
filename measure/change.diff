@@ -1,274 +1,298 @@
-diff --git a/apps/desktop/src/renderer/src/lib/session-record.ts b/apps/desktop/src/renderer/src/lib/session-record.ts
-index 99808a6b1..a35057de0 100644
---- a/apps/desktop/src/renderer/src/lib/session-record.ts
-+++ b/apps/desktop/src/renderer/src/lib/session-record.ts
-@@ -577,6 +577,12 @@ export function acceptLiveness(record: SessionRecord, liveness: SessionLiveness)
-     }
-     return
-   }
-+  // What a press was refused with while its server was out of reach is no longer so.
-+  if (record.meta.liveness.state === 'disconnected' && liveness.state !== 'disconnected') {
-+    record.error = null
-+    record.errorRefusedAs = null
-+    record.errorDetail = null
-+  }
-   // The approval disclosure rides the liveness channel (034) but belongs on the session itself —
-   // it is what the header reads, and there must be exactly one copy of it. Folded in here rather
-   // than read from two places, so a header that shows the mode can never be showing the older one.
-diff --git a/apps/desktop/src/main/runtime/host-split/hosted-session.ts b/apps/desktop/src/main/runtime/host-split/hosted-session.ts
-index 04b9e94d0..864f9e090 100644
---- a/apps/desktop/src/main/runtime/host-split/hosted-session.ts
-+++ b/apps/desktop/src/main/runtime/host-split/hosted-session.ts
-@@ -137,6 +137,8 @@ interface HostedSession extends LiveHistoryState {
-   planAsRecorded: boolean
-   handle: SessionHandle
-   serverStopRequested?: boolean
-+  /** Said beside "disconnected": its server is being asked, or why it gave no answer. */
-+  itsServerSaid?: Pick<SessionLiveness, 'checking' | 'detail'>
-   readonly launch: Launch
-   sink: RuntimeEventSink
-   terminated: Promise<void> | null
-@@ -311,6 +313,7 @@ function livenessFor(
-   return {
-     ...session.liveness.current,
-     ...disclosures,
-+    ...(session.liveness.current.state === 'disconnected' ? session.itsServerSaid : {}),
-     ...(session.serverStopRequested ? { stopRequested: true } : {}),
-   }
- }
 diff --git a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-index 852db9b3c..1aecdda69 100644
+index f9094576b..9ab580531 100644
 --- a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
 +++ b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-@@ -293,8 +293,7 @@ export class ServerConversationRecovery {
+@@ -25,6 +25,8 @@ import type { LaunchRegistry } from '../launch-registry'
+ import type { RegistrationAndLedger } from './registration-and-ledger'
+ import type { SessionSlot } from './session-slot'
+ import { externalMcpContext } from './server-requests'
++import type { LedgerWrites } from './ledger-writes'
++import { backgroundStoppedOutOfReachText } from './wakes-and-restarts'
+ import { NO_SURFACE } from './unclaimed-sessions'
+ import { agentCalling } from '../../plugins/agent-calling'
+ 
+@@ -69,6 +71,7 @@ interface ConversationHost {
+    * `stillGoes` says so when its turn comes. Not one a person stopped, archived or deleted.
     */
-   private sayItIsAsked(sessionId: string): void {
-     const asking = { checking: true } as const
--    this.asked.set(sessionId, asking)
--    this.host.recordChanged(sessionId)
-+    this.say(sessionId, asking)
-     setTimeout(() => {
-       if (this.asked.get(sessionId) === asking && !this.closed)
-         this.sayWhyNot(sessionId, NO_ANSWER_IN_TIME)
-@@ -302,8 +301,16 @@ export class ServerConversationRecovery {
+   wakeForItsWords(id: string, stillGoes: () => boolean): Promise<unknown>
++  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
+ }
+ 
+ export class ServerConversationRecovery {
+@@ -157,6 +160,27 @@ export class ServerConversationRecovery {
+     this.refreshRetry()
    }
  
-   private sayWhyNot(sessionId: string, detail: string | undefined): void {
--    this.asked.set(sessionId, detail === undefined || detail === 'Disconnected.' ? {} : { detail })
--    this.host.recordChanged(sessionId)
-+    this.say(sessionId, detail === undefined || detail === 'Disconnected.' ? {} : { detail })
++  /**
++   * Its program ended on its server out of reach, and what it ran in the background with it. The
++   * agent is told as after a restart: it is started for it, one at a time. With a turn cut too it
++   * waits for the person, and hears it then.
++   */
++  private tellWhatStoppedWithIt(sessionId: string, aTurnWasCut = false): void {
++    const now = Date.now()
++    const found = this.deps.store.backgroundTheRestartStopped([sessionId], now, now, undefined, [])
++    for (const { stopped } of found) {
++      this.host.holdUntilItStarts(
++        sessionId,
++        backgroundStoppedOutOfReachText(stopped),
++        { appNotice: 'background-work-a-restart-stopped' },
++        'notice',
++        (where) => {
++          if (where !== 'nowhere' && !aTurnWasCut) this.startOnceItsServerIsBack(sessionId)
++        },
++      )
++    }
 +  }
 +
-+  /** Said to the window that has it open, or to those showing its record. */
-+  private say(sessionId: string, said: Pick<SessionLiveness, 'checking' | 'detail'>): void {
-+    this.asked.set(sessionId, said)
-+    const live = this.host.slot(sessionId)?.session
-+    if (!live) return this.host.recordChanged(sessionId)
-+    live.itsServerSaid = said
-+    if (live.sink.alive) live.sink.sendLiveness({ sessionId, liveness: livenessFor(live) })
-   }
- 
-   async checkStatus(
-@@ -323,7 +330,7 @@ export class ServerConversationRecovery {
-     const live = slot?.session
-     if (!row || !launch || row.status === 'ended' || row.status === 'errored') return look()
-     if (this.checking.has(sessionId)) {
--      if (!live && by !== THE_APP_ITSELF) this.sayItIsAsked(sessionId)
-+      if (by !== THE_APP_ITSELF) this.sayItIsAsked(sessionId)
-       return look(true, slot?.session === null ? slot.arrived : undefined)
-     }
-     if (slot && live?.liveness.current.state !== 'disconnected') return look(true)
-@@ -358,7 +365,8 @@ export class ServerConversationRecovery {
-     const stopped = () =>
-       this.host.slot(sessionId) !== held || held.launch.signal.aborted || this.host.quitting()
-     // Later checks by the app itself leave what the last one said until there is an answer.
--    if (!live && (by !== THE_APP_ITSELF || !this.asked.has(sessionId))) this.sayItIsAsked(sessionId)
-+    // In an open conversation they say nothing: the person there didn't ask.
-+    if (by !== THE_APP_ITSELF || (!live && !this.asked.has(sessionId))) this.sayItIsAsked(sessionId)
-     let answered = false
-     let failure: string | undefined
-     try {
-@@ -440,6 +448,7 @@ export class ServerConversationRecovery {
+   /** One still running on its server is met again first, and starts for its words once it stops. */
+   private async startIfItsServerIsBack(sessionId: string): Promise<void> {
+     if (this.host.slot(sessionId) || this.needsStatus(sessionId) || this.host.paused()) return
+@@ -447,6 +471,7 @@ export class ServerConversationRecovery {
+           store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
+           await this.host.terminate(sessionId)
+         }
++        this.tellWhatStoppedWithIt(sessionId, cut !== null)
+         const handover = this.host.recordedHandover(sessionId, sink)
+         return {
+           ...handover,
+@@ -580,6 +605,7 @@ export class ServerConversationRecovery {
+         )
+           this.host.deliver(session, { type: 'status', state: 'ended' })
+         await this.host.finalize(session, 'stream-ended')
++        this.tellWhatStoppedWithIt(sessionId)
+         return this.host.recordedHandover(sessionId, sink)
        }
-       if (!result?.session) {
-         if (!live) this.asked.set(sessionId, {})
-+        else if (live.itsServerSaid?.checking) this.sayWhyNot(sessionId, failure)
-         const handover = await look()
-         return failure === undefined
-           ? handover
-@@ -595,9 +604,10 @@ export class ServerConversationRecovery {
-         if (held.session === null) await this.host.finishReservation(held)
-         held.settle()
-       }
--      if (answered && !live) {
-+      if (answered) {
-         this.asked.delete(sessionId)
--        this.host.recordChanged(sessionId)
-+        if (live) delete live.itsServerSaid
-+        else this.host.recordChanged(sessionId)
-       } else if (!live && !this.host.quitting()) this.sayWhyNot(sessionId, failure)
-       this.refreshRetry()
-     }
-diff --git a/packages/runtime/src/remote/runtime.ts b/packages/runtime/src/remote/runtime.ts
-index 2e0d7a622..8dc46103d 100644
---- a/packages/runtime/src/remote/runtime.ts
-+++ b/packages/runtime/src/remote/runtime.ts
-@@ -114,6 +114,8 @@ interface RemoteSessionHandle extends SessionHandle {
-   /** Release this client's registrations while the transport and server session stay open. */
-   dispose(): void
-   letGo(): void
-+  /** The number of the last event of its session it took. */
-+  readonly received: number
-   readonly ownToolsRoute: OwnTools | undefined
-   takeOwnTools(): OwnTools | undefined
+       const providerStatus = handle.status()
+diff --git a/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts b/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts
+index 4e0664e3a..09dc1a9cf 100644
+--- a/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts
++++ b/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts
+@@ -76,6 +76,13 @@ export function backgroundTheRestartStoppedText(
+   )
  }
-@@ -140,6 +142,7 @@ class RemoteSession implements RemoteSessionHandle {
-   private readonly queue = new AsyncQueue<RuntimeEvent>()
-   private readonly accepted = new Map<string, () => void>()
-   private state!: RemoteSessionState
-+  received = 0
-   private detachedForQuit = false
-   /**
-    * Settles when the app's quit lets go of a session on a server, whose program keeps running
-@@ -183,7 +186,11 @@ class RemoteSession implements RemoteSessionHandle {
-         this.accepted.delete(message.accepted)
-         accepted?.()
+ 
++export function backgroundStoppedOutOfReachText(stopped: readonly string[]): string {
++  return (
++    `While BroCrew was not connected to your server, your background work there stopped: ` +
++    `${theStoppedWork(stopped)}. Start it again if it’s still needed.`
++  )
++}
++
+ /** How long after a conversation's program stopped mid-turn it is started again, once. */
+ const A_PROGRAM_IS_STARTED_AGAIN_AFTER_MS = 60_000
+ 
+diff --git a/apps/desktop/src/main/runtime/runtime-host.ts b/apps/desktop/src/main/runtime/runtime-host.ts
+index 121923402..20f934720 100644
+--- a/apps/desktop/src/main/runtime/runtime-host.ts
++++ b/apps/desktop/src/main/runtime/runtime-host.ts
+@@ -1330,6 +1330,12 @@ export class RuntimeHost implements LiveHost {
+     const quitClosed = this.deps.store.whatTheQuitClosed()
+     const stillOpen = new Set([...elsewhere, ...quitClosed])
+     const listening = this.deps.statesMoved !== undefined
++    // What one still open on its server ran there is known once that server is asked.
++    const askedThere = new Set(
++      listening
++        ? store.startupRepairOwners('unfinished').filter((id) => recordedServerLaunch(store, id))
++        : [],
++    )
+     let quitBackground: readonly string[] | null = null
+     if (listening) {
+       try {
+@@ -1393,13 +1399,15 @@ export class RuntimeHost implements LiveHost {
+       if (listening && quitBackground !== null) {
+         try {
+           stoppedBackground.push(
+-            ...this.deps.store.backgroundTheRestartStopped(
+-              [...diedInTheBackground],
+-              launchedAt,
+-              launchedAt - RESTART_STOPPED_WITHIN_MS,
+-              owners,
+-              quitBackground,
+-            ),
++            ...this.deps.store
++              .backgroundTheRestartStopped(
++                [...diedInTheBackground],
++                launchedAt,
++                launchedAt - RESTART_STOPPED_WITHIN_MS,
++                owners,
++                quitBackground,
++              )
++              .filter(({ conversation }) => !askedThere.has(conversation)),
+           )
+         } catch (error) {
+           console.warn(
+@@ -7172,6 +7180,7 @@ export class RuntimeHost implements LiveHost {
+         id,
+         () => this.hasRunnableMessagesWaitingIn(id) && stillGoes(),
+       ),
++    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
+     slot: (id) => this.slots.get(id),
+     slots: () => this.slots.values(),
+     quitting: () => this.quitRecorded,
+diff --git a/apps/desktop/src/shared/app-notice.ts b/apps/desktop/src/shared/app-notice.ts
+index e3172d11f..f7be0b6a5 100644
+--- a/apps/desktop/src/shared/app-notice.ts
++++ b/apps/desktop/src/shared/app-notice.ts
+@@ -93,8 +93,8 @@ export const APP_NOTICES = [
+   // job when it starts again, so this app tells it.
+   'a-scheduled-job-that-will-not-run',
+   'a-scheduled-reminder',
+-  // 🔴 Restarting the app stopped background work this conversation was running, and this app
+-  // started it again to tell it what stopped.
++  // 🔴 Restarting the app, or its server out of reach, stopped background work this conversation
++  // was running, and this app started it again to tell it what stopped.
+   'background-work-a-restart-stopped',
+   // 🔴 **F076** — Claude refused the login this conversation was started with while a turn of its own
+   // was running, so that turn could not run; this app reopened it on the login this computer holds now and
+@@ -219,8 +219,9 @@ export const NOTICE_MEANS: Readonly<Record<AppNotice, string>> = {
+     'not write them, and they were not sent on anybody’s behalf.',
+   'a-scheduled-reminder': 'BroCrew delivered a scheduled reminder to this conversation.',
+   'background-work-a-restart-stopped':
+-    'This app put these words here because restarting the app stopped background work this ' +
+-    'conversation was running. You did not write them, and they were not sent on anybody’s behalf.',
++    'This app put these words here because background work this conversation was running stopped, ' +
++    'as the app restarted or while its server was out of reach. You did not write them, and they ' +
++    'were not sent on anybody’s behalf.',
+   'a-turn-a-refused-login-stopped':
+     'This app put these words here because its provider refused the login this conversation was ' +
+     'started with while a turn of it was running, and this app reopened it on the current login. ' +
+diff --git a/apps/desktop/src/renderer/src/lib/tool-outcome.ts b/apps/desktop/src/renderer/src/lib/tool-outcome.ts
+index 807ece28d..d5a3568c3 100644
+--- a/apps/desktop/src/renderer/src/lib/tool-outcome.ts
++++ b/apps/desktop/src/renderer/src/lib/tool-outcome.ts
+@@ -67,16 +67,14 @@ export const TOOL_OUTCOME_WORD: Readonly<Record<ToolOutcome, string>> = {
+ }
+ 
+ /**
+- * The provider's durationMs wins over subtracting stamps, which also counts transport.
++ * A reported durationMs wins over subtracting stamps, which also counts transport.
+  * A detached call is timed to background.endedAt, since its receipt lands while it runs.
+  * at is the call's stamp, which ToolItem does not carry.
+  */
+ export function toolTook(item: ToolItem, at: number | undefined): string | null {
+-  if (item.background === undefined) {
+-    const reported = item.result?.durationMs
+-    if (reported !== undefined && Number.isFinite(reported) && reported >= 0)
+-      return durationWords(reported)
+-  }
++  const reported = (item.background ?? item.result)?.durationMs
++  if (reported !== undefined && Number.isFinite(reported) && reported >= 0)
++    return durationWords(reported)
+   const to = item.background ? item.background.endedAt : item.result?.at
+   if (at === undefined || to === undefined) return null
+   const ms = to - at
+diff --git a/apps/desktop/src/renderer/src/lib/transcript-parts/events.ts b/apps/desktop/src/renderer/src/lib/transcript-parts/events.ts
+index 65e6ba4a8..28b050d1a 100644
+--- a/apps/desktop/src/renderer/src/lib/transcript-parts/events.ts
++++ b/apps/desktop/src/renderer/src/lib/transcript-parts/events.ts
+@@ -635,6 +635,7 @@ export function foldEvent(
+             ...(event.ended.summary ? { summary: event.ended.summary } : {}),
+             ...(event.ended.outputFile ? { outputFile: event.ended.outputFile } : {}),
+             endedAt: at,
++            ...(ended.durationMs === undefined ? {} : { durationMs: ended.durationMs }),
+           }
+         }
        }
--      if (message.event) this.queue.push(message.event)
-+      // A link that is over ended the queue, which takes nothing more.
-+      if (message.event && !link.isOver) {
-+        this.received = message.n ?? 0
-+        this.queue.push(message.event)
-+      }
-       if (message.error) this.queue.fail(new Error(message.error))
-       if (message.ended) this.queue.close()
+diff --git a/apps/desktop/src/renderer/src/lib/transcript-tool-contracts.ts b/apps/desktop/src/renderer/src/lib/transcript-tool-contracts.ts
+index 616e79477..c7b6f2093 100644
+--- a/apps/desktop/src/renderer/src/lib/transcript-tool-contracts.ts
++++ b/apps/desktop/src/renderer/src/lib/transcript-tool-contracts.ts
+@@ -321,6 +321,8 @@ export interface DetachedWork {
+    * to the receipt, which arrives when the work detaches.
+    */
+   endedAt?: number
++  /** How long the work took where it ran, which toolTook prefers to {@link endedAt}. */
++  durationMs?: number
+ }
+ 
+ /**
+diff --git a/packages/runtime/src/background-work.ts b/packages/runtime/src/background-work.ts
+index a66b6fab4..b8465f540 100644
+--- a/packages/runtime/src/background-work.ts
++++ b/packages/runtime/src/background-work.ts
+@@ -21,6 +21,8 @@ export interface BackgroundWorkEnding {
+   readonly summary?: string
+   /** Open the work's output on request. */
+   readonly outputFile?: string
++  /** From the call that started it to this ending, where its host measured it. */
++  readonly durationMs?: number
+ }
+ 
+ export const MAX_BACKGROUND_WORK = 200
+@@ -77,6 +79,7 @@ export const backgroundWorkSchema = z.object({
+       outcome: z.enum(['completed', 'failed', 'stopped', 'unknown']),
+       summary: z.string().max(MAX_BACKGROUND_TEXT).optional(),
+       outputFile: z.string().max(4096).optional(),
++      durationMs: z.number().finite().nonnegative().optional(),
      })
-@@ -729,7 +736,7 @@ export function createRemoteRuntime(
-     try {
-       const { state, released, ...status } = await link.ask<
-         RemoteTurnStatus & { state?: RemoteSessionState; released?: RemoteSessionState }
--      >('turn.reconnect', { key, keepsRequests: true })
-+      >('turn.reconnect', { key, keepsRequests: true, received: prior?.received ?? 0 })
-       if (released !== undefined) {
-         session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
-         prior?.dispose?.()
+     .optional(),
+   /** Counts entries beyond the cap and entries without an id. */
+diff --git a/packages/runtime/src/events-conversation.ts b/packages/runtime/src/events-conversation.ts
+index 89095e04a..f07a92c98 100644
+--- a/packages/runtime/src/events-conversation.ts
++++ b/packages/runtime/src/events-conversation.ts
+@@ -100,8 +100,8 @@ export const toolResultSchema = z.object({
+    */
+   backgroundId: z.string().max(MAX_BACKGROUND_ID).optional(),
+   /**
+-   * As the provider measured it; prefer over delivery-stamp durations. Absence does not mean
+-   * instantaneous.
++   * As the provider or its host measured it; prefer over delivery-stamp durations. Absence does
++   * not mean instantaneous.
+    */
+   durationMs: z.number().finite().nonnegative().optional(),
+ })
 diff --git a/packages/runtime/src/remote/server.ts b/packages/runtime/src/remote/server.ts
-index f79242411..044df47e9 100644
+index 0a6841dc5..421fd7ed0 100644
 --- a/packages/runtime/src/remote/server.ts
 +++ b/packages/runtime/src/remote/server.ts
-@@ -71,7 +71,11 @@ interface Session {
-   handle?: SessionHandle
-   released?: RemoteSessionState
-   awaitingEnding: boolean
--  undelivered: RuntimeEvent[]
-+  /**
-+   * Events the app has not said it took, by their number, with the link each was told on. A link
-+   * that is lost without a word takes what is told on it just the same.
-+   */
-+  untaken: Map<number, { event: RuntimeEvent; on: RemoteLink | undefined }>
+@@ -76,6 +76,8 @@ interface Session {
+    * that is lost without a word takes what is told on it just the same.
+    */
+   untaken: Map<number, { event: RuntimeEvent; on: RemoteLink | undefined }>
++  /** When each call still running began here: the app can hear of its end much later. */
++  begun: Map<string, number>
    bridge: { current?: ToolLink }
    offered: RemoteTools | undefined
    /** What its provider asked and still waits on, by request id. */
-@@ -138,6 +142,20 @@ function detach(session: Session): void {
-   session.waits.clear()
+@@ -172,6 +174,22 @@ function releaseIfIdle(session: Session, onTheAppsMachine: boolean): void {
+   })
  }
  
-+/**
-+ * Those events for an app on a new link that took all up to `received`. An older app does not say
-+ * how far it got, and is given what was told on no link.
-+ */
-+function handOver(session: Session, link: RemoteLink, received: number | undefined) {
-+  const untaken = [...session.untaken]
-+  session.untaken.clear()
-+  return untaken
-+    .filter(
-+      ([n, { on }]) => on === undefined || (received !== undefined && on !== link && n > received),
-+    )
-+    .map(([, { event }]) => event)
++/** The ending of a call, with how long it took here unless its provider says so itself. */
++function withItsTime(begun: Session['begun'], event: RuntimeEvent): RuntimeEvent {
++  const took = (id: string | undefined) => {
++    const from = id === undefined ? undefined : begun.get(id)
++    if (id === undefined || from === undefined) return {}
++    begun.delete(id)
++    return { durationMs: performance.now() - from }
++  }
++  if (event.type === 'tool_call') begun.set(event.id, performance.now())
++  else if (event.type === 'tool_result' && event.backgrounded !== true)
++    return { ...took(event.id), ...event }
++  else if (event.type === 'background_work' && event.ended !== undefined)
++    return { ...event, ended: { ...took(event.ended.toolCallId), ...event.ended } }
++  return event
 +}
 +
- function isWorking(session: Session): boolean {
-   const status = session.handle?.status()
-   if (status === undefined) return false
-@@ -281,7 +299,7 @@ export function turnOperations(deps: {
-           const started: Session = {
+ function recordEvent(session: Session, event: RuntimeEvent): void {
+   if (event.type === 'permission_request' || event.type === 'user_input_request') {
+     session.approvals.set(event.id, event)
+@@ -300,6 +318,7 @@ export function turnOperations(deps: {
              handle,
              awaitingEnding: false,
--            undelivered: [],
-+            untaken: new Map(),
+             untaken: new Map(),
++            begun: new Map(),
              bridge,
              offered: tools,
              approvals: new Map(),
-@@ -293,12 +311,18 @@ export function turnOperations(deps: {
-           sessions.set(key, started)
-           const tell = (extra: object) =>
-             bridge.current?.link.tell(`event:${key}`, { state: stateOf(handle), ...extra })
-+          let n = 0
+@@ -314,7 +333,8 @@ export function turnOperations(deps: {
+           let n = 0
            started.told = (async () => {
              try {
-               for await (const event of handle.events()) {
+-              for await (const event of handle.events()) {
++              for await (const said of handle.events()) {
++                const event = onTheAppsMachine ? said : withItsTime(started.begun, said)
                  recordEvent(started, event)
--                if (bridge.current) tell({ event })
--                else started.undelivered.push(event)
-+                const told = ++n
-+                const on = bridge.current?.link
-+                started.untaken.set(told, { event, on })
-+                void on
-+                  ?.ask(`event:${key}`, { state: stateOf(handle), event, n: told })
-+                  .then(() => started.untaken.delete(told))
-+                  .catch(() => {})
-                 if (event.type === 'turn' || event.type === 'status')
-                   releaseIfIdle(started, onTheAppsMachine)
-               }
-@@ -463,14 +487,18 @@ export function turnOperations(deps: {
-         closedHere.delete((raw as { key: string }).key)
-       })
-       operation('turn.reconnect', async (raw) => {
--        const { key, keepsRequests } = raw as { key: string; keepsRequests?: boolean }
-+        const { key, keepsRequests, received } = raw as {
-+          key: string
-+          keepsRequests?: boolean
-+          received?: number
-+        }
-         const session = sessions.get(key)
-         if (!session) return statusOf(key)
-         if (!session.handle)
-           return {
-             ...turnStatus(session),
-             released: session.released,
--            events: session.undelivered.splice(0),
-+            events: handOver(session, link, received),
-           }
-         // Client registrations can be gone even when the shared link stays open.
-         detach(session)
-@@ -481,7 +509,7 @@ export function turnOperations(deps: {
-           return {
-             ...turnStatus(session),
-             released: session.released,
--            events: session.undelivered.splice(0),
-+            events: handOver(session, link, received),
-           }
-         const next = toolLink(link, key, session.offered)
-         if (!next.closed.signal.aborted) {
-@@ -492,7 +520,7 @@ export function turnOperations(deps: {
-           ...turnStatus(session),
-           state: stateOf(session.handle),
-           open: [...session.approvals.values()],
--          events: session.undelivered.splice(0),
-+          events: handOver(session, link, received),
-         }
-       })
-       operation('turn.wait', (raw) => {
-diff --git a/packages/runtime/src/remote/state.ts b/packages/runtime/src/remote/state.ts
-index 9eccc10d8..c51a46bd8 100644
---- a/packages/runtime/src/remote/state.ts
-+++ b/packages/runtime/src/remote/state.ts
-@@ -118,6 +118,8 @@ export function sessionState(handle: SessionHandle, onTheAppsMachine = false): R
- export interface RemoteEvent {
-   state: RemoteSessionState
-   event?: RuntimeEvent
-+  /** Which event of its session this is, counted from 1. An older host sends none. */
-+  n?: number
-   accepted?: string
-   ended?: true
-   error?: string
+                 const told = ++n
+                 const on = bridge.current?.link

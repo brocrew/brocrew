@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -297,6 +297,10 @@ try {
       if (tabs <= 25) { await page.keyboard.press('Enter'); await wait(600); log('AFTER ENTER', await where(), '|', await box()); await wait(12000); log('ONCE CHECKED', await where(), '|', await box()); await shot('refused-keyboard') } else log('KEYBOARD', 'never on Check again', JSON.stringify(stops).slice(0, 1500), '| box', await box())
       }
       log('REFUSED FROM NOW ON', sh('refuse', hung, 'on'))
+      if (process.env.QUEUE === '2') {
+        // Only the first refused message of a new conversation, and when its box is there.
+        await begin('N-1', H, 'Refused 1.'); log('TURN OVER', await until(async () => !/ Active /.test((await main()).slice(0, 120)), 120)); log('THE BOX STANDS THERE', await until(async () => (await box()) !== 'no box', 60), await box()); await count('N-1', 'new, message 1'); await end()
+      }
       if (process.env.QUEUE === '1') {
         // Short: a new conversation begun while the server still reads Ready, then an open one, two messages each; the settings and the keyboard.
         await begin('N-1', H, 'Refused 1.'); await wait(20000); await count('N-1', 'new, message 1'); await say('N-1', 'Refused 2.'); await wait(25000); await count('N-1', 'new, message 2')
@@ -315,6 +319,25 @@ try {
       await say('H-1', 'Refused 5.'); await wait(25000); await count('H-1', 'message 5 new key'); await begin('N-2', H, 'Refused 6.'); await wait(6000); await count('N-2', 'message 6 new key')
       await wait(320000); await say('H-1', 'Refused 7.'); await wait(25000); await count('H-1', 'message 7 after idle'); await settings('at the end')
       await again('refused'); await wait(6000); await count('H-1', 'opened again'); await count('N-1', 'opened again'); await end()
+    }
+    if (PART === 'behind') {
+      // A command left in the background is stopped by the server once it notices the loss; is the agent told, and once? And commands that ended meanwhile: which time do their rows show?
+      const head = async () => (await words('main')).slice(0, 230), RAN = '/home/walk/w/ran.txt', stays = P === 'claude' ? 'BACKGROUND sleep 3000 THEN go.' : 'RUN sleep 3000 THEN go.', names = ['B-1', 'B-2', 'N-1', 'T-1', 'T-2', 'T-3']
+      const row = async (when, name) => { await go(name); await wait(900); const t = await words('[data-cy=transcript]'); log(when, name, 'TIMES', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=tool-entry]')].map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 130)))), '| TOLD', (t.match(/your background work there stopped|stopped your background work/g) ?? []).length, '| head', (await head()).slice(0, 120), '| end', t.slice(-420)); await shot(`behind-${when.replace(/ /g, '-')}-${name}`) }
+      for (const n of names) await begin(n, H, `${n}: hello.`, 'choose-auto')
+      for (const n of ['B-1', 'B-2']) { await say(n, stays); log('LEFT', n, await until(async () => /LEFT IT RUNNING|Tool answer/.test(await words('main')) && !/Active/.test(await head()), 60)) }
+      for (const n of ['B-1', 'N-1']) await row('before', n)
+      await say('T-3', `${P === 'claude' ? 'BACKGROUND' : 'RUN'} sleep 45; echo T-3 | tee -a ${RAN} THEN go.`)
+      await say('T-2', `STEPS sleep 14; echo T-2-one | tee -a ${RAN} NEXT sleep 6; echo T-2-two | tee -a ${RAN} THEN done.`); await say('T-1', `RUN sleep 20; echo T-1 | tee -a ${RAN} THEN once.`); await wait(2500)
+      log('IMPATIENT', sh('impatient', hung)); const programs = () => sh('sleepers', hung).trim(); log('SLEEPERS', programs()); log('NETWORK GOES', sh('hit', 'network', hung)); const from = Date.now(); log('NOTICED', await until(async () => /Disconnected\./.test(await head()), 150))
+      log('THE SERVER STOPPED THEM', await until(async () => programs() === '0', 1500), 'after', ((Date.now() - from) / 1000).toFixed(0) + 's', 'left', programs()); await wait(5000)
+      log('NETWORK BACK', sh('heal', 'network', hung)); const back = Date.now(); await go('B-2'); log('MET', 'B-2', await until(async () => !/Disconnected\.|Checking…/.test(await head()), 80)); await say('B-2', 'What now?'); await wait(4000); await row('at once', 'B-2'); await row('at once', 'B-1')
+      log('WAITED', ((Date.now() - back) / 1000).toFixed(0) + 's'); await go('B-1'); log('TOLD BY ITSELF', await until(async () => /your background work there stopped/.test(await words('[data-cy=transcript]')), 90)); await wait(8000); for (const n of names) await row('later', n)
+      log('HEARD', sh('heard', hung)); await say('B-1', 'And now?'); await wait(8000)
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); mark = Date.now(); ({ app, page } = await open()); await wait(50000); for (const n of names) await row('opened again', n); log('HEARD', sh('heard', hung))
+      // Now BroCrew is only closed and opened again while a command it left runs.
+      await begin('Q-1', H, 'Q-1: hello.', 'choose-auto'); await say('Q-1', stays); log('LEFT', 'Q-1', await until(async () => /LEFT IT RUNNING|Tool answer/.test(await words('main')) && !/Active/.test(await head()), 60)); await wait(3000)
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 6000)); log('SLEEPERS', programs()); mark = Date.now(); ({ app, page } = await open()); await wait(55000); await row('closed and opened', 'Q-1'); log('HEARD', sh('heard', hung)); log('EACH COMMAND RAN', sh('ran', hung).replace(/\n/g, ' ')); await end()
     }
     if (PART === 'gone') {
       // The server's program starts again while one agent works, one waits for a permission and one is idle.
