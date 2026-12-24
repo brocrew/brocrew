@@ -53,6 +53,7 @@ async function answerClaude(req, res, body) {
   const last = mine.at(-1) ?? ''
   const id = `msg_standin_${n}_${Date.now()}`
   const parts = (asked.messages ?? []).flatMap((m) => (Array.isArray(m.content) ? m.content.map((part) => ({ role: m.role, ...part })) : [{ role: m.role, type: 'text', text: m.content }]))
+  for (const p of parts.filter((one) => one.type === 'tool_result')) note(`claude turn ${n}: tool answered: ${JSON.stringify(p.content).slice(0, 300)}`)
   const seen = `I also see ${parts.filter((p) => p.role === 'assistant' && p.type === 'text').length} answers of mine and ${parts.filter((p) => p.type === 'tool_result').length} command results.`
   const run = /RUN (.+?) THEN/.exec(last)?.[1]
   // one command for each time it was asked to run one

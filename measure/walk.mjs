@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -238,6 +238,22 @@ try {
       // 2: signed in meanwhile
       await go('L-1'); await wait(1500); log('SIGNED IN', sh('signin', hung)); await back('2 signed in meanwhile', 12)
       const typed = await page.locator('[data-cy=prompt-input]').first().inputValue(); log('SEND', JSON.stringify(typed), typed ? await press('[data-cy=send-prompt]') : 'nothing in the box'); if (!typed) await say('H-1', 'Reason 3.'); await wait(P === 'codex' ? 14000 : 8000); await look('2 answered')
+      await end()
+    }
+    if (PART === 'asks') {
+      // A permission waits on the server while its link is lost, BroCrew is quit, or the server's program is started again.
+      const ALLOW = '[data-cy=permission-allow]', ask = (n) => `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-${n}.txt THEN once.`
+      const cards = async () => JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=permission-card], [data-cy=permission-answered]')].map((e) => `${e.dataset.cy.slice(11)}: ${e.innerText.replace(/\s+/g, ' ').trim().slice(0, 170)}`).slice(-2)))
+      const openNow = () => page.locator(ALLOW).count()
+      const look = async (when) => { await press('[data-cy=rail-waiting]'); await wait(900); log(when, 'WAITING ON YOU', (await words('main')).slice(0, 420)); await shot(`asks-${when}-waiting`); await go('R-1'); await wait(900); log(when, 'CARDS', await cards(), '| open', await openNow(), '|', (await main()).slice(0, 130), '…', (await main()).slice(-330)); await shot(`asks-${when}-conversation`) }
+      const asked = async (n) => { await say('R-1', ask(n)); log('ASKS', n, await until(async () => (await openNow()) > 0, 40)); await wait(700) }
+      const approve = async (n) => { await go('R-1'); log('APPROVE', n, await press(ALLOW)); await wait(9000); log('MADE', n, sh('file', hung)); await look(`${n}-approved`) }
+      const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }
+      await begin('R-1', H, 'Asking one: hello.')
+      await asked('net'); log('NETWORK', sh('hit', 'network', hung)); log('GONE AFTER', await until(async () => /Disconnected/.test(await main()), 100)); await look('net-away'); log('APPROVE WHILE AWAY', await press(ALLOW)); await wait(4000); await look('net-pressed'); log('MADE', sh('file', hung)); log('NETWORK', sh('heal', 'network', hung)); log('MET AGAIN', await until(async () => !/Disconnected/.test(await main()), 60)); await wait(3000); await look('net-back'); await approve('net')
+      await asked('quit'); await quit(); mark = Date.now(); ({ app, page } = await open()); await wait(1500); await look('quit-2s'); await at(12); await look('quit-12s'); await approve('quit')
+      await asked('shut'); await quit(); log('DOOR', sh('door', hung, 'shut')); mark = Date.now(); ({ app, page } = await open()); await wait(6000); await look('shut-6s'); log('DOOR', sh('door', hung, 'open')); const from = Date.now(); log('OPEN BY ITSELF', await until(async () => (await openNow()) > 0, 75)); await look('shut-back'); await approve('shut')
+      await asked('ended'); await quit(); log('ENDED', sh('heal', 'ended', hung)); mark = Date.now(); ({ app, page } = await open()); await wait(9000); await look('ended'); await say('R-1', 'What happened there?'); await wait(9000); await look('ended-asked'); log('MADE', sh('file', hung)); log('IT WAS TOLD', sh('results', hung))
       await end()
     }
     if (PART === 'rules') {
