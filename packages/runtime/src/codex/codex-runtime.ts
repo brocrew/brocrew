@@ -254,6 +254,7 @@ export class CodexSessionHandle implements SessionHandle {
       backgroundTerminals: this.backgroundTerminals,
       rateLimits: this.rateLimits,
       launchedOnAKey: () => this.credential.launchedOnAKey,
+      aNewLoginIsThere: () => this.credential.aNewLoginIsThere(),
       currentTurn: () => this.currentTurn,
       endCurrentTurn: () => {
         this.currentTurn = null
@@ -929,13 +930,8 @@ export class CodexSessionHandle implements SessionHandle {
     return this.binding.compact(instructions)
   }
 
-  signInTag(): string | null {
-    return this.credential.signInTag()
-  }
-
-  checkSignIn(): Promise<boolean> {
-    return this.credential.checkSignIn()
-  }
+  signInTag = () => this.credential.signInTag()
+  checkSignIn = () => this.credential.checkSignIn()
 
   get signInSuperseded(): boolean {
     return this.credential.signInSuperseded
