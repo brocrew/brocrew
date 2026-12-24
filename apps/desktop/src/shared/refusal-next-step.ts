@@ -9,7 +9,10 @@ const NEXT_STEP = {
 export function nextStepAfter({
   refusedOver,
   outdated,
+  onAServer,
 }: Extract<TranscriptEvent, { type: 'turn' }>): string | undefined {
   if (refusedOver !== 'version') return refusedOver && NEXT_STEP[refusedOver]
-  return outdated && `Choose another model or update ${outdated}, then send again.`
+  // BroCrew installs its own programs on a server; any other is the server's, and is updated there.
+  const there = onAServer && outdated !== 'BroCrew' ? ' on the server' : ''
+  return outdated && `Choose another model or update ${outdated}${there}, then send again.`
 }

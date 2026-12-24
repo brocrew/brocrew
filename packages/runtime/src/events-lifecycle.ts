@@ -76,6 +76,8 @@ export const turnEventSchema = z.object({
   refusedOver: z.enum(['model', 'length', 'version']).optional(),
   /** With `version`: the program that is too old for the model, by the name a person knows. */
   outdated: z.string().optional(),
+  /** With `version`: the conversation runs on a server, where its programs are. */
+  onAServer: z.literal(true).optional(),
   /** That next step, in the app's words; set for display and never recorded. */
   nextStep: z.string().optional(),
   /**
