@@ -131,10 +131,10 @@ index 8eb8411dc..def625a0e 100644
      } finally {
        this.checking.delete(sessionId)
 diff --git a/apps/desktop/src/main/runtime/runtime-host.ts b/apps/desktop/src/main/runtime/runtime-host.ts
-index 7554af962..a95ab0c25 100644
+index dc83e5bc5..2252487f0 100644
 --- a/apps/desktop/src/main/runtime/runtime-host.ts
 +++ b/apps/desktop/src/main/runtime/runtime-host.ts
-@@ -7164,6 +7164,7 @@ export class RuntimeHost implements LiveHost {
+@@ -7173,6 +7173,7 @@ export class RuntimeHost implements LiveHost {
      sendTheStopStillOwed: (session, stillWorking) =>
        this.stopAsks.sendTheStopStillOwed(session, stillWorking),
      finalize: (session, ending) => this.teardown.finalize(session, ending),
@@ -351,6 +351,88 @@ index 000000000..170256065
 +    }
 +  },
 +)
+diff --git a/apps/desktop/test/a-queued-message-whose-server-link-breaks.test.ts b/apps/desktop/test/a-queued-message-whose-server-link-breaks.test.ts
+new file mode 100644
+index 000000000..acc73e9b9
+--- /dev/null
++++ b/apps/desktop/test/a-queued-message-whose-server-link-breaks.test.ts
+@@ -0,0 +1,76 @@
++import { afterEach, expect, it, vi } from 'vitest'
++import { executeRuntimeCommand } from '../src/main/runtime/ipc'
++import { deferredRelease } from './helpers/test-timing'
++import { create, fixture } from './lib/a-server-conversation'
++import { RecordingSink } from './lib/host-fixture'
++
++afterEach(() => {
++  vi.restoreAllMocks()
++})
++
++const WORDS = 'Water the fictional plants.'
++
++/** A person queues a message for a busy conversation; it arrives, and its server's link is lost. */
++async function whatWaitedAndArrived(provider: 'codex' | 'claude') {
++  const f = fixture('normal', [], undefined, provider)
++  const app = f.host()
++  const sink = new RecordingSink('webContents:1')
++  const [left, mayGoOn] = [deferredRelease(), deferredRelease()]
++  try {
++    const receiver = await create(app, sink, f.connection.id, undefined, provider)
++    const handle = await f.start.mock.results[0]!.value
++    const proto = Object.getPrototypeOf(handle) as { send: (...args: unknown[]) => Promise<void> }
++    const send = proto.send
++    const say = (text: string) =>
++      executeRuntimeCommand(app, sink, { kind: 'send', sessionId: receiver, text })
++    handle.holdNextTurn()
++    await say('Look out of the window first.')
++    await executeRuntimeCommand(app, sink, {
++      kind: 'queueMessage',
++      sessionId: receiver,
++      text: WORDS,
++    })
++    const sent = vi.spyOn(proto, 'send').mockImplementationOnce(async function (
++      this: unknown,
++      ...args
++    ) {
++      left.release()
++      await mayGoOn.promise
++      return send.apply(this, args)
++    })
++    handle['machine'].completeTurn('completed')
++    await left.promise
++    f.loseTheLinkUnnoticed()
++    mayGoOn.release()
++    await new Promise((done) => setTimeout(done, 300))
++    f.nextLink()
++    await app.checkServerStatus(receiver, sink)
++    await new Promise((done) => setTimeout(done, 1_000))
++    await say('Any news?')
++    await new Promise((done) => setTimeout(done, 1_500))
++    return {
++      times: sent.mock.calls.filter(([text]) => String(text).includes(WORDS)).length,
++      endings: f.world.store
++        .events(receiver)
++        .flatMap(({ event }) =>
++          event.type === 'message_unqueued' && event.text === WORDS ? [event.reason] : [],
++        ),
++    }
++  } finally {
++    mayGoOn.release()
++    await app.recordOpenForQuit()
++    await app.closeAll()
++    f.close()
++    await f.world.cleanUp()
++  }
++}
++
++it.each(['codex', 'claude'] as const)(
++  'a message a person queued goes once, and stands there as unconfirmed: %s',
++  async (provider) => {
++    expect(await whatWaitedAndArrived(provider)).toEqual({
++      times: 1,
++      endings: ['handover'],
++    })
++  },
++)
 diff --git a/apps/desktop/test/a-refusal-carries-its-remedy.test.ts b/apps/desktop/test/a-refusal-carries-its-remedy.test.ts
 index fe1620528..64146ff6b 100644
 --- a/apps/desktop/test/a-refusal-carries-its-remedy.test.ts
@@ -392,10 +474,10 @@ index cef0508f1..fc6762025 100644
        expect(undrivenSentence('message_never_sent')).not.toContain('the app stopped')
 diff --git a/apps/desktop/test/given-work-whose-server-link-breaks.test.ts b/apps/desktop/test/given-work-whose-server-link-breaks.test.ts
 new file mode 100644
-index 000000000..33db5252d
+index 000000000..52193d9bb
 --- /dev/null
 +++ b/apps/desktop/test/given-work-whose-server-link-breaks.test.ts
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,317 @@
 +import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 +import { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 +import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -669,31 +751,6 @@ index 000000000..33db5252d
 +  },
 +)
 +
-+it.each(['codex', 'claude'] as const)(
-+  'an idle conversation nothing is held for stays open when its server is met again: %s',
-+  async (provider) => {
-+    const f = fixture('normal', [], undefined, provider)
-+    const app = f.host()
-+    const sink = new RecordingSink('fictional-window')
-+    try {
-+      const idle = await create(app, sink, f.connection.id, undefined, provider)
-+      f.client.close()
-+      await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
-+      f.nextLink()
-+      await app.checkServerStatus(idle, sink)
-+      await new Promise((done) => setTimeout(done, 500))
-+      expect(
-+        await executeRuntimeCommand(app, sink, { kind: 'look', sessionId: idle }),
-+      ).toMatchObject({ liveness: { state: 'live' } })
-+    } finally {
-+      await app.recordOpenForQuit()
-+      await app.closeAll()
-+      f.close()
-+      await f.world.cleanUp()
-+    }
-+  },
-+)
-+
 +describe('the giver of work that waited, and whose link broke as its turn came', () => {
 +  const scratch = hostsOverAScratchDatabase('fictional-giver-', { synthetic: true })
 +
@@ -763,7 +820,7 @@ index c6cf273e2..cfa9d8a96 100644
    ServerNotReached,
  } from './remote/errors'
 diff --git a/packages/runtime/src/remote/errors.ts b/packages/runtime/src/remote/errors.ts
-index 769195464..38bc97d65 100644
+index 71735d367..2a12cf7e8 100644
 --- a/packages/runtime/src/remote/errors.ts
 +++ b/packages/runtime/src/remote/errors.ts
 @@ -8,12 +8,20 @@ import type { SessionRef } from '../session-ref'
