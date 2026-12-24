@@ -470,7 +470,12 @@ it('keeps an explicit ready route when the default is signed out and uses its cu
   for (const listener of listeners) listener({ what: 'connections', provider: 'claude' })
   await settle()
   expect(route.textContent).toContain('Harbor key')
-  expect(read).toHaveBeenCalledTimes(calls)
+  // In this release only, a rename reads this provider's two held lists once more, and no other's:
+  // its message can't be told from an added connection's. On main a rename asks nothing.
+  expect(read.mock.calls.slice(calls).map(([{ provider }]) => provider)).toEqual([
+    'claude',
+    'claude',
+  ])
   route.querySelector('input')!.click()
   await settle()
   screen.q('model-picker-row').querySelector('input')!.click()

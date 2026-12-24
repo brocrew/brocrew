@@ -682,7 +682,8 @@ export function useRuntimeScreenReadings({
   let stopHearingIdentityEvents: (() => void) | null = null
   onMounted(() => {
     stopProviderFacts = runtime().onProvidersChanged((message) => {
-      if (message.what === 'login' || message.what === 'key')
+      // A connection that was added is read at once, so that its answer is heard on any page.
+      if (message.what === 'login' || message.what === 'key' || message.what === 'connections')
         authChangedFor(DEFAULT_PROFILE_ID, message.provider)
       // A last pick, a hand-added model or a new version: that provider's lists are read again.
       if (message.what === 'models') void modelLists.reread(message.provider)
