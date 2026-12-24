@@ -28,7 +28,7 @@ Windows can still warn about a new version at first; these steps cover that warn
 3. On the **Codex** card, do the same with your OpenAI key.
 4. Press **Check it works** on each card. Claude's check sends one short message, which costs a tiny amount; Codex's model-list check costs nothing.
 
-BroCrew keeps each key encrypted for your Windows account. To change a key, save the new one in the same place. To stop using a key, remove it there.
+BroCrew keeps the keys you save in one file, `api-keys.json`, in its data folder. It isn't encrypted: any program running as you can read it. To replace or remove a key, open its connection in **Settings → Providers**.
 
 ## Your first conversation
 

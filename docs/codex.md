@@ -15,8 +15,7 @@ OpenAI bills what your agents use to the account the key belongs to, at its stan
 
 ## Where the key lives
 
-- **In BroCrew's own data:** in `api-keys.json` in BroCrew's data folder, readable only by your user account.
-- **In each Codex profile:** each agent profile has its own Codex folder in BroCrew's data folder, `~/Library/Application Support/@brobot2/desktop/provider-homes/`. BroCrew logs that folder in with your key through Codex's own login. Codex then keeps the key in that folder's `auth.json`, readable only by your macOS user.
+BroCrew keeps it in `api-keys.json` in its data folder. The file isn't encrypted: any program running as you can read it. Codex itself keeps the key in memory only.
 
 ## What BroCrew does with it
 
@@ -26,7 +25,7 @@ OpenAI bills what your agents use to the account the key belongs to, at its stan
 
 ## What it doesn't protect against
 
-Your agents run as you, with your permissions. An agent's shell can read any file your macOS user can read, including the `auth.json` in its profile's folder. Give agents a key you are comfortable with them using. Your OpenAI dashboard shows what it spends.
+Agents run as you, so the commands they run can read your key. Give agents a key you are comfortable with them using. Your OpenAI dashboard shows what it spends.
 
 ## If the key stops working
 
@@ -34,4 +33,4 @@ If OpenAI refuses the key, the conversation says *"The API key this conversation
 
 ## Removing it
 
-Press **Remove** under **API key** on the Codex card. BroCrew logs every Codex profile out of the key, and new conversations start without it. To stop the key working anywhere, delete it in your OpenAI dashboard too.
+Press **Remove** under **API key** on the Codex card. New conversations start without it. To stop the key working anywhere, delete it in your OpenAI dashboard too.

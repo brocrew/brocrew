@@ -14,4 +14,4 @@ Agents run with your user account's permissions. A command an agent runs can rea
 
 Plugins run with your computer user’s rights; they are not sandboxed. Install only plugins you trust.
 
-**Your API keys.** On a Mac, BroCrew hands your Anthropic key to Claude without putting it anywhere an agent's commands can see. On Windows the key is in the Claude CLI's own environment: the CLI keeps it out of the commands it runs, but a command running as you could still read it from there. Codex keeps your OpenAI key in a file in BroCrew's data folder, readable by your user account, so any command an agent runs could read it, even one Codex runs in its sandbox without asking you.
+**Your API keys.** BroCrew keeps them in a file that isn't encrypted. Agents run as you, so the commands they run can read your keys. Give agents a key you are comfortable with them using. See [API keys](api-keys.md).
