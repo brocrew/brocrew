@@ -75,7 +75,12 @@ export interface TabState {
   network: Ring<NetworkEntry>
   dialogPlan: DialogPlan | null
   pendingDialog: Dialog | null
-  fileChooser: { accept?: (chooser: FileChooser) => void; letGo?: () => void }
+  fileChooser: {
+    accept?: (chooser: FileChooser) => void
+    letGo?: () => void
+    /** An action is preparing to catch dialogs; the one before it must not switch that off. */
+    preparing?: boolean
+  }
   notes: string[]
   closed: boolean
   pendingDownloads: Array<{
@@ -237,7 +242,7 @@ export class TabRegistry {
     const note = `Nothing was chosen. No system dialog was shown. Use upload_file with ${target} and the file paths.`
     let reported = false
     // After the action: the presses the page had had by then, so that a later one is a person's.
-    let later: { presses: Promise<Map<number, number>>; timer: NodeJS.Timeout } | undefined
+    let later: { presses: Promise<Map<number, number>>; timer?: NodeJS.Timeout } | undefined
     const caughtLater = async (
       before: Promise<Map<number, number>>,
       open?: () => Promise<void>,
@@ -245,7 +250,7 @@ export class TabRegistry {
       const [now, then] = await Promise.all([pressesIn(page), before])
       if ([...now].some(([document, had]) => had > (then.get(document) ?? 0))) {
         // The agent's next action has begun and catches dialogs itself.
-        if (tab.fileChooser.letGo !== letGo) return
+        if (tab.fileChooser.letGo !== letGo || tab.fileChooser.preparing) return
         await end()
         // Chrome shows the dialog now, for the person who asked for it.
         await open?.()
@@ -291,14 +296,22 @@ export class TabRegistry {
       if (channel && !page.isClosed()) await settledWithin(intercept(false)!, CHOOSER_RESTORE_MS)
       letGo()
     }
-    // The page can still ask for a file for as long as Chrome counts the agent's own press.
+    // The page can still ask for a file for as long as Chrome counts the agent's own press. Our
+    // count of the presses renews that, so the time starts when it is done.
     const stop = () => {
       if (!channel) letGo()
-      else
-        later = {
-          presses: pressesIn(page),
-          timer: setTimeout(() => void end(), PRESS_LASTS_MS).unref(),
+      else {
+        const catching: typeof later = { presses: pressesIn(page) }
+        later = catching
+        const runOut = () => {
+          if (tab.fileChooser.preparing) catching.timer?.refresh()
+          else void end()
         }
+        void catching.presses.then(() => {
+          if (tab.fileChooser.letGo === letGo)
+            catching.timer = setTimeout(runOut, PRESS_LASTS_MS).unref()
+        })
+      }
       return reported ? [note] : []
     }
     const previous = tab.fileChooser.letGo
@@ -313,6 +326,7 @@ export class TabRegistry {
         )
       }
       signal.throwIfAborted()
+      tab.fileChooser.preparing = true
       const enabling = intercept(true)
       page.on('filechooser', receive)
       if (enabling) await untilAbort(enabling, signal)
@@ -323,6 +337,8 @@ export class TabRegistry {
       if (previous && tab.fileChooser.letGo === previous) letGo()
       else await end()
       throw error
+    } finally {
+      tab.fileChooser.preparing = false
     }
     return stop
   }

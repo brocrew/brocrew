@@ -289,6 +289,32 @@ it('tells the agent when the page asks for a file only after the click', async (
   expect(await call('evaluate', { tabId, expression: 'document.title' })).toBe('"late.txt"')
 }, 30_000)
 
+it('catches for an action that begins while the catching of the one before it runs out', async () => {
+  const tabId = await openFixture()
+  const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
+  const ref = await uploadControl(tabId)
+  await call('hover', { tabId, ref })
+  // Chrome confirms the second action's catching only after the first one's time is over.
+  type Channel = { updateSubscription(params: { enabled: boolean }): Promise<void> }
+  const page = tab.page as unknown as { _channel: Channel }
+  const channel = page._channel
+  const slowly = async (params: { enabled: boolean }) => {
+    await channel.updateSubscription(params)
+    if (params.enabled) await new Promise((resolve) => setTimeout(resolve, 5500))
+  }
+  page._channel = new Proxy(channel, {
+    get: (real, name) => (name === 'updateSubscription' ? slowly : Reflect.get(real, name)),
+  })
+  const result = JSON.parse(await call('click', { tabId, ref }))
+  page._channel = channel
+  expect(result.notes).toEqual([expect.stringMatching(/No system dialog was shown/)])
+  const canceled = await call('evaluate', {
+    tabId,
+    expression: 'document.body.dataset.chooserCanceled ?? "no dialog"',
+  })
+  expect(canceled).toBe('"no dialog"')
+}, 30_000)
+
 it('reports the chooser on a failed action without repeating the note on the next call', async () => {
   const tabId = await openFixture()
   const ref = await uploadControl(tabId)
