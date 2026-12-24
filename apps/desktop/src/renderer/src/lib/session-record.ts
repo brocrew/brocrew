@@ -577,6 +577,12 @@ export function acceptLiveness(record: SessionRecord, liveness: SessionLiveness)
     }
     return
   }
+  // What a press was refused with while its server was out of reach is no longer so.
+  if (record.meta.liveness.state === 'disconnected' && liveness.state !== 'disconnected') {
+    record.error = null
+    record.errorRefusedAs = null
+    record.errorDetail = null
+  }
   // The approval disclosure rides the liveness channel (034) but belongs on the session itself —
   // it is what the header reads, and there must be exactly one copy of it. Folded in here rather
   // than read from two places, so a header that shows the mode can never be showing the older one.

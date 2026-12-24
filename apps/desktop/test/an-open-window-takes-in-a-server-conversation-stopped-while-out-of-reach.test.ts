@@ -1,40 +1,12 @@
 import { expect, it, vi } from 'vitest'
-import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import { THE_APPS_OWN_WORD } from '../src/renderer/src/lib/transcript-parts/lifecycle'
 import type { SessionStore } from '../src/renderer/src/lib/session-store-contract'
-import type { ResumedSession, SessionLiveness } from '../src/shared/runtime-ipc'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { deferredRelease } from './helpers/test-timing'
+import { aWindow } from './lib/a-window-on-a-host'
 import { stoppedWhileOutOfReach } from './lib/a-server-conversation-stopped-while-out-of-reach'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
-import { fakeBridge } from './lib/session-store-double'
-
-/** A window's session store, fed what the host sends that window's sink. */
-function aWindow(app: RuntimeHost, sink: RecordingSink): SessionStore {
-  const bridge = fakeBridge()
-  bridge.look = async (input) =>
-    (await executeRuntimeCommand(app, sink, { kind: 'look', ...input })) as ResumedSession
-  bridge.startAndSend = async (input) =>
-    (await executeRuntimeCommand(app, sink, {
-      kind: 'startAndSend',
-      ...input,
-    })) as Awaited<ReturnType<typeof bridge.startAndSend>>
-  bridge.stopLooking = async (input) => app.stopLooking(input.sessionId, sink.ownerId)
-  const send = sink.send.bind(sink)
-  sink.send = (message) => {
-    send(message)
-    bridge.__emit(message.sessionId, message.ordinal, message.event, message.at)
-  }
-  const sendLiveness = sink.sendLiveness.bind(sink)
-  sink.sendLiveness = (message) => {
-    sendLiveness(message)
-    const { state, ...rest } = message.liveness
-    bridge.__liveness(message.sessionId, state as 'live', rest as Partial<SessionLiveness>, message)
-  }
-  return createSessionStore(bridge)
-}
 
 const shown = (window: SessionStore, id: string) => ({
   state: window.get(id)?.meta?.liveness.state,
