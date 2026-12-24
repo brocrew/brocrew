@@ -415,7 +415,7 @@ describe('ClaudeRuntime — a credential refused mid-session (110)', () => {
       await consumer
     })
 
-    it('⚑ control: a turn that failed on another word carries nothing', async () => {
+    it('⚑ control: a turn that failed on another word carries only its reason', async () => {
       const { fq, handle, events, consumer } = await startFake({ apiKey: 'sk-ant-fake-not-a-key' })
       fq.emit(init('sess_1', '/tmp/x'))
       await vi.waitFor(has(events, (e) => e.type === 'session'))
@@ -432,7 +432,9 @@ describe('ClaudeRuntime — a credential refused mid-session (110)', () => {
       })
       fq.emit({ type: 'result', subtype: 'success', is_error: true, result: 'API Error: 500' })
       await vi.waitFor(has(events, (e) => e.type === 'turn'))
-      expect(events.filter((e) => e.type === 'turn')).toEqual([{ type: 'turn', state: 'failed' }])
+      expect(events.filter((e) => e.type === 'turn')).toEqual([
+        { type: 'turn', state: 'failed', providerFailure: { message: 'API Error: 500' } },
+      ])
       expect(events.some((e) => e.type === 'error' && e.billingRefused === true)).toBe(false)
       fq.end()
       await handle.close()
@@ -541,7 +543,9 @@ describe('ClaudeRuntime — a refusal is not the speaker’s words (680, R28)', 
     ])
     // 🔴 `failed`, not `completed`: the result is `subtype: 'success'` with `is_error: true`. ⚑ And
     // it is the PROVIDER's word — its own `result` — so it carries no `wordOf` (720, R71's control).
-    expect(events.filter((e) => e.type === 'turn')).toEqual([{ type: 'turn', state: 'failed' }])
+    expect(events.filter((e) => e.type === 'turn')).toEqual([
+      { type: 'turn', state: 'failed', providerFailure: { message: NOTICE } },
+    ])
     // ⚑ Open: the model is the conversation's own setting, and choosing another answers (680 §1).
     expect(events.some((e) => e.type === 'status' && e.state === 'errored')).toBe(false)
     expect(handle.status()).not.toBe('errored')

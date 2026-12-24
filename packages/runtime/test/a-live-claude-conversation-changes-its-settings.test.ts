@@ -136,6 +136,7 @@ describe('the settings a live conversation can change (076)', () => {
     const ending = events.find((event) => event.type === 'turn')
     expect(ending).toMatchObject({ state: 'failed', wordOf: 'this-app' })
     expect(ending?.type === 'turn' && ending.refusedOver).toBe(over)
+    expect(ending?.type === 'turn' && ending.providerFailure).toEqual({ message: said })
 
     await handle.close()
     await consumer

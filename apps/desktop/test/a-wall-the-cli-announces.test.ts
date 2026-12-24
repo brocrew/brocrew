@@ -188,9 +188,13 @@ describe('695 · F4 — the wall the CLI announces', () => {
       state: 'failed',
       limit: { provider: 'claude', window: 'five_hour', resetsAt: ahead * 1000 },
     })
-    // ⛔ …and the bare 429, *"not your usage limit"*, ends failed with none.
+    // ⛔ …and the bare 429, *"not your usage limit"*, ends failed with none, only with its reason.
     const bare = await eventsOf(FIXTURE.arms['bare-429'].frames)
-    expect(bare.find((one) => one.type === 'turn')).toEqual({ type: 'turn', state: 'failed' })
+    expect(bare.find((one) => one.type === 'turn')).toEqual({
+      type: 'turn',
+      state: 'failed',
+      providerFailure: { message: expect.stringContaining('not your usage limit') },
+    })
   })
 
   it('bare-429: ONE wall, with no window and no reset — nothing invented', async () => {
