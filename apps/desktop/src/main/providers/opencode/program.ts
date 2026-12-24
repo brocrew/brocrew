@@ -56,7 +56,8 @@ export function findOpencodeProgram(context: OpencodeProgramContext): OpencodePr
   const found = candidates.find((one) => (context.runs ?? runsHere)(one.path))
   if (found === undefined) {
     throw new OpencodeUnavailableError(
-      `BroCrew found no OpenCode on this computer. Install it from ${OPENCODE_SETUP_URL}, then try again.`,
+      "BroCrew found no OpenCode. If it's updating, try again in a moment. If not, install it " +
+        `from ${OPENCODE_SETUP_URL}.`,
     )
   }
   const command =

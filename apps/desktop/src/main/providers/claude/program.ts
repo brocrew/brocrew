@@ -121,10 +121,11 @@ export function findClaudeProgram(context: ClaudeProgramContext): ClaudeProgram 
   }
   const [first, ...others] = copies
   if (first !== undefined) return { ...first, others }
-  // "Where its installers put it": a copy installed another way (Volta, bun) can be missed.
+  // A copy installed another way (Volta, bun) can be missed. The same words are read while an
+  // update is replacing the program, so they say to try again before they say to install.
   throw new ClaudeUnavailableError(
-    'BroCrew found no Claude Code where its installers put it, so no Claude conversation can ' +
-      `start. Install it from ${CLAUDE_CODE_SETUP_URL}, then try again.`,
+    "BroCrew found no Claude Code. If it's updating, try again in a moment. If not, install it " +
+      `from ${CLAUDE_CODE_SETUP_URL}.`,
   )
 }
 

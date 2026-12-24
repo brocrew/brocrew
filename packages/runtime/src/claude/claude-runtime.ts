@@ -503,7 +503,7 @@ export class ClaudeRuntime implements AgentRuntime {
     } catch (error) {
       throw program === undefined
         ? aProgramTheSdkCouldNotFind(error)
-        : aProgramThatCouldNotRun(program, error)
+        : aProgramThatCouldNotRun(error)
     }
   }
 

@@ -302,3 +302,14 @@ describe('§3 · `folderAPersonMustFixOf` — the nearest code decides, and a sp
     expect(read(nearer)).toBeNull()
   })
 })
+
+describe('a file that is not a program, as an update leaves for a moment', () => {
+  it('says to try again before it says to install, the system’s error as its cause', () => {
+    const thrown = Object.assign(new Error('spawn ENOEXEC'), { code: 'ENOEXEC' })
+    const said = binary.aProgramThatCouldNotRun?.(thrown) as Error
+    expect(said.message).toBe(
+      "BroCrew couldn't start Claude Code. If it's updating, try again in a moment. If not, install it again from https://code.claude.com/docs/en/setup.",
+    )
+    expect(said.cause).toBe(thrown)
+  })
+})

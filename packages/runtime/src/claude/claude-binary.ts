@@ -167,16 +167,16 @@ const NOT_THE_PROGRAMS = new Set([
  * Each is the program's, and installing Claude Code again fixes it. An error with no system errno
  * (a bad option, a bug) is not the program's, so it goes on as it came.
  */
-export function aProgramThatCouldNotRun(program: string, thrown: unknown): unknown {
+export function aProgramThatCouldNotRun(thrown: unknown): unknown {
   const code =
     typeof thrown === 'object' && thrown !== null && 'code' in thrown ? thrown.code : undefined
   if (typeof code !== 'string' || !/^E[A-Z0-9]+$/.test(code) || NOT_THE_PROGRAMS.has(code)) {
     return thrown
   }
+  // An update half way through leaves such a file for a moment.
   return new ClaudeUnavailableError(
-    `Claude Code isn't available — the program at ${program} could not be started (${code}), so ` +
-      'no Claude conversation can start. Install Claude Code again from ' +
-      'https://code.claude.com/docs/en/setup, then try again.',
+    "BroCrew couldn't start Claude Code. If it's updating, try again in a moment. If not, " +
+      'install it again from https://code.claude.com/docs/en/setup.',
     { cause: thrown },
   )
 }
