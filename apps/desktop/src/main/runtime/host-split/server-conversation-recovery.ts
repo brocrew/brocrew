@@ -603,16 +603,18 @@ export class ServerConversationRecovery {
           session,
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
-      // Its server was away as it was to hear that work it gave is unconfirmed, and nothing else
-      // starts the queue of a conversation met again idle.
-      else if (
-        session.mailbox.some(
-          ({ authorship }) => authorship.appNotice === 'a-given-brief-could-not-start',
+      else {
+        // What waited as BroCrew was closed goes in, as at any other start.
+        if (!live) this.host.putBackWhatWaitedForThisStart(session)
+        // Its server was away as it was to hear that work it gave is unconfirmed, and nothing else
+        // starts the queue of a conversation met again idle.
+        if (
+          session.mailbox.some(
+            ({ authorship }) => authorship.appNotice === 'a-given-brief-could-not-start',
+          )
         )
-      )
-        this.host.flushQueued(session)
-      // What waited as BroCrew was closed goes in, as at any other start.
-      if (!live) this.host.putBackWhatWaitedForThisStart(session)
+          this.host.flushQueued(session)
+      }
       return look(true)
     } finally {
       this.checking.delete(sessionId)
