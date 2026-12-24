@@ -394,6 +394,27 @@ it('says that the page was closed when Chrome goes away while open_tab makes it'
   made.resolve(f.tab.page)
   await expect(call).rejects.toMatchObject({ message: PAGE_CLOSED })
 })
+it('says that there is no profile yet, or none of that name, instead of sending the person to Settings', async () => {
+  const f = toolFixture()
+  const open = () => f.call('open_tab', { profile: 'fren', url: 'https://fictional.invalid/' })
+  // As the shared store does for a name it does not have.
+  f.deps.store.shared!.identity = (name) => {
+    if (!f.deps.store.get(name)) throw new Error('no such profile')
+    return 'fictional'
+  }
+  await expect(open()).rejects.toThrow(
+    'no profile named "fren" — list_browser_profiles shows the profiles that exist',
+  )
+  const list = vi.spyOn(f.deps.store, 'list')
+  list.mockReturnValue([])
+  await expect(open()).rejects.toThrow(
+    'there is no Chrome profile yet — create_browser_profile makes one, or the user presses Create profile in Settings → Plugins → Chrome',
+  )
+  list.mockImplementation(() => {
+    throw new Error('the list cannot be read')
+  })
+  await expect(open()).rejects.toThrow(CHECK_SETTINGS)
+})
 it('fences queued work when its admitted target is replaced before the queue drains', async () => {
   const f = toolFixture()
   const blocker = deferred()
