@@ -189,12 +189,26 @@ it.each([
   [false, 'codex'],
 ] as const)('opens on the usable provider only before the first pick (%s)', async (first, tab) => {
   const box = { ...record, id: 'claude:box', provider: 'claude' as const }
+  const local = {
+    id: 'codex:sign-in',
+    provider: 'codex',
+    name: 'Subscription',
+    kind: 'codex-subscription',
+    authMethod: 'sign-in',
+    credentialSource: 'provider-sign-in',
+    enabled: true,
+    auth: { state: 'stale', reason: 'This fictional sign-in expired.' },
+  } as const
   window.api.runtime.providerLaunchChoices = async ({ provider, connectionId }) => ({
     ...launchChoicesOn(
       provider,
       connectionId ?? `${provider}:sign-in`,
-      signedOut,
-      provider === box.provider ? [{ ...box, kind: 'claude-server', auth: ready }] : [],
+      provider === local.provider ? local.auth : signedOut,
+      provider === box.provider
+        ? [{ ...box, kind: 'claude-server', auth: ready }]
+        : provider === local.provider
+          ? [local]
+          : [],
     ),
     beforeFirstPick: first,
   })
