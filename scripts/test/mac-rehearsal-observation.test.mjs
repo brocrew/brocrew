@@ -455,7 +455,6 @@ it('uses Updates and its native Download/restart preparation from offered or che
       let downloaded = false
       let state = { kind, version: '0.2.16' }
       const updates = {
-        checkNow: vi.fn(async () => ({ state })),
         read: vi.fn(async () => {
           if (downloaded)
             return { state: { kind: 'ready', how: 'restart', version: '0.2.16', path: null } }
@@ -499,6 +498,8 @@ it('uses Updates and its native Download/restart preparation from offered or che
         selectWorkspace: vi.fn(),
         openUpdates,
         click,
+        candidate: { version: '0.2.16' },
+        pressCheckForTheCandidate: vi.fn(async (_cdp, offer) => offer()),
         waitFor: async (check) => {
           const result = (await check()) || (await check())
           expect(result).toBeTruthy()
@@ -516,7 +517,7 @@ it('uses Updates and its native Download/restart preparation from offered or che
         evidence: folder(),
         summary: {},
         bundleChecked: vi.fn(async () => ({ version: '0.2.16' })),
-        transport: { requireHealthy: vi.fn() },
+        transport: { requireHealthy: vi.fn(), switchTo: vi.fn() },
         passed: vi.fn(),
       }
       const run = new AsyncFunction(
@@ -526,6 +527,12 @@ it('uses Updates and its native Download/restart preparation from offered or che
         return await nativeDownload(workspace, {size:123,sha512:"published"})`,
       )
       await run(fixture)
+      expect(fixture.pressCheckForTheCandidate).toHaveBeenCalledExactlyOnceWith(
+        cdp,
+        expect.any(Function),
+        click,
+      )
+      expect(fixture.transport.switchTo).toHaveBeenCalledExactlyOnceWith(fixture.candidate)
       expect(click).toHaveBeenCalledExactlyOnceWith(cdp, '[data-cy=updates-download]')
       expect(unpackDownloadedMacZip).toHaveBeenCalledExactlyOnceWith({
         app: fixture.app,

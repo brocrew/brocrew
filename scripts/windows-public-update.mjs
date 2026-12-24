@@ -15,6 +15,9 @@
 //
 // ⛔ It installs software: it runs only on a GitHub-hosted Windows runner, and refuses where BroCrew
 // is already installed or has data.
+//
+// ⚠️ 695-visible: the app is started as a person starts it, so that its own buttons are pressed and
+// the window the update opens is the one a person sees. Only on a hosted runner.
 import { spawn, spawnSync } from 'node:child_process'
 import {
   closeSync,
