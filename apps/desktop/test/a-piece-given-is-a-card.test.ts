@@ -60,13 +60,17 @@ const ARGS = {
   brief: 'The rail and the card disagree about an agent. Find why and make them agree.',
 }
 
+/** The same pieces while their briefs still wait to go out. */
+const STILL_WAITING = GAVE_OUT.map((one) => ({ ...one, state: 'waiting' as const }))
+
 const fold = foldingWith(applyEvent)
 
 const cardOf = (
   events: readonly TranscriptEvent[],
   callId = 'c1',
   held: ReadonlySet<string> | null = new Set(),
-): OutgoingCardReading => cardFrom(fold(events), callId, GAVE_OUT, held)
+  gaveOut = GAVE_OUT,
+): OutgoingCardReading => cardFrom(fold(events), callId, gaveOut, held)
 
 describe('§2 · the call is recognised and leaves the tool run', () => {
   it('🔴 on Claude and on Codex, by the names the session was handed', () => {
@@ -118,6 +122,7 @@ describe('§3 · the card’s words', () => {
         ],
         'c1',
         held ? new Set([OWNER]) : new Set(),
+        held ? STILL_WAITING : GAVE_OUT,
       )
       expect(card).toMatchObject({
         state: held ? 'held' : 'sent',
@@ -129,11 +134,12 @@ describe('§3 · the card’s words', () => {
   })
 
   it('🔴 held — the receipt says it waits for Ayo to be free', () => {
-    const card = cardOf([
-      inventory(),
-      call('c1', ARGS),
-      result('c1', receipt('W1.2.3', 'Ayo', 'dev', true)),
-    ])
+    const card = cardOf(
+      [inventory(), call('c1', ARGS), result('c1', receipt('W1.2.3', 'Ayo', 'dev', true))],
+      'c1',
+      new Set(),
+      STILL_WAITING,
+    )
     expect(card.state).toBe('held')
     expect(card.piece).toBe('W1.2.3')
     expect(card.where?.conversation).toBe(OWNER)
@@ -165,7 +171,7 @@ describe('§3 · the card’s words', () => {
       call('c1', ARGS),
       result('c1', `refused (no-such-profile): no agent is called dev; ${OWNER} was not asked`),
     ])
-    expect(card.state).toBe('answered')
+    expect(card.state).toBe('not-done')
     expect(card.piece).toBeNull()
     expect(card.where).toBeNull()
     expect(card.receipt).toBe(

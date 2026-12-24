@@ -31,6 +31,10 @@
       "types": "./src/paths.ts",
       "default": "./src/paths.ts"
     },
+    "./call-not-reached": {
+      "types": "./src/call-not-reached.ts",
+      "default": "./src/call-not-reached.ts"
+    },
     "./tool-naming": {
       "types": "./src/tool-naming.ts",
       "default": "./src/tool-naming.ts"

@@ -1,6 +1,8 @@
+import { MAYBE_CARRIED_OUT, NOT_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
 import { refusalForAPerson, type RefusalTold } from '../../../shared/refusals'
+import { hasDirectRefusalOpening } from '../../../shared/tool-outcome'
 
 import type {
   OutgoingGive,
@@ -41,7 +43,8 @@ const REPLY_MARK = 'reply'
 
 export const GIVE_MARK = 'gave work'
 
-export const GIVEN_WORD = 'given'
+/** The heading of a card whose work was not given or taken on, or isn't yet. */
+export const WORK_MARK = 'work'
 
 /** A cut brief shorter than this says nothing a person can use: its card offers the whole one. */
 export const TOO_SHORT_TO_READ = 40
@@ -80,8 +83,10 @@ export const MESSAGE_KIND_WORD: Readonly<Record<AgentMessageKind, string>> = {
 }
 
 /**
- * A refusal answers ok, so it reads `answered` with its receipt printed; `failed` is a call
- * that errored.
+ * A refusal answers ok, and so does a call that never reached the app: both read `not-done`.
+ * `not-known` is a call whose answer was lost on the way, `given` one whose recorded give shows it
+ * arrived all the same. `answered` is an answer no other state names, and `failed` a call that
+ * errored.
  */
 export type OutgoingState =
   | 'sending'
@@ -89,23 +94,45 @@ export type OutgoingState =
   | 'held'
   | 'delivered'
   | 'not-delivered'
+  | 'given'
+  | 'not-done'
+  | 'not-known'
   | 'answered'
   | 'failed'
   | 'did-not-finish'
   | 'taking-on'
   | 'taken-on'
 
-export const OUTGOING_STATE_WORD: Readonly<Record<OutgoingState, string>> = {
+export const OUTGOING_STATE_WORD: Readonly<
+  Record<Exclude<OutgoingState, 'not-done' | 'not-known'>, string>
+> = {
   sending: 'sending…',
   sent: 'sent',
   held: 'held · goes when its turn ends',
   delivered: 'delivered',
   'not-delivered': 'not delivered',
+  given: 'given',
   answered: '',
   failed: 'failed',
   'did-not-finish': 'did not finish',
   'taking-on': 'taking it on…',
   'taken-on': FOR_A_PERSON,
+}
+
+/** What each call does when it arrives, as its state word says it. */
+const DONE_WORD: Readonly<Record<OutgoingCardWords['tool'], string>> = {
+  give_work: OUTGOING_STATE_WORD.given,
+  take_on_work: 'taken on',
+  message_agent: OUTGOING_STATE_WORD.sent,
+  reply_to_parent: OUTGOING_STATE_WORD.sent,
+  update_work: OUTGOING_STATE_WORD.sent,
+}
+
+export function outgoingStateWord(card: Pick<OutgoingCardReading, 'tool' | 'state'>): string {
+  if (card.state === 'not-done') return `not ${DONE_WORD[card.tool]}`
+  if (card.state === 'not-known') return `maybe ${DONE_WORD[card.tool]}`
+  if (card.state === 'sent') return DONE_WORD[card.tool]
+  return OUTGOING_STATE_WORD[card.state]
 }
 
 /** Question tools are drawn by QuestionCard, and request_action by TodoCard. */
@@ -137,7 +164,7 @@ export interface OutgoingCardReading {
     readonly label: string
     readonly said: string
   } | null
-  /** The tool's own answer, printed only in `answered` and `failed` — see {@link OutgoingState}. */
+  /** The tool's own answer, printed where the state alone doesn't say why: {@link PRINTS_RECEIPT}. */
   readonly receipt: string | null
   /** The other conversation, when the card can open it — {@link workIsWith}'s press. */
   readonly where: WorkIsWith | null
@@ -149,6 +176,13 @@ export interface OutgoingCardReading {
   /** Take-on only: its newest status line. */
   readonly status: string | null
 }
+
+const PRINTS_RECEIPT: ReadonlySet<OutgoingState> = new Set([
+  'answered',
+  'failed',
+  'not-done',
+  'not-known',
+])
 
 export function outgoingCard(
   item: Pick<ToolItem, 'summary' | 'result' | 'unfinished' | 'told' | 'refusalRail'>,
@@ -163,7 +197,7 @@ export function outgoingCard(
 ): OutgoingCardReading {
   const state = stateOf(item, words)
   const receipt =
-    (state === 'answered' || state === 'failed') && item.result !== null
+    PRINTS_RECEIPT.has(state) && item.result !== null
       ? withoutHandles(wholeReceipt(item.result.summary, item.told))
       : null
   if (words.tool === 'give_work') {
@@ -276,13 +310,15 @@ export const OPEN_BRIEF_MISSED = 'Couldn’t reach that brief.'
 
 /** A reply reads delivered only when it went to a known conversation or profile. */
 function stateOf(
-  item: Pick<ToolItem, 'result' | 'unfinished'>,
+  item: Pick<ToolItem, 'result' | 'unfinished' | 'told' | 'refusalRail'>,
   words: OutgoingCardWords,
 ): OutgoingState {
   // Only the give's own receipt sentence says how it went; anything else is printed.
   if (words.tool === 'give_work' && item.result?.ok === true) {
     const given = givenSaid(item.result.summary)
     if (given !== null) return given.delivery
+    if (words.given !== null)
+      return item.result.summary.startsWith(MAYBE_CARRIED_OUT) ? 'given' : 'answered'
   }
   if (words.tool === 'take_on_work' && item.result === null && item.unfinished !== true)
     return 'taking-on'
@@ -302,9 +338,24 @@ function stateOf(
     // A call that errored after the reply was recorded says nothing about where it went
     if (item.result !== null) return item.result.ok ? 'delivered' : 'failed'
   } else if (item.result !== null) {
-    return item.result.ok ? 'answered' : 'failed'
+    return item.result.ok ? answeredHow(item, item.result.summary) : 'failed'
   }
   return item.unfinished === true ? 'did-not-finish' : 'sending'
+}
+
+/** What an answer to a call that recorded nothing says became of it. */
+function answeredHow(
+  item: Pick<ToolItem, 'told' | 'refusalRail'>,
+  answer: string,
+): 'not-done' | 'not-known' | 'answered' {
+  if (answer.startsWith(MAYBE_CARRIED_OUT) || item.refusalRail === 'that-server-may-have-it')
+    return 'not-known'
+  return answer.startsWith(NOT_CARRIED_OUT) ||
+    item.told !== undefined ||
+    hasDirectRefusalOpening(answer) ||
+    answer.startsWith('refused (')
+    ? 'not-done'
+    : 'answered'
 }
 
 /** Same reader as the parent's work-report line, so both ends word a reply alike. */
@@ -324,7 +375,7 @@ function replyFacts(reply: OutgoingReply): WorkReading {
 function giveCard(
   item: Pick<ToolItem, 'summary' | 'result'>,
   sent: OutgoingGive | null,
-  state: OutgoingState,
+  answered: OutgoingState,
   receipt: string | null,
   identities: readonly AgentIdentity[] | null,
   held: ReadonlySet<string> | null,
@@ -337,6 +388,8 @@ function giveCard(
     sent === null ? argumentExcerpt(item.summary, 'brief') : { text: sent.brief, cut: false }
   const given = item.result?.ok === true && receipt === null ? givenSaid(item.result.summary) : null
   const edge = given === null ? undefined : gaveOut?.find((one) => one.label === given.label)
+  // The answer said held once and for all; the piece itself says whether it still is.
+  const state = answered === 'held' && edge?.state !== 'waiting' ? 'given' : answered
   const recipient =
     profile === null || profile.cut || profile.text.trim() === ''
       ? AN_UNNAMED_RECIPIENT
@@ -347,7 +400,8 @@ function giveCard(
     tool: 'give_work',
     joiner: TO_WORD,
     recipient,
-    mark: GIVE_MARK,
+    // An answer this build can't read may still be a give that arrived.
+    mark: sent !== null || given !== null || state === 'answered' ? GIVE_MARK : WORK_MARK,
     state,
     facts: null,
     piece: given === null ? null : pieceSays({ label: given.label }),
@@ -448,11 +502,14 @@ function tookOnSaid(summary: string): { label: string } | null {
 }
 
 /**
- * Reads give_work's receipt by shape, e.g. 'W1.2 given to Ayo (dev); it went to Ayo straight
- * away.'; null otherwise, so the card prints the receipt instead.
+ * Reads give_work's receipt by shape: 'Task W1.2 sent to dev …', or 'held for'; until 19 Nov 2026
+ * 'W1.2 given to Ayo (dev); it went to Ayo straight away.'. Null otherwise, so the
+ * card prints the receipt instead.
  */
 function givenSaid(summary: string): { label: string; delivery: 'sent' | 'held' } | null {
+  const now = /^Task (\S+) (sent to|held for) /.exec(summary)
   const said =
+    now ??
     /^(\S+) given to .+? \([^()]+\); it (went to .+? straight away|is held until .+? is free)/.exec(
       summary,
     )
@@ -460,5 +517,5 @@ function givenSaid(summary: string): { label: string; delivery: 'sent' | 'held' 
   const [, label, went] = said
   if (label === undefined || went === undefined) return null
   if (pieceNumbersOf(label) === null) return null
-  return { label, delivery: went.startsWith('went') ? 'sent' : 'held' }
+  return { label, delivery: /^(?:sent|went)/.test(went) ? 'sent' : 'held' }
 }

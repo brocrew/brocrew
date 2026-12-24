@@ -413,7 +413,7 @@ describe('§4 · the answer settles which row is the call’s own', () => {
     const card = cardIn(refused, 'g2', null)
     expect(card.piece).toBeNull()
     expect(card.body).toBe('first brief')
-    expect(card.state).toBe('answered')
+    expect(card.state).toBe('not-done')
 
     const errored = fold([...BEFORE, result('g2', 'W1.2 given to Ada (worker).', false)])
     expect(givenOn(errored, 'g2')).toBeNull()

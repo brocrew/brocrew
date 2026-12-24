@@ -4,6 +4,8 @@ import { expandAgentCards } from './harness'
 import { nextTick } from 'vue'
 import { afterEach, describe, expect, it } from 'vitest'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import type { WorkEdge } from '../../src/shared/who-called-whom'
 import { BODY_WAS_CUT, AN_UNNAMED_RECIPIENT } from '../../src/renderer/src/lib/outgoing-card'
 import { applyEvent } from '../../src/renderer/src/lib/transcript'
 import {
@@ -37,7 +39,28 @@ import { mount, paneProps, record, unmountAll, visible, type Mounted } from './h
  * same function or the sibling arm — so a page that draws nothing at all cannot pass.
  */
 
-afterEach(() => unmountAll())
+afterEach(() => {
+  unmountAll()
+  screenFacts().update({ reading: null })
+})
+
+/** The cast's reading of the work given as W1.2.3, whose brief waits or has gone out. */
+function gaveAs(state: WorkEdge['state']): void {
+  screenFacts().update({
+    reading: {
+      conversation: 'sess_1',
+      read: {
+        conversation: 'sess_1',
+        parent: null,
+        children: { rows: [] },
+        workGivenOut: { rows: [{ label: 'W1.2.3', to: 'sess_ayo', state }] },
+        workTakenIn: { rows: [] },
+      },
+      answered: true,
+      atWork: null,
+    } as never,
+  })
+}
 
 const SENT_RECEIPT = 'W1.2 given to Ayo (dev); it went to Ayo straight away.'
 /**
@@ -389,10 +412,16 @@ describe('how a give went', () => {
   it('🔴 a give held for a busy agent says “held · goes when its turn ends” and a sent one says “given”', async () => {
     const summary = JSON.stringify(ARGS)
 
+    gaveAs('waiting')
     const held = await pane(gave(summary, HELD_RECEIPT))
     expect(held.q('outgoing').getAttribute('data-state')).toBe('held')
     expect(held.q('exchange-state').textContent?.trim()).toBe('held · goes when its turn ends')
     expect(held.q('outgoing-outcome').textContent?.trim()).toBe('Ayo gets it when its turn ends.')
+    // Once it has gone out, the row on screen stops saying that it waits.
+    gaveAs('working')
+    await nextTick()
+    expect(held.q('exchange-state').textContent?.trim()).toBe('given')
+    expect(held.all('outgoing-outcome')).toHaveLength(0)
     unmountAll()
 
     // ⚑ THE POSITIVE for the held pane: the same call on the same page, and the word differs only

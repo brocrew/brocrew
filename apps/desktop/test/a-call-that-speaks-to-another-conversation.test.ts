@@ -589,7 +589,7 @@ describe('§4 · the reading', () => {
     const answered = { summary: '{}', result: { summary: 'refused (x): no', ok: true } }
     expect(state(bare, message(false))).toBe('sending')
     expect(state({ ...bare, unfinished: true }, message(false))).toBe('did-not-finish')
-    expect(state(answered, message(false))).toBe('answered')
+    expect(state(answered, message(false))).toBe('not-done')
     expect(state(answered, message(true))).toBe('sent')
     expect(state(answered, message(true, 'queued'))).toBe('held')
     // 🔴 a reply is *delivered* only once the call has answered with no `reply_undelivered` —
@@ -618,8 +618,8 @@ describe('§4 · the reading', () => {
     expect(state(answered, reply('no-conversation'))).toBe('not-delivered')
     expect(state(bare, reply('no-conversation'))).toBe('not-delivered')
     expect(state({ ...bare, unfinished: true }, reply())).toBe('did-not-finish')
-    expect(state(answered, { tool: 'reply_to_parent', reply: null })).toBe('answered')
-    // ⚑ the receipt is printed in the one state where nothing else says what happened — and only there
+    expect(state(answered, { tool: 'reply_to_parent', reply: null })).toBe('not-done')
+    // ⚑ the receipt is printed where the state alone doesn't say why — and only there
     expect(outgoingCard(answered, message(false), IDS, null).receipt).toBe('refused (x): no')
     expect(outgoingCard(answered, message(true), IDS, null).receipt).toBeNull()
     // ⛔ every state but `answered` has a word, the words differ — and `answered` is the one state

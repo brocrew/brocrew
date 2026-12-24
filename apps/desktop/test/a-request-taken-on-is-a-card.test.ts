@@ -7,7 +7,7 @@ import { applyEvent, type TranscriptState } from '../src/renderer/src/lib/transc
 import { joinsARun } from '../src/renderer/src/lib/tool-runs'
 import {
   A_PERSON_ADDRESSED,
-  OUTGOING_STATE_WORD,
+  outgoingStateWord,
   outgoingCard,
   STATUS_LEAD,
   TOOK_ON_WORD,
@@ -152,7 +152,7 @@ describe('§3 · the card: who took on what, for whom, with its whole brief', ()
     expect(card.joiner).toBe(TOOK_ON_WORD)
     expect(card.recipient).toBe('')
     expect(card.piece).toBe('W1.7')
-    expect(OUTGOING_STATE_WORD[card.state]).toBe(`for ${A_PERSON_ADDRESSED}`)
+    expect(outgoingStateWord(card)).toBe(`for ${A_PERSON_ADDRESSED}`)
     expect(card.title).toBe(TITLE)
     expect(card.body).toBe(BRIEF)
     expect(BRIEF.length).toBeGreaterThan(200)
@@ -188,7 +188,7 @@ describe('§3 · the card: who took on what, for whom, with its whole brief', ()
       call('c1', ARGS),
       result('c1', 'refused (no-work-of-your-own): this conversation holds no work of its own.'),
     ])
-    expect(refused.state).toBe('answered')
+    expect(refused.state).toBe('not-done')
     expect(refused.joiner).toBe('')
     expect(refused.piece).toBeNull()
     expect(refused.receipt).toContain('refused')
@@ -201,7 +201,7 @@ describe('§3 · the card: who took on what, for whom, with its whole brief', ()
     const running = cardOf([inventory(), call('c1', ARGS)])
     expect(running.state).toBe('taking-on')
     expect(running.joiner).toBe('')
-    expect(OUTGOING_STATE_WORD[running.state]).toBe('taking it on…')
+    expect(outgoingStateWord(running)).toBe('taking it on…')
     // ⚑ The run ended before the call answered: its card says so, never *taking it on*.
     const interrupted = { type: 'turn', state: 'interrupted' } as TranscriptEvent
     const ended = cardOf([inventory(), call('c1', ARGS), interrupted])

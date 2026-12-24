@@ -1,3 +1,4 @@
+import { MAYBE_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
 import type { QueuedItem } from '../transcript-message-contracts'
 import type {
   ToolItem,
@@ -264,16 +265,19 @@ export function landOutgoing(state: TranscriptState, words: OutgoingWords): void
 }
 
 /**
- * A successful give's answer begins '<label> given to ', which identifies its own
- * work_sent row. Title pairing can land another give's row on this call. A row stays
- * only if the answer is ok and begins '<label> given to '; otherwise the call takes its
- * own from outgoingAhead, or none.
+ * A successful give's answer begins 'Task <label> ' ('<label> given to ' until 19 Nov 2026), which
+ * identifies its own work_sent row. Title pairing can land another give's row on this call. A row
+ * stays only if the answer is ok and begins so; otherwise the call takes its
+ * own from outgoingAhead, or none. An answer lost on the way names no label: the row shows that
+ * the give arrived, so it stays.
  */
 export function settleTheGive(state: TranscriptState, item: ToolItem): void {
   if (item.outgoing?.tool !== 'give_work' || item.result === null) return
   const { summary, ok } = item.result
+  if (summary.startsWith(MAYBE_CARRIED_OUT)) return
   const itsOwn = (given: OutgoingGive): boolean =>
-    ok && summary.startsWith(`${given.label} given to `)
+    ok &&
+    (summary.startsWith(`Task ${given.label} `) || summary.startsWith(`${given.label} given to `))
   if (item.outgoing.given !== null && itsOwn(item.outgoing.given)) return
   const own = state.outgoingAhead.find(
     (words) => words.tool === 'give_work' && words.given !== null && itsOwn(words.given),

@@ -217,14 +217,15 @@ export function awaitItsReceipt(
 /**
  * Joins a waiting refusal to a receipt from this app's server: `refused (rail): ` by rail,
  * `Not sent:`/`Not answered:` by starting with the recorded quote (up to the 200-char cut).
- * More than one match joins nothing; a receipt printed as a card gives the notice nothing.
+ * More than one match joins nothing, except on a card, where refusals in the same words are
+ * interchangeable; a receipt printed as a card gives the notice nothing.
  */
 export function tellItsRefusal(
   state: TranscriptState,
   name: unknown,
   summary: string,
   printedElsewhere: boolean,
-  matched?: (rail: string) => void,
+  matched?: (rail: string, line: NoticeItem) => void,
 ): RefusalTold | null {
   if (state.refusalsAwaitingReceipt.length === 0) return null
   const set = state.tools.set
@@ -244,9 +245,13 @@ export function tellItsRefusal(
       (head.startsWith(quote) || (clipped && quote.startsWith(head)))
     )
   })
-  const only = matching.length === 1 ? matching[0] : undefined
+  const [first, ...others] = matching
+  const alike = others.every(
+    (one) => one.rail === first?.rail && one.told !== null && one.told.text === first.told?.text,
+  )
+  const only = others.length === 0 || (printedElsewhere && alike) ? first : undefined
   if (only === undefined) return null
-  matched?.(only.rail)
+  matched?.(only.rail, only.notice)
   state.refusalsAwaitingReceipt = state.refusalsAwaitingReceipt.filter((one) => one !== only)
   if (printedElsewhere) return only.told
   if (only.told !== null) {

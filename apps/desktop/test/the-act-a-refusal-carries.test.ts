@@ -300,7 +300,8 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
         [[wrongQuote], [wrongQuote.told]],
         [
           [row, row],
-          [row.told, row.told],
+          // On a card, refusals in the same words are interchangeable.
+          tool === 'give_work' ? [row.told] : [row.told, row.told],
         ],
       ] as const) {
         const state = createTranscript()
@@ -562,7 +563,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
     expect(theNotice(state).told).toBeUndefined()
   })
 
-  it('⚑ an OUTGOING card already prints its receipt — the notice adds nothing, one account of one call', async () => {
+  it('⚑ an OUTGOING card already prints its receipt — the notice goes, one account of one call', async () => {
     const pm = await opens('pm')
     const { text, json, row } = await refusedCall(pm, 'message_agent', {
       agent: 'sess_nobody',
@@ -577,7 +578,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
       claudeReceipt('toolu_1', text, json),
     ])
       applyEvent(state, event)
-    expect(theNotice(state).told).toBeUndefined()
+    expect(notices(state)).toEqual([])
     // ⚑ …and the card's receipt carries the act — the account a person reads for this call.
     const card = state.items.find((item) => item.kind === 'tool')
     // ⚑ **D-017 · R12 — `no-such-agent` now says only *no conversation has that id*** (R13's true

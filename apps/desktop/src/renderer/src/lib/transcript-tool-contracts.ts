@@ -52,7 +52,7 @@ export interface ToolItem {
    */
   told?: RefusalTold
   /** The rail from the uniquely matched refusal row for this call. */
-  refusalRail?: 'that-agent-is-you'
+  refusalRail?: 'that-agent-is-you' | 'that-server-may-have-it'
   /**
    * This call's target relative to the profile's memory store, which the row leads with. Set
    * only when the provider knows the store and a path field in the call's input resolves
