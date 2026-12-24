@@ -76,6 +76,13 @@ export function backgroundTheRestartStoppedText(
   )
 }
 
+export function backgroundStoppedOutOfReachText(stopped: readonly string[]): string {
+  return (
+    `While BroCrew was not connected to your server, your background work there stopped: ` +
+    `${theStoppedWork(stopped)}. Start it again if it’s still needed.`
+  )
+}
+
 /** How long after a conversation's program stopped mid-turn it is started again, once. */
 const A_PROGRAM_IS_STARTED_AGAIN_AFTER_MS = 60_000
 

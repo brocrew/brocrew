@@ -7172,6 +7172,7 @@ export class RuntimeHost implements LiveHost {
         id,
         () => this.hasRunnableMessagesWaitingIn(id) && stillGoes(),
       ),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     slot: (id) => this.slots.get(id),
     slots: () => this.slots.values(),
     quitting: () => this.quitRecorded,

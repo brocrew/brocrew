@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { create, fixture } from './lib/a-server-conversation'
+import { RecordingSink } from './lib/host-fixture'
+
+const SAID =
+  'While BroCrew was not connected to your server, your background work there stopped: ' +
+  '“npm run watch”. Start it again if it’s still needed.'
+const RUNNING = [{ id: 'fictional-task', description: 'npm run watch' }]
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }))
+afterEach(() => void vi.useRealTimers())
+
+/** A conversation on a server that left a command running in the background. */
+async function leftRunning(provider: 'codex' | 'claude', how: 'normal' | 'drop' = 'normal') {
+  const made = fixture(how, [], undefined, provider)
+  const open = (deferred = false) => made.host(deferred, { startGapMs: 1 })
+  let app = open()
+  let sink = new RecordingSink('webContents:1')
+  const id = await create(app, sink, made.connection.id, undefined, provider)
+  await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'Watch it.' })
+  const handle = await made.start.mock.results[0]!.value
+  const events = () => made.world.store.events(id).map(({ event }) => event)
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20))
+  if (how === 'normal')
+    await vi.waitFor(() => expect(events().some((one) => one.type === 'turn')).toBe(true))
+  const says = async (running: typeof RUNNING) => {
+    const before = events().filter((one) => one.type === 'background_work').length
+    handle.simulateBackgroundWork({ running })
+    await vi.waitFor(() =>
+      expect(events().filter((one) => one.type === 'background_work')).toHaveLength(before + 1),
+    )
+    await settle()
+  }
+  await says(RUNNING)
+  return {
+    ...made,
+    handle,
+    says,
+    settle,
+    /** The words that went in as a turn, or in front of one, about what stopped. */
+    told: () =>
+      events().filter((one) => one.type === 'user_turn' && one.text.includes('npm run watch')),
+    /** The words wait for its start. */
+    held: () =>
+      vi.waitFor(() => expect(made.world.store.messagesWaitingIn(id)).toHaveLength(1), 3_000),
+    lose: async () => {
+      made.client.close()
+      await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+      await settle()
+    },
+    meetAgain: async (restarted = false) => {
+      made.nextLink(restarted)
+      await app.checkServerStatus(id, sink)
+      await settle()
+    },
+    /** The app looks again at what waits for a server, which it does every 30 seconds. */
+    later: async () => {
+      vi.advanceTimersByTime(30_000)
+      await settle()
+    },
+    send: (text: string) =>
+      executeRuntimeCommand(app, sink, { kind: 'startAndSend', sessionId: id, text }),
+    quit: async () => {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+    },
+    /** Its server is reached again as BroCrew opens, which asks it by itself. */
+    openAgain: () => {
+      made.nextLink()
+      app = open()
+      sink = new RecordingSink('webContents:2')
+    },
+    done: async () => {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      made.close()
+      await made.world.cleanUp()
+    },
+  }
+}
+
+for (const provider of ['claude', 'codex'] as const) {
+  it.each([
+    ['closed it once nobody was connected', false],
+    ['started again and no longer knows it', true],
+  ])(`is started and told once, its server having %s: ${provider}`, async (_what, restarted) => {
+    const f = await leftRunning(provider)
+    try {
+      await f.lose()
+      await f.meetAgain(restarted)
+      expect(f.told()).toHaveLength(0)
+      await f.later()
+      await vi.waitFor(() => expect(f.told()).toHaveLength(1))
+      expect(f.told()[0]).toMatchObject({ text: expect.stringContaining(SAID) })
+      expect(f.resume).toHaveBeenCalledOnce()
+      await f.later()
+      await f.later()
+      expect(f.told()).toHaveLength(1)
+    } finally {
+      await f.done()
+    }
+  })
+
+  it(`hears it with a message sent before that, and only once: ${provider}`, async () => {
+    const f = await leftRunning(provider)
+    try {
+      await f.lose()
+      await f.meetAgain()
+      await f.send('How far is it?')
+      await vi.waitFor(() => expect(f.told()).toHaveLength(1))
+      await f.later()
+      await f.later()
+      expect(f.told()).toHaveLength(1)
+      expect(f.resume).toHaveBeenCalledOnce()
+    } finally {
+      await f.done()
+    }
+  })
+
+  it(`is neither started nor told anything when nothing was running: ${provider}`, async () => {
+    const f = await leftRunning(provider)
+    try {
+      await f.says([])
+      await f.lose()
+      await f.meetAgain()
+      await f.later()
+      expect(f.told()).toHaveLength(0)
+      expect(f.resume).not.toHaveBeenCalled()
+    } finally {
+      await f.done()
+    }
+  })
+
+  it(`is told once when BroCrew was closed as its turn ended there: ${provider}`, async () => {
+    const f = await leftRunning(provider, 'drop')
+    try {
+      await f.quit()
+      await f.handle.interrupt()
+      await f.settle()
+      f.openAgain()
+      await f.held()
+      await f.later()
+      await vi.waitFor(() => expect(f.told()).toHaveLength(1))
+      await f.later()
+      expect(f.told()).toHaveLength(1)
+    } finally {
+      await f.done()
+    }
+  })
+
+  it(`is told once when BroCrew is closed before it is met again: ${provider}`, async () => {
+    const f = await leftRunning(provider)
+    try {
+      await f.lose()
+      await f.quit()
+      f.openAgain()
+      await f.held()
+      await f.later()
+      await vi.waitFor(() => expect(f.told()).toHaveLength(1))
+      await f.later()
+      expect(f.told()).toHaveLength(1)
+    } finally {
+      await f.done()
+    }
+  })
+}
