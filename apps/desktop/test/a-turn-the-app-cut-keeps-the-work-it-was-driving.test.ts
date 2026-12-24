@@ -105,7 +105,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const { lead, worker } = await aGivenPieceIsCut('running')
       const told = (): string[] =>
         ledger(lead).flatMap((one) =>
-          'text' in one && one.text.includes('stopped unexpectedly') ? [one.text] : [],
+          'text' in one && one.text?.includes('stopped unexpectedly') === true ? [one.text] : [],
         )
       const stops = (): void =>
         handles
@@ -121,7 +121,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       }
       stops()
       await waitFor(() => told().length > 0, 'its giver to be told')
-      expect(told()[0]).toContain('Claude stopped unexpectedly.')
+      expect(told()[0]).toContain("couldn't run: Claude stopped unexpectedly.")
       expect(JSON.stringify(ledger(lead))).not.toContain('exited with code')
     })
 
