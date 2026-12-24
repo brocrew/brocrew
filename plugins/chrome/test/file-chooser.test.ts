@@ -152,6 +152,31 @@ it('uploads three documents in order through the custom control and still accept
   expect(await call('snapshot', { tabId })).toContain('direct.txt')
 }, 30_000)
 
+it('still saves a file fetched by its address when its profile is closed meanwhile', async () => {
+  let started!: () => void
+  const halfSent = new Promise<void>((sent) => (started = sent))
+  let finish!: () => void
+  const site = createServer((_request, response) => {
+    response.write('first half, ')
+    finish = () => response.end('second half')
+    started()
+  })
+  await new Promise<void>((ready) => site.listen(0, '127.0.0.1', ready))
+  try {
+    const url = `http://127.0.0.1:${(site.address() as AddressInfo).port}/both.txt`
+    const tabId = await openFixture()
+    const saving = call('download_url', { tabId, url })
+    await halfSent
+    // Closing doesn't wait for the rest of the file.
+    await browser.close('chooser')
+    finish()
+    expect(fs.readFileSync(JSON.parse(await saving).path, 'utf8')).toBe('first half, second half')
+  } finally {
+    site.closeAllConnections()
+    site.close()
+  }
+}, 30_000)
+
 it('goes to another address while a page never answers', async () => {
   const silent = createServer(() => {})
   await new Promise<void>((ready) => silent.listen(0, '127.0.0.1', ready))

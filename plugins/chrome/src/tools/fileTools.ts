@@ -288,18 +288,20 @@ export function buildFileToolDefs(): ToolDef[] {
         }
         usableProfile(deps, tab.profile)
         const t = tab
+        await deps.browser.operate(t.profile, async () => {
+          await deps.browser.usePage(t.profile, t.page, deps.signal)
+          deps.tabs.resolve(t.id, generationOf(deps))
+          usableProfile(deps, t.profile)
+        })
+        // Chrome only gives the cookies; the file comes without it. So a file that is still arriving
+        // doesn't hold up a person who closes the profile, and isn't lost when Chrome goes away.
         return {
-          json: await deps.browser.operate(t.profile, async () => {
-            await deps.browser.usePage(t.profile, t.page, deps.signal)
-            deps.tabs.resolve(t.id, generationOf(deps))
-            usableProfile(deps, t.profile)
-            return fetchToDisk(
-              deps,
-              t.page.context(),
-              target,
-              typeof a.timeoutMs === 'number' ? ms : undefined,
-            )
-          }),
+          json: await fetchToDisk(
+            deps,
+            t.page.context(),
+            target,
+            typeof a.timeoutMs === 'number' ? ms : undefined,
+          ),
         }
       },
     },
