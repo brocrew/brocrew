@@ -36,7 +36,6 @@ export {
   codexTurnHitItsUsageLimit,
   codexErrorIsAUsageLimit,
   codexRefusal,
-  codexErrorSentence,
   codexTurnFailedOnItsCredential,
   codexTurnOutcome,
   turnErrorText,
