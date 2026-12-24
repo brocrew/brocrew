@@ -138,14 +138,39 @@ async function main() {
   const before = mains().length
   const q = await page()
   const restartAt = Date.now()
-  await evaluate(q.webSocketDebuggerUrl, 'window.api.updates.restartNow()').catch((e) => say('restartNow', String(e)))
-  say('restart asked')
+  const asked = await evaluate(q.webSocketDebuggerUrl, 'window.api.updates.restartNow()').catch((e) => say('restartNow', String(e)))
+  say('restart asked', JSON.stringify(asked ?? null).slice(0, 200))
+  // What the update and the processes look like in the two minutes after the ask.
+  summary.afterAsk = []
+  for (let i = 0; i < 24; i++) {
+    await sleep(5000)
+    const qq = await page()
+    const snap = qq === null ? null : await evaluate(qq.webSocketDebuggerUrl, 'window.api.updates.read()').catch((e) => String(e))
+    const names = spawnSync('powershell', ['-NoProfile', '-Command', "Get-Process | Where-Object { $_.ProcessName -match 'BroCrew|Setup|Update|nsis|Squirrel' } | ForEach-Object { $_.ProcessName + ':' + $_.Id } | Out-String"], { encoding: 'utf8', windowsHide: true }).stdout?.replace(/\s+/g, ' ').slice(0, 300)
+    const row = { at: (i + 1) * 5, state: typeof snap === 'string' ? snap.slice(0, 160) : JSON.stringify(snap?.state ?? snap).slice(0, 200), page: qq !== null, processes: names, installed: installedVersion()[0]?.DisplayVersion ?? null }
+    summary.afterAsk.push(row)
+    say('after ask', JSON.stringify(row))
+    if (i === 1 || i === 5 || i === 11) desktopShot(`after-ask-${(i + 1) * 5}s`)
+  }
   let back = null
-  for (let i = 0; i < 600 && back === null; i++) {
+  for (let i = 0; i < 120 && back === null; i++) {
     await sleep(1000)
     const now = installedVersion()[0]?.DisplayVersion
     const m = mains()
     if (now && now !== entries[0]?.DisplayVersion && m.length > 0 && !m.some((r) => r.ProcessId === child.pid)) back = { secondsUntilBack: Math.round((Date.now() - restartAt) / 100) / 10, version: now }
+  }
+  if (back === null) {
+    // The restart did not take it over: end the app as a person does (the window's close, no force), which is when a downloaded update installs.
+    summary.notes.push('the restart asked for did not take it over; ending the app as a person would')
+    for (const row of mains()) spawnSync('taskkill', ['/PID', String(row.ProcessId), '/T'], { windowsHide: true })
+    const quitAt = Date.now()
+    for (let i = 0; i < 90 && back === null; i++) {
+      await sleep(2000)
+      const now = installedVersion()[0]?.DisplayVersion
+      say('after a quit', i * 2, 's', String(now), String(mains().length))
+      if (now && now !== entries[0]?.DisplayVersion) back = { afterAQuit: true, secondsUntilInstalled: Math.round((Date.now() - quitAt) / 100) / 10, version: now }
+    }
+    summary.afterAQuitInstalled = back
   }
   summary.cameBack = back
   desktopShot('came-back-5s'); await sleep(55_000)
