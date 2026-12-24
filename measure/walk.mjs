@@ -118,9 +118,9 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
-    if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
+    if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
     if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
     await begin('H-1', H, 'Kept words 1.')
@@ -401,6 +401,20 @@ try {
       await shot('network-left-alone'); await press('[data-cy=rail-settings]'); await wait(1500); await press('[data-cy=new-conversation]'); await wait(4000); await fill(); log('PAGE OPENED ANEW', at_(), await now()); await wait(12000); log('PAGE OPENED ANEW', at_(), await now()); await shot('network-opened-anew')
       log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => /^Check again$/.test(e.innerText.trim())); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(8000); await fill(); await wait(300); log('AFTER THE CHECK', at_(), await now())
       log('START', await press('[data-cy=send-prompt]'), await until(async () => /Answer \d+\./.test(await words('main')), 40)); await shot('network-the-end'); await end()
+    }
+    if (PART === 'recorded') {
+      // Work given to an idle, open conversation: once as usual, once with the link lost before the server answers.
+      const to = await page.evaluate((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return (s?.closest('li') ?? s)?.innerText.match(/W\d+(\.\d+)*/)?.[0] ?? null }, conv['H-1'])
+      const give = (title, brief) => say('G-1', `CALL give_work ${JSON.stringify({ profile: 'brobot', to, title, brief, definition_of_done: 'Counted.' })}`)
+      const both = async (when) => { for (const n of ['H-1', 'G-1']) { await go(n); await wait(1200); const t = await words('main'); log(when, n, t.slice(0, 130), ' … ', t.slice(-1100)); await shot(`recorded-${when.replace(/ /g, '-')}-${n}`) } }
+      const board = async (when) => { await go('G-1'); await wait(500); await press('[data-cy=conversation-graph-tab], [data-cy=tab-graph]'); await page.getByText('Graph', { exact: true }).first().click().catch(() => {}); await wait(1500); log(when, 'GRAPH', (await main()).slice(0, 900)); await shot(`recorded-${when.replace(/ /g, '-')}-graph`); await page.getByText('Conversation', { exact: true }).first().click().catch(() => {}); await wait(400) }
+      await go('H-1'); await wait(1500); await go('G-1')
+      await give('An ordinary job', 'Count the files.'); await wait(3000); await go('H-1'); await record(); await wait(9000); await recorded('ORDINARY'); await both('ORDINARY'); await board('ORDINARY')
+      await wait(4000); freeze(); await go('G-1'); await give('A job cut off', 'Count the folders.'); await wait(5000); await both('BEING SENT'); log('DOOR', sh('door', hung, 'shut')); const from = Date.now()
+      await go('G-1'); log('TOLD AFTER', await until(async () => /could not be confirmed|may have arrived|nothing was done|cannot be reached/.test(await main()), 60), ((Date.now() - from) / 1000).toFixed(1)); await both('CUT OFF'); await board('CUT OFF')
+      thaw(); await wait(1500); log('DOOR', sh('door', hung, 'open')); await wait(50000); await both('BACK AFTER 50 s'); await board('BACK AFTER 50 s'); log('THERE', sh('turns', hung).split('\n').filter((l) => /Count the/.test(l)).length, 'turns with a brief'); log(sh('turns', hung).slice(-1500))
+      await go('G-1'); await say('G-1', `CALL message_agent ${JSON.stringify({ agent: to, text: 'Any news on the folders?' })}`); await wait(12000); await both('ASKED'); log('THERE', sh('turns', hung).split('\n').filter((l) => /Count the folders/.test(l)).length, 'turns with the second brief')
+      await end()
     }
     if (PART === 'given') {
       // Another agent gave the work; its agent finishes while BroCrew is closed, and a check replaces the program there.
