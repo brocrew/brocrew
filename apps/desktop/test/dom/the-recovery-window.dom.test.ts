@@ -26,7 +26,7 @@ import { START_FAILURES } from '../lib/start-failures'
 
 /**
  * The recovery window draws one verdict: the refusal for newer data, the read-only history, or
- * the failure screen. Every press goes through the bridge, and nothing in the history can act.
+ * the failure screen. History can navigate within the copy without changing it.
  */
 
 afterEach(() => unmountAll())
@@ -151,6 +151,52 @@ describe('the history window', () => {
     await settle()
     expect(bridge.calls.slice(before)).toEqual([])
     expect(view.q('recovery-banner')).toBeTruthy()
+  })
+
+  it('follows a moved request within the copy and writes a missing source as plain text', async () => {
+    const { view, bridge } = await open({
+      ...script,
+      transcripts: {
+        'conv-header': [
+          {
+            at: 1,
+            event: {
+              type: 'user_turn',
+              text: 'Keep the menu.',
+              movedFrom: {
+                sessionId: 'conv-bakery',
+                name: 'Bakery website',
+                ordinal: 0,
+                requestId: 'req_menu',
+              },
+            },
+          },
+          {
+            at: 2,
+            event: {
+              type: 'message_queued',
+              messageId: 'msg_icing',
+              kind: 'work',
+              text: 'Check the icing.',
+              movedFrom: {
+                sessionId: 'missing',
+                name: 'Missing source',
+                ordinal: 0,
+                requestId: 'req_icing',
+              },
+            },
+          },
+        ],
+      },
+    })
+    view.all('recovery-conversation')[1]!.click()
+    await settle()
+    expect(view.q('queued-moved-from').tagName).toBe('SPAN')
+    expect(view.q('queued-moved-from').textContent?.trim()).toBe('Moved from Missing source.')
+    view.q('moved-from').click()
+    await settle()
+    expect(view.q('recovery-reader-title').textContent?.trim()).toBe('W1 · Bakery website')
+    expect(bridge.calls).toContainEqual({ call: 'transcript', id: 'conv-bakery' })
   })
 
   it('marks internal links unavailable in the copy and a press reaches no navigation or recovery door', async () => {

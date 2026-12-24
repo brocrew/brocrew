@@ -10,6 +10,7 @@ const props = defineProps<{
   title: string
   sessionId?: string
   loadOlder: () => Promise<void>
+  openMoveSource?: (sessionId: string) => void
 }>()
 const transcript = computed(() => {
   const read = foldWindow(props.history.entries)
@@ -43,6 +44,8 @@ const transcript = computed(() => {
       :can-open-child-work="false"
       :can-open-workflow-output="false"
       :can-restore-queued="false"
+      :can-open-move-source="openMoveSource ? undefined : () => false"
+      :open-move-source="openMoveSource"
     />
   </section>
 </template>

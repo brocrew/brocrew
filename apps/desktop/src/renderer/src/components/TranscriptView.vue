@@ -378,6 +378,8 @@ defineExpose({ focusItem })
         <UserMessage
           v-if="row.item.kind === 'user'"
           :item="row.item"
+          :can-open-move-source="props.canOpenMoveSource"
+          :open-move-source="props.openMoveSource"
           :paths="props.paths"
           @open-conversation="(id) => $emit('openConversation', id)"
         />
@@ -445,6 +447,8 @@ defineExpose({ focusItem })
         <QueuedMessage
           v-else-if="row.item.kind === 'queued'"
           :item="row.item"
+          :can-open-move-source="props.canOpenMoveSource"
+          :open-move-source="props.openMoveSource"
           :hold-disclosure="row.item.messageId ? queueById.get(row.item.messageId) : undefined"
           :limit-now="props.limitNow"
           :identities="props.identities ?? null"

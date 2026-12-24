@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MovedFrom from './MovedFrom.vue'
 import AttachmentChips from './AttachmentChips.vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 
@@ -60,6 +61,8 @@ const props = withDefaults(
     holdDisclosure?: import('../../../shared/runtime-ipc').QueuedMessageDisclosure | null
     limitNow?: number
     withinAnswer?: boolean
+    canOpenMoveSource?: (sessionId: string) => boolean
+    openMoveSource?: (sessionId: string) => void
     held?: ReadonlySet<string> | null
     item: QueuedItem & Pick<TranscriptItem, 'at'>
     /**
@@ -200,6 +203,8 @@ const theirs = computed(
   () =>
     props.item.report !== undefined ||
     props.item.relayed === true ||
+    // The question is settled while its answer is still on the way.
+    props.item.appNotice === 'an-answer-to-a-question' ||
     // 🔴 **688 · R22 — and BroBot's plan go-ahead.** ⛔ *Put it back in the composer* would load
     // BroBot's sentence into the person's draft to be sent under their name, and *Cancel it* is
     // the PERSON's control over the PERSON's words. ⚑ The go-ahead has its own control instead
@@ -320,14 +325,13 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
         <svg class="icon"><use href="#i-pause" /></svg>
       </div>
       <div class="msg-column">
-        <button
+        <MovedFrom
           v-if="item.movedFrom"
-          type="button"
+          :origin="item.movedFrom"
+          :can-open="canOpenMoveSource"
           data-cy="queued-moved-from"
-          @click="emit('openConversation', item.movedFrom.sessionId)"
-        >
-          Moved from {{ item.movedFrom.name }}.
-        </button>
+          :open="openMoveSource ?? ((id) => emit('openConversation', id))"
+        />
         <div class="msg-meta">
           <!-- The body keeps its sender or work heading without repeating the recipient. -->
           <strong data-cy="queued-heading"

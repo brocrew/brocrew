@@ -205,6 +205,15 @@ async function choose(conversation: HistoryConversation): Promise<void> {
   }
 }
 
+function sourceInCopy(sessionId: string): HistoryConversation | undefined {
+  return conversations.value?.find((conversation) => conversation.id === sessionId)
+}
+
+function openMoveSource(sessionId: string): void {
+  const source = sourceInCopy(sessionId)
+  if (source !== undefined) void choose(source)
+}
+
 function titleOf(conversation: HistoryConversation): string {
   return conversation.title?.trim() || 'Untitled conversation'
 }
@@ -343,8 +352,7 @@ const messagePaths = useMessagePaths(
               >
                 This conversation has nothing to show.
               </p>
-              <!-- No listeners, and every capability off: a control with nowhere to send its press
-                 is not drawn. The `can-*` props left out already default to off. -->
+              <!-- The reader can follow a move within this copy. The transcript remains read-only. -->
               <TranscriptView
                 v-else
                 :items="chosen.transcript.items"
@@ -357,6 +365,8 @@ const messagePaths = useMessagePaths(
                 :can-open-child-work="false"
                 :can-open-workflow-output="false"
                 :can-restore-queued="false"
+                :can-open-move-source="(id) => sourceInCopy(id) !== undefined"
+                :open-move-source="openMoveSource"
                 :paths="messagePaths"
                 data-cy="recovery-transcript"
               />

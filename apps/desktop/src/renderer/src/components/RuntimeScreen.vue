@@ -688,7 +688,6 @@ onUnmounted(() => {
         />
 
         <main class="main">
-          <!-- An archived conversation a link opened, read-only, in place of the page it came from. -->
           <LinkedHistory
             v-if="linkedHistory"
             :key="linkedHistory.sessionId"
@@ -696,6 +695,7 @@ onUnmounted(() => {
             :title="linkedHistory.title"
             :session-id="linkedHistory.sessionId"
             :load-older="olderLinkedHistory"
+            :open-move-source="openFoundConversation"
           />
           <!-- 🔴 **606 · `EXT-008` §3's first destination** — *Waiting on you*: what a person OWES,
                ⛔ **complete regardless of age** (`HO-025` §2). ⚑ **D-017 · R19 — from the host's
