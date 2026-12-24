@@ -145,12 +145,7 @@ const latestSignInNotice = computed(() => {
 const answerAvailable = (callId: string): boolean =>
   props.canReadToolAnswer?.(callId) ?? props.canReadToolAnswers
 
-const emit = defineEmits<TranscriptViewEmits>()
-
-function openMoveSource(sessionId: string): void {
-  if (props.openMoveSource) props.openMoveSource(sessionId)
-  else emit('openConversation', sessionId)
-}
+defineEmits<TranscriptViewEmits>()
 
 // Follows what is shown, plus the text length of the last item above any waiting messages, so a
 // streaming reply keeps the follow while a message waits under it.
@@ -384,8 +379,9 @@ defineExpose({ focusItem })
           v-if="row.item.kind === 'user'"
           :item="row.item"
           :can-open-move-source="props.canOpenMoveSource"
+          :open-move-source="props.openMoveSource"
           :paths="props.paths"
-          @open-conversation="openMoveSource"
+          @open-conversation="(id) => $emit('openConversation', id)"
         />
         <AnsweredQuestionEntry
           v-else-if="
@@ -452,6 +448,7 @@ defineExpose({ focusItem })
           v-else-if="row.item.kind === 'queued'"
           :item="row.item"
           :can-open-move-source="props.canOpenMoveSource"
+          :open-move-source="props.openMoveSource"
           :hold-disclosure="row.item.messageId ? queueById.get(row.item.messageId) : undefined"
           :limit-now="props.limitNow"
           :identities="props.identities ?? null"
@@ -462,7 +459,7 @@ defineExpose({ focusItem })
           :can-restore="props.canRestoreQueued"
           :can-cancel-recorded="props.canCancelRecorded"
           :held="heldIds"
-          @open-conversation="openMoveSource"
+          @open-conversation="(sessionId) => $emit('openConversation', sessionId)"
           :can-stop="props.canStopTurn"
           @cancel="(messageId) => $emit('cancelQueued', messageId)"
           @stop="(messageId) => $emit('stopQueued', messageId)"

@@ -14,6 +14,7 @@ import AttachmentChips from './AttachmentChips.vue'
 const props = defineProps<{
   item: UserItem & Pick<TranscriptItem, 'at' | 'ordinal'>
   canOpenMoveSource?: (sessionId: string) => boolean
+  openMoveSource?: (sessionId: string) => void
   /** This conversation's paths. Absent: a path in the message stays plain text. */
   paths?: PathsHere | null
 }>()
@@ -49,7 +50,7 @@ const paths = usePathsIn(
         :origin="item.movedFrom"
         :can-open="canOpenMoveSource"
         data-cy="moved-from"
-        @open-conversation="(id) => emit('openConversation', id)"
+        :open="openMoveSource ?? ((id) => emit('openConversation', id))"
       />
       <div
         class="msg-body"

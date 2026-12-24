@@ -62,6 +62,7 @@ const props = withDefaults(
     limitNow?: number
     withinAnswer?: boolean
     canOpenMoveSource?: (sessionId: string) => boolean
+    openMoveSource?: (sessionId: string) => void
     held?: ReadonlySet<string> | null
     item: QueuedItem & Pick<TranscriptItem, 'at'>
     /**
@@ -329,7 +330,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
           :origin="item.movedFrom"
           :can-open="canOpenMoveSource"
           data-cy="queued-moved-from"
-          @open-conversation="(id) => emit('openConversation', id)"
+          :open="openMoveSource ?? ((id) => emit('openConversation', id))"
         />
         <div class="msg-meta">
           <!-- The body keeps its sender or work heading without repeating the recipient. -->
