@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
@@ -11,10 +12,14 @@ const RUNNING = [{ id: 'fictional-task', description: 'npm run watch' }]
 beforeEach(() => void vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }))
 afterEach(() => void vi.useRealTimers())
 
-/** A conversation on a server that left a command running in the background. */
-async function leftRunning(provider: 'codex' | 'claude', how: 'normal' | 'drop' = 'normal') {
+/** A conversation on a server that left a command running in the background, for given work or not. */
+async function leftRunning(
+  provider: 'codex' | 'claude',
+  how: 'normal' | 'drop' = 'normal',
+  forGivenWork = false,
+) {
   const made = fixture(how, [], undefined, provider)
-  const open = () => made.host(false, { startGapMs: 1 }, { statesMoved: () => {} })
+  const open = () => made.host(false, { startGapMs: 100 }, { statesMoved: () => {} })
   let app = open()
   let sink = new RecordingSink('webContents:1')
   const id = await create(app, sink, made.connection.id, undefined, provider)
@@ -24,6 +29,23 @@ async function leftRunning(provider: 'codex' | 'claude', how: 'normal' | 'drop' 
   const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20))
   if (how === 'normal')
     await vi.waitFor(() => expect(events().some((one) => one.type === 'turn')).toBe(true))
+  const giver = forGivenWork
+    ? await create(app, sink, made.connection.id, undefined, provider)
+    : undefined
+  if (giver !== undefined) {
+    const given = app.giveWork(
+      {
+        profile: 'brobot',
+        to: id,
+        title: 'Fictional watch',
+        brief: 'Watch the fictional folder.',
+        definition_of_done: 'A fictional change was seen.',
+      },
+      { ownerId: agentCallerId(giver) },
+    )
+    expect(await given).not.toHaveProperty('refused')
+    await vi.waitFor(() => expect(events().filter((one) => one.type === 'turn')).toHaveLength(2))
+  }
   const says = async (running: typeof RUNNING) => {
     const before = events().filter((one) => one.type === 'background_work').length
     handle.simulateBackgroundWork({ running })
@@ -38,14 +60,18 @@ async function leftRunning(provider: 'codex' | 'claude', how: 'normal' | 'drop' 
     handle,
     says,
     settle,
+    /** What whoever gave it work was told of the stop. */
+    itsGiverWasTold: () =>
+      made.world.store
+        .events(giver!)
+        .flatMap(({ event }) =>
+          event.type === 'user_turn' && event.text.includes('npm run watch') ? [event.text] : [],
+        ),
     /** Each time a turn's words named what stopped, with what they said of it. */
     told: () =>
       events().flatMap((one) =>
         one.type === 'user_turn' ? (one.text.match(/.*“npm run watch”.*/g) ?? []) : [],
       ),
-    /** The words wait for its start. */
-    held: () =>
-      vi.waitFor(() => expect(made.world.store.messagesWaitingIn(id)).toHaveLength(1), 3_000),
     lose: async () => {
       made.client.close()
       await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
@@ -56,8 +82,9 @@ async function leftRunning(provider: 'codex' | 'claude', how: 'normal' | 'drop' 
       await app.checkServerStatus(id, sink)
       await settle()
     },
-    /** The app looks again at what waits for a server, which it does every 30 seconds. */
+    /** Its paced start has had its turn, and BroCrew has looked again at what waits for a server. */
     later: async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 200))
       vi.advanceTimersByTime(30_000)
       await settle()
     },
@@ -93,10 +120,7 @@ for (const provider of ['claude', 'codex'] as const) {
     try {
       await f.lose()
       await f.meetAgain(restarted)
-      expect(f.told()).toHaveLength(0)
-      await f.later()
-      await vi.waitFor(() => expect(f.told()).toHaveLength(1))
-      expect(f.told()).toEqual([SAID])
+      await vi.waitFor(() => expect(f.told()).toEqual([SAID]))
       expect(f.resume).toHaveBeenCalledOnce()
       await f.later()
       await f.later()
@@ -143,8 +167,6 @@ for (const provider of ['claude', 'codex'] as const) {
       await f.handle.interrupt()
       await f.settle()
       f.openAgain()
-      await f.held()
-      await f.later()
       await vi.waitFor(() => expect(f.told()).toHaveLength(1))
       await f.later()
       expect(f.told()).toHaveLength(1)
@@ -162,16 +184,38 @@ for (const provider of ['claude', 'codex'] as const) {
       if (lost) await f.lose()
       await f.quit()
       f.openAgain()
-      await f.held()
-      await f.later()
-      await vi.waitFor(() => expect(f.told()).toHaveLength(1))
+      await vi.waitFor(() => expect(f.told()).toEqual([SAID]))
       await f.later()
       expect(f.told()).toHaveLength(1)
-      expect(f.told()).toEqual([SAID])
     } finally {
       await f.done()
     }
   })
+
+  it.each([
+    ['met again', false],
+    ['closed and opened again', true],
+  ])(
+    `goes on with the work it was given, its giver left alone, once %s: ${provider}`,
+    async (_when, closed) => {
+      const f = await leftRunning(provider, 'normal', true)
+      try {
+        if (closed) {
+          await f.quit()
+          f.openAgain()
+        } else {
+          await f.lose()
+          await f.meetAgain()
+        }
+        await vi.waitFor(() => expect(f.told()).toEqual([SAID]))
+        await f.later()
+        expect(f.told()).toHaveLength(1)
+        expect(f.itsGiverWasTold()).toEqual([])
+      } finally {
+        await f.done()
+      }
+    },
+  )
 
   it(`with a turn cut too, waits for the person and hears it with their message: ${provider}`, async () => {
     const f = await leftRunning(provider, 'drop')

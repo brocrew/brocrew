@@ -25,8 +25,7 @@ import type { LaunchRegistry } from '../launch-registry'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
 import { externalMcpContext } from './server-requests'
-import type { LedgerWrites } from './ledger-writes'
-import { backgroundStoppedOutOfReachText } from './wakes-and-restarts'
+import type { StartupAfterRestart } from './startup-after-restart'
 import { NO_SURFACE } from './unclaimed-sessions'
 import { agentCalling } from '../../plugins/agent-calling'
 
@@ -71,7 +70,7 @@ interface ConversationHost {
    * `stillGoes` says so when its turn comes. Not one a person stopped, archived or deleted.
    */
   wakeForItsWords(id: string, stillGoes: () => boolean): Promise<unknown>
-  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
+  endWhatItsServerEnded: StartupAfterRestart['endWhatItsServerEnded']
 }
 
 export class ServerConversationRecovery {
@@ -158,27 +157,6 @@ export class ServerConversationRecovery {
     this.waitingForTheirServer.add(sessionId)
     this.askedThisRun.delete(sessionId)
     this.refreshRetry()
-  }
-
-  /**
-   * Its program ended on its server out of reach, and what it ran in the background with it. The
-   * agent is told as after a restart: it is started for it, one at a time. With a turn cut too it
-   * waits for the person, and hears it then.
-   */
-  private tellWhatStoppedWithIt(sessionId: string, aTurnWasCut = false): void {
-    const now = Date.now()
-    const found = this.deps.store.backgroundTheRestartStopped([sessionId], now, now, undefined, [])
-    for (const { stopped } of found) {
-      this.host.holdUntilItStarts(
-        sessionId,
-        backgroundStoppedOutOfReachText(stopped),
-        { appNotice: 'background-work-a-restart-stopped' },
-        'notice',
-        (where) => {
-          if (where !== 'nowhere' && !aTurnWasCut) this.startOnceItsServerIsBack(sessionId)
-        },
-      )
-    }
   }
 
   /** One still running on its server is met again first, and starts for its words once it stops. */
@@ -461,17 +439,18 @@ export class ServerConversationRecovery {
           if (live) this.host.deliver(live, ending)
           else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())
         }
-        if (live) {
-          live.stopping = Promise.resolve(false)
-          this.host.deliver(live, { type: 'status', state: 'ended' })
-          await this.host.finalize(live, 'stream-ended')
-        } else {
-          // Its open cards end with it, as a live one's do: nothing is left to take their answers.
-          const ended = { type: 'status', state: 'ended' } as const
-          store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
-          await this.host.terminate(sessionId)
-        }
-        this.tellWhatStoppedWithIt(sessionId, cut !== null)
+        await this.host.endWhatItsServerEnded(sessionId, cut !== null, async () => {
+          if (live) {
+            live.stopping = Promise.resolve(false)
+            this.host.deliver(live, { type: 'status', state: 'ended' })
+            await this.host.finalize(live, 'stream-ended')
+          } else {
+            // Its open cards end with it, as a live one's do: nothing is left to take their answers.
+            const ended = { type: 'status', state: 'ended' } as const
+            store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
+            await this.host.terminate(sessionId)
+          }
+        })
         const handover = this.host.recordedHandover(sessionId, sink)
         return {
           ...handover,
@@ -604,8 +583,9 @@ export class ServerConversationRecovery {
           !undelivered.some((event) => event.type === 'status' && event.state === 'ended')
         )
           this.host.deliver(session, { type: 'status', state: 'ended' })
-        await this.host.finalize(session, 'stream-ended')
-        this.tellWhatStoppedWithIt(sessionId)
+        await this.host.endWhatItsServerEnded(sessionId, false, () =>
+          this.host.finalize(session, 'stream-ended'),
+        )
         return this.host.recordedHandover(sessionId, sink)
       }
       const providerStatus = handle.status()

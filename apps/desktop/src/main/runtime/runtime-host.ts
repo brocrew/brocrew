@@ -1319,9 +1319,19 @@ export class RuntimeHost implements LiveHost {
     }
     // Read crash evidence before any repair closes its turn.
     const store = this.deps.store
-    const remoteStillOpen = new Set(
-      store.startupRepairOwners('runs').filter((id) => recordedServerLaunch(store, id)),
+    const onItsServer = (id: string) => recordedServerLaunch(store, id) !== undefined
+    // What one left running in the background there goes on, until its server says otherwise.
+    const behindThere = store.backgroundTheRestartStopped(
+      store.startupRepairOwners('unfinished').filter(onItsServer),
+      launchedAt,
+      0,
+      undefined,
+      [],
     )
+    const remoteStillOpen = new Set([
+      ...store.startupRepairOwners('runs').filter(onItsServer),
+      ...behindThere.map(({ conversation }) => conversation),
+    ])
     const leftRunning = this.restartCuts.whatACrashLeftRunning(
       new Set([...elsewhere, ...remoteStillOpen]),
     )
@@ -1335,14 +1345,10 @@ export class RuntimeHost implements LiveHost {
       try {
         // A life a crash ended is read as one the newest quit closed (card 790).
         const notBefore = launchedAt - RESTART_STOPPED_WITHIN_MS
-        // What one still open on its server ran there is known once that server is asked.
-        const askedThere = new Set(
-          store.startupRepairOwners('unfinished').filter((id) => recordedServerLaunch(store, id)),
-        )
         quitBackground = [
           ...this.deps.store.whatTheNewestQuitClosed(notBefore),
           ...this.deps.store.whatTheCrashLeftOpen(notBefore, elsewhere),
-        ].filter((id) => !askedThere.has(id))
+        ].filter((id) => !remoteStillOpen.has(id))
       } catch (error) {
         console.warn(
           `runtime host could not read what the restart stopped in the background: ${errorMessage(error)}`,
@@ -1672,6 +1678,7 @@ export class RuntimeHost implements LiveHost {
     thePieceItIsOn: (...args) => this.serviceConversations.thePieceItIsOn(...args),
     theServiceOf: (...args) => this.roster.theServiceOf(...args),
     wakeInRestartOrder: (...args) => this.wakeInRestartOrder(...args),
+    waitsForItsServer: (id): boolean => this.serverConversations.waitsForItsServer(id),
     whyItNoLongerGoes: (...args) => this.heldQueue.whyItNoLongerGoes(...args),
     archived: () => this.archived,
     cutHoldsTheFirstBatch: () => this.cutHoldsTheFirstBatch,
@@ -7176,7 +7183,8 @@ export class RuntimeHost implements LiveHost {
         id,
         () => this.hasRunnableMessagesWaitingIn(id) && stillGoes(),
       ),
-    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
+    endWhatItsServerEnded: (...args): Promise<void> =>
+      this.startupAfterRestart.endWhatItsServerEnded(...args),
     slot: (id) => this.slots.get(id),
     slots: () => this.slots.values(),
     quitting: () => this.quitRecorded,
