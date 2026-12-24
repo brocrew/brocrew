@@ -16,6 +16,8 @@ import {
   currentSignInNotice,
   endSignInRetry,
   removeRows,
+  endLimitWarnings,
+  refusedAlong,
 } from './notices'
 import {
   closeStreaming,
@@ -177,10 +179,7 @@ export function foldEvent(
       // A subsequent turn clears it, so an old failure cannot silence a new one.
       // Refused for the limit, it no longer "approaches" it or "may stall".
       if (event.state === 'failed' && event.limit !== undefined)
-        removeRows(
-          state,
-          state.turnErrorRows.filter((row) => row.limitWarning),
-        )
+        endLimitWarnings(state, refusedAlong(event.limit))
       if (event.blocked !== undefined) {
         blockNotice(state, event.blocked)
         if (event.state === 'failed' && event.limit !== undefined)
@@ -324,7 +323,10 @@ export function foldEvent(
         }
         const shown = sentence
         const row = notice(state, event.fatal ? 'error' : 'warn', shown, true)
-        if (event.providerLimit !== undefined) row.limitWarning = true
+        if (event.providerLimit !== undefined) {
+          const { window, resetsAt } = event.providerLimit
+          state.limitWarnings.push({ row, window, resetsAt })
+        }
         state.lastError = { raw: event.message, shown, diagnostic: sentence }
       }
       if (event.fatal) markTerminal(state, NOTHING_WAITS_FOR_THIS_ANSWER)

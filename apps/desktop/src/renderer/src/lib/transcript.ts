@@ -4,7 +4,7 @@ import type { HumanFinalContext } from '../../../shared/human-answer-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../../../shared/conversation-events'
 import type { ErrorFacts } from '../../../shared/error-facts'
 import { startHumanAnswer } from './human-answers'
-import { followTheTurnsErrors } from './transcript-parts/notices'
+import { endLimitWarnings, followTheTurnsErrors, resetBy } from './transcript-parts/notices'
 import { itemSeq } from './transcript-parts/lifecycle'
 import { acceptWorkAncestry, findCard } from './transcript-parts/cards'
 import { foldEvent } from './transcript-parts/events'
@@ -136,6 +136,8 @@ export function applyEvent(
   // the id it had. On the page it is then the same row: the reader keeps their place and what they
   // opened.
   if (ordinal !== undefined) state.seq = Math.max(state.seq, ordinal * IDS_PER_EVENT)
+  // Before the rows are counted, since this takes some away.
+  if (event.type === 'user_turn' || event.type === 'turn') endLimitWarnings(state, resetBy(at))
   const before = state.seq
   const from = state.items.length
   startHumanAnswer(state.humanAnswers, event, ordinal ?? state.seq)

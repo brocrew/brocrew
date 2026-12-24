@@ -102,6 +102,45 @@ export function reasonStandsAbove(
   )
 }
 
+type LimitWarning = TranscriptState['limitWarnings'][number]
+
+/** Takes away the warnings of a usage limit that are over; one of another window stays. */
+export function endLimitWarnings(
+  state: TranscriptState,
+  isOver: (warning: LimitWarning) => boolean,
+): void {
+  const over = state.limitWarnings.filter(isOver)
+  if (over.length === 0) return
+  state.limitWarnings = state.limitWarnings.filter((warning) => !over.includes(warning))
+  removeRows(
+    state,
+    over.map(({ row }) => row),
+  )
+}
+
+/** A provider that names no window may mean any of them. */
+export const ofWindow =
+  (window: string) =>
+  (warning: LimitWarning): boolean =>
+    warning.window === window || warning.window === '' || window === ''
+
+/**
+ * What a refusal for this limit makes untrue. Codex names its limits one way in a warning and
+ * another in the refusal, so only another reset time shows that a warning is about another window.
+ */
+export const refusedAlong =
+  (limit: { readonly window?: string | undefined; readonly resetsAt?: number | undefined }) =>
+  (warning: LimitWarning): boolean =>
+    warning.window === limit.window ||
+    limit.resetsAt === undefined ||
+    warning.resetsAt === null ||
+    Math.abs(warning.resetsAt - limit.resetsAt) < 60_000
+
+export const resetBy =
+  (at: number | undefined) =>
+  ({ resetsAt }: LimitWarning): boolean =>
+    at !== undefined && resetsAt !== null && resetsAt <= at
+
 /** The terminal's block replaces matching reasons while distinct diagnostics remain visible. */
 export function blockNotice(
   state: TranscriptState,

@@ -16,7 +16,7 @@ import { askedToStopSays, stopUnansweredSays } from '../stop-unanswered'
 import type { AskedToStop, StopUnanswered } from '../stop-unanswered'
 import { copyInventory } from '../tool-inventory'
 import { nextId, itemById } from './items'
-import { remedyClause, notice, awaitItsReceipt } from './notices'
+import { awaitItsReceipt, endLimitWarnings, notice, ofWindow, remedyClause } from './notices'
 import {
   closeStreaming,
   recountPending,
@@ -704,6 +704,8 @@ export function foldEvent(
     // Limit-clear, worker registration and provider usage frames are ledger-only.
     // Their existing surfaces own those levels; no additional transcript item is implied.
     case 'provider_limit_clear':
+      // What it says is over needs no warning any more.
+      endLimitWarnings(state, ofWindow(event.window))
       return
 
     /** ⚑ **Never reaches a window**: the host takes the reading before the ledger sees it. */

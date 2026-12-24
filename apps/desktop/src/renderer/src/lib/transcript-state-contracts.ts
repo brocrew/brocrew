@@ -280,6 +280,8 @@ export interface TranscriptState {
    * one line (followTheTurnsErrors).
    */
   turnErrorRows: NoticeItem[]
+  /** The rows that warn of a usage limit, for as long as what they say is true. */
+  limitWarnings: { row: NoticeItem; window: string; resetsAt: number | null }[]
   /** The last error this turn recorded, so its ending can tell whether that is why it failed. */
   lastErrorEvent: {
     readonly message: string
