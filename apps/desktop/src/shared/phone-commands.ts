@@ -51,6 +51,9 @@ type PhoneCommandKind = Extract<
   | 'respondUserInput'
   | 'decideMoveRequest'
   | 'decideMcpServerRequest'
+  | 'decideInstruction'
+  | 'takeBackWork'
+  | 'closeWork'
   | 'resolveLink'
 >
 
@@ -90,6 +93,9 @@ export const PHONE_PRESSES = [
   'respondUserInput',
   'decideMoveRequest',
   'decideMcpServerRequest',
+  'decideInstruction',
+  'takeBackWork',
+  'closeWork',
 ] as const satisfies readonly PhoneCommandKind[]
 
 export type PhoneAnswer = { readonly value?: unknown } | { readonly error: string }

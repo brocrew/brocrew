@@ -73,6 +73,8 @@ import {
 import { draftsToSave, restoreDrafts, withCardDrafts } from '../lib/kept-drafts'
 import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { sendFromConversation } from '../lib/send-from-conversation'
+import { closeWorkThrough } from '../lib/close-work'
+import { takeBackThrough } from '../lib/take-back'
 import PhoneCompanion from './PhoneCompanion.vue'
 
 const wire = phoneClient()
@@ -499,7 +501,11 @@ const {
   say,
 })
 
-const doors: PersonsQueueDoors = {
+/**
+ * Every door but the file's, for which the phone has no viewer. Required, so a press the queue
+ * gains is not drawn here with nothing behind it.
+ */
+const doors: Omit<Required<PersonsQueueDoors>, 'openFile'> = {
   travel: (row) => open(row.sessionId),
   takeOver: (row) => open(row.sessionId),
   open,
@@ -514,6 +520,21 @@ const doors: PersonsQueueDoors = {
     const result = await store?.decideMoveRequest(row.sessionId, row.requestId, decision)
     void refresh()
     return result?.outcome === 'refused' ? result.reason : null
+  },
+  async decideInstruction(askId, approve) {
+    const ack = await agentStore.decideInstruction(askId, approve)
+    if (ack.outcome === 'refused') say(ack.reason)
+    void refresh()
+  },
+  async handBack(piece) {
+    const said = await takeBackThrough(() => wire.client.screen.takeBackWork({ piece }))
+    void refresh()
+    return said
+  },
+  async closeWork(piece) {
+    const said = await closeWorkThrough(() => wire.client.screen.closeWork({ piece }))
+    void refresh()
+    return said
   },
   decideMcpServerRequest: (requestId, approve) =>
     wire

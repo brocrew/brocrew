@@ -1,4 +1,4 @@
-import { closeWorkSays } from '../lib/close-work'
+import { closeWorkThrough } from '../lib/close-work'
 import { nextTick, onScopeDispose, provide, reactive, shallowRef, watchEffect, type Ref } from 'vue'
 import type { TranscriptTarget } from '../../../shared/transcript-target'
 import { cardJump } from './useCardJump'
@@ -185,13 +185,9 @@ export function useRuntimeQueueActions({
           ),
         openFile: (resource) => void todoDocument.value?.open(resource),
         closeWork: async (piece) => {
-          try {
-            const result = await runtime().closeWork({ piece })
-            void lookForWhatIsYours()
-            return closeWorkSays(result)
-          } catch (cause) {
-            return { ok: false, said: readableError(cause) }
-          }
+          const said = await closeWorkThrough(() => runtime().closeWork({ piece }))
+          void lookForWhatIsYours()
+          return said
         },
         handBack: async (label) => {
           const said = await takeBackForAPerson(label)

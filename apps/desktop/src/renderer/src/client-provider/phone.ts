@@ -33,10 +33,12 @@ import { shallowReactive, type InjectionKey } from 'vue'
 
 /** Said where the press was made, once the Mac has said it never came. */
 const NOT_SENT = 'Not sent. Try again.'
-/** Taking a message back is not sending: here "not sent" would say the message is not going out. */
-const NOT_TAKEN_BACK: { readonly [kind in PhoneCommand['kind']]?: string } = {
+/** Presses that send nothing, so "not sent" would mislead; for a message even say the opposite. */
+const SAID_WHEN_LOST: { readonly [kind in PhoneCommand['kind']]?: string } = {
   cancelQueuedMessage: 'Not cancelled. Try again.',
   takeBackAndStop: 'Not stopped. Try again.',
+  takeBackWork: 'Not taken back. Try again.',
+  closeWork: 'That piece did not close. Try again.',
 }
 const ASK_AGAIN_MS = 1_000
 /** Said when a pasted picture could not be sent to the Mac. */
@@ -110,7 +112,7 @@ export function phoneClient() {
   ): Promise<RuntimeCommandResult<K>> {
     const madeOn = link
     const name = `${madeOn}/${++pressCount}`
-    const answer = answerTo<K>(name, NOT_TAKEN_BACK[input.kind])
+    const answer = answerTo<K>(name, SAID_WHEN_LOST[input.kind])
     if ('text' in input)
       messages.set(name, {
         press: name,
@@ -230,7 +232,12 @@ export function phoneClient() {
       capabilities: () => command<'capabilities'>({ kind: 'capabilities' }),
       readConversationIdentities: (input) =>
         command<'readConversationIdentities'>({ kind: 'readConversationIdentities', ...input }),
-    } satisfies Pick<ClientApi['screen'], 'capabilities' | 'readConversationIdentities'>,
+      takeBackWork: (input) => command<'takeBackWork'>({ kind: 'takeBackWork', ...input }),
+      closeWork: (input) => command<'closeWork'>({ kind: 'closeWork', ...input }),
+    } satisfies Pick<
+      ClientApi['screen'],
+      'capabilities' | 'readConversationIdentities' | 'takeBackWork' | 'closeWork'
+    >,
     providerCatalogue: () => command<'providerCatalogue'>({ kind: 'providerCatalogue' }),
     providerConnections: () => command<'providerConnections'>({ kind: 'providerConnections' }),
     providerLaunchChoices: (input: ProviderModelReadInput) =>
@@ -253,7 +260,12 @@ export function phoneClient() {
       agentIdentities: () => command<'agentIdentities'>({ kind: 'agentIdentities' }),
       setDefaultApprovalMode: (input) =>
         command<'setDefaultApprovalMode'>({ kind: 'setDefaultApprovalMode', ...input }),
-    } satisfies Pick<ClientApi['agents'], 'agentIdentities' | 'setDefaultApprovalMode'>,
+      decideInstruction: (input) =>
+        command<'decideInstruction'>({ kind: 'decideInstruction', ...input }),
+    } satisfies Pick<
+      ClientApi['agents'],
+      'agentIdentities' | 'setDefaultApprovalMode' | 'decideInstruction'
+    >,
     sessions: {
       personsQueue: () => command<'personsQueue'>({ kind: 'personsQueue' }),
       listConversations: () => command<'listConversations'>({ kind: 'listConversations' }),
