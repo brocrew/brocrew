@@ -181,6 +181,7 @@ export function createPersonsQueue(): PersonsQueue {
   const entryKey = (part: WorkPart, entry: WorkEntry): string => `${part}:${entry.key}`
   // One count for every take-back press, from a stopped-work card or a work entry.
   let takeBackPresses = 0
+  const canOpenFiles = ref(false)
   const handedBack = reactive(new Map<string, { row: StoppedWorkRow; said: string }>())
 
   const beginPress = <Pending extends { press: number }, Result>(
@@ -488,6 +489,7 @@ export function createPersonsQueue(): PersonsQueue {
     dismissEntry(part, entry) {
       entrySaid.delete(entryKey(part, entry))
     },
+    canOpenFiles,
     openFile(resource) {
       doors?.openFile?.(resource)
     },
@@ -572,6 +574,7 @@ export function createPersonsQueue(): PersonsQueue {
       world.value = nextWorld
       looked.value = nextWorld.looked !== false
       doors = nextDoors
+      canOpenFiles.value = nextDoors.openFile !== undefined
     },
     forget() {
       presses.clear()

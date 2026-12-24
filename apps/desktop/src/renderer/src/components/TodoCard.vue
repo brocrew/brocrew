@@ -87,7 +87,11 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
           <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
           {{ open ? 'Show less' : 'Show more' }}
         </button>
-        <FileRows :files="card.row.files" can-open @open-document="queue.openFile" />
+        <FileRows
+          :files="card.row.files"
+          :can-open="queue.canOpenFiles.value"
+          @open-document="queue.openFile"
+        />
       </div>
       <textarea
         v-if="(answerable && noting) || (card.ended && note)"

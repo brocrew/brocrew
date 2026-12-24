@@ -534,7 +534,7 @@ const fromPane: PanelFromThePane = {
           :draft-for="draftFor"
           :tail-for="tailFor"
           :can-watch-commands="canWatchCommands"
-          :can-open-store="true"
+          :can-open-store="props.desktopActions !== false"
           :files="treeFiles?.files ?? null"
           :taken-in="takenIn"
           :can-open-document="mayOpenADocument"
