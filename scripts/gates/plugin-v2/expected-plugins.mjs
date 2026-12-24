@@ -2,8 +2,8 @@
 // purpose: it is what the list is checked against, so it is never read from the list itself.
 // A plugin added to or removed from a target's list fails the Review until this table says so.
 export const TARGET_PLUGINS = Object.freeze({
-  'darwin/arm64': Object.freeze(['chrome', 'google', 'whatsapp']),
-  'win32/x64': Object.freeze(['chrome', 'whatsapp']),
+  'darwin/arm64': Object.freeze(['chrome', 'elevenlabs', 'google', 'whatsapp']),
+  'win32/x64': Object.freeze(['chrome', 'elevenlabs', 'whatsapp']),
 })
 
 // The plugins the packaged app is driven through (review, install, configure, remove).

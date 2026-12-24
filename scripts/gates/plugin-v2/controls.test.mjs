@@ -124,7 +124,7 @@ test('stage drain retries transient descendants and refuses persistent or failed
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 // The public list's archives for one target; the mac target carries the Google plugin as well.
-function networkFixture(os = 'darwin', ids = ['chrome', 'google', 'whatsapp']) {
+function networkFixture(os = 'darwin', ids = ['chrome', 'elevenlabs', 'google', 'whatsapp']) {
   return {
     v1: 'c'.repeat(64),
     v2: 'd'.repeat(64),
@@ -156,34 +156,44 @@ function scratch(work) {
 }
 test('the network receipt expects the fixed plugin set of its own target', () => {
   assert.doesNotThrow(() =>
-    networkReceipt(networkFixture('darwin', ['chrome', 'google', 'whatsapp'])),
+    networkReceipt(networkFixture('darwin', ['chrome', 'elevenlabs', 'google', 'whatsapp'])),
   )
-  assert.doesNotThrow(() => networkReceipt(networkFixture('win32', ['chrome', 'whatsapp'])))
+  assert.doesNotThrow(() =>
+    networkReceipt(networkFixture('win32', ['chrome', 'elevenlabs', 'whatsapp'])),
+  )
   for (const [os, ids, named] of [
-    ['darwin', ['chrome', 'whatsapp'], /missing google/],
-    ['darwin', ['google', 'whatsapp'], /missing chrome/],
-    ['darwin', ['chrome', 'google'], /missing whatsapp/],
-    ['win32', ['whatsapp'], /missing chrome/],
-    ['win32', ['chrome'], /missing whatsapp/],
-    ['win32', ['chrome', 'google', 'whatsapp'], /unexpected google/],
-    ['darwin', ['chrome', 'google', 'whatsapp', 'fictional'], /unexpected fictional/],
+    ['darwin', ['chrome', 'elevenlabs', 'whatsapp'], /missing google/],
+    ['darwin', ['chrome', 'google', 'whatsapp'], /missing elevenlabs/],
+    ['darwin', ['elevenlabs', 'google', 'whatsapp'], /missing chrome/],
+    ['darwin', ['chrome', 'elevenlabs', 'google'], /missing whatsapp/],
+    ['win32', ['elevenlabs', 'whatsapp'], /missing chrome/],
+    ['win32', ['chrome', 'elevenlabs'], /missing whatsapp/],
+    ['win32', ['chrome', 'whatsapp'], /missing elevenlabs/],
+    ['win32', ['chrome', 'elevenlabs', 'google', 'whatsapp'], /unexpected google/],
+    ['darwin', ['chrome', 'elevenlabs', 'google', 'whatsapp', 'fictional'], /unexpected fictional/],
   ])
     assert.throws(() => networkReceipt(networkFixture(os, ids)), named, `${os}: ${ids}`)
 })
 
 test('the fixed plugin table names what is missing, unexpected or listed twice', () => {
-  assert.deepEqual(TARGET_PLUGINS['darwin/arm64'], ['chrome', 'google', 'whatsapp'])
-  assert.deepEqual(TARGET_PLUGINS['win32/x64'], ['chrome', 'whatsapp'])
+  assert.deepEqual(TARGET_PLUGINS['darwin/arm64'], ['chrome', 'elevenlabs', 'google', 'whatsapp'])
+  assert.deepEqual(TARGET_PLUGINS['win32/x64'], ['chrome', 'elevenlabs', 'whatsapp'])
   assert.deepEqual(JOURNEY_PLUGINS, ['chrome', 'whatsapp'])
-  assert.equal(pluginSetFailure('darwin', 'arm64', ['whatsapp', 'google', 'chrome']), null)
-  assert.equal(pluginSetFailure('win32', 'x64', ['chrome', 'whatsapp']), null)
-  assert.match(pluginSetFailure('darwin', 'arm64', ['chrome']), /missing google, whatsapp/)
+  assert.equal(
+    pluginSetFailure('darwin', 'arm64', ['whatsapp', 'google', 'elevenlabs', 'chrome']),
+    null,
+  )
+  assert.equal(pluginSetFailure('win32', 'x64', ['chrome', 'elevenlabs', 'whatsapp']), null)
   assert.match(
-    pluginSetFailure('win32', 'x64', ['chrome', 'google', 'whatsapp']),
+    pluginSetFailure('darwin', 'arm64', ['chrome']),
+    /missing elevenlabs, google, whatsapp/,
+  )
+  assert.match(
+    pluginSetFailure('win32', 'x64', ['chrome', 'elevenlabs', 'google', 'whatsapp']),
     /unexpected google/,
   )
   assert.match(
-    pluginSetFailure('darwin', 'arm64', ['chrome', 'chrome', 'google', 'whatsapp']),
+    pluginSetFailure('darwin', 'arm64', ['chrome', 'chrome', 'elevenlabs', 'google', 'whatsapp']),
     /listed twice chrome/,
   )
   assert.match(
