@@ -34,6 +34,16 @@ const ONE_CONNECTION = new Set([
   'host',
 ])
 
+/**
+ * How long the host keeps a provider's quiet connection. A call sent just as its connection is
+ * closed is lost, so the provider leaves first: Codex does after 90 s. One that never does is
+ * closed in the end.
+ */
+const PROVIDER_CONNECTION_KEPT_MS = 600_000
+
+/** How long the app keeps its own quiet connection to a tool's server. */
+const SERVER_CONNECTION_KEPT_MS = 30_000
+
 type Headers = Record<string, string | string[]>
 
 function forwardable(headers: IncomingHttpHeaders): Headers {
@@ -169,6 +179,7 @@ export function toolProxy() {
         // A path that isn't one of ours, such as one that can't be decoded, ends there.
         answer(incoming, reply).catch(() => reply.destroy())
       })
+      server.keepAliveTimeout = PROVIDER_CONNECTION_KEPT_MS
       server.once('error', reject)
       server.listen(0, '127.0.0.1', () => {
         // The host's life is the app's; an idle proxy keeps nothing running.
@@ -314,9 +325,11 @@ export function offerForwarding(
   ) => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
   files?: PluginCallFiles,
 ): { dispose(): void } {
-  // Its own agents: no idle timeout ends a quiet reply, as none ends one called directly.
-  const plain = new Agent({ keepAlive: true })
-  const secure = new SecureAgent({ keepAlive: true })
+  // The limit is for connections between calls: it ends no quiet reply. Only with one does Node
+  // leave a connection sooner when its server has announced closing it sooner.
+  const kept = { keepAlive: true, timeout: SERVER_CONNECTION_KEPT_MS }
+  const plain = new Agent(kept)
+  const secure = new SecureAgent(kept)
   const open = new Map<string, AbortController>()
   const send = (
     asked: Forwarded,
