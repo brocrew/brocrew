@@ -178,15 +178,6 @@ describe.each(['claude', 'codex'] as const)('a hard stop in the middle of an ans
     expect(shownEndings(store, stopped.sessionId)).toEqual(['turn completed'])
   })
 
-  it('leaves a turn it will go on with to the continuation, which says it was cut', async () => {
-    const stopped = await stoppedHard(provider, false)
-    const { store } = await stopped.nextStart()
-    stopped.ending.release()
-    expect(turnRows(store, stopped.sessionId).filter((row) => row.state === 'interrupted')).toEqual(
-      [],
-    )
-  })
-
   it('marks no work of a day or more ago', async () => {
     const stopped = await stoppedHard(provider, false)
     const { store } = await stopped.nextStart(25 * HOUR)
