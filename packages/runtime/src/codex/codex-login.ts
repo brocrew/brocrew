@@ -8,6 +8,7 @@ import {
   closeShortLivedServer,
   deadlineBudget,
   initializeShortLivedServer,
+  leaveShortLivedServer,
   spawnShortLivedServer,
   type ShortLivedServer,
 } from './short-lived-server'
@@ -196,16 +197,18 @@ export async function probeCodexAuthInHome(
   limitMs = CREDENTIAL_HANDSHAKE_TIMEOUT_MS,
 ): Promise<AuthState> {
   let server: ShortLivedServer | undefined
+  let answered = false
   try {
     assertNotCancelled(signal, 'codex sign-in check')
     // A check boots a real app-server in the home, so it takes the same boot gate as a launch.
     const bootSettled = await beginCodexHomeBoot(providerHome, { signal })
-    server = spawnShortLivedServer(bootSettled, transports, providerHome, cwd, signal)
+    server = spawnShortLivedServer(bootSettled, transports, providerHome, cwd, signal, true)
     const bounded = deadlineBudget(limitMs)
     await initializeShortLivedServer(server, bounded)
     bootSettled()
     const state = await bounded(probeCodexAuth(server.transport), 'auth status')
     if (server.cancel.cancelled) throw new Error('codex sign-in check was cancelled')
+    answered = true
     return state
   } catch (error) {
     // A resource shortage is said in words, not as the errno and the binary's path. EMFILE is
@@ -232,7 +235,8 @@ export async function probeCodexAuthInHome(
       }`,
     }
   } finally {
-    await closeShortLivedServer(server)
+    if (answered) await closeShortLivedServer(server)
+    else leaveShortLivedServer(server)
   }
 }
 

@@ -634,7 +634,7 @@ export class ProviderCredentials {
       if (weighed.endsTheRefusal) this.forgetARefusedLogin(refusedLogin, provider)
       return weighed.auth
     } catch (error) {
-      // Abort before writing the sentence so nothing remains running when we report it.
+      // Nobody waits for the answer any more. The program is told so, and ends by itself.
       this.host.launches().cancel(launch)
       if (error instanceof ProfileUnopenable) return { state: 'unknown', reason: error.message }
       const tooSlow = didNotAnswerInTime(error)

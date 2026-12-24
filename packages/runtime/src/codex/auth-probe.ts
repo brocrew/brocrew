@@ -4,14 +4,17 @@ import type { PlanType } from './protocol/PlanType'
 import { isRecord, readField, readString } from '../wire-values'
 
 /**
- * Ask Codex whether this profile's credential still works, using two local requests that spend no
- * network call or token: `getAuthStatus` reports the configured login kind and `account/read`
- * reports the account only when the access token is usable. `getAuthStatus` alone cannot detect an
- * expired credential.
+ * Ask Codex whether this profile's credential still works, using two requests that start no turn:
+ * `getAuthStatus` reports the configured login kind and `account/read` reports the account only when
+ * the access token is usable. `getAuthStatus` alone cannot detect an expired credential.
  *
- * Both probes pass `refreshToken: false`: the profile copy shares its refresh token with the user's
- * own `~/.codex`, and refreshing rotates it and would sign that CLI out. `includeToken` is also
- * false so the bearer token never enters this process or its logs.
+ * For a ChatGPT sign-in `account/read` asks OpenAI, and Codex renews one that has run out or was
+ * refused while it answers. Ended in the middle of that, the renewed sign-in is lost.
+ *
+ * Both probes pass `refreshToken: false`, so a sign-in that still works is not renewed: the profile
+ * copy shares its refresh token with the user's own `~/.codex`, and refreshing rotates it and would
+ * sign that CLI out. `includeToken` is also false so the bearer token never enters this process or
+ * its logs.
  */
 
 /** Both probe requests, with refresh and token inclusion off. */
