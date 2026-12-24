@@ -5,6 +5,7 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { openDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { deferredRelease } from './helpers/test-timing'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -40,7 +41,12 @@ const turnRows = (store: SessionStore, id: string) =>
  * back, so the ledger holds the words so far and no ending; `finish` lets the turn end first. At the
  * next start, the copy of the database taken then is all that a stopped app leaves.
  */
-async function stoppedHard(provider: 'claude' | 'codex', finish: boolean, quiet = false) {
+async function stoppedHard(
+  provider: 'claude' | 'codex',
+  finish: boolean,
+  quiet = false,
+  givenWork = false,
+) {
   const window = new RecordingSink('fictional-window')
   const sessions = new FakeProviderSessions()
   const ending = deferredRelease()
@@ -69,11 +75,25 @@ async function stoppedHard(provider: 'claude' | 'codex', finish: boolean, quiet 
   }
   const host = scratch.host({ createRuntime: runtime })
   const cwd = scratch.folder('fictional-root-')
-  const { sessionId } = await host.createSession(
-    { provider, profileId: 'fictional-writer', approvalMode: 'auto', cwd },
-    window,
-  )
-  await host.send(sessionId, 'Write a fictional note about plants.', window)
+  const open = async (profileId: string) =>
+    (await host.createSession({ provider, profileId, approvalMode: 'auto', cwd }, window)).sessionId
+  let sessionId: string
+  if (givenWork) {
+    // The answer under way is a worker's, answering the brief it was given.
+    const giver = await open('fictional-giver')
+    sessionId = await open('fictional-worker')
+    const give = agentToolsFor(host, giver).tools.find((one) => one.name === 'give_work')!
+    await give.call({
+      profile: 'fictional-worker',
+      to: sessionId,
+      title: 'Plants',
+      brief: 'Water the fictional plants.',
+      definition_of_done: 'They are wet.',
+    } as never)
+  } else {
+    sessionId = await open('fictional-writer')
+    await host.send(sessionId, 'Write a fictional note about plants.', window)
+  }
   await vi.waitFor(() =>
     expect(
       scratch.store
@@ -135,6 +155,20 @@ describe.each(['claude', 'codex'] as const)('a hard stop in the middle of an ans
     // A start after that finds no turn open to mark again.
     const { store } = await closed.nextStart()
     expect(turnRows(store, closed.sessionId)).toHaveLength(1)
+  })
+
+  it('leaves what the launch says of the work it held as it was: the app restarted', async () => {
+    const stopped = await stoppedHard(provider, false, false, true)
+    const { store } = await stopped.nextStart()
+    stopped.ending.release()
+    const types = store.events(stopped.sessionId).map(({ event }) => event.type)
+    // The launch settles the work first; the mark follows, so the work still says why it stopped.
+    expect(types.filter((type) => type === 'turn')).toHaveLength(1)
+    expect(types.indexOf('work_restarted')).toBeGreaterThan(-1)
+    expect(types.indexOf('turn')).toBeGreaterThan(types.indexOf('work_restarted'))
+    expect(store.piecesOwnedBy(stopped.sessionId)).toMatchObject([
+      { state: 'stalled', stalledBecause: 'app_restarted' },
+    ])
   })
 
   it('marks nothing when the answer had ended before the stop', async () => {
