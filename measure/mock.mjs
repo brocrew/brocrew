@@ -59,9 +59,11 @@ async function answerClaude(req, res, body) {
   const seen = `I also see ${parts.filter((p) => p.role === 'assistant' && p.type === 'text').length} answers of mine and ${parts.filter((p) => p.type === 'tool_result').length} command results.`
   // "STEPS <one> NEXT <two> THEN": two commands in one turn, with words of the agent's own between them.
   const steps = /STEPS (.+?) NEXT (.+?) THEN/.exec(last), since = parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /STEPS .+? THEN/.test(p.text ?? '')) + 1).filter((p) => p.type === 'tool_result').length
-  const run = steps ? steps[since + 1] : /RUN (.+?) THEN/.exec(last)?.[1]
+  // "BACKGROUND <command> THEN": left running in the background; its ending wakes Claude, which then begins a turn by itself.
+  const behind = /BACKGROUND (.+?) THEN/.exec(last), after = behind ? parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /BACKGROUND .+? THEN/.test(p.text ?? '')) + 1) : []
+  const run = steps ? steps[since + 1] : behind ? behind[1] : /RUN (.+?) THEN/.exec(last)?.[1]
   // one command for each time it was asked to run one
-  const alreadyRan = steps ? since >= 2 : parts.filter((p) => p.type === 'tool_result').length >= mine.filter((m) => /RUN .+? THEN/.test(m)).length
+  const alreadyRan = steps ? since >= 2 : behind ? after.some((p) => p.type === 'tool_result') : parts.filter((p) => p.type === 'tool_result').length >= mine.filter((m) => /RUN .+? THEN/.test(m)).length
   if (run && !alreadyRan && asked.stream && /AFTER (\d+) seconds/.test(last)) await new Promise((done) => setTimeout(done, Number(/AFTER (\d+) seconds/.exec(last)[1]) * 1000))
   if (run && asked.stream && !alreadyRan && (asked.tools ?? []).some((tool) => tool.name === 'Bash')) {
     note(`claude turn ${n}: runs ${run}`)
@@ -71,7 +73,7 @@ async function answerClaude(req, res, body) {
     const i = steps && since === 1 ? 1 : 0
     if (i) { say({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); say({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: BETWEEN } }); say({ type: 'content_block_stop', index: 0 }) }
     say({ type: 'content_block_start', index: i, content_block: { type: 'tool_use', id: `toolu_${n}_${Date.now()}`, name: 'Bash', input: {} } })
-    say({ type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ command: run, description: 'A made-up step' }) } })
+    say({ type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ command: run, description: 'A made-up step', ...(behind ? { run_in_background: true } : {}) }) } })
     say({ type: 'content_block_stop', index: i })
     say({ type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 10 } })
     say({ type: 'message_stop' })
@@ -89,7 +91,8 @@ async function answerClaude(req, res, body) {
     }
   }
   const knows = parts.filter((p) => p.type === 'tool_result' || (p.role === 'assistant' && p.type === 'text' && p.text === BETWEEN)).map((p) => (p.type === 'text' ? p.text : JSON.stringify(p.content))).join(' + ')
-  const text = /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows}` : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. ${seen}`
+  const woken = JSON.stringify(after).includes('task-notification') || (asked.messages ?? []).slice(-1).some((m) => JSON.stringify(m).includes('task-notification'))
+  const text = /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows}` : behind ? (woken ? `Answer ${n}. WOKEN BY MY OWN WORK.` : `Answer ${n}. LEFT IT RUNNING.`) : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. ${seen}`
   if (!asked.stream) {
     res.writeHead(200, { 'content-type': 'application/json' }).end(
       JSON.stringify({ id, type: 'message', role: 'assistant', model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }),
