@@ -73,6 +73,15 @@ describe('provider follow-ups 1 · asked without waiting', () => {
     expect(repliedAfter(rows).size).toBe(spent)
   })
 
+  it.each([{ relayed: true }, { report: {} }, { goAhead: true }, { appNotice: 'fictional' }])(
+    'a waiting message that is not the person’s leaves the choices open: %j',
+    (whose) => {
+      const held = { kind: 'queued', id: 'q1', outcome: null, ...whose }
+      const rows = [{ kind: 'assistant', id: 'a1' }, held] as Parameters<typeof repliedAfter>[0]
+      expect(repliedAfter(rows).size).toBe(0)
+    },
+  )
+
   it('the card draws the choices and says a press is a message that unblocks nothing', async () => {
     const html = await render({ item: item(), canAnswer: true })
     expect(html).toContain('data-cy="asked-without-waiting"')
