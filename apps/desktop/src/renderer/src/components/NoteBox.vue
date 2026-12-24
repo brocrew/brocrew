@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /** The box for a note a person may add beside an answer or a cancellation; they need not. */
 const note = defineModel<string>({ required: true })
+/** What the empty box asks for. */
+withDefaults(defineProps<{ hint?: string }>(), { hint: 'Add a note (optional)' })
 </script>
 
 <template>
@@ -8,8 +10,8 @@ const note = defineModel<string>({ required: true })
     v-model="note"
     class="note-box"
     rows="2"
-    placeholder="Add a note (optional)"
-    aria-label="Add a note (optional)"
+    :placeholder="hint"
+    :aria-label="hint"
   ></textarea>
 </template>
 

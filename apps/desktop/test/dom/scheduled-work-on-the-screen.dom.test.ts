@@ -349,6 +349,7 @@ describe('the Scheduled page', () => {
     await settled()
     const note = m.q('scheduled-note-ada-to-ada') as HTMLTextAreaElement
     expect(note.classList).toContain('note-box')
+    expect(note.placeholder).toBe('Why are you cancelling it? (optional)')
     note.value = 'We talk every day now.'
     note.dispatchEvent(new Event('input', { bubbles: true }))
     // Folded away, as on a to-do, the box keeps its words.

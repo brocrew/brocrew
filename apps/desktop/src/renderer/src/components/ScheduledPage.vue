@@ -151,6 +151,7 @@ async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<vo
               </template>
               <template v-if="part.key === 'upcoming' && noting.has(entry.row.id)" #below>
                 <NoteBox
+                  hint="Why are you cancelling it? (optional)"
                   :model-value="notes.get(entry.row.id) ?? ''"
                   :data-cy="`scheduled-note-${entry.key}`"
                   @update:model-value="notes.set(entry.row.id, $event)"
