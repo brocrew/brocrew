@@ -4,7 +4,7 @@ import { SUPPORTED_PROVIDERS, ResumeError } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Provider } from '@brobot2/shared'
 import { PROVIDER_NAME, theMessagesOf } from '../../../shared/runtime-ipc'
-import { theDriveOfTheTurn } from '../../../shared/piece-fold'
+import { theDriveOfTheTurn, thePiecesTheTurnNames } from '../../../shared/piece-fold'
 import type { HostedSession } from './hosted-session'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 import { unavailableOf } from '../session-unavailable'
@@ -172,6 +172,26 @@ interface BringingBack {
   readonly saying: string
 }
 
+/**
+ * Whether a task of this conversation's own that the turn names was closed or taken back. Words can
+ * also name another conversation's task, or one this conversation has answered: those go on.
+ */
+function itsTaskWasEnded(
+  store: SessionStore,
+  sessionId: string,
+  named: readonly string[],
+): boolean {
+  return (
+    named.length > 0 &&
+    store
+      .piecesOwnedBy(sessionId)
+      .some(
+        ({ piece, state }) =>
+          named.includes(piece) && (state === 'closed' || state === 'withdrawn'),
+      )
+  )
+}
+
 export function whatACarryOnWouldAnswer(
   store: SessionStore,
   unrecorded: Pick<WeakSet<HostedSession>, 'has'>,
@@ -205,7 +225,8 @@ export function whatACarryOnWouldAnswer(
     const drives = theDriveOfTheTurn(parts)
     if (!onlyAGive) {
       // Told to look at what already happened first, so whatever the turn did does not matter.
-      return since.slice(ended + 1).some((row) => row.event.type === 'turn')
+      return since.slice(ended + 1).some((row) => row.event.type === 'turn') ||
+        itsTaskWasEnded(store, sessionId, thePiecesTheTurnNames(parts))
         ? null
         : { opened: opened.ordinal, drives, piece: null }
     }
