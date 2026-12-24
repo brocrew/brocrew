@@ -178,6 +178,17 @@ describe('the rows the beta left', () => {
     ])
   })
 
+  it('do not count a cache the newer build remade under its own name', () => {
+    const before = {
+      events: [{ id: 'e1' }],
+      window_fold_checkpoint: [{ session_id: 's1', made_by: 'old' }],
+    }
+    const after = { events: [], window_fold_checkpoint: [{ session_id: 's1', made_by: 'new' }] }
+    expect(rowsPreserved(keptTables(before), after).lost).toEqual([
+      expect.objectContaining({ table: 'events' }),
+    ])
+  })
+
   it('let the derived question copies go with their tables, and nothing else', () => {
     const left = {
       ...copy(before),

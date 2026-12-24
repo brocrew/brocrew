@@ -28,6 +28,9 @@ export const CONNECTION_UPGRADE_DEFAULTS = Object.freeze({
 
 export const RETIRED_TABLES = ['raw_frame', 'question_copy', 'question_copy_progress']
 
+/** Speed caches a newer build remakes under its own name: they are not state a beta left. */
+const REBUILT_TABLES = ['window_fold_checkpoint']
+
 /** A stored skill version as a newer build keeps it: its retired reminder is migrated away. */
 function withoutRetiredFields(table, row) {
   if (table !== 'skill_version' || typeof row.metadata !== 'string') return row
@@ -42,7 +45,9 @@ function withoutRetiredFields(table, row) {
 
 export function keptTables(tables) {
   return Object.fromEntries(
-    Object.entries(tables).filter(([table]) => !RETIRED_TABLES.includes(table)),
+    Object.entries(tables).filter(
+      ([table]) => !RETIRED_TABLES.includes(table) && !REBUILT_TABLES.includes(table),
+    ),
   )
 }
 
