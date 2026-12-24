@@ -20,7 +20,6 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 
 /** What Teardown reaches in RuntimeHost, each read only when called. */
 interface TeardownHost {
-  homeLaunches(): Map<Launch, { key: string; uncertain?: boolean }>
   launches(): LaunchRegistry
   signIns(): Map<string, { profileId: string; signIn: ProviderSignIn }>
   slots(): ReadonlyMap<string, SessionSlot>
@@ -300,11 +299,9 @@ export class Teardown {
       else if (conversationClose) await session.handle.close('conversation-close')
       else await session.handle.close()
     })().catch((error: unknown) => {
-      const home = this.host.homeLaunches().get(session.launch)
-      if (home !== undefined) home.uncertain = true
       console.warn(`runtime session ${session.id} failed to close: ${errorMessage(error)}`)
     })
-    session.terminated = this.terminationOf(session.handle, closing, session.launch)
+    session.terminated = this.terminationOf(session.handle, closing)
     if (await this.host.settledWithin(session.terminated, this.host.closeDrainTimeoutMs()))
       return true
     console.warn(
@@ -315,27 +312,20 @@ export class Teardown {
     return false
   }
 
-  terminationOf(handle: SessionHandle, teardown: Promise<void>, launch?: Launch): Promise<void> {
+  terminationOf(handle: SessionHandle, teardown: Promise<void>): Promise<void> {
     const exit = handle.awaitProcessExit?.()
     // The registry attaches its own handlers, but only when `finish` runs — which for
     // `doStopProvider` is at the END of `runFinalize`, long after this. An adapter whose exit
     // promise rejected in between would be an unhandled rejection with nobody above it. Same reason
     // {@link boundedCancel} does this.
-    exit?.catch(() => {
-      const home = launch === undefined ? undefined : this.host.homeLaunches().get(launch)
-      if (home !== undefined) home.uncertain = true
-    })
+    exit?.catch(() => {})
     if (exit === undefined) return teardown
     return Promise.all([teardown, exit]).then(() => undefined)
   }
 
-  rejectedConnectionTermination(error: unknown, launch: Launch): Promise<void> | undefined {
+  rejectedConnectionTermination(error: unknown): Promise<void> | undefined {
     if (!(error instanceof RejectedSessionLaunch)) return undefined
-    return error.terminated.catch((cause: unknown) => {
-      const home = this.host.homeLaunches().get(launch)
-      if (home !== undefined) home.uncertain = true
-      throw cause
-    })
+    return error.terminated
   }
   finalize(session: HostedSession, ending: SessionEnding): Promise<void> {
     this.host.stateMayHaveMoved(session.id)

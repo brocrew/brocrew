@@ -1,5 +1,4 @@
 import type { HostedSession } from './hosted-session'
-import { sessionSignInKey } from './sign-ins'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type SessionEnding, terminalFor } from '../session-disclosures'
 import { RecordWriteFailed } from '../record-write'
@@ -9,7 +8,7 @@ import { theProviderLostIt, SET_ASIDE_FOR, type BringingBack, type SetAsideFor }
 import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import { NEWER_WORDS_AFTER_THE_ARCHIVE } from './wakes-and-restarts'
 import type { ItsLedger } from '../work-records'
-import { onAServer, type Provider } from '@brobot2/shared'
+import { onAServer } from '@brobot2/shared'
 import type { ArchivedConversations } from '../../archived-file'
 import type { ReopenQueue } from '../reopen-queue'
 import type { RuntimeChangeMessage, RuntimeEventMessage } from '../../../shared/runtime-ipc'
@@ -54,7 +53,6 @@ interface FinalizeAndArchiveHost {
   close(sessionId: string, by: Caller): Promise<void>
   /** Whether its server gives no answer now, and closes it once it is back; `false` for one here. */
   closesOnceItsServerIsBack(sessionId: string): Promise<boolean> | false
-  copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   forgetItsWakeUp(conversation: string): void
   handOnWhatItHeld(session: HostedSession): void
@@ -184,10 +182,6 @@ export class FinalizeAndArchive {
     // The reservation goes with the session: the id is free again only once nothing is left to own.
     this.host.slots().delete(session.id)
     if (session.itsWindowLeft !== true) this.host.keepLookingWhenItStops(session.id, session.sink)
-    void Promise.resolve(session.terminated).then(
-      () => this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session)),
-      () => undefined,
-    )
     this.host.waitAsLastRead().delete(session.id)
     this.host.workOutAsLastRead().delete(session.id)
     this.host.owedAsLastRead().delete(session.id)

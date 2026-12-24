@@ -32,7 +32,6 @@ interface Policy {
   }
   readonly copy: {
     readonly carriesAcceptedAfterAccountChange: boolean
-    readonly reprovisionsEveryHome?: true
   }
   readonly protocol: {
     refusedGive(event: Notice): boolean
@@ -107,11 +106,6 @@ describe('provider authentication policy facts', () => {
       expect(read({ account })).toBeNull()
     }
     expect(account).not.toHaveBeenCalled()
-  })
-
-  it('re-copies every home at one request on Codex alone', () => {
-    expect(policies().codex.copy.reprovisionsEveryHome).toBe(true)
-    expect(policies().claude.copy.reprovisionsEveryHome).toBeUndefined()
   })
 
   it('carries accepted work through an account change on Codex alone', () => {
