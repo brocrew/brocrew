@@ -7,6 +7,7 @@ import {
   claudeCommandIn,
 } from '@brobot2/runtime/claude'
 import { runsHere } from '../program-version-run'
+import { windowsCandidates } from '../windows-programs'
 import type { ProviderProgramFrom, ProviderProgramUpdate } from '../../../shared/runtime-ipc'
 
 /**
@@ -161,8 +162,6 @@ function installedCandidates(context: ClaudeProgramContext): Candidate[] {
     .filter((folder) => folder !== '' && path.isAbsolute(folder))
   if (context.platform === 'win32') {
     const profile = env.USERPROFILE ?? context.homedir
-    const npmGlobal = (folder: string): string =>
-      path.join(folder, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
     return [
       { path: path.join(profile, '.local', 'bin', 'claude.exe'), from: 'native-installer' },
       ...(env.LOCALAPPDATA === undefined
@@ -173,15 +172,10 @@ function installedCandidates(context: ClaudeProgramContext): Candidate[] {
               from: 'winget' as const,
             },
           ]),
-      ...(env.APPDATA === undefined
-        ? []
-        : [{ path: npmGlobal(path.join(env.APPDATA, 'npm')), from: 'npm' as const }]),
-      // npm's `claude.cmd` cannot start without a shell, so each folder is also asked for the
-      // `.exe` that shim runs.
-      ...onPath.flatMap((folder) => [
-        { path: path.join(folder, 'claude.exe'), from: 'path' as const },
-        { path: npmGlobal(folder), from: 'npm' as const },
-      ]),
+      ...windowsCandidates(env.APPDATA, onPath, {
+        exe: 'claude.exe',
+        npmPackage: ['@anthropic-ai', 'claude-code'],
+      }),
     ]
   }
   const home = context.homedir

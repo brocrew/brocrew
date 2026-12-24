@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import type { ProviderProgramFrom, ProviderProgramUpdate } from '../../../shared/runtime-ipc'
 import { runsHere } from '../program-version-run'
+import { windowsCandidates } from '../windows-programs'
 
 export const OPENCODE_SETUP_URL = 'https://opencode.ai/docs/'
 
@@ -21,9 +22,9 @@ export interface OpencodeProgramContext {
 }
 
 /**
- * The installed OpenCode: its installer's folder, then Homebrew's and `/usr/local/bin` (npm's and
- * an Intel Mac's Homebrew), then `PATH`. A Finder-launched app has launchd's short `PATH`, so the
- * folders are named. Not cached.
+ * The installed OpenCode: its installer's folder, then on Windows npm's folder and `PATH`; elsewhere
+ * Homebrew's and `/usr/local/bin` (npm's and an Intel Mac's Homebrew), then `PATH`. A
+ * Finder-launched app has launchd's short `PATH`, so the folders are named. Not cached.
  */
 export function findOpencodeProgram(context: OpencodeProgramContext): OpencodeProgram {
   const windows = context.platform === 'win32'
@@ -35,12 +36,15 @@ export function findOpencodeProgram(context: OpencodeProgramContext): OpencodePr
   const candidates: { path: string; from: ProviderProgramFrom }[] = [
     { path: path.join(context.homedir, '.opencode', 'bin', name), from: 'native-installer' },
     ...(windows
-      ? []
+      ? windowsCandidates(context.env['APPDATA'], onPath, {
+          exe: name,
+          npmPackage: ['@opencode', 'cli'],
+        })
       : [
           { path: '/opt/homebrew/bin/opencode', from: 'homebrew' as const },
           { path: '/usr/local/bin/opencode', from: 'path' as const },
+          ...onPath.map((folder) => ({ path: path.join(folder, name), from: 'path' as const })),
         ]),
-    ...onPath.map((folder) => ({ path: path.join(folder, name), from: 'path' as const })),
   ]
   const found = candidates.find((one) => (context.runs ?? runsHere)(one.path))
   if (found === undefined) {
@@ -53,7 +57,9 @@ export function findOpencodeProgram(context: OpencodeProgramContext): OpencodePr
       ? `${found.path} upgrade`
       : found.from === 'homebrew'
         ? 'brew upgrade opencode'
-        : null
+        : found.from === 'npm'
+          ? 'npm install -g @opencode/cli@latest'
+          : null
   return { ...found, update: command === null ? null : { command } }
 }
 
@@ -61,6 +67,9 @@ export function findOpencodeProgramHere(): OpencodeProgram {
   return findOpencodeProgram({
     platform: process.platform,
     homedir: homedir(),
-    env: { PATH: process.env['PATH'] ?? process.env['Path'] },
+    env: {
+      PATH: process.env['PATH'] ?? process.env['Path'],
+      APPDATA: process.env['APPDATA'],
+    },
   })
 }
