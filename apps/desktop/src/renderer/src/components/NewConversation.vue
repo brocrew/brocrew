@@ -460,6 +460,11 @@ function problemSaid(provider: Provider): string {
     ? notReady(provider)
     : `${providerName(provider) ?? 'This provider'}: ${ofItsKey}`
 }
+/** To the key that has to be put right, else to the page as it is. */
+function openProviders(): void {
+  if (keyProblem(props.defaultProvider) === null) emit('open-providers')
+  else emit('open-providers', props.defaultProvider)
+}
 const providerProblems = computed(() =>
   providerChecks.value.flatMap(({ provider, check }) =>
     check.state === 'settled' && check.reason !== null
@@ -767,7 +772,7 @@ watch(
                 type="button"
                 class="bb-button bb-button--primary"
                 data-cy="new-provider-setup"
-                @click="emit('open-providers')"
+                @click="openProviders"
               >
                 {{ SET_UP }}
               </button>

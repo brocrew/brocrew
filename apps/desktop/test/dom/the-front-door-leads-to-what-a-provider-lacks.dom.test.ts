@@ -195,11 +195,13 @@ it.each(
       ] as const,
   ),
 )('%s: a key %s, alone, is said as a key and not as a sign-in', async (p, _, auth) => {
-  const { all } = await frontDoor(p, connection(p, 'api-key', auth))
+  const { m, all, openProviders } = await frontDoor(p, connection(p, 'api-key', auth))
   // The other providers are in the same list, so the line names its own.
   expect(all('provider-readiness-failure')).toContain(`${NAMES[p]}: ${auth.reason}`)
   expect(all('provider-readiness-failure')).not.toContain(`${NAMES[p]} isn't signed in.`)
   expect(all('new-provider-setup')).toEqual(['Set up a provider'])
+  m.q('new-provider-setup').click()
+  expect(openProviders).toHaveBeenCalledExactlyOnceWith(p)
 })
 
 it.each(providers)("%s: the other provider's key is said as a key too", async (p) => {
