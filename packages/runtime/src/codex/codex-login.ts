@@ -3,7 +3,7 @@ import { assertNotCancelled, didNotAnswerInTime, withDeadline } from '../interna
 import { probeCodexAuth } from './auth-probe'
 import type { CodexTransport } from './codex-transport'
 import type { TransportFactory } from './codex-runtime'
-import { beginCodexHomeBoot } from './home-boot'
+import { beginCodexHomeBoot, waitAtMost } from './home-boot'
 import {
   closeShortLivedServer,
   deadlineBudget,
@@ -12,6 +12,7 @@ import {
   type ShortLivedServer,
 } from './short-lived-server'
 import { transientSetupFailureOf } from '../runtime'
+import { realOrResolved } from '../internal/real-path'
 import { isRecord, readString } from '../wire-values'
 
 export interface CodexLoginStart {
@@ -183,9 +184,20 @@ export function startCodexLogin(
   return CodexLogin.start(transports, providerHome, cwd, signal)
 }
 
+/** The check a home is answering now; `ended` once its Codex is gone. */
+interface RunningCheck {
+  readonly answer: Promise<AuthState>
+  readonly ended: Promise<void>
+}
+const runningChecks = new Map<string, RunningCheck>()
+
 /**
  * Ask a home about its credential with no session running, at the cost of spawning an
  * app-server. A running session asks on its own transport with probeCodexAuth.
+ *
+ * One check runs in a home at a time: answering can renew the sign-in, and a second Codex asking
+ * meanwhile would send the provider the same old one again. Everyone who asks while one runs shares
+ * the next, which starts after they asked and so sees a sign-in made just before.
  */
 export async function probeCodexAuthInHome(
   transports: TransportFactory,
@@ -194,6 +206,37 @@ export async function probeCodexAuthInHome(
   signal?: AbortSignal,
   /** How long Codex may take to answer; a server gives its own step's limit. */
   limitMs = CREDENTIAL_HANDSHAKE_TIMEOUT_MS,
+): Promise<AuthState> {
+  const home = realOrResolved(providerHome)
+  const ask = (ended: () => void) =>
+    askCodexInHome(transports, providerHome, cwd, signal, limitMs).finally(ended)
+  const ahead = runningChecks.get(home)
+  if (ahead !== undefined) {
+    if ((await waitAtMost(ahead.ended, limitMs, signal)) === 'abandoned') return ask(() => {})
+    const next = runningChecks.get(home)
+    if (next !== undefined && next !== ahead) return next.answer
+  }
+  let release!: () => void
+  const ended = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const check: RunningCheck = {
+    answer: ask(() => {
+      if (runningChecks.get(home) === check) runningChecks.delete(home)
+      release()
+    }),
+    ended,
+  }
+  runningChecks.set(home, check)
+  return check.answer
+}
+
+async function askCodexInHome(
+  transports: TransportFactory,
+  providerHome: string,
+  cwd: string,
+  signal: AbortSignal | undefined,
+  limitMs: number,
 ): Promise<AuthState> {
   let server: ShortLivedServer | undefined
   try {
