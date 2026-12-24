@@ -85,8 +85,9 @@ it('adds, checks and launches a Claude server without using the Mac login or sav
   ])
   const target = { provider: 'claude', connection: added.id, host: 'build-box' }
   expect(link.check).toHaveBeenCalledExactlyOnceWith(target, expect.any(AbortSignal))
-  expect(link.runtime).toHaveBeenCalledExactlyOnceWith(target)
   expect(link.models).toHaveBeenCalledExactlyOnceWith(target, undefined)
+  // Asking for models opens no lasting connection: a server still to be set up can't hold one.
+  expect(link.runtime).not.toHaveBeenCalled()
   expect(checkLogin).not.toHaveBeenCalled()
   expect(prepareLaunch).not.toHaveBeenCalled()
   expect(await apiKeys.read('claude')).toBe('sk-fictional-mac-key')

@@ -17,11 +17,14 @@ export interface ServerLink {
 }
 
 /**
- * The agent host as the door hands it out, with the provider's model-reading operation.
+ * The agent host as the door hands it out, with the provider's model-reading operation. The lasting
+ * connection is opened by a start, not before: a server still to be set up hangs up on it at once.
  */
 export function aServerRuntime(of: ServerTarget, link: ServerLink): AgentRuntime {
   return {
-    ...link.runtime(of),
+    provider: of.provider,
+    start: (options) => link.runtime(of).start(options),
+    resume: (ref, options) => link.runtime(of).resume(ref, options),
     listModels: (context) => link.models(of, context.signal),
   }
 }
