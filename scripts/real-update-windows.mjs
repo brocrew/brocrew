@@ -138,8 +138,8 @@ async function main() {
   const before = mains().length
   const q = await page()
   const restartAt = Date.now()
-  const asked = await evaluate(q.webSocketDebuggerUrl, 'window.api.updates.restartNow()').catch((e) => say('restartNow', String(e)))
-  say('restart asked', JSON.stringify(asked ?? null).slice(0, 200))
+  const asked = await evaluate(q.webSocketDebuggerUrl, 'window.api.updates.restartWhenQuiet()').catch((e) => say('restartWhenQuiet', String(e)))
+  say('restart when quiet asked', JSON.stringify(asked ?? null).slice(0, 200))
   // What the update and the processes look like in the two minutes after the ask.
   summary.afterAsk = []
   for (let i = 0; i < 24; i++) {
@@ -153,7 +153,7 @@ async function main() {
     if (i === 1 || i === 5 || i === 11) desktopShot(`after-ask-${(i + 1) * 5}s`)
   }
   let back = null
-  for (let i = 0; i < 120 && back === null; i++) {
+  for (let i = 0; i < 300 && back === null; i++) {
     await sleep(1000)
     const now = installedVersion()[0]?.DisplayVersion
     const m = mains()
@@ -186,6 +186,8 @@ async function main() {
   summary.dataAtTheEnd = counts('after the new build is closed', true)
   summary.dataKept = ['conversations', 'turns'].every((key) => summary.dataAfter[key] >= summary.dataBefore[key]) && summary.dataAfter.events >= summary.dataBefore.events
   say('after', JSON.stringify(summary.cameBack), summary.mainProcessesAfterAMinute)
+  if (summary.cameBack === null) { summary.notes.push('FAILED: the app did not come back as the new version'); process.exitCode = 1 }
+  else if (summary.cameBack.afterAQuit === true) { summary.notes.push('FAILED: the restart asked for did not take it over; it installed only when the app was ended'); process.exitCode = 1 }
 }
 main()
   .catch((e) => { summary.notes.push(String(e?.stack ?? e)); say('FAILED', String(e?.stack ?? e)); process.exitCode = 1 })
