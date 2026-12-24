@@ -282,8 +282,9 @@ it('tells the agent when the page asks for a file only after the click', async (
   await call('wait_for', { tabId, text: 'Add later' })
   const ref = /button "Add later" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
   expect(JSON.parse(await call('click', { tabId, ref }))).toEqual({ ok: true })
-  await new Promise((resolve) => setTimeout(resolve, 800))
-  expect(await call('snapshot', { tabId })).toMatch(/Nothing was chosen.*upload_file/)
+  await expect
+    .poll(() => call('snapshot', { tabId }), { timeout: 10_000 })
+    .toMatch(/Nothing was chosen.*upload_file/)
   expect(await call('evaluate', { tabId, expression: 'document.title' })).toBe('""')
   await call('upload_file', { tabId, ref, paths: [fixture('late.txt', 'late')] })
   expect(await call('evaluate', { tabId, expression: 'document.title' })).toBe('"late.txt"')
