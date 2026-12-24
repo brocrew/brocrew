@@ -1,3 +1,4 @@
+import { FolderNotThere } from '../src/main/prepare-agent'
 import { stopAGivenWorker, wakeWithAFollowUp } from './lib/stopped-worker-fixture'
 import { callOn as callTool } from './helpers/call-tool'
 import { personOpener } from './helpers/person-opens-session'
@@ -231,6 +232,13 @@ describe('what a person must fix, said once', () => {
       homeFails = () =>
         Object.assign(new Error('EMFILE: open'), { code: 'EMFILE', syscall: 'open' })
       aKeptGive(await spawnWorker(pm), 'BroCrew had too many files open', false)
+    })
+
+    it('says when the folder named for it is not on its server', async () => {
+      const pm = await aPmThatMaySpawn()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      homeFails = () => new FolderNotThere('That folder isn’t on the server. Pick another.')
+      aKeptGive(await spawnWorker(pm), 'its folder isn’t on the server', false)
     })
 
     it('keeps the task when an unexpected start error occurs without leaking the diagnostic', async () => {
