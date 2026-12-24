@@ -103,6 +103,7 @@ export function createSessionCommands(
     record.busy = true
     record.error = null
     record.errorRefusedAs = null
+    record.errorDetail = null
     // Counted down once: by the bound, which marks the record unanswered until the late answer,
     // or by the answer.
     let counted = true
@@ -154,6 +155,7 @@ export function createSessionCommands(
   function noteFailure(record: SessionRecord, cause: unknown): void {
     record.error = readableError(cause)
     record.errorRefusedAs = null
+    record.errorDetail = null
   }
 
   /**

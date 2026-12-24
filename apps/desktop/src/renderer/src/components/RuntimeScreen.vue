@@ -933,6 +933,7 @@ onUnmounted(() => {
               "
               :error="store.launchError.value"
               :refused-as="store.launchRefusal.value"
+              :error-detail="store.launchDetail.value"
               :draft="drafts.read(draftSlot(null))"
               :handing="drafts.paths.handing(draftSlot(null))"
               :default-provider="frontDoorProvider"

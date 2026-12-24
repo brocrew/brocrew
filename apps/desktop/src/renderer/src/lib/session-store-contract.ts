@@ -88,6 +88,8 @@ export interface SessionStore {
    * The word main refused the front door's current start with, or `null`. Cleared on every launch.
    */
   readonly launchRefusal: Readonly<Ref<LaunchRefusal | null>>
+  /** What its program printed as that start failed, or `null`. */
+  readonly launchDetail: Readonly<Ref<string | null>>
   /** Why a reopen or a start-and-send failed. */
   readonly resumeError: Readonly<Ref<string | null>>
   /** Written only by look. */
@@ -115,7 +117,7 @@ export interface SessionStore {
     /**
      * Called with this launch's refusal even if a later launch replaced it; not called on Cancel.
      */
-    refused?: (sentence: string, reason: LaunchRefusal | null) => void,
+    refused?: (sentence: string, reason: LaunchRefusal | null, detail: string | null) => void,
   ): Promise<string | null>
   resume(sessionId: string): Promise<string | null>
   /**

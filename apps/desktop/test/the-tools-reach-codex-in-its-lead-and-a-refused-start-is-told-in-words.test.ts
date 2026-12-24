@@ -1291,8 +1291,14 @@ describe('§6 to §8 · what a failed start says at each door', () => {
       await expect(personOpens('writer')).rejects.toThrow('the provider said no')
       gate.startFails = () => new StartFailed('codex app-server exited (stderr tail: boom)')
       const failed = await personOpens('writer').catch((error: Error) => error.message)
-      expect(failed).toBe("Claude couldn't start. Try again, or check it in Settings → Providers.")
+      expect(failed).toBe("Claude couldn't start. Try again.")
       expect(failed).not.toContain('stderr tail')
+
+      const printed = 'no space left on device'
+      gate.startFails = () => new StartFailed('codex app-server exited', { printed })
+      expect(await create({ answerARefusal: true })).toMatchObject({
+        refused: { reason: 'launch', detail: printed },
+      })
     })
 
     it('a message to a stopped conversation and the reopen under it say the refusal in its words, and the person’s words are not sent', async () => {
@@ -1311,12 +1317,14 @@ describe('§6 to §8 · what a failed start says at each door', () => {
       expect(userTurns(store.events(sessionId).map((entry) => entry.event))).toEqual([])
 
       // The control: a start that failed otherwise says it of a reopen, in the generic sentence.
-      gate.resumeFails = () => aResumeRefusedWith(new StartFailed('the child exited'))
-      const generic = "Claude couldn't start. Try again, or check it in Settings → Providers."
+      gate.resumeFails = () =>
+        aResumeRefusedWith(new StartFailed('the child exited', { printed: 'boom' }))
+      const generic = "Claude couldn't start. Try again."
       const otherwise = await host.startAndSend(sessionId, 'carry on', window)
       expect('notSent' in otherwise ? otherwise.notSent : null).toMatchObject({
         refusedBy: 'the-start',
         said: generic,
+        detail: 'boom',
       })
       await expect(host.resumeSession(sessionId, window)).rejects.toThrow(generic)
       // …and with the failure cleared the same reopen succeeds: the conversation was kept, and now the

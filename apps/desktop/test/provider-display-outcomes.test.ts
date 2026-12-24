@@ -22,11 +22,11 @@ describe('core-supplied error display outcomes', () => {
         type: 'error',
         message: 'The program exited. stderr: fictional',
         fatal: true,
-        didNotStart: true,
+        didNotStart: { printed: 'fictional' },
       } as const
       const shown = projected(event, owner)
       expect(shown.presentation).toMatchObject({
-        message: `${name} couldn't start. Try again, or check it in Settings → Providers.`,
+        message: `${name} couldn't start. Try again.`,
         level: 'error',
         terminal: true,
       })

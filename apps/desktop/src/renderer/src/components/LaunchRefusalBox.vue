@@ -6,6 +6,8 @@ defineProps<{
   error: string
   /** The short problem and next step; the host's own words then sit behind Details. */
   summary?: string
+  /** What a program printed as it failed. */
+  detail?: string | null
   /** The test hook on the sentence, which each surface already names. */
   textCy: string
 }>()
@@ -18,6 +20,7 @@ defineProps<{
     </p>
     <p class="b-body" :data-cy="textCy">{{ summary ?? error }}</p>
     <ErrorDetails v-if="summary && summary !== error" :detail="error" />
+    <ErrorDetails v-else-if="detail" :detail="detail" />
   </div>
 </template>
 

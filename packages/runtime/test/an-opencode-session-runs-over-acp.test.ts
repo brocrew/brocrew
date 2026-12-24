@@ -262,13 +262,16 @@ describe('an OpenCode launch', () => {
   })
 
   it('says that the program did not start when it exits at a start or a resume', async () => {
-    const exited = new StdioExited('opencode acp exited (stderr tail: fictional)')
+    const exited = new StdioExited('opencode acp exited', 'no space left on device')
     const starting = new ScriptedAcp()
     starting.startError = exited
     const failed = await runtimeOver(starting)
       .start(options())
       .catch((error: unknown) => error)
-    expect(startFailureOf(failed)?.message).toBe(exited.message)
+    expect(startFailureOf(failed)).toMatchObject({
+      message: exited.message,
+      printed: exited.printed,
+    })
 
     const resuming = new ScriptedAcp()
     resuming.resumeError = exited
@@ -277,7 +280,7 @@ describe('an OpenCode launch', () => {
       .resume(ref, options())
       .catch((error: unknown) => error)
     expect(lost).toBeInstanceOf(ResumeError)
-    expect(startFailureOf(lost)?.message).toBe(exited.message)
+    expect(startFailureOf(lost)?.printed).toBe(exited.printed)
   })
 
   it('lists the endpoint models, the first as the default', async () => {

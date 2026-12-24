@@ -89,6 +89,8 @@ export interface SessionRecord {
   /** The last failure from a command for this session. */
   error: string | null
   errorRefusedAs?: LaunchRefusal | null
+  /** What a program printed as it failed, for Details. */
+  errorDetail?: string | null
 
   unanswered: number
   phase: SessionPhase

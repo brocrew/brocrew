@@ -329,8 +329,7 @@ export function whatAFolderRefused(folder: UnavailableContext['folder']): {
 }
 
 /** What a person reads when a provider's program does not start, the same for each. */
-export const couldNotStart = (name = 'The provider'): string =>
-  `${name} couldn't start. Try again, or check it in Settings → Providers.`
+export const couldNotStart = (name = 'The provider'): string => `${name} couldn't start. Try again.`
 
 /** The sentence a person reads: no session id, owner id or internal state name. */
 export function describeUnavailable(reason: Unavailable, context: UnavailableContext = {}): string {

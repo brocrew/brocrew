@@ -59,6 +59,7 @@ class AnsweredRefusal extends Error {
   constructor(
     readonly reason: LaunchRefusal,
     said: string,
+    readonly detail: string | null,
   ) {
     super(said)
   }
@@ -71,6 +72,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
   const approvalChoices: SessionCommands['approvalChoices'] = new Map()
   const launchError = ref<string | null>(null)
   const launchRefusal = ref<LaunchRefusal | null>(null)
+  const launchDetail = ref<string | null>(null)
   const resumeError = ref<string | null>(null)
   const lookError = ref<string | null>(null)
   const placedError = ref<string | null>(null)
@@ -204,11 +206,16 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
    * Why a message did not go, said while the person was elsewhere or before their press had its
    * record back: kept until a press shows the conversation, then said beside its box.
    */
-  const unseenRefusals = new Map<string, string>()
+  const unseenRefusals = new Map<string, { said: string; detail: string | null }>()
 
-  function keepForTheirReturn(record: SessionRecord, sessionId: string, said: string | null): void {
+  function keepForTheirReturn(
+    record: SessionRecord,
+    sessionId: string,
+    said: string | null,
+    detail: string | null = null,
+  ): void {
     if (said !== null && (record.meta === null || leftWhileBusy.has(sessionId)))
-      unseenRefusals.set(sessionId, said)
+      unseenRefusals.set(sessionId, { said, detail })
   }
 
   function letGoIfLeft(sessionId: string): void {
@@ -347,7 +354,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     into: Ref<string | null>,
     gesture: string,
     action: (launchKey: string) => Promise<T>,
-    refused?: (sentence: string, reason: LaunchRefusal | null) => void,
+    refused?: (sentence: string, reason: LaunchRefusal | null, detail: string | null) => void,
   ): Promise<T | undefined> {
     const key = nextLaunchKey()
     inFlight.set(gesture, key)
@@ -355,6 +362,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     resumeError.value = null
     placedError.value = null
     launchRefusal.value = null
+    launchDetail.value = null
     try {
       return await action(key)
     } catch (cause) {
@@ -362,9 +370,13 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       if (answered === 'cancelled') return undefined
       if (!cancelled.has(key)) {
         const said = readableError(cause)
-        if (gesture === NEW_LAUNCH && inFlight.get(gesture) === key) launchRefusal.value = answered
+        const detail = cause instanceof AnsweredRefusal ? cause.detail : null
+        if (gesture === NEW_LAUNCH && inFlight.get(gesture) === key) {
+          launchRefusal.value = answered
+          launchDetail.value = detail
+        }
         if (inFlight.get(gesture) === key) into.value = said
-        refused?.(said, answered)
+        refused?.(said, answered, detail)
       }
       return undefined
     } finally {
@@ -426,6 +438,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
 
     launchError,
     launchRefusal,
+    launchDetail,
     resumeError,
     lookError,
     placedError,
@@ -445,7 +458,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
         async (launchKey) => {
           const answer = await bridge.createSession({ ...input, launchKey, answerARefusal: true })
           if ('refused' in answer) {
-            throw new AnsweredRefusal(answer.refused.reason, answer.refused.said)
+            const { reason, said, detail } = answer.refused
+            throw new AnsweredRefusal(reason, said, detail ?? null)
           }
           return answer
         },
@@ -524,7 +538,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
         const unseen = by === 'press' ? unseenRefusals.get(sessionId) : undefined
         if (unseen !== undefined) {
           unseenRefusals.delete(sessionId)
-          into.error = unseen
+          into.error = unseen.said
+          into.errorDetail = unseen.detail
         }
         // As in `resume`.
         return sessions.get(handed.sessionId) === into ? handed.sessionId : null
@@ -573,6 +588,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       // Any refusal shown beside the box belongs to the previous message.
       starting.error = null
       starting.errorRefusedAs = null
+      starting.errorDetail = null
       unseenRefusals.delete(sessionId)
       starting.handover += 1
       try {
@@ -625,6 +641,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           if (this.isLive(went ?? sessionId)) {
             running.error = said
             running.errorRefusedAs = said === null ? null : refusal.launch
+            running.errorDetail = said === null ? null : (refusal.detail ?? null)
             return {
               sent: false,
               refusal,
@@ -634,11 +651,12 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           }
         }
         // Nothing runs here: keep the sentence for a later press, or show it on the record.
-        keepForTheirReturn(starting, sessionId, said)
+        keepForTheirReturn(starting, sessionId, said, refusal.detail)
         if (starting.meta === null) letGoUnlessAnotherHandOver(starting, sessionId)
         else {
           starting.error = said
           starting.errorRefusedAs = said === null ? null : refusal.launch
+          starting.errorDetail = said === null ? null : (refusal.detail ?? null)
         }
         return { sent: false, refusal, openHere: false }
       } finally {

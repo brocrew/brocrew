@@ -389,10 +389,10 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
     })
 
     it.each([
-      { didNotStart: false, said: 'Your message did not go in: the provider fell over.' },
+      { didNotStart: undefined, said: 'Your message did not go in: the provider fell over.' },
       {
-        didNotStart: true,
-        said: "Claude couldn't start. Try again, or check it in Settings → Providers.",
+        didNotStart: {},
+        said: "Claude couldn't start. Try again.",
       },
     ])(
       '⚑ a provider that FAILED as it started is a stop — $said',

@@ -110,6 +110,17 @@ it('a send refused while the person is elsewhere says why when they come back', 
   ])
 })
 
+it('what a program printed as it failed is behind Details, also after coming back', async () => {
+  const { s, gate } = await sendingFromA('Words meant for A')
+  await s.open(B, '')
+  const detail = 'ENOSPC: no space left on device'
+  gate.resolve({ notSent: { ...notSent.notSent, detail } })
+  await s.open(A, 'Words meant for A')
+  await s.says(notSent.notSent.said)
+  expect((s.view.q('error-details') as HTMLDetailsElement).open).toBe(false)
+  expect(s.view.q('error-details-text').textContent).toBe(detail)
+})
+
 it('a cancelled send does not come back with the other conversation’s refusal', async () => {
   const { s, gate, asked } = await sendingFromA('Words meant for A')
   await expect.poll(() => s.view.all('interrupt-session').length).toBe(1)

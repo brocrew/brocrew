@@ -125,7 +125,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       terminal: observed.billingRefused === true ? false : observed.fatal,
       repeat: 'same-message-once',
     })
-  if (observed.didNotStart === true)
+  if (observed.didNotStart !== undefined)
     return presented(observed, {
       message: couldNotStart(name),
       level: 'error',

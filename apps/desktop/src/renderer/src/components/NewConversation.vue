@@ -691,6 +691,7 @@ watch(
               :data-cy="props.team ? 'start-as-agent-refused' : undefined"
               :error="props.error"
               :summary="launchSummary"
+              :detail="props.errorDetail"
               :text-cy="props.team ? 'start-as-agent-error' : 'command-error'"
             />
             <SignInPanel

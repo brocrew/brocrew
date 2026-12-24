@@ -872,7 +872,8 @@ describe('240 §3 · the CLI’s stderr is back in the sentence a person reads',
     { when: 'before its conversation began', began: false },
     { when: 'after it', began: true },
   ])('says whether the program ended $when', async ({ began }) => {
-    const { fq, events, consumer } = await startWithStderr()
+    const { fq, events, consumer, write } = await startWithStderr()
+    write('ENOSPC: no space left on device\n')
     if (began) {
       fq.emit(init('sess_1', '/tmp/x'))
       await vi.waitFor(has(events, (e) => e.type === 'session'))
@@ -883,7 +884,11 @@ describe('240 §3 · the CLI’s stderr is back in the sentence a person reads',
 
     const fatal = events.find((e) => e.type === 'error' && e.fatal === true)
     if (began) expect(fatal).not.toHaveProperty('didNotStart')
-    else expect(fatal).toMatchObject({ didNotStart: true })
+    else {
+      expect(fatal).toMatchObject({
+        didNotStart: { printed: 'ENOSPC: no space left on device' },
+      })
+    }
   })
 
   it('⛔ …and on the OTHER unexpected ending: a stream that throws rather than closing', async () => {

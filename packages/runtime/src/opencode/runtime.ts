@@ -79,7 +79,11 @@ export class OpencodeRuntime implements AgentRuntime {
     })
     try {
       assertNotCancelled(context.signal, 'opencode start')
-      const transport = this.transportFactory({ program: this.command, ...prepared.launch })
+      const transport = this.transportFactory({
+        program: this.command,
+        key: this.connection.apiKey,
+        ...prepared.launch,
+      })
       context.startPhases?.('spawned')
       handle = new OpencodeSessionHandle(transport, prepared, {
         cwd,

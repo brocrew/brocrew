@@ -269,7 +269,7 @@ export function foldEvent(
             event.presentation?.level ?? (event.fatal ? 'error' : 'warn'),
             shown,
             event.presentation?.providersWords === true,
-            event.didNotStart === true ? event.message : undefined,
+            event.didNotStart?.printed,
           )
         state.lastError = {
           raw: event.message,

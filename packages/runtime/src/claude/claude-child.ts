@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import type { SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
 import { withTimeout } from '../internal/bounded'
+import { whatItPrinted } from '../internal/what-it-printed'
 import {
   claudeProcessGroups,
   ownClaudeProcessGroup,
@@ -47,6 +48,8 @@ export interface ClaudeChildWitness {
   close(): Promise<void>
   /** At most the newest STDERR_TAIL_BYTES characters. */
   readonly stderrTail: string
+  /** The same for a person to read, without keys; undefined when it said nothing. */
+  readonly printed: string | undefined
   /**
    * The error of a spawn that produced no process, or null; start and resume report it. Node
    * emits it on nextTick, so one setImmediate is enough to see it.
@@ -102,12 +105,14 @@ export function watchClaudeChild(
    */
   const nothingRunning = Promise.resolve()
   let stderrTail = ''
+  let childEnv: SpawnOptions['env'] = {}
   let spawnFailure: Error | null = null
   let group: ClaudeProcessGroup | undefined
 
   return {
     spawn(options: SpawnOptions): SpawnedProcess {
       const spawned = spawnChild(options)
+      childEnv = options.env
       child = spawned
       group = claudeProcessGroups.get(spawned)
       group?.identify(sessionId)
@@ -153,6 +158,9 @@ export function watchClaudeChild(
     },
     get stderrTail(): string {
       return stderrTail
+    },
+    get printed(): string | undefined {
+      return whatItPrinted(stderrTail, childEnv)
     },
     get quiesced(): Promise<void> {
       return group?.quiesced ?? (child === null ? nothingRunning : childExited)

@@ -14,6 +14,7 @@ import {
   type TableReading,
   type TableRow,
 } from './windows-tree'
+import { whatItPrinted } from './what-it-printed'
 import { isRecord } from '../wire-values'
 
 /**
@@ -36,7 +37,15 @@ export class StdioRequestRefused extends Error {
  * Terminal error when the child exits, told apart by type from a failed spawn and from our own
  * close. No `name`, for the same reason as StdioRequestRefused.
  */
-export class StdioExited extends Error {}
+export class StdioExited extends Error {
+  constructor(
+    message: string,
+    /** What it printed, for a person to read ({@link whatItPrinted}). */
+    readonly printed?: string,
+  ) {
+    super(message)
+  }
+}
 
 export type StdioIncoming =
   | { kind: 'notification'; method: string; params: unknown }
@@ -79,6 +88,8 @@ export interface SpawnStdioOptions {
   jsonrpc?: boolean
   /** Required, and it replaces the inherited environment: to inherit, write `env: process.env`. */
   env: NodeJS.ProcessEnv
+  /** A key the child was handed in some other way than a variable of its own. */
+  key?: string | undefined
   cwd?: string
   /** Most stderr kept, by string length, not bytes. */
   stderrTailBytes?: number
@@ -163,8 +174,12 @@ export class SpawnStdioTransport implements StdioTransport {
   readonly quiesced: Promise<void>
   private markQuiesced!: () => void
   private markExited!: () => void
-  private readonly opts: Required<Omit<SpawnStdioOptions, 'cwd' | 'env' | 'name' | 'jsonrpc'>>
+  private readonly opts: Required<
+    Omit<SpawnStdioOptions, 'cwd' | 'env' | 'key' | 'name' | 'jsonrpc'>
+  >
   protected readonly name: string
+  private readonly childEnv: NodeJS.ProcessEnv
+  private readonly key: string | undefined
   private readonly envelope: Record<string, unknown>
 
   constructor(command: string, args: string[], options: SpawnStdioOptions) {
@@ -176,6 +191,8 @@ export class SpawnStdioTransport implements StdioTransport {
       processTable: options.processTable ?? readTable,
     }
     this.name = options.name
+    this.childEnv = options.env
+    this.key = options.key
     this.envelope = options.jsonrpc === true ? { jsonrpc: '2.0' } : {}
     const groupQuiet = new Promise<void>((resolve) => {
       this.markQuiesced = resolve
@@ -334,12 +351,18 @@ export class SpawnStdioTransport implements StdioTransport {
     this.endedAt = fileTimeOf(Date.now())
     this.markExited()
     void this.reapGroup()
-    void this.stdoutDone.then(() => this.terminate(new StdioExited(this.exitMessage())))
+    void this.stdoutDone.then(() =>
+      this.terminate(new StdioExited(this.exitMessage(), this.printed())),
+    )
   }
 
   /** What a person reads when the child exits by itself: the stderr tail, unless a provider knows better. */
   protected exitMessage(): string {
     return `${this.name} exited${this.stderrSuffix()}`
+  }
+
+  private printed(): string | undefined {
+    return whatItPrinted(this.stderrTail, this.childEnv, this.key)
   }
 
   /** What a request still out is rejected with when this app closes the transport. */

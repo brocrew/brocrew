@@ -17,6 +17,8 @@ export interface OpencodeLaunch {
   readonly program: string
   readonly cwd: string
   readonly env: NodeJS.ProcessEnv
+  /** The connection's key, which its configuration carries. */
+  readonly key?: string | undefined
 }
 
 /** The ACP child behind an interface, so tests can script it. */
@@ -26,8 +28,14 @@ export type OpencodeTransportFactory = (launch: OpencodeLaunch) => StdioTranspor
  * `opencode acp` speaks line-framed JSON-RPC, so it takes the transport that already owns a
  * child, its descendants and their exit: `acp` runs its server as a child of its own.
  */
-export const spawnOpencodeAcp: OpencodeTransportFactory = ({ program, cwd, env }) =>
-  new SpawnStdioTransport(program, ['acp'], { cwd, env, name: 'opencode acp', jsonrpc: true })
+export const spawnOpencodeAcp: OpencodeTransportFactory = ({ program, cwd, env, key }) =>
+  new SpawnStdioTransport(program, ['acp'], {
+    cwd,
+    env,
+    key,
+    name: 'opencode acp',
+    jsonrpc: true,
+  })
 
 /**
  * The connection is OpenCode's only source, under an id of this app's own: no saved account and

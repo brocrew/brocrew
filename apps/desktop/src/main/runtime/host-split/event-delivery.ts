@@ -340,9 +340,9 @@ export class EventDelivery {
         .providerFailedWith()
         .set(
           session.id,
-          event.didNotStart === true
-            ? couldNotStart(PROVIDER_NAME[session.provider])
-            : `Your message did not go in: ${event.message}`,
+          event.didNotStart === undefined
+            ? `Your message did not go in: ${event.message}`
+            : couldNotStart(PROVIDER_NAME[session.provider]),
         )
     }
     if (

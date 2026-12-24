@@ -237,7 +237,7 @@ describe('the sentence a refused open shows a person (100)', () => {
   ] as const)(
     '%s that can’t start is named, with what to do, new or reopened',
     (provider, name) => {
-      const said = `${name} couldn't start. Try again, or check it in Settings → Providers.`
+      const said = `${name} couldn't start. Try again.`
       expect(describeUnavailable('its-provider-could-not-be-started', { provider })).toBe(said)
       expect(
         describeUnavailable('its-provider-could-not-be-started', { provider, reopening: true }),

@@ -234,16 +234,17 @@ it('opens all provider warning words and retains independent recovery controls a
 
 it('keeps what a program printed as it failed to start behind Details', () => {
   const state = createTranscript()
-  const message = 'Claude Code process exited with code 1. stderr: fictional'
+  const message = 'Claude Code process exited with code 1'
+  const didNotStart = { printed: 'ENOSPC: no space left on device' }
   const presentation = {
     message: "Claude couldn't start.",
     level: 'error',
     terminal: true,
   } as const
-  applyEvent(state, { type: 'error', message, fatal: true, didNotStart: true, presentation }, AT)
+  applyEvent(state, { type: 'error', message, fatal: true, didNotStart, presentation }, AT)
   const item = state.items.find((one) => one.kind === 'notice')!
   const view = mount(NoticeEntry, { item: { ...item, at: AT } }, { width: 760 })
   expect(view.q('what-the-notice-says').textContent).toBe(presentation.message)
   expect((view.q('error-details') as HTMLDetailsElement).open).toBe(false)
-  expect(view.q('error-details-text').textContent).toBe(message)
+  expect(view.q('error-details-text').textContent).toBe(didNotStart.printed)
 })
