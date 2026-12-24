@@ -62,6 +62,9 @@ export function useLaunchConnection(
     if (held === undefined || props.team) return false
     // Only one known not to be the subscription, which is never dropped here.
     if (kinds.signsIn(props.defaultProvider, held) !== false) return false
+    // One a person added goes with its record: the list below can be older than it.
+    if (!kinds.isBuiltIn(props.defaultProvider, held))
+      return recorded.value.length > 0 && !recorded.value.some(({ id }) => id === held)
     const offered = lists.value.choices(props.defaultProvider)?.connections
     return offered !== undefined && !offered.some(({ id }) => id === held)
   })
