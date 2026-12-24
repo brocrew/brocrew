@@ -40,6 +40,7 @@ heal)
   disk) D exec $3 bash -c 'rm -f /home/fill /home/fill2; df -h /home | tail -1' ;;
   esac ;;
 sleepers) D exec $2 bash -c 'n=0; for p in $(pgrep -x sleep); do [ "$(tr "\0" " " < /proc/$p/cmdline)" = "sleep 3000 " ] && n=$((n+1)); done; echo $n' ;;
+mem) D exec $2 bash -c 'for p in $(pgrep -u walk); do n=$(cat /proc/$p/comm 2>/dev/null); m=$(awk "/^Pss:/{print int(\$2/1024)}" /proc/$p/smaps_rollup 2>/dev/null); echo "$n:${m}MB"; done | grep -Ei "claude|codex|node|MainThread" | paste -sd" "' ;;
 heard) D exec $2 bash -c 'grep -E "heard [0-9]+ times" /run/user/1001/turns.log | cut -c1-420' ;;
 impatient) D exec $2 sysctl -w net.ipv4.tcp_retries2=${3:-8} ;;
 ran) D exec $2 bash -c 'wc -l /home/walk/w/ran.txt 2>&1; cat /home/walk/w/ran.txt 2>/dev/null' ;;

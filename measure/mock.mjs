@@ -30,6 +30,14 @@ const personSaid = (text) => {
 }
 
 const QUESTION = (n) => ({ who_answers: 'a-person', question: `Which flour, try ${n}?`, options: ['Rye', 'Wheat'] })
+// Made-up conversations for pictures: what the person says, what the agent answers, and how it gets there.
+const STORY = {
+  'Why does the checkout page take so long?': { reply: 'The product list is loaded twice on every visit. I wrote down what I found, with the times before and after, in reports/checkout.md.\n\nShall I fix it?' },
+  'Yes, fix it.': { as: 'slow 900', reply: 'Done.' },
+  'Run the long import test in the background.': { as: 'BACKGROUND sleep 3000 THEN', reply: "It runs in the background. I'll look at the result when it's done." },
+  'Write the release notes.': { reply: 'The release notes are in /tmp/walk-story/release-notes.md.' },
+  'Tidy up the old branches.': { reply: 'Done. 14 old branches are gone; main and the two open ones stay.' },
+}
 const HEARD = (body) => (body.match(/your background work there stopped|stopped your background work/g) ?? []).length
 const BETWEEN = 'BETWEEN THE STEPS: the first one is through.'
 
@@ -55,7 +63,7 @@ async function answerClaude(req, res, body) {
   const model = asked.model ?? 'stand-in'
   note(`claude turn ${n} (${model}, ${asked.stream ? 'streamed' : 'whole'}): ${mine.length} person messages: ${JSON.stringify(mine)}`)
   if (HEARD(body)) note(`claude turn ${n}: heard ${HEARD(body)} times what stopped; the last words: ${JSON.stringify(mine.at(-1)).slice(0, 220)}`)
-  const last = mine.at(-1) ?? ''
+  const told = STORY[mine.at(-1)], last = told?.as ?? mine.at(-1) ?? ''
   const id = `msg_standin_${n}_${Date.now()}`
   const parts = (asked.messages ?? []).flatMap((m) => (Array.isArray(m.content) ? m.content.map((part) => ({ role: m.role, ...part })) : [{ role: m.role, type: 'text', text: m.content }]))
   for (const p of parts.filter((one) => one.type === 'tool_result')) note(`claude turn ${n}: tool answered: ${JSON.stringify(p.content).slice(0, 300)}`)
@@ -110,7 +118,7 @@ async function answerClaude(req, res, body) {
       return
     }
   }
-  const text = asks ? `Answer ${n}. ASKED.` : /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows}` : behind ? (woken ? `Answer ${n}. WOKEN BY MY OWN WORK.` : `Answer ${n}. LEFT IT RUNNING.`) : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. ${seen}`
+  const text = told ? told.reply : asks ? `Answer ${n}. ASKED.` : /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows}` : behind ? (woken ? `Answer ${n}. WOKEN BY MY OWN WORK.` : `Answer ${n}. LEFT IT RUNNING.`) : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. ${seen}`
   if (!asked.stream) {
     res.writeHead(200, { 'content-type': 'application/json' }).end(
       JSON.stringify({ id, type: 'message', role: 'assistant', model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }),
@@ -228,7 +236,7 @@ createServer((req, res) => {
       }
     }
     const knows = () => input.filter((i) => /_call_output$/.test(i.type) || (i.type === 'message' && i.role === 'assistant' && textOf(i).includes(BETWEEN))).map((i) => (i.type === 'message' ? BETWEEN : typeof i.output === 'string' ? i.output : JSON.stringify(i.output))).join(' + ')
-    const text = asks ? `Answer ${n}. ASKED.` : /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows()}` : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : pending ?? `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. I also see ${(asked.input ?? []).filter((item) => item.type === 'message' && item.role === 'assistant').length} answers of mine.`
+    const text = STORY[mine.at(-1)] ? STORY[mine.at(-1)].reply : asks ? `Answer ${n}. ASKED.` : /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows()}` : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : pending ?? `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. I also see ${(asked.input ?? []).filter((item) => item.type === 'message' && item.role === 'assistant').length} answers of mine.`
     send({
       type: 'response.output_item.done',
       item: { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text }] },

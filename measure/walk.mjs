@@ -11,7 +11,7 @@ const log = (...said) => console.log('STEP', ((Date.now() - t0) / 1000).toFixed(
 const sh = (...args) => { try { return execFileSync(join(here, 'measure/servers.sh'), args, { encoding: 'utf8', timeout: 90000 }).trim() } catch (e) { return 'FAILED ' + String(e.stdout ?? '') + String(e.stderr ?? e).slice(0, 300) } }
 let appDir = join(here, process.env.PART === 'older' || (process.env.PART === 'rules' && process.env.QUEUE === '1') || (process.env.PART === 'asks' && process.env.QUEUE === '3') ? 'other/apps/desktop' : 'apps/desktop')
 const open = async () => {
-  const app = await _electron.launch({ args: [appDir, `--user-data-dir=${join(root, 'data')}`, '--no-sandbox', '--password-store=basic'], executablePath: process.env.ELECTRON, env: { ...process.env, HOME: root }, timeout: 60000 })
+  const app = await _electron.launch({ args: [appDir, `--user-data-dir=${join(root, 'data')}`, '--no-sandbox', '--password-store=basic', ...(process.env.PART === 'drawings' ? ['--force-device-scale-factor=2'] : [])], executablePath: process.env.ELECTRON, env: { ...process.env, HOME: root }, timeout: 60000 })
   app.process().stdout.on('data', (d) => String(d).split('\n').filter((l) => /server|link|remote|interrupt|stop|clos|wait|put away|reopen|quit|shut/i.test(l)).forEach((l) => log('APP', l.slice(0, 260))))
   app.process().stderr.on('data', (d) => String(d).split('\n').filter((l) => /runtime|server|quit|shut/i.test(l) && !/dbus|gpu|gl_|vaapi/i.test(l)).forEach((l) => log('APPERR', l.slice(0, 260))))
   const page = await app.firstWindow(); await page.waitForFunction(() => window.api?.runtime !== undefined, null, { timeout: 60000 }); await page.setViewportSize({ width: 1280, height: 860 }).catch(() => {})
@@ -112,13 +112,13 @@ try {
       if (await page.locator('[data-cy=server-folder]').count()) await page.locator('[data-cy=server-folder]').first().fill('/home/walk/w')
       const free = await until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 60), sent = await press('[data-cy=send-prompt]')
       const row = await until(async () => (conv[name] = (await ids()).find((id) => !before.has(id))) !== undefined, 40)
-      const answered = row.startsWith('not') ? 'no' : await until(async () => /Answer \d+\./.test(await words('main')), 40)
+      const answered = row.startsWith('not') ? 'no' : await until(async () => /Answer \d+\.|Shall I fix it|look at the result|release-notes\.md|old branches are gone/.test(await words('main')), 40)
       log('BEGIN', name, 'on', box, '| page', shown, '|', picked, '| send free', free, sent, '| row', row, '| answer', answered, '| whole', ((Date.now() - from) / 1000).toFixed(1) + 's', '|', (await main()).slice(0, 260)); return !row.startsWith('not')
     }
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -319,6 +319,30 @@ try {
       await say('H-1', 'Refused 5.'); await wait(25000); await count('H-1', 'message 5 new key'); await begin('N-2', H, 'Refused 6.'); await wait(6000); await count('N-2', 'message 6 new key')
       await wait(320000); await say('H-1', 'Refused 7.'); await wait(25000); await count('H-1', 'message 7 after idle'); await settings('at the end')
       await again('refused'); await wait(6000); await count('H-1', 'opened again'); await count('N-1', 'opened again'); await end()
+    }
+    if (PART === 'drawings') {
+      // Real pages with a made-up story, and the proposed words put into them for the picture only.
+      const { mkdirSync, writeFileSync } = await import('node:fs'); mkdirSync('/tmp/walk-story/product photos', { recursive: true }); writeFileSync('/tmp/walk-story/release-notes.md', 'Made up.\n'); writeFileSync('/tmp/walk-story/product photos/one.txt', 'Made up.\n')
+      const dress = () => page.evaluate(() => { const swap = [['Kept words 1.', 'Check the backups.'], ['Kept words 2.', 'And yesterday?'], ['Claude box', 'Build server'], ['Helper box', 'Test server'], ['Codex box', 'Old server'], ['Second box', 'Spare server'], ['sleep 3000', 'npm run test:import'], ['A made-up step', 'Import test']]; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let t = walk.nextNode(); t; t = walk.nextNode()) for (const [a, b] of swap) if (t.nodeValue.includes(a)) t.nodeValue = t.nodeValue.replaceAll(a, b) })
+      const picture = async (name) => { await dress(); await shot(`draw-${name}`); log('PICTURE', name) }
+      await begin('N-1', LOCAL, 'Write the release notes.', 'choose-auto'); await wait(2500); await picture('path-local'); const control = await page.evaluate(() => document.querySelector('[data-cy=transcript] .message-path')?.outerHTML ?? 'none'); log('CONTROL', control.slice(0, 900))
+      await begin('X-1', 'Helper box', 'Tidy up the old branches.', 'choose-auto'); await begin('B-1', H, 'Run the long import test in the background.', 'choose-auto'); await wait(2500); await picture('background-today'); log('MEMORY', sh('mem', hung))
+      await begin('A-1', H, 'Why does the checkout page take so long?', 'choose-auto'); await wait(2500); await picture('path-today')
+      log('DRAWN', await page.evaluate((control) => { const p = [...document.querySelectorAll('[data-cy=transcript] p')].find((e) => e.textContent.includes('reports/checkout.md')); if (!p) return 'no such words'; const made = control.replaceAll('/tmp/walk-story/release-notes.md', 'reports/checkout.md'); p.innerHTML = p.innerHTML.replace('reports/checkout.md', made); return 'ok' }, control)); await wait(300); await picture('path-proposed')
+      const drop = async (path) => { const box = await page.locator('[data-cy=prompt-input]').first().boundingBox(), cdp = await page.context().newCDPSession(page), x = box.x + 60, y = box.y + 20, data = { items: [], files: [path], dragOperationsMask: 1 }; for (const type of ['dragEnter', 'dragOver', 'drop']) { await cdp.send('Input.dispatchDragEvent', { type, x, y, data }); await wait(200) } await wait(1200) }
+      await go('N-1'); await go('A-1'); await drop('/tmp/walk-story/product photos'); await say('A-1', 'Use these pictures.'); await wait(2500); await picture('folder-today')
+      log('DRAWN', await page.evaluate(() => { const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let t = walk.nextNode(); t; t = walk.nextNode()) if (/A folder cannot be copied to a server yet/.test(t.nodeValue)) { t.nodeValue = "A folder can't be sent to a server. Send it as a .zip file, or name a folder that is already there."; return 'ok' } return 'no such words' })); await picture('folder-proposed')
+      await page.locator('[data-cy=prompt-input]').first().fill('').catch(() => {}); for (let i = 0; i < 3; i++) { await press('[data-cy^=detach-]'); await wait(200) }
+      await say('A-1', 'Yes, fix it.'); await wait(4000); log('MEMORY', sh('mem', hung)); log('NETWORK GOES', sh('hit', 'network', hung)); log('NOTICED', await until(async () => /Disconnected\./.test((await words('main')).slice(0, 300)), 150)); await picture('header-away')
+      const rows = () => page.evaluate((ids) => Object.entries(ids).map(([name, id]) => { const e = document.querySelector(`[data-cy="open-session-${id}"]`); return `${name}: ${(e?.closest('.conversation-row') ?? e)?.querySelector('small')?.outerHTML?.slice(0, 700)}` }), conv)
+      // Which words a row would say: where it runs in place of a folder name, and that its server is away.
+      const redraw = (where) => page.evaluate(([ids, says, where]) => Object.entries(says).map(([name, [word, place]]) => { const id = ids[name]; let done = 0; for (const e of document.querySelectorAll(where === 'rail' ? `[data-cy="open-session-${id}"]` : `[data-session="${id}"], [data-id="${id}"], [data-cy*="${id}"]`)) { const small = (e.closest('.conversation-row') ?? e).querySelector('small'); if (!small) continue; const spans = [...small.querySelectorAll(':scope > span')]; if (spans.length >= 3) { if (word) spans[1].textContent = word; spans[2].textContent = place; done++ } } return `${name} ${done}` }), [conv, { 'A-1': ['Disconnected.', 'Build server'], 'B-1': ['Disconnected.', 'Build server'], 'H-1': [null, 'Build server'], 'X-1': [null, 'Test server'] }, where])
+      await go('B-1'); await wait(1200); log('B-1 SAYS', (await words('main')).slice(0, 260)); await go('H-1'); await wait(1200); log('H-1 SAYS', (await words('main')).slice(0, 260))
+      await go('N-1'); await wait(1200); log('ROWS', JSON.stringify(await rows())); await picture('list-today'); log('REDRAWN', JSON.stringify(await redraw('rail'))); await picture('list-proposed')
+      const press_ = (text) => page.evaluate((text) => { const b = [...document.querySelectorAll('main button, main [role=tab], main a')].find((e) => e.offsetParent && e.innerText.trim() === text); b?.click(); return b ? 'ok' : 'none' }, text)
+      await go('A-1'); log('GRAPH', await press_('Graph')); await wait(2500); await picture('graph-today'); log('GRAPH CARD', await page.evaluate(() => [...document.querySelectorAll('[data-cy^="forest-row-"]')].map((e) => e.outerHTML.slice(0, 1500)).join(' ### '))); await press_('Conversation')
+      log('TEAM', await press('[data-cy=rail-team]')); await wait(2500); await picture('team-today'); log('TEAM CARD', await page.evaluate(() => document.querySelector('[data-cy=team-members]')?.outerHTML.slice(0, 6000)))
+      await end()
     }
     if (PART === 'behind') {
       // A command left in the background is stopped by the server once it notices the loss; is the agent told, and once? And commands that ended meanwhile: which time do their rows show?
