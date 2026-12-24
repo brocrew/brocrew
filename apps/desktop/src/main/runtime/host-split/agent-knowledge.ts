@@ -45,6 +45,7 @@ type AgentKnowledgeDeps = {
     | 'defaultApprovalMode'
     | 'defaultApprovalModeChosen'
     | 'externalMcpServers'
+    | 'hasWorkedOnAServer'
     | 'hasPendingMemoryAmendment'
     | 'hasPendingMethodChange'
     | 'memoryAmendmentsOf'
@@ -156,6 +157,7 @@ export class AgentKnowledge {
     return {
       profileId,
       stores: read.stores,
+      ...(this.deps.store.hasWorkedOnAServer(profileId) ? { alsoOnServers: true as const } : {}),
       amendments: this.deps.store.memoryAmendmentsOf(profileId),
       ...(this.deps.memoryKnowledge?.busy(profileId) ? { changing: true as const } : {}),
       ...(this.memoryHolding(profileId).hasUnfinishedMemoryChange
