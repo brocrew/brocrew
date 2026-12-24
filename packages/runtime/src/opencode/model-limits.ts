@@ -20,6 +20,8 @@ export interface ModelContext {
   readonly tokens: number
   /** The server says it runs the model on the engine that cuts a longer request to this. */
   readonly isKept: boolean
+  /** The most Ollama's own setting can give the model. */
+  readonly atMost: number
 }
 
 /** Ollama's own routes, beside its `/v1`. A keyed endpoint is not a model server to ask. */
@@ -104,7 +106,13 @@ export async function ollamaContexts(
     const { most, own, mlx } = limits[at]!
     const given = id === asked ? inForce : own > 0 ? own : isServers ? inForce : NaN
     const room = mlx ? most : Math.min(given, most > 0 ? most : Infinity)
-    if (room > 0) contexts.set(id, { tokens: room, isKept: id === asked && isCut })
+    if (room > 0)
+      contexts.set(id, {
+        tokens: room,
+        isKept: id === asked && isCut,
+        // A size of the model's own stands above the setting, which is cut to its maximum.
+        atMost: own > 0 ? own : most > 0 ? most : Infinity,
+      })
   }
   return contexts
 }

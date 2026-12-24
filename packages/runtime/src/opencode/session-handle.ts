@@ -477,7 +477,7 @@ export class OpencodeSessionHandle implements SessionHandle {
   private completePrompt(outcome: TurnOutcome, message?: string, refused?: RefusedLoginSaid): void {
     // Says why to whoever gave the work, in the line a person reads. A refused key has its own mark
     // and way forward.
-    const plain = modelFailure(message ?? '', this.prepared)?.presentation.message
+    const plain = this.plainly(message ?? '')?.presentation.message
     const why =
       message === undefined || refused?.loginRefused ? undefined : { message: plain ?? message }
     this.machine.completeTurn(outcome, message, undefined, 'the-open-turn', refused, why)
@@ -545,9 +545,15 @@ export class OpencodeSessionHandle implements SessionHandle {
     )
   }
 
+  /** The plain line for a failure, for the model in use. */
+  private plainly(said: string) {
+    const settingHelps = this.prepared.settingHelps(this.models.effective)
+    return modelFailure(said, { settingHelps, ifUnreached: this.prepared.ifUnreached })
+  }
+
   private emit(event: RuntimeEvent): void {
     this.coalescer.feed(
-      event.type === 'error' ? { ...event, ...modelFailure(event.message, this.prepared) } : event,
+      event.type === 'error' ? { ...event, ...this.plainly(event.message) } : event,
     )
   }
 
