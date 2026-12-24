@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { shellQuoted } from '@brobot2/shared/remote-server'
+import { AGENT_HOST_INSTALL_LIMIT_MS, shellQuoted } from '@brobot2/shared/remote-server'
 import type { AuthState } from '../src/auth-state'
 import { CODEX_PROTOCOL_VERSION } from '../src/codex/protocol-version'
 import { codexServerReadiness, type CodexServerSeams } from '../src/codex/server-readiness'
@@ -12,7 +12,12 @@ const ARM_BINARY = `codex/${CODEX_PROTOCOL_VERSION}/node_modules/@openai/codex-l
 const X64_BINARY = `codex/${CODEX_PROTOCOL_VERSION}/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex`
 
 let root: string
-let ran: { file: string; args: readonly string[]; env: Record<string, string | undefined> }[]
+let ran: {
+  file: string
+  args: readonly string[]
+  env: Record<string, string | undefined>
+  timeout: number | undefined
+}[]
 let steps: { npm: number; sandbox: number }
 let outcomes: {
   npm: number
@@ -34,8 +39,8 @@ function seams(arch = 'arm64'): CodexServerSeams {
     nodeFolder: '/node/bin',
     arch,
     sysctl: () => sysctl,
-    run: async (file, args, env) => {
-      ran.push({ file, args, env })
+    run: async (file, args, env, timeout) => {
+      ran.push({ file, args, env, timeout })
       if (file.endsWith('npm')) {
         steps.npm += 1
         if (outcomes.installLeavesTheProgram) {
@@ -101,10 +106,12 @@ it('installs the pinned Codex into its own folder when it is not there', async (
       join(root, `codex/${CODEX_PROTOCOL_VERSION}`),
       '--cache',
       join(root, 'npm-cache'),
-      `@openai/codex@${CODEX_PROTOCOL_VERSION}`,
+      // The program's own package, so that npm fails when its download does.
+      `@openai/codex-linux-arm64@npm:@openai/codex@${CODEX_PROTOCOL_VERSION}-linux-arm64`,
     ]),
   )
   expect(install.env['PATH']!.split(':')[0]).toBe('/node/bin')
+  expect(install.timeout).toBe(AGENT_HOST_INSTALL_LIMIT_MS)
 })
 
 it('finds the x86 program where the x86 package puts it', async () => {

@@ -1,7 +1,7 @@
 import { serverStepFailed, withDeadline, type ModelChoice } from '@brobot2/runtime'
 import {
   agentHostVersion,
-  AGENT_HOST_STEP_LIMIT_MS,
+  AGENT_HOST_INSTALL_LIMIT_MS,
   NO_ANSWER_IN_TIME,
   shellQuoted,
   type ServerState,
@@ -150,7 +150,7 @@ async function checkOnce(
         if (!(error instanceof OlderOneRunsATurn)) throw error
       })
     // A first readiness installs the provider on the server, which may take as long as it allows.
-    const answer = await ask<ServerState>('readiness', { provider }, AGENT_HOST_STEP_LIMIT_MS)
+    const answer = await ask<ServerState>('readiness', { provider }, AGENT_HOST_INSTALL_LIMIT_MS)
     // A sign-in or an admin step is done by the person, in a terminal on the Mac: the server's
     // command goes over ssh, with a terminal for sudo to ask its question.
     return (answer.state === 'not-signed-in' || answer.state === 'needs-admin') &&

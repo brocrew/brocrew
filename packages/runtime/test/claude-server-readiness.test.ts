@@ -90,6 +90,30 @@ it('installs with Anthropic’s own public installer, as a person runs it', () =
   expect(CLAUDE_SERVER_INSTALL).toBe('curl -fsSL https://claude.ai/install.sh | bash')
 })
 
+unixIt('waits for each download of the installer as long as it moves', async () => {
+  // A stand-in for the server's curl: it answers with an installer that downloads with curl too.
+  writeFileSync(
+    join(folder, 'new'),
+    `#!/bin/sh\n[ "$1" = auth ] && echo '{"loggedIn": true}'\ntrue\n`,
+  )
+  writeFileSync(
+    join(folder, 'curl'),
+    `#!/bin/sh
+printf '%s\\n' "$*" >> "$HOME/curls"
+case "$*" in *install.sh) echo 'curl -fsSL -o "$HOME/claude" https://downloads.example.test/claude' ;;
+*) cp "$HOME/new" "$HOME/claude"; chmod 755 "$HOME/claude" ;; esac
+`,
+    { mode: 0o755 },
+  )
+  const env = { PATH: `${folder}:/usr/bin:/bin`, HOME: folder }
+  expect((await claudeServerReadiness({ env })).state).toBe('ready')
+  const patience = '--connect-timeout 30 --speed-limit 1 --speed-time 60'
+  expect(readFileSync(join(folder, 'curls'), 'utf8').trim().split('\n')).toEqual([
+    `${patience} -fsSL https://claude.ai/install.sh`,
+    `${patience} -fsSL -o ${join(folder, 'claude')} https://downloads.example.test/claude`,
+  ])
+})
+
 unixIt('installs Claude when the server has none, then asks it for its sign-in', async () => {
   const { ran, install } = anInstall()
   expect(await claudeServerReadiness({ env: environment(), install })).toEqual({

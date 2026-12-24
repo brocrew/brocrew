@@ -14,17 +14,24 @@ export function programNotOnTheServer(provider: Provider, program: string): Star
   )
 }
 
+/**
+ * How curl waits for a download: as long as it moves, however slowly. It gives up when it cannot
+ * connect within half a minute, or when nothing has come for a whole one.
+ */
+export const WHILE_IT_MOVES = '--connect-timeout 30 --speed-limit 1 --speed-time 60'
+
 /** Runs one step of a provider's set-up on the server, as long as any server step may take. */
 export function runServerStep(
   file: string,
   args: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
+  timeout = AGENT_HOST_STEP_LIMIT_MS,
 ): Promise<{ code: number; output: string }> {
   return new Promise((resolve) =>
     execFile(
       file,
       [...args],
-      { env: { ...process.env, ...env }, timeout: AGENT_HOST_STEP_LIMIT_MS },
+      { env: { ...process.env, ...env }, timeout },
       (error, stdout, stderr) =>
         resolve({
           code: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,

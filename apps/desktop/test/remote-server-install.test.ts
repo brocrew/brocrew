@@ -850,7 +850,9 @@ exit 6
       expect(answer.printed).toContain('curl: (6) Could not resolve host: nodejs.org')
       expect(readdirSync(join(home, '.brocrew/node')), 'a failed try leaves nothing').toEqual([])
       const args = readFileSync(join(server, 'curl.log'), 'utf8').trim().split('\n')
-      expect(args.slice(1, 3)).toEqual(['--max-time', '120'])
+      // As long as it moves: no limit on the whole of it.
+      expect(args.join(' ')).toContain('--connect-timeout 30 --speed-limit 1 --speed-time 60')
+      expect(args).not.toContain('--max-time')
       expect(answer.command).toBeUndefined()
     })
 
