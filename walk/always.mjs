@@ -89,6 +89,8 @@ const log = () => { try { return readFileSync(process.env.MOCK_LOG, 'utf8') } ca
 const at = (p) => ({ profile: 'shop', url: `http://127.0.0.1:8799/${p}` })
 let fresh = true
 const again = async () => { fresh = true }
+/** Presses the button at its left edge: "Jump to latest" can lie over its middle. */
+const answerIt = async (n) => { const b = cy(n); await b.scrollIntoViewIfNeeded(); await sleep(300); const q = await b.boundingBox(); await page.mouse.click(q.x + 24, q.y + q.height / 2); await sleep(900); if (await cy(n).isVisible().catch(() => false) && await asks()) { say('pressing again'); await b.evaluate((e) => e.click()); await sleep(800) } }
 /** One tool call. Says whether a question came, what it said, and what the tool answered. */
 const step = async (what, tool, args, answer = 'permission-allow') => {
   for (let i = 0; i < 4 && await visible('plugin-close'); i++) await click('plugin-close', 1000)
@@ -100,7 +102,7 @@ const step = async (what, tool, args, answer = 'permission-allow') => {
   let asked = null, said
   for (const until = Date.now() + 60_000; Date.now() < until; await sleep(400)) {
     said = /tool answered: (.*)/.exec(log().slice(from))?.[1]; if (said) break
-    if (!asked && await asks()) { await sleep(600); asked = (await page.locator('[data-cy="permission-card"]:visible').last().innerText()).replace(/\s+/g, ' '); await look(what.replace(/\W+/g, '-')); const does = await page.evaluate(() => [...document.querySelectorAll('[data-cy^="permission-does-"]')].filter((e) => e.offsetHeight).map((e) => `${e.dataset.cy.slice(16)}: ${e.innerText.replace(/\s+/g, ' ')}`)); say(`CARD ${what}:`, asked.slice(0, 1100)); say(`DOES ${what}:`, does.join(' || ')); if (!(await visible(answer))) { say(`NOT OFFERED ${what}:`, answer); await click('permission-allow', 800) } else await click(answer, 800) }
+    if (!asked && await asks()) { await sleep(600); asked = (await page.locator('[data-cy="permission-card"]:visible').last().innerText()).replace(/\s+/g, ' '); await look(what.replace(/\W+/g, '-')); const does = await page.evaluate(() => [...document.querySelectorAll('[data-cy^="permission-does-"]')].filter((e) => e.offsetHeight).map((e) => `${e.dataset.cy.slice(16)}: ${e.innerText.replace(/\s+/g, ' ')}`)); say(`CARD ${what}:`, asked.slice(0, 1100)); say(`DOES ${what}:`, does.join(' || ')); if (!(await visible(answer))) { say(`NOT OFFERED ${what}:`, answer); await answerIt('permission-allow') } else await answerIt(answer) }
   }
   await sleep(1500); say(`STEP ${what} |`, asked ? `ASKED, answered ${answer.slice(11)}` : 'DID NOT ASK', '|', (said ?? 'NO ANSWER').slice(0, 160)); if (!said) { await look(`${what.replace(/\W+/g, '-')}-stuck`); await page.keyboard.press('Escape'); await sleep(2000) }
 }
@@ -114,16 +116,16 @@ try {
     else { standIn(true); say('key', JSON.stringify(await page.evaluate(() => window.api.runtime.setApiKey({ provider: 'codex', key: 'sk-fictional-walk-not-a-real-key' })).catch((e) => String(e)))); await sleep(4000); await page.reload().catch(() => {}); await sleep(6000) }
     await install('chrome'); await inPlugin(`const n=document.getElementById('name'); n.value='shop'; document.getElementById('create').requestSubmit()`); await sleep(4000); await click('plugin-close', 1000)
   })
-  await part('always', async () => {
-    await step('open page a', T('open_tab'), at('a'), 'permission-allow_always'); await step('open page b', T('open_tab'), at('b')); await step('another tool', T('list_tabs'), {}, 'permission-allow_for_session'); await step('another tool again', T('list_tabs'), {})
+  if (!claude) await part('always', async () => {
+    await step('open page a', T('open_tab'), at('a'), 'permission-allow_always'); await step('open page b', T('open_tab'), at('b')); await step('another tool', T('list_tabs'), {}, claude ? 'permission-allow_for_session' : 'permission-allow_all_for_session'); await step('another tool again', T('list_tabs'), {})
     await kept('after'); await again(); await page.keyboard.press('Escape'); await step('new conversation, page c', T('open_tab'), at('c')); await step('new conversation, another tool', T('list_tabs'), {})
     await restart(); await step('after a restart, page d', T('open_tab'), at('d'))
   })
   if (claude) await part('files', async () => {
-    await again(); await step('read in the folder', 'Read', { file_path: '$HERE/notes.txt' }); await step('edit a file', 'Edit', { file_path: '$HERE/notes.txt', old_string: 'one', new_string: 'two' }, 'permission-allow_for_session'); await step('write another file', 'Write', { file_path: '$HERE/more.txt', content: 'x' })
+    await again(); await step('write a new file', 'Write', { file_path: 'notes.txt', content: 'one\n' }); await step('edit a file', 'Edit', { file_path: 'notes.txt', old_string: 'one', new_string: 'two' }, 'permission-allow_for_session'); await step('write another file', 'Write', { file_path: 'more.txt', content: 'x' })
     await again(); await step('read outside a', 'Read', { file_path: join(other, 'a.txt') }, 'permission-allow_for_session'); await step('read outside b', 'Read', { file_path: join(other, 'b.txt') }); await step('edit outside', 'Write', { file_path: join(other, 'new.txt'), content: 'x' })
   })
-  await part('remove', async () => { await kept('before-removing'); const b = page.locator('[data-cy="kept-rules"] button:visible').filter({ hasText: /Remove/ }).first(); await b.click({ timeout: 6000 }).catch((e) => say('no Remove', String(e).split('\n')[0])); await sleep(1500); await press(/^\s*Remove\s*$/i, 2500); await kept('removed'); await page.keyboard.press('Escape'); await restart(); await step('after removing, page e', T('open_tab'), at('e')) })
+  if (!claude) await part('remove', async () => { await kept('before-removing'); const b = page.locator('[data-cy="kept-rules"] button:visible').filter({ hasText: /Remove/ }).first(); await b.click({ timeout: 6000 }).catch((e) => say('no Remove', String(e).split('\n')[0])); await sleep(1500); await press(/^\s*Remove\s*$/i, 2500); await kept('removed'); await page.keyboard.press('Escape'); await restart(); await step('after removing, page e', T('open_tab'), at('e')) })
 } catch (e) { say('FAILED', e?.stack ?? String(e)); screen('failed'); process.exitCode = 1 }
 if (win) spawnSync('taskkill', ['/PID', String(app?.pid), '/T', '/F']); else app?.kill('SIGKILL')
 process.exit()

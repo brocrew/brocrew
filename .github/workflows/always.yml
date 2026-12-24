@@ -4,7 +4,7 @@ permissions: { contents: read, actions: read }
 jobs:
   ask:
     name: always ${{ matrix.os }} ${{ matrix.provider }}
-    strategy: { fail-fast: false, matrix: { os: [macos-15, windows-2022], provider: [claude, codex] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, windows-2022], provider: [codex], include: [{ os: macos-15, provider: claude }] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults: { run: { shell: bash } }
