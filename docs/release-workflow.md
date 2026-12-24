@@ -43,7 +43,7 @@ A release is one run of `.github/workflows/release.yml`, started by a version ta
    | `latest-mac.yml` | |
 
 5. The release's required reviewer opens the draft, reads its files and notes, and approves the `release` deployment in Actions. The release then becomes public and latest.
-6. Right after publishing, update from the previous public version inside the app, on Windows and on a Mac: download the update, then press the button a person presses ("Restart to update" on Windows, "Update now" on a Mac). The check fails unless the new version comes back by itself with the data. The upgrade test in step 3 runs the installer itself, so it does not show this. `updates.restartNow()` works only on a Mac; on Windows the button calls `updates.restartWhenQuiet()`.
+6. Right after publishing, update from the previous public version inside the app, on Windows and on a Mac: download the update, then press the button a person presses ("Restart to update" on Windows, "Update now" on a Mac). The check fails unless the new version comes back by itself with the data. The tests in step 3 serve this run's files themselves, so they do not show that GitHub and brocrew.app serve them. `updates.restartNow()` works only on a Mac; on Windows the button calls `updates.restartWhenQuiet()`.
 
 If a job fails, nothing is public. Use "Re-run failed jobs" for a flaky step: re-running a build re-runs the upgrade test and the draft after it. A source fix needs a new version tag. Re-running the draft replaces an earlier draft of the same version; a version that is already published is never replaced.
 
