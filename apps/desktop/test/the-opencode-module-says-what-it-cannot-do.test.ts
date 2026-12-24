@@ -102,12 +102,19 @@ describe('the OpenCode module', () => {
 })
 
 describe('the installed OpenCode', () => {
-  const find = (installed: readonly string[], platform: NodeJS.Platform = 'darwin') =>
+  const find = (
+    installed: readonly string[],
+    platform: NodeJS.Platform = 'darwin',
+    real: Readonly<Record<string, string>> = {},
+  ) =>
     findOpencodeProgram({
       platform,
       homedir: '/Users/fern',
       env: { PATH: '/fictional/bin' },
       runs: (path) => installed.includes(path),
+      realpath: (path) => real[path] ?? path,
+      readText: (path) => (path === '/Users/fern/.npmrc' ? 'prefix=~/.npm-global\n' : null),
+      list: (folder) => (folder === '/Users/fern/.nvm/versions/node' ? ['v22.1.0'] : []),
     })
 
   it.each([
@@ -158,6 +165,33 @@ describe('the installed OpenCode', () => {
     expect(() => find([])).toThrow(
       "BroCrew found no OpenCode. If it's updating, try again in a moment. If not, install it from https://opencode.ai/docs/.",
     )
+  })
+
+  it('is found where npm put it, in a folder of one’s own or under nvm, with npm’s command', () => {
+    for (const path of [
+      '/Users/fern/.npm-global/bin/opencode',
+      '/Users/fern/.nvm/versions/node/v22.1.0/bin/opencode',
+    ]) {
+      expect(find([path])).toEqual({
+        path,
+        from: 'npm',
+        update: { command: 'npm install -g @opencode/cli@latest' },
+      })
+    }
+  })
+
+  it('in Homebrew’s folder is Homebrew’s only where Homebrew put it', () => {
+    const brew = '/opt/homebrew/bin/opencode'
+    const fromNpm = '/opt/homebrew/lib/node_modules/opencode-ai/bin/opencode'
+    expect(find([brew], 'darwin', { [brew]: fromNpm })).toMatchObject({
+      from: 'npm',
+      update: { command: 'npm install -g @opencode/cli@latest' },
+    })
+    const formula = '/opt/homebrew/Cellar/opencode/2.6.7/libexec/lib/node_modules/opencode-ai/bin/x'
+    expect(find([brew], 'darwin', { [brew]: formula })).toMatchObject({
+      from: 'homebrew',
+      update: { command: 'brew upgrade opencode' },
+    })
   })
 
   it('is read against the versions this build was tried with', async () => {

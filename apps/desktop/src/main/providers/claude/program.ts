@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import {
@@ -6,7 +6,8 @@ import {
   claudeProgramWhereTheSdkLooks,
   claudeCommandIn,
 } from '@brobot2/runtime/claude'
-import { runsHere } from '../program-version-run'
+import { realPathSaid, runsHere } from '../program-version-run'
+import { unixCandidates } from '../unix-programs'
 import { windowsCandidates } from '../windows-programs'
 import type { ProviderProgramFrom, ProviderProgramUpdate } from '../../../shared/runtime-ipc'
 
@@ -179,20 +180,9 @@ function installedCandidates(context: ClaudeProgramContext): Candidate[] {
       }),
     ]
   }
-  const home = context.homedir
-  const npmPrefix = npmPrefixIn(context)
   return [
-    { path: path.join(home, '.local', 'bin', 'claude'), from: 'native-installer' },
-    { path: '/opt/homebrew/bin/claude', from: 'homebrew' },
-    { path: '/usr/local/bin/claude', from: 'path' },
-    ...(npmPrefix === null
-      ? []
-      : [{ path: path.join(npmPrefix, 'bin', 'claude'), from: 'npm' as const }]),
-    ...nvmFolders(context).map((folder) => ({
-      path: path.join(folder, 'bin', 'claude'),
-      from: 'npm' as const,
-    })),
-    ...onPath.map((folder) => ({ path: path.join(folder, 'claude'), from: 'path' as const })),
+    { path: path.join(context.homedir, '.local', 'bin', 'claude'), from: 'native-installer' },
+    ...unixCandidates(context, onPath, 'claude'),
   ]
 }
 
@@ -235,13 +225,7 @@ export function updateCommandFor(
  * npm's global install underneath. Otherwise the place it was found in answers.
  */
 function fromWhere(candidate: Candidate, context: ClaudeProgramContext): ProviderProgramFrom {
-  let real: string
-  try {
-    real = (context.realpath ?? realpathSync)(candidate.path)
-  } catch {
-    return candidate.from
-  }
-  const said = real.replaceAll('\\', '/').toLowerCase()
+  const said = realPathSaid(candidate.path, context.realpath)
   if (said.includes('/.local/share/claude/')) return 'native-installer'
   if (said.includes('/caskroom/')) return 'homebrew'
   if (said.includes('/microsoft/winget/')) return 'winget'
@@ -249,74 +233,6 @@ function fromWhere(candidate: Candidate, context: ClaudeProgramContext): Provide
   return candidate.from
 }
 
-function npmPrefixIn(context: ClaudeProgramContext): string | null {
-  const path = pathsFor(context.platform)
-  const text = (context.readText ?? readTextHere)(path.join(context.homedir, '.npmrc'))
-  if (text === null) return null
-  for (const line of text.split(/\r?\n/)) {
-    const match = /^\s*prefix\s*=\s*(.+?)\s*$/.exec(line)
-    if (match?.[1] === undefined) continue
-    const prefix = match[1]
-      .replace(/^~(?=\/|$)/, context.homedir)
-      .replace(/^\$\{?HOME\}?/, context.homedir)
-    return path.isAbsolute(prefix) ? prefix : null
-  }
-  return null
-}
-
-/**
- * nvm's Node folders, the default one first: npm's global install lives under the Node that ran it,
- * and nvm keeps one per version. The default alias (`~/.nvm/alias/default`, a version or its
- * prefix) is the one a new terminal gets; the rest follow, newest Node first.
- */
-function nvmFolders(context: ClaudeProgramContext): string[] {
-  const path = pathsFor(context.platform)
-  const root = context.env.NVM_DIR ?? path.join(context.homedir, '.nvm')
-  const versions = path.join(root, 'versions', 'node')
-  let names: readonly string[]
-  try {
-    names = (context.list ?? listHere)(versions)
-  } catch {
-    return []
-  }
-  const numbers = (name: string): number[] =>
-    name
-      .replace(/^v/, '')
-      .split('.')
-      .map((part) => Number.parseInt(part, 10) || 0)
-  const newestFirst = [...names]
-    .filter((name) => /^v\d/.test(name))
-    .sort((a, b) => {
-      const [x, y] = [numbers(a), numbers(b)]
-      for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
-        const step = (y[i] ?? 0) - (x[i] ?? 0)
-        if (step !== 0) return step
-      }
-      return 0
-    })
-  const alias = ((context.readText ?? readTextHere)(path.join(root, 'alias', 'default')) ?? '')
-    .trim()
-    .replace(/^v/, '')
-  const isTheDefault = (name: string): boolean =>
-    /^\d/.test(alias) && (name === `v${alias}` || name.startsWith(`v${alias}.`))
-  return [
-    ...newestFirst.filter(isTheDefault),
-    ...newestFirst.filter((name) => !isTheDefault(name)),
-  ].map((name) => path.join(versions, name))
-}
-
 function pathsFor(platform: NodeJS.Platform): typeof posix {
   return platform === 'win32' ? win32 : posix
-}
-
-function readTextHere(path: string): string | null {
-  try {
-    return readFileSync(path, 'utf8')
-  } catch {
-    return null
-  }
-}
-
-function listHere(folder: string): readonly string[] {
-  return readdirSync(folder)
 }

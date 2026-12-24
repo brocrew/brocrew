@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { accessSync, constants, mkdtempSync, statSync } from 'node:fs'
+import { accessSync, constants, mkdtempSync, realpathSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -55,5 +55,20 @@ export function runsHere(path: string): boolean {
     return true
   } catch {
     return false
+  }
+}
+
+/**
+ * A program's real path, lower-cased with forward slashes, to read where the copy came from; empty
+ * where it has none, so no folder name matches it.
+ */
+export function realPathSaid(
+  path: string,
+  realpath: (path: string) => string = realpathSync,
+): string {
+  try {
+    return realpath(path).replaceAll('\\', '/').toLowerCase()
+  } catch {
+    return ''
   }
 }
