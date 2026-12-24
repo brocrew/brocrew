@@ -68,6 +68,7 @@ interface CutTurnContinuationsHost {
   keptStopped(sessionId: string): boolean
   launches(): LaunchRegistry
   limitAccountSnapshot(): ProviderLimitAccountLife[] | undefined
+  markTheCutTurn(conversation: string, turn: string, at: number): void
   moveTheCut(conversation: string, state: CutState): boolean
   notStalledAtTheLaunch(): Set<string>
   now(): number
@@ -253,6 +254,10 @@ export class CutTurnContinuations {
       console.info(`runtime host: ${conversation}'s cut turn is not continued (${why})`)
       if (why === 'elsewhere') return
       this.whatTheCutLeftStalls(conversation)
+      // An open conversation keeps its work as it reads; only a closed one is marked.
+      if (!this.host.slots().has(conversation)) {
+        this.host.markTheCutTurn(conversation, record.turn, this.host.now())
+      }
     } catch (error) {
       console.warn(
         `runtime host could not settle ${conversation}'s cut turn: ${errorMessage(error)}`,

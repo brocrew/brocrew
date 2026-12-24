@@ -4,6 +4,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type RuntimeEventSink } from '../conversation-caller'
 import { type Provider } from '@brobot2/shared'
+import { type RuntimeEventMessage } from '../../../shared/runtime-ipc'
 import { type ArchivedConversations } from '../../archived-file'
 import type { LeftRunning, OpenTurn } from '../../db/session-store'
 import type { LedgerWalk } from '../../../shared/question-contracts'
@@ -64,6 +65,7 @@ interface RestartCutsHost {
   setCutsAreReadable(value: boolean): void
   cutsKept(): KeptCuts
   setCutsKept(value: KeptCuts): void
+  showTheWindowsLookingAt(sessionId: string, message: RuntimeEventMessage): void
   cutsThisLaunchContinues(): Set<string>
   identityKnown(): WeakMap<HostedSession, string | null>
   lastLimitWake(): Map<Provider, number>
@@ -155,6 +157,25 @@ export class RestartCuts {
     } catch (error) {
       console.warn(`runtime host could not read what a crash left running: ${errorMessage(error)}`)
       return []
+    }
+  }
+
+  /** Writes what a close writes into a turn this start found open, and shows it to the windows. */
+  markTheCutTurn(conversation: string, turn: string, at: number): void {
+    const row = this.deps.store.markTheCutTurn(conversation, turn, at)
+    if (row !== null) this.host.showTheWindowsLookingAt(conversation, row)
+  }
+
+  /** The turns a stop cut, but for those a continuation is planned for: it says they were cut. */
+  markTheTurnsTheStopCut(
+    leftRunning: readonly LeftRunning[],
+    continuing: ReadonlySet<string>,
+    at: number,
+    owners?: ReadonlySet<string>,
+  ): void {
+    for (const { sessionId, turn } of leftRunning) {
+      if (turn === null || continuing.has(sessionId)) continue
+      if (owners === undefined || owners.has(sessionId)) this.markTheCutTurn(sessionId, turn.id, at)
     }
   }
 
