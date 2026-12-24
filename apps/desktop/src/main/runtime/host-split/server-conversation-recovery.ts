@@ -162,9 +162,10 @@ export class ServerConversationRecovery {
 
   /**
    * Its program ended on its server out of reach, and what it ran in the background with it. The
-   * agent is told as after a restart: it is started for it, one at a time.
+   * agent is told as after a restart: it is started for it, one at a time. With a turn cut too it
+   * waits for the person, and hears it then.
    */
-  private tellWhatStoppedWithIt(sessionId: string): void {
+  private tellWhatStoppedWithIt(sessionId: string, aTurnWasCut = false): void {
     const now = Date.now()
     const found = this.deps.store.backgroundTheRestartStopped([sessionId], now, now, undefined, [])
     for (const { stopped } of found) {
@@ -174,7 +175,7 @@ export class ServerConversationRecovery {
         { appNotice: 'background-work-a-restart-stopped' },
         'notice',
         (where) => {
-          if (where !== 'nowhere') this.startOnceItsServerIsBack(sessionId)
+          if (where !== 'nowhere' && !aTurnWasCut) this.startOnceItsServerIsBack(sessionId)
         },
       )
     }
@@ -470,8 +471,7 @@ export class ServerConversationRecovery {
           store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
           await this.host.terminate(sessionId)
         }
-        // A turn cut with it waits for the person.
-        if (!cut) this.tellWhatStoppedWithIt(sessionId)
+        this.tellWhatStoppedWithIt(sessionId, cut !== null)
         const handover = this.host.recordedHandover(sessionId, sink)
         return {
           ...handover,

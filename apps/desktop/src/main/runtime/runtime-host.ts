@@ -1335,10 +1335,14 @@ export class RuntimeHost implements LiveHost {
       try {
         // A life a crash ended is read as one the newest quit closed (card 790).
         const notBefore = launchedAt - RESTART_STOPPED_WITHIN_MS
+        // What one still open on its server ran there is known once that server is asked.
+        const askedThere = new Set(
+          store.startupRepairOwners('unfinished').filter((id) => recordedServerLaunch(store, id)),
+        )
         quitBackground = [
           ...this.deps.store.whatTheNewestQuitClosed(notBefore),
           ...this.deps.store.whatTheCrashLeftOpen(notBefore, elsewhere),
-        ]
+        ].filter((id) => !askedThere.has(id))
       } catch (error) {
         console.warn(
           `runtime host could not read what the restart stopped in the background: ${errorMessage(error)}`,

@@ -14,7 +14,7 @@ afterEach(() => void vi.useRealTimers())
 /** A conversation on a server that left a command running in the background. */
 async function leftRunning(provider: 'codex' | 'claude', how: 'normal' | 'drop' = 'normal') {
   const made = fixture(how, [], undefined, provider)
-  const open = (deferred = false) => made.host(deferred, { startGapMs: 1 })
+  const open = () => made.host(false, { startGapMs: 1 }, { statesMoved: () => {} })
   let app = open()
   let sink = new RecordingSink('webContents:1')
   const id = await create(app, sink, made.connection.id, undefined, provider)
@@ -38,9 +38,11 @@ async function leftRunning(provider: 'codex' | 'claude', how: 'normal' | 'drop' 
     handle,
     says,
     settle,
-    /** The words that went in as a turn, or in front of one, about what stopped. */
+    /** Each time a turn's words named what stopped, with what they said of it. */
     told: () =>
-      events().filter((one) => one.type === 'user_turn' && one.text.includes('npm run watch')),
+      events().flatMap((one) =>
+        one.type === 'user_turn' ? (one.text.match(/.*“npm run watch”.*/g) ?? []) : [],
+      ),
     /** The words wait for its start. */
     held: () =>
       vi.waitFor(() => expect(made.world.store.messagesWaitingIn(id)).toHaveLength(1), 3_000),
@@ -61,9 +63,11 @@ async function leftRunning(provider: 'codex' | 'claude', how: 'normal' | 'drop' 
     },
     send: (text: string) =>
       executeRuntimeCommand(app, sink, { kind: 'startAndSend', sessionId: id, text }),
+    /** Closed long enough for the server to notice. */
     quit: async () => {
       await app.recordOpenForQuit()
       await app.closeAll()
+      await settle()
     },
     /** Its server is reached again as BroCrew opens, which asks it by itself. */
     openAgain: () => {
@@ -92,7 +96,7 @@ for (const provider of ['claude', 'codex'] as const) {
       expect(f.told()).toHaveLength(0)
       await f.later()
       await vi.waitFor(() => expect(f.told()).toHaveLength(1))
-      expect(f.told()[0]).toMatchObject({ text: expect.stringContaining(SAID) })
+      expect(f.told()).toEqual([SAID])
       expect(f.resume).toHaveBeenCalledOnce()
       await f.later()
       await f.later()
@@ -149,10 +153,13 @@ for (const provider of ['claude', 'codex'] as const) {
     }
   })
 
-  it(`is told once when BroCrew is closed before it is met again: ${provider}`, async () => {
+  it.each([
+    ['is closed before it is met again', true],
+    ['is only closed and opened again', false],
+  ])(`is told once when BroCrew %s: ${provider}`, async (_what, lost) => {
     const f = await leftRunning(provider)
     try {
-      await f.lose()
+      if (lost) await f.lose()
       await f.quit()
       f.openAgain()
       await f.held()
@@ -160,6 +167,23 @@ for (const provider of ['claude', 'codex'] as const) {
       await vi.waitFor(() => expect(f.told()).toHaveLength(1))
       await f.later()
       expect(f.told()).toHaveLength(1)
+      expect(f.told()).toEqual([SAID])
+    } finally {
+      await f.done()
+    }
+  })
+
+  it(`with a turn cut too, waits for the person and hears it with their message: ${provider}`, async () => {
+    const f = await leftRunning(provider, 'drop')
+    try {
+      await f.lose()
+      await f.meetAgain(true)
+      await f.later()
+      await f.later()
+      expect(f.told()).toHaveLength(0)
+      expect(f.resume).not.toHaveBeenCalled()
+      await f.send('Go on.')
+      await vi.waitFor(() => expect(f.told()).toHaveLength(1))
     } finally {
       await f.done()
     }
