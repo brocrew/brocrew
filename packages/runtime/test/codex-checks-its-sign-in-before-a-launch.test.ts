@@ -90,7 +90,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       home = mkdtempSync(join(tmpdir(), 'codex-moved-sign-in-'))
     })
     afterEach(() => rmSync(home, { recursive: true, force: true }))
-    const signedIn = (account: string, accessToken: string): void =>
+    const signedIn = (account: string, accessToken: string, login?: string): void =>
       writeFileSync(
         join(home, 'auth.json'),
         JSON.stringify({
@@ -100,6 +100,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
             id_token: 'fake-id-token',
             access_token: accessToken,
             refresh_token: 'fake-refresh-token',
+            ...(login === undefined ? {} : { login_owner_id: login }),
             account_id: account,
           },
           last_refresh: '2026-10-06T00:00:00Z',
@@ -127,6 +128,33 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       signedIn('acct-one', 'fake-access-one')
       expect(await handle.checkSignIn?.()).toBe(true)
       expect(handle.signInSuperseded).toBe(true)
+    })
+
+    it('a new sign-in of the same account trips it: the running program refuses its own requests on one', async () => {
+      signedIn('acct-one', 'fake-access-one', 'login-one')
+      const handle = await started()
+      const tag = handle.signInTag?.()
+      signedIn('acct-one', 'fake-access-two', 'login-two')
+      expect(await handle.checkSignIn?.()).toBe(true)
+      expect(handle.signInTag?.()).toBe(tag)
+      const again = await started()
+      expect(await again.checkSignIn?.()).toBe(false)
+    })
+
+    it('so does the first sign-in that carries a login of its own', async () => {
+      signedIn('acct-one', 'fake-access-one')
+      const handle = await started()
+      signedIn('acct-one', 'fake-access-two', 'login-one')
+      expect(await handle.checkSignIn?.()).toBe(true)
+    })
+
+    it('a renewal keeps its login, and one written without it is no new sign-in', async () => {
+      signedIn('acct-one', 'fake-access-one', 'login-one')
+      const handle = await started()
+      signedIn('acct-one', 'fake-access-two', 'login-one')
+      expect(await handle.checkSignIn?.()).toBe(false)
+      signedIn('acct-one', 'fake-access-three')
+      expect(await handle.checkSignIn?.()).toBe(false)
     })
 
     it('a home that cannot be read now, or a launch with no readable login: cannot tell, never a change', async () => {
