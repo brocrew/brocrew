@@ -110,6 +110,39 @@ describe('the installed OpenCode', () => {
       runs: (path) => installed.includes(path),
     })
 
+  it.each([
+    ['its usual folder', 'C:\\Users\\fern\\AppData\\Roaming\\npm'],
+    ['a folder on PATH, as a set prefix or nvm for Windows is', 'D:\\fictional\\node'],
+  ])('is found on Windows where npm put it in %s', (_, folder) => {
+    const installed = `${folder}\\node_modules\\@opencode\\cli\\bin\\opencode.exe`
+    const program = findOpencodeProgram({
+      platform: 'win32',
+      homedir: 'C:\\Users\\fern',
+      env: { PATH: 'D:\\fictional\\node', APPDATA: 'C:\\Users\\fern\\AppData\\Roaming' },
+      runs: (path) => path === installed,
+    })
+    expect(program).toEqual({
+      path: installed,
+      from: 'npm',
+      update: { command: 'npm install -g @opencode/cli@latest' },
+    })
+  })
+
+  it('takes npm’s current package over the one before it, which it finds when alone', () => {
+    const before =
+      'C:\\Users\\fern\\AppData\\Roaming\\npm\\node_modules\\opencode-ai\\bin\\opencode.exe'
+    const current = 'D:\\fictional\\node\\node_modules\\@opencode\\cli\\bin\\opencode.exe'
+    const found = (installed: readonly string[]) =>
+      findOpencodeProgram({
+        platform: 'win32',
+        homedir: 'C:\\Users\\fern',
+        env: { PATH: 'D:\\fictional\\node', APPDATA: 'C:\\Users\\fern\\AppData\\Roaming' },
+        runs: (path) => installed.includes(path),
+      }).path
+    expect(found([before, current])).toBe(current)
+    expect(found([before])).toBe(before)
+  })
+
   it('is looked for in its installer’s folder, Homebrew’s and /usr/local/bin before PATH', () => {
     const installer = '/Users/fern/.opencode/bin/opencode'
     const brew = '/opt/homebrew/bin/opencode'
