@@ -123,8 +123,9 @@ const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 3, timerMs: 
 const text = (element: Element | null): string =>
   element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 
-async function section(rows?: WorkspaceRow[]) {
+async function section(rows?: WorkspaceRow[], firstReadFails = false) {
   const fake = fakeWorkspaces(rows)
+  if (firstReadFails) fake.list.mockRejectedValueOnce(new Error('Fictional: no list.'))
   let current: WorkspacesClient = fake
   const reveal = vi.fn<StorageBridge['reveal']>(async function (this: StorageBridge) {
     expect(this).toBe(storage)
@@ -695,5 +696,15 @@ describe('while the list is open', () => {
     unmountAll()
     vi.advanceTimersByTime(10_000)
     expect(fake.list).toHaveBeenCalledOnce()
+  })
+
+  it("a list that couldn't be read says so only until it can", async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { m } = await section([HERE, RESEARCH], true)
+    expect(text(m.q('workspaces-said'))).toBe('Fictional: no list.')
+    vi.advanceTimersByTime(2000)
+    await settle()
+    expect(m.all('workspaces-said')).toHaveLength(0)
+    expect(m.all('workspace-row')).toHaveLength(2)
   })
 })
