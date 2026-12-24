@@ -335,7 +335,7 @@ describe('what an agent was given', () => {
     expect(given.thisConversation?.text).toContain('## This conversation')
     expect(given.files.some((one) => one.kind === 'workspace-instructions')).toBe(false)
     expect(given.thisConversation?.text).toContain(
-      'This folder persists: files you leave here are still here in later conversations.',
+      'This folder persists: files you leave here stay.',
     )
     expect(given.memory.map((one) => basename(one.path))).toContain('MEMORY.md')
     expect(JSON.stringify(given.memory)).toContain('one line per change')

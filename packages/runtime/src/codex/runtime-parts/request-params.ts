@@ -133,6 +133,7 @@ function threadConfigOverlay(
   managedPluginMcp: readonly ManagedPluginMcpServer[] = [],
   coreMcp?: AgentMcpLaunch,
   coreToolNames: readonly string[] = [],
+  rootMarker?: string,
 ): { [key in string]?: JsonValue } {
   const overlay: { [key in string]?: JsonValue } = {
     ...CODEX_PLAN_TOOL_CONFIG,
@@ -140,6 +141,7 @@ function threadConfigOverlay(
     ...(codexExternalMcpConfig(externalMcp, kept) ?? {}),
   }
   if (workRoots.length > 0) overlay['sandbox_workspace_write.writable_roots'] = [...workRoots]
+  if (rootMarker !== undefined) overlay['project_root_markers'] = [rootMarker]
   return withCodexCoreMcp(
     withPluginSettings(withManagedPluginMcp(overlay, managedPluginMcp), managedPluginMcp, kept),
     coreMcp,
@@ -179,6 +181,8 @@ export interface ThreadOpening {
   managedPluginMcp: readonly ManagedPluginMcpServer[] | undefined
   coreMcp: AgentMcpLaunch | undefined
   coreToolNames: readonly string[] | undefined
+  /** What marks the folder above `cwd` from which Codex reads instruction files down. */
+  rootMarker: string | undefined
 }
 
 // A fresh start and a resume send the same settings; they differ in the thread, the order of config
@@ -201,6 +205,7 @@ export function threadOpeningParams(
     opening.managedPluginMcp,
     opening.coreMcp,
     opening.coreToolNames,
+    opening.rootMarker,
   )
   const hint = systemHint ? { developerInstructions: systemHint } : {}
   return resumeThread === null

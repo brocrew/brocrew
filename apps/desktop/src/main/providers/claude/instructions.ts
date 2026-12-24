@@ -182,7 +182,7 @@ function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
   refused.push(...agent.refused)
   if (inputs.bundle?.ok === true) take(inputs.bundle.path, 'profile-instructions')
   take(join(inputs.providerHome, INSTRUCTION_FILENAME), 'profile-memory')
-  const conventionDirs = codexConventionChain(inputs.cwd, home)
+  const conventionDirs = codexConventionChain(inputs.cwd, home, inputs.agentFolder)
   const conventions = new Map<string, string>()
   for (const dir of conventionDirs) {
     const file = conventionFileIn(dir, BRIDGED_CONVENTION_FILES)

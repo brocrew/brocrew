@@ -703,7 +703,7 @@ watch(
           </div>
           <div v-else-if="props.team" class="launcher-folder">
             <span v-if="folder" :title="folder" data-cy="start-as-agent-folder">{{ folder }}</span>
-            <span v-else data-cy="start-as-agent-no-folder">Agent home</span>
+            <span v-else data-cy="start-as-agent-no-folder">Its own folder</span>
             <button
               type="button"
               class="bb-button"
@@ -719,7 +719,7 @@ watch(
               data-cy="start-as-agent-use-home"
               @click="useAgentHome"
             >
-              Use agent home
+              Use its own folder
             </button>
           </div>
           <p

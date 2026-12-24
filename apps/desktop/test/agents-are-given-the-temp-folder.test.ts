@@ -25,12 +25,14 @@ const context: InstructionContext = {
 } as InstructionContext
 
 it('gives a start the shared folder, and one of its own named by its address', async () => {
+  const work = join(data, 'W52')
   const folders: AgentFolderOps = {
-    resolveCwd: () => '/work',
+    resolveCwd: () => work,
     readProviderConfig: () => {
       throw new Error('not read here')
     },
     tempFolder: () => makeTempFolder(data),
+    agentFolder: (_profileId, cwd) => (cwd === work ? data : undefined),
   }
   const door = {
     recorded: () => [],
@@ -41,7 +43,7 @@ it('gives a start the shared folder, and one of its own named by its address', a
     connectionId: 'fictional',
     profileId: 'mira',
     address: 'W3.7.12',
-    folder: '/work',
+    folder: work,
     context: () => context,
     pack: undefined,
     isCurrent: () => true,
@@ -52,8 +54,10 @@ it('gives a start the shared folder, and one of its own named by its address', a
     providerHome: '/home',
     tempFolder: tempFolder(data),
     scratchFolder: join(tempFolder(data), 'W3.7.12'),
+    agentFolder: data,
   })
   expect(existsSync(tempFolder(data))).toBe(true)
+  expect(existsSync(work), 'an empty one may have gone with another conversation').toBe(true)
 })
 
 it('tells an agent the folder and that it is cleared, and says nothing where there is none', () => {

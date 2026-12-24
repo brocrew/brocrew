@@ -97,6 +97,7 @@ export class FirstLaunches {
       assertProfileMayBeCreated(profileId, [...namedBefore, ...this.profilesBeingCreated]),
     )
     this.profilesBeingCreated.push(profileId)
+    const place: { folder?: string } = {}
     try {
       return await this.startSessionInProfile(
         slot,
@@ -106,7 +107,13 @@ export class FirstLaunches {
         namedBefore,
         spawn,
         recorded,
+        place,
       )
+    } catch (error) {
+      // Recorded, it starts there later.
+      if (!recorded && place.folder !== undefined)
+        this.deps.door.leaveFolder?.(profileId, place.folder)
+      throw error
     } finally {
       // By index of the FIRST match, so two launches into one profile release one claim each.
       const at = this.profilesBeingCreated.indexOf(profileId)
@@ -125,6 +132,8 @@ export class FirstLaunches {
      * A conversation recorded before its first launch. Update its row and continue its ledger.
      */
     recorded = false,
+    /** Says which folder was chosen, for a start that fails. */
+    place: { folder?: string } = {},
   ): Promise<CreatedSession> {
     const id = slot.id
     const parent = recorded ? slot.spawnedBy : (spawn?.parentSessionId ?? null)
@@ -136,20 +145,22 @@ export class FirstLaunches {
         `${input.provider}: a new conversation names its connection and its model, and one was left out`,
       )
     }
-    const folder = this.deps.door.workingFolder(profileId, input.cwd, runsOn ?? undefined)
+    // Its number is taken before the start, which names its folders by it.
+    const rootNumber =
+      recorded || parent !== null ? undefined : this.deps.store.numberUnder(ROOTS_SCOPE)
+    const address = rootNumber === undefined ? this.host.addressOf(id) : pieceCalled([rootNumber])
+    const folder = this.deps.door.workingFolder(profileId, input.cwd, runsOn ?? undefined, address)
+    place.folder = folder
     const connection = this.deps.door.chosen(input.provider, runsOn)
     slot.connectionId = connection.id
     const removals = this.host.removalsOf(connection.id)
-    // Its number is taken before the start, which names a folder by it.
-    const rootNumber =
-      recorded || parent !== null ? undefined : this.deps.store.numberUnder(ROOTS_SCOPE)
     // Everything else in the agent's folders for this start: the sign-in, the skills and the
     // instruction files.
     const agent = await this.host.launchAnAgent(slot, {
       provider: input.provider,
       connectionId: connection.id,
       profileId,
-      address: rootNumber === undefined ? this.host.addressOf(id) : pieceCalled([rootNumber]),
+      address,
       folder,
       // The folder as asked; the launch answers with the one it runs in, which differs on a server.
       context: () => this.host.instructionContext(profileId, folder, parent, id),

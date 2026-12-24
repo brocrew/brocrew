@@ -83,6 +83,7 @@ export class CodexRuntime implements AgentRuntime {
       this.apiKey,
       this.signIn,
       context.tempFolder,
+      context.agentFolder,
     )
   }
 

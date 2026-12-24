@@ -3,7 +3,12 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { profileHome } from '../src/main/profiles'
-import { checkSessionCwd, expandHome, resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import {
+  agentFolder,
+  checkSessionCwd,
+  expandHome,
+  resolveSessionCwd,
+} from '../src/main/runtime/scratch-cwd'
 
 describe('resolveSessionCwd', () => {
   let userData: string
@@ -26,6 +31,31 @@ describe('resolveSessionCwd', () => {
     // Same directory for the profile's next conversation, another for another profile.
     expect(resolveSessionCwd(userData, 'reviewer')).toBe(cwd)
     expect(resolveSessionCwd(userData, 'writer')).toBe(profileHome(userData, 'writer'))
+  })
+
+  it('gives a new conversation a folder of its own, named by its address and never one that is there', () => {
+    const home = profileHome(userData, 'reviewer')
+    expect(resolveSessionCwd(userData, 'reviewer', '', 'W52')).toBe(join(home, 'W52'))
+    expect(resolveSessionCwd(userData, 'reviewer', undefined, 'W3.7')).toBe(join(home, 'W3.7'))
+    writeFileSync(join(home, 'W52', 'plan.md'), 'kept')
+    expect(resolveSessionCwd(userData, 'reviewer', undefined, 'W52')).toBe(join(home, 'W52-2'))
+    // A folder somebody names still wins.
+    expect(resolveSessionCwd(userData, 'reviewer', userData, 'W53')).toBe(userData)
+  })
+
+  it('keeps answers in the profile’s folder for the folders it chose, and for no named one', () => {
+    const home = profileHome(userData, 'reviewer')
+    const own = ['W52', 'W52', 'W3.7'].map((one) =>
+      resolveSessionCwd(userData, 'reviewer', undefined, one),
+    )
+    for (const cwd of [home, ...own]) expect(agentFolder(userData, 'reviewer', cwd)).toBe(home)
+    for (const cwd of [
+      join(home, 'work'),
+      userData,
+      join(own[0]!, 'deeper'),
+      join(userData, 'W52'),
+    ])
+      expect(agentFolder(userData, 'reviewer', cwd), cwd).toBeUndefined()
   })
 
   it('accepts an existing directory', () => {

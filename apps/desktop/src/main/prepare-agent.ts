@@ -38,8 +38,11 @@ export interface LaunchInstructionsRead {
 
 /** The folder work of one machine. */
 export interface AgentFolderOps {
-  /** The directory the session runs in; its profile's own home when the caller asked for none. */
-  resolveCwd(profileId: string, requested: string | undefined): string
+  /** The directory the session runs in; one of its own when the caller asked for none. */
+  resolveCwd(profileId: string, requested: string | undefined, address?: string): string
+  /** The agent's own folder, when `cwd` is one the app chose. */
+  agentFolder?(profileId: string, cwd: string): string | undefined
+  dropUnusedFolder?(profileId: string, cwd: string): void
   /** The workspace's folder for throwaway files, made if missing. A server has none. */
   tempFolder?: () => string
   sharedSkillsRoot?: () => Promise<string>

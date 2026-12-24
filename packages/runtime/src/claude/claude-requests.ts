@@ -36,6 +36,7 @@ import type { ClaudeSessionSettings } from './claude-session-settings'
 import type { ClaudeToolInventory } from './claude-tool-inventory'
 import type { TodoPlan } from './todo-plan'
 import {
+  allowRulesOf,
   alwaysGrantOf,
   CLAUDE_AVAILABLE_DECISIONS,
   claudeAnswerText,
@@ -54,6 +55,8 @@ import {
   wholeToolsOf,
   type ToolPermissionOptions,
 } from './permission-offers'
+import { keepAllowRules } from './persisted-rules'
+import { errorMessage } from '../wire-values'
 
 export const USER_INPUT_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode'])
 
@@ -156,7 +159,7 @@ export class ClaudeRequests {
     private readonly approvals: Pick<ApprovalModeSwitch, 'effective'>,
     private readonly settings: Pick<
       ClaudeSessionSettings,
-      'planning' | 'settlePlan' | 'effectiveWorkFolders' | 'alwaysRulesFile'
+      'planning' | 'settlePlan' | 'effectiveWorkFolders' | 'alwaysRulesFile' | 'answersFile'
     >,
     private readonly session: RequestSession,
   ) {}
@@ -349,8 +352,8 @@ export class ClaudeRequests {
         }
       }
       case 'allow_always': {
-        const updates = alwaysGrantOf(row)
-        if (!updates.some(keptByTheCli)) return { behavior: 'allow' }
+        if (!row.some(keptByTheCli)) return { behavior: 'allow' }
+        const updates = this.keptHere(row) ? sessionGrantOf(row) : alwaysGrantOf(row)
 
         for (const kept of wholeToolsOf(updates)) this.sessionGrants.grantAll(kept)
         this.leavePlanIfTheModeDoes(updates)
@@ -375,6 +378,19 @@ export class ClaudeRequests {
         return { behavior: 'deny', message: 'cancelled by user', interrupt: true }
       default:
         return { behavior: 'deny', message: decision.message ?? 'denied by user' }
+    }
+  }
+
+  /** Keeps an always answer in the agent's shared folder; false leaves keeping it to Claude Code. */
+  private keptHere(row: readonly PermissionUpdate[]): boolean {
+    const file = this.settings.answersFile
+    if (file === null) return false
+    try {
+      keepAllowRules(file, allowRulesOf(row.filter(keptByTheCli)))
+      return true
+    } catch (error) {
+      console.warn(`an always answer was kept for one conversation only: ${errorMessage(error)}`)
+      return false
     }
   }
 

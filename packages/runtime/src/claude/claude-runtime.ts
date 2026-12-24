@@ -535,7 +535,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.observeManagedPlugins,
       this.configuration === 'default',
     )
-    handle.noteAlwaysRulesFile()
+    handle.noteAlwaysRulesFile(opts.agentFolder)
     const auth = await this.authForALaunch()
     assertNotCancelled(opts.signal, 'claude start')
     phase('credentials-read')
@@ -741,7 +741,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.observeManagedPlugins,
         this.configuration === 'default',
       )
-      handle.noteAlwaysRulesFile()
+      handle.noteAlwaysRulesFile(options.agentFolder)
 
       const kept = await keptSettingsForALaunch(
         options.providerHome,

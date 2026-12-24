@@ -65,6 +65,11 @@ export interface ProviderRuntimeContext {
   tempFolder?: string
   /** Where the provider's program keeps its own scratch files for this conversation. */
   scratchFolder?: string
+  /**
+   * The agent's own folder, when `cwd` is one the app chose for its conversations: answers to stop
+   * asking and instructions kept there count in `cwd` too. Absent when somebody named `cwd`.
+   */
+  agentFolder?: string
   /** Hide retained native originals before a provider reads its skill catalogue. */
   beforeSkillDiscovery?: () => Promise<void>
   approvalMode?: ApprovalMode

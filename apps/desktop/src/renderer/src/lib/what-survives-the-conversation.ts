@@ -5,7 +5,7 @@ export type Subject = 'conversation' | 'agent'
 export const SUBJECT_WORDS: Record<Subject, { readonly title: string; readonly says: string }> = {
   conversation: {
     title: 'this conversation',
-    says: 'Closing it takes these with it.',
+    says: 'Closing it takes these with it, not its files.',
   },
   agent: {
     title: 'this agent',

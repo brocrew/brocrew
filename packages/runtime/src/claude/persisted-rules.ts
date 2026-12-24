@@ -1,11 +1,21 @@
+import { writeAtomicallySync } from '../atomic-write'
 import { readSizedUtf8Sync } from '../sized-read'
 import { MAX_SETTINGS_BYTES } from '../settings-limits'
 export { MAX_SETTINGS_BYTES } from '../settings-limits'
 import { execFile } from 'node:child_process'
-import { closeSync, constants, fstatSync, lstatSync, openSync } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { realOrResolved } from '../internal/real-path'
+import { isPlainRecord } from '../wire-values'
 import type { Settings } from '@anthropic-ai/claude-agent-sdk'
 
 export function persistedRulesFile(providerHome: string): string {
@@ -98,6 +108,21 @@ export interface KeptLaunchSettings {
 
 export function persistedAllowRules(providerHome: string): string[] {
   return [...rulesFrom(settingsIn(persistedRulesFile(providerHome))['permissions']).allow]
+}
+
+/** Adds allow rules to a local settings file, everything else in it as it was. Throws when it cannot. */
+export function keepAllowRules(file: string, rules: readonly string[]): void {
+  const text = readSmall(file)
+  if (text === undefined && existsSync(file)) throw new Error('the settings could not be read')
+  const settings: unknown = JSON.parse(text ?? '{}')
+  if (!isPlainRecord(settings)) throw new Error('the settings are not an object')
+  const permissions = isPlainRecord(settings['permissions']) ? settings['permissions'] : {}
+  const allow = [...new Set([...rulesFrom(permissions).allow, ...rules])]
+  mkdirSync(dirname(file), { recursive: true })
+  writeAtomicallySync(
+    file,
+    `${JSON.stringify({ ...settings, permissions: { ...permissions, allow } }, null, 2)}\n`,
+  )
 }
 
 export async function keptSettingsForALaunch(

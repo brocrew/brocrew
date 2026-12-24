@@ -35,6 +35,8 @@ let folderIsRight = true
 let order: string[]
 /** The connection the host named when it asked about the folder. */
 let folderAskedOn: (string | undefined)[]
+/** …and the address a folder of its own would be named by. */
+let folderAskedFor: (string | undefined)[]
 let resumed: ResumeOptions[]
 
 const native = new FakeProviderSessions()
@@ -66,6 +68,7 @@ beforeEach(() => {
   folderIsRight = true
   order = []
   folderAskedOn = []
+  folderAskedFor = []
   started = []
   resumed = []
   const base = aDoor(() => userData, [aSignInRecord('claude'), aSignInRecord('codex'), other])
@@ -79,9 +82,10 @@ beforeEach(() => {
       asked.push(agent)
       return anAgentElsewhere(agent, new Recording(agent.provider, { sessions: native }), HOME)
     },
-    workingFolder: (_profile, _asked, connectionId) => {
+    workingFolder: (_profile, _asked, connectionId, address) => {
       order.push('folder')
       folderAskedOn.push(connectionId)
+      folderAskedFor.push(address)
       if (!folderIsRight) throw new Error('cwd does not exist: /not/there')
       return FOLDER
     },
@@ -111,6 +115,7 @@ it('starts and reopens an agent with what its one launch call answers', async ()
   expect(asked).toHaveLength(1)
   // Named before it starts by the number its own work then gets.
   expect(asked[0]!.address).toBe('W1')
+  expect(folderAskedFor).toEqual(['W1'])
   // The folder is asked about on the connection the start will run on.
   expect(folderAskedOn).toEqual(['codex:sign-in'])
   expect(created).toMatchObject({

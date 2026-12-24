@@ -2502,7 +2502,12 @@ export class RuntimeHost implements LiveHost {
     const recordingGive = firstGive !== undefined && spawn !== null
     if (recordingGive) {
       const selected = input.connectionId
-      const cwd = this.deps.door.workingFolder(spawn.profileId, input.cwd, selected)
+      const cwd = this.deps.door.workingFolder(
+        spawn.profileId,
+        input.cwd,
+        selected,
+        firstGive.label,
+      )
       const connection = this.deps.door.chosen(input.provider, selected)
       const conversation: NewSessionRecord = {
         id,

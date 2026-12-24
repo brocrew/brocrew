@@ -21,6 +21,8 @@ interface AgentFolderInputs {
   readonly savedMethodsFolder: (profile: string) => string
   readonly resolveCwd: AgentFolderOps['resolveCwd']
   readonly tempFolder?: AgentFolderOps['tempFolder']
+  readonly agentFolder?: AgentFolderOps['agentFolder']
+  readonly dropUnusedFolder?: AgentFolderOps['dropUnusedFolder']
   /** The built-in skills this build ships. */
   readonly shipped: () => VerifiedBuiltInSkills
   /** The text pack read for a launch that brings none. */
@@ -42,6 +44,8 @@ export function agentFoldersOver(inputs: AgentFolderInputs): AgentFolderOps {
     resolveCwd: inputs.resolveCwd,
     ...inputs.shared,
     ...(inputs.tempFolder ? { tempFolder: inputs.tempFolder } : {}),
+    ...(inputs.agentFolder ? { agentFolder: inputs.agentFolder } : {}),
+    ...(inputs.dropUnusedFolder ? { dropUnusedFolder: inputs.dropUnusedFolder } : {}),
     skillsToSend: (pack) => (pack?.kind === 'read' ? pack.pack.skills : inputs.shipped()),
     prepareBuiltInSkills: ({ pack, skills, ...input }) =>
       prepareBuiltInSkills({
@@ -54,8 +58,11 @@ export function agentFoldersOver(inputs: AgentFolderInputs): AgentFolderOps {
     readSavedMethodsFor: (profile, at) => readSavedMethods(inputs.savedMethodsFolder(profile), at),
     readInstructions: (provider, cwd, providerHome, asked, launchPack, use) => {
       // Told where this machine keeps the profile's saved methods, whoever composed the rest.
+      const profileFolder =
+        asked.profileSlug === null ? undefined : inputs.agentFolder?.(asked.profileSlug, cwd)
       const context = {
         ...asked,
+        ...(profileFolder === undefined || profileFolder === cwd ? {} : { profileFolder }),
         ...(inputs.tempFolder ? { tempFolder: inputs.tempFolder() } : {}),
         ...(asked.profileSlug === null
           ? {}
@@ -74,6 +81,7 @@ export function agentFoldersOver(inputs: AgentFolderInputs): AgentFolderOps {
         provider,
         identity: { profileSlug: context.profileSlug, displayName: context.displayName },
         cwd,
+        ...(context.profileFolder === undefined ? {} : { agentFolder: context.profileFolder }),
         providerHome,
         bundle,
         bundleComposed: composed,

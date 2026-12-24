@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentRuntime, ProviderRuntimeContext } from '@brobot2/runtime'
 import type { RemoteRuntime } from '@brobot2/runtime/remote'
@@ -86,7 +87,12 @@ export interface LaunchedAgent {
   /** What the program's start or resume is told about the folder. */
   readonly folderOptions: Pick<
     ProviderRuntimeContext,
-    'builtInSkills' | 'sharedSkillsRoot' | 'beforeSkillDiscovery' | 'tempFolder' | 'scratchFolder'
+    | 'builtInSkills'
+    | 'sharedSkillsRoot'
+    | 'beforeSkillDiscovery'
+    | 'tempFolder'
+    | 'scratchFolder'
+    | 'agentFolder'
   > & { readonly providerHome: string }
   /**
    * Read once the program has started, which writes some of these files itself. On a server it is
@@ -111,10 +117,18 @@ export type AgentDoor = DoorOfTheHost & {
     { connection: ProviderConnection; runtime: RemoteRuntime; files: HandedOnTheServer } | undefined
   /**
    * The folder a conversation runs in, which a start asks about first: a folder named that is not
-   * there is refused, and none named is the profile's own home. On a server the text typed is the
-   * folder there, and none typed is the profile's home there: nothing of this Mac's disk is asked.
+   * there is refused, and none named is one of the conversation's own, by its `address`. On a server
+   * the text typed is the folder there, and none typed is the profile's home there: nothing of this
+   * Mac's disk is asked.
    */
-  workingFolder(profileId: string, asked: string | undefined, connectionId?: string): string
+  workingFolder(
+    profileId: string,
+    asked: string | undefined,
+    connectionId?: string,
+    address?: string,
+  ): string
+  /** A conversation there never started or was deleted: its folder goes when nothing is in it. */
+  leaveFolder?(profileId: string, folder: string): void
 }
 
 function skillOptions(
@@ -155,10 +169,11 @@ export function withAgentLaunch(
         files: servers.files(target),
       }
     },
-    workingFolder: (profileId, asked, connectionId) =>
+    workingFolder: (profileId, asked, connectionId, address) =>
       onAServer(door.recorded().find((one) => one.id === connectionId))
         ? (asked ?? '').trim()
-        : folders.resolveCwd(profileId, asked),
+        : folders.resolveCwd(profileId, asked, address),
+    leaveFolder: (profileId, folder) => folders.dropUnusedFolder?.(profileId, folder),
     async launchAgent(agent) {
       const { provider, profileId, folder: cwd } = agent
       const record = door.recorded().find((one) => one.id === agent.connectionId)
@@ -217,6 +232,9 @@ export function withAgentLaunch(
       const launched = await door.launch(agent.connectionId, profileId, agent.owned)
       const providerHome = launched.folder
       const tempFolder = folders.tempFolder?.()
+      const agentFolder = folders.agentFolder?.(profileId, cwd)
+      // An empty one may have gone with another conversation that used it.
+      if (agentFolder !== undefined) mkdirSync(cwd, { recursive: true })
       const { instructions, builtInSkills } = await prepareBeforeStart(
         folders,
         { provider, profileId, cwd, providerHome, context: agent.context() },
@@ -236,6 +254,7 @@ export function withAgentLaunch(
           ...(tempFolder === undefined
             ? {}
             : { tempFolder, scratchFolder: join(tempFolder, agent.address) }),
+          ...(agentFolder === undefined ? {} : { agentFolder }),
         },
         afterStart: () => {
           const { config, memoryNotes } = readAfterStart(folders, provider, providerHome)

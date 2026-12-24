@@ -144,6 +144,12 @@ it('clears soon after the start and then daily, one run at a time, and forgets w
   expect([...daily.kept()]).toEqual([['copy', 'unsaved']])
   vi.advanceTimersByTime(24 * 60 * 60 * 1000)
   expect(workers).toHaveLength(2)
+  // One that fails says so, and what was kept before still counts.
+  const said = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  workers[1]!.emit('message', { ok: false, error: 'unavailable' })
+  expect(said).toHaveBeenCalledWith('temp files were not cleared: unavailable')
+  said.mockRestore()
+  expect(daily.kept().size).toBe(1)
   daily.stop()
   expect(workers[1]!.terminate).toHaveBeenCalledOnce()
   vi.advanceTimersByTime(48 * 60 * 60 * 1000)
