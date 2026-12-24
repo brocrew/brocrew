@@ -2,7 +2,7 @@ const {contextBridge} = require('electron')
 const {PROVIDER_DESCRIPTORS} = require('./catalogue.cjs')
 const now = Date.now()
 const sessionId = 'sess_press_fixture'
-const state = {is: 'working', since: now - 1000}
+const state = {is: 'active'}
 const cwd = '/fictional/work'
 const ref = {provider: 'claude', sessionId: 'native-fixture', cwd, rotation: 0}
 const queueId = 'msg_press_fixture'
@@ -18,7 +18,7 @@ const events = [
 const history = {entries: events.map((event, ordinal) => ({event, ordinal, at: now+ordinal})), from: 0, hasOlder: false, turnAligned: true}
 const model = {id: 'fixture', label: 'Fixture', isDefault: true, addedBy: 'the-provider', efforts: []}
 const session = {
-  sessionId, provider:'claude', profileId:'default', cwd, ref, hasACommander: false,
+  sessionId, provider:'claude', profileId:'brobot', cwd, ref, hasACommander: false,
   startedWithoutAWindow: false, mayHandItBack: false, handover:'attached', history,
   approvalMode:'ask', pendingApprovalMode:null, approvalNote:'approvals: ask', blanketGrants:[],
   queued: [queueId, 'msg_person_fixture'], liveness:{state:'live',since:now},
@@ -26,7 +26,7 @@ const session = {
   settings:{model:'fixture',pendingModel:null,reasoningEffort:null,pendingReasoningEffort:null,planMode:false,pendingPlanMode:null},
   instructions:{injected:[],agentMemory:[],provider:[],refused:[],note:'',recallsReported:false,writesReported:false,composed:null},
 }
-const called = {address:'W1',title:'Fictional inventory',profileFallback:false}
+const called = {conversation:sessionId,author:null,address:'W1',title:'Fictional inventory',profileFallback:false}
 const listed = {...session,status:'working',running:'in-a-window',state,named:null,called,adoptedAt:null,hasTranscript:true,lastEnding:null,updatedAt:now,child:null,resumeRefusal:null}
 const epoch = { run:'press-fixture',n:0 }
 let seq = 0
@@ -61,16 +61,21 @@ contextBridge.exposeInMainWorld('api',{
     latestHistory:async ({sessionId:id}) => id === archivedId ? archiveHistory : history,
     listLibrary:async () => ({entries:[archived],matched:1,skipped:[],skippedTotal:0,
       counts:{total:1,ours:1,userHome:0,restored:0,imported:0,notImported:0,onlyHere:0,providers:[{provider:'claude',total:1}]}}),
-    resolveLink:async () => ({state:'archived',kind:'conversation',title:archived.title,
-      status:null,opens:{sessionId:archivedId}}),
+    resolveLink:async (input) => {
+      calls.push(['resolveLink',input])
+      const target = JSON.stringify(input).includes(sessionId)
+      return target
+        ? {state:'available',kind:'conversation',title:called.title,status:'Working',opens:{sessionId}}
+        : {state:'archived',kind:'conversation',title:archived.title,status:'Archived',opens:{sessionId:archivedId}}
+    },
     currentEpoch:async () => epoch,
     listConversations:async () => ({resumable:[listed],unresumable:[],published:{epoch,seq:++seq,covers:{population:'listing',complete:true}}}),
-    listResumable:async () => [listed], listUnresumable:empty, listStarredConversations:empty,
+    listRecentConversations:empty, listResumable:async () => [listed], listUnresumable:empty, listStarredConversations:empty,
     onEvent:(listener) => { subscriptions.add(listener); return () => subscriptions.delete(listener) },
     onLiveness:listen, onChanged:listen,onStates:listen,onLimitsDisplayChanged:listen,onProvidersChanged:listen,
-    getConversationIdentities:async () => [], conversationIdentities:async () => [],
+    readConversationIdentities:async () => [],
     agentIdentities:async () => ({identities:[],use:[],foldersWithoutARow:[],defaultApprovalMode:'ask',defaultApprovalModeChosen:true,externalMcpServers:[]}),
-    profiles:async () => ['default'], capabilities:async () => ({}), providerVersions:empty,
+    profiles:async () => ['brobot'], capabilities:async () => ({}), providerVersions:empty,
     providerCatalogue:async () => PROVIDER_DESCRIPTORS, providerConnections:empty,
     resolveProviderLaunch: async () => null,
     checkProviderAuth:async () => ({state:'usable',login:'account',expiresAt:null}),
@@ -78,12 +83,14 @@ contextBridge.exposeInMainWorld('api',{
     personsQueue:no, questionsForAPerson:async () => walk(),readLimitsDisplay:no,
     workIncidentsForAPerson:async () => walk(),whatEachConversationIsWaitingOn:no, whoCalledWhom:no,
     whatIsBeingDone:async () => ({readAt:now,conversations:[]}),readWorkspace:no,
+    stopLooking:async () => {},
     filesKept:async () => ({ok:true,files:[],added:[]}),
     send:method('send',undefined), queuedMessage:method('queuedMessage',undefined),
     cancelQueuedMessage:method('cancelQueuedMessage',{outcome:'cancelled'}),
     cancelQueued:method('cancelQueued',{outcome:'cancelled'}), takeBackQueuedMessage:method('takeBackQueuedMessage',{outcome:'cancelled'}),
     readChildWork:method('readChildWork',{ok:true,part:'transcript',name:'agent-fixture.jsonl',runId:null,taskId:null,text:'Fictional fixture',truncated:false,bytes:17,entries}),
   },
+  waitingCount:{read:async () => 0,onWaitingCount:listen},
   onNavigate:listen,onClosing:listen,onLocalZone:listen,localZone:no,
   getAppInfo:async () => ({name:'BroCrew',windowTitle:'BroCrew',version:'0.0.0',step:'fixture',workspace:{name:'Fictional shelves',path:cwd,isDefault:false},build:{id:'fixture',commit:'',dirty:false,branches:null},db:{migrationsApplied:0,providerSessionCount:1}}),
 })

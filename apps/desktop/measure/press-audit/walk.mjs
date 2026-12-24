@@ -17,8 +17,10 @@ try {
   page.on('console', message => faults.push(message.text()))
   await page.waitForURL(/index\.html$/, {timeout: 10000})
   const find = name => page.locator(`[data-cy="${name}"]`)
-  await find('rail-conversations').waitFor({timeout:20000})
-  for (const [name,press] of [
+  let desktopReady = true
+  try { await find('rail-conversations').waitFor({ timeout: 10000 }) }
+  catch (error) { desktopReady = false; faults.push(error.message) }
+  if (desktopReady) for (const [name,press] of [
     ['answer-cancel', async () => {
       const row = page.getByText('Fictional inventory',{exact:true}).first()
       await row.click({timeout:12000})
@@ -26,18 +28,22 @@ try {
       const answer = find('answered-question')
       await answer.locator('[data-cy="exchange-toggle"]').click()
       const cancel = answer.locator('[data-cy="cancel-queued"]')
-      await cancel.screenshot({path:join(out,'answer-cancel-button.png')})
+      await cancel.screenshot({path:join(out,'answer-cancel-button.png'),timeout:6000})
       const before = await page.evaluate(() => window.pressEvidence.calls())
       await cancel.click()
       await page.waitForTimeout(300)
       const after = await page.evaluate(() => window.pressEvidence.calls())
-      return {before,after,stillQueued:await cancel.isVisible(),text:await answer.innerText()}
+      const stillQueued = await cancel.isVisible()
+      const text = await answer.innerText()
+      const control = find('cancel-queued').and(page.locator(':visible')).last()
+      await control.click({timeout:3000})
+      return {before,after,stillQueued,text,control:await page.evaluate(() => window.pressEvidence.calls())}
     }],
     ['archived-moved-from', async () => {
       await find('rail-sessions').click({timeout:8000})
       await page.getByText('Archived fictional inventory',{exact:true}).first().click({timeout:12000})
       const button = find('linked-history').locator('[data-cy="moved-from"]')
-      await button.screenshot({path:join(out,'archived-moved-from-button.png')})
+      await button.screenshot({path:join(out,'archived-moved-from-button.png'),timeout:6000})
       const before = await page.evaluate(() => window.pressEvidence.calls())
       await button.click()
       await page.waitForTimeout(300)
@@ -58,7 +64,7 @@ try {
     await recovery.waitForURL(/recovery\.html$/, {timeout:10000})
     await recovery.locator('[data-cy="recovery-conversation"]').getByText('Archived fictional inventory').click({timeout:15000})
     const link = recovery.locator('[data-cy="moved-from"]')
-    await link.screenshot({path:join(out,'recovery-moved-from-button.png')})
+    await link.screenshot({path:join(out,'recovery-moved-from-button.png'),timeout:6000})
     const before = await recovery.evaluate(() => window.pressEvidence.calls())
     await link.click()
     await recovery.waitForTimeout(300)
