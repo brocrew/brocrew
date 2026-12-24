@@ -271,30 +271,6 @@ it('lets go when a person presses for the newer file picker, so that the next pr
   expect(tab.notes).toEqual([])
 }, 30_000)
 
-it('never lets a page open a dialog by itself, whatever the agent reads or does', async () => {
-  const dialogs = '<script>const opened = []; f.oncancel = () => opened.push(performance.now())'
-  const eager = fixture(
-    'eager.html',
-    `<!doctype html><title>Eager</title><button>Go on</button><input id="f" type="file">
-    ${dialogs}; let asked = 0; setInterval(() => { asked++; f.click() }, 20)</script>`,
-  )
-  const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: eager }))
-  const opened = async () => {
-    // Long enough for a dialog to have opened and closed after the call before this one.
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    return JSON.parse(await call('evaluate', { tabId, expression: '[asked > 9, opened.length]' }))
-  }
-  await call('wait_for', { tabId, text: 'Go on' })
-  expect(await opened()).toEqual([true, 0])
-  await call('navigate', { tabId, url: eager })
-  await call('snapshot', { tabId, mode: 'text' })
-  const snapshot = await call('snapshot', { tabId })
-  expect(await opened()).toEqual([true, 0])
-  const ref = /button "Go on" \[ref=(\w+)\]/.exec(snapshot)![1]
-  await call('click', { tabId, ref })
-  expect(await opened()).toEqual([true, 0])
-}, 30_000)
-
 it('tells the agent when the page asks for a file only after the click', async () => {
   const slow = fixture(
     'slow.html',

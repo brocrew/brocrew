@@ -2,7 +2,6 @@ import { navigationUrl } from '../shared/browser/navigationUrl.js'
 import type { Locator, Page } from 'playwright-core'
 import type { LocalFileGuardConfig } from '../localFileGuard.js'
 import type { ProfileBrowser } from '../browser/profileBrowser.js'
-import { asPress } from '../browser/userPress.js'
 import type { KeyedSerializer } from '../shared/browser/browser-lease.js'
 import { isProfileName, RENAME_ERRORS } from '../profiles/store.js'
 import type { ProfileStore } from '../profiles/store.js'
@@ -326,8 +325,7 @@ export async function onTab<T>(
           }
           acting = true
           deps.activity?.('page-ready')
-          const act = () => fn({ tab, page: tab.page, signal: deps.signal })
-          return await (captureChooser ? asPress(act) : act())
+          return await fn({ tab, page: tab.page, signal: deps.signal })
         } finally {
           if (stopChooser) fileChooserNotes = stopChooser()
         }

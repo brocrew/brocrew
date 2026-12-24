@@ -1,6 +1,5 @@
 import type { Dialog, Download, FileChooser, Page } from 'playwright-core'
 import { unwrapBrowserHandle, type ProfileBrowser } from './browser/profileBrowser.js'
-import { asPress, readsAreNoPress } from './browser/userPress.js'
 import { untilAbort } from './browser/waitForBrowser.js'
 import { settledWithin } from './settled.js'
 export class TabError extends Error {}
@@ -164,7 +163,6 @@ export class TabRegistry {
       return known
     }
     if (id !== undefined) this.gone.delete(id)
-    readsAreNoPress(unwrapBrowserHandle(page))
     const tab: TabState = {
       id: id ?? `t${this.next++}`,
       profile,
@@ -273,8 +271,7 @@ export class TabRegistry {
         reported = true
         drop()
       } else {
-        const open = () =>
-          asPress(() => element.evaluate((input) => (input as HTMLElement).click()))
+        const open = () => element.evaluate((input) => (input as HTMLElement).click())
         void caughtLater(later.presses, open)
           .catch(() => undefined)
           .finally(drop)
