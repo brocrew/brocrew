@@ -1,269 +1,224 @@
-diff --git a/apps/desktop/src/main/runtime/host-split/hosted-session.ts b/apps/desktop/src/main/runtime/host-split/hosted-session.ts
-index d64e68b7d..04b9e94d0 100644
---- a/apps/desktop/src/main/runtime/host-split/hosted-session.ts
-+++ b/apps/desktop/src/main/runtime/host-split/hosted-session.ts
-@@ -266,6 +266,8 @@ interface HostedSession extends LiveHistoryState {
-     string,
-     { readonly asked: ProviderRequestEvent; readonly at: number; readonly ordinal: number }
-   >
-+  /** By request id, what records the first answer that got no word back from its server. */
-+  answersWithoutWord: Map<string, () => void>
-   stopStillAsked: Promise<void> | null
-   handingOver: readonly QueuedMessage[]
-   /** How many inputs its provider was handed and has not taken yet: until it has, it reads idle. */
-diff --git a/apps/desktop/src/main/runtime/host-split/provider-answers.ts b/apps/desktop/src/main/runtime/host-split/provider-answers.ts
-index 1aa49258a..a85c70756 100644
---- a/apps/desktop/src/main/runtime/host-split/provider-answers.ts
-+++ b/apps/desktop/src/main/runtime/host-split/provider-answers.ts
-@@ -198,6 +198,9 @@ export class ProviderAnswers {
-           },
-           (error: unknown) => {
-             clearTimeout(bound)
-+            // The first one is what its server may have taken: later ones met a link already lost.
-+            if (answerRefusalOf(error) === null && !session.answersWithoutWord.has(requestId))
-+              session.answersWithoutWord.set(requestId, taken)
-             if (released) throw error
-             const refused = this.refusalOf(session.id, requestId, error)
-             if (refused === null) throw error
-diff --git a/apps/desktop/src/main/runtime/host-split/registration-and-ledger.ts b/apps/desktop/src/main/runtime/host-split/registration-and-ledger.ts
-index 07f6cba05..9ee995260 100644
---- a/apps/desktop/src/main/runtime/host-split/registration-and-ledger.ts
-+++ b/apps/desktop/src/main/runtime/host-split/registration-and-ledger.ts
-@@ -251,6 +251,7 @@ export class RegistrationAndLedger {
-       holdingQueue: 0,
-       cancelsThatStopNothing: new Set(),
-       openCards: new Map(),
-+      answersWithoutWord: new Map(),
-       stopStillAsked: null,
-       handingOver: [],
-       inputsNotYetTaken: 0,
-diff --git a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-index 3ca62fd7b..852db9b3c 100644
---- a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-+++ b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-@@ -482,6 +482,11 @@ export class ServerConversationRecovery {
-       // recorded one, before what the server kept is replayed, so a window attaching is told a
-       // running turn is running and offers Stop.
-       if (!live) session.beingDone.observe({ type: 'status', state: row.status }, Date.now())
-+      for (const id of result.status.answered ?? []) {
-+        session.openCards.delete(id)
-+        session.answersWithoutWord.get(id)?.()
-+      }
-+      session.answersWithoutWord.clear()
-       const undelivered = result.status.events ?? []
-       const turn = store.theOpenTurn(sessionId)
-       const { status } = result
-@@ -534,11 +539,16 @@ export class ServerConversationRecovery {
-       if (!handle.released) this.metAgain.add(session)
-       this.refreshStop(session)
-       this.host.sendTheStopStillOwed(session, result.status.status === 'working')
-+      // A stop still owed ends them.
-+      const open = session.serverStopRequested ? [] : (result.status.open ?? [])
-+      for (const request of open) this.keepOpen(session, request)
-+      const stillOpen = new Set(open.map(({ id }) => id))
-       const raised = store.questionsRaisedIn(sessionId)
-       for (const request of store.routedRequestsOf(sessionId)) {
-         if (
-           !REQUEST_IS_OPEN[request.state] ||
--          raised.get(request.requestId)?.raisedBy === 'this-app'
-+          raised.get(request.requestId)?.raisedBy === 'this-app' ||
-+          stillOpen.has(request.requestId)
-         )
-           continue
-         this.host.interruptRequest(session, request.requestId)
-@@ -593,6 +603,27 @@ export class ServerConversationRecovery {
-     }
+diff --git a/apps/desktop/src/main/database/sqlite/workspace/turns-the-app-cut.ts b/apps/desktop/src/main/database/sqlite/workspace/turns-the-app-cut.ts
+index 162d85de5..9ab38dc30 100644
+--- a/apps/desktop/src/main/database/sqlite/workspace/turns-the-app-cut.ts
++++ b/apps/desktop/src/main/database/sqlite/workspace/turns-the-app-cut.ts
+@@ -39,6 +39,8 @@ export type NotContinuedBecause =
+   | 'start-uncertain'
+   | 'never-queued'
+   | 'handover-uncertain'
++  // A server's: what ran there is gone, and only a person says whether to go on.
++  | 'its-server-restarted'
+ 
+ /**
+  * Where a cut stands: `pending` → `starting` → `queued` → `sent`, or to an ending.
+@@ -48,8 +50,11 @@ export type NotContinuedBecause =
+ export type CutState =
+   'pending' | 'starting' | 'queued' | 'sent' | { readonly ended: NotContinuedBecause }
+ 
+-/** What cut a turn: this app's quit, a crash, its provider's program stopping, or a usage limit. */
+-export type CutKind = 'quit' | 'crash' | 'program' | 'limit'
++/**
++ * What cut a turn: this app's quit, a crash, its provider's program stopping, a usage limit, or its
++ * server restarting.
++ */
++export type CutKind = 'quit' | 'crash' | 'program' | 'limit' | 'server'
+ 
+ export interface CutRecord {
+   /** The cut turn's row, and the generation it is in. */
+diff --git a/apps/desktop/src/main/restart-disposition.ts b/apps/desktop/src/main/restart-disposition.ts
+index 73bcc51bc..a9ee35b3d 100644
+--- a/apps/desktop/src/main/restart-disposition.ts
++++ b/apps/desktop/src/main/restart-disposition.ts
+@@ -14,7 +14,7 @@ import { type WhatItsSenderLost, whatItsSenderLost } from '../shared/held-words-
+  */
+ 
+ /** How a turn the app cut came to be cut. */
+-type CutKind = 'quit' | 'crash' | 'program' | 'limit'
++type CutKind = 'quit' | 'crash' | 'program' | 'limit' | 'server'
+ 
+ /** Why a cut turn is not continued, as far as this module says. */
+ type NotContinued =
+@@ -79,6 +79,9 @@ export function theTurnWasCut(kind: CutKind, turn: TurnAsItEnded, generation: nu
+       )
+     case 'limit':
+       return !turn.refused && turn.endedOnALimit
++    case 'server':
++      // Never one the app goes on with by itself.
++      return false
+   }
+ }
+ 
+diff --git a/apps/desktop/src/main/runtime/host-split/reconciliation.ts b/apps/desktop/src/main/runtime/host-split/reconciliation.ts
+index 7586e206b..dfb914069 100644
+--- a/apps/desktop/src/main/runtime/host-split/reconciliation.ts
++++ b/apps/desktop/src/main/runtime/host-split/reconciliation.ts
+@@ -897,7 +897,9 @@ export class Reconciliation {
+               ? 'usage-limit'
+               : cut.kind === 'program'
+                 ? 'program'
+-                : 'app-restart',
++                : cut.kind === 'server'
++                  ? 'server-restart'
++                  : 'app-restart',
+           resumesAt:
+             cut.kind !== 'limit'
+               ? null
+diff --git a/apps/desktop/src/main/runtime/host-split/restart-cuts.ts b/apps/desktop/src/main/runtime/host-split/restart-cuts.ts
+index ad906c6f8..0d926a626 100644
+--- a/apps/desktop/src/main/runtime/host-split/restart-cuts.ts
++++ b/apps/desktop/src/main/runtime/host-split/restart-cuts.ts
+@@ -416,6 +416,32 @@ export class RestartCuts {
+     return this.host.cutTurnContinuations().theServicesPieceToGoOnWith(conversation, piecesItNamed)
    }
  
 +  /**
-+   * Its provider still waits on this request. Its card is open as it was recorded, or is opened
-+   * now if the link was lost on its way here. Ids are its program's own, so one recorded before
-+   * this program started is another request.
++   * A turn that ended because its server restarted, so a person is shown it until the conversation
++   * goes on. Kept as ended, never pending: the app does not go on with it.
 +   */
-+  private keepOpen(
-+    session: HostedSession,
-+    request: Extract<RuntimeEvent, { type: 'permission_request' | 'user_input_request' }>,
-+  ): void {
-+    if (session.openCards.has(request.id)) return
-+    const store = this.deps.store
-+    const from = store.newestOfType?.(session.id, 'launched')?.ordinal
-+    let row = store.newestOfType?.(session.id, request.type, undefined, from)
-+    while (row?.event.type === request.type && row.event.id !== request.id)
-+      row = store.newestOfType?.(session.id, request.type, row.ordinal, from)
-+    if (row?.event.type !== request.type) return this.host.deliver(session, request)
-+    session.openCards.set(request.id, { asked: row.event, at: row.at, ordinal: row.ordinal })
-+    if (request.type === 'permission_request' && request.cancelStopsNothing === true)
-+      session.cancelsThatStopNothing.add(request.id)
++  keepWhatItsServerCut(conversation: string, turn: OpenTurn): void {
++    const recorded = this.deps.store.find(conversation)
++    const asItStands = this.deps.store.howATurnEnded(conversation, turn.id)
++    if (recorded === null || asItStands === null || asItStands.stopAsked) return
++    const now = this.host.now()()
++    const record: CutRecord = {
++      turn: turn.id,
++      generation: turn.generation,
++      kind: 'server',
++      cutAt: now,
++      provider: recorded.provider,
++      profile: recorded.profileId ?? DEFAULT_PROFILE_ID,
++      expected: null,
++      noticeId: newNoticeId(),
++      aPersonStartedIt: asItStands.aPersonStartedIt,
++      state: { ended: 'its-server-restarted' },
++      at: now,
++    }
++    const kept = this.host.cutsKept()
++    this.keepTheCuts({ ...kept, cuts: { ...kept.cuts, [conversation]: record } })
 +  }
 +
-   /** Its server may have gone on with it all the same, so it is asked again before the next one. */
-   aReopenFailed(sessionId: string): void {
-     this.askedThisRun.delete(sessionId)
-diff --git a/apps/desktop/src/main/runtime/host-split/window-looks-and-claims.ts b/apps/desktop/src/main/runtime/host-split/window-looks-and-claims.ts
-index 8adb6eeb6..ae1f81aa9 100644
---- a/apps/desktop/src/main/runtime/host-split/window-looks-and-claims.ts
-+++ b/apps/desktop/src/main/runtime/host-split/window-looks-and-claims.ts
-@@ -277,7 +277,8 @@ export class WindowLooksAndClaims {
-       },
-       history: this.host.historyWindow(sessionId, {}),
-       handover: 'recorded',
--      ...(running ? {} : { liveFrom: this.deps.store.nextOrdinal(sessionId) }),
-+      // One its server may still run is not over: its open card is not settled by being looked at.
-+      ...(running || detached ? {} : { liveFrom: this.deps.store.nextOrdinal(sessionId) }),
-       hasACommander: parent !== null,
-       startedWithoutAWindow: parent !== null,
-       mayHandItBack: false,
-diff --git a/packages/runtime/src/remote/runtime.ts b/packages/runtime/src/remote/runtime.ts
-index 402a37f6e..2e0d7a622 100644
---- a/packages/runtime/src/remote/runtime.ts
-+++ b/packages/runtime/src/remote/runtime.ts
-@@ -24,6 +24,7 @@ import type { SessionRef } from '../session-ref'
- import {
-   launchCallbacks,
-   type LaunchCallback,
-+  type OpenRequest,
-   type RemoteEvent,
-   type RemoteSessionState,
- } from './state'
-@@ -101,6 +102,10 @@ interface RemoteTurnStatus {
-   readonly answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
-   readonly ending?: Extract<RuntimeEvent, { type: 'turn' }>
-   readonly ref?: SessionRef | null
-+  /** What its provider still waits on. A server that ends such a turn sends none. */
-+  readonly open?: readonly OpenRequest[]
-+  /** The requests of its latest turn whose answer its provider has taken. */
-+  readonly answered?: readonly string[]
+   keepWhatItsProgramCut(session: HostedSession): void {
+     if (this.deps.turnsTheAppCut === undefined || this.host.launches().closed) return
+     const conversation = session.id
+diff --git a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
+index 852db9b3c..f71431017 100644
+--- a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
++++ b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
+@@ -16,6 +16,7 @@ import {
+   whichServerStarted,
+ } from '../host-connections'
+ import type { RuntimeHostDeps } from '../host-dependencies'
++import type { RestartCuts } from './restart-cuts'
+ import type { SessionEnding } from '../session-disclosures'
+ import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
+ import { tellTheHandle } from './tell-the-handle'
+@@ -41,6 +42,8 @@ interface ConversationHost {
+   pump(session: HostedSession): Promise<void>
+   deliver(session: HostedSession, event: RuntimeEvent): void
+   interruptRequest(session: HostedSession, requestId: string): void
++  keepWhatItsServerCut: RestartCuts['keepWhatItsServerCut']
++  reconcileWork(holders: ReadonlySet<string>): void
+   sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void
+   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
+   flushQueued(session: HostedSession): void
+@@ -410,7 +413,10 @@ export class ServerConversationRecovery {
+       }
+       answered = result !== null
+       if (result?.status.status === 'gone') {
+-        if (store.theOpenTurn(sessionId)) {
++        const cut = store.theOpenTurn(sessionId)
++        if (cut) {
++          // Kept before its ending is written, which has the lists of what waits read again.
++          this.host.keepWhatItsServerCut(sessionId, cut)
+           const ending = {
+             type: 'turn',
+             state: 'failed',
+@@ -432,6 +438,8 @@ export class ServerConversationRecovery {
+           store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
+           await this.host.terminate(sessionId)
+         }
++        // Nothing runs it any more, so what it left is a person's now rather than at the next look.
++        if (cut) this.host.reconcileWork(new Set([sessionId]))
+         const handover = this.host.recordedHandover(sessionId, sink)
+         return {
+           ...handover,
+diff --git a/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts b/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts
+index 4e0664e3a..35c3b6c82 100644
+--- a/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts
++++ b/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts
+@@ -106,6 +106,8 @@ export function aTurnTheAppCutText(
+       return `The app stopped unexpectedly during your turn (last seen at ${at}). ${then}`
+     case 'program':
+       return `${providerDescriptor(provider).programName} stopped unexpectedly at ${at} during your turn. ${then}`
++    case 'server':
++      return `Your server restarted at ${at} during your turn. ${then}`
+     case 'limit':
+       return `Your turn stopped at ${at} when the usage limit was reached. The limit has reset. ${then}`
+   }
+diff --git a/apps/desktop/src/main/runtime/runtime-host.ts b/apps/desktop/src/main/runtime/runtime-host.ts
+index 72474ccb3..e9b937831 100644
+--- a/apps/desktop/src/main/runtime/runtime-host.ts
++++ b/apps/desktop/src/main/runtime/runtime-host.ts
+@@ -7172,8 +7172,9 @@ export class RuntimeHost implements LiveHost {
+     deliver: (session, event) => this.deliver(session, event),
+     interruptRequest: (session, requestId) =>
+       this.publishOurs(session, { type: 'request_interrupted', requestId }),
+-    sendTheStopStillOwed: (session, stillWorking) =>
+-      this.stopAsks.sendTheStopStillOwed(session, stillWorking),
++    keepWhatItsServerCut: (...args) => this.restartCuts.keepWhatItsServerCut(...args),
++    reconcileWork: (holders) => this.reconciliation.reconcileWork(holders),
++    sendTheStopStillOwed: (...args) => this.stopAsks.sendTheStopStillOwed(...args),
+     finalize: (session, ending) => this.teardown.finalize(session, ending),
+     flushQueued: (session) => this.flushQueued(session),
+     terminate: (id) => this.sessionLives.terminate(id, 'ended', 'unknown', this.now(), null),
+diff --git a/apps/desktop/src/renderer/src/lib/work-waits.ts b/apps/desktop/src/renderer/src/lib/work-waits.ts
+index fcbc3ef5d..333ad3cc2 100644
+--- a/apps/desktop/src/renderer/src/lib/work-waits.ts
++++ b/apps/desktop/src/renderer/src/lib/work-waits.ts
+@@ -113,6 +113,7 @@ const UNTIL: Readonly<Record<RecoveryBecause, string>> = {
+   'sign-in': 'once its sign-in is renewed',
+   program: 'once its program has restarted',
+   'app-restart': 'after BroCrew restarted',
++  'server-restart': 'after its server restarted',
  }
  
- interface RemoteSessionHandle extends SessionHandle {
-@@ -724,7 +729,7 @@ export function createRemoteRuntime(
-     try {
-       const { state, released, ...status } = await link.ask<
-         RemoteTurnStatus & { state?: RemoteSessionState; released?: RemoteSessionState }
--      >('turn.reconnect', { key })
-+      >('turn.reconnect', { key, keepsRequests: true })
-       if (released !== undefined) {
-         session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
-         prior?.dispose?.()
-diff --git a/packages/runtime/src/remote/server.ts b/packages/runtime/src/remote/server.ts
-index d0dee05cf..f79242411 100644
---- a/packages/runtime/src/remote/server.ts
-+++ b/packages/runtime/src/remote/server.ts
-@@ -19,6 +19,7 @@ import {
-   remoteMethods,
-   sessionState,
-   type LaunchCallback,
-+  type OpenRequest,
-   type RemoteSessionState,
- } from './state'
- import { TOOL_INTERRUPTED, toolsOnServer, type CheckedAtTheHost, type RemoteTools } from './tools'
-@@ -73,7 +74,10 @@ interface Session {
-   undelivered: RuntimeEvent[]
-   bridge: { current?: ToolLink }
-   offered: RemoteTools | undefined
--  approvals: Set<string>
-+  /** What its provider asked and still waits on, by request id. */
-+  approvals: Map<string, OpenRequest>
-+  /** The requests of this turn its provider has taken an answer to. */
-+  answered: string[]
-   waits: Map<string, () => void>
-   /** Ends once every event of its handle has been told, the stream's end included. */
-   told?: Promise<void>
-@@ -152,11 +156,13 @@ function releaseIfIdle(session: Session, onTheAppsMachine: boolean): void {
+ /** What cut the turn, after "was not picked back up after …". */
+@@ -121,6 +122,7 @@ const CUT: Readonly<Record<RecoveryBecause, string>> = {
+   'sign-in': 'a sign-in problem',
+   program: 'its program stopped',
+   'app-restart': 'BroCrew restarted',
++  'server-restart': 'its server restarted',
+ }
  
- function recordEvent(session: Session, event: RuntimeEvent): void {
-   if (event.type === 'permission_request' || event.type === 'user_input_request') {
--    session.approvals.add(event.id)
-+    session.approvals.set(event.id, event)
-   } else if (event.type === 'request_resolved') {
-     session.approvals.delete(event.id)
--  } else if (event.type === 'turn') {
-+  } else if (event.type === 'status' && event.state !== 'waiting_permission') {
-+    // One can outlast its turn, as the app's own cards do.
-     session.approvals.clear()
-+  } else if (event.type === 'turn') {
-     session.ending = event
-     session.awaitingEnding = false
-   } else if (
-@@ -170,8 +176,10 @@ function recordEvent(session: Session, event: RuntimeEvent): void {
- 
- function turnStatus(session: Session | undefined) {
-   if (!session) return { status: 'gone' as const }
--  if (isWorking(session)) return { status: 'working' as const }
-+  const answered = session.answered.length > 0 ? { answered: session.answered } : {}
-+  if (isWorking(session)) return { status: 'working' as const, ...answered }
-   return {
-+    ...answered,
-     status: 'finished' as const,
-     answer: session.answer,
-     ending: session.ending,
-@@ -276,7 +284,8 @@ export function turnOperations(deps: {
-             undelivered: [],
-             bridge,
-             offered: tools,
--            approvals: new Set(),
-+            approvals: new Map(),
-+            answered: [],
-             waits: new Map(),
-           }
-           session = started
-@@ -454,7 +463,7 @@ export function turnOperations(deps: {
-         closedHere.delete((raw as { key: string }).key)
-       })
-       operation('turn.reconnect', async (raw) => {
--        const { key } = raw as { key: string }
-+        const { key, keepsRequests } = raw as { key: string; keepsRequests?: boolean }
-         const session = sessions.get(key)
-         if (!session) return statusOf(key)
-         if (!session.handle)
-@@ -465,7 +474,8 @@ export function turnOperations(deps: {
-           }
-         // Client registrations can be gone even when the shared link stays open.
-         detach(session)
--        if (session.approvals.size) await session.handle.interrupt()
-+        // An app that does not say it keeps them open would leave the provider waiting for good.
-+        if (session.approvals.size && keepsRequests !== true) await session.handle.interrupt()
-         if (sessions.get(key) !== session) return turnStatus(undefined)
-         if (!session.handle)
-           return {
-@@ -481,6 +491,7 @@ export function turnOperations(deps: {
-         return {
-           ...turnStatus(session),
-           state: stateOf(session.handle),
-+          open: [...session.approvals.values()],
-           events: session.undelivered.splice(0),
-         }
-       })
-@@ -523,6 +534,7 @@ export function turnOperations(deps: {
-             (args[1] as TurnProvenance | null) ?? undefined,
-             () => {
-               session.awaitingEnding = true
-+              session.answered = []
-               session.answer = undefined
-               session.ending = undefined
-               link.tell(`event:${key}`, { state: stateOf(handle), accepted: args[2] })
-@@ -548,6 +560,7 @@ export function turnOperations(deps: {
-         }
-         if (method === 'respondPermission' || method === 'respondUserInput') {
-           session.approvals.delete(args[0] as string)
-+          session.answered.push(args[0] as string)
-         }
-         if (method === 'close') {
-           // The close's own last events, its `ended` among them, go out before its answer.
-diff --git a/packages/runtime/src/remote/state.ts b/packages/runtime/src/remote/state.ts
-index 788902ad0..9eccc10d8 100644
---- a/packages/runtime/src/remote/state.ts
-+++ b/packages/runtime/src/remote/state.ts
-@@ -1,6 +1,12 @@
- import type { RuntimeEvent } from '../events'
- import type { SessionHandle, StartOptions } from '../runtime'
- 
-+/** A request of a provider that a person answers. */
-+export type OpenRequest = Extract<
-+  RuntimeEvent,
-+  { type: 'permission_request' | 'user_input_request' }
-+>
-+
- export interface RemoteSessionState {
-   ref: SessionHandle['ref']
-   launchedAs: SessionHandle['launchedAs']
+ /** A recovery incident's why and when, where the host says them. */
+diff --git a/apps/desktop/src/shared/work-incidents.ts b/apps/desktop/src/shared/work-incidents.ts
+index 99bfd3427..c2573f7d8 100644
+--- a/apps/desktop/src/shared/work-incidents.ts
++++ b/apps/desktop/src/shared/work-incidents.ts
+@@ -43,7 +43,7 @@ export interface WorkIncident {
+   /** What to call the giver: its agent's name; `null` for work a person gave. */
+   readonly giverName: string | null
+   readonly recovery?: {
+-    readonly because: 'usage-limit' | 'sign-in' | 'program' | 'app-restart'
++    readonly because: 'usage-limit' | 'sign-in' | 'program' | 'app-restart' | 'server-restart'
+     readonly resumesAt: number | null
+   }
+   readonly kind: WorkIncidentKind
+diff --git a/apps/desktop/src/shared/work-waits.ts b/apps/desktop/src/shared/work-waits.ts
+index 63f4f5b90..b1eda9cfa 100644
+--- a/apps/desktop/src/shared/work-waits.ts
++++ b/apps/desktop/src/shared/work-waits.ts
+@@ -24,9 +24,11 @@ export interface PersonTodo {
+ /**
+  * Why the app cut a turn and picks it back up, as the host puts it on a recovery incident
+  * (`recovery`), with when it starts (`null` when no time is known).
+- * ⚑ `app-restart`: BroCrew quit or crashed, and restarted.
++ * ⚑ `app-restart`: BroCrew quit or crashed, and restarted. `server-restart`: the server it ran on
++ * did; nothing picks that up by itself.
+  */
+-export type RecoveryBecause = 'usage-limit' | 'sign-in' | 'program' | 'app-restart'
++export type RecoveryBecause =
++  'usage-limit' | 'sign-in' | 'program' | 'app-restart' | 'server-restart'
+ export interface RecoveryDetail {
+   readonly because: RecoveryBecause
+   readonly resumesAt: number | null

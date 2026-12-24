@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -292,6 +292,20 @@ try {
       for (const n of [1, 2]) { await say('H-1', `Refused ${n}.`); await wait(30000); await count('H-1', `message ${n}`); log('THE STAND-IN REFUSED', sh('refusals', hung)) }
       await begin('N-1', H, 'Refused 3.'); await wait(8000); await count('N-1', 'message 3'); await say('N-1', 'Refused 4.'); await wait(30000); await count('N-1', 'message 4')
       await again('refused'); await wait(6000); await count('H-1', 'opened again'); await count('N-1', 'opened again'); await end()
+    }
+    if (PART === 'gone') {
+      // The server's program starts again while one agent works, one waits for a permission and one is idle.
+      const ask = (n) => `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-${n}.txt THEN once.`, ALLOW = '[data-cy=permission-allow]'
+      const list = async (when) => { await press('[data-cy=rail-waiting]'); await wait(1800); log(when, 'NUMBER', await page.evaluate(() => document.querySelector('[data-cy=rail-waiting]')?.innerText.replace(/\s+/g, ' '))); await page.evaluate(() => [...document.querySelectorAll('main button')].find((b) => /Work that needs you/.test(b.innerText))?.click()); await wait(700); log(when, 'WORK THAT NEEDS YOU', (await words('main')).slice(0, 900)); await shot(`gone-${when.replace(/ /g, '-')}-list`) }
+      const each = async (when, names) => { for (const n of names) { await go(n); await wait(900); const t = await main(); log(when, n, t.slice(0, 150), ' … ', t.slice(-420)); await shot(`gone-${when.replace(/ /g, '-')}-${n}`) } }
+      const asked = () => sh('turns', hung).split('\n').filter(Boolean).length
+      const busy = async (round) => { await say('W-1', `Work on this, a slow 200 one, ${round}.`); await say('R-1', ask(round)); log('ASKS', round, await until(async () => (await page.locator(ALLOW).count()) > 0, 40)); await wait(1500) }
+      await begin('W-1', H, 'Working one: hello.'); await begin('R-1', H, 'Asking one: hello.')
+      await busy('open'); await list('before'); const a = asked(); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); log('NOTICED', await until(async () => /turn failed|no longer|Disconnected/.test(await main()), 60)); await wait(40000); await list('open'); await each('open', ['W-1', 'R-1', 'H-1']); log('THE STAND-IN WAS ASKED', a, 'then', asked())
+      await wait(20000); await say('W-1', 'Where were you?'); await wait(9000); await list('one goes on'); await say('R-1', 'And you?'); await wait(9000); await list('both go on')
+      await busy('closed'); const b = asked(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); await new Promise((r) => setTimeout(r, 4000)); mark = Date.now(); ({ app, page } = await open()); await wait(12000); await list('closed'); await each('closed', ['W-1', 'R-1', 'H-1'])
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); mark = Date.now(); ({ app, page } = await open()); await wait(45000); await list('opened once more'); log('THE STAND-IN WAS ASKED', b, 'then', asked()); log('MADE', sh('file', hung))
+      log('LOOK', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => /^Look$|^Open|Look at/.test(e.innerText.trim())); b?.click(); return b?.innerText ?? 'no such button' })); await wait(1500); log('LOOKED', (await main()).slice(0, 200)); await list('looked'); await end()
     }
     if (PART === 'rules') {
       // "Always allow" in a conversation on the server: what the one list shows of it, and whether Remove takes it back.
