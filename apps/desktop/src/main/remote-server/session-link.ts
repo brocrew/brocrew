@@ -37,6 +37,8 @@ export function agentHostBridge(target: Target, seams: SshSeams = {}): RemoteLin
   }
   child.stdout!.once('end', () => {
     ended = true
+    // Windows' ssh can stay after the server hung up, until its own input ends too.
+    child.stdin!.end()
     closeOnceGone()
   })
   child.stdout!.once('error', (error) => link.close(error))
