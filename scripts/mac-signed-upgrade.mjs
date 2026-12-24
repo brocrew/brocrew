@@ -26,6 +26,7 @@ import {
   observeMacReplacement,
   macFirstStartReceipt,
   requestNativeMacRestart,
+  pressCheckForTheCandidate,
 } from './lib/mac-native-upgrade.mjs'
 import { execFile } from 'node:child_process'
 import { promisify, parseArgs, isDeepStrictEqual } from 'node:util'
@@ -505,7 +506,7 @@ async function nativeDownload(workspace, published) {
   selectWorkspace(workspace)
   const cdp = workspace.cdp
   await openUpdates(cdp)
-  await click(cdp, '[data-cy=updates-check]')
+  await pressCheckForTheCandidate(cdp, () => transport.switchTo(candidate), click)
   await waitFor(async () => {
     const state = (await cdp.evaluate('return await window.api.updates.read()')).state
     if (state.kind === 'error') throw new Error(state.message)
@@ -801,13 +802,6 @@ try {
   summary.baselineBundle = await bundleChecked(app, VERSION_A)
   for (const workspace of workspaces) await seedWorkspace(workspace)
   await allRunning(VERSION_A, 'concurrentBaseline')
-  // The app's own look is left to find nothing new first: the candidate is then found by the press
-  // on Check for updates.
-  await waitFor(async () => {
-    const { state } = await workspaces[0].cdp.evaluate('return await window.api.updates.read()')
-    return state.kind === 'idle' && state.upToDate
-  }, 'the published version has looked and found nothing newer')
-  transport.switchTo(candidate)
   await nativeDownload(workspaces[0], published)
   await allRunning(VERSION_A, 'concurrentBeforeNormalQuit')
   if (!summary.sameCode) await quitAll('baseline-peers-before-native-restart', workspaces[0])

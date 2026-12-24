@@ -10,6 +10,7 @@ import {
   quitRestartedMacApp,
   waitForNativeMacDownload,
   requestNativeMacRestart,
+  pressCheckForTheCandidate,
 } from '../lib/mac-native-upgrade.mjs'
 import { requireEvidence } from '../lib/mac-update-test.mjs'
 import { nativeWorkspaceFromRegistry, nativeWorkspaceStartup } from '../mac-native-workspace.mjs'
@@ -276,4 +277,25 @@ it('presses native restart and keeps B alive until its candidate checkpoint comp
       expect(restartedWorkspace.result.nativeStartup.checkpointId).toBe('B-copy')
     }
   }
+})
+
+it('offers the candidate only after the app has looked by itself, then presses the button', async () => {
+  const done = []
+  const states = [
+    { kind: 'idle', upToDate: false },
+    { kind: 'checking' },
+    { kind: 'idle', upToDate: true },
+  ]
+  const cdp = {
+    evaluate: async () => {
+      done.push('read')
+      return { state: states.shift() }
+    },
+  }
+  await pressCheckForTheCandidate(
+    cdp,
+    () => done.push('offer'),
+    async (_cdp, selector) => done.push(selector),
+  )
+  expect(done).toEqual(['read', 'read', 'read', 'offer', '[data-cy=updates-check]'])
 })
