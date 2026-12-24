@@ -86,7 +86,7 @@ describe('core-supplied error display outcomes', () => {
       const result = errorForDisplay(event, 'Fern Harness')
       expect(result).toMatchObject({
         ...event,
-        presentation: { level: 'error', terminal: fatal, repeat: 'each' },
+        presentation: { level: 'error', terminal: fatal, repeat: 'same-message-once' },
       })
       if (result.type !== 'error') throw new Error('Expected an error')
       expect(result.presentation?.message).toContain('Fern Harness refused this agent’s sign-in')
