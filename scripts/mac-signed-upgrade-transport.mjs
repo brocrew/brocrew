@@ -29,9 +29,14 @@ export function requestFor(host, path, build) {
     host === 'brocrew.app' && url.pathname.startsWith('/update/')
       ? decodeURIComponent(url.pathname.slice('/update/'.length))
       : host === 'github.com' &&
-          url.pathname.startsWith(`/brocrew/brocrew/releases/download/v${build.version}/`)
+          url.pathname.startsWith('/brocrew/brocrew/releases/download/v') &&
+          (url.pathname.startsWith(`/brocrew/brocrew/releases/download/v${build.version}/`) ||
+            url.pathname.endsWith('.blockmap'))
         ? decodeURIComponent(url.pathname.split('/').at(-1))
         : null
+  // On Windows the app first asks for the installed version's blockmap, to download only what
+  // changed. It isn't served here, so the app downloads the whole installer.
+  if (name?.endsWith('.blockmap') && !build.names.includes(name)) return { kind: 'missing' }
   requireEvidence(
     build.names.includes(name) && name !== 'latest-mac.yml',
     'Controlled transport received an unexpected request.',
@@ -98,6 +103,9 @@ export async function startControlledTransport({ folder, initial }) {
           'cache-control': 'no-store',
         })
         response.end(atomFor(build.version))
+      } else if (route.kind === 'missing') {
+        response.writeHead(404)
+        response.end()
       } else if (route.kind === 'release') {
         response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
         response.end(JSON.stringify({ tag_name: `v${build.version}` }))

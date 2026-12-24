@@ -36,6 +36,17 @@ test('only the update file, the feed and the release files are served, and nothi
   )
 })
 
+test("another version's blockmap is not found, on either host, without failing the check", () => {
+  for (const [host, path] of [
+    ['brocrew.app', '/update/BroCrew-Setup-0.2.11-x64.exe.blockmap'],
+    [
+      'github.com',
+      '/brocrew/brocrew/releases/download/v0.2.11/BroCrew-Setup-0.2.11-x64.exe.blockmap',
+    ],
+  ])
+    assert.equal(requestFor(host, path, build).kind, 'missing')
+})
+
 async function throughProxy(proxy, path) {
   const address = new URL(proxy.address)
   const socket = await new Promise((done, failed) => {

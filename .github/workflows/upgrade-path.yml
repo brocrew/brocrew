@@ -363,6 +363,52 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # A person's update inside the app: the last public version finds this release's signed files, downloads
+  # them, and Restart to update is pressed in its window. Only signed files are tried: the public app
+  # refuses an unsigned installer. The Mac job takes this route itself.
+  windows-in-app:
+    needs: assets
+    name: Windows, updating inside the app
+    if: >-
+      ${{ !cancelled() && needs.assets.result == 'success' && inputs.windows_artifact_id &&
+      github.repository == 'brocrew/brocrew' && !inputs.mac_only && !inputs.recovery_proof &&
+      !inputs.withdrawn_025_predecessor }}
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - *upgrade-checkout
+      - uses: ./.github/actions/setup-desktop
+        env:
+          npm_config_package_import_method: copy
+      - name: The last public version, as its release publishes it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release download "$WINDOWS_BETA" --repo "$GITHUB_REPOSITORY"
+          --pattern 'BroCrew-Setup-*-x64.exe' --pattern latest.yml --dir public-update-before
+      - name: This release's signed files
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.windows_artifact_id }}
+          run-id: ${{ inputs.original_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: apps/desktop/dist
+      - name: Update inside the app, from the public version to this one
+        shell: bash
+        run: >-
+          node scripts/windows-public-update.mjs --predecessor public-update-before
+          --candidate apps/desktop/dist --version "$CANDIDATE_VERSION" --evidence public-update-evidence
+      - name: Keep the evidence, whatever happened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-in-app-update-${{ github.run_attempt }}
+          path: public-update-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
   mac:
     needs: [assets, window-memory]
     name: Mac, from the tester's beta to the candidate

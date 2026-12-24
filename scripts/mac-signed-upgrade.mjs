@@ -505,7 +505,9 @@ async function nativeDownload(workspace, published) {
   selectWorkspace(workspace)
   const cdp = workspace.cdp
   await openUpdates(cdp)
-  await cdp.evaluate('return await window.api.updates.checkNow()')
+  // Pressed as a person presses it, unless the app's own check already found the candidate.
+  if ((await cdp.evaluate('return await window.api.updates.read()')).state.kind === 'idle')
+    await click(cdp, '[data-cy=updates-check]')
   await waitFor(async () => {
     const state = (await cdp.evaluate('return await window.api.updates.read()')).state
     if (state.kind === 'error') throw new Error(state.message)
