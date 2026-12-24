@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { CHANNEL_REFUSALS } from '@brobot2/runtime'
 import { type AgentToolset } from '@brobot2/runtime'
@@ -324,6 +325,9 @@ describe('611 · a question names who it is for', () => {
         expect(asking.sentences[member]).toBe(RECIPIENT_MEANS[member])
       }
       expect(tool.description).toContain('who_answers: the-parent')
+      const said = z.globalRegistry.get(tool.input['who_answers']!)?.description
+      expect(said).toContain('Only the person answers what is put to a-person.')
+      expect(said).not.toContain('not who is allowed to answer it')
     })
   })
 
