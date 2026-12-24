@@ -1,6 +1,12 @@
 import { logInWithCodexKey } from './session-start'
 import { AuthUnavailableError } from '../../internal/auth'
-import { type CodexCopyIdentity, CodexRefusedItsSignInError, isTheSameCodexCopy } from '../auth'
+import {
+  type CodexCopyIdentity,
+  type CodexLogin,
+  CodexRefusedItsSignInError,
+  isANewCodexLogin,
+  isTheSameCodexCopy,
+} from '../auth'
 import type { CodexFolderSignIn } from '../start'
 import { nativeAccountTag } from '../account-identity'
 import { authStateReason, blocksLaunch } from '../../auth-state'
@@ -10,7 +16,7 @@ import type { CodexTransport } from '../codex-transport'
 /** Whose sign-in a Codex session launched on, and whether that sign-in is still the folder's. */
 export class CodexLaunchCredential {
   private onAKey = false
-  private launchAccount: string | null | undefined = undefined
+  private launchLogin: CodexLogin | null | undefined = undefined
   private launchCopy: CodexCopyIdentity | null = null
   private superseded = false
 
@@ -26,16 +32,16 @@ export class CodexLaunchCredential {
   }
 
   signInTag(): string | null {
-    const account = this.launchAccount
+    const account = this.launchLogin?.account
     return account == null || account === 'api-key' ? null : nativeAccountTag(account)
   }
 
-  // Compare account identities, not rotating sign-in tokens; latch a detected account change.
+  // Another account or a new sign-in of the same one, never a renewal; a detected change is latched.
   async checkSignIn(): Promise<boolean> {
     if (this.superseded) return true
-    if (this.launchAccount === null || this.launchAccount === undefined) return false
-    const current = (await this.signIn?.account(this.providerHome)) ?? null
-    if (current === null || current === this.launchAccount) return false
+    if (this.launchLogin === null || this.launchLogin === undefined) return false
+    const current = this.signIn?.login(this.providerHome) ?? null
+    if (current === null || !isANewCodexLogin(this.launchLogin, current)) return false
     this.superseded = true
     return true
   }
@@ -48,8 +54,8 @@ export class CodexLaunchCredential {
     return this.launchCopy
   }
 
-  noteLaunchAccount(account: string | null, copy: CodexCopyIdentity | null = null): void {
-    this.launchAccount = account
+  noteLaunchLogin(login: CodexLogin | null, copy: CodexCopyIdentity | null = null): void {
+    this.launchLogin = login
     this.launchCopy = copy
   }
 
@@ -59,8 +65,8 @@ export class CodexLaunchCredential {
       this.onAKey = true
       return
     }
-    if (this.launchAccount === undefined)
-      this.noteLaunchAccount((await this.signIn?.account(this.providerHome)) ?? null)
+    if (this.launchLogin === undefined)
+      this.noteLaunchLogin(this.signIn?.login(this.providerHome) ?? null)
     const state = await probeCodexAuth(this.transport)
     // A start with no selected key runs on the folder's sign-in: a leftover key login is none.
     if (this.signIn?.answersOnAKey?.(state) === true)
