@@ -12,7 +12,7 @@ import { pollUntil, settle } from './helpers/test-timing'
 /* The provider and saved-key doubles the scheduled-start tests build their hosts with. */
 
 const waitFor = (predicate: () => boolean, what: string) =>
-  pollUntil(predicate, what, { attempts: 1000, intervalMs: 10 })
+  pollUntil(predicate, what, { attempts: 40, intervalMs: 700 })
 
 /** What a test can switch on the provider double, and what it reads off it. */
 interface ProviderControl {
