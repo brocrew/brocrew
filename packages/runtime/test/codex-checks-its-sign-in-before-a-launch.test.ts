@@ -157,6 +157,31 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       expect(await handle.checkSignIn?.()).toBe(false)
     })
 
+    it('a turn Codex stops for a new sign-in ends as one whose sign-in was refused, and only then', async () => {
+      signedIn('acct-one', 'fake-access-one', 'login-one')
+      const transport = transportAnswering(STATUS('chatgpt'), ACCOUNT(SIGNED_IN))
+      const handle = await onItsSignIn(adopt(transport)).start({ cwd: home, providerHome: home })
+      const events: RuntimeEvent[] = []
+      const consumer = collect(handle, events)
+      const endings = () => events.filter((event) => event.type === 'turn')
+      const aTurnIsStopped = async () => {
+        const before = endings().length
+        await handle.send('Look out of the window.')
+        const stopped = failedTurn(
+          transport.turnStartIds.at(-1)!,
+          'Fatal error: application network policy is unavailable',
+        )
+        transport.notification('turn/completed', turnCompletedNotification('th_1', stopped))
+        await vi.waitFor(() => expect(endings()).toHaveLength(before + 1))
+        return endings().at(-1)
+      }
+      expect(await aTurnIsStopped()).not.toHaveProperty('loginRefused')
+      signedIn('acct-one', 'fake-access-two', 'login-two')
+      expect(await aTurnIsStopped()).toMatchObject({ state: 'failed', loginRefused: true })
+      await handle.close()
+      await consumer
+    })
+
     it('a home that cannot be read now, or a launch with no readable login: cannot tell, never a change', async () => {
       signedIn('acct-one', 'fake-access-one')
       const handle = await started()

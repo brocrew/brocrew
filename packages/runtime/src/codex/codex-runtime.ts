@@ -251,6 +251,7 @@ export class CodexSessionHandle implements SessionHandle {
       backgroundTerminals: this.backgroundTerminals,
       rateLimits: this.rateLimits,
       launchedOnAKey: () => this.credential.launchedOnAKey,
+      aNewLoginIsThere: () => this.credential.aNewLoginIsThere(),
       currentTurn: () => this.currentTurn,
       endCurrentTurn: () => {
         this.currentTurn = null
