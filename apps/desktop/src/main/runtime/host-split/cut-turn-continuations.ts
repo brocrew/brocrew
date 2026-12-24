@@ -97,6 +97,7 @@ type CutTurnContinuationsDeps = {
     | 'piecesOwnedBy'
     | 'providerLimitsSeen'
     | 'restartedWorkLate'
+    | 'markTheCutTurn'
     | 'theNewestTurn'
     | 'theOpenTurn'
   >
