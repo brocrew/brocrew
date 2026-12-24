@@ -335,7 +335,7 @@ class RemoteSession implements RemoteSessionHandle {
       'commandOutput',
       'toolAnswer',
       'checkSignIn',
-      'signInRenewedHere',
+      'signInIsTheSameAccount',
       'managedPluginHealth',
     ] as const) {
       if (state.methods.includes(name))
