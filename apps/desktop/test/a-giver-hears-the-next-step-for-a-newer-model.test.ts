@@ -1,6 +1,5 @@
 import { expect, it, vi } from 'vitest'
 import { givenWorkAtItsTurn, reconcile } from './helpers/given-work-at-its-turn'
-import { agentToolsFor } from '../src/main/runtime/agent-tools'
 
 /** A model too new for the program it runs on: the giver hears what the person is told to do. */
 
