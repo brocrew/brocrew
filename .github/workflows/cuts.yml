@@ -1,0 +1,32 @@
+name: Cut off by a login change
+on: { push: { branches: [scratch-login-cuts] } }
+permissions: { contents: read }
+jobs:
+  cuts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: ./.github/actions/setup-desktop
+      - name: Both versions, reading Claude's login from its file as on Windows
+        run: |
+          set -euo pipefail
+          file() { sed -i "s/if (process.platform === 'win32') return claudeCredentialsFileReader/if (process.platform !== 'darwin') return claudeCredentialsFileReader/" packages/runtime/src/claude/auth.ts; [ "$(grep -c "!== 'darwin') return claudeCredentialsFileReader" packages/runtime/src/claude/auth.ts)" = 2 ]; }
+          git worktree add -q --detach "$RUNNER_TEMP/old" 0c17d900e8d28e2df4ae9621cb5321f43445cc0b; (cd "$RUNNER_TEMP/old"; pnpm install --frozen-lockfile > install.log 2>&1 || { tail -20 install.log; exit 1; }; file; pnpm run build > build.log 2>&1 || { tail -30 build.log; exit 1; }) & one=$!
+          file; pnpm run build > build.log 2>&1 || { tail -30 build.log; exit 1; }; wait $one; ls "$RUNNER_TEMP/old/apps/desktop/node_modules/electron/dist/electron" || node "$RUNNER_TEMP/old/apps/desktop/node_modules/electron/install.js"
+      - name: A closed network with a stand-in for Claude
+        run: |
+          set -euo pipefail; sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 || true; BASE="$RUNNER_TEMP/lab"; mkdir -p "$BASE/tls" "$BASE/out"; cp walk/* "$BASE"/; cd "$BASE/tls"
+          printf 'subjectAltName=DNS:api.anthropic.com,DNS:platform.claude.com,DNS:console.anthropic.com\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > ext.cnf
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 2 -subj '/CN=Made-up walk CA' 2>/dev/null; openssl req -newkey rsa:2048 -nodes -keyout leaf.key -out leaf.csr -subj '/CN=api.anthropic.com' 2>/dev/null
+          openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile ext.cnf -out leaf.pem 2>/dev/null; rm -f ca.key leaf.csr ext.cnf
+          npm install --prefix "$BASE/tools" --no-audit --no-fund playwright-core@1.49.1 @anthropic-ai/claude-code@2.1.290 2>&1 | tail -1; EXE=$(find "$BASE/tools/node_modules/@anthropic-ai" -type f \( -name claude -o -name claude.exe \) -size +10M | head -1); "$EXE" --version
+          REAL=$(getent ahostsv4 api.anthropic.com | awk '{print $1}' | sort -u | head -2 | tr '\n' ' '); [ -n "$REAL" ]; { echo "REAL=$REAL"; echo "BASE=$BASE"; echo "CLAUDE_EXE=$EXE"; echo "TOOLS=$BASE/tools"; } >> "$GITHUB_ENV"
+      - name: The cuts, both versions side by side
+        run: |
+          set +e; cd "$BASE"; for a in new; do sudo env BASE="$BASE" REAL="$REAL" CLAUDE_EXE="$CLAUDE_EXE" TOOLS="$TOOLS" SRC="$GITHUB_WORKSPACE" OLDSRC="$RUNNER_TEMP/old" NODE="$(which node)" PATH="$PATH" unshare -n -p -f --mount-proc bash ns.sh $a > out/$a.txt 2>&1 & done; wait; sudo chmod -R a+rX out; for a in new; do cut -c1-330 out/$a.txt; done; true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: cuts, path: '${{ runner.temp }}/lab/out', retention-days: 7 }
