@@ -119,7 +119,7 @@ export class CodexRuntime implements AgentRuntime {
     }
     const bootSettled = sayingTheRelease(lease, startPhase)
     startPhase('boot-gate-passed')
-    const { launchAccount, launchCopy } = signInAtLaunch(
+    const { launchLogin, launchCopy } = signInAtLaunch(
       this.signIn,
       this.apiKey,
       context.providerHome,
@@ -150,7 +150,7 @@ export class CodexRuntime implements AgentRuntime {
         ).finally(bootSettled)
         return mayFinish ? withTimeout(gone, A_CANCELLED_START_WAITS_MS) : gone
       })())
-    return { bootSettled, launchAccount, launchCopy, transport, startPhase, end }
+    return { bootSettled, launchLogin, launchCopy, transport, startPhase, end }
   }
 
   // Acquire the home boot lease before spawning; cancellation owns the transport until begin settles.
@@ -161,7 +161,7 @@ export class CodexRuntime implements AgentRuntime {
     this.assertAuthHealthy(opts.providerHome)
     const phase = phasesOf(opts.startPhases)
     phase('boot-gate-entered')
-    const { bootSettled, launchAccount, launchCopy, transport, startPhase, end } =
+    const { bootSettled, launchLogin, launchCopy, transport, startPhase, end } =
       this.spawnAfterLease(
         opts,
         opts.cwd,
@@ -170,7 +170,7 @@ export class CodexRuntime implements AgentRuntime {
       )
     const cancel = cancelWith(opts.signal, end)
     const handle = this.createHandle(transport, opts, memoryConfig, opts.cwd, 0)
-    handle.noteLaunchAccount(launchAccount, launchCopy)
+    handle.noteLaunchLogin(launchLogin, launchCopy)
     handle.noteStartPhases(startPhase)
     try {
       opts.onSessionCreated?.(handle)
@@ -246,10 +246,10 @@ export class CodexRuntime implements AgentRuntime {
       if (error instanceof ResumeError || error instanceof AuthUnavailableError) throw error
       throw new ResumeError(ref, `resume setup failed: ${errorMessage(error)}`, { cause: error })
     }
-    const { bootSettled, launchAccount, launchCopy, transport, startPhase, end } = boot
+    const { bootSettled, launchLogin, launchCopy, transport, startPhase, end } = boot
     const cancel = cancelWith(options.signal, end) // as in `start` above
     const handle = this.createHandle(transport, options, memoryConfig, ref.cwd, ref.rotation, ref)
-    handle.noteLaunchAccount(launchAccount, launchCopy)
+    handle.noteLaunchLogin(launchLogin, launchCopy)
     handle.noteStartPhases(startPhase)
     try {
       options.onSessionCreated?.(handle)
