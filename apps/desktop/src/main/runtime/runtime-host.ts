@@ -6373,7 +6373,7 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.capabilities()
   }
 
-  updateProviderConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection> {
+  updateProviderConnection(input: UpdateProviderConnectionInput) {
     return this.providerCredentials.updateConnection(input)
   }
   providerCatalogue(): ReturnType<typeof registeredProviderCatalogue> {

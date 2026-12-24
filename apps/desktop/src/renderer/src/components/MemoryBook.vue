@@ -321,6 +321,9 @@ const undoing = (one: MemoryAmendment) =>
       </template>
 
       <template v-else>
+        <p v-if="reading.alsoOnServers" class="hint" data-cy="memory-this-computer">
+          Only what it remembers on this computer.
+        </p>
         <p v-if="stores.length === 0" class="hint" data-cy="memory-empty">Nothing saved yet.</p>
         <section
           v-for="store in stores"

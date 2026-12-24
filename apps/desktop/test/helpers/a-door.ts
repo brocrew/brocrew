@@ -229,6 +229,7 @@ export function aDoorOverServers(
   root: () => string = () => '',
   connections: Partial<DoorOfTheHost['connections']> = {},
   removed: DoorOfTheHost['removed'] = () => undefined,
+  isRecorded: (connectionId: string) => boolean = () => true,
 ): DoorOfTheHost {
   const access = Object.fromEntries(
     (['claude', 'codex', 'opencode'] as const).map((provider: Provider) => [
@@ -245,7 +246,7 @@ export function aDoorOverServers(
   const base = aDoor(root, records)
   return doorOverModules(
     access as never,
-    { ...base.connections, ...connections, keys: base.keys },
+    { ...base.connections, ...connections, isRecorded, keys: base.keys },
     removed,
     () => 0,
     { status: (provider) => ({ provider, set: false, setAt: null, inUse: false }) },
