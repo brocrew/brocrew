@@ -12,7 +12,8 @@ import {
 } from '../permission'
 import { isWithin } from '../internal/confinement'
 import { realResolve } from '../internal/real-path'
-import { isRecord } from '../wire-values'
+import { MAX_PERMISSION_DETAIL_CHARS } from '../events-requests'
+import { isRecord, readOptionalString } from '../wire-values'
 
 export const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
 
@@ -113,7 +114,10 @@ export function claudeScope(
 
     availableDecisions: publishedOffer(decisions),
 
-    underDisclosed: !fullyDisclosed && !theCommandIsTheWholeCall(toolName, input),
+    underDisclosed:
+      !fullyDisclosed &&
+      !theCommandIsTheWholeCall(toolName, input) &&
+      !theCardShowsTheWholeCall(toolName, input),
   }
 }
 
@@ -349,11 +353,27 @@ export function claudeQuestions(
   }))
 }
 
-export function summarizeForDetail(toolName: string, input: Record<string, unknown>): string {
-  const command = input['command']
+/** The command or the file one of Claude's own tools is about. */
+function commandOrFileOf(toolName: string, input: Record<string, unknown>): string | undefined {
+  if (toolName.startsWith('mcp__')) return undefined
+  return readOptionalString(input, 'command') ?? readOptionalString(input, 'file_path')
+}
 
-  if (typeof command === 'string') return command
-  const filePath = input['file_path']
-  if (typeof filePath === 'string') return filePath
-  return toolName
+/** Everything a call sends along, as a card shows it; undefined where it shows a command or file. */
+function wholeCallOf(toolName: string, input: Record<string, unknown>): string | undefined {
+  if (commandOrFileOf(toolName, input) !== undefined) return undefined
+  const [first, ...more] = Object.values(input)
+  if (first === undefined) return toolName
+  return more.length === 0 && typeof first === 'string' && first !== ''
+    ? first
+    : JSON.stringify(input)
+}
+
+function theCardShowsTheWholeCall(toolName: string, input: Record<string, unknown>): boolean {
+  const whole = wholeCallOf(toolName, input)
+  return whole !== undefined && whole.length <= MAX_PERMISSION_DETAIL_CHARS
+}
+
+export function summarizeForDetail(toolName: string, input: Record<string, unknown>): string {
+  return commandOrFileOf(toolName, input) ?? wholeCallOf(toolName, input) ?? toolName
 }
