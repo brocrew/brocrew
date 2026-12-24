@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, reactive, ref, useId, watchEffect } from 'vue'
+import { computed, onScopeDispose, reactive, ref, useId, watch, watchEffect } from 'vue'
 import type { PermissionDecision, Provider } from '../../../shared/runtime-ipc'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
@@ -360,8 +360,22 @@ function saysOf(outcome: PermissionOutcome): string {
   })
 }
 
+/** An answer pressed here that did not go says why in view; one pressed elsewhere moves nothing. */
+let pressedHere = false
+const refusal = ref<HTMLElement | null>(null)
+watch(
+  sent,
+  (onItsWay) => {
+    if (onItsWay || !pressedHere) return
+    pressedHere = false
+    refusal.value?.scrollIntoView({ block: 'nearest' })
+  },
+  { flush: 'post' },
+)
+
 function decide(outcome: PermissionOutcome): void {
   if (sent.value || !offeredHere(outcome)) return
+  pressedHere = true
   if (props.queueOutcomes === undefined) draft.value.sent = true
   // Built by permissionDecisionFor so the payload is a fresh plain object; Electron cannot
   // structured-clone a Vue Proxy.
@@ -588,7 +602,12 @@ function decide(outcome: PermissionOutcome): void {
         <template v-if="compact && !cannotAllow">Open it before you allow it.</template>
       </p>
 
-      <p v-if="!answered && item.refused" class="refused" data-cy="permission-refused">
+      <p
+        v-if="!answered && item.refused"
+        ref="refusal"
+        class="refused"
+        data-cy="permission-refused"
+      >
         {{ item.refused }}
       </p>
 

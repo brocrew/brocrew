@@ -17,6 +17,7 @@ import type { GrantRule } from '../permission'
 import type { ExternalMcpReach } from '../external-mcp'
 import { wordsForACard } from '../words-on-a-card'
 import { CORE_TOOL_WAIT_SECONDS } from './core-tool-deadline'
+import { keptToolsEntry } from './approval-owners'
 import type { KeptToolApproval } from './kept-tool-approvals'
 import type { JsonValue } from './protocol/serde_json/JsonValue'
 
@@ -28,20 +29,12 @@ export function codexExternalMcpConfig(
   if (reach === undefined || reach.servers.length === 0) return undefined
   const servers: Record<string, JsonValue> = {}
   for (const one of reach.servers) {
-    const always = kept.filter(
-      (approval) => approval.server === one.name && approval.url === one.url,
-    )
     // As long as a call to BroCrew's own tools may take: left unsaid, Codex cuts it at 60 seconds.
-    const reached = { url: one.via ?? one.url, tool_timeout_sec: CORE_TOOL_WAIT_SECONDS }
-    servers[one.name] =
-      always.length === 0
-        ? reached
-        : {
-            ...reached,
-            tools: Object.fromEntries(
-              always.map((approval) => [approval.tool, { approval_mode: 'approve' }]),
-            ),
-          }
+    servers[one.name] = {
+      url: one.via ?? one.url,
+      tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
+      ...keptToolsEntry(kept, { server: one.name, url: one.url }),
+    }
   }
   return { mcp_servers: servers }
 }

@@ -1,9 +1,9 @@
 import type { PermissionDecision, UserInputResponse } from '../../permission'
 import { AnswerRefused } from '../../answer-refused'
-import type { ExternalMcpReach } from '../../external-mcp'
 import type { RequestBroker } from '../../internal/request-broker'
 import type { SessionMachine } from '../../internal/session-machine'
 import type { McpCallsInFlight } from '../external-mcp'
+import type { ApprovalOwner } from '../approval-owners'
 import { keepToolApproval, keptToolApprovalsFile } from '../kept-tool-approvals'
 import type { CommandExecutionApprovalDecision } from '../protocol/v2/CommandExecutionApprovalDecision'
 import {
@@ -23,7 +23,7 @@ export function answerPermission(
   permissions: RequestBroker<PermissionDecision>,
   machine: SessionMachine,
   providerHome: string,
-  externalMcp: ExternalMcpReach | undefined,
+  owners: readonly ApprovalOwner[],
   mcpCalls: McpCallsInFlight,
   answer: (rawId: string | number, payload: unknown) => void,
 ): void {
@@ -35,9 +35,9 @@ export function answerPermission(
   if (state.approvesATool !== undefined && decision.outcome === 'allow_always') {
     const { serverName, tool } = state.approvesATool
     try {
-      const url = externalMcp?.servers.find((one) => one.name === serverName)?.url
-      if (url === undefined) throw new Error('this conversation declared no such server')
-      keepToolApproval(providerHome, { server: serverName, url, tool })
+      const owner = owners.find((one) => one.server === serverName)
+      if (owner === undefined) throw new Error('this conversation declared no such server')
+      keepToolApproval(providerHome, { ...owner, tool })
     } catch (error) {
       throw new AnswerRefused(
         'not-kept',

@@ -1,7 +1,7 @@
 import type { AgentToolset } from '../../agent-tools'
 import type { ApprovalModeSwitch } from '../../approval-mode'
 import type { RuntimeEvent } from '../../events'
-import type { ExternalMcpReach } from '../../external-mcp'
+import type { ApprovalOwner } from '../approval-owners'
 import { RequestBroker } from '../../internal/request-broker'
 import type { SessionMachine } from '../../internal/session-machine'
 import { MessageActCalls, messageActFromReceipt } from '../../message-act'
@@ -50,7 +50,7 @@ interface CodexRequestContext {
   readonly cwd: string
   readonly providerHome: string
   readonly agentTools: AgentToolset | undefined
-  readonly externalMcp: ExternalMcpReach | undefined
+  readonly approvalOwners: readonly ApprovalOwner[]
   readonly machine: SessionMachine
   readonly approvals: ApprovalModeSwitch
   readonly patches: PatchTargets
@@ -426,7 +426,7 @@ export class CodexRequestLifecycle {
       this.permissions,
       this.context.machine,
       this.context.providerHome,
-      this.context.externalMcp,
+      this.context.approvalOwners,
       this.context.mcpCalls,
       (rawId, payload) =>
         this.spendRequest(rawId, () => this.context.transport.respond(rawId, payload)),
