@@ -37,7 +37,7 @@ import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
  * ⚑ Fake values only: no key, token or login is read or written by any test here.
  */
 
-const noticesFor = (...events: RuntimeEvent[]): NoticeItem[] => {
+const noticesFor = (...events: TranscriptEvent[]): NoticeItem[] => {
   const state = createTranscript()
   for (const event of events)
     applyEvent(
@@ -88,6 +88,50 @@ describe('§1 · the conversation’s notice names the credential Codex refused'
     expect(notice?.text).toBe(
       'The provider refused this sign-in. Sign in again in Settings → Providers.',
     )
+  })
+
+  it.each([{ onAKey: true }, { onAKey: false }])(
+    'said once for a message, however often Codex tries ($onAKey)',
+    ({ onAKey }) => {
+      const unseen: TranscriptEvent = {
+        type: 'unknown',
+        provider: 'codex',
+        category: 'lifecycle',
+        raw: {},
+      }
+      const tries = [REFUSED(onAKey), unseen, REFUSED(onAKey), REFUSED(onAKey)]
+      const message = (text: string): TranscriptEvent => ({ type: 'user_turn', text })
+      const said = noticesFor(
+        started('codex'),
+        message('One.'),
+        ...tries,
+        message('Two.'),
+        ...tries,
+      )
+      expect(said.filter((notice) => notice.level === 'error')).toHaveLength(2)
+    },
+  )
+
+  it('said again as the last thing when the agent went on after the first refusal', () => {
+    const state = createTranscript()
+    const steps: TranscriptEvent[] = [
+      started('codex'),
+      { type: 'user_turn', text: 'One.' },
+      REFUSED(false),
+      { type: 'assistant_message', text: 'I went on with the fictional menu.' },
+      REFUSED(false),
+      REFUSED(false),
+      { type: 'turn', state: 'failed', loginRefused: true },
+    ]
+    for (const event of steps) applyEvent(state, errorForDisplay(event, 'Codex'))
+    expect(state.items.map((item) => item.kind).slice(-3)).toEqual([
+      'notice',
+      'assistant',
+      'notice',
+    ])
+    expect(state.items.at(-1)).toMatchObject({
+      text: 'Codex refused this sign-in. Sign in again in Settings → Providers.',
+    })
   })
 })
 
