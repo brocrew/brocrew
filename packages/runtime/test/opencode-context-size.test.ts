@@ -324,3 +324,15 @@ it.each([
   shows['rye'] = { capabilities: ['completion', 'tools'] }
   await expect(told('rye', undefined, { systemHint: words })).resolves.toHaveProperty('rye')
 })
+
+it.each([
+  ['has all it can take', shown(40_960), 40_960, false],
+  ['has a size of its own', shown(262_144, { parameters: 'num_ctx 40960' }), 40_960, false],
+  ['could have more', shown(262_144), 40_960, true],
+])('once it runs, whether raising the setting helps a model that %s', async (...row) => {
+  const [, details, context_length, helps] = row
+  loaded = [{ name: 'rye', context_length, runner: 'llamacpp' }]
+  shows['rye'] = details
+  await told('rye', undefined, { systemHint: words })
+  expect(launches.at(-1)!.settingHelps('rye')).toBe(helps)
+})

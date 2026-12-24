@@ -126,10 +126,9 @@ export interface PreparedLaunch {
   readonly memoryFolders: readonly string[]
   /** Whether Ollama's setting can give a model enough context; false where no Ollama runs it. */
   settingHelps(model?: string): boolean
-  /** Whether a model leaves a conversation enough room; true where that is not known. */
   /** What a person is told when the model server is no longer there. */
   readonly ifUnreached: string
-  /** Whether BroCrew's instructions and tools fit a model; true where that is not known. */
+  /** Whether a model leaves a conversation enough room; true where that is not known. */
   fits(model: string, signal: AbortSignal): Promise<boolean>
   close(): Promise<void>
 }
@@ -176,8 +175,10 @@ export async function prepareLaunch(
     needed = await asking
     return known.tokens >= needed
   }
-  const settingHelps = (model: string) =>
-    limits.onOllama && (contexts.get(model)?.atMost ?? Infinity) >= needed
+  const settingHelps = (model: string) => {
+    const { atMost, tokens } = contexts.get(model) ?? { atMost: Infinity, tokens: 0 }
+    return limits.onOllama && atMost >= needed && atMost > tokens
+  }
   const known = contexts.get(asked)
   if (!(await hasRoom(known)))
     throw new StartRefused('opencode', 'the model', tooLittleContext(settingHelps(asked)), {
