@@ -195,11 +195,15 @@ export class ProviderAnswers {
           () => {
             clearTimeout(bound)
             session.openCards.delete(requestId)
+            session.answersWithoutWord.delete(requestId)
             if (!released || this.host.isCurrentLife(session)) taken()
             resolve({ outcome: 'taken' })
           },
           (error: unknown) => {
             clearTimeout(bound)
+            // The first one is what its server may have taken: later ones met a link already lost.
+            if (answerRefusalOf(error) === null && !session.answersWithoutWord.has(requestId))
+              session.answersWithoutWord.set(requestId, taken)
             if (released) throw error
             const refused = this.refusalOf(session.id, requestId, error)
             if (refused === null) throw error

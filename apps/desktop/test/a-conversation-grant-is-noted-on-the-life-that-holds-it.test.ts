@@ -9,6 +9,7 @@ async function answer(outcome: 'allow' | 'allow_for_session' | 'allow_all_for_se
     id: 'conversation',
     openCards: new Map([['card', { ordinal: 1 }]]),
     cancelsThatStopNothing: new Set<string>(),
+    answersWithoutWord: new Map(),
     handle: {
       respondPermission: async () => {},
       settings: { planMode: { effective: false, requested: false } },

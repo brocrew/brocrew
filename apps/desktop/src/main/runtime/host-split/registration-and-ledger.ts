@@ -251,6 +251,7 @@ export class RegistrationAndLedger {
       holdingQueue: 0,
       cancelsThatStopNothing: new Set(),
       openCards: new Map(),
+      answersWithoutWord: new Map(),
       stopStillAsked: null,
       handingOver: [],
       inputsNotYetTaken: 0,
