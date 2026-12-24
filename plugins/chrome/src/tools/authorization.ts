@@ -1,6 +1,6 @@
 import { createWindowTasks } from '../windows.js'
 import { ToolError } from './schema.js'
-import type { ToolDef, ToolDeps } from './common.js'
+import { noProfileNamed, type ToolDef, type ToolDeps } from './common.js'
 import type { TabState } from '../tabs.js'
 import type { ProfileBrowser } from '../browser/profileBrowser.js'
 
@@ -27,6 +27,20 @@ export function policyWait(browser: ProfileBrowser, profiles: readonly string[])
 export function browserIdentity(browser: ProfileBrowser): ProfileBrowser {
   return browserIdentities.get(browser) ?? browser
 }
+const noneYet = () =>
+  new ToolError(
+    'there is no Chrome profile yet — create_browser_profile makes one, or the user presses Create profile in Settings → Plugins → Chrome',
+  )
+/** A call refused as it begins: there is no such profile, or a list that cannot be read says nothing. */
+function missing(deps: ToolDeps, name: string): ToolError | undefined {
+  try {
+    const profiles = deps.store.list()
+    if (profiles.length === 0) return noneYet()
+    return profiles.some((one) => one.name === name) ? undefined : noProfileNamed(name)
+  } catch {
+    return undefined
+  }
+}
 const checks = new WeakMap<ToolDeps, () => void>()
 export function checkToolAuthorization(deps: ToolDeps): void {
   deps.signal?.throwIfAborted()
@@ -51,7 +65,7 @@ export function fenceToolDefs(defs: ToolDef[]): ToolDef[] {
           if (old !== undefined && old !== token) throw unavailable()
           admitted.set(name, token)
         } catch {
-          throw unavailable()
+          throw (!admitted.has(name) && missing(deps, name)) || unavailable()
         }
       }
       const check = () => {
