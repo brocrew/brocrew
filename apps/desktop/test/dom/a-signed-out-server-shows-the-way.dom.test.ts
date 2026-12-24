@@ -6,6 +6,7 @@ import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProf
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { AuthState } from '../../src/shared/runtime-ipc'
 import type { LaunchRefusal } from '../../src/shared/runtime-ipc-parts/launch-vocabulary'
+import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { answerTheCatalogue } from './answered-catalogue'
 import { META, mount, paneProps, record, unmountAll } from './harness'
@@ -38,7 +39,7 @@ afterEach(() => {
 async function conversation(
   provider: Provider,
   standing: AuthState,
-  of: { events?: TranscriptEvent[]; error?: string; refusedAs?: LaunchRefusal },
+  of: { events?: TranscriptEvent[]; error?: string; refusedAs?: LaunchRefusal; onAKey?: true },
 ) {
   const server: ProviderConnection = {
     id: 'fir-box',
@@ -49,23 +50,28 @@ async function conversation(
     sshHost: 'fir-box',
     enabled: true,
   }
+  const key = providerConnectionFixtures().find(({ id }) => id === `${provider}:api-key`)!
+  const runsOn = of.onAKey ? key : server
   const check = vi.fn<(input: { connectionId?: string; probe?: true }) => Promise<AuthState>>(
     async () => standing,
   )
   ;(window as unknown as { api: unknown }).api = {
-    runtime: { checkProviderAuth: check, providerConnections: async () => [server] },
+    runtime: { checkProviderAuth: check, providerConnections: async () => [server, key] },
   }
   const reading = record(of.events ?? [])
-  reading.meta = { ...META, provider, connectionId: server.id, ref: { ...META.ref!, provider } }
+  reading.meta = { ...META, provider, connectionId: runsOn.id, ref: { ...META.ref!, provider } }
   reading.error = of.error ?? null
   reading.errorRefusedAs = of.refusedAs ?? null
-  const view = mount(
-    ConversationPane as Component,
-    paneProps({ record: reading, capabilities: CAPABILITY_FIXTURE }),
-    { width: 1200, height: 900 },
-  )
-  await settled()
-  return { view, check }
+  const open = async () => {
+    const view = mount(
+      ConversationPane as Component,
+      paneProps({ record: reading, capabilities: CAPABILITY_FIXTURE }),
+      { width: 1200, height: 900 },
+    )
+    await settled()
+    return view
+  }
+  return { view: await open(), check, open }
 }
 
 const failedInItsTurn: TranscriptEvent[] = [
@@ -109,8 +115,10 @@ it.each([
     check.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
     box.querySelector<HTMLElement>('[data-cy="server-check"]')!.click()
     await settled()
-    // No empty box while it is asked again, and not the first refusal's words either.
-    expect(view.all('pane-server-sign-in')).toHaveLength(0)
+    // While it is asked again the button says so; what was said is old, the refusal too.
+    const shown = (cy: string) => view.all(cy).filter((one) => one.checkVisibility())
+    expect(shown('server-check').map((one) => one.textContent?.trim())).toEqual(['Checking…'])
+    expect(shown('server-line')).toHaveLength(0)
     expect(view.all('session-error')).toHaveLength(0)
     answer(usable)
     await settled()
@@ -121,6 +129,66 @@ it.each([
     expect(view.all('session-error')).toHaveLength(0)
   },
 )
+
+const outOfReach: AuthState = { state: 'unknown', reason: 'Fictional: no answer.' }
+
+it('coming back, nothing is shown before the server has answered', async () => {
+  const { view, check, open } = await conversation('codex', signedOut, {
+    error: COULD_NOT_START,
+    refusedAs: 'sign-in',
+  })
+  expect(view.all('pane-server-sign-in')).toHaveLength(1)
+  unmountAll()
+  check.mockImplementation(() => new Promise(() => {}))
+  const back = await open()
+  expect(back.all('pane-server-sign-in')).toHaveLength(0)
+  expect(back.all('session-error')).toHaveLength(0)
+})
+
+it.each([
+  { found: 'signed in meanwhile', standing: usable, says: [] },
+  { found: 'out of reach', standing: outOfReach, says: ["Couldn't check the server. Try again."] },
+])('coming back to a refused message whose server is $found', async ({ standing, says }) => {
+  const { view } = await conversation('codex', standing, {
+    error: COULD_NOT_START,
+    refusedAs: 'sign-in',
+  })
+  expect(view.all('server-line').map((one) => one.textContent?.trim())).toEqual(says)
+  expect(view.all('server-check')).toHaveLength(says.length)
+  // The refusal named a missing sign-in, which nobody knows now.
+  expect(view.all('session-error')).toHaveLength(0)
+})
+
+it.each([
+  { key: 'still can’t be used', standing: { state: 'absent', reason: 'Fictional.' }, said: 1 },
+  { key: 'can be used by now', standing: usable, said: 0 },
+] as const)('coming back to a refusal on a saved key that $key', async ({ standing, said }) => {
+  const { view, check } = await conversation('codex', standing, {
+    error: 'The selected API key is unavailable',
+    refusedAs: 'sign-in',
+    onAKey: true,
+  })
+  expect(check).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'codex:api-key' }))
+  expect(view.all('session-error')).toHaveLength(said)
+  expect(view.all('sign-in-panel')).toHaveLength(0)
+})
+
+it('a server that can’t be reached any more says so, and the way on stays', async () => {
+  const { view, check } = await conversation('codex', signedOut, {
+    error: COULD_NOT_START,
+    refusedAs: 'sign-in',
+  })
+  check.mockImplementation(async () => outOfReach)
+  view.q('server-check').click()
+  await settled()
+  expect(view.q('server-line').textContent).toContain("Couldn't check the server.")
+  expect(view.all('session-error')).toHaveLength(0)
+  check.mockImplementation(async () => usable)
+  view.q('server-check').click()
+  await settled()
+  expect(view.all('pane-server-sign-in')).toHaveLength(0)
+  expect(view.all('session-error')).toHaveLength(0)
+})
 
 it.each([
   { server: 'signed-in', standing: usable },

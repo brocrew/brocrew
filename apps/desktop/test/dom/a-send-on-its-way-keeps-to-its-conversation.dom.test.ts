@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AuthState } from '../../src/shared/runtime-ipc'
+import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
 import {
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
@@ -10,6 +12,7 @@ import { A, B, held, notSent, sendingFromA, wentTo } from './two-conversations.f
 // between conversations before the host answers. Fictional conversations and a held bridge answer.
 beforeEach(installRuntimeScreenFixture)
 afterEach(disposeRuntimeScreenFixture)
+afterEach(forgetProfileSignIns)
 
 it('a refused send gives A its words back once and leaves B alone', async () => {
   const { s, gate } = await sendingFromA('Words meant for A')
@@ -108,6 +111,88 @@ it('a send refused while the person is elsewhere says why when they come back', 
   expect(s.view.all('session-error').map((one) => one.textContent?.trim())).toEqual([
     notSent.notSent.said,
   ])
+})
+
+it('the reason a message did not go is there as long as its words are', async () => {
+  const { s, gate, asked } = await sendingFromA('Words meant for A')
+  gate.resolve(notSent)
+  await s.says(notSent.notSent.said)
+  const reasons = () => s.view.all('session-error').map((one) => one.textContent?.trim())
+  for (let visit = 0; visit < 2; visit += 1) {
+    await s.open(B, '')
+    expect(reasons()).toEqual([])
+    await s.open(A, 'Words meant for A')
+    expect(reasons()).toEqual([notSent.notSent.said])
+  }
+  // Without the words there is nothing left to explain.
+  s.type('')
+  await s.open(B, '')
+  await s.open(A, '')
+  expect(reasons()).toEqual([])
+  // Nor after a message that went.
+  asked.mockImplementationOnce(async () => notSent as never)
+  s.type('Refused once more')
+  await s.press()
+  await s.says(notSent.notSent.said)
+  asked.mockImplementationOnce(async () => wentTo(A.sessionId) as never)
+  await s.press()
+  await s.answered()
+  s.type('Typed afterwards')
+  await s.open(B, '')
+  await s.open(A, 'Typed afterwards')
+  expect(reasons()).toEqual([])
+})
+
+it.each([
+  { found: 'still missing', auth: { state: 'absent', reason: 'Fictional.' }, boxes: 1, said: 0 },
+  { found: 'unreadable', auth: { state: 'unknown', reason: 'Fictional.' }, boxes: 0, said: 1 },
+  {
+    found: 'working',
+    auth: { state: 'usable', login: 'account', expiresAt: null },
+    boxes: 0,
+    said: 0,
+  },
+] as const)('a refused sign-in found $found on coming back', async ({ auth, boxes, said }) => {
+  const check = vi.fn(async (): Promise<AuthState> => ({ state: 'absent', reason: 'Fictional.' }))
+  Object.assign(window.api.runtime, { checkProviderAuth: check })
+  const { s, gate } = await sendingFromA('Words meant for A')
+  gate.resolve({ notSent: { ...notSent.notSent, launch: 'sign-in' } })
+  await expect.poll(() => s.view.all('pane-sign-in').length).toBe(1)
+  expect(s.view.all('session-error')).toHaveLength(0)
+  await s.open(B, '')
+  let answer!: () => void
+  check.mockImplementation(() => new Promise((done) => (answer = () => done(auth))))
+  await s.open(A, 'Words meant for A')
+  await expect.poll(() => answer).toBeDefined()
+  answer()
+  await expect.poll(() => s.view.all('pane-sign-in').length).toBe(boxes)
+  expect(s.view.all('session-error')).toHaveLength(said)
+})
+
+it('the reason goes to the conversation that took its place, and with its next message', async () => {
+  const { s, gate, asked } = await sendingFromA('Words meant for A')
+  gate.resolve(notSent)
+  await s.says(notSent.notSent.said)
+  await s.open(B, '')
+  const normal = runtime.look.getMockImplementation()!
+  runtime.look.mockImplementation(async (input) =>
+    input.sessionId === A.sessionId
+      ? { ...(await normal(input)), sessionId: 'sess_after' }
+      : normal(input),
+  )
+  const again = async () => {
+    s.view.q(`open-session-${A.sessionId}`).click()
+    await expect.poll(() => s.box()?.value).toBe('')
+  }
+  await again()
+  await s.says(notSent.notSent.said)
+  asked.mockImplementationOnce(async () => wentTo('sess_after') as never)
+  s.type('A newer message')
+  await s.press()
+  await s.answered()
+  await s.open(B, '')
+  await again()
+  expect(s.view.all('session-error')).toHaveLength(0)
 })
 
 it('a cancelled send does not come back with the other conversation’s refusal', async () => {

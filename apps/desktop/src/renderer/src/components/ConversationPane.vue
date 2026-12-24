@@ -124,6 +124,7 @@ const {
   profileSignIn,
   signInRefused,
   serverSignIn,
+  refusalLeftToTheBox,
   signInTarget,
   signInRenewedFor,
   signInSetup,
@@ -576,9 +577,7 @@ const fromPane: PanelFromThePane = {
              of the app, where they would be indistinguishable from another chat's. -->
         <p
           v-if="
-            props.record.error &&
-            props.record.error !== DISCONNECTED_BLOCK &&
-            props.record.error !== serverSignIn.replaced.value
+            props.record.error && props.record.error !== DISCONNECTED_BLOCK && !refusalLeftToTheBox
           "
           class="pane-error"
           data-cy="session-error"
@@ -587,7 +586,7 @@ const fromPane: PanelFromThePane = {
         </p>
         <ErrorDetails v-if="props.record.error && errorWords" :detail="props.record.error" />
         <div
-          v-if="serverSignIn.signedOut.value && serverSignIn.server.value"
+          v-if="serverSignIn.saysWhy.value && serverSignIn.server.value"
           class="pane-sign-in"
           data-cy="pane-server-sign-in"
         >
@@ -596,6 +595,13 @@ const fromPane: PanelFromThePane = {
             :actions="['check']"
             :access="serverSignIn.access.value!"
             half="said"
+          />
+          <ServerConnectionPart
+            v-if="serverSignIn.access.value!.authBusy.value === 'checking'"
+            :connection="serverSignIn.server.value"
+            :actions="['check']"
+            :access="serverSignIn.access.value!"
+            half="actions"
           />
         </div>
         <ProviderSetupProgress
