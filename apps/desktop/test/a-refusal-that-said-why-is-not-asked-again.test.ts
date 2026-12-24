@@ -76,6 +76,7 @@ const wordOf = (store: RendererStore): LaunchRefusal | null =>
 const SAID: Readonly<Record<LaunchRefusal, string>> = {
   'sign-in':
     'Claude is not signed in on this profile. Sign in, or copy your machine sign-in, then start it again.',
+  connection: 'Couldn’t reach Ollama. Open it, then send your message again.',
   program: 'Codex isn’t available on this machine, so this conversation did not open.',
   folder: 'This conversation did not open: BroBot2 could not make its folder.',
   machine:
@@ -173,7 +174,7 @@ describe('§1 · `716` F-1 — the store asks main why, and keeps the word besid
    */
   it('🔴 each worded refusal lands as the launcher’s sentence AND its word — `sign-in` included', async () => {
     const worded = LAUNCH_REFUSALS.filter((word) => word !== 'cancelled')
-    expect(worded).toEqual(['sign-in', 'program', 'folder', 'machine', 'launch'])
+    expect(worded).toEqual(['sign-in', 'connection', 'program', 'folder', 'machine', 'launch'])
     for (const word of worded) {
       const wire = aBridgeThatAnswersAsMainDoes()
       const store = createSessionStore(wire.bridge)

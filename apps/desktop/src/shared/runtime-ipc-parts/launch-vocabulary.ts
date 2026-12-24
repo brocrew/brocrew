@@ -12,6 +12,7 @@
  * | word | what refused the start | the sign-in check |
  * |---|---|---|
  * | `sign-in` | the profile's sign-in (`AuthUnavailableError`) | ⚑ the remedy — its buttons are how a person fixes it |
+ * | `connection` | the connection itself can't be used now, such as an Ollama that is off or empty | says nothing the refusal did not |
  * | `program` | the provider's program is missing or cannot run (R51, R66, R67) | says nothing the refusal did not |
  * | `folder` | a folder BroBot2 must make or write was refused by the disk (R66) | says nothing the refusal did not |
  * | `machine` | the machine ran short of files, processes or memory (R52) | says nothing the refusal did not |
@@ -24,6 +25,7 @@
  */
 export const LAUNCH_REFUSALS = [
   'sign-in',
+  'connection',
   'program',
   'folder',
   'machine',
