@@ -1,5 +1,6 @@
 import type { SessionStatus } from '@brobot2/shared'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
+import type { RuntimeEventMessage } from '../../../shared/runtime-ipc'
 import {
   aConversationTitle,
   aTitleAuthor,
@@ -98,6 +99,7 @@ type LedgerEventsMethods = Pick<
   | 'abandonGeneration'
   | 'clearOrphanBuilds'
   | 'settleOrphanRuns'
+  | 'markTheCutTurn'
   | 'whatACrashLeftRunning'
   | 'recordedTurnMessage'
   | 'recordedTurnOpening'
@@ -435,6 +437,40 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     },
   )
 
+  // The newest `turn` row after the turn's last row: a mark written once the turn was closed
+  // belongs to no turn, so it is found by its place.
+  const selectATurnRowAfterTheTurn = db.prepare(
+    `SELECT 1 AS yes FROM events WHERE session_id = ? AND generation = ? AND type = 'turn'
+        AND ordinal > (SELECT max(ordinal) FROM events INDEXED BY events_turn_idx
+                        WHERE session_id = ? AND turn_id = ? AND generation = ?)
+      LIMIT 1`,
+  )
+  /**
+   * Says, in the conversation, what a close says of a turn: the app ended it. Only for a turn the
+   * app found open and closed `unknown`, the newest one, that no row of the conversation ends yet,
+   * so a second ask writes nothing. The turn's own record stays `unknown`, which is what a cut turn
+   * is read by.
+   */
+  const markTheCutTurnTx = db.transaction(
+    (sessionId: string, turnId: string, at: number): RuntimeEventMessage | null => {
+      if (howATurnEnded(sessionId, turnId)?.ending !== 'unknown') return null
+      if (theNewestTurn(sessionId) !== turnId) return null
+      const generation = activeGeneration(sessionId)
+      if (
+        selectATurnRowAfterTheTurn.get(sessionId, generation, sessionId, turnId, generation) !==
+        undefined
+      ) {
+        return null
+      }
+      const max = selectMaxOrdinal.get(sessionId, generation) as
+        { max_ordinal: number | null } | undefined
+      const ordinal = (max?.max_ordinal ?? -1) + 1
+      const event = { type: 'turn', state: 'interrupted', wordOf: 'this-app' } as const
+      appendTx(sessionId, ordinal, event, at, generation, false)
+      return { sessionId, ordinal, at, event }
+    },
+  )
+
   const whereAskProvenanceWasRecorded = db.prepare(
     `SELECT 1 FROM events INDEXED BY events_kind_owner_idx
      WHERE session_id = ? AND generation = ? AND type = ?
@@ -720,6 +756,15 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
 
     settleOrphanRuns(at, running, owners) {
       return settleOrphanRunsTx(at, running, owners)
+    },
+
+    markTheCutTurn(sessionId, turnId, at) {
+      try {
+        return markTheCutTurnTx(sessionId, turnId, at)
+      } catch (error) {
+        skipTheLedger(sessionId, error, undefined)
+        return null
+      }
     },
 
     whatACrashLeftRunning,

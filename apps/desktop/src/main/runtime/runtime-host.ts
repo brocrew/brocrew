@@ -1389,6 +1389,7 @@ export class RuntimeHost implements LiveHost {
         continuing,
         owners,
       )
+      this.restartCuts.markTheTurnsTheStopCut(leftRunning, continuing, repairTime(), owners)
     }
     const captureBackground = (owners?: ReadonlySet<string>): void => {
       if (listening && quitBackground !== null) {
@@ -1739,6 +1740,7 @@ export class RuntimeHost implements LiveHost {
     readTheWalls: (now) => this.limitHold.readTheWalls(now),
     releaseTheFirstBatch: (...args) => this.cutTurnContinuations.releaseTheFirstBatch(...args),
     runsOrStartsHere: (...args) => this.runsOrStartsHere(...args),
+    showTheWindowsLookingAt: (...args) => this.ledgerWrites.showTheWindowsLookingAt(...args),
     startable: (...args) => this.resuming.startable(...args),
     theCutHasAged: (...args) => this.cutTurnContinuations.theCutHasAged(...args),
     theLimitsCutsOf: (...args) => this.cutTurnContinuations.theLimitsCutsOf(...args),
@@ -1833,25 +1835,23 @@ export class RuntimeHost implements LiveHost {
     close: (sessionId, by) => this.close(sessionId, by),
     flushQueued: (session) => this.flushQueued(session),
     goAtTheReset: (provider, until) => this.limitHold.goAtTheReset(provider, until),
-    holdUntilItStarts: (sessionId, text, facts, kind, kept, id, left) =>
-      this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     identityOf: (session) => this.identityOf(session),
     keepTheCuts: (next) => this.restartCuts.keepTheCuts(next),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
     limitAccountSnapshot: () => this.limitHold.limitAccountSnapshot(),
+    markTheCutTurn: (...args) => this.restartCuts.markTheCutTurn(...args),
     moveTheCut: (conversation, state) => this.restartCuts.moveTheCut(conversation, state),
     now: () => this.now(),
     publishOurs: (session, event) => this.publishOurs(session, event),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
-    stillOnThePieceItWasCutOn: (conversation) =>
-      this.serviceStarts.stillOnThePieceItWasCutOn(conversation),
+    stillOnThePieceItWasCutOn: (...args) => this.serviceStarts.stillOnThePieceItWasCutOn(...args),
     takeQueued: (session, queued) => this.heldQueue.takeQueued(session, queued),
     tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     thePieceItIsOn: (service) => this.serviceConversations.thePieceItIsOn(service),
     theResetItWaitsFor: (provider, account) => this.limitHold.theResetItWaitsFor(provider, account),
-    theServiceOf: (conversation, rootlessReading) =>
-      this.roster.theServiceOf(conversation, rootlessReading),
+    theServiceOf: (...args) => this.roster.theServiceOf(...args),
   })
 
   /** The account a life runs on ({@link learnItsIdentity}), asked once a life. */
