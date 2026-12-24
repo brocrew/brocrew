@@ -450,6 +450,10 @@ defineExpose({ showConversation, screen })
 .phone-pages [inert] {
   opacity: 0.5;
 }
+/* Only what can't be pressed: the words around it, and those typed, are still there to read and copy. */
+.phone-pages :deep([data-held-while-away] :is(button, a, select)) {
+  opacity: 0.5;
+}
 .phone-page {
   display: flex;
   flex-direction: column;

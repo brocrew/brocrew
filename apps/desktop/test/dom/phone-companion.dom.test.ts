@@ -351,6 +351,8 @@ it('keeps the loaded conversation Back usable when the link drops', async () => 
   await userEvent.click(input)
   input.select()
   expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('Keep this draft')
+  expect(getComputedStyle(shown.q('send-prompt')).opacity).toBe('0.5')
+  expect(getComputedStyle(input).opacity).toBe('1')
   await userEvent.click(shown.q('send-prompt'))
   await userEvent.click(input)
   await userEvent.keyboard('{Control>}{Enter}{/Control}')
