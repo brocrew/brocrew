@@ -38,6 +38,7 @@ import type {
   WorkClosedEvent,
   WorkSentEvent,
 } from '../../../shared/task-contracts'
+import { FolderNotThere } from '../../prepare-agent'
 import { aWakeThatDidNotHappen } from '../agent-tools'
 import type { RoutedRequest } from '../../../shared/question-contracts'
 import { type AppNotice } from '../../../shared/app-notice'
@@ -276,6 +277,9 @@ function whyItWasNotDelivered(error: unknown): string {
   const reason = unavailableOf(cause)
   if (reason !== null) {
     return describeUnavailable(reason, { ...unavailableContextOf(cause), reopening: true })
+  }
+  if (cause instanceof FolderNotThere) {
+    return 'This conversation did not start: its folder isn’t on the server.'
   }
   const unwoken = aWakeThatDidNotHappen(cause)
   if (unwoken?.rail === 'that-server-cannot-be-reached') {
