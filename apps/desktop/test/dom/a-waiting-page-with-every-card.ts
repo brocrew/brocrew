@@ -335,7 +335,7 @@ export async function aWaitingPageWithEveryCard(
       handBack: async () => '',
       answerTodo: async () => null,
       openFile: () => {},
-      decideInstruction: () => {},
+      decideInstruction: async () => {},
       decideMcpServerRequest: async () => ({ ok: true }) as never,
     },
     {

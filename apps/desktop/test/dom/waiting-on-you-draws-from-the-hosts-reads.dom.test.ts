@@ -100,7 +100,7 @@ function supply(asks?: {
       settle: () => {},
       takeOver: () => {},
       open: () => {},
-      decideInstruction: (askId, approve) => {
+      decideInstruction: async (askId, approve) => {
         decided.push([askId, approve])
       },
     },
@@ -243,10 +243,12 @@ describe('§4 · usePersonsQueue — supply(), mayBeShort, and the door for an a
     queue.decideInstruction('iprop_9', true)
     expect(decided).toEqual([['iprop_9', true]])
 
+    // A second press on the same ask waits for the first; another ask does not.
     queue.decideInstruction('iprop_9', false)
+    queue.decideInstruction('iprop_10', false)
     expect(decided).toEqual([
       ['iprop_9', true],
-      ['iprop_9', false],
+      ['iprop_10', false],
     ])
   })
 })
