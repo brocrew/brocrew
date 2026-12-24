@@ -52,7 +52,7 @@ index efeeb26f5..3ed62cfa9 100644
          startedIn: null,
          givenFolder: giving.givenFolder,
 diff --git a/apps/desktop/src/main/runtime/host-split/queued-deliveries.ts b/apps/desktop/src/main/runtime/host-split/queued-deliveries.ts
-index 179b7bf74..09e70d1f9 100644
+index 179b7bf74..3649cb731 100644
 --- a/apps/desktop/src/main/runtime/host-split/queued-deliveries.ts
 +++ b/apps/desktop/src/main/runtime/host-split/queued-deliveries.ts
 @@ -40,7 +40,7 @@ import {
@@ -72,17 +72,20 @@ index 179b7bf74..09e70d1f9 100644
    >
    sendBlock(): Pick<SendBlock, 'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure'>
    turnHandover(): Pick<
-@@ -490,6 +491,9 @@ export class QueuedDeliveries {
+@@ -490,6 +491,12 @@ export class QueuedDeliveries {
              delete queued.alone
            }
            this.host.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure, why)
-+          // Given work that arrived would be done twice if it went again once the server is back.
-+          if (mayHaveArrived(error) && queued.piece !== undefined && queued.rebrief !== true)
++          // What arrived would be done twice if it went again once the server is back. Its giver is
++          // told, and a person reads it on the row; no other sender would hear that it ended.
++          const itsSenderHears =
++            aPersonsOwn(queued) || (queued.piece !== undefined && queued.rebrief !== true)
++          if (mayHaveArrived(error) && itsSenderHears)
 +            heldQueue.endItUnsent(session, queued, { reason: 'handover' })
          }
        }
        return false
-@@ -746,6 +750,17 @@ export class QueuedDeliveries {
+@@ -746,6 +753,17 @@ export class QueuedDeliveries {
            onItsWay?.arrived()
            return onAStop(sessionId)
          }
@@ -100,6 +103,45 @@ index 179b7bf74..09e70d1f9 100644
          if (!(error instanceof TurnInProgress) && !this.host.aReopenCarriesIt(error, by, session)) {
            throw error
          }
+diff --git a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
+index 8eb8411dc..def625a0e 100644
+--- a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
++++ b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
+@@ -42,6 +42,7 @@ interface ConversationHost {
+   interruptRequest(session: HostedSession, requestId: string): void
+   sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void
+   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
++  flushQueued(session: HostedSession): void
+   terminate(id: string): Promise<boolean>
+   /** The app's own close: what goes in meanwhile is kept for its next start. */
+   close(id: string): Promise<void>
+@@ -535,6 +536,14 @@ export class ServerConversationRecovery {
+           session,
+           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
+         )
++      // Its server was away as it was to hear that work it gave is unconfirmed, and nothing else
++      // starts the queue of a conversation met again idle.
++      else if (
++        session.mailbox.some(
++          ({ authorship }) => authorship.appNotice === 'a-given-brief-could-not-start',
++        )
++      )
++        this.host.flushQueued(session)
+       return look(true)
+     } finally {
+       this.checking.delete(sessionId)
+diff --git a/apps/desktop/src/main/runtime/runtime-host.ts b/apps/desktop/src/main/runtime/runtime-host.ts
+index 7554af962..a95ab0c25 100644
+--- a/apps/desktop/src/main/runtime/runtime-host.ts
++++ b/apps/desktop/src/main/runtime/runtime-host.ts
+@@ -7164,6 +7164,7 @@ export class RuntimeHost implements LiveHost {
+     sendTheStopStillOwed: (session, stillWorking) =>
+       this.stopAsks.sendTheStopStillOwed(session, stillWorking),
+     finalize: (session, ending) => this.teardown.finalize(session, ending),
++    flushQueued: (session) => this.flushQueued(session),
+     terminate: (id) => this.sessionLives.terminate(id, 'ended', 'unknown', this.now(), null),
+     close: (id) => this.close(id, THE_APP_ITSELF),
+     whatAClosingReopenWaitsFor: (session) => this.whatAClosingReopenWaitsFor(session),
 diff --git a/apps/desktop/src/main/runtime/send-receipt.ts b/apps/desktop/src/main/runtime/send-receipt.ts
 index db93875c6..8e42725fc 100644
 --- a/apps/desktop/src/main/runtime/send-receipt.ts
@@ -350,10 +392,12 @@ index cef0508f1..fc6762025 100644
        expect(undrivenSentence('message_never_sent')).not.toContain('the app stopped')
 diff --git a/apps/desktop/test/given-work-whose-server-link-breaks.test.ts b/apps/desktop/test/given-work-whose-server-link-breaks.test.ts
 new file mode 100644
-index 000000000..04056d5b8
+index 000000000..33db5252d
 --- /dev/null
 +++ b/apps/desktop/test/given-work-whose-server-link-breaks.test.ts
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,342 @@
++import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
++import { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 +import { afterEach, describe, expect, it, vi } from 'vitest'
 +import type { SessionStore } from '../src/main/db/session-store'
 +import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
@@ -362,6 +406,7 @@ index 000000000..04056d5b8
 +import { deferredRelease } from './helpers/test-timing'
 +import { create, fixture } from './lib/a-server-conversation'
 +import { RecordingSink } from './lib/host-fixture'
++import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 +
 +/**
 + * Work given on a server is on its way when the link is lost: its agent may be at it already. The
@@ -416,6 +461,8 @@ index 000000000..04056d5b8
 +        store: SessionStore
 +        said: string
 +        briefs: () => number
++        told: () => number
++        command: (command: Parameters<typeof executeRuntimeCommand>[2]) => Promise<unknown>
 +        goOn: () => void
 +        itsTool: (name: ToolName, args: object) => Promise<unknown>
 +        meetAgain: () => Promise<void>
@@ -466,14 +513,20 @@ index 000000000..04056d5b8
 +          store: f.world.store,
 +          said,
 +          briefs: () => sent.mock.calls.filter(([text]) => String(text).includes(BRIEF)).length,
++          told: () =>
++            sent.mock.calls.filter(([text]) =>
++              String(text).includes('did not confirm receiving the brief for task W1.1'),
++            ).length,
 +          goOn: () => mayGoOn.release(),
++          command: (command) => executeRuntimeCommand(app, sink, command),
 +          itsTool: (name, args) =>
 +            f.start.mock.calls[1]![0].agentTools!.tools.find((one) => one.name === name)!.call(
 +              args as Record<string, unknown>,
 +            ),
 +          meetAgain: async () => {
 +            f.nextLink()
-+            await app.checkServerStatus(worker, sink)
++            // As the app does for every conversation on a server that was away.
++            for (const one of [worker, giver]) await app.checkServerStatus(one, sink)
 +            await new Promise((done) => setTimeout(done, 300))
 +          },
 +        })
@@ -532,16 +585,56 @@ index 000000000..04056d5b8
 +        'it waited its turn, then arrived',
 +        async ({ app, giver, worker, store, said, briefs, goOn, meetAgain }) => {
 +          expect(said).toContain('Task W1.1 held for')
++          // The agent there is done with it before the server is met again.
 +          goOn()
++          await new Promise((done) => setTimeout(done, 300))
 +          await meetAgain()
-+          // Its next message opens it again, and would take along whatever still waits for it.
++          await new Promise((done) => setTimeout(done, 1_000))
++          // What still waits for it goes along once its next message has gone.
 +          await callOn(app, giver, 'message_agent', { agent: worker, text: 'Any news?' })
-+          await new Promise((done) => setTimeout(done, 500))
++          await new Promise((done) => setTimeout(done, 1_500))
 +          expect(briefs()).toBe(1)
 +          expect(endingsIn(store, worker)).toEqual(['handover'])
 +          expect(noticesIn(store, giver)).toContainEqual(
 +            expect.stringContaining('did not confirm receiving the brief for task W1.1'),
 +          )
++        },
++      ))
++
++    it('tells a giver on that same server once it is back, and only once', () =>
++      onAServer('it waited its turn, then arrived', async ({ told, goOn, meetAgain }) => {
++        goOn()
++        await new Promise((done) => setTimeout(done, 300))
++        expect(told()).toBe(0)
++        await meetAgain()
++        await vi.waitFor(() => expect(told()).toBe(1), { timeout: 5_000 })
++        await meetAgain()
++        await new Promise((done) => setTimeout(done, 1_000))
++        expect(told()).toBe(1)
++      }))
++
++    it('tells a giver on that same server nothing while everything is paused', () =>
++      onAServer('it waited its turn, then arrived', async ({ command, told, goOn, meetAgain }) => {
++        goOn()
++        await new Promise((done) => setTimeout(done, 300))
++        await command({ kind: 'pause', act: 'pause' })
++        await meetAgain()
++        await new Promise((done) => setTimeout(done, 1_000))
++        expect(told()).toBe(0)
++        await command({ kind: 'pause', act: 'resume' })
++        await vi.waitFor(() => expect(told()).toBe(1), { timeout: 5_000 })
++      }))
++
++    it('starts no giver that was archived meanwhile', () =>
++      onAServer(
++        'it waited its turn, then arrived',
++        async ({ command, giver, told, goOn, meetAgain }) => {
++          goOn()
++          await new Promise((done) => setTimeout(done, 300))
++          await command({ kind: 'archiveConversation', sessionId: giver })
++          await meetAgain()
++          await new Promise((done) => setTimeout(done, 1_000))
++          expect(told()).toBe(0)
 +        },
 +      ))
 +
@@ -575,6 +668,76 @@ index 000000000..04056d5b8
 +      }))
 +  },
 +)
++
++it.each(['codex', 'claude'] as const)(
++  'an idle conversation nothing is held for stays open when its server is met again: %s',
++  async (provider) => {
++    const f = fixture('normal', [], undefined, provider)
++    const app = f.host()
++    const sink = new RecordingSink('fictional-window')
++    try {
++      const idle = await create(app, sink, f.connection.id, undefined, provider)
++      f.client.close()
++      await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
++      f.nextLink()
++      await app.checkServerStatus(idle, sink)
++      await new Promise((done) => setTimeout(done, 500))
++      expect(
++        await executeRuntimeCommand(app, sink, { kind: 'look', sessionId: idle }),
++      ).toMatchObject({ liveness: { state: 'live' } })
++    } finally {
++      await app.recordOpenForQuit()
++      await app.closeAll()
++      f.close()
++      await f.world.cleanUp()
++    }
++  },
++)
++
++describe('the giver of work that waited, and whose link broke as its turn came', () => {
++  const scratch = hostsOverAScratchDatabase('fictional-giver-', { synthetic: true })
++
++  it.each(
++    (['codex', 'claude'] as const).flatMap((provider) =>
++      (['open and idle', 'closed'] as const).map((giverIs) => [provider, giverIs] as const),
++    ),
++  )('is woken and told what to do: %s, %s', async (provider, giverIs) => {
++    const runtime = new FakeRuntime(provider)
++    const start = vi.spyOn(runtime, 'start')
++    const host = scratch.host({ createRuntime: () => runtime })
++    const window = new RecordingSink('fictional-window')
++    const cwd = scratch.folder('fictional-root-')
++    const open = async (profileId: string) =>
++      (await host.createSession({ provider, profileId, approvalMode: 'auto', cwd }, window))
++        .sessionId
++    const giver = await open('fictional-giver')
++    const worker = await open('fictional-worker')
++    const its = (await start.mock.results[1]!.value) as FakeSessionHandle
++    its.holdNextTurn()
++    await host.send(worker, 'Look out of the window first.', window)
++    const given = await callOn(host, giver, 'give_work', giveTo(worker, 'fictional-worker'))
++    expect(given.text).toContain('Task W1.1 held for')
++    if (giverIs === 'closed') await host.close(giver, window)
++
++    const sent = vi.spyOn(FakeSessionHandle.prototype, 'send')
++    vi.spyOn(its, 'send').mockRejectedValueOnce(
++      new RemoteSessionDisconnected(new Error('The fictional link was lost.'), true),
++    )
++    its['machine'].completeTurn('completed')
++    const told = () =>
++      sent.mock.calls.map(([text]) => text).filter((text) => text.includes('for task W1.1'))
++    await vi.waitFor(() => expect(told()).toHaveLength(1), { timeout: 5_000 })
++    expect(told()[0]).toContain('Check that conversation before giving the work again.')
++    // It stands in the giver's own conversation, where a person reads it too.
++    await vi.waitFor(() =>
++      expect(
++        scratch.store
++          .events(giver)
++          .some(({ event }) => event.type === 'user_turn' && event.text.includes('for task W1.1')),
++      ).toBe(true),
++    )
++  })
++})
 diff --git a/apps/desktop/test/the-act-inside-the-cut.test.ts b/apps/desktop/test/the-act-inside-the-cut.test.ts
 index 000f75dc0..07f18db05 100644
 --- a/apps/desktop/test/the-act-inside-the-cut.test.ts

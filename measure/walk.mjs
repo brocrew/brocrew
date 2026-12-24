@@ -120,7 +120,7 @@ try {
     }
     const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
-    if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', 'Helper box', 'The giver: hello.')
+    if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
     if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
     await begin('H-1', H, 'Kept words 1.')
@@ -408,6 +408,14 @@ try {
       const give = (title, brief) => say('G-1', `CALL give_work ${JSON.stringify({ profile: 'brobot', to, title, brief, definition_of_done: 'Counted.' })}`)
       const both = async (when) => { for (const n of ['H-1', 'G-1']) { await go(n); await wait(1200); const t = await words('main'); log(when, n, t.slice(0, 130), ' … ', t.slice(-1100)); await shot(`recorded-${when.replace(/ /g, '-')}-${n}`) } }
       const board = async (when) => { await go('G-1'); await wait(500); await press('[data-cy=conversation-graph-tab], [data-cy=tab-graph]'); await page.getByText('Graph', { exact: true }).first().click().catch(() => {}); await wait(1500); log(when, 'GRAPH', (await main()).slice(0, 900)); await shot(`recorded-${when.replace(/ /g, '-')}-graph`); await page.getByText('Conversation', { exact: true }).first().click().catch(() => {}); await wait(400) }
+      if (process.env.QUEUE === '2') {
+        // Giver and receiver on one server: the work waits for a busy conversation, arrives, and the link is lost before the server's answer.
+        log('SLOW', sh('slow', hung, '5000')); await wait(6000); await say('H-1', 'Look out first, a slow 15 one.'); log('BUSY', await until(async () => /holding/.test(sh('answers', hung).split('|').at(-1)), 40))
+        await give('A job cut off', 'Count the folders, a slow 25 one.'); await wait(9000); await both('WAITING')
+        log('ARRIVED THERE', await until(async () => /answered.*\|.*holding/.test(sh('answers', hung)), 90), sh('answers', hung)); log('DOOR', sh('door', hung, 'shut')); await wait(12000); await both('CUT OFF')
+        log('SLOW', sh('slow', hung, '0')); await wait(25000); log('DOOR', sh('door', hung, 'open')); await wait(60000); await both('BACK AFTER A MINUTE')
+        await say('H-1', 'Any news?'); await wait(15000); await both('ASKED'); log('THERE', sh('turns', hung).slice(-2500)); await end()
+      }
       await go('H-1'); await wait(1500); await go('G-1')
       await give('An ordinary job', 'Count the files.'); await wait(3000); await go('H-1'); await record(); await wait(9000); await recorded('ORDINARY'); await both('ORDINARY'); await board('ORDINARY')
       await wait(4000); freeze(); await go('G-1'); await give('A job cut off', 'Count the folders.'); await wait(5000); await both('BEING SENT'); log('DOOR', sh('door', hung, 'shut')); const from = Date.now()
