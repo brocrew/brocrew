@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|waits|calls|stops|beside/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -142,6 +142,34 @@ try {
       const again_ = Date.now(), before = new Set(await ids()); log('START BESIDE', await begun(OK, 'Beside it: hello.')); log('ANSWERED BESIDE', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !before.has(id)), 60), 'whole', ((Date.now() - again_) / 1000).toFixed(1) + 's'); await shot('dropped-beside')
       const third = Date.now(), had = new Set(await ids()); log('A LOCAL START', await begun(LOCAL, 'Local beside it: hello.')); log('ANSWERED LOCALLY', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !had.has(id)), 60), 'whole', ((Date.now() - third) / 1000).toFixed(1) + 's')
       log('BACK', sh('heal', 'network', hung)); await wait(5000); log('START THERE AGAIN', await begun(H, 'Back again: hello.')); log('ANSWERED THERE', await until(async () => /Answer \d+\./.test(await words('main')), 60), '|', (await main()).slice(0, 160)); await end()
+    }
+    if (PART === 'beside') {
+      // A start on a silent server, and other starts beside it. The same steps on the version before.
+      const lines = () => page.locator('[data-cy=start-behind]').allInnerTexts().then((all) => all.map((t) => t.replace(/\s+/g, ' ').trim())), typed = () => page.locator('[data-cy=prompt-input]').first().inputValue().catch(() => 'no box')
+      const busy = async () => (await page.locator('[data-cy=cancel-launch]').count()) > 0, onPage = async () => (await page.locator('[data-cy=new-conversation-surface]').count()) > 0
+      const now = async (what, name) => { log(what, '| lines', JSON.stringify(await lines()), '| box', JSON.stringify(await typed()), '| page', await onPage(), 'busy', await busy(), '|', (await main()).slice(0, 330)); if (name) await shot(`beside-${name}`) }
+      const fill = async (box, text) => { const took = await pick(box); await wait(400); await page.locator('[data-cy=prompt-input]').first().fill(text, { timeout: 5000 }).catch(() => log('NO WORDS TAKEN')); await press('[data-cy=choose-ask]'); await wait(300); if (await page.locator('[data-cy=server-folder]').count()) await page.locator('[data-cy=server-folder]').first().fill('/home/walk/w'); return `${took} ${await face()}` }
+      const beginOne = async (box, text) => { await press('[data-cy=new-conversation]'); const free = await until(async () => (await onPage()) && !(await busy()) && (await page.locator('[data-cy=model-picker-face]').count()) > 0, 120); const how = await fill(box, text); const sent = await press('[data-cy=send-prompt]'); return `page free after ${free}, ${how}, send ${sent}` }
+      const answered = async (text) => until(async () => { const t = await words('main'); return t.includes(text) && /Answer \d+\./.test(t) && !(await onPage()) }, 60)
+      const silent = Date.now(), since = () => ((Date.now() - silent) / 1000).toFixed(1) + 's after the silent start'
+      if (process.env.QUEUE === '0') {
+        await press('[data-cy=new-conversation]'); await wait(3000); log('NETWORK GONE', sh('hit', 'network', hung)); log('SILENT START', await beginOne(H, 'Silent one: hello.')); const from = Date.now(), t = () => ((Date.now() - from) / 1000).toFixed(1) + 's after the silent start'
+        await wait(3000); await now('AFTER 3 s', 'starting'); await press('[data-cy=new-conversation]'); await wait(700); await now('NEW CONVERSATION PRESSED', 'new-page')
+        log('OTHER SERVER', await beginOne(OK, 'Other server: hello.')); log('OTHER SERVER ANSWERED', await answered('Other server: hello.'), t()); await shot('beside-other-server')
+        log('THIS COMPUTER', await beginOne(LOCAL, 'This computer: hello.')); log('THIS COMPUTER ANSWERED', await answered('This computer: hello.'), t()); await shot('beside-this-computer')
+        await press('[data-cy=new-conversation]'); await wait(700); await now('BACK ON THE PAGE', 'still-starting'); await page.locator('[data-cy=prompt-input]').first().fill('Something new.'); await rail()
+        log('THE SILENT ONE ENDED', await until(async () => (await lines()).length === 0 && !(await busy()), 120), t()); await wait(1000); await now('AFTER ITS END', 'ended'); await rail(); await end()
+      }
+      if (process.env.QUEUE === '1') {
+        await press('[data-cy=new-conversation]'); await wait(3000); log('NETWORK GONE', sh('hit', 'network', hung)); log('FIRST', await beginOne(H, 'First silent one.')); await wait(1500); log('SECOND', await beginOne(H, 'Second silent one.')); await wait(1500); await press('[data-cy=new-conversation]'); await wait(700); await now('TWO BEHIND', 'two')
+        log('BESIDE THEM', await fill(LOCAL, 'Beside two: hello.'), await press('[data-cy=send-prompt]')); log('ANSWERED', await answered('Beside two: hello.')); await press('[data-cy=new-conversation]'); await wait(700); await now('BEFORE CANCEL')
+        log('CANCEL THE FIRST', await press('[data-cy=cancel-start-behind]')); log('GONE', await until(async () => (await lines()).length === 1, 20)); await now('AFTER CANCEL', 'after-cancel')
+        // The quit in the middle: what was on its way is in the box again.
+        await wait(1500); const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); log('NETWORK BACK', sh('heal', 'network', hung)); ({ app, page } = await open()); await wait(6000); await press('[data-cy=new-conversation]'); await wait(1500); await now('AFTER THE QUIT', 'after-quit'); await rail()
+        // A slow server: the start succeeds behind the page, where the person is writing.
+        await page.locator('[data-cy=prompt-input]').first().fill(''); await until(ready, 60); log('SLOW', sh('slow', hung, '1500')); log('SLOW START', await beginOne(H, 'Slow one: hello.')); await wait(1000); await press('[data-cy=new-conversation]'); await wait(500); await page.locator('[data-cy=prompt-input]').first().fill('What I am writing.'); await now('SLOW ONE BEHIND', 'slow'); const had = (await ids()).length
+        log('IT OPENED', await until(async () => (await lines()).length === 0, 120)); await wait(1500); await now('WHERE I AM', 'slow-opened'); log('ROWS', had, (await ids()).length); await rail(); log('SLOW OFF', sh('slow', hung, '0')); await end()
+      }
     }
     if (PART === 'together') {
       // The sign-in changes together: which boxes a conversation shows, how many, where, and what becomes of its messages. No button that opens a browser is pressed.
