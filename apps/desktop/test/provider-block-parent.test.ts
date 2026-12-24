@@ -1,21 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import type { SessionMachine } from '../../../packages/runtime/src/internal/session-machine'
 import { aServiceWorld } from './helpers/a-service-world'
+import { reconcile } from './helpers/reconcile-and-deliver'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { answerOn } from './helpers/call-tool'
-import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import type { WorkReconciler } from '../src/main/runtime/work-reconciliation'
-
-async function reconcile(host: RuntimeHost, holder: string, giver: string) {
-  const lane = host as unknown as {
-    workReconciler: WorkReconciler
-    deliveryAndWindow: {
-      afterWhatArrivedFirst<T>(owner: string, deliver: () => Promise<T>): Promise<T>
-    }
-  }
-  await lane.workReconciler.run(new Set([holder]))
-  await lane.deliveryAndWindow.afterWhatArrivedFirst(giver, async () => undefined)
-}
 
 const reason = 'The fictional request was declined. Try rephrasing your request.'
 
