@@ -1,4 +1,4 @@
-import { serverStepFailed } from '@brobot2/runtime'
+import { NOT_THIS_LINUX, serverStepFailed } from '@brobot2/runtime'
 import {
   lastLineOf,
   nodeFolder,
@@ -25,7 +25,7 @@ const A_TURN_RUNS = 75
 /** Its connection was removed before it began. */
 const WAS_REMOVED = 76
 const FOUND: Readonly<Record<number, string>> = {
-  [DOES_NOT_RUN]: "BroCrew doesn't run on this server's Linux.",
+  [DOES_NOT_RUN]: NOT_THIS_LINUX,
   [CUT_SHORT]: 'The connection broke off during the setup. Check again.',
   [DID_NOT_START]: "BroCrew's program didn't start on the server. Check again.",
   [REMOVED]: 'This connection was removed.',
@@ -51,11 +51,16 @@ if [ ! -x "$dest/bin/node" ]; then
   tmp=$(mktemp -d "$(dirname "$dest")/.download.XXXXXX")
   # A try that fails, as on a full disk, leaves nothing behind.
   trap "rm -rf \\"$tmp\\"" EXIT
-  # Unpacked as it arrives: tar fails on a download cut short, and says it when the disk is full.
-  curl -fsSL --max-time 120 "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-$arch.tar.gz" |
-    tar -xzf - -C "$tmp" --strip-components=1
+  curl -fsSL --max-time 120 -o "$tmp/node.tgz" "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-$arch.tar.gz" || {
+    code=$?
+    # curl says only that it could not write. Writing once more says why, as on a full disk.
+    [ "$code" -ne 23 ] || head -c 65536 /dev/zero > "$tmp/more" || :
+    exit "$code"
+  }
+  tar -xzf "$tmp/node.tgz" -C "$tmp" --strip-components=1
+  rm "$tmp/node.tgz"
   # Another kind of Linux, or an older one, cannot run it, and says why here.
-  "$tmp/bin/node" -v > /dev/null || exit ${DOES_NOT_RUN}
+  "$tmp/bin/node" -v > /dev/null
   mv "$tmp" "$dest"
 fi`
 

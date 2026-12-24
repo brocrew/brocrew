@@ -863,14 +863,17 @@ exit 6
 
     it('says so when the server cannot run the program it downloaded, and leaves nothing of it', async () => {
       rmSync(join(home, '.brocrew'), { recursive: true })
-      const says = 'node: /lib64/libc.so.6: version GLIBC_2.28 not found'
+      const says = 'node: /lib64/libc.so.6: version `GLIBC_2.28 not found'
       // The download holds a node this Linux cannot run.
       const made = join(server, 'made')
       mkdirSync(join(made, 'node/bin'), { recursive: true })
-      writeFileSync(join(made, 'node/bin/node'), `#!/bin/sh\necho "${says}" >&2\nexit 1\n`)
+      writeFileSync(join(made, 'node/bin/node'), `#!/bin/sh\necho '${says}' >&2\nexit 1\n`)
       chmodSync(join(made, 'node/bin/node'), 0o755)
       expect(spawnSync('tar', ['-czf', join(made, 'node.tgz'), '-C', made, 'node']).status).toBe(0)
-      writeFileSync(join(server, 'bin', 'curl'), `#!/bin/sh\ncat "${made}/node.tgz"\n`)
+      writeFileSync(
+        join(server, 'bin', 'curl'),
+        `#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\ncp "${made}/node.tgz" "$2"\n`,
+      )
       chmodSync(join(server, 'bin', 'curl'), 0o755)
       expect(await checkAgentHost(TARGET, program, options())).toEqual({
         state: 'cannot-connect',

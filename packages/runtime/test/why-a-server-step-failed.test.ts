@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { serverStepFailed } from '../src/index'
+import { NOT_THIS_LINUX, serverStepFailed } from '../src/index'
 
 const FULL = "The server's disk is full. Free some space, then check again."
 const OFFLINE = "The server couldn't download what it needs. Check its internet connection."
@@ -19,6 +19,15 @@ it.each([
   ['curl: (28) Connection timed out after 120002 milliseconds', OFFLINE],
   ['npm error code EAI_AGAIN\nnpm error A complete log of this run can be found in: …', OFFLINE],
   ['mkdir: cannot create directory ‘/home/me/.brocrew’: Permission denied', NOT_ALLOWED],
+  [
+    'npm error code EACCES\nnpm error syscall mkdir\nnpm error path /home/me/.brocrew/npm-cache',
+    NOT_ALLOWED,
+  ],
+  [
+    "/home/me/.brocrew/node/.download.a/bin/node: /lib64/libm.so.6: version `GLIBC_2.27' not found",
+    NOT_THIS_LINUX,
+  ],
+  ['sh: /home/me/.brocrew/node/.download.a/bin/node: not found', NOT_THIS_LINUX],
   ["EACCES: permission denied, open '/home/me/.brocrew/codex/1.0.0.lock'", NOT_ALLOWED],
   ['sh: 11: curl: not found', 'Install curl on the server, then check again.'],
   ['sh: line 11: curl: command not found', 'Install curl on the server, then check again.'],
@@ -37,6 +46,10 @@ it.each([
   'curl: (22) The requested URL returned error: 404',
   'curl: (23) Failure writing output to destination',
   'bwrap: setting up uid map: Permission denied',
+  'sh: 23: /home/me/.brocrew/node/.download.a/bin/node: Permission denied',
+  'connect EACCES 192.0.2.7:443',
+  'npm error code EACCES\nnpm error syscall connect',
+  'Killed',
   'Download failed',
   '',
 ])('guesses nothing from %j', (output) => {
