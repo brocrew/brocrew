@@ -16,10 +16,12 @@ import {
   connectionRowOf,
   deleteConnectionRow,
   disableConnectionRow,
+  enableConnectionRow,
   enabledConnectionRows,
   insertConnectionRow,
   moveConnectionRecords,
   nameConnectionRow,
+  removedServerRow,
   type ConnectionRow,
 } from '../database/sqlite/workspace/provider-connection-rows'
 import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
@@ -203,7 +205,8 @@ function addConnectionRecord(
 
 /**
  * Add a server: a sign-in connection that runs on an SSH host. It signs in on that server, so this
- * Mac's own sign-in is not part of it.
+ * Mac's own sign-in is not part of it. One removed on the same host comes back: its agents' memory,
+ * saved methods and conversations are kept there under its id.
  */
 export function addServerConnection(
   db: AppDatabase,
@@ -211,7 +214,10 @@ export function addServerConnection(
 ): ProviderConnection {
   const host = input.host.trim()
   if (!host) throw new Error('Give this server an SSH host.')
-  return addConnectionRecord(db, { ...input, method: 'sign-in', sshHost: host })
+  const removed = removedServerRow(db, input.provider, host)
+  if (!removed) return addConnectionRecord(db, { ...input, method: 'sign-in', sshHost: host })
+  if (!enableConnectionRow(db, removed.id, givenName(input.name))) throw nameTaken()
+  return enabledRecord(db, input.provider, removed.id)!
 }
 
 /** The first of `Name (removed)`, `Name (removed 2)`, … that `taken` accepts. */
@@ -246,7 +252,8 @@ function leaveTheBuiltInKey(db: AppDatabase, removed: ProviderConnection): void 
 
 /**
  * Remove a connection and its key. The built-in rows stay. What records a removed key connection is
- * unavailable until someone picks another: its row stays, disabled and renamed.
+ * unavailable until someone picks another: its row stays, disabled and renamed. A server's row
+ * always stays, so that adding the server again finds what its agents kept there.
  */
 export async function removeProviderConnection(
   db: AppDatabase,
@@ -264,7 +271,7 @@ export async function removeProviderConnection(
     if (recorded) leaveTheBuiltInKey(db, selected)
     return
   }
-  if (!recorded) {
+  if (!recorded && selected.sshHost == null) {
     deleteConnectionRow(db, connectionId)
     return
   }

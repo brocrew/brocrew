@@ -1,5 +1,5 @@
 import { lastLineOf, nodeFolder, agentHostFolder, serviceName } from '@brobot2/shared/remote-server'
-import { runSsh, SSH_FAILED, type SshSeams } from './ssh'
+import { runSsh, SSH_FAILED, type SshResult, type SshSeams } from './ssh'
 
 /** The Node the agent host runs on. The server downloads it, so the server needs internet. */
 export const NODE_VERSION = 'v24.22.0'
@@ -27,6 +27,8 @@ fi`
 export class OlderOneRunsATurn extends Error {}
 /** The script's exit status for it. */
 const A_TURN_RUNS = 75
+/** The script's exit status when its connection was removed before it began. */
+const WAS_REMOVED = 76
 /**
  * Prints how many turns the program at a socket runs. One that is not running, or does not answer
  * within 5 seconds, counts as running none. The script holds it in double quotes.
@@ -59,14 +61,15 @@ function putAgentHost(connection: string, startWait: number, size: number): stri
   return `set -eu
 dir="${dir}"
 undo() {
+  # Disabling a service that is already gone fails, which must not hide why the script ends.
   [ ! -e "$dir/removed" ] || {
-    systemctl --user disable --now ${service}
+    systemctl --user disable --now ${service} || :
     rm -f "$HOME/.config/systemd/user/${service}.service"
   } >/dev/null 2>&1
 }
 trap undo EXIT
 trap "exit 1" HUP PIPE TERM
-[ ! -e "$dir/removed" ] || { echo "This connection was removed." >&2; exit 1; }
+[ ! -e "$dir/removed" ] || { echo "This connection was removed." >&2; exit ${WAS_REMOVED}; }
 mkdir -p "$dir" "$HOME/.config/systemd/user"
 new=$(mktemp "$dir/server.mjs.XXXXXX")
 cat > "$new"
@@ -120,13 +123,19 @@ export async function installAgentHost(
   const system = await runSsh(host, 'uname -s', seams, { signal: options.signal })
   if (system.code === SSH_FAILED) throw new Error(`Install failed: ${lastLineOf(system.stderr)}`)
   if (system.code !== 0 || lastLineOf(system.stdout) !== 'Linux') throw new Error(LINUX_ONLY)
-  const step = async (script: string, stdin?: Uint8Array) => {
-    const ran = await runSsh(host, inSh(script), seams, { stdin, signal: options.signal })
+  const run = (script: string, stdin?: Uint8Array) =>
+    runSsh(host, inSh(script), seams, { stdin, signal: options.signal })
+  const done = (ran: SshResult) => {
     if (ran.code === A_TURN_RUNS) throw new OlderOneRunsATurn()
     if (ran.code !== 0) throw new Error(`Install failed: ${lastLineOf(ran.stderr)}`)
   }
-  await step(GET_NODE)
-  await step(putAgentHost(connection, options.startWait ?? 10, program.length), program)
+  const put = putAgentHost(connection, options.startWait ?? 10, program.length)
+  done(await run(GET_NODE))
+  const ran = await run(put, program)
+  if (ran.code !== WAS_REMOVED) return done(ran)
+  // Only a connection the app has is set up, and a removal ends its setups: this one was added again.
+  const markGone = `rm -f "${agentHostFolder('$HOME', connection)}/removed"`
+  done(await run(`${markGone}\n${put}`, program))
 }
 
 /**

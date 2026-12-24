@@ -193,6 +193,8 @@ export function doorOverModules(
     { readonly standing: Promise<OwnStanding>; readonly stop: AbortController }
   >()
   const serverAnswers = new Map<string, OwnStanding>()
+  // Removals still at work on their servers: one added again meanwhile is set up after its removal.
+  const removing = new Map<string, Promise<void>>()
   const bound = (provider: Provider) => {
     const connections = access[provider].connections
     if (!connections) throw new Error('Provider connection services were not bound')
@@ -224,18 +226,25 @@ export function doorOverModules(
       add,
       update,
       remove: async (id, provider) => {
-        serverChecks.get(id)?.stop.abort()
         const onItsServer = recorded().find((one) => one.id === id && one.sshHost != null)
         await remove(id, provider)
+        // Only now is no further check of it begun, so none is left that could set it up again.
+        serverChecks.get(id)?.stop.abort()
         if (onItsServer === undefined || servers?.remove === undefined) return
         const of = { host: onItsServer.sshHost!, connection: id, provider: onItsServer.provider }
-        await servers
+        const removal = servers
           .remove(of)
           .catch((error: unknown) =>
             console.warn(
               `connection ${id} is removed, but its service on ${of.host} may still be there: ${errorMessage(error)}`,
             ),
           )
+        removing.set(id, removal)
+        await removal
+        removing.delete(id)
+        // Added again, it is set up again: what it last answered no longer holds.
+        serverAnswers.delete(id)
+        reachedServers.delete(id)
       },
       addServer,
     },
@@ -243,12 +252,29 @@ export function doorOverModules(
     ownStanding: (connectionId) => {
       const running = serverChecks.get(connectionId)
       if (running !== undefined) return running.standing
+      const current = recorded().find((one) => one.id === connectionId)
       const connection =
-        recorded().find((one) => one.id === connectionId) ??
+        current ??
         SUPPORTED_PROVIDERS.map((provider) => removed(provider, connectionId)).find(Boolean)
+      // A check sets the server up, so a removed one is not asked.
+      if (current === undefined && connection?.sshHost != null)
+        return Promise.resolve({
+          offered: false,
+          auth: {
+            state: 'unknown',
+            reason: 'This connection was removed.',
+            server: 'cannot-connect',
+          },
+        })
       const stop = new AbortController()
       const standing = ownStandingOf(connection, keys, keyCommands.refusals, {
-        link: servers,
+        link: servers && {
+          ...servers,
+          check: async (of, signal) => {
+            await removing.get(connectionId)
+            return servers.check(of, signal)
+          },
+        },
         reached: reachedServers,
         programStanding: (provider, version) =>
           providerDefinitions[provider].programStanding?.(version),
