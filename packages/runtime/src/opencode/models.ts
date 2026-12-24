@@ -19,6 +19,8 @@ export interface EndpointModel {
   readonly efforts?: readonly string[]
   /** The one of them it uses when a request names none. */
   readonly defaultEffort?: string
+  /** The endpoint says the model takes pictures; one it says nothing of is not known to. */
+  readonly sees?: true
 }
 
 /** Nothing answered at the address, or what answered has no model at all. */
@@ -42,6 +44,13 @@ function effortsOf(entry: unknown): Pick<EndpointModel, 'efforts' | 'defaultEffo
     ...(defaultEffort !== undefined && efforts.includes(defaultEffort) && { defaultEffort }),
   }
 }
+
+/** The names compatible servers use for a model that takes pictures. */
+const sees = (entry: unknown): boolean =>
+  readField(entry, 'supports_image_in') === true ||
+  [entry, readField(entry, 'architecture')].some((one) =>
+    readStringArray(one, 'input_modalities')?.includes('image'),
+  )
 
 const HERE = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
@@ -120,7 +129,14 @@ export async function readEndpointModels(
       readNumber(entry, 'context_length') ??
       readNumber(entry, 'context_window') ??
       readNumber(entry, 'max_model_len')
-    return [{ id, ...(context !== undefined && context > 0 && { context }), ...effortsOf(entry) }]
+    return [
+      {
+        id,
+        ...(context !== undefined && context > 0 && { context }),
+        ...effortsOf(entry),
+        ...(sees(entry) && { sees: true as const }),
+      },
+    ]
   })
   return models.length === 0 ? refused(`${host} lists no models.`, { why: 'empty' }) : { models }
 }

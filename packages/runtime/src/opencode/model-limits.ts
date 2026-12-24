@@ -12,6 +12,8 @@ const NO_TOOLS = 'No tool support'
 export interface ModelLimits {
   /** Why each model that cannot work here cannot; one the server says nothing about is left out. */
   readonly unusable: ReadonlyMap<string, string>
+  /** The models the server says take pictures. */
+  readonly seeing: ReadonlySet<string>
   /** The server answered Ollama's own model details. */
   readonly onOllama: boolean
 }
@@ -52,7 +54,8 @@ export async function unusableModels(
 ): Promise<ModelLimits> {
   let onOllama = false
   const ollama = ollamaAt(start)
-  if (ollama === undefined) return { unusable: new Map(), onOllama }
+  const seeing = new Set<string>()
+  if (ollama === undefined) return { unusable: new Map(), seeing, onOllama }
   const lacksTools = async (model: string): Promise<boolean> => {
     const shown = await answered(`${ollama}/show`, ANSWERS_WITHIN_MS, signal, { model })
     const capabilities = isRecord(shown) ? shown['capabilities'] : undefined
@@ -60,11 +63,12 @@ export async function unusableModels(
     if (!Array.isArray(capabilities) || !capabilities.every((one) => typeof one === 'string'))
       return false
     onOllama = true
+    if (capabilities.includes('vision')) seeing.add(model)
     return !capabilities.includes('tools')
   }
   const judged = await Promise.all(ids.map(async (id) => [id, await lacksTools(id)] as const))
   const unusable = new Map(judged.filter(([, lacks]) => lacks).map(([id]) => [id, NO_TOOLS]))
-  return { unusable, onOllama }
+  return { unusable, seeing, onOllama }
 }
 
 /**

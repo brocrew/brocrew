@@ -77,7 +77,8 @@ function connectionProvider(start: OpencodeStart, models: readonly EndpointModel
           name: model.id,
           capabilities: {
             tools: true,
-            input: ['text'],
+            // OpenCode puts a line of text in place of a picture for a model without it.
+            input: model.sees ? ['text', 'image'] : ['text'],
             output: ['text'],
             // Said for every model: OpenCode makes up levels for one it is told nothing about.
             reasoning: { supported: true, ...(model.efforts && { effort: model.efforts }) },
@@ -149,7 +150,8 @@ export async function prepareLaunch(
   const models = listed.some((model) => model.id === asked)
     ? listed
     : [...listed, { id: asked, ...(every.length > 0 && { efforts: every }) }]
-  const limits = await unusableModels(start, [asked], context.signal)
+  const ids = models.map(({ id }) => id)
+  const limits = await unusableModels(start, ids, context.signal)
   const unusable = limits.unusable.get(asked)
   if (unusable !== undefined)
     throw new StartRefused('opencode', 'the model', CANT_USE_TOOLS, {
@@ -158,7 +160,6 @@ export async function prepareLaunch(
     })
   const contextsFor = async (model: string, ids: readonly string[], signal?: AbortSignal) =>
     limits.onOllama ? ollamaContexts(start, model, ids, signal) : new Map<string, ModelContext>()
-  const ids = models.map(({ id }) => id)
   const contexts = new Map(await contextsFor(asked, ids, context.signal))
   const others: Record<string, McpServerAt> = {
     ...Object.fromEntries(
@@ -229,7 +230,11 @@ export async function prepareLaunch(
     providers: {
       [PROVIDER_ID]: connectionProvider(
         start,
-        models.map((model) => ({ context: contexts.get(model.id)?.tokens, ...model })),
+        models.map((model) => ({
+          context: contexts.get(model.id)?.tokens,
+          ...(limits.seeing.has(model.id) && { sees: true as const }),
+          ...model,
+        })),
       ),
     },
     policies: ONLY_THE_CONNECTION,
