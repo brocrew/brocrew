@@ -69,6 +69,18 @@ const refusals = {
     ),
 }
 
+/** No answer from Google. `changes`: the request may have been carried out all the same. */
+function noAnswer(error: unknown, changes: boolean): PublicToolError {
+  const late = error instanceof Error && error.name === 'TimeoutError'
+  return new PublicToolError(
+    `${late ? 'Google did not answer in time.' : 'Google could not be reached.'} ${
+      changes
+        ? "It isn't known whether this was done; check before you do it again."
+        : 'Try again in a minute; if it stays like this, the person can check the internet connection.'
+    }`,
+  )
+}
+
 /** The status and the short line Google gave for a refused request. */
 async function refusedBy(response: Response, read?: unknown): Promise<PublicToolError> {
   let said = ''
@@ -203,11 +215,28 @@ export class Google {
           ...(init.signal ? [init.signal] : []),
         ]),
       })
-    let response = await send(await this.token(account))
-    if (response.status === 401) {
-      this.forget(account.email)
-      void response.body?.cancel().catch(() => undefined)
-      response = await send(await this.refresh(account))
+    let sent = false
+    let response: Response
+    try {
+      const token = await this.token(account)
+      sent = true
+      response = await send(token)
+      if (response.status === 401) {
+        this.forget(account.email)
+        void response.body?.cancel().catch(() => undefined)
+        sent = false
+        const fresh = await this.refresh(account)
+        sent = true
+        response = await send(fresh)
+      }
+    } catch (error) {
+      // fetch throws a TypeError when no connection came about, and a TimeoutError at our limit.
+      const silent =
+        error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')
+      if (!silent || init.signal?.aborted) throw error
+      const reads =
+        !init.method && init.json === undefined && init.body === undefined && !init.stream
+      throw noAnswer(error, sent && !reads)
     }
     if (response.ok) return response
     throw await refusedBy(response)

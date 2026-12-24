@@ -29,6 +29,7 @@ afterEach(async () => {
 
 export async function fakeProvider() {
   let allowKey = true
+  let refusal: { status: number; detail: Record<string, string> } | undefined
   const revoked = new Map<string, string | undefined>()
   const displayed = new Map([
     ['voice-a', 'Ash'],
@@ -53,6 +54,7 @@ export async function fakeProvider() {
     }
     if (!allowKey || ![KEY, OTHER_KEY].includes(String(req.headers['xi-api-key'])))
       return json(401, { detail: { message: KEY } })
+    if (refusal) return json(refusal.status, { detail: refusal.detail })
     const needs = url.pathname.startsWith('/v1/text-to-speech/')
       ? 'text_to_speech'
       : url.pathname === '/v1/user/subscription'
@@ -119,6 +121,9 @@ export async function fakeProvider() {
     lists,
     syntheses,
     deny: () => (allowKey = false),
+    /** Every answer from here on is this refusal, with a message that must never be passed on. */
+    refuseWith: (status: number, code: string, legacy = code) =>
+      (refusal = { status, detail: { code, status: legacy, message: KEY } }),
     // `shownAs` lets a test make the refusal name a permission this plugin does not know.
     revoke: (permission: string, shownAs?: string) => revoked.set(permission, shownAs),
     holdLists(key = KEY) {

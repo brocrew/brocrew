@@ -1,4 +1,20 @@
-export class SpeechError extends Error {}
+export class SpeechError extends Error {
+  /** `next`: what an agent hears besides the message, namely who can change it. */
+  constructor(
+    message: string,
+    readonly next?: string,
+  ) {
+    super(message)
+  }
+}
+export class RefusedKey extends SpeechError {
+  constructor() {
+    super(
+      'ElevenLabs refused this key.',
+      'The person can save another key in Settings → Plugins → ElevenLabs.',
+    )
+  }
+}
 
 /** The key permissions this plugin uses, by the names ElevenLabs gives them. */
 export const PERMISSIONS = ['text_to_speech', 'voices_read', 'user_read'] as const
@@ -11,17 +27,34 @@ export class MissingPermission extends SpeechError {
     )
   }
 }
-/** ElevenLabs answers a key without a needed permission with status "missing_permissions". */
-function missingPermission(status: number, text: string) {
-  if (status !== 401 && status !== 403) return
+/** What a refusal by ElevenLabs means. Its names: elevenlabs.io/docs/eleven-api/resources/errors, and `status` before those. */
+function refusedBy(status: number, text: string, speaking: boolean): SpeechError {
+  let detail: { code?: unknown; status?: unknown; message?: unknown } = {}
   try {
-    const { detail } = JSON.parse(text) as { detail?: { status?: unknown; message?: unknown } }
-    if (detail?.status !== 'missing_permissions') return
-    const named = /permission\s+([a-z_]+)/.exec(String(detail.message ?? ''))?.[1]
-    return { permission: PERMISSIONS.find((one) => one === named) }
+    detail = (JSON.parse(text) as { detail?: typeof detail }).detail ?? {}
   } catch {
-    return
+    // Not JSON: the status says enough.
   }
+  const says = (...names: string[]) =>
+    names.some((one) => [detail.code, detail.status].includes(one))
+  const keyRefused = status === 401 || status === 403
+  if (keyRefused && says('missing_permissions', 'insufficient_permissions')) {
+    const named = /permission\s+([a-z_]+)/.exec(String(detail.message ?? ''))?.[1]
+    return new MissingPermission(PERMISSIONS.find((one) => one === named))
+  }
+  if (status === 402 || says('quota_exceeded'))
+    return new SpeechError(
+      'The ElevenLabs credits are used up.',
+      'The person can add credits in their ElevenLabs account.',
+    )
+  if (status === 401 || (!speaking && status === 403)) return new RefusedKey()
+  if (speaking && status === 404)
+    return new SpeechError(
+      'This voice is unavailable. Call list_voices, then choose_voice with a free voice.',
+    )
+  // Only ElevenLabs' own short name for the reason, never its text.
+  const code = /^[a-z_]{1,60}$/.exec(String(detail.code ?? ''))?.[0]
+  return new SpeechError(`ElevenLabs could not complete the request${code ? ` (${code})` : ''}.`)
 }
 
 interface Voice {
@@ -56,7 +89,7 @@ async function head(response: Response, limit = 2000) {
       size += value.length
     }
   } catch {
-    // A body that cannot be read says nothing about permissions.
+    // A body that cannot be read gives no reason.
   } finally {
     await reader.cancel().catch(() => undefined)
   }
@@ -82,18 +115,8 @@ export function elevenLabs(base = 'https://api.elevenlabs.io', request = fetch) 
         signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
       })
       if (response.ok) return response
-      // Only a refusal can say a permission is missing; read a little of it, never a long body.
-      const refusal = response.status === 401 || response.status === 403
-      const missing = refusal ? missingPermission(response.status, await head(response)) : undefined
-      if (!refusal) await response.body?.cancel()
-      if (missing) throw new MissingPermission(missing.permission)
-      if (response.status === 401 || (!body && response.status === 403))
-        throw new SpeechError('ElevenLabs refused this key.')
-      if (body && response.status === 404)
-        throw new SpeechError(
-          'This voice is unavailable. Call list_voices, then choose_voice with a free voice.',
-        )
-      throw new SpeechError('ElevenLabs could not complete the request.')
+      // A refusal gives its reason at the start; a long body is never read.
+      throw refusedBy(response.status, await head(response), body !== undefined)
     } catch (error) {
       if (error instanceof SpeechError) throw error
       throw new SpeechError('Could not reach ElevenLabs. Try again.')
