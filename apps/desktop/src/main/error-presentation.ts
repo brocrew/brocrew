@@ -9,6 +9,7 @@ import type { TranscriptEvent } from '../shared/conversation-events'
 import type { ErrorFacts } from '../shared/error-facts'
 import { errorFactsForEvent } from '../shared/error-diagnostic'
 import { providerDefinitions } from './providers'
+import { couldNotStart } from './runtime/session-unavailable'
 
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
 type Unanswered = NonNullable<ErrorEvent['unanswered']>
@@ -123,6 +124,13 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       level: 'error',
       terminal: observed.billingRefused === true ? false : observed.fatal,
       repeat: 'same-message-once',
+    })
+  if (observed.didNotStart === true)
+    return presented(observed, {
+      message: couldNotStart(name),
+      level: 'error',
+      terminal: true,
+      repeat: 'each',
     })
   if (observed.unanswered !== undefined)
     return presented(observed, {

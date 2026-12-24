@@ -14,6 +14,8 @@ export class ScriptedAcp {
   /** The answer owed for the prompt that is out. */
   prompt: { resolve(value: unknown): void; reject(error: unknown): void } | undefined
   resumeError: unknown
+  /** What the first request is refused with, as by a program that exited. */
+  startError: unknown
   /** A session option the program refuses to set. */
   refusedOption: string | undefined
   /** A run with no prompt out, as the steering method finds it. */
@@ -52,6 +54,8 @@ export class ScriptedAcp {
     const frame = params as Frame
     this.requests.push({ method, params: frame })
     switch (method) {
+      case 'initialize':
+        return this.startError === undefined ? Promise.resolve({}) : Promise.reject(this.startError)
       case 'session/new':
         return Promise.resolve({ sessionId: 'ses_1', ...this.configOptions() })
       case 'session/resume':

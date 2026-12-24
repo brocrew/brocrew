@@ -868,6 +868,24 @@ describe('240 §3 · the CLI’s stderr is back in the sentence a person reads',
     expect(fatalMessage(events)).toBe('the provider stream ended unexpectedly')
   })
 
+  it.each([
+    { when: 'before its conversation began', began: false },
+    { when: 'after it', began: true },
+  ])('says whether the program ended $when', async ({ began }) => {
+    const { fq, events, consumer } = await startWithStderr()
+    if (began) {
+      fq.emit(init('sess_1', '/tmp/x'))
+      await vi.waitFor(has(events, (e) => e.type === 'session'))
+    }
+
+    fq.fail(new Error('Claude Code process exited with code 1'))
+    await consumer
+
+    const fatal = events.find((e) => e.type === 'error' && e.fatal === true)
+    if (began) expect(fatal).not.toHaveProperty('didNotStart')
+    else expect(fatal).toMatchObject({ didNotStart: true })
+  })
+
   it('⛔ …and on the OTHER unexpected ending: a stream that throws rather than closing', async () => {
     // ⚠️ **The highest-yield defect class this repository has recorded**: a rule changed at one of
     // its N call sites. `runLoop` reaches `finishUnexpected` two ways, and 233's residual is about

@@ -868,6 +868,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly askAgainOnceItArrived = new Set<string>()
 
+  /** What a person whose message did not go in is told of the failure that stopped it. */
   private readonly providerFailedWith = new Map<string, string>()
 
   private readonly heldAtAStop = new Map<string, QueuedMessage[]>()

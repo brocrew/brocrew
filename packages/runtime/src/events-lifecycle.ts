@@ -193,6 +193,8 @@ export const errorEventSchema = z.object({
   thinking: z.literal(true).optional(),
   /** The adapter ended the session after a check failed; the provider did not stop on its own. */
   endedByItsAdapter: z.literal(true).optional(),
+  /** Its program ended before the conversation began in it; `message` holds what it printed. */
+  didNotStart: z.literal(true).optional(),
   /** The provider gave no answer and is tried again, so its tries are one line that counts up. */
   unanswered: z
     .object({

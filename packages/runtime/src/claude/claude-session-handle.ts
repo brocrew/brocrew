@@ -691,7 +691,7 @@ export class ClaudeSessionHandle implements SessionHandle {
 
   private finishUnexpected(reason: string, endedByThisAdapter = false): void {
     this.requests.settle()
-    this.machine.fatalError(reason, endedByThisAdapter)
+    this.machine.fatalError(reason, endedByThisAdapter, !endedByThisAdapter && !this.initRead)
     this.releaseProvider()
   }
 

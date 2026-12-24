@@ -230,9 +230,7 @@ export class FirstMessageStarts {
         slot.session !== null &&
         !onItsWayOut(slot) &&
         slot.ownerId === sink.ownerId
-      const failedWith = this.host.providerFailedWith().get(sessionId)
-      const why =
-        failedWith === undefined ? errorMessage(error) : `Your message did not go in: ${failedWith}`
+      const why = this.host.providerFailedWith().get(sessionId) ?? errorMessage(error)
       const running = stillHere ? (slot?.session ?? null) : null
       return notSent('after-the-start', aSentence(why), error, {
         running: running === null ? null : { ...resumed, liveness: livenessFor(running) },

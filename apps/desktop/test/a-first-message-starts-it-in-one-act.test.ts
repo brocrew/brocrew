@@ -388,29 +388,38 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
       expect(listed(id)).toEqual({ running: 'in-a-window' })
     })
 
-    it('⚑ a provider that FAILED as it started is a stop — the answer leads with the message and says the failure’s words', async () => {
-      // ⚑ The undo is for a start that is still running. One that ended on its own is that ending's.
-      // ⚑ **D-017 · R3 — a provider's failure is a STOP**: a message starts it again. ⚑ **D-017b** —
-      // the refusal is led by what happened to the message (*"Your message did not go in"*), never
-      // by the stop (*"It stopped as it started"*), and opens on what the provider failed with,
-      // never on the door's *unknown session* about the slot it took away.
-      const id = await aConversationTheQuitStopped()
-      const resumed = host.resumeSession.bind(host)
-      host.resumeSession = async (...args) => {
-        const reopened = await resumed(...args)
-        launches.at(-1)?.handle.simulateError('the provider fell over', true)
-        await letItSettle()
-        return reopened
-      }
+    it.each([
+      { didNotStart: false, said: 'Your message did not go in: the provider fell over.' },
+      {
+        didNotStart: true,
+        said: "Claude couldn't start. Try again, or check it in Settings → Providers.",
+      },
+    ])(
+      '⚑ a provider that FAILED as it started is a stop — $said',
+      async ({ didNotStart, said }) => {
+        // ⚑ The undo is for a start that is still running. One that ended on its own is that ending's.
+        // ⚑ **D-017 · R3 — a provider's failure is a STOP**: a message starts it again. ⚑ **D-017b** —
+        // the refusal is led by what happened to the message (*"Your message did not go in"*), never
+        // by the stop (*"It stopped as it started"*), and opens on what the provider failed with,
+        // never on the door's *unknown session* about the slot it took away.
+        const id = await aConversationTheQuitStopped()
+        const resumed = host.resumeSession.bind(host)
+        host.resumeSession = async (...args) => {
+          const reopened = await resumed(...args)
+          launches.at(-1)?.handle.simulateError('the provider fell over', true, didNotStart)
+          await letItSettle()
+          return reopened
+        }
 
-      const refused = notSentOf(await host.startAndSend(id, 'look at this', window))
+        const refused = notSentOf(await host.startAndSend(id, 'look at this', window))
 
-      expect(refused.refusedBy).toBe('after-the-start')
-      expect(refused.said).toBe('Your message did not go in: the provider fell over.')
-      expect(refused.said).not.toMatch(/unknown session/)
-      expect(refused.running).toBeNull()
-      expect(listed(id)).toEqual(NOTHING_RUNS_IT)
-    })
+        expect(refused.refusedBy).toBe('after-the-start')
+        expect(refused.said).toBe(said)
+        expect(refused.said).not.toMatch(/unknown session/)
+        expect(refused.running).toBeNull()
+        expect(listed(id)).toEqual(NOTHING_RUNS_IT)
+      },
+    )
   })
 
   describe('§2b · a Close that is not the undo’s own', () => {

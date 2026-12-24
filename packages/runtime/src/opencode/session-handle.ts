@@ -12,6 +12,7 @@ import type { RuntimeEvent } from '../events'
 import { AsyncQueue } from '../internal/async-queue'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { RequestBroker } from '../internal/request-broker'
+import { startEndedBy } from '../internal/start-ended'
 import {
   SessionMachine,
   type RefusedLoginSaid,
@@ -158,7 +159,7 @@ export class OpencodeSessionHandle implements SessionHandle {
         })
       } catch (error) {
         throw new ResumeError(target, `OpenCode could not resume it: ${wordsOf(error)}`, {
-          cause: error,
+          cause: startEndedBy(error),
           noSuchSession: isNoSuchSession(error),
         })
       }

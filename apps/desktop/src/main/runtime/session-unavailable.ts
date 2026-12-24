@@ -328,6 +328,10 @@ export function whatAFolderRefused(folder: UnavailableContext['folder']): {
   return { failed: could, fix: null }
 }
 
+/** What a person reads when a provider's program does not start, the same for each. */
+export const couldNotStart = (name = 'The provider'): string =>
+  `${name} couldn't start. Try again, or check it in Settings → Providers.`
+
 /** The sentence a person reads: no session id, owner id or internal state name. */
 export function describeUnavailable(reason: Unavailable, context: UnavailableContext = {}): string {
   const seconds = (ms: number): string => `${Math.round(ms / 1000)}s`
@@ -432,9 +436,7 @@ export function describeUnavailable(reason: Unavailable, context: UnavailableCon
         : `This conversation did not open: ${cause}, so no conversation was made. Name ${model === null ? 'a model' : 'its effort'}, or start it again once ${on} answers.`
     }
     case 'its-provider-could-not-be-started':
-      return `${
-        context.provider === undefined ? 'The provider' : PROVIDER_NAME[context.provider]
-      } couldn't start. Try again, or check it in Settings → Providers.`
+      return couldNotStart(context.provider && PROVIDER_NAME[context.provider])
 
     case 'surface-gone':
       return 'The window that asked for this conversation went away before it opened, so no agent was started. Open it again.'

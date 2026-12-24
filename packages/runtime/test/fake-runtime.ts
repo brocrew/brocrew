@@ -422,9 +422,9 @@ export class FakeSessionHandle implements SessionHandle {
   }
 
   /** A fatal session error: settle pending requests, then errored + close. */
-  private fatal(message: string): void {
+  private fatal(message: string, didNotStart = false): void {
     this.settleRequests()
-    this.machine.fatalError(message)
+    this.machine.fatalError(message, false, didNotStart)
     this.terminated = true
     this.queue.close()
   }
@@ -778,8 +778,8 @@ export class FakeSessionHandle implements SessionHandle {
   }
 
   /** Fatal → settle pending + errored + freeze; non-fatal → informational error. */
-  simulateError(message: string, fatal: boolean): void {
-    if (fatal) this.fatal(message)
+  simulateError(message: string, fatal: boolean, didNotStart = false): void {
+    if (fatal) this.fatal(message, didNotStart)
     else this.push({ type: 'error', message, fatal: false })
   }
 
