@@ -1,4 +1,5 @@
 import type { Provider } from '@brobot2/shared'
+import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ClientApi } from '../../../shared/client-api'
 import type { ClientComposerApi } from '../../../shared/client-composer-api'
 import type { LocalZone } from '../../../shared/local-time'
@@ -28,7 +29,7 @@ import type {
   SessionLivenessMessage,
 } from '../../../shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from './injection'
-import type { InjectionKey } from 'vue'
+import { shallowReactive, type InjectionKey } from 'vue'
 
 /** Said where the press was made, once the Mac has said it never came. */
 const NOT_SENT = 'Not sent. Try again.'
@@ -36,6 +37,14 @@ const ASK_AGAIN_MS = 1_000
 /** The page doesn't take a pasted picture. */
 const PASTED_PICTURE = 'Choose a file to attach.'
 const kindsPressed: ReadonlySet<string> = new Set(PHONE_PRESSES)
+
+/** A message on its way, named so that the page can ask after it even when it was loaded again. */
+export interface PhoneMessageOnItsWay {
+  readonly press: string
+  readonly sessionId: string
+  readonly text: string
+  readonly attachments: readonly HandedPath[]
+}
 
 const zoneHeard = new Set<(zone: LocalZone) => void>()
 
@@ -60,6 +69,7 @@ export function phoneClient() {
   let endLink: (() => void) | null = null
   let pressCount = 0
   const presses = new Map<string, (answer: PhoneAnswer | PhonePressLost) => void>()
+  const messages = shallowReactive(new Map<string, PhoneMessageOnItsWay>())
   // Three beats of the last link's listener; before any link, three of its default 4 s beat.
   let silentFor = 12_000
   const post = (path: string, body: unknown, press?: string) =>
@@ -76,28 +86,55 @@ export function phoneClient() {
    * A press ends when the Mac's answer is known, never on a guess: until then a message is still
    * being sent, and its box offers no second Send.
    */
+  function answerTo<K extends PhoneCommand['kind']>(
+    name: string,
+  ): Promise<RuntimeCommandResult<K>> {
+    return new Promise((resolve, reject) => {
+      presses.set(name, (answer) => {
+        presses.delete(name)
+        messages.delete(name)
+        if ('lost' in answer) reject(new Error(NOT_SENT))
+        else if ('error' in answer) reject(new Error(answer.error))
+        else resolve(answer.value as RuntimeCommandResult<K>)
+      })
+    })
+  }
   function press<K extends PhoneCommand['kind']>(
     input: Extract<PhoneCommand, { kind: K }>,
   ): Promise<RuntimeCommandResult<K>> {
     const madeOn = link
     const name = `${madeOn}/${++pressCount}`
-    return new Promise((resolve, reject) => {
-      presses.set(name, (answer) => {
-        presses.delete(name)
-        if ('lost' in answer) reject(new Error(NOT_SENT))
-        else if ('error' in answer) reject(new Error(answer.error))
-        else resolve(answer.value as RuntimeCommandResult<K>)
+    const answer = answerTo<K>(name)
+    if ('text' in input)
+      messages.set(name, {
+        press: name,
+        sessionId: input.sessionId,
+        text: input.text,
+        attachments: ('attachments' in input && input.attachments) || [],
       })
-      void post('/api/command', input, name)
-        .then(async (reply) => {
-          if (!reply.ok && reply.status !== 409) throw new Error('Connection lost.')
-          presses.get(name)?.(await reply.json())
-        })
-        // The answer is lost: the next link asks for it.
-        .catch(() => {
-          if (link === madeOn) endLink?.()
-        })
-    })
+    void post('/api/command', input, name)
+      .then(async (reply) => {
+        if (!reply.ok && reply.status !== 409) throw new Error('Connection lost.')
+        presses.get(name)?.(await reply.json())
+      })
+      // The answer is lost: the next link asks for it.
+      .catch(() => {
+        if (link === madeOn) endLink?.()
+      })
+    return answer
+  }
+  /** What became of a message sent before the page was loaded again, and what there is to say. */
+  async function whatBecameOf(
+    message: PhoneMessageOnItsWay,
+  ): Promise<{ went: boolean; said: string | null }> {
+    messages.set(message.press, message)
+    try {
+      const answer = await answerTo<'send' | 'startAndSend'>(message.press)
+      if (answer && 'notSent' in answer) return { went: false, said: answer.notSent.said }
+      return { went: true, said: answer && 'kept' in answer ? answer.kept.why : null }
+    } catch (error) {
+      return { went: false, said: (error as Error).message }
+    }
   }
   /** Asks what became of an earlier link's press, until it is known or this link ends too. */
   async function askAbout(name: string): Promise<void> {
@@ -286,6 +323,8 @@ export function phoneClient() {
       command<'decideMcpServerRequest'>({ kind: 'decideMcpServerRequest', requestId, approve }),
     readTheme,
     themeFileUrl,
+    messagesOnTheirWay: () => [...messages.values()],
+    whatBecameOf,
     async scan(): Promise<boolean> {
       const code = location.hash.slice(1)
       if (code === '') return true

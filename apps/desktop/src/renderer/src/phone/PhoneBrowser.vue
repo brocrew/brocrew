@@ -22,7 +22,8 @@ import {
   watch,
   watchEffect,
 } from 'vue'
-import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
+import { PHONE_CLIENT, phoneClient, type PhoneMessageOnItsWay } from '../client-provider/phone'
+import type { SavedDraft, SavedDrafts } from '../../../shared/saved-drafts'
 import NewConversation from '../components/NewConversation.vue'
 import SessionHeader from '../components/SessionHeader.vue'
 import { LAUNCHER_FACETS } from '../lib/new-conversation-props'
@@ -61,7 +62,14 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
 import type { SessionSnapshot } from '../lib/session-store-contract'
 import { readableError } from '../lib/session-record'
-import { createDraftBook, draftSlot, joiningTheBox } from '../lib/drafts'
+import {
+  createDraftBook,
+  draftSlot,
+  joiningTheBox,
+  puttingItBack,
+  takenOutOfTheBox,
+} from '../lib/drafts'
+import { draftsToSave, restoreDrafts, withCardDrafts } from '../lib/kept-drafts'
 import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { sendFromConversation } from '../lib/send-from-conversation'
 import PhoneCompanion from './PhoneCompanion.vue'
@@ -158,6 +166,68 @@ const agentStore = createAgentStore(wire.client.agents as ClientAgentApi)
 const identities = agentStore.identities
 const starting = ref(false)
 const newDraft = draftSlot(null)
+/** The conversation the New page's words are on their way to, once it has opened. */
+const opening = ref<string | null>(null)
+/**
+ * What is typed and not sent, kept by this tab for when the phone's browser loads the page again.
+ * The tab's own storage is not shared with another workspace's page or another tab.
+ */
+interface KeptWords extends SavedDrafts {
+  messages: PhoneMessageOnItsWay[]
+}
+const KEPT_WORDS = 'brocrew.phone.words'
+const typed = withCardDrafts(drafts, persons)
+bringBackTheWords(sessionStorage.getItem(KEPT_WORDS))
+watch(
+  () =>
+    JSON.stringify({
+      drafts: wordsToKeep(),
+      messages: wire.messagesOnTheirWay(),
+    } satisfies KeptWords),
+  (words) => sessionStorage.setItem(KEPT_WORDS, words),
+)
+function wordsToKeep(): SavedDraft[] {
+  const kept = draftsToSave(typed).drafts
+  const first = kept.find((draft) => draft.slot === newDraft)
+  if (opening.value === null || first === undefined) return kept
+  // The first message belongs to the conversation it opened, above what was typed there since.
+  const slot = draftSlot(opening.value)
+  const since = kept.find((draft) => draft.slot === slot)
+  return [
+    ...kept.filter((draft) => draft !== first && draft !== since),
+    {
+      slot,
+      text: puttingItBack(first.text, since?.text ?? ''),
+      attached: [...first.attached, ...(since?.attached ?? [])],
+    },
+  ]
+}
+function bringBackTheWords(words: string | null): void {
+  if (words === null) return
+  const kept = JSON.parse(words) as KeptWords
+  restoreDrafts(typed, kept)
+  // One that was on its way is still being sent until the Mac says what became of it.
+  for (const sessionId of new Set(kept.messages.map((message) => message.sessionId))) {
+    const messages = kept.messages.filter((message) => message.sessionId === sessionId)
+    void drafts.send(draftSlot(sessionId), async () => {
+      await Promise.all(messages.map(settle))
+      // Each that went has left the box already.
+      return false
+    })
+  }
+}
+async function settle(message: PhoneMessageOnItsWay): Promise<void> {
+  const { went, said } = await wire.whatBecameOf(message)
+  if (said !== null) saidLate.set(message.sessionId, said)
+  if (!went) return
+  const slot = draftSlot(message.sessionId)
+  drafts.write(slot, takenOutOfTheBox(drafts.read(slot), message.text))
+  const sent = new Set(message.attachments.map((file) => file.path))
+  drafts.paths.write(
+    slot,
+    drafts.paths.read(slot).filter((file) => !sent.has(file.path)),
+  )
+}
 const modelLists = useModelLists(wire.client)
 const firstChoice = useFirstConversationChoice(active, modelLists)
 const stopLaunchChanges = followLaunchChanges(wire.client, modelLists)
@@ -197,6 +267,7 @@ async function start(
         approvalChosen: identities.value?.defaultApprovalModeChosen,
         saveApproval: (mode) => agentStore.setApprovalDefault(mode),
         opened(id) {
+          opening.value = id
           went = store.get(id)
           selected.value = id
           if (conversationStore.value !== store) void conversationStore.value?.look(id)
@@ -219,6 +290,7 @@ async function start(
     if (went === null) now.noteLaunchFailure(said)
     else saidLate.set(went.sessionId, said)
   } finally {
+    opening.value = null
     starting.value = false
   }
 }
