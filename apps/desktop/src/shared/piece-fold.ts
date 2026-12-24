@@ -1,6 +1,7 @@
 import { aPersonsOwnWords } from './a-persons-own-words'
 import type { TranscriptEvent } from './conversation-events'
 import type { AskToStop } from './how-work-stopped'
+import { nextStepAfter } from './refusal-next-step'
 import type { PieceRow, StoppedOnALimit, StoppedOnALogin, TaskStallCause } from './task-contracts'
 
 interface HeldForTheQueue {
@@ -146,8 +147,11 @@ export function failureAtTurnEnd(
       ...(event.providerFailure?.code === undefined ? {} : { code: event.providerFailure.code }),
     }
   if (event.state === 'completed' && event.wordOf !== 'this-app') return null
-  if (event.state === 'failed' && event.providerFailure !== undefined)
-    return { ...event.providerFailure, turnOrdinal }
+  if (event.state === 'failed' && event.providerFailure !== undefined) {
+    // Whoever gave the work hears the person's next step when it is a program that is too old.
+    const nextStep = event.refusedOver === 'version' ? nextStepAfter(event) : undefined
+    return { ...event.providerFailure, turnOrdinal, ...(nextStep !== undefined && { nextStep }) }
+  }
   return undefined
 }
 

@@ -328,6 +328,7 @@ export class SessionMachine {
       readonly neverSent?: true
       readonly providerFailure?: ProviderTurnFailure | undefined
       readonly refusedOver?: RefusedOver | undefined
+      readonly outdated?: string | undefined
     } = {},
   ): void {
     if (this.isTerminal || !this.turn) return
@@ -357,6 +358,7 @@ export class SessionMachine {
           wordOf: 'this-app',
           ...(said.providerFailure === undefined ? {} : { providerFailure: said.providerFailure }),
           ...(said.refusedOver === undefined ? {} : { refusedOver: said.refusedOver }),
+          ...(said.outdated === undefined ? {} : { outdated: said.outdated }),
           ...endingMarksOf(ended),
         },
         ended,

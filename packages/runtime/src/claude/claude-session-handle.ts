@@ -568,6 +568,7 @@ export class ClaudeSessionHandle implements SessionHandle {
               ? { ...classified, onAKey: true as const }
               : classified
           this.emit(event)
+          this.endings.noted(message, event)
 
           if (event.type === 'error' && event.fatal) {
             fatalReported = true
@@ -629,6 +630,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         const outcome = this.endings.outcomeOf(message, openTurn)
         if (outcome) {
           const limit = this.limits.turnEnded(outcome.outcome, Date.now())
+          const why = this.endings.whyItFailed(outcome.outcome)
           const said = this.endings.said(outcome.outcome, openTurn, this.launchedOnAKey)
           const consumed = this.machine.completeTurn(
             outcome.outcome,
@@ -637,9 +639,10 @@ export class ClaudeSessionHandle implements SessionHandle {
             this.whoseResult(message),
             said,
             // Told to whoever gave the work. A usage limit, a bill and a block have words of their own.
-            outcome.message && !limit && !said.billingRefused && !said.blocked
-              ? { message: outcome.message.replace(/^turn failed: /, '') }
-              : undefined,
+            why ??
+              (outcome.message && !limit && !said.billingRefused && !said.blocked
+                ? { message: outcome.message.replace(/^turn failed: /, '') }
+                : undefined),
           )
           this.endings.settled(consumed, this.machine.openTurnId)
         }

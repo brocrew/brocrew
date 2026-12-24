@@ -3,11 +3,12 @@ import {
   KEY_REJECTED,
   KEY_WITHOUT_CREDIT,
 } from '../shared/api-key-error'
-import { errorPresentationSchema, type ErrorPresentation, type RefusedOver } from '@brobot2/runtime'
+import { errorPresentationSchema, type ErrorPresentation } from '@brobot2/runtime'
 import { SUPPORTED_PROVIDERS, providerDescriptor, type Provider } from '@brobot2/shared'
 import type { TranscriptEvent } from '../shared/conversation-events'
 import type { ErrorFacts } from '../shared/error-facts'
 import { errorFactsForEvent } from '../shared/error-diagnostic'
+import { nextStepAfter } from '../shared/refusal-next-step'
 import { providerDefinitions } from './providers'
 import { couldNotStart } from './runtime/session-unavailable'
 
@@ -24,12 +25,6 @@ const AUTH_ERROR_NOTICE =
 const GENERIC_STALE_NOTICE =
   'The sign-in this conversation was launched with is no longer valid. Its transcript is kept. ' +
   'Check the provider’s sign-in in Providers before continuing.'
-
-/** What a person does next where the provider's own words don't say it: the same for every provider. */
-const NEXT_STEP: Record<RefusedOver, string> = {
-  model: 'Choose another model, then send your message again.',
-  length: 'This conversation is full. Start a new one.',
-}
 
 export function billingNotice(name: string | undefined, onAServer = false): string {
   if (name === undefined) {
@@ -183,8 +178,8 @@ export function transcriptEventForDisplay(
   event: TranscriptEvent,
   owner?: Provider,
 ): TranscriptEvent {
-  if (event.type === 'turn' && event.refusedOver !== undefined)
-    return { ...event, nextStep: NEXT_STEP[event.refusedOver] }
+  const nextStep = event.type === 'turn' ? nextStepAfter(event) : undefined
+  if (event.type === 'turn' && nextStep !== undefined) return { ...event, nextStep }
   const provider =
     event.type === 'unknown' ? SUPPORTED_PROVIDERS.find((one) => one === event.provider) : owner
   const projected =

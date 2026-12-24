@@ -35,7 +35,8 @@ export { RateLimitWatch, rateLimitUsage, type UsageBucket } from './rate-limits'
 export {
   codexTurnHitItsUsageLimit,
   codexErrorIsAUsageLimit,
-  codexRefusedOver,
+  codexRefusal,
+  codexErrorSentence,
   codexTurnFailedOnItsCredential,
   codexTurnOutcome,
   turnErrorText,

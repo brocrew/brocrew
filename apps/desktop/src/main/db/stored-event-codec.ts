@@ -104,7 +104,7 @@ export function boundStoredEvent(event: TranscriptEvent): TranscriptEvent {
     )
       return rest
     const { message, code } = providerFailure
-    // Bound the second copy. The existing diagnostic row still carries the full provider error.
+    // Bound the second copy. The existing diagnostic row still carries the words in full.
     const bounded =
       message.length > WORDS_CAP
         ? `${message.slice(0, WORDS_CAP - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
