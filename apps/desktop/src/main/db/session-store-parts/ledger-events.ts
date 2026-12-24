@@ -98,6 +98,7 @@ type LedgerEventsMethods = Pick<
   | 'abandonGeneration'
   | 'clearOrphanBuilds'
   | 'settleOrphanRuns'
+  | 'markTheCutTurn'
   | 'whatACrashLeftRunning'
   | 'recordedTurnMessage'
   | 'recordedTurnOpening'
@@ -435,6 +436,47 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     },
   )
 
+  const selectLastRowOfATurn = db.prepare(
+    `SELECT max(ordinal) AS last FROM events INDEXED BY events_turn_idx
+      WHERE session_id = ? AND turn_id = ? AND generation = ?`,
+  )
+  const selectATurnRowAfter = db.prepare(
+    `SELECT 1 AS yes FROM events WHERE session_id = ? AND generation = ? AND ordinal > ?
+        AND type = 'turn' LIMIT 1`,
+  )
+  /**
+   * Says, in the conversation, what a close says of a turn: the app ended it. Only for a turn the
+   * app found open and closed `unknown`, the newest one, that no row of the conversation ends yet,
+   * so a second ask writes nothing. The turn's own record stays `unknown`, which is what a cut turn
+   * is read by.
+   */
+  const markTheCutTurnTx = db.transaction(
+    (sessionId: string, turnId: string, at: number): boolean => {
+      const ended = howATurnEnded(sessionId, turnId)
+      if (ended === null || ended.ending !== 'unknown' || ended.theAppsWord) return false
+      if (theNewestTurn(sessionId) !== turnId) return false
+      const generation = activeGeneration(sessionId)
+      // A mark written after the turn was closed belongs to no turn, so it is found by its place.
+      const last = (
+        selectLastRowOfATurn.get(sessionId, turnId, generation) as { last: number | null }
+      ).last
+      if (last !== null && selectATurnRowAfter.get(sessionId, generation, last) !== undefined) {
+        return false
+      }
+      const max = selectMaxOrdinal.get(sessionId, generation) as
+        { max_ordinal: number | null } | undefined
+      appendTx(
+        sessionId,
+        (max?.max_ordinal ?? -1) + 1,
+        { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
+        at,
+        generation,
+        false,
+      )
+      return true
+    },
+  )
+
   const whereAskProvenanceWasRecorded = db.prepare(
     `SELECT 1 FROM events INDEXED BY events_kind_owner_idx
      WHERE session_id = ? AND generation = ? AND type = ?
@@ -720,6 +762,15 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
 
     settleOrphanRuns(at, running, owners) {
       return settleOrphanRunsTx(at, running, owners)
+    },
+
+    markTheCutTurn(sessionId, turnId, at) {
+      try {
+        return markTheCutTurnTx(sessionId, turnId, at)
+      } catch (error) {
+        skipTheLedger(sessionId, error, undefined)
+        return false
+      }
     },
 
     whatACrashLeftRunning,
