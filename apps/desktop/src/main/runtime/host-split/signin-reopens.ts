@@ -1,7 +1,11 @@
 import type { HostedSession, WordsForTheNextStart } from './hosted-session'
 import type { WorkRecoveryEvent } from '../../../shared/reconciliation-contracts'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { aRefusedLoginStoppedText, thePickThatComesFirst } from '../session-disclosures'
+import {
+  aRefusedLoginStoppedText,
+  aTurnARefusedLoginCutText,
+  thePickThatComesFirst,
+} from '../session-disclosures'
 import { isRunnableHeldMessage, type IntoItsLedger, type WhereHeldWordsWait } from './deliveries'
 import { providerAuthPolicies } from '../../providers/index'
 import { ItsSignInMovedOn } from './sign-ins'
@@ -145,6 +149,9 @@ export class SignInReopens {
         )
           return
         if ((await session.handle.checkSignIn?.()) !== true) return
+        // A login this app renewed, for whichever conversation, is the same account's; one replaced
+        // elsewhere may be another's, and then only a person has the work go on.
+        const sameAccount = rejected && (await session.handle.signInRenewedHere?.()) === true
         const refusedLogin = this.host.refusedLoginOfSession(session)
         if (
           rejected &&
@@ -173,9 +180,9 @@ export class SignInReopens {
         }
         if (this.host.slots().has(session.id)) return
         if (this.host.keptStopped(session.id)) return
-        // A repaired copy can carry its refused words on. An account change can carry only an
-        // accepted give on; the thread retains its input. A carried-on turn is never retried.
-        const continuationText = rejected ? renewal?.rejectedTurnContinuation : undefined
+        // A turn refused on a login renewed since goes on once it has looked at what it did. An
+        // account change can carry only an accepted give on; the thread retains its input. A
+        // carried-on turn is never retried.
         const failedRef = session.handle.ref
         const recordedRef = this.deps.store.findLive(session.id)?.ref
         const sameFailedThread =
@@ -185,7 +192,7 @@ export class SignInReopens {
           recordedRef.cwd === failedRef.cwd &&
           recordedRef.rotation === failedRef.rotation
         const carryOn =
-          (!rejected || (continuationText !== undefined && sameFailedThread)) &&
+          (!rejected || (sameAccount && sameFailedThread)) &&
           session.itCarriedOnAfterARepair !== true &&
           wasFor?.words === true &&
           (rejected ||
@@ -213,8 +220,11 @@ export class SignInReopens {
           await this.host.carryOnAfterARepair(
             session.id,
             carryOn,
-            continuationText !== undefined && failedRef !== null
-              ? { text: continuationText, ref: failedRef }
+            rejected && failedRef !== null && wasFor !== undefined
+              ? {
+                  text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),
+                  ref: failedRef,
+                }
               : undefined,
           )
       })

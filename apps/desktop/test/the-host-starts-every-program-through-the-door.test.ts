@@ -62,7 +62,6 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
           return 'renewed' as const
         },
         renewRejected: async () => 'renewed' as const,
-        rejectedTurnContinuation: 'Go on.',
         prepare: async (prepare: () => string | Promise<string>, renew: () => Promise<unknown>) => {
           await renew()
           return { home: await prepare(), loginRenewed: true }
