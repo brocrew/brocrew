@@ -203,6 +203,9 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
    */
   const leftWhileBusy = new Set<string>()
 
+  /** Conversations just made here and not shown yet ({@link SessionStore.keepUntilShown}). */
+  const notShownYet = new Set<string>()
+
   /**
    * Why a message did not go, said while the person was elsewhere or before their press had its
    * record back: kept until a press shows the conversation, then said beside its box.
@@ -568,8 +571,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     forget(sessionId) {
       const record = sessions.get(sessionId)
       if (record === undefined) return
-      // Being handed over, or a command for it still out: let go once that settles.
-      if (record.handover > 0 || commandsOutFor(record) > 0) {
+      // Being handed over, a command for it still out, or not shown yet: let go once that settles.
+      if (record.handover > 0 || commandsOutFor(record) > 0 || notShownYet.has(sessionId)) {
         leftWhileBusy.add(sessionId)
         return
       }
@@ -580,6 +583,14 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       void bridge.stopLooking({ sessionId }).catch((cause: unknown) => {
         console.warn(`could not tell the host this window stopped looking at ${sessionId}:`, cause)
       })
+    },
+
+    keepUntilShown(sessionId) {
+      notShownYet.add(sessionId)
+      return () => {
+        notShownYet.delete(sessionId)
+        letGoIfLeft(sessionId)
+      }
     },
 
     keep(sessionId) {

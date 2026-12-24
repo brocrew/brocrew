@@ -139,6 +139,11 @@ export interface SessionStore {
    * While a hand-over or command is out, the drop waits for it.
    */
   forget(sessionId: string): void
+  /**
+   * Holds a conversation just made here until the answer is called: one that ends before the page
+   * turns to it would otherwise be let go, and the page would open on nothing.
+   */
+  keepUntilShown(sessionId: string): () => void
   /** The screen shows this conversation again: a let-go still waiting for it is called off. */
   keep(sessionId: string): void
   /**

@@ -16,6 +16,8 @@ it('returns a failed first message beside later typing and keeps its attachments
   const attachment = { path: '/fixture/note.txt', kind: 'file' as const, outsideCwd: false }
   const store = {
     create: vi.fn(async () => 'opened'),
+    keepUntilShown: () => () => {},
+    isLive: () => true,
     send: vi.fn(async () => {
       drafts.write(slot, 'Later typing')
       return false
@@ -43,6 +45,8 @@ it('returns a failed first message beside later typing and keeps its attachments
 it('saves the first approval choice before showing or sending, and undoes a refused save', async () => {
   const store = {
     create: vi.fn(async () => 'opened'),
+    keepUntilShown: () => () => {},
+    isLive: () => true,
     close: vi.fn(async () => true),
     noteLaunchFailure: vi.fn(),
     send: vi.fn(),

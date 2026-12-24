@@ -25,22 +25,40 @@ export function firstMessageBelongsTo(input: {
   return input.sendError === null ? 'nowhere' : 'conversation'
 }
 
+interface StartHooks {
+  door: LaunchDoor
+  approvalChosen: boolean | undefined
+  saveApproval(mode: 'ask' | 'auto'): Promise<string | null>
+  refused?: LaunchRefused | undefined
+  opened(sessionId: string): void
+  restore(sessionId: string, text: string, attachments: HandedPath[]): void
+}
+
 export async function startConversation(
   store: SessionStore,
   input: CreateSessionInput,
   text: string,
   attachments: HandedPath[],
-  hooks: {
-    door: LaunchDoor
-    approvalChosen: boolean | undefined
-    saveApproval(mode: 'ask' | 'auto'): Promise<string | null>
-    refused?: LaunchRefused | undefined
-    opened(sessionId: string): void
-    restore(sessionId: string, text: string, attachments: HandedPath[]): void
-  },
+  hooks: StartHooks,
 ): Promise<boolean> {
   const sessionId = await store.create(input, hooks.door, hooks.refused)
   if (!sessionId) return false
+  const shown = store.keepUntilShown(sessionId)
+  try {
+    return await openAndSend(store, sessionId, input, text, attachments, hooks)
+  } finally {
+    shown()
+  }
+}
+
+async function openAndSend(
+  store: SessionStore,
+  sessionId: string,
+  input: CreateSessionInput,
+  text: string,
+  attachments: HandedPath[],
+  hooks: StartHooks,
+): Promise<boolean> {
   if (hooks.door === 'front-door') {
     const refusal = await saveFirstApproval(
       sessionId,
@@ -57,6 +75,11 @@ export async function startConversation(
   hooks.opened(sessionId)
   // Read before the send: a phone that links again meanwhile empties this store, not the record.
   const sending = store.get(sessionId)
+  // It ended meanwhile and says why itself; the words wait in its box.
+  if (sending !== null && !store.isLive(sessionId)) {
+    hooks.restore(sessionId, text, attachments)
+    return true
+  }
   const accepted = await store.send(sessionId, text, 'now', attachments)
   const home = firstMessageBelongsTo({
     opened: sessionId,
