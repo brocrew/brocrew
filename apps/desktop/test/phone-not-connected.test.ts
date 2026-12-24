@@ -3,8 +3,7 @@ import { expect, it } from 'vitest'
 import { oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
 import { askedOfAPerson, handover, routedProviderQuestion, SESSION } from './helpers/queue-fixtures'
 
-const NEXT_STEP =
-  'Not connected. If this stays, press Show QR code on your computer and scan it.'
+const NEXT_STEP = 'Not connected. If this stays, press Show QR code on your computer and scan it.'
 
 const todo = routedProviderQuestion(
   askedOfAPerson({ requestId: 'req_fictional', askedBy: 'sess_fictional_asker' }),
@@ -19,7 +18,7 @@ async function selectedIn(phone: Page, box: string): Promise<string> {
   await phone.keyboard.press('ControlOrMeta+a')
   return phone
     .locator(box)
-    .evaluate((field: HTMLTextAreaElement) =>
+    .evaluate((field: { value: string; selectionStart: number; selectionEnd: number }) =>
       field.value.slice(field.selectionStart, field.selectionEnd),
     )
 }

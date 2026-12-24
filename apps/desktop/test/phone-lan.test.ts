@@ -382,7 +382,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           await reopened
           await reloading.promise
           await paired.getByTitle('Computer · Connected', { exact: true }).waitFor()
-          const held = option.locator('xpath=ancestor::*[@inert or @aria-disabled="true"]')
+          const held = option.locator('xpath=ancestor::*[@inert or @data-held-while-away]')
           expect(await held.count()).toBe(0)
         } finally {
           releaseListing.resolve()

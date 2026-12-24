@@ -24,7 +24,7 @@ function hold(event: Event): void {
  * but what the person typed can still be selected and copied, which `inert` would not allow.
  */
 export const HELD_WHILE_AWAY = {
-  'aria-disabled': true,
+  'data-held-while-away': '',
   onClickCapture: hold,
   onSubmitCapture: hold,
   onKeydownCapture: hold,

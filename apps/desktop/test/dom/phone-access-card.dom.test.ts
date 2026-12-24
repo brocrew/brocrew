@@ -81,7 +81,9 @@ it('Show QR code shows the code in the card; Stop phone access takes it away', a
   const image = m.q('phone-access-qr') as HTMLImageElement
   expect(image.getAttribute('src')).toBe(QR)
   expect(image.alt).toBe('Phone access QR code')
-  expect(card.textContent).toContain('Scan with your phone on the same Wi-Fi. Keep this computer awake.')
+  expect(card.textContent).toContain(
+    'Scan with your phone on the same Wi-Fi. Keep this computer awake.',
+  )
   expect(card.textContent).not.toContain('Use BroCrew from your phone')
   expect(button(m).textContent!.trim()).toBe('Stop phone access')
   expect(phone.bridge.start).toHaveBeenCalledTimes(1)

@@ -292,7 +292,9 @@ withBrowser(
     await page.getByTitle('Computer · Disconnected', { exact: true }).waitFor({ timeout: 1_000 })
     await expect.poll(proxy.tunnels).toBe(before + 1)
     const stalledAt = Date.now()
-    await page.getByTitle('Computer · Connected', { exact: true }).waitFor({ timeout: 3 * beat + 3_000 })
+    await page
+      .getByTitle('Computer · Connected', { exact: true })
+      .waitFor({ timeout: 3 * beat + 3_000 })
     expect(Date.now() - stalledAt).toBeGreaterThanOrEqual(3 * beat - 200)
     expect(proxy.tunnels()).toBe(before + 2)
     expect(links).toHaveLength(2)
