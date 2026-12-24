@@ -38,6 +38,10 @@ export class CodexLaunchCredential {
 
   // Another account or a new sign-in of the same one, never a renewal; a detected change is latched.
   async checkSignIn(): Promise<boolean> {
+    return this.aNewLoginIsThere()
+  }
+
+  aNewLoginIsThere(): boolean {
     if (this.superseded) return true
     if (this.launchLogin === null || this.launchLogin === undefined) return false
     const current = this.signIn?.login(this.providerHome) ?? null
