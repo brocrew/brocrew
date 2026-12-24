@@ -42,6 +42,10 @@ export function billingNotice(name: string | undefined, onAServer = false): stri
   )
 }
 
+/** The first sentence is the one its row in Settings and the box in the conversation say. */
+const REFUSED_ON_A_SERVER =
+  'The sign-in on this server was refused. Settings → Providers shows how to sign in again.'
+
 function refusedSignInNotice(name = 'The provider'): string {
   return `${name} refused this sign-in. Sign in again in Settings → Providers.`
 }
@@ -112,6 +116,19 @@ export const SEND_A_MESSAGE_TO_CARRY_ON = 'Send a message to carry on.'
 /** Resolve display outcomes only; diagnostics, session status and provider lifecycle stay intact. */
 export function errorForDisplay(event: TranscriptEvent, name?: string): TranscriptEvent {
   if (event.type !== 'error') return event
+  // A server's own: nothing about this computer's sign-in is said of it.
+  if (
+    event.onAServer === true &&
+    event.onAKey !== true &&
+    event.presentation?.providersWords !== true &&
+    (event.cause === 'auth' || event.cause === 'auth_stale')
+  )
+    return presented(event, {
+      message: REFUSED_ON_A_SERVER,
+      level: 'error',
+      terminal: event.fatal,
+      repeat: 'same-message-once',
+    })
   const observed = signInWords(event, name)
   // The sign-in row owns its existing grouping and ending behavior before ordinary notices.
   if (
