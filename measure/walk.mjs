@@ -281,7 +281,7 @@ try {
       // The provider refuses the made-up key kept on the server: how often one conversation says so, for each message.
       const LINE = /sign-in was rejected|(sign-in|key) was refused|refused (the|your|this) (sign-in|key|API key)|Incorrect API key|401/gi
       const count = async (name, when) => {
-        await go(name); await wait(700)
+        await go(name); await wait(700); const over = await until(async () => !/ Active /.test((await main()).slice(0, 120)), 260); if (over !== '0.0s') log(when, name, 'TURN OVER AFTER', over); await wait(1500)
         const rows = await page.evaluate(() => { const t = document.querySelector('[data-cy=transcript]'); return (t?.innerText ?? '').split('\n').map((l) => l.trim()).filter(Boolean) })
         const from = rows.findLastIndex((l) => /^Refused (by mistake )?\d\./.test(l)), since = rows.slice(Math.max(0, from))
         const same = {}; for (const l of since) if (l.length > 25) same[l.slice(0, 160)] = (same[l.slice(0, 160)] ?? 0) + 1
@@ -297,8 +297,8 @@ try {
       const checkInBox = () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=pane-server-sign-in] button, [data-cy=pane-sign-in] button')].find((e) => e.innerText.trim() === 'Check again' && e.offsetParent); b?.click(); return b ? 'pressed' : 'no such button' })
       await settings('refused')
       // By keyboard, while the key is still refused.
-      await go('H-1'); await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); let tabs = 0; for (const key of ['Shift+Tab', 'Tab']) { for (tabs = 1; tabs <= 25; tabs++) { await page.keyboard.press(key); if (/Check again.*in the box/.test(await where())) break } if (tabs <= 25) { log('KEYBOARD', key, tabs, 'times, on', await where()); break } }
-      if (tabs <= 25) { await page.keyboard.press('Enter'); await wait(600); log('AFTER ENTER', await where(), '|', await box()); await wait(12000); log('ONCE CHECKED', await where(), '|', await box()); await shot('refused-keyboard') } else log('KEYBOARD', 'never on Check again', await where())
+      await go('H-1'); await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); let tabs = 0; const stops = []; for (const key of ['Shift+Tab', 'Tab']) { await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); for (tabs = 1; tabs <= 25; tabs++) { await page.keyboard.press(key); await wait(60); stops.push(await where()); if (/Check again.*in the box/.test(stops.at(-1))) break } if (tabs <= 25) { log('KEYBOARD', key, tabs, 'times, on', await where()); break } }
+      if (tabs <= 25) { await page.keyboard.press('Enter'); await wait(600); log('AFTER ENTER', await where(), '|', await box()); await wait(12000); log('ONCE CHECKED', await where(), '|', await box()); await shot('refused-keyboard') } else log('KEYBOARD', 'never on Check again', JSON.stringify(stops).slice(0, 1500), '| box', await box())
       // A refusal by mistake: the same key is taken again without anybody signing in, then refused once more in two conversations at about the same time.
       log('TAKEN AGAIN', sh('refuse', hung, 'off')); await say('H-1', 'Refused by mistake 4.'); await wait(25000); await count('H-1', 'same key taken again'); log('BOX', await box()); await settings('same key taken again')
       log('REFUSED AGAIN', sh('refuse', hung, 'on')); await say('H-1', 'Refused 4.'); await say('N-1', 'Refused 4.'); await wait(30000); await settings('two refused together'); await count('H-1', 'two together'); await count('N-1', 'two together')
