@@ -150,7 +150,9 @@ export class ChangeTracking {
         this.host.setPublicationSeq(this.host.publicationSeq() + 1)
       }
       if (!this.host.statesToAsk().has(message.sessionId))
-        this.host.stateMayHaveMoved(message.sessionId)
+        // Only what was said of it is gone, as after every listing: its state is asked for again,
+        // but nothing moved, so what waits on the person is not counted again.
+        this.theStateWasAskedFor(message.sessionId)
     }
     return {
       ...message,
