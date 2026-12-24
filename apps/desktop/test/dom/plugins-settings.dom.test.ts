@@ -468,7 +468,7 @@ it('offers the current update on every page opening and tells the truth about da
       path: '__screenshots__/plugin-uninstall-truth.png',
     })
   expect(m.q('plugin-confirmation').textContent).toContain(
-    'Uninstall WhatsApp from all workspaces and delete its local data.',
+    'Uninstall WhatsApp from all workspaces and delete its local data, including any files agents saved with it.',
   )
   m.q('settings-tab-general').click()
   await nextTick()

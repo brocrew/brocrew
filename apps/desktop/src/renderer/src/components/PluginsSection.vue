@@ -826,7 +826,8 @@ onUnmounted(() => {
           data-cy="plugin-confirmation"
         >
           <p v-if="card.uninstallDeletesData">
-            Uninstall {{ card.name }} from all workspaces and delete its local data.
+            Uninstall {{ card.name }} from all workspaces and delete its local data, including any
+            files agents saved with it.
           </p>
           <p v-else>Uninstall {{ card.name }} from all workspaces. Its data will be kept.</p>
           <p v-if="card.uninstallNote">{{ card.uninstallNote }}</p>
