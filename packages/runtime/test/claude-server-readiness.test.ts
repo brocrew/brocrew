@@ -19,7 +19,7 @@ const environment = () => ({ PATH: folder, HOME: folder })
 const standIn = (status: string, statusExit = 0): void =>
   writeFileSync(
     join(folder, 'claude'),
-    `#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/calls"\nif [ "$1" = auth ]; then printf '%s\\n' '${status}'; exit ${statusExit}; fi\nprintf "2.1.200 (Claude Code)\\n"\n`,
+    `#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/calls"\ncase "$*" in *"auth status") printf '%s\\n' '${status}'; exit ${statusExit} ;; esac\nprintf "2.1.200 (Claude Code)\\n"\n`,
     { mode: 0o755 },
   )
 
@@ -30,7 +30,9 @@ unixIt('is ready when the account’s PATH Claude runs and says it is signed in'
     reason: 'Claude is signed in.',
     version: '2.1.200',
   })
-  expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('--version\nauth status\n')
+  expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe(
+    '--version\n--setting-sources= auth status\n',
+  )
   expect(readdirSync(folder).sort()).toEqual(['calls', 'claude'])
 })
 
@@ -43,6 +45,22 @@ unixIt(
       reason: 'Not signed in on the server.',
       command: `${join(folder, 'claude')} auth login`,
       version: '2.1.200',
+    })
+  },
+)
+
+unixIt(
+  'does not count a sign-in that stands only in a settings file, as agents never read one',
+  async () => {
+    // As Claude Code answers for a key in its own settings.json: signed in, unless told to read none.
+    writeFileSync(
+      join(folder, 'claude'),
+      `#!/bin/sh\ncase "$*" in\n"auth status") printf '{"loggedIn": true}\\n' ;;\n"--setting-sources= auth status") printf '{"loggedIn": false}\\n'; exit 1 ;;\n*) printf "2.1.200 (Claude Code)\\n" ;;\nesac\n`,
+      { mode: 0o755 },
+    )
+    expect(await claudeServerReadiness({ env: environment() })).toMatchObject({
+      state: 'not-signed-in',
+      command: `${join(folder, 'claude')} auth login`,
     })
   },
 )
@@ -69,7 +87,7 @@ unixIt('quotes the sign-in command’s program path for the server’s shell', a
   mkdirSync(spaced)
   writeFileSync(
     join(spaced, 'claude'),
-    `#!/bin/sh\nif [ "$1" = auth ]; then printf '{"loggedIn": false}\\n'; fi\n`,
+    `#!/bin/sh\ncase "$*" in *"auth status") printf '{"loggedIn": false}\\n' ;; esac\n`,
     { mode: 0o755 },
   )
   expect(await claudeServerReadiness({ env: { PATH: spaced, HOME: folder } })).toMatchObject({
@@ -116,7 +134,9 @@ unixIt('installs Claude when the server has none, then asks it for its sign-in',
     version: '2.1.200',
   })
   expect(ran).toEqual(['install'])
-  expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('--version\nauth status\n')
+  expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe(
+    '--version\n--setting-sources= auth status\n',
+  )
 })
 
 unixIt('says why when the install fails, with the installer’s last line', async () => {
