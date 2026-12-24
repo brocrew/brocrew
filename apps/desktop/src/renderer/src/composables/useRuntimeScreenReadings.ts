@@ -709,6 +709,7 @@ export function useRuntimeScreenReadings({
         (message.what === 'connections' && !message.metadataOnly)
       )
         authChangedFor(DEFAULT_PROFILE_ID, message.provider)
+      if (message.what === 'connections') store.connectionsMoved(message.provider)
       // A last pick, a hand-added model or a new version: that provider's lists are read again.
       if (message.what === 'models') void modelLists.reread(message.provider)
     })

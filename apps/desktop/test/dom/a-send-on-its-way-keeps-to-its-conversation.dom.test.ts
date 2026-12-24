@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AuthState } from '../../src/shared/runtime-ipc'
+import type { AuthState, ProvidersChangedMessage } from '../../src/shared/runtime-ipc'
 import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
 import {
   disposeRuntimeScreenFixture,
@@ -13,6 +13,16 @@ import { A, B, held, notSent, sendingFromA, wentTo } from './two-conversations.f
 beforeEach(installRuntimeScreenFixture)
 afterEach(disposeRuntimeScreenFixture)
 afterEach(forgetProfileSignIns)
+
+/** Tells the window what the app says when something of a provider changed. */
+function providersMoved(): (message: ProvidersChangedMessage) => void {
+  const listeners: ((message: ProvidersChangedMessage) => void)[] = []
+  window.api.runtime.onProvidersChanged = (listener) => {
+    listeners.push(listener)
+    return () => undefined
+  }
+  return (message) => listeners.forEach((listener) => listener(message))
+}
 
 it('a refused send gives A its words back once and leaves B alone', async () => {
   const { s, gate } = await sendingFromA('Words meant for A')
@@ -165,12 +175,14 @@ it.each([
   },
 ] as const)('a refused sign-in found $found on coming back', async ({ auth, boxes, said }) => {
   const check = vi.fn(async (): Promise<AuthState> => ({ state: 'absent', reason: 'Fictional.' }))
+  const tell = providersMoved()
   Object.assign(window.api.runtime, { checkProviderAuth: check })
   const { s, gate } = await sendingFromA('Words meant for A')
   gate.resolve({ notSent: { ...notSent.notSent, launch: 'sign-in' } })
   await expect.poll(() => s.view.all('pane-sign-in').length).toBe(1)
   expect(s.view.all('session-error')).toHaveLength(0)
   await s.open(B, '')
+  tell({ what: 'connections', provider: 'claude', metadataOnly: true })
   let answer!: () => void
   check.mockImplementation(() => new Promise((done) => (answer = () => done(auth))))
   await s.open(A, 'Words meant for A')
@@ -223,3 +235,21 @@ it('a cancelled send does not come back with the other conversation’s refusal'
   await s.answered()
   expect(s.view.all('session-error')).toHaveLength(0)
 })
+
+it.each([
+  { moved: { what: 'connections', provider: 'claude' }, stays: 0 },
+  { moved: { what: 'connections', provider: 'codex' }, stays: 1 },
+  { moved: { what: 'models', provider: 'claude' }, stays: 1 },
+] as const)(
+  'after a change of $moved.what for $moved.provider, a kept reason of Claude shows $stays times',
+  async ({ moved, stays }) => {
+    const tell = providersMoved()
+    const { s, gate } = await sendingFromA('Words meant for A')
+    gate.resolve(notSent)
+    await s.says(notSent.notSent.said)
+    await s.open(B, '')
+    tell({ ...moved, metadataOnly: true })
+    await s.open(A, 'Words meant for A')
+    await expect.poll(() => s.view.all('session-error').length).toBe(stays)
+  },
+)
