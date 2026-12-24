@@ -119,10 +119,12 @@ export async function shareCodexSignIn(
     const bytes = was?.isFile() === true && was.size <= AUTH_FILE_MAX ? readOrNull(dest) : null
     if (!opts.replacesAKeyLogin && codexAccountOf(bytes?.toString('utf8') ?? '') === 'api-key')
       return 'unchanged'
-    // A link that leads nowhere is no sign-in.
-    if (lstatOrNull(dest)?.isSymbolicLink() === true && statOrNull(dest) === null) unlinkSync(dest)
-    const held = lstatOrNull(dest)
     const target = relative(dirname(dest), place)
+    // A link that leads nowhere is no sign-in. The workspace's own stays: the file behind it can
+    // come back, and the sign-in check and running agents then find it there.
+    const leadsNowhere = lstatOrNull(dest)?.isSymbolicLink() === true && statOrNull(dest) === null
+    if (leadsNowhere && readlinkOrNull(dest) !== target) unlinkSync(dest)
+    const held = lstatOrNull(dest)
     if (theWorkspaceAccount(opts.managedRoot) === null) {
       throw new NoCodexSignInOnThisComputerError('this workspace has no Codex sign-in yet')
     }
@@ -170,11 +172,7 @@ function takeTheSettingsSignIn(
     throw new Error('Codex did not save the sign-in.')
   if (held === null) return false
   if (held.isSymbolicLink()) {
-    if (statOrNull(dest) === null) {
-      // A link that leads nowhere is no sign-in.
-      unlinkSync(dest)
-      return false
-    }
+    if (statOrNull(dest) === null) return false
     // The home's file is a link: with no workspace sign-in yet, a sign-in behind it becomes the
     // workspace's.
     const behind = realpathOrNull(dest)
