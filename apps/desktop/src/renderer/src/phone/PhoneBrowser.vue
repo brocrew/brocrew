@@ -523,7 +523,7 @@ const onVisible = (): void => {
 onMounted(async () => {
   try {
     if (await wire.scan()) connect()
-    else linkError.value = 'Could not pair with the Mac.'
+    else linkError.value = 'Could not pair with your computer.'
   } catch (error) {
     linkError.value = readableError(error)
   }
@@ -549,7 +549,7 @@ onUnmounted(() => {
     <IconSprite />
     <PhoneCompanion
       ref="companion"
-      mac="Mac"
+      mac="Computer"
       :connected="connected"
       :coverage-complete="coverageComplete"
       :minute="minute"
@@ -576,7 +576,7 @@ onUnmounted(() => {
           :agents="agentStore.identities.value"
           @decide="decideFromOverview"
           @open-request="(request) => open(request.sessionId)"
-          @open-agent="say('Set up a provider on the Mac.')"
+          @open-agent="say('Set up a provider on your computer.')"
         />
       </template>
       <template #heading="{ back }">
@@ -628,7 +628,7 @@ onUnmounted(() => {
           @update:choices="choices = $event"
           @update:draft="drafts.write(newDraft, $event)"
           @cancel="conversationStore?.cancelLaunch()"
-          @open-providers="say('Set up a provider on the Mac.')"
+          @open-providers="say('Set up a provider on your computer.')"
         />
       </template>
       <template #conversation="{ back }">

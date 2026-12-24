@@ -41,8 +41,8 @@ it.each([
     expect(back()?.closest('[inert]')).toBeNull()
 
     mac.drop()
-    await expect.poll(() => page()?.querySelector('[inert]')).not.toBeNull()
+    await expect.poll(() => page()?.querySelector('[data-held-while-away]')).not.toBeNull()
     expect(heading()?.textContent).toContain('New conversation')
-    expect(back()?.closest('[inert]')).toBeNull()
+    expect(back()?.closest('[data-held-while-away]')).toBeNull()
   },
 )

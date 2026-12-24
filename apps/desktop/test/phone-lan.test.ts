@@ -272,7 +272,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           throw new Error('The fictional scan could not open the phone view.')
         })
         try {
-          await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
+          await paired.getByTitle('Computer · Connected', { exact: true }).waitFor()
         } catch {
           throw new Error(`Phone did not connect. ${steps.join('; ')}`)
         }
@@ -363,7 +363,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           window.dispatchEvent(new Event('test:drop-phone-link'))
         })()`)
         await afterDrop
-        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Computer · Connected', { exact: true }).waitFor()
         const reloading = deferred()
         const releaseListing = deferred()
         await paired.route('**/api/command', async (route) => {
@@ -381,12 +381,13 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           })()`)
           await reopened
           await reloading.promise
-          await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
-          expect(await option.evaluate((button) => button.closest('[inert]') !== null)).toBe(false)
+          await paired.getByTitle('Computer · Connected', { exact: true }).waitFor()
+          const held = option.locator('xpath=ancestor::*[@inert or @data-held-while-away]')
+          expect(await held.count()).toBe(0)
         } finally {
           releaseListing.resolve()
         }
-        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Computer · Connected', { exact: true }).waitFor()
         await option.click()
         await expect
           .poll(() => answer)
@@ -504,7 +505,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await woke
         await paired.getByText('Other fictional conversation', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
-        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Computer · Connected', { exact: true }).waitFor()
         await worker.click()
         await paired.getByText('Reply during phone sleep', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
@@ -514,12 +515,12 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const restoredSocket = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
         await restoredSocket
-        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Computer · Connected', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
         await conversations.waitFor()
         expect(pageErrors).toEqual([])
         await access.stop()
-        await paired.getByTitle('Mac · Disconnected', { exact: true }).waitFor()
+        await paired.getByTitle('Computer · Disconnected', { exact: true }).waitFor()
       } finally {
         await browser.close()
       }
@@ -670,7 +671,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const pageErrors: string[] = []
         phone.on('pageerror', (error) => pageErrors.push(error.message))
         await phone.goto(access.scanUrl)
-        await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
+        await phone.getByTitle('Computer · Connected', { exact: true }).waitFor()
         const phoneUrl = phone.url()
         const waitingCard = (sessionId: string) =>
           phone

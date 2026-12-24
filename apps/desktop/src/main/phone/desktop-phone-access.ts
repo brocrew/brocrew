@@ -50,7 +50,7 @@ export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
           /^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(item.address),
       )
     if (!address) {
-      dialog.showErrorBox('Phone access', 'Connect your Mac to Wi-Fi.')
+      dialog.showErrorBox('Phone access', 'Connect your computer to Wi-Fi.')
       return undefined
     }
     const files = pastedImagesRoot(app.getPath('userData'))

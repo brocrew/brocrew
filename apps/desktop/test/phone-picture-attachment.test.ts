@@ -107,7 +107,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
             })
           }
           await phone.goto(access.scanUrl)
-          await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
+          await phone.getByTitle('Computer · Connected', { exact: true }).waitFor()
           await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
           await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()
           const composer = phone.locator('textarea')

@@ -62,6 +62,7 @@ import { useConversationCast } from '../composables/useConversationCast'
 import { usePaneAgentState } from '../composables/usePaneAgentState'
 import { useComposerFacts } from '../composables/useComposerFacts'
 import { aTurnIsRunning } from '../lib/composer-state'
+import { HELD_WHILE_AWAY } from '../lib/held-while-away'
 import type { ConversationPaneEmits, ConversationPaneProps } from '../lib/conversation-pane-props'
 
 /** Reused across records without a key, so each open viewer names its session. */
@@ -454,7 +455,7 @@ const fromPane: PanelFromThePane = {
       ref="paneBody"
       :data-drawer="props.drawerOpen"
       :data-fit="fit"
-      :inert="props.inactive || undefined"
+      v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
     >
       <!-- Put the conversation in the main panel's slot while retaining these bindings here; the right panel is its sibling. -->
       <ConversationMain

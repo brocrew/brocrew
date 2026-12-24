@@ -187,7 +187,14 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
 
   connected.value = false
   await nextTick()
-  expect(host.textContent).toContain('Data is out of date')
+  const stale = host.querySelector<HTMLElement>('.phone-stale')!
+  expect(stale.textContent).toContain('Not connected.')
+  // The whole line fits a narrow phone and pushes the page down rather than covering it.
+  expect(stale.scrollWidth).toBeLessThanOrEqual(stale.clientWidth)
+  expect(shell.scrollWidth).toBeLessThanOrEqual(width)
+  expect(host.querySelector('.phone-pages')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    stale.getBoundingClientRect().bottom,
+  )
   draft.focus()
   expect(document.activeElement).not.toBe(draft)
   await back(() =>
@@ -288,6 +295,7 @@ it('keeps the loaded conversation Back usable when the link drops', async () => 
   const connected = ref(true)
   const selected = ref<string | null>(null)
   const draft = ref('Keep this draft')
+  const sent = vi.fn()
   const held = record([])
   const shown = mount(
     throughTheClient(
@@ -316,6 +324,7 @@ it('keeps the loaded conversation Back usable when the link drops', async () => 
                     goBack: back,
                     inactive: !connected.value,
                     draft: draft.value,
+                    onSend: sent,
                     'onUpdate:draft': (text: string) => {
                       draft.value = text
                     },
@@ -338,9 +347,16 @@ it('keeps the loaded conversation Back usable when the link drops', async () => 
   const back = shown.host.querySelector<HTMLButtonElement>('.header-back')!
   const input = shown.host.querySelector<HTMLTextAreaElement>('textarea')!
   expect(back.closest('[inert]')).toBeNull()
-  expect(input.closest('[inert]')).not.toBeNull()
-  input.focus()
-  expect(document.activeElement).not.toBe(input)
+  // What was typed can be selected to copy it, and nothing beside it can be pressed.
+  await userEvent.click(input)
+  input.select()
+  expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('Keep this draft')
+  expect(getComputedStyle(shown.q('send-prompt')).opacity).toBe('0.5')
+  expect(getComputedStyle(input).opacity).toBe('1')
+  await userEvent.click(shown.q('send-prompt'))
+  await userEvent.click(input)
+  await userEvent.keyboard('{Control>}{Enter}{/Control}')
+  expect(sent).not.toHaveBeenCalled()
   const returned = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
   await page
     .getByRole('region', { name: 'Conversation', exact: true })

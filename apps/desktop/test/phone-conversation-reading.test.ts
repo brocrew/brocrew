@@ -57,7 +57,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1').each(['refused', 'rejected'] a
         await error.waitFor()
         expect(await error.textContent()).toContain('Could not read the conversations:')
         if (pairingFailure === 'refused')
-          expect(await error.textContent()).toContain('Could not pair with the Mac.')
+          expect(await error.textContent()).toContain('Could not pair with your computer.')
         expect(await phone.locator('[data-cy="conversations-loading"]').count()).toBe(0)
       } finally {
         await browser.close()

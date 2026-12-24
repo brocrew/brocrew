@@ -42,7 +42,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1').each([520, 844])(
         const phone = await browser.newPage({ viewport: { width: 390, height } })
         phone.setDefaultTimeout(8_000)
         await phone.goto(access.scanUrl)
-        await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
+        await phone.getByTitle('Computer · Connected', { exact: true }).waitFor()
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         await phone
           .getByRole('region', { name: 'Conversations' })
@@ -96,7 +96,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1').each([520, 844])(
         await phone.mouse.click(seen.centre.x, seen.centre.y)
         await expect.poll(() => sent).toBe(draft)
         await phone.getByRole('button', { name: 'Back', exact: true }).click()
-        await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
+        await phone.getByTitle('Computer · Connected', { exact: true }).waitFor()
       } finally {
         await browser.close()
       }

@@ -22,6 +22,7 @@ import type { ReadConversationIdentities } from '../composables/useConversationI
 import { useProviderLabel } from '../composables/useProviderLabel'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 import type { RecentConversation } from '../../../shared/listing-published'
+import { HELD_WHILE_AWAY } from '../lib/held-while-away'
 
 const props = defineProps<{
   mac: string
@@ -226,7 +227,9 @@ defineExpose({ showConversation, screen })
         <template v-else>Status</template>
       </button>
     </header>
-    <p v-if="!connected" class="phone-stale" role="status">Data is out of date</p>
+    <p v-if="!connected" class="phone-stale" role="status">
+      Not connected. If this stays, press Show QR code on your computer and scan it.
+    </p>
     <div ref="pages" class="phone-pages">
       <section
         v-show="screen === 'waiting'"
@@ -235,7 +238,9 @@ defineExpose({ showConversation, screen })
         data-screen="waiting"
         tabindex="-1"
       >
-        <div class="phone-scroll" :inert="!connected || undefined"><slot name="waiting" /></div>
+        <div class="phone-scroll" v-bind="connected ? {} : HELD_WHILE_AWAY">
+          <slot name="waiting" />
+        </div>
       </section>
       <section
         v-show="screen === 'conversations'"
@@ -284,7 +289,7 @@ defineExpose({ showConversation, screen })
         tabindex="-1"
       >
         <slot name="heading" :back="back" />
-        <div class="phone-conversation-body" :inert="!connected || undefined">
+        <div class="phone-conversation-body" v-bind="connected ? {} : HELD_WHILE_AWAY">
           <slot name="new" />
         </div>
       </section>
@@ -443,6 +448,10 @@ defineExpose({ showConversation, screen })
   min-height: 0;
 }
 .phone-pages [inert] {
+  opacity: 0.5;
+}
+/* Only what can't be pressed: the words around it, and those typed, are still there to read and copy. */
+.phone-pages :deep([data-held-while-away] :is(button, a, select)) {
   opacity: 0.5;
 }
 .phone-page {
