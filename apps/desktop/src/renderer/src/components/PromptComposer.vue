@@ -381,10 +381,10 @@ const notices = computed<ComposerNotice[]>(() => [
           key: 'voice-error',
           words: voiceError.value,
           answer: true,
-          fix:
+          fixes:
             voiceSettingsPane.value === null
-              ? undefined
-              : { label: 'Open System Settings', press: () => voice.openSettings() },
+              ? []
+              : [{ label: 'Open System Settings', press: () => voice.openSettings() }],
           dismiss: () => voice.dismiss(),
         },
       ]),
@@ -484,13 +484,14 @@ defineExpose({
               <ErrorDetails v-if="notice.detail" :detail="notice.detail" />
             </div>
             <button
-              v-if="notice.fix"
+              v-for="fix in notice.fixes"
+              :key="fix.label"
               type="button"
               class="notice-fix"
               data-cy="notice-fix"
-              @click="notice.fix.press()"
+              @click="fix.press()"
             >
-              {{ notice.fix.label }}
+              {{ fix.label }}
             </button>
             <button
               v-if="index === 0 && notices.length > 1"

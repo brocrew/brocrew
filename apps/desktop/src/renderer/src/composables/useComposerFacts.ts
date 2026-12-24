@@ -112,7 +112,7 @@ export function useComposerFacts(
     if (command !== null && props.handing.staged.length > 0)
       reasons.push({
         words: aCommandTakesNoAttachmentsYet(),
-        fix: { label: 'Remove attachments', press: () => props.handing.stage([]) },
+        fixes: [{ label: 'Remove attachments', press: () => props.handing.stage([]) }],
       })
     return reasons
   })

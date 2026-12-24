@@ -55,6 +55,7 @@ import ConversationListStatus from './ConversationListStatus.vue'
 import ProgramNotice from './ProgramNotice.vue'
 import ConversationRow from './ConversationRow.vue'
 import ServerCheckButton from './ServerCheckButton.vue'
+import { KEY_CANNOT_PAY, KEY_CHECK_FAILED } from '../../../shared/api-key-error'
 import type { ListedConversation } from '../lib/conversation-list'
 import {
   conversationRowView,
@@ -403,24 +404,38 @@ const unreached = computed(() => {
   }
 })
 const unreachedServer = computed(() => unreached.value?.said ?? null)
-/** The way back from a server that could not be reached: check it again, then read its list. */
-const checkingServer = ref(false)
-async function checkServer(): Promise<void> {
+/** The key the page starts on can't pay: once it can again, a check lets it start. */
+const keyCannotPay = computed(() => keyProblem(props.defaultProvider) === KEY_CANNOT_PAY)
+const checking = ref(false)
+/** The last check of that key got no answer about it, which its standing doesn't say. */
+const keyCheckFailed = ref(false)
+watch(readConnectionId, () => (keyCheckFailed.value = false))
+async function checkTheKey(provider: Provider, connectionId: string | undefined): Promise<void> {
+  keyCheckFailed.value = false
+  const said = await signInClient.checkApiKey({ provider, connectionId }).catch(() => null)
+  keyCheckFailed.value = said === null || (!said.ok && !said.cannotPay && !said.rejected)
+}
+/** The way back for what the page starts on: its server or its key is asked again, then its list. */
+async function checkAgain(): Promise<void> {
+  if (checking.value) return
+  const provider = props.defaultProvider
   const connectionId = readConnectionId.value
   const profile = profileId.value
-  checkingServer.value = true
+  checking.value = true
   try {
-    await signInClient
-      .checkProviderAuth({
-        provider: props.defaultProvider,
-        profileId: profile,
-        connectionId,
-        probe: true,
-      })
-      .catch(() => undefined)
-    await lists.value.read(props.defaultProvider, profile, { afresh: true, connectionId })
+    await (
+      keyCannotPay.value
+        ? checkTheKey(provider, connectionId)
+        : signInClient.checkProviderAuth({
+            provider,
+            profileId: profile,
+            connectionId,
+            probe: true,
+          })
+    ).catch(() => undefined)
+    await lists.value.read(provider, profile, { afresh: true, connectionId })
   } finally {
-    checkingServer.value = false
+    checking.value = false
   }
 }
 /** How often a disconnected server is asked again by itself: as often as for an open conversation. */
@@ -458,9 +473,9 @@ function problemSaid(provider: Provider): string {
   if (provider === props.defaultProvider && unreachedServer.value !== null)
     return unreachedServer.value
   const ofItsKey = keyProblem(provider)
-  return ofItsKey === null
-    ? notReady(provider)
-    : `${providerName(provider) ?? 'This provider'}: ${ofItsKey}`
+  if (ofItsKey === null) return notReady(provider)
+  const unanswered = provider === props.defaultProvider && keyCheckFailed.value
+  return `${providerName(provider) ?? 'This provider'}: ${unanswered ? KEY_CHECK_FAILED : ofItsKey}`
 }
 /** To the key that has to be put right, else to the page as it is. */
 function openProviders(): void {
@@ -537,6 +552,10 @@ const canPickReadyServer = computed(
     ),
 )
 const SET_UP = 'Set up a provider'
+const checkIt = computed(() => ({
+  label: checking.value ? 'Checking…' : 'Check again',
+  press: () => void checkAgain(),
+}))
 const launchBlocked = computed<SendBlock[]>(() => {
   if (awaitedServer.value !== undefined && !connectionChosen.value)
     return [{ words: shownEmpty.value }]
@@ -547,15 +566,17 @@ const launchBlocked = computed<SendBlock[]>(() => {
   if (choosingServer) return [{ words: shownEmpty.value }]
   const words = approvalBlocked.value
   if (providerFailure.value === null) return [{ words }]
-  if (unreachedServer.value !== null)
-    return [{ words, fix: { label: 'Check again', press: () => void checkServer() } }]
+  if (unreachedServer.value !== null) return [{ words, fixes: [checkIt.value] }]
   const setUpHere =
     !props.touch && !onAServer.value && launchReadiness.value?.[props.defaultProvider] === false
   return setUpHere
     ? [
         {
           words,
-          fix: { label: SET_UP, press: () => emit('open-providers', props.defaultProvider) },
+          fixes: [
+            { label: SET_UP, press: () => emit('open-providers', props.defaultProvider) },
+            ...(keyCannotPay.value ? [checkIt.value] : []),
+          ],
         },
       ]
     : [{ words }]
@@ -766,8 +787,8 @@ watch(
               <ServerCheckButton
                 v-if="unreachedServer !== null"
                 class="bb-button bb-button--primary"
-                :checking="checkingServer"
-                @check="checkServer"
+                :checking="checking"
+                @check="checkAgain"
               />
               <button
                 v-else
@@ -778,6 +799,12 @@ watch(
               >
                 {{ SET_UP }}
               </button>
+              <ServerCheckButton
+                v-if="unreachedServer === null && keyCannotPay"
+                class="bb-button"
+                :checking="checking"
+                @check="checkAgain"
+              />
             </template>
           </div>
           <template v-else>

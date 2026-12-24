@@ -18,3 +18,5 @@ export class ApiKeyUnreadableError extends Error {
     this.provider = provider
   }
 }
+/** The check got no answer about the key. */
+export const KEY_CHECK_FAILED = 'Key check failed. Try again.'
