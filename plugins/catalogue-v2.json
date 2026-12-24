@@ -89,30 +89,30 @@
       "id": "elevenlabs",
       "name": "ElevenLabs",
       "description": "Lets agents choose an ElevenLabs voice and speak on your computer.",
-      "version": "0.1.1",
+      "version": "0.1.3",
       "authors": [
         "brocrew"
       ],
       "minAppVersion": "0.2.77",
-      "sourceCommit": "ce18ffcc473134b8f891f1b5eaee8d58d380a6ef",
+      "sourceCommit": "1d55dc0081c89e3d3c3ad394d0bc76d5486eae8a",
       "targets": [
         {
           "os": "darwin",
           "cpu": "arm64",
-          "url": "https://github.com/brocrew/brocrew-plugin-elevenlabs/releases/download/v0.1.1/elevenlabs-darwin-arm64.tar.gz",
-          "sha256": "7b66c40937182a6378517cabd49b4a07ea5b334e6e10d5c6267d14c30acc4bfa",
-          "bytes": 672410,
+          "url": "https://github.com/brocrew/brocrew-plugin-elevenlabs/releases/download/v0.1.3/elevenlabs-darwin-arm64.tar.gz",
+          "sha256": "e66a7d95eed037958578ca44b49baa95ff0ab90f7a4102ba209a9f60c791cb4d",
+          "bytes": 672455,
           "compression": "tar.gz",
-          "manifestSha256": "5f2ef55b663b3b57c36214da098590b95831c27bef7f7229de2e78d3ba43fdd0"
+          "manifestSha256": "ef2ef828b9ddd09eedf5cdf1b39ef98a6b14eb614717420758105b6c8c580a37"
         },
         {
           "os": "win32",
           "cpu": "x64",
-          "url": "https://github.com/brocrew/brocrew-plugin-elevenlabs/releases/download/v0.1.1/elevenlabs-win32-x64.tar.gz",
-          "sha256": "7783afb3faa50fc6e92f9c28afb13b5e37226ed1ac47bbf0a18ad650947d76c9",
-          "bytes": 672409,
+          "url": "https://github.com/brocrew/brocrew-plugin-elevenlabs/releases/download/v0.1.3/elevenlabs-win32-x64.tar.gz",
+          "sha256": "ed3a86485ac655d5ef5a6245878c8f2789d599c5ea1ef6c09b8ff33b3da50440",
+          "bytes": 672453,
           "compression": "tar.gz",
-          "manifestSha256": "d1d5e5781b33580c5f93c7300efa7c2822dbac06dcbd7327c0ef01dfae0fb5f2"
+          "manifestSha256": "1a372cdb55c9ff28d93798964b79dd80ead0cb1c63b3708173850558e03cb535"
         }
       ]
     }
