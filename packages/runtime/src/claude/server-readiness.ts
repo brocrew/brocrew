@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { accessSync, constants } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { withProviderHomeLock } from '../internal/provider-home'
-import { runServerStep } from '../internal/server-step'
+import { runServerStep, SIGN_IN_REFUSED_HERE } from '../internal/server-step'
 import {
   lastLineOf,
   shellQuoted,
@@ -57,13 +57,16 @@ export function claudeOnPath(env: NodeJS.ProcessEnv): string | null {
   return null
 }
 
-/** What `claude auth status` says about the sign-in; null when it does not say. */
-function signedIn(said: string): boolean | null {
+/** What `claude auth status` says: whether it is signed in, null when it does not say, and how. */
+function signIn(said: string): { readonly held: boolean | null; readonly how?: unknown } {
   try {
-    const status = JSON.parse(said) as { loggedIn?: unknown }
-    return typeof status.loggedIn === 'boolean' ? status.loggedIn : null
+    const status = JSON.parse(said) as { loggedIn?: unknown; authMethod?: unknown }
+    return {
+      held: typeof status.loggedIn === 'boolean' ? status.loggedIn : null,
+      how: status.authMethod,
+    }
   } catch {
-    return null
+    return { held: null }
   }
 }
 
@@ -102,6 +105,7 @@ async function installedIfAbsent(
 /** Readiness installs Claude where the account has none, runs the account's program, and asks it. */
 export async function claudeServerReadiness(
   seams: ClaudeServerSeams = { env: process.env },
+  refused = false,
 ): Promise<ServerState> {
   const { env, timeoutMs = AGENT_HOST_STEP_LIMIT_MS } = seams
   const failed = await installedIfAbsent(seams, timeoutMs)
@@ -120,13 +124,16 @@ export async function claudeServerReadiness(
   const its = said === undefined ? {} : { version: said }
   // Claude answers this from its own files, signed in or not.
   const status = await runClaude(['auth', 'status'], env, timeoutMs)
-  const loggedIn = signedIn(status.stdout.trim())
-  if (loggedIn === true) return { state: 'ready', reason: 'Claude is signed in.', ...its }
-  if (loggedIn === null) return { state: 'ready', reason: 'Claude is installed.', ...its }
+  const { held, how } = signIn(status.stdout.trim())
+  // The refusal is of the account signed in there. Signing in again would not replace a key.
+  const refusedNow = refused && held === true && how === 'claude.ai'
+  if (held === true && !refusedNow)
+    return { state: 'ready', reason: 'Claude is signed in.', ...its }
+  if (held === null) return { state: 'ready', reason: 'Claude is installed.', ...its }
   // Run in a terminal on the Mac, over `ssh -t`: the same program opens its own sign-in.
   return {
     state: 'not-signed-in',
-    reason: 'Not signed in on the server.',
+    reason: refusedNow ? SIGN_IN_REFUSED_HERE : 'Not signed in on the server.',
     command: `${shellQuoted(claudeOnPath(env) ?? 'claude')} auth login`,
     ...its,
   }

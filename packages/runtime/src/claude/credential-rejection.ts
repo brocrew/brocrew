@@ -2,8 +2,17 @@ import type { ClaudeAuthTokenProviderAsync } from './auth'
 import type { ClaudeStart } from './start'
 import type { RuntimeEvent } from '../events'
 
-export function providerSignInWords(event: RuntimeEvent): RuntimeEvent {
-  return event.type === 'error' && (event.cause === 'auth' || event.cause === 'auth_stale')
+/** How Claude begins to say that nobody is signed in. */
+const NOBODY_SIGNED_IN = 'Not logged in'
+
+/**
+ * On a server Claude's own words stay where its account sign-in was not refused: it runs on a key,
+ * or nobody is signed in. The app words a refused one, for every provider.
+ */
+export function providerSignInWords(event: RuntimeEvent, onItsOwnKey: boolean): RuntimeEvent {
+  return event.type === 'error' &&
+    (event.cause === 'auth' || event.cause === 'auth_stale') &&
+    (onItsOwnKey || event.message.startsWith(NOBODY_SIGNED_IN))
     ? { ...event, presentation: { message: event.message, providersWords: true } }
     : event
 }

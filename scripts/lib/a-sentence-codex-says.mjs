@@ -1,15 +1,16 @@
-// The one sentence of Codex's that BroBot matches, read from the constant the product matches it
+// The sentences of Codex's that BroCrew matches, read from the constants the product matches them
 // with, so the check at a Codex update and the product can never hold two spellings.
 
-/** The sentence, from the text of `packages/runtime/src/codex/auth-probe.ts`. */
-export function theSentenceCodexRefusesASignInWith(authProbeSource) {
-  const found = /^export const CODEX_SIGN_IN_REFUSED_AT_ROUTING = '([^'\n]+)'$/m.exec(
-    authProbeSource,
-  )
-  if (found === null) {
-    throw new Error('CODEX_SIGN_IN_REFUSED_AT_ROUTING is not where this check reads it')
-  }
-  return found[1]
+const MATCHED = ['CODEX_SIGN_IN_REFUSED_AT_ROUTING', 'CODEX_ASKS_TO_SIGN_IN_AGAIN']
+
+/** Each constant's name and sentence, from the text of `packages/runtime/src/codex/auth-probe.ts`. */
+export function theSentencesCodexIsKnownBy(authProbeSource) {
+  return MATCHED.map((name) => {
+    const declared = new RegExp(`^(?:export )?const ${name} = '([^'\\n]+)'$`, 'm')
+    const found = declared.exec(authProbeSource)
+    if (found === null) throw new Error(`${name} is not where this check reads it`)
+    return { name, sentence: found[1] }
+  })
 }
 
 /** Whether a Codex program's bytes still hold that sentence, whole. */
