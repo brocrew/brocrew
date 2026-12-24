@@ -1,7 +1,8 @@
 // A person's update inside the app on Windows, from the last public version to this release's own
 // files, before they are published:
 //
-//   node scripts/windows-public-update.mjs --predecessor DIR --candidate DIR --version X.Y.Z --evidence DIR
+//   node scripts/windows-public-update.mjs --predecessor DIR --candidate DIR --version X.Y.Z
+//     --workspace default|another --evidence DIR
 //
 // Both folders hold what a release publishes for Windows: the signed installer and `latest.yml`
 // (the candidate's blockmap too). The installed public app is not changed. A stand-in on this machine
@@ -9,7 +10,8 @@
 //
 // The public version is installed and makes data. Then the candidate is offered, and Check for
 // updates, Download and Restart to update are pressed in its window. ⛔ It fails unless BroCrew comes
-// back by itself as the candidate, with the data.
+// back by itself as the candidate, with the data. From another workspace than the default one, our
+// own installer script has to open it again there.
 //
 // ⛔ It installs software: it runs only on a GitHub-hosted Windows runner, and refuses where BroCrew
 // is already installed or has data.
@@ -62,6 +64,7 @@ const { values } = parseArgs({
     predecessor: { type: 'string' },
     candidate: { type: 'string' },
     version: { type: 'string' },
+    workspace: { type: 'string' },
     evidence: { type: 'string' },
   },
 })
@@ -73,9 +76,15 @@ if (
   console.error('windows-public-update runs only on a GitHub-hosted Windows runner.')
   process.exit(2)
 }
-if (!values.predecessor || !values.candidate || !values.version || !values.evidence) {
+if (
+  !values.predecessor ||
+  !values.candidate ||
+  !values.version ||
+  !values.evidence ||
+  !['default', 'another'].includes(values.workspace)
+) {
   console.error(
-    'usage: windows-public-update.mjs --predecessor DIR --candidate DIR --version X.Y.Z --evidence DIR',
+    'usage: windows-public-update.mjs --predecessor DIR --candidate DIR --version X.Y.Z --workspace default|another --evidence DIR',
   )
   process.exit(2)
 }
@@ -103,7 +112,12 @@ function releaseIn(folder) {
 }
 const before = releaseIn(values.predecessor)
 const after = releaseIn(values.candidate)
-const summary = { from: before.version, to: after.version, steps: {} }
+const summary = {
+  from: before.version,
+  to: after.version,
+  workspace: values.workspace,
+  steps: {},
+}
 
 function powershell(script) {
   const run = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
@@ -139,8 +153,14 @@ async function close(pid, label) {
   )
 }
 
-const dataFolder = join(process.env.APPDATA, '@brobot2', 'desktop')
-if (existsSync(dataFolder) || appsEntries().length > 0) {
+const defaultFolder = join(process.env.APPDATA, '@brobot2', 'desktop')
+/** `null` for the default workspace; else the folder the app is started on. */
+const namedFolder =
+  values.workspace === 'another'
+    ? join(process.env.USERPROFILE, 'BroCrew workspaces', 'Team’s research ü')
+    : null
+const dataFolder = namedFolder ?? defaultFolder
+if (existsSync(defaultFolder) || existsSync(dataFolder) || appsEntries().length > 0) {
   console.error('BroCrew is already installed here, or has data: refusing.')
   process.exit(2)
 }
@@ -242,7 +262,9 @@ try {
   // ── BroCrew comes back by itself, once, as the new version ───────────────────────────────────
   const back = await until(
     () =>
-      appsEntries()[0]?.DisplayVersion === after.version ? cameBack(broBotProcesses(), null) : null,
+      appsEntries()[0]?.DisplayVersion === after.version
+        ? cameBack(broBotProcesses(), namedFolder)
+        : null,
     COMES_BACK_WITHIN_MS,
     3_000,
   )
@@ -252,6 +274,7 @@ try {
     `BroCrew came back by itself as ${after.version} within ${String(COMES_BACK_WITHIN_MS / 1000)} s of the press; installed: ${JSON.stringify(appsEntries())}; running: ${JSON.stringify(mainProcesses(broBotProcesses()))}`,
   )
   say(`it was back ${String(summary.steps.back.seconds)} s after the press`)
+  check(back.exact, `on the ${values.workspace} workspace: ${JSON.stringify(back.args)}`)
   await sleep(30_000)
   const running = mainProcesses(broBotProcesses())
   check(running.length === 1, `it came back once: ${String(running.length)} BroCrew running`)
