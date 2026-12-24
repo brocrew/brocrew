@@ -1,7 +1,8 @@
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import type { ProviderProgramFrom, ProviderProgramUpdate } from '../../../shared/runtime-ipc'
-import { runsHere } from '../program-version-run'
+import { realPathSaid, runsHere } from '../program-version-run'
+import { unixCandidates } from '../unix-programs'
 import { windowsCandidates } from '../windows-programs'
 
 export const OPENCODE_SETUP_URL = 'https://opencode.ai/docs/'
@@ -19,12 +20,14 @@ export interface OpencodeProgramContext {
   readonly homedir: string
   readonly env: Readonly<Record<string, string | undefined>>
   readonly runs?: (path: string) => boolean
+  readonly realpath?: (path: string) => string
+  readonly readText?: (path: string) => string | null
+  readonly list?: (folder: string) => readonly string[]
 }
 
 /**
  * The installed OpenCode: its installer's folder, then on Windows npm's folder and `PATH`; elsewhere
- * Homebrew's and `/usr/local/bin` (npm's and an Intel Mac's Homebrew), then `PATH`. A
- * Finder-launched app has launchd's short `PATH`, so the folders are named. Not cached.
+ * where Homebrew and npm put programs, then `PATH` ({@link unixCandidates}). Not cached.
  */
 export function findOpencodeProgram(context: OpencodeProgramContext): OpencodeProgram {
   const windows = context.platform === 'win32'
@@ -47,11 +50,7 @@ export function findOpencodeProgram(context: OpencodeProgramContext): OpencodePr
             npmPackage: ['opencode-ai'],
           }).filter((one) => one.from === 'npm'),
         ]
-      : [
-          { path: '/opt/homebrew/bin/opencode', from: 'homebrew' as const },
-          { path: '/usr/local/bin/opencode', from: 'path' as const },
-          ...onPath.map((folder) => ({ path: path.join(folder, name), from: 'path' as const })),
-        ]),
+      : unixCandidates(context, onPath, name)),
   ]
   const found = candidates.find((one) => (context.runs ?? runsHere)(one.path))
   if (found === undefined) {
@@ -60,15 +59,33 @@ export function findOpencodeProgram(context: OpencodeProgramContext): OpencodePr
         `from ${OPENCODE_SETUP_URL}.`,
     )
   }
+  const from =
+    windows || found.from === 'native-installer' ? found.from : fromWhere(found, context.realpath)
   const command =
-    found.from === 'native-installer'
+    from === 'native-installer'
       ? `${found.path} upgrade`
-      : found.from === 'homebrew'
+      : from === 'homebrew'
         ? 'brew upgrade opencode'
-        : found.from === 'npm'
+        : from === 'npm'
           ? 'npm install -g @opencode/cli@latest'
           : null
-  return { ...found, update: command === null ? null : { command } }
+  return { path: found.path, from, update: command === null ? null : { command } }
+}
+
+/**
+ * Read from the real path: npm's global install also lands in Homebrew's folder, where `brew upgrade`
+ * would not touch it. Otherwise the place it was found in answers.
+ */
+function fromWhere(
+  found: { readonly path: string; readonly from: ProviderProgramFrom },
+  realpath: OpencodeProgramContext['realpath'],
+): ProviderProgramFrom {
+  const real = realPathSaid(found.path, realpath)
+  // Homebrew first: its own build of OpenCode may hold `node_modules` of its own.
+  if (real.includes('/cellar/') || real.includes('/caskroom/')) return 'homebrew'
+  if (real.includes('/node_modules/@opencode/cli/') || real.includes('/node_modules/opencode-ai/'))
+    return 'npm'
+  return found.from
 }
 
 export function findOpencodeProgramHere(): OpencodeProgram {
@@ -78,6 +95,7 @@ export function findOpencodeProgramHere(): OpencodeProgram {
     env: {
       PATH: process.env['PATH'] ?? process.env['Path'],
       APPDATA: process.env['APPDATA'],
+      NVM_DIR: process.env['NVM_DIR'],
     },
   })
 }
