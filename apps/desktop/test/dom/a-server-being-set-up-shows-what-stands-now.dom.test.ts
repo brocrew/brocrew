@@ -23,6 +23,7 @@ const HOST_KEY: AuthState = {
   server: 'cannot-connect',
   reason: 'Host key verification failed.',
   command: 'ssh build-box',
+  linkFailed: true,
 }
 const NEEDS_ADMIN: AuthState = {
   state: 'absent',
@@ -104,7 +105,7 @@ it('shows why a server could not be checked, what to run, and Check again, witho
   )
   await vi.waitFor(() => expect(said(inPane('server-command'))).toBe('ssh build-box'))
   expect(said(inPane('connection-status'))).toBe("Couldn't check")
-  expect(said(inPane('server-line'))).toBe('Host key verification failed.')
+  expect(said(inPane('server-line'))).toBe("Can't connect to Build box.")
 
   // Right after the status, before the models.
   const models = inPane('provider-models')!
@@ -129,7 +130,7 @@ it('shows why a server could not be checked, what to run, and Check again, witho
 it("clears the last check's error as soon as Check again starts, before it answers", async () => {
   let next: Promise<AuthState> = Promise.resolve(HOST_KEY)
   const { pane, inPane } = await codexWithServer('codex:fictional-server-checked-again', () => next)
-  await vi.waitFor(() => expect(said(inPane('server-line'))).toBe('Host key verification failed.'))
+  await vi.waitFor(() => expect(said(inPane('server-line'))).toBe("Can't connect to Build box."))
 
   let answer: (state: AuthState) => void = () => {}
   next = new Promise((resolve) => (answer = resolve))

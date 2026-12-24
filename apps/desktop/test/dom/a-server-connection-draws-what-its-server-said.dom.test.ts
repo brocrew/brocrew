@@ -160,6 +160,30 @@ it('a check that fails says so in one line, with why behind Details, and can be 
   expect(said(inPane('server-check'))).toBe('Check again')
 })
 
+it.each([
+  { hint: undefined, line: "Can't connect to Build box." },
+  { hint: 'Allow it in Settings.', line: "Can't connect to Build box. Allow it in Settings." },
+])(
+  'a server whose link fails is named, with ssh’s own line behind Details ($hint)',
+  async ({ hint, line }) => {
+    const reason = 'ssh: connect to host 192.0.2.7 port 22: Connection timed out'
+    const { inPane } = serverPage(async () => ({
+      state: 'unknown',
+      server: 'cannot-connect',
+      reason,
+      command: 'ssh build-box',
+      linkFailed: true,
+      ...(hint === undefined ? {} : { hint }),
+    }))
+    await settle()
+    expect(said(inPane('server-line'))).toBe(line)
+    expect((inPane('error-details') as HTMLDetailsElement).open).toBe(false)
+    expect(inPane('error-details-text')?.textContent).toBe(reason)
+    expect(said(inPane('server-command'))).toBe('ssh build-box')
+    expect(said(inPane('server-check'))).toBe('Check again')
+  },
+)
+
 it('Check again asks the host about that server, as a press', async () => {
   const { checks, inPane } = serverPage(async () => ({
     state: 'unknown',

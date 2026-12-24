@@ -15,6 +15,8 @@ export interface ServerState {
   readonly version?: string
   /** The check failed on the link itself (ssh), not on something the server answered. */
   readonly linkFailed?: true
+  /** What to try next where the app knows it, in words a person reads. */
+  readonly hint?: string
 }
 
 export interface AgentHostRequest {

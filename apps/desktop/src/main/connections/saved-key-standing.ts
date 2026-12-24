@@ -107,7 +107,14 @@ async function serverStandingOf(
       offered: false,
       auth: { state: 'unknown', reason: 'Disconnected.', server: 'disconnected' },
     }
-  if (state === 'cannot-connect')
-    return { offered: false, auth: { state: 'unknown', reason, server: state, ...said } }
+  if (state === 'cannot-connect') {
+    const link = answer.linkFailed
+      ? {
+          linkFailed: true as const,
+          ...(answer.hint === undefined ? {} : { hint: answer.hint }),
+        }
+      : {}
+    return { offered: false, auth: { state: 'unknown', reason, server: state, ...said, ...link } }
+  }
   return { offered: false, auth: { state: 'absent', reason, server: state, ...said, ...program } }
 }

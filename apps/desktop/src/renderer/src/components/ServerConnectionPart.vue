@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useClientProviders } from '../client-provider/injection'
+import { serverNotReached } from '../lib/connection-kinds'
 import type { ProviderAccess } from '../lib/provider-access'
 import { readableError } from '../lib/session-record'
 import CopyButton from './CopyButton.vue'
@@ -38,6 +39,8 @@ const line = computed(() => {
   const said = answer.value
   // Ready needs no line: the status label says it.
   if (said?.state === 'usable') return null
+  if (said?.state === 'unknown' && said.linkFailed)
+    return [serverNotReached(props.connection.name), said.hint].filter(Boolean).join(' ')
   if ((said?.state === 'absent' || said?.state === 'unknown') && said.server) return said.reason
   // The check itself failed, so the server said nothing; why is behind Details.
   if (said?.state === 'unknown') return `Couldn't check the ${named.value}. Try again.`
@@ -45,7 +48,7 @@ const line = computed(() => {
 })
 const failed = computed(() => {
   const said = answer.value
-  return said?.state === 'unknown' && !said.server ? said.reason : null
+  return said?.state === 'unknown' && (!said.server || said.linkFailed) ? said.reason : null
 })
 const command = computed(() => {
   const said = answer.value

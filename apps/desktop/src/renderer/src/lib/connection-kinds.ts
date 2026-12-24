@@ -31,6 +31,9 @@ export function statusSaid(
   return attention?.[auth.state] ?? 'Not checked'
 }
 
+/** What a server whose link failed says, wherever a person meets it. */
+export const serverNotReached = (name: string): string => `Can't connect to ${name}.`
+
 export interface ConnectionKinds {
   /** A kind's own status words; `undefined` until known. */
   attention(provider: Provider, kind: string): AttentionWords | undefined
