@@ -185,7 +185,7 @@ export class CodexRuntime implements AgentRuntime {
       throw startEndedBy(error)
     } finally {
       if (answered) await closeShortLivedServer(server)
-      else leaveShortLivedServer(server)
+      else void leaveShortLivedServer(server)
     }
   }
 

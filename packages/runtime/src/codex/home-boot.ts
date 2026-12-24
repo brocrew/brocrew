@@ -27,7 +27,7 @@ export class CodexHomeBootAbandoned extends Error {
 const booting = new Map<string, Set<Promise<void>>>()
 
 /** `ahead` never rejects (booting promises are only resolved), so no rejection handler. */
-function waitAtMost(
+export function waitAtMost(
   ahead: Promise<void>,
   waitMs: number,
   signal?: AbortSignal,
