@@ -125,50 +125,6 @@ it('opens archived history read-only, with a way back, and never calls look or a
   expect(transcriptLink(screen).textContent).toBe('Older draft')
 })
 
-it('opens the source of a moved request from archived history', async () => {
-  const archived = (sessionId: string, title: string): ResolvedMessageLink => ({
-    state: 'archived',
-    kind: 'conversation',
-    title,
-    status: 'Archived',
-    opens: { sessionId },
-  })
-  runtime.resolveLink.mockResolvedValue(archived('fictional-destination', 'Archived destination'))
-  runtime.latestHistory.mockResolvedValueOnce({
-    entries: [
-      {
-        ordinal: 0,
-        at: 1,
-        event: {
-          type: 'user_turn',
-          text: 'Keep the menu.',
-          movedFrom: {
-            sessionId: 'fictional-origin',
-            name: 'Archived source',
-            ordinal: 0,
-            requestId: 'req_menu',
-          },
-        },
-      },
-    ],
-    from: 0,
-    hasOlder: false,
-    turnAligned: true,
-  })
-  const screen = await screenWithLink('[Destination](brocrew://conversation/fictional-destination)')
-  transcriptLink(screen).click()
-  await expect.poll(() => screen.all('moved-from').length).toBe(1)
-  runtime.resolveLink.mockResolvedValue(archived('fictional-origin', 'Archived source'))
-  screen.q('moved-from').click()
-  await expect
-    .poll(() => screen.q('linked-history').querySelector('h2')?.textContent)
-    .toBe('Archived source')
-  expect(runtime.resolveLink).toHaveBeenLastCalledWith('brocrew://conversation/fictional-origin')
-  expect(runtime.latestHistory).toHaveBeenLastCalledWith({ sessionId: 'fictional-origin' })
-  expect(runtime.startAndSend).not.toHaveBeenCalled()
-  expect(runtime.send).not.toHaveBeenCalled()
-})
-
 it.each(['source conversation', 'previous archive'])(
   'clears an archived conversation link failure when Back returns to the %s',
   async (returnsTo) => {

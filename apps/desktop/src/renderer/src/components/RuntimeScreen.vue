@@ -688,7 +688,6 @@ onUnmounted(() => {
         />
 
         <main class="main">
-          <!-- An archived conversation a link opened, read-only, in place of the page it came from. -->
           <LinkedHistory
             v-if="linkedHistory"
             :key="linkedHistory.sessionId"

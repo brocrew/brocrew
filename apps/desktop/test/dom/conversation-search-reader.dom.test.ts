@@ -586,6 +586,20 @@ it('searches recorded conversations with the same cursor and opens an archived m
         at: 1_700_000_000_000,
         event: { type: 'assistant_message', text: 'The archived review is attached.' },
       },
+      {
+        ordinal: 1,
+        at: 1_700_000_000_001,
+        event: {
+          type: 'user_turn',
+          text: 'Keep the menu.',
+          movedFrom: {
+            sessionId: 'fictional-move-source',
+            name: 'Source before move',
+            ordinal: 0,
+            requestId: 'req_menu',
+          },
+        },
+      },
     ],
     from: 0,
     hasOlder: false,
@@ -655,8 +669,31 @@ it('searches recorded conversations with the same cursor and opens an archived m
   expect(runtime.resolveLink).toHaveBeenCalledWith(`brocrew://conversation/${archive}`)
   expect(runtime.latestHistory).toHaveBeenCalledWith({ sessionId: archive })
   expect(m.q('linked-history').textContent).toContain('The archived review is attached.')
+
+  runtime.resolveLink.mockResolvedValue({
+    state: 'archived',
+    kind: 'conversation',
+    title: 'Source before move',
+    status: null,
+    opens: { sessionId: 'fictional-move-source' },
+  })
+  runtime.latestHistory.mockResolvedValueOnce({
+    entries: [],
+    from: 0,
+    hasOlder: false,
+    turnAligned: true,
+  })
+  m.q('moved-from').click()
+  await expect
+    .poll(() => m.q('linked-history').querySelector('h2')?.textContent)
+    .toBe('Source before move')
+  expect(runtime.resolveLink).toHaveBeenLastCalledWith(
+    'brocrew://conversation/fictional-move-source',
+  )
+  expect(runtime.latestHistory).toHaveBeenLastCalledWith({ sessionId: 'fictional-move-source' })
   expect(runtime.resume).not.toHaveBeenCalled()
   expect(runtime.startAndSend).not.toHaveBeenCalled()
+  expect(runtime.send).not.toHaveBeenCalled()
 })
 
 it('adds deferred title details to the existing palette row and says whose details they are', async () => {
