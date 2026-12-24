@@ -11,6 +11,8 @@ type ServerStateName = 'ready' | 'not-signed-in' | 'needs-admin' | 'cannot-conne
 export interface ServerState {
   readonly state: ServerStateName
   readonly reason: string
+  /** What the server printed about it: for Details, not for the page. */
+  readonly printed?: string
   readonly command?: string
   /** The version the server's provider program says it is, when it says one. */
   readonly version?: string

@@ -113,11 +113,12 @@ it('finds the x86 program where the x86 package puts it', async () => {
   expect(ran.at(-1)!.file).toBe(join(root, X64_BINARY))
 })
 
-it('says the install failed, in the install own last line', async () => {
+it('says why the install failed, with what it printed beside it', async () => {
   outcomes = { npm: 1, sandbox: 0, installLeavesTheProgram: false }
   expect(await codexServerReadiness(seams())).toEqual({
     state: 'cannot-connect',
-    reason: 'Codex did not install: npm error getaddrinfo EAI_AGAIN',
+    reason: "The server couldn't download what it needs. Check its internet connection.",
+    printed: 'npm warn\nnpm error getaddrinfo EAI_AGAIN',
   })
   expect(steps.sandbox).toBe(0)
 })
@@ -133,13 +134,14 @@ it('asks for the Ubuntu sandbox rule when the sandbox is blocked by it', async (
   expect(answer.command).not.toContain('\n')
 })
 
-it('reports a blocked sandbox as Codex said it when Ubuntu is not the cause', async () => {
+it('keeps what Codex said of a blocked sandbox beside the line when Ubuntu is not the cause', async () => {
   await withTheProgram()
   outcomes.sandbox = 1
   sysctl = null
   expect(await codexServerReadiness(seams())).toEqual({
     state: 'cannot-connect',
-    reason: 'Codex sandbox: bwrap: No permissions to create new namespace',
+    reason: "Codex's sandbox doesn't work on this server.",
+    printed: 'bwrap: No permissions to create new namespace',
   })
 })
 
@@ -180,7 +182,8 @@ it('says so when Codex does not say whether it is signed in', async () => {
   signIn = { state: 'unknown', reason: 'Codex did not answer.' }
   expect(await codexServerReadiness(seams())).toEqual({
     state: 'cannot-connect',
-    reason: 'Codex did not answer.',
+    reason: "Couldn't check Codex's sign-in on the server.",
+    printed: 'Codex did not answer.',
   })
 })
 
@@ -224,7 +227,7 @@ it('says Codex did not install when npm finished without its program, and instal
   outcomes = { npm: 0, sandbox: 0, installLeavesTheProgram: false }
   expect(await codexServerReadiness(seams())).toEqual({
     state: 'cannot-connect',
-    reason: 'Codex did not install: its program does not run.',
+    reason: "Couldn't install Codex on the server.",
   })
   outcomes.installLeavesTheProgram = true
   expect((await codexServerReadiness(seams())).state).toBe('ready')
@@ -235,7 +238,7 @@ it('does not count an install whose program does not run, and installs it again 
   outcomes.version = 139
   expect(await codexServerReadiness(seams())).toEqual({
     state: 'cannot-connect',
-    reason: 'Codex did not install: its program does not run.',
+    reason: "Couldn't install Codex on the server.",
   })
   outcomes.version = 0
   expect((await codexServerReadiness(seams())).state).toBe('ready')

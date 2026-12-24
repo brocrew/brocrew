@@ -1,5 +1,12 @@
-import { lastLineOf, nodeFolder, agentHostFolder, serviceName } from '@brobot2/shared/remote-server'
-import { runSsh, SSH_FAILED, type SshResult, type SshSeams } from './ssh'
+import { serverStepFailed } from '@brobot2/runtime'
+import {
+  lastLineOf,
+  nodeFolder,
+  agentHostFolder,
+  serviceName,
+  type ServerState,
+} from '@brobot2/shared/remote-server'
+import { linkFailureOf, runSsh, type SshResult, type SshSeams } from './ssh'
 
 /** The Node the agent host runs on. The server downloads it, so the server needs internet. */
 export const NODE_VERSION = 'v24.22.0'
@@ -7,28 +14,53 @@ export const NODE_VERSION = 'v24.22.0'
 /** Runs a script on the server's own `sh`; it holds no single quote. */
 const inSh = (script: string): string => `sh -c '${script}'`
 
+// The scripts' exit statuses for what they find themselves, and what a person reads then.
+const DOES_NOT_RUN = 71
+const CUT_SHORT = 72
+const DID_NOT_START = 73
+/** Its connection was removed while it ran. */
+const REMOVED = 74
+/** An older program is left in place, for the turn it runs. */
+const A_TURN_RUNS = 75
+/** Its connection was removed before it began. */
+const WAS_REMOVED = 76
+const FOUND: Readonly<Record<number, string>> = {
+  [DOES_NOT_RUN]: "BroCrew doesn't run on this server's Linux.",
+  [CUT_SHORT]: 'The connection broke off during the setup. Check again.',
+  [DID_NOT_START]: "BroCrew's program didn't start on the server. Check again.",
+  [REMOVED]: 'This connection was removed.',
+  [WAS_REMOVED]: 'This connection was removed.',
+}
+
+/** The server could not be set up; `state` is what is said of it. */
+export class SetupFailed extends Error {
+  constructor(readonly state: ServerState) {
+    super(state.reason)
+  }
+}
+
 const GET_NODE = `set -eu
 dest="${nodeFolder('$HOME', NODE_VERSION)}"
 if [ ! -x "$dest/bin/node" ]; then
   case "$(uname -m)" in
     x86_64) arch=x64 ;;
     aarch64|arm64) arch=arm64 ;;
-    *) echo "BroCrew agent host does not run on $(uname -m)." >&2; exit 1 ;;
+    *) uname -sm >&2; exit ${DOES_NOT_RUN} ;;
   esac
   mkdir -p "$(dirname "$dest")"
   tmp=$(mktemp -d "$(dirname "$dest")/.download.XXXXXX")
-  curl -fsSL --max-time 120 -o "$tmp/node.tgz" "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-$arch.tar.gz"
-  tar -xzf "$tmp/node.tgz" -C "$tmp" --strip-components=1
-  rm "$tmp/node.tgz"
+  # A try that fails, as on a full disk, leaves nothing behind.
+  trap "rm -rf \\"$tmp\\"" EXIT
+  # Unpacked as it arrives: tar fails on a download cut short, and says it when the disk is full.
+  curl -fsSL --max-time 120 "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-$arch.tar.gz" |
+    tar -xzf - -C "$tmp" --strip-components=1
+  # Another kind of Linux, or an older one, cannot run it, and says why here.
+  "$tmp/bin/node" -v > /dev/null || exit ${DOES_NOT_RUN}
   mv "$tmp" "$dest"
 fi`
 
 /** An older program was left in place, for the turn it runs. */
 export class OlderOneRunsATurn extends Error {}
-/** The script's exit status for it. */
-const A_TURN_RUNS = 75
-/** The script's exit status when its connection was removed before it began. */
-const WAS_REMOVED = 76
 /**
  * Prints how many turns the program at a socket runs. One that is not running, or does not answer
  * within 5 seconds, counts as running none. The script holds it in double quotes.
@@ -69,12 +101,12 @@ undo() {
 }
 trap undo EXIT
 trap "exit 1" HUP PIPE TERM
-[ ! -e "$dir/removed" ] || { echo "This connection was removed." >&2; exit ${WAS_REMOVED}; }
+[ ! -e "$dir/removed" ] || exit ${WAS_REMOVED}
 mkdir -p "$dir" "$HOME/.config/systemd/user"
 new=$(mktemp "$dir/server.mjs.XXXXXX")
 cat > "$new"
 got=$(wc -c < "$new")
-[ "$((got))" -eq ${size} ] || { rm -f "$new"; echo "The agent host arrived cut short." >&2; exit 1; }
+[ "$((got))" -eq ${size} ] || { rm -f "$new"; exit ${CUT_SHORT}; }
 # Already in place and running, as after a later install: nothing to replace or restart.
 if cmp -s "$new" "$dir/server.mjs" && systemctl --user is-active --quiet ${service}; then
   rm -f "$new"; exit 0
@@ -99,11 +131,11 @@ fi
 mv "$new" "$dir/server.mjs"
 rm -f "$dir/server.sock"
 systemctl --user restart ${service}
-[ ! -e "$dir/removed" ] || { echo "This connection was removed." >&2; exit 1; }
+[ ! -e "$dir/removed" ] || exit ${REMOVED}
 waited=0
 while [ ! -S "$dir/server.sock" ]; do
   waited=$((waited + 1))
-  [ "$waited" -le ${startWait * 5} ] || { echo "The agent host did not start." >&2; exit 1; }
+  [ "$waited" -le ${startWait * 5} ] || exit ${DID_NOT_START}
   sleep 0.2
 done`
 }
@@ -121,13 +153,20 @@ export async function installAgentHost(
 ): Promise<void> {
   // Asked without `sh`, so a server with no POSIX shell answers too.
   const system = await runSsh(host, 'uname -s', seams, { signal: options.signal })
-  if (system.code === SSH_FAILED) throw new Error(`Install failed: ${lastLineOf(system.stderr)}`)
-  if (system.code !== 0 || lastLineOf(system.stdout) !== 'Linux') throw new Error(LINUX_ONLY)
+  const lost = linkFailureOf(system.code, system.stderr)
+  if (lost !== null) throw lost
+  if (system.code !== 0 || lastLineOf(system.stdout) !== 'Linux')
+    throw new SetupFailed({ state: 'cannot-connect', reason: LINUX_ONLY })
   const run = (script: string, stdin?: Uint8Array) =>
     runSsh(host, inSh(script), seams, { stdin, signal: options.signal })
   const done = (ran: SshResult) => {
     if (ran.code === A_TURN_RUNS) throw new OlderOneRunsATurn()
-    if (ran.code !== 0) throw new Error(`Install failed: ${lastLineOf(ran.stderr)}`)
+    const lost = linkFailureOf(ran.code, ran.stderr)
+    if (lost !== null) throw lost
+    if (ran.code !== 0)
+      throw new SetupFailed(
+        serverStepFailed(ran.stderr, FOUND[ran.code!] ?? "Couldn't set up BroCrew on the server."),
+      )
   }
   const put = putAgentHost(connection, options.startWait ?? 10, program.length)
   done(await run(GET_NODE))

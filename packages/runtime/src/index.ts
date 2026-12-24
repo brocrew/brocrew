@@ -138,6 +138,7 @@ export {
 } from './memory-recall'
 
 export { IMAGE_MEDIA_TYPES, imageMediaType } from './image-media-type'
+export { serverStepFailed } from './internal/server-step'
 
 export {
   ResumeError,

@@ -1,14 +1,15 @@
-import { withDeadline, type ModelChoice } from '@brobot2/runtime'
+import { serverStepFailed, withDeadline, type ModelChoice } from '@brobot2/runtime'
 import {
   agentHostVersion,
   AGENT_HOST_STEP_LIMIT_MS,
+  NO_ANSWER_IN_TIME,
   shellQuoted,
   type ServerState,
   type AgentHostStatus,
 } from '@brobot2/shared/remote-server'
-import { askAgentHost, NoAnswer, SshFailed } from './ask'
-import { installAgentHost, OlderOneRunsATurn } from './install'
-import type { SshSeams } from './ssh'
+import { askAgentHost, NoAnswer } from './ask'
+import { installAgentHost, OlderOneRunsATurn, SetupFailed } from './install'
+import { SshFailed, type SshSeams } from './ssh'
 
 /** The agent host as this build of the app carries it. */
 interface AgentHost {
@@ -158,16 +159,20 @@ async function checkOnce(
       : answer
   } catch (error) {
     if (options.signal?.aborted) throw error
+    if (error instanceof SetupFailed) return error.state
     const reason = (error as Error).message
-    return error instanceof SshFailed
-      ? {
-          state: 'cannot-connect',
-          reason,
-          command: `ssh ${pasteQuoted(host)}`,
-          linkFailed: true,
-          ...localNetworkSwitch(reason),
-        }
-      : { state: 'cannot-connect', reason }
+    if (error instanceof SshFailed)
+      return {
+        state: 'cannot-connect',
+        reason,
+        command: `ssh ${pasteQuoted(host)}`,
+        linkFailed: true,
+        ...localNetworkSwitch(reason),
+      }
+    if (reason === NO_ANSWER_IN_TIME) return { state: 'cannot-connect', reason }
+    return error instanceof NoAnswer
+      ? serverStepFailed(error.said, "BroCrew's program on the server didn't answer. Check again.")
+      : serverStepFailed(reason, "Couldn't check the server. Try again.")
   }
 }
 

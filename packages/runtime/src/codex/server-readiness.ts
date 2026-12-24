@@ -10,7 +10,6 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import {
-  lastLineOf,
   AGENT_HOST_STEP_LIMIT_MS,
   shellQuoted,
   type ServerState,
@@ -18,7 +17,7 @@ import {
 import type { AuthState } from '../auth-state'
 import type { AgentRuntime, ModelChoice } from '../runtime'
 import { withProviderHomeLock } from '../internal/provider-home'
-import { programNotOnTheServer, runServerStep } from '../internal/server-step'
+import { programNotOnTheServer, runServerStep, serverStepFailed } from '../internal/server-step'
 import { probeCodexAuthInHome } from './codex-login'
 import { createSpawnTransportFactory } from './codex-runtime'
 import { CODEX_PROTOCOL_VERSION } from './protocol-version'
@@ -93,17 +92,16 @@ async function installCodex(
     ],
     { PATH: `${seams.nodeFolder}:${process.env['PATH'] ?? ''}` },
   )
-  if (install.code !== 0) {
-    return {
-      state: 'cannot-connect',
-      reason: `Codex did not install: ${lastLineOf(install.output)}`,
-    }
-  }
+  if (install.code !== 0)
+    return serverStepFailed(install.output, "Couldn't install Codex on the server.")
   // npm counts the program's own package as optional and finishes without it if that fails, so
   // the install counts only once the program itself runs.
-  if ((await seams.run(binary, ['--version'], { CODEX_HOME: home })).code !== 0) {
-    return { state: 'cannot-connect', reason: 'Codex did not install: its program does not run.' }
-  }
+  const version = await seams.run(binary, ['--version'], { CODEX_HOME: home })
+  if (version.code !== 0)
+    return serverStepFailed(
+      `${install.output}\n${version.output}`,
+      "Couldn't install Codex on the server.",
+    )
   writeFileSync(installed, '')
   return null
 }
@@ -126,11 +124,12 @@ export async function codexServerReadiness(seams: CodexServerSeams): Promise<Ser
   if (sandbox.code !== 0) {
     return seams.sysctl() === '1'
       ? { state: 'needs-admin', reason: 'Ubuntu blocks the Codex sandbox.', command: SANDBOX_RULE }
-      : { state: 'cannot-connect', reason: `Codex sandbox: ${lastLineOf(sandbox.output)}` }
+      : serverStepFailed(sandbox.output, "Codex's sandbox doesn't work on this server.")
   }
   const signedIn = await seams.signIn(binary, home)
   if (signedIn.state === 'usable') return { state: 'ready', reason: 'Codex is signed in.' }
-  if (signedIn.state === 'unknown') return { state: 'cannot-connect', reason: signedIn.reason }
+  if (signedIn.state === 'unknown')
+    return serverStepFailed(signedIn.reason, "Couldn't check Codex's sign-in on the server.")
   // Run in a terminal on the Mac, over `ssh -t`: the pinned program, in BroCrew's own sign-in folder.
   return {
     state: 'not-signed-in',

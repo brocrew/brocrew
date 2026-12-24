@@ -184,6 +184,24 @@ it.each([
   },
 )
 
+it('a server whose setup fails says why in one line, with what it printed behind Details', async () => {
+  const { inPane } = serverPage(async () => ({
+    state: 'unknown',
+    server: 'cannot-connect',
+    reason: "The server's disk is full. Free some space, then check again.",
+    printed: 'tar: write error: No space left on device',
+  }))
+  await settle()
+  expect(said(inPane('server-line'))).toBe(
+    "The server's disk is full. Free some space, then check again.",
+  )
+  expect((inPane('error-details') as HTMLDetailsElement).open).toBe(false)
+  expect(inPane('error-details-text')?.textContent).toBe(
+    'tar: write error: No space left on device',
+  )
+  expect(said(inPane('server-check'))).toBe('Check again')
+})
+
 it('Check again asks the host about that server, as a press', async () => {
   const { checks, inPane } = serverPage(async () => ({
     state: 'unknown',

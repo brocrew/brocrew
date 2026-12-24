@@ -102,14 +102,15 @@ unixIt('installs Claude when the server has none, then asks it for its sign-in',
   expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('--version\nauth status\n')
 })
 
-unixIt('says why when the install fails, with the installer’s last line', async () => {
+unixIt('says why when the install fails, with what the installer printed beside it', async () => {
   const { install } = anInstall(
     { code: 1, output: 'curl: (6) Could not resolve host: claude.ai\n' },
     false,
   )
   expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
     state: 'cannot-connect',
-    reason: 'Claude did not install: curl: (6) Could not resolve host: claude.ai',
+    reason: "The server couldn't download what it needs. Check its internet connection.",
+    printed: 'curl: (6) Could not resolve host: claude.ai',
   })
 })
 
@@ -117,7 +118,7 @@ unixIt('does not call Claude installed when the install leaves no program that r
   const { install } = anInstall({ code: 0, output: '' }, false)
   expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
     state: 'cannot-connect',
-    reason: 'Claude did not install: its program does not run.',
+    reason: "Couldn't install Claude on the server.",
   })
 })
 
@@ -136,7 +137,7 @@ unixIt('does not call an installed Claude ready when its version command fails',
   writeFileSync(join(folder, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
   expect(await claudeServerReadiness({ env: environment() })).toEqual({
     state: 'cannot-connect',
-    reason: 'Claude could not run on the server.',
+    reason: "Claude doesn't run on this server.",
   })
   expect(readdirSync(folder)).toEqual(['claude'])
 })
@@ -151,7 +152,7 @@ unixIt.each([false, true])(
     )
     expect(await claudeServerReadiness({ env: environment(), timeoutMs: 20 })).toEqual({
       state: 'cannot-connect',
-      reason: 'Claude could not run on the server.',
+      reason: "Claude doesn't run on this server.",
     })
   },
 )
@@ -163,7 +164,7 @@ unixIt(
     const { ran, install } = anInstall()
     expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
       state: 'cannot-connect',
-      reason: 'Claude could not run on the server.',
+      reason: "Claude doesn't run on this server.",
     })
     expect(ran).toEqual([])
   },
@@ -177,6 +178,7 @@ unixIt.each(['stdout', 'stderr'])('keeps Claude’s own error from %s', async (s
   )
   expect(await claudeServerReadiness({ env: environment() })).toEqual({
     state: 'cannot-connect',
-    reason: 'Claude could not run on the server: version could not load',
+    reason: "Claude doesn't run on this server.",
+    printed: 'version could not load',
   })
 })

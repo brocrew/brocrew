@@ -1,0 +1,46 @@
+import { expect, it } from 'vitest'
+import { serverStepFailed } from '../src/index'
+
+const FULL = "The server's disk is full. Free some space, then check again."
+const OFFLINE = "The server couldn't download what it needs. Check its internet connection."
+const NOT_ALLOWED =
+  "The server's account can't write in its home folder. Allow it, then check again."
+const NO_SYSTEMD = "BroCrew needs systemd, which isn't running for this account on the server."
+const OTHERWISE = "Couldn't do it on the server."
+
+/** Each as a real server printed it. */
+it.each([
+  ['tar: bin/node: Wrote only 512 of 10240 bytes: No space left on device', FULL],
+  ['curl: (6) Could not resolve host: nodejs.org', OFFLINE],
+  [
+    "curl: (7) Failed to connect to nodejs.org port 443 after 1 ms: Couldn't connect to server",
+    OFFLINE,
+  ],
+  ['curl: (28) Connection timed out after 120002 milliseconds', OFFLINE],
+  ['npm error code EAI_AGAIN\nnpm error A complete log of this run can be found in: …', OFFLINE],
+  ['mkdir: cannot create directory ‘/home/me/.brocrew’: Permission denied', NOT_ALLOWED],
+  ["EACCES: permission denied, open '/home/me/.brocrew/codex/1.0.0.lock'", NOT_ALLOWED],
+  ['sh: 11: curl: not found', 'Install curl on the server, then check again.'],
+  ['sh: line 11: curl: command not found', 'Install curl on the server, then check again.'],
+  ['sh: systemctl: not found', NO_SYSTEMD],
+  ['Failed to connect to bus: No medium found', NO_SYSTEMD],
+  ['Failed to get D-Bus connection: Operation not permitted', NO_SYSTEMD],
+])('names the cause of %j', (output, reason) => {
+  expect(serverStepFailed(output, OTHERWISE)).toEqual({
+    state: 'cannot-connect',
+    reason,
+    printed: output,
+  })
+})
+
+it.each([
+  'curl: (22) The requested URL returned error: 404',
+  'curl: (23) Failure writing output to destination',
+  'bwrap: setting up uid map: Permission denied',
+  'Download failed',
+  '',
+])('guesses nothing from %j', (output) => {
+  const failed = serverStepFailed(output, OTHERWISE)
+  expect(failed.reason).toBe(OTHERWISE)
+  expect(failed.printed).toBe(output === '' ? undefined : output)
+})
