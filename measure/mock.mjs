@@ -29,6 +29,8 @@ const personSaid = (text) => {
   return said.find((one) => /slow \d/.test(one)) ?? said.at(-1)
 }
 
+const BETWEEN = 'BETWEEN THE STEPS: the first one is through.'
+
 /** Claude Code's Messages API: every turn answered with the person messages it was sent. */
 async function answerClaude(req, res, body) {
   const asked = JSON.parse(body || '{}')
@@ -55,18 +57,22 @@ async function answerClaude(req, res, body) {
   const parts = (asked.messages ?? []).flatMap((m) => (Array.isArray(m.content) ? m.content.map((part) => ({ role: m.role, ...part })) : [{ role: m.role, type: 'text', text: m.content }]))
   for (const p of parts.filter((one) => one.type === 'tool_result')) note(`claude turn ${n}: tool answered: ${JSON.stringify(p.content).slice(0, 300)}`)
   const seen = `I also see ${parts.filter((p) => p.role === 'assistant' && p.type === 'text').length} answers of mine and ${parts.filter((p) => p.type === 'tool_result').length} command results.`
-  const run = /RUN (.+?) THEN/.exec(last)?.[1]
+  // "STEPS <one> NEXT <two> THEN": two commands in one turn, with words of the agent's own between them.
+  const steps = /STEPS (.+?) NEXT (.+?) THEN/.exec(last), since = parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /STEPS .+? THEN/.test(p.text ?? '')) + 1).filter((p) => p.type === 'tool_result').length
+  const run = steps ? steps[since + 1] : /RUN (.+?) THEN/.exec(last)?.[1]
   // one command for each time it was asked to run one
-  const alreadyRan = parts.filter((p) => p.type === 'tool_result').length >= mine.filter((m) => /RUN .+? THEN/.test(m)).length
+  const alreadyRan = steps ? since >= 2 : parts.filter((p) => p.type === 'tool_result').length >= mine.filter((m) => /RUN .+? THEN/.test(m)).length
   if (run && !alreadyRan && asked.stream && /AFTER (\d+) seconds/.test(last)) await new Promise((done) => setTimeout(done, Number(/AFTER (\d+) seconds/.exec(last)[1]) * 1000))
   if (run && asked.stream && !alreadyRan && (asked.tools ?? []).some((tool) => tool.name === 'Bash')) {
     note(`claude turn ${n}: runs ${run}`)
     const say = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     say({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })
-    say({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: `toolu_${n}_${Date.now()}`, name: 'Bash', input: {} } })
-    say({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ command: run, description: 'A made-up step' }) } })
-    say({ type: 'content_block_stop', index: 0 })
+    const i = steps && since === 1 ? 1 : 0
+    if (i) { say({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); say({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: BETWEEN } }); say({ type: 'content_block_stop', index: 0 }) }
+    say({ type: 'content_block_start', index: i, content_block: { type: 'tool_use', id: `toolu_${n}_${Date.now()}`, name: 'Bash', input: {} } })
+    say({ type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ command: run, description: 'A made-up step' }) } })
+    say({ type: 'content_block_stop', index: i })
     say({ type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 10 } })
     say({ type: 'message_stop' })
     res.end()
@@ -82,7 +88,8 @@ async function answerClaude(req, res, body) {
       return
     }
   }
-  const text = `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. ${seen}`
+  const knows = parts.filter((p) => p.type === 'tool_result' || (p.role === 'assistant' && p.type === 'text' && p.text === BETWEEN)).map((p) => (p.type === 'text' ? p.text : JSON.stringify(p.content))).join(' + ')
+  const text = /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows}` : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. ${seen}`
   if (!asked.stream) {
     res.writeHead(200, { 'content-type': 'application/json' }).end(
       JSON.stringify({ id, type: 'message', role: 'assistant', model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }),
@@ -154,8 +161,10 @@ createServer((req, res) => {
     send({ type: 'response.created', response: { id } })
     const last = mine.at(-1) ?? ''
     // "RUN! <command> THEN" asks to run it outside the sandbox, so a person is asked first.
-    const does = /RUN!? (.+?) THEN/.exec(last)?.[1], outside = /RUN! /.test(last)
-    if (does && pending === undefined) {
+    const steps = /STEPS (.+?) NEXT (.+?) THEN/.exec(last), input = asked.input ?? [], results = (from) => input.slice(from).filter((i) => /_call_output$/.test(i.type)), since = results(input.findLastIndex((i) => i.type === 'message' && i.role === 'user' && /STEPS .+? THEN/.test(textOf(i))) + 1).length
+    const does = steps ? steps[since + 1] : /RUN!? (.+?) THEN/.exec(last)?.[1], outside = /RUN! /.test(last)
+    if (steps && since === 1) send({ type: 'response.output_item.done', item: { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text: BETWEEN }] } })
+    if (does && (steps ? since < 2 : pending === undefined)) {
       if (/AFTER (\d+) seconds/.test(last)) await new Promise((done) => setTimeout(done, Number(/AFTER (\d+) seconds/.exec(last)[1]) * 1000))
       const said = /<cwd>(.*?)<\/cwd>/.exec(body)?.[1]
       note(`turn ${n}: works in ${said}`)
@@ -182,7 +191,8 @@ createServer((req, res) => {
         return
       }
     }
-    const text = pending ?? `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. I also see ${(asked.input ?? []).filter((item) => item.type === 'message' && item.role === 'assistant').length} answers of mine.`
+    const knows = () => input.filter((i) => /_call_output$/.test(i.type) || (i.type === 'message' && i.role === 'assistant' && textOf(i).includes(BETWEEN))).map((i) => (i.type === 'message' ? BETWEEN : typeof i.output === 'string' ? i.output : JSON.stringify(i.output))).join(' + ')
+    const text = /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows()}` : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : pending ?? `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. I also see ${(asked.input ?? []).filter((item) => item.type === 'message' && item.role === 'assistant').length} answers of mine.`
     send({
       type: 'response.output_item.done',
       item: { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text }] },

@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|lost/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|lost|kept/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -323,7 +323,23 @@ try {
       log('SLOW', sh('slow', hung, '1000')); log('NETWORK BACK', sh('heal', 'network', hung)); await record(); log('CHECK', await check()); await wait(1000); log('A SECOND LATER', await head()); await shot('lost-checking'); log('CONNECTED', await back(90)); await recorded('back'); sh('slow', hung, '0')
       await until(async () => !/Active/.test(await head()), 60); await wait(4000); await tools('back', 'C-1'); log('THE COMMAND RAN', sh('ran', hung)); await red('back')
       if (await page.locator(ALLOW).count()) { log('ALLOW', await press(ALLOW)); await wait(8000) } log('MADE', sh('file', hung)); await red('answered')
-      await say('C-1', 'RUN sleep 240; echo never >> /home/walk/w/ran.txt THEN stopped.'); await wait(5000); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); await wait(3000); log('CHECK', await check()); await wait(20000); await tools('stopped', 'C-1'); log('RAN', sh('ran', hung)); await end()
+      await say('C-1', 'RUN sleep 240; echo never >> /home/walk/w/ran.txt THEN stopped.'); await wait(5000); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); await wait(3000); log('CHECK', await check()); await wait(20000); await tools('stopped', 'C-1'); log('RAN', sh('ran', hung)); if (process.env.QUEUE !== '1') await end()
+    }
+    if (PART === 'lost' || PART === 'kept') {
+      // The network goes without a word while an agent takes two steps with words between them. What is missing, what comes back, and what the agent knows.
+      const head = async () => (await words('main')).slice(0, 230), quit = async () => Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+      const is = async (when, name) => { await go(name); await wait(1200); const t = (await words('[data-cy=transcript]')).split('STEPS').at(-1); log(when, name, 'BETWEEN', /BETWEEN THE STEPS/.test(t), '| LAST ANSWER', (t.match(/BOTH STEPS ARE DONE/g) ?? []).length, '| did not finish', (t.match(/did not finish/g) ?? []).length, '| running', /running…/.test(t), '| rows', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=tool-took], [data-cy=tool-unfinished]')].slice(-3).map((e) => (e.closest('button') ?? e.parentElement).innerText.replace(/\s+/g, ' ').slice(0, 110)))), '| head', (await head()).slice(0, 110), '| text', t.slice(0, 500)); await shot(`kept-${when.replace(/ /g, '-')}-${name}`) }
+      const knows = async (name) => { await say(name, 'What did you do?'); log('KNOWS', name, await until(async () => /I REMEMBER/.test(await words('[data-cy=transcript]')), 60), (await words('[data-cy=transcript]')).split('I REMEMBER').at(-1).slice(0, 500)) }
+      const met = async (s) => until(async () => !/Disconnected\.|Checking…/.test(await head()), s), away = async (s) => until(async () => /Disconnected\./.test(await head()), s)
+      const steps = (first, second) => `STEPS sleep ${first}; echo one-ended NEXT sleep ${second}; echo two-ended THEN done.`
+      for (const n of ['S-1', 'S-2', 'S-3']) await begin(n, H, `${n}: hello.`, 'choose-auto')
+      // S-1 ends while the line is dead, S-2 is still at its second step when it is back.
+      await say('S-1', steps(14, 6)); await say('S-2', steps(14, 170)); await wait(3000); log('NETWORK GOES', sh('hit', 'network', hung)); log('NOTICED', await away(150)); await wait(12000); log('NETWORK BACK', sh('heal', 'network', hung)); for (const n of ['S-1', 'S-2']) { await go(n); log('MET', n, await met(80)) } await wait(3000)
+      await is('back', 'S-1'); await is('back', 'S-2'); await go('S-2'); log('ENDS', await until(async () => /BOTH STEPS ARE DONE/.test(await words('[data-cy=transcript]')), 200)); await is('ended', 'S-2')
+      // S-3 ends while the line is dead, and BroCrew is closed before it has noticed.
+      await say('S-3', steps(14, 6)); await wait(3000); log('NETWORK GOES', sh('hit', 'network', hung)); await wait(32000); await quit(); log('NETWORK BACK', sh('heal', 'network', hung)); mark = Date.now(); ({ app, page } = await open()); await wait(9000); await go('S-3'); log('MET', 'S-3', await met(80)); await wait(3000)
+      for (const n of ['S-3', 'S-1', 'S-2']) await is('opened again', n)
+      for (const n of ['S-1', 'S-2', 'S-3']) await knows(n); await is('asked', 'S-1'); await end()
     }
     if (PART === 'rules') {
       // "Always allow" in a conversation on the server: what the one list shows of it, and whether Remove takes it back.

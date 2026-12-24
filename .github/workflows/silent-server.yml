@@ -5,7 +5,7 @@ jobs:
   walk:
     runs-on: ubuntu-24.04
     timeout-minutes: 65
-    strategy: { fail-fast: false, matrix: { include: [{ kind: every, provider: claude, part: lost, delay: 0, shard: 1, queue: 0, sha: f4dae8aa5642a7e8b5f2788a98042a35b8b8fcaf, other: 8c5832f9 }, { kind: every, provider: claude, part: lost, delay: 0, shard: 2, queue: 1, sha: f4dae8aa5642a7e8b5f2788a98042a35b8b8fcaf, other: 8c5832f9 }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ kind: every, provider: claude, part: kept, delay: 0, shard: 1, queue: 0, sha: 8c5832f9ee9f072dc4f84188e758130c9ac7ec3c, other: 8c5832f9 }, { kind: every, provider: codex, part: kept, delay: 0, shard: 1, queue: 0, sha: 8c5832f9ee9f072dc4f84188e758130c9ac7ec3c, other: 8c5832f9 }] } }
     env: { KIND: '${{ matrix.kind }}', PROVIDER: '${{ matrix.provider }}', PART: '${{ matrix.part }}', DELAY: '${{ matrix.delay }}', QUEUE: '${{ matrix.queue }}', AWAY: '${{ matrix.away }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
     steps:
       - uses: actions/checkout@v7
@@ -15,7 +15,7 @@ jobs:
         with: { node-version-file: .nvmrc }
       - run: |
           cp -r measure /tmp/measure; git fetch -q origin ${{ matrix.sha }}; git checkout -q ${{ matrix.sha }}; mkdir -p measure; cp /tmp/measure/* measure/; chmod +x measure/servers.sh
-          if [ '${{ matrix.queue }}' != 0 ] && [[ '${{ matrix.part }}' =~ ^(recorded|asks|gone|lost)$ ]]; then git apply measure/change.diff; git diff --stat | tail -1; fi
+          if [ '${{ matrix.queue }}' != 0 ] && [[ '${{ matrix.part }}' =~ ^(recorded|asks|gone|lost|kept)$ ]]; then git apply measure/change.diff; git diff --stat | tail -1; fi
           set -o pipefail; measure/servers.sh up > servers.log 2>&1 & up=$!
           pnpm install --frozen-lockfile 2>&1 | tail -2; pnpm run build 2>&1 | tail -2; cp -a apps/desktop apps/desktop-next; printf '\n// the next version\n' >> apps/desktop-next/resources/brocrew-server/server.mjs; if [ '${{ matrix.part }}' = stuck ]; then f=apps/desktop/resources/brocrew-server/server.mjs; perl -0pi -e 's/(\("turn\.status", \(raw\) => )/$1walkStuck(raw.key) ? new Promise(() => {}) : /' $f; printf '\nfunction walkStuck(key) { if (!process.getBuiltinModule("node:fs").existsSync("/home/walk/stuck")) return false; globalThis.stuckKey ??= key; return globalThis.stuckKey === key }\n' >> $f; grep -c 'walkStuck(raw' $f; fi; sha256sum apps/desktop*/resources/brocrew-server/server.mjs; if [ '${{ matrix.part }}${{ matrix.queue }}' = idle1 ] || [ '${{ matrix.part }}${{ matrix.queue }}' = rules1 ] || [ '${{ matrix.part }}' = older ] || [ '${{ matrix.part }}${{ matrix.queue }}' = asks3 ]; then git worktree add -q other ${{ matrix.other }}; (cd other; pnpm install --frozen-lockfile 2>&1 | tail -1; pnpm run build 2>&1 | tail -1; cp -a apps/desktop apps/desktop-next; printf '\n// the version before\n' >> apps/desktop/resources/brocrew-server/server.mjs; printf '\n// the next version\n' >> apps/desktop-next/resources/brocrew-server/server.mjs; sha256sum apps/desktop*/resources/brocrew-server/server.mjs); fi; if ! wait $up; then cat servers.log; exit 1; fi; tail -5 servers.log
       - run: |
