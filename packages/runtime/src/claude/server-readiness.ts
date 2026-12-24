@@ -2,15 +2,19 @@ import { execFile } from 'node:child_process'
 import { accessSync, constants } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { withProviderHomeLock } from '../internal/provider-home'
-import { runServerStep, serverStepFailed } from '../internal/server-step'
+import { runServerStep, serverStepFailed, WHILE_IT_MOVES } from '../internal/server-step'
 import {
   shellQuoted,
+  AGENT_HOST_INSTALL_LIMIT_MS,
   AGENT_HOST_STEP_LIMIT_MS,
   type ServerState,
 } from '@brobot2/shared/remote-server'
 
 /** Anthropic's own public installer, run as a person runs it. It puts `claude` in ~/.local/bin. */
 export const CLAUDE_SERVER_INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash'
+
+/** The same, with curl's own patience for a slow line, also for what the installer downloads. */
+const PATIENTLY = `curl() { command curl ${WHILE_IT_MOVES} "$@"; }; export -f curl; ${CLAUDE_SERVER_INSTALL}`
 
 export interface ClaudeServerSeams {
   readonly env: NodeJS.ProcessEnv
@@ -70,10 +74,7 @@ function signedIn(said: string): boolean | null {
  * Puts Claude on a server whose account has none on its PATH, one install at a time. A `claude`
  * already there is never installed over, even one that does not run.
  */
-async function installedIfAbsent(
-  seams: ClaudeServerSeams,
-  timeoutMs: number,
-): Promise<ServerState | null> {
+async function installedIfAbsent(seams: ClaudeServerSeams): Promise<ServerState | null> {
   if (claudeOnPath(seams.env) !== null) return null
   const lock = seams.installLock ?? join(seams.env['HOME'] ?? '.', '.brocrew', 'claude')
   return await withProviderHomeLock(
@@ -82,13 +83,19 @@ async function installedIfAbsent(
       if (claudeOnPath(seams.env) !== null) return null
       const install = await (
         seams.install ??
-        (() => runServerStep('bash', ['-o', 'pipefail', '-c', CLAUDE_SERVER_INSTALL], seams.env))
+        (() =>
+          runServerStep(
+            'bash',
+            ['-o', 'pipefail', '-c', PATIENTLY],
+            seams.env,
+            AGENT_HOST_INSTALL_LIMIT_MS,
+          ))
       )()
       return install.code !== 0 || claudeOnPath(seams.env) === null
         ? serverStepFailed(install.output, "Couldn't install Claude on the server.")
         : null
     },
-    { timeoutMs },
+    { timeoutMs: seams.timeoutMs ?? AGENT_HOST_INSTALL_LIMIT_MS },
   )
 }
 
@@ -97,7 +104,7 @@ export async function claudeServerReadiness(
   seams: ClaudeServerSeams = { env: process.env },
 ): Promise<ServerState> {
   const { env, timeoutMs = AGENT_HOST_STEP_LIMIT_MS } = seams
-  const failed = await installedIfAbsent(seams, timeoutMs)
+  const failed = await installedIfAbsent(seams)
   if (failed !== null) return failed
   const version = await runClaude(['--version'], env, timeoutMs)
   if (version.error !== null)

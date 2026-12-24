@@ -1,4 +1,4 @@
-import { NOT_THIS_LINUX, serverStepFailed } from '@brobot2/runtime'
+import { NOT_THIS_LINUX, serverStepFailed, WHILE_IT_MOVES } from '@brobot2/runtime'
 import {
   lastLineOf,
   nodeFolder,
@@ -51,7 +51,7 @@ if [ ! -x "$dest/bin/node" ]; then
   tmp=$(mktemp -d "$(dirname "$dest")/.download.XXXXXX")
   # A try that fails, as on a full disk, leaves nothing behind.
   trap "rm -rf \\"$tmp\\"" EXIT
-  curl -fsSL --max-time 120 -o "$tmp/node.tgz" "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-$arch.tar.gz" || {
+  curl -fsSL ${WHILE_IT_MOVES} -o "$tmp/node.tgz" "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-$arch.tar.gz" || {
     code=$?
     # curl says only that it could not write. Writing once more says why, as on a full disk.
     [ "$code" -ne 23 ] || head -c 65536 /dev/zero > "$tmp/more" || :
@@ -61,7 +61,8 @@ if [ ! -x "$dest/bin/node" ]; then
   rm "$tmp/node.tgz"
   # Another kind of Linux, or an older one, cannot run it, and says why here.
   "$tmp/bin/node" -v > /dev/null
-  mv "$tmp" "$dest"
+  # A setup cut off with its link runs on here, and may have finished meanwhile.
+  [ -x "$dest/bin/node" ] || mv "$tmp" "$dest"
 fi`
 
 /** An older program was left in place, for the turn it runs. */

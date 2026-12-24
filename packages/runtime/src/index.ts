@@ -138,7 +138,7 @@ export {
 } from './memory-recall'
 
 export { IMAGE_MEDIA_TYPES, imageMediaType } from './image-media-type'
-export { NOT_THIS_LINUX, serverStepFailed } from './internal/server-step'
+export { NOT_THIS_LINUX, serverStepFailed, WHILE_IT_MOVES } from './internal/server-step'
 
 export {
   ResumeError,

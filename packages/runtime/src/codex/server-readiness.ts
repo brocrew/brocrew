@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import {
+  AGENT_HOST_INSTALL_LIMIT_MS,
   AGENT_HOST_STEP_LIMIT_MS,
   shellQuoted,
   type ServerState,
@@ -35,6 +36,7 @@ export interface CodexServerSeams {
     file: string,
     args: readonly string[],
     env: Readonly<Record<string, string | undefined>>,
+    timeout?: number,
   ) => Promise<{ code: number; output: string }>
   readonly signIn: (binary: string, home: string) => Promise<AuthState>
 }
@@ -55,6 +57,7 @@ function placesOf(seams: CodexServerSeams) {
   const platform = PACKAGES[seams.arch]!
   const prefix = join(seams.root, 'codex', CODEX_PROTOCOL_VERSION)
   return {
+    name: platform.name,
     prefix,
     // Written once npm has finished: an install cut off part-way can leave the program's file.
     installed: join(prefix, 'installed'),
@@ -74,7 +77,7 @@ function placesOf(seams: CodexServerSeams) {
 /** Installs the pinned Codex afresh; null once it has, or what stopped it. */
 async function installCodex(
   seams: CodexServerSeams,
-  { prefix, installed, binary, home }: ReturnType<typeof placesOf>,
+  { prefix, installed, binary, home, name }: ReturnType<typeof placesOf>,
 ): Promise<ServerState | null> {
   rmSync(prefix, { recursive: true, force: true })
   const install = await seams.run(
@@ -88,14 +91,16 @@ async function installCodex(
       '--no-audit',
       '--no-fund',
       '--loglevel=error',
-      `@openai/codex@${CODEX_PROTOCOL_VERSION}`,
+      // Codex's own name for the program's package. Asked for by itself: as part of
+      // `@openai/codex` it is optional, and npm says nothing when its download fails.
+      `@openai/${name}@npm:@openai/codex@${CODEX_PROTOCOL_VERSION}-${name.slice('codex-'.length)}`,
     ],
     { PATH: `${seams.nodeFolder}:${process.env['PATH'] ?? ''}` },
+    AGENT_HOST_INSTALL_LIMIT_MS,
   )
   if (install.code !== 0)
     return serverStepFailed(install.output, "Couldn't install Codex on the server.")
-  // npm counts the program's own package as optional and finishes without it if that fails, so
-  // the install counts only once the program itself runs.
+  // The install counts only once the program itself runs.
   const version = await seams.run(binary, ['--version'], { CODEX_HOME: home })
   if (version.code !== 0)
     return serverStepFailed(
@@ -116,7 +121,7 @@ export async function codexServerReadiness(seams: CodexServerSeams): Promise<Ser
     const failed = await withProviderHomeLock(
       places.prefix,
       () => (existsSync(installed) ? null : installCodex(seams, places)),
-      { timeoutMs: AGENT_HOST_STEP_LIMIT_MS },
+      { timeoutMs: AGENT_HOST_INSTALL_LIMIT_MS },
     )
     if (failed !== null) return failed
   }

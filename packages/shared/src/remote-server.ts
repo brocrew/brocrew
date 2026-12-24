@@ -96,8 +96,14 @@ export function shellQuoted(text: string): string {
 /** Where BroCrew keeps its files on a server, under the account's home. A socket's path must stay short. */
 export const AGENT_HOST_ROOT = '.brocrew'
 
-/** How long the agent host lets one step run, such as a provider install. The app waits as long. */
+/** How long the agent host lets one step run, such as a provider's sign-in check. */
 export const AGENT_HOST_STEP_LIMIT_MS = 900_000
+
+/**
+ * How long an install on a server may take. A download that stands still ends by itself long before,
+ * so this is for a slow line: a provider's program is a few hundred megabytes.
+ */
+export const AGENT_HOST_INSTALL_LIMIT_MS = 2 * 60 * 60_000
 
 /** How long the app waits for the agent host to answer a question, and what it says after that. */
 export const AGENT_HOST_ANSWER_LIMIT_MS = 30_000
