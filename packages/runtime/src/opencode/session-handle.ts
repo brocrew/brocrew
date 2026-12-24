@@ -45,9 +45,9 @@ import type {
 import { ResumeError, StartRefused } from '../runtime'
 import type { SessionRef } from '../session-ref'
 import type { ToolAnswer } from '../tool-answer'
-import { isRecord, readOptionalString, readString } from '../wire-values'
+import { isRecord, readField, readNumber, readOptionalString, readString } from '../wire-values'
 import { endpointModelOf, opencodeModel, type PreparedLaunch } from './launch'
-import { modelFailure, NO_ANSWER, refusesTheModel } from './model-failure'
+import { howItFailed, modelFailure, NO_ANSWER, refusesTheModel } from './model-failure'
 import { OpencodeNormalizer, type MessageReceipt } from './normalize'
 import { mcpToolOf } from './tool-naming'
 import { elicitationAnswer, permissionAnswer, permissionCard, questionsOf } from './requests'
@@ -120,6 +120,8 @@ export class OpencodeSessionHandle implements SessionHandle {
   private closing: Promise<void> | null = null
   /** The model last found to have room for what every request carries. */
   private fitting: string | undefined
+  /** How the last try of a request failed, while the turn that asked it is being ended. */
+  private lastTry: Extract<RuntimeEvent, { type: 'error' }>['unanswered']
   /** Ends the wait for a model that is being loaded to see whether it has that room. */
   private checking: AbortController | undefined
 
@@ -128,7 +130,7 @@ export class OpencodeSessionHandle implements SessionHandle {
     private readonly prepared: PreparedLaunch,
     private readonly options: OpencodeSessionOptions,
   ) {
-    this.normalizer = new OpencodeNormalizer(prepared.mcpServers)
+    this.normalizer = new OpencodeNormalizer(prepared.mcpServers, prepared.service)
     this.approvals = new ApprovalModeSwitch(options.approvalMode)
     this.models = new NextTurnSetting(options.model)
     this.fitting = options.model
@@ -475,7 +477,10 @@ export class OpencodeSessionHandle implements SessionHandle {
         : refusesTheModel(message)
           ? { refusedOver: 'model' as const }
           : undefined
+    const how = said === undefined && !this.plainly(message) ? gaveUp(error) : undefined
+    this.lastTry = how && { ...how, from: this.prepared.service, gaveUp: true }
     this.completePrompt('failed', message, said)
+    this.lastTry = undefined
   }
 
   /**
@@ -561,7 +566,13 @@ export class OpencodeSessionHandle implements SessionHandle {
 
   private emit(event: RuntimeEvent): void {
     this.coalescer.feed(
-      event.type === 'error' ? { ...event, ...this.plainly(event.message) } : event,
+      event.type === 'error'
+        ? {
+            ...event,
+            ...this.plainly(event.message),
+            ...(this.lastTry && { unanswered: this.lastTry }),
+          }
+        : event,
     )
   }
 
@@ -789,6 +800,17 @@ function wordsOf(error: unknown): string {
     return readOptionalString(error.refusal, 'message') ?? error.message
   }
   return error instanceof Error ? error.message : String(error)
+}
+
+/** How the last try of a request failed, from what the program reports beside its words. */
+function gaveUp(error: unknown) {
+  if (!(error instanceof StdioRequestRefused)) return undefined
+  const data = readField(error.refusal, 'data')
+  return howItFailed({
+    type: readString(data, 'errorName'),
+    status: readNumber(data, 'status'),
+    message: wordsOf(error),
+  })
 }
 
 function isNoSuchSession(error: unknown): boolean {

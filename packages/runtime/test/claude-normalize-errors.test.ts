@@ -224,9 +224,12 @@ describe('a refused credential (110)', () => {
     expect(
       normalizeMessage(sdk({ ...frame, error: 'overloaded', error_status: 529 })),
     ).toMatchObject([{ fatal: false, unanswered: { attempt: 6, of: 10, overloaded: true } }])
+    expect(
+      normalizeMessage(sdk({ ...frame, error: 'server_error', error_status: 500 })),
+    ).toMatchObject([{ fatal: false, unanswered: { attempt: 6, of: 10, failed: true } }])
     // Another answer it tries again keeps its own words.
     expect(
-      normalizeMessage(sdk({ ...frame, error: 'server_error', error_status: 500 }))[0],
+      normalizeMessage(sdk({ ...frame, error: 'rate_limit', error_status: 429 }))[0],
     ).not.toHaveProperty('unanswered')
   })
 
@@ -250,8 +253,8 @@ describe('a refused credential (110)', () => {
     ])
   })
 
-  it('another server error, and a sub-agent that was overloaded, keep their words', () => {
-    expect(lastWord('API Error: 500 Internal server error.')[0]).not.toHaveProperty('unanswered')
+  it('a refusal, and a sub-agent that was overloaded, keep their words', () => {
+    expect(lastWord('API Error: 400 A fictional refusal.')[0]).not.toHaveProperty('unanswered')
     expect(lastWord('API Error: 529 Overloaded.', 'toolu_1')[0]).not.toHaveProperty('unanswered')
   })
 

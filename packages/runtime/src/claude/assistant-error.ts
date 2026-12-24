@@ -39,10 +39,18 @@ export function assistantErrorWords(error: string): string {
 }
 
 /**
- * Whether Claude Code's own notice says that the service stayed overloaded through every try. It
- * calls that a server error, so only its words tell it from another one.
+ * How a request failed that Claude Code stopped trying again, from its own notice: it calls each a
+ * server error, so only its words tell them apart. `undefined` for anything else.
  */
-export const saysItIsOverloaded = (notice: string): boolean => /\b529 Overloaded\b/i.test(notice)
+export function claudeGaveUp(notice: string) {
+  if (/\b529 Overloaded\b/i.test(notice))
+    return { overloaded: true as const, gaveUp: true as const }
+  if (/^API Error: (Repeated )?5\d\d\b/.test(notice))
+    return { failed: true as const, gaveUp: true as const }
+  if (/^API Error: (Connection|Unable to connect|Request timed out)/i.test(notice))
+    return { gaveUp: true as const }
+  return undefined
+}
 
 /** Whether Claude Code answered a change of model by refusing the model, not by failing to check it. */
 export function refusesTheModel(said: string): boolean {

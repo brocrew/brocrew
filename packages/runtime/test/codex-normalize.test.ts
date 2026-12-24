@@ -675,7 +675,7 @@ describe('normalizeNotification — full ThreadItem coverage + error shape (007 
       normalizeNotification('error', {
         error: {
           message: 'Your request could not be completed. Please log out and sign in again.',
-          codexErrorInfo: 'serverOverloaded',
+          codexErrorInfo: 'badRequest',
           additionalDetails: null,
         },
         willRetry: false,
@@ -702,9 +702,10 @@ describe('normalizeNotification — full ThreadItem coverage + error shape (007 
   it.each([
     ['Reconnecting... 2/5', null, true, { attempt: 2, of: 5 }],
     ['Reconnecting... waiting for network', null, true, {}],
-    // The service answered, or nothing is tried again: not a connection being looked for.
-    ['Reconnecting... 2/5', 503, true, undefined],
-    ['stream disconnected before completion', null, false, undefined],
+    ['Reconnecting... 2/5', 503, true, { attempt: 2, of: 5, failed: true }],
+    // The service refused the request: not something it gets over by itself.
+    ['Reconnecting... 2/5', 429, true, undefined],
+    ['stream disconnected before completion', null, false, { gaveUp: true }],
   ])('"%s" with status %s, tried again %s: unanswered %o', (said, status, again, fact) => {
     const event = lost(said, status, again)
     expect(event).toMatchObject({ type: 'error', message: said, fatal: false })

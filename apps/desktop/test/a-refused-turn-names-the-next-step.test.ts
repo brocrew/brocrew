@@ -12,7 +12,10 @@ import { applyEvent, createTranscript, THE_APPS_OWN_WORD } from '../src/renderer
  */
 
 /** The rows a person reads, live and from the record. */
-function rowsOf(provider: Provider, events: readonly TranscriptEvent[]): string[] {
+const rowsOf = (provider: Provider, events: readonly TranscriptEvent[]): string[] =>
+  noticesOf(provider, events).map(({ text }) => text)
+
+function noticesOf(provider: Provider, events: readonly TranscriptEvent[]) {
   const state = createTranscript()
   for (const event of events) {
     const recorded = JSON.parse(JSON.stringify(event)) as TranscriptEvent
@@ -28,7 +31,7 @@ function rowsOf(provider: Provider, events: readonly TranscriptEvent[]): string[
       row.errorFacts,
     )
   }
-  return state.items.flatMap((item) => (item.kind === 'notice' ? [item.text] : []))
+  return state.items.filter((item) => item.kind === 'notice')
 }
 
 const refused = (
@@ -250,6 +253,48 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
       failed({ providerFailure: { message: SAID } }),
     ])
     expect(rows).toEqual([`${name} is overloaded. Try again in a few minutes.`])
+  })
+
+  it.each<[string, object, string]>([
+    ['no answer came', {}, `No answer from ${name}. Try again in a few minutes.`],
+    [
+      'the service failed',
+      { failed: true },
+      `${name} has a problem on its side. Try again in a few minutes.`,
+    ],
+    [
+      'the model is overloaded',
+      { overloaded: true, anotherModelHelps: true },
+      `${name} is overloaded. Try again in a few minutes, or choose another model.`,
+    ],
+    [
+      'a named service did not answer',
+      { from: 'models.example.com' },
+      'No answer from models.example.com. Try again in a few minutes.',
+    ],
+  ])('once every try was in vain, one line says what to do: %s', (_, how, says) => {
+    const SAID = 'stream disconnected before completion: a fictional reason'
+    // What a provider reports in passing is kept, and not drawn: the line stays the last one.
+    const inPassing: RuntimeEvent = {
+      type: 'unknown',
+      provider,
+      category: 'lifecycle',
+      label: 'a/fictional-report',
+      raw: {},
+    }
+    const again = (attempt: number) =>
+      ({ ...tried(attempt), unanswered: { attempt, of: 5, ...how } }) as RuntimeEvent
+    const rows = noticesOf(provider, [
+      again(4),
+      inPassing,
+      again(5),
+      inPassing,
+      error(SAID, { unanswered: { ...how, gaveUp: true } }),
+      inPassing,
+      error(`turn failed: ${SAID}`),
+      failed({ providerFailure: { message: SAID } }),
+    ])
+    expect(rows.map(({ text, detail }) => [text, detail])).toEqual([[says, SAID]])
   })
 
   it('a second outage in the same turn, after the agent went on, is a line of its own', () => {
