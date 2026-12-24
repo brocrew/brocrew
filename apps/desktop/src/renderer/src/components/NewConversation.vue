@@ -665,7 +665,7 @@ watch(
               data-cy="server-folder"
               autocomplete="off"
               spellcheck="false"
-              placeholder="Empty: home folder"
+              placeholder="Empty: the agent’s own folder"
               :disabled="props.busy"
             />
           </div>
