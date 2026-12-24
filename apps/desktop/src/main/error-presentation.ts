@@ -190,7 +190,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       message,
       level: 'error',
       terminal: observed.fatal,
-      repeat: 'each',
+      repeat: 'same-message-once',
     })
   }
   if (observed.cause !== undefined)
