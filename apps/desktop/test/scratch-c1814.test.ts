@@ -357,7 +357,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     expect(handlesOf(a)).toHaveLength(before + 1)
   })
 
-  it('⚑ a start for a job’s time that comes due while starts due at once wait goes before them', { repeats: Number(process.env.SCRATCH_REPEATS ?? 300) }, async () => {
+  it('⚑ a start for a job’s time that comes due while starts due at once wait goes before them', { repeats: Number(process.env.SCRATCH_REPEATS ?? 80) }, async () => {
     const [a, b, c] = await aFirstLife(
       async ([first, second, third]) => {
         await lists(first!, NIGHTLY)
@@ -373,20 +373,34 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     restartsAt(local(9, 28, 14, 40))
     // A and B are due at once; C, at its job's lead.
     const t0 = performance.now()
-    const seen: Array<[number, number]> = []
-    const ticker = setInterval(() => {
-      const n = world.handles.length - handlesBefore
-      if (seen.at(-1)?.[1] !== n) seen.push([Math.round(performance.now() - t0), n])
-    }, 1)
     try {
       await waitFor(() => world.handles.length === handlesBefore + 1, 'the first start at once')
     } catch (error) {
-      console.log('SCRATCH-FAIL ' + JSON.stringify(seen) + ' handles=' + String(world.handles.length - handlesBefore))
+      const h = world.host as unknown as Record<string, unknown>
+      const wakes = [...(h.wakeUps as Map<string, { startAt: number; failed: number; timer: unknown; forATimeAhead: boolean }>)].map(
+        ([id, w]) => ({ id: id === a ? 'A' : id === b ? 'B' : id === c ? 'C' : id, startAt: w.startAt, failed: w.failed, timer: w.timer !== null, ahead: w.forATimeAhead }),
+      )
+      const due = [...(h.wakeUpsDue as Map<string, unknown>).keys()].map((id) => (id === a ? 'A' : id === b ? 'B' : id === c ? 'C' : id))
+      console.log(
+        'SCRATCH-FAIL ' +
+          JSON.stringify({
+            waitedMs: Math.round(performance.now() - t0),
+            handlesNow: world.handles.length - handlesBefore,
+            clock: world.clock,
+            wakes,
+            due,
+            holdsATurn: h.aWakeUpHoldsATurn,
+            inFlight: [...(h.startsInFlight as Map<string, unknown>).keys()].length,
+            reserved: [...(h.startsReserved as Map<string, unknown>).keys()].length,
+            slots: [...(h.slots as Map<string, unknown>).keys()].length,
+            pacedAgoMs: Math.round(performance.now() - (h.lastPacedStart as number)),
+            warns: world.warnSpy.mock.calls.map((x) => String(x[0]).slice(0, 200)),
+            infos: world.infoSpy.mock.calls.map((x) => String(x[0]).slice(0, 120)),
+          }),
+      )
       throw error
-    } finally {
-      clearInterval(ticker)
     }
-    console.log('SCRATCH-OK ' + JSON.stringify(seen))
+    console.log('SCRATCH-OK ' + String(Math.round(performance.now() - t0)))
     world.clock = DUE - LEAD
     timerCall(wakeUpsOf(world.host).get(c)?.timer ?? null).fn()
     await waitFor(() => world.handles.length === handlesBefore + 3, 'all three to be started')

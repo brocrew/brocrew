@@ -1,0 +1,73 @@
+# Scratch (never merged): one test repeated on a Windows runner, the way the Windows suite runs it, to see how often its first start fails to come.
+name: Repeat a test on Windows
+
+on:
+  push:
+    tags: ['repeat-1814-*']
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: '1'
+      BROCREW_VITEST_NODE_ONLY: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: plain, spin: 0 }
+          - { name: loaded, spin: 3 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Use the profile's temp folder by its long name
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
+          "TEMP=$temp" >> $env:GITHUB_ENV
+          "TMP=$temp" >> $env:GITHUB_ENV
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --config.package-import-method=copy
+      - name: Give the runner the two CLI homes
+        run: mkdir -p ~/.claude ~/.codex
+      - name: The test, repeated
+        run: |
+          mkdir -p repeat
+          spinners=()
+          for ((n = 0; n < ${{ matrix.spin }}; n++)); do
+            node -e "for(;;){}" & spinners+=($!)
+          done
+          nproc || true
+          start=$(date +%s)
+          rounds=0
+          while [ $(( $(date +%s) - start )) -lt 1500 ]; do
+            rounds=$((rounds + 1))
+            pnpm exec vitest run --project '!dom' --no-file-parallelism apps/desktop/test/scratch-c1814.test.ts -t "comes due while starts due" > repeat/round-$rounds.log 2>&1 || true
+            sed 's/\x1b\[[0-9;]*m//g' repeat/round-$rounds.log | grep -E "SCRATCH-FAIL" | cut -c1-1500 || true
+            sed 's/\x1b\[[0-9;]*m//g' repeat/round-$rounds.log | grep -E "^ +Tests " || true
+          done
+          for pid in "${spinners[@]}"; do kill "$pid" 2>/dev/null || true; done
+          echo "rounds=$rounds"
+          cat repeat/round-*.log | sed 's/\x1b\[[0-9;]*m//g' | grep -E "SCRATCH" > repeat/all-scratch.txt || true
+          echo "ok: $(grep -c SCRATCH-OK repeat/all-scratch.txt || true)  failed: $(grep -c SCRATCH-FAIL repeat/all-scratch.txt || true)"
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repeat-${{ matrix.name }}
+          path: repeat
