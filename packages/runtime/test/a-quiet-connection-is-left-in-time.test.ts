@@ -19,10 +19,15 @@ afterEach(async () => {
   for (const end of ends.splice(0).reverse()) await end()
 })
 
-/** A tool's server that announces how long it keeps a quiet connection. */
-async function aToolServer(keepsMs: number) {
+/**
+ * A tool's server that keeps a quiet connection for so long. It announces that, unless it answers
+ * with an event stream as MCP servers do: those set the connection header themselves.
+ */
+async function aToolServer(keepsMs: number, announces = true) {
   const connections: { readonly socket: Socket; leftBy?: 'the app' | 'the server' }[] = []
   const server = createServer({ keepAliveTimeout: keepsMs }, (incoming, reply) => {
+    if (!announces)
+      reply.writeHead(200, { 'content-type': 'text/event-stream', connection: 'keep-alive' })
     incoming.resume().on('end', () => reply.end('answered'))
   })
   server.on('connection', (socket) => {
@@ -92,6 +97,14 @@ it("leaves a tool server's quiet connection before that server closes it", async
   expect((await call()).body).toBe('answered')
   expect(connections).toHaveLength(2)
 })
+
+it('leaves in time when the server closes after five seconds without announcing it', async () => {
+  const { url, connections } = await aToolServer(5_000, false)
+  const { call } = await throughBothEnds(url)
+  expect((await call()).body).toBe('answered')
+  await vi.waitFor(() => expect(connections[0]!.leftBy).toBeDefined(), { timeout: 8_000 })
+  expect(connections[0]!.leftBy).toBe('the app')
+}, 10_000)
 
 it('sends calls that follow each other over one connection, until the conversation ends', async () => {
   const { url, connections } = await aToolServer(60_000)

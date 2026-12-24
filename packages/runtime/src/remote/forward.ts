@@ -41,8 +41,14 @@ const ONE_CONNECTION = new Set([
  */
 const PROVIDER_CONNECTION_KEPT_MS = 600_000
 
-/** How long the app keeps its own quiet connection to a tool's server. */
-const SERVER_CONNECTION_KEPT_MS = 30_000
+/**
+ * How long the app keeps its own quiet connection to a tool's server. Many tool servers close one
+ * after five seconds, and those that answer with an event stream don't announce it. On this
+ * computer and its network a new connection costs next to nothing; to a server further away it
+ * costs up to half a second, and those keep theirs for longer.
+ */
+const HTTP_CONNECTION_KEPT_MS = 4_000
+const HTTPS_CONNECTION_KEPT_MS = 30_000
 
 type Headers = Record<string, string | string[]>
 
@@ -325,11 +331,10 @@ export function offerForwarding(
   ) => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
   files?: PluginCallFiles,
 ): { dispose(): void } {
-  // The limit is for connections between calls: it ends no quiet reply. Only with one does Node
+  // The limits are for connections between calls: they end no quiet reply. Only with one does Node
   // leave a connection sooner when its server has announced closing it sooner.
-  const kept = { keepAlive: true, timeout: SERVER_CONNECTION_KEPT_MS }
-  const plain = new Agent(kept)
-  const secure = new SecureAgent(kept)
+  const plain = new Agent({ keepAlive: true, timeout: HTTP_CONNECTION_KEPT_MS })
+  const secure = new SecureAgent({ keepAlive: true, timeout: HTTPS_CONNECTION_KEPT_MS })
   const open = new Map<string, AbortController>()
   const send = (
     asked: Forwarded,
