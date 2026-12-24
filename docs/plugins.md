@@ -10,7 +10,7 @@ Plugins let agents use other programs and services. Open **Settings → Plugins*
 | **ElevenLabs** | Speak aloud on your computer                                                                         | An ElevenLabs API key. The text goes to ElevenLabs, and speech uses your credits.                                                                  |
 
 - **Updating.** When there is a newer version, the plugin's card shows **Update**. BroCrew can also install it by itself when it starts, if the new version asks for nothing new.
-- **Uninstalling.** Chrome's profiles and downloads stay on your computer. WhatsApp is unlinked from your phone, and the messages the plugin kept are deleted. Google's accounts are disconnected. The ElevenLabs key and your agents' choice of voices are deleted. If WhatsApp or Google can't be reached, BroCrew says what to remove yourself.
+- **Uninstalling.** Chrome's profiles and downloads stay on your computer. WhatsApp, Google and ElevenLabs delete what they kept there, including your ElevenLabs key and the files agents saved with WhatsApp or Google. Copy what you want to keep first. WhatsApp is also unlinked from your phone, and your Google accounts are disconnected; if that can't be confirmed, BroCrew tells you where to do it yourself.
 - **Safety.** BroCrew downloads plugins from their GitHub releases and checks them before they run. Plugins run with your computer user’s rights; they are not sandboxed. See [Safety](safety.md).
 
 ## If something doesn't work
