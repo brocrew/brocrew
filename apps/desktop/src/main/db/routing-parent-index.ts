@@ -1,3 +1,5 @@
+import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { freemem } from 'node:os'
 import type { AppDatabase } from './connection'
 import { TURN_ENDING_EVIDENCE_INDEX, TURN_ENDING_EVIDENCE_TERM } from './turn-ending-evidence'
 import { CARD_TARGET } from './card-target-index'
@@ -59,6 +61,39 @@ const RETIRED_INDEXES = [
 ]
 
 const secondsSince = (began: number): string => ((performance.now() - began) / 1000).toFixed(1)
+
+const READ_AHEAD_PIECE = 4 * 1024 * 1024
+
+/**
+ * A build reads nearly the whole file in small pieces, each a random read, which a disk whose cache is cold serves at a few
+ * megabytes a second: 10 minutes for an 11 GB file on a hosted Windows machine, against 28 s to read the file once in large
+ * pieces and 6 s to build once it is cached. So before the first build the file is read through once, only when it is
+ * smaller than the memory free now (otherwise it would not stay cached, and the pass would only add to the time). It only
+ * reads; if it cannot, the indexes are built as before.
+ */
+function readTheFileAhead(
+  db: AppDatabase,
+  said: (line: string) => void,
+  freeMemory: () => number,
+): void {
+  const began = performance.now()
+  let file: number | undefined
+  try {
+    const size = statSync(db.name).size
+    if (size >= freeMemory()) {
+      said(`did not read the file through before the indexes: its ${Math.round(size / 1e6)} MB do not fit the memory free now`)
+      return
+    }
+    file = openSync(db.name, 'r')
+    const piece = Buffer.allocUnsafe(READ_AHEAD_PIECE)
+    while (readSync(file, piece, 0, piece.length, null) > 0) continue
+    said(`read the file through once before the indexes, ${Math.round(size / 1e6)} MB, in ${secondsSince(began)} s`)
+  } catch (error) {
+    said(`could not read the file through before the indexes (${error instanceof Error ? error.message : String(error)}); they are built without`)
+  } finally {
+    if (file !== undefined) closeSync(file)
+  }
+}
 const pagesInUse = (db: AppDatabase): number =>
   Number(db.pragma('page_count', { simple: true })) -
   Number(db.pragma('freelist_count', { simple: true }))
@@ -70,13 +105,15 @@ const pagesInUse = (db: AppDatabase): number =>
  *
  * An index that exists is never rebuilt, so one whose definition changes takes a new name, and the old name goes on the retired list.
  * Each index built or dropped is said with its time, and a build with the space it took. Before each build, `building` is told how
- * many of the missing indexes are built and how many were missing when this open began.
+ * many of the missing indexes are built and how many were missing when this open began. When any is missing, the file is first read
+ * through once ({@link readTheFileAhead}), if `freeMemory()` says it fits.
  */
 export function createRoutingParentIndex(
   db: AppDatabase,
   warn: (line: string) => void = console.warn,
   said: (line: string) => void = () => undefined,
   building: (done: number, total: number) => void = () => undefined,
+  freeMemory: () => number = freemem,
 ): void {
   const failed = (doing: string, began: number, error: unknown) =>
     warn(
@@ -93,6 +130,7 @@ export function createRoutingParentIndex(
     }
   }
   const missing = INDEXES.filter(({ name }) => !inTheSchema(db, 'index', name))
+  if (missing.length > 0) readTheFileAhead(db, said, freeMemory)
   for (const [done, { name, on }] of missing.entries()) {
     building(done, missing.length)
     const began = performance.now()
