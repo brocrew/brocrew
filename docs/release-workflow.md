@@ -43,6 +43,7 @@ A release is one run of `.github/workflows/release.yml`, started by a version ta
    | `latest-mac.yml` | |
 
 5. The release's required reviewer opens the draft, reads its files and notes, and approves the `release` deployment in Actions. The release then becomes public and latest.
+6. Right after publishing, update from the previous public version inside the app, on Windows and on a Mac: download the update, then press the button a person presses ("Restart to update" on Windows, "Update now" on a Mac). The check fails unless the new version comes back by itself with the data. The upgrade test in step 3 runs the installer itself, so it does not show this. `updates.restartNow()` works only on a Mac; on Windows the button calls `updates.restartWhenQuiet()`.
 
 If a job fails, nothing is public. Use "Re-run failed jobs" for a flaky step: re-running a build re-runs the upgrade test and the draft after it. A source fix needs a new version tag. Re-running the draft replaces an earlier draft of the same version; a version that is already published is never replaced.
 
@@ -52,6 +53,8 @@ If a job fails, nothing is public. Use "Re-run failed jobs" for a flaky step: re
 2. Run the upgrade path on main over the original signed files. Dispatch `upgrade-path.yml` with `original_run_id`, both artifact IDs, the candidate and predecessor SHAs, and the release version, and wait for it to pass.
 3. Push `vX.Y.Z-mac-signing-check.recovery` on the main commit that upgrade run passed on. That tag starts nothing by itself.
 4. Dispatch `release.yml` on that tag with `original_run` and `upgrade_run`.
+
+If main's test scripts no longer fit the released app (they ask for something it doesn't have), use the released commit plus only the harness fix, on its own branch, for steps 2 and 3.
 
 The run checks that the original run is for the release tag's commit and still has its release files (from whichever attempt uploaded them), and that the upgrade run passed on the commit the recovery tag points at. It then drafts and publishes those original files behind the same `release` approval. Nothing is rebuilt, re-signed or retagged.
 
