@@ -132,6 +132,25 @@ it.each(['timer', 'header'] as const)(
   },
 )
 
+it('says under the header why the link failed, with what to try next', async () => {
+  const f = await dropped()
+  const reason = 'ssh: connect to host lan-box port 22: No route to host'
+  const auth = { state: 'unknown', reason, server: 'cannot-connect', linkFailed: true } as const
+  const check = vi.spyOn(f.door, 'ownStanding')
+  const looked = () =>
+    executeRuntimeCommand(f.app, f.sink, { kind: 'look', sessionId: f.id, checkStatus: true })
+  try {
+    check.mockResolvedValue({ offered: false, auth: { ...auth, hint: 'Allow it in Settings.' } })
+    await expect(looked()).resolves.toMatchObject({
+      liveness: { state: 'disconnected', detail: `${reason}. Allow it in Settings.` },
+    })
+    check.mockResolvedValue({ offered: false, auth })
+    await expect(looked()).resolves.toMatchObject({ liveness: { detail: reason } })
+  } finally {
+    await f.done()
+  }
+})
+
 it('reattaches to a reachable older host without making readiness a prerequisite', async () => {
   const f = await dropped()
   const check = vi.spyOn(f.door, 'ownStanding').mockResolvedValue({
