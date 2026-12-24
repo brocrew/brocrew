@@ -133,7 +133,7 @@ async function fixture(
         closed.add(handle)
       }
     })
-    Object.assign(handle, { checkSignIn, signInRenewedHere: async () => renewedHere })
+    Object.assign(handle, { checkSignIn, signInIsTheSameAccount: async () => renewedHere })
     const index = handles.length
     const send = handle.send.bind(handle)
     vi.spyOn(handle, 'send').mockImplementation(async (text, ...rest) => {

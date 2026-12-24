@@ -158,9 +158,9 @@ export class SignInReopens {
         )
           return
         if ((await session.handle.checkSignIn?.()) !== true) return
-        // A login this app renewed, for whichever conversation, is the same account's; one replaced
+        // Only where the login is certainly the same account's does any turn go on; one replaced
         // elsewhere may be another's, and then only a person has the work go on.
-        const sameAccount = rejected && (await session.handle.signInRenewedHere?.()) === true
+        const sameAccount = (await session.handle.signInIsTheSameAccount?.()) === true
         const refusedLogin = this.host.refusedLoginOfSession(session)
         if (
           rejected &&
@@ -190,9 +190,9 @@ export class SignInReopens {
         }
         if (this.host.slots().has(session.id)) return
         if (this.host.keptStopped(session.id)) return
-        // A turn refused on a login renewed since goes on once it has looked at what it did. An
-        // account change can carry only an accepted give on; the thread retains its input. A
-        // carried-on turn is never retried.
+        // A turn refused on a login replaced by the same account's goes on once it has looked at
+        // what it did. An account change can carry only an accepted give on; the thread retains its
+        // input. A carried-on turn is never retried.
         const failedRef = session.handle.ref
         const recordedRef = this.deps.store.findLive(session.id)?.ref
         const sameFailedThread =
@@ -201,14 +201,15 @@ export class SignInReopens {
           recordedRef.sessionId === failedRef.sessionId &&
           recordedRef.cwd === failedRef.cwd &&
           recordedRef.rotation === failedRef.rotation
+        const looksFirst = sameAccount && sameFailedThread
         const carryOn =
-          (!rejected || (sameAccount && sameFailedThread)) &&
+          (looksFirst ||
+            (!rejected &&
+              providerAuthPolicies[session.provider].copy.carriesAcceptedAfterAccountChange &&
+              session.itsSignInMovedOn === true)) &&
           session.itCarriedOnAfterARepair !== true &&
-          wasFor?.words === true &&
-          (rejected ||
-            (providerAuthPolicies[session.provider].copy.carriesAcceptedAfterAccountChange &&
-              session.itsSignInMovedOn === true))
-            ? this.host.whatACarryOnWouldAnswer(session, !rejected)
+          wasFor?.words === true
+            ? this.host.whatACarryOnWouldAnswer(session, !looksFirst)
             : null
         const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
         if (renewed) this.host.renewedForItsReopen().add(session.id)
@@ -230,7 +231,7 @@ export class SignInReopens {
           await this.host.carryOnAfterARepair(
             session.id,
             carryOn,
-            rejected && failedRef !== null && wasFor !== undefined
+            looksFirst && failedRef !== null && wasFor !== undefined
               ? {
                   text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),
                   ref: failedRef,
