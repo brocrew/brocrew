@@ -12,7 +12,8 @@ import {
   waitFor,
   type Job,
 } from './scheduled-jobs-provider-fixture'
-import { aWakeUpWorld, type KeptAttemptsRead, type WordsInARow } from './lib/wake-up-world'
+import { aWakeUpWorld, GAP, type KeptAttemptsRead, type WordsInARow } from './lib/wake-up-world'
+import { waitsOnEvents } from './helpers/test-timing'
 
 /**
  * D-029: a launch, a restart and a quit plan the wake-ups of stopped conversations whose jobs
@@ -370,9 +371,31 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     )
     if (a === undefined || b === undefined || c === undefined) throw new Error('three were opened')
     const handlesBefore = world.handles.length
-    restartsAt(local(9, 28, 14, 40))
-    // A and B are due at once; C, at its job's lead.
-    await waitFor(() => world.handles.length === handlesBefore + 1, 'the first start at once')
+    // ⚑ The pause before the second start is waited for by the host's own timer for it, not by looks
+    // at the clock: looks that come late (a runner that stalls) would find both starts, and C must
+    // come due once the first has ended and the pause has begun, as the line looks again at who goes
+    // next after each part of it.
+    const pause = waitsOnEvents()
+    let pauseBegan = false
+    const setTimeoutSpied = globalThis.setTimeout
+    globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
+      const timer = setTimeoutSpied(...args)
+      if (args[1] === GAP) {
+        pauseBegan = true
+        pause.somethingHappened()
+      }
+      return timer
+    }) as typeof setTimeout
+    try {
+      restartsAt(local(9, 28, 14, 40))
+      // A and B are due at once; C, at its job's lead.
+      await pause.waitFor(
+        () => pauseBegan && world.handles.length === handlesBefore + 1,
+        'the first start at once, and the pause before the second',
+      )
+    } finally {
+      globalThis.setTimeout = setTimeoutSpied
+    }
     world.clock = DUE - LEAD
     timerCall(wakeUpsOf(world.host).get(c)?.timer ?? null).fn()
     await waitFor(() => world.handles.length === handlesBefore + 3, 'all three to be started')
