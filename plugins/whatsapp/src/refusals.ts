@@ -12,6 +12,9 @@ export const REFUSALS = Object.freeze({
   'two-groups': "Two groups have this name. Use the group's id from list_groups.",
   'file-type': "This file can't be sent: its type isn't allowed.",
   'no-media': 'Media unavailable. Try another message.',
+  'media-not-fetched':
+    "This photo or file couldn't be fetched from WhatsApp. Try again in a minute; if it stays like this, WhatsApp may no longer have it.",
+  'cannot-answer': "WhatsApp can't answer that right now. Try again in a minute.",
   busy: 'Plugin busy. Try again.',
   'not-sent':
     "This message was not sent: it didn't get through to WhatsApp. Try again in a minute; if it stays like this, the person can check the internet connection.",

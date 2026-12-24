@@ -449,6 +449,10 @@ describe('reading', () => {
     expect((await call('get_media', { chat: INES, message: 'MSG00001' })).content[0].text).toBe(
       refused(REFUSALS['no-media']),
     )
+    bridge.mediaError = 'download_failed'
+    expect((await call('get_media', { chat: INES, message: 'MSG00001' })).content[0].text).toBe(
+      refused(REFUSALS['media-not-fetched']),
+    )
   })
 
   it('returns a downloaded document without requiring a photo or PDF kind', async () => {
@@ -727,7 +731,7 @@ describe('sending', () => {
 
   it('passes on an answer of the bridge that it has no sentence for', async () => {
     const { client, bridge } = await boot({ read: true })
-    const reply = { status: 503, body: { error: 'unavailable', detail: 'Connection closed' } }
+    const reply = { status: 503, body: { error: 'something_new', detail: 'Connection closed' } }
     vi.spyOn(bridge, 'call').mockResolvedValueOnce(reply)
     expect(
       await client.callTool({ name: 'search_contacts', arguments: { query: 'Ines' } }),
@@ -735,6 +739,12 @@ describe('sending', () => {
       isError: true,
       content: [{ type: 'text', text: `Error: ${JSON.stringify(reply)}` }],
     })
+  })
+
+  it('says so when the stored messages cannot be read', async () => {
+    const { text, bridge } = await boot({ read: true })
+    vi.spyOn(bridge, 'call').mockResolvedValueOnce({ status: 503, body: { error: 'unavailable' } })
+    expect(await text('list_chats')).toBe(refused(REFUSALS['cannot-answer']))
   })
 
   it('names the switch in Settings while no group can be written to', async () => {

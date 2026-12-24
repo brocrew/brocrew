@@ -81,6 +81,28 @@ it('a call cancelled while it waits for the tab says so and never acts', async (
   expect(page.mouseCalls).toEqual([])
 })
 
+it.each([
+  [{ text: 'Paid' }, 'the text "Paid" did not appear'],
+  [{ text: 'Paid', state: 'hidden' }, 'the text "Paid" did not go away'],
+  [{ ref: 'e1' }, 'ref e1 did not appear'],
+  [{ urlIncludes: '/done' }, 'the address did not come to contain "/done"'],
+  [{ loadState: 'load' }, 'the page did not reach load'],
+])('wait_for says what did not happen: %o', async (args, missed) => {
+  const { page, tabId, locator, failure } = await setup()
+  const late = Object.assign(new Error('Timeout 1000ms exceeded.\nCall log:\n  - waiting'), {
+    name: 'TimeoutError',
+  })
+  vi.spyOn(page, 'getByText').mockReturnValue(locator as never)
+  vi.spyOn(locator, 'waitFor').mockRejectedValue(late)
+  Object.assign(page, {
+    waitForURL: () => Promise.reject(late),
+    waitForLoadState: () => Promise.reject(late),
+  })
+  expect(await failure('wait_for', { tabId, ...args, timeoutMs: 1000 })).toBe(
+    `${missed} in the time given; snapshot shows the page as it is now`,
+  )
+})
+
 it('a cancelled wait_for releases its tab for the next call', async () => {
   const { h, page, tabId, locator, failure } = await setup()
   const entered = Promise.withResolvers<void>()

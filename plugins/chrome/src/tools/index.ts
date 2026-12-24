@@ -183,7 +183,7 @@ export function buildToolDefs(): ToolDef[] {
       spec: {
         name: 'delete_browser_profile',
         description:
-          'Delete a local profile: closes its Chrome and removes its files. Shared global profiles require a fresh global deletion confirmation in Settings → Plugins → Chrome.',
+          'Delete a local profile: closes its Chrome and removes its files. Only the user can delete a shared profile, in Settings → Plugins → Chrome.',
         props: { profile: profileName },
         required: ['profile'],
       },
@@ -191,6 +191,10 @@ export function buildToolDefs(): ToolDef[] {
         const name = a.profile as string
         const rec = deps.store.get(name)
         if (!rec) throw new ToolError(`profile "${name}" does not exist`)
+        if (deps.store.shared?.view(name).shared === true)
+          throw new ToolError(
+            `nothing was closed or deleted: "${name}" is a shared profile, and only the user can delete it, in Settings → Plugins → Chrome`,
+          )
         deps.logger?.info('admin action', {
           action: 'delete',
           profile: name,

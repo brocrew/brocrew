@@ -587,3 +587,25 @@ it('set_setting refuses a foreign owner and keeps the reservation through atomic
   expect(JSON.parse(fs.readFileSync(preferences, 'utf8')).translate.enabled).toBe(false)
   f.store.shared.acquire('fern').release()
 })
+
+it('an agent deleting a shared profile hears who can, and its Chrome stays open', async () => {
+  const f = fixture()
+  f.store.create('fern', 'panel')
+  await f.browser.ensure('fern')
+  const tools = createAgentChromeTools({
+    store: f.store,
+    browser: f.browser,
+    tabs: new TabRegistry(),
+    windows: createWindowTasks({ browser: f.browser }),
+    serializer: createKeyedSerializer(),
+    guard: () => ({ roots: [f.config.workspace], hostHome: '', mount: '', maxBytes: 1000 }),
+    downloadsRoot: f.config.downloadsRoot,
+  })
+  await expect(
+    tools
+      .find((t) => t.definition.name === 'delete_browser_profile')!
+      .execute({ profile: 'fern' }, {}),
+  ).rejects.toThrow(/only the user can delete it, in Settings → Plugins → Chrome/)
+  expect(f.browser.state('fern')).not.toBeNull()
+  expect(f.store.get('fern')).toBeDefined()
+})

@@ -56,6 +56,7 @@ describe.skipIf(!enabled)('native Playwright action cancellation in an isolated 
       (timeout, signal) => page.getByText('never appears').waitFor({ timeout, signal }),
       stop.signal,
       Date.now() + 10_000,
+      'the text did not appear',
     )
     await new Promise((resolve) => setTimeout(resolve, 50))
     stop.abort()
