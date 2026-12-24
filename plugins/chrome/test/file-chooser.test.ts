@@ -343,7 +343,7 @@ it('catches for an action that begins while the catching of the one before it ru
 it('reports the chooser on a failed action without repeating the note on the next call', async () => {
   const tabId = await openFixture()
   const ref = await uploadControl(tabId)
-  await expect(call('download', { tabId, ref, timeoutMs: 1000 })).rejects.toThrow(
+  await expect(call('download', { tabId, ref, timeoutMs: 5000 })).rejects.toThrow(
     /nothing was chosen.*timeout/i,
   )
   expect(await call('snapshot', { tabId })).not.toContain('Nothing was chosen')
