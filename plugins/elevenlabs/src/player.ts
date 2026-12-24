@@ -8,6 +8,8 @@ interface Command {
   stdin?: string
 }
 
+// PowerShell otherwise searches every installed module first: 20 to 24 s on a hosted PC with 274.
+const ownModules = '$env:PSModulePath = "$PSHOME\\Modules"'
 const readInput =
   '$ErrorActionPreference = "Stop"; $inputText = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]::UTF8).ReadToEnd()'
 const speakScript = `
@@ -69,7 +71,7 @@ export function systemPlayer({
       '-NonInteractive',
       '-STA',
       '-EncodedCommand',
-      Buffer.from(readInput + '\n' + script, 'utf16le').toString('base64'),
+      Buffer.from([ownModules, readInput, script].join('\n'), 'utf16le').toString('base64'),
     ],
     stdin,
   })

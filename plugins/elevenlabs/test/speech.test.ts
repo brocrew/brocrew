@@ -432,7 +432,10 @@ it('passes both Windows inputs on stdin with fixed PowerShell commands', async (
     expect(command.file).toContain('powershell.exe')
     expect(command.stdin).toBe(stdin)
     expect(command.args).not.toContain(stdin)
-    expect(Buffer.from(command.args.at(-1)!, 'base64').toString('utf16le')).toContain(library)
+    const script = Buffer.from(command.args.at(-1)!, 'base64').toString('utf16le')
+    expect(script).toContain(library)
+    // Before anything else, or PowerShell searches every module on the PC and starts very late.
+    expect(script.split('\n')[0]).toBe('$env:PSModulePath = "$PSHOME\\Modules"')
     expect(env).toEqual({ SystemRoot: 'C:\\Windows', WINDIR: 'C:\\Windows' })
   }
 })
