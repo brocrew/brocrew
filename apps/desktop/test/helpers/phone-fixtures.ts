@@ -72,7 +72,10 @@ export function oneConversationHost(opened: ReturnType<typeof handover>, run: st
 export async function servePhoneOver(
   host: object,
   options: Partial<
-    Pick<Parameters<typeof servePhone>[0], 'handFile' | 'beat' | 'themes' | 'localZone' | 'port'>
+    Pick<
+      Parameters<typeof servePhone>[0],
+      'handFile' | 'beat' | 'themes' | 'localZone' | 'port' | 'host'
+    >
   > = {},
 ): Promise<PhoneAccess> {
   // Commands, and so events, only come once a phone has paired, after `access` is set.
