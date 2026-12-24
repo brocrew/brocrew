@@ -1,4 +1,5 @@
 import {
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -49,5 +50,45 @@ describe('the workspace sign-in through a linked folder', () => {
     writeFileSync(held, renewed)
     for (const profile of ['brobot', 'fern'])
       expect(readFileSync(join(homeOf(profile), 'auth.json'), 'utf8')).toBe(renewed)
+  })
+
+  it.each(['brobot', 'fern'])(
+    'a sign-in file that was gone while %s started is found again once it is back',
+    async (starts) => {
+      const managed = join(root, 'workspace')
+      const { homeOf } = codexHomesUnder(() => managed)
+      for (const profile of ['brobot', 'fern']) mkdirSync(homeOf(profile), { recursive: true })
+      const computers = join(root, 'computer', 'auth.json')
+      mkdirSync(join(root, 'computer'))
+      const write = (key: string) =>
+        writeFileSync(
+          computers,
+          JSON.stringify(signIn('acct-fictional', key, '2026-11-24T09:00:00Z')),
+        )
+      write('key-one')
+      symlinkSync(computers, join(homeOf('brobot'), 'auth.json'))
+      const options = { managedRoot: managed, ownHome: homeOf('brobot') }
+      for (const profile of ['brobot', 'fern']) await shareCodexSignIn(homeOf(profile), options)
+
+      rmSync(computers)
+      await expect(shareCodexSignIn(homeOf(starts), options)).rejects.toThrow(
+        'this workspace has no Codex sign-in yet',
+      )
+      write('key-two')
+      for (const profile of ['brobot', 'fern'])
+        expect(readFileSync(join(homeOf(profile), 'auth.json'), 'utf8')).toContain('key-two')
+    },
+  )
+
+  it('a link to anywhere else that leads nowhere is still removed', async () => {
+    const managed = join(root, 'workspace')
+    const { homeOf } = codexHomesUnder(() => managed)
+    const own = homeOf('brobot')
+    mkdirSync(own, { recursive: true })
+    symlinkSync(join(root, 'never-there.json'), join(own, 'auth.json'))
+    await expect(shareCodexSignIn(own, { managedRoot: managed, ownHome: own })).rejects.toThrow(
+      'this workspace has no Codex sign-in yet',
+    )
+    expect(lstatSync(join(own, 'auth.json'), { throwIfNoEntry: false })).toBeUndefined()
   })
 })
