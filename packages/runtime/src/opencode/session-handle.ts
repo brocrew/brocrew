@@ -47,7 +47,7 @@ import type { SessionRef } from '../session-ref'
 import type { ToolAnswer } from '../tool-answer'
 import { isRecord, readOptionalString, readString } from '../wire-values'
 import { endpointModelOf, opencodeModel, type PreparedLaunch } from './launch'
-import { modelFailure, refusesTheModel } from './model-failure'
+import { modelFailure, NO_ANSWER, refusesTheModel } from './model-failure'
 import { OpencodeNormalizer, type MessageReceipt } from './normalize'
 import { mcpToolOf } from './tool-naming'
 import { elicitationAnswer, permissionAnswer, permissionCard, questionsOf } from './requests'
@@ -106,6 +106,8 @@ export class OpencodeSessionHandle implements SessionHandle {
   private unrunnable: ReadonlySet<string> = new Set()
   /** Notifications that said something, counted so a run's end is not read across new output. */
   private heard = 0
+  /** What the model has given to the prompt that is out. */
+  private given: 'nothing' | 'thoughts' | 'an answer' = 'nothing'
   private following = false
   /** Set while a stopped session is being closed and resumed. */
   private reopened: Promise<void> | undefined
@@ -418,6 +420,8 @@ export class OpencodeSessionHandle implements SessionHandle {
       throw new Error(`Not sent: /${command} can’t run here.`)
     }
     this.accepted = onInputAccepted
+    // A turn that only condenses the conversation is asked for no answer.
+    this.given = /^\/compact\b/.test(text) ? 'an answer' : 'nothing'
     void this.transport
       .request('session/prompt', {
         sessionId: this.sessionRef!.sessionId,
@@ -452,7 +456,8 @@ export class OpencodeSessionHandle implements SessionHandle {
     if (stop === 'max_tokens') {
       this.push({ type: 'error', message: 'The answer reached the output limit.', fatal: false })
     }
-    this.completePrompt(stop === 'cancelled' ? 'interrupted' : 'completed')
+    if (stop === 'end_turn' && this.given === 'thoughts') this.completePrompt('failed', NO_ANSWER)
+    else this.completePrompt(stop === 'cancelled' ? 'interrupted' : 'completed')
   }
 
   private async refused(error: unknown): Promise<void> {
@@ -565,6 +570,8 @@ export class OpencodeSessionHandle implements SessionHandle {
   }
 
   private push(event: RuntimeEvent): void {
+    if (event.type === 'assistant_delta' || event.type === 'tool_call') this.given = 'an answer'
+    else if (event.type === 'thinking' && this.given === 'nothing') this.given = 'thoughts'
     if (!this.machine.isTerminal) this.emit(event)
   }
 

@@ -1,10 +1,13 @@
 import type { ErrorPresentation } from '../events-lifecycle'
 
+export const NO_ANSWER = 'The model gave no answer. Try again, or choose another model.'
+
 export const CANT_USE_TOOLS = 'This model can’t use tools. Pick another model.'
 
 const NO_TOOLS_SAID = /does not support tools/i
 const TOO_SMALL_SAID =
   /exceeds the available context size|longer than the context length|exceeds the context length|maximum context length|context_length_exceeded|compaction request cannot be reduced/i
+const NO_ANSWER_SAID = /response remained empty|gave no answer/i
 const NOT_REACHED_SAID = /ECONNREFUSED|unable to connect/i
 
 /** Whether the server refused the model itself, as one that was removed. */
@@ -29,6 +32,7 @@ export function modelFailure(
   let message: string
   if (NO_TOOLS_SAID.test(said)) message = CANT_USE_TOOLS
   else if (TOO_SMALL_SAID.test(said)) message = tooLittleContext(told.settingHelps)
+  else if (NO_ANSWER_SAID.test(said)) message = NO_ANSWER
   else if (NOT_REACHED_SAID.test(said)) message = told.ifUnreached
   else return undefined
   return { presentation: { message, level: 'error', repeat: 'same-message-once' } }

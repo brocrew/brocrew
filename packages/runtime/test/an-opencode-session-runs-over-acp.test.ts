@@ -483,6 +483,67 @@ describe('an OpenCode turn a model cannot run', () => {
     },
   )
 
+  it.each(['only thinks', 'gives nothing, however often it is asked'])(
+    'says what to do when the model %s',
+    async (how) => {
+      const { acp, handle, seen } = await onOllama()
+      await handle.send('go')
+      if (how === 'only thinks') {
+        const content = { type: 'text', text: 'Hm.' }
+        acp.update({ sessionUpdate: 'agent_thought_chunk', content })
+        acp.prompt!.resolve({ stopReason: 'end_turn' })
+      } else {
+        const message = 'Internal error: Response remained empty after two continuations'
+        acp.prompt!.reject(new StdioRequestRefused('session/prompt', { code: -32603, message }))
+      }
+      await vi.waitFor(() => expect(seen('turn')).toMatchObject([{ state: 'failed' }]))
+      expect(seen('error')).toMatchObject([
+        {
+          presentation: {
+            message: 'The model gave no answer. Try again, or choose another model.',
+          },
+        },
+      ])
+    },
+  )
+
+  it.each([
+    ['ends quietly when it was asked to condense', '/compact', 'completed'],
+    ['still says so when it condensed by itself', 'go', 'failed'],
+  ])('a turn with only thoughts and a condensing %s', async (_, text, state) => {
+    const { acp, handle, arrived } = await started()
+    await handle.send(text)
+    acp.update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Hm.' } })
+    acp.update({ sessionUpdate: 'compaction_update', compactionId: 'c1', status: 'completed' })
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    expect(await arrived('turn')).toMatchObject({ state })
+  })
+
+  it.each([
+    ['a word', [{ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Rye' } }]],
+    [
+      'a tool it used',
+      [
+        {
+          sessionUpdate: 'tool_call',
+          toolCallId: 't1',
+          name: 'read',
+          status: 'pending',
+          rawInput: {},
+        },
+        { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed', content: [] },
+      ],
+    ],
+  ])('takes %s for an answer, after whatever thoughts', async (_, updates) => {
+    const { acp, handle, arrived, seen } = await started()
+    await handle.send('go')
+    acp.update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Hm.' } })
+    for (const update of updates) acp.update(update)
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    expect(await arrived('turn')).toMatchObject({ state: 'completed' })
+    expect(seen('error')).toEqual([])
+  })
+
   it('does not tell a keyed endpoint’s user to set Ollama', async () => {
     const { acp, handle, arrived } = await started()
     await handle.send('go')
