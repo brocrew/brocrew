@@ -262,13 +262,39 @@ it.each([
   expect(await looks()).not.toHaveProperty('server')
 })
 
+it.each([
+  ['192.0.2.7:11434', 'http://192.0.2.7:11434/v1'],
+  ['build-box:11434/v1', 'http://build-box:11434/v1'],
+  [' http://192.0.2.7:11434/ ', 'http://192.0.2.7:11434/v1'],
+  ['http://192.0.2.7:11434/v1/', 'http://192.0.2.7:11434/v1'],
+  ['https://models.example.test:8443', 'https://models.example.test:8443/v1'],
+  ['https://models.example.test/bakery/v1', 'https://models.example.test/bakery/v1'],
+])('saves the Ollama address %s as %s, now and when it is changed', async (typed, saved) => {
+  const { face } = await connections()
+  const { id } = await added(face, localKind, 'Fictional local endpoint', { baseUrl: typed })
+  const shown = () => face.list(provider).find((one) => one.id === id)?.fields?.baseUrl
+  expect(shown()).toBe(saved)
+  await face.update(id, { fields: { baseUrl: localUrl } })
+  await face.update(id, { fields: { baseUrl: typed } })
+  expect(shown()).toBe(saved)
+})
+
+it('leaves the address of an endpoint with a key as it is typed', async () => {
+  const { face } = await connections()
+  const paid = (baseUrl: string) =>
+    added(face, 'opencode-api-key', 'Fictional endpoint', { baseUrl, key: 'fictional-key' })
+  await expect(paid('models.example.test/v1')).rejects.toThrow('URL')
+  await paid('https://models.example.test')
+  expect(face.list(provider)[0]?.fields?.baseUrl).toBe('https://models.example.test')
+})
+
 it('keeps an SSH execution host on its existing route and validates model URLs separately', async () => {
   const { db, face } = await connections()
   const server = face.addServer({ provider: 'codex', name: 'Fictional server', host: 'build-box' })
   expect(server.host).toBe('build-box')
   expect(server.fields).toBeUndefined()
   await expect(
-    added(face, localKind, 'Fictional invalid endpoint', { baseUrl: 'build-box' }),
+    added(face, localKind, 'Fictional invalid endpoint', { baseUrl: 'ftp://build-box' }),
   ).rejects.toThrow('URL')
   expect(face.list(provider)).toEqual([])
   expect(listProviderConnections(db, 'codex')).toContainEqual(
