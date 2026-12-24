@@ -54,7 +54,7 @@ import ModelPicker from './ModelPicker.vue'
 import ConversationListStatus from './ConversationListStatus.vue'
 import ProgramNotice from './ProgramNotice.vue'
 import ConversationRow from './ConversationRow.vue'
-import ServerCheckButton from './ServerCheckButton.vue'
+import CheckAgainButton from './CheckAgainButton.vue'
 import type { ListedConversation } from '../lib/conversation-list'
 import {
   conversationRowView,
@@ -763,9 +763,10 @@ watch(
               <p v-if="providerProblems.length === 0" class="note">
                 Set up a provider to start a conversation.
               </p>
-              <ServerCheckButton
+              <CheckAgainButton
                 v-if="unreachedServer !== null"
                 class="bb-button bb-button--primary"
+                data-cy="server-check"
                 :checking="checkingServer"
                 @check="checkServer"
               />
