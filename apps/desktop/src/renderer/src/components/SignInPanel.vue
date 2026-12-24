@@ -10,6 +10,7 @@ import {
   SIGN_IN_HERE,
   signInProblem,
 } from '../lib/credential-words'
+import CheckAgainButton from './CheckAgainButton.vue'
 import ErrorDetails from './ErrorDetails.vue'
 
 /**
@@ -170,15 +171,13 @@ const idle = computed(() => props.busy === 'idle')
       >
         {{ busy === 'copying' ? 'Copying…' : COPY_MACHINE_SIGN_IN }}
       </button>
-      <button
-        type="button"
+      <CheckAgainButton
         class="sign-in-secondary"
         data-cy="sign-in-check"
+        :checking="busy === 'checking'"
         :disabled="!idle"
-        @click="emit('check')"
-      >
-        {{ busy === 'checking' ? 'Checking…' : 'Check again' }}
-      </button>
+        @check="emit('check')"
+      />
       <button
         v-if="props.offerProviders"
         type="button"
