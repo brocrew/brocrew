@@ -138,7 +138,6 @@ export {
 } from './memory-recall'
 
 export { IMAGE_MEDIA_TYPES, imageMediaType } from './image-media-type'
-export { whatItPrinted } from './internal/what-it-printed'
 
 export {
   ResumeError,
@@ -246,3 +245,4 @@ export { ManagedPluginFailure } from './managed-plugin-failure'
 export type { ProviderConfigLayout } from './provider-configuration'
 
 export { scheduledRun, type NativeRun } from './native-run'
+export { whatItPrinted } from './internal/what-it-printed'
