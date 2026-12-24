@@ -114,6 +114,8 @@ interface RemoteSessionHandle extends SessionHandle {
   /** Release this client's registrations while the transport and server session stay open. */
   dispose(): void
   letGo(): void
+  /** The number of the last event of its session it took. */
+  readonly received: number
   readonly ownToolsRoute: OwnTools | undefined
   takeOwnTools(): OwnTools | undefined
 }
@@ -140,6 +142,7 @@ class RemoteSession implements RemoteSessionHandle {
   private readonly queue = new AsyncQueue<RuntimeEvent>()
   private readonly accepted = new Map<string, () => void>()
   private state!: RemoteSessionState
+  received = 0
   private detachedForQuit = false
   /**
    * Settles when the app's quit lets go of a session on a server, whose program keeps running
@@ -183,7 +186,11 @@ class RemoteSession implements RemoteSessionHandle {
         this.accepted.delete(message.accepted)
         accepted?.()
       }
-      if (message.event) this.queue.push(message.event)
+      // A link that is over ended the queue, which takes nothing more.
+      if (message.event && !link.isOver) {
+        this.received = message.n ?? 0
+        this.queue.push(message.event)
+      }
       if (message.error) this.queue.fail(new Error(message.error))
       if (message.ended) this.queue.close()
     })
@@ -708,7 +715,7 @@ export function createRemoteRuntime(
     try {
       const { state, released, ...status } = await link.ask<
         RemoteTurnStatus & { state?: RemoteSessionState; released?: RemoteSessionState }
-      >('turn.reconnect', { key, keepsRequests: true })
+      >('turn.reconnect', { key, keepsRequests: true, received: prior?.received ?? 0 })
       if (released !== undefined) {
         session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
         prior?.dispose?.()

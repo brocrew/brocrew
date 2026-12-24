@@ -71,7 +71,11 @@ interface Session {
   handle?: SessionHandle
   released?: RemoteSessionState
   awaitingEnding: boolean
-  undelivered: RuntimeEvent[]
+  /**
+   * Events the app has not said it took, by their number, with the link each was told on. A link
+   * that is lost without a word takes what is told on it just the same.
+   */
+  untaken: Map<number, { event: RuntimeEvent; on: RemoteLink | undefined }>
   bridge: { current?: ToolLink }
   offered: RemoteTools | undefined
   /** What its provider asked and still waits on, by request id. */
@@ -136,6 +140,20 @@ function detach(session: Session): void {
   }
   for (const release of session.waits.values()) release()
   session.waits.clear()
+}
+
+/**
+ * Those events for an app on a new link that took all up to `received`. An older app does not say
+ * how far it got, and is given what was told on no link.
+ */
+function handOver(session: Session, link: RemoteLink, received: number | undefined) {
+  const untaken = [...session.untaken]
+  session.untaken.clear()
+  return untaken
+    .filter(
+      ([n, { on }]) => on === undefined || (received !== undefined && on !== link && n > received),
+    )
+    .map(([, { event }]) => event)
 }
 
 function isWorking(session: Session): boolean {
@@ -278,7 +296,7 @@ export function turnOperations(deps: {
           const started: Session = {
             handle,
             awaitingEnding: false,
-            undelivered: [],
+            untaken: new Map(),
             bridge,
             offered: tools,
             approvals: new Map(),
@@ -290,12 +308,18 @@ export function turnOperations(deps: {
           sessions.set(key, started)
           const tell = (extra: object) =>
             bridge.current?.link.tell(`event:${key}`, { state: stateOf(handle), ...extra })
+          let n = 0
           started.told = (async () => {
             try {
               for await (const event of handle.events()) {
                 recordEvent(started, event)
-                if (bridge.current) tell({ event })
-                else started.undelivered.push(event)
+                const told = ++n
+                const on = bridge.current?.link
+                started.untaken.set(told, { event, on })
+                void on
+                  ?.ask(`event:${key}`, { state: stateOf(handle), event, n: told })
+                  .then(() => started.untaken.delete(told))
+                  .catch(() => {})
                 if (event.type === 'turn' || event.type === 'status')
                   releaseIfIdle(started, onTheAppsMachine)
               }
@@ -458,14 +482,18 @@ export function turnOperations(deps: {
         closedHere.delete((raw as { key: string }).key)
       })
       operation('turn.reconnect', async (raw) => {
-        const { key, keepsRequests } = raw as { key: string; keepsRequests?: boolean }
+        const { key, keepsRequests, received } = raw as {
+          key: string
+          keepsRequests?: boolean
+          received?: number
+        }
         const session = sessions.get(key)
         if (!session) return statusOf(key)
         if (!session.handle)
           return {
             ...turnStatus(session),
             released: session.released,
-            events: session.undelivered.splice(0),
+            events: handOver(session, link, received),
           }
         // Client registrations can be gone even when the shared link stays open.
         detach(session)
@@ -476,7 +504,7 @@ export function turnOperations(deps: {
           return {
             ...turnStatus(session),
             released: session.released,
-            events: session.undelivered.splice(0),
+            events: handOver(session, link, received),
           }
         const next = toolLink(link, key, session.offered)
         if (!next.closed.signal.aborted) {
@@ -487,7 +515,7 @@ export function turnOperations(deps: {
           ...turnStatus(session),
           state: stateOf(session.handle),
           open: [...session.approvals.values()],
-          events: session.undelivered.splice(0),
+          events: handOver(session, link, received),
         }
       })
       operation('turn.wait', (raw) => {

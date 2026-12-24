@@ -63,6 +63,11 @@ export class RemoteLink {
     }
   }
 
+  /** Whether it has ended, so nothing asked on it from now on leaves. */
+  get isOver(): boolean {
+    return this.failure !== undefined
+  }
+
   /** Whether a call failed because this link was lost, not because the other end refused it. */
   lost(error: unknown): boolean {
     return this.failure !== undefined && error === this.failure
