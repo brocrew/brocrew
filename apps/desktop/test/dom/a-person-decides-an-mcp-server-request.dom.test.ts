@@ -231,6 +231,29 @@ describe('the person’s MCP server card', () => {
     expect(m.host.querySelector('[data-cy="waiting-server-requests"]')).toBeNull()
   })
 
+  it('the page found empty opens the list of what comes first, and stays where a person went', async () => {
+    const open = (m: ReturnType<typeof mount>) =>
+      ['questions', 'todo', 'approvals', 'work'].filter(
+        (pill) => m.q(`waiting-pill-${pill}`).getAttribute('aria-selected') === 'true',
+      )
+    supply([])
+    const left = mount(WaitingOnYou, { needsYou: [], clock: 1000, agents: REGISTER })
+    const looked = mount(WaitingOnYou, { needsYou: [], clock: 1000, agents: REGISTER })
+    await nextTick()
+    expect(open(left)).toEqual(['questions'])
+    looked.q('waiting-pill-todo').click()
+    await nextTick()
+    supply([REQUEST])
+    await nextTick()
+    expect(open(left)).toEqual(['approvals'])
+    expect(left.all('waiting-server-request-approve-fictional-request')).toHaveLength(1)
+    expect(open(looked)).toEqual(['todo'])
+    // Once a list is open, the page doesn't move by itself again.
+    supply([])
+    await nextTick()
+    expect(open(left)).toEqual(['approvals'])
+  })
+
   it('the corner copy shows the same complete request and sends its own decision', async () => {
     const m = mount(PersonsQueue, { floating: true }, { width: 420, height: 800 })
     await nextTick()
