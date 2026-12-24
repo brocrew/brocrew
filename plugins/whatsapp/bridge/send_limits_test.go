@@ -35,6 +35,7 @@ func TestSendErrorDetails(t *testing.T) {
 		{"server", server, map[string]any{"error": "send_failed", "detail": "server returned error 413"}},
 		{"caption", &captionSendError{cause: server}, map[string]any{"error": "caption_failed", "audioSent": true, "captionSent": false, "cause": "server returned error 413"}},
 		{"media", &url.Error{Op: "Post", URL: "https://fictional.invalid/upload?auth=fictional-auth", Err: errors.New("offline")}, map[string]any{"error": "send_failed"}},
+		{"upload", fmt.Errorf("%w: %w", errNotSent, errors.New("offline")), map[string]any{"error": "not_sent"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			response := httptest.NewRecorder()

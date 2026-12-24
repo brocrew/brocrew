@@ -69,6 +69,27 @@ const refusals = {
     ),
 }
 
+/** Whether a request makes or changes something at Google. */
+const changes = (init: RequestInitLite) =>
+  Boolean(init.method ?? init.body ?? init.stream) || init.json !== undefined
+
+/**
+ * What an agent hears when no answer came, or only part of one. fetch throws a TypeError when the
+ * connection failed and a TimeoutError at our limit; any other error stays as it is.
+ * `perhapsDone`: the request may have been carried out all the same.
+ */
+function noAnswer(error: unknown, perhapsDone: boolean, signal?: AbortSignal): unknown {
+  const late = error instanceof Error && error.name === 'TimeoutError'
+  if (signal?.aborted || !(late || error instanceof TypeError)) return error
+  return new PublicToolError(
+    `${late ? 'Google did not answer in time.' : 'Google could not be reached.'} ${
+      perhapsDone
+        ? "It isn't known whether this was done; check before you do it again."
+        : 'Try again in a minute; if it stays like this, the person can check the internet connection.'
+    }`,
+  )
+}
+
 /** The status and the short line Google gave for a refused request. */
 async function refusedBy(response: Response, read?: unknown): Promise<PublicToolError> {
   let said = ''
@@ -203,19 +224,34 @@ export class Google {
           ...(init.signal ? [init.signal] : []),
         ]),
       })
-    let response = await send(await this.token(account))
-    if (response.status === 401) {
-      this.forget(account.email)
-      void response.body?.cancel().catch(() => undefined)
-      response = await send(await this.refresh(account))
+    let sent = false
+    let response: Response
+    try {
+      const token = await this.token(account)
+      sent = true
+      response = await send(token)
+      if (response.status === 401) {
+        this.forget(account.email)
+        void response.body?.cancel().catch(() => undefined)
+        sent = false
+        const fresh = await this.refresh(account)
+        sent = true
+        response = await send(fresh)
+      }
+    } catch (error) {
+      throw noAnswer(error, sent && changes(init), init.signal)
     }
     if (response.ok) return response
     throw await refusedBy(response)
   }
 
-  async json<T>(account: Account, url: string, init?: RequestInitLite): Promise<T> {
+  async json<T>(account: Account, url: string, init: RequestInitLite = {}): Promise<T> {
     const response = await this.request(account, url, init)
-    return (await response.json()) as T
+    try {
+      return (await response.json()) as T
+    } catch (error) {
+      throw noAnswer(error, changes(init), init.signal)
+    }
   }
 
   /** Ends the link at Google. True when Google said so. */

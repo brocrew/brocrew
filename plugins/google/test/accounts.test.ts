@@ -115,3 +115,74 @@ it('gives the status and Google’s own reason when Google is busy, not a made-u
   const f = await boot({ google, linked: [{ email: ANA }], deps: { fetch: busy as typeof fetch } })
   expect(await f.refused('gmail_labels')).toBe('Google refused (429): Rate Limit Exceeded')
 })
+
+it.each([
+  ['fetch failed', 'Google could not be reached.'],
+  ['TimeoutError', 'Google did not answer in time.'],
+])('says that no answer came, and whether something may have been done: %s', async (how, says) => {
+  const google = new FakeGoogle()
+  let down: 'all' | 'after the sign-in' | undefined
+  const failing = async (input: string | URL | Request, init?: RequestInit) => {
+    if (down === 'all' || (down && !String(input).includes('/token')))
+      throw how === 'TimeoutError' ? new DOMException('late', how) : new TypeError(how)
+    return google.fetch(input, init)
+  }
+  const f = await boot({
+    google,
+    linked: [{ email: ANA }],
+    deps: { fetch: failing as typeof fetch },
+  })
+  const draft = { to: ['ines@example.org'], subject: 'Boats', body: 'Hello' }
+  const tryAgain = `${says} Try again in a minute; if it stays like this, the person can check the internet connection.`
+  // Nothing was sent to Gmail when not even the sign-in answered.
+  down = 'all'
+  expect(await f.refused('gmail_create_draft', draft)).toBe(tryAgain)
+  down = 'after the sign-in'
+  expect(await f.refused('gmail_labels')).toBe(tryAgain)
+  expect(await f.refused('gmail_create_draft', draft)).toBe(
+    `${says} It isn't known whether this was done; check before you do it again.`,
+  )
+})
+
+it('says the same when an answer breaks off in the middle', async () => {
+  const google = new FakeGoogle()
+  let cut = false
+  const half = async (input: string | URL | Request, init?: RequestInit) => {
+    if (!cut || String(input).includes('/token')) return google.fetch(input, init)
+    const body = new ReadableStream({
+      start(answer) {
+        answer.enqueue(new TextEncoder().encode('{"id":'))
+      },
+      pull(answer) {
+        answer.error(new TypeError('terminated'))
+      },
+    })
+    return new Response(body, { status: 200 })
+  }
+  const f = await boot({ google, linked: [{ email: ANA }], deps: { fetch: half as typeof fetch } })
+  cut = true
+  expect(await f.refused('gmail_labels')).toMatch(/^Google could not be reached\. Try again/)
+  expect(
+    await f.refused('gmail_create_draft', {
+      to: ['ines@example.org'],
+      subject: 'Boats',
+      body: 'Hello',
+    }),
+  ).toMatch(/^Google could not be reached\. It isn't known whether this was done;/)
+})
+
+it('does not blame the connection for another failure', async () => {
+  const google = new FakeGoogle()
+  let broken = false
+  const failing = async (input: string | URL | Request, init?: RequestInit) => {
+    if (broken) throw new Error('EIO: i/o error, read')
+    return google.fetch(input, init)
+  }
+  const f = await boot({
+    google,
+    linked: [{ email: ANA }],
+    deps: { fetch: failing as typeof fetch },
+  })
+  broken = true
+  expect(await f.refused('gmail_labels')).toBe('EIO: i/o error, read')
+})

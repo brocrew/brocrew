@@ -415,6 +415,47 @@ it('advances after a failed synthesis and after a failed player', async () => {
   }
 })
 
+it.each([
+  [
+    402,
+    'insufficient_credits',
+    'The ElevenLabs credits are used up. The person can add credits in their ElevenLabs account.',
+  ],
+  [
+    401,
+    'quota_exceeded',
+    'The ElevenLabs credits are used up. The person can add credits in their ElevenLabs account.',
+  ],
+  [
+    401,
+    'invalid_api_key',
+    'ElevenLabs refused this key. The person can save another key in Settings → Plugins → ElevenLabs.',
+  ],
+  [403, 'insufficient_permissions', 'ElevenLabs refused this key: a permission is missing.'],
+  [
+    403,
+    'subscription_required',
+    'ElevenLabs could not complete the request (subscription_required).',
+  ],
+  [400, 'text_too_long', 'ElevenLabs could not complete the request (text_too_long).'],
+  [
+    429,
+    'concurrent_limit_exceeded',
+    'ElevenLabs could not complete the request (concurrent_limit_exceeded).',
+  ],
+  [500, 'Not a name, but text', 'ElevenLabs could not complete the request.'],
+  [
+    402,
+    'subscription_required',
+    'ElevenLabs could not complete the request (subscription_required).',
+  ],
+])('tells an agent why ElevenLabs refused to speak: %i %s', async (status, code, says) => {
+  const f = await boot()
+  await f.call('choose_voice', choose('voice-a'))
+  f.provider.refuseWith(status, code)
+  expect(await f.refuse('speak', { text: 'Hello' })).toBe(says)
+})
+
 it('passes both Windows inputs on stdin with fixed PowerShell commands', async () => {
   const execute = vi.fn(async () => {})
   const player = systemPlayer({ platform: 'win32', windowsRoot: 'C:\\Windows', execute })

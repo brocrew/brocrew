@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../src/config.js'
 import { BridgeUnavailable, type Bridge, type BridgeReply } from '../src/bridge.js'
 import { VERSION } from '../src/app.js'
-import { REFUSALS, fileRefusal } from '../src/refusals.js'
+import { NO_GROUP, REFUSALS, fileRefusal } from '../src/refusals.js'
 import { createSettingsStore } from '../src/settings.js'
 import * as localFileGuard from '../src/localFileGuard.js'
 import { FILE_FIELDS_META } from '../../shared/tool-dispatch.js'
@@ -699,18 +699,47 @@ describe('sending', () => {
   })
 
   it.each([
-    ['send_to_group', 'Hello', 503, 'Connection closed'],
-    ['search_contacts', 'Ines', 503, 'Connection closed'],
-    ['send_to_group', 'x'.repeat(4001), 502, 'server returned error 413'],
-  ] as const)('preserves bridge errors from %s', async (tool, text, status, detail) => {
-    const { client, bridge } = await boot({ read: true, writable: [ROWING.jid] })
-    const reply = { status, body: { error: 'send_failed', detail } }
+    [
+      { error: 'send_failed', detail: 'server returned error 413' },
+      /was not sent: server returned error 413\.$/,
+    ],
+    [{ error: 'send_failed' }, /^Error: It isn't known whether this message was sent\./],
+    [undefined, /^Error: It isn't known whether this message was sent\./],
+  ])('says whether a message that failed was sent, for %j', async (body, says) => {
+    const { client, bridge } = await boot({ writable: [ROWING.jid] })
+    const call = vi.spyOn(bridge, 'call')
+    if (body) call.mockResolvedValueOnce({ status: 502, body })
+    else call.mockRejectedValueOnce(new BridgeUnavailable())
+    const args = { group: ROWING.jid, text: 'Hello' }
+    expect(await client.callTool({ name: 'send_to_group', arguments: args })).toEqual({
+      isError: true,
+      content: [{ type: 'text', text: expect.stringMatching(says) }],
+    })
+  })
+
+  it('says that nothing was sent when a message never got to WhatsApp', async () => {
+    const { call, bridge } = await boot({ writable: [ROWING.jid] })
+    bridge.sendError = 'not_sent'
+    expect(
+      (await call('send_to_group', { group: ROWING.jid, text: 'Hello' })).content[0].text,
+    ).toBe(refused(REFUSALS['not-sent']))
+  })
+
+  it('passes on an answer of the bridge that it has no sentence for', async () => {
+    const { client, bridge } = await boot({ read: true })
+    const reply = { status: 503, body: { error: 'unavailable', detail: 'Connection closed' } }
     vi.spyOn(bridge, 'call').mockResolvedValueOnce(reply)
-    const args = tool === 'search_contacts' ? { query: text } : { group: ROWING.jid, text }
-    expect(await client.callTool({ name: tool, arguments: args })).toEqual({
+    expect(
+      await client.callTool({ name: 'search_contacts', arguments: { query: 'Ines' } }),
+    ).toEqual({
       isError: true,
       content: [{ type: 'text', text: `Error: ${JSON.stringify(reply)}` }],
     })
+  })
+
+  it('names the switch in Settings while no group can be written to', async () => {
+    const { text } = await boot()
+    expect(JSON.parse(await text('list_groups'))).toEqual({ groups: [], note: NO_GROUP })
   })
 
   it('refuses sending while no phone is linked', async () => {
@@ -738,15 +767,15 @@ describe('sending', () => {
     },
   )
 
-  it('says try again, not that no phone is linked, while a linked bridge reconnects', async () => {
+  it('says there is no connection, not that no phone is linked, while a linked bridge reconnects', async () => {
     const { call, bridge } = await boot({ read: true, writable: [ROWING.jid] })
     bridge.sendError = 'not_connected'
     bridge.mediaError = 'not_connected'
     expect(
       (await call('send_to_group', { group: ROWING.jid, text: 'Hello' })).content[0].text,
-    ).toBe(refused(REFUSALS.busy))
+    ).toBe(refused(REFUSALS['no-connection']))
     expect((await call('get_media', { chat: INES, message: 'MSG00003' })).content[0].text).toBe(
-      refused(REFUSALS.busy),
+      refused(REFUSALS['no-connection']),
     )
   })
 

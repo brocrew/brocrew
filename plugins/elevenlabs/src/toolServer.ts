@@ -100,7 +100,7 @@ export function createToolServer(
       } catch (error) {
         return content(
           error instanceof SpeechError
-            ? error.message
+            ? [error.message, error.next].filter(Boolean).join(' ')
             : 'ElevenLabs speech is unavailable. Try again.',
           true,
         )

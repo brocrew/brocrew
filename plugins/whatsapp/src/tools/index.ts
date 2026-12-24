@@ -4,7 +4,7 @@ import path from 'node:path'
 import { BridgeNotRunning, BridgeUnavailable, type Bridge, type BridgeGroup } from '../bridge.js'
 import type { WhatsAppConfig } from '../config.js'
 import { LocalFileGuardError, openGuardedFile } from '../localFileGuard.js'
-import { createRefusal, type RefusalCode } from '../refusals.js'
+import { createRefusal, NO_GROUP, REFUSALS, type RefusalCode } from '../refusals.js'
 import { canReadChat, GROUP_ID, type SettingsStore } from '../settings.js'
 import { currentRequestSignal } from '../shared/requestSignal.js'
 import { PublicToolError, type ToolHandler, type ToolResult } from '../shared/toolServer.js'
@@ -95,7 +95,7 @@ const fold = (name: string): string => name.normalize('NFKC').trim().toLowerCase
 
 /** The bridge's answer codes that are one of the agent's fixed refusals. */
 const BRIDGE_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
-  not_connected: 'not-linked',
+  not_connected: 'no-connection',
   busy: 'busy',
 })
 const MEDIA_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
@@ -106,6 +106,7 @@ const MEDIA_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
 const SEND_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   ...BRIDGE_REFUSALS,
   unknown_group: 'cannot-write',
+  not_sent: 'not-sent',
   unsupported_media_type: 'file-type',
   outside: 'file',
   not_found: 'file',
@@ -126,10 +127,9 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
   const refuse = createRefusal(config.files)
 
   const unlinked = () => ['unlinked', 'pairing'].includes(bridge.status().state)
-  // The bridge answers not_connected, or can't be reached, while it reconnects or restarts too;
-  // only its status says the phone is unlinked.
+  // The bridge answers not_connected while it reconnects too; only its status says the phone is unlinked.
   const truly = (refusal: RefusalCode | undefined) =>
-    refusal === 'not-linked' && !unlinked() ? 'busy' : refusal
+    refusal === 'no-connection' && unlinked() ? 'not-linked' : refusal
 
   async function ask(
     route: string,
@@ -422,7 +422,10 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
       },
       async run(_args, _signal, caller) {
         const { groups } = access('write', caller?.workspace)
-        return json({ groups: groups.map((group) => ({ id: group.jid, name: group.name })) })
+        return json({
+          groups: groups.map((group) => ({ id: group.jid, name: group.name })),
+          ...(groups.length === 0 ? { note: NO_GROUP } : {}),
+        })
       },
     },
     {
@@ -474,8 +477,9 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
             { signal: currentRequestSignal(), timeoutMs: attached ? 115_000 : 30_000 },
           )
           .catch((error: unknown) => {
-            if (!(error instanceof BridgeNotRunning)) throw error
-            throw refuse(unlinked() ? 'not-linked' : 'busy')
+            if (error instanceof BridgeNotRunning) throw refuse(unlinked() ? 'not-linked' : 'busy')
+            // The bridge took the message and never said how it went.
+            throw error instanceof BridgeUnavailable ? new Error(REFUSALS['maybe-sent']) : error
           })
         if (reply.status === 200)
           return json({
@@ -499,6 +503,15 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
           }
         }
         if (refusal) throw refuse(refusal)
+        if (code === 'send_failed') {
+          // The bridge gives a reason only when WhatsApp itself refused the message.
+          const { detail } = reply.body as { detail?: string }
+          throw new Error(
+            detail
+              ? `WhatsApp refused this message, so it was not sent: ${detail}.`
+              : REFUSALS['maybe-sent'],
+          )
+        }
         throw new Error(JSON.stringify(reply))
       },
     },

@@ -1,6 +1,6 @@
 import type { Express } from 'express'
 import type { Logger } from '../../shared/logger.js'
-import { MissingPermission, PERMISSIONS, SpeechError } from './elevenlabs.js'
+import { MissingPermission, PERMISSIONS, RefusedKey, SpeechError } from './elevenlabs.js'
 import type { speechService } from './speech.js'
 import type { voiceStore } from './state.js'
 
@@ -37,7 +37,7 @@ export function registerAdminRoutes(
       keyResult =
         error instanceof MissingPermission
           ? 'missing'
-          : error instanceof SpeechError && error.message === 'ElevenLabs refused this key.'
+          : error instanceof RefusedKey
             ? 'refused'
             : 'unavailable'
       if (error instanceof MissingPermission) keyMissing = error.permission ?? ''
