@@ -662,8 +662,7 @@ export class ClaudeRuntime implements AgentRuntime {
     } catch (error) {
       if (cancel.cancelled) throw error
       // The SDK words a spawn error anew and drops its code, so the child's own is thrown.
-      const spawnFailure = await child.spawnFailure()
-      if (spawnFailure !== null) throw spawnFailure
+      if (child.spawnError !== null) throw child.spawnError
       if (!child.ended) throw error
       const { printed } = child
       throw new StartFailed(errorMessage(error), { cause: error, printed, programEnded: true })
