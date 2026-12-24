@@ -116,7 +116,7 @@ export interface PersonsQueueDoors {
   /** Open a file a to-do was handed with, by its resource id. */
   openFile?(resource: string): void
   /** Approve or refuse one ask about an identity's rules, on its row. */
-  decideInstruction?(askId: string, approve: boolean): void
+  decideInstruction?(askId: string, approve: boolean): Promise<void>
   /** Approve or refuse one agent's request to register an MCP server, on its row. */
   decideMcpServerRequest?(requestId: string, approve: boolean): Promise<AnswerAck>
 }

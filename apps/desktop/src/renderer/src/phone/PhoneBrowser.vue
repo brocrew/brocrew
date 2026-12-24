@@ -789,6 +789,7 @@ onUnmounted(() => {
           @cancel-queued="(id) => takeBack(active!.sessionId, id, 'cancelQueuedMessage')"
           @stop-queued="(id) => takeBack(active!.sessionId, id, 'takeBackAndStop')"
           @open-conversation="(id) => open(id)"
+          @take-it-over="open(active.sessionId)"
           @decide="
             (id, permission, ordinal) =>
               pressIn(active!.sessionId, (store) =>

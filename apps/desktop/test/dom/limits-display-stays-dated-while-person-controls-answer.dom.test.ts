@@ -74,7 +74,9 @@ function fixture() {
         settle: () => {},
         takeOver: () => {},
         open: () => {},
-        decideInstruction: (id, yes) => approved.push([id, yes]),
+        decideInstruction: async (id, yes) => {
+          approved.push([id, yes])
+        },
       },
       {
         walked: display.reading?.walked ?? null,

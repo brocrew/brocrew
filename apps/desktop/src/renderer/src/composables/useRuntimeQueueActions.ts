@@ -177,7 +177,7 @@ export function useRuntimeQueueActions({
         move: (row, decision) => moveRequest(row.sessionId, row.requestId, decision),
         takeOver: (row) => void takeOverForTheQueue(row),
         open: (sessionId) => void goToTheWork(sessionId),
-        decideInstruction: (askId, approve) => void decideInstructionAsk(askId, approve),
+        decideInstruction: (askId, approve) => decideInstructionAsk(askId, approve),
         decideMcpServerRequest: (requestId, approve) => decideAServerRequest(requestId, approve),
         answerTodo: (sessionId, request, done, note) =>
           answerTodoFromTheQueue(() => store.answerAction(sessionId, request, done, note)).catch(

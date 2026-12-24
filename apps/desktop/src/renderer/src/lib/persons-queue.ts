@@ -495,7 +495,10 @@ export function createPersonsQueue(): PersonsQueue {
       handedBack.delete(stopKey(row))
     },
     decideInstruction(askId, approve) {
-      doors?.decideInstruction?.(askId, approve)
+      const door = doors?.decideInstruction
+      if (door === undefined || deciding.has(askId)) return
+      deciding.add(askId)
+      void door(askId, approve).finally(() => deciding.delete(askId))
     },
     decideMcpServerRequest(requestId, approve) {
       const door = doors?.decideMcpServerRequest
