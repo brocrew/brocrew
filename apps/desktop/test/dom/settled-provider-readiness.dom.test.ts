@@ -33,7 +33,7 @@ const list = (provider: Provider, notAsked: ModelList['notAsked']): ModelList =>
 providerLaunchFixture()
 
 /** The front door with every provider read held until the test answers it. */
-function doorWithHeldReads() {
+function doorWithHeldReads(startsOn: Provider = 'codex') {
   const gates = new Map<
     Provider,
     {
@@ -67,7 +67,7 @@ function doorWithHeldReads() {
           error: null,
           draft: 'Keep my draft.',
           handing,
-          defaultProvider: 'codex',
+          defaultProvider: startsOn,
           providerReadiness: Object.fromEntries(
             providers.map((provider) => [provider, lists.choices(provider)?.ready ?? null]),
           ),
@@ -318,4 +318,38 @@ describe('a page left open on a server', () => {
     vi.advanceTimersByTime(90_000)
     expect(read).not.toHaveBeenCalled()
   })
+})
+
+it("says what to do about a model server that is off, in that server's own words", async () => {
+  const reason = "Couldn't reach Ollama. Open it, then press Check again."
+  const off: AuthState = { state: 'unknown', reason, server: 'cannot-connect' }
+  const { gates, read, reads, view } = doorWithHeldReads('opencode')
+  await settle()
+  const answer = (provider: Provider): ProviderLaunchChoices =>
+    provider === 'opencode'
+      ? {
+          ...providerLaunchChoices(list(provider, null), off),
+          defaultConnectionId: 'ollama',
+          connections: [
+            {
+              id: 'ollama',
+              provider,
+              name: 'Ollama',
+              authMethod: 'none',
+              credentialSource: 'none',
+              baseUrl: 'http://127.0.0.1:11434/v1',
+              enabled: true,
+              kind: 'opencode-local',
+              auth: off,
+            },
+          ],
+        }
+      : providerLaunchChoices(list(provider, { ok: false, reason: 'no-profile' }), unknown)
+  read.mockImplementation(async ({ provider }) => answer(provider))
+  for (const provider of providers) gates.get(provider)!.resolve(answer(provider))
+  await Promise.all(reads)
+  await settle()
+  const said = view.all('provider-readiness-failure').map((row) => row.textContent?.trim())
+  expect(said[providers.indexOf('opencode')]).toBe(reason)
+  expect(view.all('server-check')).toHaveLength(1)
 })
