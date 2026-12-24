@@ -1,4 +1,4 @@
-import { givePagesToWorker, openGiverAndGivePages } from './lib/give-fixture'
+import { givePagesToWorker, giveToConversation, openGiverAndGivePages } from './lib/give-fixture'
 import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 import { waitFor } from './lib/f093-host'
 import type { PieceRow } from '../src/shared/task-contracts'
@@ -292,7 +292,9 @@ describe('a wait names what will end it', () => {
       refusedFor({}, 'name an open piece (W1.1.1), a question', async (ada, brobot) => {
         const other = await aPieceGiven(brobot, 'Write the copy', 'W1.1')
         await ok(agentToolsFor(host, brobot), 'update_work', { piece: other.label, close: true })
-        await aPieceGiven(ada, 'Check the copy', 'new')
+        const hers = agentToolsFor(host, ada)
+        await ok(hers, 'create_agent', { profile_slug: 'checker' })
+        await ok(hers, 'give_work', giveToConversation('new', 'checker', 'Check', 'check it'))
         await settle()
         return { on: { agent: other.label } }
       }))

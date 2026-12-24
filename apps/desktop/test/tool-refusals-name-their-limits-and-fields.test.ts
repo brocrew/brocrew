@@ -50,6 +50,26 @@ describe('tool refusals name their limits and fields without keeping caller text
     )
   })
 
+  it.each([
+    [{ words: '' }, 'words: must not be empty'],
+    [{ words: '"' }, 'words: needs a letter or a number'],
+    [{ words: 'x'.repeat(201) }, 'words: at most 200 characters'],
+    [{ words: 'x '.repeat(21) }, 'words: at most 20 words'],
+    [
+      { words: 'boats', limit: 5 },
+      '(request): unknown fields "limit" — it takes only words, profile, cursor, in, from, to',
+    ],
+    [{ words: 'boats', from: '2027-02-30' }, 'from: Invalid ISO date'],
+    [
+      { words: 'boats', from: '2027-02-02', to: '2027-02-01' },
+      '(request): from must not be later than to',
+    ],
+  ])('search_past_work names the field that is wrong, for %j', async (args, problem) => {
+    const refused = await tool('search_past_work').call(args)
+    expect(refused.structured).toMatchObject({ outcome: 'refused', rail: 'malformed-request' })
+    expect(refused.text).toContain(problem)
+  })
+
   it('records a long reply once with the full summary attached', async () => {
     const preview = 'The first result. '.padEnd(1_999, 'x')
     const summary = preview + '🟩'
