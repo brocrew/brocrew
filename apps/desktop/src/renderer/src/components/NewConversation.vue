@@ -54,7 +54,7 @@ import ModelPicker from './ModelPicker.vue'
 import ConversationListStatus from './ConversationListStatus.vue'
 import ProgramNotice from './ProgramNotice.vue'
 import ConversationRow from './ConversationRow.vue'
-import ServerCheckButton from './ServerCheckButton.vue'
+import CheckAgainButton from './CheckAgainButton.vue'
 import { KEY_CANNOT_PAY, KEY_CHECK_FAILED } from '../../../shared/api-key-error'
 import type { ListedConversation } from '../lib/conversation-list'
 import {
@@ -801,9 +801,10 @@ watch(
               <p v-if="providerProblems.length === 0" class="note">
                 Set up a provider to start a conversation.
               </p>
-              <ServerCheckButton
+              <CheckAgainButton
                 v-if="unreachedServer !== null"
                 class="bb-button bb-button--primary"
+                data-cy="server-check"
                 :checking="checking"
                 @check="checkAgain"
               />
@@ -816,9 +817,10 @@ watch(
               >
                 {{ SET_UP }}
               </button>
-              <ServerCheckButton
+              <CheckAgainButton
                 v-if="unreachedServer === null && keyCannotPay"
                 class="bb-button"
+                data-cy="server-check"
                 :checking="checking"
                 @check="checkAgain"
               />

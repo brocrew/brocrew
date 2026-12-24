@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ProviderConnection } from '@brobot2/shared'
 import type { Provider } from '../../../shared/runtime-ipc'
+import CheckAgainButton from './CheckAgainButton.vue'
 import KeptRules from './KeptRules.vue'
 import TitledSheet from './TitledSheet.vue'
 
@@ -26,7 +27,7 @@ const emit = defineEmits<{ close: []; check: [] }>()
     <slot />
     <KeptRules :providers="[props.provider]" :servers="props.servers" />
     <template #actions>
-      <button type="button" class="bb-button" @click="emit('check')">Check again</button>
+      <CheckAgainButton class="bb-button" :checking="false" @check="emit('check')" />
       <button type="button" class="bb-button" @click="emit('close')">Close</button>
     </template>
   </TitledSheet>
