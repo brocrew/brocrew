@@ -135,7 +135,7 @@ async function stoppedHard(
 describe.each(['claude', 'codex'] as const)('a hard stop in the middle of an answer, %s', (provider) => {
   it('leaves the same mark as closing the window: one "turn interrupted", the app’s word', async () => {
     const stopped = await stoppedHard(provider, false)
-    const { store } = await stopped.nextStart()
+    const { store } = await stopped.nextStart(2 * HOUR)
     stopped.ending.release()
     expect(turnRows(store, stopped.sessionId)).toEqual([
       { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
@@ -159,7 +159,7 @@ describe.each(['claude', 'codex'] as const)('a hard stop in the middle of an ans
 
   it('leaves what the launch says of the work it held as it was: the app restarted', async () => {
     const stopped = await stoppedHard(provider, false, false, true)
-    const { store } = await stopped.nextStart()
+    const { store } = await stopped.nextStart(2 * HOUR)
     stopped.ending.release()
     const types = store.events(stopped.sessionId).map(({ event }) => event.type)
     // The launch settles the work first; the mark follows, so the work still says why it stopped.
@@ -178,6 +178,15 @@ describe.each(['claude', 'codex'] as const)('a hard stop in the middle of an ans
     expect(shownEndings(store, stopped.sessionId)).toEqual(['turn completed'])
   })
 
+  it('leaves a turn it will go on with to the continuation, which says it was cut', async () => {
+    const stopped = await stoppedHard(provider, false)
+    const { store } = await stopped.nextStart()
+    stopped.ending.release()
+    expect(turnRows(store, stopped.sessionId).filter((row) => row.state === 'interrupted')).toEqual(
+      [],
+    )
+  })
+
   it('marks no work of a day or more ago', async () => {
     const stopped = await stoppedHard(provider, false)
     const { store } = await stopped.nextStart(25 * HOUR)
@@ -194,8 +203,68 @@ describe.each(['claude', 'codex'] as const)('a hard stop in the middle of an ans
 
   it('keeps the way the turn was read as cut: ended "unknown" by the app, not by the provider', async () => {
     const stopped = await stoppedHard(provider, false)
-    const { store } = await stopped.nextStart()
+    const { store } = await stopped.nextStart(2 * HOUR)
     stopped.ending.release()
     expect(store.turns(stopped.sessionId).map((turn) => turn.endReason)).toEqual(['unknown'])
+  })
+})
+
+describe('writing the mark of a cut turn', () => {
+  const crashedMidTurn = (id: string): { turn: string } => {
+    const { store } = scratch
+    store.create({ id, provider: 'claude', cwd: '/work', approvalMode: 'ask', profileId: 'default' })
+    store.append(
+      id,
+      0,
+      {
+        type: 'session',
+        state: 'started',
+        ref: { provider: 'claude', sessionId: `p_${id}`, cwd: '/work', rotation: 0 },
+      },
+      1_700_000_000_000,
+    )
+    store.append(id, 1, { type: 'user_turn', text: 'a fictional question' }, 1_700_000_000_001)
+    store.append(id, 2, { type: 'status', state: 'working' }, 1_700_000_000_002)
+    store.append(id, 3, { type: 'assistant_delta', text: 'Half an' }, 1_700_000_000_003)
+    store.settleOrphanRuns(1_700_000_100_000, new Set())
+    return { turn: store.turns(id)[0]!.id }
+  }
+
+  it('writes it once, and a second ask writes nothing', () => {
+    const { turn } = crashedMidTurn('sess_cut')
+    expect(scratch.store.markTheCutTurn('sess_cut', turn, 1_700_000_100_001)).toBe(true)
+    expect(scratch.store.markTheCutTurn('sess_cut', turn, 1_700_000_100_002)).toBe(false)
+    expect(turnRows(scratch.store, 'sess_cut')).toEqual([
+      { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
+    ])
+    // The turn is still read as cut: ended unknown, by the app.
+    expect(scratch.store.turns('sess_cut').map((one) => one.endReason)).toEqual(['unknown'])
+  })
+
+  it('writes nothing for a turn a newer turn follows', () => {
+    const { turn } = crashedMidTurn('sess_cut')
+    scratch.store.append(
+      'sess_cut',
+      scratch.store.nextOrdinal('sess_cut'),
+      { type: 'user_turn', text: 'and then another' },
+      1_700_000_100_001,
+    )
+    expect(scratch.store.markTheCutTurn('sess_cut', turn, 1_700_000_100_002)).toBe(false)
+    expect(turnRows(scratch.store, 'sess_cut')).toEqual([])
+  })
+
+  it('writes nothing for a turn that ended with a word of its own', () => {
+    scratch.store.create({
+      id: 'sess_done',
+      provider: 'claude',
+      cwd: '/work',
+      approvalMode: 'ask',
+      profileId: 'default',
+    })
+    scratch.store.append('sess_done', 0, { type: 'user_turn', text: 'a fictional question' }, 1)
+    scratch.store.append('sess_done', 1, { type: 'turn', state: 'completed' }, 2)
+    const [turn] = scratch.store.turns('sess_done')
+    expect(scratch.store.markTheCutTurn('sess_done', turn!.id, 3)).toBe(false)
+    expect(turnRows(scratch.store, 'sess_done')).toMatchObject([{ state: 'completed' }])
   })
 })
