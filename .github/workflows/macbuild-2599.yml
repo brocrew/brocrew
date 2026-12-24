@@ -1,0 +1,32 @@
+# Scratch (never merged): an unsigned Mac app of the tagged commit, with its own bundle id, as a zip.
+name: Mac app for a measurement
+
+on:
+  push:
+    tags: ['macbuild-2599-*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --filter @brobot2/desktop package:mac-beta --dir -c.appId=com.brobot2farah.desktop --publish never
+          ls apps/desktop/dist
+          ditto -c -k --keepParent apps/desktop/dist/mac-arm64/BroCrew.app "BroCrew-${GITHUB_REF_NAME}.zip"
+          ls -la BroCrew-*.zip
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleIdentifier" apps/desktop/dist/mac-arm64/BroCrew.app/Contents/Info.plist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ github.ref_name }}
+          path: BroCrew-*.zip
