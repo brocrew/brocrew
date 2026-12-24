@@ -55,6 +55,8 @@ export interface CodexLaunchContext {
   /** Set as CODEX_HOME and CODEX_SQLITE_HOME. */
   providerHome: string
   apiKeyBound?: boolean
+  /** See {@link SpawnStdioOptions.mayOutliveTheApp}. */
+  mayOutliveTheApp?: boolean
 }
 
 /** A zero-arg test factory stays assignable. */
@@ -81,6 +83,7 @@ export function createSpawnTransportFactory(command = 'codex'): TransportFactory
       [...codexAppServerArgs(context.apiKeyBound), ...shellEnv],
       {
         cwd: context.cwd,
+        ...(context.mayOutliveTheApp && { mayOutliveTheApp: true }),
         env: buildChildEnv({
           ...github,
           CODEX_HOME: context.providerHome,

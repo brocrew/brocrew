@@ -63,7 +63,8 @@ export interface StdioTransport {
   incoming(): AsyncIterable<StdioIncoming>
   /** Aborts at the terminal transition, before pending requests are rejected. */
   readonly closedSignal?: AbortSignal
-  close(): void | Promise<void>
+  /** `exitGraceMs` in place of the usual grace, for a child that may still be saving something. */
+  close(exitGraceMs?: number): void | Promise<void>
   /**
    * The provider process this transport owns, or undefined. An accessor so the PID shown is this
    * session's; a pgrep could match another app-server.
@@ -91,6 +92,8 @@ export interface SpawnStdioOptions {
   cwd?: string
   /** Most stderr kept, by string length, not bytes. */
   stderrTailBytes?: number
+  /** Windows ends children with this app unless they are detached; elsewhere they all are. */
+  mayOutliveTheApp?: boolean
   /** Grace after stdin ends; on POSIX, before SIGTERM. */
   exitGraceMs?: number
   /** Grace after SIGTERM and SIGKILL; Windows uses it too. */
@@ -172,7 +175,9 @@ export class SpawnStdioTransport implements StdioTransport {
   readonly quiesced: Promise<void>
   private markQuiesced!: () => void
   private markExited!: () => void
-  private readonly opts: Required<Omit<SpawnStdioOptions, 'cwd' | 'env' | 'name' | 'jsonrpc'>>
+  private readonly opts: Required<
+    Omit<SpawnStdioOptions, 'cwd' | 'env' | 'name' | 'jsonrpc' | 'mayOutliveTheApp'>
+  >
   protected readonly name: string
   private readonly envelope: Record<string, unknown>
 
@@ -198,7 +203,7 @@ export class SpawnStdioTransport implements StdioTransport {
       stdio: ['pipe', 'pipe', 'pipe'],
       cwd: options.cwd,
       // Not on Windows: a detached child gets no console there, and reapWindowsTree ends the tree.
-      detached: process.platform !== 'win32',
+      detached: process.platform !== 'win32' || options.mayOutliveTheApp === true,
       env: options.env,
       windowsHide: true,
     })
@@ -415,11 +420,13 @@ export class SpawnStdioTransport implements StdioTransport {
     return this.queue
   }
 
-  close(): Promise<void> {
-    return (this.closing ??= this.doClose())
+  close(exitGraceMs = this.opts.exitGraceMs): Promise<void> {
+    return (this.closing ??= this.doClose(exitGraceMs))
   }
 
-  private async doClose(): Promise<void> {
+  private async doClose(exitGraceMs: number): Promise<void> {
+    this.opts.stopBudgetMs += exitGraceMs - this.opts.exitGraceMs
+    this.opts.exitGraceMs = exitGraceMs
     // Terminal first, so callers are released before the bounded teardown.
     this.terminate(new Error(this.closedMessage()))
     await this.reapGroup()
