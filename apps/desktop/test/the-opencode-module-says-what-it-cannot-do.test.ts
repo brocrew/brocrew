@@ -128,6 +128,21 @@ describe('the installed OpenCode', () => {
     })
   })
 
+  it('takes npm’s current package over the one before it, which it finds when alone', () => {
+    const before =
+      'C:\\Users\\fern\\AppData\\Roaming\\npm\\node_modules\\opencode-ai\\bin\\opencode.exe'
+    const current = 'D:\\fictional\\node\\node_modules\\@opencode\\cli\\bin\\opencode.exe'
+    const found = (installed: readonly string[]) =>
+      findOpencodeProgram({
+        platform: 'win32',
+        homedir: 'C:\\Users\\fern',
+        env: { PATH: 'D:\\fictional\\node', APPDATA: 'C:\\Users\\fern\\AppData\\Roaming' },
+        runs: (path) => installed.includes(path),
+      }).path
+    expect(found([before, current])).toBe(current)
+    expect(found([before])).toBe(before)
+  })
+
   it('is looked for in its installer’s folder, Homebrew’s and /usr/local/bin before PATH', () => {
     const installer = '/Users/fern/.opencode/bin/opencode'
     const brew = '/opt/homebrew/bin/opencode'

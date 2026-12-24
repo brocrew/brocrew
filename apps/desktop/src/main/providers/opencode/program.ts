@@ -36,10 +36,17 @@ export function findOpencodeProgram(context: OpencodeProgramContext): OpencodePr
   const candidates: { path: string; from: ProviderProgramFrom }[] = [
     { path: path.join(context.homedir, '.opencode', 'bin', name), from: 'native-installer' },
     ...(windows
-      ? windowsCandidates(context.env['APPDATA'], onPath, {
-          exe: name,
-          npmPackage: ['@opencode', 'cli'],
-        })
+      ? [
+          ...windowsCandidates(context.env['APPDATA'], onPath, {
+            exe: name,
+            npmPackage: ['@opencode', 'cli'],
+          }),
+          // The package OpenCode had before, looked for last: it reads as too old, not as absent.
+          ...windowsCandidates(context.env['APPDATA'], onPath, {
+            exe: name,
+            npmPackage: ['opencode-ai'],
+          }).filter((one) => one.from === 'npm'),
+        ]
       : [
           { path: '/opt/homebrew/bin/opencode', from: 'homebrew' as const },
           { path: '/usr/local/bin/opencode', from: 'path' as const },
