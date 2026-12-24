@@ -312,7 +312,7 @@ describe('the person decides an agent’s MCP server request', () => {
       detail: { name: 'fictional-notes', differentServer: true },
     })
     expect(taken.text).toContain(
-      'a different server is already registered as “fictional-notes”, so nothing was asked. Ask again with another name.',
+      'a server at another address is already registered as “fictional-notes”, so nothing was asked. Ask again with another name.',
     )
     expect(taken.text).not.toContain('Use its tools')
     expect(server.connections).toBe(connections)

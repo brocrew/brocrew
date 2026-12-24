@@ -36,7 +36,7 @@ function aServerRequestRefusal(
     case 'server-already-registered': {
       if (name === null) return null
       if (detail.differentServer === true) {
-        return `a different server is already registered as “${name}”, so nothing was asked. Ask again with another name.`
+        return `a server at another address is already registered as “${name}”, so nothing was asked. Ask again with another name.`
       }
       const already =
         typeof detail.address === 'string'
