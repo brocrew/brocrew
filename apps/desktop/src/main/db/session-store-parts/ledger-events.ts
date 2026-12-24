@@ -30,6 +30,9 @@ import { skipTheLedger } from './store-helpers'
 import type { createTurnReadsPart } from './turn-reads'
 import type { createWorkStatementsPart } from './work-statements'
 
+/** A turn the app was stopped under is marked as ended by the app only if it was this recent. */
+const A_CUT_TURN_IS_MARKED_WITHIN_MS = 24 * 60 * 60_000
+
 type FromTurnReads = Pick<
   ReturnType<typeof createTurnReadsPart>,
   | 'activeGeneration'
@@ -421,15 +424,40 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     whatBecameOfAMessage,
   } = createTurnEvidenceRead(db, activeGeneration, selectOpenTurn)
 
+  /**
+   * The ending a close writes, for a turn the app was stopped under: the turn's table row ends
+   * "unknown" and stays so, which is what a cut turn is read by, and the conversation says the app
+   * ended it, in the same words as after a close.
+   */
+  function markTheCutTurn(sessionId: string, at: number): void {
+    const generation = activeGeneration(sessionId)
+    const max = selectMaxOrdinal.get(sessionId, generation) as
+      { max_ordinal: number | null } | undefined
+    try {
+      appendTx(
+        sessionId,
+        (max?.max_ordinal ?? -1) + 1,
+        { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
+        at,
+        generation,
+        false,
+      )
+    } catch (error) {
+      skipTheLedger(sessionId, error, undefined)
+    }
+  }
+
   const settleOrphanRunsTx = db.transaction(
     (at: number, running: ReadonlySet<string>, owners?: ReadonlySet<string>): number => {
       const rows = selectRunningSessions.all() as { id: string }[]
       const stranded = rows.filter(
         (row) => !running.has(row.id) && (owners === undefined || owners.has(row.id)),
       )
-      // Crash time unknown: a cut turn ends at its last recorded moment, never later than now.
       for (const row of stranded) {
-        settleTx(row.id, 'unknown', at, null, Math.min(at, theLastMoment(row.id) ?? at))
+        // Crash time unknown: a cut turn ends at its last recorded moment, never later than now.
+        const endedAt = Math.min(at, theLastMoment(row.id) ?? at)
+        const wasOpen = settleTx(row.id, 'unknown', at, null, endedAt)
+        if (wasOpen && at - endedAt <= A_CUT_TURN_IS_MARKED_WITHIN_MS) markTheCutTurn(row.id, endedAt)
       }
       return stranded.length
     },
