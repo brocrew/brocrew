@@ -105,3 +105,49 @@ it('shows the conversation list while a writer moves after every consistent snap
     await world.cleanUp()
   }
 })
+
+it.each([
+  ['what an agent is doing now', { type: 'activity', phase: 'thinking' }, false],
+  ['a state', { type: 'status', state: 'working' }, true],
+] as const)(
+  'a list read while %s is stored is asked for again: %s',
+  async (_name, event, again) => {
+    const world = aServiceWorld()
+    world.store.create({
+      id: 'fictional-worker',
+      provider: 'claude',
+      profileId: 'fictional',
+      cwd: world.folder,
+      approvalMode: 'ask',
+    })
+    const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
+    const store = (row: Parameters<typeof world.store.append>[2]) =>
+      world.store.append(
+        'fictional-worker',
+        world.store.nextOrdinal('fictional-worker'),
+        row,
+        world.clock++,
+      )
+    store({ type: 'status', state: 'idle' })
+    const read = vi.fn(async (query: WindowReadQuery) => {
+      const result = engine.read(query)
+      if (query.kind === 'listing') store(event)
+      return result
+    })
+    const host = aLibraryHost(world.folder, {
+      store: world.store,
+      windowReader: { read, close: async () => engine.close() },
+      afterFirstWindowLoad: new Promise<void>(() => {}),
+      windowWriterStamp: windowWriterSampler(world.db, () => true),
+      limitsWriterStamp: limitsWriterSampler(world.db, () => true),
+    })
+    try {
+      const answer = await host.listConversations()
+      expect(read).toHaveBeenCalledTimes(1)
+      expect(answer).toMatchObject({ refresh: again })
+    } finally {
+      await host.closeAll()
+      await world.cleanUp()
+    }
+  },
+)

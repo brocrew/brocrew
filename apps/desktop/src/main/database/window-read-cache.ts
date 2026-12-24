@@ -399,7 +399,10 @@ class WindowReadCache {
       if (query.kind === 'listing' && oneWriter) {
         if (rewritten) continue
         this.windowKept.listing = { stamp: origin, result, floor }
-        return compose(result, floor, !sameWindowWriter(origin, after))
+        // Rows a running agent writes all the time change nothing a list shows but when it was last
+        // used, so they are no reason to read again at once: the rail reads its list every minute.
+        const upToDate = sameWindowWriter(origin, after) || sameForTheQueue(origin, after)
+        return compose(result, floor, !upToDate)
       }
       if (answers || (oneWriter && !rewritten && attempt === 1)) {
         const stamp = current ? after! : origin
