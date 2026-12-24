@@ -28,7 +28,7 @@ hit)
   provider) D exec $3 bash -c 'for p in $(pgrep -u walk); do c=$(tr "\0" " " < /proc/$p/cmdline); case "$c" in *server.mjs*|*mock.mjs*|*systemd*|*sd-pam*|*sshd*|*dbus*) ;; *claude*|*codex*) kill -STOP $p; echo stopped $(ps -o comm= -p $p);; esac; done' ;;
   whole) D pause $3 > /dev/null ;;
   network) i=$(ip $3); sudo iptables -I INPUT -s $i -j DROP; sudo iptables -I OUTPUT -d $i -j DROP ;;
-  answers) sudo iptables -I OUTPUT -d $(ip $3) -j DROP ;; # what the server sends still arrives here, nothing gets back to it
+  answers) i=$(ip $3); sudo iptables -I INPUT -s $i -j DROP; sudo iptables -I OUTPUT -d $i -j DROP; sudo tc qdisc del dev docker0 root ;; # after "late": what is still on its way to the server is thrown away too
   disk) D exec $3 bash -c 'dd if=/dev/zero of=/home/fill bs=1M 2>/dev/null; dd if=/dev/zero of=/home/fill2 bs=1k 2>/dev/null; df -h /home | tail -1' ;;
   esac ;;
 heal)
@@ -38,7 +38,7 @@ heal)
   provider) D exec $3 bash -c 'pkill -CONT -u walk' ;;
   whole) D unpause $3 > /dev/null ;;
   network) i=$(ip $3); sudo iptables -D INPUT -s $i -j DROP; sudo iptables -D OUTPUT -d $i -j DROP ;;
-  answers) sudo iptables -D OUTPUT -d $(ip $3) -j DROP ;;
+  answers) i=$(ip $3); sudo iptables -D INPUT -s $i -j DROP; sudo iptables -D OUTPUT -d $i -j DROP ;;
   disk) D exec $3 bash -c 'rm -f /home/fill /home/fill2; df -h /home | tail -1' ;;
   esac ;;
 sleepers) D exec $2 bash -c 'n=0; for p in $(pgrep -x sleep); do [ "$(tr "\0" " " < /proc/$p/cmdline)" = "sleep 3000 " ] && n=$((n+1)); done; echo $n' ;;
@@ -52,6 +52,7 @@ version) D exec -u walk $2 bash -c 'for f in /home/walk/.brocrew/c/*/server.mjs;
 answers) D exec $2 bash -c 'grep -E "answered|holding|caller left" /run/user/1001/turns.log | tail -2 | paste -sd"|"' ;;
 turns) D exec $2 bash -c 'grep -E "person messages" /run/user/1001/turns.log | cut -c12-900' ;;
 jobs) D exec $2 bash -c 'grep -E " job |tools: " /run/user/1001/turns.log | cut -c12-560' ;;
+late) sudo tc qdisc replace dev docker0 root netem delay ${2}ms limit 20000; echo "servers hear this computer ${2} ms later" ;;
 slow) D exec $2 tc qdisc replace dev eth0 root netem delay ${3}ms && echo "$2 answers ${3} ms later" ;;
 model) # off: nothing on the server reaches its model provider any more; on: as before
   D exec -u walk $2 bash -c "export XDG_RUNTIME_DIR=/run/user/1001; systemctl --user $([ "$3" = off ] && echo stop || echo start) walk-mock" && echo "model $3" ;;

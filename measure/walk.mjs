@@ -358,32 +358,35 @@ try {
       // How often some words are in what the model was sent: turns that hold them, and the most in one turn.
       const heardOf = (box, w) => { const lines = sh('turns', box).split('\n').filter((l) => l.includes(w)); return `${lines.length} turns, at most ${Math.max(0, ...lines.map((l) => l.split(w).length - 1))} in one` }
       if (PART === 'waits') {
-        const names = ['I-1', 'W-1', 'E-1', 'B-1', 'X-1'], of_ = (n) => `Waited words of ${n}.`
-        const look = async (when, n) => { await go(n); await wait(900); log(when, n, 'head', (await head()).slice(0, 170), '| waiting', JSON.stringify((await page.locator('[data-cy=queued-entry]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))), '| blocked', JSON.stringify(await page.locator('[data-cy=send-blocked]').allInnerTexts()), '| end', (await words('[data-cy=transcript]')).slice(-230)); await shot(`waits-${when.replace(/ /g, '-')}-${n}`) }
-        const count = (when) => { for (const n of names) log(when, n, 'THE MODEL GOT IT IN', heardOf(hung, of_(n))) }
+        // I-1 idle, E-1 to go in, Q-1 withdrawn before the quit, W-1 to be withdrawn after opening, D-1 only typed.
+        const names = ['I-1', 'E-1', 'Q-1', 'W-1', 'D-1'], of_ = (n) => `Waited words of ${n}.`
+        const look = async (when, n) => { await go(n); await wait(900); log(when, n, 'head', (await head()).slice(0, 150), '| waiting', JSON.stringify((await page.locator('[data-cy=queued-entry]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))), '| blocked', JSON.stringify(await page.locator('[data-cy=send-blocked]').allInnerTexts()), '| typed', JSON.stringify(await page.locator('[data-cy=prompt-input]').first().inputValue({ timeout: 2000 }).catch(() => 'no box')), '| red', JSON.stringify(await page.locator('[data-cy=session-error], .turn-error, .liveness-detail').allInnerTexts()), '| end', (await words('[data-cy=transcript]')).slice(-230)); await shot(`waits-${when.replace(/ /g, '-')}-${n}`) }
+        const all = async (when) => { for (const n of names) await look(when, n) }, count = (when) => { for (const n of names) log(when, n, 'THE MODEL GOT IT IN', heardOf(hung, of_(n))) }
         for (const n of names) await begin(n, H, `${n}: hello.`, 'choose-auto')
-        for (const n of ['E-1', 'B-1', 'X-1']) await say(n, 'Work on this, a slow 45 one.'); await wait(2500)
-        log('NETWORK GOES', sh('hit', 'network', hung)); await say('E-1', of_('E-1')); await look('at once', 'E-1'); log('NOTICED', await gone(150))
-        for (const n of ['I-1', 'W-1', 'B-1', 'X-1']) { await go(n); log('BUTTONS', n, await buttons()); await say(n, of_(n)); await look('written while away', n) }
-        await go('X-1'); log('WITHDRAWN BEFORE THE QUIT', await press('[data-cy=cancel-queued]')); await wait(1500); await look('withdrawn', 'X-1'); count('before the quit')
-        await quit(); await reopen(); await wait(7000); for (const n of names) await look('opened', n)
-        await go('W-1'); log('WITHDRAWN AFTER OPENING', await press('[data-cy=cancel-queued]')); await wait(1500); await look('withdrawn', 'W-1'); await go('H-1'); await wait(2000); count('still away')
+        for (const n of ['E-1', 'Q-1', 'W-1']) await say(n, 'Work on this, a slow 45 one.'); await wait(2500)
+        log('NETWORK GOES', sh('hit', 'network', hung)); for (const n of ['E-1', 'Q-1', 'W-1', 'I-1']) await say(n, of_(n)); await look('at once', 'E-1'); await look('at once', 'I-1')
+        await go('Q-1'); await wait(500); log('WITHDRAWN BEFORE THE QUIT', await press('[data-cy=cancel-queued]')); await wait(1200); await look('withdrawn', 'Q-1')
+        await go('E-1'); log('NOTICED', await gone(150)); await say('D-1', of_('D-1')); await all('away'); count('before the quit')
+        await quit(); await reopen(); await wait(6000); await all('opened'); await go('W-1'); log('DISCONNECTED AFTER', await gone(150), ((Date.now() - mark) / 1000).toFixed(0) + 's after opening'); await all('opened and away')
+        await go('W-1'); await wait(600); log('WITHDRAWN AFTER OPENING', await press('[data-cy=cancel-queued]'), '| buttons', await buttons()); await page.click('[data-cy=conversation-menu], [aria-label="More"]', { timeout: 1500 }).catch(() => {}); await wait(500); await shot('waits-menu-W-1'); await page.keyboard.press('Escape'); log('STOP', await press('[data-cy=interrupt-session]')); await wait(2500); await look('after Stop', 'W-1'); await go('H-1'); count('still away')
         log('NETWORK BACK', sh('heal', 'network', hung)); const back = Date.now(), since = () => ((Date.now() - back) / 1000).toFixed(0) + 's', seen = {}
-        await until(async () => { for (const n of ['I-1', 'E-1', 'B-1']) if (!seen[n] && !heardOf(hung, of_(n)).startsWith('0')) { seen[n] = since(); log('WENT IN BY ITSELF', n, 'after', seen[n]) } return Object.keys(seen).length === 3 }, 180)
-        await wait(6000); for (const n of names) await look('back', n); await wait(20000); count('back')
-        await quit(); await reopen(); await wait(25000); count('opened once more'); for (const n of names) await look('opened once more', n); await end()
+        await until(async () => { for (const n of names) if (!seen[n] && !heardOf(hung, of_(n)).startsWith('0')) { seen[n] = since(); log('WENT IN BY ITSELF', n, 'after', seen[n]) } return false }, 75)
+        await all('back'); count('back'); await quit(); await reopen(); await wait(22000); count('opened once more'); await all('opened once more'); await end()
       }
       // A call to BroCrew on its way as the connection breaks. 1: the call is lost. 2: it was carried out and its answer is lost. 3: BroCrew was already away.
       const way = process.env.QUEUE === '1' ? 'network' : process.env.QUEUE === '2' ? 'answers' : 'door', OKBOX = 'helper-box', SPOONS = 'Count the spoons', DRAWER = 'The spoons are in the drawer'
       await begin('R-1', OK, 'R-1: hello.', 'choose-auto'); await begin('G-1', H, 'G-1: hello.', 'choose-auto'); await begin('M-1', H, 'M-1: hello.', 'choose-auto')
       const to = await page.evaluate((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return (s?.closest('li') ?? s)?.innerText.match(/W\d+(\.\d+)*/)?.[0] ?? null }, conv['R-1']); log('RECEIVER', to)
       const look = async (when) => { for (const n of ['G-1', 'M-1', 'R-1']) { await go(n); await wait(1000); log(when, n, 'head', (await head()).slice(0, 130), '| end', (await words('[data-cy=transcript]')).slice(-900)); await shot(`calls-${when.replace(/ /g, '-')}-${n}`) } }
-      const count = (when) => log(when, 'THE RECEIVER GOT', 'work:', heardOf(OKBOX, SPOONS + ' there'), '| message:', heardOf(OKBOX, DRAWER))
+      const count = (when) => log(when, 'THE RECEIVER GOT', 'work:', heardOf(OKBOX, SPOONS + ' there'), heardOf(OKBOX, 'This is piece'), '| message:', heardOf(OKBOX, DRAWER))
       const after = way === 'door' ? 12 : 9, job = (o) => `JOB ${JSON.stringify({ ...o, after })} THEN go.`
+      if (way === 'answers') { log(sh('late', '8000')); await wait(9000) }
       await say('G-1', job({ tool: 'give_work', args: { profile: 'brobot', to, title: SPOONS, brief: SPOONS + ' there.', definition_of_done: 'Counted.' }, check: { tool: 'list_tasks', args: { state: 'all' } }, find: SPOONS }))
       await say('M-1', job({ tool: 'message_agent', args: { agent: to, text: DRAWER + '.' }, check: { tool: 'read_transcript', args: { agent: to, search: DRAWER } }, find: DRAWER + '.' }))
+      // Cut once both calls were carried out here and their answers are still on their way back.
+      if (way === 'answers') { const has = async (n, w) => { await go(n); return (await words('main')).includes(w) }; log('CARRIED OUT', 'work', await until(async () => /Count the spoons/.test(await page.evaluate((id) => { const e = document.querySelector(`[data-cy="open-session-${id}"]`); return (e?.closest('li') ?? e)?.innerText ?? '' }, conv['R-1'])), 60), 'message', await until(() => has('R-1', DRAWER), 8)) }
       log('BREAK', way, way === 'door' ? sh('door', hung, 'shut') : sh('hit', way, hung)); log('SENT THERE', sh('jobs', hung).split('\n').join(' ## ')); await wait(16000); await look('just after'); count('just after')
-      log('NOTICED', await gone(120)); await look('away'); if (way === 'door') await wait(20000)
+      await go('G-1'); log('NOTICED', await gone(120)); await look('away'); if (way === 'door') await wait(20000)
       log('BACK', way === 'door' ? sh('door', hung, 'open') : sh('heal', way, hung)); const back = Date.now(); await go('G-1'); log('MET', await met(150))
       const ended = async (n) => until(async () => { await go(n); return /DONE\. \[|NOT REPEATED|LEFT UNDONE|COULD NOT/.test(await words('[data-cy=transcript]')) }, 260); for (const n of ['G-1', 'M-1']) log('ITS TURN ENDS', n, await ended(n), 'after', ((Date.now() - back) / 1000).toFixed(0) + 's')
       await wait(9000); await look('ended'); count('ended'); for (const l of sh('jobs', hung).split('\n')) log('JOB', l)
