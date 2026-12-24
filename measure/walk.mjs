@@ -291,6 +291,18 @@ try {
       log('REFUSED FROM NOW ON', sh('refuse', hung, 'on'))
       for (const n of [1, 2]) { await say('H-1', `Refused ${n}.`); await wait(30000); await count('H-1', `message ${n}`); log('THE STAND-IN REFUSED', sh('refusals', hung)) }
       await begin('N-1', H, 'Refused 3.'); await wait(8000); await count('N-1', 'message 3'); await say('N-1', 'Refused 4.'); await wait(30000); await count('N-1', 'message 4')
+      const settings = async (when) => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(1500); log(when, 'SETTINGS', (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 400), '| buttons', JSON.stringify(await page.evaluate((box) => { const r = [...document.querySelectorAll('[data-cy=provider-connection]')].find((e) => e.textContent.includes(box)); return [...(r?.querySelectorAll('button, code') ?? [])].map((b) => b.innerText.trim()).filter(Boolean) }, H))); await shot(`refused-${when.replace(/ /g, '-')}-settings`) }
+      const box = () => page.evaluate(() => { const e = [...document.querySelectorAll('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in]')].find((x) => x.getClientRects().length); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 300) : 'no box' })
+      const where = () => page.evaluate(() => { const e = document.activeElement; return `${e?.tagName} ${e?.innerText?.trim().slice(0, 30) ?? ''} ${e?.dataset?.cy ?? ''}${e?.closest('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in]') ? ' in the box' : ''}` })
+      const checkInBox = () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=pane-server-sign-in] button, [data-cy=pane-sign-in] button')].find((e) => e.innerText.trim() === 'Check again' && e.offsetParent); b?.click(); return b ? 'pressed' : 'no such button' })
+      await settings('refused')
+      // By keyboard, while the key is still refused.
+      await go('H-1'); await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); let tabs = 0; for (const key of ['Shift+Tab', 'Tab']) { for (tabs = 1; tabs <= 25; tabs++) { await page.keyboard.press(key); if (/Check again.*in the box/.test(await where())) break } if (tabs <= 25) { log('KEYBOARD', key, tabs, 'times, on', await where()); break } }
+      if (tabs <= 25) { await page.keyboard.press('Enter'); await wait(600); log('AFTER ENTER', await where(), '|', await box()); await wait(12000); log('ONCE CHECKED', await where(), '|', await box()); await shot('refused-keyboard') } else log('KEYBOARD', 'never on Check again', await where())
+      // Another made-up key is saved there, which is taken.
+      log('NEW KEY', sh('newkey', hung)); await go('H-1'); log('BOX', await box(), '| CHECK AGAIN', await checkInBox(), '| gone', await until(async () => (await box()) === 'no box', 60)); await shot('refused-new-key'); await settings('new key')
+      await say('H-1', 'Refused 5.'); await wait(25000); await count('H-1', 'message 5 new key'); await begin('N-2', H, 'Refused 6.'); await wait(6000); await count('N-2', 'message 6 new key')
+      await wait(320000); await say('H-1', 'Refused 7.'); await wait(25000); await count('H-1', 'message 7 after idle'); await settings('at the end')
       await again('refused'); await wait(6000); await count('H-1', 'opened again'); await count('N-1', 'opened again'); await end()
     }
     if (PART === 'gone') {

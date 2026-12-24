@@ -119,7 +119,7 @@ createServer((req, res) => {
   req.on('data', (chunk) => (body += chunk))
   req.on('end', async () => {
     // A key this machine's provider no longer takes, while the test says so.
-    if (existsSync('/tmp/walk-refuse')) {
+    if (existsSync('/tmp/walk-refuse') && !/walk-second-key/.test(`${req.headers.authorization} ${req.headers['x-api-key']}`)) {
       note(`${req.method} ${req.url.split('?')[0]} -> 401`)
       res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify(/responses/.test(req.url) ? { error: { message: 'Incorrect API key provided: sk-ficti****-key. You can find your API key at https://platform.openai.com/account/api-keys.', type: 'invalid_request_error', param: null, code: 'invalid_api_key' } } : { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }))
       return
@@ -167,7 +167,9 @@ createServer((req, res) => {
     const steps = /STEPS (.+?) NEXT (.+?) THEN/.exec(last), input = asked.input ?? [], results = (from) => input.slice(from).filter((i) => /_call_output$/.test(i.type)), since = results(input.findLastIndex((i) => i.type === 'message' && i.role === 'user' && /STEPS .+? THEN/.test(textOf(i))) + 1).length
     const does = steps ? steps[since + 1] : /RUN!? (.+?) THEN/.exec(last)?.[1], outside = /RUN! /.test(last)
     if (steps && since === 1) send({ type: 'response.output_item.done', item: { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text: BETWEEN }] } })
-    if (does && (steps ? since < 2 : pending === undefined)) {
+    // Codex may put a message of its own after a result, so results are counted from the person's message on.
+    const ranOnce = !steps && results(input.findLastIndex((i) => i.type === 'message' && i.role === 'user' && /RUN!? .+? THEN/.test(textOf(i))) + 1).length > 0
+    if (does && (steps ? since < 2 : !ranOnce)) {
       if (/AFTER (\d+) seconds/.test(last)) await new Promise((done) => setTimeout(done, Number(/AFTER (\d+) seconds/.exec(last)[1]) * 1000))
       const said = /<cwd>(.*?)<\/cwd>/.exec(body)?.[1]
       note(`turn ${n}: works in ${said}`)
