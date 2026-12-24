@@ -14,6 +14,7 @@ import {
   profileName,
   ref,
   tabId,
+  DEFAULT_TIMEOUT_MS,
   timeoutMs,
   timeoutOf,
   url,
@@ -23,7 +24,13 @@ import {
 } from './common.js'
 import type { ToolDef, ToolDeps } from './common.js'
 import { clickElement } from './clickInput.js'
-import { dropPending, fetchToDisk, saveDownload, waitForDownload } from './downloads.js'
+import {
+  MAX_ANSWER_MS,
+  dropPending,
+  fetchToDisk,
+  saveDownload,
+  waitForDownload,
+} from './downloads.js'
 
 type FilePayload = { name: string; mimeType: string; buffer: Buffer }
 
@@ -266,7 +273,13 @@ export function buildFileToolDefs(): ToolDef[] {
             ...url,
             description: 'HTTP(S) URL only; file URLs and local paths are not supported.',
           },
-          timeoutMs,
+          timeoutMs: {
+            type: 'number',
+            description: `How long the site may take to begin answering, in ms (default ${DEFAULT_TIMEOUT_MS}, max ${MAX_ANSWER_MS}). A file that is arriving is not cut off.`,
+            integer: true,
+            min: 1,
+            max: MAX_ANSWER_MS,
+          },
         },
         required: ['url'],
       },
@@ -296,12 +309,7 @@ export function buildFileToolDefs(): ToolDef[] {
         // Chrome only gives the cookies; the file comes without it. So a file that is still arriving
         // doesn't hold up a person who closes the profile, and isn't lost when Chrome goes away.
         return {
-          json: await fetchToDisk(
-            deps,
-            t.page.context(),
-            target,
-            typeof a.timeoutMs === 'number' ? ms : undefined,
-          ),
+          json: await fetchToDisk(deps, t.page.context(), target, ms),
         }
       },
     },
