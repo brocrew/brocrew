@@ -35,7 +35,7 @@ export const CODEX_DESCRIPTOR_DATA = {
   modelListStartsProgram: true,
   signIn: {
     changeReaches: 'lives-on-the-sign-in',
-    changeWords: 'the workspace’s Codex sign-in has moved to another account since',
+    changeWords: 'the workspace’s Codex sign-in has changed since',
     manualProbe: false,
     manualProbeSuccess: undefined,
   },
