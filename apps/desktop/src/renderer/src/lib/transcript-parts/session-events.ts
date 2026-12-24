@@ -237,9 +237,9 @@ export function foldEvent(
       if (event.stall === true && event.thinking === true) return
       // It says what the line of that end must say now, wherever that line stands.
       if (event.programStopped !== undefined && !event.fatal) {
-        const line = state.items.findLast(
-          (one): one is NoticeItem => one.kind === 'notice' && one.startsAgain === true,
-        )
+        const line = state.items
+          .filter((one): one is NoticeItem => one.kind === 'notice' && one.startsAgain === true)
+          .at(-1)
         if (line !== undefined && event.presentation !== undefined)
           line.text = event.presentation.message
         return
