@@ -192,10 +192,9 @@ async function aPersonChecksAgain(publishChange = true): Promise<void> {
   const provider = props.provider
   const target = signInAccess
   const probe = publishChange && props.descriptor.signIn.manualProbe === true
-  // Not waited for: a program that hangs must not hold up what the sign-in answers. The app says
-  // when it learned something, and the versions are read again then.
+  // Not waited for: a program that hangs must not hold up what the sign-in answers.
   void checkProgram(subscription())
-  await Promise.all([props.readVersions(), target.check(probe)])
+  await target.check(probe)
   const late = target.unanswered.value
   await access.readDefault()
   if (target.asked().connectionId !== access.asked().connectionId) await access.check()
