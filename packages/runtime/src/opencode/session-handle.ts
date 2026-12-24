@@ -18,7 +18,7 @@ import {
   type RefusedLoginSaid,
   type TurnOutcome,
 } from '../internal/session-machine'
-import { StallWatchdog } from '../internal/stall-watchdog'
+import { MAY_STILL_BE_READING, stallNotice, StallWatchdog } from '../internal/stall-watchdog'
 import { StoppedBeforeSend } from '../managed-plugin-session'
 import { NextTurnSetting, requestPlanMode, sessionSettings, type PlanPhase } from '../next-turn'
 import {
@@ -83,6 +83,8 @@ export class OpencodeSessionHandle implements SessionHandle {
       () => this.isShuttingDown,
       () => this.machine.deliveredStatus,
       (event) => this.emit(event),
+      // A server without a key is the person's own, and a slow computer reads for minutes.
+      (idleMs) => (this.options.onAKey ? stallNotice(idleMs, false) : MAY_STILL_BE_READING),
     ),
   )
   private readonly normalizer: OpencodeNormalizer

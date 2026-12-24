@@ -20,6 +20,13 @@ export function stallNotice(idleMs: number, afterReasoning: boolean): string {
   return `still working — no activity for ${String(Math.round(idleMs / 1000))}s. The provider may be busy, rate-limited, or stalled; you can interrupt.`
 }
 
+/**
+ * For a model server that sends nothing until its first word: nothing tells a model that is still
+ * reading from one that is stuck, so the words hold for both.
+ */
+export const MAY_STILL_BE_READING =
+  'The model may still be reading, which can take minutes. Wait, or press Stop.'
+
 /** Injectable timers, so a test drives a watch deterministically instead of by sleeping. */
 export interface UnrefTimers {
   setTimeout: (fn: () => void, ms: number) => unknown
@@ -45,6 +52,8 @@ export class StallWatchdog {
     terminated: () => boolean,
     status: () => SessionStatus,
     emit: (event: RuntimeEvent) => void,
+    /** What to say of a silence that did not follow reasoning. */
+    says: (idleMs: number) => string = (idleMs) => stallNotice(idleMs, false),
   ): (idleMs: number, afterReasoning?: boolean) => void {
     return (idleMs, afterReasoning = false) => {
       if (terminated() || machine.isTerminal || !machine.hasProviderWork) return
@@ -52,7 +61,7 @@ export class StallWatchdog {
       emit({
         type: 'error',
         fatal: false,
-        message: stallNotice(idleMs, afterReasoning),
+        message: afterReasoning ? stallNotice(idleMs, true) : says(idleMs),
         stall: true,
         ...(afterReasoning ? { thinking: true as const } : {}),
       })

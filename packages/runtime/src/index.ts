@@ -219,7 +219,13 @@ export {
 
 // Export bounded waits so app-layer provider round trips have deadlines, as adapter waits do.
 export { DidNotAnswerInTime, didNotAnswerInTime, withDeadline } from './internal/bounded'
-export { isReasoning, stallNotice, unrefTimers, type UnrefTimers } from './internal/stall-watchdog'
+export {
+  isReasoning,
+  MAY_STILL_BE_READING,
+  stallNotice,
+  unrefTimers,
+  type UnrefTimers,
+} from './internal/stall-watchdog'
 
 export { SessionMachine } from './internal/session-machine'
 
