@@ -15,7 +15,14 @@ export interface ClientComposerApi {
     files?: SentFile[]
     cwd?: string
   }): Promise<DroppedPathVerdict[]>
-  /** A refusal's `summary` is shown as the message itself; without one it is under Details. */
-  pasteImage(input?: { cwd?: string }): Promise<DroppedPathVerdict & { summary?: string }>
+  /**
+   * The desktop reads the picture from the clipboard; a client without that clipboard sends
+   * `picture`, which the paste carried. A refusal's `summary` is shown as the message itself;
+   * without one it is under Details.
+   */
+  pasteImage(
+    input?: { cwd?: string },
+    picture?: File,
+  ): Promise<DroppedPathVerdict & { summary?: string }>
   readonly voice: VoiceBridge
 }

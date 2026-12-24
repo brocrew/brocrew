@@ -170,9 +170,14 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
 )
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
-  'a pasted picture is answered with what to do instead, in the message itself',
+  'a pasted picture goes with the message, and one that cannot be sent says what to do instead',
   async () => {
-    const access = await servePhoneOver(oneConversationHost(handover([]), 'fictional-paste'))
+    const root = fixtureFolder('fictional-phone-paste-')
+    const send = vi.fn(async () => {})
+    const access = await servePhoneOver(
+      { ...oneConversationHost(handover([]), 'fictional-paste'), send },
+      { handFile: async (file, cwd) => [await saveSentFileStream(root, file, cwd)] },
+    )
     const browser = await chromium.launch()
     try {
       const phone = await browser.newPage({ viewport: { width: 390, height: 844 } })
@@ -181,19 +186,36 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
       await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
       await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()
       const box = phone.locator('section[aria-label="Conversation"] textarea')
-      await box.waitFor()
-      await phone.evaluate(`{
-        const bytes = Uint8Array.from(atob('${picture.toString('base64')}'), (one) => one.charCodeAt(0))
+      await box.fill(draft)
+      const paste = (bytes: string) =>
+        phone.evaluate(`{
+        const bytes = Uint8Array.from(atob('${bytes}'), (one) => one.charCodeAt(0))
         const clipboardData = new DataTransfer()
         clipboardData.items.add(new File([bytes], 'image.png', { type: 'image/png' }))
         const paste = new ClipboardEvent('paste', { clipboardData, bubbles: true })
         document.querySelector('section[aria-label="Conversation"] textarea').dispatchEvent(paste)
       }`)
+      await paste('')
       const refused = phone.locator('[data-cy="attach-refused"]')
       await expect
         .poll(() => refused.locator('.notice-words').innerText())
         .toBe('Choose a file to attach.')
       expect(await refused.locator('details').count()).toBe(0)
+
+      await paste(picture.toString('base64'))
+      await phone.locator('[data-cy="attached-file"]').waitFor()
+      expect(await refused.count()).toBe(0)
+      await phone.locator('[data-cy="send-prompt"]').click()
+      await expect.poll(() => send.mock.calls.length).toBe(1)
+      const [, words, , attached] = send.mock.calls[0] as unknown as [
+        string,
+        string,
+        unknown,
+        { path: string }[],
+      ]
+      expect(words).toBe(draft)
+      expect(attached).toHaveLength(1)
+      expect(await readFile(attached[0]!.path)).toEqual(picture)
     } finally {
       await browser.close()
       await access.stop()

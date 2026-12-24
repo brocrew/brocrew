@@ -92,7 +92,7 @@ export function useComposerHanding(input: {
     await acquire(async () => {
       const verdicts = await classify(paths)
       // The general sentence goes last, so a refusal that names a path is the one shown.
-      return pathless === 0
+      return pathless.length === 0
         ? verdicts
         : [...verdicts, { refusal: pathlessRefusal(), summary: pathlessRefusal() }]
     })
@@ -100,15 +100,15 @@ export function useComposerHanding(input: {
 
   /**
    * Which of these files have a path on this machine, without an await. A paste needs the pathless
-   * count before it asks main to read the clipboard, so nothing else can reach the clipboard first.
+   * ones before it asks main to read the clipboard, so nothing else can reach the clipboard first.
    */
-  function pathsIn(files: readonly File[]): { paths: string[]; pathless: number } {
+  function pathsIn(files: readonly File[]): { paths: string[]; pathless: File[] } {
     const paths: string[] = []
-    let pathless = 0
+    const pathless: File[] = []
     for (const file of files) {
       const path = composer.pathForDroppedFile(file)
       if (path === '') {
-        pathless += 1
+        pathless.push(file)
         continue
       }
       paths.push(path)
@@ -124,8 +124,9 @@ export function useComposerHanding(input: {
   }
 
   /**
-   * A paste. A copied file has a path and is staged like a drop. A screenshot has none, and main
-   * reads it from the clipboard. The paste is not cancelled, so any text still lands in the box.
+   * A paste. A copied file has a path and is staged like a drop. A screenshot has none: main
+   * reads it from the clipboard, or the phone sends the one the paste carries. The paste is not
+   * cancelled, so any text still lands in the box.
    */
   async function onPaste(event: ClipboardEvent): Promise<void> {
     // Not canStage: at the limit a pasted picture still gets its "no room" sentence below.
@@ -139,19 +140,19 @@ export function useComposerHanding(input: {
     const room = MAX_HANDED_PATHS - staged.value.length - paths.length
     await acquire(async () => {
       const image =
-        pathless === 0 || carriesText
+        pathless.length === 0 || carriesText
           ? []
           : room > 0
-            ? [await composer.pasteImage({ cwd: cwd() })]
+            ? [await composer.pasteImage({ cwd: cwd() }, pathless[0])]
             : [{ refusal: NO_ROOM_FOR_PASTED_IMAGE, summary: NO_ROOM_FOR_PASTED_IMAGE }]
       const verdicts = await classify(paths)
       // The clipboard holds one picture; any others are refused out loud.
       const extra =
-        pathless > 1 && !carriesText
+        pathless.length > 1 && !carriesText
           ? [
               {
-                refusal: onlyOnePastedImage(pathless - 1),
-                summary: onlyOnePastedImage(pathless - 1),
+                refusal: onlyOnePastedImage(pathless.length - 1),
+                summary: onlyOnePastedImage(pathless.length - 1),
               },
             ]
           : []
