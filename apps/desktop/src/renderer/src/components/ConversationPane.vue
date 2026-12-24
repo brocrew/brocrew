@@ -78,7 +78,7 @@ const transcript = computed(() => props.record.transcript)
 /** Beside the composer unless the conversation's last notice says the same, so it stands once. */
 const errorShown = computed(() => {
   const { error } = props.record
-  const last = transcript.value.items.findLast((item) => item.kind === 'notice')
+  const last = transcript.value.items.filter((item) => item.kind === 'notice').at(-1)
   return error === DISCONNECTED_BLOCK || last?.text === error ? null : error
 })
 

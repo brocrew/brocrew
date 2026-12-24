@@ -1,13 +1,14 @@
 <script lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { CreateSessionInput, LaunchRefusal } from '../../../shared/runtime-ipc'
+import type { LaunchRefused } from '../lib/session-store'
 
 /** The shared launch reports opening/refusal synchronously at their original points. */
 export type SheetStart = (
   input: CreateSessionInput & { profileId: string },
   firstMessage: string,
   attachments: HandedPath[],
-  told: { opened?(): void; refused?(sentence: string, reason: LaunchRefusal | null): void },
+  told: { opened?(): void; refused?: LaunchRefused },
 ) => Promise<void>
 </script>
 

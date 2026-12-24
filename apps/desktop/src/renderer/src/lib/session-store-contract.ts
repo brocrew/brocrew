@@ -75,6 +75,13 @@ export type SendIntent =
 /** Only the outer fields are readonly. */
 export type SessionSnapshot = Readonly<SessionRecord>
 
+/** Hears why a start was refused, with what its program printed as it ended. */
+export type LaunchRefused = (
+  sentence: string,
+  reason: LaunchRefusal | null,
+  detail: string | null,
+) => void
+
 export interface SessionStore {
   readonly providerBlocks: ProviderBlockStore
   hearProviderStates(message: RuntimeStatesMessage): void
@@ -117,7 +124,7 @@ export interface SessionStore {
     /**
      * Called with this launch's refusal even if a later launch replaced it; not called on Cancel.
      */
-    refused?: (sentence: string, reason: LaunchRefusal | null, detail: string | null) => void,
+    refused?: LaunchRefused,
   ): Promise<string | null>
   resume(sessionId: string): Promise<string | null>
   /**

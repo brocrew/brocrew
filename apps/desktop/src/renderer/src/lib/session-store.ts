@@ -20,7 +20,7 @@ import {
   type SessionPhase,
   type SessionRecord,
 } from './session-record'
-import type { SessionStore } from './session-store-contract'
+import type { LaunchRefused, SessionStore } from './session-store-contract'
 import { createSessionCommands, type SessionCommands } from './session-store-commands'
 import { createPersonReads } from './session-store-person-reads'
 import { createSessionControls } from './session-store-session-controls'
@@ -31,6 +31,7 @@ import { overTheWire } from './session-store-wire'
 export type {
   FirstMessageCameTo,
   LaunchDoor,
+  LaunchRefused,
   LookedBy,
   SendIntent,
   SessionSnapshot,
@@ -354,7 +355,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     into: Ref<string | null>,
     gesture: string,
     action: (launchKey: string) => Promise<T>,
-    refused?: (sentence: string, reason: LaunchRefusal | null, detail: string | null) => void,
+    refused?: LaunchRefused,
   ): Promise<T | undefined> {
     const key = nextLaunchKey()
     inFlight.set(gesture, key)

@@ -7,7 +7,13 @@ import type { ClientDesktopApi } from '../../../shared/client-api'
 import { conversationOfSlot, newAgentDraftSlot } from '../../../shared/saved-drafts'
 import type { AgentStore } from '../lib/agent-store'
 import type { PersonsQueue } from '../lib/persons-queue'
-import type { SessionStore, FirstMessageCameTo, LaunchDoor, SendIntent } from '../lib/session-store'
+import type {
+  SessionStore,
+  FirstMessageCameTo,
+  LaunchDoor,
+  LaunchRefused,
+  SendIntent,
+} from '../lib/session-store'
 import type { LaunchChoices } from '../lib/launch-choices'
 import {
   attachmentsNotRestored,
@@ -132,10 +138,7 @@ export function useRuntimeConversations({
   interface LaunchTold {
     navigated?(): void
     opened?(): void
-    refused?(
-      sentence: string,
-      reason: import('../../../shared/runtime-ipc').LaunchRefusal | null,
-    ): void
+    refused?: LaunchRefused
   }
 
   const frontDoorLaunch = createLaunchGuard()
