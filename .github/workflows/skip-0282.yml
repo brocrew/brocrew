@@ -1,0 +1,57 @@
+name: Standalone Windows index reads
+on:
+  push:
+    tags: ['index-readahead-win-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reads:
+    runs-on: windows-2022
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Prepare installer inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /c/bc/installers /c/bc/evidence
+          curl -fsSL --retry 3 -o /c/bc/installers/old.exe https://github.com/brocrew/brocrew/releases/download/v0.2.71/BroCrew-Setup-0.2.71-x64.exe
+          echo "6e133373cf46f86083242a10cc41bd7a4c0d0caaf6f2c1631caba269a5224ac9  /c/bc/installers/old.exe" | sha256sum -c -
+      - name: Public build writes its workspace
+        shell: pwsh
+        run: |
+          Get-FileHash C:\bc\installers\*.exe | Select-Object Path,Hash | ConvertTo-Json | Set-Content C:\bc\evidence\installers.json
+          node scripts/skip-0282-windows.mjs --phase old --old C:\bc\installers\old.exe --base C:\bc --out C:\bc\evidence --size old
+      - name: Add fictional conversations once and retain the original
+        shell: bash
+        env:
+          FS_MODE: fill
+          FS_STATES: '1'
+          FS_FILE: C:\bc\data\brobot2.sqlite
+          FS_CONV: '1000'
+        run: |
+          set -euo pipefail
+          df -h /c | tail -1
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart.test.ts --maxWorkers=1 > /c/bc/evidence/fill.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*m//g' /c/bc/evidence/fill.log | tail -25
+          grep -q 'FS filled' /c/bc/evidence/fill.log
+          node scripts/skip-0282-windows.mjs --phase save --base 'C:\bc' --out 'C:\bc\evidence'
+          df -h /c | tail -1
+      - name: Compare cold and buffered reads with normal memory
+        run: node scripts/skip-0282-windows.mjs --phase compare --base C:\bc --out C:\bc\evidence --size normal
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: normal-reads
+          path: C:\bc\evidence
+      - name: Compare cold and buffered reads with limited memory
+        run: node scripts/skip-0282-windows.mjs --phase compare --base C:\bc --out C:\bc\evidence --size limited
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: limited-reads
+          path: C:\bc\evidence
