@@ -41,6 +41,7 @@ const fake = await vi.hoisted(async () => {
     installerPid: undefined as number | undefined,
     free: 10_000_000_000 as number | null,
     downloadFailure: null as Error | null,
+    messages: [] as { title?: string; message: string }[],
   }
 })
 
@@ -61,6 +62,11 @@ vi.mock('../src/main/other-brobots', () => ({
 }))
 vi.mock('electron', () => ({
   autoUpdater: fake.native,
+  dialog: {
+    showMessageBox: async (box: { title?: string; message: string }) => {
+      fake.messages.push(box)
+    },
+  },
   ipcMain: { handle: (channel: string, handler: Handler) => fake.handlers.set(channel, handler) },
   BrowserWindow: {
     getAllWindows: () => [
@@ -192,6 +198,7 @@ beforeEach(() => {
   fake.installerPid = undefined
   fake.free = 10_000_000_000
   fake.downloadFailure = null
+  fake.messages.length = 0
 })
 
 afterEach(() => {
@@ -360,6 +367,25 @@ it('keeps a failed Mac download from becoming installable', async () => {
   await ask(UPDATES_CHANNELS.restartWhenQuiet)
   expect(fake.nativeInstalls).toBe(0)
   expect(fake.quits).toBe(0)
+})
+
+it('gives the message about an update that did not happen the name people know', async () => {
+  fake.answer = {
+    isUpdateAvailable: true,
+    updateInfo: {
+      version: '0.2.0',
+      files: [{ url: 'fictional-update.AppImage', sha512: 'fictional' }],
+    },
+  }
+  start(true, false)
+  await ask(UPDATES_CHANNELS.checkNow)
+  await ask(UPDATES_CHANNELS.download)
+  const owner = { folder: join(root, 'another-workspace'), pid: 1 }
+  await updates!.workspaceUpdates.receive({ kind: 'prepare', owner })
+  await updates!.workspaceUpdates.receive({ kind: 'cancel', owner })
+  expect(fake.messages).toEqual([
+    expect.objectContaining({ title: 'BroCrew', message: 'BroCrew did not update' }),
+  ])
 })
 
 const beginMacPreparation = async (): Promise<[Promise<UpdatesSnapshot>]> => {
