@@ -321,9 +321,11 @@ const panelToggleName = computed(() =>
         silent {{ silentFor }}s
       </span>
       <template v-if="liveness?.state === 'disconnected'">
-        <span class="liveness waiting">Disconnected.</span>
+        <span class="liveness waiting">{{
+          liveness.checking ? 'Checking…' : 'Disconnected.'
+        }}</span>
         <button
-          v-if="props.desktopActions !== false"
+          v-if="props.desktopActions !== false && !liveness.checking"
           type="button"
           class="bb-button"
           @click="emit('checkStatus')"
@@ -457,7 +459,10 @@ const panelToggleName = computed(() =>
     </div>
   </header>
 
-  <p v-if="livenessDetail && liveness?.state !== 'live'" class="liveness-detail">
+  <p
+    v-if="livenessDetail && liveness?.state !== 'live' && liveness?.state !== 'disconnected'"
+    class="liveness-detail"
+  >
     {{ livenessDetail }}
   </p>
 

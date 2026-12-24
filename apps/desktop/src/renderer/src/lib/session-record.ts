@@ -566,6 +566,7 @@ export function acceptLiveness(record: SessionRecord, liveness: SessionLiveness)
     const earlier: Partial<SessionLiveness> = { ...record.earlyLiveness }
     delete earlier.thinking
     delete earlier.detail
+    delete earlier.checking
     record.earlyLiveness = {
       ...earlier,
       ...liveness,

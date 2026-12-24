@@ -1,7 +1,9 @@
 import {
+  AGENT_HOST_ANSWER_LIMIT_MS,
   encodeLine,
   LineReader,
   lastLineOf,
+  NO_ANSWER_IN_TIME,
   nodeFolder,
   agentHostFolder,
   type AgentHostReply,
@@ -37,7 +39,7 @@ export function askAgentHost<T>(
   seams: SshSeams,
   signal?: AbortSignal,
   /** How long to wait for the answer. */
-  wait = 30_000,
+  wait = AGENT_HOST_ANSWER_LIMIT_MS,
   what: 'bridge' | 'rules' = 'bridge',
 ): Promise<T> {
   const deadline = AbortSignal.timeout(wait)
@@ -66,7 +68,7 @@ export function askAgentHost<T>(
     })
     child.once('error', (error) => {
       const tooLate = deadline.aborted && pending.reason === deadline.reason
-      reject(tooLate ? new Error("The server didn't answer in time.") : error)
+      reject(tooLate ? new Error(NO_ANSWER_IN_TIME) : error)
     })
     child.once('close', (code) => {
       if (answered) return

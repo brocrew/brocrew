@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
+import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
-import { META, mount, windowCleanup } from './harness'
+import { META, mount, paneProps, record, windowCleanup } from './harness'
 
 afterEach(windowCleanup())
 
@@ -49,3 +50,38 @@ it('the conversation below stays where it is when its server is lost and comes b
   expect(live).toBeGreaterThan(0)
   expect(disconnected).toBe(live)
 })
+
+it('while its server is asked, a conversation says so instead of Disconnected', async () => {
+  header({ state: 'disconnected', checking: true })
+  await expect.element(page.getByText('Checking…', { exact: true })).toBeVisible()
+  await expect.element(page.getByText('Disconnected.', { exact: true })).not.toBeInTheDocument()
+  await expect
+    .element(page.getByRole('button', { name: 'Check again', exact: true }))
+    .not.toBeInTheDocument()
+})
+
+it.each([
+  { says: { checking: true as const }, words: 'Checking…' },
+  { says: {}, words: 'Check again before sending.' },
+  {
+    says: { detail: "The server didn't answer in time." },
+    words: "The server didn't answer in time.",
+  },
+])(
+  'the message field says "$words", and nothing under the header moves the page',
+  async ({ says, words }) => {
+    const reading = record([{ type: 'status', state: 'idle' }])
+    reading.phase = 'recorded'
+    reading.meta = {
+      ...META,
+      liveness: { state: 'disconnected', since: 0, ...says },
+    }
+    const view = mount(
+      ConversationPane,
+      paneProps({ record: reading, listedState: { is: 'active' } }),
+    )
+    await nextTick()
+    expect(view.q('send-blocked').textContent).toContain(words)
+    expect(view.host.querySelector('.liveness-detail')).toBeNull()
+  },
+)

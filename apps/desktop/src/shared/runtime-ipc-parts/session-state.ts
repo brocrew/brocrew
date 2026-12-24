@@ -83,6 +83,8 @@ export interface SessionLiveness {
    * elapsed time off it.
    */
   since: number
+  /** Beside `disconnected` only: its server is being asked and hasn't answered yet. */
+  checking?: true
   /** One line of why, when there is something worth saying. */
   detail?: string
   /** Where the conversation is recorded now, sent once that moved while it was open. */
@@ -148,7 +150,7 @@ export interface PlanGoAheadDisclosure {
 
 export interface SessionLivenessMessage {
   sessionId: string
-  /** Its server has answered: a window showing its record looks again at what it is now. */
+  /** What is known of its server has changed: a window showing its record looks again. */
   serverReattached?: true
   liveness: SessionLiveness
 }

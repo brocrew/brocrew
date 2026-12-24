@@ -63,6 +63,7 @@ interface WindowLooksAndClaimsHost {
   runningStateOf(sessionId: string): RunningState
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   recordedHandover(sessionId: string, sink: RuntimeEventSink): ResumedSession
+  whatItsServerSaid(sessionId: string): Pick<SessionLiveness, 'checking' | 'detail'>
 }
 
 type WindowLooksAndClaimsDeps = {
@@ -194,7 +195,7 @@ export class WindowLooksAndClaims {
     if (looking.size === 0) this.host.lookingAtItsRecord().delete(sessionId)
   }
 
-  serverAnswered(sessionId: string, session: HostedSession | null): void {
+  recordChanged(sessionId: string, session: HostedSession | null): void {
     for (const { sink } of this.host.lookingAtItsRecord().get(sessionId)?.values() ?? []) {
       if (!sink.alive || !sink.aPersonIsBehindIt) continue
       const liveness =
@@ -269,6 +270,7 @@ export class WindowLooksAndClaims {
       liveness: {
         state: detached ? 'disconnected' : 'ended',
         since: row.updatedAt,
+        ...(detached ? this.host.whatItsServerSaid(sessionId) : {}),
         ...(detached && serverStopIsPending(this.deps.store, sessionId)
           ? { stopRequested: true }
           : {}),

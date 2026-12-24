@@ -76,26 +76,41 @@ it.each(['codex', 'claude'] as const)(
   30_000,
 )
 
+/** A server conversation whose app was closed in its turn; its server's next answer is held back. */
+async function closedInItsTurn(provider: 'codex' | 'claude', serverRestarted: boolean) {
+  const f = fixture('drop', [], undefined, provider)
+  const original = f.host()
+  const oldWindow = new RecordingSink('old-window')
+  const id = await create(original, oldWindow, f.connection.id, undefined, provider)
+  await executeRuntimeCommand(original, oldWindow, { kind: 'send', sessionId: id, text: 'Go.' })
+  await vi.waitFor(() => expect(f.world.store.theOpenTurn(id)).not.toBeNull())
+  await original.recordOpenForQuit()
+  await original.closeAll()
+  f.nextLink(serverRestarted)
+  const reply = deferredRelease()
+  const asked = vi.fn(async () => await reply.promise)
+  f.holdStatusReply(asked)
+  const app = f.host()
+  await vi.waitFor(() => expect(asked).toHaveBeenCalled())
+  return {
+    id,
+    reply,
+    window: aWindow(app, new RecordingSink('restored-window')),
+    async done() {
+      reply.release()
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      f.close()
+      await f.world.cleanUp()
+    },
+  }
+}
+
 it.each(['codex', 'claude'] as const)(
   'a window that opened a %s conversation from its record shows it as ended once its server answers without it',
   async (provider) => {
-    const f = fixture('drop', [], undefined, provider)
-    const original = f.host()
-    const oldWindow = new RecordingSink('old-window')
-    const id = await create(original, oldWindow, f.connection.id, undefined, provider)
-    await executeRuntimeCommand(original, oldWindow, { kind: 'send', sessionId: id, text: 'Go.' })
-    await vi.waitFor(() => expect(f.world.store.theOpenTurn(id)).not.toBeNull())
-    await original.recordOpenForQuit()
-    await original.closeAll()
-    // The server was started again and answers late: it no longer has the conversation.
-    f.nextLink(true)
-    const reply = deferredRelease()
-    const asked = vi.fn(async () => await reply.promise)
-    f.holdStatusReply(asked)
-    const app = f.host()
+    const { id, reply, window, done } = await closedInItsTurn(provider, true)
     try {
-      await vi.waitFor(() => expect(asked).toHaveBeenCalled())
-      const window = aWindow(app, new RecordingSink('restored-window'))
       expect(await window.look(id)).toBe(id)
       expect(shown(window, id)).toEqual({ state: 'disconnected', open: false })
       reply.release()
@@ -107,11 +122,44 @@ it.each(['codex', 'claude'] as const)(
         ),
       )
     } finally {
+      await done()
+    }
+  },
+)
+
+it.each(['codex', 'claude'] as const)(
+  'a window on a %s conversation says that its server is asked, then that it gave no answer, and asks again on a press',
+  async (provider) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { id, reply, window, done } = await closedInItsTurn(provider, false)
+    try {
+      const says = () => {
+        const { state, checking, detail } = window.get(id)!.meta!.liveness
+        return { state, checking, detail }
+      }
+      const asking = { state: 'disconnected', checking: true, detail: undefined }
+      const noAnswer = {
+        state: 'disconnected',
+        checking: undefined,
+        detail: "The server didn't answer in time.",
+      }
+      expect(await window.look(id)).toBe(id)
+      expect(says()).toEqual(asking)
+      vi.advanceTimersByTime(30_000)
+      await vi.waitFor(() => expect(says()).toEqual(noAnswer))
+      // A press asks again; the window says so while the press waits.
+      const pressed = window.look(id, 'check-status')
+      await vi.waitFor(() => expect(says()).toEqual(asking))
+      vi.advanceTimersByTime(30_000)
+      await vi.waitFor(() => expect(says()).toEqual(noAnswer))
+      // A late answer still connects it.
       reply.release()
-      await app.recordOpenForQuit()
-      await app.closeAll()
-      f.close()
-      await f.world.cleanUp()
+      expect(await pressed).toBe(id)
+      await vi.waitFor(() => expect(window.isLive(id)).toBe(true))
+      expect(says()).toMatchObject({ checking: undefined, detail: undefined })
+    } finally {
+      vi.useRealTimers()
+      await done()
     }
   },
 )
