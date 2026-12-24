@@ -82,6 +82,7 @@ export function createTranscript(): TranscriptState {
     turnErrorRows: [],
     limitWarnings: [],
     lastErrorEvent: null,
+    nobodySentThisTurn: null,
     renewedLine: null,
     refusalsAwaitingReceipt: [],
     meter: { reading: { kind: 'unknown' }, source: null, at: null },

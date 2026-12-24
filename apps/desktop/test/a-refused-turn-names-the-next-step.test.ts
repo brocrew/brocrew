@@ -3,6 +3,7 @@ import type { RuntimeEvent } from '@brobot2/runtime'
 import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import { transcriptMessageForDisplay } from '../src/main/error-presentation'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { applyEvent, createTranscript, THE_APPS_OWN_WORD } from '../src/renderer/src/lib/transcript'
 
 /**
@@ -11,10 +12,10 @@ import { applyEvent, createTranscript, THE_APPS_OWN_WORD } from '../src/renderer
  */
 
 /** The rows a person reads, live and from the record. */
-function rowsOf(provider: Provider, events: readonly RuntimeEvent[]): string[] {
+function rowsOf(provider: Provider, events: readonly TranscriptEvent[]): string[] {
   const state = createTranscript()
   for (const event of events) {
-    const recorded = JSON.parse(JSON.stringify(event)) as RuntimeEvent
+    const recorded = JSON.parse(JSON.stringify(event)) as TranscriptEvent
     const row = transcriptMessageForDisplay({ event: recorded }, provider)
     applyEvent(
       state,
@@ -40,6 +41,8 @@ const refused = (
   { type: 'turn', state: 'failed', ...(over && { refusedOver: over }), ...more },
 ]
 
+const failed = (more: object = {}): RuntimeEvent => ({ type: 'turn', state: 'failed', ...more })
+
 describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
   it.each([
     ['refused by the provider', {}],
@@ -50,6 +53,45 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
       said,
       'Choose another model, then send your message again.',
     ])
+  })
+
+  const theirs: TranscriptEvent = { type: 'user_turn', text: 'Count the oats.' }
+  const anAgents: TranscriptEvent = {
+    ...theirs,
+    attribution: 'app_authored',
+    appNotice: 'a-work-wait-needs-attention',
+  }
+  const anAnswer: TranscriptEvent = { ...anAgents, appNotice: 'an-answer-to-a-question' }
+  const itself: TranscriptEvent = { type: 'provider_turn' }
+  const signedOut: TranscriptEvent = {
+    type: 'error',
+    message: 'Fictional sign-in refused.',
+    fatal: false,
+    signIn: { state: 'refused' },
+  }
+  it.each<[string, TranscriptEvent[], string]>([
+    ['a person', [theirs], 'your message again.'],
+    ['a person, beside an agent', [theirs, anAgents], 'your message again.'],
+    ['an agent, then a person joins', [anAgents, theirs], 'your message again.'],
+    ['an agent', [anAgents], 'a message to carry on.'],
+    ["a person's answer, carried on by the app", [anAnswer], 'a message to carry on.'],
+    ['the provider itself', [itself], 'a message to carry on.'],
+    ['a person, after a turn of an agent', [anAgents, failed(), theirs], 'your message again.'],
+    [
+      "an agent, after a person's turn that ended over the sign-in",
+      [theirs, signedOut, failed(), anAgents],
+      'a message to carry on.',
+    ],
+  ])('a model refused in a turn sent by %s', (_, began, send) => {
+    const rows = rowsOf(provider, [...began, ...refused('Fictional model gone.', 'model')])
+    expect(rows.at(-1)).toBe(`Choose another model, then send ${send}`)
+  })
+
+  it('a program too old for the model, in a turn nobody sent', () => {
+    const old = refused('Fictional model too new.', 'version', { outdated: 'Codex' })
+    expect(rowsOf(provider, [anAgents, ...old]).at(-1)).toBe(
+      'Choose another model or update Codex, then send a message to carry on.',
+    )
   })
 
   it('a conversation that is full: its words, then the next step', () => {
@@ -104,7 +146,6 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
     fatal: false,
     ...more,
   })
-  const failed = (more: object = {}): RuntimeEvent => ({ type: 'turn', state: 'failed', ...more })
   const ours = { wordOf: 'this-app' }
 
   it('a failure of this app’s own says why once, whether it ends the turn or the conversation', () => {
