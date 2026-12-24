@@ -28,9 +28,10 @@ function onPlatform(platform: NodeJS.Platform) {
 }
 
 function aWorld(platform: NodeJS.Platform = 'win32') {
-  onPlatform(platform)
   const folder = fixtureFolder('index-read-ahead-')
+  // Opened first: the database's native module is picked by the platform it is loaded on.
   const db = fixtureDatabase(folder)
+  onPlatform(platform)
   onTestFinished(() => {
     db.close()
     rmSync(folder, { recursive: true, force: true })
@@ -109,9 +110,9 @@ it('reads nothing on a Mac or on Linux, where closing a handle would end the loc
 })
 
 it('builds as before when the file cannot be read through', () => {
-  onPlatform('win32')
   const db = openDatabase(':memory:')
   applyMigrations(db, migrationsFolder)
+  onPlatform('win32')
   const said: string[] = []
   createRoutingParentIndex(
     db,
