@@ -70,7 +70,7 @@ function onKey(event: KeyboardEvent): void {
   >
     <template #header>
       <strong data-cy="external-mcp-title">External tools</strong>
-      <small>Local tools shared across agents</small>
+      <small>Tools shared across agents</small>
     </template>
 
     <template #body>

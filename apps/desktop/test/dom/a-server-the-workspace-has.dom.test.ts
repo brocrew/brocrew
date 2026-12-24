@@ -137,7 +137,7 @@ describe('external MCP registration', () => {
     expect(m.all('external-mcp-reach-field')).toHaveLength(0)
     expect(m.all('external-mcp-url-note')).toHaveLength(0)
     expect(m.q('external-mcp-everyone-means').textContent).toContain(
-      'Available to every identity. Yolo mode uses these tools without asking.',
+      'Available to every identity. Auto uses these tools without asking.',
     )
   })
 

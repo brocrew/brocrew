@@ -191,7 +191,7 @@ describe('the person decides an agent’s MCP server request', () => {
     ],
     [
       { name: 'bad__name' },
-      '“bad__name” contains “__”, which is how both providers separate a server from its tools — a server named this way is read as a different server with a longer tool name. Use letters, digits, dot, dash or underscore (max 64), and never two underscores together.',
+      '“bad__name” contains “__”, which is how some providers separate a server from its tools — a server named this way is read as a different server with a longer tool name. Use letters, digits, dot, dash or underscore (max 64), and never two underscores together.',
     ],
     [
       { name: '../notes' },
