@@ -14,7 +14,7 @@ const scratch = hostsOverAScratchDatabase('fictional-delivery-', {
 })
 
 const THINGS = ['answer-by-person', 'answer-by-agent', 'agent-message', 'person-message'] as const
-const MOMENTS = ['before-provider', 'after-provider', 'link-breaks'] as const
+const MOMENTS = ['before-provider', 'after-provider', 'link-breaks', 'quit-before-provider'] as const
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
@@ -35,9 +35,10 @@ for (const provider of ['claude', 'codex'] as const)
         const sessions = new FakeProviderSessions()
         const sent: string[] = []
         const handles: FakeSessionHandle[] = []
-        const trap: { armed: boolean; reached: ReturnType<typeof deferredRelease> } = {
+        const trap: { armed: boolean; reached: ReturnType<typeof deferredRelease>; at: number } = {
           armed: false,
           reached: deferredRelease(),
+          at: 0,
         }
         const never = deferredRelease()
         let hostNumber = 1
@@ -52,7 +53,8 @@ for (const provider of ['claude', 'codex'] as const)
               const trapped = trap.armed && own === 1 && index === 1
               if (trapped) {
                 trap.armed = false
-                if (moment === 'before-provider') {
+                trap.at = Date.now()
+                if (moment === 'before-provider' || moment === 'quit-before-provider') {
                   trap.reached.release()
                   await never.promise
                   return
@@ -131,6 +133,7 @@ for (const provider of ['claude', 'codex'] as const)
             [worker, rows(scratch.store, worker).length],
           ])
           trap.armed = true
+          const startedAt = Date.now()
           const doing: Promise<unknown> =
             thing === 'agent-message'
               ? call('message_agent', giver, { agent: worker, text: 'Fictional note: use the can.' })
@@ -153,6 +156,14 @@ for (const provider of ['claude', 'codex'] as const)
                     })
           await Promise.race([trap.reached.promise, pause(3000)])
           if (moment === 'link-breaks') await Promise.race([doing, pause(2000)])
+          log.push(`the app's own part before the provider is handed the words: ${trap.at - startedAt} ms`)
+          if (moment === 'quit-before-provider') {
+            const quit = await Promise.race([
+              host.closeAll().then(() => 'an orderly quit finished'),
+              pause(4000).then(() => 'an orderly quit was still waiting after 4 s'),
+            ])
+            log.push(quit)
+          }
           await pause(500)
           log.push(`provider of the receiver was handed: ${sent.join(' | ') || 'nothing'}`)
           const show = (when: string, store: SessionStore) => {
