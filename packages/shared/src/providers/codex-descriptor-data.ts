@@ -18,7 +18,7 @@ export const CODEX_DESCRIPTOR_DATA = {
       signIn:
         'its turn failed because Codex refused its original sign-in, so a person needs to sign in to Codex again for this workspace',
       signInAfterReopen:
-        'its turn failed because Codex refused its original sign-in after the workspace switched Codex accounts',
+        'its turn failed because Codex refused its original sign-in after the workspace’s Codex sign-in changed',
       notReopened: '',
     },
   },
