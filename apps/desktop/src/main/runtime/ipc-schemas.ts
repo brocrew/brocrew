@@ -44,6 +44,7 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       name: z.string(),
       description: z.string().nullable(),
       fields: connectionFields.optional(),
+      anyway: z.literal(true).optional(),
     })
     .strict(),
   z

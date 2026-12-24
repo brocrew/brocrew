@@ -11,6 +11,7 @@ import {
 import type {
   AddedProviderConnection,
   AddProviderConnectionInput,
+  UpdatedProviderConnection,
   UpdateProviderConnectionInput,
 } from '../../../shared/provider-connection-edit'
 import { couldNotStart } from '../session-unavailable'
@@ -94,7 +95,10 @@ type ProviderCredentialsDeps = Pick<
   | 'providerVersions'
   | 'removeKeptRule'
 > & {
-  readonly store: Pick<RuntimeHostDeps['store'], 'connectionOf' | 'linkUnrecordedConversations'>
+  readonly store: Pick<
+    RuntimeHostDeps['store'],
+    'connectionOf' | 'linkUnrecordedConversations' | 'theOpenTurn'
+  >
 }
 
 /** The credential a profile runs on: the saved API key, refused sign-ins, the Providers screen's reads, and the sign-in check. */
@@ -272,22 +276,39 @@ export class ProviderCredentials {
     })
   }
 
-  async updateConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection> {
-    const { provider, connectionId, name, description, fields } = input
+  async updateConnection(input: UpdateProviderConnectionInput): Promise<UpdatedProviderConnection> {
+    const { provider, connectionId, name, description, fields, anyway } = input
+    const recorded = () => this.deps.door.recorded().find((one) => one.id === connectionId)
+    const host = recorded()?.sshHost
     const revision = this.deps.door.keys.revision(provider, connectionId)
-    await this.deps.door.connections.update(connectionId, {
+    const changed = await this.deps.door.connections.update(connectionId, {
       provider,
       name,
       description: description ?? null,
       ...(fields === undefined ? {} : { fields }),
+      ...(anyway ? { anyway } : {}),
+      agentsWorking: () => this.anAgentWorksOn(connectionId),
     })
-    const record = this.deps.door.recorded().find((one) => one.id === connectionId)!
+    if ('notMoved' in changed) return changed
+    const record = recorded()!
+    // What another server's program offers is asked anew, by an open window too.
+    if (record.sshHost !== host) {
+      this.host.modelCatalogues().forgetProviderModels(provider, connectionId)
+      this.host.modelCatalogues().listsMoved(provider)
+    }
     if (this.deps.door.keys.revision(provider, connectionId) !== revision) {
       this.host.modelCatalogues().forgetProviderModels(provider, connectionId)
       this.theKeyChanged(provider, connectionId)
     }
     this.host.providersMoved({ what: 'connections', provider, metadataOnly: true })
     return record
+  }
+
+  private anAgentWorksOn(connectionId: string): boolean {
+    const { store } = this.deps
+    return [...this.host.slots().keys()].some(
+      (id) => store.connectionOf(id) === connectionId && store.theOpenTurn(id) !== null,
+    )
   }
 
   linkOlderConversations(): void {

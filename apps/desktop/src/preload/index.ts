@@ -1,6 +1,7 @@
 import { command, subscription } from './runtime-command'
 import type {
   AddProviderConnectionInput,
+  UpdatedProviderConnection,
   UpdateProviderConnectionInput,
 } from '../shared/provider-connection-edit'
 import { loggingClient } from '../shared/logging'
@@ -423,8 +424,9 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'providerConnections' }),
   connectionKinds: (provider: Provider) => command({ kind: 'connectionKinds', provider }),
   connectionViews: (provider?: Provider) => command({ kind: 'connectionViews', provider }),
-  updateProviderConnection: (input: UpdateProviderConnectionInput): Promise<ProviderConnection> =>
-    command({ kind: 'updateProviderConnection', ...input }),
+  updateProviderConnection: (
+    input: UpdateProviderConnectionInput,
+  ): Promise<UpdatedProviderConnection> => command({ kind: 'updateProviderConnection', ...input }),
   profiles: (): Promise<string[]> => command({ kind: 'profiles' }),
   createAgent: (input: NewAgent): Promise<AgentIdentity> =>
     command({ kind: 'createAgent', ...input }),

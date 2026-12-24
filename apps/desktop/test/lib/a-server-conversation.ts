@@ -158,7 +158,12 @@ export function fixture(
     } = {},
     ofThisComputer: Pick<
       RuntimeHostDeps,
-      'announce' | 'readPromptSkills' | 'readSavedMethodsFor' | 'statesMoved' | 'turnsTheAppCut'
+      | 'announce'
+      | 'readPromptSkills'
+      | 'readSavedMethodsFor'
+      | 'statesMoved'
+      | 'turnsTheAppCut'
+      | 'providersMoved'
     > = {},
   ) =>
     new RuntimeHost({

@@ -17,6 +17,7 @@ import { onAServer, type Provider, type ProviderConnection } from '@brobot2/shar
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
 import { runsOnSignIn, statusSaid, takesAKey, takesAKeyAlone } from '../lib/connection-kinds'
+import { savedAddress } from '../lib/saved-address'
 import { localFormat } from '../../../shared/local-time'
 import type { ApiKeyStatus, AuthState, ProviderProgramNow } from '../../../shared/runtime-ipc'
 import LoadingCards from './LoadingCards.vue'
@@ -79,8 +80,10 @@ const editing = shallowRef<ConnectionView | null>(null)
 
 /** The list keeps what an edit saved, without reading it again. */
 function renamed(changed: ProviderConnection): void {
-  const { baseUrl } = changed
-  const otherAddress = editing.value?.fields?.baseUrl !== baseUrl
+  const { baseUrl, sshHost } = changed
+  const otherAddress =
+    editing.value?.fields?.baseUrl !== baseUrl ||
+    (editing.value?.host ?? null) !== (sshHost ?? null)
   reading.value =
     reading.value?.map((row) =>
       row.id === changed.id
@@ -89,6 +92,7 @@ function renamed(changed: ProviderConnection): void {
             name: changed.name,
             description: changed.description,
             ...(baseUrl === undefined ? {} : { fields: { ...row.fields, baseUrl } }),
+            ...(sshHost == null ? {} : { host: sshHost }),
           }
         : row,
     ) ?? null
@@ -439,10 +443,10 @@ function serverProgram(row: ConnectionView) {
   const said = row.host === undefined ? null : servers.of(row.id).auth.value
   return said?.state === 'usable' || said?.state === 'absent' ? said.serverProgram : undefined
 }
-const addressLabel = (row: ConnectionView): string =>
-  kindOf(row)?.fields.find((field) => field.name === 'baseUrl')?.label ?? 'Address'
+const addressLabel = (row: ConnectionView): string => addressOf(row)?.label ?? 'Address'
+const addressOf = (row: ConnectionView) => savedAddress(row, kindOf(row))
 /** A saved address is changed where the name is, so the button says more than Rename there. */
-const editSays = (row: ConnectionView): string => (row.fields?.baseUrl ? 'Edit' : 'Rename')
+const editSays = (row: ConnectionView): string => (addressOf(row) ? 'Edit' : 'Rename')
 function summary(row: ConnectionView): string {
   if (row.fields?.baseUrl) return `${kindName(row)} · ${row.fields.baseUrl}`
   const [, second] = facts(row)
@@ -713,7 +717,7 @@ function status(row: ConnectionView): string {
       :connection="editing"
       :provider-name="props.name"
       :kind-name="kindName(editing)"
-      :address-label="editing.fields?.baseUrl ? addressLabel(editing) : undefined"
+      :address="addressOf(editing)"
       @saved="renamed"
       @close="editing = null"
     />
