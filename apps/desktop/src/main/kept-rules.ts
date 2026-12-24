@@ -1,9 +1,28 @@
 import { realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
-import { providerRecord, type Provider } from '@brobot2/shared'
+import { providerRecord, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import type { KeptRuleRemoved, KeptRules, KeptRulesFile } from '../shared/runtime-ipc'
-import { providerKnowledge } from './providers/index'
+import { providerDefinitions, providerKnowledge } from './providers/provider-table'
 import { NO_LONGER_KEPT } from '../shared/kept-rule-words'
+
+/**
+ * The folders to look in for the rules of conversations that ran in one place: on one server's
+ * connection, or on this computer when none is named. A server's folder counts once the server has
+ * said it in full; before its first start a conversation records what was typed.
+ */
+export function ruleFoldersOf<T extends { readonly provider: Provider; readonly cwd: string }>(
+  records: readonly T[],
+  serverOf: (record: T) => string | undefined,
+  connection?: string,
+): string[] {
+  const there = records.filter(
+    (record) =>
+      serverOf(record) === connection && (connection === undefined || record.cwd.startsWith('/')),
+  )
+  return SUPPORTED_PROVIDERS.flatMap((provider) =>
+    providerKnowledge[provider].keptRules.projectFolders(there),
+  )
+}
 
 /**
  * projectFiles are settings files already located (locating one runs git off the main
@@ -15,6 +34,16 @@ export interface WhereRulesAreKept {
   /** The person's own provider folders: rules in them are listed but not removed here. */
   readonly personsOwn: readonly string[]
 }
+
+/** The files these project folders keep their rules in, found now: that may run git. */
+export function projectRuleFiles(provider: Provider, folders: readonly string[]): string[] {
+  const { projectFile } = providerKnowledge[provider].keptRules
+  return projectFile === undefined ? [] : folders.map(projectFile)
+}
+
+/** The provider folders of the account this runs in. */
+export const accountsOwnFolders = (env: NodeJS.ProcessEnv, home: () => string): string[] =>
+  SUPPORTED_PROVIDERS.map((provider) => providerDefinitions[provider].discovery.userHome(env, home))
 
 export function readKeptRules(where: WhereRulesAreKept): KeptRules {
   const homesOf = (provider: Provider): string[] =>

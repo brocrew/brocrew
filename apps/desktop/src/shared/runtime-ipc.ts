@@ -10,6 +10,7 @@ export type {
   ApiKeyStatus,
   ApiKeyChanged,
   KeptRules,
+  KeptRuleNamed,
   KeptRuleRemoved,
   ProviderUsageReading,
   UsageWindowSeen,

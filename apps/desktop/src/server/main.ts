@@ -6,6 +6,7 @@ import { codexAgentHostProvider } from '@brobot2/runtime/codex'
 import { claudeAgentHostProvider } from '@brobot2/runtime/claude'
 import { agentHost } from '@brobot2/runtime/host'
 import { agentHostFolders } from './agent-folders'
+import { serverKeptRules } from './kept-rules'
 
 // A user service's PATH leaves out ~/.local/bin, where Claude's own installer puts `claude`.
 process.env['PATH'] = [join(homedir(), '.local', 'bin'), process.env['PATH']]
@@ -23,6 +24,7 @@ const deps = systemDeps(
     ),
   },
   agentHostFolders(dirname(process.argv[1]!)),
+  serverKeptRules(dirname(process.argv[1]!)),
 )
 
 runAgentHost(process.argv.slice(2), deps).catch((error: Error) => {

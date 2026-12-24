@@ -3,6 +3,7 @@
  * One message format: a line of JSON per message. It names no provider.
  */
 import { createHash } from 'node:crypto'
+import type { Provider } from './providers'
 
 type ServerStateName = 'ready' | 'not-signed-in' | 'needs-admin' | 'cannot-connect'
 
@@ -45,6 +46,12 @@ export type AgentHostReply =
 export interface AgentHostStatus {
   readonly version: string
   readonly running: number
+}
+
+/** What the kept rules on a server are asked by; `folders` are in full, as the server said them. */
+export interface ServerRulesRequest {
+  readonly provider: Provider
+  readonly folders: readonly string[]
 }
 
 export function encodeLine(message: AgentHostRequest | AgentHostReply): string {

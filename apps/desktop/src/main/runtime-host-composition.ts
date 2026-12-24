@@ -19,7 +19,7 @@ import { changeNotices } from './runtime/change-notices'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { app, BrowserWindow, shell } from 'electron'
-import { providerRecord, SUPPORTED_PROVIDERS } from '@brobot2/shared'
+import { onAServer, providerRecord, SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { withDeadline } from '@brobot2/runtime'
 import { PROVIDERS_CHANGED_CHANNEL, RUNTIME_STATES_CHANNEL } from '../shared/runtime-ipc'
 import type { desktopPhoneAccess } from './phone/desktop-phone-access'
@@ -99,7 +99,8 @@ import { scheduleAttemptsIn } from './schedule-attempts-file'
 import { readProfileExecution, writeProfileExecution } from './profile-execution-file'
 import { turnsTheAppCutIn } from './turns-the-app-cut-file'
 import { providerAccountsFile, readKeptAccounts, writeKeptAccounts } from './provider-accounts-file'
-import { readKeptRules, removeKeptRule, type WhereRulesAreKept } from './kept-rules'
+import { readKeptRules, removeKeptRule, ruleFoldersOf, type WhereRulesAreKept } from './kept-rules'
+import { serverRules } from './remote-server/kept-rules'
 import { startSettingsLocator } from './providers'
 import { locateOffTheMainThread, settingsLocations } from './settings-locations'
 import { snapshotFor } from './provider-snapshots'
@@ -220,11 +221,40 @@ export async function composeRuntimeHost(
   void firstListAccepted.then(() => {
     keepTheWallsReadAhead(readTheWallsAhead, (heard) => committed.listen(() => heard()))
   })
-  const ruleFolders = (): string[] => {
-    const records = store.recorded()
-    return SUPPORTED_PROVIDERS.flatMap((provider) =>
-      providerKnowledge[provider].keptRules.projectFolders(records),
+  /** The folders to look in for kept rules, on this computer or on one connection's server. */
+  const ruleFolders = (connectionId?: string): string[] => {
+    const onServers = new Map<string, boolean>()
+    return ruleFoldersOf(
+      store.recorded(),
+      ({ sessionId, provider }) => {
+        const id = store.connectionOf(sessionId)
+        if (id === null) return undefined
+        if (!onServers.has(id)) {
+          const connection =
+            listProviderConnections(database, provider).find((one) => one.id === id) ??
+            removedProviderConnection(database, provider, id)
+          onServers.set(id, onAServer(connection))
+        }
+        return onServers.get(id) ? id : undefined
+      },
+      connectionId,
     )
+  }
+  const rulesOnServer = (connectionId: string) => {
+    const connection = SUPPORTED_PROVIDERS.flatMap((provider) =>
+      listProviderConnections(database, provider),
+    ).find((one) => one.id === connectionId)
+    if (connection === undefined || !onAServer(connection)) {
+      throw new Error('That server was removed.')
+    }
+    const { id, provider } = connection
+    return {
+      provider,
+      ...serverRules(
+        { host: connection.sshHost!, connection: id, provider },
+        ruleFolders(connectionId),
+      ),
+    }
   }
   const locations = settingsLocations(async (folders) =>
     locateOffTheMainThread(await startSettingsLocator(), folders),
@@ -437,7 +467,11 @@ export async function composeRuntimeHost(
     programFound: providerProgramPathsFromModules(providerModules),
     providerVersions: providerVersionsFromModules(providerModules),
     providerVersion: providerVersionFromModules(providerModules),
-    keptRules: async () => {
+    keptRules: async (connectionId) => {
+      if (connectionId !== undefined) {
+        const there = rulesOnServer(connectionId)
+        return { ...providerRecord(() => []), [there.provider]: await there.read() }
+      }
       const folders = ruleFolders()
       await locations.refresh(folders)
       const unfound = locations.unfound(folders).length
@@ -448,7 +482,10 @@ export async function composeRuntimeHost(
       }
       return readKeptRules(whereRulesAreKept())
     },
-    removeKeptRule: (input) => removeKeptRule(whereRulesAreKept(), input),
+    removeKeptRule: (input) =>
+      input.connectionId === undefined
+        ? removeKeptRule(whereRulesAreKept(), input)
+        : rulesOnServer(input.connectionId).remove(input),
     listProcesses,
     usageKept: usageKeptIn(database),
     profileExecution: {

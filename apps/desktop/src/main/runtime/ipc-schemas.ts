@@ -245,13 +245,14 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('providerSetup') }),
   z.object({ kind: z.literal('providerUsage') }),
   z.object({ kind: z.literal('providerResources') }),
-  z.object({ kind: z.literal('keptRules') }),
+  z.object({ kind: z.literal('keptRules'), connectionId: z.string().min(1).optional() }),
   z.object({
     kind: z.literal('removeKeptRule'),
     provider: providerSchema,
     file: z.string().max(4096),
     // ⚑ A rule as long as the settings file that keeps it can be, so any listed rule can be removed.
     kept: z.string().max(MAX_SETTINGS_BYTES),
+    connectionId: z.string().min(1).optional(),
   }),
   z.object({ kind: z.literal('removeAgent'), profileId: profileId.unwrap() }),
   z.object({ kind: z.literal('archiveConversation'), sessionId }),

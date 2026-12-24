@@ -82,6 +82,7 @@ import type {
   RebuiltLedger,
 } from './library'
 import type {
+  KeptRuleNamed,
   KeptRuleRemoved,
   KeptRules,
   ProviderCapabilityMap,
@@ -370,14 +371,13 @@ export interface RuntimeBridge extends ProviderBridge {
    * pick, and what a new conversation starts on.
    */
   modelList(input: ProviderModelReadInput): Promise<ModelList>
-  /** Every rule an *Always allow* kept beyond its conversation, file by file. */
-  keptRules(): Promise<KeptRules>
+  /**
+   * Every rule an *Always allow* kept beyond its conversation, file by file: on this computer, or on
+   * the server of the connection named.
+   */
+  keptRules(connectionId?: string): Promise<KeptRules>
   /** Remove one rule the kept-rules list holds from its file. */
-  removeKeptRule(input: {
-    provider: Provider
-    file: string
-    kept: string
-  }): Promise<KeptRuleRemoved>
+  removeKeptRule(input: KeptRuleNamed): Promise<KeptRuleRemoved>
   /**
    * Profile ids from the provider-home folders, the default always listed first.
    * A launch can create a folder, so RuntimeScreen re-reads after one.

@@ -521,13 +521,14 @@ export async function executeRuntimeCommand(
     case 'providerUsage':
       return host.providerUsage() satisfies Answer<'providerUsage'>
     case 'keptRules':
-      return host.keptRules() satisfies Answer<'keptRules'>
+      return host.keptRules(command.connectionId) satisfies Answer<'keptRules'>
     case 'removeKeptRule':
-      return host.removeKeptRule({
+      return (await host.removeKeptRule({
         provider: command.provider,
         file: command.file,
         kept: command.kept,
-      }) satisfies Answer<'removeKeptRule'>
+        connectionId: command.connectionId,
+      })) satisfies Answer<'removeKeptRule'>
     case 'providerResources':
       return host.providerResources() satisfies Answer<'providerResources'>
     case 'instructAgent':

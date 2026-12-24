@@ -36,6 +36,7 @@ import type {
   ApiKeyCheck,
   ProviderVersion,
   KeptRules,
+  KeptRuleNamed,
   KeptRuleRemoved,
   ProviderSetup,
   ProvidersChangedMessage,
@@ -345,17 +346,17 @@ export class ProviderCredentials {
     }
   }
 
-  async keptRules(): Promise<KeptRules> {
-    return (await this.deps.keptRules?.()) ?? providerRecord(() => [])
+  async keptRules(connectionId?: string): Promise<KeptRules> {
+    return (await this.deps.keptRules?.(connectionId)) ?? providerRecord(() => [])
   }
 
-  removeKeptRule(input: { provider: Provider; file: string; kept: string }): KeptRuleRemoved {
+  async removeKeptRule(input: KeptRuleNamed): Promise<KeptRuleRemoved> {
     const remove = this.deps.removeKeptRule
     if (remove === undefined) {
       return { removed: false, why: 'This build of BroCrew cannot remove a kept rule.' }
     }
     try {
-      return remove(input)
+      return await remove(input)
     } catch (error) {
       return { removed: false, why: errorMessage(error) }
     }

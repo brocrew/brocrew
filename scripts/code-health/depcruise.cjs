@@ -200,12 +200,13 @@ module.exports = {
     layer('preload-not-to-main-or-renderer', 'preload', 'main|renderer'),
     layer('renderer-not-to-main-or-preload', 'renderer', 'main|preload'),
     layer('shared-not-to-app-layers', 'shared', 'main|preload|renderer'),
-    // Both machines bind the same portable folder preparation; no app lifecycle or windows.
+    // Both machines bind the same portable folder preparation and kept rules; no app lifecycle or
+    // windows.
     {
       ...layer('server-not-to-app-layers', 'server', 'main|preload|renderer'),
       to: {
         path: '^apps/desktop/src/(main|preload|renderer)/',
-        pathNot: '^apps/desktop/src/main/(prepare-agent|agent-folders)\\.ts$',
+        pathNot: '^apps/desktop/src/main/(prepare-agent|agent-folders|kept-rules)\\.ts$',
       },
     },
     layer('storage-not-to-engine', 'main/(db|database)', 'main/runtime'),

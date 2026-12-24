@@ -12,11 +12,21 @@ import { SSH_FAILED, spawnSsh, type SshSeams } from './ssh'
 /** ssh could not reach the server; the message is ssh's own. */
 export class SshFailed extends Error {}
 /** The agent host answered nothing: it is not installed, not running, or died. */
-export class NoAnswer extends Error {}
+export class NoAnswer extends Error {
+  /** `said`: the last thing the server said instead. */
+  constructor(readonly said: string) {
+    super(`The agent host did not answer: ${said}`)
+  }
+}
 
-/** The command that joins this connection's agent host over ssh's standard input and output. */
-export const bridgeCommand = (connection: string): string =>
-  `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${agentHostFolder('$HOME', connection)}/server.mjs" bridge`
+/**
+ * Runs this connection's agent host program over ssh's standard input and output: `bridge` joins the
+ * running one, `rules` answers for the kept rules by itself.
+ */
+const agentHostCommand = (connection: string, what: 'bridge' | 'rules'): string =>
+  `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${agentHostFolder('$HOME', connection)}/server.mjs" ${what}`
+
+export const bridgeCommand = (connection: string): string => agentHostCommand(connection, 'bridge')
 
 /** Asks the agent host one question, over ssh, and ends the session after its answer. */
 export function askAgentHost<T>(
@@ -28,11 +38,12 @@ export function askAgentHost<T>(
   signal?: AbortSignal,
   /** How long to wait for the answer. */
   wait = 30_000,
+  what: 'bridge' | 'rules' = 'bridge',
 ): Promise<T> {
   const deadline = AbortSignal.timeout(wait)
   const pending = signal === undefined ? deadline : AbortSignal.any([signal, deadline])
   return new Promise((resolve, reject) => {
-    const child = spawnSsh(host, bridgeCommand(connection), seams, pending)
+    const child = spawnSsh(host, agentHostCommand(connection, what), seams, pending)
     const reader = new LineReader()
     let stderr = ''
     let answered = false
@@ -64,7 +75,7 @@ export function askAgentHost<T>(
       reject(
         code === SSH_FAILED || code === null
           ? new SshFailed(lastLineOf(stderr) || 'The connection to the server was lost.')
-          : new NoAnswer(`The agent host did not answer: ${lastLineOf(stderr)}`),
+          : new NoAnswer(lastLineOf(stderr)),
       )
     })
     child.stdin!.on('error', () => {})

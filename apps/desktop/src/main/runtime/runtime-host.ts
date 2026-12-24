@@ -345,6 +345,7 @@ import {
   type ProviderUsageReading,
   type UsageWindowSeen,
   type ProviderVersion,
+  type KeptRuleNamed,
   type KeptRuleRemoved,
   type KeptRules,
   type ProviderSetup,
@@ -5645,11 +5646,11 @@ export class RuntimeHost implements LiveHost {
     return this.providerCredentials.providerVersions(connection)
   }
 
-  keptRules(): Promise<KeptRules> {
-    return this.providerCredentials.keptRules()
+  keptRules(connectionId?: string): Promise<KeptRules> {
+    return this.providerCredentials.keptRules(connectionId)
   }
 
-  removeKeptRule(input: { provider: Provider; file: string; kept: string }): KeptRuleRemoved {
+  removeKeptRule(input: KeptRuleNamed): Promise<KeptRuleRemoved> {
     return this.providerCredentials.removeKeptRule(input)
   }
 
