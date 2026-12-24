@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import { createLiveSessionRecords } from './live-session-records'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import { computed, reactive, ref, type Ref } from 'vue'
@@ -215,7 +216,12 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
    */
   const refusals = new Map<
     string,
-    { said: string; as: LaunchRefusal | null; detail: string | null }
+    {
+      said: string
+      as: LaunchRefusal | null
+      detail: string | null
+      of: Provider | null
+    }
   >()
 
   function sayItDidNotGo(record: SessionRecord): void {
@@ -600,6 +606,11 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       }
     },
 
+    connectionsMoved(provider) {
+      for (const [sessionId, { of, as }] of refusals)
+        if (of === provider && as !== 'sign-in') refusals.delete(sessionId)
+    },
+
     keep(sessionId) {
       leftWhileBusy.delete(sessionId)
     },
@@ -614,6 +625,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       starting.errorRefusedAs = null
       starting.errorDetail = null
       refusals.delete(sessionId)
+      const of = starting.meta?.provider ?? null
       starting.handover += 1
       try {
         // This send's own failure: `resumeError` is shared by every conversation's start.
@@ -635,7 +647,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
         )
         if (answer === undefined) {
           // Shown on the conversation's own record, beside the composer that got the words back.
-          if (failed !== null) refusals.set(sessionId, { said: failed, as: null, detail: null })
+          if (failed !== null) refusals.set(sessionId, { said: failed, as: null, detail: null, of })
           sayItDidNotGo(starting)
           if (starting.meta === null) letGoUnlessAnotherHandOver(starting, sessionId)
           return null
@@ -664,7 +676,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           const running = went === null ? starting : slot(went)
           adoptHandover(running, refusal.running, providerReadAt)
           if (this.isLive(went ?? sessionId)) {
-            if (said !== null) refusals.set(running.sessionId, { said, as: refusal.launch, detail })
+            if (said !== null)
+              refusals.set(running.sessionId, { said, as: refusal.launch, detail, of })
             sayItDidNotGo(running)
             return {
               sent: false,
@@ -675,7 +688,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           }
         }
         // Nothing runs here: show the sentence on the record, or keep it for a later press.
-        if (said !== null) refusals.set(sessionId, { said, as: refusal.launch, detail })
+        if (said !== null) refusals.set(sessionId, { said, as: refusal.launch, detail, of })
         sayItDidNotGo(starting)
         if (starting.meta === null) letGoUnlessAnotherHandOver(starting, sessionId)
         return { sent: false, refusal, openHere: false }
