@@ -723,6 +723,20 @@ async function phaseBack() {
   await sleep(2000)
   summary.afterBack = tablesAndIndexes()
   summary.statesAfterBack = ledgersOfTheStates()
+  // Is a start of the same build right after a start of the other one slow, or only the first after a switch?
+  const second = await startAndWatch(installed.exe, 'old-again')
+  summary.backAgain = { finished: second.finished, secondsToList: second.finished ? seconds(stampOf(logLines().filter((l) => /first-list end/.test(l)).at(-1)) - second.run.began) : null }
+  await sleep(30_000)
+  keepLog('back-again')
+  summary.backAgainQuit = await stopRun(second.run, 'quit')
+  const forward = runInstaller(NEW, "today's main build, again")
+  const third = await startAndWatch(forward.exe, 'new-again')
+  summary.forwardAgain = { finished: third.finished, secondsToList: third.finished ? seconds(stampOf(logLines().filter((l) => /first-list end/.test(l)).at(-1)) - third.run.began) : null }
+  await sleep(30_000)
+  keepLog('new-again')
+  summary.forwardAgainQuit = await stopRun(third.run, 'quit')
+  await sleep(2000)
+  summary.afterForwardAgain = tablesAndIndexes()
   save()
 }
 
