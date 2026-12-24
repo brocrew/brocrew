@@ -586,7 +586,7 @@ const fromPane: PanelFromThePane = {
         </p>
         <ErrorDetails v-if="props.record.error && errorWords" :detail="props.record.error" />
         <div
-          v-if="serverSignIn.signedOut.value && serverSignIn.server.value"
+          v-if="serverSignIn.saysWhy.value && serverSignIn.server.value"
           class="pane-sign-in"
           data-cy="pane-server-sign-in"
         >

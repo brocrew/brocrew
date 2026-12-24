@@ -66,16 +66,19 @@ export function useServerSignIn(
     },
     { immediate: true },
   )
-  /** Decided by what the server answers, never by the words of the refusal. */
-  const signedOut = computed(() => {
+  /**
+   * Whether the server's own words stand for the refusal: it isn't ready, or gave no answer.
+   * Decided by what its check says, never by the words of the refusal.
+   */
+  const saysWhy = computed(() => {
     const said = access.value?.auth.value
     return (
+      server.value !== null &&
       (refusedMessage.value !== null || refused() !== null) &&
-      said?.state === 'absent' &&
-      said.server === 'not-signed-in' &&
+      (said?.state === 'unknown' || (said?.state === 'absent' && said.server !== undefined)) &&
       // While it is asked again there is nothing to say yet.
       access.value?.authBusy.value === 'idle'
     )
   })
-  return { server, access, unread, signedOut, refusedMessage }
+  return { server, access, unread, saysWhy, refusedMessage }
 }

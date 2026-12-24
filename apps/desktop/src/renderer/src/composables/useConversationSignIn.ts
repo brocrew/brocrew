@@ -115,7 +115,7 @@ export function useConversationSignIn(
     const state = profileSignIn.value?.auth?.state
     return state === 'stale' || state === 'absent'
   })
-  const signInBoxed = computed(() => signInNeeded.value || serverSignIn.signedOut.value)
+  const signInBoxed = computed(() => signInNeeded.value || serverSignIn.saysWhy.value)
   /**
    * The refused sign-in whose words wait for what is known now: a box has said it, or the person
    * comes back to it and may have put it right meanwhile.

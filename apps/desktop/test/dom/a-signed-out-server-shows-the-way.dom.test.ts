@@ -125,20 +125,20 @@ it.each([
   },
 )
 
+const outOfReach: AuthState = { state: 'unknown', reason: 'Fictional: no answer.' }
+
 it.each([
   { found: 'signed in meanwhile', standing: usable, says: [] },
-  {
-    found: 'out of reach',
-    standing: { state: 'unknown', reason: 'Fictional: no answer.' } as const,
-    says: [COULD_NOT_START],
-  },
+  { found: 'out of reach', standing: outOfReach, says: ["Couldn't check the server. Try again."] },
 ])('coming back to a refused message whose server is $found', async ({ standing, says }) => {
   const { view } = await conversation('codex', standing, {
     error: COULD_NOT_START,
     refusedAs: 'sign-in',
   })
-  expect(view.all('pane-server-sign-in')).toHaveLength(0)
-  expect(view.all('session-error').map((one) => one.textContent?.trim())).toEqual(says)
+  expect(view.all('server-line').map((one) => one.textContent?.trim())).toEqual(says)
+  expect(view.all('server-check')).toHaveLength(says.length)
+  // The refusal named a missing sign-in, which nobody knows now.
+  expect(view.all('session-error')).toHaveLength(0)
 })
 
 it.each([
@@ -155,17 +155,21 @@ it.each([
   expect(view.all('sign-in-panel')).toHaveLength(0)
 })
 
-it('a refusal is said again when checking again gets no answer', async () => {
+it('a server that can’t be reached any more says so, and the way on stays', async () => {
   const { view, check } = await conversation('codex', signedOut, {
     error: COULD_NOT_START,
     refusedAs: 'sign-in',
   })
+  check.mockImplementation(async () => outOfReach)
+  view.q('server-check').click()
+  await settled()
+  expect(view.q('server-line').textContent).toContain("Couldn't check the server.")
   expect(view.all('session-error')).toHaveLength(0)
-  check.mockImplementation(async () => ({ state: 'unknown', reason: 'Fictional: no answer.' }))
+  check.mockImplementation(async () => usable)
   view.q('server-check').click()
   await settled()
   expect(view.all('pane-server-sign-in')).toHaveLength(0)
-  expect(view.q('session-error').textContent).toContain(COULD_NOT_START)
+  expect(view.all('session-error')).toHaveLength(0)
 })
 
 it.each([
