@@ -3,8 +3,8 @@ import { standingOf } from '../program-policy'
 import { runVersionInItsOwnHome } from '../program-version-run'
 import { OPENCODE_SETUP_URL, type OpencodeProgram } from './program'
 
-/** The version this build was tried with, over ACP. */
-const OPENCODE_TESTED = { oldest: '2.4.5', newest: '2.4.5' } as const
+/** The versions this build was tried with, over ACP. */
+const OPENCODE_TESTED = { oldest: '2.4.5', newest: '2.6.7' } as const
 
 const HELP = { label: 'Installing and updating OpenCode', url: OPENCODE_SETUP_URL }
 
