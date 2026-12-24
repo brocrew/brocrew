@@ -1,68 +1,176 @@
 diff --git a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-index f9094576b..9ab580531 100644
+index f9094576b..7b8560db5 100644
 --- a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
 +++ b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-@@ -25,6 +25,8 @@ import type { LaunchRegistry } from '../launch-registry'
+@@ -25,6 +25,7 @@ import type { LaunchRegistry } from '../launch-registry'
  import type { RegistrationAndLedger } from './registration-and-ledger'
  import type { SessionSlot } from './session-slot'
  import { externalMcpContext } from './server-requests'
-+import type { LedgerWrites } from './ledger-writes'
-+import { backgroundStoppedOutOfReachText } from './wakes-and-restarts'
++import type { StartupAfterRestart } from './startup-after-restart'
  import { NO_SURFACE } from './unclaimed-sessions'
  import { agentCalling } from '../../plugins/agent-calling'
  
-@@ -69,6 +71,7 @@ interface ConversationHost {
+@@ -69,6 +70,7 @@ interface ConversationHost {
     * `stillGoes` says so when its turn comes. Not one a person stopped, archived or deleted.
     */
    wakeForItsWords(id: string, stillGoes: () => boolean): Promise<unknown>
-+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
++  endWhatItsServerEnded: StartupAfterRestart['endWhatItsServerEnded']
  }
  
  export class ServerConversationRecovery {
-@@ -157,6 +160,27 @@ export class ServerConversationRecovery {
-     this.refreshRetry()
-   }
- 
-+  /**
-+   * Its program ended on its server out of reach, and what it ran in the background with it. The
-+   * agent is told as after a restart: it is started for it, one at a time. With a turn cut too it
-+   * waits for the person, and hears it then.
-+   */
-+  private tellWhatStoppedWithIt(sessionId: string, aTurnWasCut = false): void {
-+    const now = Date.now()
-+    const found = this.deps.store.backgroundTheRestartStopped([sessionId], now, now, undefined, [])
-+    for (const { stopped } of found) {
-+      this.host.holdUntilItStarts(
-+        sessionId,
-+        backgroundStoppedOutOfReachText(stopped),
-+        { appNotice: 'background-work-a-restart-stopped' },
-+        'notice',
-+        (where) => {
-+          if (where !== 'nowhere' && !aTurnWasCut) this.startOnceItsServerIsBack(sessionId)
-+        },
-+      )
-+    }
-+  }
-+
-   /** One still running on its server is met again first, and starts for its words once it stops. */
-   private async startIfItsServerIsBack(sessionId: string): Promise<void> {
-     if (this.host.slot(sessionId) || this.needsStatus(sessionId) || this.host.paused()) return
-@@ -447,6 +471,7 @@ export class ServerConversationRecovery {
-           store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
-           await this.host.terminate(sessionId)
+@@ -437,16 +439,18 @@ export class ServerConversationRecovery {
+           if (live) this.host.deliver(live, ending)
+           else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())
          }
-+        this.tellWhatStoppedWithIt(sessionId, cut !== null)
+-        if (live) {
+-          live.stopping = Promise.resolve(false)
+-          this.host.deliver(live, { type: 'status', state: 'ended' })
+-          await this.host.finalize(live, 'stream-ended')
+-        } else {
+-          // Its open cards end with it, as a live one's do: nothing is left to take their answers.
+-          const ended = { type: 'status', state: 'ended' } as const
+-          store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
+-          await this.host.terminate(sessionId)
+-        }
++        await this.host.endWhatItsServerEnded(sessionId, cut !== null, async () => {
++          if (live) {
++            live.stopping = Promise.resolve(false)
++            this.host.deliver(live, { type: 'status', state: 'ended' })
++            await this.host.finalize(live, 'stream-ended')
++          } else {
++            // Its open cards end with it, as a live one's do: nothing is left to take their answers.
++            const ended = { type: 'status', state: 'ended' } as const
++            store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
++            await this.host.terminate(sessionId)
++          }
++        })
          const handover = this.host.recordedHandover(sessionId, sink)
          return {
            ...handover,
-@@ -580,6 +605,7 @@ export class ServerConversationRecovery {
+@@ -579,7 +583,9 @@ export class ServerConversationRecovery {
+           !undelivered.some((event) => event.type === 'status' && event.state === 'ended')
          )
            this.host.deliver(session, { type: 'status', state: 'ended' })
-         await this.host.finalize(session, 'stream-ended')
-+        this.tellWhatStoppedWithIt(sessionId)
+-        await this.host.finalize(session, 'stream-ended')
++        await this.host.endWhatItsServerEnded(sessionId, false, () =>
++          this.host.finalize(session, 'stream-ended'),
++        )
          return this.host.recordedHandover(sessionId, sink)
        }
        const providerStatus = handle.status()
+diff --git a/apps/desktop/src/main/runtime/host-split/startup-after-restart.ts b/apps/desktop/src/main/runtime/host-split/startup-after-restart.ts
+index dd508a791..c6dca9859 100644
+--- a/apps/desktop/src/main/runtime/host-split/startup-after-restart.ts
++++ b/apps/desktop/src/main/runtime/host-split/startup-after-restart.ts
+@@ -1,4 +1,5 @@
+ import { errorMessage } from '@brobot2/runtime/wire-values'
++import { rowsUnreadOnce } from '../../../shared/rows-unread'
+ import { piecesAWakeWouldHaveDriven } from '../../restart-disposition'
+ import type { LaunchRegistry } from '../launch-registry'
+ import type { RuntimeHostDeps } from '../host-dependencies'
+@@ -15,12 +16,14 @@ import {
+   type ScheduleLevelsAtTheLaunch,
+   NEWER_WORDS_ABOUT_WHAT_THE_RESTART_STOPPED,
+   ITS_START_AFTER_THE_RESTART_FAILED,
++  backgroundStoppedOutOfReachText,
+   backgroundTheRestartStoppedText,
+ } from './wakes-and-restarts'
+ import { type SessionSlot } from './session-slot'
+ import type { HeldQueue } from './held-queue'
+ import type { Reconciliation } from './reconciliation'
+ import type { StallNotices } from './stall-notices'
++import { aPersonsStopStands } from './reconciliation-notices'
+ import type { LedgerWrites } from './ledger-writes'
+ import type { WakeUpArming } from './wake-up-arming'
+ 
+@@ -51,6 +54,7 @@ interface StartupAfterRestartHost {
+     rootlessReading?: () => boolean | undefined,
+   ): string | 'unknown' | null
+   wakeInRestartOrder(conversation: string, noticeId?: string): Promise<void>
++  waitsForItsServer(conversation: string): boolean
+   whyItNoLongerGoes: HeldQueue['whyItNoLongerGoes']
+   archived(): ArchivedConversations
+   cutHoldsTheFirstBatch(): Set<string>
+@@ -207,6 +211,7 @@ export class StartupAfterRestart {
+   wakeWhatTheRestartStopped(
+     found: ReturnType<SessionStore['backgroundTheRestartStopped']>,
+     elsewhere: ReadonlySet<string>,
++    text = backgroundTheRestartStoppedText,
+   ): void {
+     const now = this.host.now()()
+     for (const { conversation, stopped, endedAt } of found) {
+@@ -228,11 +233,9 @@ export class StartupAfterRestart {
+         ) {
+           this.host.cutHoldsTheFirstBatch().add(conversation)
+         }
+-        this.host.holdUntilItStarts(
+-          conversation,
+-          backgroundTheRestartStoppedText(stopped, endedAt, now),
+-          { appNotice: 'background-work-a-restart-stopped' },
+-        )
++        this.host.holdUntilItStarts(conversation, text(stopped, endedAt, now), {
++          appNotice: 'background-work-a-restart-stopped',
++        })
+         this.host.startComingAfterTheRestart().add(conversation)
+         this.host.setRestartWakes(
+           this.host.restartWakes().then(() => this.wakeForStoppedWork(conversation)),
+@@ -246,6 +249,45 @@ export class StartupAfterRestart {
+     }
+   }
+ 
++  /**
++   * Ends a conversation whose program its server ended out of reach, and has it told what stopped
++   * in the background with it, as after a restart. One that waits for a person, after a cut turn or
++   * their Stop, hears it with their next message.
++   */
++  async endWhatItsServerEnded(
++    conversation: string,
++    aTurnWasCut: boolean,
++    end: () => Promise<unknown>,
++  ): Promise<void> {
++    const now = this.host.now()()
++    const found = this.deps.store.backgroundTheRestartStopped(
++      [conversation],
++      now,
++      now,
++      undefined,
++      [],
++    )
++    const waitsForAPerson =
++      aTurnWasCut || aPersonsStopStands(this.deps.store, conversation, rowsUnreadOnce())
++    if (found.length === 0 || waitsForAPerson) {
++      await end()
++      for (const { stopped } of found)
++        this.host.holdUntilItStarts(conversation, backgroundStoppedOutOfReachText(stopped), {
++          appNotice: 'background-work-a-restart-stopped',
++        })
++      return
++    }
++    const coming = this.host.startComingAfterTheRestart()
++    coming.add(conversation)
++    try {
++      await end()
++    } finally {
++      coming.delete(conversation)
++    }
++    this.wakeWhatTheRestartStopped(found, new Set(), backgroundStoppedOutOfReachText)
++    if (!coming.has(conversation)) this.host.tellWhoeverGaveTheWork(conversation)
++  }
++
+   stallWhatItsJobWouldHaveDriven(conversation: string): void {
+     if (!this.host.notStalledAtTheLaunch().delete(conversation)) return
+     try {
+@@ -298,8 +340,8 @@ export class StartupAfterRestart {
+         )
+       }
+       // Refused because it is archived, or being archived or deleted: no failure. An archived
+-      // conversation keeps the words it held for its next start.
+-      if (this.host.keptStopped(conversation)) return
++      // conversation keeps the words it held for its next start, as does one whose server is away.
++      if (this.host.keptStopped(conversation) || this.host.waitsForItsServer(conversation)) return
+       console.warn(
+         `runtime host could not start ${conversation} after the restart stopped its background work: ${errorMessage(error)}`,
+       )
 diff --git a/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts b/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts
 index 4e0664e3a..09dc1a9cf 100644
 --- a/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts
@@ -82,50 +190,63 @@ index 4e0664e3a..09dc1a9cf 100644
  const A_PROGRAM_IS_STARTED_AGAIN_AFTER_MS = 60_000
  
 diff --git a/apps/desktop/src/main/runtime/runtime-host.ts b/apps/desktop/src/main/runtime/runtime-host.ts
-index 121923402..20f934720 100644
+index 121923402..f6fd5a972 100644
 --- a/apps/desktop/src/main/runtime/runtime-host.ts
 +++ b/apps/desktop/src/main/runtime/runtime-host.ts
-@@ -1330,6 +1330,12 @@ export class RuntimeHost implements LiveHost {
-     const quitClosed = this.deps.store.whatTheQuitClosed()
-     const stillOpen = new Set([...elsewhere, ...quitClosed])
-     const listening = this.deps.statesMoved !== undefined
-+    // What one still open on its server ran there is known once that server is asked.
-+    const askedThere = new Set(
-+      listening
-+        ? store.startupRepairOwners('unfinished').filter((id) => recordedServerLaunch(store, id))
-+        : [],
-+    )
-     let quitBackground: readonly string[] | null = null
-     if (listening) {
-       try {
-@@ -1393,13 +1399,15 @@ export class RuntimeHost implements LiveHost {
-       if (listening && quitBackground !== null) {
-         try {
-           stoppedBackground.push(
--            ...this.deps.store.backgroundTheRestartStopped(
--              [...diedInTheBackground],
--              launchedAt,
--              launchedAt - RESTART_STOPPED_WITHIN_MS,
--              owners,
--              quitBackground,
--            ),
-+            ...this.deps.store
-+              .backgroundTheRestartStopped(
-+                [...diedInTheBackground],
-+                launchedAt,
-+                launchedAt - RESTART_STOPPED_WITHIN_MS,
-+                owners,
-+                quitBackground,
-+              )
-+              .filter(({ conversation }) => !askedThere.has(conversation)),
-           )
-         } catch (error) {
-           console.warn(
-@@ -7172,6 +7180,7 @@ export class RuntimeHost implements LiveHost {
+@@ -1319,8 +1319,19 @@ export class RuntimeHost implements LiveHost {
+     }
+     // Read crash evidence before any repair closes its turn.
+     const store = this.deps.store
+-    const remoteStillOpen = new Set(
+-      store.startupRepairOwners('runs').filter((id) => recordedServerLaunch(store, id)),
++    const onItsServer = (id: string) => recordedServerLaunch(store, id) !== undefined
++    const remoteStillOpen = new Set(store.startupRepairOwners('runs').filter(onItsServer))
++    // What one left running in the background there goes on, until its server says otherwise.
++    const behindThere = new Set(
++      store
++        .backgroundTheRestartStopped(
++          store.startupRepairOwners('unfinished').filter(onItsServer),
++          launchedAt,
++          0,
++          undefined,
++          [],
++        )
++        .map(({ conversation }) => conversation),
+     )
+     const leftRunning = this.restartCuts.whatACrashLeftRunning(
+       new Set([...elsewhere, ...remoteStillOpen]),
+@@ -1338,7 +1349,7 @@ export class RuntimeHost implements LiveHost {
+         quitBackground = [
+           ...this.deps.store.whatTheNewestQuitClosed(notBefore),
+           ...this.deps.store.whatTheCrashLeftOpen(notBefore, elsewhere),
+-        ]
++        ].filter((id) => !behindThere.has(id))
+       } catch (error) {
+         console.warn(
+           `runtime host could not read what the restart stopped in the background: ${errorMessage(error)}`,
+@@ -1380,7 +1391,7 @@ export class RuntimeHost implements LiveHost {
+     const repairWork = (owners?: ReadonlySet<string>): void => {
+       undriven += this.deps.store.settleRestartedWork(
+         repairTime(),
+-        runningNow(),
++        new Set([...runningNow(), ...behindThere]),
+         undrivenSkipped,
+         woken,
+         diedInTheBackground,
+@@ -1668,6 +1679,7 @@ export class RuntimeHost implements LiveHost {
+     thePieceItIsOn: (...args) => this.serviceConversations.thePieceItIsOn(...args),
+     theServiceOf: (...args) => this.roster.theServiceOf(...args),
+     wakeInRestartOrder: (...args) => this.wakeInRestartOrder(...args),
++    waitsForItsServer: (id): boolean => this.serverConversations.waitsForItsServer(id),
+     whyItNoLongerGoes: (...args) => this.heldQueue.whyItNoLongerGoes(...args),
+     archived: () => this.archived,
+     cutHoldsTheFirstBatch: () => this.cutHoldsTheFirstBatch,
+@@ -7172,6 +7184,8 @@ export class RuntimeHost implements LiveHost {
          id,
          () => this.hasRunnableMessagesWaitingIn(id) && stillGoes(),
        ),
-+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
++    endWhatItsServerEnded: (...args): Promise<void> =>
++      this.startupAfterRestart.endWhatItsServerEnded(...args),
      slot: (id) => this.slots.get(id),
      slots: () => this.slots.values(),
      quitting: () => this.quitRecorded,
