@@ -106,6 +106,42 @@ withBrowser(
 )
 
 withBrowser(
+  'a suggested answer is sent past the box, and one that never arrived is put into it',
+  async () => {
+    const asks = {
+      type: 'assistant_message',
+      text: 'Which bed first?',
+      questions: [{ title: 'Which bed first?', options: ['North', 'South'] }],
+    }
+    const entries = [{ ordinal: 1, at: 1, event: asks }]
+    const opened = handover(entries as Parameters<typeof handover>[0])
+    const send = vi.fn<(...sent: unknown[]) => Promise<void>>(async () => {})
+    await withAPhone({ look: () => opened, send }, async (phone, access) => {
+      await openWithWords(phone)
+      const north = phone.locator('[data-cy="asked-choice"]').filter({ hasText: 'North' })
+      const held = holdTheNext(phone, 'send')
+      await north.click()
+      await held
+      await linkAgain(phone, access)
+      await phone.getByText(NOT_SENT, { exact: true }).waitFor()
+      expect(await phone.locator(BOX).inputValue()).toBe(`${WORDS}\n\nNorth`)
+      expect(send).not.toHaveBeenCalled()
+
+      await phone.locator(BOX).fill(WORDS)
+      await phone.reload()
+      await phone.getByTitle('· Connected').waitFor({ state: 'attached' })
+      await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+      await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()
+      await north.click()
+      await expect.poll(() => send.mock.calls.length).toBe(1)
+      expect(send.mock.calls[0]?.slice(0, 2)).toEqual([SESSION, 'North'])
+      expect(await phone.locator(BOX).inputValue()).toBe(WORDS)
+    })
+  },
+  30_000,
+)
+
+withBrowser(
   'a message that arrived before its answer was lost is not offered again',
   async () => {
     const send = vi.fn(async () => {})

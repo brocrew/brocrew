@@ -367,6 +367,7 @@ const {
   stopIt,
   cancelQueued,
   stopQueued,
+  sendAnswer,
 } = useRuntimeConversations({
   store,
   agentStore,
@@ -839,6 +840,7 @@ onUnmounted(() => {
             :on-send-to-child="sendToChildForActive"
             :submit="send"
             :send-away="sendAfterAttaching"
+            @send="sendAnswer"
             @compact-now="compactNow"
             @update:draft="(text) => drafts.write(draftKeyForActive, text)"
             @decide="decide"
@@ -866,9 +868,7 @@ onUnmounted(() => {
             @update:drawer-tab="(tab) => (drawerTab = tab)"
             @show-instructions="
               () => {
-                // 318 §2.3. **Set, never toggled**: the conversation is asking for a specific screen,
-                // and a flip here would shut the drawer for anyone who already had it open. Both
-                // halves are persisted, so the next conversation opens where this one left it.
+                // Set, never toggled: a flip would shut a drawer that is already open.
                 drawerOpen = true
                 drawerTab = 'info'
               }

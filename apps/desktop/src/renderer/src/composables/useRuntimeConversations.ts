@@ -21,6 +21,7 @@ import {
   draftKey,
   draftSlot,
   handRefusedBack,
+  sendPastTheBox,
   sweepDrafts,
 } from '../lib/drafts'
 import { keepTheDraftBook, SAVED_DRAFTS, withCardDrafts } from '../lib/kept-drafts'
@@ -225,13 +226,27 @@ export function useRuntimeConversations({
     choice?: ConversationStartChoice,
   ): Promise<void> {
     if (!sessionId) return
-    const submit = () =>
-      sendFromConversation(store, sessionId, text, intent, attachments, {
-        firstChoice,
-        choice,
-        continueIt: (selected) => continueIt(sessionId, text, attachments, selected),
-      })
+    const submit = () => submitTo(sessionId, text, intent, attachments, choice)
     await drafts.send(draftKey(sessionId), submit, intent === 'queue')
+  }
+
+  const submitTo = (
+    sessionId: string,
+    text: string,
+    intent: SendIntent,
+    attachments: HandedPath[],
+    choice?: ConversationStartChoice,
+  ): Promise<boolean> =>
+    sendFromConversation(store, sessionId, text, intent, attachments, {
+      firstChoice,
+      choice,
+      continueIt: (selected) => continueIt(sessionId, text, attachments, selected),
+    })
+
+  /** A suggested answer pressed under a message. */
+  async function sendAnswer(text: string, intent: SendIntent): Promise<void> {
+    const id = activeId.value
+    if (id) await sendPastTheBox(drafts, draftKey(id), text, () => submitTo(id, text, intent, []))
   }
 
   /** Keep the pair shown when an attaching file outlives its composer. */
@@ -378,6 +393,7 @@ export function useRuntimeConversations({
     startFromFrontDoor,
     startFromSheet,
     send,
+    sendAnswer,
     sendAfterAttaching,
     reopenSignIn,
     compactNow,
