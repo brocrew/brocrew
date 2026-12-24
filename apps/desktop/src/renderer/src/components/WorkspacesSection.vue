@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { binWord, fileManagerHere, platformHere } from '../lib/this-computer'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   WorkspaceDeleteVerdict,
   WorkspaceFolderVerdict,
@@ -84,7 +84,24 @@ async function refresh(): Promise<void> {
   }
 }
 
-onMounted(refresh)
+/** A workspace opens, closes or crashes without a word to this window, so a list in view asks. */
+const ASK_AGAIN_MS = 2000
+let asking = false
+async function askAgain(): Promise<void> {
+  if (busy.value || asking || document.visibilityState !== 'visible') return
+  asking = true
+  // A failed ask leaves the rows as they are; the next one follows at once.
+  rows.value = await bridge()
+    .list()
+    .catch(() => rows.value)
+  asking = false
+}
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  void refresh()
+  timer = setInterval(() => void askAgain(), ASK_AGAIN_MS)
+})
+onBeforeUnmount(() => clearInterval(timer))
 
 /** ⚑ One act: busy while it runs, its words shown, the list read again after. */
 async function act(
