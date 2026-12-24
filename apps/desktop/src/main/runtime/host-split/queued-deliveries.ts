@@ -491,8 +491,11 @@ export class QueuedDeliveries {
             delete queued.alone
           }
           this.host.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure, why)
-          // Given work that arrived would be done twice if it went again once the server is back.
-          if (mayHaveArrived(error) && queued.piece !== undefined && queued.rebrief !== true)
+          // What arrived would be done twice if it went again once the server is back. Its giver is
+          // told, and a person reads it on the row; no other sender would hear that it ended.
+          const itsSenderHears =
+            aPersonsOwn(queued) || (queued.piece !== undefined && queued.rebrief !== true)
+          if (mayHaveArrived(error) && itsSenderHears)
             heldQueue.endItUnsent(session, queued, { reason: 'handover' })
         }
       }
