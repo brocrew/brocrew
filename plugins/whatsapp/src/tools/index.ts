@@ -98,10 +98,15 @@ const BRIDGE_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   not_connected: 'no-connection',
   busy: 'busy',
 })
-const MEDIA_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
+const READ_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   ...BRIDGE_REFUSALS,
+  unavailable: 'cannot-answer',
+})
+const MEDIA_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
+  ...READ_REFUSALS,
   not_found: 'no-media',
   no_media: 'no-media',
+  download_failed: 'media-not-fetched',
 })
 const SEND_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   ...BRIDGE_REFUSALS,
@@ -135,7 +140,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
     route: string,
     body: unknown,
     options: { signal?: AbortSignal; timeoutMs?: number },
-    known = BRIDGE_REFUSALS,
+    known = READ_REFUSALS,
   ): Promise<unknown> {
     const reply = await bridge.call(route, body, options).catch((error: unknown) => {
       throw error instanceof BridgeUnavailable ? refuse(unlinked() ? 'not-linked' : 'busy') : error

@@ -198,9 +198,16 @@ export async function waitForCondition(
   wait: (timeout: number, signal?: AbortSignal) => Promise<unknown>,
   signal: AbortSignal | undefined,
   deadline: number,
+  missed: string,
 ): Promise<void> {
   signal?.throwIfAborted()
-  await wait(Math.max(1, deadline - Date.now()), signal)
+  try {
+    await wait(Math.max(1, deadline - Date.now()), signal)
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError')
+      throw new ToolError(`${missed} in the time given; snapshot shows the page as it is now`)
+    throw error
+  }
 }
 export async function waitForTabCondition(
   tab: TabState,
@@ -211,18 +218,21 @@ export async function waitForTabCondition(
 ): Promise<void> {
   const deadline = Date.now() + total
   const state = (args.state as 'visible' | 'hidden' | undefined) ?? 'visible'
+  const became = state === 'hidden' ? 'go away' : 'appear'
   if (args.urlIncludes !== undefined)
     await waitForCondition(
       (timeout, signal) =>
         page.waitForURL((u) => u.href.includes(args.urlIncludes as string), { timeout, signal }),
       signal,
       deadline,
+      `the address did not come to contain ${JSON.stringify(args.urlIncludes)}`,
     )
   if (args.loadState !== undefined)
     await waitForCondition(
       (timeout, signal) => page.waitForLoadState(args.loadState as 'load', { timeout, signal }),
       signal,
       deadline,
+      `the page did not reach ${args.loadState as string}`,
     )
   if (args.text !== undefined)
     await waitForCondition(
@@ -233,6 +243,7 @@ export async function waitForTabCondition(
           .waitFor({ state, timeout, signal }),
       signal,
       deadline,
+      `the text ${JSON.stringify(args.text)} did not ${became}`,
     )
   if (args.ref !== undefined)
     await waitForCondition(
@@ -240,6 +251,7 @@ export async function waitForTabCondition(
         locate(tab, page, args.ref as string).waitFor({ state, timeout, signal }),
       signal,
       deadline,
+      `ref ${args.ref as string} did not ${became}`,
     )
 }
 export function openDialogNote(tab: TabState): string | undefined {
