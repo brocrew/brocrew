@@ -22,6 +22,7 @@ export type ToolActivity =
   | 'page-response'
   | 'page-loaded'
   | 'screenshot-captured'
+  | 'waiting-for-site'
   | 'download-received'
   | 'download-saved'
 interface ToolContext extends Record<string, unknown> {

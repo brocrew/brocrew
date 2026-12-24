@@ -116,11 +116,13 @@ export async function fetchToDisk(
       () =>
         silent.abort(
           new ToolError(
-            `the site did not begin to answer within ${Math.ceil(ms / 1000)} s; if it needs longer, call again with a larger timeoutMs (up to ${MAX_ANSWER_MS})`,
+            `the site did not begin to answer within ${Math.ceil(ms / 1000)} s; timeoutMs can be up to ${MAX_ANSWER_MS} for a site that needs longer`,
           ),
         ),
       ms,
     )
+    // BroCrew gives up on a call that shows no sign of life for 60 seconds.
+    const waiting = setInterval(() => deps.activity?.('waiting-for-site'), 20_000)
     const res = await fetch(url, {
       redirect: 'manual',
       signal: deps.signal ? AbortSignal.any([silent.signal, deps.signal]) : silent.signal,
@@ -132,7 +134,10 @@ export async function fetchToDisk(
         const { code } = (error.cause ?? {}) as { code?: string }
         throw new ToolError(`the server could not be reached${code ? ` (${code})` : ''}`)
       })
-      .finally(() => clearTimeout(timer))
+      .finally(() => {
+        clearTimeout(timer)
+        clearInterval(waiting)
+      })
     try {
       checkToolAuthorization(deps)
     } catch (error) {
