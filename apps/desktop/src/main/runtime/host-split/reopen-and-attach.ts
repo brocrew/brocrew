@@ -1,4 +1,4 @@
-import { onAServer } from '@brobot2/shared'
+import { onAServer, ProviderConnectionUnavailable } from '@brobot2/shared'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import { type RuntimeEventSink, mayHandBack, mayClaim, mayControl } from '../conversation-caller'
 import type { ReopenedEvent } from '../../../shared/conversation-events'
@@ -35,7 +35,12 @@ import {
 import { type HostedSession, livenessFor } from './hosted-session'
 import type { ConversationAtWork } from '../../../shared/what-is-being-done'
 import type { ReopenAndAttachHost } from './reopen-and-attach-host'
-import { recordedServerLaunch, whichServerStarted } from '../host-connections'
+import {
+  ITS_SERVER_WAS_REMOVED,
+  itsServerWasRemoved,
+  recordedServerLaunch,
+  whichServerStarted,
+} from '../host-connections'
 
 export class ReopenAndAttach {
   constructor(private readonly host: ReopenAndAttachHost) {}
@@ -81,12 +86,17 @@ export class ReopenAndAttach {
     }
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
     const lastOnAServer = recordedServerLaunch(this.host.deps.store, sessionId)
-    const connection = this.host.deps.door.chosen(
-      row.provider,
+    const connectionId =
       named?.connectionId ??
-        lastOnAServer?.connectionId ??
-        this.host.deps.store.connectionOf(sessionId),
-    )
+      lastOnAServer?.connectionId ??
+      this.host.deps.store.connectionOf(sessionId)
+    if (
+      connectionId !== null &&
+      itsServerWasRemoved(this.host.deps.door, row.provider, connectionId)
+    ) {
+      throw new ProviderConnectionUnavailable(ITS_SERVER_WAS_REMOVED)
+    }
+    const connection = this.host.deps.door.chosen(row.provider, connectionId)
     // Everything in the agent's folders for this reopen, as at a start: the sign-in, the skills and
     // the instruction files, which a reopen reads again (158).
     const agent = await this.host

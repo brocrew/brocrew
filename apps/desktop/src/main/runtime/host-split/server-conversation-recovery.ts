@@ -10,6 +10,8 @@ import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { AGENT_TOOL_SERVER, agentCallerId } from '../agent-tools'
 import { THE_APP_ITSELF, type Caller, type RuntimeEventSink } from '../conversation-caller'
 import {
+  ITS_SERVER_WAS_REMOVED,
+  itsServerWasRemoved,
   NO_PROVIDER_CONFIG,
   recordedServerLaunch,
   serverStopIsPending,
@@ -387,7 +389,11 @@ export class ServerConversationRecovery {
       const reconnect = async () => {
         if (stopped()) return null
         const server = this.deps.door.serverFor?.(row.provider, launch.connectionId)
-        if (!server) return null
+        if (!server) {
+          if (itsServerWasRemoved(this.deps.door, row.provider, launch.connectionId))
+            failure = ITS_SERVER_WAS_REMOVED
+          return null
+        }
         const status = await server.runtime.checkStatus(launch.serverSessionKey)
         if (status.status === 'gone' || stopped()) return { status, server, session: undefined }
         const connected = await server.runtime.reconnect(
@@ -466,8 +472,12 @@ export class ServerConversationRecovery {
         }
       }
       if (!result?.session) {
+        const said = live?.itsServerSaid
+        const removed = failure === ITS_SERVER_WAS_REMOVED
         if (!live) this.asked.set(sessionId, {})
-        else if (live.itsServerSaid?.checking) this.sayWhyNot(sessionId, failure)
+        // A removed server is said without being asked, until it is added again.
+        else if (said?.checking || removed !== (said?.detail === ITS_SERVER_WAS_REMOVED))
+          this.sayWhyNot(sessionId, failure)
         const handover = await look()
         return failure === undefined
           ? handover

@@ -154,6 +154,15 @@ export function theConnectionAConversationIsOn(
   )
 }
 
+/** It can't move to another machine, so there is no other connection to pick for it. */
+export const ITS_SERVER_WAS_REMOVED = 'This server was removed. Start a new conversation to go on.'
+
+export const itsServerWasRemoved = (
+  door: RuntimeHostDeps['door'],
+  provider: Provider,
+  connectionId: string,
+): boolean => onAServer(door.removed(provider, connectionId))
+
 /** Native conversation state is kept on its original machine and server connection. */
 export function staysOnItsMachine(
   current: ProviderConnection | undefined,
