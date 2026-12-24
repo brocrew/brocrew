@@ -7179,6 +7179,8 @@ export class RuntimeHost implements LiveHost {
       this.windowLooksAndClaims.recordChanged(id, this.slots.get(id)?.session ?? null),
     paused: () => this.everythingPaused.paused,
     hasRunnableMessagesWaitingIn: (id) => this.hasRunnableMessagesWaitingIn(id),
+    putBackWhatWaitedForThisStart: (...args) =>
+      this.heldQueue.putBackWhatWaitedForThisStart(...args),
     wakeForItsWords: (id, stillGoes) =>
       this.reconciliationNotices.wakeReconciliationRecipient(
         id,

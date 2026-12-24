@@ -21,6 +21,7 @@ import type { SessionEnding } from '../session-disclosures'
 import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import { tellTheHandle } from './tell-the-handle'
 import type { Launching } from './launching'
+import type { HeldQueue } from './held-queue'
 import type { LaunchRegistry } from '../launch-registry'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
@@ -61,6 +62,7 @@ interface ConversationHost {
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
   /** Tells the windows showing its record, so they look again at what it is now. */
   recordChanged(id: string): void
+  putBackWhatWaitedForThisStart: HeldQueue['putBackWhatWaitedForThisStart']
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
   /** Whether words that would start it wait in this conversation. */
@@ -609,6 +611,8 @@ export class ServerConversationRecovery {
         )
       )
         this.host.flushQueued(session)
+      // What waited as BroCrew was closed goes in, as at any other start.
+      if (!live) this.host.putBackWhatWaitedForThisStart(session)
       return look(true)
     } finally {
       this.checking.delete(sessionId)
