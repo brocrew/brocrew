@@ -5,6 +5,19 @@ import { join } from 'node:path'
 import { digest, packageOfAsar, requireEvidence, waitFor } from './mac-update-test.mjs'
 import { nativeRestartRecorded } from '../mac-signed-upgrade-contract.mjs'
 
+/**
+ * Press Check for updates so that the press is what finds the candidate: the app's own look, soon
+ * after a start, is left to find nothing new first, and only then is the candidate offered.
+ */
+export async function pressCheckForTheCandidate(cdp, offer, click) {
+  await waitFor(async () => {
+    const { state } = await cdp.evaluate('return await window.api.updates.read()')
+    return state.kind === 'idle' && state.upToDate
+  }, 'the published version has looked and found nothing newer')
+  offer()
+  await click(cdp, '[data-cy=updates-check]')
+}
+
 export async function requestNativeMacRestart(
   workspace,
   version,
