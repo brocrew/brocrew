@@ -124,12 +124,13 @@ describe('the installed OpenCode', () => {
     expect(() => find([])).toThrow(OpencodeUnavailableError)
   })
 
-  it('is read against the version this build was tried with', async () => {
+  it('is read against the versions this build was tried with', async () => {
     const program = () => ({ path: '/fictional/opencode', from: 'path', update: null }) as const
     const at = async (printed: string) =>
       (await opencodeVersionReader(program, async () => printed)()).program?.standing
     expect(await at('opencode v2.4.5\n')).toBe('tested')
-    expect(await at('2.5.1\n')).toBe('newer-than-tested')
+    expect(await at('2.6.7\n')).toBe('tested')
+    expect(await at('2.6.8\n')).toBe('newer-than-tested')
     expect(await at('2.1.2\n')).toBe('older-than-tested')
     expect(await at('nothing')).toBe('unreadable')
 
