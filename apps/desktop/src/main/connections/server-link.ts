@@ -12,6 +12,8 @@ export interface ServerLink {
   /** The models the provider's program on that server offers. Installs nothing. */
   models(of: ServerTarget, signal?: AbortSignal): Promise<ModelChoice[]>
   runtime(of: ServerTarget): AgentRuntime
+  /** Whether it could not be reached just now, as far as is known without asking it. */
+  notReached?(host: string): boolean
 }
 
 /**

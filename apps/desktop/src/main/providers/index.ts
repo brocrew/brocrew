@@ -117,6 +117,8 @@ export type HostDoor = {
   ownStanding(connectionId: string): Promise<OwnStanding> | null
   /** What a server's last finished check answered; `undefined` before its first has. */
   lastServerStanding(connectionId: string): OwnStanding | undefined
+  /** Whether a server could not be reached just now, as far as is known without asking it. */
+  serverNotReached?(host: string): boolean
   /** What a conversation from before connections were recorded ran on. */
   unrecorded(provider: Provider): Unrecorded
   readonly keys: ConnectionKeys
@@ -133,6 +135,7 @@ export type DoorOfTheHost = Pick<
   | 'reachedByTheProgramLogin'
   | 'ownStanding'
   | 'lastServerStanding'
+  | 'serverNotReached'
   | 'unrecorded'
   | 'keys'
 > & {
@@ -291,6 +294,7 @@ export function doorOverModules(
       return standing
     },
     lastServerStanding: (connectionId) => serverAnswers.get(connectionId),
+    serverNotReached: (host) => servers?.notReached?.(host) ?? false,
     reachedByTheProgramLogin: (provider) => reachedByTheProgramLogin(bound(provider).list()),
     chosen: (provider, connectionId) => {
       if (connectionId === null) throw new ProviderConnectionUnavailable()

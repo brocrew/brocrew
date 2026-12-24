@@ -92,9 +92,9 @@ const problem = (answer: { structured: Record<string, unknown> }): string =>
   (answer.structured['detail'] as { problems: string[] }).problems[0] ?? ''
 
 const choices = (claudeKey = 'Fern team key') =>
-  `Connections you can use: subscription (claude:sign-in, Claude); ${claudeKey} (claude-a, Claude); ChatGPT (codex:sign-in, Codex); Harbor team key (codex-a, Codex).`
+  `Connections you can use: subscription (claude:sign-in, Claude, you run on it); ${claudeKey} (claude-a, Claude); ChatGPT (codex:sign-in, Codex); Harbor team key (codex-a, Codex).`
 
-it('give work points a running agent to the same live connections as a refusal', async () => {
+it('gives a running agent the same live connections in every refusal and in the list', async () => {
   world.anAgent('fern', 'normal', 'claude')
   world.anAgent('moss', 'nothing kept')
   let codexIsSetUp = false
@@ -114,7 +114,7 @@ it('give work points a running agent to the same live connections as a refusal',
     }
     const initial = await roster.call({})
     expect(initial.result?.content?.[0]?.text).toContain(
-      'Connections you can use: subscription (claude:sign-in, Claude).',
+      'Connections you can use: subscription (claude:sign-in, Claude, you run on it).',
     )
 
     codexIsSetUp = true
@@ -132,6 +132,14 @@ it('give work points a running agent to the same live connections as a refusal',
     })
     expect(JSON.stringify(refused.result)).toContain(choices())
     expect((await roster.call({})).result?.content?.[0]?.text).toContain(choices())
+    const create = await rawMcpWire(toolset, 'create_agent', closes)
+    const service = await create.call({
+      profile_slug: 'heron',
+      kind: 'service',
+      connectionId: 'fictional-missing',
+      model: 'fake-claude-a',
+    })
+    expect(JSON.stringify(service.result)).toContain(choices())
     expect(await description()).toContain('Call list_profiles for current connections.')
     expect(await description()).not.toContain('claude:sign-in')
     // Only a list the app has read shows: the subscription's was, the others' have not been.
@@ -142,6 +150,7 @@ it('give work points a running agent to the same live connections as a refusal',
         name: 'subscription',
         provider: 'claude',
         needs_attention: false,
+        you_run_on_it: true,
         models: ['fake-claude-a', 'fake-claude-b'],
         model_names: ['Fake claude A', 'Fake claude B'],
       },
@@ -204,7 +213,7 @@ it('a give naming a connection that was removed is refused, and burns no label',
   expect(problem(refused)).toContain(
     'The selected connection is unavailable. Connections you can use: ',
   )
-  expect(problem(refused)).toContain('subscription (claude:sign-in, Claude)')
+  expect(problem(refused)).toContain('subscription (claude:sign-in, Claude, you run on it)')
   expect(dispatchState(world)).toEqual(before)
   expect(world.startedAs).not.toContain('fern')
   const next = await give({ connectionId: 'claude:sign-in', model: 'fake-claude-a' })
