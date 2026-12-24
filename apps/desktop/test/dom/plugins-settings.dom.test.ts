@@ -26,10 +26,16 @@ it('uses explicitly fake install/uninstall seams, searches, configures its measu
   await vi.waitFor(() => expect(m.q('plugin-state').textContent).toBe('Installed'))
   f.calls.length = 0
   const search = m.q('plugins-search') as HTMLInputElement
+  search.value = 'elsewhere'
+  search.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  expect(m.all('plugin-card')).toHaveLength(0)
+  expect(m.q('plugins-no-match').textContent?.trim()).toBe('No matches')
   search.value = 'chrome'
   search.dispatchEvent(new Event('input', { bubbles: true }))
   await nextTick()
   expect(m.all('plugin-card')).toHaveLength(1)
+  expect(m.all('plugins-no-match')).toHaveLength(0)
   m.q('plugin-configure').click()
   await vi.waitFor(() =>
     expect(f.calls.some((c) => c.kind === 'configure' && c.id === 'chrome')).toBe(true),

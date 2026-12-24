@@ -385,7 +385,7 @@ async function preview(action: 'install' | 'update', card: PluginCard) {
   retirePreparation()
   const parsed = answer.ok ? PluginWindowReviewSchema.safeParse(answer.review) : null
   if (!parsed?.success || parsed.data.id !== card.id || parsed.data.action !== action) {
-    error.value = actionFailure(`review ${action} of ${card.name}`, answer)
+    error.value = actionFailure(`${action} ${card.name}`, answer)
     return
   }
   reviews.value.set(card.id, parsed.data)
@@ -603,6 +603,14 @@ onUnmounted(() => {
       </div>
     </div>
     <div v-else class="plugin-cards">
+      <p
+        v-if="cards.length && !shown.length"
+        role="status"
+        class="plugin-trust"
+        data-cy="plugins-no-match"
+      >
+        No matches
+      </p>
       <article
         v-for="card in shown"
         :key="card.id"
