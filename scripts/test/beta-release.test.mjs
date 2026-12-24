@@ -126,7 +126,9 @@ describe('§2 · the words', () => {
       expect(page.indexOf('Install Claude Code first')).toBeLessThan(page.indexOf('An API key'))
       expect(page).toContain('https://code.claude.com/docs/en/setup')
       expect(page).toContain('No Anthropic API key is set')
-      expect(page).toContain('BroCrew found no Claude Code where its installers put it')
+      expect(page).toContain(
+        '"BroCrew found no Claude Code"**: if Claude Code is updating, try again',
+      )
       // The Mac's own login password, asked for by the Keychain, is not a Claude login.
       expect(page).not.toMatch(/sign.in|login(?! password)|Pro or Max|CLAUDE_CODE_OAUTH_TOKEN/i)
       expect(existsSync(join(here, '../../docs', `${platform}-beta.md`))).toBe(false)

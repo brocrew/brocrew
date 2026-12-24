@@ -37,7 +37,7 @@ Choose **New conversation** in the left rail, pick a Claude or Codex model, and 
 ## If something goes wrong
 
 - **"No Anthropic API key is set"**: the Claude card in Providers has no key yet. Add it as above.
-- **"BroCrew found no Claude Code where its installers put it"**: install Claude Code as above, then start the conversation again.
+- **"BroCrew found no Claude Code"**: if Claude Code is updating, try again in a moment. If not, install it as above, then start the conversation again.
 - **A key was refused**: press **Check it works** under **API key** on that card, and replace the key if the provider refuses it. See [API keys](api-keys.md#if-a-key-stops-working).
 - **Anything else**: note what you did and what BroCrew said, and send it to whoever gave you the link.
 
