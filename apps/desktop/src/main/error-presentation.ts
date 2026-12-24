@@ -186,6 +186,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
     return presented(observed, {
       message: supplied.data.message,
       ...(supplied.data.providersWords ? { providersWords: true } : {}),
+      ...withDetails(supplied.data.details),
       level: supplied.data.level ?? (observed.fatal ? 'error' : 'warn'),
       terminal: supplied.data.terminal ?? observed.fatal,
       repeat: supplied.data.repeat ?? 'each',
