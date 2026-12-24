@@ -416,6 +416,38 @@ export class RestartCuts {
     return this.host.cutTurnContinuations().theServicesPieceToGoOnWith(conversation, piecesItNamed)
   }
 
+  /**
+   * A turn whose program on its server is gone, so a person is shown it until the conversation goes
+   * on. Kept as ended, never pending: the app does not go on with it.
+   */
+  keepWhatItsServerCut(conversation: string, turn: OpenTurn): void {
+    try {
+      const recorded = this.deps.store.find(conversation)
+      const asItStands = this.deps.store.howATurnEnded(conversation, turn.id)
+      if (recorded === null || asItStands === null || asItStands.stopAsked) return
+      const now = this.host.now()()
+      const record: CutRecord = {
+        turn: turn.id,
+        generation: turn.generation,
+        kind: 'program',
+        cutAt: now,
+        provider: recorded.provider,
+        profile: recorded.profileId ?? DEFAULT_PROFILE_ID,
+        expected: null,
+        noticeId: newNoticeId(),
+        aPersonStartedIt: asItStands.aPersonStartedIt,
+        state: { ended: 'not-startable' },
+        at: now,
+      }
+      const kept = this.host.cutsKept()
+      this.keepTheCuts({ ...kept, cuts: { ...kept.cuts, [conversation]: record } })
+    } catch (error) {
+      console.warn(
+        `runtime host could not keep ${conversation}'s turn its server lost: ${errorMessage(error)}`,
+      )
+    }
+  }
+
   keepWhatItsProgramCut(session: HostedSession): void {
     if (this.deps.turnsTheAppCut === undefined || this.host.launches().closed) return
     const conversation = session.id
