@@ -241,6 +241,12 @@ export class ServerConversationRecovery {
         }
       }),
     )
+    // The conversations open there lose their link with it: they are met again once the check that
+    // replaces it has its answer, not at the next look.
+    void this.deps.door.ownStanding(connectionId)?.then(
+      () => this.retryDisconnected(),
+      () => {},
+    )
     return ids.length > 0
   }
 
