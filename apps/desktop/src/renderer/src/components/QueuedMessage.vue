@@ -281,7 +281,9 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
                   ? null
                   : item.outcome === null
                     ? 'held · not sent'
-                    : `not sent · ${item.outcome}`,
+                    : item.outcome === 'handover'
+                      ? 'delivery unconfirmed'
+                      : `not sent · ${item.outcome}`,
             ]
               .filter(Boolean)
               .join(' · '),

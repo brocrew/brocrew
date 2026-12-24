@@ -2,6 +2,7 @@ export { createRemoteRuntime, theKeyAfter, type RemoteRuntime } from './remote/r
 export {
   aServerLostBy,
   aServerNotReached,
+  mayHaveArrived,
   RemoteSessionDisconnected,
   ServerNotReached,
 } from './remote/errors'

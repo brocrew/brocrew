@@ -7175,6 +7175,7 @@ export class RuntimeHost implements LiveHost {
     sendTheStopStillOwed: (session, stillWorking) =>
       this.stopAsks.sendTheStopStillOwed(session, stillWorking),
     finalize: (session, ending) => this.teardown.finalize(session, ending),
+    flushQueued: (session) => this.flushQueued(session),
     terminate: (id) => this.sessionLives.terminate(id, 'ended', 'unknown', this.now(), null),
     close: (id) => this.close(id, THE_APP_ITSELF),
     whatAClosingReopenWaitsFor: (session) => this.whatAClosingReopenWaitsFor(session),

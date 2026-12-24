@@ -146,6 +146,8 @@ export const TOOL_REFUSALS = [
   // The server the conversation runs on, or would start on, could not be reached: its link was
   // lost. It clears when the server is back, with nobody here acting.
   'that-server-cannot-be-reached',
+  // Its link was lost while the words were on their way, so they may have arrived.
+  'that-server-may-have-it',
   // No piece available to the call matches this name.
   'no-piece-by-that-name',
   // The piece ended, so status, brief, close and kept-file changes are refused. Its title may change.

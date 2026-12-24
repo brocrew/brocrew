@@ -633,6 +633,7 @@ const ACT: Readonly<Record<string, string>> = {
     'Make the same call again in a moment',
   // Card 1587: a server that may be restarting.
   'TOOL_REFUSALS|that-server-cannot-be-reached': 'make the same call again in a minute or two',
+  'TOOL_REFUSALS|that-server-may-have-it': 'Look at the conversation before you send it again',
   'SPAWN_RAILS|malformed-request': 'Send exactly the fields this tool documents',
   'SPAWN_RAILS|its-provider-is-not-chosen': 'Ask a person to choose a provider for',
   'SPAWN_RAILS|no-piece-to-give-from': 'Do the work here until you hold a piece',

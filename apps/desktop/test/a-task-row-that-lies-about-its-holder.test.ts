@@ -303,7 +303,9 @@ describe('648 · a task row that lies about its holder', () => {
       // 🔴 **`message_never_sent` said *the app stopped before the message carrying it was sent*,
       // and §1.1 is a producer where the app did not stop.** ⛔ A cause is only as true as its
       // widest producer, which is `624`'s repair one member over.
-      expect(undrivenSentence('message_never_sent')).toBe('the message carrying it was never sent')
+      expect(undrivenSentence('message_never_sent')).toBe(
+        "it isn't confirmed that its message arrived",
+      )
       // ⚑ **The control: the retired sentence is not merely absent, it CONTRADICTS §1.1** — the app
       // is still running there, which is what makes this a measurement rather than a restatement.
       expect(undrivenSentence('message_never_sent')).not.toContain('the app stopped')

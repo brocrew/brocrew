@@ -1,5 +1,5 @@
 import type { ContextReading } from '@brobot2/runtime'
-import type { SendReceipt, SendRecipientState } from '../../shared/tool-outcome'
+import type { MessageRecipientState, SendReceipt } from '../../shared/tool-outcome'
 import { conversationLine, describeConversation } from '../../shared/conversation-address'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { howLongAgo } from './what-this-app-adds-to-a-turn'
@@ -20,7 +20,7 @@ export type SendFacts = DeliveryFacts &
   (
     | {
         readonly recorded: Recorded & { readonly kind: 'task' }
-        readonly state: SendRecipientState
+        readonly state: MessageRecipientState
         readonly profile: string
         readonly targetKind: 'new' | 'continued'
         readonly lastActiveAt?: number | null
@@ -105,6 +105,12 @@ function assembleReceipt(
     return {
       receipt,
       said: `${task} ${delivery} ${facts.profile} in ${target} ${conversation}${lastActive}. ${contextInTheReceipt(facts.context)}`,
+    }
+  }
+  if (state.kind === 'delivery-unknown') {
+    return {
+      receipt,
+      said: `${task} is recorded in ${target} ${conversation}${lastActive}, but its delivery could not be confirmed, so it may have arrived. Look at the conversation before you give it again. ${contextInTheReceipt(facts.context)}`,
     }
   }
   const cause = state.cause.reason

@@ -375,11 +375,14 @@ class RemoteSession implements RemoteSessionHandle {
 
   async send(text: string, origin?: TurnProvenance, onInputAccepted?: () => void): Promise<void> {
     const accepted = randomUUID()
+    const left = !this.link.isOver
     if (onInputAccepted) this.accepted.set(accepted, onInputAccepted)
     try {
       await this.call('send', [text, origin, accepted])
     } catch (error) {
       this.accepted.delete(accepted)
+      if (left && error instanceof RemoteSessionDisconnected)
+        throw new RemoteSessionDisconnected(error, true)
       throw error
     }
   }

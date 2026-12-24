@@ -8,11 +8,19 @@ import type { SessionRef } from '../session-ref'
 
 /** The client lost delivery while the session may still be running on its server. */
 export class RemoteSessionDisconnected extends Error {
-  constructor(cause: Error) {
+  constructor(
+    cause: Error,
+    /** The link was lost while a message was on its way to the server, so it may have arrived. */
+    readonly mayHaveArrived = false,
+  ) {
     super(cause.message, { cause })
     this.name = 'RemoteSessionDisconnected'
   }
 }
+
+/** Whether words were on their way to a server when its link was lost, so they may have arrived. */
+export const mayHaveArrived = (error: unknown): boolean =>
+  error instanceof RemoteSessionDisconnected && error.mayHaveArrived
 
 /** The server a launch or a send needed could not be reached: the link to it was lost. */
 export class ServerNotReached extends Error {

@@ -118,6 +118,12 @@ export function noFileHoldsThoseWords(scope: string): string {
 /** Said only after `malformed-request`, whose act is always to correct the same call. */
 export const FIX_IT_AND_CALL_AGAIN = 'Fix it and call again.'
 
+/** Refusals whose own sentence says all there is: whether the same call helps is not known. */
+const SAYS_NOTHING_OF_CALLING_AGAIN: ReadonlySet<string> = new Set([
+  'result-document-not-returned',
+  'that-server-may-have-it',
+])
+
 /** Malformed requests keep their concrete correction step after the classification. */
 export function permanenceInWords(rail: string, permanence: RailPermanence): string {
   const sentence = PERMANENCE_SAID[permanence]
@@ -340,7 +346,7 @@ function whatARefusalAdds(
   const unused = aText(structured['label_not_used'])
   if (unused !== undefined) said.push(theLabelWasUsedUp(unused))
   const permanence = structured['permanence']
-  if (isRailPermanence(permanence) && rail !== 'result-document-not-returned')
+  if (isRailPermanence(permanence) && !SAYS_NOTHING_OF_CALLING_AGAIN.has(rail))
     said.push(permanenceInWords(rail, permanence))
   return said.join(' ')
 }
@@ -436,7 +442,7 @@ export function appOnlyRefusalQuote(
   const unused = aText(structured?.['label_not_used'])
   if (unused !== undefined) clauses.push(theLabelWasUsedUp(unused))
   const permanence = structured?.['permanence']
-  if (isRailPermanence(permanence) && rail !== 'result-document-not-returned')
+  if (isRailPermanence(permanence) && !SAYS_NOTHING_OF_CALLING_AGAIN.has(rail))
     clauses.push(permanenceInWords(rail, permanence))
   const candidate = clauses.length === 0 ? base : `${aSentence(base)} ${clauses.join(' ')}`
   const quote = candidate.slice(prefix.length)

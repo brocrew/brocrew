@@ -383,7 +383,12 @@ export class GiveWork {
         found: goes.conversation,
         profile: asked.profile,
         delivery: sent ? 'sent' : 'held',
-        recipientState: cannotRun ?? this.briefState(store, owner, giving.piece, sent),
+        recipientState:
+          cannotRun ??
+          (delivered?.outcome === 'queued' &&
+          store.whatBecameOfAMessage(owner, delivered.messageId) === 'ended'
+            ? { kind: 'delivery-unknown' }
+            : this.briefState(store, owner, giving.piece, sent)),
         runsOn: h.whatItRunsOnNow(owner, judged, applied.how, null, named),
         startedIn: null,
         givenFolder: giving.givenFolder,
