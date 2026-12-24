@@ -133,7 +133,6 @@ export class WakeUpRuns {
               const gap = setTimeout(resolve, pause)
               gap.unref?.()
             })
-            next = this.theNextWakeUpDue()
           }
           if (next === undefined) return
           const [conversation, wakeUp] = next
