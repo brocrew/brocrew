@@ -89,8 +89,10 @@ describe('§2 · the words', () => {
   it('public version tags require Claude Code first and describe only API keys', () => {
     for (const tag of ['v0.1.0', 'v0.1.1-beta.2']) {
       const notes = notesOf(tag, '1a2b3c4')
-      expect(notes, tag).toContain('save an Anthropic API key on the Claude card')
-      expect(notes, tag).toContain('Check it works')
+      expect(notes, tag).toContain(
+        'Under Claude, add an API key connection with an Anthropic API key',
+      )
+      expect(notes, tag).toContain('Save and check')
       expect(notes, tag).toContain('open Settings → Providers')
       expect(notes, tag).not.toContain('Providers in the left rail')
       expect(notes, tag).not.toContain('Already have BroBot or BroBot2')
@@ -125,7 +127,7 @@ describe('§2 · the words', () => {
       expect(page.indexOf('Install Claude Code first')).toBeGreaterThan(-1)
       expect(page.indexOf('Install Claude Code first')).toBeLessThan(page.indexOf('An API key'))
       expect(page).toContain('https://code.claude.com/docs/en/setup')
-      expect(page).toContain('No Anthropic API key is set')
+      expect(page).toContain("Claude isn't set up")
       expect(page).toContain(
         '"BroCrew found no Claude Code"**: if Claude Code is updating, try again',
       )

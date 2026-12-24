@@ -11,16 +11,16 @@ What your agents use is billed to the account the key belongs to, at that provid
 
 ## Save it
 
-1. In BroCrew, open **Settings** in the left rail, then **Providers**. If the setup window opens first, choose **Use an API key instead** to reach the same tab.
-2. On the **Claude** card, paste your Anthropic key under **API key** and press **Save key**. Do the same on the **Codex** card with your OpenAI key.
-3. Press **Check it works**. BroCrew asks the provider for its model list. For Claude, it also sends one short message, which costs a tiny amount; Codex's model-list check costs nothing. BroCrew tells you whether the provider accepted the key.
+1. In BroCrew, open **Settings** in the left rail, then **Providers**.
+2. Choose **Claude**, press **+ API key**, paste your Anthropic key and press **Save and check**. Do the same under **Codex** with your OpenAI key. If a connection is listed there already, press **+ Add connection** and choose **API key** instead.
 
-New conversations start on the key. A conversation that is already running goes on with what it started with until it starts again.
+BroCrew saves the key and then asks the provider for its model list. For Claude, it also sends one short message, which costs a tiny amount; Codex's model-list check costs nothing. BroCrew tells you whether the provider accepted the key.
 
-**About Check it works:**
-- It runs only when you press it.
-- A key restricted to fewer permissions may be refused that one request. The check says so, and that agents may still run on it.
-- For Codex, BroCrew first logs its Codex profiles in with the key, and Codex must say it runs on it.
+New conversations start on the key. Existing conversations stay on the connection they have. If you replace its key, they use the new one from your next message.
+
+**About the check:**
+- It runs when you save a key, and when you press **Check again** on its connection.
+- A key restricted to fewer permissions may be refused that one request. The check says so; agents may still run on it.
 - The answer never contains the key.
 
 ## What BroCrew does with your keys
@@ -32,7 +32,7 @@ Agents run as you, so the commands they run can read your keys. Give agents a ke
 - Recovery copies never include it, and a restore leaves it as it is.
 - The window is never sent a key. It is told only whether one is saved, since when, and whether it can be used.
 - BroCrew itself writes a key into no log, error, event or transcript.
-- BroCrew sends a key nowhere but to that provider's own program on your computer, and to the provider when you press **Check it works**.
+- BroCrew sends a key nowhere but to that provider's own program on your computer, and to the provider when it checks the key.
 
 **How Claude gets its key:** in the environment of the Claude program, each time BroCrew starts it.
 
@@ -40,22 +40,22 @@ Agents run as you, so the commands they run can read your keys. Give agents a ke
 
 ## If a key stops working
 
-If the provider refuses a saved key (for example, it was revoked), the conversation says so in plain words:
+If the provider refuses a saved key (for example, it was revoked), the conversation says so in a line that begins "Key refused."
 
-- **Claude:** *"Anthropic refused the API key this conversation was started with, so it cannot continue on it."* It tells you to press **Check it works** under **API key** on the Claude card, to replace the key if it is refused, and then to send the conversation a message: that starts it again and reads the key afresh.
-- **Codex:** *"The API key this conversation was started with was refused, so this conversation cannot run on it."* It tells you to check or replace the key on the Codex card, then to start a new conversation, which runs on the key saved then.
+1. Open the key's connection in **Settings → Providers** and press **Check again**.
+2. If it's refused again, press **Replace key** and save a new one.
+3. Send the conversation a message. If it doesn't carry on, start a new conversation: that runs on the key saved then.
 
 An agent that gave work to the refused one is told that a person needs to check or replace the key.
 
-**A key saved by an earlier version** is not carried over. Until you save it again under **API key** on the card, or remove it, that provider's agents don't start and say *"Saved key can't be read, save it again in Settings."*
+**A key saved by an earlier version** is not carried over. Until you save it again or remove it, that provider's agents don't start and say *"Saved key can't be read, save it again in Settings."*
 
 **If the keys file can't be read,** BroCrew leaves it as it is, and both providers' agents don't start; they say *"Saved key can't be read, save it again in Settings."* They never switch to your sign-in on their own. Saving a key again sets the old file aside under a new name and starts a new one.
 
 ## Remove a key
 
-Press **Remove** under **API key** on the card.
+Open the key's connection under **Providers** and press **Remove**.
 
-- **Claude:** new conversations no longer use the key.
-- **Codex:** new conversations no longer use the key.
+New conversations no longer use the key.
 
 To stop a key working anywhere, delete it in the provider's dashboard too.

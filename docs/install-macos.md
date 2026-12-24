@@ -6,7 +6,7 @@ The Mac download is signed. It is also notarized by Apple. These steps install t
 
 - **A Mac with Apple silicon** (M1 or later). Intel Macs are not supported.
 - **macOS 15 (Sequoia) or later.** The steps below are for these versions.
-- **Claude Code, to use Claude agents.** Install Claude Code first, from Anthropic: <https://code.claude.com/docs/en/setup>. BroCrew does not include it: it runs the Claude Code installed on your Mac. Codex comes with BroCrew.
+- **Claude Code, to use Claude agents.** Install Claude Code first, from Anthropic: <https://code.claude.com/docs/en/setup>. Or let BroCrew install it when you add your key. BroCrew does not include it: it runs the Claude Code installed on your Mac. Codex comes with BroCrew.
 - **An API key for each agent you want to use:**
   - Claude: an Anthropic API key, from <https://platform.claude.com/settings/keys>.
   - Codex: an OpenAI API key, from <https://platform.openai.com/api-keys>.
@@ -21,16 +21,19 @@ The Mac download is signed. It is also notarized by Apple. These steps install t
 
 ## Add your API keys
 
-1. In BroCrew, open **Settings** in the left rail, then **Providers**. If the setup window opens first, choose **Use an API key instead** to reach the same tab.
-2. On the **Claude** card, paste your Anthropic key under **API key** and press **Save key**.
-3. On the **Codex** card, do the same with your OpenAI key.
-4. Press **Check it works** on each card. Claude's check sends one short message, which costs a tiny amount; Codex's model-list check costs nothing.
+1. In BroCrew, open **Settings** in the left rail, then **Providers**.
+2. Choose **Claude**. If it says Claude Code isn't installed, press **Install Claude Code** first. Then press **+ API key**, paste your Anthropic key and press **Save and check**.
+3. Choose **Codex** and do the same with your OpenAI key.
+
+If a connection is listed there already, press **+ Add connection** and choose **API key** instead.
+
+**Save and check** also asks the provider whether the key works. For Claude it sends one short message, which costs a tiny amount; for Codex it is free.
 
 BroCrew keeps the keys you save in one file, `api-keys.json`, in its data folder. It isn't encrypted: any program running as you can read it. To replace or remove a key, open its connection in **Settings → Providers**.
 
 ## Your first conversation
 
-Choose **New conversation** in the left rail, pick a Claude or Codex model, and type what you want done. It works in BroCrew's own workspace folder. To give an agent a folder of your own, open it on the **Team** page, choose **New conversation…**, then **Choose a folder…**.
+Choose **New conversation** in the left rail, pick a Claude or Codex model, choose **Ask** or **Auto**, and type what you want done. With **Ask**, agents ask you before some actions; see [Safety](safety.md). Unless you choose a folder, it works in one inside BroCrew's data folder. To give an agent a folder of your own, open it on the **Team** page, choose **New conversation…**, then **Choose folder…**.
 
 ## Where your data is
 
@@ -47,14 +50,18 @@ You can also run BroCrew from its source code. See the repository's README. A Br
 - **Updates.** Stable automatic checks use brocrew.app, with GitHub as a fallback if the service cannot be reached. The request includes the installed app version; the requested file identifies Mac or Windows. Turn off **Check automatically** to send no update requests to brocrew.app. Manual checks and downloads then use GitHub. See [Updates](updates.md) for the request details and installation steps.
   - When there is a new version, BroCrew downloads it, checks it against the SHA-512 checksum the release publishes (fetched over HTTPS), and opens it for you. Quit every BroCrew, then drag the new one into Applications, replacing the old one.
 - **If you had BroBot or BroBot2** in Applications, move it to the Trash once BroCrew works, and take it out of the Dock if you kept it there. They use the same data, and an old copy opened by mistake would run old code on it.
-- **To remove BroCrew**, drag it from Applications to the Trash. Your conversations and settings stay in `~/Library/Application Support/@brobot2/desktop`. Delete that folder too if you want nothing left behind.
+- **To remove BroCrew:**
+  1. If you use the WhatsApp or Google plugin, uninstall it first in BroCrew's **Settings → Plugins**. That unlinks your phone and disconnects your Google accounts. It also deletes the files agents saved with it, so copy those first.
+  2. Quit BroCrew and drag it from Applications to the Trash.
+  3. Your conversations, settings, keys and plugins stay in `~/Library/Application Support/@brobot2`, and so do files agents made in conversations where you chose no folder (look in `desktop/brobot-workspace` and `desktop/provider-homes`). To delete all of it, copy the files you want to keep, then delete that folder.
+  4. Workspaces you added are in `BroBot workspaces` in your home folder, or where you put them. Each has its own conversations and keys.
 
 ## If something goes wrong
 
-- **"No Anthropic API key is set"**: the Claude card in Providers has no key yet. Add it as above.
-- **"BroCrew found no Claude Code"**: if Claude Code is updating, try again in a moment. If not, install it as above, then start the conversation again.
-- **A key was refused**: press **Check it works** under **API key** on that card, and replace the key if the provider refuses it. See [API keys](api-keys.md#if-a-key-stops-working).
-- **Anything else**: note what you did and what BroCrew said, and send it to whoever gave you the link.
+- **"Claude isn't set up" or "Claude isn't signed in", or the same for Codex**: open it in **Settings → Providers**. Press **Install Claude Code** if it says so, then add a key as above.
+- **"BroCrew found no Claude Code"**: if Claude Code is updating, try again in a moment. If not, press **Install Claude Code** in **Settings → Providers → Claude**, then start the conversation again.
+- **A key was refused**: open its connection in **Settings → Providers** and press **Check again**. If the provider still refuses it, press **Replace key**. See [API keys](api-keys.md#if-a-key-stops-working).
+- **Anything else**: write to <hello@brocrew.dev>, or open an issue on [GitHub](https://github.com/brocrew/brocrew/issues). Say what you did and what BroCrew said. Never include a key; issues are public.
 
 ## More download details
 

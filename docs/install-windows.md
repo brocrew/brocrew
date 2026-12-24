@@ -7,7 +7,7 @@ Windows can still warn about a new version at first; these steps cover that warn
 - **Windows 10 or 11, 64-bit (x64).**
 - **Not tested yet on a PC your organisation manages.** If your work or school controls how Claude Code connects, BroCrew may not be able to use your own Anthropic API key there.
 - **Git for Windows, recommended.** Claude runs its commands best in Git Bash, so install Git for Windows from <https://git-scm.com/download/win> first, with the default options.
-- **Claude Code, to use Claude agents.** Install Claude Code first, from Anthropic: <https://code.claude.com/docs/en/setup>. BroCrew does not include it: it runs the Claude Code installed on your PC. Codex comes with BroCrew.
+- **Claude Code, to use Claude agents.** Install Claude Code first, from Anthropic: <https://code.claude.com/docs/en/setup>. Or let BroCrew install it when you add your key. BroCrew does not include it: it runs the Claude Code installed on your PC. Codex comes with BroCrew.
 - **An API key for each agent you want to use:**
   - Claude: an Anthropic API key, from <https://platform.claude.com/settings/keys>.
   - Codex: an OpenAI API key, from <https://platform.openai.com/api-keys>.
@@ -23,30 +23,37 @@ Windows can still warn about a new version at first; these steps cover that warn
 
 ## Add your API keys
 
-1. In BroCrew, open **Settings** in the left rail, then **Providers**. If the setup window opens first, choose **Use an API key instead** to reach the same tab.
-2. On the **Claude** card, paste your Anthropic key under **API key** and press **Save key**.
-3. On the **Codex** card, do the same with your OpenAI key.
-4. Press **Check it works** on each card. Claude's check sends one short message, which costs a tiny amount; Codex's model-list check costs nothing.
+1. In BroCrew, open **Settings** in the left rail, then **Providers**.
+2. Choose **Claude**. If it says Claude Code isn't installed, press **Install Claude Code** first. Then press **+ API key**, paste your Anthropic key and press **Save and check**.
+3. Choose **Codex** and do the same with your OpenAI key.
+
+If a connection is listed there already, press **+ Add connection** and choose **API key** instead.
+
+**Save and check** also asks the provider whether the key works. For Claude it sends one short message, which costs a tiny amount; for Codex it is free.
 
 BroCrew keeps the keys you save in one file, `api-keys.json`, in its data folder. It isn't encrypted: any program running as you can read it. To replace or remove a key, open its connection in **Settings → Providers**.
 
 ## Your first conversation
 
-Choose **New conversation** in the left rail, pick a Claude or Codex model, and type what you want done. It works in BroCrew's own workspace folder. To give an agent a folder of your own, open it on the **Team** page, choose **New conversation…**, then **Choose a folder…**.
+Choose **New conversation** in the left rail, pick a Claude or Codex model, choose **Ask** or **Auto**, and type what you want done. With **Ask**, agents ask you before some actions; see [Safety](safety.md). Unless you choose a folder, it works in one inside BroCrew's data folder. To give an agent a folder of your own, open it on the **Team** page, choose **New conversation…**, then **Choose folder…**.
 
 ## If something goes wrong
 
-- **"No Anthropic API key is set"**: the Claude card in Providers has no key yet. Add it as above.
-- **"BroCrew found no Claude Code"**: if Claude Code is updating, try again in a moment. If not, install it as above, then start the conversation again.
-- **A key was refused**: press **Check it works** under **API key** on that card, and replace the key if the provider refuses it. See [API keys](api-keys.md#if-a-key-stops-working).
-- **Anything else**: note what you did and what BroCrew said, and send it to whoever gave you the link.
+- **"Claude isn't set up" or "Claude isn't signed in", or the same for Codex**: open it in **Settings → Providers**. Press **Install Claude Code** if it says so, then add a key as above.
+- **"BroCrew found no Claude Code"**: if Claude Code is updating, try again in a moment. If not, press **Install Claude Code** in **Settings → Providers → Claude**, then start the conversation again.
+- **A key was refused**: open its connection in **Settings → Providers** and press **Check again**. If the provider still refuses it, press **Replace key**. See [API keys](api-keys.md#if-a-key-stops-working).
+- **Anything else**: write to <hello@brocrew.dev>, or open an issue on [GitHub](https://github.com/brocrew/brocrew/issues). Say what you did and what BroCrew said. Never include a key; issues are public.
 
 ## Updating and removing
 
 - **Updates.** Stable automatic checks use brocrew.app, with GitHub as a fallback if the service cannot be reached. The request includes the installed app version; the requested file identifies Mac or Windows. Turn off **Check automatically** to send no update requests to brocrew.app. Manual checks and downloads then use GitHub. See [Updates](updates.md) for the request details. When there is a new version, you choose to download it; BroCrew checks it against the SHA-512 checksum the release publishes, and installs it when you choose to restart, once nothing is running. You can also run a newer installer from the Releases page over the old one.
 - **If you have BroBot or BroBot2 installed**, the BroCrew installer replaces it. Your conversations, settings and saved keys stay, and the Start menu entry and desktop shortcut are now called BroCrew. The app keeps the folder the old one was installed in, and BroCrew goes in a folder inside it, such as `…\Programs\BroBot\BroCrew`: that is expected. If you pinned the old app to the taskbar, unpin it and pin BroCrew instead. If you installed it for all users rather than only for yourself, choose the same again, or uninstall it first: otherwise you get both.
 - **If you also run BroCrew from source** on the same PC, both use the same data folder, so they share your conversations, settings and keys, and only one can run at a time. See [Where BroCrew keeps its data](data-folder.md). A BroCrew run from source never checks for updates; update it with `git pull`.
-- **To remove BroCrew**, go to **Settings → Apps**, find BroCrew, and choose **Uninstall**. Your conversations and settings stay in `%APPDATA%\@brobot2\desktop`. Delete that folder too if you want nothing left behind.
+- **To remove BroCrew:**
+  1. If you use the WhatsApp or Google plugin, uninstall it first in BroCrew's **Settings → Plugins**. That unlinks your phone and disconnects your Google accounts. It also deletes the files agents saved with it, so copy those first.
+  2. In Windows, go to **Settings → Apps**, find BroCrew, and choose **Uninstall**.
+  3. Your conversations, settings, keys and plugins stay in `%APPDATA%\@brobot2`, and so do files agents made in conversations where you chose no folder (look in `desktop\brobot-workspace` and `desktop\provider-homes`). To delete all of it, copy the files you want to keep, then delete that folder.
+  4. Workspaces you added are in `BroBot workspaces` in your user folder, or where you put them. Each has its own conversations and keys.
 
 ## More download details
 
