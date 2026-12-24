@@ -1320,18 +1320,19 @@ export class RuntimeHost implements LiveHost {
     // Read crash evidence before any repair closes its turn.
     const store = this.deps.store
     const onItsServer = (id: string) => recordedServerLaunch(store, id) !== undefined
+    const remoteStillOpen = new Set(store.startupRepairOwners('runs').filter(onItsServer))
     // What one left running in the background there goes on, until its server says otherwise.
-    const behindThere = store.backgroundTheRestartStopped(
-      store.startupRepairOwners('unfinished').filter(onItsServer),
-      launchedAt,
-      0,
-      undefined,
-      [],
+    const behindThere = new Set(
+      store
+        .backgroundTheRestartStopped(
+          store.startupRepairOwners('unfinished').filter(onItsServer),
+          launchedAt,
+          0,
+          undefined,
+          [],
+        )
+        .map(({ conversation }) => conversation),
     )
-    const remoteStillOpen = new Set([
-      ...store.startupRepairOwners('runs').filter(onItsServer),
-      ...behindThere.map(({ conversation }) => conversation),
-    ])
     const leftRunning = this.restartCuts.whatACrashLeftRunning(
       new Set([...elsewhere, ...remoteStillOpen]),
     )
@@ -1348,7 +1349,7 @@ export class RuntimeHost implements LiveHost {
         quitBackground = [
           ...this.deps.store.whatTheNewestQuitClosed(notBefore),
           ...this.deps.store.whatTheCrashLeftOpen(notBefore, elsewhere),
-        ].filter((id) => !remoteStillOpen.has(id))
+        ].filter((id) => !behindThere.has(id))
       } catch (error) {
         console.warn(
           `runtime host could not read what the restart stopped in the background: ${errorMessage(error)}`,
@@ -1390,7 +1391,7 @@ export class RuntimeHost implements LiveHost {
     const repairWork = (owners?: ReadonlySet<string>): void => {
       undriven += this.deps.store.settleRestartedWork(
         repairTime(),
-        runningNow(),
+        new Set([...runningNow(), ...behindThere]),
         undrivenSkipped,
         woken,
         diedInTheBackground,

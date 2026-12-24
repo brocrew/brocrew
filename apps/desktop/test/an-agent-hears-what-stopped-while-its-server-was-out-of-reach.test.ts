@@ -90,6 +90,15 @@ async function leftRunning(
     },
     send: (text: string) =>
       executeRuntimeCommand(app, sink, { kind: 'startAndSend', sessionId: id, text }),
+    /** The person's words wait while everything is paused. */
+    queueWhilePaused: async (text: string) => {
+      await executeRuntimeCommand(app, sink, { kind: 'pause', act: 'pause' })
+      await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text })
+      expect(made.world.store.messagesWaitingIn(id)).toHaveLength(1)
+    },
+    /** How often words of a person went in. */
+    wentIn: (text: string) =>
+      events().filter((one) => one.type === 'user_turn' && one.text.includes(text)).length,
     /** Closed long enough for the server to notice. */
     quit: async () => {
       await app.recordOpenForQuit()
@@ -216,6 +225,21 @@ for (const provider of ['claude', 'codex'] as const) {
       }
     },
   )
+
+  it(`takes a message that waited as BroCrew was closed: ${provider}`, async () => {
+    const f = await leftRunning(provider)
+    try {
+      await f.queueWhilePaused('And the other folder?')
+      await f.quit()
+      f.openAgain()
+      await vi.waitFor(() => expect(f.wentIn('And the other folder?')).toBe(1))
+      await f.later()
+      expect(f.wentIn('And the other folder?')).toBe(1)
+      expect(f.told()).toEqual([SAID])
+    } finally {
+      await f.done()
+    }
+  })
 
   it(`with a turn cut too, waits for the person and hears it with their message: ${provider}`, async () => {
     const f = await leftRunning(provider, 'drop')
