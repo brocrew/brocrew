@@ -1,6 +1,6 @@
 import type { MessageRecipientState, ToolOutcome } from '../../shared/tool-outcome'
 import type { WhereItCameFrom } from '../../shared/model-choice-contracts'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, posix } from 'node:path'
 import { afterTheHome } from '../../shared/home-spelling'
 import type { GivenFolder } from '../../shared/work-folders'
 import {
@@ -284,12 +284,14 @@ export function theProviderAStartRunsOn(
 
 /**
  * A relative folder is read from the giver's folder, since checkCwd would resolve it against this
- * process's cwd (`/` when packaged); `~` and absolute paths pass through.
+ * process's cwd (`/` when packaged); `~` and absolute paths pass through. A giver on a server has a
+ * Linux folder, also when the app runs on Windows.
  */
 function placedFrom(folder: string, giversFolder: string): string {
   const spelled = folder.trim()
+  const joined = giversFolder.startsWith('/') ? posix.join : join
   return spelled !== '' && !isAbsolute(spelled) && afterTheHome(spelled, process.platform) === null
-    ? join(giversFolder, spelled)
+    ? joined(giversFolder, spelled)
     : folder
 }
 
