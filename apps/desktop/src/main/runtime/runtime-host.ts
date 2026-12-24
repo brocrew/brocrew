@@ -2543,15 +2543,23 @@ export class RuntimeHost implements LiveHost {
         this.theWorldMoved('conversations')
         this.theWorldMoved('agents')
       }
-      throw this.firstMessageStarts.refusalTranslated(this.aRefusalAPersonReads(error, id))
+      throw this.firstMessageStarts.refusalTranslated(
+        this.aRefusalAPersonReads(error, id, false, input.provider),
+      )
     } finally {
       slot.settle()
     }
   }
 
-  private aRefusalAPersonReads(failed: unknown, id: string, reopening = false): unknown {
+  private aRefusalAPersonReads(
+    failed: unknown,
+    id: string,
+    reopening = false,
+    provider = this.giveWorkDoors.theProviderOfConversation(id),
+  ): unknown {
     return aRefusalAPersonReads(
       (conversation) => this.addressOf(conversation),
+      provider,
       failed,
       id,
       reopening,

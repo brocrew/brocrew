@@ -306,8 +306,7 @@ describe('a service’s one conversation', () => {
       const count = world.conversationsRecorded()
       const failure = new StartFailed('the provider could not start')
       world.startsFail = failure
-      const continued =
-        'This conversation did not continue: its provider could not be started again. The conversation is kept; if its provider fails the same way next time, a person has to look — BroCrew records why in its log.'
+      const continued = "Claude couldn't start. Try again, or check it in Settings → Providers."
       await expect(host.reopenForAPerson(conversation, world.window, null)).rejects.toMatchObject({
         message: continued,
         cause: { unavailable: 'its-provider-could-not-be-started', cause: failure },

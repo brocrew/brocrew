@@ -7,6 +7,7 @@ import {
 } from '@brobot2/runtime'
 import { FolderNotThere } from '../../prepare-agent'
 import { SessionUnavailable, saidOfAReopen, whatAFolderRefused } from '../session-unavailable'
+import type { Provider } from '@brobot2/shared'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { theProviderLostIt } from './reopens'
 
@@ -24,6 +25,7 @@ function aShortageAsARefusal(error: unknown, id: string, reopening = false): unk
 
 export function aRefusalAPersonReads(
   addressOf: (conversation: string) => string,
+  provider: Provider | null,
   failed: unknown,
   id: string,
   reopening = false,
@@ -36,18 +38,24 @@ export function aRefusalAPersonReads(
       { cause: failed },
     )
   }
-  const error = aFailedStartAsARefusal(failed, id, reopening)
+  const error = aFailedStartAsARefusal(provider, failed, id, reopening)
   const said = aFolderAsARefusal(aShortageAsARefusal(error, id, reopening), id, reopening)
   return reopening ? saidOfAReopen(said) : said
 }
 
-function aFailedStartAsARefusal(error: unknown, id: string, reopening = false): unknown {
+function aFailedStartAsARefusal(
+  provider: Provider | null,
+  error: unknown,
+  id: string,
+  reopening = false,
+): unknown {
   const refused = startRefusalOf(error)
   if (refused === null && startFailureOf(error) === null) return error
   return new SessionUnavailable(
     refused === null ? 'its-provider-could-not-be-started' : 'its-provider-refused-it',
     `session ${id} was not ${reopening ? 'reopened' : 'started'}: ${errorMessage(error)}`,
     {
+      ...(provider === null ? {} : { provider }),
       ...(refused === null || refused.said === null ? {} : { providerSaid: refused.said }),
       ...(refused?.requiredToolsTimedOut === true ? { requiredToolsTimedOut: true as const } : {}),
       ...(reopening ? { reopening: true as const } : {}),

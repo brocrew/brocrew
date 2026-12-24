@@ -1291,9 +1291,7 @@ describe('§6 to §8 · what a failed start says at each door', () => {
       await expect(personOpens('writer')).rejects.toThrow('the provider said no')
       gate.startFails = () => new StartFailed('codex app-server exited (stderr tail: boom)')
       const failed = await personOpens('writer').catch((error: Error) => error.message)
-      expect(failed).toBe(
-        'This conversation did not open: its provider could not be started, so no conversation was made. Start it again; if its provider fails the same way, a person has to look — BroCrew records why in its log.',
-      )
+      expect(failed).toBe("Claude couldn't start. Try again, or check it in Settings → Providers.")
       expect(failed).not.toContain('stderr tail')
     })
 
@@ -1314,8 +1312,7 @@ describe('§6 to §8 · what a failed start says at each door', () => {
 
       // The control: a start that failed otherwise says it of a reopen, in the generic sentence.
       gate.resumeFails = () => aResumeRefusedWith(new StartFailed('the child exited'))
-      const generic =
-        'This conversation did not continue: its provider could not be started again. The conversation is kept; if its provider fails the same way next time, a person has to look — BroCrew records why in its log.'
+      const generic = "Claude couldn't start. Try again, or check it in Settings → Providers."
       const otherwise = await host.startAndSend(sessionId, 'carry on', window)
       expect('notSent' in otherwise ? otherwise.notSent : null).toMatchObject({
         refusedBy: 'the-start',
