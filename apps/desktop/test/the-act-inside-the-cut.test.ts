@@ -608,8 +608,7 @@ const ACT: Readonly<Record<string, string>> = {
   'TOOL_REFUSALS|no-agent-by-that-name': 'name an agent by the profile list_profiles gives it',
   // Restoring an archived conversation: each refusal names what to do next (the first one's act
   // ends at 195 of 200).
-  'TOOL_REFUSALS|server-already-registered':
-    'ask the person with ask_question (a-person) to grant it to your profile',
+  'TOOL_REFUSALS|server-already-registered': 'use the tools of the server already registered',
   'TOOL_REFUSALS|may-not-write-rules': 'Propose the change with propose_agent_rules',
   'TOOL_REFUSALS|may-not-write-rules/its-own':
     'Propose the change with propose_agent_rules, or keep it in your own notes',

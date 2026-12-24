@@ -35,11 +35,14 @@ function aServerRequestRefusal(
   switch (rail) {
     case 'server-already-registered': {
       if (name === null) return null
+      if (detail.differentServer === true) {
+        return `a server at another address is already registered as “${name}”, so nothing was asked. Ask again with another name.`
+      }
       const already =
         typeof detail.address === 'string'
           ? `the server at ${detail.address} is already registered, as “${name}”`
           : `a server called “${name}” is already registered`
-      return `${already}, so nothing was asked.`
+      return `${already}, so nothing was asked. Use its tools. If you do not have them yet, they come when this conversation next starts; carry on without them until then.`
     }
     default:
       return null

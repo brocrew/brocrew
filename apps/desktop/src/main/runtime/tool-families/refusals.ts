@@ -192,7 +192,7 @@ export const TOOL_SENTENCES: Readonly<Record<ToolRefusal, string>> = {
     'name an agent by the profile list_profiles gives it: no agent has that profile, so there is no record to read. list_profiles without profile names every agent.',
   // The general form; `request_mcp_server` says it with the name it met.
   'server-already-registered':
-    'ask the person with ask_question (a-person) to grant it to your profile if you need that server: one by that name or at that address is already registered, and a request cannot change a registered server, so nothing was asked.',
+    'use the tools of the server already registered by that name or at that address, or ask again with another name if yours is a different server. A request cannot change a registered server, so nothing was asked.',
 }
 
 /** `retryable` is derived from `permanence`, so the two cannot disagree. */

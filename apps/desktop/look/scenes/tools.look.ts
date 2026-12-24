@@ -18,7 +18,7 @@ const CAPABILITY_FIXTURE = {
   codex: {
     externalMcpServers: {
       state: 'available',
-      note: "A server this identity may use is declared to the conversation, and its tools reach the agent through Codex's own code mode. In a conversation that asks you first, Codex asks before one of them runs, naming the server, the tool and what it is given — except a tool the server itself marks as only reading, or as destroying nothing and reaching nothing outside, or one you chose to always allow, which Codex runs without asking, as it runs every tool in a conversation that does not ask. A request the server makes of its own names the server and not the call.",
+      note: "A server this identity may use is declared to the conversation, and its tools reach the agent through Codex's own code mode. In a conversation that asks you first, Codex asks before one of them runs, naming the server, the tool and what it is given — except a tool the server itself marks as only reading, or as destroying nothing and reaching nothing outside, or one you already allowed, which Codex runs without asking, as it runs every tool in a conversation that does not ask. A request the server makes of its own names the server and not the call.",
     },
   },
 } as unknown as ProviderCapabilityMap

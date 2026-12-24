@@ -96,7 +96,7 @@ describe('the person’s MCP server card', () => {
     // The scope is on the card's face; what it means is under "What approving does".
     expect(m.host.textContent).toContain('Available to every identity.')
     expect(m.host.querySelector('.request-means')?.textContent).toContain(
-      'Checks the address before registering. Yolo mode uses these tools without asking.',
+      'Checks the address before registering. Auto uses these tools without asking.',
     )
     expect(m.host.textContent).not.toContain('BroCrew has not contacted this address yet.')
   })

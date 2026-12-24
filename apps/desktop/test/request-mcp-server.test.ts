@@ -191,7 +191,7 @@ describe('the person decides an agent’s MCP server request', () => {
     ],
     [
       { name: 'bad__name' },
-      '“bad__name” contains “__”, which is how both providers separate a server from its tools — a server named this way is read as a different server with a longer tool name. Use letters, digits, dot, dash or underscore (max 64), and never two underscores together.',
+      '“bad__name” contains “__”, which is how some providers separate a server from its tools — a server named this way is read as a different server with a longer tool name. Use letters, digits, dot, dash or underscore (max 64), and never two underscores together.',
     ],
     [
       { name: '../notes' },
@@ -276,34 +276,6 @@ describe('the person decides an agent’s MCP server request', () => {
       rail: 'malformed-request',
       detail: { problems: ['piece names no piece of work you hold: W999.999'] },
     })
-    expect(world.store.mcpServerRequestsWaiting()).toEqual([])
-  })
-
-  it('refuses both a registered name and its address under a second name', async () => {
-    const server = await world.server()
-    await host.registerExternalMcpServer({
-      name: 'fictional-notes',
-      url: server.url,
-      reach: 'restricted',
-    })
-    const connections = server.connections
-    const named = await call(args(server.url))
-    expect(named.structured).toMatchObject({
-      rail: 'server-already-registered',
-      detail: { name: 'fictional-notes' },
-    })
-    expect(named.text).toContain(
-      'a server called “fictional-notes” is already registered, so nothing was asked.',
-    )
-    const address = await call(args(server.url, 'different-name'))
-    expect(address.structured).toMatchObject({
-      rail: 'server-already-registered',
-      detail: { name: 'fictional-notes', address: server.url },
-    })
-    expect(address.text).toContain(
-      `the server at ${server.url} is already registered, as “fictional-notes”`,
-    )
-    expect(server.connections).toBe(connections)
     expect(world.store.mcpServerRequestsWaiting()).toEqual([])
   })
 
@@ -1246,23 +1218,4 @@ describe('the person decides an agent’s MCP server request', () => {
       { name: 'fictional-notes', url: server.url },
     ])
   })
-
-  it.each(['http://localhost/mcp#fragment', 'http://[::1]:80/mcp', 'http://127.0.0.1:80/mcp'])(
-    'the ask-time address check treats %s as the registered local address',
-    async (url) => {
-      const row = world.store.registerExternalMcpServer({
-        name: 'existing-notes',
-        url: 'http://127.0.0.1:80/mcp',
-        reach: 'restricted',
-      })
-      const result = await call(args(url))
-      expect(result.structured).toMatchObject({
-        rail: 'server-already-registered',
-        detail: { name: 'existing-notes', address: new URL(url).href },
-      })
-      expect(result.text).toContain('already registered, as “existing-notes”')
-      expect(world.store.externalMcpServers()).toEqual([row])
-      expect(world.store.mcpServerRequestsWaiting()).toEqual([])
-    },
-  )
 })

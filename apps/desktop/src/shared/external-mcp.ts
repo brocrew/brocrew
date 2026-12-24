@@ -91,7 +91,7 @@ export function externalMcpNameRefusal(said: string, reservedServer: string): st
     return `“${said}” is not a usable server name — use ${EXTERNAL_MCP_NAME_RULE}.`
   if (name.includes(EXTERNAL_MCP_FORBIDDEN_IN_A_NAME)) {
     return (
-      `“${said}” contains “${EXTERNAL_MCP_FORBIDDEN_IN_A_NAME}”, which is how both providers ` +
+      `“${said}” contains “${EXTERNAL_MCP_FORBIDDEN_IN_A_NAME}”, which is how some providers ` +
       `separate a server from its tools — a server named this way is read as a different server ` +
       `with a longer tool name. Use ${EXTERNAL_MCP_NAME_RULE}.`
     )
@@ -132,14 +132,14 @@ export function collidingToolNames(
 
 /** A launch or reopen reads the current registry. */
 export const EXTERNAL_MCP_TAKES_EFFECT =
-  'A change here reaches the next conversation this identity starts, or the next time one is ' +
+  'A change here reaches the next conversation an agent starts, or the next time one is ' +
   'reopened. Nothing running moves.'
 
 export const EXTERNAL_MCP_REMOVAL_MEANS = 'To change the address, remove and add the server again.'
 
 export const EXTERNAL_MCP_EVERYONE = 'Available to every identity'
 
-export const EXTERNAL_MCP_EVERYONE_MEANS = 'Yolo mode uses these tools without asking.'
+export const EXTERNAL_MCP_EVERYONE_MEANS = 'Auto uses these tools without asking.'
 
 export const EXTERNAL_MCP_NONE_YET = 'No external MCP servers yet.'
 
