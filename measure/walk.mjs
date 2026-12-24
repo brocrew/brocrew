@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|lost|kept/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -359,6 +359,17 @@ try {
       await say('A-2', `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-quit.txt THEN once.`); log('ASKS', await until(async () => (await page.locator(ALLOW).count()) > 0, 40)); await say('S-3', steps('S-3', 14, 6)); await wait(3000); log('NETWORK GOES', sh('hit', 'network', hung)); await wait(32000); await quit(); log('NETWORK BACK', sh('heal', 'network', hung)); mark = Date.now(); ({ app, page } = await open()); await wait(9000); await go('S-3'); log('MET', 'S-3', await met(80)); await wait(3000)
       for (const n of ['S-3', 'S-1', 'S-2']) await is('opened again', n); if (P === 'claude') await own('opened again'); await asks('opened again'); await asks('opened again', 'A-2'); log('ALLOW', await press(ALLOW)); await wait(9000); await asks('answered', 'A-2')
       for (const n of ['S-1', 'S-3']) await knows(n); log('EACH COMMAND RAN', sh('ran', hung).replace(/\n/g, ' ')); await end()
+    }
+    if (PART === 'gone2') {
+      // BroCrew opens while its server is away; the server comes back started anew, without the request a card on screen still shows. What a press on it does, and what an ordinary quit with several agents leaves.
+      const ALLOW = '[data-cy=permission-allow]', ask = (n) => `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-${n}.txt THEN once.`, quit = async () => Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+      const card = async (when) => { await wait(700); log(when, 'CARDS', await page.locator(ALLOW).count(), '| made', sh('file', hung), '| page', (await main()).slice(0, 170), '| end', (await words('[data-cy=transcript]')).slice(-380), '| red', JSON.stringify(await page.locator('[data-cy=session-error]').allInnerTexts())); await shot(`gone2-${when.replace(/ /g, '-')}`) }
+      await begin('W-1', H, 'Working one: hello.'); await begin('A-1', H, 'Asking one: hello.')
+      // An ordinary quit, without a cut, with one agent at work and one waiting.
+      await say('W-1', 'Work on this, a slow 25 one.'); await say('A-1', ask('quit')); log('ASKS', await until(async () => (await page.locator(ALLOW).count()) > 0, 40)); await quit(); await new Promise((r) => setTimeout(r, 5000)); mark = Date.now(); ({ app, page } = await open()); await wait(12000); await go('A-1'); await card('after an ordinary quit'); log('ALLOW', await press(ALLOW)); await wait(9000); await card('answered'); await go('W-1'); await wait(25000); log('W-1', (await words('[data-cy=transcript]')).slice(-300))
+      // The server is away as BroCrew opens, and then no longer knows the request.
+      await say('A-1', ask('gone')); log('ASKS', await until(async () => (await page.locator(ALLOW).count()) > 0, 40)); await quit(); log('SERVER AWAY', sh('hit', 'network', hung)); mark = Date.now(); ({ app, page } = await open()); await wait(4000); await go('A-1'); await card('server away'); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); log('SERVER BACK', sh('heal', 'network', hung)); await wait(95000); await card('server back'); log('ALLOW', await press(ALLOW)); await wait(600); await card('at once after the press'); await wait(12000); await card('later')
+      log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => e.innerText.trim() === 'Check again' && e.offsetParent); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(8000); await card('checked again'); await say('A-1', 'Go on.'); await wait(12000); await card('goes on'); await end()
     }
     if (PART === 'rules') {
       // "Always allow" in a conversation on the server: what the one list shows of it, and whether Remove takes it back.
