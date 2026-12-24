@@ -5489,6 +5489,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly everythingPaused = new EverythingPaused(() => this.deps.pause ?? NOT_KEPT, {
     slots: () => this.slots,
+    aPersonStoppedEveryTurn: () => this.cutTurnContinuations.aPersonStoppedEveryTurn(),
     heldAtAStop: () => this.heldAtAStop.keys(),
     interrupt: (id, by) => {
       this.noteUserCommand(id, 'interrupted', by)

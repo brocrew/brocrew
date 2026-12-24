@@ -182,7 +182,11 @@ export class Teardown {
 
   close(sessionId: string, by: Caller): Promise<void> {
     const slot = this.host.slots().get(sessionId)
-    if (!slot) return Promise.resolve()
+    if (!slot) {
+      // Nothing runs, but the app may be about to start it again by itself.
+      if (aPersonIsAsking(by)) this.host.aPersonEndedItsWait(sessionId)
+      return Promise.resolve()
+    }
     // An explicit Close can settle an approval too. App lifecycle cleanup uses its own caller.
     if (slot.session !== null && !onItsWayOut(slot) && by !== THE_APP_ITSELF) {
       const refusal = this.host.nonPersonStopRefusal(slot.session, by)

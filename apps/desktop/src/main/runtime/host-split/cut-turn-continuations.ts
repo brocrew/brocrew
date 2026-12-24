@@ -533,9 +533,15 @@ export class CutTurnContinuations {
 
   aPersonEndedItsWait(conversation: string): void {
     const record = this.host.cutsKept().cuts[conversation]
-    if (record?.kind === 'limit' && record.state === 'pending') {
+    if ((record?.kind === 'limit' || record?.kind === 'program') && record.state === 'pending') {
       this.notContinued(conversation, 'stopped')
     }
+  }
+
+  /** A person stopped every turn: one whose program died is not started again by itself either. */
+  aPersonStoppedEveryTurn(): void {
+    for (const [conversation, record] of Object.entries(this.host.cutsKept().cuts))
+      if (record.kind === 'program') this.aPersonEndedItsWait(conversation)
   }
 
   /** The limits' cuts of `provider` this run still continues, a person's own first, then newest. */
