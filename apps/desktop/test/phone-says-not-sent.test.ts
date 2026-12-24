@@ -1,7 +1,7 @@
 import { chromium, type Page, type Route } from 'playwright'
 import { expect, it, vi } from 'vitest'
 import type { PhoneAccess } from '../src/main/phone/phone-access'
-import { oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
+import { listed, oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
 import {
   askedOfAPerson,
   handover,
@@ -285,6 +285,44 @@ withBrowser.each([
       await screen.locator('[data-cy="send-prompt"]').click()
       await expect.poll(() => send.mock.calls.length).toBe(1)
       expect(start.createSession).toHaveBeenCalledTimes(starts)
+    })
+  },
+  30_000,
+)
+
+withBrowser.each([
+  ['arrived', ''],
+  ['never arrived', WORDS],
+] as const)(
+  'a page loaded again while a first message that %s was on its way has its words in the right box',
+  async (became, left) => {
+    const send = vi.fn(async () => {})
+    const opened = handover([])
+    const base = oneConversationHost(opened, 'fictional-first-message')
+    const row = { ...listed(opened, opened.cwd), sessionId: NEW }
+    const listConversations = () => ({ ...base.listConversations(), resumable: [row] })
+    await withAPhone({ ...aStart(), send, listConversations }, async (phone) => {
+      const conversations = phone.getByRole('button', { name: 'Conversations', exact: true })
+      const start = phone.getByRole('button', { name: 'New', exact: true })
+      const page = phone.locator('[data-screen="new"]')
+      await conversations.click()
+      await start.click()
+      await page.locator('textarea').fill(WORDS)
+      const held = holdTheNext(phone, 'send')
+      await page.locator('[data-cy="send-prompt"]').click()
+      const first = await held
+      if (became === 'arrived') await first.fetch()
+      await phone.reload()
+      await phone.getByTitle('· Connected').waitFor({ state: 'attached' })
+
+      await conversations.click()
+      await start.click()
+      expect(await page.locator('textarea').inputValue()).toBe('')
+      await page.locator('.header-back').click()
+      await phone.locator(`[data-cy="open-session-${NEW}"]`).click()
+      await expect.poll(() => phone.locator(BOX).inputValue()).toBe(left)
+      expect(await phone.getByText(NOT_SENT, { exact: true }).count()).toBe(left === '' ? 0 : 1)
+      expect(send).toHaveBeenCalledTimes(left === '' ? 1 : 0)
     })
   },
   30_000,
