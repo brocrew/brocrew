@@ -351,6 +351,10 @@ describe('the Scheduled page', () => {
     expect(note.classList).toContain('note-box')
     note.value = 'We talk every day now.'
     note.dispatchEvent(new Event('input', { bubbles: true }))
+    // Folded away, as on a to-do, the box keeps its words.
+    m.q('scheduled-add-note-ada-to-ada').click()
+    await settled()
+    expect(m.all('scheduled-note-ada-to-ada')).toHaveLength(0)
     rowIn(m, 'upcoming', 'ada-to-ada').querySelector<HTMLButtonElement>('button.bb-button')!.click()
     await settled()
     expect(work.cancelScheduledWork).toHaveBeenCalledWith({

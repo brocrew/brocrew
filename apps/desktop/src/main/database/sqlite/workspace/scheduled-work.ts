@@ -66,6 +66,7 @@ export function scheduledWorkIn(db: AppDatabase) {
     VALUES (@id, @kind, @sender, @recipient, @parent, @title, @text, @nextDueAt, @dailyAt, @everyHours, CASE WHEN @everyHours IS NOT NULL THEN @nextDueAt END)`)
   const all = db.prepare(`${READ} WHERE next_due_at IS NOT NULL OR delivered_at IS NOT NULL
     ORDER BY coalesce(next_due_at, delivered_at), id`)
+  const byId = db.prepare(`${READ} WHERE id = ?`)
   const forConversation = db.prepare(`${READ}
     WHERE next_due_at IS NOT NULL AND (sender = ? OR recipient = ?)
     ORDER BY next_due_at, id`)
@@ -118,6 +119,10 @@ export function scheduledWorkIn(db: AppDatabase) {
       insert.run(work)
     },
     list: () => (all.all() as StoredRow[]).map(toWork),
+    find: (id: string) => {
+      const row = byId.get(id) as StoredRow | undefined
+      return row === undefined ? undefined : toWork(row)
+    },
     hourlyToResume: () =>
       interruptedHourly.all() as {
         id: string

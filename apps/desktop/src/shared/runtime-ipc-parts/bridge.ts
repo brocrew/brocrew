@@ -50,7 +50,7 @@ import type { RecentActivityReading } from '../recent-activity'
 import type { RuntimeChangeMessage } from './change-notices'
 import type {
   ScheduledOccurrence,
-  ScheduledWorkId,
+  ScheduledWorkCancellation,
   ScheduledWorkRow,
 } from '../scheduled-work-contract'
 import type {
@@ -258,7 +258,7 @@ export interface RuntimeBridge extends ProviderBridge {
   }): Promise<readonly HeldMessageFate[]>
   readWorkspace(): Promise<WorkspaceReading>
   readScheduledWork(): Promise<readonly ScheduledWorkRow[]>
-  cancelScheduledWork(input: ScheduledWorkId): Promise<boolean>
+  cancelScheduledWork(input: ScheduledWorkCancellation): Promise<boolean>
   dismissScheduledReminder(input: ScheduledOccurrence): Promise<boolean>
   claimScheduledReminderToast(input: ScheduledOccurrence): Promise<boolean>
   whatIsBeingDone(): Promise<WhatIsBeingDone>

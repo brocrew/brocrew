@@ -149,10 +149,7 @@ export class ScheduledWork {
 
   /** `by` is the conversation that cancels its own schedule; `null` is a person. */
   cancel(id: string, by: string | null, reason?: string): boolean {
-    const row = this.store()
-      .scheduledWork()
-      .list()
-      .find((one) => one.id === id)
+    const row = this.store().scheduledWork().find(id)
     const changed = this.store().scheduledWork().cancel(id)
     if (changed) {
       this.host.changed()

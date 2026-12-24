@@ -219,6 +219,10 @@ describe('ending notices ride the next input', () => {
       await host.cancelQueuedMessage(target.holder, held.messageId, world.window)
       const [cancelled] = heldNotices(holder, 'a-queued-message-was-cancelled')
       expect(cancelled).toContain('cancelled your queued message')
+      const check = { kind: 'reminder', to: 'a-person', every_hours: 2, title: 'Go', text: 'Go' }
+      const made = await call(holder, 'schedule_work', check)
+      await host.cancelScheduledWork(made.id as string)
+      const [unscheduled] = heldNotices(holder, 'a-schedule-that-was-cancelled')
 
       const observer = await open('observer')
       const before = handed(holder).length
@@ -226,11 +230,13 @@ describe('ending notices ride the next input', () => {
       await waitFor(() => handed(holder).length === before + 1, 'the wait reminder')
       expect(handed(holder)[before]).toContain(`closed ${target.label}`)
       expect(handed(holder)[before]).not.toContain(cancelled!)
+      expect(handed(holder)[before]).not.toContain(unscheduled!)
       await endTheTurn(holder, before + 1)
 
       await host.send(holder, 'Ordinary input.', world.window)
       await waitFor(() => handed(holder).length === before + 2, 'the next ordinary input')
       expect(handed(holder)[before + 1]).toContain(cancelled!)
+      expect(handed(holder)[before + 1]).toContain(unscheduled!)
       expect(handed(holder)[before + 1]).not.toContain(`closed ${target.label}`)
     })
 

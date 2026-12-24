@@ -41,6 +41,7 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
     const maker = await world.opens('maker')
     const other = await world.opens('other')
     const id = await scheduled(maker, other)
+    await world.host.setApprovalMode(other, 'auto', world.window)
     const before = [turns(maker), turns(other)]
 
     expect(await byAPerson(id, '  We talk every day now.  ')).toBe(true)

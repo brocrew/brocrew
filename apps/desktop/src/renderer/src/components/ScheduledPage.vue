@@ -12,6 +12,7 @@ import {
 } from '../lib/scheduled-list'
 import MarkdownWords from './MarkdownWords.vue'
 import NoteBox from './NoteBox.vue'
+import NoteButton from './NoteButton.vue'
 import OverlayHost from './OverlayHost.vue'
 import ScheduledJobDialog from './ScheduledJobDialog.vue'
 import SheetEntry from './SheetEntry.vue'
@@ -50,11 +51,12 @@ function rowsOf(key: ScheduledSection, entries: readonly ScheduledEntry[]) {
 }
 
 const busy = ref(new Set<string>())
-/** Why a schedule is cancelled, for the rows whose note box is open. */
+/** Why a schedule is cancelled, as typed; a box folded away keeps its words. */
 const notes = ref(new Map<string, string>())
-function toggleNote(id: string): void {
-  if (notes.value.has(id)) notes.value.delete(id)
-  else notes.value.set(id, '')
+const noting = ref(new Set<string>())
+function openNote(id: string, open: boolean): void {
+  if (open) noting.value.add(id)
+  else noting.value.delete(id)
 }
 const opened = ref<{ entry: ScheduledEntry; section: ScheduledSection } | null>(null)
 
@@ -139,20 +141,17 @@ async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<vo
                 >
                   {{ part.action }}
                 </button>
-                <button
+                <NoteButton
                   v-if="part.key === 'upcoming'"
-                  type="button"
                   class="bb-button bb-button--quiet"
-                  :aria-expanded="notes.has(entry.row.id)"
+                  :open="noting.has(entry.row.id)"
                   :data-cy="`scheduled-add-note-${entry.key}`"
-                  @click="toggleNote(entry.row.id)"
-                >
-                  Add a note
-                </button>
+                  @update:open="openNote(entry.row.id, $event)"
+                />
               </template>
-              <template v-if="part.key === 'upcoming' && notes.has(entry.row.id)" #below>
+              <template v-if="part.key === 'upcoming' && noting.has(entry.row.id)" #below>
                 <NoteBox
-                  :model-value="notes.get(entry.row.id)!"
+                  :model-value="notes.get(entry.row.id) ?? ''"
                   :data-cy="`scheduled-note-${entry.key}`"
                   @update:model-value="notes.set(entry.row.id, $event)"
                 />

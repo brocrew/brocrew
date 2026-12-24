@@ -109,6 +109,12 @@ function aReplacementGoesFirst(session: Pick<HostedSession, 'mailbox'>): boolean
   return session.mailbox[0]?.alone === true
 }
 
+/** Notices of a cancellation, which wait for ordinary input. */
+const CANCELLATIONS: ReadonlySet<AppNotice | undefined> = new Set<AppNotice>([
+  'a-queued-message-was-cancelled',
+  'a-schedule-that-was-cancelled',
+])
+
 /** A work-wait reminder can carry held notices that do not require ordinary input. */
 function noticesThatRideThisInput(
   held: readonly QueuedMessage[],
@@ -116,7 +122,7 @@ function noticesThatRideThisInput(
 ): QueuedMessage[] {
   if (inputs.some((input) => input.appNotice === undefined)) return held.slice()
   if (!inputs.some((input) => input.appNotice === 'a-work-wait-needs-attention')) return []
-  return held.filter((notice) => notice.authorship.appNotice !== 'a-queued-message-was-cancelled')
+  return held.filter((notice) => !CANCELLATIONS.has(notice.authorship.appNotice))
 }
 
 /** The requester recorded for compaction that a person asked for. */
