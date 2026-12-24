@@ -34,6 +34,7 @@ import {
   type SessionHandle,
   type ManagedPluginRefreshResult,
   type SessionSettingsState,
+  StartFailed,
   type TurnProvenance,
 } from '../runtime'
 import type { LaunchSetting } from '../launch-settings'
@@ -418,10 +419,13 @@ export class ClaudeSessionHandle implements SessionHandle {
     return this.child.quiesced
   }
 
+  /** Settles once the provider's stream has ended and what that means has been said. */
+  private reading: Promise<void> = Promise.resolve()
+
   begin(opening: 'started' | 'resumed'): void {
     this.opening = opening
     this.machine.markStarting()
-    void this.runLoop()
+    this.reading = this.runLoop()
   }
 
   private noteTheCommandsWaitedOn(event: RuntimeEvent): void {
@@ -699,15 +703,20 @@ export class ClaudeSessionHandle implements SessionHandle {
     )
   }
 
+  /** Claude has neither opened its conversation nor given a result that says why not. */
+  private get neverBegan(): boolean {
+    return !this.initRead && !this.answered
+  }
+
   private finishUnexpected(reason: string, endedByThisAdapter = false): void {
     this.requests.settle()
     const { printed } = this.child
     this.machine.fatalError(
       reason,
       endedByThisAdapter,
-      this.initRead || this.answered || endedByThisAdapter
-        ? undefined
-        : { ...(printed === undefined ? {} : { printed }) },
+      this.neverBegan && !endedByThisAdapter
+        ? { ...(printed === undefined ? {} : { printed }) }
+        : undefined,
     )
     this.releaseProvider()
   }
@@ -842,6 +851,8 @@ export class ClaudeSessionHandle implements SessionHandle {
       const applyingTurnId = this.machine.activeTurnId
       await this.turnSettings.applyPendingSettings((error) => {
         const message = errorMessage(error)
+        // A program that ended before it began says so itself, once.
+        if (this.neverBegan && this.child.ended) return
         if (this.machine.activeTurnId === applyingTurnId)
           this.machine.failTurn(`could not apply the queued settings: ${message}`, {
             neverSent: true,
@@ -851,7 +862,11 @@ export class ClaudeSessionHandle implements SessionHandle {
       })
     } catch (error) {
       this.approvals.rollback(modeBefore)
-      throw error
+      if (!this.neverBegan || !this.child.ended) throw error
+      // The conversation says it first, then whoever sent the message hears it.
+      await this.reading
+      const { printed } = this.child
+      throw new StartFailed(errorMessage(error), { cause: error, printed, programEnded: true })
     }
 
     if (this.terminated || this.machine.activeTurnId !== turnId) {
