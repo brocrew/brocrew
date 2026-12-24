@@ -1,5 +1,10 @@
-/** A reason Send can't go, in a person's words, with the press that fixes it when there is one. */
+interface NoticeFix {
+  label: string
+  press: () => void
+}
+
+/** A reason Send can't go, in a person's words, with the presses that fix it when there are any. */
 export interface SendBlock {
   words: string
-  fix?: { label: string; press: () => void }
+  fixes?: readonly NoticeFix[]
 }

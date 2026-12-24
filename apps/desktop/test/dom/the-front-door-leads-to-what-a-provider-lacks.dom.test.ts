@@ -5,6 +5,7 @@ import { OFFERED_PROVIDERS, providerDescriptor } from '@brobot2/shared/providers
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { OfferedConnection } from '../../src/shared/provider-launch'
 import type { AuthState } from '../../src/shared/runtime-ipc'
+import { KEY_CANNOT_PAY } from '../../src/shared/api-key-error'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { asClient, desktopClient } from '../lib/desktop-client'
 import { resolveProviderLaunch } from '../../src/main/models/launch'
@@ -52,11 +53,13 @@ async function frontDoor(
   chosenByTheApp = false,
   elsewhere?: OfferedConnection,
 ) {
+  const checkApiKey = vi.fn<ClientProviderApi['checkApiKey']>()
   const api: ClientProviderApi = {
     ...desktopClient(
       () => window.api.runtime,
       () => undefined,
     ),
+    checkApiKey,
     resolveProviderLaunch: async (input) => resolveProviderLaunch(input, null),
     providerLaunchChoices: async (input) => {
       // A sign-in nobody has made isn't listed as a connection.
@@ -122,7 +125,7 @@ async function frontDoor(
   await settle()
   const all = (cy: string) =>
     [...m.host.querySelectorAll(`[data-cy="${cy}"]`)].map((one) => one.textContent?.trim())
-  return { m, openProviders, all }
+  return { m, openProviders, all, checkApiKey }
 }
 
 const providers = Object.keys(NAMES) as Named[]
@@ -137,6 +140,52 @@ it.each(providers)('%s: a refused key beside another connection leads to Provide
   expect(all('notice-fix')).toEqual(['Set up a provider'])
   m.q('notice-fix').click()
   expect(openProviders).toHaveBeenCalledExactlyOnceWith(p)
+})
+
+const CANNOT_PAY: AuthState = { state: 'absent', reason: KEY_CANNOT_PAY }
+
+it.each(providers)('%s: a key without credit can be checked again above Send', async (p) => {
+  const key = connection(p, 'api-key', CANNOT_PAY)
+  const { m, all, checkApiKey } = await frontDoor(p, key, [
+    connection(p, 'sign-in', { state: 'stale', reason: 'A fictional sign-in ended.' }),
+  ])
+  expect(m.q('send-blocked').textContent).toContain(KEY_CANNOT_PAY)
+  expect(all('notice-fix')).toEqual(['Set up a provider', 'Check again'])
+
+  // Still without credit: it says so, and can be asked again.
+  checkApiKey.mockResolvedValueOnce({ ok: false, reason: 'fictional', cannotPay: true })
+  const again = () => m.all('notice-fix')[1] as HTMLButtonElement
+  again().click()
+  await settle()
+  expect(checkApiKey).toHaveBeenCalledExactlyOnceWith({ provider: p, connectionId: key.id })
+  expect(all('notice-fix')).toEqual(['Set up a provider', 'Check again'])
+
+  // Nobody answered: it says that, and can be asked again.
+  checkApiKey.mockResolvedValueOnce({ ok: false, reason: 'Fictional: nobody was reached.' })
+  again().click()
+  await settle()
+  expect(m.q('send-blocked').textContent).toContain('Key check failed. Try again.')
+  expect(all('notice-fix')).toEqual(['Set up a provider', 'Check again'])
+
+  checkApiKey.mockImplementationOnce(async () => {
+    Object.assign(key, { auth: { state: 'usable', login: 'account', expiresAt: null } })
+    return { ok: true }
+  })
+  again().click()
+  await settle()
+  expect(m.host.textContent).not.toContain(KEY_CANNOT_PAY)
+  expect(m.host.textContent).not.toContain('Key check failed')
+})
+
+it.each(providers)('%s: a key without credit alone can be checked again too', async (p) => {
+  const key = connection(p, 'api-key', CANNOT_PAY)
+  const { m, all, checkApiKey } = await frontDoor(p, key)
+  expect(all('provider-readiness-failure').join()).toContain(KEY_CANNOT_PAY)
+  expect(all('new-provider-setup')).toEqual(['Set up a provider'])
+  checkApiKey.mockResolvedValueOnce({ ok: false, reason: 'fictional', cannotPay: true })
+  m.q('server-check').click()
+  await settle()
+  expect(checkApiKey).toHaveBeenCalledExactlyOnceWith({ provider: p, connectionId: key.id })
 })
 
 it('starts on the provider whose key was refused, not on one nobody set up', async () => {

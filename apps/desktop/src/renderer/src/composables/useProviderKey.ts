@@ -1,5 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue'
-import { KEY_CANNOT_PAY } from '../../../shared/api-key-error'
+import { KEY_CANNOT_PAY, KEY_CHECK_FAILED } from '../../../shared/api-key-error'
 import type { AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ProviderAccess } from '../lib/provider-access'
 import { keyCantBeRead as theKeyCantBeRead, unreadableKeySays } from '../lib/saved-key'
@@ -177,16 +177,13 @@ export function useProviderKey(
           ? null
           : {
               text: said.reason,
-              summary:
-                said.rejected === true
-                  ? 'Key refused. Replace it.'
-                  : 'Key check failed. Try again.',
+              summary: said.rejected === true ? 'Key refused. Replace it.' : KEY_CHECK_FAILED,
               tone: 'warn',
             }
     } catch (error) {
       keySaid.value = {
         text: readableError(error),
-        summary: 'Key check failed. Try again.',
+        summary: KEY_CHECK_FAILED,
         tone: 'warn',
       }
     } finally {
