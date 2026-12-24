@@ -209,7 +209,7 @@ export class SharedSkillLibrary {
       await assertSkillPathsAreReal(this.userData, [this.marker], this.fs)
       const state = await this.readConversion()
       const retry = personal === undefined ? ONE_TRY : {}
-      await this.hideRetained(state, retry)
+      await this.hideRetained(state, retry).catch(leftAt(this.marker))
       const commit = () => writeAtomically(this.marker, `${JSON.stringify(state)}\n`, this.fs)
       const imports = join(this.off, '.imports')
       await assertSkillPathsAreReal(this.userData, [imports], this.fs)

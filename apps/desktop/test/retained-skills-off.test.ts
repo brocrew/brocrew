@@ -37,6 +37,34 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
+it('moves the other old skills although a kept original cannot be removed', async () => {
+  fs.rm = async (path, options) => {
+    if (String(path).startsWith(join(home, 'skills-retained') + sep))
+      throw Object.assign(new Error('fictional access refused'), { code: 'EACCES' })
+    return nodeFs.rm(path, options)
+  }
+  const library = new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'win32')
+  await library.convert(nothing)
+  await mkdir(join(original, 'assets'), { recursive: true })
+  await writeFile(join(original, 'SKILL.md'), body)
+  await writeFile(join(original, 'assets/map.bin'), new Uint8Array([0, 2, 255]))
+  const marker = join(root, 'skills-conversion.json')
+  const state = JSON.parse(await readFile(marker, 'utf8'))
+  state.receipts.find((one: { target: string }) => one.target === 'recipe-check').retained = true
+  await writeFile(marker, JSON.stringify(state))
+  await library.setEnabled('recipe-check', false)
+  const other = join(root, 'provider-homes/default/lark/codex/skills/plain-recipe')
+  await mkdir(other, { recursive: true })
+  await writeFile(join(other, 'SKILL.md'), body.replaceAll('recipe-check', 'plain-recipe'))
+
+  await library.convert()
+
+  await expect(lstat(other)).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(await readFile(join(library.active, 'plain-recipe/SKILL.md'), 'utf8')).toContain(
+    'plain-recipe',
+  )
+})
+
 it('keeps the original after failed quarantine renames and retries without refusing the offer', async () => {
   const library = new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'win32')
   await library.convert(nothing)
