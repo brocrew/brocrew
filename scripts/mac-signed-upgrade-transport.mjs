@@ -46,15 +46,19 @@ export function requestFor(host, path, build) {
 }
 
 /**
- * The same release named as the next version, so that it can be offered to itself. Only what the
- * stand-in says changes; the files are the release's own.
+ * The same release under the next version number, so that it can be offered to itself. The app
+ * takes only file names that carry the number offered, so the stand-in says the new names and reads
+ * the release's own files for them.
  */
 export function offeredAgain(release) {
   const version = release.version.replace(/\d+$/, (patch) => String(Number(patch) + 1))
+  const renamed = (text) => text.replaceAll(`-${release.version}-`, `-${version}-`)
   return {
     ...release,
     version,
-    manifest: release.manifest.replace(/^version:.*/m, `version: ${version}`),
+    manifest: renamed(release.manifest).replace(/^version:.*/m, `version: ${version}`),
+    names: release.names.map(renamed),
+    onDisk: (name) => name.replaceAll(`-${version}-`, `-${release.version}-`),
   }
 }
 
@@ -125,7 +129,7 @@ export async function startControlledTransport({ folder, initial, closed = false
         response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
         response.end(JSON.stringify({ tag_name: `v${build.version}` }))
       } else {
-        const path = join(build.directory, route.name)
+        const path = join(build.directory, build.onDisk?.(route.name) ?? route.name)
         record.name = route.name
         record.bytes = (await stat(path)).size
         response.writeHead(200, {

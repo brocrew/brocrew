@@ -51,25 +51,29 @@ test("another version's blockmap is not found, on either host, without failing t
     assert.equal(requestFor(host, path, build).kind, 'missing')
 })
 
-test('a build offered again takes the next number in what the stand-in says, on the same files', () => {
+test('a build offered again carries the next number in every name, read from the same files', () => {
   const release = {
     version: '0.2.12',
     directory: '/release',
-    manifest: 'version: 0.2.12\nfiles:\n  - url: BroCrew-Setup-0.2.12-x64.exe\n',
+    manifest:
+      'version: 0.2.12\nfiles:\n  - url: BroCrew-Setup-0.2.12-x64.exe\npath: BroCrew-Setup-0.2.12-x64.exe\n',
     names: ['BroCrew-Setup-0.2.12-x64.exe', 'latest.yml'],
   }
   const again = offeredAgain(release)
   assert.equal(again.version, '0.2.13')
-  assert.equal(again.manifest, 'version: 0.2.13\nfiles:\n  - url: BroCrew-Setup-0.2.12-x64.exe\n')
-  assert.equal(again.directory, '/release')
+  // The app takes only names that carry the number it is offered.
   assert.equal(
-    requestFor(
-      'github.com',
-      '/brocrew/brocrew/releases/download/v0.2.13/BroCrew-Setup-0.2.12-x64.exe',
-      again,
-    ).name,
-    'BroCrew-Setup-0.2.12-x64.exe',
+    again.manifest,
+    'version: 0.2.13\nfiles:\n  - url: BroCrew-Setup-0.2.13-x64.exe\npath: BroCrew-Setup-0.2.13-x64.exe\n',
   )
+  const asked = requestFor(
+    'github.com',
+    '/brocrew/brocrew/releases/download/v0.2.13/BroCrew-Setup-0.2.13-x64.exe',
+    again,
+  )
+  assert.equal(asked.name, 'BroCrew-Setup-0.2.13-x64.exe')
+  assert.equal(again.directory, '/release')
+  assert.equal(again.onDisk(asked.name), 'BroCrew-Setup-0.2.12-x64.exe')
   // Windows reads latest.yml from the stand-in's words too, not from the release's file.
   assert.equal(requestFor('brocrew.app', '/update/latest.yml', again).kind, 'manifest')
 })
