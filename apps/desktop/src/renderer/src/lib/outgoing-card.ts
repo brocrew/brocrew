@@ -388,8 +388,7 @@ function giveCard(
     sent === null ? argumentExcerpt(item.summary, 'brief') : { text: sent.brief, cut: false }
   const given = item.result?.ok === true && receipt === null ? givenSaid(item.result.summary) : null
   const edge = given === null ? undefined : gaveOut?.find((one) => one.label === given.label)
-  // The answer said held once and for all; the piece itself says whether it still is.
-  const state = answered === 'held' && edge?.state !== 'waiting' ? 'given' : answered
+  const state = answered === 'held' ? whatBecameOfHeld(edge) : answered
   const recipient =
     profile === null || profile.cut || profile.text.trim() === ''
       ? AN_UNNAMED_RECIPIENT
@@ -401,7 +400,10 @@ function giveCard(
     joiner: TO_WORD,
     recipient,
     // An answer this build can't read may still be a give that arrived.
-    mark: sent !== null || given !== null || state === 'answered' ? GIVE_MARK : WORK_MARK,
+    mark:
+      state !== 'not-done' && (sent !== null || given !== null || state === 'answered')
+        ? GIVE_MARK
+        : WORK_MARK,
     state,
     facts: null,
     piece: given === null ? null : pieceSays({ label: given.label }),
@@ -420,6 +422,16 @@ function giveCard(
     status: null,
     ...(edge?.aPersonMayTakeItBack === true ? { takeBack: edge.piece } : {}),
   }
+}
+
+/**
+ * A give's answer says held once and for all; the piece says what became of it. `answered`, which
+ * has no word, where that isn't known: not read yet, or stalled with its brief not gone out.
+ */
+function whatBecameOfHeld(edge: WorkEdge | undefined): OutgoingState {
+  if (edge?.briefHandedOver === true) return 'given'
+  if (edge?.state === 'waiting') return 'held'
+  return edge?.state === 'closed' || edge?.state === 'withdrawn' ? 'not-done' : 'answered'
 }
 
 /**

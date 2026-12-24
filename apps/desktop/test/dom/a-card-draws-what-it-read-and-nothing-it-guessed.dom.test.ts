@@ -45,7 +45,7 @@ afterEach(() => {
 })
 
 /** The cast's reading of the work given as W1.2.3, whose brief waits or has gone out. */
-function gaveAs(state: WorkEdge['state']): void {
+function gaveAs(now: Partial<WorkEdge>): void {
   screenFacts().update({
     reading: {
       conversation: 'sess_1',
@@ -53,7 +53,7 @@ function gaveAs(state: WorkEdge['state']): void {
         conversation: 'sess_1',
         parent: null,
         children: { rows: [] },
-        workGivenOut: { rows: [{ label: 'W1.2.3', to: 'sess_ayo', state }] },
+        workGivenOut: { rows: [{ label: 'W1.2.3', to: 'sess_ayo', ...now }] },
         workTakenIn: { rows: [] },
       },
       answered: true,
@@ -412,13 +412,13 @@ describe('how a give went', () => {
   it('🔴 a give held for a busy agent says “held · goes when its turn ends” and a sent one says “given”', async () => {
     const summary = JSON.stringify(ARGS)
 
-    gaveAs('waiting')
+    gaveAs({ state: 'waiting' })
     const held = await pane(gave(summary, HELD_RECEIPT))
     expect(held.q('outgoing').getAttribute('data-state')).toBe('held')
     expect(held.q('exchange-state').textContent?.trim()).toBe('held · goes when its turn ends')
     expect(held.q('outgoing-outcome').textContent?.trim()).toBe('Ayo gets it when its turn ends.')
     // Once it has gone out, the row on screen stops saying that it waits.
-    gaveAs('working')
+    gaveAs({ state: 'working', briefHandedOver: true })
     await nextTick()
     expect(held.q('exchange-state').textContent?.trim()).toBe('given')
     expect(held.all('outgoing-outcome')).toHaveLength(0)

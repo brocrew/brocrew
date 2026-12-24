@@ -173,11 +173,11 @@ describe('work that arrived, in the words BroCrew answers with', () => {
       },
       false,
     ).said
-  const gave = (answer: string, now: WorkEdge['state'] = 'working') =>
+  const gave = (answer: string, now: Partial<WorkEdge> | null = { briefHandedOver: true }) =>
     cardFrom(
       fold([inventoryOf(TOOLS), call('c1', 'give_work'), given(), result('c1', cut(answer))]),
       'c1',
-      [{ ...edge('W1.2', 'work_W1.2'), state: now }],
+      now === null ? null : [{ ...edge('W1.2', 'work_W1.2'), ...now }],
     )
 
   it('says given, or that it waits, and keeps the whole brief it recorded', () => {
@@ -189,9 +189,25 @@ describe('work that arrived, in the words BroCrew answers with', () => {
 
   it('says held only while the work still waits, and given once it has gone out', () => {
     const held = said({ kind: 'queued', behind: 1 })
-    expect(row(gave(held, 'waiting'))).toEqual([GIVE_MARK, 'held · goes when its turn ends'])
-    for (const later of ['working', 'answered', 'closed'] as const)
-      expect(row(gave(held, later))).toEqual([GIVE_MARK, 'given'])
+    expect(row(gave(held, { state: 'waiting' }))).toEqual([
+      GIVE_MARK,
+      'held · goes when its turn ends',
+    ])
+    for (const state of ['working', 'stalled', 'answered', 'closed', 'withdrawn'] as const)
+      expect(row(gave(held, { state, briefHandedOver: true }))).toEqual([GIVE_MARK, 'given'])
+  })
+
+  it.each(['closed', 'withdrawn'] as const)('says not given of held work %s first', (state) => {
+    expect(row(gave(said({ kind: 'queued', behind: 1 }), { state }))).toEqual([
+      WORK_MARK,
+      'not given',
+    ])
+  })
+
+  it('claims neither after a restart while held, nor before the work is read', () => {
+    const held = said({ kind: 'queued', behind: 1 })
+    for (const now of [{ state: 'stalled' as const }, null])
+      expect(row(gave(held, now))).toEqual([GIVE_MARK, ''])
   })
 
   it('prints why, where the work is recorded but could not start', () => {
