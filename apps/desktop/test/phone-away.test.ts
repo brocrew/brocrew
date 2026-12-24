@@ -14,7 +14,11 @@ import type { PhoneAccess } from '../src/main/phone/phone-access'
 import { phoneAccessSwitch } from '../src/main/phone/phone-access-switch'
 import { webContentsSink } from '../src/main/runtime/ipc'
 import { saveSentFileStream } from '../src/main/runtime/pasted-image'
-import { PHONE_LINK_HEADER, type PhoneCommand } from '../src/shared/phone-commands'
+import {
+  PHONE_LINK_HEADER,
+  PHONE_PRESS_HEADER,
+  type PhoneCommand,
+} from '../src/shared/phone-commands'
 import type { RuntimeCommandResult, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { PERSONS_PARTS, type PersonsQueue } from '../src/shared/persons-published'
 import type { ListingAnswer } from '../src/shared/listing-published'
@@ -230,6 +234,7 @@ withBrowser(
     proxy.release()
     await page.getByTitle('Mac · Connected', { exact: true }).waitFor()
     expect(links).toHaveLength(2)
+    await page.getByText('answer not sent. Send it again.').waitFor()
     await allow.waitFor()
     const late = page.waitForResponse(
       (reply) => reply.request().postDataJSON()?.kind === 'respondPermission',
@@ -437,6 +442,41 @@ const queueRead = (origin: string, cookie: string, link: string) =>
     },
     body: JSON.stringify({ kind: 'personsQueue' }),
   })
+
+it('takes a press once, and a late one not at all once the phone has asked about it', async () => {
+  const send = vi.fn(async () => {})
+  const access = await servePhoneOver({ closing: false, send })
+  ends.push(() => access.stop())
+  const scan = new URL(access.scanUrl)
+  const { cookie } = await scanned(scan.origin, scan.hash.slice(1))
+  const post = (path: string, link: string, press: string) =>
+    fetch(`${scan.origin}${path}`, {
+      method: 'POST',
+      headers: {
+        Origin: scan.origin,
+        Cookie: cookie,
+        'Content-Type': 'application/json',
+        [PHONE_LINK_HEADER]: link,
+        [PHONE_PRESS_HEADER]: press,
+      },
+      body: JSON.stringify({ kind: 'send', sessionId: CARD, text: 'Water the fictional garden.' }),
+    })
+  const before = await linked(scan.origin, cookie)
+  const taken = `${before.id}/1`
+  expect((await post('/api/command', before.id, taken)).status).toBe(200)
+  expect((await post('/api/command', before.id, taken)).status).toBe(200)
+  expect(send).toHaveBeenCalledTimes(1)
+
+  // The phone links again while its old link still looks open here, as after a lost Wi-Fi.
+  const after = await linked(scan.origin, cookie)
+  expect(await (await post('/api/press', after.id, taken)).json()).toEqual({})
+  const never = `${before.id}/2`
+  expect(await (await post('/api/press', after.id, never)).json()).toEqual({ lost: true })
+  expect((await post('/api/command', before.id, never)).status).toBe(410)
+  expect(send).toHaveBeenCalledTimes(1)
+  expect((await post('/api/command', after.id, `${after.id}/3`)).status).toBe(200)
+  expect(send).toHaveBeenCalledTimes(2)
+})
 
 it('one QR pairs two phones in turn until Stop, and after Stop it works for neither', async () => {
   const mac = await aMacWithOneApproval(60_000)

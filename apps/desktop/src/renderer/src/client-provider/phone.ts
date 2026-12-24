@@ -8,8 +8,12 @@ import type {
 } from '../../../shared/provider-launch'
 import {
   PHONE_LINK_HEADER,
+  PHONE_PRESS_HEADER,
+  PHONE_PRESSES,
+  type PhoneAnswer,
   type PhoneCommand,
   type PhoneNotice,
+  type PhonePressLost,
   type PhoneThemeCommand,
 } from '../../../shared/phone-commands'
 import type { ThemeReading, ThemeRefused } from '../../../shared/theme-library'
@@ -25,6 +29,11 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from './injection'
 import type { InjectionKey } from 'vue'
+
+/** Said where the press was made, once the Mac has said it never came. */
+const NOT_SENT = 'Not sent. Try again.'
+const ASK_AGAIN_MS = 1_000
+const kindsPressed: ReadonlySet<string> = new Set(PHONE_PRESSES)
 
 const zoneHeard = new Set<(zone: LocalZone) => void>()
 
@@ -45,17 +54,63 @@ export function phoneClient() {
   const liveness = new Set<(message: SessionLivenessMessage) => void>()
   const providersChanged = new Set<(message: ProvidersChangedMessage) => void>()
   let link = ''
+  /** Ends the open link, so the page links again; null while there is none. */
+  let endLink: (() => void) | null = null
+  let pressCount = 0
+  const presses = new Map<string, (answer: PhoneAnswer | PhonePressLost) => void>()
   // Three beats of the last link's listener; before any link, three of its default 4 s beat.
   let silentFor = 12_000
-  const post = (path: string, body: unknown) =>
+  const post = (path: string, body: unknown, press?: string) =>
     fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', [PHONE_LINK_HEADER]: link },
+      headers: {
+        'Content-Type': 'application/json',
+        [PHONE_LINK_HEADER]: link,
+        ...(press === undefined ? {} : { [PHONE_PRESS_HEADER]: press }),
+      },
       body: JSON.stringify(body),
     })
+  /**
+   * A press ends when the Mac's answer is known, never on a guess: until then it is still out, so
+   * its screen says so and does not offer it again.
+   */
+  function press<K extends PhoneCommand['kind']>(
+    input: Extract<PhoneCommand, { kind: K }>,
+  ): Promise<RuntimeCommandResult<K>> {
+    const madeOn = link
+    const name = `${madeOn}/${++pressCount}`
+    return new Promise((resolve, reject) => {
+      presses.set(name, (answer) => {
+        presses.delete(name)
+        if ('lost' in answer) reject(new Error(NOT_SENT))
+        else if ('error' in answer) reject(new Error(answer.error))
+        else resolve(answer.value as RuntimeCommandResult<K>)
+      })
+      void post('/api/command', input, name)
+        .then(async (reply) => {
+          if (!reply.ok && reply.status !== 409) throw new Error('Connection lost.')
+          presses.get(name)?.(await reply.json())
+        })
+        // The answer is lost: the next link asks for it.
+        .catch(() => {
+          if (link === madeOn) endLink?.()
+        })
+    })
+  }
+  /** Asks what became of an earlier link's press, until it is known or this link ends too. */
+  async function askAbout(name: string): Promise<void> {
+    const asking = link
+    while (presses.has(name) && endLink !== null && link === asking) {
+      const reply = await post('/api/press', {}, name).catch(() => null)
+      const answer = reply?.ok ? await reply.json().catch(() => null) : null
+      if (answer !== null) return void presses.get(name)?.(answer)
+      await new Promise((done) => setTimeout(done, ASK_AGAIN_MS))
+    }
+  }
   async function command<K extends PhoneCommand['kind']>(
     input: Extract<PhoneCommand, { kind: K }>,
   ): Promise<RuntimeCommandResult<K>> {
+    if (kindsPressed.has(input.kind)) return press<K>(input)
     const reply = await post('/api/command', input)
     if (!reply.ok) {
       if (reply.status === 409) throw new Error((await reply.json()).error)
@@ -250,13 +305,19 @@ export function phoneClient() {
       // Three silent beats mean the Mac is gone; by then the listener has ended this link too.
       // The wait starts before the socket opens, so a connect that stalls is given up as well.
       let silence: ReturnType<typeof setTimeout> | undefined
+      const closed = (): void => {
+        if (handlers.isCurrent()) endLink = null
+        handlers.closed()
+      }
       const listen = (): void => {
         clearTimeout(silence)
-        silence = setTimeout(() => {
-          socket.onclose = null
-          socket.close()
-          handlers.closed()
-        }, silentFor)
+        silence = setTimeout(end, silentFor)
+      }
+      const end = (): void => {
+        clearTimeout(silence)
+        socket.onclose = null
+        socket.close()
+        closed()
       }
       listen()
       socket.onmessage = (event) => {
@@ -264,6 +325,7 @@ export function phoneClient() {
         const notice = JSON.parse(event.data) as PhoneNotice
         if (notice.kind === 'link') {
           link = notice.id
+          endLink = end
           silentFor = 3 * notice.beat
         }
         listen()
@@ -271,6 +333,7 @@ export function phoneClient() {
           case 'link':
             if (notice.zone) for (const listener of zoneHeard) listener(notice.zone)
             handlers.ready()
+            for (const name of presses.keys()) void askAbout(name)
             break
           case 'zone':
             for (const listener of zoneHeard) listener(notice.zone)
@@ -297,7 +360,7 @@ export function phoneClient() {
       }
       socket.onclose = () => {
         clearTimeout(silence)
-        handlers.closed()
+        closed()
       }
       return socket
     },

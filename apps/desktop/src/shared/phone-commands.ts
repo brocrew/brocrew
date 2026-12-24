@@ -61,6 +61,40 @@ export interface PhoneThemeCommand {
 // Every command names the link it was made on; it runs only while that link is open.
 export const PHONE_LINK_HEADER = 'X-Phone-Link'
 
+/**
+ * Names one press: the link it was made on, then its number there. A phone whose link ended before
+ * the answer came asks for it by this name on its next link, so it never says a message was not
+ * sent when it was, and never sends one twice.
+ */
+export const PHONE_PRESS_HEADER = 'X-Phone-Press'
+
+/** The commands a person's press sends. The others only read, and the page reads them again. */
+export const PHONE_PRESSES = [
+  'addHandAddedModel',
+  'deleteHandAddedModel',
+  'setDefaultApprovalMode',
+  'createSession',
+  'close',
+  'startAndSend',
+  'send',
+  'sendInterrupting',
+  'queueMessage',
+  'interrupt',
+  'cancelLaunch',
+  'answerAction',
+  'respondPermission',
+  'respondUserInput',
+  'decideMoveRequest',
+  'decideMcpServerRequest',
+] as const satisfies readonly PhoneCommandKind[]
+
+export type PhoneAnswer = { readonly value?: unknown } | { readonly error: string }
+
+/** The press never reached BroCrew, and can't any more: the link it was made on is over. */
+export interface PhonePressLost {
+  readonly lost: true
+}
+
 export type PhoneNotice =
   // Each link opens with the Mac's zone, so a phone that comes back reads it again.
   | { kind: 'link'; id: string; beat: number; zone: LocalZone | null }

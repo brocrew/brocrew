@@ -11,7 +11,17 @@ import { useModelLists } from '../composables/useModelLists'
 import ErrorDetails from '../components/ErrorDetails.vue'
 import LaunchChoicesStatus from '../components/LaunchChoicesStatus.vue'
 
-import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watch, watchEffect } from 'vue'
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  provide,
+  ref,
+  shallowReactive,
+  shallowRef,
+  watch,
+  watchEffect,
+} from 'vue'
 import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
 import NewConversation from '../components/NewConversation.vue'
 import SessionHeader from '../components/SessionHeader.vue'
@@ -49,6 +59,7 @@ import {
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
+import type { SessionSnapshot } from '../lib/session-store-contract'
 import { readableError } from '../lib/session-record'
 import { createDraftBook, draftSlot, joiningTheBox } from '../lib/drafts'
 import { createSendAfterAttaching } from '../lib/send-after-attaching'
@@ -101,6 +112,32 @@ function say(message: string): void {
 const active = computed(() =>
   selected.value ? conversationStore.value?.get(selected.value) : null,
 )
+/**
+ * Why a press made before the phone linked again did not go, by conversation. Each link starts a
+ * fresh store, so the record that sent it is gone; the one drawn in its place says it.
+ */
+const saidLate = shallowReactive(new Map<string, string>())
+watchEffect(() => {
+  const record = active.value
+  const said = connected.value && record?.meta ? saidLate.get(record.sessionId) : undefined
+  if (!record || said === undefined) return
+  saidLate.delete(record.sessionId)
+  conversationStore.value?.noteSessionFailure(record.sessionId, said)
+})
+async function pressIn<T>(
+  sessionId: string,
+  press: (store: SessionStore) => Promise<T>,
+  refusal: (result: T, record: SessionSnapshot | null) => string | null = (_, record) =>
+    record?.error ?? null,
+): Promise<T | undefined> {
+  const store = conversationStore.value
+  if (!store) return undefined
+  const record = store.get(sessionId)
+  const result = await press(store)
+  const said = refusal(result, record)
+  if (conversationStore.value !== store && said !== null) saidLate.set(sessionId, said)
+  return result
+}
 const savedTitles = followSavedTitles()
 const identityRevision = savedTitles.revision
 const selectedIdentityIds = computed(() => (selected.value ? [selected.value] : []))
@@ -150,8 +187,9 @@ async function start(
   attachments: HandedPath[],
 ): Promise<void> {
   const store = conversationStore.value
-  if (!store || !connected.value) return
+  if (!store) return
   starting.value = true
+  let went = null as string | null
   try {
     await drafts.send(newDraft, async () => {
       return startConversation(store, input, text, attachments, {
@@ -159,7 +197,9 @@ async function start(
         approvalChosen: identities.value?.defaultApprovalModeChosen,
         saveApproval: (mode) => agentStore.setApprovalDefault(mode),
         opened(id) {
+          went = id
           selected.value = id
+          if (conversationStore.value !== store) void conversationStore.value?.look(id)
           companion.value?.showConversation(id)
           choices.value = { ...NO_LAUNCH_CHOICES }
           void refreshIdentities()
@@ -171,6 +211,13 @@ async function start(
         },
       })
     })
+    // The phone linked again meanwhile: what this store has to say, the fresh one says.
+    const now = conversationStore.value
+    if (now === null || now === store) return
+    const said = went === null ? store.launchError.value : (store.get(went)?.error ?? null)
+    if (said === null) return
+    if (went === null) now.noteLaunchFailure(said)
+    else saidLate.set(went, said)
   } finally {
     starting.value = false
   }
@@ -295,22 +342,31 @@ async function send(
   choice?: ConversationStartChoice,
 ): Promise<void> {
   const store = conversationStore.value
-  if (!sessionId || !store || !connected.value) return
+  if (!sessionId || !store) return
+  // A queued message stays in the box until the Mac has it: a lost connection can hold the answer.
   await drafts.send(
     draftSlot(sessionId),
-    () =>
-      sendFromConversation(store, sessionId, text, intent, attachments, {
-        firstChoice,
-        choice,
-        async continueIt(pair) {
-          const came = await store.startAndSend(sessionId, text, attachments, pair)
-          if (selected.value === sessionId && came?.tookItsPlace && came.openHere)
-            selected.value = came.tookItsPlace
-          return came?.sent ?? false
-        },
-      }),
-    intent === 'queue',
+    async () =>
+      (await pressIn(sessionId, () =>
+        sendFromConversation(store, sessionId, text, intent, attachments, {
+          firstChoice,
+          choice,
+          async continueIt(pair) {
+            const came = await store.startAndSend(sessionId, text, attachments, pair)
+            if (selected.value === sessionId && came?.tookItsPlace && came.openHere)
+              selected.value = came.tookItsPlace
+            return came?.sent ?? false
+          },
+        }),
+      )) ?? false,
   )
+}
+
+function stop(sessionId: string): Promise<void> {
+  return pressIn(sessionId, async (store) => {
+    if (store.isLaunching(sessionId)) await store.cancelLaunch(sessionId)
+    else await store.interrupt(sessionId)
+  })
 }
 
 const sendAfterAttaching = computed(() =>
@@ -343,17 +399,19 @@ const doors: PersonsQueueDoors = {
   settle: settleFromTheQueue,
   answer: answerFromTheQueue,
   answerTodo: (sessionId, request, done, note) =>
-    answerTodoFromTheQueue(() => sessions.answerAction({ sessionId, request, done, note })),
+    answerTodoFromTheQueue(() => sessions.answerAction({ sessionId, request, done, note })).catch(
+      readableError,
+    ),
   async move(row, decision) {
-    const result = await sessions.decideMoveRequest({
-      sessionId: row.sessionId,
-      requestId: row.requestId,
-      decision,
-    })
+    const store = conversationStore.value
+    const result = await store?.decideMoveRequest(row.sessionId, row.requestId, decision)
     void refresh()
-    return result.outcome === 'refused' ? result.reason : null
+    return result?.outcome === 'refused' ? result.reason : null
   },
-  decideMcpServerRequest: wire.decideMcpServerRequest,
+  decideMcpServerRequest: (requestId, approve) =>
+    wire
+      .decideMcpServerRequest(requestId, approve)
+      .catch((cause) => ({ outcome: 'refused', reason: readableError(cause), stillOpen: true })),
 }
 
 const refreshWork = oneReadAtATime(async () => {
@@ -406,7 +464,6 @@ function connect(): void {
       linkError.value = null
       previouslyConnected = true
       retry = 0
-      for (const [key, press] of pressed.value) if (press.sent) pressed.value.delete(key)
       const showing = selected.value
       // One the phone held is taken back, as his tap took it: a new window lets go of it.
       const held = showing !== null && conversationStore.value?.isLive(showing) === true
@@ -551,7 +608,7 @@ onUnmounted(() => {
         <NewConversation
           v-if="defaultProvider !== null && identities !== null"
           touch
-          :busy="starting || resolving || choiceError !== null"
+          :busy="(connected && (starting || resolving)) || choiceError !== null"
           :error="conversationStore?.launchError.value ?? null"
           :refused-as="conversationStore?.launchRefusal.value ?? null"
           :draft="drafts.read(newDraft)"
@@ -589,7 +646,7 @@ onUnmounted(() => {
           :capabilities="null"
           :draft="drafts.read(draftKey)"
           :handing="drafts.paths.handing(draftKey)"
-          :awaiting-send="drafts.awaitingSend(draftKey)"
+          :awaiting-send="connected && drafts.awaitingSend(draftKey)"
           :cwd="active.meta.cwd"
           :launching="conversationStore.isLaunching(active.sessionId)"
           :first-model-picker="firstChoice.picker.value"
@@ -598,22 +655,27 @@ onUnmounted(() => {
           :submit="send"
           :send-away="sendAfterAttaching"
           @update:draft="(text) => drafts.write(draftKey, text)"
-          @interrupt="
-            conversationStore.isLaunching(active.sessionId)
-              ? conversationStore.cancelLaunch(active.sessionId)
-              : conversationStore.interrupt(active.sessionId)
-          "
+          @interrupt="stop(active.sessionId)"
           @open-conversation="(id) => open(id)"
           @decide="
             (id, permission, ordinal) =>
-              conversationStore!.respondPermission(active!.sessionId, id, permission, ordinal)
+              pressIn(active!.sessionId, (store) =>
+                store.respondPermission(active!.sessionId, id, permission, ordinal),
+              )
           "
           @respond="
             (id, userInput, ordinal) =>
-              conversationStore!.respondUserInput(active!.sessionId, id, userInput, ordinal)
+              pressIn(active!.sessionId, (store) =>
+                store.respondUserInput(active!.sessionId, id, userInput, ordinal),
+              )
           "
           @move="
-            (id, decision) => conversationStore!.decideMoveRequest(active!.sessionId, id, decision)
+            (id, decision) =>
+              pressIn(
+                active!.sessionId,
+                (store) => store.decideMoveRequest(active!.sessionId, id, decision),
+                (ack) => (ack.outcome === 'refused' ? ack.reason : null),
+              )
           "
         />
       </template>

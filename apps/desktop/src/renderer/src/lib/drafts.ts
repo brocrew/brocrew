@@ -745,6 +745,12 @@ export function withTheseToo(
   return { staged: merged, didNotFit }
 }
 
+/** What the box holds once `sent` went: words added below or after it stay, and it does not. */
+function withoutTheSent(draft: string, sent: string): string {
+  const added = draft.startsWith(sent) ? draft.slice(sent.length) : null
+  return added !== null && /^(?:\s|$)/.test(added) ? added.trimStart() : draft
+}
+
 /**
  * Keep the persisted draft until acceptance; edits made during the send stay in their slot. An
  * accepted send takes exactly the attachments it sent, and keeps the ones added since (746).
@@ -760,7 +766,7 @@ async function sendKeptDraftOnce(
   const refusal = handing.refusal
   if (!(await send())) return
   if (handing.refusal === refusal) handing.refuse(null)
-  if (book.read(key) === text) book.write(key, '')
+  book.write(key, withoutTheSent(book.read(key), text))
   const now = book.paths.read(key)
   const kept = now.filter((path) => !sent.includes(path))
   if (kept.length !== now.length) book.paths.write(key, kept)
