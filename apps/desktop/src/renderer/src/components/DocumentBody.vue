@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { headingLinkPressed } from '../lib/heading-links'
 import { renderMarkdown } from '../lib/markdown'
 import PaperSheet from './PaperSheet.vue'
 import SegmentedControl from './SegmentedControl.vue'
@@ -69,7 +70,13 @@ const rendered = computed(() => renderMarkdown(props.source))
     <div class="doc-content">
       <!-- eslint-disable-next-line vue/no-v-html -- markdown-it runs with `html: false`, so this
            string cannot contain markup from the source; see lib/markdown.ts. -->
-      <div v-if="view === 'markdown'" class="md-doc" data-cy="doc-rendered" v-html="rendered"></div>
+      <div
+        v-if="view === 'markdown'"
+        class="md-doc"
+        data-cy="doc-rendered"
+        @click="headingLinkPressed"
+        v-html="rendered"
+      ></div>
       <pre v-else class="view-raw" data-cy="doc-raw">{{ source }}</pre>
     </div>
   </PaperSheet>
