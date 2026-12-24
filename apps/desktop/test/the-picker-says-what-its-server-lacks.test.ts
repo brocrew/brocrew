@@ -6,11 +6,7 @@ import { modelPickerSection } from '../src/renderer/src/lib/model-picker-section
 const EMPTY = 'Ollama has no models yet. Download one, then press Check again.'
 
 /** The picker's words for an OpenCode connection whose list did not load. */
-function field(
-  auth: AuthState,
-  more: Partial<OfferedConnection> = {},
-  settingUpServer = false,
-) {
+function field(auth: AuthState, more: Partial<OfferedConnection> = {}, settingUpServer = false) {
   const connection: OfferedConnection = {
     id: 'oven',
     provider: 'opencode',
@@ -36,7 +32,17 @@ function field(
   }
   const ready = more.authMethod === 'api-key' ? false : null
   const asked = [undefined, ready, null, 'OpenCode', 'oven', 'oven'] as const
-  return modelPickerSection(lists as never, 'opencode', ...asked).field
+  const kinds = { signsIn: () => false }
+  const section = modelPickerSection(
+    lists as never,
+    'opencode',
+    ...asked,
+    undefined,
+    undefined,
+    [],
+    kinds,
+  )
+  return section.field
 }
 
 it.each<[string, AuthState, Partial<OfferedConnection>, string]>([

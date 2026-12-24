@@ -3,7 +3,12 @@ import type { Provider, ProviderProgram } from '../../../shared/runtime-ipc'
 import type { ModelList, ReportedModel } from '../../../shared/model-choice-contracts'
 import type { OfferedConnection } from '../../../shared/provider-launch'
 import { sameModel, theEffortToPick, theListedRow } from '../../../shared/model-choice'
-import { SETTING_UP_SERVER, statusSaid, unreachedSaid } from './connection-kinds'
+import {
+  type ConnectionKinds,
+  SETTING_UP_SERVER,
+  statusSaid,
+  unreachedSaid,
+} from './connection-kinds'
 import { modelField } from './model-field'
 import {
   inTheListsSpelling,
@@ -14,6 +19,8 @@ import {
   type ModelLists,
   type PickedModel,
 } from './model-lists'
+
+export const CHOOSE_CONNECTION = 'Choose a connection.'
 
 export interface ModelPickerProps {
   providers: readonly Provider[]
@@ -89,6 +96,8 @@ export function modelPickerSection(
   /** Where a connection stands, in its kind's words. */
   said: (connection: OfferedConnection) => string = (row) => statusSaid(undefined, row.auth),
   recordedMeanwhile: readonly ProviderConnection[] = [],
+  /** Supplied only when the picker offers a choice of connections. */
+  choosing?: Pick<ConnectionKinds, 'signsIn'>,
 ) {
   const held = lists.held(provider, profileId, readConnectionId)
   const list = held?.state === 'answered' ? held.list : null
@@ -148,10 +157,17 @@ export function modelPickerSection(
   const current = startsOn?.provider === provider ? startsOn.model : null
   const chosen = connections.find((row) => row.id === selectedConnectionId)
   const ofItsServer = chosen === undefined ? null : unreachedSaid(chosen)
-  if (
+  const needsConnection =
+    choosing !== undefined &&
+    selectedConnectionId === undefined &&
+    connections.some((row) => row.auth?.state === 'usable')
+  if (needsConnection)
+    field = { state: 'asking', choices: null, message: CHOOSE_CONNECTION, tone: 'note' }
+  else if (
     recordedConnectionId === undefined &&
-    chosen?.authMethod === 'sign-in' &&
+    chosen !== undefined &&
     !onAServer(chosen) &&
+    choosing?.signsIn(provider, chosen.id) &&
     field.state === 'refused' &&
     ready !== true &&
     lists.choices(provider, profileId, readConnectionId)?.settingUpServer

@@ -152,6 +152,7 @@ const sections = computed(() =>
       props.recordedConnection ? shownConnection(provider) : undefined,
       (connection) => says(provider, connection),
       props.recordedMeanwhile,
+      props.chooseConnection ? kinds : undefined,
     ),
   ),
 )

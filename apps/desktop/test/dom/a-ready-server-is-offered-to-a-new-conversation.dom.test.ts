@@ -220,6 +220,13 @@ it.each([
   const checked = (provider: string) =>
     (screen.q(`model-picker-choose-${provider}`) as HTMLInputElement).checked
   await expect.poll(() => checked(tab)).toBe(true)
+  if (first === true) {
+    await expect
+      .poll(() => screen.q('model-picker-said').textContent)
+      .toContain('Choose a connection.')
+    const selected = screen.host.querySelector('[data-cy="model-picker-connection"] input:checked')
+    expect(selected).toBeNull()
+  }
   const other = tab === 'claude' ? 'codex' : 'claude'
   screen.q(`model-picker-choose-${other}`).click()
   await expect.poll(() => checked(other)).toBe(true)
