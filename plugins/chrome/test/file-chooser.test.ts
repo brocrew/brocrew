@@ -1,4 +1,6 @@
 import fs from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
@@ -148,6 +150,32 @@ it('uploads three documents in order through the custom control and still accept
   })
   phase = 'check the direct upload'
   expect(await call('snapshot', { tabId })).toContain('direct.txt')
+}, 30_000)
+
+it('goes to another address while a page never answers', async () => {
+  const silent = createServer(() => {})
+  await new Promise<void>((ready) => silent.listen(0, '127.0.0.1', ready))
+  try {
+    const url = `http://127.0.0.1:${(silent.address() as AddressInfo).port}/`
+    const tabId = await openFixture()
+    const failure = (name: string, args: Record<string, unknown>) =>
+      call(name, { tabId, timeoutMs: 1000, ...args }).then(
+        (text) => text,
+        (error: Error) => error.message,
+      )
+    expect(await failure('navigate', { url })).toMatch(/NAVIGATION_FAILED .*Timeout 1000ms/)
+    const other = fixture('other.html', '<!doctype html><title>Somewhere else</title>')
+    expect(JSON.parse(await call('navigate', { tabId, url: other })).title).toBe('Somewhere else')
+    expect(await call('evaluate', { tabId, expression: '1 + 1' })).toBe('2')
+    // Everything else still says that the page is the problem, and what helps.
+    await failure('navigate', { url })
+    expect(await failure('evaluate', { expression: '1' })).toMatch(
+      /the page did not answer.*navigate/,
+    )
+  } finally {
+    silent.closeAllConnections()
+    silent.close()
+  }
 }, 30_000)
 
 it('intercepts a chooser opened by a plain click and gives upload instructions', async () => {

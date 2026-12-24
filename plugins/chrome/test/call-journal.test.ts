@@ -111,9 +111,7 @@ it('keeps only a category of an error, never its text', () => {
     errorKind: 'navigation-failed',
   })
   expect(JSON.stringify(lines())).not.toContain('private.example')
-  expect(errorKind('tab t1 was not ready within 15 s (the browser did not answer)')).toBe(
-    'not-ready',
-  )
+  expect(errorKind('tab t1 was not ready within 15 s (the page did not answer)')).toBe('not-ready')
 })
 
 it('counts every call per tool each hour, so rates can be computed', () => {
