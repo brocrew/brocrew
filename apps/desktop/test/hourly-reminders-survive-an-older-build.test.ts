@@ -60,7 +60,8 @@ function fixture() {
       workChanged: () => {},
       checkSchedule: () => {},
       ledger: unexpected,
-      tell: unexpected,
+      // Cancelling one tells the conversation that made it.
+      tell: async () => ({ delivery: 'held' }),
       brief: unexpected,
       give: unexpected,
       admit: (_, record) => record(),
