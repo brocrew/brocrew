@@ -315,6 +315,15 @@ describe('§3 · the fold, the alphabet, and the two names that mean something e
     expect(answers.created).toEqual([{ slug: 'worker', displayName: null, provider: null }])
   })
 
+  it('the empty display name says who names the agent, and BroBot keeps its own name', async () => {
+    const sheet = await openSheet()
+    const says = () => (sheet.m.q('new-agent-name') as HTMLInputElement).placeholder
+    await type(sheet.m, 'new-agent-slug', 'baker')
+    expect(says()).toBe('Blank: BroCrew picks a name')
+    await type(sheet.m, 'new-agent-slug', DEFAULT_PROFILE_ID)
+    expect(says()).toBe(DEFAULT_PROFILE_LABEL)
+  })
+
   it('⚑ …and a name that needs no folding shows no such line', async () => {
     const sheet = await openSheet()
     await type(sheet.m, 'new-agent-slug', 'worker')
