@@ -102,7 +102,10 @@ export interface ModelLists {
   /**
    * ⚑ **The agents subject moved** — a last pick, a default or a hand-added model: every list the
    * provider ANSWERED is read again (the host's memo answers it with no child). ⛔ A failing one is
-   * not, and a failed re-read keeps the answer it had.
+   * not, and a failed re-read keeps the answer it had. With a provider named, what moved may be its
+   * connections: a list without the provider's own models is read again for those it can offer, and
+   * the provider is asked for its models once more. So is one still being read, which may bring what
+   * was true before the move.
    */
   reread(provider?: Provider): Promise<void>
   /**
@@ -365,9 +368,11 @@ export function createModelLists(
             if (provider !== undefined && parts.provider !== provider) return false
             const held = heldFor(parts.provider, parts.profileId, parts.connectionId)
             return held?.state === 'asking'
-              ? held.refreshing === true
+              ? provider !== undefined || held.refreshing === true
               : held?.state === 'answered' &&
-                  (held.refreshing || (held.why === undefined && held.list.notAsked === null))
+                  (held.refreshing ||
+                    (held.why === undefined &&
+                      (provider !== undefined || held.list.notAsked === null)))
           })
           .map(({ provider, profileId, connectionId }) =>
             askAfresh(provider, profileId, connectionId),

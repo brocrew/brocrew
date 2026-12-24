@@ -299,25 +299,17 @@ it('keeps injected connection reads scoped to the current provider and ignores l
 })
 
 it.each([false, true])(
-  'launch readiness uses injected version and saved-key facts (unreadable: %s)',
-  async (unreadable) => {
+  'the launch check asks the injected client alone (signed out: %s)',
+  async (signedOut) => {
     const out = fixture()
-    if (unreadable)
-      out.api.apiKeyStatus.mockImplementation(async ({ provider }) =>
-        provider === 'claude'
-          ? {
-              ...emptyKey(provider),
-              set: true,
-              readState: 'unreadable',
-              unreadableReason: 'Fern supplied unreadable key.',
-            }
-          : emptyKey(provider),
-      )
+    if (signedOut)
+      out.api.checkProviderAuth.mockResolvedValue({ state: 'absent', reason: 'No supplied login.' })
     const open = vi.fn()
     surface(ProviderSetupAtLaunch, out.api, { onOpenProviders: open })
     await settle()
-    expect(open).toHaveBeenCalledTimes(unreadable ? 1 : 0)
+    expect(open).toHaveBeenCalledTimes(signedOut ? 1 : 0)
     expect(out.api.providerVersions).toHaveBeenCalledExactlyOnceWith()
+    expect(out.api.providerConnections).toHaveBeenCalledExactlyOnceWith()
     expect(out.api.apiKeyStatus).toHaveBeenCalledTimes(3)
     expect(out.api.apiKeyStatus).toHaveBeenCalledWith({ provider: 'claude' })
     expect(out.api.apiKeyStatus).toHaveBeenCalledWith({ provider: 'codex' })

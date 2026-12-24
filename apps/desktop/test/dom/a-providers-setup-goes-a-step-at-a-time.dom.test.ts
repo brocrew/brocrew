@@ -1,7 +1,11 @@
 import { answerTheCatalogue } from './answered-catalogue'
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { createModelLists } from '../lib/provider-launch-fixture'
-import { compatibilityConnectionId, providerDescriptor } from '@brobot2/shared'
+import {
+  compatibilityConnectionId,
+  providerDescriptor,
+  type ProviderConnection,
+} from '@brobot2/shared'
 import { memoryStorage } from './memory-storage'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -28,20 +32,6 @@ import { mount, unmountAll, type Mounted } from './harness'
 
 /** Live launch routing and inline provider setup. */
 
-const readiness = vi.hoisted(() => ({
-  seen: vi.fn<(facts: { keyUnreadable?: string | null }) => void>(),
-}))
-vi.mock('../../src/renderer/src/lib/provider-setup-steps', async (original) => {
-  const actual = await original<typeof import('../../src/renderer/src/lib/provider-setup-steps')>()
-  return {
-    ...actual,
-    isReady: (facts: Parameters<typeof actual.isReady>[0]) => {
-      readiness.seen(facts)
-      return actual.isReady(facts)
-    },
-  }
-})
-
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
 
 const settled = async (): Promise<void> => {
@@ -55,7 +45,6 @@ let copied: string[] = []
 let storage: Storage
 
 beforeEach(async () => {
-  readiness.seen.mockClear()
   copied = []
   storage = memoryStorage()
   vi.stubGlobal('localStorage', storage)
@@ -116,7 +105,6 @@ function version(
 }
 
 const SIGNED_IN: AuthState = { state: 'usable', login: 'account', plan: 'max', expiresAt: null }
-const ON_A_KEY: AuthState = { state: 'usable', login: 'api-key', expiresAt: null }
 const SIGNED_OUT: AuthState = { state: 'absent', reason: 'Never signed in here.', why: 'no-login' }
 
 const ABSENT: CapabilityStatus = {
@@ -131,9 +119,13 @@ function theBridge(over: {
   claudeAuth: AuthState
   codexAuth: AuthState
   codexKey?: Partial<ApiKeyStatus>
+  added?: readonly ProviderConnection[]
 }) {
   const runtime = {
-    providerConnections: async () => providerConnectionFixtures(),
+    providerConnections: vi.fn(async (): Promise<readonly ProviderConnection[]> => [
+      ...providerConnectionFixtures(),
+      ...(over.added ?? []),
+    ]),
     onProvidersChanged: () => () => {},
     providerVersions: vi.fn(async () => ({
       claude: over.claude,
@@ -188,6 +180,67 @@ describe('first run routes only when no provider is ready', () => {
       expect(open).toHaveBeenCalledTimes(count)
     },
   )
+})
+
+const NOTHING_READY = {
+  claude: version('missing'),
+  claudeAuth: SIGNED_OUT,
+  codexAuth: SIGNED_OUT,
+}
+const added = (more: Partial<ProviderConnection>): ProviderConnection => ({
+  id: 'added-by-the-person',
+  provider: 'claude',
+  name: 'Garden box',
+  authMethod: 'sign-in',
+  credentialSource: 'provider-sign-in',
+  enabled: true,
+  ...more,
+})
+
+describe('someone who has set something up starts where everybody else does', () => {
+  it.each([
+    ['a server', { added: [added({ sshHost: 'garden' })] }],
+    [
+      'an Ollama',
+      {
+        added: [
+          added({ provider: 'opencode', authMethod: 'none', baseUrl: 'http://127.0.0.1:11434/v1' }),
+        ],
+      },
+    ],
+    ['a key', { codexKey: { set: true, setAt: 1, inUse: true } }],
+    ["a key that can't be read", { codexKey: { set: true, setAt: 1, readState: 'unreadable' } }],
+  ] as const)('with %s and nothing ready on this computer', async (_, setUp) => {
+    theBridge({ ...NOTHING_READY, ...setUp })
+    const open = vi.fn()
+    mount(ProviderSetupAtLaunch, { onOpenProviders: open })
+    await settled()
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])(
+    'waits for the saved connections, which answer last (a server among them: %s)',
+    async (withAServer) => {
+      const runtime = theBridge(NOTHING_READY)
+      let answer!: (rows: readonly ProviderConnection[]) => void
+      runtime.providerConnections.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      const open = vi.fn()
+      mount(ProviderSetupAtLaunch, { onOpenProviders: open })
+      await settled()
+      expect(open).not.toHaveBeenCalled()
+      answer(withAServer ? [added({ sshHost: 'garden' })] : providerConnectionFixtures())
+      await settled()
+      expect(open).toHaveBeenCalledTimes(withAServer ? 0 : 1)
+    },
+  )
+
+  it("moves nobody when the saved connections can't be read", async () => {
+    theBridge(NOTHING_READY).providerConnections.mockRejectedValue(new Error('not now'))
+    const open = vi.fn()
+    mount(ProviderSetupAtLaunch, { onOpenProviders: open })
+    await settled()
+    expect(open).not.toHaveBeenCalled()
+  })
 })
 
 describe('the launch check does not undo what the person did', () => {
@@ -416,24 +469,3 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     expect(m.q('provider-status').textContent).toContain('Check again')
   })
 })
-
-it.each([true, false, undefined])(
-  'launch readiness says a sign-in can replace an unreadable key only when presence is %s',
-  async (behind) => {
-    theBridge({
-      claude: version('tested'),
-      claudeAuth: SIGNED_IN,
-      codexAuth: { ...ON_A_KEY, loginBehindTheKey: behind } as AuthState,
-      codexKey: { set: true, setAt: 1, inUse: false, readState: 'unreadable' },
-    })
-    mount(ProviderSetupAtLaunch, {})
-    await settled()
-    const said = readiness.seen.mock.calls
-      .map(([facts]) => facts.keyUnreadable)
-      .find((line) => /saved key/i.test(line ?? ''))
-    expect(said).toBeDefined()
-    expect(said?.includes('choose a sign-in connection for a new conversation')).toBe(
-      behind === true,
-    )
-  },
-)
