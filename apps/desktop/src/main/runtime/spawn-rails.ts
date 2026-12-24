@@ -1,4 +1,4 @@
-import type { SendRecipientState, ToolOutcome } from '../../shared/tool-outcome'
+import type { MessageRecipientState, ToolOutcome } from '../../shared/tool-outcome'
 import type { WhereItCameFrom } from '../../shared/model-choice-contracts'
 import { isAbsolute, join } from 'node:path'
 import { afterTheHome } from '../../shared/home-spelling'
@@ -253,7 +253,7 @@ export type GiveOutcome = ToolOutcome<
     readonly overflow?: readonly SendOverflow[]
     /** How many open pieces are ahead of it at the service it was queued on; absent for no service. */
     readonly queuedBehind?: number
-    readonly recipientState: SendRecipientState
+    readonly recipientState: MessageRecipientState
     /** When the piece being worked on at that service stalled, while it stays stalled. */
     readonly queueStalledAt?: number
     /** The giver's stalled pieces in the conversation it went to, with why. */

@@ -18,6 +18,10 @@ export class RemoteSessionDisconnected extends Error {
   }
 }
 
+/** Whether words were on their way to a server when its link was lost, so they may have arrived. */
+export const mayHaveArrived = (error: unknown): boolean =>
+  error instanceof RemoteSessionDisconnected && error.mayHaveArrived
+
 /** The server a launch or a send needed could not be reached: the link to it was lost. */
 export class ServerNotReached extends Error {
   /** What the link said as it closed; null when this failure did not come from the link. */

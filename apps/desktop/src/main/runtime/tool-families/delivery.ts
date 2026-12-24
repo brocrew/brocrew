@@ -10,7 +10,7 @@ import { type TakeBackRefused } from '../host-split/host-command-contracts'
 import { ASKED_TO_STOP, type WhereAnAskLanded } from '../../../shared/how-work-stopped'
 import { AStartThatDidNotHappen, SessionStillStarting, unavailableOn } from '../session-unavailable'
 import { type AgentToolAnswer } from '@brobot2/runtime'
-import { aServerNotReached, RemoteSessionDisconnected } from '@brobot2/runtime/remote'
+import { aServerNotReached, mayHaveArrived } from '@brobot2/runtime/remote'
 import { type Provider, providerDescriptor, visibleProviderDescriptors } from '@brobot2/shared'
 import { type ReplyOutcome, theStoppedWork } from '../reply-rails'
 import { TOOL_SENTENCES, refuseTool } from './refusals'
@@ -332,8 +332,7 @@ export function whatADeliveryMet(
     )
     return refusalAnswer(aWakeRefused(unwoken, agent))
   }
-  if (error instanceof RemoteSessionDisconnected && error.mayHaveArrived)
-    return refusalAnswer(refuseTool('that-server-may-have-it', { agent }))
+  if (mayHaveArrived(error)) return refusalAnswer(refuseTool('that-server-may-have-it', { agent }))
   const unreached = aServerNotReached(error)
   if (unreached !== null) {
     return refusalAnswer(

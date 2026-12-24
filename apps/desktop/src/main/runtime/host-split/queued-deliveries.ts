@@ -40,7 +40,7 @@ import {
 import { ACommandTakesNoAttachments } from '../a-command-goes-as-typed'
 import { RecordWriteFailed } from '../record-write'
 import { TurnInProgress } from '@brobot2/runtime'
-import { aServerNotReached } from '@brobot2/runtime/remote'
+import { aServerNotReached, mayHaveArrived } from '@brobot2/runtime/remote'
 import {
   newQueuedMessageId,
   rowOfHeldMessage,
@@ -169,6 +169,7 @@ interface QueuedDeliveriesHost {
     | 'aCallersWordsGoNow'
     | 'takeQueued'
     | 'abandonHeldMessage'
+    | 'endItUnsent'
   >
   sendBlock(): Pick<SendBlock, 'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure'>
   turnHandover(): Pick<
@@ -490,6 +491,9 @@ export class QueuedDeliveries {
             delete queued.alone
           }
           this.host.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure, why)
+          // Given work that arrived would be done twice if it went again once the server is back.
+          if (mayHaveArrived(error) && queued.piece !== undefined && queued.rebrief !== true)
+            heldQueue.endItUnsent(session, queued, { reason: 'handover' })
         }
       }
       return false
@@ -745,6 +749,17 @@ export class QueuedDeliveries {
         if (error instanceof ItStoppedUnderTheDelivery && onAStop !== undefined) {
           onItsWay?.arrived()
           return onAStop(sessionId)
+        }
+        if (giving !== null && mayHaveArrived(error)) {
+          // An agent there may be at it already: the piece stands, and its brief is not sent again.
+          const sent = messageToHold(
+            whoseWordsTheseAre(by, this.host.profileOf(), facts, says ?? undefined),
+            this.host.thePieceTheseWordsDrive(session.id, facts),
+          )
+          this.recordTheGive(session, giving, sent.id, null, { queued: rowOfHeldMessage(sent) })
+          this.host.tellGiverOfItsUnstartedBrief(session.id, sent, sent.id, 'handoff-unconfirmed')
+          this.host.heldQueue().endItUnsent(session, sent, { reason: 'handover' })
+          return { outcome: 'queued', messageId: sent.id }
         }
         if (!(error instanceof TurnInProgress) && !this.host.aReopenCarriesIt(error, by, session)) {
           throw error
