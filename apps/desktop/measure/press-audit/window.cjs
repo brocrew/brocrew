@@ -22,10 +22,4 @@ app.whenReady().then(async () => {
   })
   observe(window)
   await window.loadFile(resolve(__dirname, '../../out/renderer/index.html'))
-  const recovery = new BrowserWindow({
-    show: false, width:1440, height:1000,
-    webPreferences:{preload:join(__dirname,'preload.cjs'),sandbox:false,contextIsolation:true},
-  })
-  observe(recovery)
-  await recovery.loadFile(resolve(__dirname,'../../out/renderer/recovery.html'))
 }).catch((error) => { note(error.stack); app.exit(1) })
