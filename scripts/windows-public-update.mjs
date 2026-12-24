@@ -144,6 +144,19 @@ const broBotProcesses = () =>
     ),
   )
 
+/** Whether process `pid` has a window on the screen that answers. */
+const showsItsWindow = (pid) =>
+  rowsOf(
+    powershell(
+      `Get-Process -Id ${String(pid)} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Responding } | Select-Object Id | ConvertTo-Json -Compress; exit 0`,
+    ),
+  ).length === 1
+/** A picture of the whole screen: nothing can attach to the window the update itself opened. */
+const pictureOfTheScreen = (file) =>
+  powershell(
+    `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen; $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height; [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size); $picture.Save('${file.replace(/'/g, "''")}')`,
+  )
+
 /** Ask a BroCrew to close as its close button does, and wait until no BroCrew is left. */
 async function close(pid, label) {
   askTheAppToClose(pid)
@@ -194,7 +207,7 @@ try {
     `New-NetFirewallRule -DisplayName 'public update check' -Direction Outbound -Action Block -Program '${exe}' | Out-Null`,
   )
 
-  standIn = await startControlledTransport({ folder: results, initial: before })
+  standIn = await startControlledTransport({ folder: results, initial: before, closed: true })
   model = await aScriptedModel('never-held', record.stamp)
   const codexHome = join(dataFolder, 'provider-homes', 'default', 'brobot', 'codex')
   mkdirSync(codexHome, { recursive: true })
@@ -225,19 +238,18 @@ try {
   const data = databaseSnapshot(join(dataFolder, 'brobot2.sqlite'))
 
   // ── the new version is offered: check, download and restart, as a person presses ─────────────
-  standIn.switchTo(after)
   const old = await start('before-update.log')
+  // The app looks by itself 30 s after a start. That look is left to find nothing new, so that the
+  // candidate is found by the press on Check for updates.
+  await sleep(35_000)
+  standIn.switchTo(after)
   await openTheUpdatesMenu(old.cdp)
-  const seen = await until(async () => {
-    const said = await menuSays(old.cdp)
-    return ['idle', 'available', 'error'].includes(said.kind) ? said : null
-  }, 120_000)
-  if (seen?.kind === 'idle') await press(old.cdp, '[data-cy="updates-check"]')
+  await press(old.cdp, '[data-cy="updates-check"]')
   const found = await until(async () => {
     const said = await menuSays(old.cdp)
     return said.kind === 'available' || said.kind === 'error' ? said : null
   }, 120_000)
-  summary.steps.found = { byItsOwnCheck: seen?.kind === 'available', ...found }
+  summary.steps.found = found
   must(
     found?.said === `BroCrew ${after.version} is available.`,
     `${before.version} finds ${after.version}: ${JSON.stringify(found)}`,
@@ -261,25 +273,36 @@ try {
 
   // ── BroCrew comes back by itself, once, as the new version ───────────────────────────────────
   const back = await until(
-    () =>
-      appsEntries()[0]?.DisplayVersion === after.version
-        ? cameBack(broBotProcesses(), namedFolder)
-        : null,
+    () => {
+      if (appsEntries()[0]?.DisplayVersion !== after.version) return null
+      const started = cameBack(broBotProcesses(), namedFolder)
+      return started !== null && showsItsWindow(started.ProcessId) ? started : null
+    },
     COMES_BACK_WITHIN_MS,
     3_000,
   )
-  summary.steps.back = back && { ...back, seconds: Math.round((Date.now() - pressed) / 1000) }
+  const seconds = Math.round((Date.now() - pressed) / 1000)
+  summary.steps.back = back && { ...back, seconds }
   must(
-    back !== null,
-    `BroCrew came back by itself as ${after.version} within ${String(COMES_BACK_WITHIN_MS / 1000)} s of the press; installed: ${JSON.stringify(appsEntries())}; running: ${JSON.stringify(mainProcesses(broBotProcesses()))}`,
+    back !== null && seconds <= COMES_BACK_WITHIN_MS / 1000,
+    `BroCrew came back by itself as ${after.version}, its window on the screen, within ${String(COMES_BACK_WITHIN_MS / 1000)} s of the press (${String(seconds)} s); installed: ${JSON.stringify(appsEntries())}; running: ${JSON.stringify(mainProcesses(broBotProcesses()))}`,
   )
-  say(`it was back ${String(summary.steps.back.seconds)} s after the press`)
   check(back.exact, `on the ${values.workspace} workspace: ${JSON.stringify(back.args)}`)
+  check(
+    String(back.ExecutablePath).toLowerCase() === exe.toLowerCase(),
+    `it runs from the installed folder: ${String(back.ExecutablePath)}`,
+  )
   await sleep(30_000)
   const running = mainProcesses(broBotProcesses())
-  check(running.length === 1, `it came back once: ${String(running.length)} BroCrew running`)
+  check(
+    running.length === 1 &&
+      running[0].ProcessId === back.ProcessId &&
+      showsItsWindow(back.ProcessId),
+    `30 s later it is the same BroCrew, the only one, and its window answers: ${String(running.length)} running`,
+  )
   check(appsEntries().length === 1, 'there is one Apps entry')
-  await close(running[0].ProcessId, `${after.version}, as the update started it`)
+  pictureOfTheScreen(join(results, '2-back.png'))
+  await close(back.ProcessId, `${after.version}, as the update started it`)
 
   // ── the data, then the window a person sees ──────────────────────────────────────────────────
   const kept = databaseSnapshot(join(dataFolder, 'brobot2.sqlite'))
@@ -303,12 +326,14 @@ try {
   )
   const on = await goesOn(again.cdp, made.conversations[0])
   check(on.answered, `a conversation from before is answered (${String(on.seconds)} s)`)
-  await screenshot(again.cdp, join(results, '2-after.png'))
+  await screenshot(again.cdp, join(results, '3-after.png'))
   again.cdp.close()
   await close(again.child.pid, after.version)
 
   const asked = (name) =>
-    standIn.requests.some((one) => one.completed && one.path.endsWith(`/${name}`))
+    standIn.requests.some(
+      (one) => one.completed && one.version === after.version && one.path.endsWith(`/${name}`),
+    )
   check(
     asked('latest.yml') && asked(after.installer),
     'the update information and the installer came from the stand-in',

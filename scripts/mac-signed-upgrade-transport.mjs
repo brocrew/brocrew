@@ -48,7 +48,8 @@ function atomFor(version) {
   return `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><id>brocrew-proof</id><title>Controlled candidate</title><updated>2026-11-08T00:00:00Z</updated><entry><id>v${version}</id><title>Controlled candidate ${version}</title><updated>2026-11-08T00:00:00Z</updated><link href="https://github.com/brocrew/brocrew/releases/tag/v${version}"/><content>Controlled transport fixture</content></entry></feed>`
 }
 
-export async function startControlledTransport({ folder, initial }) {
+/** `closed` refuses every host but the ones it stands in for, instead of passing them on. */
+export async function startControlledTransport({ folder, initial, closed = false }) {
   let build = initial
   const requests = [],
     failures = [],
@@ -140,6 +141,8 @@ export async function startControlledTransport({ folder, initial }) {
       socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
       if (head.length) socket.unshift(head)
       https.emit('connection', socket)
+    } else if (closed) {
+      socket.destroy()
     } else {
       // Unrelated HTTPS retains its normal end-to-end TLS and server certificate.
       const remote = connect(Number(port), host, () => {

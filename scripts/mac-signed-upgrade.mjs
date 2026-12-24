@@ -505,9 +505,7 @@ async function nativeDownload(workspace, published) {
   selectWorkspace(workspace)
   const cdp = workspace.cdp
   await openUpdates(cdp)
-  // Pressed as a person presses it, unless the app's own check already found the candidate.
-  if ((await cdp.evaluate('return await window.api.updates.read()')).state.kind === 'idle')
-    await click(cdp, '[data-cy=updates-check]')
+  await click(cdp, '[data-cy=updates-check]')
   await waitFor(async () => {
     const state = (await cdp.evaluate('return await window.api.updates.read()')).state
     if (state.kind === 'error') throw new Error(state.message)
@@ -803,6 +801,9 @@ try {
   summary.baselineBundle = await bundleChecked(app, VERSION_A)
   for (const workspace of workspaces) await seedWorkspace(workspace)
   await allRunning(VERSION_A, 'concurrentBaseline')
+  // The app looks by itself 30 s after a start. That look is left to find nothing new, so that the
+  // candidate is found by the press on Check for updates.
+  await sleep(35_000)
   transport.switchTo(candidate)
   await nativeDownload(workspaces[0], published)
   await allRunning(VERSION_A, 'concurrentBeforeNormalQuit')

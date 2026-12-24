@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { request as httpRequest } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { Agent, request as httpsRequest } from 'node:https'
 import { connect as tlsConnect } from 'node:tls'
 import { pipeline } from 'node:stream/promises'
@@ -123,6 +123,41 @@ test('a missing release file fails the transport', async () => {
     assert.equal(proxy.requests[0].completed, false)
   } finally {
     if (proxy) await proxy.close()
+    rmSync(folder, { recursive: true })
+  }
+}, 30_000)
+
+test('a closed transport passes no other host on', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'signed-upgrade-transport-closed-'))
+  const elsewhere = createServer()
+  await new Promise((done) => elsewhere.listen(0, '127.0.0.1', done))
+  let proxy
+  try {
+    proxy = await startControlledTransport({
+      folder,
+      initial: { ...build, directory: folder },
+      closed: true,
+    })
+    const address = new URL(proxy.address)
+    await assert.rejects(
+      new Promise((done, failed) => {
+        const request = httpRequest({
+          hostname: address.hostname,
+          port: address.port,
+          method: 'CONNECT',
+          path: `127.0.0.1:${elsewhere.address().port}`,
+        })
+        request.once('connect', (response, socket) => {
+          socket.destroy()
+          done()
+        })
+        request.once('error', failed)
+        request.end()
+      }),
+    )
+  } finally {
+    if (proxy) await proxy.close()
+    elsewhere.close()
     rmSync(folder, { recursive: true })
   }
 }, 30_000)
