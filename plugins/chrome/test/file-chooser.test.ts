@@ -217,13 +217,102 @@ it('leaves the native chooser available to a person between agent actions', asyn
 
   const ref = await uploadControl(tabId)
   expect(JSON.parse(await call('click', { tabId, ref })).notes).toHaveLength(1)
-  expect(tab.page.listenerCount('filechooser')).toBe(0)
 
-  // Headless Chrome has no OS dialog. This click bypasses the agent tool and verifies
-  // that no Playwright chooser subscription remains to suppress the native picker.
+  // Headless Chrome has no OS dialog, and tells the page "cancel" at once instead. This click
+  // bypasses the agent tool, right after it, like a person's press in the window.
   await tab.page.getByRole('button', { name: 'Add document' }).click()
   await tab.page.waitForFunction(() => document.body.dataset.chooserCanceled === 'yes')
   expect(tab.notes).toEqual([])
+  expect(tab.page.listenerCount('filechooser')).toBe(0)
+}, 30_000)
+
+it.each([
+  ['the button in a frame, the input in the page', '<input id="f" type="file" hidden>', 'parent.f'],
+  ['the button in the page, the input in a frame', '', 'f'],
+])(
+  'gives a person their dialog right after an agent action: %s',
+  async (_name, outer, input) => {
+    // Chrome closes the dialog at once without a window, and tells the page "cancel".
+    const press = `<button onclick="${input === 'f' ? 'frames[0].f' : input}.click()">Mine</button>`
+    const inner = input === 'f' ? '<input id=f type=file>' : press.replaceAll('"', '&quot;')
+    const page = fixture(
+      'frames.html',
+      `<!doctype html><title>Frames</title><button>Agent</button>${outer}${input === 'f' ? press : ''}
+    <iframe srcdoc="${inner}" onload="(window.f ?? frames[0].f).oncancel = () => document.title = 'dialog'"></iframe>`,
+    )
+    const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: page }))
+    await call('wait_for', { tabId, text: 'Agent', loadState: 'load' })
+    const ref = /button "Agent" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
+    const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
+    const mine = (input === 'f' ? tab.page.mainFrame() : tab.page.frames()[1]).getByText('Mine')
+    await call('click', { tabId, ref })
+    await mine.click()
+    await expect.poll(() => tab.page.title()).toBe('dialog')
+    expect(tab.notes).toEqual([])
+  },
+  30_000,
+)
+
+it('lets go when a person presses for the newer file picker, so that the next press works', async () => {
+  // No page in this test leaves it open: Chrome refuses it at once while dialogs are caught.
+  const page = fixture(
+    'picker.html',
+    `<!doctype html><title>Picker</title><button>Agent</button>
+    <button onclick="showOpenFilePicker().catch((e) => document.title = e.name)">Mine</button>`,
+  )
+  const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: page }))
+  await call('wait_for', { tabId, text: 'Agent' })
+  const ref = /button "Agent" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
+  const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
+  await call('click', { tabId, ref })
+  expect(tab.page.listenerCount('filechooser')).toBe(1)
+  await tab.page.getByText('Mine').click()
+  await expect.poll(() => tab.page.listenerCount('filechooser')).toBe(0)
+  expect(tab.notes).toEqual([])
+}, 30_000)
+
+it('tells the agent when the page asks for a file only after the click', async () => {
+  const slow = fixture(
+    'slow.html',
+    `<!doctype html><button onclick="setTimeout(() => f.click(), 400)">Add later</button>
+    <input id="f" type="file" hidden oncancel="document.title = 'a dialog opened'"
+      onchange="document.title = this.files[0].name">`,
+  )
+  const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: slow }))
+  await call('wait_for', { tabId, text: 'Add later' })
+  const ref = /button "Add later" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
+  expect(JSON.parse(await call('click', { tabId, ref }))).toEqual({ ok: true })
+  await new Promise((resolve) => setTimeout(resolve, 800))
+  expect(await call('snapshot', { tabId })).toMatch(/Nothing was chosen.*upload_file/)
+  expect(await call('evaluate', { tabId, expression: 'document.title' })).toBe('""')
+  await call('upload_file', { tabId, ref, paths: [fixture('late.txt', 'late')] })
+  expect(await call('evaluate', { tabId, expression: 'document.title' })).toBe('"late.txt"')
+}, 30_000)
+
+it('catches for an action that begins while the catching of the one before it runs out', async () => {
+  const tabId = await openFixture()
+  const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
+  const ref = await uploadControl(tabId)
+  await call('hover', { tabId, ref })
+  // Chrome confirms the second action's catching only after the first one's time is over.
+  type Channel = { updateSubscription(params: { enabled: boolean }): Promise<void> }
+  const page = tab.page as unknown as { _channel: Channel }
+  const channel = page._channel
+  const slowly = async (params: { enabled: boolean }) => {
+    await channel.updateSubscription(params)
+    if (params.enabled) await new Promise((resolve) => setTimeout(resolve, 5500))
+  }
+  page._channel = new Proxy(channel, {
+    get: (real, name) => (name === 'updateSubscription' ? slowly : Reflect.get(real, name)),
+  })
+  const result = JSON.parse(await call('click', { tabId, ref }))
+  page._channel = channel
+  expect(result.notes).toEqual([expect.stringMatching(/No system dialog was shown/)])
+  const canceled = await call('evaluate', {
+    tabId,
+    expression: 'document.body.dataset.chooserCanceled ?? "no dialog"',
+  })
+  expect(canceled).toBe('"no dialog"')
 }, 30_000)
 
 it('reports the chooser on a failed action without repeating the note on the next call', async () => {
