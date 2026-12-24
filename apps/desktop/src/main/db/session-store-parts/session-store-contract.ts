@@ -374,10 +374,10 @@ export interface SessionStore
   clearOrphanBuilds(running: ReadonlySet<string>, owners?: ReadonlySet<string>): number
   settleOrphanRuns(at: number, running: ReadonlySet<string>, owners?: ReadonlySet<string>): number
   /**
-   * Writes the ending a close writes into each conversation whose open turn the last
-   * `settleOrphanRuns` found cut, once each; `owners` limits it.
+   * Writes the ending a close writes into a conversation whose turn the app found open at a start
+   * and closed `unknown`, when nothing in the conversation ends it yet; whether it wrote.
    */
-  markTheTurnsTheStopCut(owners?: ReadonlySet<string>): void
+  markTheCutTurn(sessionId: string, turnId: string, at: number): boolean
   whatACrashLeftRunning(running: ReadonlySet<string>): readonly LeftRunning[]
   recordedTurnOpening(sessionId: string, turnId: string): UserTurnEvent | null
   recordedTurnMessage(

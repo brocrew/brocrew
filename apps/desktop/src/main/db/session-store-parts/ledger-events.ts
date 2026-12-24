@@ -30,9 +30,6 @@ import { skipTheLedger } from './store-helpers'
 import type { createTurnReadsPart } from './turn-reads'
 import type { createWorkStatementsPart } from './work-statements'
 
-/** A turn the app was stopped under is marked as ended by the app only if it was this recent. */
-const A_CUT_TURN_IS_MARKED_WITHIN_MS = 24 * 60 * 60_000
-
 type FromTurnReads = Pick<
   ReturnType<typeof createTurnReadsPart>,
   | 'activeGeneration'
@@ -101,7 +98,7 @@ type LedgerEventsMethods = Pick<
   | 'abandonGeneration'
   | 'clearOrphanBuilds'
   | 'settleOrphanRuns'
-  | 'markTheTurnsTheStopCut'
+  | 'markTheCutTurn'
   | 'whatACrashLeftRunning'
   | 'recordedTurnMessage'
   | 'recordedTurnOpening'
@@ -425,53 +422,45 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     whatBecameOfAMessage,
   } = createTurnEvidenceRead(db, activeGeneration, selectOpenTurn)
 
-  /**
-   * The conversations whose open turn a stop cut, with the time of the launch's settling, until their
-   * mark is written.
-   * The mark comes after the launch has settled the work they held, because a piece's stall reads
-   * the rows in order: written first, "it was stopped" would stand where "the app restarted while
-   * it was open" does.
-   */
-  const cutByTheStop = new Map<string, number>()
-
   const settleOrphanRunsTx = db.transaction(
-    (
-      at: number,
-      running: ReadonlySet<string>,
-      owners?: ReadonlySet<string>,
-    ): { readonly settled: number; readonly cut: ReadonlyMap<string, number> } => {
+    (at: number, running: ReadonlySet<string>, owners?: ReadonlySet<string>): number => {
       const rows = selectRunningSessions.all() as { id: string }[]
       const stranded = rows.filter(
         (row) => !running.has(row.id) && (owners === undefined || owners.has(row.id)),
       )
-      const cut = new Map<string, number>()
+      // Crash time unknown: a cut turn ends at its last recorded moment, never later than now.
       for (const row of stranded) {
-        // Crash time unknown: a cut turn ends at its last recorded moment, never later than now.
-        const endedAt = Math.min(at, theLastMoment(row.id) ?? at)
-        const wasOpen = settleTx(row.id, 'unknown', at, null, endedAt)
-        if (wasOpen && at - endedAt <= A_CUT_TURN_IS_MARKED_WITHIN_MS) cut.set(row.id, at)
+        settleTx(row.id, 'unknown', at, null, Math.min(at, theLastMoment(row.id) ?? at))
       }
-      return { settled: stranded.length, cut }
+      return stranded.length
     },
   )
 
   /**
-   * Says, in the conversation, what a close says of a turn: the app ended it. The turn's table row
-   * stays "unknown", which is what a cut turn is read by.
+   * Says, in the conversation, what a close says of a turn: the app ended it. Only for a turn the
+   * app found open and closed `unknown`, the newest one, that no row of the conversation ends yet,
+   * so a second ask writes nothing. The turn's own record stays `unknown`, which is what a cut turn
+   * is read by.
    */
-  const markTheCutTurnTx = db.transaction((sessionId: string, at: number): void => {
-    const generation = activeGeneration(sessionId)
-    const max = selectMaxOrdinal.get(sessionId, generation) as
-      { max_ordinal: number | null } | undefined
-    appendTx(
-      sessionId,
-      (max?.max_ordinal ?? -1) + 1,
-      { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
-      at,
-      generation,
-      false,
-    )
-  })
+  const markTheCutTurnTx = db.transaction(
+    (sessionId: string, turnId: string, at: number): boolean => {
+      const ended = howATurnEnded(sessionId, turnId)
+      if (ended === null || ended.ending !== 'unknown' || ended.theAppsWord) return false
+      if (theNewestTurn(sessionId) !== turnId) return false
+      const generation = activeGeneration(sessionId)
+      const max = selectMaxOrdinal.get(sessionId, generation) as
+        { max_ordinal: number | null } | undefined
+      appendTx(
+        sessionId,
+        (max?.max_ordinal ?? -1) + 1,
+        { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
+        at,
+        generation,
+        false,
+      )
+      return true
+    },
+  )
 
   const whereAskProvenanceWasRecorded = db.prepare(
     `SELECT 1 FROM events INDEXED BY events_kind_owner_idx
@@ -757,20 +746,15 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     },
 
     settleOrphanRuns(at, running, owners) {
-      const { settled, cut } = settleOrphanRunsTx(at, running, owners)
-      for (const [id, settledAt] of cut) cutByTheStop.set(id, settledAt)
-      return settled
+      return settleOrphanRunsTx(at, running, owners)
     },
 
-    markTheTurnsTheStopCut(owners) {
-      for (const [id, settledAt] of cutByTheStop) {
-        if (owners !== undefined && !owners.has(id)) continue
-        cutByTheStop.delete(id)
-        try {
-          markTheCutTurnTx(id, settledAt)
-        } catch (error) {
-          skipTheLedger(id, error, undefined)
-        }
+    markTheCutTurn(sessionId, turnId, at) {
+      try {
+        return markTheCutTurnTx(sessionId, turnId, at)
+      } catch (error) {
+        skipTheLedger(sessionId, error, undefined)
+        return false
       }
     },
 

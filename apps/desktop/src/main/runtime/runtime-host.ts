@@ -1378,6 +1378,16 @@ export class RuntimeHost implements LiveHost {
           continuing.add(one)
       }
     }
+    // After the work they held is settled, because a piece's stall reads the rows in order. A cut a
+    // continuation is planned for is marked if the continuation is let go, not before.
+    const markWhatTheStopCut = (only?: string): void => {
+      for (const left of leftRunning) {
+        if (left.turn === null || continuing.has(left.sessionId)) continue
+        if (only !== undefined && left.sessionId !== only) continue
+        if (left.lastAt === null || launchedAt - left.lastAt > RESTART_STOPPED_WITHIN_MS) continue
+        this.deps.store.markTheCutTurn(left.sessionId, left.turn.id, repairTime())
+      }
+    }
     const repairWork = (owners?: ReadonlySet<string>): void => {
       undriven += this.deps.store.settleRestartedWork(
         repairTime(),
@@ -1415,7 +1425,7 @@ export class RuntimeHost implements LiveHost {
       asked += this.deps.store.settleStrandedRequests(repairTime(), openNow(), askedSkipped)
       readSchedulesAndCuts()
       repairWork()
-      this.deps.store.markTheTurnsTheStopCut()
+      markWhatTheStopCut()
       captureBackground()
     }
     const sayRepairs = (): void => {
@@ -1517,7 +1527,7 @@ export class RuntimeHost implements LiveHost {
           yield () => {
             const one = new Set([owner])
             repairWork(one)
-            host.deps.store.markTheTurnsTheStopCut(one)
+            markWhatTheStopCut(owner)
             captureBackground(one)
             host.startupRepairs.delete(owner)
           }

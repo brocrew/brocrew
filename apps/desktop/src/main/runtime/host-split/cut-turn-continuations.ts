@@ -253,6 +253,7 @@ export class CutTurnContinuations {
       console.info(`runtime host: ${conversation}'s cut turn is not continued (${why})`)
       if (why === 'elsewhere') return
       this.whatTheCutLeftStalls(conversation)
+      this.deps.store.markTheCutTurn(conversation, record.turn, this.host.now())
     } catch (error) {
       console.warn(
         `runtime host could not settle ${conversation}'s cut turn: ${errorMessage(error)}`,
