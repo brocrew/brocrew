@@ -186,9 +186,12 @@ export function whatACarryOnWouldAnswer(
     // A presentation reader can discard unreadable subparts while retaining this key. Their
     // presence means the complete retained input cannot be proved to be a single give.
     if (onlyAGive && 'parts' in opened.event) return null
-    const first = opened.ordinal + 1
     const next = store.nextOrdinal(sessionId)
     if (life.ordinal > next) return null
+    // A give must be read whole; how a longer turn ended is found in its last rows.
+    const first = onlyAGive
+      ? opened.ordinal + 1
+      : Math.max(opened.ordinal + 1, next - THE_ROWS_A_REFUSED_TURN_IS_READ_IN)
     const expected = next - first
     if (expected < 1 || expected > THE_ROWS_A_REFUSED_TURN_IS_READ_IN) return null
     const since = store.eventsFrom(sessionId, first, THE_ROWS_A_REFUSED_TURN_IS_READ_IN)
@@ -198,6 +201,14 @@ export function whatACarryOnWouldAnswer(
     const ended = since.findIndex((row) => row.event.type === 'turn')
     const end = since[ended]?.event
     if (end?.type !== 'turn' || end.state !== 'failed' || end.loginRefused !== true) return null
+    const parts = theMessagesOf(opened.event)
+    const drives = theDriveOfTheTurn(parts)
+    if (!onlyAGive) {
+      // Told to look at what already happened first, so whatever the turn did does not matter.
+      return since.slice(ended + 1).some((row) => row.event.type === 'turn')
+        ? null
+        : { opened: opened.ordinal, drives, piece: null }
+    }
     if (
       since
         .slice(0, ended)
@@ -205,7 +216,7 @@ export function whatACarryOnWouldAnswer(
           ({ event }) =>
             !A_TURN_THAT_DID_NOTHING_HOLDS.has(event.type) &&
             !aNoteCheckThatFoundNothing(event) &&
-            !(onlyAGive && aRefusedGiveOnlyHeardHousekeeping(event)),
+            !aRefusedGiveOnlyHeardHousekeeping(event),
         )
     ) {
       return null
@@ -217,13 +228,10 @@ export function whatACarryOnWouldAnswer(
           ({ event }) =>
             !WHAT_A_REOPEN_ADDS.has(event.type) &&
             !aNoteCheckThatFoundNothing(event) &&
-            !(onlyAGive && aGiveReopenOnlyHeardHousekeeping(event)),
+            !aGiveReopenOnlyHeardHousekeeping(event),
         )
     )
       return null
-    const parts = theMessagesOf(opened.event)
-    const drives = theDriveOfTheTurn(parts)
-    if (!onlyAGive) return { opened: opened.ordinal, drives, piece: null }
     // Only a give's first delivery qualifies after an account change. Notes, personal words,
     // mixed turns and replacement briefs must still be sent explicitly.
     const part = parts[0]

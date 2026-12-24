@@ -114,6 +114,10 @@ class StandInHandle implements SessionHandle {
     this.note('checkSignIn')
     return true
   }
+  signInRenewedHere = async () => {
+    this.note('signInRenewedHere')
+    return true
+  }
   refreshManagedPlugins = async (
     servers: readonly ManagedPluginMcpServer[],
     reconnect?: readonly string[],
@@ -309,6 +313,7 @@ const OPTIONAL = [
   'managedPluginHealth',
   'awaitProcessExit',
   'checkSignIn',
+  'signInRenewedHere',
   'signInCopyAtLaunch',
   'signInTag',
   'account',
@@ -383,6 +388,7 @@ async function everythingObserved(runtime: AgentRuntime, standIn: StandIn): Prom
   handle.setWorkFolders(['/elsewhere', '/more'])
   seen.push(['requested at once', plain(handle.workFolders.requested)])
   seen.push(['signed in', await handle.checkSignIn?.()])
+  seen.push(['renewed here', await handle.signInRenewedHere?.()])
   handle.awaitManagedPlugins?.([PLUGIN])
   await handle.refreshManagedPlugins?.([PLUGIN], ['chrome'])
   seen.push(['health', plain(await handle.managedPluginHealth?.([PLUGIN]))])
@@ -743,6 +749,7 @@ it("gives a server's host today's launch values with the servers its proxy reach
   expect(handle.providerPid).toBeUndefined()
   expect(handle.signInSuperseded).toBeUndefined()
   expect(handle.checkSignIn).toBeUndefined()
+  expect(handle.signInRenewedHere).toBeUndefined()
   expect(handle.signInCopyAtLaunch).toBeUndefined()
   // Its plugin routes are not about its machine: it reaches them through its proxy, so it is
   // given new ones, as a host on the app's machine is.
