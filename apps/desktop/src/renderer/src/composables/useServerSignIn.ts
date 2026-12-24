@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
 import type { SessionRecord } from '../lib/session-record'
@@ -42,43 +42,49 @@ export function useServerSignIn(
     record().errorRefusedAs === 'sign-in' ? record().error : null,
   )
   const access = shallowRef<ProviderAccess | null>(null)
+  // One watch opens it and asks, so nothing known from before is shown as if it had just been said.
   watch(
-    () => answers.value?.id,
-    () => {
+    () => [answers.value?.id, refusedMessage.value ?? refused(), record().sessionId] as const,
+    ([id, refusal], before) => {
       const of = answers.value
-      access.value =
-        of === null
-          ? null
-          : createProviderAccess(
-              () => of.provider,
-              () => {},
-              () => client,
-              (pair) => signInFact(pair, client),
-              () => of.id,
-            )
+      if (id !== before?.[0])
+        access.value =
+          of === null
+            ? null
+            : createProviderAccess(
+                () => of.provider,
+                () => {},
+                () => client,
+                (pair) => signInFact(pair, client),
+                () => of.id,
+              )
+      if (refusal !== null) void access.value?.check()
     },
     { immediate: true },
   )
-  watch(
-    [access, refusedMessage, refused],
-    ([own, message, refusal]) => {
-      if (own !== null && (message !== null || refusal !== null)) void own.check()
-    },
-    { immediate: true },
-  )
+  const notReady = computed(() => {
+    const said = access.value?.auth.value
+    return said?.state === 'unknown' || (said?.state === 'absent' && said.server !== undefined)
+  })
   /**
    * Whether the server's own words stand for the refusal: it isn't ready, or gave no answer.
-   * Decided by what its check says, never by the words of the refusal.
+   * Decided by what its check says, never by the words of the refusal. Before the first answer
+   * there is nothing to say; asked again, what stands stays, with the button that was pressed.
    */
-  const saysWhy = computed(() => {
-    const said = access.value?.auth.value
-    return (
-      server.value !== null &&
-      (refusedMessage.value !== null || refused() !== null) &&
-      (said?.state === 'unknown' || (said?.state === 'absent' && said.server !== undefined)) &&
-      // While it is asked again there is nothing to say yet.
-      access.value?.authBusy.value === 'idle'
-    )
-  })
+  const saysWhy = ref(false)
+  watch(
+    () =>
+      [
+        record().sessionId,
+        refusedMessage.value ?? refused(),
+        access.value?.authBusy.value === 'checking',
+        server.value !== null && notReady.value,
+      ] as const,
+    ([sessionId, refusal, checking, says], before) => {
+      if (!checking || sessionId !== before?.[0] || refusal !== before[1])
+        saysWhy.value = !checking && says && refusal !== null
+    },
+    { immediate: true },
+  )
   return { server, access, unread, saysWhy, refusedMessage }
 }

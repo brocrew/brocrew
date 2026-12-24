@@ -596,6 +596,13 @@ const fromPane: PanelFromThePane = {
             :access="serverSignIn.access.value!"
             half="said"
           />
+          <ServerConnectionPart
+            v-if="serverSignIn.access.value!.authBusy.value === 'checking'"
+            :connection="serverSignIn.server.value"
+            :actions="['check']"
+            :access="serverSignIn.access.value!"
+            half="actions"
+          />
         </div>
         <ProviderSetupProgress
           v-if="signInRefused && signInTarget === props.record.sessionId"

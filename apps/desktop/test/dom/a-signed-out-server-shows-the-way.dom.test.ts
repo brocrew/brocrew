@@ -62,13 +62,16 @@ async function conversation(
   reading.meta = { ...META, provider, connectionId: runsOn.id, ref: { ...META.ref!, provider } }
   reading.error = of.error ?? null
   reading.errorRefusedAs = of.refusedAs ?? null
-  const view = mount(
-    ConversationPane as Component,
-    paneProps({ record: reading, capabilities: CAPABILITY_FIXTURE }),
-    { width: 1200, height: 900 },
-  )
-  await settled()
-  return { view, check }
+  const open = async () => {
+    const view = mount(
+      ConversationPane as Component,
+      paneProps({ record: reading, capabilities: CAPABILITY_FIXTURE }),
+      { width: 1200, height: 900 },
+    )
+    await settled()
+    return view
+  }
+  return { view: await open(), check, open }
 }
 
 const failedInItsTurn: TranscriptEvent[] = [
@@ -112,8 +115,10 @@ it.each([
     check.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
     box.querySelector<HTMLElement>('[data-cy="server-check"]')!.click()
     await settled()
-    // No empty box while it is asked again, and not the first refusal's words either.
-    expect(view.all('pane-server-sign-in')).toHaveLength(0)
+    // While it is asked again the button says so; what was said is old, the refusal too.
+    const shown = (cy: string) => view.all(cy).filter((one) => one.checkVisibility())
+    expect(shown('server-check').map((one) => one.textContent?.trim())).toEqual(['Checking…'])
+    expect(shown('server-line')).toHaveLength(0)
     expect(view.all('session-error')).toHaveLength(0)
     answer(usable)
     await settled()
@@ -126,6 +131,19 @@ it.each([
 )
 
 const outOfReach: AuthState = { state: 'unknown', reason: 'Fictional: no answer.' }
+
+it('coming back, nothing is shown before the server has answered', async () => {
+  const { view, check, open } = await conversation('codex', signedOut, {
+    error: COULD_NOT_START,
+    refusedAs: 'sign-in',
+  })
+  expect(view.all('pane-server-sign-in')).toHaveLength(1)
+  unmountAll()
+  check.mockImplementation(() => new Promise(() => {}))
+  const back = await open()
+  expect(back.all('pane-server-sign-in')).toHaveLength(0)
+  expect(back.all('session-error')).toHaveLength(0)
+})
 
 it.each([
   { found: 'signed in meanwhile', standing: usable, says: [] },
