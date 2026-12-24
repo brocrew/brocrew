@@ -55,11 +55,13 @@ export async function startConversation(
     }
   }
   hooks.opened(sessionId)
+  // Read before the send: a phone that links again meanwhile empties this store, not the record.
+  const sending = store.get(sessionId)
   const accepted = await store.send(sessionId, text, 'now', attachments)
   const home = firstMessageBelongsTo({
     opened: sessionId,
     launchError: null,
-    sendError: store.get(sessionId)?.error ?? null,
+    sendError: sending?.error ?? null,
   })
   if (home === 'conversation') hooks.restore(sessionId, text, attachments)
   return accepted || home === 'conversation'

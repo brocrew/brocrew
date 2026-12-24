@@ -96,6 +96,8 @@ export interface SessionStore {
   readonly placedError: Readonly<Ref<string | null>>
   /** Report the front door's failure after its conversation was started. */
   noteLaunchFailure(sentence: string): void
+  /** Says beside a conversation's box why something pressed there did not go. */
+  noteSessionFailure(sessionId: string, sentence: string): void
   /**
    * `sessionId` names a reopen or start-and-send; omitted, the front door's new conversation.
    * Per gesture because the launcher and a reopen can launch at once.

@@ -10,7 +10,13 @@ import QRCode from 'qrcode'
 import { WebSocket, WebSocketServer } from 'ws'
 import type { DroppedPathVerdict } from '../../shared/runtime-ipc'
 import type { LocalZone } from '../../shared/local-time'
-import { PHONE_LINK_HEADER, type PhoneNotice } from '../../shared/phone-commands'
+import {
+  PHONE_LINK_HEADER,
+  PHONE_PRESS_HEADER,
+  type PhoneAnswer,
+  type PhoneNotice,
+  type PhonePressLost,
+} from '../../shared/phone-commands'
 import { THEME_SCHEME } from '../../shared/themes/css'
 import { themeAssetResponse } from '../themes/asset-protocol'
 import type { ThemeStore } from '../themes/store'
@@ -58,6 +64,8 @@ export async function servePhone(options: {
   let asleep = false
   const links = new Map<string, WebSocket>()
   const answered = new WeakSet<WebSocket>()
+  // What became of each press a person made, kept until Stop: a phone may ask hours later.
+  const presses = new Map<string, Promise<PhoneAnswer>>()
   // ws's heartbeat: a link that did not answer the last ping is ended. Pages cannot see pings,
   // so each tick also sends the phone a beat.
   const heartbeat = setInterval(() => {
@@ -99,6 +107,18 @@ export async function servePhone(options: {
     return true
   }
 
+  async function run(input: { kind?: unknown } | undefined): Promise<PhoneAnswer> {
+    try {
+      if (input?.kind === 'theme') {
+        await options.themes.refresh()
+        return { value: options.themes.reading() }
+      }
+      return { value: await options.command(input) }
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : 'Request failed.' }
+    }
+  }
+
   app.get('/theme/*asset', access.read, async (request, response) => {
     response.set('Cache-Control', 'no-store')
     if (!onOpenLink(request, response, request.query.link as string | undefined)) return
@@ -124,18 +144,22 @@ export async function servePhone(options: {
   })
   app.post('/api/command', async (request, response) => {
     if (!onOpenLink(request, response, request.get(PHONE_LINK_HEADER))) return
-    try {
-      if (request.body?.kind === 'theme') {
-        await options.themes.refresh()
-        return void response.json({ value: options.themes.reading() })
-      }
-      const value = await options.command(request.body)
-      response.json({ value })
-    } catch (error) {
-      response
-        .status(409)
-        .json({ error: error instanceof Error ? error.message : 'Request failed.' })
-    }
+    const press = request.get(PHONE_PRESS_HEADER)
+    const running = (press === undefined ? undefined : presses.get(press)) ?? run(request.body)
+    if (press !== undefined) presses.set(press, running)
+    const answer = await running
+    response.status('error' in answer ? 409 : 200).json(answer)
+  })
+  // The link the press was made on is over once the phone asks on another. Ending it here, before
+  // answering, means a late press cannot run after the phone has said it was not sent.
+  app.post('/api/press', async (request, response) => {
+    if (!onOpenLink(request, response, request.get(PHONE_LINK_HEADER))) return
+    const press = request.get(PHONE_PRESS_HEADER)
+    if (press === undefined) return void response.sendStatus(400)
+    const madeOn = press.slice(0, press.lastIndexOf('/'))
+    links.get(madeOn)?.terminate()
+    links.delete(madeOn)
+    response.json((await presses.get(press)) ?? ({ lost: true } satisfies PhonePressLost))
   })
   app.post('/api/attachment', async (request, response) => {
     if (!access.paired(request)) return void response.sendStatus(401)

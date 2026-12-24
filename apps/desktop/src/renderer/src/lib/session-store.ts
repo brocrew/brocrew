@@ -434,6 +434,11 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       launchError.value = sentence
     },
 
+    noteSessionFailure(sessionId, sentence) {
+      const record = sessions.get(sessionId)
+      if (record) record.error = sentence
+    },
+
     isLaunching: (sessionId) => inFlight.has(sessionId ?? NEW_LAUNCH),
     isPlacing: () => inFlight.has(PLACED_LAUNCH),
 

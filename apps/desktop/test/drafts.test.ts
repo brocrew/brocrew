@@ -301,4 +301,20 @@ describe('a submitted draft releases its pending owner', () => {
     await book.send(key, async () => true)
     expect(book.read(key)).toBe('')
   })
+
+  it.each([
+    ['Hello', 'Hello\nand the pots', 'and the pots'],
+    ['Hello ', 'Hello and the pots', 'and the pots'],
+    ['Hello', 'Helloes', 'Helloes'],
+    ['Hello', 'Something else', 'Something else'],
+  ])('once %j went, a box holding %j keeps %j', async (sent, typed, kept) => {
+    const book = createDraftBook()
+    const key = draftKey('sess_A')
+    book.write(key, sent)
+    await book.send(key, async () => {
+      book.write(key, typed)
+      return true
+    })
+    expect(book.read(key)).toBe(kept)
+  })
 })
