@@ -184,7 +184,7 @@ it('shows available space while measuring and replaces it with the completed rea
   expect(m.all('storage-loading')).toHaveLength(0)
   expect(m.host.textContent).toContain('8.0 GiB')
   expect(m.host.textContent).toContain('16.0 GiB free on this disk.')
-  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(9)
+  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(10)
   expect(m.host.querySelector('[data-part="other-workspaces"]')).toBeNull()
   expect(m.host.querySelector('[data-part="other-app-data"]')).not.toBeNull()
   const complete = performance.now() - start
@@ -323,7 +323,7 @@ it('drills through typed locations, shows the smaller-item summary, and returns 
   })
   m.host.querySelector<HTMLButtonElement>('.storage-crumbs button')!.click()
   await settle()
-  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(9)
+  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(10)
   expect(m.host.querySelector('[data-part="other-workspaces"]')).toBeNull()
   expect(m.host.querySelector('[data-part="other-app-data"]')).not.toBeNull()
 })
@@ -445,7 +445,7 @@ it('discards a stale child reply after returning to the overview', async () => {
   finish(directory)
   await settle()
   expect(m.all('storage-directory')).toHaveLength(0)
-  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(9)
+  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(10)
   expect(m.host.querySelector('[data-part="other-workspaces"]')).toBeNull()
   expect(m.host.querySelector('[data-part="other-app-data"]')).not.toBeNull()
 })
@@ -747,4 +747,33 @@ it('draws the largest folders and the tool caches with the one folder row', asyn
   expect(rows.map((row) => row.textContent?.includes('npm'))).toContain(true)
   expect(rows.map((row) => row.textContent?.includes('sample-projects'))).toContain(true)
   expect(rows.every((row) => owner(row) === StorageFolderRow)).toBe(true)
+})
+
+it('says in a few words that temporary files were kept, and which', async () => {
+  const { m } = setup({
+    measure: async () => ({
+      ...overview,
+      parts: overview.parts.map((part) => (part.id === 'temp-files' ? { ...part, kept: 2 } : part)),
+    }),
+    children: async (location) => ({
+      ...directory,
+      location,
+      entries: [
+        { name: 'copy', bytes: 2048, isDirectory: true, kept: 'unsaved' },
+        { name: 'broken', bytes: 1024, isDirectory: true, kept: 'unsure' },
+        { name: 'today', bytes: 512, isDirectory: true },
+      ],
+    }),
+  })
+  await settle()
+  const said = [...m.host.querySelectorAll('[data-cy="storage-kept"]')]
+  expect(said.map((one) => one.textContent)).toEqual(['2 kept: unsaved work'])
+  expect(said[0]!.closest('[data-part]')?.getAttribute('data-part')).toBe('temp-files')
+  m.host.querySelector<HTMLButtonElement>('[aria-label="Open Temporary files"]')!.click()
+  await settle()
+  expect(
+    [...m.host.querySelectorAll('.drilled-row')].map(
+      (row) => row.querySelector('[data-cy="storage-entry-kept"]')?.textContent ?? null,
+    ),
+  ).toEqual(['Has unsaved work', 'May have unsaved work', null])
 })

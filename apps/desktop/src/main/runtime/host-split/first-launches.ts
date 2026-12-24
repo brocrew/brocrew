@@ -3,6 +3,8 @@ import { DEFAULT_PROFILE_ID, assertProfileMayBeCreated } from '../../profiles'
 import { ProviderConnectionUnavailable } from '../../providers/index'
 import type { AgentToLaunch, LaunchedAgent } from '../../agent-launch'
 import type { CreateSessionInput, CreatedSession } from '../../../shared/runtime-ipc'
+import { ROOTS_SCOPE } from '../../../shared/identity'
+import { pieceCalled } from '../../../shared/piece-called'
 import { BUILT_IN_SKILLS_FAILURE } from '../../../shared/built-in-skills'
 import type { KeptPromptStart } from '../../../shared/instruction-contracts'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -38,12 +40,13 @@ interface FirstLaunchesHost {
     slot: SessionSlot,
     agent: Pick<
       AgentToLaunch,
-      'provider' | 'connectionId' | 'profileId' | 'folder' | 'context' | 'pack'
+      'provider' | 'connectionId' | 'profileId' | 'address' | 'folder' | 'context' | 'pack'
     >,
   ): Promise<LaunchedAgent>
   instructionContext: LaunchInstructionFacts['instructionContext']
   theSelectedModel: AgentKnowledgeAndSettings['theSelectedModel']
   agentToolsForSession(sessionId: string): AgentToolset
+  addressOf(conversation: string): string
   awaitLaunch: Launching['awaitLaunch']
   runtimeWithPlugins: ReturnType<typeof runtimePluginAttachments>
   theWorkFoldersALaunchCarries(conversation: string): string[]
@@ -137,12 +140,16 @@ export class FirstLaunches {
     const connection = this.deps.door.chosen(input.provider, runsOn)
     slot.connectionId = connection.id
     const removals = this.host.removalsOf(connection.id)
+    // Its number is taken before the start, which names a folder by it.
+    const rootNumber =
+      recorded || parent !== null ? undefined : this.deps.store.numberUnder(ROOTS_SCOPE)
     // Everything else in the agent's folders for this start: the sign-in, the skills and the
     // instruction files.
     const agent = await this.host.launchAnAgent(slot, {
       provider: input.provider,
       connectionId: connection.id,
       profileId,
+      address: rootNumber === undefined ? this.host.addressOf(id) : pieceCalled([rootNumber]),
       folder,
       // The folder as asked; the launch answers with the one it runs in, which differs on a server.
       context: () => this.host.instructionContext(profileId, folder, parent, id),
@@ -277,6 +284,7 @@ export class FirstLaunches {
               model,
               ...(planMode !== undefined ? { planMode } : {}),
               ...(spawn?.parentSessionId == null ? {} : { parentSessionId: spawn.parentSessionId }),
+              ...(rootNumber === undefined ? {} : { rootNumber }),
               ...(handle.launchedAs ? { launchedAs: handle.launchedAs } : {}),
             })
           },

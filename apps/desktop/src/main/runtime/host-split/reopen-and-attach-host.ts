@@ -32,13 +32,14 @@ export interface ReopenAndAttachHost {
     slot: SessionSlot,
     agent: Pick<
       AgentToLaunch,
-      'provider' | 'connectionId' | 'profileId' | 'folder' | 'context' | 'pack'
+      'provider' | 'connectionId' | 'profileId' | 'address' | 'folder' | 'context' | 'pack'
     >,
   ): Promise<LaunchedAgent>
   now(): number
   sessionLives(): SessionLives
   theSelectedModel: AgentKnowledgeAndSettings['theSelectedModel']
   agentToolsForSession(sessionId: string): AgentToolset
+  addressOf(conversation: string): string
   whyNotOurs(slot: SessionSlot): string | null
   awaitLaunch: Launching['awaitLaunch']
   readThreadLeads: ConversationInspection['readThreadLeads']

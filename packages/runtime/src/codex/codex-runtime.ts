@@ -196,6 +196,7 @@ export class CodexSessionHandle implements SessionHandle {
     managedPluginObserver?: ManagedPluginObserver,
     apiKey?: string,
     private readonly signIn?: CodexFolderSignIn,
+    private readonly tempFolder?: string,
   ) {
     this._targetRef = targetRef ?? null
     this.managedPluginReadiness = new ManagedPluginSessionReadiness(
@@ -516,10 +517,12 @@ export class CodexSessionHandle implements SessionHandle {
     approvalMode: ApprovalMode | undefined,
     folders: readonly string[],
   ): readonly string[] {
-    const roots = workRootsFor(
-      approvalMode,
-      this.sharedSkillsRoot ? [...new Set([...folders, this.sharedSkillsRoot])] : folders,
-    )
+    const roots = workRootsFor(approvalMode, [
+      ...new Set([
+        ...folders,
+        ...[this.sharedSkillsRoot, this.tempFolder].filter((one) => one !== undefined),
+      ]),
+    ])
     for (const root of roots) this.workFoldersSent.add(root)
     return roots
   }

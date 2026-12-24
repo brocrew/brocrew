@@ -4,6 +4,7 @@ import {
   isStorageLocation,
   type CacheClearReply,
   type CacheClearState,
+  type KeptWhy,
   type PruneReply,
   type StorageAction,
   type StorageDirectory,
@@ -20,6 +21,8 @@ export interface StorageActions {
   /** Electron's HTTP cache API preserves cookies, sessions, files, plugins and recovery copies. */
   readonly clearCache: () => Promise<void>
   readonly pruneBackups: () => Promise<number>
+  /** What the last clearing of the temp folder kept, by name. */
+  readonly keptTempFiles?: () => ReadonlyMap<string, KeptWhy>
   readonly isAppWindow: (event: IpcMainInvokeEvent) => boolean
 }
 
@@ -121,7 +124,14 @@ export function registerStorageIpc(
   )
   ipc.handle(STORAGE_CHANNELS.measure, async (event): Promise<StorageOverview> => {
     const result = await read(event, { kind: 'measure' })
-    return result.ok ? (result.value as StorageOverview) : failedOverview(result.error)
+    if (!result.ok) return failedOverview(result.error)
+    const overview = result.value as StorageOverview
+    const kept = actions.keptTempFiles?.().size ?? 0
+    if (kept === 0) return overview
+    return {
+      ...overview,
+      parts: overview.parts.map((part) => (part.id === 'temp-files' ? { ...part, kept } : part)),
+    }
   })
   ipc.handle(
     STORAGE_CHANNELS.children,
@@ -140,7 +150,17 @@ export function registerStorageIpc(
       const request: StorageRequest = { kind: 'children', location }
       const joins = isToolCachesRead(request) && location.segments.length === 0
       const result = await (joins ? readToolCaches : read)(event, request)
-      return result.ok ? (result.value as StorageDirectory) : { ...fallback, error: result.error }
+      if (!result.ok) return { ...fallback, error: result.error }
+      const directory = result.value as StorageDirectory
+      if (location.part !== 'temp-files' || location.segments.length > 0) return directory
+      const kept = actions.keptTempFiles?.()
+      return {
+        ...directory,
+        entries: directory.entries.map((entry) => {
+          const why = kept?.get(entry.name)
+          return why === undefined ? entry : { ...entry, kept: why }
+        }),
+      }
     },
   )
   ipc.handle(STORAGE_CHANNELS.reveal, async (event, location: unknown): Promise<StorageAction> => {

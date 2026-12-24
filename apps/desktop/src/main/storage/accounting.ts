@@ -26,6 +26,8 @@ export interface StorageRoots {
   readonly workspace: string
   readonly providers: string
   readonly output: string
+  /** The agents' temp folder. */
+  readonly temp?: string
   readonly database: readonly string[]
   readonly backups: readonly string[]
   readonly recovery?: string
@@ -67,6 +69,8 @@ export class StorageAccounting {
         return [this.roots.providers]
       case 'agent-output':
         return [this.roots.output]
+      case 'temp-files':
+        return this.roots.temp ? [this.roots.temp] : []
       case 'database':
         return this.roots.database
       case 'backups':

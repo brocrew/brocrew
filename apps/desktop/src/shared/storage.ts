@@ -7,6 +7,7 @@ export const STORAGE_PART_IDS = [
   'plugins',
   'cache',
   'app-resources',
+  'temp-files',
   'other-app-data',
   'other-workspaces',
   'tool-caches',
@@ -18,6 +19,8 @@ export const OVERVIEW_PART_IDS = STORAGE_PART_IDS.filter((id) => id !== 'tool-ca
 
 /** The data folder's folder of per-piece output folders, made by earlier versions of the app. */
 export const WORKER_OUTPUT_DIRNAME = 'worker-output'
+/** Why an unused item stays in the temp folder: work saved nowhere else, or nothing could tell. */
+export type KeptWhy = 'unsaved' | 'unsure'
 export interface StorageLocation {
   readonly part: StoragePartId
   readonly segments: readonly string[]
@@ -38,6 +41,8 @@ export interface StoragePart {
   readonly bytes: number | null
   readonly partial: boolean
   readonly error?: StorageError
+  /** How many unused temp items were kept for their unsaved work. */
+  readonly kept?: number
 }
 export interface StorageOverview {
   /** Sum of the measured parts, excluding unavailable parts. */
@@ -48,7 +53,11 @@ export interface StorageOverview {
   readonly partial: boolean
   readonly error?: StorageError
 }
-export type StorageEntry = { readonly name: string; readonly revealable?: false } & (
+export type StorageEntry = {
+  readonly name: string
+  readonly revealable?: false
+  readonly kept?: KeptWhy
+} & (
   | {
       readonly bytes: number
       readonly isDirectory: boolean

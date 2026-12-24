@@ -5,6 +5,7 @@ import { providerHomesRoot } from '../profiles'
 import { resourcesRoot } from '../resources/resources'
 import { pastedImagesRoot } from '../runtime/pasted-image'
 import { brobotWorkspace } from '../runtime/workspace'
+import { tempFolder } from '../temp-files/folder'
 import { defaultDataFolder } from '../data-folder'
 import { workspacesIn, workspaceListFile, NEW_WORKSPACES_FOLDER } from '../workspaces'
 import { readRoutingFile } from '../workspace-routing-store'
@@ -26,6 +27,7 @@ export function storageRoots(
     workspace: brobotWorkspace(data),
     providers: providerHomesRoot(data),
     output: join(data, WORKER_OUTPUT_DIRNAME),
+    temp: tempFolder(data),
     database: [databaseFile(data), ...SIDECARS.map((suffix) => databaseFile(data) + suffix)],
     backups: [backupsDir(data), recoveryDir(data)],
     recovery: recoveryDir(data),

@@ -17,6 +17,7 @@ import { ipcMain } from './app-ipc'
 import startStorageWorker from './db/storage.worker?nodeWorker'
 import { StorageService } from './storage/service'
 import { storageRoots, storageScope } from './storage/host-roots'
+import { clearTempFilesDaily } from './temp-files/daily'
 import { startEventRetention } from './storage/event-retention'
 import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
 import { clearHttpCache } from './storage/cache'
@@ -423,7 +424,9 @@ function registerIpc(
         }),
       ),
   )
-  stopStorageIpc = registerStorageIpc(ipcMain, storage, {
+  const tempFiles = clearTempFilesDaily(storageData, storageMaintenance)
+  const stopStorageCalls = registerStorageIpc(ipcMain, storage, {
+    keptTempFiles: tempFiles.kept,
     reveal: (path) => shell.showItemInFolder(path),
     clearCache: () => clearHttpCache(storage, () => session.defaultSession.clearCache()),
     pruneBackups: recoveryCopies.pruneBackups,
@@ -432,6 +435,10 @@ function registerIpc(
       !event.sender.isDestroyed() &&
       event.senderFrame === event.sender.mainFrame,
   })
+  stopStorageIpc = () => {
+    tempFiles.stop()
+    stopStorageCalls()
+  }
   stopVoiceIpc = registerVoiceIpc(
     ipcMain,
     new VoiceService((state) => {

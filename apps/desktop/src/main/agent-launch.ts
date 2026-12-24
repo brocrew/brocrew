@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { AgentRuntime, ProviderRuntimeContext } from '@brobot2/runtime'
 import type { RemoteRuntime } from '@brobot2/runtime/remote'
 import {
@@ -56,6 +57,8 @@ export interface AgentToLaunch {
   readonly connectionId: string
   /** Whose home the program runs in. */
   readonly profileId: string
+  /** What names the conversation, in its own part of the temp folder. */
+  readonly address: string
   /** The folder it runs in, already asked about with {@link AgentDoor.workingFolder}. */
   readonly folder: string
   /** What the app knows of the conversation, for the instructions that go into the folder. */
@@ -83,7 +86,7 @@ export interface LaunchedAgent {
   /** What the program's start or resume is told about the folder. */
   readonly folderOptions: Pick<
     ProviderRuntimeContext,
-    'builtInSkills' | 'sharedSkillsRoot' | 'beforeSkillDiscovery'
+    'builtInSkills' | 'sharedSkillsRoot' | 'beforeSkillDiscovery' | 'tempFolder' | 'scratchFolder'
   > & { readonly providerHome: string }
   /**
    * Read once the program has started, which writes some of these files itself. On a server it is
@@ -213,6 +216,7 @@ export function withAgentLaunch(
       }
       const launched = await door.launch(agent.connectionId, profileId, agent.owned)
       const providerHome = launched.folder
+      const tempFolder = folders.tempFolder?.()
       const { instructions, builtInSkills } = await prepareBeforeStart(
         folders,
         { provider, profileId, cwd, providerHome, context: agent.context() },
@@ -226,7 +230,13 @@ export function withAgentLaunch(
         renewal: launched.renewal,
         instructions,
         builtInSkills,
-        folderOptions: { providerHome, ...skillOptions(builtInSkills, folders) },
+        folderOptions: {
+          providerHome,
+          ...skillOptions(builtInSkills, folders),
+          ...(tempFolder === undefined
+            ? {}
+            : { tempFolder, scratchFolder: join(tempFolder, agent.address) }),
+        },
         afterStart: () => {
           const { config, memoryNotes } = readAfterStart(folders, provider, providerHome)
           return {

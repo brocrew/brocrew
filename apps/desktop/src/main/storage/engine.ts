@@ -48,6 +48,8 @@ export class StorageEngine {
     private readonly cancelled: () => boolean = () => false,
     private readonly progressed: () => void = () => {},
   ) {
+    // Electron shows a file named `.asar` as a folder, and keeps one it has looked in open.
+    process.noAsar = true
     this.plan = new StorageAccounting(roots)
     this.allowance = bounds.entries
   }
@@ -251,10 +253,8 @@ export class StorageEngine {
         if (!this.plan.allowed(part, segments, true)) return 0
         return this.plan.counts(part, actual, segments) ? stat.size : 0
       }
-      if (!stat.isDirectory()) {
-        state.error ??= 'unavailable'
-        return 0
-      }
+      // A running program's socket takes no space.
+      if (!stat.isDirectory()) return 0
       if (!this.plan.mayContain(part, actual, segments)) {
         if (rootState) rootState.started = true
         return 0
@@ -428,10 +428,7 @@ export class StorageEngine {
           const stat = await lstat(safe)
           if (stat.isDirectory() && !this.plan.mayContain(location.part, safe, entry.segments))
             return true
-          if (!stat.isFile() && !stat.isDirectory()) {
-            state.error ??= 'unavailable'
-            return true
-          }
+          if (!stat.isFile() && !stat.isDirectory()) return true
           if (stat.isFile() && !this.plan.counts(location.part, safe, entry.segments)) return true
           if (
             location.part === 'backups' &&

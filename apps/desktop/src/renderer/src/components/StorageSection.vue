@@ -15,6 +15,8 @@ import {
   storageFigure,
   storageEntrySize,
   storageMeasured,
+  storageKept,
+  STORAGE_KEPT_WHY,
   saidWithTheTime,
 } from '../lib/storage-words'
 import { platformHere } from '../lib/this-computer'
@@ -347,6 +349,7 @@ onMounted(() => {
           <div class="storage-copy">
             <h3>{{ STORAGE_PARTS[part.id].name }}</h3>
             <p>{{ STORAGE_PARTS[part.id].meaning }}</p>
+            <p v-if="part.kept" data-cy="storage-kept">{{ storageKept(part.kept) }}</p>
           </div>
           <div class="storage-action">
             <template v-if="part.id === 'backups'"
@@ -421,6 +424,9 @@ onMounted(() => {
         >
           {{ entry.name }}</button
         ><span v-else>{{ entry.name }}</span
+        ><span v-if="entry.kept" class="entry-kept" data-cy="storage-entry-kept">{{
+          STORAGE_KEPT_WHY[entry.kept]
+        }}</span
         ><strong>{{ storageEntrySize(entry) }}</strong
         ><StorageRevealLink
           v-if="!entry.isLink && entry.revealable !== false"
@@ -680,6 +686,10 @@ onMounted(() => {
   font-size: var(--type-small);
   font-weight: var(--fw-semibold);
   font-variant-numeric: tabular-nums;
+}
+.entry-kept {
+  color: var(--muted);
+  font-size: var(--type-small);
 }
 .smaller-items {
   margin: 0;

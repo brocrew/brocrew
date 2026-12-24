@@ -439,18 +439,13 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
     return (workSql().last.get(scope) as { last: number }).last
   }
 
-  const openRoot = (owner: string, at: number, title: string | null = null): void => {
-    workSql().insert.run(
-      newWorkId(),
-      null,
-      bumpSequence(ROOTS_SCOPE),
-      owner,
-      null,
-      title,
-      null,
-      null,
-      at,
-    )
+  const openRoot = (
+    owner: string,
+    at: number,
+    title: string | null = null,
+    number = bumpSequence(ROOTS_SCOPE),
+  ): void => {
+    workSql().insert.run(newWorkId(), null, number, owner, null, title, null, null, at)
   }
 
   // One snapshot's work rows never change, so a window read walks each chain once.

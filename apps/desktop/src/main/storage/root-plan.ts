@@ -60,6 +60,7 @@ export async function canonicalStorageRoots(
     workspace: mapped(roots.workspace),
     providers: mapped(roots.providers),
     output: mapped(roots.output),
+    ...(roots.temp ? { temp: mapped(roots.temp) } : {}),
     database: roots.database.map(mapped),
     backups: roots.backups.map(mapped),
     recovery: roots.recovery ? mapped(roots.recovery) : undefined,

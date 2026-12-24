@@ -1,6 +1,7 @@
 import { isToolCachesRead, type StorageRequest } from '../storage/service'
 import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
+import { clearTempFiles } from '../temp-files/clear'
 import { trimOldEvents, type EventTrimWrite } from './event-retention'
 import { describeOpenFailure, openWorkspaceDatabase } from './open-workspace-database'
 import { inspectCompaction, writeCompactedWorkspace } from './workspace-compaction'
@@ -17,6 +18,10 @@ if (port) {
     try {
       if ('maintenance' in workerData) {
         const request = workerData.maintenance
+        if (request.kind === 'clear-temp-files') {
+          port.postMessage({ ok: true, value: clearTempFiles(request.data) })
+          return
+        }
         if (request.kind === 'inspect') {
           port.postMessage({ ok: true, value: inspectCompaction(request.file) })
           return

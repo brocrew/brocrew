@@ -94,6 +94,7 @@ export class ReopenAndAttach {
         provider: row.provider,
         connectionId: connection.id,
         profileId,
+        address: this.host.addressOf(sessionId),
         folder: row.cwd,
         context: () =>
           this.host.instructionContext(row.profileId, row.cwd, slot.spawnedBy, sessionId),

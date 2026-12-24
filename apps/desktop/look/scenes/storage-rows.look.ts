@@ -11,6 +11,7 @@ const sizes: Record<Exclude<StoragePartId, 'tool-caches'>, number> = {
   backups: 0.25,
   'app-resources': 0.25,
   'agent-output': 0.1,
+  'temp-files': 3.7,
   cache: 0.1,
   'other-app-data': 0.8,
   'other-workspaces': 2,
@@ -26,6 +27,7 @@ scene('storage-rows', async (stage) => {
       bytes: Math.round(sizes[id] * GiB),
       partial: id === 'workspace' || id === 'other-app-data',
       ...(id === 'workspace' ? { error: 'limit' as const } : {}),
+      ...(id === 'temp-files' ? { kept: 3 } : {}),
     }))
     const mounted = await storageWindow(stage, {
       totalBytes: parts.reduce((sum, part) => sum + part.bytes, 0),

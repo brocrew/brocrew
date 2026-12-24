@@ -61,6 +61,10 @@ export interface ProviderRuntimeContext {
   builtInSkills?: BuiltInSkillsContext
   /** The writable skills root shared by every profile. */
   sharedSkillsRoot?: string
+  /** Where every agent may put throwaway files. */
+  tempFolder?: string
+  /** Where the provider's program keeps its own scratch files for this conversation. */
+  scratchFolder?: string
   /** Hide retained native originals before a provider reads its skill catalogue. */
   beforeSkillDiscovery?: () => Promise<void>
   approvalMode?: ApprovalMode
