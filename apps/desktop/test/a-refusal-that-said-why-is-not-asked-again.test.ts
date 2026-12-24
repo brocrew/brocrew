@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuthUnavailableError } from '@brobot2/runtime'
+import { AuthUnavailableError, StartFailed } from '@brobot2/runtime'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -417,6 +417,17 @@ describe('§3 · the renderer’s store over main’s own dispatcher — the wor
       expect(wordOf(store)).toBe(word)
     },
   )
+
+  it.each([
+    { printed: 'ENOSPC: no space left on device', detail: 'ENOSPC: no space left on device' },
+    { printed: undefined, detail: null },
+  ])('what a program printed as it failed to start reaches Details: $detail', async (told) => {
+    gate.startFails = () => new StartFailed('the program exited', { printed: told.printed })
+    const store = theWindowsStore()
+    expect(await store.create(start())).toBeNull()
+    expect(store.launchError.value).toBe("Claude couldn't start. Try again.")
+    expect(store.launchDetail.value).toBe(told.detail)
+  })
 
   it('⚑ THE CONTROL — a refusal main cannot name is still a rejection: the sentence, and no word', async () => {
     homeFails = () => new Error('providerHome ancestor passes through a symlink')

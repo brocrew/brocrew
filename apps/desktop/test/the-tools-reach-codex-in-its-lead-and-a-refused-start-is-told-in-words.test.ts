@@ -1293,12 +1293,6 @@ describe('§6 to §8 · what a failed start says at each door', () => {
       const failed = await personOpens('writer').catch((error: Error) => error.message)
       expect(failed).toBe("Claude couldn't start. Try again.")
       expect(failed).not.toContain('stderr tail')
-
-      const printed = 'no space left on device'
-      gate.startFails = () => new StartFailed('codex app-server exited', { printed })
-      expect(await create({ answerARefusal: true })).toMatchObject({
-        refused: { reason: 'launch', detail: printed },
-      })
     })
 
     it('a message to a stopped conversation and the reopen under it say the refusal in its words, and the person’s words are not sent', async () => {

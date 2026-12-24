@@ -901,10 +901,9 @@ onUnmounted(() => {
                stays entered until the user leaves it. The `v-else` remains as the backstop it always
                should have been: a record whose `meta` has not arrived yet has nothing to draw, and a
                blank pane would be worse than the launcher. -->
-          <!-- ⚑ **The model picker reads BroBot's own lists, already being held** (435, UI-012).
-               {@link listsShown} has read them on mount, so the front door's picker costs no new
-               provider child. ⛔ **`choices` is held HERE and not in the component**: see
-               {@link launchChoices}, and `210` for the defect that makes it a rule. -->
+          <!-- The model picker reads BroBot's own lists, which {@link listsShown} read on mount, so it
+               costs no new provider child. `choices` is held here and not in the component: see
+               {@link launchChoices}. -->
           <template v-else>
             <LaunchChoicesStatus
               v-if="frontDoorChoiceError"
