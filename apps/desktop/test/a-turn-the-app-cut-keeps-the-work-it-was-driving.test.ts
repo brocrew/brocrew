@@ -85,6 +85,12 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     }
     const restarted = (id: string): number =>
       ledger(id).filter((event) => event.type === 'work_restarted').length
+    /** The endings of its turns that say the app ended them: what a close writes. */
+    const appEndings = (id: string): number =>
+      ledger(id).filter(
+        (event) =>
+          event.type === 'turn' && event.state === 'interrupted' && event.wordOf === 'this-app',
+      ).length
     const toldItStalled = (lead: string): boolean =>
       ledger(lead).some(
         (event) =>
@@ -98,9 +104,12 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const { lead, worker } = await aGivenPieceIsCut('crash')
       starts(SOON, { turnsStayOpen: true })
       expect(restarted(worker)).toBe(0)
+      // The continuation says it was cut; the half answer is not marked beside it.
+      expect(appEndings(worker)).toBe(0)
       await waitFor(() => continuations(worker).length === 1, 'the continuation')
       await settle()
       expect(restarted(worker)).toBe(0)
+      expect(appEndings(worker)).toBe(0)
       expect(toldItStalled(lead)).toBe(false)
     })
 
@@ -656,6 +665,9 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       expect(stateOf(worker)).toEqual({ ended: 'not-same-account' })
       expect(restarted(worker)).toBe(1)
+      // ⚑ Once the continuation is let go, the half answer says the app ended it, once, after the
+      // work's own row; while the continuation was coming it said nothing.
+      expect(appEndings(worker)).toBe(1)
       const sent = await now.host.startAndSend(lead, 'how is it going?', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await waitFor(() => toldItStalled(lead), 'its giver to be told')

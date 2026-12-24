@@ -1324,9 +1324,16 @@ export class RuntimeHost implements LiveHost {
     const remoteStillOpen = new Set(
       store.startupRepairOwners('runs').filter((id) => recordedServerLaunch(store, id)),
     )
-    const leftRunning = this.restartCuts.whatACrashLeftRunning(
-      new Set([...elsewhere, ...remoteStillOpen]),
-    )
+    const notOurs = new Set([...elsewhere, ...remoteStillOpen])
+    const leftRunning = this.restartCuts.whatACrashLeftRunning(notOurs)
+    // The turns the stop found open, whether or not cuts are kept for continuing them.
+    const turnsFoundOpen = store
+      .whatACrashLeftRunning(notOurs)
+      .flatMap((left) =>
+        left.turn === null || left.lastAt === null
+          ? []
+          : [{ sessionId: left.sessionId, turn: left.turn.id, lastAt: left.lastAt }],
+      )
     let orphans = 0
     let stranded = 0
     const quitClosed = this.deps.store.whatTheQuitClosed()
@@ -1379,6 +1386,15 @@ export class RuntimeHost implements LiveHost {
           continuing.add(one)
       }
     }
+    // After the work they held is settled, because a piece's stall reads the rows in order. A cut a
+    // continuation is planned for is marked if the continuation is let go, not before.
+    const markWhatTheStopCut = (only?: string): void => {
+      for (const { sessionId, turn, lastAt } of turnsFoundOpen) {
+        if (continuing.has(sessionId) || (only !== undefined && sessionId !== only)) continue
+        if (launchedAt - lastAt > RESTART_STOPPED_WITHIN_MS) continue
+        this.deps.store.markTheCutTurn(sessionId, turn, repairTime())
+      }
+    }
     const repairWork = (owners?: ReadonlySet<string>): void => {
       undriven += this.deps.store.settleRestartedWork(
         repairTime(),
@@ -1416,6 +1432,7 @@ export class RuntimeHost implements LiveHost {
       asked += this.deps.store.settleStrandedRequests(repairTime(), openNow(), askedSkipped)
       readSchedulesAndCuts()
       repairWork()
+      markWhatTheStopCut()
       captureBackground()
     }
     const sayRepairs = (): void => {
@@ -1517,6 +1534,7 @@ export class RuntimeHost implements LiveHost {
           yield () => {
             const one = new Set([owner])
             repairWork(one)
+            markWhatTheStopCut(owner)
             captureBackground(one)
             host.startupRepairs.delete(owner)
           }

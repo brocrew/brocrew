@@ -373,6 +373,11 @@ export interface SessionStore
   beginGeneration(sessionId: string): number
   clearOrphanBuilds(running: ReadonlySet<string>, owners?: ReadonlySet<string>): number
   settleOrphanRuns(at: number, running: ReadonlySet<string>, owners?: ReadonlySet<string>): number
+  /**
+   * Writes the ending a close writes into a conversation whose turn the app found open at a start
+   * and closed `unknown`, when nothing in the conversation ends it yet; whether it wrote.
+   */
+  markTheCutTurn(sessionId: string, turnId: string, at: number): boolean
   whatACrashLeftRunning(running: ReadonlySet<string>): readonly LeftRunning[]
   recordedTurnOpening(sessionId: string, turnId: string): UserTurnEvent | null
   recordedTurnMessage(
