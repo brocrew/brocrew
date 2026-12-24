@@ -50,6 +50,7 @@ export function notice(
   level: NoticeItem['level'],
   text: string,
   providersWords = false,
+  detail?: string,
 ): NoticeItem {
   const item: NoticeItem = {
     kind: 'notice',
@@ -57,6 +58,7 @@ export function notice(
     level,
     text,
     ...(providersWords ? { providersWords: true as const } : {}),
+    ...(detail === undefined ? {} : { detail }),
   }
   state.items.push(item)
   return item

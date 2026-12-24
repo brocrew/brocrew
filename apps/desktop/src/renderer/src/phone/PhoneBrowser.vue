@@ -614,6 +614,7 @@ onUnmounted(() => {
           :busy="(connected && (starting || resolving)) || choiceError !== null"
           :error="conversationStore?.launchError.value ?? null"
           :refused-as="conversationStore?.launchRefusal.value ?? null"
+          :error-detail="conversationStore?.launchDetail.value ?? null"
           :draft="drafts.read(newDraft)"
           :handing="drafts.paths.handing(newDraft)"
           :default-provider="defaultProvider"

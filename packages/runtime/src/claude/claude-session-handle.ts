@@ -174,6 +174,8 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   private initRead = false
+  /** It gave a result, so it ran, whatever ended it next. */
+  private answered = false
 
   private resetPending: { readonly from: string } | null = null
 
@@ -525,6 +527,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     try {
       for await (const message of this.query) {
         if (this.terminated) break
+        if (message.type === 'result') this.answered = true
         this.endings.observe(message, this.machine)
         let fatalReported = false
 
@@ -695,7 +698,14 @@ export class ClaudeSessionHandle implements SessionHandle {
 
   private finishUnexpected(reason: string, endedByThisAdapter = false): void {
     this.requests.settle()
-    this.machine.fatalError(reason, endedByThisAdapter)
+    const { printed } = this.child
+    this.machine.fatalError(
+      reason,
+      endedByThisAdapter,
+      this.initRead || this.answered || endedByThisAdapter
+        ? undefined
+        : { ...(printed === undefined ? {} : { printed }) },
+    )
     this.releaseProvider()
   }
 

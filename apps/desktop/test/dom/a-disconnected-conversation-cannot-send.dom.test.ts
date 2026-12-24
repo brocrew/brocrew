@@ -5,8 +5,12 @@ import { META, mount, paneProps, record, unmountAll } from './harness'
 
 afterEach(unmountAll)
 
-function open(state: 'live' | 'disconnected', error: string | null = null) {
-  const r = record([{ type: 'status', state: 'idle' }] as never)
+function open(
+  state: 'live' | 'disconnected',
+  error: string | null = null,
+  events: readonly object[] = [],
+) {
+  const r = record([{ type: 'status', state: 'idle' }, ...events] as never)
   r.error = error
   r.meta = { ...META, liveness: { ...META.liveness, state, since: 0 } }
   const sent: unknown[][] = []
@@ -48,4 +52,21 @@ it.each(['disconnected', 'live'] as const)(
 it('any other failure still shows while the link is down', () => {
   const { view } = open('disconnected', 'Fictional refusal.')
   expect(view.q('session-error').textContent).toContain('Fictional refusal.')
+})
+
+it('a failure the conversation’s last line already says is not said again above the composer', () => {
+  const message = "Claude couldn't start. Try again."
+  const failed = {
+    type: 'error',
+    message: 'Claude Code process exited with code 1',
+    fatal: true,
+    didNotStart: { printed: 'ENOSPC: no space left on device' },
+    presentation: { message, level: 'error', terminal: true },
+  }
+  const { view } = open('live', message, [failed])
+  expect(view.all('session-error')).toHaveLength(0)
+  expect(view.all('what-the-notice-says').map((one) => one.textContent)).toEqual([message])
+  expect(view.all('error-details-text').map((one) => one.textContent)).toEqual([
+    failed.didNotStart.printed,
+  ])
 })

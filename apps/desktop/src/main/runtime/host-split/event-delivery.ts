@@ -1,7 +1,11 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { sessionSignInKey } from './sign-ins'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
-import type { ProvidersChangedMessage, RuntimeEventMessage } from '../../../shared/runtime-ipc'
+import {
+  PROVIDER_NAME,
+  type ProvidersChangedMessage,
+  type RuntimeEventMessage,
+} from '../../../shared/runtime-ipc'
 import type { CalendarSource } from '../../../shared/schedule-wake'
 import type { OpenTurn } from '../../db/session-store'
 import { providerAuthPolicies } from '../../providers/index'
@@ -12,6 +16,7 @@ import { promptUpdatesFor } from '../kept-prompt-start'
 import { RecordWriteFailed } from '../record-write'
 import { receiptStamp } from '../schedule-evidence'
 import type { SessionEnding, WhatAFailedTurnWasFor } from '../session-disclosures'
+import { couldNotStart } from '../session-unavailable'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 import { type HostedSession, TURN_ENDINGS } from './hosted-session'
@@ -331,7 +336,14 @@ export class EventDelivery {
         : [...session.finishedSinceItsLastTurn, ended]
     }
     if (event.type === 'error' && event.fatal && !this.host.providerFailedWith().has(session.id)) {
-      this.host.providerFailedWith().set(session.id, event.message)
+      this.host
+        .providerFailedWith()
+        .set(
+          session.id,
+          event.didNotStart === undefined
+            ? `Your message did not go in: ${event.message}`
+            : couldNotStart(PROVIDER_NAME[session.provider]),
+        )
     }
     if (
       event.type === 'error' &&

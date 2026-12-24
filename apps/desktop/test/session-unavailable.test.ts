@@ -230,6 +230,21 @@ describe('the sentence a refused open shows a person (100)', () => {
     })
   })
 
+  it.each([
+    ['claude', 'Claude'],
+    ['codex', 'Codex'],
+    ['opencode', 'OpenCode'],
+  ] as const)(
+    '%s that can’t start is named, with what to do, new or reopened',
+    (provider, name) => {
+      const said = `${name} couldn't start. Try again.`
+      expect(describeUnavailable('its-provider-could-not-be-started', { provider })).toBe(said)
+      expect(
+        describeUnavailable('its-provider-could-not-be-started', { provider, reopening: true }),
+      ).toBe(said)
+    },
+  )
+
   it('states the idle interval separately from total opening time and requests cancellation', () => {
     const expired = describeUnavailable('took-too-long', {
       waitedForMs: 15_000,

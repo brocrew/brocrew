@@ -9,6 +9,7 @@ import {
   type RuntimeCommandResult,
 } from '../../shared/runtime-ipc'
 import { DISCONNECTED_BLOCK } from '../../shared/runtime-ipc-parts/session-state'
+import { startFailureOf } from '@brobot2/runtime'
 import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 import type { RuntimeEventSink, RuntimeHost } from './runtime-host'
 import type { MainThreadWork } from '../stall-watch'
@@ -83,8 +84,13 @@ export async function executeRuntimeCommand(
         if (reason === null) throw error
         // Electron logs a rejected handler's error but not an answered one, so log it here.
         console.warn(`runtime command createSession was refused (${reason}) and answered:`, error)
+        const detail = startFailureOf(error)?.printed
         return {
-          refused: { reason, said: error instanceof Error ? error.message : String(error) },
+          refused: {
+            reason,
+            said: error instanceof Error ? error.message : String(error),
+            ...(detail === undefined ? {} : { detail }),
+          },
         } satisfies Answer<'createSession'>
       }
     case 'send':

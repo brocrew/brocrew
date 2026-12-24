@@ -869,6 +869,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly askAgainOnceItArrived = new Set<string>()
 
+  /** What a person whose message did not go in is told of the failure that stopped it. */
   private readonly providerFailedWith = new Map<string, string>()
 
   private readonly heldAtAStop = new Map<string, QueuedMessage[]>()
@@ -2544,15 +2545,23 @@ export class RuntimeHost implements LiveHost {
         this.theWorldMoved('conversations')
         this.theWorldMoved('agents')
       }
-      throw this.firstMessageStarts.refusalTranslated(this.aRefusalAPersonReads(error, id))
+      throw this.firstMessageStarts.refusalTranslated(
+        this.aRefusalAPersonReads(error, id, false, input.provider),
+      )
     } finally {
       slot.settle()
     }
   }
 
-  private aRefusalAPersonReads(failed: unknown, id: string, reopening = false): unknown {
+  private aRefusalAPersonReads(
+    failed: unknown,
+    id: string,
+    reopening = false,
+    provider = this.giveWorkDoors.theProviderOfConversation(id),
+  ): unknown {
     return aRefusalAPersonReads(
       (conversation) => this.addressOf(conversation),
+      provider,
       failed,
       id,
       reopening,

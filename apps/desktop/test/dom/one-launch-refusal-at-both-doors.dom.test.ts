@@ -23,12 +23,13 @@ const REFUSED = 'The fictional launch was refused.'
 /** `LaunchRefusalBox`'s scope attribute: only elements its own template draws carry it. */
 const REFUSAL_SCOPE = (LaunchRefusalBox as { __scopeId?: string }).__scopeId
 
-function launcher(): Element {
+function launcher(errorDetail?: string): Element {
   return mount(
     NewConversation,
     {
       busy: false,
       error: REFUSED,
+      ...(errorDetail === undefined ? {} : { errorDetail }),
       draft: '',
       defaultProvider: 'codex',
       choices: NO_LAUNCH_CHOICES,
@@ -85,5 +86,13 @@ describe('one refusal box at both launch doors', () => {
       expect(box.querySelector('[data-cy="error-details-text"]'), `${door}: no Details`).toBeNull()
       unmountAll()
     }
+  })
+
+  it('what a program printed as it failed is behind Details', async () => {
+    const printed = 'ENOSPC: no space left on device'
+    const place = launcher(printed)
+    await nextTick()
+    expect(place.querySelector<HTMLDetailsElement>('[data-cy="error-details"]')?.open).toBe(false)
+    expect(place.querySelector('[data-cy="error-details-text"]')?.textContent).toBe(printed)
   })
 })

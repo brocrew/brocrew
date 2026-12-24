@@ -396,7 +396,11 @@ export class SessionMachine {
    * A session-ending error (e.g. the provider process died): the error, at most one
    * terminal `turn` for the open turn or burst, then `errored`.
    */
-  fatalError(message: string, endedByItsAdapter = false): void {
+  fatalError(
+    message: string,
+    endedByItsAdapter = false,
+    didNotStart?: { readonly printed?: string },
+  ): void {
     if (this.isTerminal) return
     // The freeze is taken before the error is emitted: `emit` is caller-supplied, and a caller
     // re-entering from it would otherwise get a second fatal error past an open guard.
@@ -409,6 +413,7 @@ export class SessionMachine {
       message,
       fatal: true,
       ...(endedByItsAdapter ? { endedByItsAdapter: true as const } : {}),
+      ...(didNotStart && { didNotStart }),
     })
     this.terminalizeErrored(endedTurn)
   }

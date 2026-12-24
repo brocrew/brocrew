@@ -206,6 +206,8 @@ export interface UnavailableContext {
   folder?: { readonly code: string; readonly path: string | null; readonly syscall?: string | null }
   /** Set when the gesture was a reopen, so the sentence continues the existing conversation. */
   reopening?: true
+  /** Which provider a start failed on, for the sentence to name. */
+  provider?: Provider
   /** For `its-session-is-gone`: the conversation's address, for the person to point a new one at. */
   address?: string
   /**
@@ -326,6 +328,9 @@ export function whatAFolderRefused(folder: UnavailableContext['folder']): {
   return { failed: could, fix: null }
 }
 
+/** What a person reads when a provider's program does not start, the same for each. */
+export const couldNotStart = (name = 'The provider'): string => `${name} couldn't start. Try again.`
+
 /** The sentence a person reads: no session id, owner id or internal state name. */
 export function describeUnavailable(reason: Unavailable, context: UnavailableContext = {}): string {
   const seconds = (ms: number): string => `${Math.round(ms / 1000)}s`
@@ -430,9 +435,7 @@ export function describeUnavailable(reason: Unavailable, context: UnavailableCon
         : `This conversation did not open: ${cause}, so no conversation was made. Name ${model === null ? 'a model' : 'its effort'}, or start it again once ${on} answers.`
     }
     case 'its-provider-could-not-be-started':
-      return context.reopening === true
-        ? 'This conversation did not continue: its provider could not be started again. The conversation is kept; if its provider fails the same way next time, a person has to look — BroCrew records why in its log.'
-        : 'This conversation did not open: its provider could not be started, so no conversation was made. Start it again; if its provider fails the same way, a person has to look — BroCrew records why in its log.'
+      return couldNotStart(context.provider && PROVIDER_NAME[context.provider])
 
     case 'surface-gone':
       return 'The window that asked for this conversation went away before it opened, so no agent was started. Open it again.'

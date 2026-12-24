@@ -140,6 +140,10 @@
   font-size: var(--type-caption);
 }
 
+.pane-error + .error-details {
+  padding: var(--space-3) var(--space-11);
+}
+
 /* The plan bar's geometry, deliberately — it is the same kind of object in the same place: a
    standing property of the conversation with one gesture attached. What differs is the tint.
 

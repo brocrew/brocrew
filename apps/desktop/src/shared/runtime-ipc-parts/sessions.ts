@@ -124,6 +124,8 @@ export interface RefusedLaunch {
   readonly refused: {
     readonly reason: LaunchRefusal
     readonly said: string
+    /** What its program printed as it ended, for Details. */
+    readonly detail?: string
   }
 }
 
@@ -281,6 +283,8 @@ export interface FirstMessageNotSent {
     readonly refusedBy: FirstMessageRefusal
     /** The sentence a person reads. */
     readonly said: string
+    /** What its program printed as it ended, for Details. */
+    readonly detail?: string
     /**
      * The {@link LAUNCH_REFUSALS} word for a `the-start` refusal; null otherwise or when there
      * is none.

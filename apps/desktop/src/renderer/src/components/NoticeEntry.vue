@@ -7,6 +7,7 @@ import { useLineFold } from '../lib/line-fold'
 import { lostReplySentence } from '../lib/lost-reply'
 import { askedToStopSays, stopUnansweredSays } from '../lib/stop-unanswered'
 import type { AgentIdentity, Provider } from '../../../shared/runtime-ipc'
+import ErrorDetails from './ErrorDetails.vue'
 import { toldClause, type NoticeItem, type TranscriptItem } from '../lib/transcript'
 
 /** Session/turn lifecycle and errors, kept visible but out of the way. */
@@ -138,6 +139,7 @@ const told = computed(() => toldClause(props.item.told, props.item.toldInPart ==
         <p v-for="(detail, index) in item.signIn.details" :key="index">{{ detail }}</p>
       </div>
     </details>
+    <ErrorDetails v-if="item.detail" :detail="item.detail" />
     <span class="time" :class="{ 'line-time': item.level === 'warn' }" :title="fullTime(item.at)">{{
       clockTime(item.at)
     }}</span>
@@ -240,10 +242,11 @@ const told = computed(() => toldClause(props.item.told, props.item.toldInPart ==
   opacity: 0.6;
 }
 
-.notice-entry:has(.sign-in-details[open]) {
+.notice-entry:has(:is(.sign-in-details, .error-details)[open]) {
   flex-wrap: wrap;
 }
-.sign-in-details[open] {
+.sign-in-details[open],
+.error-details[open] {
   flex-basis: 100%;
   order: 2;
 }
