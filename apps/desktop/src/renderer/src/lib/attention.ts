@@ -433,7 +433,12 @@ export function waitingOnYouCards<Conversation extends ConversationWithCards>(
   pressed: ReadonlyMap<string, CardPress>,
   nameOf: (slug: string) => string,
 ): AttentionRequest[] {
-  const here = attentionQueue(live, standingFor, nameOf)
+  const here = attentionQueue(live, standingFor, nameOf).map((row) => {
+    const press = pressed.get(row.key)
+    return row.refused === null && press?.refused && press.cardOrdinal === row.card?.ordinal
+      ? { ...row, refused: press.refused }
+      : row
+  })
   const there = cards.flatMap((card) => {
     const { sessionId, asked } = card
     if (card.routed === true || held(sessionId)?.control.requestItems.has(asked.id)) return []

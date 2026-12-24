@@ -747,7 +747,9 @@ export function withTheseToo(
 
 /** What the box holds once `sent` went: words added below or after it stay, and it does not. */
 function withoutTheSent(draft: string, sent: string): string {
-  const added = draft.startsWith(sent) ? draft.slice(sent.length) : null
+  // A phone's keyboard ends a word with a space, which more typing then follows directly.
+  const words = sent.trimEnd()
+  const added = draft.startsWith(words) ? draft.slice(words.length) : null
   return added !== null && /^(?:\s|$)/.test(added) ? added.trimStart() : draft
 }
 

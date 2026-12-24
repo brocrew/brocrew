@@ -71,8 +71,8 @@ export function phoneClient() {
       body: JSON.stringify(body),
     })
   /**
-   * A press ends when the Mac's answer is known, never on a guess: until then it is still out, so
-   * its screen says so and does not offer it again.
+   * A press ends when the Mac's answer is known, never on a guess: until then a message is still
+   * being sent, and its box offers no second Send.
    */
   function press<K extends PhoneCommand['kind']>(
     input: Extract<PhoneCommand, { kind: K }>,

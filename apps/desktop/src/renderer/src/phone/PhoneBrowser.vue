@@ -189,7 +189,7 @@ async function start(
   const store = conversationStore.value
   if (!store) return
   starting.value = true
-  let went = null as string | null
+  let went = null as SessionSnapshot | null
   try {
     await drafts.send(newDraft, async () => {
       return startConversation(store, input, text, attachments, {
@@ -197,7 +197,7 @@ async function start(
         approvalChosen: identities.value?.defaultApprovalModeChosen,
         saveApproval: (mode) => agentStore.setApprovalDefault(mode),
         opened(id) {
-          went = id
+          went = store.get(id)
           selected.value = id
           if (conversationStore.value !== store) void conversationStore.value?.look(id)
           companion.value?.showConversation(id)
@@ -214,10 +214,10 @@ async function start(
     // The phone linked again meanwhile: what this store has to say, the fresh one says.
     const now = conversationStore.value
     if (now === null || now === store) return
-    const said = went === null ? store.launchError.value : (store.get(went)?.error ?? null)
+    const said = went === null ? store.launchError.value : went.error
     if (said === null) return
     if (went === null) now.noteLaunchFailure(said)
-    else saidLate.set(went, said)
+    else saidLate.set(went.sessionId, said)
   } finally {
     starting.value = false
   }
@@ -353,8 +353,11 @@ async function send(
           choice,
           async continueIt(pair) {
             const came = await store.startAndSend(sessionId, text, attachments, pair)
-            if (selected.value === sessionId && came?.tookItsPlace && came.openHere)
+            if (selected.value === sessionId && came?.tookItsPlace && came.openHere) {
               selected.value = came.tookItsPlace
+              if (conversationStore.value !== store)
+                void conversationStore.value?.look(came.tookItsPlace)
+            }
             return came?.sent ?? false
           },
         }),

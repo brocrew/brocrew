@@ -2,7 +2,15 @@ import { chromium, type Page, type Route } from 'playwright'
 import { expect, it, vi } from 'vitest'
 import type { PhoneAccess } from '../src/main/phone/phone-access'
 import { oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
-import { askedOfAPerson, handover, routedProviderQuestion, SESSION } from './helpers/queue-fixtures'
+import {
+  askedOfAPerson,
+  handover,
+  PENDING,
+  REQUEST,
+  routedProviderQuestion,
+  SESSION,
+} from './helpers/queue-fixtures'
+import { createdSession } from './lib/created-session'
 import { deferred } from './helpers/test-timing'
 
 const withBrowser = it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')
@@ -159,6 +167,124 @@ withBrowser(
       expect(answerAction).not.toHaveBeenCalled()
       await done.click()
       await expect.poll(() => answerAction.mock.calls.length).toBe(1)
+    })
+  },
+  30_000,
+)
+
+withBrowser(
+  'a permission for a conversation the phone holds says on its card that the press was lost',
+  async () => {
+    const respondPermission = vi.fn(() => ({ outcome: 'taken' }))
+    const permission = PENDING[1]!
+    const card = {
+      sessionId: SESSION,
+      asked: permission.event,
+      at: permission.at,
+      ordinal: permission.ordinal,
+      provider: 'claude',
+      profileId: 'worker',
+      cwd: '/work/worker',
+      hasACommander: false,
+    }
+    const opened = handover([permission])
+    const base = oneConversationHost(opened, 'fictional-held-permission')
+    await withAPhone(
+      {
+        respondPermission,
+        look: () => opened,
+        personsQueue: () => ({ ...base.personsQueue(), pendingCards: [card] }),
+      },
+      async (phone, access) => {
+        await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+        await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()
+        await phone.locator(BOX).waitFor()
+        await phone.locator('.header-back').click()
+        await phone.getByRole('button', { name: /^Waiting on you/ }).click()
+        const waiting = phone.locator('section[aria-label="Waiting on you"]')
+        const allow = waiting.locator('[data-permission-decision="allow"]')
+        const held = holdTheNext(phone, 'respondPermission')
+        await allow.click()
+        await held
+        await linkAgain(phone, access)
+        await waiting.getByText('answer not sent. Send it again.').waitFor()
+        expect(respondPermission).not.toHaveBeenCalled()
+        await allow.click()
+        await expect.poll(() => respondPermission.mock.calls.length).toBe(1)
+        expect(respondPermission.mock.calls[0]).toEqual(expect.arrayContaining([SESSION, REQUEST]))
+      },
+    )
+  },
+  30_000,
+)
+
+const NEW = 'sess_fictional_new'
+function aStart() {
+  const connection = 'claude:api-key'
+  const model = 'fictional-model'
+  return {
+    providerLaunchChoices: () => ({
+      list: {
+        provider: 'claude',
+        models: [],
+        notAsked: null,
+        lastPicked: null,
+        startsOn: null,
+        standIn: null,
+      },
+      auth: { state: 'usable', login: 'api-key', loginBehindTheKey: true, expiresAt: null },
+      ready: true,
+      defaultConnectionId: connection,
+      defaultModel: { model, effort: null },
+      defaultModelToSend: null,
+    }),
+    resolveProviderLaunch: () => ({
+      provider: 'claude',
+      pickerProvider: 'claude',
+      connectionId: connection,
+      readiness: [{ provider: 'claude', ready: true }],
+    }),
+    agentIdentities: () => ({
+      identities: [],
+      foldersWithoutARow: [],
+      use: [],
+      defaultApprovalMode: 'ask',
+      externalMcpServers: [],
+    }),
+    providerConnections: () => [],
+    connectionReads: () => ({ kinds: () => [], list: () => [] }),
+    afterALaunch: async () => {},
+    createSession: vi.fn(async () => createdSession({ sessionId: NEW })),
+    look: () => ({ ...handover([]), sessionId: NEW }),
+  }
+}
+
+withBrowser.each([
+  ['its start never arrived', 'createSession', 1],
+  ['its first message never arrived', 'send', 1],
+] as const)(
+  'a new conversation keeps its words and says so when %s',
+  async (_when, kind, starts) => {
+    const send = vi.fn(async () => {})
+    const start = aStart()
+    await withAPhone({ ...start, send }, async (phone, access) => {
+      await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+      await phone.getByRole('button', { name: 'New', exact: true }).click()
+      const page = phone.locator('[data-screen="new"]')
+      await page.locator('textarea').fill(WORDS)
+      const held = holdTheNext(phone, kind)
+      await page.locator('[data-cy="send-prompt"]').click()
+      await held
+      await linkAgain(phone, access)
+
+      const screen = kind === 'send' ? phone.locator('[data-screen="conversation"]') : page
+      await screen.getByText(NOT_SENT, { exact: true }).waitFor()
+      expect(await screen.locator('textarea').inputValue()).toBe(WORDS)
+      expect(send).not.toHaveBeenCalled()
+
+      await screen.locator('[data-cy="send-prompt"]').click()
+      await expect.poll(() => send.mock.calls.length).toBe(1)
+      expect(start.createSession).toHaveBeenCalledTimes(starts)
     })
   },
   30_000,

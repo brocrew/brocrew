@@ -121,13 +121,38 @@ export function useQueueAnswers({
     const said = await send()
     await look()
     if (said === null || pressed.value.get(row.key)?.cardOrdinal !== cardOrdinal) return
-    const stillListed = !lastLookAnswered.value.decisions || stillAsked().has(row.key)
+    keepOnItsCard(row.key, identity, said)
+  }
+
+  function keepOnItsCard(
+    key: string,
+    identity: Pick<CardPress, 'cardOrdinal'>,
+    said: string,
+  ): void {
+    const stillListed = !lastLookAnswered.value.decisions || stillAsked().has(key)
     if (stillListed) {
-      pressed.value.set(row.key, { ...identity, sent: false, refused: said })
+      pressed.value.set(key, { ...identity, sent: false, refused: said })
       return
     }
-    pressed.value.delete(row.key)
+    pressed.value.delete(key)
     say(said)
+  }
+
+  /**
+   * The conversation's own record shows what became of the press, unless the phone linked again
+   * meanwhile: the store that held it is gone, so the card says it instead.
+   */
+  async function answerOnItsRecord(
+    answering: SessionStore,
+    row: Pick<PersonsQueueRow, 'key'>,
+    send: () => Promise<string | null>,
+    cardOrdinal: number | undefined,
+  ): Promise<void> {
+    pressed.value.delete(row.key)
+    const said = await send()
+    if (said === null || store() === answering) return
+    await look()
+    keepOnItsCard(row.key, cardOrdinal === undefined ? {} : { cardOrdinal }, said)
   }
 
   /**
@@ -178,7 +203,8 @@ export function useQueueAnswers({
       'permission' in answer
         ? answering.respondPermission(sessionId, requestId, answer.permission, cardOrdinal)
         : answering.respondUserInput(sessionId, requestId, answer.userInput, cardOrdinal)
-    if (answering.get(sessionId)?.control.requestItems.has(requestId)) void send()
+    if (answering.get(sessionId)?.control.requestItems.has(requestId))
+      void answerOnItsRecord(answering, row, send, cardOrdinal)
     else void answerWhereNobodyHolds(row, send, cardOrdinal)
   }
 
