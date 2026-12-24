@@ -277,6 +277,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const resetsAt = itsTurnMeetsTheLimit(a, 60 * 60_000)
       await settle()
       expect(turnsTheAppCutIn(now.db).read().cuts[a]?.kind).toBe('limit')
+      expect(saysOfItsStop(a)).toEqual(['carries on', 'no longer carries on'])
       await new Promise((resolve) => setTimeout(resolve, 4 * PROGRAM_WAIT + 300))
       await settle()
       expect(stateOf(a)).toBe('pending')

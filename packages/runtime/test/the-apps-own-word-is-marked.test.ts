@@ -63,7 +63,10 @@ describe('720 · R71 §1 — the machine marks the endings it writes itself', ()
     expect(errors(died.events)).toMatchObject([{ fatal: true, programStopped: {} }])
     const ended = aTurnIsOpen()
     ended.m.fatalError('another conversation answered', true)
-    expect(errors(ended.events)[0]).not.toHaveProperty('programStopped')
+    const neverBegan = aTurnIsOpen()
+    neverBegan.m.fatalError('it gave up', false, { printed: 'fictional' })
+    for (const { events } of [ended, neverBegan])
+      expect(errors(events)[0]).not.toHaveProperty('programStopped')
   })
 
   it('🔴 a fatal error’s terminal is the app’s word — the provider said nothing, it died', () => {

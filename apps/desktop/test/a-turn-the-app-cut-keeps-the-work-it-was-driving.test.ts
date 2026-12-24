@@ -125,6 +125,21 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(JSON.stringify(ledger(lead))).not.toContain('exited with code')
     })
 
+    it('a program that was to start again and could not: its giver hears that the work stopped', async () => {
+      const { lead, worker } = await aGivenPieceIsCut('running')
+      ;(now.stops as { startsFailFor?: string }).startsFailFor = 'agent-w'
+      handles
+        .filter((one) => one.ref.sessionId === providerIdOf(worker))
+        .at(-1)!
+        .simulateError('Claude Code process exited with code 1. stderr: fictional', true)
+      await waitFor(() => typeof stateOf(worker) === 'object', 'the cut to end')
+      expect(stateOf(worker)).toEqual({ ended: 'start-failed' })
+      await waitFor(() => toldItStalled(lead), 'its giver to be told')
+      const heard = ledger(lead).flatMap((one) => ('text' in one && one.text ? [one.text] : []))
+      expect(heard.at(-1)).toContain('its turn ended with this work still open')
+      expect(JSON.stringify(ledger(lead))).not.toContain('exited with code')
+    })
+
     it('after a crash, the launch says nothing of the work its continuation drives, and nobody is told it stopped', async () => {
       const { lead, worker } = await aGivenPieceIsCut('crash')
       starts(SOON, { turnsStayOpen: true })

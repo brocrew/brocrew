@@ -122,27 +122,35 @@ export class RestartCuts {
     try {
       kept.write(next)
       this.host.setCutsKept(next)
-      for (const [conversation, { kind, noticeId, state }] of Object.entries(next.cuts)) {
-        const was = before[conversation]
-        if (kind !== 'program' || typeof state !== 'object') continue
-        // The conversation says that it carries on by itself, which it now does not.
-        if (was?.noticeId === noticeId && !isFinal(was.state)) this.itDoesNotGoOn(conversation)
-      }
-      return true
     } catch (error) {
       console.warn(`runtime host could not keep the turns it cut: ${errorMessage(error)}`)
       return false
     }
+    this.sayWhichNoLongerGoOn(before, next.cuts)
+    return true
   }
 
-  private itDoesNotGoOn(conversation: string): void {
-    this.host.writeIntoItsLedger(conversation, {
-      type: 'error',
-      message: 'BroCrew does not start its program again.',
-      fatal: false,
-      wordOf: 'this-app',
-      programStopped: {},
-    })
+  /** A conversation said that it carries on by itself after its program stopped, and now does not. */
+  private sayWhichNoLongerGoOn(before: KeptCuts['cuts'], now: KeptCuts['cuts']): void {
+    for (const [conversation, was] of Object.entries(before)) {
+      const is = now[conversation]
+      // Deleted with its conversation.
+      if (was.kind !== 'program' || isFinal(was.state) || is === undefined) continue
+      if (is.noticeId === was.noticeId && typeof is.state === 'string') continue
+      try {
+        this.host.writeIntoItsLedger(conversation, {
+          type: 'error',
+          message: 'BroCrew does not start its program again.',
+          fatal: false,
+          wordOf: 'this-app',
+          programStopped: {},
+        })
+      } catch (error) {
+        console.warn(
+          `runtime host could not say that ${conversation} does not go on: ${errorMessage(error)}`,
+        )
+      }
+    }
   }
 
   /** A holder's cut whose words have not been sent: its recovery reads what that turn drove. */

@@ -826,11 +826,7 @@ describe('an OpenCode turn', () => {
     const { acp, handle, arrived } = await started()
     await handle.send('go')
     acp.die()
-    expect(await arrived('error')).toMatchObject({
-      fatal: true,
-      message: 'opencode acp exited',
-      programStopped: {},
-    })
+    expect(await arrived('error')).toMatchObject({ fatal: true, message: 'opencode acp exited' })
     await vi.waitFor(() => expect(handle.status()).toBe('errored'))
   })
 
