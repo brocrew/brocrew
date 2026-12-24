@@ -18,10 +18,17 @@ function modelUrl(value: string): string {
   return url.href.replace(/\/+$/, '')
 }
 
-/** An Ollama address as people type it: without `http://`, or without the path of its API. */
+/** A name or number alone, at most with the path that is added anyway. */
+const HOST_ALONE = /^(\[[^\]]+\]|[^/:]+)(\/(v1\/?)?)?$/i
+
+/** An Ollama address as people type it: a name or number alone, or without the path of its API. */
 function ollamaUrl(value: string): string {
-  const url = modelUrl(value.includes('://') ? value : `http://${value.trim()}`)
-  return new URL(url).pathname === '/' ? `${url}/v1` : url
+  const typed = value.trim()
+  const isWhole = typed.includes('://') || /^https?:/i.test(typed)
+  const url = new URL(modelUrl(isWhole ? typed : `http://${typed}`))
+  if (HOST_ALONE.test(typed)) url.port = OLLAMA_PORT
+  if (url.pathname === '/') url.pathname = '/v1'
+  return url.href
 }
 
 const baseUrlField = { name: 'baseUrl', label: 'Model URL', secret: false } as const
@@ -31,7 +38,8 @@ function startOf(record?: ProviderConnection): OpencodeStart {
   return { baseUrl: record.baseUrl }
 }
 
-const OLLAMA_HERE = 'http://127.0.0.1:11434/v1'
+const OLLAMA_PORT = '11434'
+const OLLAMA_HERE = `http://127.0.0.1:${OLLAMA_PORT}/v1`
 
 export const opencodeLocal: ConnectionKind<OpencodeStart> = {
   id: 'opencode-local',
