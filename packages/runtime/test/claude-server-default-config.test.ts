@@ -73,6 +73,41 @@ it('launches through the host with the server Claude config and relays its messa
   }
 })
 
+it.each([
+  { keySource: 'none', says: 'Failed to authenticate. OAuth token has been revoked.', own: false },
+  { keySource: 'none', says: 'Not logged in · Please run /login', own: true },
+  { keySource: 'ANTHROPIC_API_KEY', says: 'Invalid API key · Fix external API key', own: true },
+])(
+  'keeps Claude’s own words only where no account was refused: $keySource, $says',
+  async ({ keySource, says, own }) => {
+    const { root, profile, fake, options, runtime } = server()
+    const handle = await runtime.start({ cwd: root, providerHome: profile })
+    const events: RuntimeEvent[] = []
+    const consumed = collect(handle, events)
+    try {
+      fake.emit({ ...init(options[0]!.sessionId!, root), apiKeySource: keySource })
+      fake.emit({
+        type: 'assistant',
+        message: {
+          role: 'assistant',
+          model: '<synthetic>',
+          content: [{ type: 'text', text: says }],
+        },
+        error: 'authentication_failed',
+      })
+      await consumed
+      const refused = events.find((event) => event.type === 'error')
+      expect(refused).toMatchObject({ message: says, cause: 'auth_stale' })
+      expect(refused?.type === 'error' && refused.presentation).toEqual(
+        own ? { message: says, providersWords: true } : undefined,
+      )
+    } finally {
+      fake.end()
+      await handle.close()
+    }
+  },
+)
+
 it.each([false, true])(
   'resumes in Claude effective home (inherited config: %s)',
   async (inherited) => {

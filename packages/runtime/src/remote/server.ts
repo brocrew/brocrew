@@ -245,6 +245,8 @@ const PLUGIN_ROUTE_CALLS = new Set<string>([
 export function turnOperations(deps: {
   runtimeFor(provider: Provider, startsOn?: unknown): AgentRuntime
   afterStart?(provider: Provider, options: StartOptions): unknown
+  /** Called at a launch; what it returns is told each of that conversation's events. */
+  follow?(provider: Provider): (event: RuntimeEvent) => void
   /** This host runs on the app's machine. */
   onTheAppsMachine?: boolean
 }) {
@@ -307,6 +309,7 @@ export function turnOperations(deps: {
         const { callsBack = [], ...given } = options
         const runtime = deps.runtimeFor(provider, startsOn)
         const controller = new AbortController()
+        const follows = deps.follow?.(provider)
         const bridge: Session['bridge'] = {
           current: toolLink(link, key, tools),
         }
@@ -336,6 +339,7 @@ export function turnOperations(deps: {
               for await (const said of handle.events()) {
                 const event = onTheAppsMachine ? said : withItsTime(started.begun, said)
                 recordEvent(started, event)
+                follows?.(event)
                 const told = ++n
                 const on = bridge.current?.link
                 started.untaken.set(told, { event, on })
