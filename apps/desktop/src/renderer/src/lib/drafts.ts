@@ -754,6 +754,18 @@ function withoutTheSent(draft: string, sent: string): string {
 }
 
 /**
+ * What the box holds once `sent` went, wherever it stands: words not sent may stand above it when
+ * several were on their way.
+ */
+export function takenOutOfTheBox(draft: string, sent: string): string {
+  const paragraphs = `\n\n${draft}\n\n`
+  const message = `\n\n${sent.trim()}\n\n`
+  const at = paragraphs.indexOf(message)
+  if (at === -1) return withoutTheSent(draft, sent)
+  return puttingItBack(paragraphs.slice(0, at).trim(), paragraphs.slice(at + message.length).trim())
+}
+
+/**
  * Keep the persisted draft until acceptance; edits made during the send stay in their slot. An
  * accepted send takes exactly the attachments it sent, and keeps the ones added since (746).
  */

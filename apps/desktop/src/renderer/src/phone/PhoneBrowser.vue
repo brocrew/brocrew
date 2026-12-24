@@ -23,7 +23,7 @@ import {
   watchEffect,
 } from 'vue'
 import { PHONE_CLIENT, phoneClient, type PhoneMessageOnItsWay } from '../client-provider/phone'
-import type { SavedDrafts } from '../../../shared/saved-drafts'
+import type { SavedDraft, SavedDrafts } from '../../../shared/saved-drafts'
 import NewConversation from '../components/NewConversation.vue'
 import SessionHeader from '../components/SessionHeader.vue'
 import { LAUNCHER_FACETS } from '../lib/new-conversation-props'
@@ -62,7 +62,13 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
 import type { SessionSnapshot } from '../lib/session-store-contract'
 import { readableError } from '../lib/session-record'
-import { createDraftBook, draftSlot, joiningTheBox } from '../lib/drafts'
+import {
+  createDraftBook,
+  draftSlot,
+  joiningTheBox,
+  puttingItBack,
+  takenOutOfTheBox,
+} from '../lib/drafts'
 import { draftsToSave, restoreDrafts, withCardDrafts } from '../lib/kept-drafts'
 import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { sendFromConversation } from '../lib/send-from-conversation'
@@ -173,35 +179,54 @@ const KEPT_WORDS = 'brocrew.phone.words'
 const typed = withCardDrafts(drafts, persons)
 bringBackTheWords(sessionStorage.getItem(KEPT_WORDS))
 watch(
-  () => {
-    const kept = draftsToSave(typed).drafts.map((draft) =>
-      draft.slot === newDraft && opening.value !== null
-        ? { ...draft, slot: draftSlot(opening.value) }
-        : draft,
-    )
-    return JSON.stringify({
-      drafts: kept,
+  () =>
+    JSON.stringify({
+      drafts: wordsToKeep(),
       messages: wire.messagesOnTheirWay(),
-    } satisfies KeptWords)
-  },
+    } satisfies KeptWords),
   (words) => sessionStorage.setItem(KEPT_WORDS, words),
 )
+function wordsToKeep(): SavedDraft[] {
+  const kept = draftsToSave(typed).drafts
+  const first = kept.find((draft) => draft.slot === newDraft)
+  if (opening.value === null || first === undefined) return kept
+  // The first message belongs to the conversation it opened, above what was typed there since.
+  const slot = draftSlot(opening.value)
+  const since = kept.find((draft) => draft.slot === slot)
+  return [
+    ...kept.filter((draft) => draft !== first && draft !== since),
+    {
+      slot,
+      text: puttingItBack(first.text, since?.text ?? ''),
+      attached: [...first.attached, ...(since?.attached ?? [])],
+    },
+  ]
+}
 function bringBackTheWords(words: string | null): void {
   if (words === null) return
   const kept = JSON.parse(words) as KeptWords
   restoreDrafts(typed, kept)
   // One that was on its way is still being sent until the Mac says what became of it.
-  for (const message of kept.messages) {
-    const slot = draftSlot(message.sessionId)
-    const inTheBox = drafts.read(slot)
-    drafts.write(slot, message.text)
-    void drafts.send(slot, async () => {
-      const said = await wire.whatBecameOf(message)
-      if (said !== null) saidLate.set(message.sessionId, said)
-      return said === null
+  for (const sessionId of new Set(kept.messages.map((message) => message.sessionId))) {
+    const messages = kept.messages.filter((message) => message.sessionId === sessionId)
+    void drafts.send(draftSlot(sessionId), async () => {
+      await Promise.all(messages.map(settle))
+      // Each that went has left the box already.
+      return false
     })
-    drafts.write(slot, inTheBox)
   }
+}
+async function settle(message: PhoneMessageOnItsWay): Promise<void> {
+  const { went, said } = await wire.whatBecameOf(message)
+  if (said !== null) saidLate.set(message.sessionId, said)
+  if (!went) return
+  const slot = draftSlot(message.sessionId)
+  drafts.write(slot, takenOutOfTheBox(drafts.read(slot), message.text))
+  const sent = new Set(message.attachments.map((file) => file.path))
+  drafts.paths.write(
+    slot,
+    drafts.paths.read(slot).filter((file) => !sent.has(file.path)),
+  )
 }
 const modelLists = useModelLists(wire.client)
 const firstChoice = useFirstConversationChoice(active, modelLists)

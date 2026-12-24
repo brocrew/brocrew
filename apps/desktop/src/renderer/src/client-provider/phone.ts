@@ -1,4 +1,5 @@
 import type { Provider } from '@brobot2/shared'
+import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ClientApi } from '../../../shared/client-api'
 import type { ClientComposerApi } from '../../../shared/client-composer-api'
 import type { LocalZone } from '../../../shared/local-time'
@@ -40,6 +41,7 @@ export interface PhoneMessageOnItsWay {
   readonly press: string
   readonly sessionId: string
   readonly text: string
+  readonly attachments: readonly HandedPath[]
 }
 
 const zoneHeard = new Set<(zone: LocalZone) => void>()
@@ -102,7 +104,12 @@ export function phoneClient() {
     const name = `${madeOn}/${++pressCount}`
     const answer = answerTo<K>(name)
     if ('text' in input)
-      messages.set(name, { press: name, sessionId: input.sessionId, text: input.text })
+      messages.set(name, {
+        press: name,
+        sessionId: input.sessionId,
+        text: input.text,
+        attachments: ('attachments' in input && input.attachments) || [],
+      })
     void post('/api/command', input, name)
       .then(async (reply) => {
         if (!reply.ok && reply.status !== 409) throw new Error('Connection lost.')
@@ -114,14 +121,17 @@ export function phoneClient() {
       })
     return answer
   }
-  /** Waits for what became of a message the page sent before it was loaded again: null if it went. */
-  async function whatBecameOf(message: PhoneMessageOnItsWay): Promise<string | null> {
+  /** What became of a message sent before the page was loaded again, and what there is to say. */
+  async function whatBecameOf(
+    message: PhoneMessageOnItsWay,
+  ): Promise<{ went: boolean; said: string | null }> {
     messages.set(message.press, message)
     try {
       const answer = await answerTo<'send' | 'startAndSend'>(message.press)
-      return answer && 'notSent' in answer ? answer.notSent.said : null
+      if (answer && 'notSent' in answer) return { went: false, said: answer.notSent.said }
+      return { went: true, said: answer && 'kept' in answer ? answer.kept.why : null }
     } catch (error) {
-      return (error as Error).message
+      return { went: false, said: (error as Error).message }
     }
   }
   /** Asks what became of an earlier link's press, until it is known or this link ends too. */

@@ -290,28 +290,46 @@ withBrowser.each([
   30_000,
 )
 
+const SINCE = 'And the pots.'
 withBrowser.each([
-  ['arrived', ''],
-  ['never arrived', WORDS],
+  ['arrived', 'nothing typed since', '', 0],
+  ['arrived', 'more words typed since', SINCE, 0],
+  ['was lost', 'more words typed since', `${WORDS}\n\n${SINCE}`, 1],
+  ['arrived', 'a second message lost too', SINCE, 1],
+  ['was lost', 'a second message that arrived', WORDS, 1],
 ] as const)(
-  'a page loaded again while a first message that %s was on its way has its words in the right box',
-  async (became, left) => {
-    const send = vi.fn(async () => {})
+  'loaded again after a first message that %s, with %s, the box holds what did not go',
+  async (first, then, left, notSent) => {
+    const arrived: string[] = []
+    const take = vi.fn(async (_id: string, text: string) => void arrived.push(text))
     const opened = handover([])
     const base = oneConversationHost(opened, 'fictional-first-message')
     const row = { ...listed(opened, opened.cwd), sessionId: NEW }
     const listConversations = () => ({ ...base.listConversations(), resumable: [row] })
-    await withAPhone({ ...aStart(), send, listConversations }, async (phone) => {
+    const told = { ...aStart(), send: take, queueMessage: take, listConversations }
+    await withAPhone(told, async (phone) => {
       const conversations = phone.getByRole('button', { name: 'Conversations', exact: true })
       const start = phone.getByRole('button', { name: 'New', exact: true })
       const page = phone.locator('[data-screen="new"]')
+      const onTheirWay: Route[] = []
+      await phone.route('**/api/command', (route) => {
+        const { text } = route.request().postDataJSON()
+        if (text === undefined) return route.continue()
+        onTheirWay.push(route)
+      })
       await conversations.click()
       await start.click()
       await page.locator('textarea').fill(WORDS)
-      const held = holdTheNext(phone, 'send')
       await page.locator('[data-cy="send-prompt"]').click()
-      const first = await held
-      if (became === 'arrived') await first.fetch()
+      await expect.poll(() => onTheirWay.length).toBe(1)
+      if (first === 'arrived') await onTheirWay[0]!.fetch()
+      if (then !== 'nothing typed since') await phone.locator(BOX).fill(SINCE)
+      if (then.startsWith('a second')) {
+        await phone.locator('[data-screen="conversation"] [data-cy="send-prompt"]').click()
+        await expect.poll(() => onTheirWay.length).toBe(2)
+        if (then.endsWith('arrived')) await onTheirWay[1]!.fetch()
+      }
+      const before = [...arrived]
       await phone.reload()
       await phone.getByTitle('· Connected').waitFor({ state: 'attached' })
 
@@ -321,8 +339,8 @@ withBrowser.each([
       await page.locator('.header-back').click()
       await phone.locator(`[data-cy="open-session-${NEW}"]`).click()
       await expect.poll(() => phone.locator(BOX).inputValue()).toBe(left)
-      expect(await phone.getByText(NOT_SENT, { exact: true }).count()).toBe(left === '' ? 0 : 1)
-      expect(send).toHaveBeenCalledTimes(left === '' ? 1 : 0)
+      await expect.poll(() => phone.getByText(NOT_SENT, { exact: true }).count()).toBe(notSent)
+      expect(arrived).toEqual(before)
     })
   },
   30_000,
