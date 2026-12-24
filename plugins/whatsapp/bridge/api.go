@@ -52,7 +52,7 @@ func statusFor(code string) int {
 		return http.StatusServiceUnavailable
 	case "busy":
 		return http.StatusTooManyRequests
-	case "send_failed", "download_failed":
+	case "send_failed", "not_sent", "download_failed":
 		return http.StatusBadGateway
 	case "no_media", "state":
 		return http.StatusConflict
@@ -257,6 +257,10 @@ func writeSendResult(w http.ResponseWriter, att attachment, err error) {
 				"error": "caption_failed", "audioSent": true, "captionSent": false,
 				"cause": caption.cause.Error(),
 			})
+			return
+		}
+		if errors.Is(err, errNotSent) {
+			writeCode(w, "not_sent")
 			return
 		}
 		body := map[string]string{"error": "send_failed"}

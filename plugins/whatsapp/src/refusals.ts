@@ -13,6 +13,8 @@ export const REFUSALS = Object.freeze({
   'file-type': "This file can't be sent: its type isn't allowed.",
   'no-media': 'Media unavailable. Try another message.',
   busy: 'Plugin busy. Try again.',
+  'not-sent':
+    "This message was not sent: it didn't get through to WhatsApp. Try again in a minute; if it stays like this, the person can check the internet connection.",
   'maybe-sent':
     "It isn't known whether this message was sent. Look in the group, or ask the person, before you send it again.",
 })

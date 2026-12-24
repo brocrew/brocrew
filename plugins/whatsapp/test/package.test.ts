@@ -717,6 +717,14 @@ describe('sending', () => {
     })
   })
 
+  it('says that nothing was sent when a message never got to WhatsApp', async () => {
+    const { call, bridge } = await boot({ writable: [ROWING.jid] })
+    bridge.sendError = 'not_sent'
+    expect(
+      (await call('send_to_group', { group: ROWING.jid, text: 'Hello' })).content[0].text,
+    ).toBe(refused(REFUSALS['not-sent']))
+  })
+
   it('passes on an answer of the bridge that it has no sentence for', async () => {
     const { client, bridge } = await boot({ read: true })
     const reply = { status: 503, body: { error: 'unavailable', detail: 'Connection closed' } }

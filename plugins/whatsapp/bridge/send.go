@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -22,7 +23,8 @@ const (
 	attachmentSendTimeout = 100 * time.Second // inside the app's two-minute limit on one tool call
 )
 
-var errGroupUnavailable = errors.New("group sending unavailable")
+// errNotSent is a failure before any message went out.
+var errNotSent = errors.New("not sent")
 
 type sendFile struct {
 	Path string `json:"path"`
@@ -196,7 +198,7 @@ func buildMediaMessages(att attachment, caption string, resp whatsmeow.UploadRes
 func (s *session) sendText(ctx context.Context, jid types.JID, text, origin string) error {
 	client := s.currentClient()
 	if client == nil || !client.IsConnected() || !client.IsLoggedIn() || jid.Server != types.GroupServer {
-		return errGroupUnavailable
+		return errNotSent
 	}
 	message := &waE2E.Message{Conversation: proto.String(text)}
 	sent, err := sendAgentMessage(ctx, client, jid, message, origin)
@@ -209,11 +211,11 @@ func (s *session) sendText(ctx context.Context, jid types.JID, text, origin stri
 func (s *session) sendMedia(ctx context.Context, jid types.JID, att attachment, caption, origin string) error {
 	client := s.currentClient()
 	if client == nil || !client.IsConnected() || !client.IsLoggedIn() || jid.Server != types.GroupServer {
-		return errGroupUnavailable
+		return errNotSent
 	}
 	resp, err := uploadAttachment(ctx, client, att, s.cfg.ScratchDir)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errNotSent, err)
 	}
 	return sendMediaMessages(buildMediaMessages(att, caption, resp), func(message *waE2E.Message) error {
 		sent, err := sendAgentMessage(ctx, client, jid, message, origin)

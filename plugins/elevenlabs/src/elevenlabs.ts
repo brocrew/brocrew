@@ -42,7 +42,7 @@ function refusedBy(status: number, text: string, speaking: boolean): SpeechError
     const named = /permission\s+([a-z_]+)/.exec(String(detail.message ?? ''))?.[1]
     return new MissingPermission(PERMISSIONS.find((one) => one === named))
   }
-  if (status === 402 || says('quota_exceeded'))
+  if (says('insufficient_credits', 'quota_exceeded'))
     return new SpeechError(
       'The ElevenLabs credits are used up.',
       'The person can add credits in their ElevenLabs account.',

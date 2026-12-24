@@ -106,6 +106,7 @@ const MEDIA_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
 const SEND_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   ...BRIDGE_REFUSALS,
   unknown_group: 'cannot-write',
+  not_sent: 'not-sent',
   unsupported_media_type: 'file-type',
   outside: 'file',
   not_found: 'file',

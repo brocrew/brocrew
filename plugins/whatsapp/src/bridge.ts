@@ -225,6 +225,10 @@ export function startBridge(options: {
     { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number },
   ): Promise<BridgeReply> {
     if (!port || !child) throw new BridgeNotRunning()
+    // A bridge that ends in the middle of its answer has answered nothing.
+    const unavailable = () => {
+      throw new BridgeUnavailable()
+    }
     const response = await fetch(`http://127.0.0.1:${port}${route}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
@@ -237,10 +241,8 @@ export function startBridge(options: {
         timeoutMs === undefined
           ? signal
           : AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(timeoutMs)]),
-    }).catch(() => {
-      throw new BridgeUnavailable()
-    })
-    return { status: response.status, body: await readBounded(response) }
+    }).catch(unavailable)
+    return { status: response.status, body: await readBounded(response).catch(unavailable) }
   }
 
   async function poll(): Promise<void> {

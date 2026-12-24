@@ -144,6 +144,33 @@ it.each([
   )
 })
 
+it('says the same when an answer breaks off in the middle', async () => {
+  const google = new FakeGoogle()
+  let cut = false
+  const half = async (input: string | URL | Request, init?: RequestInit) => {
+    if (!cut || String(input).includes('/token')) return google.fetch(input, init)
+    const body = new ReadableStream({
+      start(answer) {
+        answer.enqueue(new TextEncoder().encode('{"id":'))
+      },
+      pull(answer) {
+        answer.error(new TypeError('terminated'))
+      },
+    })
+    return new Response(body, { status: 200 })
+  }
+  const f = await boot({ google, linked: [{ email: ANA }], deps: { fetch: half as typeof fetch } })
+  cut = true
+  expect(await f.refused('gmail_labels')).toMatch(/^Google could not be reached\. Try again/)
+  expect(
+    await f.refused('gmail_create_draft', {
+      to: ['ines@example.org'],
+      subject: 'Boats',
+      body: 'Hello',
+    }),
+  ).toMatch(/^Google could not be reached\. It isn't known whether this was done;/)
+})
+
 it('does not blame the connection for another failure', async () => {
   const google = new FakeGoogle()
   let broken = false

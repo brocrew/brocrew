@@ -68,6 +68,7 @@ process.stdin.on('data', (chunk) => {
     if (req.url === '/send') {
       // A send the phone never confirms: recorded as it arrives, and never answered.
       fs.appendFileSync(path.join(cfg.dataDir, 'fake-sends'), process.pid + '\\n')
+      if (fs.existsSync(path.join(cfg.dataDir, 'fake-half-answer'))) { res.write('{"ki'); setTimeout(() => process.exit(3), 50) }
       return
     }
     const linked = fs.existsSync(path.join(cfg.dataDir, 'fake-linked'))
@@ -384,6 +385,18 @@ describe('the bridge program', () => {
     expect(bridge.groupsRead()).toBe(true)
     expect(await send(10_000)).toBeInstanceOf(BridgeNotRunning)
     expect(reached()).toBe(2)
+  })
+
+  it('counts an answer that breaks off as none', async () => {
+    const { bridge, config } = setup()
+    fs.writeFileSync(path.join(config.bridgeData, 'fake-linked'), '')
+    fs.writeFileSync(path.join(config.bridgeData, 'fake-half-answer'), '')
+    await until(() => bridge.groupsRead())
+    const failed: unknown = await bridge
+      .call('/send', { group: '120363000000000001@g.us', text: 'Fictional note' }, {})
+      .catch((error: unknown) => error)
+    expect(failed).toBeInstanceOf(BridgeUnavailable)
+    expect(failed).not.toBeInstanceOf(BridgeNotRunning)
   })
 
   it('records and wipes a phone-side logout received while closing', async () => {

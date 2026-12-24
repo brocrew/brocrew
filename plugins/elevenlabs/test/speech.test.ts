@@ -444,6 +444,11 @@ it.each([
     'ElevenLabs could not complete the request (concurrent_limit_exceeded).',
   ],
   [500, 'Not a name, but text', 'ElevenLabs could not complete the request.'],
+  [
+    402,
+    'subscription_required',
+    'ElevenLabs could not complete the request (subscription_required).',
+  ],
 ])('tells an agent why ElevenLabs refused to speak: %i %s', async (status, code, says) => {
   const f = await boot()
   await f.call('choose_voice', choose('voice-a'))
