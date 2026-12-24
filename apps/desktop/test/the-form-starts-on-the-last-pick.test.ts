@@ -165,6 +165,7 @@ describe('the form starts on the last pick', () => {
     ]
 
     const choices = await read()
+    expect(choices.beforeFirstPick).not.toBe(true)
     expect(choices.defaultConnectionId).toBe('claude:sign-in')
     expect(choices).toMatchObject({ defaultModel: null, defaultModelToSend: null })
     expect(choices.list).toMatchObject({ lastPicked: null, startsOn: null })

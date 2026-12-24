@@ -183,3 +183,28 @@ it('starts on a server whose check answered after Providers was left', async () 
   screen.q('new-provider-setup').click()
   await saysReadyThenStartsThere(screen)
 })
+
+it.each([
+  [true, 'claude'],
+  [false, 'codex'],
+] as const)('opens on the usable provider only before the first pick (%s)', async (first, tab) => {
+  const box = { ...record, id: 'claude:box', provider: 'claude' as const }
+  window.api.runtime.providerLaunchChoices = async ({ provider, connectionId }) => ({
+    ...launchChoicesOn(
+      provider,
+      connectionId ?? `${provider}:sign-in`,
+      signedOut,
+      provider === box.provider ? [{ ...box, kind: 'claude-server', auth: ready }] : [],
+    ),
+    beforeFirstPick: first,
+  })
+  const screen = mount(RuntimeScreen, {}, { width: 1200, height: 900 })
+  await expect.poll(() => screen.all('model-picker-face').length).toBe(1)
+  screen.q('model-picker-face').click()
+  const checked = (provider: string) =>
+    (screen.q(`model-picker-choose-${provider}`) as HTMLInputElement).checked
+  await expect.poll(() => checked(tab)).toBe(true)
+  const other = tab === 'claude' ? 'codex' : 'claude'
+  screen.q(`model-picker-choose-${other}`).click()
+  await expect.poll(() => checked(other)).toBe(true)
+})
