@@ -140,7 +140,6 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       tested: null,
       said: 'Fictional observed programme',
       help: null,
-      update: null,
       others: [],
       updatedFrom: null,
     })

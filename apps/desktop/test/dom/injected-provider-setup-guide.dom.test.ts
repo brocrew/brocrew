@@ -73,7 +73,6 @@ function fixture() {
           tested: null,
           said: 'OpenCode is not installed.',
           help: null,
-          update: null,
           others: [],
           updatedFrom: null,
         },

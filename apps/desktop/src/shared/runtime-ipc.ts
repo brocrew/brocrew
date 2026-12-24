@@ -606,7 +606,6 @@ export type {
   ProviderProgramFrom,
   ProviderProgramStanding,
   ProviderProgramCopy,
-  ProviderProgramUpdate,
 } from '@brobot2/runtime/provider-module'
 
 /**

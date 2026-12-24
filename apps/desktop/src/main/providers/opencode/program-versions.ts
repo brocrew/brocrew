@@ -26,7 +26,6 @@ export function opencodeVersionReader(
         from: null,
         path: null,
         version: null,
-        update: null,
         said,
       }
       return { version: null, reason: said, program: missing }
@@ -35,7 +34,6 @@ export function opencodeVersionReader(
       ...facts,
       from: found.from,
       path: found.path,
-      update: found.update,
       installerLabel: found.from === 'native-installer' ? 'OpenCode’s installer' : undefined,
     }
     let version: string | null = null

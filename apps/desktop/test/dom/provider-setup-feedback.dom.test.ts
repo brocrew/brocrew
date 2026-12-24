@@ -37,7 +37,6 @@ const PROGRAM: ProviderVersion = {
     tested: { oldest: '2.1.257', newest: '2.1.290' },
     said: 'A tested fictional program.',
     help: null,
-    update: null,
     others: [],
     updatedFrom: null,
   },

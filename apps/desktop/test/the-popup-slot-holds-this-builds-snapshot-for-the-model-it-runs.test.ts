@@ -61,7 +61,6 @@ const saidVersion = (version: string): ProviderVersion => ({
     tested: null,
     said: `It is ${version}.`,
     help: null,
-    update: null,
     others: [],
     updatedFrom: null,
   },

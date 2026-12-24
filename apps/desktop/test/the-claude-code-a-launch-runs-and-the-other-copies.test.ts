@@ -14,11 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  findClaudeProgram,
-  updateCommandFor,
-  type ClaudeProgramContext,
-} from '../src/main/providers/claude/program'
+import { findClaudeProgram, type ClaudeProgramContext } from '../src/main/providers/claude/program'
 import { claudeAnswer } from '../src/main/providers/claude/program-versions'
 import { providerVersionsReader } from './helpers/provider-versions-reader'
 import { A_STANDING_WARNS } from '../src/shared/runtime-ipc'
@@ -86,10 +82,7 @@ describe('which copy runs', () => {
     expect(program).toEqual({
       path: NATIVE,
       from: 'native-installer',
-      update: { command: `${NATIVE} update` },
-      others: [
-        { path: HOMEBREW, from: 'homebrew', update: { command: 'brew upgrade claude-code' } },
-      ],
+      others: [{ path: HOMEBREW, from: 'homebrew' }],
     })
   })
 
@@ -112,7 +105,6 @@ describe('which copy runs', () => {
     expect(program).toEqual({
       path: NATIVE,
       from: 'native-installer',
-      update: { command: `${NATIVE} update` },
       others: [],
     })
     expect(asked).toEqual([NATIVE])
@@ -132,7 +124,6 @@ describe('which copy runs', () => {
     expect(findClaudeProgram(aMac([HOMEBREW]))).toEqual({
       path: HOMEBREW,
       from: 'homebrew',
-      update: { command: 'brew upgrade claude-code' },
       others: [],
     })
   })
@@ -154,49 +145,10 @@ describe('which copy runs', () => {
       given: '/somewhere/claude',
       runs: () => true,
     })
-    expect(program).toEqual({ path: '/somewhere/claude', from: 'given', update: null, others: [] })
-  })
-})
-
-describe('the command that updates each copy, as Anthropic’s setup page gives it', () => {
-  // https://code.claude.com/docs/en/setup — "Update manually", the Homebrew and WinGet tabs, and
-  // "Install with npm".
-  it('one command for each way it was installed, and none where BroBot cannot say how', () => {
-    const run = '/a/copy/of/claude'
-    expect(
-      updateCommandFor(
-        'native-installer',
-        '/users/someone/.local/share/claude/versions/2.1.292',
-        run,
-      ),
-    ).toEqual({ command: '/a/copy/of/claude update' })
-    expect(
-      updateCommandFor('homebrew', '/opt/homebrew/caskroom/claude-code/2.1.245/claude', run),
-    ).toEqual({ command: 'brew upgrade claude-code' })
-    expect(
-      updateCommandFor('homebrew', '/opt/homebrew/caskroom/claude-code@latest/2.1.292/claude', run),
-    ).toEqual({ command: 'brew upgrade claude-code@latest' })
-    expect(
-      updateCommandFor(
-        'winget',
-        'c:\\users\\someone\\appdata\\local\\microsoft\\winget\\links\\claude.exe',
-        run,
-      ),
-    ).toEqual({ command: 'winget upgrade Anthropic.ClaudeCode' })
-    expect(
-      updateCommandFor(
-        'npm',
-        '/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude',
-        run,
-      ),
-    ).toEqual({ command: 'npm install -g @anthropic-ai/claude-code@latest' })
-    for (const from of ['given', 'development-checkout', 'path', 'carried'] as const) {
-      expect(updateCommandFor(from, '/somewhere/claude', run), from).toBeNull()
-    }
+    expect(program).toEqual({ path: '/somewhere/claude', from: 'given', others: [] })
   })
 
-  it('🔴 the installer’s own copy on Windows updates by its full path, as PowerShell runs it', () => {
-    // A new PowerShell may not search the installer's folder, so `claude update` is not found.
+  it('on Windows the installer’s copy is found in the person’s own folder and called the installer’s', () => {
     const NATIVE = 'C:\\Users\\Jo Example\\.local\\bin\\claude.exe'
     const program = findClaudeProgram({
       platform: 'win32',
@@ -209,30 +161,7 @@ describe('the command that updates each copy, as Anthropic’s setup page gives 
       readText: () => null,
       list: () => [],
     })
-    expect(program).toEqual({
-      path: NATIVE,
-      from: 'native-installer',
-      update: { command: `& '${NATIVE}' update` },
-      others: [],
-    })
-  })
-
-  it('a copy from Homebrew’s latest cask is told that cask’s own upgrade', () => {
-    const HOMEBREW = '/opt/homebrew/bin/claude'
-    const program = findClaudeProgram({
-      platform: 'darwin',
-      env: { PATH: '/usr/bin:/bin' },
-      homedir: '/Users/someone',
-      isPackaged: true,
-      given: undefined,
-      runs: (path) => path === HOMEBREW,
-      realpath: (path) =>
-        path === HOMEBREW ? '/opt/homebrew/Caskroom/claude-code@latest/2.1.292/claude' : path,
-      readText: () => null,
-      list: () => [],
-      everyCopy: true,
-    })
-    expect(program.update).toEqual({ command: 'brew upgrade claude-code@latest' })
+    expect(program).toEqual({ path: NATIVE, from: 'native-installer', others: [] })
   })
 })
 
@@ -240,7 +169,6 @@ describe('what the Providers page says about it', () => {
   const one = {
     path: '/Users/someone/.local/bin/claude',
     from: 'native-installer' as const,
-    update: { command: 'claude update' },
   }
 
   it('a version newer than tested is said quietly, and is no warning', () => {
@@ -285,7 +213,6 @@ describe('what the Providers page says about it', () => {
         {
           path: '/opt/homebrew/bin/claude',
           from: 'homebrew',
-          update: { command: 'brew upgrade claude-code' },
           version: '2.1.245',
         },
       ],
@@ -350,7 +277,6 @@ describe('an answer is kept only while the same file answers', () => {
     const read = providerVersionsReader(noCodex, () => ({
       path: claude,
       from: 'npm',
-      update: { command: 'npm install -g @anthropic-ai/claude-code@latest' },
       others: [],
     }))
     expect((await read()).claude.version).toBe('2.1.290')
@@ -373,7 +299,6 @@ describe('an answer is kept only while the same file answers', () => {
     const read = providerVersionsReader(noCodex, () => ({
       path: link,
       from: 'native-installer',
-      update: { command: 'claude update' },
       others: [],
     }))
     expect((await read()).claude.version).toBe('2.1.290')
@@ -398,7 +323,6 @@ describe('an answer is kept only while the same file answers', () => {
     const read = providerVersionsReader(noCodex, () => ({
       path: link,
       from: 'native-installer',
-      update: { command: 'claude update' },
       others: [],
     }))
     expect((await read()).claude.version).toBe('2.1.290')
@@ -418,7 +342,6 @@ describe('an answer is kept only while the same file answers', () => {
     const read = providerVersionsReader(noCodex, () => ({
       path: claude,
       from: 'npm',
-      update: { command: 'npm install -g @anthropic-ai/claude-code@latest' },
       others: [],
     }))
     expect((await read()).claude.program?.updatedFrom).toBeNull()
@@ -437,8 +360,7 @@ describe('an answer is kept only while the same file answers', () => {
     const read = providerVersionsReader(noCodex, () => ({
       path: first,
       from: 'native-installer',
-      update: { command: 'claude update' },
-      others: [{ path: silent, from: 'path', update: null }],
+      others: [{ path: silent, from: 'path' }],
     }))
     await read()
     await read()
@@ -454,8 +376,7 @@ describe('an answer is kept only while the same file answers', () => {
     const read = providerVersionsReader(noCodex, () => ({
       path: first,
       from: 'native-installer',
-      update: { command: 'claude update' },
-      others: [{ path: second, from: 'homebrew', update: { command: 'brew upgrade claude-code' } }],
+      others: [{ path: second, from: 'homebrew' }],
     }))
     const { claude } = await read()
     expect(claude.version).toBe('2.1.292')

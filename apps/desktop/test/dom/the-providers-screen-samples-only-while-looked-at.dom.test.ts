@@ -110,7 +110,6 @@ const VERSIONS: Readonly<Record<Provider, ProviderVersion>> = {
       help: { label: 'Installing and updating Claude Code', url: 'https://example.invalid/setup' },
       others: [],
       updatedFrom: null,
-      update: { command: 'claude update' },
     },
   },
   codex: { version: null, reason: 'Codex could not be asked for its version just now.' },
@@ -476,7 +475,6 @@ describe('§2 · 25cca325 · the provider’s own change notices redraw the scre
           help: null,
           others: [],
           updatedFrom: null,
-          update: null,
         },
       },
     })
@@ -515,7 +513,6 @@ describe('§2 · 25cca325 · the provider’s own change notices redraw the scre
         said: `${copy.version}, installed with Homebrew, at ${copy.path}`,
       })),
       updatedFrom: null,
-      update: { command: 'claude update' },
     },
   })
 

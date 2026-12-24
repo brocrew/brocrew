@@ -59,7 +59,6 @@ scene('new-conversation-recent', async (stage) => {
                     tested: { oldest: '2.1.257', newest: '2.1.290' },
                     others: [],
                     updatedFrom: null,
-                    update: null,
                     said: "BroCrew found no Claude Code. If it's updating, try again in a moment. If not, install it.",
                     help: {
                       label: 'How to install Claude Code',

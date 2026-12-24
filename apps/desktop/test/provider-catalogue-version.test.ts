@@ -25,7 +25,6 @@ it('a provider version refresh reaches the drawer, agent picker and launched ali
       tested: null,
       said: value,
       help: null,
-      update: null,
       others: [],
       updatedFrom: null,
     },

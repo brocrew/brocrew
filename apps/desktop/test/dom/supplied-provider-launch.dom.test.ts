@@ -269,7 +269,6 @@ it('forwards an existing programme observation and uses core-returned readiness 
     tested: null,
     said: 'Fictional programme unavailable',
     help: null,
-    update: null,
     others: [],
     updatedFrom: null,
   }
@@ -321,7 +320,6 @@ it('projects a reactive programme into a plain DTO through the actual desktop wi
       tested: null,
       said: 'Fictional observed programme',
       help: null,
-      update: null,
       others: [],
       updatedFrom: null,
     },
@@ -381,7 +379,6 @@ it('accepts newer unready facts after a person edits the still-enabled old model
       tested: null,
       said: 'Fictional programme removed',
       help: null,
-      update: null,
       others: [],
       updatedFrom: null,
     },

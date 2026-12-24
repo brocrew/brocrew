@@ -36,7 +36,6 @@ function program(
     tested: { oldest: '1.0.0', newest: '1.9.0' },
     said: 'said',
     help: { label: 'How to install', url: 'https://example.com/help' },
-    update: null,
     others: [],
     updatedFrom: null,
   }

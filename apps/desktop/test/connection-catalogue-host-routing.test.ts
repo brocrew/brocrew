@@ -46,7 +46,6 @@ function version(value: string): ProviderVersion {
       tested: null,
       said: value,
       help: null,
-      update: null,
       others: [],
       updatedFrom: null,
     },

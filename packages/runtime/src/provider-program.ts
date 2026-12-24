@@ -41,10 +41,6 @@ export interface ProviderProgramCopy {
   readonly said: string
 }
 
-export interface ProviderProgramUpdate {
-  readonly command: string
-}
-
 export interface ProviderProgram {
   readonly standing: ProviderProgramStanding
   /** `null` while `missing`. */
@@ -60,8 +56,6 @@ export interface ProviderProgram {
   readonly said: string
   /** null where there is nothing for a person to install. */
   readonly help: { readonly label: string; readonly url: string } | null
-  /** null where the app has no update command for how it was installed. */
-  readonly update: ProviderProgramUpdate | null
   /**
    * Other runnable copies found, in search order, so a person can see why updating one changed
    * nothing.

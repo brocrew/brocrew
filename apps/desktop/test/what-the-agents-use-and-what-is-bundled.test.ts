@@ -201,7 +201,7 @@ describe('the Claude and Codex version readers', () => {
     }
     const read = providerVersionsReader(
       () => carried(codexPath),
-      () => ({ path: claudePath, from: 'given', update: null, others: [] }),
+      () => ({ path: claudePath, from: 'given', others: [] }),
     )
     const answering = read()
     await new Promise<void>((resolve) => setImmediate(resolve))
@@ -243,7 +243,6 @@ describe('the Claude and Codex version readers', () => {
         said: `Codex 0.160.0, the copy BroCrew carries, at ${binary}.`,
         help: null,
         others: [],
-        update: null,
         updatedFrom: null,
       },
     })
@@ -303,7 +302,6 @@ describe('the Claude and Codex version readers', () => {
         said,
         help: null,
         others: [],
-        update: null,
         updatedFrom: null,
       },
     })
@@ -328,7 +326,6 @@ describe('the Claude and Codex version readers', () => {
         said: 'Codex is not installed where this app expects it.',
         help: null,
         others: [],
-        update: null,
         updatedFrom: null,
       },
     })
@@ -393,7 +390,6 @@ describe('the Claude and Codex version readers', () => {
         said: INCOMPLETE,
         help: null,
         others: [],
-        update: null,
         updatedFrom: null,
       },
     })
@@ -432,7 +428,7 @@ describe('the Claude and Codex version readers', () => {
     }
     const read = providerVersionsReader(
       () => carried(aProgram('echo "codex-cli 0.160.0"', { output: 'codex-cli 0.160.0' })),
-      () => ({ path, from: 'native-installer', update: { command: 'claude update' }, others: [] }),
+      () => ({ path, from: 'native-installer', others: [] }),
     )
     const { claude } = await read()
     expect(claude.version).toBe('2.1.287')

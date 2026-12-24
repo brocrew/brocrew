@@ -85,7 +85,6 @@ const SETUP: ProviderSetupSays = {
 function version(
   standing: ProviderProgramStanding,
   from: ProviderProgram['from'] = 'native-installer',
-  update: ProviderProgram['update'] = null,
 ): ProviderVersion {
   const program: ProviderProgram = {
     standing,
@@ -95,7 +94,6 @@ function version(
     tested: from === 'carried' ? null : { oldest: '2.1.257', newest: '2.1.290' },
     said: 'said by main',
     help: from === 'carried' ? null : { label: 'How to update', url: 'https://example.com/help' },
-    update,
     others: [],
     updatedFrom: null,
   }

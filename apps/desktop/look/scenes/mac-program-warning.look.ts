@@ -34,7 +34,6 @@ scene('mac-program-warning', async (stage) => {
         help: { label: 'How to update Claude Code', url: 'https://example.invalid/setup' },
         others: [],
         updatedFrom: null,
-        update: { command: 'claude update' },
       },
     },
   })
