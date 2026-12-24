@@ -1,0 +1,36 @@
+name: What Always allow allows
+on: { push: { branches: ['scratch/always-allow'] } }
+permissions: { contents: read, actions: read }
+jobs:
+  ask:
+    name: always ${{ matrix.os }} ${{ matrix.provider }}
+    strategy: { fail-fast: false, matrix: { os: [macos-15, windows-2022], provider: [claude, codex] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    env: { PROVIDER: '${{ matrix.provider }}' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ runner.os == 'Windows' && 'brobot2-windows' || 'brobot-macos' }}", path: '${{ runner.temp }}/app', run-id: "${{ runner.os == 'Windows' && '51348978612' || '51348985049' }}", github-token: '${{ github.token }}' }
+      - if: runner.os == 'macOS'
+        run: |
+          D=$(ls "$RUNNER_TEMP"/app/*.dmg | head -1); hdiutil attach -nobrowse "$D" > /dev/null; V=$(ls -d /Volumes/BroCrew* | head -1); ditto "$V/BroCrew.app" /Applications/BroCrew.app; hdiutil detach "$V" || true
+          echo "APP_EXE=/Applications/BroCrew.app/Contents/MacOS/BroCrew" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $s = Get-ChildItem "$env:RUNNER_TEMP/app" -Recurse -Filter '*Setup*.exe' | Select-Object -First 1; Start-Process $s.FullName -ArgumentList '/S' -Wait
+          $e=Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter BroCrew.exe | Select-Object -First 1; "APP_EXE=$($e.FullName)" >> $env:GITHUB_ENV
+      - run: |
+          npm install --no-save --prefix walk playwright-core@1.56.1 | tail -1; mkdir -p "$RUNNER_TEMP/out"; echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"; echo "MOCK_LOG=$RUNNER_TEMP/turns.log" >> "$GITHUB_ENV"; echo "MAY_BLOCK=1" >> "$GITHUB_ENV"; echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/c.pem" >> "$GITHUB_ENV"; echo "SU=$([ "$RUNNER_OS" = macOS ] && echo sudo)" >> "$GITHUB_ENV"; echo "NODE_BIN=$(command -v node)" >> "$GITHUB_ENV"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "//CN=api.anthropic.com" -addext "subjectAltName=DNS:api.anthropic.com" -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" 2>/dev/null || MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=api.anthropic.com" -addext "subjectAltName=DNS:api.anthropic.com" -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem"
+      - run: |
+          touch "$MOCK_LOG"; if [ "$PROVIDER" = claude ]; then node walk/mock-claude.mjs 8766 "$MOCK_LOG" & $SU "$NODE_BIN" walk/mock-claude.mjs 8767 "$MOCK_LOG.key" "$RUNNER_TEMP" & else node walk/mock-codex.mjs 8765 "$MOCK_LOG" & fi
+          sleep 2; node walk/always.mjs; cp "$MOCK_LOG" "$OUT/"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'always-${{ matrix.os }}-${{ matrix.provider }}', path: '${{ runner.temp }}/out' }
