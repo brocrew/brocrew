@@ -40,13 +40,10 @@ export const UNDRIVEN_SENTENCES: Readonly<Record<TaskStallCause, string>> = {
   turn_ended: 'its turn ended with this work still open.',
   turn_interrupted: 'it was stopped.',
   app_restarted: 'the app restarted while it was open.',
-  // 🔴 **648 · it said *the app stopped*, and not every producer is the app stopping** (`624`'s
-  // repair, one member over). ⛔ A vanished attachment path ends a held message while the app runs
-  // on. ⚑ **The member's own
-  // headline was already the true sentence** — *the message carrying this work was never sent* —
-  // and the specific reason rides {@link UnqueuedMessageEvent.detail}, where a person reads it on
-  // the row the message left behind.
-  message_never_sent: 'the message carrying it was never sent.',
+  // True of everything that ends a brief unsent: an attachment that vanished, a restart, a link lost
+  // on the way, after which nobody can say whether it arrived. The specific reason rides
+  // {@link UnqueuedMessageEvent.detail}, where a person reads it on the row the message left behind.
+  message_never_sent: "it isn't confirmed that its message arrived.",
   could_not_be_reopened:
     'the conversation it was given to could not be reopened, and a new conversation of the same agent took its place.',
   background_stopped:
