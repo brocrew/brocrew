@@ -26,11 +26,7 @@ it.each(['claude', 'codex'] as const)(
 )
 
 it.each([
-  [
-    'claude',
-    'Claude Code',
-    'Choose another model or update Claude Code on the server, then send again.',
-  ],
+  ['claude', 'Claude Code', "Choose another model or update the server's Claude Code."],
   ['codex', 'BroCrew', 'Choose another model or update BroCrew, then send again.'],
 ] as const)(
   '%s on a server: a model too new says where the update goes',

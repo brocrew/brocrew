@@ -12,7 +12,9 @@ export function nextStepAfter({
   onAServer,
 }: Extract<TranscriptEvent, { type: 'turn' }>): string | undefined {
   if (refusedOver !== 'version') return refusedOver && NEXT_STEP[refusedOver]
+  if (outdated === undefined) return undefined
   // BroCrew installs its own programs on a server; any other is the server's, and is updated there.
-  const there = onAServer && outdated !== 'BroCrew' ? ' on the server' : ''
-  return outdated && `Choose another model or update ${outdated}${there}, then send again.`
+  return onAServer && outdated !== 'BroCrew'
+    ? `Choose another model or update the server's ${outdated}.`
+    : `Choose another model or update ${outdated}, then send again.`
 }
