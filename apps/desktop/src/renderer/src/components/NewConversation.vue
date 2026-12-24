@@ -392,10 +392,12 @@ const providerChecks = computed(() =>
     ),
   })),
 )
-/** The server the page starts on, when it could not be reached. */
+/** What to say of the server the page starts on, when it could not be reached. */
 const unreachedServer = computed(() => {
   const row = launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)
-  return row?.auth?.state === 'unknown' && row.auth.server !== undefined ? row.name : null
+  if (row?.auth?.state !== 'unknown' || row.auth.server === undefined) return null
+  // A model server's own reason says what to do; one over SSH gives only a state.
+  return row.sshHost === undefined ? row.auth.reason : `${row.name} can't be reached.`
 })
 /** The way back from a server that could not be reached: check it again, then read its list. */
 const checkingServer = ref(false)
@@ -433,7 +435,7 @@ function keyProblem(provider: Provider): string | null {
 }
 function problemSaid(provider: Provider): string {
   if (provider === props.defaultProvider && unreachedServer.value !== null)
-    return `${unreachedServer.value} can't be reached.`
+    return unreachedServer.value
   const ofItsKey = keyProblem(provider)
   return ofItsKey === null
     ? notReady(provider)
