@@ -801,9 +801,12 @@ try {
   summary.baselineBundle = await bundleChecked(app, VERSION_A)
   for (const workspace of workspaces) await seedWorkspace(workspace)
   await allRunning(VERSION_A, 'concurrentBaseline')
-  // The app looks by itself 30 s after a start. That look is left to find nothing new, so that the
-  // candidate is found by the press on Check for updates.
-  await sleep(35_000)
+  // The app's own look is left to find nothing new first: the candidate is then found by the press
+  // on Check for updates.
+  await waitFor(async () => {
+    const { state } = await workspaces[0].cdp.evaluate('return await window.api.updates.read()')
+    return state.kind === 'idle' && state.upToDate
+  }, 'the published version has looked and found nothing newer')
   transport.switchTo(candidate)
   await nativeDownload(workspaces[0], published)
   await allRunning(VERSION_A, 'concurrentBeforeNormalQuit')

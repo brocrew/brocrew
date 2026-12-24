@@ -53,6 +53,7 @@ import {
   mainProcesses,
   rowsOf,
 } from './lib/windows-update-test.mjs'
+import { pictureOfTheScreen, showsItsWindow } from './lib/windows-screen.mjs'
 import { readUpdateFile } from './release-check.mjs'
 
 /** From the press on Restart to update until the new version runs. A slow hosted machine took 200 s. */
@@ -144,19 +145,6 @@ const broBotProcesses = () =>
     ),
   )
 
-/** Whether process `pid` has a window on the screen that answers. */
-const showsItsWindow = (pid) =>
-  rowsOf(
-    powershell(
-      `Get-Process -Id ${String(pid)} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Responding } | Select-Object Id | ConvertTo-Json -Compress; exit 0`,
-    ),
-  ).length === 1
-/** A picture of the whole screen: nothing can attach to the window the update itself opened. */
-const pictureOfTheScreen = (file) =>
-  powershell(
-    `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen; $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height; [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size); $picture.Save('${file.replace(/'/g, "''")}')`,
-  )
-
 /** Ask a BroCrew to close as its close button does, and wait until no BroCrew is left. */
 async function close(pid, label) {
   askTheAppToClose(pid)
@@ -173,6 +161,16 @@ const namedFolder =
     ? join(process.env.USERPROFILE, 'BroCrew workspaces', 'Team’s research ü')
     : null
 const dataFolder = namedFolder ?? defaultFolder
+const appLog = join(dataFolder, 'logs', 'brocrew.log')
+/** Whether a window of the app has been given its list of conversations since `time`. */
+const listedSince = (time) =>
+  readFileSync(appLog, 'utf8')
+    .split('\n')
+    .some(
+      (line) =>
+        /\(startup\)\s+first-list end/.test(line) &&
+        line.slice(1, 25) >= new Date(time).toISOString(),
+    )
 if (existsSync(defaultFolder) || existsSync(dataFolder) || appsEntries().length > 0) {
   console.error('BroCrew is already installed here, or has data: refusing.')
   process.exit(2)
@@ -239,11 +237,16 @@ try {
 
   // ── the new version is offered: check, download and restart, as a person presses ─────────────
   const old = await start('before-update.log')
-  // The app looks by itself 30 s after a start. That look is left to find nothing new, so that the
-  // candidate is found by the press on Check for updates.
-  await sleep(35_000)
-  standIn.switchTo(after)
+  // The app's own first look, 30 s after a start, is left to find nothing new first: the candidate
+  // is then found by the press on Check for updates.
   await openTheUpdatesMenu(old.cdp)
+  must(
+    Boolean(
+      await until(async () => /^Up to date/.test((await menuSays(old.cdp)).said ?? ''), 120_000),
+    ),
+    `${before.version} has looked by itself and found nothing newer`,
+  )
+  standIn.switchTo(after)
   await press(old.cdp, '[data-cy="updates-check"]')
   const found = await until(async () => {
     const said = await menuSays(old.cdp)
@@ -269,6 +272,7 @@ try {
     `downloaded, ready to restart: ${JSON.stringify(ready)}`,
   )
   const pressed = Date.now()
+  let backAt = null
   await press(old.cdp, '[data-cy="updates-restart"]')
 
   // ── BroCrew comes back by itself, once, as the new version ───────────────────────────────────
@@ -276,16 +280,18 @@ try {
     () => {
       if (appsEntries()[0]?.DisplayVersion !== after.version) return null
       const started = cameBack(broBotProcesses(), namedFolder)
-      return started !== null && showsItsWindow(started.ProcessId) ? started : null
+      if (started === null || !showsItsWindow(started.ProcessId) || !listedSince(pressed))
+        return null
+      backAt = Date.now()
+      return started
     },
     COMES_BACK_WITHIN_MS,
     3_000,
   )
-  const seconds = Math.round((Date.now() - pressed) / 1000)
-  summary.steps.back = back && { ...back, seconds }
+  summary.steps.back = back && { ...back, seconds: (backAt - pressed) / 1000 }
   must(
-    back !== null && seconds <= COMES_BACK_WITHIN_MS / 1000,
-    `BroCrew came back by itself as ${after.version}, its window on the screen, within ${String(COMES_BACK_WITHIN_MS / 1000)} s of the press (${String(seconds)} s); installed: ${JSON.stringify(appsEntries())}; running: ${JSON.stringify(mainProcesses(broBotProcesses()))}`,
+    back !== null && backAt - pressed <= COMES_BACK_WITHIN_MS,
+    `BroCrew came back by itself as ${after.version}, its window on the screen with the conversations listed, within ${String(COMES_BACK_WITHIN_MS / 1000)} s of the press; installed: ${JSON.stringify(appsEntries())}; running: ${JSON.stringify(mainProcesses(broBotProcesses()))}`,
   )
   check(back.exact, `on the ${values.workspace} workspace: ${JSON.stringify(back.args)}`)
   check(
@@ -346,8 +352,7 @@ try {
   keep('stand-in.json', JSON.stringify(standIn?.requests ?? [], null, 2))
   keep('summary.json', JSON.stringify({ ...summary, failures, minutes: record.minutes() }, null, 2))
   keep('harness.log', `${record.lines.join('\n')}\n`)
-  const log = join(dataFolder, 'logs', 'brocrew.log')
-  if (existsSync(log)) keep('brocrew.log', readFileSync(log, 'utf8'))
+  if (existsSync(appLog)) keep('brocrew.log', readFileSync(appLog, 'utf8'))
   await standIn?.close()
   model?.close?.()
   process.exit(exitCode)

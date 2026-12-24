@@ -112,6 +112,7 @@ import {
   theRestartsOrder,
   waitingOn,
 } from './lib/windows-update-test.mjs'
+import { pictureOfTheScreen, showsItsWindow } from './lib/windows-screen.mjs'
 import { askTheAppToClose } from './lib/windows-close.mjs'
 import { packageOfAsar } from './lib/mac-update-test.mjs'
 import { checkpointReason, packagedCandidateLineage } from './lib/mac-candidate-lineage.mjs'
@@ -234,19 +235,6 @@ const runningFrom = (folder) =>
       `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${folder.replace(/'/g, "''")}\\*' -and $_.Name -notlike 'Uninstall*' } | Select-Object ProcessId,Name | ConvertTo-Json -Compress`,
     ),
   )
-/** A picture of the whole screen, as evidence of what a window nobody can attach to showed. */
-function pictureOfTheScreen(file) {
-  powershell(
-    [
-      'Add-Type -AssemblyName System.Windows.Forms, System.Drawing',
-      '$screen = [System.Windows.Forms.SystemInformation]::VirtualScreen',
-      '$picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height',
-      '$drawing = [System.Drawing.Graphics]::FromImage($picture)',
-      '$drawing.CopyFromScreen($screen.Left, $screen.Top, 0, 0, $picture.Size)',
-      `$picture.Save('${file.replace(/'/g, "''")}', [System.Drawing.Imaging.ImageFormat]::Png)`,
-    ].join('\n'),
-  )
-}
 
 /**
  * Stop a process: asked to close first, as its close button does ({@link askTheAppToClose}), then
@@ -699,18 +687,7 @@ try {
     relaunched.exact === true,
     `the relaunch was given exactly its way back's arguments: ${JSON.stringify(relaunched.args)}`,
   )
-  const shownAt = await until(
-    () =>
-      Number(
-        powershell(
-          `(Get-Process -Id ${String(relaunched.ProcessId)} -ErrorAction SilentlyContinue).MainWindowHandle`,
-        ).trim() || 0,
-      ) !== 0
-        ? new Date().toISOString()
-        : null,
-    90_000,
-    2_000,
-  )
+  const shownAt = await until(() => showsItsWindow(relaunched.ProcessId), 90_000, 2_000)
   check(Boolean(shownAt), 'its window is there for the person')
   // ⚑ B's first start is the installer's own: no test can attach to its window. A picture of the
   // screen is kept as evidence of what it showed; it is looked at, and asserts nothing.
