@@ -318,8 +318,8 @@ jobs:
           set -euo pipefail
           tag="v$VERSION"
           if [[ -n "${RECOVERY_PREDECESSOR:-}" ]]; then
-            [[ "$(node scripts/tag-commit.mjs "$REPO" "$tag")" == "$RELEASE_SOURCE" ]]
-            [[ "$(gh release view --repo "$REPO" --json tagName --jq .tagName)" == "$RECOVERY_PREDECESSOR" ]]
+            [[ "$(node scripts/tag-commit.mjs "$REPO" "$tag")" == "$RELEASE_SOURCE" ]] || exit 1
+            [[ "$(gh release view --repo "$REPO" --json tagName --jq .tagName)" == "$RECOVERY_PREDECESSOR" ]] || exit 1
           fi
           gh api --paginate "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$tag\") | .draft" > existing
           while read -r draft; do
