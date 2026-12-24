@@ -12,7 +12,7 @@ type InProcess = {
     toImpl(page: unknown): { browserContext: { _browser: { _session: { send: Send } } } }
   }
 }
-const told = new WeakSet<object>()
+let told = false
 
 /**
  * Playwright 1.62 marks each of its calls into a page as a press by the person, also when it only
@@ -21,12 +21,17 @@ const told = new WeakSet<object>()
  * where its commands leave for Chrome, except during an action.
  */
 export function readsAreNoPress(page: Page): void {
-  const session = (page as unknown as InProcess)._connection?.toImpl(page).browserContext._browser
-    ._session
+  if (told) return
+  let session
+  try {
+    session = (page as unknown as InProcess)._connection?.toImpl(page).browserContext._browser
+      ._session
+  } catch {
+    // Playwright no longer knows a page that closed as it opened. The next page does it.
+  }
   if (!session) return
+  told = true
   const commands = Object.getPrototypeOf(session) as { send: Send }
-  if (told.has(commands)) return
-  told.add(commands)
   const send = commands.send
   commands.send = function (this: unknown, method, params) {
     const reading = params?.userGesture === true && !pressing.getStore()

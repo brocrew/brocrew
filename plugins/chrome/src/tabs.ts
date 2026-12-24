@@ -8,13 +8,19 @@ const RING_SIZE = 200
 const CHOOSER_RESTORE_MS = 1000
 /** How long Chrome lets a page do what needs a press after one. */
 const PRESS_LASTS_MS = 5000
-/** Which document this is, and how many presses it has had. */
-const pressesHad = (): [document: number, presses: number] => {
-  const had = (performance as unknown as { eventCounts: Map<string, number> }).eventCounts
-  return [
-    performance.timeOrigin,
-    ['pointerdown', 'mousedown', 'touchstart', 'keydown'].reduce((n, t) => n + had.get(t)!, 0),
-  ]
+/** How many presses each document in the page has had, in any of its frames. */
+async function pressesIn(page: Page): Promise<Map<number, number>> {
+  const presses = new Map<number, number>()
+  const read = page.frames().map(async (frame) => {
+    const [document, had] = await frame.evaluate(() => {
+      const { eventCounts } = performance as unknown as { eventCounts: Map<string, number> }
+      const kinds = ['pointerdown', 'mousedown', 'touchstart', 'keydown']
+      return [performance.timeOrigin, kinds.reduce((n, kind) => n + eventCounts.get(kind)!, 0)]
+    })
+    presses.set(document, had)
+  })
+  await settledWithin(Promise.allSettled(read), CHOOSER_RESTORE_MS)
+  return presses
 }
 interface Ring<T> {
   push(entry: Omit<T, 'seq'>): T
@@ -232,10 +238,29 @@ export class TabRegistry {
     const target = ref ? `ref ${ref}` : "the upload control's ref"
     const note = `Nothing was chosen. No system dialog was shown. Use upload_file with ${target} and the file paths.`
     let reported = false
-    // After the action: the presses each document had by then, so that a later one is a person's.
+    // After the action: the presses the page had had by then, so that a later one is a person's.
     let later: { presses: Promise<Map<number, number>>; timer: NodeJS.Timeout } | undefined
-    const report = () => {
-      if (!later && !tab.fileChooser.accept) reported = true
+    const caughtLater = async (
+      before: Promise<Map<number, number>>,
+      open?: () => Promise<void>,
+    ) => {
+      const [now, then] = await Promise.all([pressesIn(page), before])
+      if ([...now].some(([document, had]) => had > (then.get(document) ?? 0))) {
+        // The agent's next action has begun and catches dialogs itself.
+        if (tab.fileChooser.letGo !== letGo) return
+        await end()
+        // Chrome shows the dialog now, for the person who asked for it.
+        await open?.()
+      } else if (!reported) {
+        reported = true
+        tab.notes.push(note)
+      }
+    }
+    const report = (event: { backendNodeId?: number }) => {
+      if (!later) reported ||= !tab.fileChooser.accept
+      // showOpenFilePicker has no input to press again: catching ends, and the next press works.
+      else if (event.backendNodeId === undefined)
+        void caughtLater(later.presses).catch(() => undefined)
     }
     const receive = (chooser: FileChooser) => {
       const accept = tab.fileChooser.accept
@@ -245,22 +270,12 @@ export class TabRegistry {
         tab.fileChooser.accept = undefined
         accept(chooser)
       } else if (!later) {
-        report()
+        reported = true
         drop()
       } else {
-        void Promise.all([element.evaluate(pressesHad), later.presses])
-          .then(async ([[document, had], presses]) => {
-            if (had > (presses.get(document) ?? 0)) {
-              // The agent's next action has begun and catches dialogs itself.
-              if (tab.fileChooser.letGo !== letGo) return
-              await end()
-              // Chrome shows the dialog now, for the person who asked for it.
-              await asPress(() => element.evaluate((input) => (input as HTMLElement).click()))
-            } else if (!reported) {
-              reported = true
-              tab.notes.push(note)
-            }
-          })
+        const open = () =>
+          asPress(() => element.evaluate((input) => (input as HTMLElement).click()))
+        void caughtLater(later.presses, open)
           .catch(() => undefined)
           .finally(drop)
       }
@@ -282,17 +297,11 @@ export class TabRegistry {
     // The page can still ask for a file for as long as Chrome counts the agent's own press.
     const stop = () => {
       if (!channel) letGo()
-      else {
-        const presses = new Map<number, number>()
-        const read = page.frames().map(async (frame) => {
-          const [document, had] = await frame.evaluate(pressesHad)
-          presses.set(document, had)
-        })
+      else
         later = {
-          presses: settledWithin(Promise.allSettled(read), CHOOSER_RESTORE_MS).then(() => presses),
+          presses: pressesIn(page),
           timer: setTimeout(() => void end(), PRESS_LASTS_MS).unref(),
         }
-      }
       return reported ? [note] : []
     }
     const previous = tab.fileChooser.letGo
@@ -309,11 +318,13 @@ export class TabRegistry {
       signal.throwIfAborted()
       const enabling = intercept(true)
       page.on('filechooser', receive)
+      if (enabling) await untilAbort(enabling, signal)
       previous?.()
       tab.fileChooser.letGo = letGo
-      if (enabling) await untilAbort(enabling, signal)
     } catch (error) {
-      await end()
+      // The action before this one may still be catching; it ends that itself.
+      if (previous && tab.fileChooser.letGo === previous) letGo()
+      else await end()
       throw error
     }
     return stop

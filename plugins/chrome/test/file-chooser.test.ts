@@ -226,6 +226,51 @@ it('leaves the native chooser available to a person between agent actions', asyn
   expect(tab.page.listenerCount('filechooser')).toBe(0)
 }, 30_000)
 
+it.each([
+  ['the button in a frame, the input in the page', '<input id="f" type="file" hidden>', 'parent.f'],
+  ['the button in the page, the input in a frame', '', 'f'],
+])(
+  'gives a person their dialog right after an agent action: %s',
+  async (_name, outer, input) => {
+    // Chrome closes the dialog at once without a window, and tells the page "cancel".
+    const press = `<button onclick="${input === 'f' ? 'frames[0].f' : input}.click()">Mine</button>`
+    const inner = input === 'f' ? '<input id=f type=file>' : press.replaceAll('"', '&quot;')
+    const page = fixture(
+      'frames.html',
+      `<!doctype html><title>Frames</title><button>Agent</button>${outer}${input === 'f' ? press : ''}
+    <iframe srcdoc="${inner}" onload="(window.f ?? frames[0].f).oncancel = () => document.title = 'dialog'"></iframe>`,
+    )
+    const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: page }))
+    await call('wait_for', { tabId, text: 'Agent', loadState: 'load' })
+    const ref = /button "Agent" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
+    const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
+    const mine = (input === 'f' ? tab.page.mainFrame() : tab.page.frames()[1]).getByText('Mine')
+    await call('click', { tabId, ref })
+    await mine.click()
+    await expect.poll(() => tab.page.title()).toBe('dialog')
+    expect(tab.notes).toEqual([])
+  },
+  30_000,
+)
+
+it('lets go when a person presses for the newer file picker, so that the next press works', async () => {
+  // No page in this test leaves it open: Chrome refuses it at once while dialogs are caught.
+  const page = fixture(
+    'picker.html',
+    `<!doctype html><title>Picker</title><button>Agent</button>
+    <button onclick="showOpenFilePicker().catch((e) => document.title = e.name)">Mine</button>`,
+  )
+  const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: page }))
+  await call('wait_for', { tabId, text: 'Agent' })
+  const ref = /button "Agent" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
+  const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
+  await call('click', { tabId, ref })
+  expect(tab.page.listenerCount('filechooser')).toBe(1)
+  await tab.page.getByText('Mine').click()
+  await expect.poll(() => tab.page.listenerCount('filechooser')).toBe(0)
+  expect(tab.notes).toEqual([])
+}, 30_000)
+
 it('never lets a page open a dialog by itself, whatever the agent reads or does', async () => {
   const dialogs = '<script>const opened = []; f.oncancel = () => opened.push(performance.now())'
   const eager = fixture(
