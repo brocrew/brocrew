@@ -21,6 +21,7 @@ import type { SessionEnding } from '../session-disclosures'
 import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import { tellTheHandle } from './tell-the-handle'
 import type { Launching } from './launching'
+import type { HeldQueue } from './held-queue'
 import type { LaunchRegistry } from '../launch-registry'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
@@ -61,6 +62,7 @@ interface ConversationHost {
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
   /** Tells the windows showing its record, so they look again at what it is now. */
   recordChanged(id: string): void
+  putBackWhatWaitedForThisStart: HeldQueue['putBackWhatWaitedForThisStart']
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
   /** Whether words that would start it wait in this conversation. */
@@ -601,14 +603,18 @@ export class ServerConversationRecovery {
           session,
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
-      // Its server was away as it was to hear that work it gave is unconfirmed, and nothing else
-      // starts the queue of a conversation met again idle.
-      else if (
-        session.mailbox.some(
-          ({ authorship }) => authorship.appNotice === 'a-given-brief-could-not-start',
+      else {
+        // What waited as BroCrew was closed goes in, as at any other start.
+        if (!live) this.host.putBackWhatWaitedForThisStart(session)
+        // Its server was away as it was to hear that work it gave is unconfirmed, and nothing else
+        // starts the queue of a conversation met again idle.
+        if (
+          session.mailbox.some(
+            ({ authorship }) => authorship.appNotice === 'a-given-brief-could-not-start',
+          )
         )
-      )
-        this.host.flushQueued(session)
+          this.host.flushQueued(session)
+      }
       return look(true)
     } finally {
       this.checking.delete(sessionId)
