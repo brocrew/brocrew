@@ -60,7 +60,7 @@ scene('new-conversation-recent', async (stage) => {
                     others: [],
                     updatedFrom: null,
                     update: null,
-                    said: 'BroCrew found no Claude Code where its installers put it, so no Claude conversation can start. Install it, then try again.',
+                    said: "BroCrew found no Claude Code. If it's updating, try again in a moment. If not, install it.",
                     help: {
                       label: 'How to install Claude Code',
                       url: 'https://code.claude.com/docs/en/setup',

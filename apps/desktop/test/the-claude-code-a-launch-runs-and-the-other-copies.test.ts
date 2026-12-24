@@ -93,6 +93,12 @@ describe('which copy runs', () => {
     })
   })
 
+  it('with none, says to try again before it says to install: an update leaves none for a moment', () => {
+    expect(() => findClaudeProgram(aMac([]))).toThrow(
+      "BroCrew found no Claude Code. If it's updating, try again in a moment. If not, install it from https://code.claude.com/docs/en/setup.",
+    )
+  })
+
   it('a launch stops at the first copy: it looks for no other', () => {
     const asked: string[] = []
     const program = findClaudeProgram({

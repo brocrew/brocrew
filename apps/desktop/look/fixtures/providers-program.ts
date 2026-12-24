@@ -37,7 +37,7 @@ export function programBridge(standing: ProviderProgramStanding): void {
         : '/home/example-with-a-long-home-folder/.local/bin/claude'
   const said =
     standing === 'missing'
-      ? `BroCrew found no Claude Code where its installers put it, so no Claude conversation can start. Install it from ${docs}, then try again.`
+      ? `BroCrew found no Claude Code. If it's updating, try again in a moment. If not, install it from ${docs}.`
       : standing === 'unreadable'
         ? `Claude Code was found at ${path}, but it did not report its version.`
         : `Claude Code ${version}, installed with ${from === 'homebrew' ? 'Homebrew' : 'Anthropic’s installer'}, at ${path}.` +

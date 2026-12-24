@@ -122,6 +122,9 @@ describe('the installed OpenCode', () => {
     expect(find(['/usr/local/bin/opencode']).path).toBe('/usr/local/bin/opencode')
     expect(find(['/fictional/bin/opencode'])).toMatchObject({ from: 'path', update: null })
     expect(() => find([])).toThrow(OpencodeUnavailableError)
+    expect(() => find([])).toThrow(
+      "BroCrew found no OpenCode. If it's updating, try again in a moment. If not, install it from https://opencode.ai/docs/.",
+    )
   })
 
   it('is read against the version this build was tried with', async () => {
