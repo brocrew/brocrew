@@ -21,7 +21,7 @@ afterEach(() => {
 })
 
 it.each(['live', 'replay'] as const)(
-  'keeps the server login error in the primary notice in %s',
+  'says a server has nobody signed in, in place of the advice to run /login, %s',
   async (delivery) => {
     const root = mkdtempSync(join(tmpdir(), 'claude-login-notice-'))
     roots.push(root)
@@ -51,7 +51,9 @@ it.each(['live', 'replay'] as const)(
         delivery === 'replay' ? JSON.parse(JSON.stringify(events)) : events
       const state = createTranscript()
       for (const event of recorded) {
-        const row = transcriptMessageForDisplay({ event }, 'claude')
+        // Marked as the app marks what a server's conversation reports.
+        const marked = event.type === 'error' ? { ...event, onAServer: true as const } : event
+        const row = transcriptMessageForDisplay({ event: marked }, 'claude')
         applyEvent(
           state,
           row.event,
@@ -63,7 +65,9 @@ it.each(['live', 'replay'] as const)(
           row.errorFacts,
         )
       }
-      const notice = state.items.find((item) => item.kind === 'notice' && item.text === message)
+      const said =
+        "Claude isn't signed in on this server. Settings → Providers shows how to sign in."
+      const notice = state.items.find((item) => item.kind === 'notice' && item.text === said)
       expect(notice).toBeDefined()
       expect(notice).not.toHaveProperty('signIn')
       expect(state.ended).toBe(true)
