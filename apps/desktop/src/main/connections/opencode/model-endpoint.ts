@@ -49,7 +49,7 @@ export const opencodeLocal: ConnectionKind<OpencodeStart> = {
     { ...baseUrlField, label: 'Ollama address', initial: OLLAMA_HERE, placeholder: OLLAMA_HERE },
   ],
   note: 'This computer or another; compatible servers work too.',
-  help: { label: 'Set up Ollama', url: 'https://docs.ollama.com/integrations/opencode' },
+  help: { label: 'Set up Ollama', url: 'https://docs.ollama.com/quickstart' },
   modelUrl: ollamaUrl,
   prepare: async ({ record }) => startOf(record),
 }
