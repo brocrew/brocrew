@@ -1,4 +1,5 @@
 import { assertNotCancelled, cancelWith } from '../internal/bounded'
+import { startEndedBy } from '../internal/start-ended'
 import {
   resolveReasoningEffort,
   type AgentRuntime,
@@ -103,7 +104,7 @@ export class OpencodeRuntime implements AgentRuntime {
       return opened
     } catch (error) {
       await opened.close()
-      throw error
+      throw startEndedBy(error)
     } finally {
       cancel.release()
     }

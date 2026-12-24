@@ -868,6 +868,30 @@ describe('240 §3 · the CLI’s stderr is back in the sentence a person reads',
     expect(fatalMessage(events)).toBe('the provider stream ended unexpectedly')
   })
 
+  it.each([
+    { when: 'before its conversation began', first: undefined },
+    { when: 'after it began', first: init('sess_1', '/tmp/x') },
+    {
+      when: 'on an error it gave as its result',
+      first: { type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 0 },
+    },
+  ])('says whether the program ended $when', async ({ first }) => {
+    const { fq, events, consumer, write } = await startWithStderr()
+    write('ENOSPC: no space left on device\n')
+    if (first !== undefined) fq.emit(first as never)
+
+    fq.fail(new Error('Claude Code process exited with code 1'))
+    await consumer
+
+    const fatal = events.find((e) => e.type === 'error' && e.fatal === true)
+    if (first !== undefined) expect(fatal).not.toHaveProperty('didNotStart')
+    else {
+      expect(fatal).toMatchObject({
+        didNotStart: { printed: 'ENOSPC: no space left on device' },
+      })
+    }
+  })
+
   it('⛔ …and on the OTHER unexpected ending: a stream that throws rather than closing', async () => {
     // ⚠️ **The highest-yield defect class this repository has recorded**: a rule changed at one of
     // its N call sites. `runLoop` reaches `finishUnexpected` two ways, and 233's residual is about

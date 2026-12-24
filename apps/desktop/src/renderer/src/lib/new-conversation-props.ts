@@ -35,6 +35,8 @@ export interface NewConversationProps {
    * See {@link theCheckCanSayMore}.
    */
   refusedAs?: LaunchRefusal | null
+  /** What a program printed as that start failed, for Details. */
+  errorDetail?: string | null
 
   /** Typed here and not yet sent; its own draft slot, as there is no session id yet. */
   draft: string

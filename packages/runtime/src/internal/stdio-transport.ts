@@ -14,6 +14,7 @@ import {
   type TableReading,
   type TableRow,
 } from './windows-tree'
+import { whatItPrinted } from './what-it-printed'
 import { isRecord } from '../wire-values'
 
 /**
@@ -36,7 +37,15 @@ export class StdioRequestRefused extends Error {
  * Terminal error when the child exits, told apart by type from a failed spawn and from our own
  * close. No `name`, for the same reason as StdioRequestRefused.
  */
-export class StdioExited extends Error {}
+export class StdioExited extends Error {
+  constructor(
+    message: string,
+    /** What it printed, for a person to read ({@link whatItPrinted}). */
+    readonly printed?: string,
+  ) {
+    super(message)
+  }
+}
 
 export type StdioIncoming =
   | { kind: 'notification'; method: string; params: unknown }
@@ -334,7 +343,9 @@ export class SpawnStdioTransport implements StdioTransport {
     this.endedAt = fileTimeOf(Date.now())
     this.markExited()
     void this.reapGroup()
-    void this.stdoutDone.then(() => this.terminate(new StdioExited(this.exitMessage())))
+    void this.stdoutDone.then(() =>
+      this.terminate(new StdioExited(this.exitMessage(), whatItPrinted(this.stderrTail))),
+    )
   }
 
   /** What a person reads when the child exits by itself: the stderr tail, unless a provider knows better. */

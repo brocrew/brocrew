@@ -1,13 +1,14 @@
 <script lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { CreateSessionInput, LaunchRefusal } from '../../../shared/runtime-ipc'
+import type { LaunchRefused } from '../lib/session-store'
 
 /** The shared launch reports opening/refusal synchronously at their original points. */
 export type SheetStart = (
   input: CreateSessionInput & { profileId: string },
   firstMessage: string,
   attachments: HandedPath[],
-  told: { opened?(): void; refused?(sentence: string, reason: LaunchRefusal | null): void },
+  told: { opened?(): void; refused?: LaunchRefused },
 ) => Promise<void>
 </script>
 
@@ -190,14 +191,18 @@ async function startPlaced(
   const sheet = overlays.overlay.value
   placedFrom.value = sheet
   placedRefusedAs.value = null
+  placedDetail.value = null
   const stillThere = (): boolean => sheet !== null && overlays.overlay.value === sheet
   let refusal: string | null = null
   await props.start(input, firstMessage, attachments, {
     opened: () => {
       if (afterAPlacedLaunch({ kind: 'opened' }, stillThere()).close) overlays.close()
     },
-    refused: (sentence, reason) => {
-      if (stillThere()) placedRefusedAs.value = reason
+    refused: (sentence, reason, detail) => {
+      if (stillThere()) {
+        placedRefusedAs.value = reason
+        placedDetail.value = detail
+      }
       refusal = sentence
     },
   })
@@ -210,6 +215,7 @@ async function startPlaced(
 /** Busy/error belong to the overlay object that pressed Start, not just to an agent slug. */
 const placedFrom = shallowRef<unknown>(null)
 const placedRefusedAs = ref<LaunchRefusal | null>(null)
+const placedDetail = ref<string | null>(null)
 const placedHere = computed(
   () => placedFrom.value !== null && placedFrom.value === overlays.overlay.value,
 )
@@ -342,6 +348,7 @@ function overlayLabel(overlay: Overlay): string {
               :busy="placedHere && store.isPlacing()"
               :error="placedHere ? store.placedError.value : null"
               :refused-as="placedHere ? placedRefusedAs : null"
+              :error-detail="placedHere ? placedDetail : null"
               :draft="props.drafts.read(newAgentDraftSlot(placement.profileId))"
               :handing="props.drafts.paths.handing(newAgentDraftSlot(placement.profileId))"
               :submit="startPlaced"

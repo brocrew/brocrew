@@ -282,6 +282,8 @@ export interface NoticeItem {
    * sentence again with them.
    */
   text: string
+  /** What a program printed as it failed, behind Details. */
+  detail?: string
   /** Sign-in retries and the final refusal share one row; diagnostics stay in Details. */
   signIn?: {
     state: 'retrying' | 'refused' | 'recovered' | 'ended'

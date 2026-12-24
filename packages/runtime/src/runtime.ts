@@ -450,7 +450,18 @@ function firstLineOf(words: string | null): string | null {
 }
 
 /** An unusable provider start response; spawn errno and app cancellation retain their own error shapes. */
-export class StartFailed extends Error {}
+export class StartFailed extends Error {
+  /** What its program printed as it ended; absent when it printed nothing. */
+  readonly printed: string | undefined
+
+  constructor(
+    message: string,
+    options: { readonly cause?: unknown; readonly printed?: string | undefined } = {},
+  ) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause })
+    this.printed = options.printed
+  }
+}
 
 /** Use the nearest matching error class on the cause chain; bounded traversal also ends loops. */
 export function onItsChain<T>(

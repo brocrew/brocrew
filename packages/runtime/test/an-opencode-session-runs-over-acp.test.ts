@@ -11,11 +11,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { StdioRequestRefused } from '../src/internal/stdio-transport'
+import { StdioExited, StdioRequestRefused } from '../src/internal/stdio-transport'
 import { OpencodeRuntime, readEndpointModels } from '../src/opencode'
 import { OpencodeSessionHandle } from '../src/opencode/session-handle'
 import { StoppedBeforeSend } from '../src/managed-plugin-session'
-import { ResumeError, type SessionHandle, type StartOptions } from '../src/runtime'
+import { ResumeError, startFailureOf, type SessionHandle, type StartOptions } from '../src/runtime'
 import type { AgentToolset, RuntimeEvent } from '../src/index'
 import { heardFrom, permission, toolset } from './helpers/opencode-session'
 import { ScriptedAcp } from './helpers/scripted-opencode-acp'
@@ -271,6 +271,28 @@ describe('an OpenCode launch', () => {
       throw new Error('No program is started.')
     })
     await expect(gone.start(options())).rejects.toMatchObject({ said, isOurWords: true })
+  })
+
+  it('says that the program did not start when it exits at a start or a resume', async () => {
+    const exited = new StdioExited('opencode acp exited', 'no space left on device')
+    const starting = new ScriptedAcp()
+    starting.startError = exited
+    const failed = await runtimeOver(starting)
+      .start(options())
+      .catch((error: unknown) => error)
+    expect(startFailureOf(failed)).toMatchObject({
+      message: exited.message,
+      printed: exited.printed,
+    })
+
+    const resuming = new ScriptedAcp()
+    resuming.resumeError = exited
+    const ref = { provider: 'opencode', sessionId: 'ses_1', cwd: '/work', rotation: 0 } as const
+    const lost = await runtimeOver(resuming)
+      .resume(ref, options())
+      .catch((error: unknown) => error)
+    expect(lost).toBeInstanceOf(ResumeError)
+    expect(startFailureOf(lost)?.printed).toBe(exited.printed)
   })
 
   it('lists the endpoint models, the first as the default', async () => {

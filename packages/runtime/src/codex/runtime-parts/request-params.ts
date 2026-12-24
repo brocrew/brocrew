@@ -9,7 +9,6 @@ import { CODEX_MEMORY_SETTINGS, type CodexMemoryConfigResult } from '../memory-c
 import { withManagedPluginMcp, type ManagedPluginMcpServer } from '../../managed-plugin-mcp'
 import {
   isAutoApprove,
-  StartFailed,
   StartRefused,
   type AgentInfo,
   type ApprovalMode,
@@ -19,7 +18,8 @@ import {
 import type { ExternalMcpReach } from '../../external-mcp'
 import { codexExternalMcpConfig } from '../external-mcp'
 import type { KeptToolApproval } from '../kept-tool-approvals'
-import { CodexExited, CodexRequestRefused } from '../codex-transport'
+import { startEndedBy } from '../../internal/start-ended'
+import { CodexRequestRefused } from '../codex-transport'
 import type { ClientInfo } from '../protocol/ClientInfo'
 import type { CollaborationMode } from '../protocol/CollaborationMode'
 import type { InitializeCapabilities } from '../protocol/InitializeCapabilities'
@@ -227,8 +227,7 @@ export function reportedAgentInfo(
 
 // Keep provider refusals and exited processes distinct; leave errno, cancellation and sign-in errors intact.
 export function aFailedStart(error: unknown, coreServer?: string): unknown {
-  if (error instanceof CodexExited) return new StartFailed(error.message, { cause: error })
-  if (!(error instanceof CodexRequestRefused)) return error
+  if (!(error instanceof CodexRequestRefused)) return startEndedBy(error)
   const { message } = (
     typeof error.refusal === 'object' && error.refusal !== null ? error.refusal : {}
   ) as { message?: unknown }

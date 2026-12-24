@@ -1,6 +1,6 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import type { CreateSessionInput, LaunchRefusal } from '../../../shared/runtime-ipc'
-import type { LaunchDoor, SessionStore } from './session-store'
+import type { CreateSessionInput } from '../../../shared/runtime-ipc'
+import type { LaunchDoor, LaunchRefused, SessionStore } from './session-store'
 import { saveFirstApproval } from './first-approval'
 
 export type FirstMessageHome =
@@ -34,7 +34,7 @@ export async function startConversation(
     door: LaunchDoor
     approvalChosen: boolean | undefined
     saveApproval(mode: 'ask' | 'auto'): Promise<string | null>
-    refused?(sentence: string, reason: LaunchRefusal | null): void
+    refused?: LaunchRefused | undefined
     opened(sessionId: string): void
     restore(sessionId: string, text: string, attachments: HandedPath[]): void
   },

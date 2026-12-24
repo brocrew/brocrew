@@ -11,6 +11,29 @@ function projected(event: ErrorEvent, owner?: Provider): ErrorEvent {
 }
 
 describe('core-supplied error display outcomes', () => {
+  it.each([
+    ['claude', 'Claude'],
+    ['codex', 'Codex'],
+    ['opencode', 'OpenCode'],
+  ] as const)(
+    '%s whose program ended at its start is said as a start that failed',
+    (owner, name) => {
+      const event = {
+        type: 'error',
+        message: 'The program exited. stderr: fictional',
+        fatal: true,
+        didNotStart: { printed: 'fictional' },
+      } as const
+      const shown = projected(event, owner)
+      expect(shown.presentation).toMatchObject({
+        message: `${name} couldn't start. Try again.`,
+        level: 'error',
+        terminal: true,
+      })
+      expect(shown.message).toBe(event.message)
+    },
+  )
+
   for (const owner of ['claude', 'codex', undefined] as const) {
     for (const onAKey of [true, false]) {
       it(`keeps billing severity, early return and dedup for ${owner ?? 'unknown owner'}/${onAKey}`, () => {

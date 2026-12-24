@@ -17,6 +17,7 @@ import {
 import { hasSomethingToSend, NOTHING_TO_SEND } from '../../../shared/something-to-send'
 import { recheckHandedPaths } from '../handed-path'
 import { onItsWayOut, type SessionSlot } from './session-slot'
+import { startFailureOf } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { aSentence } from '../session-disclosures'
 import { livenessFor } from './hosted-session'
@@ -115,10 +116,12 @@ export class FirstMessageStarts {
         `runtime host did not send ${sessionId} a person's message (${refusedBy}): ${said}`,
         ...(cause === undefined ? [] : [cause]),
       )
+      const detail = startFailureOf(cause)?.printed
       return {
         notSent: {
           refusedBy,
           said,
+          ...(detail === undefined ? {} : { detail }),
           launch: then.launch ?? null,
           running: then.running ?? null,
         },
@@ -230,9 +233,7 @@ export class FirstMessageStarts {
         slot.session !== null &&
         !onItsWayOut(slot) &&
         slot.ownerId === sink.ownerId
-      const failedWith = this.host.providerFailedWith().get(sessionId)
-      const why =
-        failedWith === undefined ? errorMessage(error) : `Your message did not go in: ${failedWith}`
+      const why = this.host.providerFailedWith().get(sessionId) ?? errorMessage(error)
       const running = stillHere ? (slot?.session ?? null) : null
       return notSent('after-the-start', aSentence(why), error, {
         running: running === null ? null : { ...resumed, liveness: livenessFor(running) },

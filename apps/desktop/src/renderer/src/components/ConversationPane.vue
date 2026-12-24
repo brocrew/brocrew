@@ -75,6 +75,13 @@ const errorWords = computed(() => recordFailureWords(props.record))
 
 const transcript = computed(() => props.record.transcript)
 
+/** Beside the composer unless the conversation's last notice says the same, so it stands once. */
+const errorShown = computed(() => {
+  const { error } = props.record
+  const last = transcript.value.items.filter((item) => item.kind === 'notice').at(-1)
+  return error === DISCONNECTED_BLOCK || last?.text === error ? null : error
+})
+
 /** Controls use the current state even when paging back releases the live tail from the view. */
 const control = computed(() => props.record.control)
 
@@ -568,14 +575,14 @@ const fromPane: PanelFromThePane = {
 
         <!-- This session's own failures, next to the session they belong to rather than at the top
              of the app, where they would be indistinguishable from another chat's. -->
-        <p
-          v-if="props.record.error && props.record.error !== DISCONNECTED_BLOCK"
-          class="pane-error"
-          data-cy="session-error"
-        >
-          {{ errorWords ?? props.record.error }}
+        <p v-if="errorShown" class="pane-error" data-cy="session-error">
+          {{ errorWords ?? errorShown }}
         </p>
-        <ErrorDetails v-if="props.record.error && errorWords" :detail="props.record.error" />
+        <ErrorDetails v-if="errorShown && errorWords" :detail="errorShown" />
+        <ErrorDetails
+          v-else-if="errorShown && props.record.errorDetail"
+          :detail="props.record.errorDetail"
+        />
         <ProviderSetupProgress
           v-if="signInRefused && signInTarget === props.record.sessionId"
           :progress="signInSetup.state.value?.progress ?? ''"
