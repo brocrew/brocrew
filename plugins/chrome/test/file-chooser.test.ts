@@ -217,13 +217,55 @@ it('leaves the native chooser available to a person between agent actions', asyn
 
   const ref = await uploadControl(tabId)
   expect(JSON.parse(await call('click', { tabId, ref })).notes).toHaveLength(1)
-  expect(tab.page.listenerCount('filechooser')).toBe(0)
 
-  // Headless Chrome has no OS dialog. This click bypasses the agent tool and verifies
-  // that no Playwright chooser subscription remains to suppress the native picker.
+  // Headless Chrome has no OS dialog, and tells the page "cancel" at once instead. This click
+  // bypasses the agent tool, right after it, like a person's press in the window.
   await tab.page.getByRole('button', { name: 'Add document' }).click()
   await tab.page.waitForFunction(() => document.body.dataset.chooserCanceled === 'yes')
   expect(tab.notes).toEqual([])
+  expect(tab.page.listenerCount('filechooser')).toBe(0)
+}, 30_000)
+
+it('never lets a page open a dialog by itself, whatever the agent reads or does', async () => {
+  const dialogs = '<script>const opened = []; f.oncancel = () => opened.push(performance.now())'
+  const eager = fixture(
+    'eager.html',
+    `<!doctype html><title>Eager</title><button>Go on</button><input id="f" type="file">
+    ${dialogs}; let asked = 0; setInterval(() => { asked++; f.click() }, 20)</script>`,
+  )
+  const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: eager }))
+  const opened = async () => {
+    // Long enough for a dialog to have opened and closed after the call before this one.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    return JSON.parse(await call('evaluate', { tabId, expression: '[asked > 9, opened.length]' }))
+  }
+  await call('wait_for', { tabId, text: 'Go on' })
+  expect(await opened()).toEqual([true, 0])
+  await call('navigate', { tabId, url: eager })
+  await call('snapshot', { tabId, mode: 'text' })
+  const snapshot = await call('snapshot', { tabId })
+  expect(await opened()).toEqual([true, 0])
+  const ref = /button "Go on" \[ref=(\w+)\]/.exec(snapshot)![1]
+  await call('click', { tabId, ref })
+  expect(await opened()).toEqual([true, 0])
+}, 30_000)
+
+it('tells the agent when the page asks for a file only after the click', async () => {
+  const slow = fixture(
+    'slow.html',
+    `<!doctype html><button onclick="setTimeout(() => f.click(), 400)">Add later</button>
+    <input id="f" type="file" hidden oncancel="document.title = 'a dialog opened'"
+      onchange="document.title = this.files[0].name">`,
+  )
+  const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: slow }))
+  await call('wait_for', { tabId, text: 'Add later' })
+  const ref = /button "Add later" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
+  expect(JSON.parse(await call('click', { tabId, ref }))).toEqual({ ok: true })
+  await new Promise((resolve) => setTimeout(resolve, 800))
+  expect(await call('snapshot', { tabId })).toMatch(/Nothing was chosen.*upload_file/)
+  expect(await call('evaluate', { tabId, expression: 'document.title' })).toBe('""')
+  await call('upload_file', { tabId, ref, paths: [fixture('late.txt', 'late')] })
+  expect(await call('evaluate', { tabId, expression: 'document.title' })).toBe('"late.txt"')
 }, 30_000)
 
 it('reports the chooser on a failed action without repeating the note on the next call', async () => {

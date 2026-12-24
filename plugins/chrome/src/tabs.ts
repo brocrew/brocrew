@@ -1,10 +1,21 @@
 import type { Dialog, Download, FileChooser, Page } from 'playwright-core'
 import { unwrapBrowserHandle, type ProfileBrowser } from './browser/profileBrowser.js'
+import { asPress, readsAreNoPress } from './browser/userPress.js'
 import { untilAbort } from './browser/waitForBrowser.js'
 import { settledWithin } from './settled.js'
 export class TabError extends Error {}
 const RING_SIZE = 200
 const CHOOSER_RESTORE_MS = 1000
+/** How long Chrome lets a page do what needs a press after one. */
+const PRESS_LASTS_MS = 5000
+/** Which document this is, and how many presses it has had. */
+const pressesHad = (): [document: number, presses: number] => {
+  const had = (performance as unknown as { eventCounts: Map<string, number> }).eventCounts
+  return [
+    performance.timeOrigin,
+    ['pointerdown', 'mousedown', 'touchstart', 'keydown'].reduce((n, t) => n + had.get(t)!, 0),
+  ]
+}
 interface Ring<T> {
   push(entry: Omit<T, 'seq'>): T
   since(since?: number): T[]
@@ -59,7 +70,7 @@ export interface TabState {
   network: Ring<NetworkEntry>
   dialogPlan: DialogPlan | null
   pendingDialog: Dialog | null
-  fileChooser: { accept?: (chooser: FileChooser) => void }
+  fileChooser: { accept?: (chooser: FileChooser) => void; letGo?: () => void }
   notes: string[]
   closed: boolean
   pendingDownloads: Array<{
@@ -147,6 +158,7 @@ export class TabRegistry {
       return known
     }
     if (id !== undefined) this.gone.delete(id)
+    readsAreNoPress(unwrapBrowserHandle(page))
     const tab: TabState = {
       id: id ?? `t${this.next++}`,
       profile,
@@ -220,51 +232,70 @@ export class TabRegistry {
     const target = ref ? `ref ${ref}` : "the upload control's ref"
     const note = `Nothing was chosen. No system dialog was shown. Use upload_file with ${target} and the file paths.`
     let reported = false
+    // After the action: the presses each document had by then, so that a later one is a person's.
+    let later: { presses: Promise<Map<number, number>>; timer: NodeJS.Timeout } | undefined
     const report = () => {
-      if (reported || tab.fileChooser.accept) return
-      reported = true
+      if (!later && !tab.fileChooser.accept) reported = true
     }
     const receive = (chooser: FileChooser) => {
       const accept = tab.fileChooser.accept
+      const element = chooser.element()
+      const drop = () => void element.dispose().catch(() => undefined)
       if (accept) {
         tab.fileChooser.accept = undefined
         accept(chooser)
-      } else {
+      } else if (!later) {
         report()
-        void chooser
-          .element()
-          .dispose()
+        drop()
+      } else {
+        void Promise.all([element.evaluate(pressesHad), later.presses])
+          .then(async ([[document, had], presses]) => {
+            if (had > (presses.get(document) ?? 0)) {
+              // The agent's next action has begun and catches dialogs itself.
+              if (tab.fileChooser.letGo !== letGo) return
+              await end()
+              // Chrome shows the dialog now, for the person who asked for it.
+              await asPress(() => element.evaluate((input) => (input as HTMLElement).click()))
+            } else if (!reported) {
+              reported = true
+              tab.notes.push(note)
+            }
+          })
           .catch(() => undefined)
+          .finally(drop)
       }
     }
-    const stop = async () => {
-      let restored = !channel
-      try {
-        // Await Chrome's transition before off() queues its duplicate unsubscribe.
-        if (channel && !page.isClosed()) {
-          const disabling = channel.updateSubscription({ event: 'fileChooser', enabled: false })
-          await settledWithin(
-            disabling.then(
-              () => {
-                restored = true
-              },
-              () => undefined,
-            ),
-            CHOOSER_RESTORE_MS,
-          )
-        }
-      } finally {
-        page.off('filechooser', receive)
-        if (session) {
-          session.off('Page.fileChooserOpened', report)
-          detach(session)
+    const letGo = () => {
+      clearTimeout(later?.timer)
+      if (tab.fileChooser.letGo === letGo) tab.fileChooser.letGo = undefined
+      page.off('filechooser', receive)
+      if (session) {
+        session.off('Page.fileChooserOpened', report)
+        detach(session)
+      }
+    }
+    const end = async () => {
+      // Await Chrome's transition before off() queues its duplicate unsubscribe.
+      if (channel && !page.isClosed()) await settledWithin(intercept(false)!, CHOOSER_RESTORE_MS)
+      letGo()
+    }
+    // The page can still ask for a file for as long as Chrome counts the agent's own press.
+    const stop = () => {
+      if (!channel) letGo()
+      else {
+        const presses = new Map<number, number>()
+        const read = page.frames().map(async (frame) => {
+          const [document, had] = await frame.evaluate(pressesHad)
+          presses.set(document, had)
+        })
+        later = {
+          presses: settledWithin(Promise.allSettled(read), CHOOSER_RESTORE_MS).then(() => presses),
+          timer: setTimeout(() => void end(), PRESS_LASTS_MS).unref(),
         }
       }
-      const notes = reported ? [note] : []
-      if (!restored && !page.isClosed())
-        notes.push('Chrome did not confirm that the native file dialog was restored.')
-      return notes
+      return reported ? [note] : []
     }
+    const previous = tab.fileChooser.letGo
     try {
       // Chrome's event arrives before Playwright fetches the element for FileChooser.
       // Use it to report an unfilled chooser in the originating action's reply.
@@ -278,13 +309,11 @@ export class TabRegistry {
       signal.throwIfAborted()
       const enabling = intercept(true)
       page.on('filechooser', receive)
+      previous?.()
+      tab.fileChooser.letGo = letGo
       if (enabling) await untilAbort(enabling, signal)
     } catch (error) {
-      const notes = await stop()
-      if (notes.length) {
-        const reason = error instanceof Error ? error.message : String(error)
-        throw new TabError(`${reason}. No action was sent to the page. ${notes.join(' ')}`)
-      }
+      await end()
       throw error
     }
     return stop

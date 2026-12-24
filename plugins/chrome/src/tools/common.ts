@@ -2,6 +2,7 @@ import { navigationUrl } from '../shared/browser/navigationUrl.js'
 import type { Locator, Page } from 'playwright-core'
 import type { LocalFileGuardConfig } from '../localFileGuard.js'
 import type { ProfileBrowser } from '../browser/profileBrowser.js'
+import { asPress } from '../browser/userPress.js'
 import type { KeyedSerializer } from '../shared/browser/browser-lease.js'
 import { isProfileName, RENAME_ERRORS } from '../profiles/store.js'
 import type { ProfileStore } from '../profiles/store.js'
@@ -312,8 +313,7 @@ export async function onTab<T>(
         ? await deps.tabs
             .watchFileChooser(id, args.ref as string | undefined, ready.signal)
             .catch((error: unknown) => {
-              if (ready.signal.aborted && !(error instanceof TabError))
-                throw ready.notReady(id, waiting)
+              if (ready.signal.aborted) throw ready.notReady(id, waiting)
               throw error
             })
         : undefined
@@ -326,9 +326,10 @@ export async function onTab<T>(
           }
           acting = true
           deps.activity?.('page-ready')
-          return await fn({ tab, page: tab.page, signal: deps.signal })
+          const act = () => fn({ tab, page: tab.page, signal: deps.signal })
+          return await (captureChooser ? asPress(act) : act())
         } finally {
-          if (stopChooser) fileChooserNotes = await stopChooser()
+          if (stopChooser) fileChooserNotes = stopChooser()
         }
       } catch (error) {
         const note = openDialogNote(tab)
