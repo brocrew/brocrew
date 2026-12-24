@@ -1,0 +1,90 @@
+# Scratch (never merged): skipping 0.2.82 on Windows over a made-up workspace. The public build named by the tag writes
+# a workspace, made-up conversations are added, today's main build goes over it. Tag: skip-0282-win-<0271|0255>-<what>-<n>,
+# what = s20 | s200 | s1000 | killcopy | killindex.
+name: Skip 0.2.82 on Windows
+
+on:
+  push:
+    tags: ['skip-0282-win-*']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  skip:
+    runs-on: windows-2022
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: The two installers and the size
+        id: sizes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          IFS=- read -r _ _ _ from what _ <<< "$GITHUB_REF_NAME"
+          case "$what" in
+            s20) n=20;; s200) n=200;; s1000|killcopy|killindex) n=1000;; *) n=200;;
+          esac
+          case "$from" in
+            0271) url=https://github.com/brocrew/brocrew/releases/download/v0.2.71/BroCrew-Setup-0.2.71-x64.exe; sha=6e133373cf46f86083242a10cc41bd7a4c0d0caaf6f2c1631caba269a5224ac9;;
+            0255) url=https://github.com/brocrew/brocrew/releases/download/v0.2.55/BroCrew-Setup-0.2.55-x64.exe; sha=1eb5ffb672ac4477cfc3429861a3d04d9d8bdac3fb4206ebf24760007b2b6b30;;
+          esac
+          echo "conversations=$n" >> "$GITHUB_OUTPUT"
+          echo "from=$from" >> "$GITHUB_OUTPUT"
+          echo "what=$what" >> "$GITHUB_OUTPUT"
+          mkdir -p /c/bc/installers && cd /c/bc/installers
+          curl -fsSL -o old.exe "$url"
+          echo "$sha  old.exe" | sha256sum -c -
+          new=$(node -p "require('./scripts/skip-0282.json').new")
+          gh run download "$new" --repo "$GITHUB_REPOSITORY" -n brobot2-windows -D newdl
+          cp "$(find newdl -name 'BroCrew-Setup-*.exe' | head -1)" new.exe
+          sha256sum old.exe new.exe; df -h /c | tail -1
+      - name: The public build's own first start writes its workspace
+        shell: bash
+        run: |
+          node scripts/skip-0282-windows.mjs --phase old --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size old
+      - name: Made-up conversations, and for 0.2.71 the states left mid-work, with the app closed
+        shell: bash
+        continue-on-error: true
+        env:
+          FS_MODE: fill
+          FS_STATES: ${{ steps.sizes.outputs.from == '0271' && '1' || '' }}
+          FS_FILE: C:\bc\data\brobot2.sqlite
+          FS_CONV: ${{ steps.sizes.outputs.conversations }}
+        run: |
+          df -h /c | tail -1
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart.test.ts --maxWorkers=1 > /c/bc/fill.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*m//g' /c/bc/fill.log | tail -25
+          grep -q "^FS filled" /c/bc/fill.log
+          df -h /c | tail -1
+      - name: Today's main goes over it and starts, and the old build is put back
+        if: ${{ !startsWith(steps.sizes.outputs.what, 'kill') }}
+        shell: bash
+        run: |
+          node scripts/skip-0282-windows.mjs --phase new --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size new
+          node scripts/skip-0282-windows.mjs --phase back --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size back
+      - name: Today's main goes over it and is cut off part way
+        if: ${{ startsWith(steps.sizes.outputs.what, 'kill') }}
+        shell: bash
+        run: |
+          kind=${{ steps.sizes.outputs.what == 'killcopy' && 'copy' || 'index' }}
+          node scripts/skip-0282-windows.mjs --phase kill --kill "$kind" --cut 2 --after 4 --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size kill
+      - name: Keep the evidence, whatever happened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skip-0282-${{ steps.sizes.outputs.from }}-${{ steps.sizes.outputs.what }}
+          path: |
+            C:\bc\evidence
+            C:\bc\fill.log
+          if-no-files-found: warn
