@@ -547,10 +547,10 @@ function everyRow(): Row[] {
  * moved.
  */
 const ACT: Readonly<Record<string, string>> = {
-  'WORK_SEARCH_RAILS|work-search-invalid/past-work': 'Use one to 20 search words',
+  'WORK_SEARCH_RAILS|work-search-invalid/past-work': 'Use a profile that list_profiles names',
   'WORK_SEARCH_RAILS|work-search-unavailable/past-work': 'Try again',
   'WORK_SEARCH_RAILS|work-search-invalid':
-    'Use at most 20 words, a known profile, valid dates and a limit from 1 to 50',
+    'Use a profile that list_profiles names, and a from date that is not later than to',
   'WORK_SEARCH_RAILS|work-search-cursor-invalid': 'Start the search again',
   'WORK_SEARCH_RAILS|work-search-unavailable': 'Try again',
   'WORK_SEARCH_RAILS|work-search-busy': 'Try again in a moment',

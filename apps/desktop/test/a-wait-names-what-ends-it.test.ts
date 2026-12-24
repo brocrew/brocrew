@@ -281,9 +281,18 @@ describe('a wait names what will end it', () => {
     )
 
     it('a piece that has ended', () =>
-      refusedFor({}, 'which has ended: say what the piece waits on now', async (_ada, brobot) => {
+      refusedFor({}, 'which has ended: name an open piece', async (_ada, brobot) => {
         const other = await aPieceGiven(brobot, 'Write the copy', 'W1.1')
         await ok(agentToolsFor(host, brobot), 'update_work', { piece: other.label, close: true })
+        await settle()
+        return { on: { agent: other.label } }
+      }))
+
+    it('a piece that has ended, naming the open work its holder gave out', () =>
+      refusedFor({}, 'name an open piece (W1.1.1), a question', async (ada, brobot) => {
+        const other = await aPieceGiven(brobot, 'Write the copy', 'W1.1')
+        await ok(agentToolsFor(host, brobot), 'update_work', { piece: other.label, close: true })
+        await aPieceGiven(ada, 'Check the copy', 'new')
         await settle()
         return { on: { agent: other.label } }
       }))

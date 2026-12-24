@@ -454,6 +454,16 @@ export class GivenWork {
     caller: string,
   ): { readonly ok: true; readonly on: WaitOn } | { readonly ok: false; readonly problem: string } {
     const no = (problem: string) => ({ ok: false as const, problem })
+    // What a wait may name instead, with the open work the piece's holder gave out last.
+    const instead = (): string => {
+      const open = this.host
+        .deps()
+        .store.piecesGivenBy(row.owner, undefined, 'open')
+        .slice(-3)
+        .map((one) => one.label)
+      const such = open.length === 0 ? '' : ` (${open.join(', ')})`
+      return `name an open piece${such}, a question that is still open, or a time with on.time`
+    }
     const itsRequest = (id: string): RoutedRequest | null => {
       for (const one of new Set([
         ...this.host.theIdsItStandsFor(caller),
@@ -480,9 +490,7 @@ export class GivenWork {
                 .store.piecesOwnedBy(named.owner)
                 .find((one) => one.piece === named.piece)
         if (folded !== null && (folded === undefined || !TASK_IS_OPEN[folded.state])) {
-          return no(
-            `on.agent names ${named.label}, which has ended: say what the piece waits on now`,
-          )
+          return no(`on.agent names ${named.label}, which has ended: ${instead()}`)
         }
         return { ok: true, on: { kind: 'agent', piece: named.piece, label: named.label } }
       }
@@ -496,9 +504,7 @@ export class GivenWork {
         return no(`on.agent names a question that waits on a person: name it as on.person`)
       }
       if (!REQUEST_IS_OPEN[request.state]) {
-        return no(
-          `on.agent names a question that is no longer open: say what the piece waits on now`,
-        )
+        return no(`on.agent names a question that is no longer open: ${instead()}`)
       }
       return { ok: true, on: { kind: 'agent', request: request.requestId } }
     }
@@ -513,9 +519,7 @@ export class GivenWork {
         return no(`on.person names a question that waits on an agent: name it as on.agent`)
       }
       if (!REQUEST_IS_OPEN[request.state]) {
-        return no(
-          `on.person names a question that is no longer open: say what the piece waits on now`,
-        )
+        return no(`on.person names a question that is no longer open: ${instead()}`)
       }
       return { ok: true, on: { kind: 'person', request: request.requestId } }
     }

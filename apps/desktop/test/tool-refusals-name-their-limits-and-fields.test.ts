@@ -241,7 +241,7 @@ describe('tool refusals name their limits and fields without keeping caller text
       { me: worker, addressOf: (conversation) => conversation, readAt: 0 },
     )
     expect(forged.text).toContain(`${unknown}: PRIVATE_VALUE`)
-    expect(forged.text).toContain('This exact call can never succeed')
+    expect(forged.text).toContain('The same call would be refused again now')
     expect(refusalIn('ask_question', counterfeit, forged.text)?.told?.text).toBe(counterfeit.reason)
     const yes = await tool('ask_question').call({
       question: 'Which one?',

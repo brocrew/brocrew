@@ -56,7 +56,7 @@ describe('personal work requires its own recorded request', () => {
       detail: {},
     })
     expect(no.text).toBe(
-      `refused (no-work-of-your-own): ${reason} This exact call can never succeed.`,
+      `refused (no-work-of-your-own): ${reason} The same call would be refused again now.`,
     )
     expect(world.store.piecesOwnedBy(given.owner)).toEqual(before)
     expect(before.map((row) => row.piece)).toEqual([given.piece])
@@ -70,7 +70,7 @@ describe('personal work requires its own recorded request', () => {
         permanence: 'permanent',
         retryable: false,
         remedy: null,
-        told: { text: `${reason} This exact call can never succeed.`, dropped: 0 },
+        told: { text: `${reason} The same call would be refused again now.`, dropped: 0 },
       },
     ])
     expect(world.ledger(caller).filter((event) => event.type === 'tool_refused')).toEqual([])
@@ -104,7 +104,7 @@ describe('personal work requires its own recorded request', () => {
       },
     })
     expect(no.text).toBe(
-      `refused (malformed-request): ${reason} Problems: definition_of_done is required: say what done means and how to check it. This exact call can never succeed. Fix it and call again.`,
+      `refused (malformed-request): ${reason} Problems: definition_of_done is required: say what done means and how to check it. The same call would be refused again now. Fix it and call again.`,
     )
     const carriers = world
       .ledger(caller)

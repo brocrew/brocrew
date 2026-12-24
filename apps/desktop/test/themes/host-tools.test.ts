@@ -185,7 +185,7 @@ describe('theme tools use the workspace store and carry their facts once', () =>
     const built = await call('save_theme', { theme: childTheme('defined'), replace: true })
     expect(built.structured).toHaveProperty('rail', 'theme-is-built-in')
     expect(built.text).toContain('Save it under a new id.')
-    expect(built.text).toContain('This exact call can never succeed.')
+    expect(built.text).toContain('The same call would be refused again now.')
     await call('save_theme', { theme: childTheme('mine') })
     const exists = await call('save_theme', { theme: childTheme('mine') })
     expect(exists.structured).toHaveProperty('rail', 'theme-exists')
@@ -239,9 +239,9 @@ describe('theme tools use the workspace store and carry their facts once', () =>
       const introduction =
         name === 'message_agent' ? reason : `refused (malformed-request): ${reason}`
       expect(refused.text).toBe(
-        `${introduction} Problems: ${detail.problems.map((one) => one.trim().replace(/[.;]+$/u, '')).join('; ')}. This exact call can never succeed. Fix it and call again.`,
+        `${introduction} Problems: ${detail.problems.map((one) => one.trim().replace(/[.;]+$/u, '')).join('; ')}. The same call would be refused again now. Fix it and call again.`,
       )
-      expect(refused.text.match(/This exact call can never succeed\./g)).toHaveLength(1)
+      expect(refused.text.match(/The same call would be refused again now\./g)).toHaveLength(1)
       expect(refused.text.match(/Fix it and call again\./g)).toHaveLength(1)
       expect(refused.text.match(/Problems:/g)).toHaveLength(1)
       for (const problem of detail.problems) expect(refused.text.split(problem).length - 1).toBe(1)
@@ -256,7 +256,7 @@ describe('theme tools use the workspace store and carry their facts once', () =>
             told: {
               text:
                 name === 'message_agent'
-                  ? `${reason} Problems: agent: required; send the agent as text; text: required; send a non-blank text message. This exact call can never succeed. Fix it and call again.`
+                  ? `${reason} Problems: agent: required; send the agent as text; text: required; send a non-blank text message. The same call would be refused again now. Fix it and call again.`
                   : reason,
               dropped: 0,
             },

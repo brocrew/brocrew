@@ -37,7 +37,7 @@ const RAIL_OF_REASON = {
 } as const
 
 export const WORK_SEARCH_REFUSAL_WORDS = {
-  invalid: 'Use at most 20 words, a known profile, valid dates and a limit from 1 to 50.',
+  invalid: 'Use a profile that list_profiles names, and a from date that is not later than to.',
   'cursor-invalid': 'That search cursor does not match this query. Start the search again.',
   unavailable: 'Work search failed to read the work. Try again.',
   busy: 'Work search is busy with other searches. Try again in a moment.',

@@ -688,19 +688,26 @@ it('exposes the real tool with archived results and rejects widened scope or mal
     )
     .run()
   expect(await pending).toEqual({ ok: false, reason: 'unavailable' })
-  for (const input of [
-    { words: '' },
-    { words: '"' },
-    { words: 'x'.repeat(201) },
-    { words: 'x '.repeat(21) },
-    { words: 'archivequartz', scope: 'all' },
-    { words: 'archivequartz', from: '2027-02-30' },
-    { words: 'archivequartz', in: 'transcripts', from: '2027-02-30' },
-  ]) {
+  for (const [input, problem] of [
+    [{ words: '' }, 'words: must not be empty'],
+    [{ words: '"' }, 'words: needs a letter or a number'],
+    [{ words: 'x'.repeat(201) }, 'words: at most 200 characters'],
+    [{ words: 'x '.repeat(21) }, 'words: at most 20 words'],
+    [
+      { words: 'archivequartz', limit: 5 },
+      '(request): unknown fields "limit" — it takes only words, profile, cursor, in, from, to',
+    ],
+    [{ words: 'archivequartz', from: '2027-02-30' }, 'from: Invalid ISO date'],
+    [
+      { words: 'archivequartz', from: '2027-02-02', to: '2027-02-01' },
+      '(request): from must not be later than to',
+    ],
+  ] as const) {
     expect(pastWorkSearchQuery.safeParse(input).success).toBe(false)
     expect((await tool.call(input)).structured).toMatchObject({
       outcome: 'refused',
-      rail: 'work-search-invalid',
+      rail: 'malformed-request',
+      detail: { problems: expect.arrayContaining([problem]) },
     })
   }
   expect(w.store.searchPastWork('fictional-unrecorded', 'archivequartz')).toEqual({

@@ -36,7 +36,8 @@ export const pastWorkSearchQuery = z
       .trim()
       .min(1)
       .max(200)
-      .refine((words) => words.split(/\s+/u).length <= 20 && /[\p{L}\p{N}]/u.test(words))
+      .refine((words) => words.split(/\s+/u).length <= 20, 'at most 20 words')
+      .refine((words) => /[\p{L}\p{N}]/u.test(words), 'needs a letter or a number')
       .describe('Words to find, up to 20 words and 200 characters.'),
     profile: z
       .string()
@@ -59,7 +60,10 @@ export const pastWorkSearchQuery = z
     ...transcriptDates,
   })
   .strict()
-  .refine(({ from, to }) => from === undefined || to === undefined || from <= to)
+  .refine(
+    ({ from, to }) => from === undefined || to === undefined || from <= to,
+    'from must not be later than to',
+  )
 
 const pastWorkFields = ['person message', 'agent reply', 'made-file name'] as const
 export type PastWorkField = (typeof pastWorkFields)[number]
@@ -284,7 +288,7 @@ export function pastWorkSearchRefusal(reason: 'invalid' | 'unavailable') {
     ...workSearchRefusal(reason),
     reason:
       reason === 'invalid'
-        ? 'Use one to 20 search words, at most 200 characters. Use an ordered UTC date range. Keep words and filters the same when continuing.'
+        ? 'Use a profile that list_profiles names. When continuing, keep the words and filters the same.'
         : 'Past-work search could not read the records. Try again.',
   }
 }

@@ -84,7 +84,8 @@ const workRequestProblems = (
       return `${field}: expected ${expected}, got ${aValueOf(value)}`
     }
     if (isWorkFieldWords(issue.message)) return issue.message
-    const unit = (origin: string): string => (origin === 'array' ? 'items' : 'characters')
+    const unit = (origin: string): string =>
+      origin === 'array' ? ' items' : origin === 'string' ? ' characters' : ''
     switch (issue.code) {
       case 'invalid_type':
         return `${field} is required`
@@ -95,11 +96,11 @@ const workRequestProblems = (
             ', ',
           )}${issue.keys.length > 5 ? ` and ${String(issue.keys.length - 5)} more` : ''} — it takes only ${takes.join(', ')}`
       case 'too_big':
-        return `${field}: at most ${String(issue.maximum)} ${unit(issue.origin)}`
+        return `${field}: at most ${String(issue.maximum)}${unit(issue.origin)}`
       case 'too_small':
         return issue.origin === 'string' && Number(issue.minimum) === 1
           ? `${field}: must not be empty`
-          : `${field}: at least ${String(issue.minimum)} ${unit(issue.origin)}`
+          : `${field}: at least ${String(issue.minimum)}${unit(issue.origin)}`
       default:
         return `${field}: ${issue.message}`
     }

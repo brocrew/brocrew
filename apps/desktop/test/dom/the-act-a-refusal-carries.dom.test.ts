@@ -332,7 +332,7 @@ describe('a refusal whose whole sentence the host kept is quoted whole on its no
           ? ev({
               ...(event as unknown as Record<string, unknown>),
               told: {
-                text: `${sentence} This exact call can never succeed. Fix it and call again.`,
+                text: `${sentence} The same call would be refused again now. Fix it and call again.`,
                 dropped: 0,
               },
             })

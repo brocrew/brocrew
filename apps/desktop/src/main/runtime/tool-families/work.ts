@@ -25,6 +25,7 @@ import {
 import { answer, refusalAnswer } from './answers'
 import { SHORT_REPLY_CHARACTERS, shortList } from './long-replies'
 import { refuseTool } from './refusals'
+import { workRequestRefused } from '../spawn-rails'
 import { conversationSearchQuery } from '../../../shared/work-search'
 import { z } from 'zod'
 import { CURRENT_RULES_CHARS, LONG_TEXT_SAID, PREVIEW_CHARS } from '../../../shared/text-budgets'
@@ -621,8 +622,9 @@ export function createSearchWorkTool(
     call: async (args) => {
       const input = conversationSearchQuery.safeParse(args)
       if (!input.success) {
-        const refused = workSearchRefusal('invalid')
-        return answer(refused, `refused (${refused.rail}): ${refused.reason}`)
+        const takes = Object.keys(conversationSearchQuery.shape)
+        const detail = workRequestRefused(input.error.issues, args, takes)
+        return refusalAnswer(refuseTool('malformed-request', detail))
       }
       const found = (await host.searchWork?.(me, input.data)) ?? {
         ok: false as const,

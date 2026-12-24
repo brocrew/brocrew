@@ -33,7 +33,10 @@ export const conversationSearchQuery = z
     words: z
       .string()
       .max(200)
-      .refine((value) => value.trim().split(/\s+/u).filter(Boolean).length <= 20)
+      .refine(
+        (value) => value.trim().split(/\s+/u).filter(Boolean).length <= 20,
+        'at most 20 words',
+      )
       .optional(),
     limit: z.number().int().min(1).max(50).default(20),
     cursor: z.string().max(2048).optional(),

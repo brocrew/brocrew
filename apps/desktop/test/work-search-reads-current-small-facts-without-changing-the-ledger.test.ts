@@ -374,17 +374,18 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
       const cases = [
         {
           kind: 'invalid' as const,
-          args: { scope: 'caller-private-scope' },
-          reason: 'Use at most 20 words, a known profile, valid dates and a limit from 1 to 50.',
+          args: { profile: 'caller-private-profile' },
+          reason:
+            'Use a profile that list_profiles names, and a from date that is not later than to.',
           permanence: 'permanent',
-          clause: 'This exact call can never succeed.',
+          clause: 'The same call would be refused again now.',
         },
         {
           kind: 'cursor-invalid' as const,
           args: { cursor: 'caller-private-cursor' },
           reason: 'That search cursor does not match this query. Start the search again.',
           permanence: 'permanent',
-          clause: 'This exact call can never succeed.',
+          clause: 'The same call would be refused again now.',
         },
         {
           kind: 'unavailable' as const,
@@ -400,8 +401,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
           .mockResolvedValue({ ok: false, reason: one.kind })
         const before = ledger(worker).filter((row) => row.type === 'tool_refused').length
         const answered = await tool.call(one.args)
-        if (one.kind === 'invalid') expect(boundary).not.toHaveBeenCalled()
-        else expect(boundary).toHaveBeenCalledTimes(1)
+        expect(boundary).toHaveBeenCalledTimes(1)
         boundary.mockRestore()
         const told = `${one.reason} ${one.clause}`
         expect(answered.structured).toEqual({
@@ -427,6 +427,27 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
         ])
         expect(JSON.stringify(carriers)).not.toContain('caller-private')
       }
+    })
+
+    it.each([
+      [{ words: 'x '.repeat(21) }, 'words: at most 20 words'],
+      [{ words: 'boats', limit: 51 }, 'limit: at most 50'],
+      [{ words: 'boats', from: '2027-02-30' }, 'from: Invalid ISO date'],
+      [
+        { words: 'boats', scope: 'all' },
+        '(request): unknown fields "scope" — it takes only profile, from, to, words, limit, cursor',
+      ],
+    ])('names the one field that is wrong, for %j', async (args, problem) => {
+      const { worker } = await workWasGiven()
+      const tool = toolsOf(worker).tools.find((one) => one.name === 'search_work')!
+      const boundary = vi.spyOn(host, 'searchWork')
+      const answered = await tool.call(args)
+      expect(boundary).not.toHaveBeenCalled()
+      expect(answered.structured).toMatchObject({
+        rail: 'malformed-request',
+        detail: { problems: [problem] },
+      })
+      expect(answered.text).toContain(`Problems: ${problem}`)
     })
 
     it('reads cross-profile hit ids and local edits while refusing missing resources', async () => {

@@ -202,7 +202,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
         const cause = args.result_document === absent ? 'not listed' : 'not Markdown or a page'
         expect(answered.text).toBe(`${reason} ${args.result_document} is ${cause}.`)
         expect(answered.text.match(/Nothing was recorded\./g)).toHaveLength(1)
-        expect(answered.text).not.toContain('This exact call can never succeed.')
+        expect(answered.text).not.toContain('The same call would be refused again now.')
         const told = reason
         const carriers = ledger(worker)
           .filter((one) => one.type === 'tool_refused')
