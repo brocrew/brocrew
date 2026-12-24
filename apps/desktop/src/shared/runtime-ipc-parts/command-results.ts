@@ -1,6 +1,9 @@
 import type { ConnectionKindView, ConnectionView } from '../connection-views'
 import type { ScheduledWorkRow } from '../scheduled-work-contract'
-import type { AddedProviderConnection } from '../provider-connection-edit'
+import type {
+  AddedProviderConnection,
+  UpdatedProviderConnection,
+} from '../provider-connection-edit'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type { AgentMemoryAmended, AgentMemoryReading, MemoryChecked } from '../agent-memory'
 import type { AgentRemoved } from '../agent-roster'
@@ -283,7 +286,7 @@ export interface RuntimeCommandResults {
   providerConnections: readonly ProviderConnection[]
   connectionKinds: readonly ConnectionKindView[]
   connectionViews: readonly ConnectionView[]
-  updateProviderConnection: ProviderConnection
+  updateProviderConnection: UpdatedProviderConnection
   addProviderConnection: AddedProviderConnection
   addServerConnection: ConnectionView
   removeProviderConnection: void

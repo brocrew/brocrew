@@ -48,6 +48,8 @@ export interface KindField {
   readonly label: string
   /** What an empty field shows. */
   readonly placeholder?: string
+  /** What it held before, offered while typing. */
+  readonly suggestions?: readonly string[]
   /** What the field holds as a new connection's form opens. */
   readonly initial?: string
   /** Typed hidden, and never sent back to a screen. */

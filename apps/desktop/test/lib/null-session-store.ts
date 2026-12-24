@@ -100,6 +100,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   aPersonPicked: () => {},
   pickedKeys: () => [],
   conversationsPerIdentity: () => [],
+  hasWorkedOnAServer: () => false,
   removeAgentIdentity: () => false,
   defaultApprovalModeChosen: () => false,
   defaultApprovalMode: () => 'ask',

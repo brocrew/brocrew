@@ -132,6 +132,7 @@ type WorkReadsMethods = Pick<
   | 'openPiecesOf'
   | 'recentConversationsGivenFrom'
   | 'conversationsOf'
+  | 'hasWorkedOnAServer'
   | 'newestPiecesHeldIn'
   | 'pieceItWasStartedWith'
 >
@@ -777,6 +778,8 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
       }
     },
 
+    hasWorkedOnAServer: (profileSlug) =>
+      workSql().oneOnAServer.get(agentIdentityRowId(profileSlug)) !== undefined,
     conversationsOf(profileSlug) {
       const rows = workSql().conversationsOf.all(agentIdentityRowId(profileSlug)) as {
         id: string

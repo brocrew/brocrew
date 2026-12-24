@@ -161,7 +161,12 @@ export function fixture(
     } = {},
     ofThisComputer: Pick<
       RuntimeHostDeps,
-      'announce' | 'readPromptSkills' | 'readSavedMethodsFor' | 'statesMoved' | 'turnsTheAppCut'
+      | 'announce'
+      | 'readPromptSkills'
+      | 'readSavedMethodsFor'
+      | 'statesMoved'
+      | 'turnsTheAppCut'
+      | 'providersMoved'
     > &
       Partial<Pick<RuntimeHostDeps, 'store'>> = {},
   ) =>

@@ -138,18 +138,20 @@ export function resolveProviderConnection(
 /** Update stored fields of an existing connection without changing its recorded bindings. */
 export function updateProviderConnection(
   db: AppDatabase,
-  input: UpdateProviderConnectionInput & { readonly baseUrl?: string },
+  input: UpdateProviderConnectionInput & { readonly baseUrl?: string; readonly sshHost?: string },
 ): ProviderConnection {
   const selected = enabledRecord(db, input.provider, input.connectionId)
   if (!selected) throw new ProviderConnectionUnavailable()
   const name = givenName(input.name)
   const description = input.description?.trim() || null
-  if (!nameConnectionRow(db, selected, name, description, input.baseUrl)) throw nameTaken()
+  if (!nameConnectionRow(db, selected, name, description, input.baseUrl, input.sshHost))
+    throw nameTaken()
   return {
     ...selected,
     name,
     description,
     ...(input.baseUrl === undefined ? {} : { baseUrl: input.baseUrl }),
+    ...(input.sshHost === undefined ? {} : { sshHost: input.sshHost }),
   }
 }
 
@@ -158,6 +160,13 @@ const nameTaken = (): Error => new Error('A connection with this name already ex
 function givenName(name: string): string {
   const trimmed = name.trim()
   if (!trimmed) throw new Error('Give this connection a name.')
+  return trimmed
+}
+
+/** A server's address as saved; another spelling is another server. */
+export function givenHost(host: string): string {
+  const trimmed = host.trim()
+  if (!trimmed) throw new Error('Give this server an SSH host.')
   return trimmed
 }
 
@@ -212,8 +221,7 @@ export function addServerConnection(
   db: AppDatabase,
   input: { readonly provider: Provider; readonly name: string; readonly host: string },
 ): ProviderConnection {
-  const host = input.host.trim()
-  if (!host) throw new Error('Give this server an SSH host.')
+  const host = givenHost(input.host)
   const removed = removedServerRow(db, input.provider, host)
   if (!removed) return addConnectionRecord(db, { ...input, method: 'sign-in', sshHost: host })
   if (!enableConnectionRow(db, removed.id, givenName(input.name))) throw nameTaken()
