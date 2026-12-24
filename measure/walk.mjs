@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|lost/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -306,6 +306,24 @@ try {
       await busy('closed'); const b = asked(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); await new Promise((r) => setTimeout(r, 4000)); mark = Date.now(); ({ app, page } = await open()); await wait(12000); await list('closed'); await each('closed', ['W-1', 'R-1', 'H-1'])
       await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); mark = Date.now(); ({ app, page } = await open()); await wait(45000); await list('opened once more'); log('THE STAND-IN WAS ASKED', b, 'then', asked()); log('MADE', sh('file', hung))
       log('LOOK', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => /^Look$|^Open|Look at/.test(e.innerText.trim())); b?.click(); return b?.innerText ?? 'no such button' })); await wait(1500); log('LOOKED', (await main()).slice(0, 200)); await list('looked'); await end()
+    }
+    if (PART === 'lost') {
+      // The network goes while a command runs and another agent waits for a permission; then it is back on a slow line and a person presses Check again. Last, the server's program starts again under a command.
+      const ALLOW = '[data-cy=permission-allow]', head = async () => (await words('main')).slice(0, 230)
+      const tools = async (when, name) => { await go(name); await wait(700); log(when, name, 'ROWS', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=tool-took], [data-cy=tool-unfinished], [data-cy=tool-amiss]')].map((e) => `${e.dataset.cy} ${e.innerText} | ${(e.closest('button') ?? e.parentElement).innerText.replace(/\s+/g, ' ').slice(0, 120)}`))), 'RUNNING', /running…/.test(await words('main')), '| end', (await words('[data-cy=transcript]')).slice(-260)); await shot(`lost-${when.replace(/ /g, '-')}-${name}`) }
+      const red = async (when) => { await go('R-1'); await wait(700); log(when, 'RED LINE', JSON.stringify(await page.locator('[data-cy=session-error]').allInnerTexts()), '| cards', await page.locator(ALLOW).count(), '| end', (await main()).slice(-330)); await shot(`lost-${when.replace(/ /g, '-')}-R-1`) }
+      const check = () => page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => e.innerText.trim() === 'Check again' && e.offsetParent); if (!b) return 'no such button'; b.click(); return 'pressed' })
+      const gone = async (s) => until(async () => /Disconnected\./.test(await head()), s), back = async (s) => until(async () => !/Disconnected\.|Checking…/.test(await head()), s)
+      await begin('C-1', H, 'Command one: hello.', 'choose-auto'); await begin('R-1', H, 'Asking one: hello.')
+      await say('R-1', `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-lost.txt THEN once.`); log('ASKS', await until(async () => (await page.locator(ALLOW).count()) > 0, 40))
+      await say('C-1', 'RUN sleep 20; echo ended >> /home/walk/w/ran.txt THEN once.'); await wait(3500); await tools('running', 'C-1')
+      log('NETWORK GOES', sh('hit', 'network', hung)); log('NOTICED', await gone(150)); await shot('lost-away-C-1')
+      await go('R-1'); await wait(500); log('ALLOW', await press(ALLOW)); await wait(2500); await red('away')
+      await go('C-1'); await record(); log('CHECK WHILE AWAY', await check()); await wait(1000); log('A SECOND LATER', await head()); await shot('lost-checking-while-away'); await wait(33000); await recorded('away'); log('LATER', await head(), '|', await page.locator('[data-cy=send-blocked]').allInnerTexts())
+      log('SLOW', sh('slow', hung, '1000')); log('NETWORK BACK', sh('heal', 'network', hung)); await record(); log('CHECK', await check()); await wait(1000); log('A SECOND LATER', await head()); await shot('lost-checking'); log('CONNECTED', await back(90)); await recorded('back'); sh('slow', hung, '0')
+      await until(async () => !/Active/.test(await head()), 60); await wait(4000); await tools('back', 'C-1'); log('THE COMMAND RAN', sh('ran', hung)); await red('back')
+      if (await page.locator(ALLOW).count()) { log('ALLOW', await press(ALLOW)); await wait(8000) } log('MADE', sh('file', hung)); await red('answered')
+      await say('C-1', 'RUN sleep 240; echo never >> /home/walk/w/ran.txt THEN stopped.'); await wait(5000); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); await wait(3000); log('CHECK', await check()); await wait(20000); await tools('stopped', 'C-1'); log('RAN', sh('ran', hung)); await end()
     }
     if (PART === 'rules') {
       // "Always allow" in a conversation on the server: what the one list shows of it, and whether Remove takes it back.
