@@ -50,7 +50,7 @@ If a job fails, nothing is public. Use "Re-run failed jobs" for a flaky step: re
 **When the builds signed but a test harness was at fault.** A rerun can't help here, because it uses the workflow and scripts frozen at the tag's commit, so a harness fixed on main is never picked up. Instead:
 
 1. Land the harness fix on main.
-2. Run the upgrade path on main over the original signed files. Dispatch `upgrade-path.yml` with `original_run_id`, both artifact IDs, the candidate and predecessor SHAs, and the release version, and wait for it to pass.
+2. Run the upgrade path on main over the original signed files. Dispatch `upgrade-path.yml` with `original_run_id`, both artifact IDs, the candidate and predecessor SHAs, and the release version, and wait for it to pass. Leave `mac_only` off, so both systems run, and give the newest artifacts of the original run: the recovery check asks only for a green run on that commit, and takes the newest attempt's files.
 3. Push `vX.Y.Z-mac-signing-check.recovery` on the main commit that upgrade run passed on. That tag starts nothing by itself.
 4. Dispatch `release.yml` on that tag with `original_run` and `upgrade_run`.
 
