@@ -296,8 +296,7 @@ export class ServerConversationRecovery {
    */
   private sayItIsAsked(sessionId: string): void {
     const asking = { checking: true } as const
-    this.asked.set(sessionId, asking)
-    this.host.recordChanged(sessionId)
+    this.say(sessionId, asking)
     setTimeout(() => {
       if (this.asked.get(sessionId) === asking && !this.closed)
         this.sayWhyNot(sessionId, NO_ANSWER_IN_TIME)
@@ -305,8 +304,16 @@ export class ServerConversationRecovery {
   }
 
   private sayWhyNot(sessionId: string, detail: string | undefined): void {
-    this.asked.set(sessionId, detail === undefined || detail === 'Disconnected.' ? {} : { detail })
-    this.host.recordChanged(sessionId)
+    this.say(sessionId, detail === undefined || detail === 'Disconnected.' ? {} : { detail })
+  }
+
+  /** Said to the window that has it open, or to those showing its record. */
+  private say(sessionId: string, said: Pick<SessionLiveness, 'checking' | 'detail'>): void {
+    this.asked.set(sessionId, said)
+    const live = this.host.slot(sessionId)?.session
+    if (!live) return this.host.recordChanged(sessionId)
+    live.itsServerSaid = said
+    if (live.sink.alive) live.sink.sendLiveness({ sessionId, liveness: livenessFor(live) })
   }
 
   async checkStatus(
@@ -326,7 +333,7 @@ export class ServerConversationRecovery {
     const live = slot?.session
     if (!row || !launch || row.status === 'ended' || row.status === 'errored') return look()
     if (this.checking.has(sessionId)) {
-      if (!live && by !== THE_APP_ITSELF) this.sayItIsAsked(sessionId)
+      if (by !== THE_APP_ITSELF) this.sayItIsAsked(sessionId)
       return look(true, slot?.session === null ? slot.arrived : undefined)
     }
     if (slot && live?.liveness.current.state !== 'disconnected') return look(true)
@@ -361,7 +368,8 @@ export class ServerConversationRecovery {
     const stopped = () =>
       this.host.slot(sessionId) !== held || held.launch.signal.aborted || this.host.quitting()
     // Later checks by the app itself leave what the last one said until there is an answer.
-    if (!live && (by !== THE_APP_ITSELF || !this.asked.has(sessionId))) this.sayItIsAsked(sessionId)
+    // In an open conversation they say nothing: the person there didn't ask.
+    if (by !== THE_APP_ITSELF || (!live && !this.asked.has(sessionId))) this.sayItIsAsked(sessionId)
     let answered = false
     let failure: string | undefined
     let cut: ReturnType<typeof store.theOpenTurn> = null
@@ -447,6 +455,7 @@ export class ServerConversationRecovery {
       }
       if (!result?.session) {
         if (!live) this.asked.set(sessionId, {})
+        else if (live.itsServerSaid?.checking) this.sayWhyNot(sessionId, failure)
         const handover = await look()
         return failure === undefined
           ? handover
@@ -604,9 +613,10 @@ export class ServerConversationRecovery {
       }
       // Nothing holds it any more, so a person is shown it now rather than at the next look.
       if (cut) this.host.reconcileWork(new Set([sessionId]))
-      if (answered && !live) {
+      if (answered) {
         this.asked.delete(sessionId)
-        this.host.recordChanged(sessionId)
+        if (live) delete live.itsServerSaid
+        else this.host.recordChanged(sessionId)
       } else if (!live && !this.host.quitting()) this.sayWhyNot(sessionId, failure)
       this.refreshRetry()
     }
