@@ -1,15 +1,11 @@
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import {
-  ClaudeUnavailableError,
-  claudeProgramWhereTheSdkLooks,
-  claudeCommandIn,
-} from '@brobot2/runtime/claude'
+import { ClaudeUnavailableError, claudeProgramWhereTheSdkLooks } from '@brobot2/runtime/claude'
 import { realPathSaid, runsHere } from '../program-version-run'
 import { unixCandidates } from '../unix-programs'
 import { windowsCandidates } from '../windows-programs'
-import type { ProviderProgramFrom, ProviderProgramUpdate } from '../../../shared/runtime-ipc'
+import type { ProviderProgramFrom } from '../../../shared/runtime-ipc'
 
 /**
  * Reads the file system only, starts no shell: a Finder-launched app has launchd's short PATH, so
@@ -29,7 +25,6 @@ export const LOOK_FOR_THE_INSTALLED_ONE = 'installed'
 export interface ClaudeCopy {
   readonly path: string
   readonly from: ProviderProgramFrom
-  readonly update: ProviderProgramUpdate | null
 }
 
 /**
@@ -89,12 +84,12 @@ export function findClaudeProgram(context: ClaudeProgramContext): ClaudeProgram 
           `there is no program there that can run. ${instead}`,
       )
     }
-    return { path: given, from: 'given', update: null, others: [] }
+    return { path: given, from: 'given', others: [] }
   }
   if (!context.isPackaged && given !== LOOK_FOR_THE_INSTALLED_ONE) {
     const carried = (context.whereTheSdkLooks ?? claudeProgramWhereTheSdkLooks)()
     if (carried !== null && runs(carried)) {
-      return { path: carried, from: 'development-checkout', update: null, others: [] }
+      return { path: carried, from: 'development-checkout', others: [] }
     }
   }
   // One copy per real file: a link and its target are one copy, and paths fold case except on
@@ -116,8 +111,7 @@ export function findClaudeProgram(context: ClaudeProgramContext): ClaudeProgram 
     if (seen.has(real)) continue
     seen.add(real)
     const from = fromWhere(candidate, context)
-    const run = claudeCommandIn(candidate.path, context.platform)
-    copies.push({ path: candidate.path, from, update: updateCommandFor(from, real, run) })
+    copies.push({ path: candidate.path, from })
     if (context.everyCopy !== true) break
   }
   const [first, ...others] = copies
@@ -184,40 +178,6 @@ function installedCandidates(context: ClaudeProgramContext): Candidate[] {
     { path: path.join(context.homedir, '.local', 'bin', 'claude'), from: 'native-installer' },
     ...unixCandidates(context, onPath, 'claude'),
   ]
-}
-
-/**
- * Commands as Anthropic's setup page gives them. The native installer's copy updates itself, so
- * the command names that copy (`run`): a bare `claude` may be another copy or not on PATH.
- * Each Homebrew cask upgrades by its own name.
- */
-export function updateCommandFor(
-  from: ProviderProgramFrom,
-  realPath: string,
-  run: string,
-): ProviderProgramUpdate | null {
-  switch (from) {
-    case 'native-installer':
-      return { command: `${run} update` }
-    case 'homebrew':
-      return {
-        command: realPath
-          .replaceAll('\\', '/')
-          .toLowerCase()
-          .includes('/caskroom/claude-code@latest/')
-          ? 'brew upgrade claude-code@latest'
-          : 'brew upgrade claude-code',
-      }
-    case 'winget':
-      return { command: 'winget upgrade Anthropic.ClaudeCode' }
-    case 'npm':
-      return { command: 'npm install -g @anthropic-ai/claude-code@latest' }
-    case 'given':
-    case 'development-checkout':
-    case 'path':
-    case 'carried':
-      return null
-  }
 }
 
 /**

@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import type { ProviderProgramFrom, ProviderProgramUpdate } from '../../../shared/runtime-ipc'
+import type { ProviderProgramFrom } from '../../../shared/runtime-ipc'
 import { realPathSaid, runsHere } from '../program-version-run'
 import { unixCandidates } from '../unix-programs'
 import { windowsCandidates } from '../windows-programs'
@@ -12,7 +12,6 @@ export class OpencodeUnavailableError extends Error {}
 export interface OpencodeProgram {
   readonly path: string
   readonly from: ProviderProgramFrom
-  readonly update: ProviderProgramUpdate | null
 }
 
 export interface OpencodeProgramContext {
@@ -61,20 +60,12 @@ export function findOpencodeProgram(context: OpencodeProgramContext): OpencodePr
   }
   const from =
     windows || found.from === 'native-installer' ? found.from : fromWhere(found, context.realpath)
-  const command =
-    from === 'native-installer'
-      ? `${found.path} upgrade`
-      : from === 'homebrew'
-        ? 'brew upgrade opencode'
-        : from === 'npm'
-          ? 'npm install -g @opencode/cli@latest'
-          : null
-  return { path: found.path, from, update: command === null ? null : { command } }
+  return { path: found.path, from }
 }
 
 /**
- * Read from the real path: npm's global install also lands in Homebrew's folder, where `brew upgrade`
- * would not touch it. Otherwise the place it was found in answers.
+ * Read from the real path: npm's global install also lands in Homebrew's folder. Otherwise the place
+ * it was found in answers.
  */
 function fromWhere(
   found: { readonly path: string; readonly from: ProviderProgramFrom },

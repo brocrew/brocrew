@@ -52,7 +52,6 @@ export type {
   ProviderProgramFrom,
   ProviderProgramStanding,
   ProviderProgramCopy,
-  ProviderProgramUpdate,
   ProviderProgramOperations,
 } from './provider-program'
 export type * from './prepared-connection'

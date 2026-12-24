@@ -32,7 +32,6 @@ const version = (missing: boolean): ProviderVersion => ({
     tested: null,
     said: 'Fern supplied installation observation.',
     help: null,
-    update: null,
     others: [],
     updatedFrom: null,
   },

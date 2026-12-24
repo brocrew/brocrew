@@ -139,7 +139,6 @@ function card(models: ModelList['models'] = []) {
       tested: null,
       said: 'Opaque program observation.',
       help: null,
-      update: null,
       others: [],
       updatedFrom: null,
     },

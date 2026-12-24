@@ -37,7 +37,6 @@ function fixture() {
   const findProgram = vi.fn(() => ({
     path: claudePath,
     from: 'given' as const,
-    update: null,
     others: [],
   }))
   const resolveProgram = vi.fn(() => ({ path: codexPath, from: 'carried' as const }))
@@ -93,7 +92,6 @@ describe('provider-owned desktop inputs', () => {
     const findProgram = vi.fn(() => ({
       path: '/fake/claude',
       from: 'given' as const,
-      update: null,
       others: [],
     }))
     const inputs = inputsFactory()(env, {

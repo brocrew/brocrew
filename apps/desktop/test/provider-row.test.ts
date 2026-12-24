@@ -29,7 +29,6 @@ describe('one status vocabulary', () => {
         tested: { oldest: '1.2.0', newest: '1.2.5' },
         said: 'Fictional program needs checking.',
         help: null,
-        update: null,
         others: [],
         updatedFrom: null,
       },

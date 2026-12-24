@@ -131,7 +131,6 @@ describe('the installed OpenCode', () => {
     expect(program).toEqual({
       path: installed,
       from: 'npm',
-      update: { command: 'npm install -g @opencode/cli@latest' },
     })
   })
 
@@ -156,18 +155,17 @@ describe('the installed OpenCode', () => {
     expect(find([brew, installer])).toEqual({
       path: installer,
       from: 'native-installer',
-      update: { command: `${installer} upgrade` },
     })
     expect(find([brew]).from).toBe('homebrew')
     expect(find(['/usr/local/bin/opencode']).path).toBe('/usr/local/bin/opencode')
-    expect(find(['/fictional/bin/opencode'])).toMatchObject({ from: 'path', update: null })
+    expect(find(['/fictional/bin/opencode'])).toMatchObject({ from: 'path' })
     expect(() => find([])).toThrow(OpencodeUnavailableError)
     expect(() => find([])).toThrow(
       "BroCrew found no OpenCode. If it's updating, try again in a moment. If not, install it from https://opencode.ai/docs/.",
     )
   })
 
-  it('is found where npm put it, in a folder of one’s own or under nvm, with npm’s command', () => {
+  it('is found where npm put it, in a folder of one’s own or under nvm, and called npm’s', () => {
     for (const path of [
       '/Users/fern/.npm-global/bin/opencode',
       '/Users/fern/.nvm/versions/node/v22.1.0/bin/opencode',
@@ -175,7 +173,6 @@ describe('the installed OpenCode', () => {
       expect(find([path])).toEqual({
         path,
         from: 'npm',
-        update: { command: 'npm install -g @opencode/cli@latest' },
       })
     }
   })
@@ -185,17 +182,15 @@ describe('the installed OpenCode', () => {
     const fromNpm = '/opt/homebrew/lib/node_modules/opencode-ai/bin/opencode'
     expect(find([brew], 'darwin', { [brew]: fromNpm })).toMatchObject({
       from: 'npm',
-      update: { command: 'npm install -g @opencode/cli@latest' },
     })
     const formula = '/opt/homebrew/Cellar/opencode/2.6.7/libexec/lib/node_modules/opencode-ai/bin/x'
     expect(find([brew], 'darwin', { [brew]: formula })).toMatchObject({
       from: 'homebrew',
-      update: { command: 'brew upgrade opencode' },
     })
   })
 
   it('is read against the versions this build was tried with', async () => {
-    const program = () => ({ path: '/fictional/opencode', from: 'path', update: null }) as const
+    const program = () => ({ path: '/fictional/opencode', from: 'path' }) as const
     const at = async (printed: string) =>
       (await opencodeVersionReader(program, async () => printed)()).program?.standing
     expect(await at('opencode v2.4.5\n')).toBe('tested')

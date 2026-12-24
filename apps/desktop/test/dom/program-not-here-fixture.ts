@@ -12,7 +12,6 @@ export const PROGRAM_NOT_HERE: ProviderVersion = {
     tested: null,
     said: 'No fictional Claude Code on this computer.',
     help: null,
-    update: null,
     others: [],
     updatedFrom: null,
   },

@@ -30,7 +30,6 @@ const CARRIED: ProviderProgram = {
   help: null,
   others: [],
   updatedFrom: null,
-  update: null,
 }
 
 const CARRIED_MISSING: ProviderProgram = {
@@ -43,7 +42,6 @@ const CARRIED_MISSING: ProviderProgram = {
   help: null,
   others: [],
   updatedFrom: null,
-  update: null,
 }
 
 const CLAUDE_OLDER: ProviderProgram = {
@@ -56,7 +54,6 @@ const CLAUDE_OLDER: ProviderProgram = {
   help: { label: 'How to update Claude Code', url: 'https://example.invalid/setup' },
   others: [],
   updatedFrom: null,
-  update: { command: 'claude update' },
 }
 
 async function theForm(

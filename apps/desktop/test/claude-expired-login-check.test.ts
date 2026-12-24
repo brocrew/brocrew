@@ -60,7 +60,7 @@ function inputsFor(run: Run, found: boolean, key: string | null = null) {
     claude: {
       findProgram: (() => {
         if (!found) throw new Error('No Claude Code here')
-        return { path: '/fictional/claude', from: 'given', update: null, others: [] }
+        return { path: '/fictional/claude', from: 'given', others: [] }
       }) as never,
       readLogin: async () => store.login,
       renewal: (seams) => claudeLoginRenewer({ ...seams, run }),

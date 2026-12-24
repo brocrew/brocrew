@@ -47,7 +47,6 @@ async function codexVersion(
           tested: null,
           said,
           help: null,
-          update: null,
           others: [],
           updatedFrom: null,
         },
@@ -63,7 +62,6 @@ async function codexVersion(
     path: program.path,
     tested: null,
     help: null,
-    update: null,
     others: [],
     updatedFrom: null,
   }

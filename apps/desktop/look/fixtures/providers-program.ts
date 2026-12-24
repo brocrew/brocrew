@@ -55,10 +55,6 @@ export function programBridge(standing: ProviderProgramStanding): void {
     said,
     others: [],
     updatedFrom: null,
-    update:
-      from === null
-        ? null
-        : { command: from === 'homebrew' ? 'brew upgrade claude-code' : 'claude update' },
     help: {
       url: docs,
       label:
