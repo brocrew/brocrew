@@ -137,6 +137,8 @@ interface HostedSession extends LiveHistoryState {
   planAsRecorded: boolean
   handle: SessionHandle
   serverStopRequested?: boolean
+  /** Said beside "disconnected": its server is being asked, or why it gave no answer. */
+  itsServerSaid?: Pick<SessionLiveness, 'checking' | 'detail'>
   readonly launch: Launch
   sink: RuntimeEventSink
   terminated: Promise<void> | null
@@ -311,6 +313,7 @@ function livenessFor(
   return {
     ...session.liveness.current,
     ...disclosures,
+    ...(session.liveness.current.state === 'disconnected' ? session.itsServerSaid : {}),
     ...(session.serverStopRequested ? { stopRequested: true } : {}),
   }
 }
