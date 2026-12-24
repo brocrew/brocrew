@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { lastLineOf } from '@brobot2/shared/remote-server'
 
 /** Which `ssh` to run; a test names its own. */
 export interface SshSeams {
@@ -23,7 +24,19 @@ export const CONNECTION_OPTIONS = [
 const OPTIONS = ['-T', ...CONNECTION_OPTIONS]
 
 /** ssh's own exit status for a failure of its own, as opposed to the command's. */
-export const SSH_FAILED = 255
+const SSH_FAILED = 255
+
+/** ssh could not reach the server; the message is ssh's own. */
+export class SshFailed extends Error {}
+
+/**
+ * The link's own failure, from how ssh ended; null when the server ended it. A connection killed
+ * under ssh (a dropped link) ends it by a signal, with no exit code.
+ */
+export const linkFailureOf = (code: number | null, stderr: string): SshFailed | null =>
+  code === SSH_FAILED || code === null
+    ? new SshFailed(stderr.trim() ? lastLineOf(stderr) : 'The connection to the server was lost.')
+    : null
 
 /** When each server last answered anything, and when ssh last could not reach it or lost it. */
 const answeredAt = new Map<string, number>()

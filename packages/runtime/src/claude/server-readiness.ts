@@ -2,9 +2,8 @@ import { execFile } from 'node:child_process'
 import { accessSync, constants } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { withProviderHomeLock } from '../internal/provider-home'
-import { runServerStep } from '../internal/server-step'
+import { runServerStep, serverStepFailed } from '../internal/server-step'
 import {
-  lastLineOf,
   shellQuoted,
   AGENT_HOST_STEP_LIMIT_MS,
   type ServerState,
@@ -85,14 +84,8 @@ async function installedIfAbsent(
         seams.install ??
         (() => runServerStep('bash', ['-o', 'pipefail', '-c', CLAUDE_SERVER_INSTALL], seams.env))
       )()
-      if (install.code !== 0) {
-        return {
-          state: 'cannot-connect',
-          reason: `Claude did not install: ${lastLineOf(install.output)}`,
-        }
-      }
-      return claudeOnPath(seams.env) === null
-        ? { state: 'cannot-connect', reason: 'Claude did not install: its program does not run.' }
+      return install.code !== 0 || claudeOnPath(seams.env) === null
+        ? serverStepFailed(install.output, "Couldn't install Claude on the server.")
         : null
     },
     { timeoutMs },
@@ -107,15 +100,11 @@ export async function claudeServerReadiness(
   const failed = await installedIfAbsent(seams, timeoutMs)
   if (failed !== null) return failed
   const version = await runClaude(['--version'], env, timeoutMs)
-  if (version.error !== null) {
-    const said = version.stderr.trim() || version.stdout.trim()
-    return {
-      state: 'cannot-connect',
-      reason: said
-        ? `Claude could not run on the server: ${lastLineOf(said)}`
-        : 'Claude could not run on the server.',
-    }
-  }
+  if (version.error !== null)
+    return serverStepFailed(
+      version.stderr.trim() || version.stdout,
+      "Claude doesn't run on this server.",
+    )
   const said = /(\d+\.\d+\.\d+)/.exec(version.stdout)?.[1]
   const its = said === undefined ? {} : { version: said }
   // Claude answers this from its own files, signed in or not.

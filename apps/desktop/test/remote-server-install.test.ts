@@ -335,7 +335,7 @@ describe.skipIf(process.platform === 'win32')(
       say('cut-short', '')
       const answer = await checkAgentHost(TARGET, newer, options())
       expect(answer.state).toBe('cannot-connect')
-      expect(answer.reason).toBe('Install failed: The agent host arrived cut short.')
+      expect(answer.reason).toBe('The connection broke off during the setup. Check again.')
       expect(installed().equals(program.bytes)).toBe(true)
       expect(calls('systemctl.log', 'restart')).toBe(1)
     })
@@ -844,7 +844,11 @@ exit 6
       chmodSync(join(server, 'bin', 'curl'), 0o755)
       const answer = await checkAgentHost(TARGET, program, options())
       expect(answer.state).toBe('cannot-connect')
-      expect(answer.reason).toMatch(/^Install failed: .*Could not resolve host: nodejs.org/)
+      expect(answer.reason).toBe(
+        "The server couldn't download what it needs. Check its internet connection.",
+      )
+      expect(answer.printed).toContain('curl: (6) Could not resolve host: nodejs.org')
+      expect(readdirSync(join(home, '.brocrew/node')), 'a failed try leaves nothing').toEqual([])
       const args = readFileSync(join(server, 'curl.log'), 'utf8').trim().split('\n')
       expect(args.slice(1, 3)).toEqual(['--max-time', '120'])
       expect(answer.command).toBeUndefined()
@@ -854,7 +858,29 @@ exit 6
       say('no-start', '')
       const answer = await checkAgentHost(TARGET, program, options({ startWait: 1 }))
       expect(answer.state).toBe('cannot-connect')
-      expect(answer.reason).toBe('Install failed: The agent host did not start.')
+      expect(answer.reason).toBe("BroCrew's program didn't start on the server. Check again.")
+    })
+
+    it('says so when the server cannot run the program it downloaded, and leaves nothing of it', async () => {
+      rmSync(join(home, '.brocrew'), { recursive: true })
+      const says = 'node: /lib64/libc.so.6: version `GLIBC_2.28 not found'
+      // The download holds a node this Linux cannot run.
+      const made = join(server, 'made')
+      mkdirSync(join(made, 'node/bin'), { recursive: true })
+      writeFileSync(join(made, 'node/bin/node'), `#!/bin/sh\necho '${says}' >&2\nexit 1\n`)
+      chmodSync(join(made, 'node/bin/node'), 0o755)
+      expect(spawnSync('tar', ['-czf', join(made, 'node.tgz'), '-C', made, 'node']).status).toBe(0)
+      writeFileSync(
+        join(server, 'bin', 'curl'),
+        `#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\ncp "${made}/node.tgz" "$2"\n`,
+      )
+      chmodSync(join(server, 'bin', 'curl'), 0o755)
+      expect(await checkAgentHost(TARGET, program, options())).toEqual({
+        state: 'cannot-connect',
+        reason: "BroCrew doesn't run on this server's Linux.",
+        printed: says,
+      })
+      expect(readdirSync(join(home, '.brocrew/node'))).toEqual([])
     })
 
     it("never touches the account's Codex folder", async () => {

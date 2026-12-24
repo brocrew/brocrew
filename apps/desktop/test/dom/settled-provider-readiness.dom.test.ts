@@ -312,6 +312,7 @@ describe('a page left open on a server', () => {
       state: 'unknown',
       reason: 'ssh: Could not resolve hostname fir-box',
       server: 'cannot-connect',
+      linkFailed: true,
     })
     expect(view.all('server-check')).toHaveLength(1)
     read.mockClear()

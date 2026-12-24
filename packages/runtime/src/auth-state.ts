@@ -82,6 +82,8 @@ export type AuthState =
       readonly server?: 'cannot-connect' | 'disconnected'
       /** The link itself failed, so `reason` is ssh's own line: for Details, not for the page. */
       readonly linkFailed?: true
+      /** What the server printed about it: for Details as well. */
+      readonly printed?: string
       /** What to try next where the app knows it, beside the reason. */
       readonly hint?: string
       /** What to copy and run to see why, where there is one. */

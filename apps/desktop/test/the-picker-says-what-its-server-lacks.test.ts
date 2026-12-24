@@ -42,6 +42,18 @@ it.each<[string, AuthState, Partial<OfferedConnection>, string]>([
     { sshHost: 'oven' },
     "Can't connect to Oven.",
   ],
+  [
+    'a server over SSH that is out of reach',
+    { state: 'unknown', reason: 'ssh: raw', server: 'cannot-connect', linkFailed: true },
+    { sshHost: 'oven' },
+    "Can't connect to Oven.",
+  ],
+  [
+    'a server over SSH that could not be set up',
+    { state: 'unknown', reason: "The server's disk is full.", server: 'cannot-connect' },
+    { sshHost: 'oven' },
+    "The server's disk is full.",
+  ],
 ])('says what is wrong with %s, and offers to check it again', (_, auth, more, message) => {
   expect(field(auth, more)).toMatchObject({ message, retry: true, retryWords: 'Check again' })
 })

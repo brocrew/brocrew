@@ -48,7 +48,8 @@ const line = computed(() => {
 })
 const failed = computed(() => {
   const said = answer.value
-  return said?.state === 'unknown' && (!said.server || said.linkFailed) ? said.reason : null
+  if (said?.state !== 'unknown') return null
+  return !said.server || said.linkFailed ? said.reason : (said.printed ?? null)
 })
 const command = computed(() => {
   const said = answer.value

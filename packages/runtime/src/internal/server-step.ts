@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
 import type { Provider } from '@brobot2/shared'
-import { AGENT_HOST_STEP_LIMIT_MS } from '@brobot2/shared/remote-server'
+import { AGENT_HOST_STEP_LIMIT_MS, type ServerState } from '@brobot2/shared/remote-server'
 import { StartRefused } from '../runtime'
+import { whatItPrinted } from './what-it-printed'
 
 /** A provider whose program is gone from the server; Check again on its row puts it back. */
 export function programNotOnTheServer(provider: Provider, program: string): StartRefused {
@@ -31,4 +32,43 @@ export function runServerStep(
         }),
     ),
   )
+}
+
+/** What a person reads of a Linux that the programs downloaded for it do not run on. */
+export const NOT_THIS_LINUX = "BroCrew doesn't run on this server's Linux."
+
+/** What stopped a step on a server and what a person does about it, where its output leaves no doubt. */
+const CAUSES: readonly (readonly [RegExp, string])[] = [
+  [
+    /No space left on device|ENOSPC/,
+    "The server's disk is full. Free some space, then check again.",
+  ],
+  [
+    /curl: \((5|6|7|28|35|56)\)|\b(EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH)\b/,
+    "The server couldn't download what it needs. Check its internet connection.",
+  ],
+  [
+    // Node names the call, and npm does on a line of its own: a refused connection is no such case.
+    /^(mkdir|mktemp|touch|tar|mv): .*(Permission denied|Read-only file system)|\b(EACCES|EROFS)(: [\w -]+, |\n.*syscall )(open|mkdir|mkdtemp|rename|copyfile|symlink|link|unlink|rmdir)\b/m,
+    "The server's account can't write in its home folder. Allow it, then check again.",
+  ],
+  [
+    /version `GLIBC\S* not found|bin\/node: (.*required file )?not found|Exec format error/,
+    NOT_THIS_LINUX,
+  ],
+  [/\bcurl: (command )?not found/, 'Install curl on the server, then check again.'],
+  [
+    /systemctl: (command )?not found|Failed to (connect to bus|get D-Bus connection)/,
+    "BroCrew needs systemd, which isn't running for this account on the server.",
+  ],
+]
+
+/** A step on a server that failed: the cause where it is certain, else `otherwise`. */
+export function serverStepFailed(output: string, otherwise: string): ServerState {
+  const printed = whatItPrinted(output)
+  return {
+    state: 'cannot-connect',
+    reason: CAUSES.find(([says]) => says.test(output))?.[1] ?? otherwise,
+    ...(printed === undefined ? {} : { printed }),
+  }
 }

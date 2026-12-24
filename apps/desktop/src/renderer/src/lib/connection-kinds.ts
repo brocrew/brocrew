@@ -35,15 +35,17 @@ export function statusSaid(
 /** What a server whose link failed says, wherever a person meets it. */
 export const serverNotReached = (name: string): string => `Can't connect to ${name}.`
 
-/** What to say of a connection whose server could not be reached; null where that is not so. */
+/** What to say of a connection whose server can't be used now; null where that is not so. */
 export function unreachedSaid({
   auth,
   name,
   sshHost,
 }: Pick<OfferedConnection, 'auth' | 'name' | 'sshHost'>): string | null {
   if (auth?.state !== 'unknown' || auth.server === undefined) return null
-  // A model server's own reason says what to do; one over SSH gives only a state.
-  return sshHost === undefined ? auth.reason : serverNotReached(name)
+  // ssh's own line, or only a state, says less than the name. Any other reason says what to do.
+  return sshHost !== undefined && (auth.linkFailed || auth.server === 'disconnected')
+    ? serverNotReached(name)
+    : auth.reason
 }
 
 export interface ConnectionKinds {

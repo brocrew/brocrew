@@ -263,6 +263,20 @@ describe('the door over a server connection', () => {
         },
         false,
       ],
+      [
+        standing({
+          state: 'cannot-connect',
+          reason: 'A fictional line.',
+          printed: 'fictional output',
+        }),
+        {
+          state: 'unknown',
+          server: 'cannot-connect',
+          reason: 'A fictional line.',
+          printed: 'fictional output',
+        },
+        false,
+      ],
     ]
     for (const [answer, auth, offered] of cases) {
       const { link, asked } = aLink(answer)

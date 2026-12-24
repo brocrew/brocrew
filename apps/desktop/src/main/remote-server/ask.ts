@@ -9,10 +9,8 @@ import {
   type AgentHostReply,
 } from '@brobot2/shared/remote-server'
 import { NODE_VERSION } from './install'
-import { SSH_FAILED, spawnSsh, type SshSeams } from './ssh'
+import { linkFailureOf, spawnSsh, type SshSeams } from './ssh'
 
-/** ssh could not reach the server; the message is ssh's own. */
-export class SshFailed extends Error {}
 /** The agent host answered nothing: it is not installed, not running, or died. */
 export class NoAnswer extends Error {
   /** `said`: the last thing the server said instead. */
@@ -72,13 +70,8 @@ export function askAgentHost<T>(
     })
     child.once('close', (code) => {
       if (answered) return
-      // A connection killed under ssh (a dropped link) ends it by a signal, with no exit code: that
-      // says nothing about the program, so it is not read as a program that did not answer.
-      reject(
-        code === SSH_FAILED || code === null
-          ? new SshFailed(lastLineOf(stderr) || 'The connection to the server was lost.')
-          : new NoAnswer(lastLineOf(stderr)),
-      )
+      // A failed link says nothing about the program, so it is not read as one that did not answer.
+      reject(linkFailureOf(code, stderr) ?? new NoAnswer(lastLineOf(stderr)))
     })
     child.stdin!.on('error', () => {})
     child.stdin!.write(encodeLine({ id: 1, op, args }))

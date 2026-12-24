@@ -114,7 +114,11 @@ async function serverStandingOf(
           ...(answer.hint === undefined ? {} : { hint: answer.hint }),
         }
       : {}
-    return { offered: false, auth: { state: 'unknown', reason, server: state, ...said, ...link } }
+    const printed = answer.printed === undefined ? {} : { printed: answer.printed }
+    return {
+      offered: false,
+      auth: { state: 'unknown', reason, server: state, ...said, ...printed, ...link },
+    }
   }
   return { offered: false, auth: { state: 'absent', reason, server: state, ...said, ...program } }
 }
