@@ -341,8 +341,21 @@ export class SignInReopens {
       !this.host.keptStopped(session.id) &&
       this.host.slots().get(session.id)?.session === session &&
       this.whatAReopenWaitsFor(session) === null &&
-      !scheduleHeld(session.scheduled) &&
-      session.grantedForTheConversation !== true
+      !this.holdsAJobOrAnApproval(session)
+    )
+  }
+
+  private holdsAJobOrAnApproval(session: HostedSession): boolean {
+    return scheduleHeld(session.scheduled) || session.grantedForTheConversation === true
+  }
+
+  /** Whether a reopen now would end what this conversation runs, plans or was allowed. */
+  aReopenWouldEndSomething(session: HostedSession): boolean {
+    return (
+      session.handle.status() !== 'idle' ||
+      session.handle.settings.planMode.requested ||
+      somethingRunning(session.background) ||
+      this.holdsAJobOrAnApproval(session)
     )
   }
 
