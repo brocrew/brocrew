@@ -33,6 +33,8 @@ import type { InjectionKey } from 'vue'
 /** Said where the press was made, once the Mac has said it never came. */
 const NOT_SENT = 'Not sent. Try again.'
 const ASK_AGAIN_MS = 1_000
+/** The page doesn't take a pasted picture. */
+const PASTED_PICTURE = 'Choose a file to attach.'
 const kindsPressed: ReadonlySet<string> = new Set(PHONE_PRESSES)
 
 const zoneHeard = new Set<(zone: LocalZone) => void>()
@@ -164,7 +166,7 @@ export function phoneClient() {
       }
       return verdicts
     },
-    pasteImage: async () => ({ refusal: 'Choose a file to attach.' }),
+    pasteImage: async () => ({ refusal: PASTED_PICTURE, summary: PASTED_PICTURE }),
     voice: {
       supported: false,
       start: async () => ({ ok: false, error: 'unavailable' }),

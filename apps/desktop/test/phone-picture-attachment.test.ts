@@ -168,3 +168,36 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   },
   30_000,
 )
+
+it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
+  'a pasted picture is answered with what to do instead, in the message itself',
+  async () => {
+    const access = await servePhoneOver(oneConversationHost(handover([]), 'fictional-paste'))
+    const browser = await chromium.launch()
+    try {
+      const phone = await browser.newPage({ viewport: { width: 390, height: 844 } })
+      phone.setDefaultTimeout(8_000)
+      await phone.goto(access.scanUrl)
+      await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+      await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()
+      const box = phone.locator('section[aria-label="Conversation"] textarea')
+      await box.waitFor()
+      await phone.evaluate(`{
+        const bytes = Uint8Array.from(atob('${picture.toString('base64')}'), (one) => one.charCodeAt(0))
+        const clipboardData = new DataTransfer()
+        clipboardData.items.add(new File([bytes], 'image.png', { type: 'image/png' }))
+        const paste = new ClipboardEvent('paste', { clipboardData, bubbles: true })
+        document.querySelector('section[aria-label="Conversation"] textarea').dispatchEvent(paste)
+      }`)
+      const refused = phone.locator('[data-cy="attach-refused"]')
+      await expect
+        .poll(() => refused.locator('.notice-words').innerText())
+        .toBe('Choose a file to attach.')
+      expect(await refused.locator('details').count()).toBe(0)
+    } finally {
+      await browser.close()
+      await access.stop()
+    }
+  },
+  30_000,
+)

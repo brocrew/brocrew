@@ -15,6 +15,7 @@ export interface ClientComposerApi {
     files?: SentFile[]
     cwd?: string
   }): Promise<DroppedPathVerdict[]>
-  pasteImage(input?: { cwd?: string }): Promise<DroppedPathVerdict>
+  /** A refusal's `summary` is shown as the message itself; without one it is under Details. */
+  pasteImage(input?: { cwd?: string }): Promise<DroppedPathVerdict & { summary?: string }>
   readonly voice: VoiceBridge
 }
