@@ -56,17 +56,16 @@ it('any other failure still shows while the link is down', () => {
 
 it('a failure the conversation’s last line already says is not said again above the composer', () => {
   const message = "Claude couldn't start. Try again."
+  const details = 'ENOSPC: no space left on device'
   const failed = {
     type: 'error',
     message: 'Claude Code process exited with code 1',
     fatal: true,
-    didNotStart: { printed: 'ENOSPC: no space left on device' },
-    presentation: { message, level: 'error', terminal: true },
+    didNotStart: { printed: details },
+    presentation: { message, details, level: 'error', terminal: true },
   }
   const { view } = open('live', message, [failed])
   expect(view.all('session-error')).toHaveLength(0)
   expect(view.all('what-the-notice-says').map((one) => one.textContent)).toEqual([message])
-  expect(view.all('error-details-text').map((one) => one.textContent)).toEqual([
-    failed.didNotStart.printed,
-  ])
+  expect(view.all('error-details-text').map((one) => one.textContent)).toEqual([details])
 })
