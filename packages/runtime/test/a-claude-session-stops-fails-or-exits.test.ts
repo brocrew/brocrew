@@ -916,6 +916,36 @@ describe('240 §3 · the CLI’s stderr is back in the sentence a person reads',
     expect(fatalMessage(events)).toBe('the provider stream ended unexpectedly')
   })
 
+  it('a program that ends while a setting is sent before its conversation began says it once', async () => {
+    const spawned = fakeChildWithStderr()
+    const fq = new FakeQuery()
+    fq.setModel = async () => {
+      spawned.write('fictional: it gave up\n')
+      spawned.child.emit('exit', 1, null)
+      const ended = new Error('Claude Code process exited with code 1')
+      // The refused setting is heard of before the stream that ends with it.
+      setTimeout(() => fq.fail(ended), 20)
+      throw ended
+    }
+    const handle = await spawningRuntime(fq, () => spawned.child as never).start({
+      cwd: '/tmp/x',
+      providerHome: '/tmp/x/home',
+    })
+    const events: RuntimeEvent[] = []
+    const consumer = (async () => {
+      for await (const event of handle.events()) events.push(event)
+    })()
+    await handle.setModel('opus')
+    const refused: unknown = await handle.send('Good morning.').catch((error: unknown) => error)
+    expect(startFailureOf(refused)?.printed).toBe('fictional: it gave up')
+    expect(handle.status()).toBe('errored')
+    await consumer
+    expect(events.filter((event) => event.type === 'error')).toMatchObject([
+      { fatal: true, didNotStart: { printed: 'fictional: it gave up' } },
+    ])
+    expect(JSON.stringify(events)).not.toContain('could not apply the queued settings')
+  })
+
   it.each([
     { when: 'before its conversation began', first: undefined },
     { when: 'after it began', first: init('sess_1', '/tmp/x') },

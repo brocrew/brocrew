@@ -40,13 +40,15 @@ import type { SessionStore } from '../../db/session-store'
 import { AStartAfterItsWordsWereKept, ItStoppedUnderTheDelivery } from './deliveries'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { prepareHandedFiles } from './handed-files'
-import { StoppedBeforeSend, TurnInProgress } from '@brobot2/runtime'
+import { startFailureOf, StoppedBeforeSend, TurnInProgress } from '@brobot2/runtime'
 import type { ToolName } from '../tool-families/catalog'
 import type { RefusalFacts } from '../../../shared/refusals'
 import { noteNamesIn } from '../memory-notes'
 import { theDriveOfTheTurn } from '../../../shared/piece-fold'
 import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
 import { LEADS_OPEN_WITH } from '../codex-lead'
+import { couldNotStart } from '../session-unavailable'
+import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import { RecordWriteFailed } from '../record-write'
 import type { AcceptedAskReceipt, RecordedAskAttempt } from './ask-handoffs'
 import type { DeliveryAndWindow } from './delivery-and-window'
@@ -437,6 +439,14 @@ export class SendBlock {
         this.host.publishStateIfChanged(session)
         this.host.flushQueued(session)
         return
+      }
+      if (
+        aPersonIsAsking(by) &&
+        how.onAStop === 'start-it-again' &&
+        startFailureOf(error) !== null
+      ) {
+        // Its program could not start: said once, as for a start that is refused, and theirs to try again.
+        throw new Error(couldNotStart(PROVIDER_NAME[session.provider]), { cause: error })
       }
       if (
         how.onAStop === 'start-it-again' &&

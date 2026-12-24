@@ -16,6 +16,7 @@ import {
   type ResumeOptions,
   type SessionRef,
   type StartOptions,
+  StartFailed,
 } from '@brobot2/runtime'
 import {
   FakeLaunchGate,
@@ -387,6 +388,32 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
       await waitFor(() => answered(id, 'where were we'), 'the answer')
       expect(listed(id)).toEqual({ running: 'in-a-window' })
     })
+
+    it.each([
+      // A provider that fails later is started again for the words, as before.
+      {
+        fails: () => new Error('the turn was stopped before its message could be sent'),
+        starts: 1,
+      },
+      { fails: () => new StartFailed('the program exited'), starts: 0 },
+    ])(
+      'a program that ends while the words are handed over is started again $starts times',
+      async ({ fails, starts }) => {
+        const id = await aConversationTheQuitStopped()
+        await host.resumeSession(id, window)
+        const { handle } = launches.at(-1)!
+        handle.send = async () => {
+          handle.simulateError('the provider fell over', true)
+          throw fails()
+        }
+        const before = launches.length
+        const sent = host.send(id, 'Good morning.', window)
+        if (starts === 0) await expect(sent).rejects.toThrow("Claude couldn't start. Try again.")
+        else await sent
+        await letItSettle()
+        expect(launches.length - before).toBe(starts)
+      },
+    )
 
     it.each([
       { didNotStart: undefined, said: 'Your message did not go in: the provider fell over.' },
