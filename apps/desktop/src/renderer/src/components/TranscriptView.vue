@@ -146,7 +146,8 @@ const answerAvailable = (callId: string): boolean =>
 
 defineEmits<TranscriptViewEmits>()
 
-// Follows what is shown, plus the last item's text length so a streaming reply keeps the follow.
+// Follows what is shown, plus the text length of the last item above any waiting messages, so a
+// streaming reply keeps the follow while a message waits under it.
 // `footprint` is in it because the activity pill is a sibling: when it appears the box shrinks
 // and no item changes.
 const {
@@ -157,7 +158,9 @@ const {
   grew,
   endInView,
 } = useStickToBottom(() => {
-  const last = shown.value.at(-1)
+  let at = shown.value.length - 1
+  while (shown.value[at]?.kind === 'queued') at -= 1
+  const last = shown.value[at]
   return `${shown.value.length}:${last && 'text' in last ? last.text.length : 0}:${props.footprint}`
 })
 
