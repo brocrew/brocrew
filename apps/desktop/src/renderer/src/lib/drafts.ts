@@ -354,7 +354,15 @@ export interface DraftBook {
   send(key: string, send: () => Promise<boolean>, queued?: boolean): Promise<void>
   /** Whether this slot still shows a draft awaiting acceptance. */
   awaitingSend(key: string): boolean
-  /** Includes the submitted queue draft until acceptance, beside any newer typing. */
+  /**
+   * Sends a start page's message. The page is held only until a conversation opens for it: from then
+   * on the message is saved with that conversation, and the page takes the next one.
+   */
+  sendFromPage(
+    key: string,
+    start: (opened: (sessionId: string) => void) => Promise<boolean>,
+  ): Promise<void>
+  /** Includes a submitted queue draft or first message until acceptance, beside any newer typing. */
   saved(): SavedDraft[]
   /** Slots closed for good, which a handover names so no later save writes them. */
   retired?(): string[]
@@ -574,6 +582,8 @@ export function createDraftBook(): DraftBook {
   const paths = createAttachmentBook()
   const sending = shallowReactive(new Map<string, { run: Promise<void>; keepsDraft: boolean }>())
   const queued = shallowReactive(new Map<string, SavedDraft>())
+  /** First messages on their way to the conversation that opened for them, by its slot. */
+  const starting = shallowReactive(new Map<string, SavedDraft>())
 
   const savedSlot = (key: string): SavedDraft => {
     const held = queued.get(key)
@@ -609,7 +619,37 @@ export function createDraftBook(): DraftBook {
       return run
     },
 
-    saved: () => [...new Set([...drafts.keys(), ...paths.keys(), ...queued.keys()])].map(savedSlot),
+    sendFromPage: (key, start) =>
+      book.send(
+        key,
+        () =>
+          new Promise<boolean>((resolve, reject) => {
+            const first = savedSlot(key)
+            let slot: string | null = null
+            start((sessionId) => {
+              slot = draftKey(sessionId)
+              starting.set(slot, { ...first, slot })
+              resolve(true)
+            })
+              .finally(() => slot !== null && starting.delete(slot))
+              .then(resolve, reject)
+          }),
+      ),
+
+    saved: () =>
+      [...new Set([...drafts.keys(), ...paths.keys(), ...queued.keys(), ...starting.keys()])].map(
+        (key) => {
+          const now = savedSlot(key)
+          const first = starting.get(key)
+          return first === undefined
+            ? now
+            : {
+                ...now,
+                text: puttingItBack(first.text, now.text),
+                attached: [...first.attached, ...now.attached],
+              }
+        },
+      ),
 
     write: (key, text) => {
       // An empty draft is the absence of one. Storing '' would leave a slot behind for every
