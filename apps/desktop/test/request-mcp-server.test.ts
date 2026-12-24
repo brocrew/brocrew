@@ -292,8 +292,10 @@ describe('the person decides an agent’s MCP server request', () => {
       rail: 'server-already-registered',
       detail: { name: 'fictional-notes' },
     })
+    const useIt =
+      'so nothing was asked. Use its tools. If you do not have them yet, they come when this conversation next starts; carry on without them until then.'
     expect(named.text).toContain(
-      'a server called “fictional-notes” is already registered, so nothing was asked.',
+      `a server called “fictional-notes” is already registered, ${useIt}`,
     )
     const address = await call(args(server.url, 'different-name'))
     expect(address.structured).toMatchObject({
@@ -301,10 +303,30 @@ describe('the person decides an agent’s MCP server request', () => {
       detail: { name: 'fictional-notes', address: server.url },
     })
     expect(address.text).toContain(
-      `the server at ${server.url} is already registered, as “fictional-notes”`,
+      `the server at ${server.url} is already registered, as “fictional-notes”, ${useIt}`,
     )
+    // The name alone is no sign that it is the same server.
+    const taken = await call(args('http://127.0.0.1:9/other/mcp'))
+    expect(taken.structured).toMatchObject({
+      rail: 'server-already-registered',
+      detail: { name: 'fictional-notes', differentServer: true },
+    })
+    expect(taken.text).toContain(
+      'a different server is already registered as “fictional-notes”, so nothing was asked. Ask again with another name.',
+    )
+    expect(taken.text).not.toContain('Use its tools')
     expect(server.connections).toBe(connections)
     expect(world.store.mcpServerRequestsWaiting()).toEqual([])
+  })
+
+  it('names the server at the address asked for when another holds the name', async () => {
+    const register = (name: string, url: string) =>
+      world.store.registerExternalMcpServer({ name, url, reach: 'everyone' })
+    register('fictional-notes', 'http://127.0.0.1:8101/mcp')
+    register('other-notes', 'http://127.0.0.1:8102/mcp')
+    const asked = await call(args('http://127.0.0.1:8102/mcp'))
+    expect(asked.structured).toMatchObject({ detail: { name: 'other-notes' } })
+    expect(asked.text).toContain('already registered, as “other-notes”')
   })
 
   it('keeps a hostname named loopback distinct from the local address', async () => {

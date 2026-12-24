@@ -120,14 +120,16 @@ export class McpServerRequests {
     }
     const name = foldProfileName(said.name.trim())
     const url = new URL(said.url.trim()).href
-    const registered = this.store
-      .externalMcpServers()
-      .find((server) => server.name === name || theAddressOf(server.url) === theAddressOf(url))
-    if (registered !== undefined) {
+    const servers = this.store.externalMcpServers()
+    const there = servers.find((server) => theAddressOf(server.url) === theAddressOf(url))
+    if (there !== undefined) {
       return no('server-already-registered', {
-        name: registered.name,
-        ...(registered.name === name ? {} : { address: url }),
+        name: there.name,
+        ...(there.name === name ? {} : { address: url }),
       })
+    }
+    if (servers.some((server) => server.name === name)) {
+      return no('server-already-registered', { name, differentServer: true })
     }
     let piece: { readonly piece: string; readonly label: string } | null = null
     if (said.piece !== null) {
