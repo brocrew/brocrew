@@ -406,7 +406,9 @@ export class ClaudeSetupService {
       exitCode: code,
       progress:
         reason === 'cancelled'
-          ? 'Claude Code setup was cancelled.'
+          ? operation.kind === 'signIn'
+            ? 'Sign-in cancelled.'
+            : 'Claude Code setup was cancelled.'
           : failure
             ? 'Claude Code setup did not finish.'
             : operation.kind === 'install'

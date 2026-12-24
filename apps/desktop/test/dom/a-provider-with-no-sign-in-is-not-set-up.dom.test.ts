@@ -13,6 +13,7 @@ import { providersBridge } from '../../look/fixtures/providers'
 import { createModelLists } from '../lib/provider-launch-fixture'
 import { drawnReady } from './drawn'
 import { mount, unmountAll } from './harness'
+import { PROGRAM_NOT_HERE } from './program-not-here-fixture'
 
 afterEach(unmountAll)
 
@@ -25,13 +26,8 @@ const needsSetup = (provider: Provider): ModelList => ({
   startsOn: null,
 })
 
-it('says a provider that offers no sign-in is not set up', async () => {
-  providersBridge()
-  // Codex stands for a provider whose kinds take an address or a key, never a sign-in.
-  window.api.runtime.connectionKinds = async (provider) =>
-    provider === 'claude'
-      ? connectionKindFixtures(provider)
-      : [localKindFixture(provider), endpointKindFixture(provider)]
+/** What the start page says of each provider when neither can start. */
+async function startPageSays(programs: object | null = null) {
   const lists = createModelLists(() => ({
     modelList: async ({ provider }) => needsSetup(provider),
     addHandAddedModel: async () => [],
@@ -51,12 +47,31 @@ it('says a provider that offers no sign-in is not set up', async () => {
     capabilities: null,
     choices: NO_LAUNCH_CHOICES,
     lists,
+    programs,
   })
   await new Promise((done) => setTimeout(done, 0))
   await nextTick()
   await drawnReady()
+  return m.all('provider-readiness-failure').map((line) => line.textContent?.trim())
+}
 
-  const lines = m.all('provider-readiness-failure').map((line) => line.textContent?.trim())
+it('says a provider that offers no sign-in is not set up', async () => {
+  providersBridge()
+  // Codex stands for a provider whose kinds take an address or a key, never a sign-in.
+  window.api.runtime.connectionKinds = async (provider) =>
+    provider === 'claude'
+      ? connectionKindFixtures(provider)
+      : [localKindFixture(provider), endpointKindFixture(provider)]
+  const lines = await startPageSays()
   expect(lines).toContain("Claude isn't signed in.")
   expect(lines).toContain("Codex isn't set up.")
+})
+
+it.each([
+  ['missing', "Claude isn't set up."],
+  ['tested', "Claude isn't signed in."],
+])('says of a provider whose program is %s here: %s', async (standing, said) => {
+  providersBridge()
+  const lines = await startPageSays({ claude: { ...PROGRAM_NOT_HERE.program, standing } })
+  expect(lines).toContain(said)
 })
