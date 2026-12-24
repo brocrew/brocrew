@@ -52,7 +52,13 @@ export function waitForDownload(
         }, finish)
     }
     const timer = setTimeout(
-      () => finish(Object.assign(new Error('timeout'), { name: 'TimeoutError' })),
+      () =>
+        finish(
+          Object.assign(
+            new Error(`timeout: no download started within ${Math.ceil(ms / 1000)} s`),
+            { name: 'TimeoutError' },
+          ),
+        ),
       ms,
     )
     page.on('download', arrived)
@@ -109,6 +115,11 @@ export async function fetchToDisk(
       redirect: 'manual',
       signal,
       headers: cookie ? { cookie } : {},
+    }).catch((error: unknown) => {
+      if (!(error instanceof TypeError)) throw error
+      // Node says only "fetch failed"; the reason is in its cause.
+      const { code } = (error.cause ?? {}) as { code?: string }
+      throw new ToolError(`the server could not be reached${code ? ` (${code})` : ''}`)
     })
     try {
       checkToolAuthorization(deps)

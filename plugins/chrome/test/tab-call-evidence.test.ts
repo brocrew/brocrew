@@ -47,7 +47,7 @@ it('a window lookup that does not answer fails within the timeout with nothing s
       ),
   )
   expect(await failure('click', { tabId, ref: 'e1', timeoutMs: 200 })).toBe(
-    `tab ${tabId} was not ready within 1 s (the browser did not answer); nothing was sent`,
+    `tab ${tabId} was not ready within 1 s (the page did not answer); nothing was sent. If it stays like this, go to another address with navigate, or open another tab`,
   )
   expect(locator.calls).toEqual([])
   expect(page.mouseCalls).toEqual([])
@@ -61,7 +61,7 @@ it('a snapshot on an unresponsive page explains its timeout', async () => {
     }),
   )
   expect(await failure('snapshot', { tabId, timeoutMs: 10_000 })).toBe(
-    `Reading tab ${tabId} timed out. Try another tab.`,
+    `Reading tab ${tabId} timed out: the page is still loading or does not answer. Try again, or go to another address with navigate.`,
   )
   expect(snapshot).toHaveBeenCalledWith({ mode: 'ai', timeout: 10_000 })
 })

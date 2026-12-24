@@ -161,8 +161,8 @@ function readiness(deps: ToolDeps, timeoutMs: number) {
         : `tab ${id} was not ready within ${Math.ceil(timeoutMs / 1000)} s (${
             waiting === 'tab'
               ? 'an earlier call on this tab is still running'
-              : 'the browser did not answer'
-          }); nothing was sent`,
+              : 'the page did not answer'
+          }); nothing was sent${waiting === 'tab' ? '' : '. If it stays like this, go to another address with navigate, or open another tab'}`,
     )
   return { signal, notReady }
 }

@@ -277,7 +277,10 @@ export function buildToolDefs(): ToolDef[] {
           throw new ToolError('give exactly one of url and action')
         const target = a.url === undefined ? undefined : checkUrl(a.url as string)
         const ms = timeoutOf(a)
-        const { value, notes } = await actOnTab(deps, a, async ({ tab, page }) => {
+        // Without the file dialog preparation: Chrome answers that only once a page has loaded, and
+        // going elsewhere is the way out of a page that never does. A page that asks for a file by
+        // itself does so after this call has answered, when the preparation would be gone.
+        const { value, notes } = await onTab(deps, a, async ({ tab, page }) => {
           const opts = {
             waitUntil: 'domcontentloaded' as const,
             timeout: ms,
@@ -361,7 +364,9 @@ export function buildToolDefs(): ToolDef[] {
                 full = await page.ariaSnapshot({ mode: 'ai', timeout })
               } catch (error) {
                 if (error instanceof Error && error.name === 'TimeoutError')
-                  throw new ToolError(`Reading tab ${tab.id} timed out. Try another tab.`)
+                  throw new ToolError(
+                    `Reading tab ${tab.id} timed out: the page is still loading or does not answer. Try again, or go to another address with navigate.`,
+                  )
                 throw error
               }
               tab.refs = new Set([...full.matchAll(/\[ref=([A-Za-z0-9]+)\]/g)].map((m) => m[1]))
