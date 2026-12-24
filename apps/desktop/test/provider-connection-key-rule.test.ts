@@ -188,7 +188,7 @@ for (const provider of ['claude', 'codex'] as const) {
       await host.reprovisionProviderAuth(provider, 'fern')
 
       expect(signIn.mock.lastCall?.[3]).toMatchObject({ id: `${provider}:sign-in` })
-      expect(reprovision.mock.lastCall?.[3]).toMatchObject({ id: `${provider}:sign-in` })
+      expect(reprovision.mock.lastCall?.[2]).toMatchObject({ id: `${provider}:sign-in` })
     },
   )
 
