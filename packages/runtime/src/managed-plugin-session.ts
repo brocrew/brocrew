@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { ManagedPluginDiscovery } from './managed-plugin-observation'
 import { TurnInProgress } from './turn-in-progress'
 import type { AgentRuntime, ResumeOptions, SessionHandle, StartOptions } from './runtime'
-import { ResumeError } from './runtime'
+import { ResumeError, startRefusalOf, type StartRefused } from './runtime'
 import { wrapUnknown, type RuntimeEvent } from './events'
 import type { ManagedPluginMcpServer } from './managed-plugin-mcp'
 import { managedPluginHttpServers, sameManagedRoute } from './managed-plugin-mcp'
@@ -499,6 +499,7 @@ export function withManagedPluginAttachments(
                     let failure: unknown
                     let threadMissing = false
                     let fellBack = false
+                    let refusal: StartRefused | null = null
                     try {
                       replacement = await reopen(next.servers)
                     } catch (error) {
@@ -535,7 +536,8 @@ export function withManagedPluginAttachments(
                     if (!replacement && !threadMissing && !closed && !wait.signal.aborted) {
                       if (failure instanceof RejectedSessionLaunch)
                         await failure.closing.catch(() => undefined)
-                      noteUnavailable(failure, 'provider-reopen')
+                      refusal = startRefusalOf(failure)
+                      if (!refusal?.isOurWords) noteUnavailable(failure, 'provider-reopen')
                       fellBack = true
                       replacement = await reopen(attachment.servers).catch((late: unknown) => {
                         failure = late
@@ -562,6 +564,19 @@ export function withManagedPluginAttachments(
                     // What the old program ran in the background ended with it.
                     events.push({ type: 'background_work', running: [], source: 'plugin/launch' })
                     listen(inner)
+                    // This app itself says why it does not start with the new routes and what to do,
+                    // so the message goes back with that, not out without them.
+                    if (refusal?.isOurWords && refusal.said) {
+                      const message = refusal.said
+                      // A held message has no sender waiting for the error: the line tells them.
+                      events.push({
+                        type: 'error',
+                        message,
+                        fatal: false,
+                        presentation: { message, level: 'error', repeat: 'same-message-once' },
+                      })
+                      throw new Error(message, { cause: refusal })
+                    }
                   } else {
                     noteUnavailable(undefined, 'provider-reopen')
                   }

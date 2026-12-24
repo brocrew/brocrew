@@ -122,7 +122,8 @@ describe('an OpenCode launch', () => {
     const { acp, handle } = await started({ systemHint: 'Be brief.' })
 
     const config = configOf(acp)
-    expect(config).toMatchObject({ automations: false })
+    // Its own reserve leaves a small context no room beside BroCrew's part.
+    expect(config).toMatchObject({ automations: false, compaction: { buffer: '15%' } })
     expect(Object.keys(config['providers'])).toEqual(['brocrew'])
     expect(config['policies'].at(0)).toMatchObject({ resource: '*', effect: 'deny' })
     expect(config['policies'].at(-1)).toMatchObject({ resource: 'brocrew', effect: 'allow' })
@@ -321,7 +322,7 @@ describe('a model the server says cannot use tools', () => {
 
 describe('an OpenCode turn a model cannot run', () => {
   const TOO_LITTLE =
-    'Too little context for BroCrew. Raise Ollama’s context to 64,000+ or choose another model.'
+    'Too little context for BroCrew. In Ollama’s settings, raise Context length to 64,000 or more, or choose another model.'
 
   beforeEach(() => {
     keyless = true

@@ -12,20 +12,24 @@ export const refusesTheModel = (said: string): boolean =>
   /\bmodel ['"`]?[^\s'"`]+['"`]? (not found|does not exist)/i.test(said)
 
 /** What a person is told when the instructions and tools alone do not fit. */
-export const tooLittleContext = (onOllama: boolean): string =>
-  onOllama
-    ? 'Too little context for BroCrew. Raise Ollama’s context to 64,000+ or choose another model.'
+export const tooLittleContext = (settingHelps: boolean): string =>
+  settingHelps
+    ? 'Too little context for BroCrew. In Ollama’s settings, raise Context length to 64,000 or more, or choose another model.'
     : 'Too little context for BroCrew. Choose another model.'
 
 /** The plain line for a failure a person can do something about, in place of the server's. */
 export function modelFailure(
   said: string,
-  { onOllama, ifUnreached }: { readonly onOllama: boolean; readonly ifUnreached: string },
+  told: {
+    /** The model runs on Ollama and can take what the line about its context asks for. */
+    readonly settingHelps: boolean
+    readonly ifUnreached: string
+  },
 ): { presentation: ErrorPresentation } | undefined {
   let message: string
   if (NO_TOOLS_SAID.test(said)) message = CANT_USE_TOOLS
-  else if (TOO_SMALL_SAID.test(said)) message = tooLittleContext(onOllama)
-  else if (NOT_REACHED_SAID.test(said)) message = ifUnreached
+  else if (TOO_SMALL_SAID.test(said)) message = tooLittleContext(told.settingHelps)
+  else if (NOT_REACHED_SAID.test(said)) message = told.ifUnreached
   else return undefined
   return { presentation: { message, level: 'error', repeat: 'same-message-once' } }
 }

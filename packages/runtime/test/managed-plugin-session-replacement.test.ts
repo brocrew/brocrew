@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { StoppedBeforeSend } from '../src/managed-plugin-session'
-import type { SessionHandle } from '../src/runtime'
+import { StartRefused, type SessionHandle } from '../src/runtime'
 import { ManagedPluginOwnership } from '../src/managed-plugin-ownership'
 import { fixture, initial, route } from './fixtures/managed-plugin-session'
 
@@ -74,6 +74,28 @@ it('an unsuccessful replacement takes the thread back on its routes, with one un
   const events = []
   for await (const event of a.events()) events.push(event)
   expect(events.filter((one) => JSON.stringify(one).includes('plugin/attachment'))).toHaveLength(1)
+})
+
+it('gives the message back with this app’s own words when the new routes are what it does not start with', async () => {
+  const f = fixture(false, () => Promise.resolve()),
+    a = await f.runtime.start(initial)
+  const said = 'Too little context for BroCrew. Choose another model.'
+  const refused = () =>
+    new StartRefused('opencode', 'the model', said, { cause: undefined, isOurWords: true })
+  vi.mocked(f.raw.resume).mockRejectedValueOnce(refused())
+  f.change({ revision: 'changed', servers: [] })
+  await expect(a.send('first fictional turn')).rejects.toThrow(said)
+  expect(f.opened[1]!.options).toMatchObject({ managedPluginMcp: [route] })
+  expect(f.opened[1]!.send).not.toHaveBeenCalled()
+  // It asks again at the next message, and goes on once it fits.
+  await a.send('first fictional turn')
+  expect(f.opened[2]!.options).toMatchObject({ managedPluginMcp: [] })
+  expect(f.opened[2]!.send).toHaveBeenCalledWith('first fictional turn')
+  await a.close()
+  const events = []
+  for await (const event of a.events()) events.push(event)
+  expect(events.filter((one) => one.type === 'error')).toMatchObject([{ message: said }])
+  expect(JSON.stringify(events)).not.toContain('plugin/attachment')
 })
 
 it('when the way back is refused too, this life ends with one unavailable notice, its message unsent', async () => {

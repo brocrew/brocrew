@@ -2,10 +2,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentToolset } from '../src/index'
+import type { ProviderRuntimeContext } from '../src/runtime'
 import { prepareLaunch, type PreparedLaunch } from '../src/opencode/launch'
 import { MODEL_LOAD_WAIT_MS } from '../src/opencode/model-limits'
+import { TOOLS_WITHIN_MS } from '../src/opencode/room'
 
 type Row = Record<string, unknown>
 
@@ -80,7 +82,7 @@ afterEach(async () => {
 async function told(
   model: string,
   apiKey?: string,
-  more: { systemHint?: string; agentTools?: AgentToolset } = {},
+  more: Partial<ProviderRuntimeContext> & { systemHint?: string } = {},
 ) {
   const launch = await prepareLaunch(
     { baseUrl: `${root}/v1`, ...(apiKey && { apiKey }) },
@@ -179,7 +181,10 @@ it.each(['context_length', 'context_window', 'max_model_len'])(
   },
 )
 
-/** At least 5,000 tokens of instructions, or of tools. */
+/** Where the instructions, OpenCode's own part and 7,000 tokens of talk fit beside the reserve. */
+const JUST_ENOUGH = 24_379
+
+/** About 7,000 tokens of instructions, or of tools. */
 const words = 'Rye and oat. '.repeat(2_000)
 const bakery: AgentToolset = {
   server: 'bakery',
@@ -198,13 +203,119 @@ it.each([
 ])('refuses a model whose context does not hold the %s', async (_, more) => {
   loaded = [{ name: 'rye', context_length: 4_096, runner: 'llamacpp' }]
   await expect(told('rye', undefined, more)).rejects.toMatchObject({
-    said: 'Too little context for BroCrew. Raise Ollama’s context to 64,000+ or choose another model.',
+    said: 'Too little context for BroCrew. In Ollama’s settings, raise Context length to 64,000 or more, or choose another model.',
     isOurWords: true,
   })
 })
 
+it('asks to raise the setting where the most a model takes is enough, though under 64,000', async () => {
+  loaded = [{ name: 'rye', context_length: 4_096, runner: 'llamacpp' }]
+  shows['rye'] = shown(JUST_ENOUGH)
+  await expect(told('rye', undefined, { systemHint: words })).rejects.toMatchObject({
+    said: expect.stringMatching(/raise Context length to 64,000/),
+  })
+})
+
 it.each([
-  ['holds them, though only just', { context_length: 6_000, runner: 'llamacpp' }],
+  ['can never have enough', shown(JUST_ENOUGH - 1)],
+  [
+    'has a size of its own, which the setting does not change',
+    shown(262_144, { parameters: 'num_ctx 4096' }),
+  ],
+])('asks for another model where one %s', async (_, details) => {
+  loaded = [{ name: 'rye', context_length: 4_096, runner: 'llamacpp' }]
+  shows['rye'] = details
+  await expect(told('rye', undefined, { systemHint: words })).rejects.toMatchObject({
+    said: 'Too little context for BroCrew. Choose another model.',
+  })
+})
+
+it.each([
+  ['starts with just enough room for a talk', JUST_ENOUGH, true],
+  ['does not start with less', JUST_ENOUGH - 1, false],
+])('%s', async (_, context_length, starts) => {
+  loaded = [{ name: 'rye', context_length, runner: 'llamacpp' }]
+  const start = told('rye', undefined, { systemHint: words })
+  if (starts) await expect(start).resolves.toHaveProperty('rye', context_length)
+  else await expect(start).rejects.toMatchObject({ isOurWords: true })
+})
+
+describe('with the tools of another server', () => {
+  let shop: Server
+  let url: string
+  /** The method it never answers. */
+  let stalled: string | undefined
+  beforeEach(async () => {
+    stalled = undefined
+    shop = createServer((request, response) => {
+      const parts: Buffer[] = []
+      request.on('data', (part: Buffer) => parts.push(part))
+      request.on('end', () => {
+        const { id, method, params } = JSON.parse(String(Buffer.concat(parts)) || '{}') as {
+          id?: number
+          method?: string
+          params?: { protocolVersion: string }
+        }
+        if (method !== undefined && method === stalled) return
+        if (id === undefined) return response.writeHead(request.method === 'GET' ? 405 : 202).end()
+        const tool = { name: 'bake', description: words, inputSchema: { type: 'object' } }
+        const result =
+          method === 'initialize'
+            ? {
+                protocolVersion: params!.protocolVersion,
+                capabilities: { tools: {} },
+                serverInfo: { name: 'shop', version: '1' },
+              }
+            : { tools: [tool] }
+        response
+          .writeHead(200, { 'content-type': 'application/json' })
+          .end(JSON.stringify({ jsonrpc: '2.0', id, result }))
+      })
+    })
+    await new Promise<void>((resolve) => shop.listen(0, '127.0.0.1', resolve))
+    url = `http://127.0.0.1:${String((shop.address() as { port: number }).port)}/mcp`
+  })
+  afterEach(() => {
+    shop.closeAllConnections()
+    shop.close()
+  })
+
+  it.each([
+    [
+      'a plugin',
+      () => ({ managedPluginMcp: [{ name: 'plugin-shop', url, capability: 'a'.repeat(64) }] }),
+    ],
+    ['a connected server', () => ({ externalMcp: { servers: [{ name: 'shop', url }] } })],
+  ])('counts what %s adds', async (_, more) => {
+    loaded = [{ name: 'rye', context_length: JUST_ENOUGH, runner: 'llamacpp' }]
+    await expect(told('rye', undefined, { systemHint: words, ...more() })).rejects.toMatchObject({
+      isOurWords: true,
+    })
+    loaded = [{ name: 'rye', context_length: 40_960, runner: 'llamacpp' }]
+    await expect(told('rye', undefined, { systemHint: words, ...more() })).resolves.toHaveProperty(
+      'rye',
+    )
+  })
+
+  it.each(['initialize', 'notifications/initialized', 'tools/list'])(
+    'starts when the server does not answer %s',
+    async (method) => {
+      stalled = method
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      loaded = [{ name: 'rye', context_length: JUST_ENOUGH, runner: 'llamacpp' }]
+      const more = { systemHint: words, externalMcp: { servers: [{ name: 'shop', url }] } }
+      const start = told('rye', undefined, more)
+      await vi.waitFor(async () => {
+        await vi.advanceTimersByTimeAsync(TOOLS_WITHIN_MS)
+        expect(launches).toHaveLength(1)
+      })
+      vi.useRealTimers()
+      await expect(start).resolves.toHaveProperty('rye')
+    },
+  )
+})
+
+it.each([
   ['is not reported', { runner: 'llamacpp' }],
   ['is a setting its engine does not keep to', { context_length: 4_096, runner: 'mlx' }],
   ['is on an engine that is not named', { context_length: 4_096 }],

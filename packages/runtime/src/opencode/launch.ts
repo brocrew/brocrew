@@ -6,10 +6,10 @@ import { agentGitHubEnv, buildChildEnv } from '../internal/child-env'
 import { SpawnStdioTransport, type StdioTransport } from '../internal/stdio-transport'
 import { managedPluginHttpServers } from '../managed-plugin-mcp'
 import { StartRefused, type ProviderRuntimeContext } from '../runtime'
-import { declaredToolsetOf } from '../tool-inventory'
 import { CANT_USE_TOOLS, tooLittleContext } from './model-failure'
 import { ollamaContexts, unusableModels, type ModelContext } from './model-limits'
 import { endpointModels, type EndpointModel, unreachedSays } from './models'
+import { COMPACTION, contextFor, sentWithEveryRequest, type McpServerAt } from './room'
 import type { OpencodeStart } from './start'
 import { opencodeName } from './tool-naming'
 
@@ -118,22 +118,15 @@ const stillDenied = (mcpServers: readonly string[]) => ({
 
 type OpencodeContext = ProviderRuntimeContext & { systemHint?: string }
 
-/** More characters than any of BroCrew's text takes for a token, so the count is never too high. */
-const CHARS_PER_TOKEN = 5
-
-/** At least how many tokens of every request are BroCrew's instructions and tools. */
-function ownTokens({ systemHint, agentTools }: OpencodeContext): number {
-  const tools = agentTools ? JSON.stringify(declaredToolsetOf(agentTools)) : ''
-  return Math.floor(((systemHint?.length ?? 0) + tools.length) / CHARS_PER_TOKEN)
-}
-
 export interface PreparedLaunch {
   readonly launch: Omit<OpencodeLaunch, 'program'>
   /** Every MCP server declared to the child, BroCrew's first when it has one. */
   readonly mcpServers: readonly string[]
   /** The profile's memory folder, as written and as the file system resolves it. */
   readonly memoryFolders: readonly string[]
-  readonly onOllama: boolean
+  /** Whether Ollama's setting can give a model enough context; false where no Ollama runs it. */
+  settingHelps(model?: string): boolean
+  /** Whether a model leaves a conversation enough room; true where that is not known. */
   /** What a person is told when the model server is no longer there. */
   readonly ifUnreached: string
   /** Whether BroCrew's instructions and tools fit a model; true where that is not known. */
@@ -166,17 +159,31 @@ export async function prepareLaunch(
     })
   const contextsFor = async (model: string, ids: readonly string[], signal?: AbortSignal) =>
     limits.onOllama ? ollamaContexts(start, model, ids, signal) : new Map<string, ModelContext>()
-  const least = ownTokens(context)
-  const isEnough = (known?: ModelContext) => !known?.isKept || known.tokens >= least
   const ids = models.map(({ id }) => id)
-  const contexts = await contextsFor(asked, ids, context.signal)
-  if (!isEnough(contexts.get(asked))) {
-    const cause = `${String(contexts.get(asked)?.tokens)} tokens, and ${String(least)} are needed`
-    throw new StartRefused('opencode', 'the model', tooLittleContext(true), {
-      cause,
+  const contexts = new Map(await contextsFor(asked, ids, context.signal))
+  const others: Record<string, McpServerAt> = {
+    ...Object.fromEntries(
+      (context.externalMcp?.servers ?? []).map(({ name, url }) => [name, { url }]),
+    ),
+    ...managedPluginHttpServers(context.managedPluginMcp),
+  }
+  /** What a conversation needs, asked for once; until then, what a person is told to raise it to. */
+  let needed = 64_000
+  let asking: Promise<number> | undefined
+  const hasRoom = async (known?: ModelContext) => {
+    if (!known?.isKept) return true
+    asking ??= sentWithEveryRequest(context, Object.values(others), context.signal).then(contextFor)
+    needed = await asking
+    return known.tokens >= needed
+  }
+  const settingHelps = (model: string) =>
+    limits.onOllama && (contexts.get(model)?.atMost ?? Infinity) >= needed
+  const known = contexts.get(asked)
+  if (!(await hasRoom(known)))
+    throw new StartRefused('opencode', 'the model', tooLittleContext(settingHelps(asked)), {
+      cause: `${String(known?.tokens)} tokens, and ${String(needed)} are needed`,
       isOurWords: true,
     })
-  }
   const home = context.providerHome
   const folders = {
     XDG_CONFIG_HOME: join(home, 'config'),
@@ -203,16 +210,11 @@ export async function prepareLaunch(
     codemode: false,
     ...(headers && { headers }),
   })
-  const others = Object.fromEntries([
-    ...(context.externalMcp?.servers ?? []).map((server) => [server.name, remote(server.url)]),
-    ...Object.entries(managedPluginHttpServers(context.managedPluginMcp)).map(([name, server]) => [
-      name,
-      remote(server.url, server.headers),
-    ]),
-  ]) as Record<string, ReturnType<typeof remote>>
   const servers = {
     ...(agentTools && { [agentTools.name]: remote(agentTools.url) }),
-    ...others,
+    ...Object.fromEntries(
+      Object.entries(others).map(([name, { url, headers }]) => [name, remote(url, headers)]),
+    ),
   }
   const skills = [context.sharedSkillsRoot, context.builtInSkills?.root].filter(
     (folder) => folder !== undefined,
@@ -222,6 +224,7 @@ export async function prepareLaunch(
     model,
     update: 'disable',
     automations: false,
+    compaction: COMPACTION,
     providers: {
       [PROVIDER_ID]: connectionProvider(
         start,
@@ -253,9 +256,13 @@ export async function prepareLaunch(
       }),
     },
     mcpServers: Object.keys(servers),
-    onOllama: limits.onOllama,
     ifUnreached: unreachedSays(start),
-    fits: async (model, signal) => isEnough((await contextsFor(model, [model], signal)).get(model)),
+    settingHelps: (model = asked) => settingHelps(model),
+    async fits(model, signal) {
+      const known = (await contextsFor(model, [model], signal)).get(model)
+      if (known !== undefined) contexts.set(model, known)
+      return hasRoom(known)
+    },
     memoryFolders: [home, await realpath(home)].map(opencodeMemoryDir),
     async close() {
       if (instructions) await rm(instructions, { force: true })
