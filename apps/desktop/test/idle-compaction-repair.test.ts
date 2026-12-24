@@ -24,7 +24,7 @@ import { pollUntil } from './helpers/test-timing'
 // Real host, ledger and Claude adapter over scripted SDK frames and a synthetic machine login.
 
 const REVOKED = 'Failed to authenticate. API Error: 401 OAuth access token has been revoked.'
-const CONTINUE = 'Continue answering the last message.'
+const CONTINUE = 'Your turn was cut off at '
 const REASON = 'Keep the repaired plan'
 const frame = (value: Record<string, unknown>): SDKMessage => value as unknown as SDKMessage
 
@@ -360,12 +360,12 @@ describe('a queued compaction keeps its place across repair reopens and interrup
     await waitFor(() => launches.length === 2, 'the repaired resume')
     const retry = resumedOn(1)
     await waitFor(() => retry.sent.length === 1, 'the continuation')
-    expect(retry.texts(), trace(sessionId)).toEqual([CONTINUE])
+    expect(retry.texts(), trace(sessionId)).toEqual([expect.stringContaining(CONTINUE)])
     // A second request while the first waits out the repair is the same request.
     await askToCompact(host, sessionId, { ok: true, queued: true }, 'A second reason')
     retry.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
     await decided(host, sessionId)
-    expect(retry.texts()).toEqual([CONTINUE])
+    expect(retry.texts()).toEqual([expect.stringContaining(CONTINUE)])
     const next = host.send(sessionId, 'the next request', sink)
     await waitFor(() => retry.sent.length === 2, 'the deferred compaction')
     expect(retry.texts()[1]).toBe(`/compact ${REASON}`)
@@ -386,7 +386,7 @@ describe('a queued compaction keeps its place across repair reopens and interrup
     await waitFor(() => launches.length === 2, 'the repaired resume')
     const retry = resumedOn(1)
     await waitFor(() => retry.sent.length === 1, 'the continuation')
-    expect(retry.texts()).toEqual([CONTINUE])
+    expect(retry.texts()).toEqual([expect.stringContaining(CONTINUE)])
     retry.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
     await decided(host, sessionId)
     await waitFor(() => retry.sent.length === 2, 'the compaction after the carried turn')
@@ -433,7 +433,7 @@ describe('a queued compaction keeps its place across repair reopens and interrup
       () => retry.sent.length === 1,
       () => `the continuation ${trace(sessionId)}`,
     )
-    expect(retry.texts(), trace(sessionId)).toEqual([CONTINUE])
+    expect(retry.texts(), trace(sessionId)).toEqual([expect.stringContaining(CONTINUE)])
     await decided(host, sessionId)
   })
 
