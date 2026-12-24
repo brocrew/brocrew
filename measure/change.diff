@@ -101,7 +101,7 @@ index ad906c6f8..0d926a626 100644
      if (this.deps.turnsTheAppCut === undefined || this.host.launches().closed) return
      const conversation = session.id
 diff --git a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
-index 852db9b3c..f71431017 100644
+index 852db9b3c..05801ffd8 100644
 --- a/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
 +++ b/apps/desktop/src/main/runtime/host-split/server-conversation-recovery.ts
 @@ -16,6 +16,7 @@ import {
@@ -121,27 +121,35 @@ index 852db9b3c..f71431017 100644
    sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void
    finalize(session: HostedSession, ending: SessionEnding): Promise<void>
    flushQueued(session: HostedSession): void
-@@ -410,7 +413,10 @@ export class ServerConversationRecovery {
+@@ -361,6 +364,7 @@ export class ServerConversationRecovery {
+     if (!live && (by !== THE_APP_ITSELF || !this.asked.has(sessionId))) this.sayItIsAsked(sessionId)
+     let answered = false
+     let failure: string | undefined
++    let cut: ReturnType<typeof store.theOpenTurn> = null
+     try {
+       const reconnect = async () => {
+         if (stopped()) return null
+@@ -410,7 +414,10 @@ export class ServerConversationRecovery {
        }
        answered = result !== null
        if (result?.status.status === 'gone') {
 -        if (store.theOpenTurn(sessionId)) {
-+        const cut = store.theOpenTurn(sessionId)
++        cut = store.theOpenTurn(sessionId)
 +        if (cut) {
 +          // Kept before its ending is written, which has the lists of what waits read again.
 +          this.host.keepWhatItsServerCut(sessionId, cut)
            const ending = {
              type: 'turn',
              state: 'failed',
-@@ -432,6 +438,8 @@ export class ServerConversationRecovery {
-           store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
-           await this.host.terminate(sessionId)
-         }
-+        // Nothing runs it any more, so what it left is a person's now rather than at the next look.
-+        if (cut) this.host.reconcileWork(new Set([sessionId]))
-         const handover = this.host.recordedHandover(sessionId, sink)
-         return {
-           ...handover,
+@@ -595,6 +602,8 @@ export class ServerConversationRecovery {
+         if (held.session === null) await this.host.finishReservation(held)
+         held.settle()
+       }
++      // Nothing holds it any more, so a person is shown it now rather than at the next look.
++      if (cut) this.host.reconcileWork(new Set([sessionId]))
+       if (answered && !live) {
+         this.asked.delete(sessionId)
+         this.host.recordChanged(sessionId)
 diff --git a/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts b/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts
 index 4e0664e3a..35c3b6c82 100644
 --- a/apps/desktop/src/main/runtime/host-split/wakes-and-restarts.ts
