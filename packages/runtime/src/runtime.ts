@@ -432,6 +432,8 @@ export class StartRefused extends Error {
   readonly requiredToolsTimedOut: boolean
   /** {@link said} is this app's own sentence, which any agent may read, and not the provider's. */
   readonly isOurWords: boolean
+  /** Its connection can't be used now, as a check of that connection says too. */
+  readonly byItsConnection: boolean
 
   constructor(
     provider: Provider,
@@ -442,6 +444,7 @@ export class StartRefused extends Error {
       readonly cause: unknown
       readonly requiredToolsTimedOut?: boolean
       readonly isOurWords?: boolean
+      readonly byItsConnection?: boolean
     },
   ) {
     // Keep the complete provider message in the log; said is the displayed first line.
@@ -451,6 +454,7 @@ export class StartRefused extends Error {
     this.said = firstLineOf(providerWords)
     this.requiredToolsTimedOut = options.requiredToolsTimedOut === true
     this.isOurWords = options.isOurWords === true
+    this.byItsConnection = options.byItsConnection === true
   }
 }
 
