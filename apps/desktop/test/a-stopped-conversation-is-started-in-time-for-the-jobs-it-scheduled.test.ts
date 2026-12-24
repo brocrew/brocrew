@@ -13,6 +13,7 @@ import {
   type Job,
 } from './scheduled-jobs-provider-fixture'
 import { aWakeUpWorld, type KeptAttemptsRead, type WordsInARow } from './lib/wake-up-world'
+import { waitsOnEvents } from './helpers/test-timing'
 
 /**
  * D-029: a launch, a restart and a quit plan the wake-ups of stopped conversations whose jobs
@@ -370,9 +371,16 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     )
     if (a === undefined || b === undefined || c === undefined) throw new Error('three were opened')
     const handlesBefore = world.handles.length
+    // ⚑ The first start is waited for by the start itself: the second is a pause behind it, and
+    // looks that come late (a runner that stalls) would find both.
+    const aStart = waitsOnEvents()
+    world.control.aHandleCame = aStart.somethingHappened
     restartsAt(local(9, 28, 14, 40))
     // A and B are due at once; C, at its job's lead.
-    await waitFor(() => world.handles.length === handlesBefore + 1, 'the first start at once')
+    await aStart.waitFor(
+      () => world.handles.length === handlesBefore + 1,
+      'the first start at once',
+    )
     world.clock = DUE - LEAD
     timerCall(wakeUpsOf(world.host).get(c)?.timer ?? null).fn()
     await waitFor(() => world.handles.length === handlesBefore + 3, 'all three to be started')
