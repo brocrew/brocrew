@@ -5,11 +5,14 @@ import { rowsOf } from './windows-update-test.mjs'
 
 /** Runs `script` in Windows PowerShell and answers what it printed. */
 export function powershell(script) {
-  const run = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-    encoding: 'utf8',
-    timeout: 120_000,
-    windowsHide: true,
-  })
+  // UTF-8 out: Windows PowerShell writes in the console's code page otherwise, and a folder named
+  // with a letter outside it would not read back as itself.
+  const utf8 = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8'
+  const run = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', `${utf8}\n${script}`],
+    { encoding: 'utf8', timeout: 120_000, windowsHide: true },
+  )
   if (run.status !== 0)
     throw new Error(`PowerShell exited ${String(run.status)}: ${String(run.stderr).slice(0, 600)}`)
   return run.stdout
