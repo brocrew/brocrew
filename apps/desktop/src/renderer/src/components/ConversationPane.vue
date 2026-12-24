@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
+import type { SendIntent } from '../lib/session-store-contract'
 import { agentName } from '../../../shared/runtime-ipc'
 
 import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
@@ -214,6 +215,19 @@ function focus(itemId: string, behavior?: ScrollBehavior): boolean {
       if (view.value === transcript) transcript?.focusItem(itemId, behavior)
     })
   return found
+}
+
+/**
+ * A person's own Send takes them to the end, where their message appears, and follows from there.
+ * What anybody else writes never moves a reader who scrolled up.
+ */
+function send(...message: [text: string, intent: SendIntent, attachments: HandedPath[]]): void {
+  view.value?.toNewest()
+  emit('send', ...message)
+}
+function submit(...message: Parameters<NonNullable<typeof props.submit>>): Promise<void> {
+  view.value?.toNewest()
+  return props.submit!(...message)
 }
 
 /** The parent focuses this after a start from the new-conversation screen. */
@@ -576,7 +590,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           @stop-queued="(messageId) => emit('stopQueued', messageId)"
           @open-instructions="emit('showInstructions')"
           @restore-queued="restoreQueued"
-          @send-answer="(text) => emit('send', text, 'now', [])"
+          @send-answer="(text) => send(text, 'now', [])"
           @sign-in="signInAgain()"
           @retry-sign-in="emit('reopenSignIn')"
         />
@@ -731,7 +745,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :stop-and-send="!runsWithoutThisWindow"
           :who="who"
           :draft="props.draft"
-          :submit="props.submit"
+          :submit="props.submit && submit"
           :send-away="props.sendAway?.bind(null, props.record.sessionId)"
           :awaiting-send="props.awaitingSend"
           :blocked="messageBlocks"
@@ -743,7 +757,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :stop-unanswered="stopUnansweredWords"
           :touch="props.touch"
           :compact="props.touch"
-          @send="(text, intent, handed) => emit('send', text, intent, handed)"
+          @send="send"
           @interrupt="emit('interrupt')"
           @update:draft="(text) => emit('update:draft', text)"
         />
