@@ -29,9 +29,14 @@ export function requestFor(host, path, build) {
     host === 'brocrew.app' && url.pathname.startsWith('/update/')
       ? decodeURIComponent(url.pathname.slice('/update/'.length))
       : host === 'github.com' &&
-          url.pathname.startsWith(`/brocrew/brocrew/releases/download/v${build.version}/`)
+          url.pathname.startsWith('/brocrew/brocrew/releases/download/v') &&
+          (url.pathname.startsWith(`/brocrew/brocrew/releases/download/v${build.version}/`) ||
+            url.pathname.endsWith('.blockmap'))
         ? decodeURIComponent(url.pathname.split('/').at(-1))
         : null
+  // On Windows the app first asks for the installed version's blockmap, to download only what
+  // changed. It isn't served here, so the app downloads the whole installer.
+  if (name?.endsWith('.blockmap') && !build.names.includes(name)) return { kind: 'missing' }
   requireEvidence(
     build.names.includes(name) && name !== 'latest-mac.yml',
     'Controlled transport received an unexpected request.',
@@ -43,7 +48,8 @@ function atomFor(version) {
   return `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><id>brocrew-proof</id><title>Controlled candidate</title><updated>2026-11-08T00:00:00Z</updated><entry><id>v${version}</id><title>Controlled candidate ${version}</title><updated>2026-11-08T00:00:00Z</updated><link href="https://github.com/brocrew/brocrew/releases/tag/v${version}"/><content>Controlled transport fixture</content></entry></feed>`
 }
 
-export async function startControlledTransport({ folder, initial }) {
+/** `closed` refuses every host but the ones it stands in for, instead of passing them on. */
+export async function startControlledTransport({ folder, initial, closed = false }) {
   let build = initial
   const requests = [],
     failures = [],
@@ -98,6 +104,9 @@ export async function startControlledTransport({ folder, initial }) {
           'cache-control': 'no-store',
         })
         response.end(atomFor(build.version))
+      } else if (route.kind === 'missing') {
+        response.writeHead(404)
+        response.end()
       } else if (route.kind === 'release') {
         response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
         response.end(JSON.stringify({ tag_name: `v${build.version}` }))
@@ -132,6 +141,8 @@ export async function startControlledTransport({ folder, initial }) {
       socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
       if (head.length) socket.unshift(head)
       https.emit('connection', socket)
+    } else if (closed) {
+      socket.destroy()
     } else {
       // Unrelated HTTPS retains its normal end-to-end TLS and server certificate.
       const remote = connect(Number(port), host, () => {

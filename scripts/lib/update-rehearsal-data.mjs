@@ -100,7 +100,7 @@ export async function aConversation(
  * as a person types it, and two conversations, each answered once by the scripted model. ⚑ The draft
  * is typed, not saved through the bridge: the window's own book is what it writes at quit.
  */
-export async function makeData(cdp, { say }) {
+export async function makeData(cdp, { say, connectionId }) {
   // A fresh workspace opens Providers once its launch check has read the providers, and that opens
   // over whatever was pressed before it. So the window is let to get there first, as a person lets it.
   await until(
@@ -137,7 +137,7 @@ export async function makeData(cdp, { say }) {
     'The first conversation before the update',
     'The second one, with “quotes” and ü',
   ]) {
-    const id = await aConversation(cdp)
+    const id = await aConversation(cdp, { connectionId })
     await send(cdp, id, words)
     if (!(await answered(cdp, id, 1, 180_000)))
       throw new Error(`the scripted model never answered ${id}`)

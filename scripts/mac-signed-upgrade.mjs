@@ -26,6 +26,7 @@ import {
   observeMacReplacement,
   macFirstStartReceipt,
   requestNativeMacRestart,
+  pressCheckForTheCandidate,
 } from './lib/mac-native-upgrade.mjs'
 import { execFile } from 'node:child_process'
 import { promisify, parseArgs, isDeepStrictEqual } from 'node:util'
@@ -505,7 +506,7 @@ async function nativeDownload(workspace, published) {
   selectWorkspace(workspace)
   const cdp = workspace.cdp
   await openUpdates(cdp)
-  await cdp.evaluate('return await window.api.updates.checkNow()')
+  await pressCheckForTheCandidate(cdp, () => transport.switchTo(candidate), click)
   await waitFor(async () => {
     const state = (await cdp.evaluate('return await window.api.updates.read()')).state
     if (state.kind === 'error') throw new Error(state.message)
@@ -801,7 +802,6 @@ try {
   summary.baselineBundle = await bundleChecked(app, VERSION_A)
   for (const workspace of workspaces) await seedWorkspace(workspace)
   await allRunning(VERSION_A, 'concurrentBaseline')
-  transport.switchTo(candidate)
   await nativeDownload(workspaces[0], published)
   await allRunning(VERSION_A, 'concurrentBeforeNormalQuit')
   if (!summary.sameCode) await quitAll('baseline-peers-before-native-restart', workspaces[0])
