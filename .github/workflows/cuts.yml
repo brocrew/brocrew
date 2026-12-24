@@ -1,0 +1,36 @@
+name: Cut off by a login change, on a Mac
+on: { push: { branches: [scratch-login-cuts-mac] } }
+permissions: { contents: read }
+jobs:
+  cuts:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      OUT: ${{ github.workspace }}/walk-out
+      TOOLS: ${{ github.workspace }}/walk-tools
+      ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
+      electron_config_cache: ${{ github.workspace }}/.cache/electron
+      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Keep the walk beside the source
+        run: cp -R walk "$RUNNER_TEMP/kit"; rm -rf walk
+      - uses: ./.github/actions/setup-desktop
+      - name: Build the app
+        run: |
+          mkdir -p "$OUT"; set -o pipefail
+          pnpm --filter @brobot2/desktop package:mac-beta --dir --publish never 2>&1 | tail -60 | tee "$OUT/build.txt"
+      - name: Get Claude Code and the browser driver
+        run: |
+          npm install --prefix "$TOOLS" --no-audit --no-fund playwright-core@1.49.1 @anthropic-ai/claude-code@2.1.290
+          program=$(find "$TOOLS/node_modules/@anthropic-ai" -type f \( -name claude -o -name claude.exe \) -size +10M | head -1)
+          [ -n "$program" ] && echo "CLAUDE_EXE=$program" >> "$GITHUB_ENV"; "$program" --version
+      - name: Walk
+        run: |
+          set -o pipefail; app=$(ls -d "$PWD"/apps/desktop/dist/mac-arm64/*.app | head -1); echo "$app"
+          bash "$RUNNER_TEMP/kit/walkM.sh" "$app" mac 2>&1 | tee "$OUT/setup.txt"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: cuts, path: '${{ env.OUT }}', if-no-files-found: warn, retention-days: 7 }
