@@ -567,7 +567,12 @@ export class CodexSessionHandle implements SessionHandle {
         if (incoming.kind === 'notification') this.onNotification(incoming.method, incoming.params)
         else this.requests.receive(incoming.id, incoming.method, incoming.params)
       }
-      if (!this.machine.isTerminal) this.finishUnexpected('the codex app-server stream ended')
+      // The transport knows how its program ended, with the last it printed.
+      const how: unknown = this.transport.closedSignal?.reason
+      if (!this.machine.isTerminal)
+        this.finishUnexpected(
+          how === undefined ? 'the codex app-server stream ended' : errorMessage(how),
+        )
     } catch (error) {
       if (!this.machine.isTerminal) this.finishUnexpected(errorMessage(error))
     }

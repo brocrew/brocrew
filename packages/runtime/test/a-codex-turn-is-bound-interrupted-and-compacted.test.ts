@@ -430,6 +430,20 @@ describe('395 · telling a Codex interruption from a Codex fault', () => {
     await handle.close()
   })
 
+  it('keeps how its program ended, with the last it printed', async () => {
+    const { transport, handle, events, consumer } = await startCodex()
+    await handle.send('go')
+    const how = new Error('codex app-server exited (stderr tail: fictional panic)')
+    Object.assign(transport, { closedSignal: AbortSignal.abort(how) })
+    transport.endIncoming()
+    await consumer
+    expect(events.find((e) => e.type === 'error')).toMatchObject({
+      message: how.message,
+      programStopped: {},
+    })
+    await handle.close()
+  })
+
   it('⚑ 709 · a card CANCELLED, then the stream ends — the machine’s own word after the ask, beside the fault', async () => {
     // ⚑ **What the Cancel latch still decides since R43**: the provider's ending is recorded as the
     // provider says it, so the latch no longer renames a completion — but a FATAL error on a turn a
