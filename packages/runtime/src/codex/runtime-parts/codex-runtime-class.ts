@@ -22,6 +22,7 @@ import {
   closeShortLivedServer,
   deadlineBudget,
   initializeShortLivedServer,
+  leaveShortLivedServer,
   spawnShortLivedServer,
 } from '../short-lived-server'
 import { signInAtLaunch, type CodexFolderSignIn } from '../start'
@@ -167,8 +168,10 @@ export class CodexRuntime implements AgentRuntime {
       context.providerHome,
       context.providerHome,
       context.signal,
+      true,
     )
     const { transport, cancel } = server
+    let answered = false
     try {
       const bounded = deadlineBudget(MODEL_PROBE_TIMEOUT_MS)
       await initializeShortLivedServer(server, bounded)
@@ -178,11 +181,13 @@ export class CodexRuntime implements AgentRuntime {
         await bounded(logInWithCodexKey(transport, this.apiKey, this.signIn), 'key login')
       const choices = await readEveryModelPage(transport, bounded)
       if (cancel.cancelled) throw new Error('codex model list was cancelled')
+      answered = true
       return choices
     } catch (error) {
       throw startEndedBy(error)
     } finally {
-      await closeShortLivedServer(server)
+      if (answered) await closeShortLivedServer(server)
+      else leaveShortLivedServer(server)
     }
   }
 
