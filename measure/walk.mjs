@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|waits|calls/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -352,11 +352,20 @@ try {
       log('TEAM', await press('[data-cy=rail-team]')); await wait(2500); await picture('team-today'); await page.evaluate(() => { const l = document.querySelector('[data-cy^=team-shelf]'); if (l) l.style.maxHeight = 'none' }); await picture('team-today-whole'); log('REDRAWN', JSON.stringify(await redraw())); await picture('team-proposed')
       await end()
     }
-    if (PART === 'waits' || PART === 'calls') {
+    if (PART === 'waits' || PART === 'calls' || PART === 'stops') {
       const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }, reopen = async () => { mark = Date.now(); ({ app, page } = await open()) }
       const head = async () => (await words('main')).slice(0, 230), gone = async (s) => until(async () => /Disconnected\./.test(await head()), s), met = async (s) => until(async () => !/Disconnected\.|Checking…/.test(await head()), s)
       // How often some words are in what the model was sent: turns that hold them, and the most in one turn.
       const heardOf = (box, w) => { const lines = sh('turns', box).split('\n').filter((l) => l.includes(w)); return `${lines.length} turns, at most ${Math.max(0, ...lines.map((l) => l.split(w).length - 1))} in one` }
+      if (PART === 'stops') {
+        // After reopening, with the server away: does archiving the conversation, or pausing everything, keep a waiting message from going in?
+        const names = ['A-1', 'P-1'], of_ = (n) => `Waited words of ${n}.`, look = async (when, n) => { await go(n); await wait(900); log(when, n, 'head', (await head()).slice(0, 120), '| waiting', JSON.stringify((await page.locator('[data-cy=queued-entry]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))), '| red', JSON.stringify(await page.locator('[data-cy=session-error], [data-cy=archive-refused], [data-cy=paused-strip]').allInnerTexts()), '| end', (await words('[data-cy=transcript]').catch(() => 'no page')).slice(-200)); await shot(`stops-${when.replace(/ /g, '-')}-${n}`) }, count = (when) => { for (const n of names) log(when, n, 'THE MODEL GOT IT IN', heardOf(hung, of_(n))) }
+        for (const n of names) await begin(n, H, `${n}: hello.`, 'choose-auto'); for (const n of names) await say(n, 'Work on this, a slow 45 one.'); await wait(2500); log('NETWORK GOES', sh('hit', 'network', hung)); for (const n of names) await say(n, of_(n)); log('NOTICED', await gone(150))
+        await quit(); await reopen(); await wait(5000); await go('A-1'); log('DISCONNECTED AFTER', await gone(150))
+        log('ARCHIVE', await press('[data-cy=conversation-more]')); await wait(700); log('ARCHIVE', await press('[data-cy=archive-conversation]')); await wait(4000); log('ASKS', (await words('body')).match(/Archive[^.]{0,160}\./)?.[0] ?? 'nothing'); await shot('stops-archive'); await look('archived', 'A-1')
+        await go('P-1'); log('PAUSE', await press('[data-cy=pause]')); await wait(2500); await look('paused', 'P-1'); log('NETWORK BACK', sh('heal', 'network', hung)); await wait(35000); count('paused, server back'); await look('server back', 'P-1'); await look('server back', 'A-1')
+        await go('P-1'); await wait(500); log('CANCEL IT', await press('[data-cy=cancel-queued]')); await wait(1500); await look('withdrawn', 'P-1'); log('GO ON', await press('[data-cy=pause]')); await wait(25000); await look('goes on', 'P-1'); count('goes on'); await quit(); await reopen(); await wait(25000); count('opened once more'); await end()
+      }
       if (PART === 'waits') {
         // I-1 idle, E-1 to go in, Q-1 withdrawn before the quit, W-1 to be withdrawn after opening, D-1 only typed.
         const names = ['I-1', 'E-1', 'Q-1', 'W-1', 'D-1'], of_ = (n) => `Waited words of ${n}.`
