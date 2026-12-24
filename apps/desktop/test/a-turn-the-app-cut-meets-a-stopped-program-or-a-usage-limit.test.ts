@@ -82,6 +82,9 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
   /** The person's own Stop, as a window asks it. */
   const aPersonCloses = (id: string): Promise<void> => now.host.close(id, window)
 
+  /** The conversation a press in the table below is about. */
+  let handedTo = ''
+
   describe('a program that stopped while its turn ran', () => {
     it('continues a Codex program cut on a saved key, which names no account, as it does any other', async () => {
       const a = await aTurnRunsIn({ provider: 'codex', savedKeyRevision: 17 })
@@ -326,6 +329,41 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(stateOf(a)).toEqual({ ended: 'too-old' })
+    })
+
+    it.each([
+      ['Close', () => now.host.close(handedTo, window)],
+      ['Stop now', () => now.host.pause('stopTurns', window)],
+      ['Emergency stop', () => now.host.pause('endProcesses', window)],
+    ] as const)(
+      '⛔ a person who presses %s in that wait: it starts again only for new words',
+      async (_, press) => {
+        const a = (handedTo = await aTurnRunsIn())
+        itsProgramStops(a)
+        await waitFor(() => !running(now, a), 'the conversation to end')
+        await press()
+        expect(stateOf(a)).toEqual({ ended: 'stopped' })
+        await new Promise((resolve) => setTimeout(resolve, PROGRAM_WAIT + 4 * GAP + 400))
+        await now.host.pause('resume', window)
+        await settle()
+        expect(askedFor(now, a)).toBe(1)
+        expect(continuations(a)).toEqual([])
+        const sent = await now.host.startAndSend(a, 'go on, please', window)
+        expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
+        expect(askedFor(now, a)).toBe(2)
+      },
+    )
+
+    it('a pause in that wait only holds it: it carries on once resumed', async () => {
+      const a = await aTurnRunsIn()
+      itsProgramStops(a)
+      await waitFor(() => !running(now, a), 'the conversation to end')
+      await now.host.pause('pause', window)
+      await new Promise((resolve) => setTimeout(resolve, PROGRAM_WAIT + 4 * GAP + 400))
+      expect(continuations(a)).toEqual([])
+      await now.host.pause('resume', window)
+      await waitFor(() => stateOf(a) === 'sent', 'the continuation to be sent')
+      expect(continuations(a)).toHaveLength(1)
     })
   })
 
