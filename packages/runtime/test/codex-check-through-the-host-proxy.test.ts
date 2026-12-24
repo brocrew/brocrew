@@ -37,7 +37,6 @@ afterEach(async () => {
 
 const ACT = 'message_act_12345678-1234-4123-8123-123456789abc'
 const NOT_NOW = [{ type: 'text', text: 'this session cannot take tool calls right now' }]
-const INTERRUPTED = [{ type: 'text', text: 'The BroCrew call was interrupted.' }]
 
 function offered(call: AgentToolDefinition['call'], name = 'compact_agent') {
   return {
@@ -248,7 +247,9 @@ it.each(HOSTS)(
     const answer = client.callTool(compact('running'))
     await vi.waitFor(() => expect(running).toBe(true))
     app.close()
-    expect(await atOnce(answer)).toMatchObject({ content: INTERRUPTED })
+    expect(await atOnce(answer)).toMatchObject({
+      content: [{ type: 'text', text: expect.stringContaining('may or may not') }],
+    })
   },
 )
 
