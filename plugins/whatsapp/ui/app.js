@@ -127,6 +127,7 @@ function drawGroups() {
     list.append(empty)
   }
 }
+const codeShown = () => $('code').offsetHeight > 0
 function draw(snapshot) {
   if (
     !snapshot ||
@@ -139,12 +140,14 @@ function draw(snapshot) {
   )
     throw new Error('invalid')
   revision = snapshot.configRevision
+  const hadCode = codeShown()
   drawLink(snapshot.status.state, snapshot)
   drawSwitch('read', snapshot.read)
   drawSwitch('prefix', snapshot.prefix)
   groups = snapshot.groups.slice(0, 1024)
   drawGroups()
   window.settingsLoadState.ready()
+  if (!hadCode && codeShown()) $('code').scrollIntoView({ block: 'nearest' })
 }
 async function refresh() {
   try {

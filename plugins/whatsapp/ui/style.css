@@ -67,9 +67,9 @@ section p {
 }
 #code {
   display: block;
-  max-width: 100%;
+  /* The whole code fits in the page's part of the window, or no phone can read it. */
+  max-width: min(100%, 100vh - 16px);
   margin-bottom: 12px;
-  image-rendering: pixelated;
 }
 button {
   font: inherit;
