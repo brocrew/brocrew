@@ -1,5 +1,6 @@
 import {
   isReasoning,
+  MAY_STILL_BE_READING,
   stallNotice,
   unrefTimers,
   type RuntimeEvent,
@@ -35,6 +36,8 @@ export class LivenessTracker {
   private working = false
   /** Whether the last event was the model reasoning, so a silence after it is said as thinking. */
   private afterReasoning = false
+  /** Whether the runtime said of this silence that the model may still be reading. */
+  private maybeReads = false
   private handle: unknown = null
   private readonly windowMs: number
   private readonly now: () => number
@@ -80,7 +83,10 @@ export class LivenessTracker {
         // detail.
         if (event.fatal) return this.terminal('errored', event.cause ? undefined : event.message)
         // The runtime's own stall notice reports this silence; it is not proof of life.
-        if (event.stall) return
+        if (event.stall) {
+          if (event.message === MAY_STILL_BE_READING) this.mayBeReading()
+          return
+        }
         break
       default:
         break
@@ -101,8 +107,15 @@ export class LivenessTracker {
     }
   }
 
+  /** The header then says what the conversation's own notice says, whichever comes first. */
+  private mayBeReading(): void {
+    this.maybeReads = true
+    if (this.state.state === 'silent') this.set({ ...this.state, detail: MAY_STILL_BE_READING })
+  }
+
   private activity(): void {
     this.clear()
+    this.maybeReads = false
     if (this.state.state !== 'live') this.set({ state: 'live', since: this.now() })
     if (!this.working) return
     const quietFrom = this.now()
@@ -118,7 +131,9 @@ export class LivenessTracker {
         ...(this.afterReasoning
           ? { detail: stallNotice(this.windowMs, true), thinking: true as const }
           : {
-              detail: `no activity for ${Math.round(this.windowMs / 1000)}s — the provider may be busy, rate-limited, or stalled; you can interrupt`,
+              detail: this.maybeReads
+                ? MAY_STILL_BE_READING
+                : `no activity for ${Math.round(this.windowMs / 1000)}s — the provider may be busy, rate-limited, or stalled; you can interrupt`,
             }),
       })
     }, this.windowMs)

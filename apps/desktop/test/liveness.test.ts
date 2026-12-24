@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RuntimeEvent, UnrefTimers } from '@brobot2/runtime'
+import { MAY_STILL_BE_READING, type RuntimeEvent, type UnrefTimers } from '@brobot2/runtime'
 // Read-only reach into the runtime's internals: the stall window is not on the
 // package's public surface, and the package is GO-locked, so this import exists
 // purely to prove the host's copy has not drifted from it.
@@ -325,6 +325,27 @@ describe('a silence after reasoning is said as thinking (F145)', () => {
     h.advance(121_000)
     expect(h.tracker.current.detail).toMatch(/^no activity for 120s/)
   })
+
+  it.each(['before', 'after'])(
+    'says that the model may still be reading when the runtime said so %s it, for that silence only',
+    (order) => {
+      const h = harness(120_000)
+      const said = {
+        type: 'error',
+        fatal: false,
+        message: MAY_STILL_BE_READING,
+        stall: true,
+      } as const
+      h.tracker.observe(working)
+      if (order === 'before') h.tracker.observe(said)
+      h.advance(120_000)
+      if (order === 'after') h.tracker.observe(said)
+      expect(h.tracker.current).toMatchObject({ state: 'silent', detail: MAY_STILL_BE_READING })
+      h.tracker.observe(delta)
+      h.advance(121_000)
+      expect(h.tracker.current.detail).toMatch(/^no activity for 120s/)
+    },
+  )
 
   it("a provider's own non-fatal error is still proof of life", () => {
     const h = harness(120_000)
