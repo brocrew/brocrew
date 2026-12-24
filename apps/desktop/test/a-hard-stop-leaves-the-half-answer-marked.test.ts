@@ -1,0 +1,167 @@
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { openDatabase } from '../src/main/db/connection'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
+import { deferredRelease } from './helpers/test-timing'
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+
+const HOUR = 60 * 60_000
+let clock = 1_800_000_000_000
+const scratch = hostsOverAScratchDatabase('fictional-hard-stop-', {
+  synthetic: true,
+  idsAcrossHosts: true,
+  now: () => clock++,
+})
+
+const held: (() => void)[] = []
+afterEach(() => held.splice(0).forEach((release) => release()))
+
+/** What a reader of the conversation is shown about how its turns ended. */
+const shownEndings = (store: SessionStore, id: string): string[] => {
+  const state = createTranscript()
+  for (const { event } of store.events(id)) applyEvent(state, event as TranscriptEvent)
+  return state.items
+    .filter((item) => item.kind === 'notice' && item.text.startsWith('turn '))
+    .map((item) => (item.kind === 'notice' ? item.text : ''))
+}
+
+const turnRows = (store: SessionStore, id: string) =>
+  store
+    .events(id)
+    .map(({ event }) => event)
+    .filter((event) => event.type === 'turn')
+
+/**
+ * A conversation whose answer is under way when the app stops hard. The rest of the answer is held
+ * back, so the ledger holds the words so far and no ending; `finish` lets the turn end first. At the
+ * next start, the copy of the database taken then is all that a stopped app leaves.
+ */
+async function stoppedHard(provider: 'claude' | 'codex', finish: boolean, quiet = false) {
+  const window = new RecordingSink('fictional-window')
+  const sessions = new FakeProviderSessions()
+  const ending = deferredRelease()
+  held.push(ending.release)
+  const runtime = (): FakeRuntime => {
+    const one = new FakeRuntime(provider, { sessions })
+    const hold = (handle: FakeSessionHandle): FakeSessionHandle => {
+      // Quiet: the turn is open and the provider says nothing at all.
+      if (quiet) handle.holdNextTurn()
+      const theirs = handle.events.bind(handle)
+      // Otherwise the words so far are in the ledger and the rest of the answer is held back.
+      handle.events = () =>
+        (async function* heldAtItsEnd() {
+          for await (const event of theirs()) {
+            if (event.type === 'assistant_message') await ending.promise
+            yield event
+          }
+        })()
+      return handle
+    }
+    const start = one.start.bind(one)
+    one.start = async (options) => hold(await start(options))
+    const resume = one.resume.bind(one)
+    one.resume = async (ref, options) => hold(await resume(ref, options))
+    return one
+  }
+  const host = scratch.host({ createRuntime: runtime })
+  const cwd = scratch.folder('fictional-root-')
+  const { sessionId } = await host.createSession(
+    { provider, profileId: 'fictional-writer', approvalMode: 'auto', cwd },
+    window,
+  )
+  await host.send(sessionId, 'Write a fictional note about plants.', window)
+  await vi.waitFor(() =>
+    expect(
+      scratch.store
+        .events(sessionId)
+        .some(({ event }) => event.type === (quiet ? 'user_turn' : 'assistant_delta')),
+    ).toBe(true),
+  )
+  if (finish) {
+    ending.release()
+    await vi.waitFor(() => expect(turnRows(scratch.store, sessionId)).toHaveLength(1))
+  }
+  return {
+    host,
+    window,
+    sessionId,
+    ending,
+    /** The next start: a new host over the copy, `later` ms after the stop. */
+    async nextStart(later = 0, onAServer = false) {
+      clock += later
+      const copyPath = join(scratch.dir, 'after-the-stop.sqlite')
+      await scratch.db.backup(copyPath)
+      const copy = scratch.alsoClose(openDatabase(copyPath))
+      const store = createSessionStore(copy, () => clock++)
+      // What the stopped app had recorded of where this conversation runs.
+      if (onAServer)
+        store.append(
+          sessionId,
+          store.nextOrdinal(sessionId),
+          { type: 'launched', onServer: { connectionId: 'fictional-server', serverSessionKey: 'k1' } },
+          clock++,
+        )
+      const next = scratch.host({ store, createRuntime: runtime })
+      await next.listConversations()
+      return { next, store }
+    },
+  }
+}
+
+describe.each(['claude', 'codex'] as const)('a hard stop in the middle of an answer, %s', (provider) => {
+  it('leaves the same mark as closing the window: one "turn interrupted", the app’s word', async () => {
+    const stopped = await stoppedHard(provider, false)
+    const { store } = await stopped.nextStart()
+    stopped.ending.release()
+    expect(turnRows(store, stopped.sessionId)).toEqual([
+      { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
+    ])
+    expect(shownEndings(store, stopped.sessionId)).toEqual([
+      'turn interrupted — this app’s word, not the provider’s',
+    ])
+  })
+
+  it('leaves what a close leaves, not a second mark beside it', async () => {
+    const closed = await stoppedHard(provider, false, true)
+    // The window is closed in order: the app ends the turn itself and says so.
+    await closed.host.close(closed.sessionId, closed.window)
+    expect(turnRows(scratch.store, closed.sessionId)).toEqual([
+      { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
+    ])
+    // A start after that finds no turn open to mark again.
+    const { store } = await closed.nextStart()
+    expect(turnRows(store, closed.sessionId)).toHaveLength(1)
+  })
+
+  it('marks nothing when the answer had ended before the stop', async () => {
+    const stopped = await stoppedHard(provider, true)
+    const { store } = await stopped.nextStart()
+    expect(turnRows(store, stopped.sessionId)).toMatchObject([{ state: 'completed' }])
+    expect(shownEndings(store, stopped.sessionId)).toEqual(['turn completed'])
+  })
+
+  it('marks no work of a day or more ago', async () => {
+    const stopped = await stoppedHard(provider, false)
+    const { store } = await stopped.nextStart(25 * HOUR)
+    stopped.ending.release()
+    expect(turnRows(store, stopped.sessionId)).toEqual([])
+  })
+
+  it('marks nothing on a conversation a server runs: its agent may have gone on', async () => {
+    const stopped = await stoppedHard(provider, false)
+    const { store } = await stopped.nextStart(0, true)
+    stopped.ending.release()
+    expect(turnRows(store, stopped.sessionId).filter((row) => row.state === 'interrupted')).toEqual([])
+  })
+
+  it('keeps the way the turn was read as cut: ended "unknown" by the app, not by the provider', async () => {
+    const stopped = await stoppedHard(provider, false)
+    const { store } = await stopped.nextStart()
+    stopped.ending.release()
+    expect(store.turns(stopped.sessionId).map((turn) => turn.endReason)).toEqual(['unknown'])
+  })
+})
