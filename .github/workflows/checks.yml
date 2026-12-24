@@ -1,0 +1,44 @@
+name: Carry on checks
+on: { push: { branches: [scratch-carry-on] } }
+permissions: { contents: read }
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: ./.github/actions/setup-desktop
+      - shell: bash
+        run: |
+          set +e; set -uo pipefail; git checkout -q bd771354d501e53e6e38c6f764bdce44e0987f5c || exit 1; O=$RUNNER_TEMP/o; mkdir -p $O; U=apps/desktop/test
+          (pnpm run typecheck; echo "exit $?") > $O/typecheck.txt 2>&1 &
+          (pnpm exec eslint $(git diff --name-only 462bae165055641e08d58ea86fdbb6fdb4d789f1 HEAD); echo "exit $?") > $O/lint.txt 2>&1 &
+          T="$U/a-turn-a-refused-login-cut-goes-on.test.ts $U/provider-auth-policies.test.ts"
+          for p in plugins/*/ scripts/code-health/; do [ -f "$p/package-lock.json" ] && npm ci --ignore-scripts --no-audit --no-fund --prefix "$p" > /dev/null 2>&1 & done; wait
+          (node scripts/code-health/gate.mjs --clone-base 462bae165055641e08d58ea86fdbb6fdb4d789f1 --out $O/health; echo "exit $?") > $O/health.txt 2>&1; cat $O/health/report.md >> $O/health.txt
+          wait
+          (pnpm exec vitest run --project desktop $T $U/a-conversation-reopens-on-a-renewed-sign-in.test.ts $U/idle-compaction-repair.test.ts $U/connection-login-renewal-routing.test.ts $U/the-host-starts-every-program-through-the-door.test.ts --maxWorkers=3; echo "exit $?") > $O/focused.txt 2>&1
+          git checkout -q e05f928b9f897e0f1068b55b8f2771a57b8679f0 -- apps/desktop/src packages/runtime/src; (pnpm exec vitest run --project desktop $T $U/a-conversation-reopens-on-a-renewed-sign-in.test.ts; echo "exit $?") > $O/without.txt 2>&1
+          for f in typecheck lint focused health without; do echo "RESULT $f $(grep -aE '^exit ' $O/$f.txt | tail -1) $(grep -aE ' Tests |No new findings' $O/$f.txt | tail -1)"; done | tee $O/results.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: quick, path: '${{ runner.temp }}/o', retention-days: 5 }
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: ./.github/actions/setup-desktop
+      - shell: bash
+        run: |
+          set +e; set -uo pipefail; git checkout -q bd771354d501e53e6e38c6f764bdce44e0987f5c || exit 1; O=$RUNNER_TEMP/o; mkdir -p $O; U=apps/desktop/test
+          T="$U/a-turn-a-refused-login-cut-goes-on.test.ts $U/provider-auth-policies.test.ts"
+          (pnpm exec vitest run --project desktop $T $(grep -lE "whatACarryOnWouldAnswer|loginRefused|refusedGive|the-sign-in-was-renewed|carriedOnAfterAccountChange|a-turn-continued-after-sign-in" $U/*.test.ts) $(grep -rlE 'ClaudeQueryDouble|scripted-claude-query|buildHostFixture|lib/host-fixture' $U --include=*.test.ts) --maxWorkers=4; echo "exit $?") > $O/host.txt 2>&1 &
+          (pnpm exec vitest run packages/runtime/test --maxWorkers=2; echo "exit $?") > $O/runtime.txt 2>&1 &
+          wait
+          for f in host runtime; do echo "RESULT $f $(grep -aE '^exit ' $O/$f.txt | tail -1) $(grep -aE ' Tests |No new findings' $O/$f.txt | tail -1)"; done | tee $O/results.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: host, path: '${{ runner.temp }}/o', retention-days: 5 }
