@@ -25,6 +25,7 @@ import type { LaunchRegistry } from '../launch-registry'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
 import { externalMcpContext } from './server-requests'
+import type { StartupAfterRestart } from './startup-after-restart'
 import { NO_SURFACE } from './unclaimed-sessions'
 import { agentCalling } from '../../plugins/agent-calling'
 
@@ -69,6 +70,7 @@ interface ConversationHost {
    * `stillGoes` says so when its turn comes. Not one a person stopped, archived or deleted.
    */
   wakeForItsWords(id: string, stillGoes: () => boolean): Promise<unknown>
+  endWhatItsServerEnded: StartupAfterRestart['endWhatItsServerEnded']
 }
 
 export class ServerConversationRecovery {
@@ -437,16 +439,18 @@ export class ServerConversationRecovery {
           if (live) this.host.deliver(live, ending)
           else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())
         }
-        if (live) {
-          live.stopping = Promise.resolve(false)
-          this.host.deliver(live, { type: 'status', state: 'ended' })
-          await this.host.finalize(live, 'stream-ended')
-        } else {
-          // Its open cards end with it, as a live one's do: nothing is left to take their answers.
-          const ended = { type: 'status', state: 'ended' } as const
-          store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
-          await this.host.terminate(sessionId)
-        }
+        await this.host.endWhatItsServerEnded(sessionId, cut !== null, async () => {
+          if (live) {
+            live.stopping = Promise.resolve(false)
+            this.host.deliver(live, { type: 'status', state: 'ended' })
+            await this.host.finalize(live, 'stream-ended')
+          } else {
+            // Its open cards end with it, as a live one's do: nothing is left to take their answers.
+            const ended = { type: 'status', state: 'ended' } as const
+            store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
+            await this.host.terminate(sessionId)
+          }
+        })
         const handover = this.host.recordedHandover(sessionId, sink)
         return {
           ...handover,
@@ -579,7 +583,9 @@ export class ServerConversationRecovery {
           !undelivered.some((event) => event.type === 'status' && event.state === 'ended')
         )
           this.host.deliver(session, { type: 'status', state: 'ended' })
-        await this.host.finalize(session, 'stream-ended')
+        await this.host.endWhatItsServerEnded(sessionId, false, () =>
+          this.host.finalize(session, 'stream-ended'),
+        )
         return this.host.recordedHandover(sessionId, sink)
       }
       const providerStatus = handle.status()

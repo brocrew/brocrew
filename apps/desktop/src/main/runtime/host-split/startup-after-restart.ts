@@ -1,4 +1,5 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import { piecesAWakeWouldHaveDriven } from '../../restart-disposition'
 import type { LaunchRegistry } from '../launch-registry'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -15,12 +16,14 @@ import {
   type ScheduleLevelsAtTheLaunch,
   NEWER_WORDS_ABOUT_WHAT_THE_RESTART_STOPPED,
   ITS_START_AFTER_THE_RESTART_FAILED,
+  backgroundStoppedOutOfReachText,
   backgroundTheRestartStoppedText,
 } from './wakes-and-restarts'
 import { type SessionSlot } from './session-slot'
 import type { HeldQueue } from './held-queue'
 import type { Reconciliation } from './reconciliation'
 import type { StallNotices } from './stall-notices'
+import { aPersonsStopStands } from './reconciliation-notices'
 import type { LedgerWrites } from './ledger-writes'
 import type { WakeUpArming } from './wake-up-arming'
 
@@ -51,6 +54,7 @@ interface StartupAfterRestartHost {
     rootlessReading?: () => boolean | undefined,
   ): string | 'unknown' | null
   wakeInRestartOrder(conversation: string, noticeId?: string): Promise<void>
+  waitsForItsServer(conversation: string): boolean
   whyItNoLongerGoes: HeldQueue['whyItNoLongerGoes']
   archived(): ArchivedConversations
   cutHoldsTheFirstBatch(): Set<string>
@@ -207,6 +211,7 @@ export class StartupAfterRestart {
   wakeWhatTheRestartStopped(
     found: ReturnType<SessionStore['backgroundTheRestartStopped']>,
     elsewhere: ReadonlySet<string>,
+    text = backgroundTheRestartStoppedText,
   ): void {
     const now = this.host.now()()
     for (const { conversation, stopped, endedAt } of found) {
@@ -228,11 +233,9 @@ export class StartupAfterRestart {
         ) {
           this.host.cutHoldsTheFirstBatch().add(conversation)
         }
-        this.host.holdUntilItStarts(
-          conversation,
-          backgroundTheRestartStoppedText(stopped, endedAt, now),
-          { appNotice: 'background-work-a-restart-stopped' },
-        )
+        this.host.holdUntilItStarts(conversation, text(stopped, endedAt, now), {
+          appNotice: 'background-work-a-restart-stopped',
+        })
         this.host.startComingAfterTheRestart().add(conversation)
         this.host.setRestartWakes(
           this.host.restartWakes().then(() => this.wakeForStoppedWork(conversation)),
@@ -244,6 +247,45 @@ export class StartupAfterRestart {
         )
       }
     }
+  }
+
+  /**
+   * Ends a conversation whose program its server ended out of reach, and has it told what stopped
+   * in the background with it, as after a restart. One that waits for a person, after a cut turn or
+   * their Stop, hears it with their next message.
+   */
+  async endWhatItsServerEnded(
+    conversation: string,
+    aTurnWasCut: boolean,
+    end: () => Promise<unknown>,
+  ): Promise<void> {
+    const now = this.host.now()()
+    const found = this.deps.store.backgroundTheRestartStopped(
+      [conversation],
+      now,
+      now,
+      undefined,
+      [],
+    )
+    const waitsForAPerson =
+      aTurnWasCut || aPersonsStopStands(this.deps.store, conversation, rowsUnreadOnce())
+    if (found.length === 0 || waitsForAPerson) {
+      await end()
+      for (const { stopped } of found)
+        this.host.holdUntilItStarts(conversation, backgroundStoppedOutOfReachText(stopped), {
+          appNotice: 'background-work-a-restart-stopped',
+        })
+      return
+    }
+    const coming = this.host.startComingAfterTheRestart()
+    coming.add(conversation)
+    try {
+      await end()
+    } finally {
+      coming.delete(conversation)
+    }
+    this.wakeWhatTheRestartStopped(found, new Set(), backgroundStoppedOutOfReachText)
+    if (!coming.has(conversation)) this.host.tellWhoeverGaveTheWork(conversation)
   }
 
   stallWhatItsJobWouldHaveDriven(conversation: string): void {
@@ -298,8 +340,8 @@ export class StartupAfterRestart {
         )
       }
       // Refused because it is archived, or being archived or deleted: no failure. An archived
-      // conversation keeps the words it held for its next start.
-      if (this.host.keptStopped(conversation)) return
+      // conversation keeps the words it held for its next start, as does one whose server is away.
+      if (this.host.keptStopped(conversation) || this.host.waitsForItsServer(conversation)) return
       console.warn(
         `runtime host could not start ${conversation} after the restart stopped its background work: ${errorMessage(error)}`,
       )
