@@ -23,6 +23,7 @@ import type {
   QueuedMessageEvent,
   UnqueuedMessageEvent,
   RestoredFromTheArchiveEvent,
+  TranscriptEvent,
 } from '../../../shared/conversation-events'
 import type {
   QuestionAskedEvent,
@@ -187,6 +188,7 @@ interface WhoOwesIt {
 }
 
 type IntoItsLedger =
+  | Extract<TranscriptEvent, { type: 'error' }>
   | WorkReconciliationEvent
   | ProviderFailureReconciliationEvent
   | WorkRecoveryEvent

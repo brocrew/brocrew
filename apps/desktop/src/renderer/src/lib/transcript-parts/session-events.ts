@@ -34,6 +34,7 @@ import {
   restChecklist,
   wokenWords,
 } from './lifecycle'
+import type { NoticeItem } from '../transcript-message-contracts'
 import type { TranscriptState } from '../transcript-state-contracts'
 import type { TranscriptEvent } from '../../../../shared/conversation-events'
 import type { ErrorFacts } from '../../../../shared/error-facts'
@@ -234,6 +235,15 @@ export function foldEvent(
       // The runtime's notice that the model is still thinking is drawn as one live line at the
       // end, from the conversation's liveness, so it leaves no row behind once thinking ends.
       if (event.stall === true && event.thinking === true) return
+      // It says what the line of that end must say now, wherever that line stands.
+      if (event.programStopped !== undefined && !event.fatal) {
+        const line = state.items.findLast(
+          (one): one is NoticeItem => one.kind === 'notice' && one.startsAgain === true,
+        )
+        if (line !== undefined && event.presentation !== undefined)
+          line.text = event.presentation.message
+        return
+      }
       state.lastErrorEvent = {
         message: event.message,
         ending: errorFacts?.ending?.sentence,
@@ -305,6 +315,7 @@ export function foldEvent(
           )
           if ((event.cause === 'auth' || event.cause === 'auth_stale') && event.onAKey !== true)
             said.signInRefused = true
+          if (event.programStopped?.startsAgain === true) said.startsAgain = true
         }
         state.lastError = {
           raw: event.message,

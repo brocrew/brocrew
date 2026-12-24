@@ -201,7 +201,10 @@ export const errorEventSchema = z.object({
   endedByItsAdapter: z.literal(true).optional(),
   /** Its program ended before the conversation began in it, with what it printed. */
   didNotStart: z.object({ printed: z.string().optional() }).optional(),
-  /** Its program ended by itself after that; `message` is how, in its own words. */
+  /**
+   * Its program ended by itself after that; `message` is how, in its own words. On an error that is
+   * not fatal, what the app said then no longer holds: it does not start it again.
+   */
   programStopped: z
     .object({
       /** The app starts it again by itself, for the turn this cut. */

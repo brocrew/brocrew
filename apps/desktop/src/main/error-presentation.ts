@@ -136,7 +136,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
     return presented(observed, {
       message: `${stoppedUnexpectedly(name)} ${
         observed.programStopped.startsAgain
-          ? 'It carries on in a minute.'
+          ? 'It carries on by itself.'
           : 'Send a message to carry on.'
       }`,
       ...withDetails(whatItPrinted(observed.message)),

@@ -56,7 +56,7 @@ describe('core-supplied error display outcomes', () => {
     expect(shown.message).toBe(event.message)
     const goesOn = projected({ ...event, programStopped: { startsAgain: true } }, owner)
     expect(goesOn.presentation?.message).toBe(
-      `${name} stopped unexpectedly. It carries on in a minute.`,
+      `${name} stopped unexpectedly. It carries on by itself.`,
     )
   })
 

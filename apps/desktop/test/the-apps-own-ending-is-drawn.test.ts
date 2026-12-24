@@ -133,6 +133,19 @@ describe('§1 · R71 — the `turn …` notice says whose word an ending is, whe
   })
 })
 
+it('stops saying that it carries on by itself once it does not, where that line stands', () => {
+  const stopped = (more: Record<string, unknown>) =>
+    transcriptEventForDisplay(ev({ type: 'error', message: 'exited', ...more }), 'claude')
+  const state = foldOf([
+    stopped({ fatal: true, programStopped: { startsAgain: true } }),
+    ev({ type: 'turn', state: 'failed', wordOf: 'this-app' }),
+  ])
+  const texts = () => noticesOf(state).map(({ text }) => text)
+  expect(texts()).toEqual(['Claude stopped unexpectedly. It carries on by itself.'])
+  applyEvent(state, stopped({ fatal: false, wordOf: 'this-app', programStopped: {} }))
+  expect(texts()).toEqual(['Claude stopped unexpectedly. Send a message to carry on.'])
+})
+
 it.each([{}, { providerFailure: { message: 'Claude stopped unexpectedly.' } }])(
   'draws one row for a turn its program’s end cut, whether or not its giver is told (%o)',
   (told) => {

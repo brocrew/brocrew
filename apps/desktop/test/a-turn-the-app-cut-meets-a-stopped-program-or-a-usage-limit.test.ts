@@ -80,6 +80,15 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     })
     return resetsAt
   }
+  /** What its conversation was told of its program's end, and whether the app goes on by itself. */
+  const saysOfItsStop = (id: string): string[] =>
+    ledger(id).flatMap((one) =>
+      one.type !== 'error' || one.programStopped === undefined
+        ? []
+        : one.programStopped.startsAgain
+          ? ['carries on']
+          : [one.fatal ? 'send a message' : 'no longer carries on'],
+    )
   /** The person's own Stop, as a window asks it. */
   const aPersonCloses = (id: string): Promise<void> => now.host.close(id, window)
 
@@ -196,9 +205,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await new Promise((resolve) => setTimeout(resolve, PROGRAM_WAIT + 200))
       await settle()
       expect(stateOf(a)).toEqual({ ended: 'continued-twice' })
-      expect(
-        ledger(a).flatMap((one) => ('programStopped' in one ? [one.programStopped] : [])),
-      ).toEqual([{ startsAgain: true }, { startsAgain: true }, {}])
+      expect(saysOfItsStop(a)).toEqual(['carries on', 'carries on', 'send a message'])
       expect(askedFor(now, a)).toBe(3)
       expect(continuations(a)).toHaveLength(2)
     })
@@ -255,6 +262,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       expect(stateOf(a)).toEqual({ ended: 'start-failed' })
       expect(askedFor(now, a)).toBe(2)
+      expect(saysOfItsStop(a)).toEqual(['carries on', 'no longer carries on'])
       expect(continuations(a)).toEqual([])
     })
 
@@ -330,6 +338,33 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(stateOf(a)).toEqual({ ended: 'too-old' })
+      expect(saysOfItsStop(a)).toEqual(['carries on', 'no longer carries on'])
+    })
+
+    it('a pause during the wait: it carries on once the person resumes', async () => {
+      const a = await aTurnRunsIn()
+      itsProgramStops(a)
+      await waitFor(() => !running(now, a), 'the conversation to end')
+      await now.host.pause('pause', window)
+      await new Promise((resolve) => setTimeout(resolve, PROGRAM_WAIT + 4 * GAP + 400))
+      await settle()
+      expect(stateOf(a)).not.toBe('sent')
+      expect(saysOfItsStop(a)).toEqual(['carries on'])
+      await now.host.pause('resume', window)
+      await waitFor(() => stateOf(a) === 'sent', 'the continuation to be sent')
+      expect(continuations(a)).toHaveLength(1)
+      expect(saysOfItsStop(a)).toEqual(['carries on'])
+    })
+
+    it('⛔ a person who archives it during the wait: it does not carry on, and says so', async () => {
+      const a = await aTurnRunsIn()
+      itsProgramStops(a)
+      await waitFor(() => !running(now, a), 'the conversation to end')
+      expect(await now.host.archiveConversation(a)).toMatchObject({ done: true })
+      await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
+      await settle()
+      expect(continuations(a)).toEqual([])
+      expect(saysOfItsStop(a)).toEqual(['carries on', 'no longer carries on'])
     })
   })
 

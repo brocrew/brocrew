@@ -11,6 +11,7 @@ import type { LedgerWalk } from '../../../shared/question-contracts'
 import { type ProviderLimitSeen } from '../../../shared/provider-limit'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import {
+  isFinal,
   newNoticeId,
   withoutOldCuts,
   type CutRecord,
@@ -20,6 +21,7 @@ import {
 } from '../../turns-the-app-cut-file'
 import { type Startable } from './deliveries'
 import { type HostedSession } from './hosted-session'
+import type { LedgerWrites } from './ledger-writes'
 import {
   A_LIMIT_IS_WAITED_FOR_AT_MOST_MS,
   AUTOMATIC_CONTINUATIONS_IN_A_ROW,
@@ -43,6 +45,7 @@ interface RestartCutsHost {
   askItsGiversAgain(conversation: string): void
   continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
+  writeIntoItsLedger: LedgerWrites['writeIntoItsLedger']
   goAtTheReset(provider: Provider, until: number): void
   forgetTheAccountsOf(gone: ReadonlySet<string>): void
   keptStopped(sessionId: string): boolean
@@ -115,14 +118,31 @@ export class RestartCuts {
   keepTheCuts(next: KeptCuts): boolean {
     const kept = this.deps.turnsTheAppCut
     if (kept === undefined) return false
+    const before = this.host.cutsKept().cuts
     try {
       kept.write(next)
       this.host.setCutsKept(next)
+      for (const [conversation, { kind, noticeId, state }] of Object.entries(next.cuts)) {
+        const was = before[conversation]
+        if (kind !== 'program' || typeof state !== 'object') continue
+        // The conversation says that it carries on by itself, which it now does not.
+        if (was?.noticeId === noticeId && !isFinal(was.state)) this.itDoesNotGoOn(conversation)
+      }
       return true
     } catch (error) {
       console.warn(`runtime host could not keep the turns it cut: ${errorMessage(error)}`)
       return false
     }
+  }
+
+  private itDoesNotGoOn(conversation: string): void {
+    this.host.writeIntoItsLedger(conversation, {
+      type: 'error',
+      message: 'BroCrew does not start its program again.',
+      fatal: false,
+      wordOf: 'this-app',
+      programStopped: {},
+    })
   }
 
   /** A holder's cut whose words have not been sent: its recovery reads what that turn drove. */
