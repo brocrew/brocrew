@@ -276,14 +276,32 @@ export class StallNotices {
     }
   }
 
+  /**
+   * ⚑ What the holder's start takes is what it waits on, and that counts its own open given work:
+   * each giver's fold reads every ledger it gave to, which is most of a second for one that gave a
+   * lot. So the read is the worker's ({@link openWorkOfEach}), and the answer sets this baseline
+   * only if no read of the holder's work has set it since it was asked for: a newer read's is kept.
+   */
   takeWhatItHolds(holder: string): void {
-    try {
-      this.host.heldAsLastRead().set(holder, howItsWorkIsDrawn(this.whatItHolds(holder)))
-    } catch (error) {
+    const couldNot = (error: unknown): void =>
       console.warn(
         `runtime host could not read what ${holder} holds as it started: ${errorMessage(error)}`,
       )
-    }
+    const asked = this.host.heldAsLastRead().get(holder)
+    this.host
+      .openWorkOfEach([holder])
+      .then((workOut) => {
+        if (this.host.launches().closed || this.host.heldAsLastRead().get(holder) !== asked) return
+        this.host
+          .heldAsLastRead()
+          .set(
+            holder,
+            howItsWorkIsDrawn(
+              this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder), workOut),
+            ),
+          )
+      })
+      .catch(couldNot)
   }
 
   /**

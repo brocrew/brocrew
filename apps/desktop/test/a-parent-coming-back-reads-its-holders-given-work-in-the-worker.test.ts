@@ -92,4 +92,13 @@ describe('a parent coming back reads its holders given work in the window worker
     expect(toldAbout(pm)).toEqual([])
     expect(foldedOnMain.mock.calls.filter(([giver]) => giver === worker)).toEqual([])
   })
+
+  it('a conversation starting takes what it holds from a worker read of its own open given work, never from main', async () => {
+    const { worker, next, foldedOnMain } = await theAppDiesHoldingTheWork(true)
+    await next.resumeSession(worker, world.window)
+    const held = (next as unknown as { heldAsLastRead: Map<string, ReadonlyMap<string, string>> })
+      .heldAsLastRead
+    await waitFor(() => held.has(worker), 'the start to take what the conversation holds')
+    expect(foldedOnMain.mock.calls.filter(([giver]) => giver === worker)).toEqual([])
+  })
 })
