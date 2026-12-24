@@ -358,14 +358,15 @@
 .compact .permission-body {
   padding: 0;
 }
-.compact .command-block,
 .compact .scope dd {
   white-space: pre;
   overflow-x: auto;
 }
+/* A few lines, wrapped: a long one scrolls down to its end, and the answers stay in reach. */
 .compact .command-block {
   margin: 2px 0;
   padding: 2px var(--space-3);
+  max-height: 9em;
 }
 .compact .scope {
   margin: 2px 0;
