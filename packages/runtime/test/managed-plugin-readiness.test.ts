@@ -504,7 +504,7 @@ it.each(['held', 'rejected'] as const)(
       rejectRequest(exit)
       wire.queue.push({ kind: 'notification', method: 'account/updated', params: {} })
     }
-    wire.close(exit)
+    wire.end(exit)
     await tick()
     expect(handle.status()).toBe('errored')
     expect(observer).toHaveBeenCalledExactlyOnceWith({

@@ -330,6 +330,35 @@ describe('SpawnCodexTransport — owns the process tree', () => {
   }, 15000)
 })
 
+describe('SpawnCodexTransport — a child that is still saving something', () => {
+  // Told to stop, it goes on until its file is written, as Codex does with a renewed sign-in.
+  const SAVES_LATE = (file: string) => `
+process.on('SIGTERM', () => {});
+process.stdin.resume();
+process.stdin.on('end', () => setTimeout(() => {
+  require('fs').writeFileSync(${JSON.stringify(file)}, 'saved');
+  process.exit(0);
+}, 1500));
+process.stdout.write('{"method":"ready","params":{}}\\n');
+`
+  it.each([
+    { given: 'the usual time', graceMs: undefined, saved: false },
+    { given: 'longer', graceMs: 10_000, saved: true },
+  ])('given $given: saved is $saved', async ({ graceMs, saved }) => {
+    const folder = mkdtempSync(join(tmpdir(), 'brobot2-saves-late-'))
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }))
+    const file = join(folder, 'fictional-sign-in')
+    const transport = makeTransport(SAVES_LATE(file))
+    await transport.incoming()[Symbol.asyncIterator]().next()
+    const started = Date.now()
+    await transport.close(graceMs)
+    expect(existsSync(file)).toBe(saved)
+    expect(Date.now() - started, 'it is not kept waiting once the child has ended').toBeLessThan(
+      8_000,
+    )
+  })
+})
+
 describe('the spawn transport exposes its child PID (076)', () => {
   it('reports the real spawned PID through the sanctioned accessor', async () => {
     // The PID must be one we can PROVE owns this session — read from the child we spawned, never
