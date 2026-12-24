@@ -35,7 +35,9 @@ const generationTriggers = operations.map((operation) => `window_read_generation
 const foldTriggers = operations.map((operation) => `window_read_fold_${operation}`)
 const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"'
 const transcriptOnlyTypes = ['assistant_delta', 'thinking', 'text', 'tool_call', 'tool_result']
-// Not read by the person's queue; a running agent writes them often.
+// Not read by the person's queue; a running agent writes them often. The conversation list is not
+// asked for again for them either, so a type belongs here only if a list row takes nothing from it
+// but when the conversation was last used.
 const queueSkippedTypes = ['activity', 'context_reading', 'unknown']
 // Deletes of these types fire no event trigger below; fold types are left out, so a deleted fold
 // row still counts.
