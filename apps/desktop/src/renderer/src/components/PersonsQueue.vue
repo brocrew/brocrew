@@ -534,7 +534,7 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
             :closable="queue.endedQuestions.value.has(row.key)"
             @close="queue.closeEnded(row.requestId)"
             :path-session-id="row.sessionId"
-            can-open-document
+            :can-open-document="queue.canOpenFiles.value"
             fold
             @open-document="queue.openFile"
             @answer="(response) => answer(row, response)"

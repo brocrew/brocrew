@@ -1,6 +1,6 @@
 import type { EndedUnanswered } from '../../../shared/persons-questions-read'
 import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
-import type { ComputedRef } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 import type { WaitingList } from './lists-behind'
 import type {
   LedgerWalk,
@@ -212,6 +212,8 @@ export interface PersonsQueue {
   answerTodo(row: TodoRow, done: boolean, note: string): void
   /** Take away a to-do card the list no longer holds, once its answer is in. */
   dismissTodo(row: TodoRow): void
+  /** Whether this screen can show a file: without a door its name is plain text. */
+  readonly canOpenFiles: Readonly<Ref<boolean>>
   /** Open a to-do's file — {@link PersonsQueueDoors.openFile}. */
   openFile(resource: string): void
   /** The cards of the two work lists: each listed entry, then each a take-back still speaks for. */
