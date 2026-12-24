@@ -55,6 +55,7 @@ import ConversationListStatus from './ConversationListStatus.vue'
 import ProgramNotice from './ProgramNotice.vue'
 import ConversationRow from './ConversationRow.vue'
 import ServerCheckButton from './ServerCheckButton.vue'
+import StartsBehind from './StartsBehind.vue'
 import { KEY_CANNOT_PAY, KEY_CHECK_FAILED } from '../../../shared/api-key-error'
 import type { ListedConversation } from '../lib/conversation-list'
 import {
@@ -687,6 +688,11 @@ watch(
             </div>
             <h2 class="bb-title">What should we work through?</h2>
           </div>
+
+          <StartsBehind
+            :starts="props.behind ?? []"
+            @cancel="(key) => emit('cancel-behind', key)"
+          />
 
           <div v-if="onAServer" class="launcher-folder">
             <label for="launcher-server-folder">Folder on the server</label>

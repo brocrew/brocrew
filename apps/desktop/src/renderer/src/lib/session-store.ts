@@ -78,8 +78,9 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
   const lookError = ref<string | null>(null)
   const placedError = ref<string | null>(null)
   /**
-   * Current launch key per gesture: `NEW_LAUNCH`, `PLACED_LAUNCH`, or the session id
-   * for a reopen or start-and-send. Reactive because `isLaunching` and `isPlacing` read it.
+   * Current launch key per gesture: `NEW_LAUNCH`, `PLACED_LAUNCH`, the session id for a reopen or
+   * start-and-send, or its own key for a start put behind. Reactive because `isLaunching` and
+   * `isPlacing` read it.
    */
   const inFlight = reactive(new Map<string, string>())
   /** The keys this window cancelled, so the rejection they cause is not reported as a failure. */
@@ -362,6 +363,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
   ): Promise<T | undefined> {
     const key = nextLaunchKey()
     inFlight.set(gesture, key)
+    const stillAwaited = (): boolean => inFlight.get(gesture) === key || inFlight.has(key)
     launchError.value = null
     resumeError.value = null
     placedError.value = null
@@ -375,16 +377,17 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       if (!cancelled.has(key)) {
         const said = readableError(cause)
         const detail = cause instanceof AnsweredRefusal ? cause.detail : null
-        if (gesture === NEW_LAUNCH && inFlight.get(gesture) === key) {
+        if (gesture === NEW_LAUNCH && stillAwaited()) {
           launchRefusal.value = answered
           launchDetail.value = detail
         }
-        if (inFlight.get(gesture) === key) into.value = said
+        if (stillAwaited()) into.value = said
         refused?.(said, answered, detail)
       }
       return undefined
     } finally {
       cancelled.delete(key)
+      inFlight.delete(key)
       if (inFlight.get(gesture) === key) inFlight.delete(gesture)
     }
   }
@@ -683,6 +686,13 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     },
 
     cancelLaunch: (sessionId) => cancelGesture(sessionId ?? NEW_LAUNCH),
+    putLaunchBehind() {
+      const key = inFlight.get(NEW_LAUNCH)
+      if (key === undefined) return null
+      inFlight.delete(NEW_LAUNCH)
+      inFlight.set(key, key)
+      return key
+    },
     cancelPlaced: () => cancelGesture(PLACED_LAUNCH),
 
     attachOpen: takeBackOpenSessions,

@@ -1,6 +1,6 @@
 import { startConversation } from '../lib/start-conversation'
 import { sendFromConversation } from '../lib/send-from-conversation'
-import { computed, inject, nextTick, onBeforeUnmount, type Ref } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, type Ref } from 'vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
 import type { ClientDesktopApi } from '../../../shared/client-api'
@@ -29,6 +29,7 @@ import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { appClosing } from '../lib/app-closing'
 import { createLaunchGuard } from '../lib/first-approval'
 import { LAUNCHER, type Surface } from './useSurface'
+import type { StartBehind } from '../lib/new-conversation-props'
 import type { useRuntimeNavigation } from './useRuntimeNavigation'
 import type { useFirstConversationChoice } from './useFirstConversationChoice'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
@@ -146,9 +147,15 @@ export function useRuntimeConversations({
     navigated?(): void
     opened?(sessionId: string): void
     refused?: LaunchRefused | undefined
+    /** Whether the person began another conversation meanwhile: this one then opens in the list only. */
+    behind?(): boolean
   }
 
   const frontDoorLaunch = createLaunchGuard()
+  /** The start the page waits for, until the person begins another conversation. */
+  let atTheDoor: { readonly input: CreateSessionInput; readonly release: () => void } | null = null
+  const putBehind = ref<readonly StartBehind[]>([])
+  const startsBehind = computed(() => putBehind.value.filter(({ key }) => store.isLaunching(key)))
 
   async function startFromFrontDoor(
     input: CreateSessionInput,
@@ -158,13 +165,30 @@ export function useRuntimeConversations({
     await drafts.sendFromPage(draftSlot(null), async (opened) => {
       let accepted = false
       await frontDoorLaunch.run(async (release) => {
+        const mine = { input, release }
+        atTheDoor = mine
         accepted = await start(input, firstMessage, attachments, 'front-door', {
           opened,
           navigated: release,
+          behind: () => atTheDoor !== mine,
         })
+        if (atTheDoor === mine) atTheDoor = null
       })
       return accepted
     })
+  }
+
+  /** An empty page at once: a start still on its way goes on behind it. */
+  function newConversation(): void {
+    const key = atTheDoor === null ? null : store.putLaunchBehind()
+    if (key !== null && atTheDoor !== null) {
+      const { input, release } = atTheDoor
+      atTheDoor = null
+      putBehind.value = [...startsBehind.value, { key, connectionId: input.connectionId }]
+      drafts.putBehind(draftSlot(null), (count) => say(attachmentsNotRestored(count)))
+      release()
+    }
+    place.value = LAUNCHER
   }
 
   /**
@@ -192,9 +216,10 @@ export function useRuntimeConversations({
       refused: told.refused,
       opened(sessionId) {
         told.opened?.(sessionId)
-        showConversation(sessionId, from)
+        const behind = told.behind?.() === true
+        if (!behind) showConversation(sessionId, from)
         told.navigated?.()
-        if (door === 'front-door') {
+        if (door === 'front-door' && !behind) {
           void nextTick(() => caretOnInto(sessionId))
           launchChoices.value = { ...launchChoices.value, model: '', reasoningEffort: '' }
         }
@@ -397,6 +422,8 @@ export function useRuntimeConversations({
     draftKeyForActive,
     frontDoorApproval,
     frontDoorLaunch,
+    newConversation,
+    startsBehind,
     startFromFrontDoor,
     startFromSheet,
     send,

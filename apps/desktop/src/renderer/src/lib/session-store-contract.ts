@@ -108,8 +108,8 @@ export interface SessionStore {
   /** Says beside a conversation's box why something pressed there did not go. */
   noteSessionFailure(sessionId: string, sentence: string): void
   /**
-   * `sessionId` names a reopen or start-and-send; omitted, the front door's new conversation.
-   * Per gesture because the launcher and a reopen can launch at once.
+   * `sessionId` names a reopen, a start-and-send or a start put behind; omitted, the front door's
+   * new conversation. Per gesture because the launcher and a reopen can launch at once.
    */
   isLaunching(sessionId?: string): boolean
   /** Whether the StartAsAgent sheet's launch is in flight. */
@@ -162,6 +162,11 @@ export interface SessionStore {
    * A cancelled launch reports no error. Resolves to whether the host stopped something.
    */
   cancelLaunch(sessionId?: string): Promise<boolean>
+  /**
+   * Lets the front door start another conversation while its present start goes on. Answers the key
+   * `isLaunching` and `cancelLaunch` know that start by from then on, or `null` when none is.
+   */
+  putLaunchBehind(): string | null
   /** cancelLaunch for the sheet's launch. */
   cancelPlaced(): Promise<boolean>
   /**

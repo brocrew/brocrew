@@ -352,6 +352,12 @@ export interface DraftBook {
   write(key: string, text: string): void
   /** Coalesce a submitted gesture for this slot until runtime settles, across composer mounts. */
   send(key: string, send: () => Promise<boolean>, queued?: boolean): Promise<void>
+  /**
+   * Takes a message on its way out of the box, so the next one can be written and sent there. It
+   * stays saved until it settles; refused, it joins the box again. `short` hears how many of its
+   * attachments no longer fit then.
+   */
+  putBehind(key: string, short?: (count: number) => void): void
   /** Whether this slot still shows a draft awaiting acceptance. */
   awaitingSend(key: string): boolean
   /**
@@ -580,18 +586,39 @@ export function sweepDrafts(
 export function createDraftBook(): DraftBook {
   const drafts = reactive(new Map<string, string>())
   const paths = createAttachmentBook()
-  const sending = shallowReactive(new Map<string, { run: Promise<void>; keepsDraft: boolean }>())
+  /** `run` is what the sender waits for: until the message is through, or has left the box. */
+  const sending = shallowReactive(
+    new Map<
+      string,
+      {
+        run: Promise<void>
+        through: Promise<void>
+        left: () => void
+        keepsDraft: boolean
+        sent: SentDraft
+      }
+    >(),
+  )
   const queued = shallowReactive(new Map<string, SavedDraft>())
-  /** First messages on their way to the conversation that opened for them, by its slot. */
-  const starting = shallowReactive(new Map<string, SavedDraft>())
+  /** Messages on their way that left the box, oldest first, by the slot that keeps them till then. */
+  const behind = shallowReactive(new Map<string, readonly SentDraft[]>())
+  const goesBehind = (key: string, sent: SentDraft): void => {
+    behind.set(key, [...(behind.get(key) ?? []), sent])
+  }
+  const isThrough = (key: string, sent: SentDraft): void => {
+    const left = (behind.get(key) ?? []).filter((one) => one !== sent)
+    if (left.length === 0) behind.delete(key)
+    else behind.set(key, left)
+  }
 
   const savedSlot = (key: string): SavedDraft => {
     const held = queued.get(key)
-    const attached = paths.read(key)
+    const away = behind.get(key) ?? []
+    const words = held ? puttingItBack(held.text, book.read(key)) : book.read(key)
     return {
       slot: key,
-      text: held ? puttingItBack(held.text, book.read(key)) : book.read(key),
-      attached,
+      text: away.reduceRight((text, one) => puttingItBack(one.text, text), words),
+      attached: away.reduce((all, one) => withTheseToo(all, one.attached).staged, paths.read(key)),
     }
   }
 
@@ -612,11 +639,35 @@ export function createDraftBook(): DraftBook {
           book.read(key) === words ? book.send(key, send, true) : undefined
         return pending.run.then(after, after)
       }
-      const run = (
-        hideQueued ? sendQueuedDraft(key, send) : sendKeptDraftOnce(book, key, send)
-      ).finally(() => sending.delete(key))
-      sending.set(key, { run, keepsDraft: !hideQueued })
+      const sent: SentDraft = { text: book.read(key), attached: paths.read(key), accepted: false }
+      const through = (
+        hideQueued
+          ? sendQueuedDraft(key, send)
+          : sendKeptDraftOnce(book, key, send, sent, () => behind.get(key)?.includes(sent) === true)
+      ).finally(() => {
+        if (sending.get(key)?.sent === sent) sending.delete(key)
+      })
+      let left = (): void => {}
+      const run = Promise.race([through, new Promise<void>((resolve) => (left = resolve))])
+      sending.set(key, { run, through, left, keepsDraft: !hideQueued, sent })
       return run
+    },
+
+    putBehind(key, short) {
+      const pending = sending.get(key)
+      if (pending?.keepsDraft !== true) return
+      const { through, left, sent } = pending
+      takeOutTheSent(book, key, sent)
+      goesBehind(key, sent)
+      sending.delete(key)
+      const settled = (): void => {
+        isThrough(key, sent)
+        if (sent.accepted) return
+        const missing = handRefusedBack(book, key, sent.text, sent.attached)
+        if (missing > 0) short?.(missing)
+      }
+      void through.then(settled, settled)
+      left()
     },
 
     sendFromPage: (key, start) =>
@@ -624,31 +675,21 @@ export function createDraftBook(): DraftBook {
         key,
         () =>
           new Promise<boolean>((resolve, reject) => {
-            const first = savedSlot(key)
+            const first = { text: book.read(key), attached: paths.read(key), accepted: false }
             let slot: string | null = null
             start((sessionId) => {
               slot = draftKey(sessionId)
-              starting.set(slot, { ...first, slot })
+              goesBehind(slot, first)
               resolve(true)
             })
-              .finally(() => slot !== null && starting.delete(slot))
+              .finally(() => slot !== null && isThrough(slot, first))
               .then(resolve, reject)
           }),
       ),
 
     saved: () =>
-      [...new Set([...drafts.keys(), ...paths.keys(), ...queued.keys(), ...starting.keys()])].map(
-        (key) => {
-          const now = savedSlot(key)
-          const first = starting.get(key)
-          return first === undefined
-            ? now
-            : {
-                ...now,
-                text: puttingItBack(first.text, now.text),
-                attached: [...first.attached, ...now.attached],
-              }
-        },
+      [...new Set([...drafts.keys(), ...paths.keys(), ...queued.keys(), ...behind.keys()])].map(
+        savedSlot,
       ),
 
     write: (key, text) => {
@@ -818,6 +859,13 @@ export function takenOutOfTheBox(draft: string, sent: string): string {
   return puttingItBack(paragraphs.slice(0, at).trim(), paragraphs.slice(at + message.length).trim())
 }
 
+/** What one press of Send took, and what came of it. */
+interface SentDraft {
+  readonly text: string
+  readonly attached: HandedPath[]
+  accepted: boolean
+}
+
 /**
  * Keep the persisted draft until acceptance; edits made during the send stay in their slot. An
  * accepted send takes exactly the attachments it sent, and keeps the ones added since (746).
@@ -826,15 +874,21 @@ async function sendKeptDraftOnce(
   book: DraftBook,
   key: string,
   send: () => Promise<boolean>,
+  sent: SentDraft,
+  leftTheBox: () => boolean,
 ): Promise<void> {
-  const text = book.read(key)
-  const sent = [...book.paths.read(key)]
   const handing = book.paths.handing(key)
   const refusal = handing.refusal
-  if (!(await send())) return
+  sent.accepted = await send()
+  if (!sent.accepted || leftTheBox()) return
   if (handing.refusal === refusal) handing.refuse(null)
+  takeOutTheSent(book, key, sent)
+}
+
+/** Leaves in the box what was typed or attached since. */
+function takeOutTheSent(book: DraftBook, key: string, { text, attached }: SentDraft): void {
   book.write(key, withoutTheSent(book.read(key), text))
   const now = book.paths.read(key)
-  const kept = now.filter((path) => !sent.includes(path))
+  const kept = now.filter((path) => !attached.includes(path))
   if (kept.length !== now.length) book.paths.write(key, kept)
 }

@@ -355,6 +355,8 @@ const {
   draftKeyForActive,
   frontDoorApproval,
   frontDoorLaunch,
+  newConversation,
+  startsBehind,
   checkStatus,
   handBack,
   archivedHere,
@@ -544,7 +546,7 @@ function onKey(event: KeyboardEvent): void {
   // An open sheet keeps the keys, as it does Back and Forward's: the page under it stays.
   if (event.key === 'n' && sheetsOpen.value === 0) {
     event.preventDefault()
-    place.value = 'new'
+    newConversation()
   }
 }
 
@@ -666,7 +668,7 @@ onUnmounted(() => {
           :waiting="conversationWaits"
           :collapsed="railFold.collapsed.value"
           @fold="railFold.toggle()"
-          @new-conversation="place = 'new'"
+          @new-conversation="newConversation"
           @select="select"
           :read-identities="readRailIdentities"
           :identity-revision="titleRevision"
@@ -893,14 +895,10 @@ onUnmounted(() => {
           <!-- You asked for a new one — and an app with no conversation in it is not an error state,
                it is a thread waiting to be started.
 
-               ⚠️ **It reads `v-else` and it is no longer the fallback** (095). "Nothing open" used to
-               ARRIVE here, by falling past every branch above with `place` still null, and that is
-               precisely what made the launcher impossible to keep: a surface reached by absence
-               cannot be told apart from an absence. The election above now names it — `place` becomes
-               `'new'` the moment there is nothing to elect — so this branch is entered on purpose and
-               stays entered until the user leaves it. The `v-else` remains as the backstop it always
-               should have been: a record whose `meta` has not arrived yet has nothing to draw, and a
-               blank pane would be worse than the launcher. -->
+               ⚠️ **It reads `v-else` and it is no longer the fallback** (095): `place` becomes `'new'`
+               the moment there is nothing to elect, so this branch is entered on purpose and stays
+               entered until the user leaves it. The `v-else` remains as a backstop: a record whose
+               `meta` has not arrived yet has nothing to draw, and a blank pane would be worse. -->
           <!-- The model picker reads BroBot's own lists, which {@link listsShown} read on mount, so it
                costs no new provider child. `choices` is held here and not in the component: see
                {@link launchChoices}. -->
@@ -948,6 +946,8 @@ onUnmounted(() => {
               @open-providers="openProviderSettings"
               :submit="startFromFrontDoor"
               @cancel="store.cancelLaunch()"
+              :behind="startsBehind"
+              @cancel-behind="(key) => void store.cancelLaunch(key)"
               @update:draft="(text) => drafts.write(draftSlot(null), text)"
             />
           </template>

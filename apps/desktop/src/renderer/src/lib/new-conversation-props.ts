@@ -21,11 +21,18 @@ export const LAUNCHER_FACETS = sessionFacets({
   liveness: null,
 })
 
+/** A start that goes on while its page is used for another conversation. */
+export interface StartBehind {
+  readonly key: string
+  readonly connectionId: string | undefined
+}
+
 export interface NewConversationProps {
   /** The phone uses the same creation form in its touch layout. */
   touch?: boolean
   team?: { profileId: string; name: string }
   busy: boolean
+  behind?: readonly StartBehind[]
   error: string | null
   recent?: readonly ListedConversation[] | null
   /** Why the conversation list could not be read, or `null`. */
@@ -77,6 +84,8 @@ export interface NewConversationEmits {
   start: [input: CreateSessionInput, firstMessage: string, attachments: HandedPath[]]
   /** Stop waiting for the launch in flight. */
   cancel: []
+  /** Stop a start put behind, by its key. */
+  'cancel-behind': [key: string]
 
   'update:draft': [text: string]
   /**
