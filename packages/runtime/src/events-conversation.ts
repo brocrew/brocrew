@@ -100,8 +100,8 @@ export const toolResultSchema = z.object({
    */
   backgroundId: z.string().max(MAX_BACKGROUND_ID).optional(),
   /**
-   * As the provider measured it; prefer over delivery-stamp durations. Absence does not mean
-   * instantaneous.
+   * As the provider or its host measured it; prefer over delivery-stamp durations. Absence does
+   * not mean instantaneous.
    */
   durationMs: z.number().finite().nonnegative().optional(),
 })

@@ -1,7 +1,8 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { applyEvent, createTranscript, type ToolItem } from '../src/renderer/src/lib/transcript'
+import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
+import { toolTook } from '../src/renderer/src/lib/tool-outcome'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 
@@ -12,6 +13,8 @@ const SAID = {
   text: 'The command ended.',
   messageId: 'said',
 } as const
+
+afterEach(() => void vi.useRealTimers())
 
 /** A turn on a server whose command runs when the link is lost and the server never notices. */
 async function cutOff(provider: 'codex' | 'claude') {
@@ -25,6 +28,11 @@ async function cutOff(provider: 'codex' | 'claude') {
   const push = (event: RuntimeEvent) => handle['push'](event)
   const events = () => made.world.store.events(id).map(({ event }) => event)
   const count = (type: RuntimeEvent['type']) => events().filter((one) => one.type === type).length
+  const rows = () => {
+    const state = createTranscript()
+    for (const { event, at } of made.world.store.events(id)) applyEvent(state, event, at)
+    return state.items.filter((item) => item.kind === 'tool')
+  }
   push(COMMAND)
   await vi.waitFor(() => expect(count('tool_call')).toBe(1))
   // Its server has heard that the command was taken before the link is lost.
@@ -37,12 +45,9 @@ async function cutOff(provider: 'codex' | 'claude') {
     push,
     events,
     count,
-    /** The command's row as a window draws it from the record. */
-    row: () => {
-      const state = createTranscript()
-      for (const { event, at } of made.world.store.events(id)) applyEvent(state, event, at)
-      return state.items.find((item): item is ToolItem => item.kind === 'tool')!
-    },
+    /** The commands' rows as a window draws them from the record. */
+    rows,
+    row: () => rows()[0]!,
     quit: async () => {
       await app.recordOpenForQuit()
       await app.closeAll()
@@ -144,5 +149,48 @@ for (const provider of ['codex', 'claude'] as const) {
     } finally {
       await f.done()
     }
+  })
+
+  /** Its row's time, the command ending 14 seconds after it began and heard of 80 later. */
+  const timeOf = async (ends: readonly RuntimeEvent[], begins: readonly RuntimeEvent[] = []) => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] })
+    const f = await cutOff(provider)
+    const heard = () => new Promise<void>((resolve) => setImmediate(resolve))
+    try {
+      for (const event of begins) f.push(event)
+      await heard()
+      vi.advanceTimersByTime(14_000)
+      for (const event of ends) f.push(event)
+      await heard()
+      vi.advanceTimersByTime(80_000)
+      await f.meetAgain()
+      return f.rows().map((row) => toolTook(row, row.at))
+    } finally {
+      await f.done()
+    }
+  }
+
+  it(`shows how long it ran, not how long BroCrew took to hear of it: ${provider}`, async () => {
+    expect(await timeOf([RESULT])).toEqual([expect.stringMatching(/^14\.\d s$/)])
+  })
+
+  it(`does so for one that also began meanwhile: ${provider}`, async () => {
+    const second = { ...COMMAND, id: 'second' }
+    expect(await timeOf([{ ...RESULT, id: 'second' }], [RESULT, second])).toEqual([
+      expect.stringMatching(/ ms$/),
+      expect.stringMatching(/^14\.\d s$/),
+    ])
+  })
+
+  it(`does so for one that went on in the background: ${provider}`, async () => {
+    const detached = { ...RESULT, backgrounded: true, backgroundId: 'task' }
+    const ended = { id: 'task', toolCallId: 'command', outcome: 'completed' } as const
+    expect(
+      await timeOf([{ type: 'background_work', ended, source: 'fictional' }], [detached]),
+    ).toEqual([expect.stringMatching(/^14\.\d s$/)])
+  })
+
+  it(`keeps the time its provider measured: ${provider}`, async () => {
+    expect(await timeOf([{ ...RESULT, durationMs: 9_000 }])).toEqual(['9.0 s'])
   })
 }

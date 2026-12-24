@@ -635,6 +635,7 @@ export function foldEvent(
             ...(event.ended.summary ? { summary: event.ended.summary } : {}),
             ...(event.ended.outputFile ? { outputFile: event.ended.outputFile } : {}),
             endedAt: at,
+            ...(ended.durationMs === undefined ? {} : { durationMs: ended.durationMs }),
           }
         }
       }

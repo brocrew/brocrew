@@ -76,6 +76,8 @@ interface Session {
    * that is lost without a word takes what is told on it just the same.
    */
   untaken: Map<number, { event: RuntimeEvent; on: RemoteLink | undefined }>
+  /** When each call still running began here: the app can hear of its end much later. */
+  begun: Map<string, number>
   bridge: { current?: ToolLink }
   offered: RemoteTools | undefined
   /** What its provider asked and still waits on, by request id. */
@@ -170,6 +172,22 @@ function releaseIfIdle(session: Session, onTheAppsMachine: boolean): void {
   void handle.close().catch((error: unknown) => {
     console.warn('Could not release the detached server conversation.', error)
   })
+}
+
+/** The ending of a call, with how long it took here unless its provider says so itself. */
+function withItsTime(begun: Session['begun'], event: RuntimeEvent): RuntimeEvent {
+  const took = (id: string | undefined) => {
+    const from = id === undefined ? undefined : begun.get(id)
+    if (id === undefined || from === undefined) return {}
+    begun.delete(id)
+    return { durationMs: performance.now() - from }
+  }
+  if (event.type === 'tool_call') begun.set(event.id, performance.now())
+  else if (event.type === 'tool_result' && event.backgrounded !== true)
+    return { ...took(event.id), ...event }
+  else if (event.type === 'background_work' && event.ended !== undefined)
+    return { ...event, ended: { ...took(event.ended.toolCallId), ...event.ended } }
+  return event
 }
 
 function recordEvent(session: Session, event: RuntimeEvent): void {
@@ -300,6 +318,7 @@ export function turnOperations(deps: {
             handle,
             awaitingEnding: false,
             untaken: new Map(),
+            begun: new Map(),
             bridge,
             offered: tools,
             approvals: new Map(),
@@ -314,7 +333,8 @@ export function turnOperations(deps: {
           let n = 0
           started.told = (async () => {
             try {
-              for await (const event of handle.events()) {
+              for await (const said of handle.events()) {
+                const event = onTheAppsMachine ? said : withItsTime(started.begun, said)
                 recordEvent(started, event)
                 const told = ++n
                 const on = bridge.current?.link

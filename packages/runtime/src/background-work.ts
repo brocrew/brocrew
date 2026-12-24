@@ -21,6 +21,8 @@ export interface BackgroundWorkEnding {
   readonly summary?: string
   /** Open the work's output on request. */
   readonly outputFile?: string
+  /** From the call that started it to this ending, where its host measured it. */
+  readonly durationMs?: number
 }
 
 export const MAX_BACKGROUND_WORK = 200
@@ -77,6 +79,7 @@ export const backgroundWorkSchema = z.object({
       outcome: z.enum(['completed', 'failed', 'stopped', 'unknown']),
       summary: z.string().max(MAX_BACKGROUND_TEXT).optional(),
       outputFile: z.string().max(4096).optional(),
+      durationMs: z.number().finite().nonnegative().optional(),
     })
     .optional(),
   /** Counts entries beyond the cap and entries without an id. */
