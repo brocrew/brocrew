@@ -70,17 +70,32 @@ export class ConversationIdle {
   ): Promise<void> {
     if (this.operations.closed() || this.idleCountdowns.get(conversation) !== countdown) return
     this.idleCountdowns.delete(conversation)
+    if (!this.isIdle(conversation)) return
+    await this.stop(conversation, `was idle for ${this.idleStopAfterMs}ms`)
+  }
+
+  /** Stops an idle conversation's process without waiting out its minutes; `false` when it isn't idle. */
+  stopNow(conversation: string, why: string): boolean {
+    if (this.operations.closed() || !this.isIdle(conversation)) return false
+    this.cancel(conversation)
+    void this.stop(conversation, `is idle and ${why}`)
+    return true
+  }
+
+  private isIdle(conversation: string): boolean {
     try {
-      if (!this.operations.isStillIdle(conversation)) return
+      return this.operations.isStillIdle(conversation)
     } catch (error) {
       console.warn(
         `runtime host could not tell whether ${conversation} is still idle: ${this.operations.errorMessage(error)}`,
       )
-      return
+      return false
     }
+  }
+
+  private async stop(conversation: string, why: string): Promise<void> {
     console.info(
-      `runtime host: ${conversation} was idle for ${this.idleStopAfterMs}ms — stopping its ` +
-        'process; its next message starts it again',
+      `runtime host: ${conversation} ${why} — stopping its process; its next message starts it again`,
     )
     try {
       await this.operations.close(conversation)

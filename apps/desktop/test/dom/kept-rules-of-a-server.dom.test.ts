@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Component } from 'vue'
 import KeptRules from '../../src/renderer/src/components/KeptRules.vue'
-import { RULES_AFTER_THE_UPDATE } from '../../src/shared/kept-rule-words'
+import { RULES_AFTER_THE_UPDATE, STILL_HOLDS } from '../../src/shared/kept-rule-words'
 import type { KeptRuleRemoved, KeptRules as Kept } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll } from './harness'
 
@@ -127,4 +127,52 @@ it.each([
       : expect(m.q('kept-rules-server-refused').textContent?.trim()).toBe(said),
   )
   if (said === null) expect(m.all('kept-rules-server-refused')).toEqual([])
+})
+
+const MANY: Kept = {
+  ...NONE,
+  claude: [
+    {
+      file: FILE,
+      rules: Array.from({ length: 40 }, (_, at) => ({
+        kept: `Read(${String(at)})`,
+        rule: { kind: 'tool', tool: `Read ${String(at)}` },
+      })),
+    },
+  ],
+}
+
+it.each([
+  ['this computer', undefined, 'kept-rules-still-holds'],
+  ['a server', 'c1', 'kept-rules-server-still-holds'],
+] as const)(
+  'says in view that an agent at work can still use a rule removed on %s',
+  async (_, at, line) => {
+    const { m } = aPage((id) => Promise.resolve(id === at ? MANY : NONE), {
+      removed: true,
+      stillAtWork: true,
+    })
+    await vi.waitFor(() => expect(m.all('kept-rule-remove')).toHaveLength(40))
+    expect(m.all(line)).toEqual([])
+    m.host.style.cssText += '; height: 200px; overflow: auto'
+    const last = m.all('kept-rule-remove').at(-1)!
+    last.scrollIntoView({ block: 'end' })
+    last.click()
+    await vi.waitFor(() => {
+      expect(m.q(line).textContent?.trim()).toBe(STILL_HOLDS)
+      const said = m.q(line).getBoundingClientRect()
+      const room = m.host.getBoundingClientRect()
+      expect(said.top >= room.top - 1 && said.bottom <= room.bottom + 1).toBe(true)
+    })
+  },
+)
+
+it('says nothing more when nobody is left who could use the rule', async () => {
+  const { m, places } = aPage((id, time) =>
+    Promise.resolve(id === undefined && time === 1 ? ONE : NONE),
+  )
+  await vi.waitFor(() => expect(m.all('kept-rule-remove')).toHaveLength(1))
+  m.q('kept-rule-remove').click()
+  await vi.waitFor(() => expect(places()[0]).toBe('This computer None kept.'))
+  expect(m.all('kept-rules-still-holds')).toEqual([])
 })

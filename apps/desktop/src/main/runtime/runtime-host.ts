@@ -5592,6 +5592,7 @@ export class RuntimeHost implements LiveHost {
       this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch),
     readsAnOlderLogin: (session) => this.readsAnOlderLogin(session),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
+    stopNowIfIdle: (conversation, why) => this.conversationIdle.stopNow(conversation, why),
   })
   /**
    * Sign-ins a provider refused, by provider and the login refused: one per provider where its
