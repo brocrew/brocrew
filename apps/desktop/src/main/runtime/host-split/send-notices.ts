@@ -25,6 +25,8 @@ interface SendNoticesHost {
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
   readonly heldAtAStop: ReadonlyMap<string, readonly QueuedMessage[]>
   whatWaitsForItsStart(sessionId: string, messageId: string): QueuedMessage | undefined
+  isAskedOfItsServer(sessionId: string): boolean
+  takeBackInItsRecord: PieceEndings['takeBackInItsRecord']
   takeQueuedBack(session: HostedSession, queued: QueuedMessage): void
   publishStateIfChanged(session: HostedSession): void
   whatToCallTheConversation(conversation: string): string
@@ -152,8 +154,22 @@ export class SendNotices {
   }
 
   async cancelQueuedMessage(sessionId: string, messageId: string, by: Caller): Promise<void> {
+    let slot = this.host.slots.get(sessionId)
+    // Its own start is under way: what waits goes in with it, or is taken back once it is here.
+    if (slot?.session === null && !this.host.isAskedOfItsServer(sessionId)) {
+      await slot.arrived
+      slot = this.host.slots.get(sessionId)
+    }
+    // Nothing runs it here, as after a restart while its server is away: its record holds the words.
+    if (slot === undefined || (slot.session === null && this.host.isAskedOfItsServer(sessionId))) {
+      const waiting = this.host.whatWaitsForItsStart(sessionId, messageId)
+      if (waiting !== undefined) {
+        this.host.takeBackInItsRecord(sessionId, waiting)
+        this.tellAnAgentItWasCancelled(waiting, sessionId, by)
+        return
+      }
+    }
     const session = this.host.sessionFor(sessionId, () => {})
-    const slot = this.host.slots.get(sessionId)
     const handedOn =
       slot !== undefined && onItsWayOut(slot) ? (this.host.heldAtAStop.get(sessionId) ?? []) : []
     const holding = [...session.mailbox, ...handedOn]
@@ -176,9 +192,16 @@ export class SendNotices {
     if (!inTheMailbox) this.host.whatWaitsForItsStart(sessionId, queued.id)
     this.host.takeQueuedBack(session, queued)
     this.host.publishStateIfChanged(session)
-    const sender = queued.origin
-    if (sender?.who === 'a-caller-with-an-id' && sender.knownAtSend === true) {
-      void this.tellSenderTheirMessageWasCancelled(sender.caller, sessionId, by)
+    this.tellAnAgentItWasCancelled(queued, sessionId, by)
+  }
+
+  private tellAnAgentItWasCancelled(
+    { origin }: QueuedMessage,
+    recipient: string,
+    by: Caller,
+  ): void {
+    if (origin?.who === 'a-caller-with-an-id' && origin.knownAtSend === true) {
+      void this.tellSenderTheirMessageWasCancelled(origin.caller, recipient, by)
     }
   }
 

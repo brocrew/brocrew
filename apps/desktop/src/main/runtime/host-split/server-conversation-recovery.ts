@@ -63,6 +63,8 @@ interface ConversationHost {
   /** Tells the windows showing its record, so they look again at what it is now. */
   recordChanged(id: string): void
   putBackWhatWaitedForThisStart: HeldQueue['putBackWhatWaitedForThisStart']
+  /** Archived, or being archived or deleted: nothing may start it. */
+  keptStopped(sessionId: string): boolean
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
   /** Whether words that would start it wait in this conversation. */
@@ -288,6 +290,10 @@ export class ServerConversationRecovery {
         void source?.close().catch(() => {})
       },
     }
+  }
+
+  isAskedOfItsServer(sessionId: string): boolean {
+    return this.checking.has(sessionId)
   }
 
   whatItsServerSaid(sessionId: string): Pick<SessionLiveness, 'checking' | 'detail'> {
@@ -604,6 +610,12 @@ export class ServerConversationRecovery {
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
       else {
+        // Archived while its server was away: its program ends now, as at any archiving, and what
+        // waits in it goes in once it is restored.
+        if (!live && this.host.keptStopped(sessionId)) {
+          await this.host.close(sessionId)
+          return this.host.recordedHandover(sessionId, sink)
+        }
         // What waited as BroCrew was closed goes in, as at any other start.
         if (!live) this.host.putBackWhatWaitedForThisStart(session)
         // Its server was away as it was to hear that work it gave is unconfirmed, and nothing else

@@ -36,6 +36,7 @@ import type {
   WorkStatusSetEvent,
   WorkRebriefedEvent,
   WorkClosedEvent,
+  WorkInterruptedEvent,
   WorkSentEvent,
 } from '../../../shared/task-contracts'
 import { FolderNotThere } from '../../prepare-agent'
@@ -197,6 +198,8 @@ type IntoItsLedger =
   | WorkStatusSetEvent
   | WorkRebriefedEvent
   | WorkClosedEvent
+  // A person's Stop in a conversation nothing here runs until its server is back.
+  | WorkInterruptedEvent
   | WorkSentEvent
   | MessageSentEvent
   | UnqueuedMessageEvent

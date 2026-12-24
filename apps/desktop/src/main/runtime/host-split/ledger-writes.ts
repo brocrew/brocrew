@@ -35,6 +35,8 @@ interface LedgerWritesHost {
   launches(): { readonly closed: boolean }
   lookingAtItsRecord(): Map<string, Map<string, OneLook>>
   slots(): ReadonlyMap<string, SessionSlot>
+  /** Its server is asked whether it still runs it, and its record is read afresh once it does. */
+  isAskedOfItsServer(sessionId: string): boolean
   startupRepairs(): ReadonlySet<string>
   repairingStartup(): boolean
   profileOf(conversation: string): string | null
@@ -217,7 +219,7 @@ export class LedgerWrites {
       this.itIsDown(row, landed)
       return
     }
-    if (slot !== undefined) {
+    if (slot !== undefined && !this.host.isAskedOfItsServer(sessionId)) {
       void slot.arrived
         .then(() => {
           const neverRegistered = this.host.slots().get(sessionId) === slot && slot.session === null

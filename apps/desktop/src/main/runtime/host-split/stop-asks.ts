@@ -16,9 +16,12 @@ import type {
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HostedSession } from './hosted-session'
 import type { QueuedMessage } from '../queued-message'
+import { aPersonsOwn } from './whose-words'
 import { aStartAPersonMayStop, onItsWayOut, type SessionSlot } from './session-slot'
 import { admitInterrupt } from '../interrupt-rails'
 import { settledWithin } from './host-waits'
+import { recordedServerLaunch, serverStopIsPending } from '../host-connections'
+import type { PieceEndings } from './piece-endings'
 import { RecordWriteFailed } from '../record-write'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
@@ -51,6 +54,10 @@ interface StopAsksHost {
   slots(): ReadonlyMap<string, SessionSlot>
   startsInFlight(): ReadonlyMap<string, Promise<string>>
   close(sessionId: string, by: Caller): Promise<void>
+  isAskedOfItsServer(sessionId: string): boolean
+  whatItsLedgerHoldsForItsStart: PieceEndings['whatItsLedgerHoldsForItsStart']
+  takeBackInItsRecord: PieceEndings['takeBackInItsRecord']
+  writeIntoItsLedger(sessionId: string, row: WorkInterruptedEvent): void
   interruptWaitMs(): number
   cardReads(): CardReads
   isCurrentLife(session: HostedSession): boolean
@@ -278,10 +285,35 @@ export class StopAsks {
       await this.host.close(sessionId, THE_APP_ITSELF)
       return
     }
+    if (aPersonIsAsking(by) && this.stopWhileItsServerIsAway(sessionId, by)) return
     const session = this.host.sessionFor(sessionId, () => {})
     const reason =
       whoDidIt(by).who === 'an-agent' && this.aTurnRunsIn(session) ? NO_REASON_GIVEN : undefined
     await this.interruptLiveSession(session, by, '', reason)
+  }
+
+  /**
+   * After a restart nothing here runs a conversation until its server is met again. A person's Stop
+   * takes back what they have waiting there, and is recorded for the open turn, which is asked to
+   * stop once the server is back.
+   */
+  private stopWhileItsServerIsAway(sessionId: string, by: Caller): boolean {
+    const slot = this.host.slots().get(sessionId)
+    const nothingRunsIt =
+      slot === undefined || (slot.session === null && this.host.isAskedOfItsServer(sessionId))
+    if (!nothingRunsIt || recordedServerLaunch(this.deps.store, sessionId) === undefined)
+      return false
+    for (const waiting of this.host.whatItsLedgerHoldsForItsStart(sessionId)) {
+      if (aPersonsOwn(waiting)) this.host.takeBackInItsRecord(sessionId, waiting)
+    }
+    const ask = this.theAsk(by)
+    if (
+      ask !== null &&
+      this.deps.store.theOpenTurn(sessionId) !== null &&
+      !serverStopIsPending(this.deps.store, sessionId)
+    )
+      this.host.writeIntoItsLedger(sessionId, ask)
+    return true
   }
 
   async interruptLiveSession(
@@ -468,17 +500,23 @@ export class StopAsks {
    * gate that refused it would have taken the quit path down with it. ⚑ Until `501` that caller was
    * written down as a person.
    */
-  private recordTheAsk(session: HostedSession, by: Caller, reason?: string): void {
+  private theAsk(by: Caller, reason?: string): WorkInterruptedEvent | null {
     const actor = whoDidIt(by)
-    if (actor.who === 'the-app-itself') return
-    const ask: WorkInterruptedEvent = {
+    if (actor.who === 'the-app-itself') return null
+    return {
       type: 'work_interrupted',
       by: actor.who,
       ...(actor.who === 'an-agent' ? { agent: actor.agent } : {}),
       ...(reason === undefined ? {} : { reason }),
       ...this.theIdentityThatAsked(actor),
     }
+  }
+
+  private recordTheAsk(session: HostedSession, by: Caller, reason?: string): void {
+    const ask = this.theAsk(by, reason)
+    if (ask === null) return
     this.host.publishOurs(session, ask)
+    const actor = whoDidIt(by)
     if (actor.who === 'an-agent' && reason !== undefined) {
       session.explicitStopNotice = { asker: actor.agent, reason, interrupted: null }
     }

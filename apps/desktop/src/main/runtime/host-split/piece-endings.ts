@@ -800,18 +800,23 @@ export class PieceEndings {
     for (const id of held.waiting) {
       const waiting = this.whatWaitsForItsStart(piece.owner, id)
       if (waiting === undefined) continue
-      this.host.writeIntoItsLedger(piece.owner, {
-        type: 'message_unqueued',
-        messageId: waiting.id,
-        reason: 'cancelled',
-        text: waiting.text,
-        ...(waiting.attachments.length === 0 ? {} : { attachments: [...waiting.attachments] }),
-        ...waiting.authorship,
-      })
-      if (waiting.rebrief !== true) this.host.aGiveLeftUnsent(piece.owner, piece.piece)
+      this.takeBackInItsRecord(piece.owner, waiting)
       took = true
     }
     return took
+  }
+
+  /** Takes back a message that waits in a conversation nothing runs here. */
+  takeBackInItsRecord(sessionId: string, waiting: QueuedMessage): void {
+    this.host.writeIntoItsLedger(sessionId, {
+      type: 'message_unqueued',
+      messageId: waiting.id,
+      reason: 'cancelled',
+      text: waiting.text,
+      ...(waiting.attachments.length === 0 ? {} : { attachments: [...waiting.attachments] }),
+      ...waiting.authorship,
+    })
+    this.aMessageWasTakenBack(sessionId, waiting)
   }
 
   whatWaitsForItsStart(sessionId: string, messageId: string): QueuedMessage | undefined {
@@ -855,11 +860,15 @@ export class PieceEndings {
       ...(queued.attachments.length > 0 ? { attachments: [...queued.attachments] } : {}),
       ...queued.authorship,
     })
+    this.aMessageWasTakenBack(session.id, queued)
+  }
+
+  private aMessageWasTakenBack(sessionId: string, { piece, rebrief }: QueuedMessage): void {
     this.host.theWorldMoved('work')
-    if (queued.piece === undefined) return
+    if (piece === undefined) return
     // A changed brief follows one that was sent.
-    if (queued.rebrief !== true) this.host.aGiveLeftUnsent(session.id, queued.piece)
-    this.host.itsGiversWaitMayHaveMoved(queued.piece)
+    if (rebrief !== true) this.host.aGiveLeftUnsent(sessionId, piece)
+    this.host.itsGiversWaitMayHaveMoved(piece)
   }
 
   showWhatIsDown(entry: RuntimeEventMessage, show: () => void): void {

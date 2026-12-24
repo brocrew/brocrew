@@ -69,6 +69,7 @@ const props = withDefaults(defineProps<TranscriptViewProps>(), {
   canOpenChildWork: true,
   canOpenWorkflowOutput: true,
   canRestoreQueued: true,
+  canCancelRecorded: false,
   paths: null,
 })
 
@@ -452,6 +453,7 @@ defineExpose({ focusItem })
           :recorded="props.recorded"
           :with-its-next-message="props.recorded && props.takenWithoutThisWindow === null"
           :can-restore="props.canRestoreQueued"
+          :can-cancel-recorded="props.canCancelRecorded"
           :held="heldIds"
           @open-conversation="(sessionId) => $emit('openConversation', sessionId)"
           :can-stop="props.canStopTurn"

@@ -3011,6 +3011,7 @@ export class RuntimeHost implements LiveHost {
     launches: () => this.launches,
     lookingAtItsRecord: () => this.lookingAtItsRecord,
     slots: () => this.slots,
+    isAskedOfItsServer: (sessionId) => this.serverConversations.isAskedOfItsServer(sessionId),
     closeOffersForRecordedHandoff: (session, handoff) =>
       this.movesAndAnswers.closeOffersForRecordedHandoff(session, handoff),
     sayWhenItsWorkMoved: (conversation) =>
@@ -4670,6 +4671,11 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     startsInFlight: () => this.startsInFlight,
     close: (sessionId, by) => this.close(sessionId, by),
+    isAskedOfItsServer: (sessionId) => this.serverConversations.isAskedOfItsServer(sessionId),
+    whatItsLedgerHoldsForItsStart: (sessionId) =>
+      this.pieceEndings.whatItsLedgerHoldsForItsStart(sessionId),
+    takeBackInItsRecord: (...args) => this.pieceEndings.takeBackInItsRecord(...args),
+    writeIntoItsLedger: (sessionId, row) => this.ledgerWrites.writeIntoItsLedger(sessionId, row),
     interruptWaitMs: () => this.interruptWaitMs,
     cardReads: () => this.workCardReads.cardReads(),
     isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
@@ -5124,6 +5130,8 @@ export class RuntimeHost implements LiveHost {
         return readHost().heldAtAStop
       },
       whatWaitsForItsStart: (...args) => this.pieceEndings.whatWaitsForItsStart(...args),
+      isAskedOfItsServer: (id) => this.serverConversations.isAskedOfItsServer(id),
+      takeBackInItsRecord: (...args) => this.pieceEndings.takeBackInItsRecord(...args),
       takeQueuedBack: (...args) => this.pieceEndings.takeQueuedBack(...args),
       publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
@@ -7181,6 +7189,7 @@ export class RuntimeHost implements LiveHost {
     hasRunnableMessagesWaitingIn: (id) => this.hasRunnableMessagesWaitingIn(id),
     putBackWhatWaitedForThisStart: (...args) =>
       this.heldQueue.putBackWhatWaitedForThisStart(...args),
+    keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
     wakeForItsWords: (id, stillGoes) =>
       this.reconciliationNotices.wakeReconciliationRecipient(
         id,
