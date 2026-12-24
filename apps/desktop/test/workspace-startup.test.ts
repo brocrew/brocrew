@@ -19,6 +19,7 @@ import { openDatabase } from '../src/main/db/connection'
 import { createSqliteDraftStorage } from '../src/main/database/sqlite/workspace/drafts'
 import { themeRoots } from '../src/main/themes/state'
 import { ThemeStore } from '../src/main/themes/store'
+import { systemFollowsTheme } from '../src/main/themes/system-scheme'
 import {
   BUILT_IN_THEME_IDS,
   HIDDEN_BASE_THEME_IDS,
@@ -188,6 +189,8 @@ async function startup(
     join,
     themePictureSampler: () => () => null,
     nativeImage: {},
+    nativeTheme: { themeSource: 'system' },
+    systemFollowsTheme,
     themeProblem: () => 'fictional',
     shell: { trashItem: async () => {}, openPath: async () => '' },
     stopThemeIpc: null,

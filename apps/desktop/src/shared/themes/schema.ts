@@ -157,7 +157,7 @@ export const THEME_SCHEMA: Readonly<Record<string, Spec>> = {
       values: ['light', 'dark'],
       css: '--content-scheme',
       attr: 'data-content-scheme',
-      says: 'Whether built-in controls and scrollbars draw light or dark.',
+      says: 'Whether built-in controls, scrollbars and plugin pages draw light or dark.',
     },
   }),
   status: group('Colours that carry a meaning.', {
