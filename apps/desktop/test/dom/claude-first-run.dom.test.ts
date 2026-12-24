@@ -323,7 +323,7 @@ it('keeps installer admission disabled while process cleanup remains unresolved'
   expect(m.all('provider-inline-setup')).toHaveLength(0)
 })
 
-it('shows real mocked installer error output and a separate installation-help link', async () => {
+it('folds the installer error output under Details, beside a separate installation-help link', async () => {
   const { m, publish } = fixture()
   await settle()
   m.q('install-program').click()
@@ -336,7 +336,9 @@ it('shows real mocked installer error output and a separate installation-help li
     exitCode: 22,
   })
   await settle()
-  expect(m.q('install-error-output').textContent).toBe(
+  expect(m.q('install-failure').querySelector('.line')!.textContent).toBe('Installation failed.')
+  expect((m.q('error-details') as HTMLDetailsElement).open).toBe(false)
+  expect(m.q('error-details-text').textContent).toBe(
     'curl: (22) The fictional server returned error: 403',
   )
   expect(m.q('install-help').textContent?.trim()).toBe('How to install')

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import ErrorDetails from './ErrorDetails.vue'
+
 defineProps<{
   tool: string
   busy: boolean
@@ -50,7 +52,7 @@ const emit = defineEmits<{ install: []; cancel: [] }>()
     <template v-if="error">
       <div class="bb-notice bb-notice--waiting" role="alert" data-cy="install-failure">
         <p class="line">{{ error }}</p>
-        <pre v-if="details" data-cy="install-error-output">{{ details }}</pre>
+        <ErrorDetails v-if="details" :detail="details" />
       </div>
       <a class="bb-button" :href="docs" target="_blank" rel="noopener" data-cy="install-help">
         How to install
@@ -77,16 +79,5 @@ const emit = defineEmits<{ install: []; cancel: [] }>()
 }
 .provider-install > a {
   justify-self: start;
-}
-.provider-install pre {
-  max-height: calc(var(--space-32) * 3);
-  overflow: auto;
-  margin: var(--space-4) 0 0;
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: var(--type-caption);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
 }
 </style>
