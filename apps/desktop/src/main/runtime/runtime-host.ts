@@ -5178,6 +5178,7 @@ export class RuntimeHost implements LiveHost {
     retryAskRecording: (...args) => this.askRecording.retryAskRecording(...args),
     somethingIsOnItsWayTo: (...args) => this.somethingIsOnItsWayTo(...args),
     stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
+    takeQueuedBack: (...args) => this.pieceEndings.takeQueuedBack(...args),
     theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
     theReachOfACallersWords: (...args) => this.serviceStarts.theReachOfACallersWords(...args),
     theReachOfHeldWords: (...args) => this.theReachOfHeldWords(...args),
@@ -7941,6 +7942,7 @@ export class RuntimeHost implements LiveHost {
     copyHomeWhenIdle: (provider, key) =>
       this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, key),
     emit: (session, message) => this.emit(session, message),
+    endItsOwnWordsAfterAStop: (session) => this.heldQueue.endItsOwnWordsAfterAStop(session),
     endOnAMovedSignIn: (session, wasFor) => this.endOnAMovedSignIn(session, wasFor),
     flushQueued: (session) => this.flushQueued(session),
     forgetARefusedLogin: (key, provider) =>

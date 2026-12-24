@@ -16,6 +16,7 @@ import type { WaitingMessage } from '../../db/session-store'
 import { type TurnOrigin } from '../turn-origin'
 import { aPersonsCompaction, mightBeAPersonsCommand } from '../a-command-goes-as-typed'
 import { aNoticeALaterFactRetracted, aQuestionNoticeALaterFactRetracted } from '../reply-rails'
+import { aPersonStoppedIt } from '../../../shared/how-work-stopped'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import type { RequestState } from '../../../shared/question-contracts'
 import { thePieceHeldWordsEndWith } from '../queued-message'
@@ -57,6 +58,7 @@ interface HeldQueueHost {
   retryAskRecording(session: HostedSession, beforeAnotherRow: boolean): boolean
   somethingIsOnItsWayTo(session: HostedSession): boolean
   stateMayHaveMoved(conversation: string): void
+  takeQueuedBack(session: HostedSession, queued: QueuedMessage): void
   theOneInItsPlace(sessionId: string): string
   theReachOfACallersWords: ServiceStarts['theReachOfACallersWords']
   theReachOfHeldWords(
@@ -266,6 +268,26 @@ export class HeldQueue {
       ...queued.authorship,
     })
     this.host.publishStateIfChanged(session)
+  }
+
+  /**
+   * A person's Stop also ends what the stopped conversation sent to itself: going next, those words
+   * would start its work again. What others sent still goes. Under a pause everything held waits for
+   * Resume, these words too.
+   */
+  endItsOwnWordsAfterAStop(session: HostedSession): void {
+    if (this.host.paused()) return
+    const itsOwn = session.mailbox.filter(
+      ({ origin, piece }) =>
+        origin?.who === 'a-caller-with-an-id' &&
+        origin.caller === session.id &&
+        piece === undefined,
+    )
+    if (itsOwn.length === 0) return
+    const { store } = this.deps
+    const itsLastStop = () => store.lastAskToStop(session.id, undefined, 'work_interrupted')
+    if (!aPersonStoppedIt(store.lastEndedTurn(session.id), itsLastStop)) return
+    for (const queued of itsOwn) this.host.takeQueuedBack(session, queued)
   }
 
   /**
