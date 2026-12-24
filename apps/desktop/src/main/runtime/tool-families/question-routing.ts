@@ -71,8 +71,8 @@ export function createAskQuestionTool(
       resources: sendResourcesInput,
       who_answers: documentedToolEnum(
         TOOL_INPUT_ENUMS['ask_question:who_answers'],
-        'Who this question is for.',
-        'There is no default: say which. It is where the question GOES, not who is allowed to answer it.',
+        'Where the question goes. Only the person answers what is put to a-person.',
+        'There is no default: say which.',
       ),
       options: z
         .array(z.string())
