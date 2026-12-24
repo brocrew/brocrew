@@ -110,6 +110,7 @@ type LedgerEventsMethods = Pick<
   | 'aLifeOpenedTheTurn'
   | 'howATurnEnded'
   | 'whatBecameOfAMessage'
+  | 'whatBecameOfHeldMessages'
   | 'settleStrandedRequests'
 >
 
@@ -421,6 +422,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     aLifeOpenedTheTurn,
     howATurnEnded,
     whatBecameOfAMessage,
+    whatBecameOfHeldMessages,
   } = createTurnEvidenceRead(db, activeGeneration, selectOpenTurn)
 
   const settleOrphanRunsTx = db.transaction(
@@ -811,6 +813,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     howATurnEnded,
 
     whatBecameOfAMessage,
+    whatBecameOfHeldMessages,
 
     settleStrandedRequests(at, running, unread, owners) {
       return settleStrandedRequestsTx(at, running, unread, owners)

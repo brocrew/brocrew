@@ -22,7 +22,7 @@ import CardJumpButton from './CardJumpButton.vue'
  *
  * Render question tools with `QuestionCard`, shared with Waiting on you, inside the outgoing card's frame. A person asked to answer can press an option or type their own words here; see `question-card.ts`.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import type { OutgoingWords, ToolItem, TranscriptItem } from '../lib/transcript'
@@ -129,6 +129,22 @@ const question = computed(() =>
     : null,
 )
 
+const cast = useWhoCalledWhom()
+/** A message this row sent that was held: what became of it is asked while the row is drawn. */
+const heldMessage = computed(() => {
+  const sent = props.words.tool === 'message_agent' ? props.words.sent : null
+  return sent?.delivery === 'queued' && sent.messageId !== undefined
+    ? { to: sent.toConversation, messageId: sent.messageId }
+    : null
+})
+watch(
+  [heldMessage, cast.heldMessages],
+  ([message, messages], _, onCleanup) => {
+    if (message !== null && messages !== null) onCleanup(messages.follow(message))
+  },
+  { immediate: true },
+)
+
 const card = computed(() =>
   props.words.tool === 'request_action' ||
   props.words.tool === 'ask_question' ||
@@ -140,6 +156,9 @@ const card = computed(() =>
         props.identities ?? null,
         props.held ?? null,
         props.gaveOut ?? null,
+        heldMessage.value === null
+          ? undefined
+          : cast.heldMessages.value?.fateOf(heldMessage.value.messageId),
       ),
 )
 
@@ -250,7 +269,6 @@ const filesSaid = computed(() => {
 /** Cards drawn folded to one line. */
 const folds = computed(() => agentCard.value || takeOn.value || handBack.value)
 
-const cast = useWhoCalledWhom()
 /** The title of the conversation a card's work went to, where the rail lists one. */
 const destination = computed(() => {
   const to = card.value?.where?.conversation

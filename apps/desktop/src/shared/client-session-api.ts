@@ -87,6 +87,7 @@ export type ClientSessionApi = Pick<
   | 'undoOwnNotes'
   | 'whatEachConversationIsWaitingOn'
   | 'whatIsBeingDone'
+  | 'whatBecameOfHeldMessages'
   | 'whoCalledWhom'
   | 'workGivenBy'
   | 'resolveMessagePaths'

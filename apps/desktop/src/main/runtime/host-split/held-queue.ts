@@ -17,6 +17,7 @@ import { type TurnOrigin } from '../turn-origin'
 import { aPersonsCompaction, mightBeAPersonsCommand } from '../a-command-goes-as-typed'
 import { aNoticeALaterFactRetracted, aQuestionNoticeALaterFactRetracted } from '../reply-rails'
 import { aPersonStoppedIt } from '../../../shared/how-work-stopped'
+import { A_STOP_CUT_THE_MESSAGE_GOING_OUT } from '../../restart-disposition'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import type { RequestState } from '../../../shared/question-contracts'
 import { thePieceHeldWordsEndWith } from '../queued-message'
@@ -501,9 +502,7 @@ export class HeldQueue {
         text: queued.text,
         ...(cut
           ? {
-              detail:
-                'the conversation stopped while this message was already being sent, so it may ' +
-                'have reached the agent — nothing can come back either way',
+              detail: A_STOP_CUT_THE_MESSAGE_GOING_OUT,
             }
           : {}),
         ...(queued.attachments.length > 0 ? { attachments: [...queued.attachments] } : {}),

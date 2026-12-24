@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url'
 import type { AppDatabase } from '../src/main/db/connection'
 import { openWorkspaceDatabase } from '../src/main/db/open-workspace-database'
 import { buildLineage, type BuildMigration } from '../src/main/recovery/database-facts'
-import { QUEUED_ROWS_OF_A_MESSAGE } from '../src/main/db/queued-message-rows'
+import {
+  QUEUED_ROWS_OF_A_MESSAGE,
+  QUEUED_ROWS_OF_MESSAGES,
+} from '../src/main/db/queued-message-rows'
 import { createSessionStore } from '../src/main/db/session-store'
 
 const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.meta.url))
@@ -70,6 +73,26 @@ it('looks a queued message up by its id through the one index on queue rows, wha
   expect(plan.join('\n')).not.toMatch(/SCAN/)
   expect(lookup.get({ target: 'S', messageId: 'm5' })).toMatchObject({ ordinal: 11 })
   expect(lookup.get({ target: 'S', messageId: 'nothing' })).toBeUndefined()
+})
+
+it('looks several messages up through the same index, and by a walk only while it is not built', () => {
+  const found = aWorkspaceWithQueuedMessages(2_000)
+  const plan = found
+    .prepare(`EXPLAIN QUERY PLAN ${QUEUED_ROWS_OF_MESSAGES}`)
+    .all({ target: 'S', messageIds: '["m5"]' })
+    .map((row) => (row as { detail: string }).detail)
+  expect(plan.join('\n')).toMatch(
+    /SEARCH events USING INDEX events_queued_message_idx \(session_id=\? AND .+=\?/,
+  )
+  const ask = [
+    { to: 'S', messageId: 'm5' },
+    { to: 'S', messageId: 'nothing' },
+    { to: 'elsewhere', messageId: 'm5' },
+  ]
+  const answer = ['sent', 'not-found', 'not-found']
+  expect(createSessionStore(found, () => 1).whatBecameOfHeldMessages(ask)).toEqual(answer)
+  found.exec('DROP INDEX events_queued_message_idx')
+  expect(createSessionStore(found, () => 1).whatBecameOfHeldMessages(ask)).toEqual(answer)
 })
 
 it('does not take a queue row whose message id is not text for the message with that id as text', () => {

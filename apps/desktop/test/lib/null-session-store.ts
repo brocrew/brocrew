@@ -148,6 +148,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   aLifeOpenedTheTurn: () => false,
   howATurnEnded: () => null,
   whatBecameOfAMessage: () => 'absent',
+  whatBecameOfHeldMessages: (messages) => messages.map(() => 'not-found' as const),
   startupRepairOwners: () => [],
   *settleStrandedMessagesInSteps() {
     yield* []

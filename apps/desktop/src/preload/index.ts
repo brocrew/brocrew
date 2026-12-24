@@ -78,6 +78,7 @@ import {
   type LimitsDisplayAnswer,
   type LimitsDisplayChanged,
 } from '../shared/limits-display'
+import type { HeldMessage, HeldMessageFate } from '../shared/held-messages'
 import type { WhoCalledWhom } from '../shared/who-called-whom'
 import type { WorkspaceReading } from '../shared/workspace-reading'
 import type { WhatIsBeingDone } from '../shared/what-is-being-done'
@@ -297,6 +298,13 @@ const runtime: RuntimeBridge = Object.freeze({
     command({
       kind: 'whoCalledWhom',
       sessionId: input.sessionId,
+    }),
+  whatBecameOfHeldMessages: (input: {
+    messages: readonly HeldMessage[]
+  }): Promise<readonly HeldMessageFate[]> =>
+    command({
+      kind: 'whatBecameOfHeldMessages',
+      messages: input.messages.map(({ to, messageId }) => ({ to, messageId })),
     }),
   readWorkspace: (): Promise<WorkspaceReading> => command({ kind: 'readWorkspace' }),
   readScheduledWork: () => command({ kind: 'readScheduledWork' }),

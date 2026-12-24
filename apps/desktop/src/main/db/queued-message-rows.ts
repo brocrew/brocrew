@@ -7,9 +7,15 @@
  */
 const QUEUED_MESSAGE_ID = `CASE WHEN json_valid(payload) THEN json_extract(payload, '$.messageId') END`
 
-export const QUEUED_ROWS_OF_A_MESSAGE = `FROM events INDEXED BY events_queued_message_idx
+const QUEUED_ROWS_NAMING = `FROM events INDEXED BY events_queued_message_idx
   WHERE session_id = @target AND type IN ('message_queued', 'message_unqueued')
-    AND ${QUEUED_MESSAGE_ID} = @messageId`
+    AND ${QUEUED_MESSAGE_ID}`
+
+export const QUEUED_ROWS_OF_A_MESSAGE = `${QUEUED_ROWS_NAMING} = @messageId`
+
+/** The same rows for several messages of one conversation, `@messageIds` a JSON list, each with its id. */
+export const QUEUED_ROWS_OF_MESSAGES = `SELECT ${QUEUED_MESSAGE_ID} AS message, type, payload
+  ${QUEUED_ROWS_NAMING} IN (SELECT value FROM json_each(@messageIds))`
 
 /**
  * The index behind {@link QUEUED_ROWS_OF_A_MESSAGE}, made at open with the routing indexes, outside

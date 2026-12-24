@@ -238,6 +238,10 @@ function fakeBridge() {
         readAt: 1_700_000_000_000,
       }
     },
+    whatBecameOfHeldMessages: async ({ messages }) => {
+      calls.push('whatBecameOfHeldMessages')
+      return messages.map(() => 'waiting' as const)
+    },
     readWorkspace: async () => {
       calls.push('readWorkspace')
       return {

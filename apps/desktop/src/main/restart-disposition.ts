@@ -48,6 +48,15 @@ interface CutFacts {
 export const A_RESTART_LEFT_THE_MESSAGE_WAITING =
   'the app stopped while this message was still waiting to be sent'
 
+/** Why a message says it ended when its conversation stopped while the message was going out. */
+export const A_STOP_CUT_THE_MESSAGE_GOING_OUT =
+  'the conversation stopped while this message was already being sent, so it may ' +
+  'have reached the agent — nothing can come back either way'
+
+/** Why a message says it ended where another conversation took its receiver's place. */
+export const THE_MESSAGE_WENT_TO_ITS_REPLACEMENT =
+  'this conversation could never be reopened, so it went to the conversation that took its place'
+
 /** How long before a launch a turn this app cut may have been cut, for the launch to continue it. */
 const A_CUT_TURN_IS_CONTINUED_WITHIN_MS = 60 * 60_000
 

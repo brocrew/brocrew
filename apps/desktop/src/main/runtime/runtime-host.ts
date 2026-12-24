@@ -480,6 +480,7 @@ import type {
   RulesBaseline,
 } from '../../shared/agent-rules'
 import type { LastReported, WhoCalledWhom } from '../../shared/who-called-whom'
+import type { HeldMessage, HeldMessageFate } from '../../shared/held-messages'
 import {
   type ForestNodesPage,
   type ForestReading,
@@ -3614,6 +3615,10 @@ export class RuntimeHost implements LiveHost {
     const underItsOpenWork = await this.workReads.underItsOpenWork(sessionId, given)
     // Stamped last, after every read.
     return { ...answer, underItsOpenWork, readAt: Date.now() }
+  }
+
+  whatBecameOfHeldMessages(messages: readonly HeldMessage[]): readonly HeldMessageFate[] {
+    return this.deps.store.whatBecameOfHeldMessages(messages)
   }
 
   recordWhatTheOlderOnesRan(): Promise<{ recorded: number; noRecordLeft: number }> {

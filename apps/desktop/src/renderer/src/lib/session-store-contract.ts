@@ -6,6 +6,7 @@ import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../../../sha
 import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ComputedRef, Ref } from 'vue'
+import type { HeldMessages } from './held-messages'
 import type { WhoCalledWhom } from '../../../shared/who-called-whom'
 import type { LimitsDisplayAnswer } from '../../../shared/limits-display'
 import type { RecentActivityReading } from '../../../shared/recent-activity'
@@ -210,6 +211,8 @@ export interface SessionStore {
   workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut> | null>
   /** One aggregate read, so the band has a single `readAt`. `null` when the read did not answer. */
   whoCalledWhom(sessionId: string): Promise<WhoCalledWhom | null>
+  /** What became of the held messages whose rows are on screen. */
+  readonly heldMessages: HeldMessages
   /** `false` when the host call failed or this window holds no record. */
   send(
     sessionId: string,

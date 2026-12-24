@@ -545,6 +545,7 @@ export function foldEvent(
           : {}),
         kind: isAgentMessageKind(event.kind) ? event.kind : null,
         delivery: event.delivery === 'sent' || event.delivery === 'queued' ? event.delivery : null,
+        ...(isAnId(event.messageId) ? { messageId: event.messageId } : {}),
         // ⚑ **678 · the words** — read as the stored value is, like every field above.
         text: typeof event.text === 'string' ? event.text : null,
         clipped: typeof event.text === 'string' && event.clipped === true,

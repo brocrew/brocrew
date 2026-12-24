@@ -19,6 +19,7 @@ import { pieceSays } from './relayed-turn'
 import { TO_WORD } from './from-outside'
 import { asAHeading, undoneBy, undoneWord } from './undone-call'
 import { pieceNumbersOf } from '../../../shared/piece-called'
+import type { HeldMessageFate } from '../../../shared/held-messages'
 import type { WorkEdge } from '../../../shared/who-called-whom'
 
 /**
@@ -185,8 +186,10 @@ export function outgoingCard(
    * a label went to.
    */
   gaveOut: readonly WorkEdge[] | null = null,
+  /** What the receiver's rows say became of a held message; undefined until they are read. */
+  became?: HeldMessageFate,
 ): OutgoingCardReading {
-  const state = stateOf(item, words)
+  const state = stateOf(item, words, became)
   const receipt =
     PRINTS_RECEIPT.has(state) && item.result !== null ? whatItWasTold(item.result, item.told) : null
   if (words.tool === 'give_work') {
@@ -254,7 +257,8 @@ export function outgoingCard(
     // The host's flag, not a length check.
     bodyIsCut: recorded === null ? excerpt?.cut === true : sent?.clipped === true,
     wholeBrief: null,
-    receipt,
+    // A held message's answer says it is waiting, whatever became of it since.
+    receipt: sent?.delivery === 'queued' ? null : receipt,
     where: sent === null ? null : workIsWith({ owner: sent.toConversation }, held),
     resources: [],
     inputsOn: null,
@@ -304,10 +308,20 @@ export function readItWholeIn(recipient: string): string {
 /** A direct jump could not find a brief card to show. */
 export const OPEN_BRIEF_MISSED = 'Couldn’t reach that brief.'
 
+/** A held message's row; it says nothing where the receiver's rows can't tell. */
+const HELD_MESSAGE_STATE: Readonly<Record<HeldMessageFate, OutgoingState>> = {
+  waiting: 'held',
+  sent: 'sent',
+  'not-sent': 'not-done',
+  'maybe-sent': 'not-known',
+  'not-found': 'answered',
+}
+
 /** A reply reads delivered only when it went to a known conversation or profile. */
 function stateOf(
   item: Pick<ToolItem, 'result' | 'unfinished' | 'told' | 'refusalRail'>,
   words: OutgoingCardWords,
+  became: HeldMessageFate | undefined,
 ): OutgoingState {
   // Only the give's own receipt sentence says how it went; anything else is printed.
   if (words.tool === 'give_work' && item.result?.ok === true) {
@@ -324,7 +338,8 @@ function stateOf(
     (words.taken !== null || tookOnSaid(item.result.summary) !== null)
   )
     return 'taken-on'
-  if (words.tool === 'message_agent' && words.sent?.delivery === 'queued') return 'held'
+  if (words.tool === 'message_agent' && words.sent?.delivery === 'queued')
+    return became === undefined ? 'answered' : HELD_MESSAGE_STATE[became]
   if (words.tool === 'message_agent' && words.sent?.delivery === 'sent') return 'sent'
   if (words.tool === 'reply_to_parent' && words.reply !== null) {
     if (words.reply.undelivered !== undefined) return 'not-delivered'

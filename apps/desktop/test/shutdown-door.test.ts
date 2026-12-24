@@ -100,6 +100,7 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   recentActivity: { kind: 'recentActivity', from: 0, to: 1 },
   workGivenBy: { kind: 'workGivenBy', sessionId: SESSION },
   whoCalledWhom: { kind: 'whoCalledWhom', sessionId: SESSION },
+  whatBecameOfHeldMessages: { kind: 'whatBecameOfHeldMessages', messages: [] },
   readWorkspace: { kind: 'readWorkspace' },
   whatIsBeingDone: { kind: 'whatIsBeingDone' },
   whatEachConversationIsWaitingOn: { kind: 'whatEachConversationIsWaitingOn' },
