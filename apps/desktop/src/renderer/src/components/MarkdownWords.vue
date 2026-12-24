@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { renderChatMarkdown, renderChatMarkdownAsWritten } from '../lib/markdown'
+import { headingLinkPressed } from '../lib/heading-links'
 import { documentClicked, documentsNamedIn } from '../lib/the-documents-a-reply-names'
 import { useClientMessagePaths, usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 
@@ -37,6 +38,7 @@ function clicked(event: MouseEvent): void {
   // Links keep their own action when these words are inside a navigable preview.
   if (event.target instanceof Element && event.target.closest('.md-chat a, .md-chat button'))
     event.stopPropagation()
+  if (headingLinkPressed(event)) return
   const resource = documentClicked(event.target)
   if (resource === null) return marked.clicked(event)
   event.preventDefault()
