@@ -33,6 +33,11 @@ import { shallowReactive, type InjectionKey } from 'vue'
 
 /** Said where the press was made, once the Mac has said it never came. */
 const NOT_SENT = 'Not sent. Try again.'
+/** Taking a message back is not sending: here "not sent" would say the message is not going out. */
+const NOT_TAKEN_BACK: { readonly [kind in PhoneCommand['kind']]?: string } = {
+  cancelQueuedMessage: 'Not cancelled. Try again.',
+  takeBackAndStop: 'Not stopped. Try again.',
+}
 const ASK_AGAIN_MS = 1_000
 /** Said when a pasted picture could not be sent to the Mac. */
 const NOT_PASTED = 'Choose a file to attach.'
@@ -88,12 +93,13 @@ export function phoneClient() {
    */
   function answerTo<K extends PhoneCommand['kind']>(
     name: string,
+    whenLost = NOT_SENT,
   ): Promise<RuntimeCommandResult<K>> {
     return new Promise((resolve, reject) => {
       presses.set(name, (answer) => {
         presses.delete(name)
         messages.delete(name)
-        if ('lost' in answer) reject(new Error(NOT_SENT))
+        if ('lost' in answer) reject(new Error(whenLost))
         else if ('error' in answer) reject(new Error(answer.error))
         else resolve(answer.value as RuntimeCommandResult<K>)
       })
@@ -104,7 +110,7 @@ export function phoneClient() {
   ): Promise<RuntimeCommandResult<K>> {
     const madeOn = link
     const name = `${madeOn}/${++pressCount}`
-    const answer = answerTo<K>(name)
+    const answer = answerTo<K>(name, NOT_TAKEN_BACK[input.kind])
     if ('text' in input)
       messages.set(name, {
         press: name,
@@ -274,11 +280,11 @@ export function phoneClient() {
       sendInterrupting: (input) =>
         command<'sendInterrupting'>({ kind: 'sendInterrupting', ...input }),
       queueMessage: (input) => command<'queueMessage'>({ kind: 'queueMessage', ...input }),
+      interrupt: (input) => command<'interrupt'>({ kind: 'interrupt', ...input }),
+      cancelLaunch: (input) => command<'cancelLaunch'>({ kind: 'cancelLaunch', ...input }),
       cancelQueuedMessage: (input) =>
         command<'cancelQueuedMessage'>({ kind: 'cancelQueuedMessage', ...input }),
       takeBackAndStop: (input) => command<'takeBackAndStop'>({ kind: 'takeBackAndStop', ...input }),
-      interrupt: (input) => command<'interrupt'>({ kind: 'interrupt', ...input }),
-      cancelLaunch: (input) => command<'cancelLaunch'>({ kind: 'cancelLaunch', ...input }),
       onEvent(listener) {
         events.add(listener)
         return () => void events.delete(listener)
