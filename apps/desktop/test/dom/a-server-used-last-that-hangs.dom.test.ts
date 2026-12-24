@@ -114,7 +114,7 @@ async function door(lastUsed: ProviderConnection, team?: { profileId: string; na
             ? null
             : h(NewConversation, {
                 ...(team ? { team } : {}),
-                busy: false,
+                busy: team ? false : launch.resolving.value,
                 error: null,
                 draft: 'Keep my draft.',
                 handing,
@@ -150,6 +150,15 @@ async function door(lastUsed: ProviderConnection, team?: { profileId: string; na
       view.all('send-blocked').map((one) => one.innerText.trim()),
       view.all('model-picker-face').map((one) => one.innerText.trim()),
     ],
+    /** Every later read finds it back, and deciding what the page starts on takes a moment. */
+    comesBack: () => {
+      read.mockImplementation(async () => answer(lastUsed))
+      const decided = api.resolveProviderLaunch
+      api.resolveProviderLaunch = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        return decided()
+      }
+    },
     firstAnswer: () => first(answer(lastUsed)),
     answers: (auth?: AuthState) => {
       first(answer(lastUsed, auth))
@@ -243,3 +252,27 @@ it('waits as before for a connection on this computer', async () => {
   await settle()
   expect(view.q('model-picker-face').textContent).toContain('Subscription')
 })
+
+it.each(['prompt-input', 'server-folder'])(
+  'keeps the caret in %s when a disconnected server is back',
+  async (field) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const { view, answers, comesBack } = await door(SERVER)
+      answers({ state: 'unknown', reason: 'Disconnected.', server: 'disconnected' })
+      await settle()
+      const typedIn = view.q(field)
+      typedIn.focus()
+      expect(document.activeElement).toBe(typedIn)
+      comesBack()
+      vi.advanceTimersByTime(30_000)
+      await settle()
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      await settle()
+      expect(view.all('send-blocked').map((one) => one.innerText)).toEqual([])
+      expect(document.activeElement).toBe(typedIn)
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)

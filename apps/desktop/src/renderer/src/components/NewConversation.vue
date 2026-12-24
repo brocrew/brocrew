@@ -392,11 +392,14 @@ const providerChecks = computed(() =>
     ),
   })),
 )
-/** The server the page starts on, when it could not be reached. */
-const unreachedServer = computed(() => {
+/** The server the page starts on, when it could not be reached, and whether it was before. */
+const unreached = computed(() => {
   const row = launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)
-  return row?.auth?.state === 'unknown' && row.auth.server !== undefined ? row.name : null
+  return row?.auth?.state === 'unknown' && row.auth.server !== undefined
+    ? { name: row.name, disconnected: row.auth.server === 'disconnected' }
+    : null
 })
+const unreachedServer = computed(() => unreached.value?.name ?? null)
 /** The way back from a server that could not be reached: check it again, then read its list. */
 const checkingServer = ref(false)
 async function checkServer(): Promise<void> {
@@ -417,6 +420,23 @@ async function checkServer(): Promise<void> {
     checkingServer.value = false
   }
 }
+/** How often a disconnected server is asked again by itself: as often as for an open conversation. */
+const SERVER_RETRY_MS = 30_000
+watch(
+  () => unreached.value?.disconnected === true,
+  (disconnected, _before, onCleanup) => {
+    if (!disconnected) return
+    const retry = setInterval(() => {
+      void lists.value.read(props.defaultProvider, profileId.value, {
+        afresh: true,
+        quiet: true,
+        connectionId: readConnectionId.value,
+      })
+    }, SERVER_RETRY_MS)
+    onCleanup(() => clearInterval(retry))
+  },
+  { immediate: true },
+)
 /** What keeps the key a provider would start on from working, in its own words. */
 function keyProblem(provider: Provider): string | null {
   const onThePage = provider === props.defaultProvider

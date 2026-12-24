@@ -334,7 +334,10 @@ export class AgentKnowledgeAndSettings {
           async (row) =>
             [
               row.id,
-              elsewhere(row) ? held(row) : await this.deps.door.ownStanding(row.id),
+              // The server asked just now isn't asked twice: two answers could disagree.
+              elsewhere(row) || (row.sshHost != null && row.id === judged.answers && held(row))
+                ? held(row)
+                : await this.deps.door.ownStanding(row.id),
             ] as const,
         ),
       ),

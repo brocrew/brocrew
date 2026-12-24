@@ -63,10 +63,12 @@ export function useLaunchProvider(
   async function resolveFrontDoor(): Promise<void> {
     if (!enabled()) return
     const ours = ++frontDoorChoiceRead
-    frontDoorResolving.value = true
+    const { provider: askedProvider, connectionId } = launchChoices.value
+    const pick = JSON.stringify([askedProvider, connectionId])
+    // Deciding again on what is already shown leaves the page open to type in.
+    frontDoorResolving.value = pick !== shownFor
     frontDoorChoiceError.value = null
     try {
-      const { provider: askedProvider, connectionId } = launchChoices.value
       const answer = await modelLists.resolve({
         profileId: DEFAULT_PROFILE_ID,
         askedProvider,
@@ -90,7 +92,6 @@ export function useLaunchProvider(
         ) as Record<Provider, boolean | null>
         // A sign-in on screen is about the provider shown, whose signed-out answer must not move
         // the door off it: only the person's own pick does.
-        const pick = JSON.stringify([askedProvider, connectionId])
         if (!signInUp() || pick !== shownFor) frontDoorProvider.value = answer.provider
         if (connectionId === undefined) lastUsedConnection.value = answer.connectionId
         shownFor = pick
