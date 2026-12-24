@@ -118,6 +118,8 @@ export function sessionState(handle: SessionHandle, onTheAppsMachine = false): R
 export interface RemoteEvent {
   state: RemoteSessionState
   event?: RuntimeEvent
+  /** Which event of its session this is, counted from 1. An older host sends none. */
+  n?: number
   accepted?: string
   ended?: true
   error?: string
