@@ -175,12 +175,14 @@ it('says each index it builds with its seconds and size, and nothing once they a
   const { db } = aWorld('covering-indexes-said-')
   const said: string[] = []
   createRoutingParentIndex(db, undefined, (line) => said.push(line))
-  for (const line of said) expect(line).toMatch(/^built the index \w+ in \d+\.\d s, \d+ MB$/)
-  const names = said.map((line) => line.split(' ')[3])
+  // On Windows the file is first read through once, which says so; the builds are the rest.
+  const builds = () => said.filter((line) => !/ the file through/.test(line))
+  for (const line of builds()) expect(line).toMatch(/^built the index \w+ in \d+\.\d s, \d+ MB$/)
+  const names = builds().map((line) => line.split(' ')[3])
   expect(new Set(names).size).toBe(names.length)
   for (const { name } of COVER_INDEXES) expect(names).toContain(name)
   createRoutingParentIndex(db, undefined, (line) => said.push(line))
-  expect(said).toHaveLength(names.length)
+  expect(builds()).toHaveLength(names.length)
 })
 
 it('drops the indexes earlier builds made, and reads the same without them', () => {
