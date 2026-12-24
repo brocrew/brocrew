@@ -1326,6 +1326,14 @@ export class RuntimeHost implements LiveHost {
     const leftRunning = this.restartCuts.whatACrashLeftRunning(
       new Set([...elsewhere, ...remoteStillOpen]),
     )
+    // The turns the stop found open, whether or not cuts are kept for continuing them.
+    const turnsFoundOpen = store
+      .whatACrashLeftRunning(new Set([...elsewhere, ...remoteStillOpen]))
+      .flatMap((left) =>
+        left.turn === null || left.lastAt === null
+          ? []
+          : [{ sessionId: left.sessionId, turn: left.turn.id, lastAt: left.lastAt }],
+      )
     let orphans = 0
     let stranded = 0
     const quitClosed = this.deps.store.whatTheQuitClosed()
@@ -1381,11 +1389,10 @@ export class RuntimeHost implements LiveHost {
     // After the work they held is settled, because a piece's stall reads the rows in order. A cut a
     // continuation is planned for is marked if the continuation is let go, not before.
     const markWhatTheStopCut = (only?: string): void => {
-      for (const left of leftRunning) {
-        if (left.turn === null || continuing.has(left.sessionId)) continue
-        if (only !== undefined && left.sessionId !== only) continue
-        if (left.lastAt === null || launchedAt - left.lastAt > RESTART_STOPPED_WITHIN_MS) continue
-        this.deps.store.markTheCutTurn(left.sessionId, left.turn.id, repairTime())
+      for (const { sessionId, turn, lastAt } of turnsFoundOpen) {
+        if (continuing.has(sessionId) || (only !== undefined && sessionId !== only)) continue
+        if (launchedAt - lastAt > RESTART_STOPPED_WITHIN_MS) continue
+        this.deps.store.markTheCutTurn(sessionId, turn, repairTime())
       }
     }
     const repairWork = (owners?: ReadonlySet<string>): void => {

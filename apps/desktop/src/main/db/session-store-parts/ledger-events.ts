@@ -442,12 +442,27 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
    * so a second ask writes nothing. The turn's own record stays `unknown`, which is what a cut turn
    * is read by.
    */
+  const selectLastRowOfATurn = db.prepare(
+    `SELECT max(ordinal) AS last FROM events INDEXED BY events_turn_idx
+      WHERE session_id = ? AND turn_id = ? AND generation = ?`,
+  )
+  const selectATurnRowAfter = db.prepare(
+    `SELECT 1 AS yes FROM events WHERE session_id = ? AND generation = ? AND ordinal > ?
+        AND type = 'turn' LIMIT 1`,
+  )
   const markTheCutTurnTx = db.transaction(
     (sessionId: string, turnId: string, at: number): boolean => {
       const ended = howATurnEnded(sessionId, turnId)
       if (ended === null || ended.ending !== 'unknown' || ended.theAppsWord) return false
       if (theNewestTurn(sessionId) !== turnId) return false
       const generation = activeGeneration(sessionId)
+      // A mark written after the turn was closed belongs to no turn, so it is found by its place.
+      const last = (
+        selectLastRowOfATurn.get(sessionId, turnId, generation) as { last: number | null }
+      ).last
+      if (last !== null && selectATurnRowAfter.get(sessionId, generation, last) !== undefined) {
+        return false
+      }
       const max = selectMaxOrdinal.get(sessionId, generation) as
         { max_ordinal: number | null } | undefined
       appendTx(
