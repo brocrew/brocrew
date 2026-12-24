@@ -31,9 +31,19 @@ afterEach(async () => {
 })
 
 function links() {
-  const toHost = new PassThrough()
-  const toApp = new PassThrough()
-  return { app: new RemoteLink(toApp, toHost), host: new RemoteLink(toHost, toApp) }
+  const [fromApp, toHost] = [new PassThrough(), new PassThrough()]
+  const [fromHost, toApp] = [new PassThrough(), new PassThrough()]
+  fromApp.pipe(toHost)
+  fromHost.pipe(toApp)
+  return {
+    app: new RemoteLink(toApp, fromApp),
+    host: new RemoteLink(toHost, fromHost),
+    /** Nothing arrives any more on either side, and the host doesn't notice. */
+    loseUnnoticed: () => {
+      fromApp.unpipe(toHost)
+      fromHost.unpipe(toApp)
+    },
+  }
 }
 
 function endpointCalls() {
@@ -50,7 +60,7 @@ async function throughTheHost(
   tools: AgentToolset,
   around?: AroundToolCall,
 ) {
-  const { app, host } = links()
+  const { app, host, loseUnnoticed } = links()
   const fq = new FakeQuery()
   let options!: Options
   const runtime = new ClaudeRuntime(
@@ -93,7 +103,7 @@ async function throughTheHost(
   ends.push(() => client.close())
   const transport = new StreamableHTTPClientTransport(new URL(config.url))
   await client.connect(transport)
-  return { app, handle, client, config, asks, events, options, turns, transport }
+  return { app, handle, client, config, asks, events, options, turns, transport, loseUnnoticed }
 }
 
 async function reattach(
@@ -392,6 +402,89 @@ it.each(HOSTS)(
       content: [{ type: 'text', text: 'answered' }],
     })
     expect(first.transport.sessionId).toBe(session)
+  },
+)
+
+it.each(HOSTS)(
+  'calls that went into a link nobody knew was lost end once the Mac is back %s',
+  async (_where, local) => {
+    const call = vi.fn(async () => ({ text: 'answered' }))
+    const tools = toolset(call)
+    const first = await throughTheHost(local, tools)
+    first.loseUnnoticed()
+    const own = first.client.callTool({ name: 'echo', arguments: {} })
+    const outside = new URL(first.config.url)
+    outside.pathname = `/${first.handle.serverSessionKey}/outside`
+    const another = fetch(outside, { method: 'POST', body: '{}' }).then(
+      (reply) => reply.status,
+      () => 'ended',
+    )
+    const tool = '"tools/call"'
+    const left = () =>
+      first.asks.mock.calls.flatMap(([, asked]) => {
+        const { server, body = '' } = asked as { server?: string; body?: string }
+        if (server === 'outside') return ['outside']
+        return Buffer.from(body, 'base64').toString().includes(tool) ? ['own'] : []
+      })
+    await vi.waitFor(() => expect(left().sort()).toEqual(['outside', 'own']))
+    first.app.close()
+    await reattach(first, tools, local)
+    expect(await atOnce(own)).toEqual({
+      content: [{ type: 'text', text: 'The BroCrew call was interrupted.' }],
+    })
+    expect(await atOnce(another)).toBe('ended')
+    expect(call).not.toHaveBeenCalled()
+    expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
+      content: [{ type: 'text', text: 'answered' }],
+    })
+  },
+)
+
+it.each(HOSTS)(
+  'a call being answered goes on while another conversation is met again %s',
+  async (_where, local) => {
+    const first = links()
+    const fake = new FakeRuntime('codex')
+    const start = vi.spyOn(fake, 'start')
+    const turns = turnOperations({ runtimeFor: () => fake, onTheAppsMachine: local })
+    turns.bind(first.host)
+    let started = false
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const tools = toolset(async () => {
+      started = true
+      await held
+      return { text: 'finished' }
+    })
+    const before = createRemoteRuntime('codex', first.app, { onTheAppsMachine: local })
+    const launch = { cwd: '/tmp/x', providerHome: '/tmp/x/home', agentTools: tools }
+    const [asking, other] = [await before.start(launch), await before.start(launch)]
+    const address = await start.mock.calls[0]![0].agentTools!.atHost!()
+    first.loseUnnoticed()
+    first.app.close()
+    const next = links()
+    turns.bind(next.host)
+    const after = createRemoteRuntime('codex', next.app, { onTheAppsMachine: local })
+    const meet = (handle: typeof asking) =>
+      after.reconnect(handle.serverSessionKey, tools, '/tmp/x', undefined, handle)
+    const met = [await meet(asking)]
+    const client = new Client({ name: 'fictional-codex', version: '1' })
+    ends.push(async () => {
+      release()
+      await client.close()
+      for (const { session } of met) await session?.close()
+      for (const link of [first, next]) {
+        link.app.close()
+        link.host.close()
+      }
+    })
+    await client.connect(new StreamableHTTPClientTransport(new URL(address)))
+    const answer = client.callTool({ name: 'echo', arguments: {} })
+    await vi.waitFor(() => expect(started).toBe(true))
+    met.push(await meet(other))
+    expect(await atOnce(answer)).toBe('still pending')
+    release()
+    expect(await answer).toEqual({ content: [{ type: 'text', text: 'finished' }] })
   },
 )
 
