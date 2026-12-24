@@ -10,9 +10,11 @@ import {
 } from '@brobot2/shared/remote-server'
 import { turnOperations } from '@brobot2/runtime/remote'
 import { RemoteLink } from '@brobot2/shared/remote-link'
+import type { Provider } from '@brobot2/shared'
 import { bridge, listen, type Operations } from './listen'
 import { agentHostReadiness, type AgentHostFacts, type AgentHostProvider } from './readiness'
 import type { agentHostFolders } from './agent-folders'
+import { refusedSignIns } from './refused-sign-ins'
 
 interface AgentHostDeps extends AgentHostFacts {
   /** This program's own file: its socket is beside it. */
@@ -21,6 +23,7 @@ interface AgentHostDeps extends AgentHostFacts {
   /** How many turns are running now. */
   readonly running: () => number
   readonly turns?: ReturnType<typeof turnOperations>
+  readonly refusedSignIns?: ReturnType<typeof refusedSignIns>
   readonly agents?: ReturnType<typeof agentHostFolders>
   /** What `rules` answers: the rules kept for this connection. */
   readonly rules?: Operations
@@ -47,14 +50,17 @@ export function systemDeps(
   agents?: ReturnType<typeof agentHostFolders>,
   rules?: Operations,
 ): AgentHostDeps {
+  const refused = refusedSignIns((name) => providers[name]?.savedSignIn?.() ?? null)
   const turns = turnOperations({
     runtimeFor: (name) => providers[name]!.runtime!(),
     afterStart: agents?.afterStart,
+    follow: refused.follow,
   })
   return {
     bundlePath: process.argv[1]!,
     providers,
     turns,
+    refusedSignIns: refused,
     agents,
     rules,
     running: turns.running,
@@ -89,7 +95,12 @@ export async function runAgentHost(argv: readonly string[], deps: AgentHostDeps)
   const version = agentHostVersion(readFileSync(deps.bundlePath))
   const operations: Operations = {
     status: (): AgentHostStatus => ({ version, running: deps.running() }),
-    readiness: (args) => agentHostReadiness(providerNamed(deps, args), deps),
+    readiness: (args) =>
+      agentHostReadiness(
+        providerNamed(deps, args),
+        deps,
+        deps.refusedSignIns?.holds((args as { provider: Provider }).provider),
+      ),
     models: (args) => providerNamed(deps, args).models(),
     ...(deps.agents ? { prepare: deps.agents.prepare } : {}),
   }

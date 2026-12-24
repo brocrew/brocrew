@@ -72,6 +72,8 @@ export type AuthState =
        */
       readonly reason: string
       readonly timedOut?: true
+      /** The program itself says that only a new sign-in helps. */
+      readonly asksToSignIn?: true
       /**
        * On a connection to a server: it could not be reached or set up, or the link to a server that
        * answered before has dropped.

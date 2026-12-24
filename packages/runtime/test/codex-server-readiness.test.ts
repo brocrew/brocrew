@@ -6,7 +6,11 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { AGENT_HOST_INSTALL_LIMIT_MS, shellQuoted } from '@brobot2/shared/remote-server'
 import type { AuthState } from '../src/auth-state'
 import { CODEX_PROTOCOL_VERSION } from '../src/codex/protocol-version'
-import { codexServerReadiness, type CodexServerSeams } from '../src/codex/server-readiness'
+import {
+  codexAgentHostProvider,
+  codexServerReadiness,
+  type CodexServerSeams,
+} from '../src/codex/server-readiness'
 
 const ARM_BINARY = `codex/${CODEX_PROTOCOL_VERSION}/node_modules/@openai/codex-linux-arm64/vendor/aarch64-unknown-linux-musl/bin/codex`
 const X64_BINARY = `codex/${CODEX_PROTOCOL_VERSION}/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex`
@@ -165,6 +169,40 @@ it('is not signed in when Codex has no sign-in or its sign-in is stale', async (
       command: `CODEX_HOME=${shellQuoted(join(root, 'codex-home'))} ${shellQuoted(join(root, ARM_BINARY))} login --device-auth`,
     })
   }
+})
+
+it('gives the sign-in command for a sign-in Codex refused, whatever Codex says of it', async () => {
+  await withTheProgram()
+  for (const said of [SIGNED_IN, { state: 'unknown', reason: 'No answer.' }] as const) {
+    signIn = said
+    expect(await codexServerReadiness(seams(), true)).toEqual({
+      state: 'not-signed-in',
+      reason: 'The sign-in on this server was refused. Sign in again.',
+      command: expect.stringContaining('login --device-auth') as string,
+    })
+  }
+})
+
+it('gives the command too when Codex itself says that only a new sign-in helps', async () => {
+  await withTheProgram()
+  signIn = { state: 'unknown', reason: 'No answer.', asksToSignIn: true }
+  expect(await codexServerReadiness(seams())).toMatchObject({
+    state: 'not-signed-in',
+    reason: 'The sign-in on this server was refused. Sign in again.',
+  })
+})
+
+it('tells the saved sign-in from the next one saved, and from none', () => {
+  const { savedSignIn } = codexAgentHostProvider(root, '/node/bin', () => {
+    throw new Error('No runtime is asked for.')
+  })
+  expect(savedSignIn()).toBeNull()
+  mkdirSync(join(root, 'codex-home'))
+  writeFileSync(join(root, 'codex-home', 'auth.json'), 'fictional')
+  const first = savedSignIn()
+  expect(savedSignIn()).toBe(first)
+  writeFileSync(join(root, 'codex-home', 'auth.json'), 'another fictional one')
+  expect(savedSignIn()).not.toBe(first)
 })
 
 it.skipIf(process.platform === 'win32')(
