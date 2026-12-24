@@ -38,7 +38,7 @@ import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
  * ⚑ Fake values only: no key, token or login is read or written by any test here.
  */
 
-const noticesFor = (...events: RuntimeEvent[]): NoticeItem[] => {
+const noticesFor = (...events: TranscriptEvent[]): NoticeItem[] => {
   const state = createTranscript()
   for (const event of events)
     applyEvent(
@@ -86,6 +86,22 @@ describe('§1 · the conversation’s notice names the credential Codex refused'
       'This profile’s sign-in was rejected, so this conversation cannot continue. Start a new conversation to sign in again — the launcher will offer it.',
     )
   })
+
+  it.each([{ onAKey: true }, { onAKey: false }])(
+    'said once for a message, however often Codex tries ($onAKey)',
+    ({ onAKey }) => {
+      const tries = [REFUSED(onAKey), REFUSED(onAKey), REFUSED(onAKey)]
+      const message = (text: string): TranscriptEvent => ({ type: 'user_turn', text })
+      const said = noticesFor(
+        started('codex'),
+        message('One.'),
+        ...tries,
+        message('Two.'),
+        ...tries,
+      )
+      expect(said.filter((notice) => notice.level === 'error')).toHaveLength(2)
+    },
+  )
 })
 
 describe('§1b · a refused sign-in this app replaces by itself says so', () => {
