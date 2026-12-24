@@ -435,9 +435,9 @@ export function waitingOnYouCards<Conversation extends ConversationWithCards>(
 ): AttentionRequest[] {
   const here = attentionQueue(live, standingFor, nameOf).map((row) => {
     const press = pressed.get(row.key)
-    return row.refused === null && press?.refused && press.cardOrdinal === row.card?.ordinal
-      ? { ...row, refused: press.refused }
-      : row
+    if (!row.card || row.refused !== null || !press?.refused) return row
+    if (press.cardOrdinal !== row.card.ordinal) return row
+    return { ...row, refused: press.refused, card: { ...row.card, refused: press.refused } }
   })
   const there = cards.flatMap((card) => {
     const { sessionId, asked } = card

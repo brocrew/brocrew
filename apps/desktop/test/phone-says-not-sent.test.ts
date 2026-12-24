@@ -228,7 +228,7 @@ function aStart() {
         provider: 'claude',
         models: [],
         notAsked: null,
-        lastPicked: null,
+        lastPicked: { model, effort: null },
         startsOn: null,
         standIn: null,
       },
