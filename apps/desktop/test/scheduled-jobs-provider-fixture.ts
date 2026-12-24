@@ -32,6 +32,8 @@ interface ProviderControl {
   keys?: FakeKeys
   /** While set, a conversation with nothing picked runs on the provider's built-in key. */
   onTheKey?: boolean
+  /** Called each time the double has issued a handle, so a test can wait for the start itself. */
+  aHandleCame?: () => void
 }
 
 type KeyDeps = Required<Pick<TestKeys, 'status' | 'remove' | 'set' | 'read'>>
@@ -92,6 +94,7 @@ class ProviderDouble extends FakeRuntime {
   override async start(options: StartOptions): Promise<FakeSessionHandle> {
     const handle = await super.start(options)
     this.handles.push(handle)
+    this.control.aHandleCame?.()
     return handle
   }
   override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
@@ -103,6 +106,7 @@ class ProviderDouble extends FakeRuntime {
     if (this.control.holdResume !== undefined) await this.control.holdResume
     const handle = await super.resume(ref, options)
     this.handles.push(handle)
+    this.control.aHandleCame?.()
     return handle
   }
 }
