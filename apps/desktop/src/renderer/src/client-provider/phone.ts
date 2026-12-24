@@ -34,8 +34,8 @@ import { shallowReactive, type InjectionKey } from 'vue'
 /** Said where the press was made, once the Mac has said it never came. */
 const NOT_SENT = 'Not sent. Try again.'
 const ASK_AGAIN_MS = 1_000
-/** The page doesn't take a pasted picture. */
-const PASTED_PICTURE = 'Choose a file to attach.'
+/** Said when a pasted picture could not be sent to the Mac. */
+const NOT_PASTED = 'Choose a file to attach.'
 const kindsPressed: ReadonlySet<string> = new Set(PHONE_PRESSES)
 
 /** A message on its way, named so that the page can ask after it even when it was loaded again. */
@@ -203,7 +203,12 @@ export function phoneClient() {
       }
       return verdicts
     },
-    pasteImage: async () => ({ refusal: PASTED_PICTURE, summary: PASTED_PICTURE }),
+    async pasteImage(input, picture) {
+      const sent = picture?.size
+        ? await handFile(picture, picture.name, input?.cwd).catch(() => [])
+        : []
+      return sent[0] ?? { refusal: NOT_PASTED, summary: NOT_PASTED }
+    },
     voice: {
       supported: false,
       start: async () => ({ ok: false, error: 'unavailable' }),
