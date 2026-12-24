@@ -194,12 +194,15 @@ export function foldEvent(
     }
 
     case 'message_queued': {
-      if (
-        event.sendInProgress !== undefined &&
-        event.messageId !== undefined &&
-        heldMessageNamed(state, event.messageId) !== undefined
-      )
+      const shown =
+        event.sendInProgress === undefined || event.messageId === undefined
+          ? undefined
+          : heldMessageNamed(state, event.messageId)
+      if (shown !== undefined) {
+        if (event.sentAs === undefined) delete shown.unsettled
+        else shown.unsettled = true
         return
+      }
       // Not sent, and shown as not sent (077). It arrives on the stream like everything else, so a
       // message queued live and the same message replayed on resume land by the same path.
       state.items.push({

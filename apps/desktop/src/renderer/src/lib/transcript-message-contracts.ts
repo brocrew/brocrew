@@ -179,6 +179,8 @@ export interface QueuedItem {
   attachments?: HandedPath[]
   /** A more specific reason than the outcome word, from the event's `detail`. */
   detail?: string
+  /** Its link to the server was lost under way: whether it arrived is not known yet. */
+  unsettled?: true
   /**
    * The work report an app-queued held message carries (see WorkReportItem), so the held row
    * is headed like the turn it becomes and not as "You".

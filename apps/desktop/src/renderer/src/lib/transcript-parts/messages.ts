@@ -614,6 +614,7 @@ export function queuedProvenance(
     | 'answeredQuestion'
     | 'attribution'
     | 'says'
+    | 'sentAs'
   >,
 ): Omit<QueuedItem, 'kind' | 'id' | 'text' | 'outcome' | 'detail'> {
   const movedFrom = moveOriginOf(event.movedFrom)
@@ -624,6 +625,7 @@ export function queuedProvenance(
     ...(movedFrom === undefined ? {} : { movedFrom }),
     ...(event.messageId === undefined ? {} : { messageId: event.messageId }),
     ...(event.attachments ? { attachments: event.attachments } : {}),
+    ...(event.sentAs === undefined ? {} : { unsettled: true as const }),
     ...(isAWorkReport(event.work) ? { report: event.work } : {}),
     ...(relayed ? { relayed: true as const, ...relayNavigation(event.relayedFrom) } : {}),
     ...(relayer === undefined ? {} : { relayedFromProfile: relayer }),

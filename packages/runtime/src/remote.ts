@@ -4,6 +4,7 @@ export {
   aServerNotReached,
   RemoteSessionDisconnected,
   ServerNotReached,
+  theNumberItLeftWith,
 } from './remote/errors'
 export { turnOperations } from './remote/server'
 export type { ForwardedServer, PluginCallFiles, PluginCallResult } from './remote/forward'

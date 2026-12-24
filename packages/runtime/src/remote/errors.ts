@@ -8,11 +8,22 @@ import type { SessionRef } from '../session-ref'
 
 /** The client lost delivery while the session may still be running on its server. */
 export class RemoteSessionDisconnected extends Error {
-  constructor(cause: Error) {
+  constructor(
+    cause: Error,
+    /**
+     * Set when a message had left for the server, so it may have arrived. `as` is the number its
+     * server can be asked about once it is met again; absent when that server keeps none.
+     */
+    readonly sent?: { readonly as?: string },
+  ) {
     super(cause.message, { cause })
     this.name = 'RemoteSessionDisconnected'
   }
 }
+
+/** The number a message left for its server with, when its link was lost under way and it can say. */
+export const theNumberItLeftWith = (error: unknown): string | undefined =>
+  error instanceof RemoteSessionDisconnected ? error.sent?.as : undefined
 
 /** The server a launch or a send needed could not be reached: the link to it was lost. */
 export class ServerNotReached extends Error {

@@ -40,7 +40,7 @@ import {
 import { ACommandTakesNoAttachments } from '../a-command-goes-as-typed'
 import { RecordWriteFailed } from '../record-write'
 import { TurnInProgress } from '@brobot2/runtime'
-import { aServerNotReached } from '@brobot2/runtime/remote'
+import { aServerNotReached, theNumberItLeftWith } from '@brobot2/runtime/remote'
 import {
   newQueuedMessageId,
   rowOfHeldMessage,
@@ -75,6 +75,7 @@ import { theProviderLostIt } from './reopens'
 import type { SendBlock } from './send-block'
 import type { TurnHandover } from './turn-handover'
 import type { WakeUpRuns } from './wake-up-runs'
+import { theTurnTheyOpened } from './unsettled-sends'
 
 type QueuedDeliveriesDeps = {
   readonly store: Pick<
@@ -170,7 +171,10 @@ interface QueuedDeliveriesHost {
     | 'takeQueued'
     | 'abandonHeldMessage'
   >
-  sendBlock(): Pick<SendBlock, 'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure'>
+  sendBlock(): Pick<
+    SendBlock,
+    'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure' | 'holdUntilTheServerSays'
+  >
   turnHandover(): Pick<
     TurnHandover,
     | 'beginMoveHandoff'
@@ -460,6 +464,15 @@ export class QueuedDeliveries {
       for (const { queued } of sending) {
         if (queued.moveHandoverStarted) heldQueue.takeQueued(session, queued)
       }
+      const sentAs = theNumberItLeftWith(error)
+      if (sentAs !== undefined) {
+        sendBlock.holdUntilTheServerSays(
+          session,
+          sending.map(({ queued }) => queued),
+          sentAs,
+        )
+        return false
+      }
       const still = going.filter(({ queued }) => heldQueue.holdsQueued(session, queued))
       const [command] = still
       if (error instanceof ACommandTakesNoAttachments && command !== undefined) {
@@ -589,39 +602,12 @@ export class QueuedDeliveries {
       if (askReceipt === undefined) handover.noteInputRecorded?.()
       return false
     }
-    const askedForTheStop = went.some((one) => one.queued.interrupting !== undefined)
-    if (went.length > 1) {
-      return publishTurn({
-        type: 'user_turn',
-        ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
-        humanInitiated: went.some((one) => one.queued.authorship.humanInitiated === true),
-        text: went.map(({ words }) => words).join('\n\n'),
-        parts: went.map((one) => ({
-          text: one.words,
-          ...(one.handed.paths.length > 0 ? { attachments: one.handed.paths } : {}),
-          ...one.queued.authorship,
-          ...this.host.originalAskPart(one.queued),
-          ...(one.queued.piece === undefined || one.queued.label === undefined
-            ? {}
-            : { piece: one.queued.piece, label: one.queued.label }),
-          ...(one.queued.drives === undefined ? {} : { drives: one.queued.drives }),
-        })),
-        ...(askedForTheStop ? { askedForTheStop } : {}),
-      })
-    }
-    const { queued, words, handed } = alone
     return publishTurn({
-      type: 'user_turn',
+      ...theTurnTheyOpened(
+        went.map(({ queued, words, handed }) => ({ queued, words, paths: handed.paths })),
+        (facts) => this.host.originalAskPart(facts),
+      ),
       ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
-      text: words,
-      ...(handed.paths.length > 0 ? { attachments: handed.paths } : {}),
-      ...queued.authorship,
-      ...this.host.originalAskPart(queued),
-      ...(queued.piece === undefined || queued.label === undefined
-        ? {}
-        : { piece: queued.piece, label: queued.label }),
-      ...(queued.drives === undefined ? {} : { drives: queued.drives }),
-      ...(askedForTheStop ? { askedForTheStop } : {}),
     })
   }
 
@@ -647,6 +633,8 @@ export class QueuedDeliveries {
     onAStop?: (to: string) => Promise<QueueOutcome>,
     /** A person's Queue press: where it stands in the held order, kept through a lost race. */
     pressed?: PressStamp,
+    /** The number these words left for their server with, when the link was lost under way. */
+    sentAs?: string,
   ): Promise<QueueOutcome> {
     // Messages share the reach check with sendAs. Give already resolved its recipient.
     const session =
@@ -655,11 +643,12 @@ export class QueuedDeliveries {
         : this.host.sessionFor(sessionId, () => {})
     let itsSignInMovedOn = false
     try {
-      await this.host.assertCanTakeTurn(session, 'queue', {
-        text,
-        attached: attachments.length,
-        from: this.host.originOf(by),
-      })
+      if (sentAs === undefined)
+        await this.host.assertCanTakeTurn(session, 'queue', {
+          text,
+          attached: attachments.length,
+          from: this.host.originOf(by),
+        })
     } catch (error) {
       if (onAStop !== undefined && this.host.itStoppedUnder(session)) return onAStop(sessionId)
       if (!this.host.aReopenCarriesIt(error, by, session)) throw error
@@ -729,6 +718,7 @@ export class QueuedDeliveries {
         ...(facts.messageAct === undefined ? {} : { messageAct: facts.messageAct }),
         ...(about === null ? {} : { about }),
         ...(pressed === undefined ? {} : { pressed }),
+        ...(sentAs === undefined ? {} : { sentAs, sendInProgress: true }),
       }
     }
     if (idle) {
@@ -746,7 +736,11 @@ export class QueuedDeliveries {
           onItsWay?.arrived()
           return onAStop(sessionId)
         }
-        if (!(error instanceof TurnInProgress) && !this.host.aReopenCarriesIt(error, by, session)) {
+        if (
+          !(error instanceof TurnInProgress) &&
+          theNumberItLeftWith(error) === undefined &&
+          !this.host.aReopenCarriesIt(error, by, session)
+        ) {
           throw error
         }
         onItsWay?.arrived()
@@ -761,6 +755,7 @@ export class QueuedDeliveries {
           'after-a-lost-race',
           onAStop,
           pressed,
+          theNumberItLeftWith(error),
         )
       } finally {
         onItsWay?.arrived()
@@ -781,7 +776,7 @@ export class QueuedDeliveries {
       return { outcome: 'sent' }
     }
     if (onAStop !== undefined && this.host.itStoppedUnder(session)) return onAStop(sessionId)
-    this.host.assertAcceptsMessages(session, 'queue')
+    if (sentAs === undefined) this.host.assertAcceptsMessages(session, 'queue')
     const held = messageToHold(
       whoseWordsTheseAre(by, this.host.profileOf(), facts, says ?? undefined),
       this.host.thePieceTheseWordsDrive(session.id, facts),

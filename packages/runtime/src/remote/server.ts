@@ -24,6 +24,7 @@ import {
 import { TOOL_INTERRUPTED, toolsOnServer, type CheckedAtTheHost, type RemoteTools } from './tools'
 import { remoteFailure, withRuntimeFacts } from './errors'
 import { toolProxy } from './forward'
+import { withDeadline } from '../internal/bounded'
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 
 interface TurnRequest {
@@ -79,6 +80,9 @@ interface Session {
   told?: Promise<void>
   answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
   ending?: Extract<RuntimeEvent, { type: 'turn' }>
+  /** The number of the last message its provider took, and the taking of the one on its way to it. */
+  took?: string
+  taking?: Promise<unknown>
 }
 
 function toolLink(link: RemoteLink, key: string, offered: RemoteTools | undefined): ToolLink {
@@ -178,6 +182,19 @@ function turnStatus(session: Session | undefined) {
     ...(session.released && { ref: session.released.ref }),
   }
 }
+
+/** How long a message on its way to the provider is waited for before nothing is said of it. */
+const TAKING_LIMIT_MS = 5_000
+
+/**
+ * Which message the provider took last, for an app that lost its link while sending one: null when
+ * it took none, and nothing at all while that is not known.
+ */
+const whatItTook = (session: Session): Promise<{ took?: string | null }> =>
+  withDeadline(session.taking ?? Promise.resolve(), TAKING_LIMIT_MS, 'the message').then(
+    () => ({ took: session.took ?? null }),
+    () => ({}),
+  )
 
 /** Each server as the provider reaches it: through the proxy, at `at(name)`. */
 function viaTheProxy<T extends { readonly name: string }>(
@@ -457,18 +474,21 @@ export function turnOperations(deps: {
         const { key } = raw as { key: string }
         const session = sessions.get(key)
         if (!session) return statusOf(key)
+        // Its earlier link takes nothing more from here on, so what is said now stays true.
+        detach(session)
+        const took = await whatItTook(session)
         if (!session.handle)
           return {
+            ...took,
             ...turnStatus(session),
             released: session.released,
             events: session.undelivered.splice(0),
           }
-        // Client registrations can be gone even when the shared link stays open.
-        detach(session)
         if (session.approvals.size) await session.handle.interrupt()
         if (sessions.get(key) !== session) return turnStatus(undefined)
         if (!session.handle)
           return {
+            ...took,
             ...turnStatus(session),
             released: session.released,
             events: session.undelivered.splice(0),
@@ -479,6 +499,7 @@ export function turnOperations(deps: {
           session.bridge.current = next
         }
         return {
+          ...took,
           ...turnStatus(session),
           state: stateOf(session.handle),
           events: session.undelivered.splice(0),
@@ -518,7 +539,7 @@ export function turnOperations(deps: {
           closedHere.set(key, handle)
         let value: unknown
         if (method === 'send') {
-          value = await handle.send(
+          const sending = handle.send(
             args[0] as string,
             (args[1] as TurnProvenance | null) ?? undefined,
             () => {
@@ -528,6 +549,11 @@ export function turnOperations(deps: {
               link.tell(`event:${key}`, { state: stateOf(handle), accepted: args[2] })
             },
           )
+          session.taking = sending.then(
+            () => (session.took = args[2] as string),
+            () => {},
+          )
+          value = await sending
         } else {
           // Positional arguments omitted in JSON arrive as null.
           const parameters = args.map((one) => (one === null ? undefined : one))

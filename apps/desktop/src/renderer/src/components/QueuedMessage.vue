@@ -136,12 +136,13 @@ const emit = defineEmits<{
 }>()
 
 const waiting = (): boolean => props.item.outcome === null
+const UNCONFIRMED = 'Delivery unconfirmed.'
 
 /** ⚑ **D-017 · R3** — see {@link withItsNextMessage}. */
 const withTheNextMessage = computed(() => props.withItsNextMessage === true)
 
 /** ⚑ **D-017b · whether this window may take it back** — see {@link recorded}. */
-const mayTakeItBack = computed(() => props.recorded !== true)
+const mayTakeItBack = computed(() => props.recorded !== true && props.item.unsettled !== true)
 
 /**
  * 🔴 **Whose message this is, and it is not always the person's** (406).
@@ -373,6 +374,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
                 {{ withTheNextMessage ? 'with the next message' : 'when the turn ends' }}</template
               >
             </template>
+            <template v-else-if="waiting() && item.unsettled">{{ UNCONFIRMED }}</template>
             <template v-else-if="providerHold">{{ providerHold.word }}</template>
             <!-- ⚑ **D-017 · R3** — held in a conversation drawn from its ledger: it goes first. -->
             <template v-else-if="item.outcome === null && withTheNextMessage">{{
@@ -397,7 +399,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
                true of any given message; `detail` says which. ⚑ A ledger written before held words
                survived a moved sign-in can still carry that sentence (648). -->
             <template v-else-if="item.outcome === 'handover'">
-              {{ item.movedFrom ? MOVE_SEND_UNCONFIRMED : 'Delivery unconfirmed.' }}
+              {{ item.movedFrom ? MOVE_SEND_UNCONFIRMED : UNCONFIRMED }}
             </template>
             <template v-else-if="item.detail">not sent · {{ item.detail }}</template>
             <template v-else-if="item.outcome === 'abandoned'">

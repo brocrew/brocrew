@@ -5,6 +5,7 @@ import { clockTimeFrom } from '../../../shared/clock'
 import type { ItsLedger } from '../work-records'
 import type { StoppedOnAPerson } from '../agent-directory'
 import { onItsWayOut, type SessionSlot } from './session-slot'
+import { HELD_UNTIL_THE_SERVER_SAYS } from './unsettled-sends'
 import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { ASKS_SAID_CHARS } from './server-requests'
@@ -73,6 +74,8 @@ export class WaitsStaleAndLevels {
 
   whyWhatIsHeldWaits(sessionId: string, itsStopIsSaid = false): string | null {
     if (this.host.paused()) return 'The person paused all work, so it waits until they resume.'
+    const held = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session?.mailbox
+    if (held?.some(({ sentAs }) => sentAs !== undefined)) return HELD_UNTIL_THE_SERVER_SAYS
     return (
       this.whyItWaitsForItsSignIn(sessionId) ??
       this.whyItWaitsForAPerson(sessionId, itsStopIsSaid) ??

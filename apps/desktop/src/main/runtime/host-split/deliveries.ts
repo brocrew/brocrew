@@ -79,11 +79,12 @@ function isANoticeForItsNextInput(message: Pick<QueuedMessage, 'authorship'>): b
 function isRunnableHeldMessage(
   message: Pick<
     QueuedMessage,
-    'authorship' | 'cancelBeforeSend' | 'rebrief' | 'retryAfterUsageRefusal'
+    'authorship' | 'cancelBeforeSend' | 'rebrief' | 'retryAfterUsageRefusal' | 'sentAs'
   >,
 ): boolean {
   return (
     message.cancelBeforeSend === undefined &&
+    message.sentAs === undefined &&
     message.retryAfterUsageRefusal === undefined &&
     !isANoticeForItsNextInput(message) &&
     message.rebrief !== true

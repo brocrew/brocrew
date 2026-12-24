@@ -39,6 +39,7 @@ import { SendNotices } from './host-split/send-notices'
 import { ProviderAnswers } from './host-split/provider-answers'
 import { SessionSettings } from './host-split/session-settings'
 import { TurnGate } from './host-split/turn-gate'
+import { settleUnsettledSends } from './host-split/unsettled-sends'
 import { CallerGates } from './host-split/caller-gates'
 import { StopAsks } from './host-split/stop-asks'
 import { errorMessage } from '@brobot2/runtime/wire-values'
@@ -7137,6 +7138,15 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
+    settleUnsettledSends: (session, took) =>
+      settleUnsettledSends(session, took, {
+        publishOurs: (...args) => this.publishOurs(...args),
+        heldQueue: () => this.heldQueue,
+        originalAskPart: (facts) => this.originalAskPart(facts),
+        tellGiverOfItsUnstartedBrief: (...args) =>
+          this.wakeUpRuns.tellGiverOfItsUnstartedBrief(...args),
+      }),
+    flushQueued: (session) => this.flushQueued(session),
     launches: () => this.launches,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
     serverAnswered: (id) =>

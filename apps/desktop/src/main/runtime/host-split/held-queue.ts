@@ -327,6 +327,7 @@ export class HeldQueue {
     for (const queued of session.mailbox) {
       if (
         queued.cancelBeforeSend !== undefined ||
+        queued.sentAs !== undefined ||
         queued.retryAfterUsageRefusal !== undefined ||
         session.refusedUnsent?.has(queued.id) === true ||
         (onlyAPersons && !aPersonsOwn(queued))

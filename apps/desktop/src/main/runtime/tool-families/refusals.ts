@@ -55,6 +55,8 @@ export const TOOL_PERMANENCE: Readonly<Record<ToolRefusal, RailPermanence>> = {
   'that-conversation-could-not-be-woken-just-now': 'while-this-holds',
   // Clears once the server is back, as after a restart.
   'that-server-cannot-be-reached': 'while-this-holds',
+  // Calling again could do it twice.
+  'that-server-may-have-it': 'permanent',
   'no-piece-by-that-name': 'permanent',
   'that-piece-has-ended': 'permanent',
   'that-piece-was-already-closed': 'permanent',
@@ -90,6 +92,7 @@ const TOOL_REMEDY: Readonly<Record<ToolRefusal, RefusalRemedy | null>> = {
   'that-conversation-could-not-be-resumed': null,
   'that-conversation-could-not-be-woken-just-now': 'make-the-same-call-when-this-settles',
   'that-server-cannot-be-reached': 'make-the-same-call-when-this-settles',
+  'that-server-may-have-it': null,
   'no-piece-by-that-name': null,
   'that-piece-has-ended': null,
   'that-piece-was-already-closed': null,
@@ -178,6 +181,8 @@ export const TOOL_SENTENCES: Readonly<Record<ToolRefusal, string>> = {
   // Said by message_agent and give_work, to a conversation there or a new one.
   'that-server-cannot-be-reached':
     'the server that conversation runs on cannot be reached just now, so nothing was done. It may be restarting: make the same call again in a minute or two, and tell a person if it stays unreachable. A new conversation there cannot start until it is back either.',
+  'that-server-may-have-it':
+    'the link to that server broke while this was being sent, so it may have arrived. Look at the conversation before you send it again.',
   'no-piece-by-that-name':
     'no piece by that name is available to this call, so nothing was done. Check its label or id with search_work or list_tasks.',
   // Fallback for anEndedPieceSaid, used for a state it does not name.

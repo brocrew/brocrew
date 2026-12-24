@@ -41,6 +41,7 @@ import { AStartAfterItsWordsWereKept, ItStoppedUnderTheDelivery } from './delive
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { prepareHandedFiles } from './handed-files'
 import { StoppedBeforeSend, TurnInProgress } from '@brobot2/runtime'
+import { theNumberItLeftWith } from '@brobot2/runtime/remote'
 import type { ToolName } from '../tool-families/catalog'
 import type { RefusalFacts } from '../../../shared/refusals'
 import { noteNamesIn } from '../memory-notes'
@@ -94,6 +95,7 @@ interface SendBlockHost {
     mode: 'as-it-finds-it' | 'after-a-lost-race' | 'with-what-waits',
     onAStop?: (to: string) => Promise<QueueOutcome>,
     pressed?: PressStamp,
+    sentAs?: string,
   ): Promise<QueueOutcome>
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
   readonly profileOf: (conversation: string) => string | null
@@ -423,7 +425,9 @@ export class SendBlock {
       if (moveHandoff !== undefined) this.host.forgetReplyHandoff(moveHandoff)
       if (waiting.message !== undefined) {
         const held = waiting.message
-        if (this.host.heldQueue.holdsQueued(session, held)) {
+        const sentAs = theNumberItLeftWith(error)
+        if (sentAs !== undefined) this.holdUntilTheServerSays(session, [held], sentAs)
+        else if (this.host.heldQueue.holdsQueued(session, held)) {
           if (error instanceof TurnInProgress) {
             this.setQueuedSendProgress(session, [held], false)
             delete held.cancelBeforeSend
@@ -448,7 +452,11 @@ export class SendBlock {
       }
       if (
         how.ifItLosesTheRace === 'pass-it-on' ||
-        !(error instanceof TurnInProgress || error instanceof ItsSignInMovedOn)
+        !(
+          error instanceof TurnInProgress ||
+          error instanceof ItsSignInMovedOn ||
+          theNumberItLeftWith(error) !== undefined
+        )
       )
         throw error
       const again = (address: string): Promise<QueueOutcome> =>
@@ -486,6 +494,7 @@ export class SendBlock {
           'after-a-lost-race',
           how.onAStop === undefined ? undefined : again,
           how.pressed,
+          theNumberItLeftWith(error),
         )
       } catch (thrown) {
         return this.whatAFailedStartKept(thrown)
@@ -557,6 +566,20 @@ export class SendBlock {
     )
     for (const message of changed) message.sendInProgress = inProgress
     for (const row of rows) this.host.publishRecordedOurs(session, row)
+  }
+
+  /** Keeps messages whose link was lost on the way, under the number their server is asked about. */
+  holdUntilTheServerSays(
+    session: HostedSession,
+    messages: readonly QueuedMessage[],
+    sentAs: string,
+  ): void {
+    for (const message of messages) {
+      if (!this.host.heldQueue.holdsQueued(session, message)) continue
+      Object.assign(message, { sentAs, sendInProgress: true })
+      delete message.cancelBeforeSend
+      this.host.publishOurs(session, rowOfHeldMessage(message))
+    }
   }
 
   settleQueuedSendFailure(

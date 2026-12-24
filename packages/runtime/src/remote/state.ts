@@ -17,6 +17,8 @@ export interface RemoteSessionState {
   signInTag: string | null | undefined
   account: ReturnType<NonNullable<SessionHandle['account']>>
   methods: string[]
+  /** A server that can say which message it took last; one that doesn't say so can't be asked. */
+  saysWhatItTook?: true
   /** Facts about the host's machine, sent only by a host on the app's machine. */
   machine?: {
     providerPid: SessionHandle['providerPid']
@@ -106,6 +108,7 @@ export function sessionState(handle: SessionHandle, onTheAppsMachine = false): R
     signInTag: handle.signInTag?.(),
     account: handle.account?.(),
     methods,
+    ...(!onTheAppsMachine && { saysWhatItTook: true }),
   }
 }
 

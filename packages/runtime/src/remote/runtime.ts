@@ -36,6 +36,7 @@ import {
 } from './tools'
 import { offerForwarding, type ForwardedServer, type PluginCallFiles } from './forward'
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
+import { TurnInProgress } from '../turn-in-progress'
 import { localFailure, aServerLostBy, RemoteSessionDisconnected, type FailureTypes } from './errors'
 
 /** These cross their own way: the signal as a cancel, the tools as the relay, callbacks as asks. */
@@ -101,6 +102,11 @@ interface RemoteTurnStatus {
   readonly answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
   readonly ending?: Extract<RuntimeEvent, { type: 'turn' }>
   readonly ref?: SessionRef | null
+  /**
+   * The number of the last message its provider took, null when it took none. Absent when the
+   * server doesn't say, or can't yet.
+   */
+  readonly took?: string | null
 }
 
 interface RemoteSessionHandle extends SessionHandle {
@@ -161,6 +167,8 @@ class RemoteSession implements RemoteSessionHandle {
   private closedThere = false
   /** What was next launched there under this one's key, in its place. */
   private inItsPlace: RemoteSession | undefined
+  /** The number of the message on its way to a server, whose answer the next one waits for. */
+  private onItsWay: string | undefined
 
   constructor(
     private readonly link: RemoteLink,
@@ -374,13 +382,25 @@ class RemoteSession implements RemoteSessionHandle {
   }
 
   async send(text: string, origin?: TurnProvenance, onInputAccepted?: () => void): Promise<void> {
+    // A server is asked about the last message only, so there is never a second one on its way.
+    if (this.onItsWay !== undefined) throw new TurnInProgress()
     const accepted = randomUUID()
+    const left = !this.link.isOver
+    if (!this.onTheAppsMachine) this.onItsWay = accepted
     if (onInputAccepted) this.accepted.set(accepted, onInputAccepted)
     try {
       await this.call('send', [text, origin, accepted])
     } catch (error) {
       this.accepted.delete(accepted)
+      if (error instanceof RemoteSessionDisconnected && left && !this.onTheAppsMachine)
+        // Once a Stop let another go after it, the server's last number says nothing of this one.
+        throw new RemoteSessionDisconnected(
+          error,
+          this.state.saysWhatItTook && this.onItsWay === accepted ? { as: accepted } : {},
+        )
       throw error
+    } finally {
+      if (this.onItsWay === accepted) this.onItsWay = undefined
     }
   }
   compact(instructions?: string) {
@@ -416,8 +436,10 @@ class RemoteSession implements RemoteSessionHandle {
     void this.call(method, args).catch((error) => this.queue.fail(error))
   }
 
-  interrupt() {
-    return this.call<void>('interrupt')
+  async interrupt() {
+    await this.call<void>('interrupt')
+    // Stopped, it no longer keeps the next one waiting, whether or not it is ever answered.
+    this.onItsWay = undefined
   }
   endEverythingTheTurnStarted() {
     if (this.state.methods.includes('endEverythingTheTurnStarted')) {

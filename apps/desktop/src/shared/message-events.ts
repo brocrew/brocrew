@@ -97,6 +97,8 @@ export interface QueuedMessageEvent extends HeldMessageFields {
   forItsNextStart?: true
   /** True while a live Send owns delivery. False returns the same message to the queue. */
   sendInProgress?: boolean
+  /** The number they were on their way to a server with when the link was lost: they may have arrived. */
+  sentAs?: string
 }
 
 /**

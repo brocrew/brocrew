@@ -41,6 +41,9 @@ interface ConversationHost {
   deliver(session: HostedSession, event: RuntimeEvent): void
   interruptRequest(session: HostedSession, requestId: string): void
   sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void
+  /** Ends the wait of what was on its way when the link was lost, by the number the server took. */
+  settleUnsettledSends(session: HostedSession, took: string | null | undefined): void
+  flushQueued(session: HostedSession): void
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
   terminate(id: string): Promise<boolean>
   /** The app's own close: what goes in meanwhile is kept for its next start. */
@@ -388,6 +391,7 @@ export class ServerConversationRecovery {
           else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())
         }
         if (live) {
+          this.host.settleUnsettledSends(live, undefined)
           live.stopping = Promise.resolve(false)
           this.host.deliver(live, { type: 'status', state: 'ended' })
           await this.host.finalize(live, 'stream-ended')
@@ -446,6 +450,8 @@ export class ServerConversationRecovery {
       // recorded one, before what the server kept is replayed, so a window attaching is told a
       // running turn is running and offers Stop.
       if (!live) session.beingDone.observe({ type: 'status', state: row.status }, Date.now())
+      // Before anything the server did with it, so words stand above their answer.
+      this.host.settleUnsettledSends(session, result.status.took)
       const undelivered = result.status.events ?? []
       const turn = store.theOpenTurn(sessionId)
       const { status } = result
@@ -533,6 +539,7 @@ export class ServerConversationRecovery {
           session,
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
+      else this.host.flushQueued(session)
       return look(true)
     } finally {
       this.checking.delete(sessionId)

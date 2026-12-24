@@ -18,6 +18,11 @@ export interface QueuedMessage {
   cancelBeforeSend?: () => boolean
   /** Present on queued words that share a receipt with a Send held for plugin refresh. */
   sendInProgress?: boolean
+  /**
+   * The number these words were on their way to a server with when the link to it was lost. They go
+   * nowhere until that server has said whether it took them.
+   */
+  sentAs?: string
   /** Its durable queue ending was written before this move's provider handoff. */
   moveHandoverStarted?: true
   /** Held again after a usage-limit refusal that gave no reset time. */
@@ -111,6 +116,7 @@ export function rowOfHeldMessage(held: QueuedMessage): QueuedMessageEvent {
     type: 'message_queued',
     messageId: held.id,
     ...(held.sendInProgress === undefined ? {} : { sendInProgress: held.sendInProgress }),
+    ...(held.sentAs === undefined ? {} : { sentAs: held.sentAs }),
     kind: held.kind,
     text: held.text,
     ...(held.attachments.length === 0 ? {} : { attachments: [...held.attachments] }),
