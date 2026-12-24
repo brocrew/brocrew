@@ -1,7 +1,7 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { nextTick } from 'vue'
+import { nextTick, reactive } from 'vue'
 // ⚠️ **The modules, not the package barrel** — `@brobot2/runtime`'s index pulls in `node:fs`, which
 // Vite externalises for the browser (`when-codex-asks-to-run-an-mcp-tool.dom.test.ts`).
 import {
@@ -19,6 +19,7 @@ import * as since739 from '../../src/renderer/src/lib/permission-offer'
 import {
   acceptEvent,
   createSessionRecord,
+  requestDraft,
   type SessionRecord,
 } from '../../src/renderer/src/lib/session-record'
 import { markAnswerRefused } from '../../src/renderer/src/lib/transcript'
@@ -365,6 +366,36 @@ describe('§2 · the press, through the conversation', () => {
     expect(asTheWireWouldCarry('739 · Allow once from the card', decided[0])).toEqual({
       outcome: 'allow',
     })
+  })
+})
+
+/** A small window: the buttons fill what is left for the conversation, the line above them doesn't fit. */
+describe('an answer that did not go, in a small window', () => {
+  const inASmallWindow = async (press: boolean) => {
+    const record = reactive(conversation('sess_small', codexToolCard(), waiting)) as SessionRecord
+    const m = await pane(record)
+    const transcript = m.q('transcript')
+    transcript.style.cssText += '; flex: none; height: 230px'
+    await nextTick()
+    const always = m.q('permission-allow_always')
+    always.scrollIntoView({ block: 'start' })
+    if (press) always.click()
+    await nextTick()
+    markAnswerRefused(record.transcript, 'number:60', NOT_KEPT_740)
+    requestDraft(record, 'number:60').sent = false
+    await nextTick()
+    await new Promise((drawn) => requestAnimationFrame(drawn))
+    const line = m.q('permission-refused').getBoundingClientRect()
+    const room = transcript.getBoundingClientRect()
+    return line.top >= room.top - 1 && line.bottom <= room.bottom + 1
+  }
+
+  it('says why where the person pressed', async () => {
+    expect(await inASmallWindow(true)).toBe(true)
+  })
+
+  it('moves nobody who did not press here', async () => {
+    expect(await inASmallWindow(false)).toBe(false)
   })
 })
 
