@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import type { TranscriptTarget } from '../../../shared/transcript-target'
 import type { PersonsQueueAnswer } from '../../../shared/persons-published'
 import type { MoveRequestAck } from '../../../shared/move-contracts'
@@ -149,6 +150,11 @@ export interface SessionStore {
    * turns to it would otherwise be let go, and the page would open on nothing.
    */
   keepUntilShown(sessionId: string): () => void
+  /**
+   * A provider's connections changed, so what refused a message may be put right: the kept reasons
+   * go, and the next send says any that still holds. A refused sign-in stays; its box asks again.
+   */
+  connectionsMoved(provider: Provider): void
   /** The screen shows this conversation again: a let-go still waiting for it is called off. */
   keep(sessionId: string): void
   /**
