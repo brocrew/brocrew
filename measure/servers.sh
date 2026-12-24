@@ -74,6 +74,9 @@ systemctl --user daemon-reload
 rm -rf ~/.brocrew; echo "done $?"' 2>&1 | paste -sd'|' - ;;
 file) D exec $2 bash -c 'find /home/walk /tmp -name "*walk-note*" -type f 2>/dev/null | while read -r f; do echo "$f: $(cat "$f")"; done; grep -c "walk-note" /run/user/1001/turns.log' | paste -sd'|' - ;;
 results) D exec $2 bash -c 'grep -o "tool answered.*" /run/user/1001/turns.log | uniq | tail -6 | cut -c1-400' | paste -sd'|' - ;;
+refuse) # on: the stand-in on the server refuses the made-up key; off: as before
+  if [ "$3" = on ]; then D exec $2 bash -c 'touch /tmp/walk-refuse; chmod 644 /tmp/walk-refuse'; else D exec $2 rm -f /tmp/walk-refuse; fi; echo "refuse $3" ;;
+refusals) D exec $2 bash -c 'grep -c "> 401" /run/user/1001/turns.log' ;;
 stuck) D exec $2 touch /home/walk/stuck && echo "the first conversation asked about gets no answer" ;;
 restart) D exec -u walk $2 bash -c 'export XDG_RUNTIME_DIR=/run/user/1001; pkill -KILL -f "server.mjs serve"; sleep 2; systemctl --user list-units --plain --no-legend "brocrew*" | cut -c1-90' ;;
 signout)

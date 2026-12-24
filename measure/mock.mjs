@@ -111,7 +111,7 @@ createServer((req, res) => {
     // A key this machine's provider no longer takes, while the test says so.
     if (existsSync('/tmp/walk-refuse')) {
       note(`${req.method} ${req.url.split('?')[0]} -> 401`)
-      res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }))
+      res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify(/responses/.test(req.url) ? { error: { message: 'Incorrect API key provided: sk-ficti****-key. You can find your API key at https://platform.openai.com/account/api-keys.', type: 'invalid_request_error', param: null, code: 'invalid_api_key' } } : { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }))
       return
     }
     if (req.method === 'POST' && req.url.includes('/v1/messages')) {

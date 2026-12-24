@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -276,6 +276,22 @@ try {
       // Stop pressed while away wins.
       await asked('stop'); await seen('fresh'); await wait(4000); await seen('fresh-5s'); sh('hit', 'network', hung); log('GONE AFTER', await until(async () => /Disconnected/.test(await main()), 100)); await stop('R-1'); await look('stop-away'); sh('heal', 'network', hung); log('MET AGAIN', await until(async () => !/Disconnected/.test(await main()), 75)); await wait(5000); await seen('stop-back'); await say('R-1', ask('afterstop')); log('ASKS', 'afterstop', await until(async () => (await openNow()) > 0, 40)); await approve('afterstop'); log('MADE', sh('file', hung))
       await end()
+    }
+    if (PART === 'refused') {
+      // The provider refuses the made-up key kept on the server: how often one conversation says so, for each message.
+      const LINE = /sign-in was rejected|(sign-in|key) was refused|refused (the|your|this) (sign-in|key|API key)|Incorrect API key|401/gi
+      const count = async (name, when) => {
+        await go(name); await wait(700)
+        const rows = await page.evaluate(() => { const t = document.querySelector('[data-cy=transcript]'); return (t?.innerText ?? '').split('\n').map((l) => l.trim()).filter(Boolean) })
+        const from = rows.findLastIndex((l) => /^Refused \d\./.test(l)), since = rows.slice(Math.max(0, from))
+        const same = {}; for (const l of since) if (l.length > 25) same[l.slice(0, 160)] = (same[l.slice(0, 160)] ?? 0) + 1
+        log(when, name, '| lines that name the refusal: since this message', since.filter((l) => l.match(LINE)).length, 'in all', rows.filter((l) => l.match(LINE)).length, '| turn failed since', since.filter((l) => /turn failed/.test(l)).length, '| repeated', JSON.stringify(Object.entries(same).filter(([, n]) => n > 1)))
+        log(when, name, 'SAYS', JSON.stringify(since).slice(0, 1500)); log(when, name, 'PAGE', (await main()).slice(0, 220), '| boxes', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in], [data-cy=composer-notice], [data-cy=session-error], .turn-error')].filter((e) => e.getClientRects().length).map((e) => `${e.dataset.cy ?? e.className}: ${e.innerText.replace(/\s+/g, ' ').slice(0, 200)}`)))); await shot(`refused-${when.replace(/ /g, '-')}-${name}`)
+      }
+      log('REFUSED FROM NOW ON', sh('refuse', hung, 'on'))
+      for (const n of [1, 2]) { await say('H-1', `Refused ${n}.`); await wait(30000); await count('H-1', `message ${n}`); log('THE STAND-IN REFUSED', sh('refusals', hung)) }
+      await begin('N-1', H, 'Refused 3.'); await wait(8000); await count('N-1', 'message 3'); await say('N-1', 'Refused 4.'); await wait(30000); await count('N-1', 'message 4')
+      await again('refused'); await wait(6000); await count('H-1', 'opened again'); await count('N-1', 'opened again'); await end()
     }
     if (PART === 'rules') {
       // "Always allow" in a conversation on the server: what the one list shows of it, and whether Remove takes it back.
