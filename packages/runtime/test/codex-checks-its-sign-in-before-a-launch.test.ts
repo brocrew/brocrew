@@ -141,6 +141,29 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       expect(await again.checkSignIn?.()).toBe(false)
     })
 
+    it('tells whether the login now is certainly of the account it launched on', async () => {
+      signedIn('acct-one', 'fake-access-one', 'login-one')
+      const handle = await started()
+      signedIn('acct-one', 'fake-access-two', 'login-two')
+      expect(await handle.signInIsTheSameAccount?.()).toBe(true)
+      signedIn('acct-two', 'fake-access-three', 'login-three')
+      expect(await handle.signInIsTheSameAccount?.()).toBe(false)
+      writeFileSync(join(home, 'auth.json'), 'not a sign-in')
+      expect(await handle.signInIsTheSameAccount?.()).toBe(false)
+    })
+
+    it('two sign-ins that name no account are not the same one', async () => {
+      const key = (one: string) =>
+        writeFileSync(
+          join(home, 'auth.json'),
+          JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: one }),
+        )
+      key('fake-key-one')
+      const handle = await started()
+      key('fake-key-two')
+      expect(await handle.signInIsTheSameAccount?.()).toBe(false)
+    })
+
     it('so does the first sign-in that carries a login of its own', async () => {
       signedIn('acct-one', 'fake-access-one')
       const handle = await started()
