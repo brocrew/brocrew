@@ -1,14 +1,13 @@
 import type { AuthState } from '../auth-state'
 import type { AuthHealth } from '../internal/auth'
-import type { CodexCopyIdentity } from './auth'
+import type { CodexCopyIdentity, CodexLogin } from './auth'
 
 /** What a running Codex program asks about the sign-in in its folder. */
 export interface CodexFolderSignIn {
   /** Directly before each turn: take the newest copy of a shared sign-in. */
   beforeTurn(providerHome: string): void
-  /** Which account the folder's sign-in is, to tag a conversation and to notice a change. */
-  account(providerHome: string): Promise<string | null>
-  accountNow(providerHome: string): string | null
+  /** Which login the folder holds, to tag a conversation and to notice a new one. */
+  login(providerHome: string): CodexLogin | null
   copyIdentity(providerHome: string): CodexCopyIdentity | null
   /** Whether the program's own answer says it runs on a key. A launch on a key needs it. */
   answersOnAKey?(state: AuthState): boolean
@@ -35,10 +34,10 @@ export function signInAtLaunch(
   signIn: CodexFolderSignIn | undefined,
   apiKey: string | undefined,
   providerHome: string,
-): { launchAccount: string | null; launchCopy: CodexCopyIdentity | null } {
+): { launchLogin: CodexLogin | null; launchCopy: CodexCopyIdentity | null } {
   const read = apiKey === undefined ? signIn : undefined
   return {
-    launchAccount: read?.accountNow(providerHome) ?? null,
+    launchLogin: read?.login(providerHome) ?? null,
     launchCopy: read?.copyIdentity(providerHome) ?? null,
   }
 }
