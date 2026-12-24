@@ -1,6 +1,7 @@
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type { WorkerBindingReading } from '../../../shared/worker-reading'
+import { isTheDefaultProfile } from '../../../shared/profile-name'
 import { agentName, type AgentIdentities, type AgentIdentity } from '../../../shared/runtime-ipc'
 import {
   HOLDING_SAYS,
@@ -172,7 +173,10 @@ export function teamRoster(input: TeamRosterInput): TeamRosterView | null {
   return {
     members,
     total: source.identities.length,
-    homeFoldersWithoutIdentity: source.foldersWithoutARow,
+    // The app makes its first agent's folder before that agent's first conversation.
+    homeFoldersWithoutIdentity: source.foldersWithoutARow.filter(
+      (folder) => !isTheDefaultProfile(folder),
+    ),
     asOf: beingDone === null ? null : agoWords(beingDone.readAt, now),
   }
 }

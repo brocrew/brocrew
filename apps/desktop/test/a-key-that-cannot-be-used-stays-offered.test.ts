@@ -91,7 +91,7 @@ it('keeps an unrecorded key connection whose saved key cannot be read', async ()
 it('keeps an unrecorded key connection whose account cannot pay', async () => {
   expect(await offered(true)).toEqual({
     state: 'absent',
-    reason: 'Add credit or replace the API key.',
+    reason: 'Key refused. Add credit or replace it.',
   })
 })
 

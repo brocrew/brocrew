@@ -287,7 +287,7 @@ describe('the provider’s key check', () => {
         const answer = await keyPolicies.claude.check(KEY, listThenAnswer(status, body))
         expect(answer, String(status)).toMatchObject({ ok: false, cannotPay: true })
         if (!answer.ok) {
-          expect(answer.reason).toBe('This key’s account can’t pay. Add credit or replace the key.')
+          expect(answer.reason).toBe('No credit left on this key. Add credit or use another key.')
           expect(answer.reason).not.toContain('credit balance is too low')
         }
       }

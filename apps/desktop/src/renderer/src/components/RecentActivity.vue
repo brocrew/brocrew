@@ -41,6 +41,7 @@ const emit = defineEmits<{
 
 const says = computed(() => activitySays(props.reading))
 const days = computed(() => byDay(props.reading?.lines ?? [], props.clock))
+const LONGEST_WINDOW_MS = Math.max(...ACTIVITY_WINDOWS.map(({ ms }) => ms))
 const windowWords = computed(
   () => ACTIVITY_WINDOWS.find((one) => one.ms === props.windowMs)?.label ?? 'chosen time window',
 )
@@ -98,7 +99,7 @@ const someClaimed = computed(() => props.reading?.lines.some((line) => line.regi
 
         <div v-if="says === 'nothing-recorded'" class="state" data-cy="activity-empty">
           <p>No tasks between agents in the last {{ windowWords }}.</p>
-          <p class="hint">Try a longer time window.</p>
+          <p v-if="props.windowMs !== LONGEST_WINDOW_MS" class="hint">Try a longer time window.</p>
         </div>
 
         <article v-if="props.reading?.skillImports?.length" class="activity-card bb-card">

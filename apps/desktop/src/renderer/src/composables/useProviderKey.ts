@@ -1,4 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue'
+import { KEY_CANNOT_PAY } from '../../../shared/api-key-error'
 import type { AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ProviderAccess } from '../lib/provider-access'
 import { keyCantBeRead as theKeyCantBeRead, unreadableKeySays } from '../lib/saved-key'
@@ -166,17 +167,22 @@ export function useProviderKey(
     keySaid.value = null
     try {
       const said = await client.checkApiKey({ provider: provider(), ...own() })
+      // A key that cannot pay is said by `keyRefusedSays`, from the standing read again below.
       keySaid.value = said.ok
         ? {
             text: said.note ?? 'Key works.',
             tone: 'note',
           }
-        : {
-            text: said.reason,
-            summary:
-              said.rejected === true ? 'Key refused. Replace it.' : 'Key check failed. Try again.',
-            tone: 'warn',
-          }
+        : said.cannotPay === true
+          ? null
+          : {
+              text: said.reason,
+              summary:
+                said.rejected === true
+                  ? 'Key refused. Replace it.'
+                  : 'Key check failed. Try again.',
+              tone: 'warn',
+            }
     } catch (error) {
       keySaid.value = {
         text: readableError(error),
@@ -198,11 +204,9 @@ export function useProviderKey(
   const keyRefusedSays = computed<string | null>(() => {
     const refused = keyStatus.value?.set === true ? keyStatus.value.refusedForBilling : undefined
     if (refused === undefined) return null
-    const login =
-      refused.aLoginRunsWithoutIt && loginBehindTheKey.value
-        ? ', or choose a sign-in connection for a new conversation'
-        : ''
-    return `This key's account can't pay. Add credit or replace the key${login}.`
+    return refused.aLoginRunsWithoutIt && loginBehindTheKey.value
+      ? `${KEY_CANNOT_PAY} Or choose a sign-in connection for a new conversation.`
+      : KEY_CANNOT_PAY
   })
 
   function cancelKeyEdit(): void {

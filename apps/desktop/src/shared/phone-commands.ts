@@ -19,6 +19,7 @@ type PhoneCommandKind = Extract<
   | 'whatEachConversationIsWaitingOn'
   | 'listStarredConversations'
   | 'readConversationIdentities'
+  | 'capabilities'
   | 'currentEpoch'
   | 'attachOpen'
   | 'providerCatalogue'

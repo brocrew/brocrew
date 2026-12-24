@@ -17,7 +17,11 @@ import NewConversation from '../components/NewConversation.vue'
 import SessionHeader from '../components/SessionHeader.vue'
 import { LAUNCHER_FACETS } from '../lib/new-conversation-props'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
-import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
+import type {
+  ConversationStartChoice,
+  CreateSessionInput,
+  ProviderCapabilityMap,
+} from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import ConversationPane from '../components/ConversationPane.vue'
 import IconSprite from '../components/IconSprite.vue'
@@ -130,6 +134,11 @@ const {
   retry: readChoices,
 } = useLaunchProvider(modelLists, choices, programs, { enabled: () => connected.value })
 const refreshIdentities = (): Promise<void> => agentStore.load()
+const capabilities = shallowRef<ProviderCapabilityMap | null>(null)
+async function readCapabilities(): Promise<void> {
+  // The start page works without them; the next link asks again.
+  capabilities.value = await wire.client.screen.capabilities().catch(() => capabilities.value)
+}
 
 function newConversation(): void {
   choices.value = { ...NO_LAUNCH_CHOICES }
@@ -412,6 +421,7 @@ function connect(): void {
       void refreshWork()
       void refreshStars()
       void refreshIdentities()
+      void readCapabilities()
       savedTitles.connectedAgain()
       void readChoices()
       void followTheme()
@@ -551,7 +561,7 @@ onUnmounted(() => {
           :lists="modelLists"
           :default-approval-mode="identities?.defaultApprovalMode ?? null"
           :approval-default-chosen="identities?.defaultApprovalModeChosen"
-          :capabilities="null"
+          :capabilities="capabilities"
           :choices="choices"
           :submit="start"
           @update:choices="choices = $event"

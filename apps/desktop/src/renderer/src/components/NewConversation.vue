@@ -38,7 +38,7 @@ import { useLaunchConnection } from '../composables/useLaunchConnection'
 import { CHANGEABLE_LIVE_IN, launchFailureWords } from '../lib/front-door-words'
 import { joiningTheBox, shouldRestoreDraft } from '../lib/drafts'
 import type { SendBlock } from '../lib/composer-notice'
-import { askMeans } from '../lib/approval-mode'
+import { askMeans, askMeansByDefault } from '../lib/approval-mode'
 import { createSignInGesture } from '../lib/sign-in-gesture'
 import { signInFact } from '../composables/useProfileSignIn'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
@@ -356,9 +356,13 @@ const needsApproval = computed(
 const launchMode = computed(
   () => firstApproval.value ?? (needsApproval.value ? null : (props.defaultApprovalMode ?? 'ask')),
 )
-const askSays = computed(() =>
-  askMeans(props.capabilities?.[props.defaultProvider]?.approvals, onAServer.value),
-)
+const askSays = computed(() => {
+  const declared = props.capabilities?.[props.defaultProvider]
+  // A phone isn't the computer the agent runs on, and isn't told which kind that is.
+  return props.touch && !onAServer.value
+    ? askMeansByDefault(declared ? { [props.defaultProvider]: declared } : null, providerName)
+    : askMeans(declared?.approvals, onAServer.value)
+})
 /** Read by useFrontDoorResolve through the frontDoor template ref. */
 const signInUp = computed(
   () =>
@@ -407,29 +411,32 @@ async function checkServer(): Promise<void> {
     checkingServer.value = false
   }
 }
-/** What keeps the key the page starts on from working, in its own words. */
-const keyProblem = computed(() => {
-  const row = launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)
-  const kind = connectionKinds.of(props.defaultProvider)?.find(({ id }) => id === row?.kind)
-  const auth = launchChoices.value?.auth
+/** What keeps the key a provider would start on from working, in its own words. */
+function keyProblem(provider: Provider): string | null {
+  const onThePage = provider === props.defaultProvider
+  const choices = onThePage
+    ? launchChoices.value
+    : lists.value.choices(provider, props.team?.profileId)
+  const connectionId = onThePage ? readConnectionId.value : choices?.defaultConnectionId
+  const row = choices?.connections?.find(({ id }) => id === connectionId)
+  const kind = connectionKinds.of(provider)?.find(({ id }) => id === row?.kind)
+  const auth = choices?.auth
   return kind && takesAKey(kind) && (auth?.state === 'stale' || auth?.state === 'absent')
     ? auth.reason
     : null
-})
+}
+function problemSaid(provider: Provider): string {
+  if (provider === props.defaultProvider && unreachedServer.value !== null)
+    return `${unreachedServer.value} can't be reached.`
+  const ofItsKey = keyProblem(provider)
+  return ofItsKey === null
+    ? notReady(provider)
+    : `${providerName(provider) ?? 'This provider'}: ${ofItsKey}`
+}
 const providerProblems = computed(() =>
   providerChecks.value.flatMap(({ provider, check }) =>
     check.state === 'settled' && check.reason !== null
-      ? [
-          {
-            provider,
-            said:
-              provider === props.defaultProvider && unreachedServer.value !== null
-                ? `${unreachedServer.value} can't be reached.`
-                : provider === props.defaultProvider && keyProblem.value !== null
-                  ? `${providerName(provider) ?? 'This provider'}: ${keyProblem.value}`
-                  : notReady(provider),
-          },
-        ]
+      ? [{ provider, said: problemSaid(provider) }]
       : [],
   ),
 )

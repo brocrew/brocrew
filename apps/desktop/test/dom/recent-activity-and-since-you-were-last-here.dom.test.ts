@@ -62,7 +62,11 @@ function reading(
   } as RecentActivityReading
 }
 
-function page(value: RecentActivityReading | null, read = value !== null) {
+function page(
+  value: RecentActivityReading | null,
+  read = value !== null,
+  windowMs = DEFAULT_ACTIVITY_WINDOW_MS,
+) {
   const opened: string[] = []
   const chosen: number[] = []
   const m = mount(
@@ -72,7 +76,7 @@ function page(value: RecentActivityReading | null, read = value !== null) {
         h(RecentActivity, {
           reading: value,
           read,
-          windowMs: DEFAULT_ACTIVITY_WINDOW_MS,
+          windowMs,
           clock: NOW,
           onOpen: (id: string) => opened.push(id),
           onChooseWindow: (ms: number) => chosen.push(ms),
@@ -115,6 +119,13 @@ describe('Recent activity', () => {
     )
     expect(m.q('activity-empty').textContent).toContain('Try a longer time window.')
     expect(m.all('activity-not-read')).toHaveLength(0)
+  })
+
+  it('offers no longer window when the longest one is chosen', () => {
+    const { m } = page(reading([]), true, 7 * 24 * 3_600_000)
+    expect(m.q('activity-empty').textContent?.trim()).toBe(
+      'No tasks between agents in the last 7 days.',
+    )
   })
 
   it('a list longer than the page scrolls, down to its last line', () => {

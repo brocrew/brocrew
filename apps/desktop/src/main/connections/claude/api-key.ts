@@ -15,7 +15,7 @@ import {
   parseClaudeOAuthToken,
   type ClaudeLaunch,
 } from '@brobot2/runtime/claude'
-import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
+import { ApiKeyUnreadableError, KEY_WITHOUT_CREDIT } from '../../../shared/api-key-error'
 import type { ApiKeyCheck } from '../../../shared/runtime-ipc'
 import { bodyOf, checkKeyModelList, KEY_CHECK_TIMEOUT_MS, refusedAt, succeeded } from '../key-check'
 import type { ConnectionKind } from '../kind'
@@ -101,7 +101,7 @@ async function checkClaudeKey(key: string, fetchFor: typeof fetch = fetch): Prom
     return {
       ok: false,
       cannotPay: true,
-      reason: 'This key’s account can’t pay. Add credit or replace the key.',
+      reason: KEY_WITHOUT_CREDIT,
     }
   }
   if (asked.status === 429) {

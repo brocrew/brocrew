@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
-import type { AgentIdentities, AgentIdentity } from '../../src/shared/runtime-ipc'
+import {
+  DEFAULT_PROFILE_ID,
+  type AgentIdentities,
+  type AgentIdentity,
+} from '../../src/shared/runtime-ipc'
 import { mount, unmountAll, type Mounted } from './harness'
 
 const identity = (slug: string): AgentIdentity => ({
@@ -78,6 +82,15 @@ describe('Team directory', () => {
     expect(m.q('team-other-home-folders-says').textContent?.replace(/\s+/g, ' ')).toContain(
       'Create an agent with this name',
     )
+  })
+
+  it("keeps the app's own first agent out of the leftover folders", async () => {
+    const { m: fresh } = await page(agents({ foldersWithoutARow: [DEFAULT_PROFILE_ID] }))
+    expect(fresh.all('team-other-home-folders')).toHaveLength(0)
+    expect(fresh.all('team-count-note')).toHaveLength(0)
+    const { m } = await page(agents({ foldersWithoutARow: [DEFAULT_PROFILE_ID, 'half-typed'] }))
+    expect(m.q('team-other-home-folders').querySelectorAll('li')).toHaveLength(1)
+    expect(m.q('team-count-note').textContent).toContain('+ 1')
   })
 
   it('⛔ is not marked "soon"', async () => {
