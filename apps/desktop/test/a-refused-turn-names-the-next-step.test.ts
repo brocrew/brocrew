@@ -191,6 +191,26 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
     ])
   })
 
+  it('a provider that is overloaded is one line that counts up, and says so', () => {
+    const busy = (attempt: number) =>
+      ({ ...tried(attempt), unanswered: { attempt, of: 10, overloaded: true } }) as RuntimeEvent
+    expect(rowsOf(provider, [busy(1), busy(2), busy(3)])).toEqual([
+      `${name} is overloaded. Trying again (3 of 10).`,
+    ])
+  })
+
+  it('once an overloaded provider gives up, that one line says what to do', () => {
+    const busy = { attempt: 10, of: 10, overloaded: true } as const
+    const SAID = 'API Error: 529 Overloaded. A fictional long explanation.'
+    const rows = rowsOf(provider, [
+      { ...tried(10), unanswered: busy } as RuntimeEvent,
+      error(SAID, { unanswered: { overloaded: true, gaveUp: true } }),
+      error(`turn failed: ${SAID}`),
+      failed({ providerFailure: { message: SAID } }),
+    ])
+    expect(rows).toEqual([`${name} is overloaded. Try again in a few minutes.`])
+  })
+
   it('a second outage in the same turn, after the agent went on, is a line of its own', () => {
     const wentOn: RuntimeEvent = { type: 'assistant_message', text: 'Fictional progress.' }
     expect(rowsOf(provider, [tried(1), tried(2), wentOn, tried(1)])).toEqual([

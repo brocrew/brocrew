@@ -4,7 +4,7 @@ import { providerBlockPresentation } from '../provider-block'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { NonContentMessageType, StreamEventType, BlockDeltaType } from './message-types'
 import { wrapUnknown, type RuntimeEvent, type UnknownCategory } from '../events'
-import { assistantErrorWords, isCredentialFailure } from './assistant-error'
+import { assistantErrorWords, isCredentialFailure, saysItIsOverloaded } from './assistant-error'
 import { AnnouncedCli, isTheClisNotice, recognisedRefusal } from './provider-refusal'
 import { BackgroundTasks } from './background-tasks'
 import { boundCommands, type ProviderCommand } from '../provider-commands'
@@ -125,6 +125,9 @@ export function normalizeMessage(
             fatal: false,
             ...(refusal === null ? {} : { refusal }),
             ...(message.error === 'billing_error' ? { billingRefused: true as const } : {}),
+            ...(!parent && saysItIsOverloaded(notice)
+              ? { unanswered: { overloaded: true as const, gaveUp: true as const } }
+              : {}),
           })
         }
       }

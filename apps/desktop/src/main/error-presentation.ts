@@ -52,10 +52,11 @@ export function replacedSignInNotice(name: string): string {
   )
 }
 
-function unansweredNotice(name: string, { attempt, of }: Unanswered): string {
+function unansweredNotice(name: string, { attempt, of, overloaded, gaveUp }: Unanswered): string {
   const count =
     attempt === undefined ? '' : of === undefined ? ` (${attempt})` : ` (${attempt} of ${of})`
-  return `No answer from ${name} yet. Trying again${count}.`
+  const why = overloaded ? `${name} is overloaded.` : `No answer from ${name} yet.`
+  return gaveUp ? `${why} Try again in a few minutes.` : `${why} Trying again${count}.`
 }
 
 function signInWords(event: ErrorEvent, name: string | undefined): ErrorEvent {

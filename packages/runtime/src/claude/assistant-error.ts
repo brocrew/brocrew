@@ -38,6 +38,12 @@ export function assistantErrorWords(error: string): string {
   )
 }
 
+/**
+ * Whether Claude Code's own notice says that the service stayed overloaded through every try. It
+ * calls that a server error, so only its words tell it from another one.
+ */
+export const saysItIsOverloaded = (notice: string): boolean => /\b529 Overloaded\b/i.test(notice)
+
 /** Whether Claude Code answered a change of model by refusing the model, not by failing to check it. */
 export function refusesTheModel(said: string): boolean {
   return /' (not found|is not in the list of available models|is not available\.|isn['’]t (available for your account|included in your plan))/.test(

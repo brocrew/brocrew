@@ -213,6 +213,48 @@ describe('a refused credential (110)', () => {
     expect(retry.fatal).toBe(false)
   })
 
+  it('a retry of an overloaded service is one that counts, and says so', () => {
+    const frame = {
+      type: 'system',
+      subtype: 'api_retry',
+      attempt: 6,
+      max_retries: 10,
+      retry_delay_ms: 18300,
+    }
+    expect(
+      normalizeMessage(sdk({ ...frame, error: 'overloaded', error_status: 529 })),
+    ).toMatchObject([{ fatal: false, unanswered: { attempt: 6, of: 10, overloaded: true } }])
+    // Another answer it tries again keeps its own words.
+    expect(
+      normalizeMessage(sdk({ ...frame, error: 'server_error', error_status: 500 }))[0],
+    ).not.toHaveProperty('unanswered')
+  })
+
+  /** Claude Code's last word on a request it tried ten times, as 2.1.357 sends it. */
+  const lastWord = (text: string, parent: string | null = null) =>
+    normalizeMessage(
+      sdk({
+        type: 'assistant',
+        error: 'server_error',
+        parent_tool_use_id: parent,
+        message: { model: '<synthetic>', role: 'assistant', content: [{ type: 'text', text }] },
+      }),
+    ).filter((event) => event.type === 'error')
+
+  it.each([
+    'API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment.',
+    'API Error: Repeated 529 Overloaded errors',
+  ])('an overload that outlasts every try is told as the last one: %s', (said) => {
+    expect(lastWord(said)).toMatchObject([
+      { message: said, unanswered: { overloaded: true, gaveUp: true } },
+    ])
+  })
+
+  it('another server error, and a sub-agent that was overloaded, keep their words', () => {
+    expect(lastWord('API Error: 500 Internal server error.')[0]).not.toHaveProperty('unanswered')
+    expect(lastWord('API Error: 529 Overloaded.', 'toolu_1')[0]).not.toHaveProperty('unanswered')
+  })
+
   it('a retry frame that names no error still explains the pause', () => {
     // `error_status: null` is documented for connection errors with no HTTP response.
     expect(

@@ -199,12 +199,16 @@ export const errorEventSchema = z.object({
   endedByItsAdapter: z.literal(true).optional(),
   /** Its program ended before the conversation began in it, with what it printed. */
   didNotStart: z.object({ printed: z.string().optional() }).optional(),
-  /** The provider gave no answer and is tried again, so its tries are one line that counts up. */
+  /** The provider did not answer the request and is tried again: one line that counts up. */
   unanswered: z
     .object({
       /** Which try is next, and of how many, where the provider says so. */
       attempt: z.number().optional(),
       of: z.number().optional(),
+      /** It said that it is overloaded, rather than nothing. */
+      overloaded: z.literal(true).optional(),
+      /** That was the last try. */
+      gaveUp: z.literal(true).optional(),
     })
     .optional(),
   /** Set when this app wrote the line about the conversation: no fault in the turn it came during. */
