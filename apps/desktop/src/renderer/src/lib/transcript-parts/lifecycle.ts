@@ -80,6 +80,7 @@ export function createTranscript(): TranscriptState {
     briefsAwaitingTheirTitle: new Map(),
     outgoingAhead: [],
     turnErrorRows: [],
+    lastErrorEvent: null,
     renewedLine: null,
     refusalsAwaitingReceipt: [],
     meter: { reading: { kind: 'unknown' }, source: null, at: null },

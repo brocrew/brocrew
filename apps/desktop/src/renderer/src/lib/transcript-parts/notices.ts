@@ -69,6 +69,37 @@ export function removeRows(state: TranscriptState, rows: readonly NoticeItem[]):
   state.turnErrorRows = state.turnErrorRows.filter((row) => !gone.has(row.id))
 }
 
+/**
+ * Whether the last row is why this turn failed, in words, so no line below has to say that it did.
+ * The last error recorded is that reason when it is the ending's own "turn failed: …", or when the
+ * ending carries the same message. An ending without a message has its error just before it when it
+ * is this app's own or about a refused key. Any other ending was given no reason.
+ * A code, or a bare "unknown", is no reason in words. A sign-in has endings of its own.
+ */
+export function reasonStandsAbove(
+  state: TranscriptState,
+  event: Extract<TranscriptEvent, { type: 'turn' }>,
+): boolean {
+  const error = state.lastErrorEvent
+  const row = state.items.at(-1)
+  if (!error || error.progress || row?.kind !== 'notice') return false
+  const own = event.providerFailure?.message
+  const gaveTheReason =
+    error.ending !== undefined
+      ? error.ending !== ''
+      : own !== undefined
+        ? error.message.includes(own) || row.text === own
+        : event.wordOf === 'this-app' || event.onAKey === true
+  return (
+    gaveTheReason &&
+    /\s/.test(row.text) &&
+    row.id !== state.lastError?.countsUp &&
+    row.signIn === undefined &&
+    row.signInRefused !== true &&
+    state.turnErrorRows.some(({ id }) => id === row.id)
+  )
+}
+
 /** The terminal's block replaces matching reasons while distinct diagnostics remain visible. */
 export function blockNotice(
   state: TranscriptState,
@@ -246,5 +277,6 @@ export function followTheTurnsErrors(
     }
   }
   state.turnErrorRows = []
+  state.lastErrorEvent = null
   state.renewedLine = null
 }

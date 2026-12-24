@@ -289,6 +289,8 @@ export interface NoticeItem {
     needsSignIn?: true
     details: string[]
   }
+  /** The provider refused the sign-in this turn ran on; `text` says so. */
+  signInRefused?: true
   /**
    * Facts behind a lost-reply notice (lib/lost-reply.ts), kept so NoticeEntry can name the
    * parent with the roster, which can arrive after the fold.

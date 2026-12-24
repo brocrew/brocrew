@@ -122,7 +122,7 @@ describe('what a person reads when a turn fails', () => {
 
     expect(said.filter((line) => line.includes(ENVELOPE))).toEqual([])
     expect(said.filter((line) => line.includes(SENTENCE))).toHaveLength(1)
-    expect(said).toEqual([WARNING, SENTENCE, 'turn failed'])
+    expect(said).toEqual([WARNING, SENTENCE])
   })
 
   it('…and the fold is what does it, not the shape of this one payload', () => {
@@ -137,7 +137,7 @@ describe('what a person reads when a turn fails', () => {
         { type: 'turn', state: 'failed' },
       ),
     )
-    expect(said).toEqual(['the workspace is read-only', 'turn failed'])
+    expect(said).toEqual(['the workspace is read-only'])
   })
 
   it('a reason said NOWHERE else is still said — Claude’s subtype is the only account it has', () => {
@@ -165,7 +165,7 @@ describe('what a person reads when a turn fails', () => {
         { type: 'turn', state: 'failed' },
       ),
     )
-    expect(said).toEqual(['claude is rate-limited', 'the sandbox exited', 'turn failed'])
+    expect(said).toEqual(['claude is rate-limited', 'the sandbox exited'])
   })
 
   it('the bare `turn failed` says nothing the receipt does not, and is not said twice', () => {
@@ -221,7 +221,7 @@ describe('what a person reads when a turn fails', () => {
         { type: 'turn', state: 'failed' },
       ),
     )
-    expect(said).toEqual(['the model is gone', 'turn failed'])
+    expect(said).toEqual(['the model is gone'])
   })
 
   it('what one turn said cannot silence the NEXT turn’s ending', () => {
@@ -238,7 +238,7 @@ describe('what a person reads when a turn fails', () => {
       { type: 'error', message: `turn failed: ${ENVELOPE}`, fatal: false },
       { type: 'turn', state: 'failed' },
     )
-    expect(notices(state)).toEqual([SENTENCE, 'turn failed', SENTENCE, 'turn failed'])
+    expect(notices(state)).toEqual([SENTENCE, SENTENCE])
   })
 
   it('…including across a turn boundary with NO `turn` event — a ledger that ends mid-turn', () => {
@@ -251,7 +251,7 @@ describe('what a person reads when a turn fails', () => {
       { type: 'error', message: `turn failed: ${ENVELOPE}`, fatal: false },
       { type: 'turn', state: 'failed' },
     )
-    expect(notices(state)).toEqual([SENTENCE, SENTENCE, 'turn failed'])
+    expect(notices(state)).toEqual([SENTENCE, SENTENCE])
   })
 
   it('a fatal terminal message still terminalizes the session', () => {
@@ -452,7 +452,6 @@ for (const refusal of [
         : 'billingRefused' in refusal
           ? 'No credit left on this key. Add credit or use another key.'
           : 'Key refused. Replace the key or switch connection.',
-      'turn failed',
     ])
     expect(
       state.items.filter((item) => item.kind === 'notice' && item.level === 'error'),

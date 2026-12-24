@@ -280,6 +280,14 @@ export interface TranscriptState {
    * one line (followTheTurnsErrors).
    */
   turnErrorRows: NoticeItem[]
+  /** The last error this turn recorded, so its ending can tell whether that is why it failed. */
+  lastErrorEvent: {
+    readonly message: string
+    /** The reason it gives for the ending; empty when it is an ending without one. */
+    readonly ending?: string | undefined
+    /** It says how a turn at work is doing, not why it ended. */
+    readonly progress: boolean
+  } | null
   /**
    * The notice a reopen after a renewed sign-in drew, kept so a following turn that
    * carries on can reword it; `name` is the provider's display name.

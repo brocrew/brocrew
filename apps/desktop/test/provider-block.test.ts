@@ -34,7 +34,7 @@ it('reconstructs the three old recorded endings as one reason and one failed rec
         { type: 'error', message: `turn failed: ${reason}`, fatal: false },
         { type: 'turn', state: 'failed' },
       ]),
-    ).toEqual([reason, 'turn failed'])
+    ).toEqual([reason])
   }
 })
 

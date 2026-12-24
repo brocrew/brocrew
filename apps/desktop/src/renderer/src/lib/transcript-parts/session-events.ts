@@ -11,6 +11,7 @@ import {
   TOOK_THE_PLACE_OF_ONE,
   notice,
   blockNotice,
+  reasonStandsAbove,
   signInNotice,
   currentSignInNotice,
   endSignInRetry,
@@ -115,6 +116,7 @@ export function foldEvent(
       state.activity = null
       state.lastError = null
       state.turnErrorRows = []
+      state.lastErrorEvent = null
       if (event.oneShotCameDue === undefined) {
         notice(
           state,
@@ -204,6 +206,13 @@ export function foldEvent(
         }
       }
       if (event.blocked !== undefined) return
+      if (
+        event.state === 'failed' &&
+        event.nextStep === undefined &&
+        event.limit === undefined &&
+        reasonStandsAbove(state, event)
+      )
+        return
       notice(
         state,
         event.state === 'completed' ? 'info' : 'warn',
@@ -222,6 +231,15 @@ export function foldEvent(
       // The runtime's notice that the model is still thinking is drawn as one live line at the
       // end, from the conversation's liveness, so it leaves no row behind once thinking ends.
       if (event.stall === true && event.thinking === true) return
+      state.lastErrorEvent = {
+        message: event.message,
+        ending: errorFacts?.ending?.sentence,
+        progress:
+          event.stall === true ||
+          event.unanswered !== undefined ||
+          event.providerLimit !== undefined ||
+          event.signIn?.state === 'retrying',
+      }
       if (
         event.presentation?.providersWords !== true &&
         event.onAKey !== true &&
@@ -263,13 +281,19 @@ export function foldEvent(
           state.lastError = { ...state.lastError, raw: event.message, shown, diagnostic: sentence }
           return
         }
-        if (event.presentation?.repeat !== 'same-message-once' || state.lastError?.shown !== shown)
-          notice(
+        if (
+          event.presentation?.repeat !== 'same-message-once' ||
+          state.lastError?.shown !== shown
+        ) {
+          const said = notice(
             state,
             event.presentation?.level ?? (event.fatal ? 'error' : 'warn'),
             shown,
             event.presentation?.providersWords === true,
           )
+          if ((event.cause === 'auth' || event.cause === 'auth_stale') && event.onAKey !== true)
+            said.signInRefused = true
+        }
         state.lastError = {
           raw: event.message,
           shown,
