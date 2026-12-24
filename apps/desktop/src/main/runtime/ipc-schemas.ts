@@ -241,7 +241,12 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     provider: providerSchema,
     connectionId: z.string().min(1).optional(),
   }),
-  z.object({ kind: z.literal('providerVersions') }),
+  z.object({
+    kind: z.literal('providerVersions'),
+    tryStarting: z
+      .object({ provider: providerSchema, connectionId: z.string().min(1).optional() })
+      .optional(),
+  }),
   z.object({ kind: z.literal('providerSetup') }),
   z.object({ kind: z.literal('providerUsage') }),
   z.object({ kind: z.literal('providerResources') }),

@@ -453,13 +453,20 @@ function firstLineOf(words: string | null): string | null {
 export class StartFailed extends Error {
   /** What its program printed as it ended; absent when it printed nothing. */
   readonly printed: string | undefined
+  /** The program itself ended, rather than answering with something a start cannot use. */
+  readonly programEnded: boolean
 
   constructor(
     message: string,
-    options: { readonly cause?: unknown; readonly printed?: string | undefined } = {},
+    options: {
+      readonly cause?: unknown
+      readonly printed?: string | undefined
+      readonly programEnded?: boolean
+    } = {},
   ) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause })
     this.printed = options.printed
+    this.programEnded = options.programEnded ?? false
   }
 }
 

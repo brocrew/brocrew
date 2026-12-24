@@ -344,7 +344,7 @@ import {
   type ProvidersChangedMessage,
   type ProviderUsageReading,
   type UsageWindowSeen,
-  type ProviderVersion,
+  type ProviderProgramNow,
   type KeptRuleNamed,
   type KeptRuleRemoved,
   type KeptRules,
@@ -1994,6 +1994,7 @@ export class RuntimeHost implements LiveHost {
     rememberHomeLaunch: (provider, profileId, launch) =>
       this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch),
     aStartFailed: (sessionId, error) => this.serverConversations.aStartFailed(sessionId, error),
+    aProgramDidNotStart: (...args) => this.providerCredentials.aProgramDidNotStart(...args),
     aReopenFailed: (sessionId) => this.serverConversations.aReopenFailed(sessionId),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     terminationOf: (handle, teardown, launch) =>
@@ -5591,6 +5592,8 @@ export class RuntimeHost implements LiveHost {
     rejectedMachineLogins: () => this.rejectedMachineLogins,
     now: () => this.now(),
     providersMoved: (message) => this.providersMoved(message),
+    askProviderForModels: (provider, connectionId) =>
+      this.modelProbe.askProviderForModels(provider, DEFAULT_PROFILE_ID, connectionId),
     forgetTheUsageOfALogin: (provider, changedKey) =>
       this.usageReadings.forgetTheUsageOfALogin(provider, changedKey),
     publishProviderLimitFactsSoon: () => this.providerLimitReads.publishProviderLimitFactsSoon(),
@@ -5653,8 +5656,14 @@ export class RuntimeHost implements LiveHost {
 
   providerVersions(
     connection?: ProviderConnection,
-  ): Promise<Readonly<Record<Provider, ProviderVersion>>> {
+  ): Promise<Readonly<Record<Provider, ProviderProgramNow>>> {
     return this.providerCredentials.providerVersions(connection)
+  }
+
+  versionsAfterTrying(
+    ...tried: Parameters<ProviderCredentials['versionsAfterTrying']>
+  ): Promise<Readonly<Record<Provider, ProviderProgramNow>>> {
+    return this.providerCredentials.versionsAfterTrying(...tried)
   }
 
   keptRules(connectionId?: string): Promise<KeptRules> {
@@ -6915,6 +6924,8 @@ export class RuntimeHost implements LiveHost {
     rememberHomeLaunch: (provider, profileId, launch) =>
       this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch),
     howAFailureReads: (error) => this.howAFailureReads(error),
+    aListWasRead: (...args) => this.providerCredentials.aListWasRead(...args),
+    aListFailed: (...args) => this.providerCredentials.aListFailed(...args),
   })
 
   /** A bundle taken in, as one awaited command; the store is read when used. */
@@ -7908,6 +7919,8 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly eventDelivery = new EventDelivery(() => this.deps, {
+    aProgramStarted: (...args) => this.providerCredentials.aProgramStarted(...args),
+    aProgramDidNotStart: (...args) => this.providerCredentials.aProgramDidNotStart(...args),
     scheduleSave: (id) => this.scheduleAttemptBook.pendingSaveFor(id),
     isClosing: () => this.launches.closed,
     stateMayHaveMoved: (id) => this.stateMayHaveMoved(id),

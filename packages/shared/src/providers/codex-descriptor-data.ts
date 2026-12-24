@@ -32,6 +32,7 @@ export const CODEX_DESCRIPTOR_DATA = {
   },
   capabilities: Object.freeze(CODEX_CAPABILITIES),
   programName: 'Codex',
+  modelListStartsProgram: true,
   signIn: {
     changeReaches: 'lives-on-the-sign-in',
     changeWords: 'the workspace’s Codex sign-in has moved to another account since',

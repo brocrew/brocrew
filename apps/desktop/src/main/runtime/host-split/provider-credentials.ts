@@ -4,6 +4,7 @@ import {
   type ProviderConnection,
   hasProgramSignIn,
   onAServer,
+  providerDescriptor,
   providerRecord,
   SUPPORTED_PROVIDERS,
 } from '@brobot2/shared'
@@ -12,6 +13,8 @@ import type {
   AddProviderConnectionInput,
   UpdateProviderConnectionInput,
 } from '../../../shared/provider-connection-edit'
+import { couldNotStart } from '../session-unavailable'
+import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import type { HostedSession } from './hosted-session'
 import {
   loginReaders,
@@ -28,6 +31,8 @@ import {
 import {
   type AuthState,
   type RuntimeEvent,
+  spawnNoWaitClearsOf,
+  startFailureOf,
   withDeadline,
   didNotAnswerInTime,
 } from '@brobot2/runtime'
@@ -35,6 +40,7 @@ import type {
   ApiKeyStatus,
   ApiKeyChanged,
   ApiKeyCheck,
+  ProviderProgramNow,
   ProviderVersion,
   KeptRules,
   KeptRuleNamed,
@@ -47,6 +53,7 @@ import type { Launch, LaunchRegistry } from '../launch-registry'
 import { ProfileUnopenable } from '../../profiles'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
+import type { ModelCatalogue } from '../../../shared/model-choice-contracts'
 import type { CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { NOTHING_SET_UP, nothingSetUp } from '../host-connections'
@@ -64,6 +71,7 @@ interface ProviderCredentialsHost {
   rejectedMachineLogins(): Map<string, object>
   now(): number
   providersMoved(message: ProvidersChangedMessage): void
+  askProviderForModels(provider: Provider, connectionId?: string): Promise<ModelCatalogue>
   forgetTheUsageOfALogin(provider: Provider, changedKey?: string): void
   publishProviderLimitFactsSoon(): void
   letTheWakeUpsWaitingForItsKeyGo(connectionId: string): void
@@ -297,9 +305,74 @@ export class ProviderCredentials {
 
   // --- what the Providers screen reads ---
 
+  /**
+   * The providers whose program did not start on this computer the last time, until it does. One
+   * that failed a conversation may still list its models, so such a list doesn't clear that.
+   */
+  private readonly didNotStart = new Map<
+    Provider,
+    { readonly printed?: string; readonly aConversations: boolean }
+  >()
+
+  /** A server's own program is told by its own check, so only this computer's counts here. */
+  private runsOnAServer(connectionId: string): boolean {
+    return onAServer(this.deps.door.recorded().find((one) => one.id === connectionId))
+  }
+
+  aProgramStarted(provider: Provider, connectionId: string): void {
+    if (!this.didNotStart.has(provider) || this.runsOnAServer(connectionId)) return
+    this.didNotStart.delete(provider)
+    this.host.providersMoved({ what: 'models', provider })
+  }
+
+  aProgramDidNotStart(
+    provider: Provider,
+    connectionId: string,
+    printed: string | undefined,
+    aConversations = true,
+  ): void {
+    if (this.runsOnAServer(connectionId)) return
+    const told = this.didNotStart.get(provider)
+    this.didNotStart.set(provider, {
+      ...(printed === undefined ? {} : { printed }),
+      aConversations: aConversations || told?.aConversations === true,
+    })
+    // Told once: a window that hears it reads its lists, which may fail the same way.
+    if (told === undefined) this.host.providersMoved({ what: 'models', provider })
+  }
+
+  aListWasRead(provider: Provider, connectionId: string): void {
+    if (!providerDescriptor(provider).modelListStartsProgram) return
+    if (this.didNotStart.get(provider)?.aConversations === false)
+      this.aProgramStarted(provider, connectionId)
+  }
+
+  /** A list has no work folder, so a program it could not run at all is the program's own fault. */
+  aListFailed(provider: Provider, connectionId: string, error: unknown): void {
+    if (!providerDescriptor(provider).modelListStartsProgram) return
+    const failure = startFailureOf(error)
+    const spawned = spawnNoWaitClearsOf(error)
+    // A program that isn't there has its own words.
+    if (failure?.programEnded === true || (spawned !== null && spawned !== 'ENOENT'))
+      this.aProgramDidNotStart(provider, connectionId, failure?.printed, false)
+  }
+
+  /** A person's Check again: the program is started, by reading its models, and then said. */
+  async versionsAfterTrying(tried: {
+    readonly provider: Provider
+    readonly connectionId?: string | undefined
+  }): Promise<Readonly<Record<Provider, ProviderProgramNow>>> {
+    const { provider, connectionId } = tried
+    if (providerDescriptor(provider).modelListStartsProgram) {
+      const { ok } = await this.host.askProviderForModels(provider, connectionId)
+      if (ok && connectionId !== undefined) this.aProgramStarted(provider, connectionId)
+    }
+    return this.providerVersions()
+  }
+
   async providerVersions(
     connection?: ProviderConnection,
-  ): Promise<Readonly<Record<Provider, ProviderVersion>>> {
+  ): Promise<Readonly<Record<Provider, ProviderProgramNow>>> {
     const ask = this.deps.providerVersions
     const unsaid = (reason: string): Readonly<Record<Provider, ProviderVersion>> =>
       providerRecord(() => ({ version: null, reason }))
@@ -314,7 +387,16 @@ export class ProviderCredentials {
         this.host.modelCatalogues().setProviderVersion(provider, versions[provider].version)
       }
     }
-    return versions
+    return providerRecord((provider) => {
+      const didNotStart = this.didNotStart.get(provider)
+      if (didNotStart === undefined) return versions[provider]
+      const { printed } = didNotStart
+      const said = couldNotStart(PROVIDER_NAME[provider])
+      return {
+        ...versions[provider],
+        didNotStart: { said, ...(printed === undefined ? {} : { printed }) },
+      }
+    })
   }
 
   /** One connection's own provider version: only that provider's reader is asked. */

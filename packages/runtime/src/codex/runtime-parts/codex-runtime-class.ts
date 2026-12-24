@@ -15,6 +15,7 @@ import {
 import type { SessionRef } from '../../session-ref'
 import { AuthUnavailableError, type AuthHealth } from '../../internal/auth'
 import { assertNotCancelled, cancelWith } from '../../internal/bounded'
+import { startEndedBy } from '../../internal/start-ended'
 import { codexNoLongerHasTheThread } from '../lost-thread'
 import { beginCodexHomeBoot } from '../home-boot'
 import {
@@ -176,6 +177,8 @@ export class CodexRuntime implements AgentRuntime {
       const choices = await readEveryModelPage(transport, bounded)
       if (cancel.cancelled) throw new Error('codex model list was cancelled')
       return choices
+    } catch (error) {
+      throw startEndedBy(error)
     } finally {
       await closeShortLivedServer(server)
     }

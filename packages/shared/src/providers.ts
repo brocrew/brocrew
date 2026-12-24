@@ -17,6 +17,8 @@ export interface ProviderDescriptor {
   readonly capabilities: ProviderCapabilities
   /** The provider's own program, as a conversation's words name it. */
   readonly programName: string
+  /** Whether reading its models starts that program, so the read says whether it can start. */
+  readonly modelListStartsProgram: boolean
   readonly signIn: {
     /** Which running lives a change of sign-in reaches: every one, or those on that sign-in. */
     readonly changeReaches: 'every-life' | 'lives-on-the-sign-in'

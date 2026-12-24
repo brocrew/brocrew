@@ -69,7 +69,7 @@ export function createDesktopProviderApi(
     providerCatalogue: () => runtime().providerCatalogue(),
     providerUsage: () => runtime().providerUsage(),
     providerSetup: () => runtime().providerSetup(),
-    providerVersions: () => runtime().providerVersions(),
+    providerVersions: (...tried) => runtime().providerVersions(...tried),
     providerResources: () => runtime().providerResources(),
     providerConnections: () => runtime().providerConnections(),
     connectionKinds: (provider) => runtime().connectionKinds(provider),

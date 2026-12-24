@@ -67,6 +67,7 @@ import type {
   ProviderCapabilityMap,
   ProviderConfigInfo,
   ProviderHomesReprovision,
+  ProviderProgramNow,
   ProviderResources,
   ProviderSignInResult,
   ProviderUsageReading,
@@ -108,7 +109,7 @@ import type {
   ReprovisionOutcome,
   ToolAnswer,
 } from '@brobot2/runtime'
-import type { ApiKeyCheck, ProviderVersion } from '@brobot2/runtime/provider-module'
+import type { ApiKeyCheck } from '@brobot2/runtime/provider-module'
 import type { Provider, ProviderConnection, ProviderDescriptor } from '@brobot2/shared'
 
 export interface RuntimeCommandResults {
@@ -323,7 +324,7 @@ export interface RuntimeCommandResults {
   setApiKey: ApiKeyChanged
   removeApiKey: ApiKeyChanged
   checkApiKey: ApiKeyCheck
-  providerVersions: Readonly<Record<Provider, ProviderVersion>>
+  providerVersions: Readonly<Record<Provider, ProviderProgramNow>>
   keptRules: KeptRules
   removeKeptRule: KeptRuleRemoved
   providerSetup: Readonly<Record<Provider, ProviderSetup | null>>

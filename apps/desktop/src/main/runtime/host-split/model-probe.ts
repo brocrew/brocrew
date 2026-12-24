@@ -14,6 +14,8 @@ interface ModelProbeHost {
   homeCopyJobs(): ReadonlyMap<string, Promise<void>>
   rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
   howAFailureReads(error: unknown): string
+  aListWasRead(provider: Provider, connectionId: string): void
+  aListFailed(provider: Provider, connectionId: string, error: unknown): void
 }
 
 type ModelProbeDeps = Pick<RuntimeHostDeps, 'door'>
@@ -40,8 +42,10 @@ export class ModelProbe {
       return { ok: false, reason: 'refused', detail: NOTHING_SET_UP.reason, setupRequired: true }
     let providerHome: string
     let runtime: AgentRuntime
+    let askedOn: string
     try {
       const connection = this.deps.door.chosen(provider, connectionId)
+      askedOn = connection.id
       const preparation = this.host.launches().open(`${provider} model home preparation`)
       try {
         preparation.signal.throwIfAborted()
@@ -74,10 +78,13 @@ export class ModelProbe {
       this.host.rememberHomeLaunch(provider, profileId, launch)
       const listing = runtime.listModels({ providerHome, signal: launch.signal })
       this.host.launches().finish(launch, listing)
-      return { ok: true, models: await listing }
+      const models = await listing
+      this.host.aListWasRead(provider, askedOn)
+      return { ok: true, models }
     } catch (error) {
       if (launch === null) return { ok: false, reason: 'closing' }
       this.host.launches().finish(launch)
+      if (!launch.signal.aborted) this.host.aListFailed(provider, askedOn, error)
       const detail = errorMessage(error)
       console.warn(`model list for ${provider} unavailable: ${detail}`)
       if (!launch.signal.aborted && didNotAnswerInTime(error)) {

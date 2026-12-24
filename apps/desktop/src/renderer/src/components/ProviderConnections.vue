@@ -18,7 +18,7 @@ import type { ConnectionKindView, ConnectionView } from '../../../shared/connect
 import { useConnectionKinds } from '../composables/useConnectionKinds'
 import { runsOnSignIn, statusSaid, takesAKey, takesAKeyAlone } from '../lib/connection-kinds'
 import { localFormat } from '../../../shared/local-time'
-import type { ApiKeyStatus, AuthState } from '../../../shared/runtime-ipc'
+import type { ApiKeyStatus, AuthState, ProviderProgramNow } from '../../../shared/runtime-ipc'
 import LoadingCards from './LoadingCards.vue'
 import ProviderKeyPart from './ProviderKeyPart.vue'
 import ServerConnectionPart from './ServerConnectionPart.vue'
@@ -32,6 +32,7 @@ import { useProviderConnections } from '../composables/useProviderConnections'
 import ConnectionActivity from './ConnectionActivity.vue'
 import ConnectionAgents from './ConnectionAgents.vue'
 import ConnectionStatusBadge from './ConnectionStatusBadge.vue'
+import ErrorDetails from './ErrorDetails.vue'
 import ProgramStandingBadge from './ProgramStandingBadge.vue'
 import WorkingCount from './WorkingCount.vue'
 
@@ -51,6 +52,8 @@ const props = defineProps<{
   renameOff?: boolean
   /** The program isn't installed here, so only a server can be added yet. */
   missing?: boolean
+  /** Its last start on this computer failed. */
+  didNotStart?: ProviderProgramNow['didNotStart']
   installName?: string
 }>()
 /** A person chose to add the subscription; a key is added here. */
@@ -58,6 +61,8 @@ const emit = defineEmits<{
   signIn: []
   listed: [count: number | null]
   serverReadiness: []
+  /** A key was checked again, and its program with it. */
+  checkProgram: [connectionId: string]
 }>()
 const client = useClientProviders()
 const connectionKinds = useConnectionKinds(client)
@@ -436,6 +441,10 @@ function summary(row: ConnectionView): string {
   const [label, value] = second
   return `${kindName(row)} · ${label === 'Plan' ? `${value} plan` : `${label.toLowerCase()} ${value}`}`
 }
+/** Signed in, and yet the program on this computer did not start the last time. */
+const cannotStart = (row: ConnectionView): boolean =>
+  props.didNotStart !== undefined && row.host === undefined && status(row) === 'Ready'
+const standing = (row: ConnectionView): string => (cannotStart(row) ? "Can't start" : status(row))
 function status(row: ConnectionView): string {
   const attention = kindOf(row)?.attention
   if (checkedAlone(row)) {
@@ -491,7 +500,7 @@ function status(row: ConnectionView): string {
                 </template>
               </span>
             </span>
-            <ConnectionStatusBadge :status="status(row)" />
+            <ConnectionStatusBadge :status="standing(row)" />
           </button>
         </li>
         <li ref="menuRoot" class="add-anchor" @keydown="menuKey" @focusout="menuLeft">
@@ -539,7 +548,11 @@ function status(row: ConnectionView): string {
           <div class="about">
             <div class="pane-title">
               <strong>{{ title(row) }}</strong>
-              <ConnectionStatusBadge :status="status(row)" data-cy="connection-status" />
+              <ConnectionStatusBadge :status="standing(row)" data-cy="connection-status" />
+            </div>
+            <div v-if="props.didNotStart && cannotStart(row)" class="did-not-start">
+              <p class="line" data-cy="provider-did-not-start">{{ props.didNotStart.said }}</p>
+              <ErrorDetails v-if="props.didNotStart.printed" :detail="props.didNotStart.printed" />
             </div>
             <!-- Right under the status, so why and what to run show without scrolling. -->
             <ServerConnectionPart
@@ -623,6 +636,7 @@ function status(row: ConnectionView): string {
               :connection-name="title(row)"
               :api-key="keys.of(row.id).apiKey"
               :kind="kindOf(row)"
+              @checked="emit('checkProgram', row.id)"
             >
               <button
                 v-if="offers(row, 'rename')"
@@ -802,6 +816,9 @@ h3 {
 .about,
 .side {
   min-width: 0;
+}
+.did-not-start {
+  margin-bottom: var(--space-8);
 }
 .models {
   margin-top: var(--space-6);

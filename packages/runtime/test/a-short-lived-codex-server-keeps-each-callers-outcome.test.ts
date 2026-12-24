@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodexIncoming, CodexTransport } from '../src/codex'
 import { AsyncQueue } from '../src/internal/async-queue'
+import { StdioExited } from '../src/internal/stdio-transport'
+import { startFailureOf } from '../src/runtime'
 import {
   changeCodexKeyInHome,
   probeCodexAuthInHome,
@@ -116,6 +118,19 @@ describe('528 · a short-lived Codex server keeps each caller’s outcome', () =
   const failingToSpawn = (): CodexTransport => {
     throw new Error('fictional spawn failure')
   }
+
+  it('a model list whose program exits says the program did not start, with what it printed', async () => {
+    const server = new ScriptedServer({})
+    server.request = () =>
+      Promise.reject(new StdioExited('codex app-server exited', 'no space left on device'))
+    const failure: unknown = await new CodexRuntime(() => server)
+      .listModels({ providerHome: home })
+      .catch((error: unknown) => error)
+    expect(startFailureOf(failure)).toMatchObject({
+      printed: 'no space left on device',
+      programEnded: true,
+    })
+  })
 
   /** The gate is free when an already-aborted waiter is still granted it. */
   async function gateIsFree(): Promise<boolean> {

@@ -69,7 +69,8 @@ function kindOf(error: unknown): Record<string, unknown> {
       requiredToolsTimedOut: error.requiredToolsTimedOut,
       isOurWords: error.isOurWords,
     }
-  if (error instanceof StartFailed) return { kind: 'start-failed', printed: error.printed }
+  if (error instanceof StartFailed)
+    return { kind: 'start-failed', printed: error.printed, programEnded: error.programEnded }
   if (error instanceof AuthUnavailableError) return { kind: 'auth', provider: error.provider }
   return {}
 }
@@ -189,7 +190,10 @@ function typed(
       return refused
     }
     case 'start-failed':
-      return new StartFailed(error.message, { printed: details['printed'] as string | undefined })
+      return new StartFailed(error.message, {
+        printed: details['printed'] as string | undefined,
+        programEnded: details['programEnded'] === true,
+      })
     case 'auth':
       return new AuthUnavailableError(details['provider'] as Provider, error.message)
     default:

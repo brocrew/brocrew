@@ -32,6 +32,7 @@ export const CLAUDE_DESCRIPTOR_DATA = {
   },
   capabilities: Object.freeze(CLAUDE_CAPABILITIES),
   programName: 'Claude Code',
+  modelListStartsProgram: true,
   signIn: {
     changeReaches: 'every-life',
     changeWords: 'this computer has moved on to a different one since — a renewal counts',

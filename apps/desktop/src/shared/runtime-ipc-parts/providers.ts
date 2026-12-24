@@ -164,6 +164,17 @@ export interface ProvidersChangedMessage {
   readonly metadataOnly?: true
 }
 
+/** A provider's program: its version, and whether it started the last time. */
+export type ProviderProgramNow = ProviderVersion & {
+  /** It did not, on this computer: the line for a person, and what it printed. */
+  readonly didNotStart?: { readonly said: string; readonly printed?: string }
+}
+
+export interface ProgramToTry {
+  readonly provider: Provider
+  readonly connectionId?: string | undefined
+}
+
 export interface ProviderConfigFile {
   name: string
   path: string
@@ -298,8 +309,13 @@ export interface ProviderBridge {
   removeApiKey(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyChanged>
   /** Asks the provider whether it accepts the key that is set. */
   checkApiKey(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyCheck>
-  /** ⚑ Each provider's program as this install bundles it ({@link ProviderVersion}). */
-  providerVersions(): Promise<Readonly<Record<Provider, ProviderVersion>>>
+  /**
+   * ⚑ Each provider's program as this install bundles it ({@link ProviderVersion}). `tryStarting`
+   * starts one first, for a person's Check again.
+   */
+  providerVersions(
+    tryStarting?: ProgramToTry,
+  ): Promise<Readonly<Record<Provider, ProviderProgramNow>>>
   /**
    * How a person puts each provider's own login on this computer: its tool, the installer and
    * sign-in command for this platform, and which platform that is. `null` for a provider that signs

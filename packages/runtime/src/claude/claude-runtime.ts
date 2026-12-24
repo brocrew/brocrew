@@ -37,6 +37,7 @@ import {
   ResumeError,
   type ResumeOptions,
   type SessionHandle,
+  StartFailed,
   type StartOptions,
 } from '../runtime'
 import type { LaunchSetting } from '../launch-settings'
@@ -658,6 +659,13 @@ export class ClaudeRuntime implements AgentRuntime {
           ? { defaultEffort: CLAUDE_DEFAULT_BY_NAME.effort }
           : {}),
       }))
+    } catch (error) {
+      if (cancel.cancelled) throw error
+      // The SDK words a spawn error anew and drops its code, so the child's own is thrown.
+      if (child.spawnError !== null) throw child.spawnError
+      if (!child.ended) throw error
+      const { printed } = child
+      throw new StartFailed(errorMessage(error), { cause: error, printed, programEnded: true })
     } finally {
       cancel.release()
 

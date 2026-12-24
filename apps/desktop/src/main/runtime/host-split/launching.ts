@@ -2,7 +2,12 @@ import type { Provider } from '@brobot2/shared'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import { SessionUnavailable } from '../session-unavailable'
 import { ownerName } from './whose-words'
-import type { SessionHandle, StartPhaseSink, StartPhase } from '@brobot2/runtime'
+import {
+  type SessionHandle,
+  type StartPhase,
+  type StartPhaseSink,
+  startFailureOf,
+} from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { SessionEnding } from '../session-disclosures'
 import type { StartAttemptOutcome, StartAttemptLine } from '../../start-attempt-line'
@@ -37,6 +42,7 @@ interface LaunchingHost {
   rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
   /** A start failed, whoever asked for it. */
   aStartFailed(sessionId: string, error: unknown): void
+  aProgramDidNotStart(provider: Provider, connectionId: string, printed: string | undefined): void
   /** A reopen's launch failed, perhaps after this app stopped waiting for it. */
   aReopenFailed(sessionId: string): void
   stateMayHaveMoved(conversation: string): void
@@ -178,6 +184,14 @@ export class Launching {
   /** `error` is why the start failed; none when its reservation is only given back. */
   async cleanUpAFailedStart(slot: SessionSlot, error?: unknown): Promise<void> {
     if (error !== undefined) this.host.aStartFailed(slot.id, error)
+    const failure = startFailureOf(error)
+    if (
+      failure?.programEnded === true &&
+      !slot.launch.signal.aborted &&
+      slot.provider !== null &&
+      slot.connectionId !== undefined
+    )
+      this.host.aProgramDidNotStart(slot.provider, slot.connectionId, failure.printed)
     if (slot.session !== null) await this.host.finalize(slot.session, 'stream-failed')
     else {
       this.abandon(slot)

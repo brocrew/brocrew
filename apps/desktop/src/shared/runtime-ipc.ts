@@ -22,6 +22,8 @@ export type {
   CheckProviderAuthInput,
   ProviderHomesReprovision,
   ProviderProfileInput,
+  ProviderProgramNow,
+  ProgramToTry,
   ProviderSignInResult,
 } from './runtime-ipc-parts/providers'
 export type {

@@ -33,6 +33,7 @@ export const OPENCODE_DESCRIPTOR_DATA = {
   connections: CONNECTIONS,
   capabilities: Object.freeze(OPENCODE_CAPABILITIES),
   programName: 'OpenCode',
+  modelListStartsProgram: false,
   signIn: {
     changeReaches: 'lives-on-the-sign-in',
     changeWords: 'its connection has changed since',

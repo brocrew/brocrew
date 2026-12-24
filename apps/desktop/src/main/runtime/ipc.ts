@@ -521,7 +521,11 @@ export async function executeRuntimeCommand(
         command.model,
       )) satisfies Answer<'deleteHandAddedModel'>
     case 'providerVersions':
-      return host.providerVersions() satisfies Answer<'providerVersions'>
+      return (
+        command.tryStarting === undefined
+          ? host.providerVersions()
+          : host.versionsAfterTrying(command.tryStarting)
+      ) satisfies Answer<'providerVersions'>
     case 'providerSetup':
       return host.providerSetup() satisfies Answer<'providerSetup'>
     case 'providerUsage':

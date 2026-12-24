@@ -81,6 +81,8 @@ interface EventDeliveryHost {
   ): void
   now(): number
   providersMoved(message: ProvidersChangedMessage): void
+  aProgramStarted(provider: Provider, connectionId: string): void
+  aProgramDidNotStart(provider: Provider, connectionId: string, printed: string | undefined): void
   publishAgentInfoIfChanged(session: HostedSession): void
   publishProviderLimitFactsSoon(conversation?: string): void
   readsAnOlderLogin(session: HostedSession): boolean
@@ -302,6 +304,14 @@ export class EventDelivery {
         this.host.providersMoved({ what: 'login', provider: session.provider })
       }
     }
+    if (event.type === 'session' && event.state !== 'ended')
+      this.host.aProgramStarted(session.provider, session.connection.id)
+    if (event.type === 'error' && event.didNotStart !== undefined)
+      this.host.aProgramDidNotStart(
+        session.provider,
+        session.connection.id,
+        event.didNotStart.printed,
+      )
     // Existing stale-login handling is unchanged outside the one rejected-turn retry.
     if (event.type === 'error' && event.fatal && !onAServer(session.connection)) {
       const canRenewRejected =
