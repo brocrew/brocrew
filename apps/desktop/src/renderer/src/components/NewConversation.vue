@@ -559,6 +559,11 @@ const firstProvider = computed(() => {
     !lists.value.choices(props.defaultProvider)?.beforeFirstPick
   )
     return undefined
+  // A pick refreshes only its own provider. Its answer takes precedence over older lists.
+  for (const provider of providers.value) {
+    const choices = lists.value.choices(provider)
+    if (choices?.defaultConnectionId !== undefined && !choices.beforeFirstPick) return undefined
+  }
   const usable = (provider: Provider) =>
     launchReadiness.value?.[provider] === true || readyServers.value.includes(provider)
   return usable(props.defaultProvider) ? undefined : providers.value.find(usable)

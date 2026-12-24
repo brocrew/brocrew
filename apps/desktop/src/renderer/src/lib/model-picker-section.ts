@@ -1,4 +1,4 @@
-import type { ProviderConnection } from '@brobot2/shared'
+import { onAServer, type ProviderConnection } from '@brobot2/shared'
 import type { Provider, ProviderProgram } from '../../../shared/runtime-ipc'
 import type { ModelList, ReportedModel } from '../../../shared/model-choice-contracts'
 import type { OfferedConnection } from '../../../shared/provider-launch'
@@ -150,7 +150,8 @@ export function modelPickerSection(
   const ofItsServer = chosen === undefined ? null : unreachedSaid(chosen)
   if (
     recordedConnectionId === undefined &&
-    chosen?.sshHost == null &&
+    chosen?.authMethod === 'sign-in' &&
+    !onAServer(chosen) &&
     field.state === 'refused' &&
     ready !== true &&
     lists.choices(provider, profileId, readConnectionId)?.settingUpServer
