@@ -24,6 +24,7 @@ import type { SessionRef } from '../session-ref'
 import {
   launchCallbacks,
   type LaunchCallback,
+  type OpenRequest,
   type RemoteEvent,
   type RemoteSessionState,
 } from './state'
@@ -101,6 +102,10 @@ interface RemoteTurnStatus {
   readonly answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
   readonly ending?: Extract<RuntimeEvent, { type: 'turn' }>
   readonly ref?: SessionRef | null
+  /** What its provider still waits on. A server that ends such a turn sends none. */
+  readonly open?: readonly OpenRequest[]
+  /** The requests of its latest turn whose answer its provider has taken. */
+  readonly answered?: readonly string[]
 }
 
 interface RemoteSessionHandle extends SessionHandle {
@@ -724,7 +729,7 @@ export function createRemoteRuntime(
     try {
       const { state, released, ...status } = await link.ask<
         RemoteTurnStatus & { state?: RemoteSessionState; released?: RemoteSessionState }
-      >('turn.reconnect', { key })
+      >('turn.reconnect', { key, keepsRequests: true })
       if (released !== undefined) {
         session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
         prior?.dispose?.()
