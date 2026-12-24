@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
+import { MAX_PERMISSION_DETAIL_CHARS } from '../src/events'
 import { type RuntimeEvent } from '../src/index'
 import { ClaudeRuntime } from '../src/claude'
 import {
@@ -79,22 +80,47 @@ describe('ClaudeRuntime — approval scope disclosure (007 P1-7)', () => {
     await consumer
   })
 
-  it('⛔ a Bash call with a field its card does not show is still under-disclosed, and so is a tool shown by name only, whatever its input is called', async () => {
+  it.each<[string, Record<string, unknown>, string]>([
+    ['WebSearch', { query: 'how long does flour keep' }, 'how long does flour keep'],
+    ['Glob', { pattern: '*.md', path: '/tmp/x' }, '{"pattern":"*.md","path":"/tmp/x"}'],
+    ['mcp__mail__send', { to: 'Ines', file_path: 'a' }, '{"to":"Ines","file_path":"a"}'],
+    ['mcp__tools__run', { command: 'make build' }, 'make build'],
+    ['mcp__tools__stop', { jobs: ['a'] }, '{"jobs":["a"]}'],
+    ['mcp__tools__list', {}, 'mcp__tools__list'],
+  ])('shows all %s sends along, and claims nothing is missing', async (tool, input, shown) => {
+    const { fq, handle, canUse, events, consumer } = await startFake()
+    void canUse(tool, input, toolOpts('tu_1'))
+    await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
+    const card = firstOfType(events, 'permission_request')
+    expect(card.detail).toBe(shown)
+    expect(card.scope.underDisclosed).toBe(false)
+    await handle.close()
+    fq.end()
+    await consumer
+  })
+
+  it('says so when what a tool sends along is too long to show', async () => {
+    const { fq, handle, canUse, events, consumer } = await startFake()
+    const text = 'x'.repeat(MAX_PERMISSION_DETAIL_CHARS + 1)
+    void canUse('mcp__mail__send', { text }, toolOpts('tu_1'))
+    await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
+    const card = firstOfType(events, 'permission_request')
+    expect(card.detailOmitted).toBe(1)
+    expect(card.scope.underDisclosed).toBe(true)
+    await handle.close()
+    fq.end()
+    await consumer
+  })
+
+  it('a Bash call with a field its card does not show is still under-disclosed', async () => {
     const { fq, handle, canUse, events, consumer } = await startFake()
     void canUse(
       'Bash',
       { command: 'make build', dangerouslyDisableSandbox: true },
       toolOpts('tu_sandbox'),
     )
-    void canUse('Glob', { pattern: '**/*.env', path: '/tmp/x' }, toolOpts('tu_glob'))
-    void canUse('mcp__tools__run', { command: 'make build' }, toolOpts('tu_mcp'))
-    await vi.waitFor(() =>
-      expect(events.filter((e) => e.type === 'permission_request')).toHaveLength(3),
-    )
-    const cards = events.filter((e) => e.type === 'permission_request')
-    for (const card of cards) {
-      expect(card.type === 'permission_request' && card.scope.underDisclosed, card.id).toBe(true)
-    }
+    await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
+    expect(firstOfType(events, 'permission_request').scope.underDisclosed).toBe(true)
     // ⚑ The control: the same Bash call with only its words and timing is not.
     void canUse(
       'Bash',
