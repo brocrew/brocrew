@@ -78,11 +78,12 @@ const props = withDefaults(
      */
     mayCarryOn?: boolean
     /**
-     * ⚑ **D-017b · the conversation is drawn from its ledger** (`recorded`): a held row offers no
-     * Cancel — only a conversation this window is fed takes one back. ⛔ Absent is `false`: a surface
-     * that does not know says what a live conversation says.
+     * The conversation is drawn from its record: a waiting row offers Cancel only with
+     * `canCancelRecorded`. Absent is `false`: a surface that does not know says what a live
+     * conversation says.
      */
     recorded?: boolean
+    canCancelRecorded?: boolean
     /**
      * ⚑ **D-017 · R3 — a held row goes with the conversation's next message**, not when a turn ends:
      * it is drawn from its ledger and no window takes its turns. ⛔ Absent is `false` — and `false`
@@ -141,7 +142,7 @@ const waiting = (): boolean => props.item.outcome === null
 const withTheNextMessage = computed(() => props.withItsNextMessage === true)
 
 /** ⚑ **D-017b · whether this window may take it back** — see {@link recorded}. */
-const mayTakeItBack = computed(() => props.recorded !== true)
+const mayTakeItBack = computed(() => props.recorded !== true || props.canCancelRecorded === true)
 
 /**
  * 🔴 **Whose message this is, and it is not always the person's** (406).

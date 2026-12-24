@@ -292,6 +292,10 @@ export class ServerConversationRecovery {
     }
   }
 
+  isAskedOfItsServer(sessionId: string): boolean {
+    return this.checking.has(sessionId)
+  }
+
   whatItsServerSaid(sessionId: string): Pick<SessionLiveness, 'checking' | 'detail'> {
     return this.asked.get(sessionId) ?? {}
   }

@@ -800,18 +800,23 @@ export class PieceEndings {
     for (const id of held.waiting) {
       const waiting = this.whatWaitsForItsStart(piece.owner, id)
       if (waiting === undefined) continue
-      this.host.writeIntoItsLedger(piece.owner, {
-        type: 'message_unqueued',
-        messageId: waiting.id,
-        reason: 'cancelled',
-        text: waiting.text,
-        ...(waiting.attachments.length === 0 ? {} : { attachments: [...waiting.attachments] }),
-        ...waiting.authorship,
-      })
+      this.takeBackInItsRecord(piece.owner, waiting)
       if (waiting.rebrief !== true) this.host.aGiveLeftUnsent(piece.owner, piece.piece)
       took = true
     }
     return took
+  }
+
+  /** Takes back a message that waits in a conversation nothing runs here. */
+  takeBackInItsRecord(sessionId: string, waiting: QueuedMessage): void {
+    this.host.writeIntoItsLedger(sessionId, {
+      type: 'message_unqueued',
+      messageId: waiting.id,
+      reason: 'cancelled',
+      text: waiting.text,
+      ...(waiting.attachments.length === 0 ? {} : { attachments: [...waiting.attachments] }),
+      ...waiting.authorship,
+    })
   }
 
   whatWaitsForItsStart(sessionId: string, messageId: string): QueuedMessage | undefined {

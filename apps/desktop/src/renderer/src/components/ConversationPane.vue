@@ -547,6 +547,7 @@ const fromPane: PanelFromThePane = {
           :can-read-tool-answer="overlays.canReadToolAnswer"
           :can-take-a-message="canTakeAMessage"
           :recorded="props.record.phase === 'recorded'"
+          :can-cancel-recorded="true"
           :taken-without-this-window="takenWithoutThisWindow"
           :can-answer-questions="true"
           :paths="messagePaths"

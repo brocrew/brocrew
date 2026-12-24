@@ -1,6 +1,8 @@
 import { FakeSessionHandle } from '@brobot2/runtime/testing'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { deferredRelease } from './helpers/test-timing'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 
@@ -70,6 +72,7 @@ it.each(['codex', 'claude'] as const)(
     const made = fixture('normal', [], undefined, provider)
     const { store } = made.world
     let app = made.host()
+    const send = vi.spyOn(FakeSessionHandle.prototype, 'send')
     const sink = new RecordingSink('webContents:1')
     const command = (one: object) => executeRuntimeCommand(app, sink, one)
     const close = async () => {
@@ -92,7 +95,7 @@ it.each(['codex', 'claude'] as const)(
       await expect(command({ kind: 'archiveConversation', sessionId })).resolves.toMatchObject({
         done: true,
       })
-      const send = vi.spyOn(FakeSessionHandle.prototype, 'send')
+      send.mockClear()
       made.nextLink()
       await app.checkServerStatus(sessionId, sink)
       await new Promise((resolve) => setTimeout(resolve, 300))
@@ -104,9 +107,100 @@ it.each(['codex', 'claude'] as const)(
       await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
       expect(send.mock.calls[0]![0]).toContain(WORDS)
     } finally {
+      send.mockRestore()
       await close()
       made.close()
       await made.world.cleanUp()
     }
+  },
+)
+
+// Opened again while its server is away: the record alone holds the words and the open turn.
+describe.each(['codex', 'claude'] as const)(
+  'opened again while its server is away: %s',
+  (provider) => {
+    let made: ReturnType<typeof fixture>
+    let app: RuntimeHost
+    let sessionId: string
+    let send: MockInstance<FakeSessionHandle['send']>
+    const sink = new RecordingSink('webContents:1')
+    const command = (one: object) => executeRuntimeCommand(app, sink, one)
+    const close = async () => {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+    }
+    const waiting = () => made.world.store.messagesWaitingIn(sessionId)
+    const serverIsBack = async () => {
+      made.nextLink()
+      await app.checkServerStatus(sessionId, sink)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    }
+
+    beforeEach(async () => {
+      made = fixture('drop', [], undefined, provider)
+      app = made.host()
+      sessionId = await create(app, sink, made.connection.id, undefined, provider)
+      await command({ kind: 'send', sessionId, text: 'Look out of the window.' })
+      await command({ kind: 'queueMessage', sessionId, text: WORDS })
+      expect(waiting()).toHaveLength(1)
+      made.loseTheLinkUnnoticed()
+      await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+      await close()
+      app = made.host()
+      send = vi.spyOn(FakeSessionHandle.prototype, 'send')
+    })
+
+    afterEach(async () => {
+      send.mockRestore()
+      await close()
+      made.close()
+      await made.world.cleanUp()
+    })
+
+    const takeItBack = () =>
+      command({ kind: 'cancelQueuedMessage', sessionId, messageId: waiting()[0]!.messageId })
+
+    it('a waiting message is taken back', async () => {
+      await takeItBack()
+      expect(waiting()).toEqual([])
+      await serverIsBack()
+      expect(send).not.toHaveBeenCalled()
+    })
+
+    it('also while the server is being asked', async () => {
+      const answer = deferredRelease()
+      made.holdStatusReply(() => answer.promise)
+      made.nextLink()
+      const checked = app.checkServerStatus(sessionId, sink)
+      await takeItBack()
+      answer.release()
+      await checked
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(waiting()).toEqual([])
+      expect(send).not.toHaveBeenCalled()
+    })
+
+    it('Stop takes back what waits, and the turn is stopped once the server is back', async () => {
+      const interrupt = vi.spyOn(FakeSessionHandle.prototype, 'interrupt')
+      await command({ kind: 'interrupt', sessionId })
+      expect(waiting()).toEqual([])
+      expect(interrupt).not.toHaveBeenCalled()
+      await serverIsBack()
+      expect(interrupt).toHaveBeenCalledOnce()
+      expect(send).not.toHaveBeenCalled()
+      interrupt.mockRestore()
+    })
+
+    it('while everything is paused nothing goes in, and after Resume it does', async () => {
+      await command({ kind: 'pause', act: 'pause' })
+      await serverIsBack()
+      const handle = (await made.start.mock.results[0]!.value) as FakeSessionHandle
+      await handle.interrupt()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(send).not.toHaveBeenCalled()
+      await command({ kind: 'pause', act: 'resume' })
+      await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+      expect(send.mock.calls[0]![0]).toContain(WORDS)
+    })
   },
 )

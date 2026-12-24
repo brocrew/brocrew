@@ -470,7 +470,7 @@ describe('a card held in a view drawn from its ledger', () => {
     },
   )
 
-  it('a message held in a view drawn from its ledger offers no Cancel, and the same held message on a live conversation does', async () => {
+  it('a message held in a view drawn from its ledger offers Cancel, as the same held message on a live conversation does', async () => {
     await page.viewport(PANE_WIDTHS[1] + RAIL_W, PANE_H)
     const held: RuntimeEventMessage[] = [
       at(0, ev({ type: 'user_turn', text: 'rebuild the orders index' })),
@@ -485,11 +485,11 @@ describe('a card held in a view drawn from its ledger', () => {
     expect(live.m.all('cancel-queued')).toHaveLength(1)
     expect(visible(live.m.q('cancel-queued'))).toBe(true)
 
-    // Drawn from its ledger with no `liveFrom`, the row stays waiting, and Cancel is not offered.
+    // Drawn from its ledger with no `liveFrom`, the row stays waiting and can be taken back too.
     const recorded = view(await looked({ liveFrom: undefined, entries: held }))
     await settle()
     expect(recorded.m.all('queued-entry')).toHaveLength(1)
     expect(words(recorded.m.q('queued-entry'))).toContain('not sent')
-    expect(recorded.m.all('cancel-queued')).toHaveLength(0)
+    expect(recorded.m.all('cancel-queued')).toHaveLength(1)
   })
 })

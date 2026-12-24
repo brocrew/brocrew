@@ -167,6 +167,8 @@ export interface TranscriptViewProps {
   canOpenWorkflowOutput?: boolean
   /** Whether an ended held message can go back to a composer ({@link restoreQueued}). */
   canRestoreQueued?: boolean
+  /** Whether a message that waits in a {@link recorded} conversation can be taken back. */
+  canCancelRecorded?: boolean
   /**
    * This conversation's paths, so a path a message names can be opened or shown. Absent or null:
    * every path stays plain text.
