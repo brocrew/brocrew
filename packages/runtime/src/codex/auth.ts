@@ -115,21 +115,39 @@ export async function codexAccountIn(providerHome: string): Promise<string | nul
   }
 }
 
-/** Synchronous {@link codexAccountIn}. */
-export function codexAccountInNow(providerHome: string): string | null {
+/** The account a sign-in file is for, and which sign-in it came from. */
+export interface CodexLogin {
+  /** As {@link codexAccountOf} names it. */
+  readonly account: string
+  /** Codex writes a new one at each sign-in and keeps it through renewals; older files have none. */
+  readonly signIn: string | null
+}
+
+export function codexLoginInNow(providerHome: string): CodexLogin | null {
   try {
     const file = join(providerHome, CODEX_AUTH_FILE)
     const found = statSync(file)
     if (!found.isFile() || found.size > CODEX_AUTH_FILE_MAX) return null
-    return codexAccountOf(readFileSync(file, 'utf8'))
+    const text = readFileSync(file, 'utf8')
+    const account = codexAccountOf(text)
+    if (account === null) return null
+    const json: unknown = JSON.parse(text)
+    const tokens = isRecord(json) ? json['tokens'] : undefined
+    const signIn = isRecord(tokens) ? tokens['login_owner_id'] : undefined
+    return { account, signIn: typeof signIn === 'string' ? signIn : null }
   } catch {
     return null
   }
 }
 
+/** Whether a program started on the one refuses its own requests on the other, as Codex does. */
+export function isANewCodexLogin(launched: CodexLogin, now: CodexLogin): boolean {
+  return now.account !== launched.account || (now.signIn !== null && now.signIn !== launched.signIn)
+}
+
 /** The sign-in a home holds, named as a running conversation's `signInTag`; null for a key or none. */
 export function codexSignInTagIn(providerHome: string): string | null {
-  const account = codexAccountInNow(providerHome)
+  const account = codexLoginInNow(providerHome)?.account ?? null
   return account === null || account === 'api-key' ? null : nativeAccountTag(account)
 }
 
