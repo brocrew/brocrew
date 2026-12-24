@@ -278,6 +278,19 @@ describe.each(['codex', 'claude'] as const)('a waiting permission: %s', (provide
       expect(rows('user_decision')).toMatchObject([{ requestId: 'one', outcome: 'deny' }])
     }))
 
+  it('a press that failed on its server is not recorded beside the one it took', async () =>
+    atWork(async ({ made, handle, sink, back, press, rows }) => {
+      const decision = handle.simulatePermission('one', OFFER)
+      await asked(sink(), 'one')
+      vi.spyOn(handle, 'respondPermission').mockRejectedValueOnce(new Error('Fictional failure.'))
+      await expect(press('one', 'allow')).rejects.toThrow('Fictional failure.')
+      expect(await press('one', 'deny')).toEqual({ outcome: 'taken' })
+      expect(await decision).toMatchObject({ outcome: 'deny' })
+      made.close()
+      await back()
+      expect(rows('user_decision')).toMatchObject([{ requestId: 'one', outcome: 'deny' }])
+    }))
+
   it('an answer that never arrived leaves the card open for the next press', async () =>
     atWork(async ({ made, handle, sink, back, press, cards, rows }) => {
       const decision = handle.simulatePermission('one', OFFER)
