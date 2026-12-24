@@ -18,7 +18,17 @@ const COULD_NOT = /^could not read the file through before the indexes/
 const BUILT = /^built the index/
 const LOTS = () => Number.MAX_SAFE_INTEGER
 
-function aWorld() {
+/** The platform the build says it runs on, until the test ends. */
+function onPlatform(platform: NodeJS.Platform) {
+  const was = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { ...was, value: platform })
+  onTestFinished(() => {
+    Object.defineProperty(process, 'platform', was)
+  })
+}
+
+function aWorld(platform: NodeJS.Platform = 'win32') {
+  onPlatform(platform)
   const folder = fixtureFolder('index-read-ahead-')
   const db = fixtureDatabase(folder)
   onTestFinished(() => {
@@ -88,7 +98,18 @@ it('does not read a file that does not fit the memory free now, and builds as be
   expect(indexesMissing()).toBe(false)
 })
 
+it('reads nothing on a Mac or on Linux, where closing a handle would end the locks SQLite holds', () => {
+  for (const platform of ['darwin', 'linux'] as const) {
+    const { build, indexesMissing } = aWorld(platform)
+    const lines = build()
+    expect(lines.filter((line) => /the file through/.test(line))).toEqual([])
+    expect(lines.filter((line) => BUILT.test(line)).length).toBeGreaterThan(1)
+    expect(indexesMissing()).toBe(false)
+  }
+})
+
 it('builds as before when the file cannot be read through', () => {
+  onPlatform('win32')
   const db = openDatabase(':memory:')
   applyMigrations(db, migrationsFolder)
   const said: string[] = []

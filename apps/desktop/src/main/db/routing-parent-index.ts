@@ -70,12 +70,16 @@ const READ_AHEAD_PIECE = 4 * 1024 * 1024
  * pieces and 6 s to build once it is cached. So before the first build the file is read through once, only when it is
  * smaller than the memory free now (otherwise it would not stay cached, and the pass would only add to the time). It only
  * reads; if it cannot, the indexes are built as before.
+ *
+ * Only on Windows, where this was measured and where a handle opened and closed on the file leaves SQLite's own locks alone:
+ * on a Mac or Linux, closing any handle to a file ends every lock the process holds on it, SQLite's included.
  */
 function readTheFileAhead(
   db: AppDatabase,
   said: (line: string) => void,
   freeMemory: () => number,
 ): void {
+  if (process.platform !== 'win32') return
   const began = performance.now()
   let file: number | undefined
   try {
@@ -112,7 +116,7 @@ const pagesInUse = (db: AppDatabase): number =>
  * An index that exists is never rebuilt, so one whose definition changes takes a new name, and the old name goes on the retired list.
  * Each index built or dropped is said with its time, and a build with the space it took. Before each build, `building` is told how
  * many of the missing indexes are built and how many were missing when this open began. When any is missing, the file is first read
- * through once ({@link readTheFileAhead}), if `freeMemory()` says it fits.
+ * through once ({@link readTheFileAhead}), on Windows, if `freeMemory()` says it fits.
  */
 export function createRoutingParentIndex(
   db: AppDatabase,
