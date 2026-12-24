@@ -16,7 +16,7 @@ import { promptUpdatesFor } from '../kept-prompt-start'
 import { RecordWriteFailed } from '../record-write'
 import { receiptStamp } from '../schedule-evidence'
 import type { SessionEnding, WhatAFailedTurnWasFor } from '../session-disclosures'
-import { couldNotStart } from '../session-unavailable'
+import { couldNotStart, stoppedUnexpectedly } from '../session-unavailable'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 import { type HostedSession, TURN_ENDINGS } from './hosted-session'
@@ -65,7 +65,7 @@ interface EventDeliveryHost {
   itsCalendar(): CalendarSource
   keepAWindowFirstSeen(): void
   keepWhatALimitCut(session: HostedSession, turn: OpenTurn, limit: TurnLimit): void
-  keepWhatItsProgramCut(session: HostedSession): void
+  keepWhatItsProgramCut(session: HostedSession): boolean
   settleUsageRefusableInput(
     session: HostedSession,
     event: Extract<RuntimeEvent, { type: 'turn' }>,
@@ -351,22 +351,24 @@ export class EventDelivery {
         .providerFailedWith()
         .set(
           session.id,
-          event.didNotStart === undefined
-            ? `Your message did not go in: ${event.message}`
-            : couldNotStart(PROVIDER_NAME[session.provider]),
+          event.didNotStart !== undefined
+            ? couldNotStart(PROVIDER_NAME[session.provider])
+            : event.programStopped !== undefined
+              ? `${stoppedUnexpectedly(PROVIDER_NAME[session.provider])} Try again.`
+              : `Your message did not go in: ${event.message}`,
         )
     }
-    if (
+    const startsAgain =
       event.type === 'error' &&
       event.fatal &&
       event.cause !== 'auth_stale' &&
       event.cause !== 'auth' &&
       event.billingRefused !== true &&
       event.endedByItsAdapter !== true &&
-      !this.host.itsStreamBroke().has(session)
-    ) {
+      !this.host.itsStreamBroke().has(session) &&
       this.host.keepWhatItsProgramCut(session)
-    }
+    if (event.type === 'error' && event.programStopped !== undefined && !startsAgain)
+      session.itsProgramStoppedForGood = true
     if (event.type === 'provider_commands') {
       session.commands = {
         commands: event.commands,
@@ -430,7 +432,19 @@ export class EventDelivery {
               ...event,
               receipt: { ...event.receipt, stamp: receiptStamp(this.host.itsCalendar()) },
             }
-          : event,
+          : startsAgain && event.type === 'error' && event.programStopped !== undefined
+            ? { ...event, programStopped: { startsAgain: true } }
+            : event.type === 'turn' &&
+                event.state === 'failed' &&
+                session.itsProgramStoppedForGood === true
+              ? {
+                  ...event,
+                  // Told to whoever gave the work.
+                  providerFailure: {
+                    message: stoppedUnexpectedly(PROVIDER_NAME[session.provider]),
+                  },
+                }
+              : event,
     )
     this.host.takeTheLevels(session, event)
     const wasReplying = session.beingDone.current.streaming

@@ -414,8 +414,11 @@ export class SessionMachine {
       type: 'error',
       message,
       fatal: true,
-      ...(endedByItsAdapter ? { endedByItsAdapter: true as const } : {}),
-      ...(didNotStart && { didNotStart }),
+      ...(endedByItsAdapter
+        ? { endedByItsAdapter: true as const }
+        : didNotStart
+          ? { didNotStart }
+          : { programStopped: {} }),
     })
     this.terminalizeErrored(endedTurn)
   }

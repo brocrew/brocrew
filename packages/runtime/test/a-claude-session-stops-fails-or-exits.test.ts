@@ -962,7 +962,7 @@ describe('240 §3 · the CLI’s stderr is back in the sentence a person reads',
     await consumer
 
     const fatal = events.find((e) => e.type === 'error' && e.fatal === true)
-    if (first !== undefined) expect(fatal).not.toHaveProperty('didNotStart')
+    if (first !== undefined) expect(fatal).toMatchObject({ programStopped: {} })
     else {
       expect(fatal).toMatchObject({
         didNotStart: { printed: 'ENOSPC: no space left on device' },

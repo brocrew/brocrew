@@ -11,6 +11,7 @@ import type { LedgerWalk } from '../../../shared/question-contracts'
 import { type ProviderLimitSeen } from '../../../shared/provider-limit'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import {
+  isFinal,
   newNoticeId,
   withoutOldCuts,
   type CutRecord,
@@ -20,6 +21,7 @@ import {
 } from '../../turns-the-app-cut-file'
 import { type Startable } from './deliveries'
 import { type HostedSession } from './hosted-session'
+import type { LedgerWrites } from './ledger-writes'
 import {
   A_LIMIT_IS_WAITED_FOR_AT_MOST_MS,
   AUTOMATIC_CONTINUATIONS_IN_A_ROW,
@@ -43,6 +45,7 @@ interface RestartCutsHost {
   askItsGiversAgain(conversation: string): void
   continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
+  writeIntoItsLedger: LedgerWrites['writeIntoItsLedger']
   goAtTheReset(provider: Provider, until: number): void
   forgetTheAccountsOf(gone: ReadonlySet<string>): void
   keptStopped(sessionId: string): boolean
@@ -115,13 +118,38 @@ export class RestartCuts {
   keepTheCuts(next: KeptCuts): boolean {
     const kept = this.deps.turnsTheAppCut
     if (kept === undefined) return false
+    const before = this.host.cutsKept().cuts
     try {
       kept.write(next)
       this.host.setCutsKept(next)
-      return true
     } catch (error) {
       console.warn(`runtime host could not keep the turns it cut: ${errorMessage(error)}`)
       return false
+    }
+    this.sayWhichNoLongerGoOn(before, next.cuts)
+    return true
+  }
+
+  /** A conversation said that it carries on by itself after its program stopped, and now does not. */
+  private sayWhichNoLongerGoOn(before: KeptCuts['cuts'], now: KeptCuts['cuts']): void {
+    for (const [conversation, was] of Object.entries(before)) {
+      const is = now[conversation]
+      // Deleted with its conversation.
+      if (was.kind !== 'program' || isFinal(was.state) || is === undefined) continue
+      if (is.noticeId === was.noticeId && typeof is.state === 'string') continue
+      try {
+        this.host.writeIntoItsLedger(conversation, {
+          type: 'error',
+          message: 'BroCrew does not start its program again.',
+          fatal: false,
+          wordOf: 'this-app',
+          programStopped: {},
+        })
+      } catch (error) {
+        console.warn(
+          `runtime host could not say that ${conversation} does not go on: ${errorMessage(error)}`,
+        )
+      }
     }
   }
 
@@ -469,18 +497,19 @@ export class RestartCuts {
     }
   }
 
-  keepWhatItsProgramCut(session: HostedSession): void {
-    if (this.deps.turnsTheAppCut === undefined || this.host.launches().closed) return
+  /** Whether its program is started again for that turn. */
+  keepWhatItsProgramCut(session: HostedSession): boolean {
+    if (this.deps.turnsTheAppCut === undefined || this.host.launches().closed) return false
     const conversation = session.id
     try {
       const slot = this.host.slots().get(conversation)
-      if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return
-      if (session.stopStillAsked !== null || session.diedOnAStaleSignIn === true) return
-      if (this.host.keptStopped(conversation)) return
+      if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return false
+      if (session.stopStillAsked !== null || session.diedOnAStaleSignIn === true) return false
+      if (this.host.keptStopped(conversation)) return false
       const turn = this.host.theOpenTurnOf(session)
-      if (turn === null) return
+      if (turn === null) return false
       const asItStands = this.deps.store.howATurnEnded(conversation, turn.id)
-      if (asItStands === null || asItStands.stopAsked) return
+      if (asItStands === null || asItStands.stopAsked) return false
       const service = this.theServicesPieceToGoOnWith(conversation, asItStands.piecesItNamed)
       const expected = theAccountItReadAs(this.host.identityKnown().get(session))
       const inARow = continuationsInARow(
@@ -517,11 +546,11 @@ export class RestartCuts {
           cuts: { ...this.host.cutsKept().cuts, [conversation]: record },
         })
       ) {
-        return
+        return false
       }
       if (why !== null) {
         console.info(`runtime host: ${conversation}'s cut turn is not continued (${why})`)
-        return
+        return false
       }
       this.host.cutsThisLaunchContinues().add(conversation)
       if (typeof service === 'string') this.host.piecesTheCutsWereOn().set(conversation, service)
@@ -537,10 +566,12 @@ export class RestartCuts {
         )
       }, this.host.aProgramStartsAgainAfterMs())
       timer.unref?.()
+      return true
     } catch (error) {
       console.warn(
         `runtime host could not keep ${conversation}'s turn its program cut: ${errorMessage(error)}`,
       )
+      return false
     }
   }
 

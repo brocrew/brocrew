@@ -238,6 +238,7 @@ it('keeps what a program printed as it failed to start behind Details', () => {
   const didNotStart = { printed: 'ENOSPC: no space left on device' }
   const presentation = {
     message: "Claude couldn't start.",
+    details: didNotStart.printed,
     level: 'error',
     terminal: true,
   } as const

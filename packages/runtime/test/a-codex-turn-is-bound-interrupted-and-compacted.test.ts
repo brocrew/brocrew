@@ -423,10 +423,24 @@ describe('395 · telling a Codex interruption from a Codex fault', () => {
     await consumer
     const errors = events.filter((e) => e.type === 'error')
     expect(errors).toHaveLength(1)
-    expect(errors[0]).toMatchObject({ fatal: true })
+    expect(errors[0]).toMatchObject({ fatal: true, programStopped: {} })
     expect(events.some((e) => e.type === 'status' && e.state === 'errored')).toBe(true)
     // ⛔ **And the turn is `failed`, not `interrupted`** — nothing had asked it to stop.
     expect(turnStates(events)).toEqual(['failed'])
+    await handle.close()
+  })
+
+  it('keeps how its program ended, with the last it printed', async () => {
+    const { transport, handle, events, consumer } = await startCodex()
+    await handle.send('go')
+    const how = new Error('codex app-server exited (stderr tail: fictional panic)')
+    Object.assign(transport, { closedSignal: AbortSignal.abort(how) })
+    transport.endIncoming()
+    await consumer
+    expect(events.find((e) => e.type === 'error')).toMatchObject({
+      message: how.message,
+      programStopped: {},
+    })
     await handle.close()
   })
 

@@ -27,12 +27,38 @@ describe('core-supplied error display outcomes', () => {
       const shown = projected(event, owner)
       expect(shown.presentation).toMatchObject({
         message: `${name} couldn't start. Try again.`,
+        details: 'fictional',
         level: 'error',
         terminal: true,
       })
       expect(shown.message).toBe(event.message)
     },
   )
+
+  it.each([
+    ['claude', 'Claude'],
+    ['codex', 'Codex'],
+    ['opencode', 'OpenCode'],
+  ] as const)('%s whose program ended in the middle is said in one line', (owner, name) => {
+    const event: ErrorEvent = {
+      type: 'error',
+      message: 'The program exited. stderr: \u001b[31mfictional\u001b[0m',
+      fatal: true,
+      programStopped: {},
+    }
+    const shown = projected(event, owner)
+    expect(shown.presentation).toMatchObject({
+      message: `${name} stopped unexpectedly. Send a message to carry on.`,
+      details: 'The program exited. stderr: fictional',
+      level: 'error',
+      terminal: true,
+    })
+    expect(shown.message).toBe(event.message)
+    const goesOn = projected({ ...event, programStopped: { startsAgain: true } }, owner)
+    expect(goesOn.presentation?.message).toBe(
+      `${name} stopped unexpectedly. It carries on by itself.`,
+    )
+  })
 
   for (const owner of ['claude', 'codex', undefined] as const) {
     for (const onAKey of [true, false]) {

@@ -3,19 +3,19 @@ import {
   KEY_REJECTED,
   KEY_WITHOUT_CREDIT,
 } from '../shared/api-key-error'
-import { errorPresentationSchema, type ErrorPresentation } from '@brobot2/runtime'
+import { errorPresentationSchema, whatItPrinted, type ErrorPresentation } from '@brobot2/runtime'
 import { SUPPORTED_PROVIDERS, providerDescriptor, type Provider } from '@brobot2/shared'
 import type { TranscriptEvent } from '../shared/conversation-events'
 import type { ErrorFacts } from '../shared/error-facts'
 import { errorFactsForEvent } from '../shared/error-diagnostic'
 import { nextStepAfter } from '../shared/refusal-next-step'
 import { providerDefinitions } from './providers'
-import { couldNotStart } from './runtime/session-unavailable'
+import { couldNotStart, stoppedUnexpectedly } from './runtime/session-unavailable'
 
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
 type Unanswered = NonNullable<ErrorEvent['unanswered']>
-type Display = Required<Omit<ErrorPresentation, 'providersWords' | 'whileOpen'>> &
-  Pick<ErrorPresentation, 'providersWords'>
+type Display = Required<Omit<ErrorPresentation, 'providersWords' | 'whileOpen' | 'details'>> &
+  Pick<ErrorPresentation, 'providersWords' | 'details'>
 
 /** When this app was opened: a line written before then may promise only what outlives a restart. */
 const OPENED_AT = Date.now()
@@ -94,6 +94,9 @@ function presented(event: ErrorEvent, presentation: Display): ErrorEvent {
   return { ...event, presentation }
 }
 
+const withDetails = (details: string | undefined): Pick<Display, 'details'> =>
+  details === undefined ? {} : { details }
+
 /** Resolve display outcomes only; diagnostics, session status and provider lifecycle stay intact. */
 export function errorForDisplay(event: TranscriptEvent, name?: string): TranscriptEvent {
   if (event.type !== 'error') return event
@@ -124,6 +127,19 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
   if (observed.didNotStart !== undefined)
     return presented(observed, {
       message: couldNotStart(name),
+      ...withDetails(observed.didNotStart.printed),
+      level: 'error',
+      terminal: true,
+      repeat: 'each',
+    })
+  if (observed.programStopped !== undefined)
+    return presented(observed, {
+      message: `${stoppedUnexpectedly(name)} ${
+        observed.programStopped.startsAgain
+          ? 'It carries on by itself.'
+          : 'Send a message to carry on.'
+      }`,
+      ...withDetails(whatItPrinted(observed.message)),
       level: 'error',
       terminal: true,
       repeat: 'each',

@@ -293,6 +293,8 @@ export interface NoticeItem {
   }
   /** The provider refused the sign-in this turn ran on; `text` says so. */
   signInRefused?: true
+  /** It says that the app carries on by itself, until a later event says that it does not. */
+  startsAgain?: true
   /**
    * Facts behind a lost-reply notice (lib/lost-reply.ts), kept so NoticeEntry can name the
    * parent with the roster, which can arrive after the fold.

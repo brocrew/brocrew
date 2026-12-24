@@ -370,8 +370,8 @@ export class SpawnStdioTransport implements StdioTransport {
   }
 
   protected stderrSuffix(): string {
-    const tail = this.stderrTail.trim()
-    return tail ? ` (stderr tail: ${tail.slice(-500)})` : ''
+    const tail = whatItPrinted(this.stderrTail)
+    return tail === undefined ? '' : ` (stderr tail: ${tail.slice(-500)})`
   }
 
   request(method: string, params: unknown): Promise<unknown> {

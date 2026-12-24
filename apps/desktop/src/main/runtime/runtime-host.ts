@@ -1753,6 +1753,7 @@ export class RuntimeHost implements LiveHost {
     showTheWindowsLookingAt: (...args) => this.ledgerWrites.showTheWindowsLookingAt(...args),
     startable: (...args) => this.resuming.startable(...args),
     theCutHasAged: (...args) => this.cutTurnContinuations.theCutHasAged(...args),
+    writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
     theLimitsCutsOf: (...args) => this.cutTurnContinuations.theLimitsCutsOf(...args),
     theOpenTurnOf: (...args) => this.cutTurnContinuations.theOpenTurnOf(...args),
     theResetItWaitsFor: (...args) => this.limitHold.theResetItWaitsFor(...args),

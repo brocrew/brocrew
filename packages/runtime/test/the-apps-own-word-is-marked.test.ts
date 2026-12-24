@@ -56,6 +56,19 @@ describe('720 · R71 §1 — the machine marks the endings it writes itself', ()
     ])
   })
 
+  it('says that the program stopped, unless this app ended it', () => {
+    const errors = (events: readonly RuntimeEvent[]) => events.filter((e) => e.type === 'error')
+    const died = aTurnIsOpen()
+    died.m.fatalError('the provider process exited')
+    expect(errors(died.events)).toMatchObject([{ fatal: true, programStopped: {} }])
+    const ended = aTurnIsOpen()
+    ended.m.fatalError('another conversation answered', true)
+    const neverBegan = aTurnIsOpen()
+    neverBegan.m.fatalError('it gave up', false, { printed: 'fictional' })
+    for (const { events } of [ended, neverBegan])
+      expect(errors(events)[0]).not.toHaveProperty('programStopped')
+  })
+
   it('🔴 a fatal error’s terminal is the app’s word — the provider said nothing, it died', () => {
     const plain = aTurnIsOpen()
     plain.m.fatalError('the provider process exited')

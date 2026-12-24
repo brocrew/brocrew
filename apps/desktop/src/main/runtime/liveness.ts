@@ -79,9 +79,12 @@ export class LivenessTracker {
         if (event.state === 'ended') return this.terminal('ended')
         break
       case 'error':
-        // A cause-bearing error is explained by its transcript notice, so the header adds no
-        // detail.
-        if (event.fatal) return this.terminal('errored', event.cause ? undefined : event.message)
+        // An error the transcript explains in words of its own adds no detail to the header.
+        if (event.fatal)
+          return this.terminal(
+            'errored',
+            event.cause || event.didNotStart || event.programStopped ? undefined : event.message,
+          )
         // The runtime's own stall notice reports this silence; it is not proof of life.
         if (event.stall) {
           if (event.message === MAY_STILL_BE_READING) this.mayBeReading()

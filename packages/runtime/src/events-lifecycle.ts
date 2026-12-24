@@ -134,6 +134,8 @@ export const errorPresentationSchema = z.object({
   /** Shown instead of `message` until the app that wrote it is closed. */
   whileOpen: z.string().optional(),
   providersWords: z.literal(true).optional(),
+  /** What a program said, folded away under the line. */
+  details: z.string().optional(),
   level: z.enum(['warn', 'error']).optional(),
   terminal: z.boolean().optional(),
   /** `in-place` counts up in the line before it, when that is the same kind of line. */
@@ -199,6 +201,16 @@ export const errorEventSchema = z.object({
   endedByItsAdapter: z.literal(true).optional(),
   /** Its program ended before the conversation began in it, with what it printed. */
   didNotStart: z.object({ printed: z.string().optional() }).optional(),
+  /**
+   * Its program ended by itself after that; `message` is how, in its own words. On an error that is
+   * not fatal, what the app said then no longer holds: it does not start it again.
+   */
+  programStopped: z
+    .object({
+      /** The app starts it again by itself, for the turn this cut. */
+      startsAgain: z.literal(true).optional(),
+    })
+    .optional(),
   /** The provider did not answer the request and is tried again: one line that counts up. */
   unanswered: z
     .object({
