@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import type { ConnectionView } from '../../src/shared/connection-views'
 import { DEFAULT_PROFILE_ID, type AuthState } from '../../src/shared/runtime-ipc'
@@ -60,7 +60,7 @@ function serverPage(answer: () => Promise<AuthState>, server = SERVER) {
   return { m, checks, removed, pane, inPane }
 }
 
-const said = (element: Element | null) => element?.textContent?.trim()
+const said = (element: Element | null) => element?.textContent?.replace(/\s+/g, ' ').trim()
 
 it.each([
   {
@@ -125,7 +125,7 @@ it.each([
       command === undefined ? null : serverKindFixture('codex').help!.url,
     )
     expect(said(inPane('server-check'))).toBe('Check again')
-    expect(said(inPane('connection-edit'))).toBe('Rename')
+    expect(said(inPane('connection-edit'))).toBe('Edit')
     expect(said(inPane('server-remove'))).toBe('Remove')
     for (const mac of ['mac-sign-in', 'provider-key-replace', 'provider-key']) {
       expect(inPane(mac), `a server row has no ${mac}`).toBeNull()
@@ -151,7 +151,7 @@ it('the first check of a server says it is setting up, with only Remove to press
   await settle()
   expect(inPane('server-line')).toBeNull()
   expect(said(inPane('connection-status'))).toBe('Ready')
-  expect(said(inPane('connection-edit'))).toBe('Rename')
+  expect(said(inPane('connection-edit'))).toBe('Edit')
 })
 
 it('a server removed while it is set up is set up afresh when added again', async () => {
@@ -396,4 +396,92 @@ it('a server that says no version shows no version line', async () => {
   await settle()
   expect(said(inPane('connection-status'))).toBe('Ready')
   expect(inPane('server-program')).toBeNull()
+})
+
+describe('its address is changed where its name is', () => {
+  async function changedTo(address: string, answers: readonly unknown[]) {
+    const page = serverPage(async () => ({ state: 'usable', login: 'account', expiresAt: null }))
+    const updated = vi.fn()
+    for (const answer of answers) updated.mockResolvedValueOnce(answer)
+    window.api.runtime.updateProviderConnection = updated
+    await settle()
+    page.inPane('connection-edit')!.click()
+    await settle()
+    const inEditor = <T extends HTMLElement>(cy: string) =>
+      document.querySelector<T>(`[data-cy=connection-editor] [data-cy=${cy}]`)
+    const field = inEditor<HTMLInputElement>('connection-field-host')!
+    expect(field.value).toBe(SERVER.host)
+    field.value = address
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    const press = async (cy: string) => {
+      inEditor(cy)!.click()
+      await settle()
+    }
+    await press('connection-save')
+    return { ...page, updated, inEditor, press, field }
+  }
+  const saved = {
+    id: SERVER.id,
+    provider: SERVER.provider,
+    name: SERVER.name,
+    authMethod: 'sign-in',
+    credentialSource: 'provider-sign-in',
+    sshHost: 'new-box',
+    enabled: true,
+  }
+
+  it('shows the new address and checks it again', async () => {
+    const { updated, inEditor, pane, checks } = await changedTo('new-box', [saved])
+    expect(updated).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ connectionId: SERVER.id, fields: { host: 'new-box' } }),
+    )
+    expect(inEditor('connection-field-host')).toBeNull()
+    expect(pane().textContent).toContain('new-box')
+    expect(checks.mock.calls.filter(([one]) => one.connectionId === SERVER.id)).toHaveLength(2)
+  })
+
+  it('says so when its conversations are not there, and saves only when asked to use it anyway', async () => {
+    const { updated, inEditor, press, field } = await changedTo('other-box', [
+      { notMoved: 'nothing-there' },
+      { notMoved: 'nothing-there' },
+      { ...saved, sshHost: 'other-box' },
+    ])
+    expect(said(inEditor('connection-nothing-there'))).toBe(
+      "This server has none of this connection's conversations or memory. If you use it, earlier conversations can't go on until you change the address back.",
+    )
+    expect(inEditor('connection-save')).toBeNull()
+
+    await press('connection-back')
+    expect(inEditor('connection-nothing-there')).toBeNull()
+    expect(field.disabled).toBe(false)
+    expect(updated).toHaveBeenCalledOnce()
+
+    await press('connection-save')
+    await press('connection-anyway')
+    expect(updated).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fields: { host: 'other-box' }, anyway: true }),
+    )
+    expect(inEditor('connection-field-host')).toBeNull()
+  })
+
+  it('keeps the old address while an agent works there', async () => {
+    const { inEditor } = await changedTo('other-box', [{ notMoved: 'agents-working' }])
+    expect(said(inEditor('connection-agents-working'))).toBe(
+      'An agent is still working on the old server. Wait for it, or stop it first.',
+    )
+    expect(inEditor('connection-anyway')).toBeNull()
+    expect(inEditor('connection-save')).not.toBeNull()
+  })
+
+  it('keeps the old address when the new server cannot be reached', async () => {
+    const { inEditor, field } = await changedTo('gone-box', [
+      { notMoved: 'not-reached', reason: 'ssh: no route' },
+    ])
+    expect(said(inEditor('connection-not-reached'))).toBe(
+      "Couldn't reach this server. Nothing was changed.",
+    )
+    expect(field.disabled).toBe(false)
+    expect(inEditor('connection-save')).not.toBeNull()
+  })
 })
