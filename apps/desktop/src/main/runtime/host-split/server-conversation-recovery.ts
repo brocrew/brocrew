@@ -42,6 +42,7 @@ interface ConversationHost {
   interruptRequest(session: HostedSession, requestId: string): void
   sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
+  flushQueued(session: HostedSession): void
   terminate(id: string): Promise<boolean>
   /** The app's own close: what goes in meanwhile is kept for its next start. */
   close(id: string): Promise<void>
@@ -535,6 +536,14 @@ export class ServerConversationRecovery {
           session,
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
+      // Its server was away as it was to hear that work it gave is unconfirmed, and nothing else
+      // starts the queue of a conversation met again idle.
+      else if (
+        session.mailbox.some(
+          ({ authorship }) => authorship.appNotice === 'a-given-brief-could-not-start',
+        )
+      )
+        this.host.flushQueued(session)
       return look(true)
     } finally {
       this.checking.delete(sessionId)
