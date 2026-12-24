@@ -15,7 +15,10 @@ export function speechService(
 ) {
   const key = () => {
     const saved = store.key()
-    if (!saved) throw new SpeechError('Set the ElevenLabs key in Settings → Plugins → ElevenLabs.')
+    if (!saved)
+      throw new SpeechError(
+        'The ElevenLabs key is missing. The person can add it in Settings → Plugins → ElevenLabs.',
+      )
     return saved
   }
   const signalFor = (signal: AbortSignal) => AbortSignal.any([signal, queue.signal])
@@ -115,6 +118,8 @@ export function speechService(
       }
     },
     speak(agent: CallerAgent, text: string, signal: AbortSignal) {
+      // Without a key no voice can be found either, so that is said first.
+      key()
       const choice = store.choice(agent.slug)
       if (!choice)
         throw new SpeechError(

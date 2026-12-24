@@ -57,6 +57,13 @@ input:not([type='checkbox']) {
 button {
   cursor: pointer;
 }
+#get-key {
+  border: 0;
+  padding-inline: 0;
+  color: light-dark(#2852ad, #9cb4ff);
+  background: none;
+  text-decoration: underline;
+}
 button:disabled {
   cursor: default;
 }

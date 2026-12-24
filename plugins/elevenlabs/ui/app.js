@@ -123,6 +123,10 @@ async function refresh() {
   element('preview-result').textContent = view.previewResult
   showAssignments(view.assignments, view.assignmentsHidden)
   showVoices(view)
+  allIsWell()
+}
+
+function allIsWell() {
   status.textContent = ''
   delete status.dataset.tone
   window.settingsLoadState.ready()
@@ -155,6 +159,21 @@ submit('key-form', () => {
   input.value = ''
   editingKey = false
   if (key) void apply({ action: 'save-key', key })
+})
+// This page can't lead to another one, so the plugin opens the person's browser. What they have
+// typed here stays.
+element('get-key').addEventListener('click', async () => {
+  if (controls.disabled) return
+  controls.disabled = true
+  try {
+    await channel.rpc('proposeConfig', { action: 'get-key' })
+    await pollVoices()
+    allIsWell()
+  } catch {
+    window.settingsLoadState.fail()
+  } finally {
+    controls.disabled = false
+  }
 })
 element('replace-key').addEventListener('click', () => {
   editingKey = true

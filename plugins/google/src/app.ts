@@ -1,5 +1,4 @@
 import type { AddressInfo } from 'node:net'
-import { execFile } from 'node:child_process'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js'
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
@@ -7,6 +6,7 @@ import { CallReceipts } from '../../shared/call-receipts.js'
 import { createAuthMiddleware } from '../../shared/http-auth.js'
 import { createLogger, type Logger } from '../../shared/logger.js'
 import { startMcpHttp } from '../../shared/mcp-http.js'
+import { openInBrowser } from '../../shared/open-in-browser.js'
 import releaseMetadata from '../manifest-template.json' with { type: 'json' }
 import oauthClient from '../oauth-client.json' with { type: 'json' }
 import { createAccountStore } from './accounts.js'
@@ -32,17 +32,6 @@ export interface AppDeps {
 export interface RunningGoogle {
   httpServer: { address(): AddressInfo | string | null }
   close(): Promise<void>
-}
-
-function openInBrowser(url: string): Promise<void> {
-  const windows = process.platform === 'win32'
-  return new Promise((resolve, reject) =>
-    execFile(
-      windows ? 'rundll32' : 'open',
-      windows ? ['url.dll,FileProtocolHandler', url] : [url],
-      (error) => (error ? reject(error) : resolve()),
-    ),
-  )
 }
 
 export async function startGoogle(

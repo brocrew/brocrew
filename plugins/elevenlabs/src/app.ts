@@ -5,6 +5,7 @@ import { CallReceipts } from '../../shared/call-receipts.js'
 import { createAuthMiddleware } from '../../shared/http-auth.js'
 import { createLogger } from '../../shared/logger.js'
 import { startMcpHttp } from '../../shared/mcp-http.js'
+import { openInBrowser } from '../../shared/open-in-browser.js'
 import manifest from '../manifest-template.json' with { type: 'json' }
 import { registerAdminRoutes } from './adminRoutes.js'
 import type { loadConfig } from './config.js'
@@ -21,10 +22,12 @@ export async function startElevenLabs(
     baseUrl,
     player = systemPlayer(),
     logger = createLogger('elevenlabs'),
+    openBrowser = openInBrowser,
   }: {
     baseUrl?: string
     player?: ReturnType<typeof systemPlayer>
     logger?: ReturnType<typeof createLogger>
+    openBrowser?: (url: string) => Promise<void>
   } = {},
 ) {
   const store = voiceStore(home)
@@ -35,7 +38,8 @@ export async function startElevenLabs(
     // Match the supervisor packet limit so Settings can forward full templates and preview text.
     createApp: (hosts) =>
       createMcpExpressApp(hosts).use(createAuthMiddleware(token, adminToken, logger, 16 * 1024)),
-    setupRoutes: (app) => registerAdminRoutes(app, store, speech, logger, manifest.version),
+    setupRoutes: (app) =>
+      registerAdminRoutes(app, store, speech, logger, manifest.version, openBrowser),
     port,
     isInitializeRequest,
     createTransport: (options) => new StreamableHTTPServerTransport(options),
