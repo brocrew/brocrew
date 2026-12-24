@@ -933,6 +933,8 @@ export class CodexSessionHandle implements SessionHandle {
   signInTag = () => this.credential.signInTag()
   checkSignIn = () => this.credential.checkSignIn()
 
+  signInIsTheSameAccount = async () => this.credential.signInIsTheSameAccount()
+
   get signInSuperseded(): boolean {
     return this.credential.signInSuperseded
   }

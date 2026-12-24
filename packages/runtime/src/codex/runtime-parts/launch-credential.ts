@@ -50,6 +50,13 @@ export class CodexLaunchCredential {
     return true
   }
 
+  /** Both sign-ins name their account, and it is one; a key or a file that cannot be read names none. */
+  signInIsTheSameAccount(): boolean {
+    const account = this.launchLogin?.account
+    if (account == null || account === 'api-key') return false
+    return this.signIn?.login(this.providerHome)?.account === account
+  }
+
   get signInSuperseded(): boolean {
     return this.superseded
   }
