@@ -274,6 +274,9 @@ export function phoneClient() {
       sendInterrupting: (input) =>
         command<'sendInterrupting'>({ kind: 'sendInterrupting', ...input }),
       queueMessage: (input) => command<'queueMessage'>({ kind: 'queueMessage', ...input }),
+      cancelQueuedMessage: (input) =>
+        command<'cancelQueuedMessage'>({ kind: 'cancelQueuedMessage', ...input }),
+      takeBackAndStop: (input) => command<'takeBackAndStop'>({ kind: 'takeBackAndStop', ...input }),
       interrupt: (input) => command<'interrupt'>({ kind: 'interrupt', ...input }),
       cancelLaunch: (input) => command<'cancelLaunch'>({ kind: 'cancelLaunch', ...input }),
       onEvent(listener) {
@@ -311,6 +314,8 @@ export function phoneClient() {
       | 'send'
       | 'sendInterrupting'
       | 'queueMessage'
+      | 'cancelQueuedMessage'
+      | 'takeBackAndStop'
       | 'interrupt'
       | 'cancelLaunch'
       | 'onEvent'

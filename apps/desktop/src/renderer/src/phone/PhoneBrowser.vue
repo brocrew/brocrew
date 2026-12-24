@@ -732,6 +732,18 @@ onUnmounted(() => {
           :send-away="sendAfterAttaching"
           @update:draft="(text) => drafts.write(draftKey, text)"
           @interrupt="stop(active.sessionId)"
+          @cancel-queued="
+            (messageId) =>
+              pressIn(active!.sessionId, (store) =>
+                store.cancelQueuedMessage(active!.sessionId, messageId),
+              )
+          "
+          @stop-queued="
+            (messageId) =>
+              pressIn(active!.sessionId, (store) =>
+                store.takeBackAndStop(active!.sessionId, messageId),
+              )
+          "
           @open-conversation="(id) => open(id)"
           @decide="
             (id, permission, ordinal) =>
