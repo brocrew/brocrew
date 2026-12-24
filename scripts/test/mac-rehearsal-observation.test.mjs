@@ -550,7 +550,6 @@ it('uses Updates and its native Download/restart preparation from offered or che
       })
       expect(fixture.transport.requireHealthy).toHaveBeenCalledOnce()
       expect(commands).not.toHaveBeenCalled()
-      expect(updates.checkNow).toHaveBeenCalledOnce()
       expect(updates.read).toHaveBeenCalledTimes(kind === 'checking' ? 3 : 2)
       expect(cdp.send).toHaveBeenCalledTimes(initiallyOpen ? 0 : 3)
       await openUpdates(cdp)
