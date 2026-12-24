@@ -1,6 +1,7 @@
 import { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { deferredRelease } from './helpers/test-timing'
 import { create, fixture } from './lib/a-server-conversation'
@@ -204,3 +205,52 @@ describe.each(['codex', 'claude'] as const)(
     })
   },
 )
+
+// A window that shows the work somebody gave hears that it was taken back, as from a conversation
+// that runs.
+it('given work that is taken back before its server is back says that the work moved', async () => {
+  const made = fixture('drop')
+  const sink = new RecordingSink('webContents:1')
+  const announce = vi.fn()
+  let app = made.host()
+  const command = (one: object) => executeRuntimeCommand(app, sink, one)
+  const close = async () => {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+  }
+  try {
+    const holder = await create(app, sink, made.connection.id)
+    await command({ kind: 'send', sessionId: holder, text: 'Look out of the window.' })
+    const giver = await create(app, sink, made.connection.id)
+    const given = await app.giveWork(
+      {
+        profile: 'brobot',
+        to: holder,
+        title: 'Fictional count',
+        brief: 'Count the fictional spoons.',
+        definition_of_done: 'They are counted.',
+      },
+      { ownerId: agentCallerId(giver) },
+    )
+    expect(given).toMatchObject({ ok: true })
+    const [waiting] = made.world.store.messagesWaitingIn(holder)
+    made.loseTheLinkUnnoticed()
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+    await close()
+
+    app = made.host(false, {}, { announce })
+    await app.checkServerStatus(holder, sink).catch(() => {})
+    announce.mockClear()
+    await command({
+      kind: 'cancelQueuedMessage',
+      sessionId: holder,
+      messageId: waiting!.messageId,
+    })
+    expect(made.world.store.messagesWaitingIn(holder)).toEqual([])
+    expect(announce).toHaveBeenCalledWith({ what: 'work' })
+  } finally {
+    await close()
+    made.close()
+    await made.world.cleanUp()
+  }
+})

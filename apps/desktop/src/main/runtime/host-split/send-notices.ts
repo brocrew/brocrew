@@ -154,7 +154,12 @@ export class SendNotices {
   }
 
   async cancelQueuedMessage(sessionId: string, messageId: string, by: Caller): Promise<void> {
-    const slot = this.host.slots.get(sessionId)
+    let slot = this.host.slots.get(sessionId)
+    // Its own start is under way: what waits goes in with it, or is taken back once it is here.
+    if (slot?.session === null && !this.host.isAskedOfItsServer(sessionId)) {
+      await slot.arrived
+      slot = this.host.slots.get(sessionId)
+    }
     // Nothing runs it here, as after a restart while its server is away: its record holds the words.
     if (slot === undefined || (slot.session === null && this.host.isAskedOfItsServer(sessionId))) {
       const waiting = this.host.whatWaitsForItsStart(sessionId, messageId)
