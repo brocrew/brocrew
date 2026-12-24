@@ -347,7 +347,8 @@ function startOn(pick: PickedModel): Promise<string | null> {
   return Promise.resolve(null)
 }
 
-const startsOnSays = `Change it later in ${CHANGEABLE_LIVE_IN}.`
+/** The phone has no such tab, so it says nothing there. */
+const startsOnSays = props.touch ? null : `Change it later in ${CHANGEABLE_LIVE_IN}.`
 
 /** The front door opens with the caret in the composer. */
 const composer = ref<{ focus(): void } | null>(null)

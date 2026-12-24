@@ -106,6 +106,9 @@ it.each([
     } else {
       expect(targets[0]!.getBoundingClientRect().height).toBeLessThan(44)
     }
+    // The phone has no Agent tab to change it in later.
+    const changeLater = panel.querySelector('[data-cy="model-picker-reaches"]')?.textContent ?? null
+    expect(changeLater).toBe(remembered && !touch ? 'Change it later in the Agent tab.' : null)
     m.q('model-picker-cancel').click()
     await settle()
     const attachment = { path: '/fixture/sketch.png', kind: 'file' as const, outsideCwd: false }
