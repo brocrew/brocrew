@@ -691,7 +691,7 @@ export class QueuedDeliveries {
       }
     }
     let idle = false
-    if (!itsSignInMovedOn && !itsQuestionIsOver) {
+    if (!itsSignInMovedOn && !itsQuestionIsOver && facts.answeredQuestion === undefined) {
       // Card 743 · a press behind an earlier press still in its checks is held, never sent first.
       const straightIn =
         this.host.itTakesAMessageStraightIn(session, mode) &&
