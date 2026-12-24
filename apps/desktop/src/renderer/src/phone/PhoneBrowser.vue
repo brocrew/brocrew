@@ -444,6 +444,19 @@ function stop(sessionId: string): Promise<void> {
   })
 }
 
+/** Waiting messages on their way back: a second tap meanwhile asks for nothing more. */
+const takingBack = new Set<string>()
+async function takeBack(
+  sessionId: string,
+  messageId: string,
+  how: 'cancelQueuedMessage' | 'takeBackAndStop',
+): Promise<void> {
+  if (takingBack.has(messageId)) return
+  takingBack.add(messageId)
+  await pressIn(sessionId, (store) => store[how](sessionId, messageId))
+  takingBack.delete(messageId)
+}
+
 const sendAfterAttaching = computed(() =>
   createSendAfterAttaching(drafts, () => firstChoice.choiceFor(active.value ?? null), send),
 )
@@ -732,6 +745,8 @@ onUnmounted(() => {
           :send-away="sendAfterAttaching"
           @update:draft="(text) => drafts.write(draftKey, text)"
           @interrupt="stop(active.sessionId)"
+          @cancel-queued="(id) => takeBack(active!.sessionId, id, 'cancelQueuedMessage')"
+          @stop-queued="(id) => takeBack(active!.sessionId, id, 'takeBackAndStop')"
           @open-conversation="(id) => open(id)"
           @decide="
             (id, permission, ordinal) =>
