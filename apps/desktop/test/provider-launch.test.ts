@@ -308,6 +308,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
     ]
     expect(answer).toEqual({
       ...providerLaunchChoices(held, unknown),
+      beforeFirstPick: true,
       connections,
       defaultConnectionId: 'codex:sign-in',
       conversationConnections: connections,
