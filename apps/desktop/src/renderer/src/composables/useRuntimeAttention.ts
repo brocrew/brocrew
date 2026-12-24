@@ -187,10 +187,18 @@ export function useRuntimeAttention({
   /**
    * A refused read keeps the last reading rather than putting each rail row back on its live word.
    */
-  async function readWhatIsWaiting(): Promise<void> {
+  async function readWhatIsWaitingOnce(): Promise<void> {
     const reading = await store.whatEachConversationIsWaitingOn()
     if (reading !== null) conversationWaits.value = reading
   }
+
+  /**
+   * At most one round in flight and one owed, as the queue's look is, so the tick, a return to the
+   * window and a start asking in the same moment make two reads, not one each, and an older answer
+   * never lands over a newer one. The owed round starts as the one in flight ends, so what began to
+   * wait while it ran is in the next answer.
+   */
+  const readWhatIsWaiting = oneReadAtATime(readWhatIsWaitingOnce)
 
   return {
     ...queueReading,
