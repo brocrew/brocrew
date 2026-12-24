@@ -75,6 +75,7 @@ export function useLaunchProvider(
         ...(connectionId === undefined ? {} : { askedConnectionId: connectionId }),
         providers: Object.entries(heldLaunchReadiness.value).map(([provider, ready]) => {
           const program = programs.value?.[provider as Provider]
+          const connections = modelLists.choices(provider as Provider)?.connections ?? []
           return {
             provider: provider as Provider,
             ready:
@@ -82,7 +83,8 @@ export function useLaunchProvider(
                 ? selectedConnectionReady.value
                 : ready,
             program: program === undefined ? null : { standing: program.standing },
-            setUp: (modelLists.choices(provider as Provider)?.connections?.length ?? 0) > 0,
+            setUp: connections.length > 0,
+            keySavedAt: Math.max(0, ...connections.map((one) => one.keySavedAt ?? 0)),
           }
         }),
       })
