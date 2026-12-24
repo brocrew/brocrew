@@ -1,0 +1,34 @@
+name: Desktop press probe
+on:
+  push:
+    branches: [desktop-press-probe]
+permissions:
+  contents: read
+jobs:
+  press:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.11.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brobot2/desktop run build
+      - run: pnpm --filter @brobot2/desktop exec esbuild ../../packages/shared/src/providers.ts --bundle --platform=node --format=cjs --outfile=measure/press-audit/catalogue.cjs
+      - run: |
+          echo "Source:"
+          git rev-parse HEAD HEAD^{tree}
+          mkdir -p "$RUNNER_TEMP/press-evidence"
+          xvfb-run -a pnpm --filter @brobot2/desktop exec node measure/press-audit/walk.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-press-evidence
+          path: ${{ runner.temp }}/press-evidence
