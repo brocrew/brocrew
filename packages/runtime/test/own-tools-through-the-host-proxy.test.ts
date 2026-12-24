@@ -18,6 +18,13 @@ import * as mcpHttp from '../src/agent-mcp-http'
 import { FakeRuntime } from './fake-runtime'
 import { atOnce, collect, FakeQuery, init, sdkToolCall, toolOpts } from './fake-claude-query'
 
+const CUT_OFF =
+  'The connection to BroCrew was lost during this call, so it may or may not have been carried out. ' +
+  'Once BroCrew is back, in a minute or later, check before you repeat it.'
+const AWAY =
+  'BroCrew is not connected right now, so this call was not carried out. It can be back in a minute ' +
+  'or much later: go on without it if you can, and try again then.'
+
 const HOSTS = [
   ["on the app's machine", true],
   ['on a server', false],
@@ -311,7 +318,7 @@ it.each(HOSTS)(
 )
 
 it.each(HOSTS)(
-  'a dropped Mac link answers an own tool call as interrupted %s',
+  'a dropped Mac link says that an own tool call may have been carried out %s',
   async (_where, local) => {
     let started = false
     let release!: () => void
@@ -329,7 +336,7 @@ it.each(HOSTS)(
     await vi.waitFor(() => expect(started).toBe(true))
     app.close()
     expect(await answer).toEqual({
-      content: [{ type: 'text', text: 'The BroCrew call was interrupted.' }],
+      content: [{ type: 'text', text: CUT_OFF }],
     })
   },
 )
@@ -387,15 +394,16 @@ it.each(HOSTS)(
 )
 
 it.each(HOSTS)(
-  'an own call during a lost link is interrupted and keeps its MCP session %s',
+  'an own call while no app is connected hears that nothing was done, and keeps its MCP session %s',
   async (_where, local) => {
     const tools = toolset(async () => ({ text: 'answered' }))
     const first = await throughTheHost(local, tools)
     const session = first.transport.sessionId
     first.app.close()
-    expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
-      content: [{ type: 'text', text: 'The BroCrew call was interrupted.' }],
-    })
+    for (let again = 0; again < 2; again += 1)
+      expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
+        content: [{ type: 'text', text: AWAY }],
+      })
     expect(first.transport.sessionId).toBe(session)
     await reattach(first, tools, local)
     expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
@@ -430,7 +438,7 @@ it.each(HOSTS)(
     first.app.close()
     await reattach(first, tools, local)
     expect(await atOnce(own)).toEqual({
-      content: [{ type: 'text', text: 'The BroCrew call was interrupted.' }],
+      content: [{ type: 'text', text: CUT_OFF }],
     })
     expect(await atOnce(another)).toBe('ended')
     expect(call).not.toHaveBeenCalled()

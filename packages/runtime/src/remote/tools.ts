@@ -168,6 +168,15 @@ export function offerTools(
 
 export const TOOL_INTERRUPTED = new Error('The BroCrew call was interrupted.')
 
+/** What an agent on a server hears of a BroCrew call that was on its way as the link was lost. */
+export const CUT_OFF =
+  'The connection to BroCrew was lost during this call, so it may or may not have been carried out. ' +
+  'Once BroCrew is back, in a minute or later, check before you repeat it.'
+/** The same for a call made while no app is connected, which never left the server. */
+export const AWAY =
+  'BroCrew is not connected right now, so this call was not carried out. It can be back in a minute ' +
+  'or much later: go on without it if you can, and try again then.'
+
 /**
  * Each field is listed exactly as the Mac lists it and lets any value through to the Mac's check.
  * Whether it is required, before or after the parse, only shows.

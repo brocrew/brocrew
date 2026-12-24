@@ -11,7 +11,7 @@ import {
 import { Agent as SecureAgent, request as secureRequest } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
-import { TOOL_INTERRUPTED } from './tools'
+import { AWAY, CUT_OFF, TOOL_INTERRUPTED } from './tools'
 
 /**
  * The tool proxy: a provider reaches the plugin tools and the person's own servers at its agent
@@ -69,8 +69,8 @@ interface Route {
   readonly link: () => RemoteLink | undefined
   ownTools?: string
   checked?: boolean
-  /** Ends each request still open on this route. */
-  readonly open: Map<string, () => void>
+  /** Ends each request still open on this route; a call for BroCrew's own tools hears why. */
+  readonly open: Map<string, (why: string) => void>
 }
 
 /** The host's end: one loopback address on this machine for every session it runs. */
@@ -91,14 +91,14 @@ export function toolProxy() {
     const id = randomUUID()
     let call: ToolCall | undefined
     // Open from its first byte: the session's end or the link's loss ends even an upload.
-    route.open.set(id, () => {
+    route.open.set(id, (why) => {
       if (reply.writableEnded) return
       if (call !== undefined && !reply.headersSent) {
         reply.writeHead(200, { 'content-type': 'application/json' }).end(
           JSON.stringify({
             jsonrpc: '2.0',
             id: call.id,
-            result: { content: [{ type: 'text', text: TOOL_INTERRUPTED.message }] },
+            result: { content: [{ type: 'text', text: why }] },
           }),
         )
       } else reply.destroy()
@@ -113,7 +113,7 @@ export function toolProxy() {
           ...(body.length > 0 && { body: body.toString('base64') }),
         })
       if (link === undefined) {
-        if (call !== undefined) route.open.get(id)?.()
+        if (call !== undefined) route.open.get(id)?.(AWAY)
         else reply.writeHead(404).end()
         return
       }
@@ -178,8 +178,8 @@ export function toolProxy() {
       })
     }))
 
-  const end = (route: Route | undefined) => {
-    for (const stop of [...(route?.open.values() ?? [])]) stop()
+  const end = (route: Route | undefined, why: string) => {
+    for (const stop of [...(route?.open.values() ?? [])]) stop(why)
   }
 
   return {
@@ -203,16 +203,16 @@ export function toolProxy() {
     },
     /** Another link serves the session now: what the one before was carrying ends. */
     interrupt(key: string) {
-      end(routes.get(key))
+      end(routes.get(key), CUT_OFF)
     },
     /** The session has ended: its open requests end with it. */
     forget(key: string) {
-      end(routes.get(key))
+      end(routes.get(key), TOOL_INTERRUPTED.message)
       routes.delete(key)
     },
     /** A link was lost: the requests it was carrying end. */
     lose(link: RemoteLink) {
-      for (const route of routes.values()) if (route.link() === link) end(route)
+      for (const route of routes.values()) if (route.link() === link) end(route, CUT_OFF)
     },
   }
 }
