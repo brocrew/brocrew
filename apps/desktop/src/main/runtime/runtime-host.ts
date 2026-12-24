@@ -7181,6 +7181,7 @@ export class RuntimeHost implements LiveHost {
     hasRunnableMessagesWaitingIn: (id) => this.hasRunnableMessagesWaitingIn(id),
     putBackWhatWaitedForThisStart: (...args) =>
       this.heldQueue.putBackWhatWaitedForThisStart(...args),
+    keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
     wakeForItsWords: (id, stillGoes) =>
       this.reconciliationNotices.wakeReconciliationRecipient(
         id,
