@@ -199,6 +199,128 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     }
   })
 
+  it('offers a first server and its models on the start page, left before the server was ready', async () => {
+    const original = window.api
+    providersBridge()
+    const providerRuntime = window.api.runtime
+    const listeners = new Set<Parameters<RuntimeBridge['onProvidersChanged']>[0]>()
+    const tell = (what: 'connections' | 'models') => {
+      for (const listener of [...listeners]) listener({ what, provider: 'claude' })
+    }
+    const absent = { state: 'absent', why: 'no-login', reason: 'No fictional login.' } as const
+    const garden = 'fictional-garden'
+    let server: 'none' | 'setting-up' | 'ready' = 'none'
+    // As the app: a list read meanwhile waits for the server's answer behind it, and says it moved.
+    let waitedFor = false
+    // The server's own list asks for its models first, then waits until the server is set up.
+    const setUp = deferred<void>()
+    window.api = {
+      ...original,
+      runtime: {
+        ...providerRuntime,
+        ...original.runtime,
+        checkProviderAuth: async () => absent,
+        onProvidersChanged: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        providerLaunchChoices: async ({ provider, connectionId }) => {
+          const named = connectionId === garden
+          if (provider === 'claude' && !named && server === 'setting-up') waitedFor = true
+          const tooEarly = named && server === 'setting-up'
+          if (tooEarly) await setUp.promise
+          // By then it is signed in, and still without the models it was asked for too early.
+          const signedIn = named && server === 'ready'
+          const answers = signedIn && !tooEarly
+          const auth: AuthState = signedIn
+            ? { state: 'usable', login: 'account', expiresAt: null }
+            : absent
+          return {
+            list: {
+              provider,
+              notAsked: answers ? null : { ok: false, reason: 'refused', detail: 'Not there.' },
+              standIn: null,
+              models: answers
+                ? [{ id: 'fictional-model', label: 'Fictional model', addedBy: 'the-provider' }]
+                : [],
+              lastPicked: null,
+              startsOn: null,
+            },
+            auth,
+            ready: signedIn,
+            defaultModel: null,
+            defaultModelToSend: null,
+            defaultConnectionId: connectionId ?? compatibilityConnectionId(provider, 'sign-in'),
+            connections:
+              provider === 'claude' && (named || server === 'ready')
+                ? [
+                    {
+                      id: garden,
+                      provider,
+                      name: 'Garden box',
+                      authMethod: 'sign-in',
+                      credentialSource: 'provider-sign-in',
+                      sshHost: 'garden',
+                      enabled: true,
+                      kind: 'claude-server',
+                      auth:
+                        server === 'ready'
+                          ? { state: 'usable', login: 'account', expiresAt: null }
+                          : { state: 'unknown', reason: 'Setting up.' },
+                    },
+                  ]
+                : [],
+          }
+        },
+      },
+    }
+    for (const provider of ['claude', 'codex'] as const)
+      useProfileSignIn(provider, DEFAULT_PROFILE_ID).auth = absent
+    const api = windowClient()
+    const lists = suppliedModelLists(() => api)
+    replaceFixtureModelLists(lists)
+    const host = defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, api)
+        return () => h(RuntimeScreen)
+      },
+    })
+    try {
+      const screen = mount(host, {}, { width: 1200, height: 800 })
+      await expect.poll(() => screen.all('new-provider-setup').length).toBe(1)
+      // Saved in Settings, which asks the new server for its models before it is set up.
+      server = 'setting-up'
+      tell('connections')
+      const ownList = lists.read('claude', undefined, { connectionId: garden })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      server = 'ready'
+      if (waitedFor) tell('models')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      setUp.resolve()
+      await ownList
+
+      await expect.poll(() => screen.all('model-picker-face').length).toBe(1)
+      screen.q('model-picker-face').click()
+      const connection = () =>
+        screen
+          .all('model-picker-connection')
+          .find((row) => row.textContent?.includes('Garden box'))
+          ?.querySelector<HTMLInputElement>('input')
+      await expect.poll(connection).toBeTruthy()
+      connection()!.click()
+      const model = '[data-cy="model-picker-row"][data-model="fictional-model"] input'
+      await expect.poll(() => screen.host.querySelector(model)).not.toBeNull()
+      screen.host.querySelector<HTMLInputElement>(model)!.click()
+      await nextTick()
+      screen.q('model-picker-take').click()
+      await expect.poll(() => screen.q('model-picker-face').textContent).toContain('Garden box')
+    } finally {
+      unmountAll()
+      replaceFixtureModelLists(null)
+      window.api = original
+    }
+  })
+
   async function placedProviderScreen(
     resolve: ClientProviderApi['resolveProviderLaunch'],
     rememberModel = false,
