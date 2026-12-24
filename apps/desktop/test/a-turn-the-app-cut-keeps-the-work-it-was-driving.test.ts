@@ -25,6 +25,7 @@ import {
   continuations,
   heldCount,
   stateOf,
+  providerIdOf,
   askedFor,
   running,
   theLimitIsReached,
@@ -52,7 +53,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     }
     /** A lead gives a worker a piece; the worker's turn on it is running when the app quits or crashes. */
     const aGivenPieceIsCut = async (
-      how: 'quit' | 'crash',
+      how: 'quit' | 'crash' | 'running',
     ): Promise<{ lead: string; worker: string }> => {
       starts(CUT - 60_000, { turnsStayOpen: true })
       const { sessionId: lead } = await now.host.createSession(
@@ -99,6 +100,30 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
             ('report' in (event as object) || event.appNotice === 'a-work-wait-needs-attention')),
       )
     registerLaunchWakeCases({ ...accountCases, aGivenPieceIsCut, toldItStalled, restarted })
+
+    it('a program that stops is told to its giver only when it is not started again', async () => {
+      const { lead, worker } = await aGivenPieceIsCut('running')
+      const told = (): string[] =>
+        ledger(lead).flatMap((one) =>
+          'text' in one && one.text.includes('stopped unexpectedly') ? [one.text] : [],
+        )
+      const stops = (): void =>
+        handles
+          .filter((one) => one.ref.sessionId === providerIdOf(worker))
+          .at(-1)!
+          .simulateError('Claude Code process exited with code 1. stderr: fictional', true)
+      for (const time of [1, 2]) {
+        stops()
+        await waitFor(() => continuations(worker).length === time, 'the continuation')
+        await waitFor(() => stateOf(worker) === 'sent', 'the continuation to be sent')
+        await settle()
+        expect(told()).toEqual([])
+      }
+      stops()
+      await waitFor(() => told().length > 0, 'its giver to be told')
+      expect(told()[0]).toContain('Claude stopped unexpectedly.')
+      expect(JSON.stringify(ledger(lead))).not.toContain('exited with code')
+    })
 
     it('after a crash, the launch says nothing of the work its continuation drives, and nobody is told it stopped', async () => {
       const { lead, worker } = await aGivenPieceIsCut('crash')

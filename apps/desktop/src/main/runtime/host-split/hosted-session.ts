@@ -291,6 +291,8 @@ interface HostedSession extends LiveHistoryState {
   readonly whenATurnEnds: ((ended: readonly string[]) => void)[]
   itsWorkWasReadBeforeItsWords: boolean
   itsSignInMovedOn?: true
+  /** Its program ended by itself and the app does not start it again. */
+  itsProgramStoppedForGood?: true
   itCarriedOnAfterARepair?: true
   /** This rejected turn may request one provider-owned renewal and safe carry-on. */
   itRetriedRejectedLogin?: true

@@ -154,6 +154,16 @@ describe('LivenessTracker', () => {
     expect(h.tracker.current.state).toBe('errored')
   })
 
+  it.each([{ didNotStart: {} }, { programStopped: {} }])(
+    'leaves a program that %o to the transcript, which says it in words',
+    (how) => {
+      const h = harness()
+      h.tracker.observe({ type: 'error', message: 'exited. stderr: raw', fatal: true, ...how })
+      expect(h.tracker.current.state).toBe('errored')
+      expect(h.tracker.current.detail).toBeUndefined()
+    },
+  )
+
   it('⚠️ a fatal error with a CAUSE hands the header no words of its own (110)', () => {
     // `detail` is rendered under the session header. Before 110 every `cause`-bearing error was
     // non-fatal, so this line could only ever show a plain diagnostic; a credential refusal is now

@@ -423,7 +423,7 @@ describe('395 · telling a Codex interruption from a Codex fault', () => {
     await consumer
     const errors = events.filter((e) => e.type === 'error')
     expect(errors).toHaveLength(1)
-    expect(errors[0]).toMatchObject({ fatal: true })
+    expect(errors[0]).toMatchObject({ fatal: true, programStopped: {} })
     expect(events.some((e) => e.type === 'status' && e.state === 'errored')).toBe(true)
     // ⛔ **And the turn is `failed`, not `interrupted`** — nothing had asked it to stop.
     expect(turnStates(events)).toEqual(['failed'])

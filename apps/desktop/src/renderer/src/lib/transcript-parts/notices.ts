@@ -90,7 +90,7 @@ export function reasonStandsAbove(
     error.ending !== undefined
       ? error.ending !== ''
       : own !== undefined
-        ? error.message.includes(own) || row.text === own
+        ? error.message.includes(own) || row.text.startsWith(own)
         : event.wordOf === 'this-app' || event.onAKey === true
   return (
     gaveTheReason &&

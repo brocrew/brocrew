@@ -301,7 +301,7 @@ export function foldEvent(
             event.presentation?.level ?? (event.fatal ? 'error' : 'warn'),
             shown,
             event.presentation?.providersWords === true,
-            event.didNotStart?.printed,
+            event.presentation?.details,
           )
           if ((event.cause === 'auth' || event.cause === 'auth_stale') && event.onAKey !== true)
             said.signInRefused = true

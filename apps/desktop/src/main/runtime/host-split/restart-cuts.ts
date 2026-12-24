@@ -469,18 +469,19 @@ export class RestartCuts {
     }
   }
 
-  keepWhatItsProgramCut(session: HostedSession): void {
-    if (this.deps.turnsTheAppCut === undefined || this.host.launches().closed) return
+  /** Whether its program is started again for that turn. */
+  keepWhatItsProgramCut(session: HostedSession): boolean {
+    if (this.deps.turnsTheAppCut === undefined || this.host.launches().closed) return false
     const conversation = session.id
     try {
       const slot = this.host.slots().get(conversation)
-      if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return
-      if (session.stopStillAsked !== null || session.diedOnAStaleSignIn === true) return
-      if (this.host.keptStopped(conversation)) return
+      if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return false
+      if (session.stopStillAsked !== null || session.diedOnAStaleSignIn === true) return false
+      if (this.host.keptStopped(conversation)) return false
       const turn = this.host.theOpenTurnOf(session)
-      if (turn === null) return
+      if (turn === null) return false
       const asItStands = this.deps.store.howATurnEnded(conversation, turn.id)
-      if (asItStands === null || asItStands.stopAsked) return
+      if (asItStands === null || asItStands.stopAsked) return false
       const service = this.theServicesPieceToGoOnWith(conversation, asItStands.piecesItNamed)
       const expected = theAccountItReadAs(this.host.identityKnown().get(session))
       const inARow = continuationsInARow(
@@ -517,11 +518,11 @@ export class RestartCuts {
           cuts: { ...this.host.cutsKept().cuts, [conversation]: record },
         })
       ) {
-        return
+        return false
       }
       if (why !== null) {
         console.info(`runtime host: ${conversation}'s cut turn is not continued (${why})`)
-        return
+        return false
       }
       this.host.cutsThisLaunchContinues().add(conversation)
       if (typeof service === 'string') this.host.piecesTheCutsWereOn().set(conversation, service)
@@ -537,10 +538,12 @@ export class RestartCuts {
         )
       }, this.host.aProgramStartsAgainAfterMs())
       timer.unref?.()
+      return true
     } catch (error) {
       console.warn(
         `runtime host could not keep ${conversation}'s turn its program cut: ${errorMessage(error)}`,
       )
+      return false
     }
   }
 

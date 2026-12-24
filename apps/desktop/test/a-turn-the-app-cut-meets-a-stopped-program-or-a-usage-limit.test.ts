@@ -27,6 +27,7 @@ import {
   starts,
   continuations,
   stateOf,
+  ledger,
   providerIdOf,
   askedFor,
   running,
@@ -195,6 +196,9 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await new Promise((resolve) => setTimeout(resolve, PROGRAM_WAIT + 200))
       await settle()
       expect(stateOf(a)).toEqual({ ended: 'continued-twice' })
+      expect(
+        ledger(a).flatMap((one) => ('programStopped' in one ? [one.programStopped] : [])),
+      ).toEqual([{ startsAgain: true }, { startsAgain: true }, {}])
       expect(askedFor(now, a)).toBe(3)
       expect(continuations(a)).toHaveLength(2)
     })

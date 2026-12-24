@@ -10,6 +10,7 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
+import { transcriptEventForDisplay } from '../src/main/error-presentation'
 import { ASKED_TO_STOP, stoppedBy } from '../src/shared/how-work-stopped'
 import {
   THE_APPS_OWN_WORD,
@@ -131,6 +132,22 @@ describe('§1 · R71 — the `turn …` notice says whose word an ending is, whe
     expect(THE_APPS_OWN_WORD).not.toContain("'")
   })
 })
+
+it.each([{}, { providerFailure: { message: 'Claude stopped unexpectedly.' } }])(
+  'draws one row for a turn its program’s end cut, whether or not its giver is told (%o)',
+  (told) => {
+    const state = foldOf([
+      transcriptEventForDisplay(
+        ev({ type: 'error', message: 'exited with code 1', fatal: true, programStopped: {} }),
+        'claude',
+      ),
+      ev({ type: 'turn', state: 'failed', wordOf: 'this-app', ...told }),
+    ])
+    expect(noticesOf(state).map(({ text }) => text)).toEqual([
+      'Claude stopped unexpectedly. Send a message to carry on.',
+    ])
+  },
+)
 
 /* ================================================================ §2 · the host path */
 

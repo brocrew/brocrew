@@ -331,6 +331,10 @@ export function whatAFolderRefused(folder: UnavailableContext['folder']): {
 /** What a person reads when a provider's program does not start, the same for each. */
 export const couldNotStart = (name = 'The provider'): string => `${name} couldn't start. Try again.`
 
+/** What a person reads when a provider's program ends by itself in the middle, the same for each. */
+export const stoppedUnexpectedly = (name = 'The provider'): string =>
+  `${name} stopped unexpectedly.`
+
 /** The sentence a person reads: no session id, owner id or internal state name. */
 export function describeUnavailable(reason: Unavailable, context: UnavailableContext = {}): string {
   const seconds = (ms: number): string => `${Math.round(ms / 1000)}s`

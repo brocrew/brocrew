@@ -138,6 +138,7 @@ export {
 } from './memory-recall'
 
 export { IMAGE_MEDIA_TYPES, imageMediaType } from './image-media-type'
+export { whatItPrinted } from './internal/what-it-printed'
 
 export {
   ResumeError,
