@@ -62,6 +62,13 @@ export function isCodexUnauthorized(turnError: unknown): boolean {
 export const CODEX_SIGN_IN_REFUSED_AT_ROUTING = 'workspace routing discovery unauthorized (401)'
 
 /**
+ * How a running Codex ends a turn once its folder holds a new sign-in: it takes that for another
+ * owner and refuses its own requests. It gives this no type either, and says the same where a
+ * company's settings can't be read, so it counts only together with a new sign-in in the folder.
+ */
+export const CODEX_STOPPED_FOR_A_NEW_LOGIN = 'application network policy is unavailable'
+
+/**
  * How Codex ends what it says once OpenAI will not renew a sign-in any more; a renewal that only
  * failed ends otherwise. It gives this no type either, so `pnpm run protocol:check` looks for it too.
  */
