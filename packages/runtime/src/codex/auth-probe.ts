@@ -1,5 +1,5 @@
 import type { AuthState } from '../auth-state'
-import type { CodexTransport } from './codex-transport'
+import { CodexRequestRefused, type CodexTransport } from './codex-transport'
 import type { PlanType } from './protocol/PlanType'
 import { isRecord, readField, readString } from '../wire-values'
 
@@ -57,6 +57,19 @@ export function isCodexUnauthorized(turnError: unknown): boolean {
  * protocol:check` fails when the bundled Codex stops carrying it.
  */
 export const CODEX_SIGN_IN_REFUSED_AT_ROUTING = 'workspace routing discovery unauthorized (401)'
+
+/**
+ * How Codex ends what it says once OpenAI will not renew a sign-in any more; a renewal that only
+ * failed ends otherwise. It gives this no type either, so `pnpm run protocol:check` looks for it too.
+ */
+export const CODEX_ASKS_TO_SIGN_IN_AGAIN = 'Please log out and sign in again.'
+
+function asksToSignIn(error: unknown): boolean {
+  return (
+    error instanceof CodexRequestRefused &&
+    readString(error.refusal, 'message')?.endsWith(CODEX_ASKS_TO_SIGN_IN_AGAIN) === true
+  )
+}
 
 /**
  * Classify auth state from the two probe responses. A login kind with no account is `stale`, not
@@ -139,12 +152,13 @@ export async function probeCodexAuth(transport: CodexTransport): Promise<AuthSta
       transport.request('account/read', ACCOUNT_PARAMS),
     ])
     return codexAuthStateFrom(status, account)
-  } catch {
+  } catch (error) {
     // The transport error can embed the child's raw stderr, so it is not put in `reason`, which is
     // shown to a person.
     return {
       state: 'unknown',
       reason: "Codex did not answer when asked about this profile's sign-in.",
+      ...(asksToSignIn(error) && { asksToSignIn: true }),
     }
   }
 }
