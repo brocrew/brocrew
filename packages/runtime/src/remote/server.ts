@@ -502,6 +502,8 @@ export function turnOperations(deps: {
           }
         // Client registrations can be gone even when the shared link stays open.
         detach(session)
+        // A link lost without a word still holds the calls that went into it.
+        proxy.interrupt(key)
         // An app that does not say it keeps them open would leave the provider waiting for good.
         if (session.approvals.size && keepsRequests !== true) await session.handle.interrupt()
         if (sessions.get(key) !== session) return turnStatus(undefined)

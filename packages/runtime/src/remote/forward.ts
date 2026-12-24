@@ -201,6 +201,10 @@ export function toolProxy() {
       return (server: string) =>
         `${address}/${encodeURIComponent(key)}/${encodeURIComponent(server)}`
     },
+    /** Another link serves the session now: what the one before was carrying ends. */
+    interrupt(key: string) {
+      end(routes.get(key))
+    },
     /** The session has ended: its open requests end with it. */
     forget(key: string) {
       end(routes.get(key))
