@@ -60,6 +60,27 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
     ])
   })
 
+  it.each([
+    ['BroCrew', 'The fictional model requires a newer version of Codex.'],
+    ['Claude Code', 'fictional-fern needs newer Claude Code.'],
+  ])('a model too new for %s: its words, then the next step', (outdated, said) => {
+    expect(rowsOf(provider, refused(said, 'version', { outdated }))).toEqual([
+      said,
+      `Choose another model or update ${outdated}, then send again.`,
+    ])
+  })
+
+  it.each([
+    ['Claude Code', "Choose another model or update the server's Claude Code."],
+    ['BroCrew', 'Choose another model or update BroCrew, then send again.'],
+  ])('on a server, a model too new for %s says where the update goes', (outdated, step) => {
+    const said = 'The fictional model is too new.'
+    expect(rowsOf(provider, refused(said, 'version', { outdated, onAServer: true }))).toEqual([
+      said,
+      step,
+    ])
+  })
+
   it.each([[{}], [{ wordOf: 'this-app' }]])(
     'a failure with no such step says why, and not again that it failed: %j',
     (more) => {

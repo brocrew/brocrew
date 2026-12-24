@@ -791,6 +791,7 @@ export class Reconciliation {
         true,
         episode.cause.because,
         episode.cause.limit,
+        episode.cause.nextStep,
       ) +
       (pieces === '' ? '' : `\n\nAffected tasks: ${pieces}.`) +
       (questions === '' ? '' : `\n\nUnanswered questions: ${questions}.`) +

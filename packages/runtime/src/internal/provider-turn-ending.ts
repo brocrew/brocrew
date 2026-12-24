@@ -8,7 +8,10 @@ export function providerTurnEnding(
   errorMessage: string | undefined,
   limit: TurnLimit | undefined,
   marks: Pick<TurnEvent, 'startedBy' | 'endedCommands'>,
-  refused: Pick<TurnEvent, 'loginRefused' | 'billingRefused' | 'onAKey' | 'refusedOver'> & {
+  refused: Pick<
+    TurnEvent,
+    'loginRefused' | 'billingRefused' | 'onAKey' | 'refusedOver' | 'outdated'
+  > & {
     blocked?: TurnEvent['blocked']
   } = {},
   providerFailure?: ProviderTurnFailure,
@@ -28,6 +31,7 @@ export function providerTurnEnding(
       ? { onAKey: true }
       : {}),
     ...(refused.refusedOver === undefined ? {} : { refusedOver: refused.refusedOver }),
+    ...(refused.outdated === undefined ? {} : { outdated: refused.outdated }),
     ...marks,
   }
   const reason = refused.blocked?.reason

@@ -411,7 +411,9 @@ export class EventDelivery {
     const at = this.host.now()
     const wire = toWireEvent(
       session.provider,
-      event.type === 'error' && event.billingRefused === true && onAServer(session.connection)
+      ((event.type === 'error' && event.billingRefused === true) ||
+        (event.type === 'turn' && event.refusedOver === 'version')) &&
+        onAServer(session.connection)
         ? { ...event, onAServer: true }
         : event.type === 'scheduled_work' && event.receipt !== undefined
           ? {

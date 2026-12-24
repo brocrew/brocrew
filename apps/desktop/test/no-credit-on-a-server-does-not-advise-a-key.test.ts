@@ -1,10 +1,9 @@
 import type { RuntimeEvent } from '@brobot2/runtime'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { transcriptMessageForDisplay } from '../src/main/error-presentation'
-import { RecordingSink } from './lib/host-fixture'
-import { create, fixture } from './lib/a-server-conversation'
+import { recordedOnAServer } from './lib/recorded-on-a-server'
 
-/** A key saved in this app doesn't reach a server, so an agent there isn't told to save one. */
+/** What a person is advised about a server conversation is true of the server. */
 
 const REFUSED: RuntimeEvent = {
   type: 'error',
@@ -18,29 +17,23 @@ const CHECK_THE_PLAN =
 it.each(['claude', 'codex'] as const)(
   '%s on a server: the bill, and no key to save',
   async (provider) => {
-    const { host, start, connection, world, close } = fixture('normal', [], undefined, provider)
-    const app = host()
-    const sink = new RecordingSink('fictional-window')
-    try {
-      const sessionId = await create(app, sink, connection.id, undefined, provider)
-      const handle = await start.mock.results[0]!.value
-      ;(handle as unknown as { push(event: RuntimeEvent): void }).push(REFUSED)
-      const recorded = await vi.waitFor(() => {
-        const row = world.store.events(sessionId).find(({ event }) => event.type === 'error')
-        if (row === undefined) throw new Error('The refusal is not recorded yet.')
-        return row
-      })
-      const shown = transcriptMessageForDisplay(recorded, provider).event
-      const said = shown.type === 'error' ? shown.presentation?.message : undefined
-      expect(said).toContain(CHECK_THE_PLAN)
-      expect(said).not.toContain('API key')
-    } finally {
-      await app.recordOpenForQuit()
-      await app.closeAll()
-      await (await start.mock.results[0]?.value)?.close()
-      close()
-      await world.cleanUp()
-    }
+    const recorded = await recordedOnAServer(provider, REFUSED)
+    const shown = transcriptMessageForDisplay(recorded, provider).event
+    const said = shown.type === 'error' ? shown.presentation?.message : undefined
+    expect(said).toContain(CHECK_THE_PLAN)
+    expect(said).not.toContain('API key')
+  },
+)
+
+it.each([
+  ['claude', 'Claude Code', "Choose another model or update the server's Claude Code."],
+  ['codex', 'BroCrew', 'Choose another model or update BroCrew, then send again.'],
+] as const)(
+  '%s on a server: a model too new says where the update goes',
+  async (provider, outdated, step) => {
+    const ending: RuntimeEvent = { type: 'turn', state: 'failed', refusedOver: 'version', outdated }
+    const recorded = await recordedOnAServer(provider, ending)
+    expect(transcriptMessageForDisplay(recorded, provider).event).toMatchObject({ nextStep: step })
   },
 )
 

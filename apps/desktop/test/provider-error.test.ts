@@ -362,9 +362,7 @@ describe('the version floor, said so a person can act on it', () => {
       { type: 'user_turn', text: 'hello' },
       eventForDisplay({ type: 'error', message: NOTICE, fatal: false, refusal: REFUSAL }),
     )
-    expect(notices(state)).toEqual([
-      'claude-opus-5-5[1m] needs newer Claude Code. Update Claude Code.',
-    ])
+    expect(notices(state)).toEqual(['claude-opus-5-5[1m] needs newer Claude Code.'])
     // The provider's own advice is not quoted: it names a command and another app.
     expect(notices(state).join('\n')).not.toContain('claude update')
     expect(notices(state).join('\n')).not.toContain('desktop app')

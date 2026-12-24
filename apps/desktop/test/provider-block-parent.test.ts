@@ -1,21 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import type { SessionMachine } from '../../../packages/runtime/src/internal/session-machine'
-import { aServiceWorld } from './helpers/a-service-world'
+import { givenWorkAtItsTurn, reconcile } from './helpers/given-work-at-its-turn'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { answerOn } from './helpers/call-tool'
-import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import type { WorkReconciler } from '../src/main/runtime/work-reconciliation'
-
-async function reconcile(host: RuntimeHost, holder: string, giver: string) {
-  const lane = host as unknown as {
-    workReconciler: WorkReconciler
-    deliveryAndWindow: {
-      afterWhatArrivedFirst<T>(owner: string, deliver: () => Promise<T>): Promise<T>
-    }
-  }
-  await lane.workReconciler.run(new Set([holder]))
-  await lane.deliveryAndWindow.afterWhatArrivedFirst(giver, async () => undefined)
-}
 
 const reason = 'The fictional request was declined. Try rephrasing your request.'
 
@@ -35,22 +21,9 @@ it.each([
 ] as const)(
   'tells the giver that its %s turn was blocked, with its window closed: %s; usage limited: %s',
   async (provider, closed, limited) => {
-    const world = aServiceWorld()
-    let release!: () => void
-    world.turnsWait = new Promise<void>((resolve) => {
-      release = resolve
-    })
+    const { world, host, giver, given, machine, release } = await givenWorkAtItsTurn(provider)
     try {
-      world.anAgent('giver', 'normal')
-      world.anAgent('helper', 'normal', provider)
-      const host = world.aHost()
-      const giver = await world.aPersonOpens(host, 'giver')
-      const given = await world.gives(host, giver, 'helper')
-      if (!given.ok) throw new Error('The fictional give was refused.')
-      const handle = world.handleOf('helper')
-      await vi.waitFor(() => expect(handle.status()).toBe('working'))
       if (closed) await host.close(giver, world.window)
-      const machine = (handle as unknown as { machine: SessionMachine }).machine
       const limit = limited
         ? {
             provider,

@@ -17,6 +17,7 @@ export interface RefusedLoginSaid {
   readonly billingRefused?: true
   /** On a failed turn only: what the provider refused it over. */
   readonly refusedOver?: RefusedOver
+  readonly outdated?: string
 }
 
 export interface TrackedTurn {

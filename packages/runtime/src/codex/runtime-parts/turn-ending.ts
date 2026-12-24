@@ -7,7 +7,7 @@ import type { SessionMachine } from '../../internal/session-machine'
 import {
   type RateLimitWatch,
   codexTurnHitItsUsageLimit,
-  codexRefusedOver,
+  codexRefusal,
   codexTurnFailedOnItsCredential,
   codexTurnOutcome,
 } from '../normalize'
@@ -61,8 +61,8 @@ export class CodexTurnEnding {
       : outOfQuota
         ? { billingRefused: true as const, onAKey: true as const }
         : undefined
-    const refusedOver = codexRefusedOver(readField(error, 'codexErrorInfo'))
-    const refusalFacts = { ...refused, ...block, ...(refusedOver && { refusedOver }) }
+    const over = codexRefusal(readField(error, 'codexErrorInfo'), readString(error, 'message'))
+    const refusalFacts = { ...refused, ...block, ...over }
     const providerFailure =
       readField(turn, 'status') === 'failed' && !hitItsUsage && refused === undefined
         ? observedTurnFailure(error, readOptionalString(error, 'codexErrorInfo'))

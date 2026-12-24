@@ -113,6 +113,7 @@ export function providerFailureDiagnosis(
   includeRecoveryAdvice = true,
   because?: NonNullable<PieceRow['providerTurnFailure']>['because'],
   limit?: NonNullable<PieceRow['providerTurnFailure']>['limit'],
+  nextStep = 'Check its status and settings before choosing how to continue.',
 ): string {
   if (because === 'blocked-by-provider') {
     const reset = limit?.resetsAt === undefined ? null : new Date(limit.resetsAt).toJSON()
@@ -123,10 +124,7 @@ export function providerFailureDiagnosis(
     return `${conversation} ended because the provider blocked the message: ${cause}${usage}`
   }
   const reason = cause.replace(/[.]$/, '')
-  return (
-    `${conversation} couldn't run: ${reason}.` +
-    (includeRecoveryAdvice ? ' Check its status and settings before choosing how to continue.' : '')
-  )
+  return `${conversation} couldn't run: ${reason}.` + (includeRecoveryAdvice ? ` ${nextStep}` : '')
 }
 
 export function workRecoveryEvent(said: unknown): WorkRecoveryEvent | null {

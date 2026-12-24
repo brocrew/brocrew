@@ -584,6 +584,57 @@ describe('F084 · a Codex stop ends the commands its turn started', () => {
       ).toEqual([{ type: 'error', message: `turn failed: ${message}`, fatal: false }])
     })
 
+    const tooNew =
+      "The 'fictional-birch' model requires a newer version of Codex. Please upgrade and try again."
+    it.each([
+      ['over HTTP', JSON.stringify({ detail: tooNew }), tooNew, 'version'],
+      [
+        'over a WebSocket',
+        JSON.stringify({ type: 'error', status: 400, error: { message: tooNew } }),
+        tooNew,
+        'version',
+      ],
+      [
+        'behind words of its own',
+        `Error running remote compact task: ${JSON.stringify({ detail: tooNew })}`,
+        `Error running remote compact task: ${tooNew}`,
+        'version',
+      ],
+      ['in words that hold a brace', 'Unexpected { here', 'Unexpected { here', undefined],
+    ])('says the sentence a refusal holds, %s', async (_, wrapped, said, over) => {
+      const session = await aSession()
+      const turnId = await aTurnRuns(session, 'Run the work')
+      const error = {
+        message: wrapped,
+        codexErrorInfo: 'other',
+        additionalDetails: null,
+        misalignment: null,
+      }
+      session.server.notification('error', {
+        error,
+        willRetry: false,
+        threadId: THREAD,
+        turnId,
+      })
+      session.server.notification(
+        'turn/completed',
+        turnCompletedNotification(THREAD, { ...failedTurn(turnId, wrapped), error }),
+      )
+      await vi.waitFor(() =>
+        expect(endingsIn(session.events)).toEqual([
+          {
+            type: 'turn',
+            state: 'failed',
+            providerFailure: { message: said, code: 'other' },
+            ...(over && { refusedOver: over, outdated: 'BroCrew' }),
+          },
+        ]),
+      )
+      expect(
+        session.events.flatMap((event) => (event.type === 'error' ? [event.message] : [])),
+      ).toEqual([said, `turn failed: ${said}`])
+    })
+
     it.each(['start refusal', 'transport failure', 'skills preflight refusal'] as const)(
       'distinguishes a %s from other failed starts',
       async (failure) => {

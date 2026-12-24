@@ -544,7 +544,13 @@ describe('ClaudeRuntime — a refusal is not the speaker’s words (680, R28)', 
     // 🔴 `failed`, not `completed`: the result is `subtype: 'success'` with `is_error: true`. ⚑ And
     // it is the PROVIDER's word — its own `result` — so it carries no `wordOf` (720, R71's control).
     expect(events.filter((e) => e.type === 'turn')).toEqual([
-      { type: 'turn', state: 'failed', providerFailure: { message: NOTICE } },
+      {
+        type: 'turn',
+        state: 'failed',
+        refusedOver: 'version',
+        outdated: 'Claude Code',
+        providerFailure: { message: 'claude-opus-5-5[1m] needs newer Claude Code.' },
+      },
     ])
     // ⚑ Open: the model is the conversation's own setting, and choosing another answers (680 §1).
     expect(events.some((e) => e.type === 'status' && e.state === 'errored')).toBe(false)

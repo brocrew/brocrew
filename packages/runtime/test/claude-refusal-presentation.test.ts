@@ -11,7 +11,7 @@ describe('Claude supplies its refusal advice', () => {
         needs: '9.2.0',
         runs: '9.1.0',
       }),
-    ).toBe('fictional-fern needs newer Claude Code. Update Claude Code.')
+    ).toBe('fictional-fern needs newer Claude Code.')
   })
 
   it('states the reported output limit without repeating native environment advice', () => {

@@ -143,6 +143,8 @@ export interface PieceRow {
     readonly code?: string
     readonly because?: ProviderTurnBlock['because']
     readonly limit?: TurnLimit
+    /** What to do next, where the reason alone doesn't say. */
+    readonly nextStep?: string
   }
   /** Epoch ms of the give — the `at` of the event, not of anything derived from it. */
   readonly givenAt: number

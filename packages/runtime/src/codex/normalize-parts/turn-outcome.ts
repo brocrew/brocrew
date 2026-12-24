@@ -29,10 +29,36 @@ export function isCodexUsageLimitCode(code: unknown): boolean {
   )
 }
 
-/** What Codex refused the turn over, by its error code, where the next step is a person's. */
-export function codexRefusedOver(code: unknown): RefusedOver | undefined {
-  if (code === 'modelNotFound') return 'model'
-  return code === 'contextWindowExceeded' ? 'length' : undefined
+/**
+ * What Codex refused the turn over, where the next step is a person's. A program too old for its
+ * model has no error code of its own, so the service's sentence says it.
+ */
+export function codexRefusal(
+  code: unknown,
+  said = '',
+): { refusedOver?: RefusedOver; outdated?: string } {
+  if (code === 'modelNotFound') return { refusedOver: 'model' }
+  // BroCrew carries its own Codex, so it is BroCrew that has to be newer.
+  if (/requires a newer version of Codex/.test(said))
+    return { refusedOver: 'version', outdated: 'BroCrew' }
+  return code === 'contextWindowExceeded' ? { refusedOver: 'length' } : {}
+}
+
+/**
+ * A refusal Codex has no code for arrives as the service's whole reply. The person reads the
+ * sentence in it, after whatever Codex wrote in front.
+ */
+export function codexErrorSentence(message: string): string {
+  const start = message.indexOf('{')
+  if (start < 0) return message
+  let reply: unknown
+  try {
+    reply = JSON.parse(message.slice(start))
+  } catch {
+    return message
+  }
+  const said = readString(reply, 'detail') || readString(readField(reply, 'error'), 'message')
+  return said.trim() === '' ? message : message.slice(0, start) + said
 }
 
 export function codexTurnHitItsUsageLimit(params: unknown): boolean {
@@ -79,7 +105,7 @@ export function codexTurnOutcome(params: unknown, blocked = false): TurnOutcome 
 }
 
 export function turnErrorText(error: unknown, fallback = 'unknown'): string {
-  const message = readString(error, 'message') || fallback
+  const message = codexErrorSentence(readString(error, 'message')) || fallback
   // Keep the provider's explanation beside its message.
   const explanation = readString(readField(error, 'misalignment'), 'detailedExplanation').trim()
   return explanation ? `${message} — ${explanation}` : message

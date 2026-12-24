@@ -266,7 +266,7 @@ function extraLines(facts: ExtraTurnFacts, now: number): string[] {
         const conversation = row.conversation.replace(/^conversation /, 'Conversation ')
         const cause = oneLine(row.providerTurnFailure.message, INLINE_TEXT_CHARS)
         lines.push(
-          `- ${providerFailureDiagnosis(conversation, cause, true, row.providerTurnFailure.because, row.providerTurnFailure.limit)} · task ${label} · recorded ${row.providerTurnFailure.because === undefined ? 'failed turn' : 'turn'} ${String(row.providerTurnFailure.turnOrdinal)}`,
+          `- ${providerFailureDiagnosis(conversation, cause, true, row.providerTurnFailure.because, row.providerTurnFailure.limit, row.providerTurnFailure.nextStep)} · task ${label} · recorded ${row.providerTurnFailure.because === undefined ? 'failed turn' : 'turn'} ${String(row.providerTurnFailure.turnOrdinal)}`,
         )
         heading = null
         continue
