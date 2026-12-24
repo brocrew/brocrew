@@ -4,6 +4,7 @@ import { onAServer as runsOnServer } from '@brobot2/shared'
 import type { NewConversationProps } from '../lib/new-conversation-props'
 import { useModelLists } from './useModelLists'
 import { useConnectionKinds } from './useConnectionKinds'
+import { useProviderConnections } from './useProviderConnections'
 
 /** The connection the front door reads for its provider, and where it stands. It is also the one sent. */
 export function useLaunchConnection(
@@ -16,6 +17,7 @@ export function useLaunchConnection(
   /** ⚑ **The window's model lists** — see {@link props.lists}. */
   const lists = computed(() => props.lists ?? useModelLists())
   const kinds = useConnectionKinds()
+  const recorded = useProviderConnections()
 
   const modelMatchesProvider = computed(
     () => props.choices.provider === null || props.choices.provider === props.defaultProvider,
@@ -60,6 +62,9 @@ export function useLaunchConnection(
     if (held === undefined || props.team) return false
     // Only one known not to be the subscription, which is never dropped here.
     if (kinds.signsIn(props.defaultProvider, held) !== false) return false
+    // One a person added goes with its record: the list below can be older than it.
+    if (!kinds.isBuiltIn(props.defaultProvider, held))
+      return recorded.value.length > 0 && !recorded.value.some(({ id }) => id === held)
     const offered = lists.value.choices(props.defaultProvider)?.connections
     return offered !== undefined && !offered.some(({ id }) => id === held)
   })
