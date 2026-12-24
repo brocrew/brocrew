@@ -38,10 +38,10 @@ jobs:
           echo "conversations=$n" >> "$GITHUB_OUTPUT"
           echo "from=$from" >> "$GITHUB_OUTPUT"
           echo "what=$what" >> "$GITHUB_OUTPUT"
+          new=$(node -p "require('./scripts/skip-0282.json').new")
           mkdir -p /c/bc/installers && cd /c/bc/installers
           curl -fsSL -o old.exe "$url"
           echo "$sha  old.exe" | sha256sum -c -
-          new=$(node -p "require('./scripts/skip-0282.json').new")
           gh run download "$new" --repo "$GITHUB_REPOSITORY" -n brobot2-windows -D newdl
           cp "$(find newdl -name 'BroCrew-Setup-*.exe' | head -1)" new.exe
           sha256sum old.exe new.exe; df -h /c | tail -1
