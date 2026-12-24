@@ -17,7 +17,8 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
   const { host, world, start, resume, client, turns, connection, nextLink, close, answerMayLeave } =
     fixture(how)
   let app = host()
-  const sink = new RecordingSink('fictional-window')
+  // Only a person may stop a conversation that waits for a person.
+  const sink = new RecordingSink(how === 'approval' ? 'webContents:1' : 'fictional-window')
   try {
     const created = await executeRuntimeCommand(app, sink, {
       kind: 'createSession',
@@ -105,6 +106,11 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
         confirm.release()
       }
       await vi.waitFor(() => expect(sink.liveness.at(-1)?.stopRequested).toBeUndefined())
+    }
+    if (how === 'approval') {
+      // Its card is still open; a Stop takes it away.
+      expect(world.store.theOpenTurn(sessionId)).not.toBeNull()
+      await executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId })
     }
     await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).toBeNull())
     expect(world.store.lastEndedTurn(sessionId)?.how).toBe('it-was-stopped')

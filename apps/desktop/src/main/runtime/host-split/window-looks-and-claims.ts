@@ -277,7 +277,8 @@ export class WindowLooksAndClaims {
       },
       history: this.host.historyWindow(sessionId, {}),
       handover: 'recorded',
-      ...(running ? {} : { liveFrom: this.deps.store.nextOrdinal(sessionId) }),
+      // One its server may still run is not over: its open card is not settled by being looked at.
+      ...(running || detached ? {} : { liveFrom: this.deps.store.nextOrdinal(sessionId) }),
       hasACommander: parent !== null,
       startedWithoutAWindow: parent !== null,
       mayHandItBack: false,
