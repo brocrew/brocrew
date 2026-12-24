@@ -105,7 +105,7 @@ const toolsOf = (servers: readonly string[]): string[] =>
  * mode can change without a relaunch; the session answers what needs no card.
  */
 const askRules = (mcpServers: readonly string[]): Rule[] =>
-  rules('ask', ['edit', 'shell', 'webfetch', ...toolsOf(mcpServers)])
+  rules('ask', ['edit', 'shell', 'webfetch', 'websearch', ...toolsOf(mcpServers)])
 
 /**
  * The rules above come after each built-in agent's own, and the last match wins, so what the
