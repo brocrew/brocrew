@@ -491,7 +491,9 @@ const providerFailure = computed(() => {
   return signedOut &&
     connectionKinds.signsIn(props.defaultProvider, readConnectionId.value ?? '') === true
     ? notReady(props.defaultProvider)
-    : check.reason
+    : keyProblem(props.defaultProvider) === null
+      ? check.reason
+      : problemSaid(props.defaultProvider)
 })
 const headerProvider = computed(() =>
   launchReadiness.value === null

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { defineComponent, h, provide, ref } from 'vue'
 import type { Provider } from '@brobot2/shared'
-import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
+import { OFFERED_PROVIDERS, providerDescriptor } from '@brobot2/shared/providers'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { OfferedConnection } from '../../src/shared/provider-launch'
 import type { AuthState } from '../../src/shared/runtime-ipc'
@@ -153,6 +153,34 @@ it('starts on the provider whose key was refused, not on one nobody set up', asy
   m.q('notice-fix').click()
   expect(openProviders).toHaveBeenCalledExactlyOnceWith('claude')
 })
+
+const NOT_READY = [
+  { on: 'api-key', auth: REFUSED },
+  { on: 'sign-in', auth: { state: 'stale', reason: 'A fictional sign-in ended.' } },
+] as const
+it.each(
+  OFFERED_PROVIDERS.flatMap((tried) =>
+    OFFERED_PROVIDERS.filter((one) => one !== tried).flatMap((other) =>
+      NOT_READY.map(({ on, auth }) => ({ tried, other, on, auth })),
+    ),
+  ),
+)(
+  'names $tried, whose key was refused last, beside $other whose $on stopped working before',
+  async ({ tried, other, on, auth }) => {
+    const { m, openProviders } = await frontDoor(
+      tried,
+      { ...connection(tried, 'api-key', REFUSED), keySavedAt: 2 },
+      [],
+      false,
+      true,
+      { ...connection(other, on, auth), ...(on === 'api-key' ? { keySavedAt: 1 } : {}) },
+    )
+    const name = providerDescriptor(tried).displayName
+    expect(m.q('send-blocked').textContent).toContain(`${name}: Key refused.`)
+    m.q('notice-fix').click()
+    expect(openProviders).toHaveBeenCalledExactlyOnceWith(tried)
+  },
+)
 
 const NO_CREDIT = {
   state: 'absent',

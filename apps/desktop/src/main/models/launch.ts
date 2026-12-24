@@ -52,14 +52,14 @@ export function resolveProviderLaunch(
     readiness.some((one) => one.provider === provider && one.ready === true)
   const selected = input.askedConnectionId !== undefined && input.askedProvider !== null
   // Nobody named a provider and none can start: what a person set up, a refused key say, is what
-  // they have to put right, not a provider they never touched.
+  // they have to put right, not a provider they never touched. The key saved last is the one they
+  // just tried; without keys the usual provider goes first.
   const usual = input.providers.find((one) => one.provider === preferred)
   const stopped =
-    input.askedProvider === null &&
-    identityProvider === null &&
-    usual?.ready === false &&
-    usual.setUp !== true
-      ? input.providers.find((one) => one.setUp === true)?.provider
+    input.askedProvider === null && identityProvider === null && usual?.ready === false
+      ? [usual, ...input.providers]
+          .filter((one) => one.setUp === true)
+          .sort((a, b) => (b.keySavedAt ?? 0) - (a.keySavedAt ?? 0))[0]?.provider
       : undefined
   return {
     readiness,

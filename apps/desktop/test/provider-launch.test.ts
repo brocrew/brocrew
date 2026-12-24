@@ -194,8 +194,13 @@ describe('core provider launch choices', () => {
     ) => resolveProviderLaunch({ askedProvider, providers }, identity).provider
     expect(DEFAULT_CONVERSATION_PROVIDER).toBe('codex')
     expect(startsOn([nothing, refusedKey])).toBe('claude')
-    // Set up as well: the first choice stays.
-    expect(startsOn([{ ...nothing, setUp: true }, refusedKey])).toBe('codex')
+    // Several set up: the key saved last is what they just tried, else the first choice stays.
+    const alsoSetUp = { ...nothing, setUp: true }
+    expect(startsOn([refusedKey, alsoSetUp])).toBe('codex')
+    expect(startsOn([alsoSetUp, { ...refusedKey, keySavedAt: 2 }])).toBe('claude')
+    const earlier = { ...alsoSetUp, keySavedAt: 1 }
+    expect(startsOn([earlier, { ...refusedKey, keySavedAt: 2 }])).toBe('claude')
+    expect(startsOn([{ ...refusedKey, keySavedAt: 0 }, earlier])).toBe('codex')
     // Not known yet, or able to start.
     expect(startsOn([{ ...nothing, ready: null }, refusedKey])).toBe('codex')
     expect(startsOn([{ ...nothing, ready: true, setUp: true }, refusedKey])).toBe('codex')

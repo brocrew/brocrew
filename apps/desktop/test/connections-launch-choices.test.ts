@@ -111,6 +111,14 @@ for (const provider of ['claude', 'codex'] as const) {
     },
   )
 
+  it(`${provider}: a refused key is offered with the time it was saved`, async () => {
+    const { host, key, refused } = fixture(provider)
+    key({ setAt: 1 })
+    refused('rejected')
+    const choices = await host.providerLaunchChoices(provider, 'moss')
+    expect(choices.connections).toMatchObject([{ id: `${provider}:api-key`, keySavedAt: 1 }])
+  })
+
   it.each([
     { signIn: { state: 'stale', reason: 'Fictional refusal' } },
     { signIn: { state: 'absent', reason: 'Fictional expiry', why: 'expired' } },

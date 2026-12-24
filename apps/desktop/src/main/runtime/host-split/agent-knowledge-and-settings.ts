@@ -352,11 +352,15 @@ export class AgentKnowledgeAndSettings {
       const look = this.host.checkProviderAuth(provider, profileId, false, row.id)
       return row.baseUrl === undefined ? look : this.asItLastAnswered(provider, row.id, look)
     }
-    const judge = async (row: ProviderConnection) => ({
-      ...row,
-      kind: this.deps.door.kindOf(row),
-      auth: await standing(row),
-    })
+    const judge = async (row: ProviderConnection) => {
+      const keySavedAt = this.deps.door.keys.saved(provider, row.id).setAt
+      return {
+        ...row,
+        kind: this.deps.door.kindOf(row),
+        auth: await standing(row),
+        ...(keySavedAt === null ? {} : { keySavedAt }),
+      }
+    }
     const offered = await Promise.all(rows.map(judge))
     // A removed connection is shown to what records it, and offered to nobody else.
     const removed = [...recorded].flatMap((id) => {

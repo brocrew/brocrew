@@ -14,6 +14,8 @@ export interface ProviderModelReadInput {
 export type OfferedConnection = ProviderConnection & {
   readonly kind: string
   readonly auth?: AuthState
+  /** When its key was saved; none for one that takes no key. */
+  readonly keySavedAt?: number
 }
 
 export interface ProviderLaunchChoices {
@@ -72,6 +74,8 @@ export interface ResolveProviderLaunchInput {
     readonly program?: Pick<ProviderProgram, 'standing'> | null
     /** Whether a person set something up on it, which may have stopped working since. */
     readonly setUp?: boolean
+    /** When the last key was saved on it. */
+    readonly keySavedAt?: number
   }[]
 }
 
