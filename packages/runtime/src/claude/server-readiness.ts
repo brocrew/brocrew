@@ -123,8 +123,9 @@ export async function claudeServerReadiness(
     )
   const said = /(\d+\.\d+\.\d+)/.exec(version.stdout)?.[1]
   const its = said === undefined ? {} : { version: said }
-  // Claude answers this from its own files, signed in or not.
-  const status = await runClaude(['auth', 'status'], env, timeoutMs)
+  // Claude answers this from its own files, signed in or not. It is asked to read no settings
+  // file, as agents are started (`settingSources: []`): a sign-in they never read does not count.
+  const status = await runClaude(['--setting-sources=', 'auth', 'status'], env, timeoutMs)
   const { held, how } = signIn(status.stdout.trim())
   // The refusal is of the account signed in there. Signing in again would not replace a key.
   const refusedNow = refused && held === true && how === 'claude.ai'
