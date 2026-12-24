@@ -175,7 +175,8 @@ export const CUT_OFF =
 /** The same for a call made while no app is connected, which never left the server. */
 export const AWAY =
   'BroCrew is not connected right now, so this call was not carried out. It can be back in a minute ' +
-  'or much later: go on without it if you can, and try again then.'
+  'or much later. Go on without it if you can. If you can’t, try again once in a minute, then end ' +
+  'your turn and say what is left.'
 
 /**
  * Each field is listed exactly as the Mac lists it and lets any value through to the Mac's check.

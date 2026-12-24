@@ -23,7 +23,8 @@ const CUT_OFF =
   'Once BroCrew is back, in a minute or later, check before you repeat it.'
 const AWAY =
   'BroCrew is not connected right now, so this call was not carried out. It can be back in a minute ' +
-  'or much later: go on without it if you can, and try again then.'
+  'or much later. Go on without it if you can. If you can’t, try again once in a minute, then end ' +
+  'your turn and say what is left.'
 
 const HOSTS = [
   ["on the app's machine", true],
