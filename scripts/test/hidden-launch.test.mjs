@@ -113,6 +113,7 @@ describe('every Electron launcher under scripts/', () => {
       'lib/upgrade-run/system.mjs',
       'mac-signed-upgrade-contract.mjs',
       'mac-update-now-rehearsal.mjs',
+      'windows-public-update.mjs',
     ])
     expect(verdictOf(readFileSync(join(SCRIPTS, 'mac-update-test.mjs'), 'utf8'))).toBe('visible')
     expect(by('own-main')).toEqual([
