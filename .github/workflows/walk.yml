@@ -1,0 +1,41 @@
+name: Three small changes, looked at
+on: { push: { branches: ['scratch/three-looked-at-linux'] } }
+permissions: { contents: read }
+env: { BROCREW_RELEASE_BUILD: '0' }
+jobs:
+  three:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - run: |
+          pnpm install --frozen-lockfile ${{ runner.os == 'Windows' && '--config.package-import-method=copy' || '' }} 2>&1 | tail -1
+          npm install --no-save --prefix walk playwright-core@1.56.1 | tail -1; mkdir -p "$RUNNER_TEMP/out"
+          echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"; echo "PICS=$RUNNER_TEMP/pics" >> "$GITHUB_ENV"; echo "BASE=$(node -p "require('path').join(require('os').homedir(),'made-up')")" >> "$GITHUB_ENV"
+          PY=$(command -v python3 || command -v python); "$PY" -m pip install --break-system-packages pillow 2>&1 | tail -1; "$PY" walk/pictures.py "$RUNNER_TEMP/pics"
+      - if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0; which xvfb-run || (sudo apt-get update -qq; sudo apt-get install -y -qq xvfb)
+          pnpm --filter @brobot2/desktop run build | tail -1; node walk/node_modules/playwright-core/cli.js install --with-deps chromium | tail -1
+          echo "EXE=$PWD/apps/desktop/node_modules/electron/dist/electron" >> "$GITHUB_ENV"; echo "APP_ARGS=[\"$PWD/apps/desktop\",\"--no-sandbox\",\"--password-store=basic\"]" >> "$GITHUB_ENV"
+      - if: runner.os != 'Linux'
+        run: |
+          pnpm --filter @brobot2/desktop ${{ runner.os == 'Windows' && 'package:win' || 'package:mac-beta' }} --dir -c.extraMetadata.version=0.2.90 --publish never 2>&1 | tail -2
+          echo "EXE=$(node -p "require('path').resolve('apps/desktop/dist',process.platform==='win32'?'win-unpacked/BroCrew.exe':'mac-arm64/BroCrew.app/Contents/MacOS/BroCrew')")" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: irm https://claude.ai/install.ps1 | iex; "$env:USERPROFILE\.local\bin" >> $env:GITHUB_PATH
+      - if: runner.os != 'Windows'
+        run: curl -fsSL https://claude.ai/install.sh | bash | tail -2; echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: |
+          claude --version; node walk/mock.mjs 8765 "$OUT/turns.log" "$BASE" & sleep 1
+          ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1800x1050x24"' || '' }} node walk/three.mjs || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'three-${{ matrix.os }}', path: '${{ runner.temp }}/out', retention-days: 7 }
