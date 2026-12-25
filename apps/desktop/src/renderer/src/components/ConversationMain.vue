@@ -71,7 +71,7 @@ function showConversation(): boolean {
   tab.value = 'conversation'
   return true
 }
-defineExpose({ showConversation })
+defineExpose({ showConversation, tab })
 
 const TABS: readonly { id: MainTab; label: string; icon: string }[] = [
   { id: 'conversation', label: 'Conversation', icon: '#i-chat' },

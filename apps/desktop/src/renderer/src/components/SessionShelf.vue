@@ -16,6 +16,8 @@ import { NEEDING_WORD, summonsAttention, type AgentFacets } from '../lib/agent-s
 const props = defineProps<{
   /** The three facets, from the one input the plate and the pill are also drawn from. */
   facets: AgentFacets
+  /** The question itself is on this page, below the shelf. */
+  overTheQuestion?: boolean
 }>()
 
 /**
@@ -31,7 +33,7 @@ const attention = computed<string | null>(() => {
 <template>
   <section
     class="session-shelf"
-    :class="{ quiet: attention === null }"
+    :class="{ quiet: attention === null, 'over-the-question': props.overTheQuestion }"
     data-cy="session-shelf"
     aria-label="This session"
   >
@@ -73,5 +75,18 @@ const attention = computed<string | null>(() => {
   font-size: var(--type-caption);
   font-weight: var(--fw-semibold);
   gap: var(--space-4);
+}
+
+/* In a low window the row pushed the command, or Deny, out of view. The header and the tab say it
+   too, so the question gets the room. Without the row, the command, Approve and Deny fit from
+   about 590px. */
+@media (max-height: 670px) {
+  .session-shelf.over-the-question {
+    padding: 0;
+  }
+
+  .over-the-question > .shelf-attention {
+    display: none;
+  }
 }
 </style>
