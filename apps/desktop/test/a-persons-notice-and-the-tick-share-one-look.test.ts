@@ -69,7 +69,7 @@ function aScreen(readMs = 0) {
   let gate: Promise<void> = Promise.resolve()
   let round = 0
   const starts: number[] = []
-  const store = Object.fromEntries(
+  const readers = Object.fromEntries(
     READERS.map((reader) => [
       reader,
       vi.fn(async () => {
@@ -99,8 +99,9 @@ function aScreen(readMs = 0) {
         }
       }),
     ]),
-  ) as Record<Reader, ReturnType<typeof vi.fn>> & { readLimitsDisplay: ReturnType<typeof vi.fn> }
-  store.readLimitsDisplay = vi.fn(async () => null)
+  ) as Record<Reader, ReturnType<typeof vi.fn>>
+  const readLimitsDisplay: ReturnType<typeof vi.fn> = vi.fn(async () => null)
+  const store = { ...readers, readLimitsDisplay, heldMessages: { mayHaveMoved: vi.fn() } }
   const refs = Object.fromEntries(REFS.map((name) => [name, { value: null as unknown }]))
   const queueReading = queueReadingFor(refs)
   const readTheWorkspace = vi.fn(async () => {})
@@ -216,6 +217,8 @@ describe('a persons notice and the tick share one look at the queue', () => {
     screen.arms.persons()
     screen.arms.conversations()
     screen.arms.agents()
+    // The rows of held messages on screen hear of a persons notice too.
+    expect(screen.store.heldMessages.mayHaveMoved).toHaveBeenCalledTimes(1)
     await settle()
     expect(screen.readsOf('personsQueue')).toBe(1)
     const good = screen.refs.escalated?.value
