@@ -59,6 +59,9 @@ export function useStickToBottom(
     if (resizing(node)) return
     leftThere = Math.abs(node.scrollTop - put) < 1
     const atEnd = measure(node)
+    // A font on its way can have moved the end before it says so. While the box is no further up than
+    // the follow put it, that is what this scroll is about, and `onFont` goes after the end.
+    if (stuck && !atEnd && put - node.scrollTop < 1 && document.fonts.status === 'loading') return
     // A reader arrives at the end on the way down. A box that grew, or whose text got shorter, is
     // moved up by the browser until its end is in view.
     if (atEnd && !stuck && !down) leftTheEnd = false
@@ -126,6 +129,16 @@ export function useStickToBottom(
   // which has no height at first.
   const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize)
   onBeforeUnmount(() => resized?.disconnect())
+
+  // The app's font can arrive after the text is drawn, as on a phone with a slow connection. The
+  // text then wraps again and its end moves, though neither the box nor its items changed. A box
+  // further up than the follow put it was moved by a reader whose scroll event is still to come.
+  function onFont(): void {
+    if (stuck && el.value && put - el.value.scrollTop >= 1) return
+    toNewest()
+  }
+  onMounted(() => document.fonts.addEventListener('loadingdone', onFont))
+  onBeforeUnmount(() => document.fonts.removeEventListener('loadingdone', onFont))
 
   // A box drawn again, such as a folded card opened, has not been left yet: it starts at its end.
   // The first box is anchored by the mount and the signal, so only a later one is.
