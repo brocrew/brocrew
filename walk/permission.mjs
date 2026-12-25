@@ -5,6 +5,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+// Windows PowerShell started from pwsh 7 inherits its module path and cannot load its own modules.
+delete process.env.PSModulePath
 const SRC = resolve('src', 'scripts')
 const lib = (name) => import(`file:///${join(SRC, name).replaceAll('\\', '/')}`)
 const { offeredAgain, startControlledTransport } = await lib('mac-signed-upgrade-transport.mjs')
