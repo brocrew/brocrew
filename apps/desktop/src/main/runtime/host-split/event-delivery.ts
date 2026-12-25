@@ -173,7 +173,6 @@ export class EventDelivery {
       if (
         error instanceof RemoteSessionDisconnected &&
         this.host.isCurrentLife(session) &&
-        session.closing === null &&
         session.finalizing === null &&
         !this.host.isClosing()
       ) {
