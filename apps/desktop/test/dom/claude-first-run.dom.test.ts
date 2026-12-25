@@ -157,6 +157,7 @@ function fixture(
             docs: 'https://code.claude.com/docs/en/setup',
           },
           signInCommand: 'fictional login',
+          signInWithoutBrowser: '~/fictional/claude auth login',
           platform: 'macOS' as const,
           shell: 'Terminal' as const,
         }
@@ -374,7 +375,8 @@ it('signs in with the browser once a program installed from outside is seen', as
   m.q('setup-sign-in').click()
   await settle()
   expect(bridge.signIn).toHaveBeenCalledExactlyOnceWith('claude')
-  expect(m.all('setup-command')).toHaveLength(0)
+  // The browser's sign-in is under way: the command is only the way without it.
+  expect(m.q('setup-command').textContent).toBe('~/fictional/claude auth login')
 })
 
 it('uses CLI-owned browser sign-in and automatically retries a warming model catalogue', async () => {
@@ -504,6 +506,42 @@ it('closes wizard-owned native sign-in only after completion and the readiness r
   publish({ phase: 'signed-in', progress: 'Signed in.', authUrl: null, exitCode: 0 })
   await vi.waitFor(() => expect(m.all('provider-inline-setup')).toHaveLength(0))
   expect(m.q('connection-status').textContent?.trim()).toBe('Ready')
+})
+
+it('while the browser is waited for, a command signs in without it, and Check closes the window', async () => {
+  const { m, props, bridge, publish, signedIn } = fixture(true)
+  props.setupRequested = true
+  await settle()
+  expect(m.all('setup-command')).toHaveLength(0)
+  expect((m.q('setup-check') as HTMLButtonElement).disabled).toBe(true)
+  bridge.signIn.mockImplementationOnce(async () => {
+    publish({ phase: 'signing-in', progress: 'Waiting for Claude Code to open your browser…' })
+    return { ok: true as const }
+  })
+  m.q('setup-sign-in').click()
+  await settle()
+  const window_ = m.q('provider-inline-setup')
+  expect(window_.textContent).toContain(
+    "Browser didn't open? Run this in Terminal, then press Check.",
+  )
+  expect(window_.textContent).not.toContain('Waiting for Claude Code')
+  expect(m.q('setup-command').textContent).toBe('~/fictional/claude auth login')
+  expect(m.q('setup-copy').textContent?.trim()).toBe('Copy command')
+  expect(m.all('setup-cancel-sign-in')).toHaveLength(1)
+
+  // Pressed too early: it says so, and the sign-in under way goes on.
+  m.q('setup-check').click()
+  await vi.waitFor(() => expect(window_.textContent).toContain('Not connected. Sign in.'))
+  expect(bridge.cancel).not.toHaveBeenCalled()
+  expect(m.all('setup-command')).toHaveLength(1)
+  expect((m.q('setup-check') as HTMLButtonElement).disabled).toBe(false)
+
+  signedIn()
+  m.q('setup-check').click()
+  await vi.waitFor(() => expect(m.all('provider-inline-setup')).toHaveLength(0))
+  // What still waited for the browser is ended.
+  expect(bridge.cancel).toHaveBeenCalledExactlyOnceWith('claude')
+  await vi.waitFor(() => expect(m.q('connection-status').textContent?.trim()).toBe('Ready'))
 })
 
 it('does not close later explicit setup for a native sign-in started outside it', async () => {
