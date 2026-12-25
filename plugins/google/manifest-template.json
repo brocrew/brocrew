@@ -148,7 +148,7 @@
       },
       {
         "id": "none-help",
-        "text": "Link a Google account. Agents then use its Gmail drafts and Drive."
+        "text": "Link a Google account. Agents can then read its Gmail and Drive, make drafts and save files."
       },
       {
         "id": "help",
@@ -277,12 +277,18 @@
     ]
   },
   "permissions": {
-    "description": "Links your Google accounts through Google's own sign-in. Agents can search and read Gmail and make drafts, never send. They can search and read Drive and save new files there. Disconnect ends an account. The sign-in stays in the plugin's private storage.",
+    "description": "Links your Google accounts through Google's own sign-in. Agents can read all Gmail and Drive in them, make, change and delete drafts, and save new files to Drive. There is no tool for sending mail. Disconnect removes an account here and asks Google to end its access. The sign-in is kept in an unencrypted file in the plugin's folder.",
     "resources": [
       {
-        "id": "google",
-        "label": "Gmail drafts and Google Drive in the accounts you link",
+        "id": "google-read",
+        "label": "All mail and Google Drive files in the accounts you link",
         "read": true,
+        "write": false
+      },
+      {
+        "id": "google-write",
+        "label": "Gmail drafts and new Google Drive files in those accounts",
+        "read": false,
         "write": true
       }
     ]

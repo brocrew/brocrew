@@ -158,7 +158,7 @@ function draw(next) {
       next.accounts.length === 0 ? 'No accounts linked.' : `${working.length} linked`
     $('help').textContent =
       working.length === 0
-        ? 'Link a Google account. Agents then use its Gmail drafts and Drive.'
+        ? 'Link a Google account. Agents can then read its Gmail and Drive, make drafts and save files.'
         : 'Agents can use all of them. Gmail: read, search and drafts; no tool for sending. Drive: search, read, save.'
     $('list').replaceChildren(...working.map(row))
     $('attention').replaceChildren(...attention.map(row))

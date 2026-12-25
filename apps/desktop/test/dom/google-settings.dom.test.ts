@@ -178,7 +178,9 @@ it('asks again to connect an account Google ended, apart from the working ones',
 it('starts with one Connect button and says what is happening or went wrong', async () => {
   const p = await settingsPage([], { waiting: true, error: 'denied' })
   expect(p.text('#status')).toBe('No accounts linked.')
-  expect(p.text('#help')).toBe('Link a Google account. Agents then use its Gmail drafts and Drive.')
+  expect(p.text('#help')).toBe(
+    'Link a Google account. Agents can then read its Gmail and Drive, make drafts and save files.',
+  )
   expect(p.text('#connect')).toBe('Connect account')
   expect(p.doc.querySelector<HTMLElement>('#waiting')!.hidden).toBe(false)
   expect(p.text('#problem')).toBe('Google was not connected.')
