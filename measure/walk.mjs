@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -342,6 +342,30 @@ try {
       const asked = Date.now(); void page.evaluate((id) => window.api.runtime.close({ sessionId: id }).catch(() => {}), conv['N-2']); sh('heal', 'ended', hung); log('CLOSED AS THE SERVER GOES', ((Date.now() - asked) / 1000).toFixed(1)); await wait(9000); await lines('closed', 'N-2')
       await begin('L-1', H, 'Lost one: hello.', 'choose-auto'); await begin('L-2', H, 'Lost two: hello.', 'choose-auto'); await slow('L-1', 300); await wait(3000); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); log('SAID', await until(async () => /turn failed|unexpectedly/.test(await words('[data-cy=transcript]')), 90)); await lines('really lost', 'L-1'); await say('L-1', 'Go on.'); await wait(9000); await lines('goes on', 'L-1')
       await slow('L-2', 300); await wait(3000); await quit(); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); mark = Date.now(); ({ app, page } = await open()); await go('L-2'); log('SAID', await until(async () => /turn failed|unexpectedly/.test(await words('[data-cy=transcript]')), 90)); await lines('lost while closed', 'L-2'); await say('L-2', 'Go on.'); await wait(9000); await lines('goes on', 'L-2')
+      await end()
+    }
+    if (PART === 'closed') {
+      // Commands left in the background while BroCrew is closed: do they go on, what does a person see afterwards, and what ends them.
+      const Q = process.env.QUEUE, RAN = '/home/walk/w/ran.txt', leaves = (n, s) => `${P === 'claude' ? 'BACKGROUND' : 'RUN'} sleep ${s}; echo ${n}-done | tee -a ${RAN} THEN go.`, never = `${P === 'claude' ? 'BACKGROUND' : 'RUN'} sleep 3000 THEN go.`
+      const quit = async () => { const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's') }, still = () => sh('sleepers', hung).trim(), back = async () => { mark = Date.now(); ({ app, page } = await open()); await wait(15000) }
+      const head = async () => (await words('main')).slice(0, 200)
+      const row = async (when, name) => { await go(name); await wait(1200); const t = await words('[data-cy=transcript]'); log('ROW', when, name, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=tool-entry]')].map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 130)))), '| list', await page.evaluate((id) => (document.querySelector(`[data-cy="open-session-${id}"]`)?.closest('li') ?? document.querySelector(`[data-cy="open-session-${id}"]`))?.innerText.replace(/\s+/g, ' '), conv[name]), '| head', (await head()).slice(0, 130), '| end', t.slice(-260)); await shot(`closed-${when.replace(/ /g, '-')}-${name}`) }
+      const start = async (name, text) => { await begin(name, H, `${name}: hello.`, 'choose-auto'); await wait(5000); await say(name, text); log('LEFT', name, await until(async () => /LEFT IT RUNNING|Tool answer/.test(await words('main')) && !/Active/.test(await head()), 60)) }
+      await start('E-1', leaves('E-1', 110)); await start('N-1', never); if (Q !== '2') await start('N-2', never); await row('before', 'N-1')
+      log('RUNNING THERE', still(), 'memory', sh('mem', hung)); await quit(); await new Promise((r) => setTimeout(r, 20000)); log('20s CLOSED', still(), 'memory', sh('mem', hung), 'ran', sh('ran', hung).replace(/\n/g, ' '))
+      if (Q !== '2') {
+        await new Promise((r) => setTimeout(r, 170000)); log('190s CLOSED', still(), 'memory', sh('mem', hung), 'ran', sh('ran', hung).replace(/\n/g, ' '), 'heard', sh('heard', hung), 'turns', sh('turns', hung).split('\n').length)
+        await back(); for (const n of ['E-1', 'N-1', 'N-2']) await row('opened again', n); log('RUNNING THERE', still())
+        await go('N-2'); await page.evaluate(() => document.querySelectorAll('[data-cy=tool-entry] button').forEach((b) => b.getAttribute('aria-expanded') === 'false' && b.click())); await wait(800); log('STOP THIS COMMAND', await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((e) => /Stop this command/.test(e.innerText)); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(6000); log('RUNNING THERE', still()); await row('stopped by hand', 'N-2')
+        await go('E-1'); for (let i = 1; i <= 7; i++) { await wait(60000); log('OPEN FOR', i + ' min', still()) } await row('after seven minutes', 'N-1'); log('RUNNING THERE', still())
+      } else {
+        // The next version replaces its program there; then the server is removed.
+        log('VERSION', sh('version', hung)); appDir = join(here, 'apps/desktop-next'); await back(); await wait(30000); log('AFTER THE UPDATE', still(), 'version', sh('version', hung)); for (const n of ['E-1', 'N-1']) await row('updated', n); await wait(45000); await row('updated later', 'N-1'); log('HEARD', sh('heard', hung))
+        await start('R-1', never); log('RUNNING THERE', still()); log('REMOVE', await page.evaluate(async ([provider, name]) => { const all = await window.api.runtime.listProviders?.().catch(() => null); const text = JSON.stringify(all ?? {}); return text.slice(0, 200) + ' ' + name }, [P, H]))
+        await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900)
+        const removeIt = () => page.evaluate((name) => { const r = [...document.querySelectorAll('[data-cy=provider-connection]')].find((e) => e.textContent.includes(name)); const b = [...(r?.querySelectorAll('button') ?? [])].find((e) => /Remove/.test(e.innerText + (e.ariaLabel ?? ''))); b?.click(); return b ? 'pressed' : [...(r?.querySelectorAll('button') ?? [])].map((e) => e.innerText || e.ariaLabel).join('/') }, H)
+        log('REMOVE', await removeIt()); await wait(1200); await shot('closed-remove'); log('SAYS', (await words('body')).match(/Remove this[^?]*\?[^.]*\./)?.[0]); log('CONFIRM', await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter((e) => e.offsetParent && /^Remove/.test(e.innerText.trim())).at(-1); b?.click(); return b?.innerText })); await wait(15000); log('AFTER REMOVING', still(), 'memory', sh('mem', hung)); await row('removed', 'R-1')
+      }
       await end()
     }
     if (PART === 'seen') {
