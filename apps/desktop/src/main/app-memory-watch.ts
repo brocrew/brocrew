@@ -29,18 +29,24 @@ export function startAppMemoryWatch(host: () => MemoryWatchHost | null): void {
     now: () => Date.now(),
     rootPid: process.pid,
     chromiumPids: () => new Set(appMetrics.map((metric) => metric.pid)),
-    read: (done) =>
-      void execFile(
-        'ps',
-        [...PS_ARGS],
-        {
-          encoding: 'utf8',
-          timeout: PS_TIMEOUT_MS,
-          maxBuffer: PS_MAX_BUFFER_BYTES,
-          killSignal: 'SIGKILL',
-        },
-        (error, stdout) => done(error, stdout),
-      ),
+    read: (done) => {
+      // Some refusals are thrown here, not handed to the callback, and this runs on a timer.
+      try {
+        execFile(
+          'ps',
+          [...PS_ARGS],
+          {
+            encoding: 'utf8',
+            timeout: PS_TIMEOUT_MS,
+            maxBuffer: PS_MAX_BUFFER_BYTES,
+            killSignal: 'SIGKILL',
+          },
+          (error, stdout) => done(error, stdout),
+        )
+      } catch (error) {
+        done(error as Error, '')
+      }
+    },
   })
 
   let itself = whatTheAppItselfHolds([])
