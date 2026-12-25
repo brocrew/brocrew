@@ -118,8 +118,7 @@ it.each(['fulfilled', 'rejected'] as const)(
         stopRecoveryWork: vi.fn(async () => {}),
         exit: (code: number) => app.exit(code),
       },
-      BrowserWindow: { getAllWindows: () => [] },
-      APP_CLOSING_CHANNEL: 'closing',
+      tellWindowsItCloses: () => void order.push('windows told'),
       appDrafts: { theLastDraftSaves: async () => {} },
       closeWorkspaceDatabaseAtQuit: closeDatabase,
       storageWorker: vi.fn(),
@@ -158,6 +157,7 @@ it.each(['fulfilled', 'rejected'] as const)(
     const event = { preventDefault: vi.fn() }
     running.appLifetime.beforeQuit(event)
     running.appLifetime.beforeQuit(event)
+    expect(order.filter((step) => step === 'windows told')).toHaveLength(1)
     try {
       await Promise.race([reachedHost.promise, stopping])
       await new Promise<void>((done) => setImmediate(done))

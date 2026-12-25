@@ -592,7 +592,8 @@ function channelBroken(mainSlice: string, broadcastSlice: string): string[] {
     !/broadcastRuntime\(\s*\(\) => BrowserWindow\.getAllWindows\(\),\s*RUNTIME_STATES_CHANNEL,\s*message,/.test(
       mainSlice,
     ) ||
-    !/for \(const (\w+) of windows\(\)\)/.test(broadcastSlice)
+    !/tellEveryWindow\(windows\(\), channel, message, failed\)/.test(broadcastSlice) ||
+    !/for \(const (\w+) of windows\)/.test(broadcastSlice)
   )
     broken.push('main does not loop every window')
   const sends = broadcastSlice.match(/\.send\(/g) ?? []
@@ -686,6 +687,8 @@ describe('D-019 · runtime:states leaves main on a channel of its own', () => {
     for (const wrong of [
       broadcastSlice.replace('send(channel, message)', "send('runtime:changed', message)"),
       broadcastSlice.replace('failed(error)', 'discard(error)'),
+      broadcastSlice.replace('tellEveryWindow(windows(),', 'tellEveryWindow([],'),
+      broadcastSlice.replace('of windows)', 'of windows.slice(0, 1))'),
       broadcastSlice.replace(
         'window.webContents.send(channel, message)',
         'window.webContents.send(channel, message); window.webContents.send(channel, message)',

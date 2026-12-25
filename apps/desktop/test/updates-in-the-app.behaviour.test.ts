@@ -34,6 +34,7 @@ const fake = await vi.hoisted(async () => {
     cachedVersion: null as string | null,
     downloadedVersions: [] as (string | null)[],
     quits: 0,
+    onQuit: () => {},
     fetched: 0,
     nativeInstalls: 0,
     windowsInstalls: [] as [boolean, boolean][],
@@ -149,7 +150,7 @@ const start = (packaged = true, hidden = true, inTheDefaultFolder = false): void
     on: (name: string, run: () => void) => fake.appEvents.set(name, run),
     quit: () => {
       fake.quits += 1
-      updates?.finishQuit()
+      fake.onQuit()
     },
     getAppMetrics: () => [],
   } as unknown as App
@@ -159,6 +160,7 @@ const start = (packaged = true, hidden = true, inTheDefaultFolder = false): void
     hidden,
     prepareForQuit: async () => {},
     quitting: () => false,
+    tellWindowsItCloses: () => {},
   })
 }
 
@@ -191,6 +193,7 @@ beforeEach(() => {
   fake.cachedVersion = null
   fake.downloadedVersions.length = 0
   fake.quits = 0
+  fake.onQuit = () => updates?.finishQuit()
   fake.fetched = 0
   fake.nativeInstalls = 0
   fake.windowsInstalls.length = 0
@@ -508,6 +511,33 @@ it('keeps the Windows quiet restart waiting for other workspaces and lets Cancel
   await ask(UPDATES_CHANNELS.restartWhenQuiet)
   await vi.waitFor(() => expect(fake.quits).toBe(1))
   expect(fake.nativeInstalls).toBe(0)
+})
+
+it('closes to update only once the person chose it and there is room', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  fake.answer = {
+    isUpdateAvailable: true,
+    updateInfo: { version: '0.2.0', files: [{ url: 'fictional.exe', sha512: 'fictional' }] },
+  }
+  start(true, false)
+  await ask(UPDATES_CHANNELS.checkNow)
+  await ask(UPDATES_CHANNELS.download)
+  expect(updates!.closingToUpdate()).toBe(false)
+  fake.free = 1_000
+  await ask(UPDATES_CHANNELS.restartWhenQuiet)
+  await vi.waitFor(async () =>
+    expect((await ask<UpdatesSnapshot>(UPDATES_CHANNELS.read)).state.kind).toBe('error'),
+  )
+  expect(updates!.closingToUpdate()).toBe(false)
+  fake.free = 10_000_000_000
+  await ask(UPDATES_CHANNELS.checkNow)
+  await ask(UPDATES_CHANNELS.download)
+
+  let atTheQuit: boolean | null = null
+  fake.onQuit = () => (atTheQuit = updates!.closingToUpdate())
+  await ask(UPDATES_CHANNELS.restartWhenQuiet)
+  await vi.waitFor(() => expect(fake.quits).toBe(1))
+  expect(atTheQuit).toBe(true)
 })
 
 it('Update all names this workspace by the name it was given after it started', async () => {

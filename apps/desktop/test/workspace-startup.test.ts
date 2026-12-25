@@ -410,7 +410,7 @@ it('withholds startup IPC when the pending Host returns during the first quit st
   const after = index.indexOf('  closeAllSessions:', before)
   const announceClosing = runInNewContext(`({${index.slice(before, after)}}).announceClosing`, {
     memoryJournal,
-    BrowserWindow: { getAllWindows: () => [] },
+    tellWindowsItCloses: () => {},
   }) as () => void
   const lifetime = createAppLifetime({
     announceClosing,

@@ -529,13 +529,13 @@ export const RUNTIME_EVENT_CHANNEL = 'runtime:event'
  *
  * ⚠️ **A channel of its own, and not a `RuntimeEvent`.** Nothing about it belongs to a session — it
  * is the APPLICATION ending, which is exactly the scope `RUNTIME_EVENT_CHANNEL` does not have — and
- * it carries no payload for the same reason: there is one fact and it is true or it is not.
+ * its one argument says whether the app closes for an update, and so opens again by itself.
  * `RUNTIME_LIVENESS_CHANNEL` is the shape being followed and the note above it is the argument.
  *
- * ⚑ **Fired once and never withdrawn.** A quit that has begun is not cancellable — `before-quit`
- * has already been deferred and the four steps are already running — so there is no "never mind"
- * to send, and a renderer that received one would be able to draw a live app over a closed
- * database.
+ * ⚑ **Never withdrawn.** A quit that has begun is not cancellable — `before-quit` has already been
+ * deferred and the four steps are already running — so there is no "never mind" to send, and a
+ * renderer that received one would be able to draw a live app over a closed database. It is sent
+ * again, with `false`, when the update it was closing for is given up.
  */
 export const APP_CLOSING_CHANNEL = 'app:closing'
 

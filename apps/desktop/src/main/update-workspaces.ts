@@ -32,6 +32,8 @@ interface WorkspaceUpdateDeps {
   discover(): Promise<readonly UpdateWorkspace[]>
   request(peer: UpdateWorkspace, request: WorkspaceUpdateRequest): Promise<void>
   prepare(): Promise<void>
+  /** The update this workspace was closing for will not happen. */
+  givenUp(): void
   /** Start this workspace again on the version it runs, once preparation has closed it down. */
   reopen(): void
   /**
@@ -116,6 +118,7 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
     }
     if (request.kind === 'cancel') {
       owner = null
+      if (stopped) deps.givenUp()
       if (accepted) {
         accepted = false
         try {
