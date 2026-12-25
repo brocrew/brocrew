@@ -7929,8 +7929,8 @@ export class RuntimeHost implements LiveHost {
     rememberLedgerOrdinal: (session, ordinal) =>
       this.registration.rememberLedgerOrdinal(session, ordinal),
     reopenForWhatWaits: (session) => this.reopenForWhatWaits(session),
-    retryAskRecording: (session, beforeAnotherRow) =>
-      this.askRecording.retryAskRecording(session, beforeAnotherRow),
+    stopNowIfIdle: (...args) => this.conversationIdle.stopNow(...args),
+    retryAskRecording: (...args) => this.askRecording.retryAskRecording(...args),
     routeRequest: (session, event, wire) =>
       this.questionDelivery.routeRequest(session, event, wire),
     sayWhatIsScheduled: (session, at, stated) => this.sayWhatIsScheduled(session, at, stated),
