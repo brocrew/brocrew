@@ -140,6 +140,7 @@ import {
   workspaceStartup,
   workspaceOf,
 } from './data-folder'
+import { keepATestStartFromTheKeychain } from './test-start'
 import { WorkspaceUnavailable } from './workspace-startup'
 import { createWorkspaceStartupRecovery } from './workspace-startup-recovery'
 import { composeRuntimeHost } from './runtime-host-composition'
@@ -153,6 +154,7 @@ if (updateReopenAtLaunch !== null && closesAfterAnUpdateThatOpensNone(settingsFi
 try {
   pinTheDataFolder(app, updateReopenAtLaunch?.folders[0])
   workspaceStartup(app)?.assertDatabase()
+  keepATestStartFromTheKeychain(app)
 } catch (error) {
   try {
     const message = workspaceLaunchMessage(error)

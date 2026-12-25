@@ -1,4 +1,5 @@
 import { ipcMain } from './app-ipc'
+import { MOCK_KEYCHAIN_SWITCH } from './test-start'
 import { claimPackagedWorkspace } from './workspace-routing-store'
 import {
   requiresWorkspacePolicy,
@@ -191,6 +192,7 @@ export function startWorkspaces(options: {
         packaged: app.isPackaged,
         appPath: app.getAppPath(),
         hidden: options.hidden,
+        mockKeychain: app.commandLine.hasSwitch(MOCK_KEYCHAIN_SWITCH),
       }),
       process.platform,
     )

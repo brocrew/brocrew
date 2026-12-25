@@ -17,6 +17,10 @@ export const NOT_STATE: readonly NotState[] = [
     name: 'themes',
     why: "A hidden launch's themes library, which a database restore must not rewind.",
   },
+  {
+    name: 'test-start',
+    why: 'The program a test start puts ahead of the keychain, which each such start writes again.',
+  },
   ...familyOf(DATABASE_FILE).map((name) => ({
     name,
     why: 'The database itself, which a checkpoint copies on its own.',
