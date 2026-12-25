@@ -30,12 +30,12 @@ export function useProviderCardSetup(
     readonly signIn: Readonly<Ref<CapabilityStatus>>
     readonly signInHere: () => Promise<boolean>
     readonly checkAgain: () => Promise<void>
-    /** The command shown while the program waits for a browser; absent while it doesn't. */
-    readonly withoutBrowser: Readonly<Ref<string | undefined>>
+    /** The person may sign in without the browser meanwhile. */
+    readonly waitsForTheBrowser: Readonly<Ref<boolean>>
   },
 ) {
   const { signInAuth, authBusy, nativeSetup, nativeSignIn, signIn, signInHere, checkAgain } = card
-  const { withoutBrowser } = card
+  const { waitsForTheBrowser } = card
   const settingUp = ref(false)
   /** Opened for a sign-in the person was missing, not to add a connection. */
   const forSignIn = ref(false)
@@ -66,15 +66,11 @@ export function useProviderCardSetup(
   )
   /** A sign-in that waits for the browser does not hold up a check: the person may be signed in by now. */
   const mayCheck = () =>
-    withoutBrowser.value === undefined
-      ? !setupBusy.value
-      : !setupChecking.value && authBusy.value === 'idle'
+    waitsForTheBrowser.value ? !setupChecking.value && authBusy.value === 'idle' : !setupBusy.value
   const canCheckSetup = computed(
     () =>
       mayCheck() &&
-      (setupExternal.value ||
-        withoutBrowser.value !== undefined ||
-        signInAuth.value?.state === 'usable'),
+      (setupExternal.value || waitsForTheBrowser.value || signInAuth.value?.state === 'usable'),
   )
   const canSetUpSignIn = computed(
     () =>
@@ -123,11 +119,8 @@ export function useProviderCardSetup(
     setupStep.value = 2
     try {
       await checkAgain()
-      if (setupReady.value) {
-        settingUp.value = false
-        // Signed in without the browser: the program that still waits for it is not needed.
-        if (nativeSetup.signingIn.value) await nativeSetup.cancel(false)
-      } else {
+      if (setupReady.value) settingUp.value = false
+      else {
         const reading = signInAuth.value
         setupCheckFailure.value = checkRanOutOfTime(reading)
           ? 'The check timed out. Check again.'
