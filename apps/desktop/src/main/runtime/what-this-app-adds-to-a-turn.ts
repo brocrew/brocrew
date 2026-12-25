@@ -57,6 +57,10 @@ export const TURN_BLOCK_WORDS = {
     `${label} · ${state}${age === null ? '' : ` · updated ${age}`}`,
   more: (count: number, incomplete = false): string =>
     `and ${incomplete ? 'at least ' : ''}${String(count)} more: list_tasks`,
+  mayBeMissing: (questionsToo: boolean): string =>
+    questionsToo
+      ? 'Work you gave and questions you asked may be missing here: list_tasks and list_questions show them.'
+      : 'Work you gave may be missing here: list_tasks shows it.',
   updateGivenWork: 'Update outdated work with update_work.',
   current: (label: string, title: string, conversation: string): string =>
     `Your current work: task ${label} · ${title}, in ${conversation}${conversation.endsWith('.') ? '' : '.'}`,
@@ -238,7 +242,7 @@ export function currentWorkLine(current: CurrentWorkInTheTurn, conversation?: st
     : TURN_BLOCK_WORDS.currentUnavailable
 }
 
-function extraLines(facts: ExtraTurnFacts, now: number): string[] {
+function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean): string[] {
   const lines: string[] = []
   const scheduled = facts.scheduledWork ?? []
   if (scheduled.length > 0) {
@@ -288,7 +292,8 @@ function extraLines(facts: ExtraTurnFacts, now: number): string[] {
     }
     const overflow = more + Math.max(0, rows.length - 5)
     if (overflow > 0) lines.push(TURN_BLOCK_WORDS.more(overflow, facts.helpers.incomplete === true))
-    else if (facts.helpers.incomplete === true) lines.push('list_tasks shows the work you gave.')
+    else if (facts.helpers.incomplete === true)
+      lines.push(TURN_BLOCK_WORDS.mayBeMissing(questionsUnread))
     if (rows.length > 0) {
       lines.push(TURN_BLOCK_WORDS.updateGivenWork)
       nudged = true
@@ -438,7 +443,7 @@ export function whatThisAppAddsToATurn(turn: {
     ...(turn.waiting === null
       ? []
       : whoWaitsOnIt(turn.waiting, now, currentLabel(turn.extra?.currentWork))),
-    ...extraLines(turn.extra ?? {}, now),
+    ...extraLines(turn.extra ?? {}, now, turn.questions === null),
     ...(turn.extra?.profileChanges ?? []),
   ].join('\n')
 }

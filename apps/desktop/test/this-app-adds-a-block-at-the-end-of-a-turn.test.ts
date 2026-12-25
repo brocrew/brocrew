@@ -822,11 +822,11 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         now: tick(),
         aPersonStartedIt: true,
         thePersonLastWroteAt: null,
-        questions: null,
+        questions: facts.questions,
         waiting: null,
         extra: changed.extra,
       })
-      expect(block).toContain('list_tasks shows the work you gave.')
+      expect(block).toContain('Work you gave may be missing here: list_tasks shows it.')
       expect(block).not.toContain('status unknown')
       expect(block).not.toContain(TURN_BLOCK_WORDS.nobody)
       expect(block).not.toContain('no change')
@@ -1077,7 +1077,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           expect(sent).toContain(question)
           expect(sent).not.toContain(TURN_BLOCK_WORDS.nobody)
           expect(sent).not.toContain(TURN_BLOCK_WORDS.helpersHeading)
-          expect(sent).toContain('list_tasks shows the work you gave.')
+          expect(sent).toContain('Work you gave may be missing here: list_tasks shows it.')
         } finally {
           host['prepareTurnBlock'] = prepare
           host['windowReads'].sample = sampler

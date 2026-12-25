@@ -475,12 +475,16 @@ export class WorkReads {
           currentPiece,
           async (givers, andTheirHolders) => {
             reads += 1
-            const read = await cache.readAtStamp({
-              kind: 'pieces-given',
-              givers,
-              ...(andTheirHolders === true ? { andTheirHolders } : {}),
-            })
-            if (past) throw new TurnBlockLimitPassed()
+            const read = await cache
+              .readAtStamp({
+                kind: 'pieces-given',
+                givers,
+                ...(andTheirHolders === true ? { andTheirHolders } : {}),
+              })
+              .finally(() => {
+                // Nobody waits any more, whether it answered or failed.
+                if (past) throw new TurnBlockLimitPassed()
+              })
             if (read === undefined) throw new Error('turn helper reader unavailable')
             if (read.result.kind !== 'pieces-given')
               throw new Error('unexpected turn helper answer')
@@ -566,6 +570,8 @@ export class WorkReads {
     const helperRows = new Map<string, AHelperInTheTurn>()
     /** What each giver gave that is still open, newest first, as the reader answered it. */
     const openGiven = new Map<string, readonly PieceRow[]>()
+    /** Why the second question had no answer, for the holders it was asked for. */
+    let unanswered: unknown
     const itsIds = (id: string): readonly string[] => {
       const ids = [...this.sources.idsForTurnRead(id)]
       identities.set(id, ids)
@@ -591,7 +597,7 @@ export class WorkReads {
     const answeredFor = (id: string): readonly PieceRow[] =>
       itsIds(id).flatMap((giver) => {
         const rows = openGiven.get(giver)
-        if (rows === undefined) throw new Error('turn helper was not read')
+        if (rows === undefined) throw unanswered ?? new Error('turn helper was not read')
         return rows
       })
     /** The open work the conversation gave, each piece as its holder's own ledger has it now. */
@@ -647,6 +653,7 @@ export class WorkReads {
       if (others.length > 0)
         await readOpenWork([...new Set(others)]).catch((error: unknown) => {
           if (error instanceof TurnBlockLimitPassed) throw error
+          unanswered = error
         })
       for (const id of helpersToRead) {
         try {
