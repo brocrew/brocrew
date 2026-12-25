@@ -273,7 +273,7 @@ import type {
   SessionRef,
 } from '@brobot2/runtime'
 import { TurnInProgress, type AgentToolset, type AgentToolAnswer } from '@brobot2/runtime'
-import { ServerNotReached } from '@brobot2/runtime/remote'
+import { aServerNotReached, mayHaveArrived, ServerNotReached } from '@brobot2/runtime/remote'
 import {
   onAServer,
   providerDescriptor,
@@ -528,6 +528,7 @@ import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS, keptFileOf } from './host-split/wh
 import { type UnclaimedSession, NO_SURFACE } from './host-split/unclaimed-sessions'
 import { ReopenAndAttach } from './host-split/reopen-and-attach'
 import {
+  AStartAfterItsWordsWereKept,
   isRunnableHeldMessage,
   somethingRunnableIsHeld,
   type OwedQuestion,
@@ -2126,8 +2127,21 @@ export class RuntimeHost implements LiveHost {
     changed: () => this.theWorldMoved('scheduled-work'),
     workChanged: () => this.theWorldMoved('work'),
     checkSchedule: () => this.workReconciler?.checkScheduledWork(),
-    append: (...args) => this.ledgerWrites.appendInTheTransaction(...args),
-    reminder: (...args) => this.ledgerWrites.wordsThisAppHolds(...args),
+    ledger: () => this.ledgerWrites,
+    tell: (...args) => this.pieceEndings.holdANoticeForItsNextInput(...args),
+    tellNow: async (conversation, words, facts) => {
+      try {
+        await this.queueMessage(conversation, words, THE_APP_ITSELF, [], 'notice', facts)
+      } catch (error) {
+        // Kept already: it goes when its start is tried again. What may have arrived is not said
+        // twice.
+        if (error instanceof AStartAfterItsWordsWereKept || mayHaveArrived(error)) return
+        if (aServerNotReached(error) === null) throw error
+        // Held, it goes by itself once the server is met again.
+        await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
+      }
+    },
+    isArchived: (conversation) => this.isArchivedOrBeing(conversation),
     brief: (...args) => this.givenWork.briefForTheNextStart(...args),
     give: (target, ...args) =>
       this.queuedDeliveries.recordTheGive(
@@ -2159,8 +2173,12 @@ export class RuntimeHost implements LiveHost {
     return this.scheduledWork.list()
   }
 
-  cancelScheduledWork(id: string): boolean {
-    return this.scheduledWork.cancel(id)
+  private isArchivedOrBeing(conversation: string): boolean {
+    return this.archived.has(conversation) || this.settingAside.get(conversation) === 'archive'
+  }
+
+  cancelScheduledWork(id: string, reason?: string): boolean {
+    return this.scheduledWork.cancel(id, null, reason)
   }
 
   dismissScheduledReminder(occurrence: ScheduledOccurrence): boolean {
@@ -3190,8 +3208,7 @@ export class RuntimeHost implements LiveHost {
     tellOnceItsServerIsBack: (id) => this.serverConversations.tellOnceItsServerIsBack(id),
     itIsToldNow: (id) => this.serverConversations.owedWord.delete(id),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
-    itIsArchived: (sessionId) =>
-      this.archived.has(sessionId) || this.settingAside.get(sessionId) === 'archive',
+    itIsArchived: (sessionId) => this.isArchivedOrBeing(sessionId),
     archivedAt: (sessionId) => this.archived.archivedAt(sessionId),
     limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
     now: () => this.now(),

@@ -20,7 +20,7 @@ import type { OwnNoteSave } from '../own-notes'
 import type { ProviderModelReadInput, ResolveProviderLaunchInput } from '../provider-launch'
 import type { MethodDeleteSelection } from '../saved-method-library'
 import type { SkillsRequest } from '../skills-window'
-import type { ScheduledOccurrence, ScheduledWorkId } from '../scheduled-work-contract'
+import type { ScheduledOccurrence, ScheduledWorkCancellation } from '../scheduled-work-contract'
 import type { ForestScope } from '../the-whole-forest'
 import type { NewAgent } from './identity'
 import type { ExportAsked, LibraryQuery, SetStarredConversation } from './library'
@@ -138,7 +138,7 @@ export type RuntimeCommand =
   /** One command, so the reads it sums share one `readAt`. */
   | { kind: 'readWorkspace' }
   | { kind: 'readScheduledWork' }
-  | ({ kind: 'cancelScheduledWork' } & ScheduledWorkId)
+  | ({ kind: 'cancelScheduledWork' } & ScheduledWorkCancellation)
   | ({ kind: 'dismissScheduledReminder' } & ScheduledOccurrence)
   | ({ kind: 'claimScheduledReminderToast' } & ScheduledOccurrence)
   | { kind: 'whatIsBeingDone' }

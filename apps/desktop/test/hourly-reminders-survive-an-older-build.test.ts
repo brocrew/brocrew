@@ -59,8 +59,11 @@ function fixture() {
       changed: () => {},
       workChanged: () => {},
       checkSchedule: () => {},
-      append: unexpected,
-      reminder: unexpected,
+      ledger: unexpected,
+      // Cancelling one tells the conversation that made it.
+      tell: async () => ({ delivery: 'held' }),
+      tellNow: unexpected,
+      isArchived: () => false,
       brief: unexpected,
       give: unexpected,
       admit: (_, record) => record(),
@@ -191,7 +194,7 @@ it.each([
     f.at(START + 2 * HOUR)
     current.engine.settle()
   }
-  if (caseName === 'current cancel') expect(current.engine.cancel('hourly')).toBe(true)
+  if (caseName === 'current cancel') expect(current.engine.cancel('hourly', null)).toBe(true)
   else current.db.prepare("UPDATE scheduled_work SET next_due_at = NULL WHERE id = 'hourly'").run()
   current.db.close()
   f.at(START + 6 * HOUR)

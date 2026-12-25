@@ -197,8 +197,8 @@ describe('BroCrew scheduled work', () => {
     world.clock = dueAt + 1
     clock().checkScheduledWork()
     const last = await send('After cancellation')
-    expect(last).toBeDefined()
-    expect(last).not.toContain('Check it before lunch')
+    expect(last).toContain('A person cancelled your reminder “Check it before lunch”.')
+    expect(await send('One more')).not.toContain('Check it before lunch')
     expect(
       world
         .ledger(sender)

@@ -107,7 +107,11 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('readWorkspace') }),
   z.object({ kind: z.literal('readScheduledWork') }),
-  z.object({ kind: z.literal('cancelScheduledWork'), id: z.string().min(1) }),
+  z.object({
+    kind: z.literal('cancelScheduledWork'),
+    id: z.string().min(1),
+    reason: z.string().optional(),
+  }),
   z.object({
     kind: z.literal('dismissScheduledReminder'),
     id: z.string().min(1),

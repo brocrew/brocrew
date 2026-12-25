@@ -54,11 +54,16 @@ export type ScheduleWorkResult = { id: string; dueAt: number } | { reason: strin
 export interface AgentSchedules {
   create(input: ScheduleWorkInput): ScheduleWorkResult
   list(): readonly ScheduledWorkRow[]
-  cancel(id: string): boolean
+  cancel(id: string, reason?: string): boolean
 }
 
-export interface ScheduledWorkId {
+interface ScheduledWorkId {
   readonly id: string
+}
+
+/** A person's cancellation, with why when they said. */
+export interface ScheduledWorkCancellation extends ScheduledWorkId {
+  readonly reason?: string
 }
 
 export interface ScheduledOccurrence extends ScheduledWorkId {
@@ -67,7 +72,7 @@ export interface ScheduledOccurrence extends ScheduledWorkId {
 
 export interface ScheduledWorkClient {
   readScheduledWork(): Promise<readonly ScheduledWorkRow[]>
-  cancelScheduledWork(input: ScheduledWorkId): Promise<boolean>
+  cancelScheduledWork(input: ScheduledWorkCancellation): Promise<boolean>
   dismissScheduledReminder(input: ScheduledOccurrence): Promise<boolean>
   claimScheduledReminderToast(input: ScheduledOccurrence): Promise<boolean>
   onScheduledWorkChanged(listener: () => void): () => void

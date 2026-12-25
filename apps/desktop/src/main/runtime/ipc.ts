@@ -302,7 +302,10 @@ export async function executeRuntimeCommand(
     case 'readScheduledWork':
       return host.readScheduledWork() satisfies Answer<'readScheduledWork'>
     case 'cancelScheduledWork':
-      return host.cancelScheduledWork(command.id) satisfies Answer<'cancelScheduledWork'>
+      return host.cancelScheduledWork(
+        command.id,
+        command.reason,
+      ) satisfies Answer<'cancelScheduledWork'>
     case 'dismissScheduledReminder':
       return host.dismissScheduledReminder(command) satisfies Answer<'dismissScheduledReminder'>
     case 'claimScheduledReminderToast':
