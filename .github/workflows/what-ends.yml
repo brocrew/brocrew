@@ -1,0 +1,38 @@
+name: What each stop ends on Windows
+on: { push: { branches: [scratch-what-ends] } }
+permissions: { contents: read }
+env: { BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
+jobs:
+  here:
+    name: ${{ matrix.who }}
+    strategy: { fail-fast: false, matrix: { who: [codex] } }
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env: { ROUNDS: '10', ENDS: close }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - uses: ./.github/actions/setup-desktop
+      - shell: pwsh
+        run: |
+          # the public download itself
+          $setup = "$env:RUNNER_TEMP\BroCrew-Setup.exe"; Invoke-WebRequest https://github.com/brocrew/brocrew/releases/download/v0.2.82/BroCrew-Setup-0.2.82-x64.exe -OutFile $setup
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower(); "sha256 $hash"; if ($hash -ne '0104fbdb8476be34be9738ca9298c07efcc2f9e35487f09c803e1dea97a57d3f') { throw 'not the public file' }
+          Start-Process $setup -ArgumentList '/S' -Wait; Start-Sleep 5; Get-Process BroCrew -ErrorAction SilentlyContinue | Stop-Process -Force
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Recurse -Filter BroCrew.exe -ErrorAction SilentlyContinue | Select-Object -First 1; "installed $($exe.FullName) $($exe.VersionInfo.ProductVersion)"; "INSTALLED=$($exe.FullName)" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force 'C:\ProgramData\OpenAI\Codex' | Out-Null
+          "openai_base_url = `"http://127.0.0.1:8765/v1`"" | Out-File -Encoding ascii 'C:\ProgramData\OpenAI\Codex\config.toml'
+          # nothing can reach a provider; the check of a new key is answered by this machine
+          Add-Content C:\Windows\System32\drivers\etc\hosts "`r`n127.0.0.1 api.anthropic.com claude.ai platform.claude.com api.openai.com chatgpt.com auth.openai.com"
+      - shell: bash
+        run: |
+          C="$RUNNER_TEMP/certs"; mkdir -p "$C"; cd "$C"; printf '[req]\ndistinguished_name=d\n[d]\n' > o.cnf; export MSYS_NO_PATHCONV=1
+          openssl req -config o.cnf -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 2 -subj "/CN=walk CA" -addext basicConstraints=critical,CA:TRUE 2>/dev/null
+          openssl req -config o.cnf -newkey rsa:2048 -nodes -keyout api.key -out api.csr -subj "/CN=api.openai.com" 2>/dev/null
+          printf 'subjectAltName=DNS:api.openai.com,DNS:chatgpt.com,DNS:auth.openai.com\nextendedKeyUsage=serverAuth\n' > ext.cnf
+          openssl x509 -req -in api.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out api.pem -days 2 -extfile ext.cnf 2>/dev/null; certutil -addstore Root ca.pem | tail -1; unset MSYS_NO_PATHCONV; cd "$GITHUB_WORKSPACE"
+          K=apps/desktop/measure/multi-server-walk; export OUT="$RUNNER_TEMP/ends" MODEL_LOG="$RUNNER_TEMP/model.log" NODE_EXTRA_CA_CERTS="$(cygpath -w "$C/ca.pem")"; mkdir -p "$OUT"; : > "$MODEL_LOG"; trap 'cp "$MODEL_LOG" "$OUT/"' EXIT
+          node $K/tls.mjs "$C/api.key" "$C/api.pem" > "$OUT/tls.txt" 2>&1 & node $K/mock.mjs 8765 "$MODEL_LOG" & sleep 2; node $K/typed.mjs "$PWD" codex 2>&1 | cut -c1-900
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'typed-public', path: '${{ runner.temp }}/ends', retention-days: 5 }
