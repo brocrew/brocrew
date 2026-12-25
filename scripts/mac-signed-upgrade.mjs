@@ -97,8 +97,6 @@ const { values } = parseArgs({
     'predecessor-source': { type: 'string' },
     candidate: { type: 'string' },
     'candidate-source': { type: 'string' },
-    'marker-a': { type: 'string' },
-    'marker-b': { type: 'string' },
     evidence: { type: 'string' },
   },
 })
@@ -123,7 +121,6 @@ requireEvidence(VERSION_A !== VERSION_B, `The candidate is already the published
 const evidenceRoot = resolve(values.evidence)
 let evidence = evidenceRoot
 const sourceFor = (version) => (version === VERSION_A ? predecessor.source : candidate.source)
-const markerFor = (version) => values[version === VERSION_A ? 'marker-a' : 'marker-b']
 const app = '/Applications/BroCrew.app',
   dataRoot = join(homedir(), 'Library', 'Application Support', '@brobot2')
 const defaultData = join(dataRoot, 'desktop')
@@ -193,7 +190,7 @@ function passed(name, facts = true) {
   console.log(`PASS ${name}`)
 }
 async function bundleChecked(bundle, version) {
-  const base = await checkedMacBundle(bundle, version, markerFor(version), run)
+  const base = await checkedMacBundle(bundle, version, run)
   publicFeedUnchanged(await readFile(`${bundle}/Contents/Resources/app-update.yml`, 'utf8'))
   const signature = await exec('/usr/bin/codesign', ['-dv', '--verbose=4', bundle], {
     encoding: 'utf8',
@@ -243,7 +240,7 @@ async function launch(
       ],
     }),
     {
-      env: theAppsEnvironment({ kind: 'generic', url: transport.address }),
+      env: theAppsEnvironment(),
     },
   )
   const { cdp, record } = await observeMacWindow({
@@ -254,7 +251,6 @@ async function launch(
     expected: {
       version,
       source: sourceFor(version),
-      clean: true,
       data,
       isDefault: currentWorkspace.isDefault,
       conversations: expectedConversations,
@@ -978,7 +974,7 @@ try {
   if (summary.success !== true) process.exitCode = 1
 }
 // The new build can itself update: its own check, on a clean install of the same signed files.
-if (summary.success && !values['marker-b']) {
+if (summary.success) {
   const itself = [join(import.meta.dirname, 'mac-update-itself.mjs')]
   itself.push('--candidate', candidate.directory, '--candidate-source', candidate.source)
   itself.push('--evidence', join(evidenceRoot, 'update-itself'))

@@ -1,4 +1,3 @@
-import { USAGE_TABLES } from './mac-upgrade-preservation.mjs'
 export { dataPreserved } from './mac-upgrade-preservation.mjs'
 import { createHash } from 'node:crypto'
 import { spawn, spawnSync, execFile } from 'node:child_process'
@@ -7,7 +6,7 @@ import { access, readdir, lstat, readFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
 import { closeSync, lstatSync, openSync, readSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { readUpdateFile } from '../release-check.mjs'
 import {
@@ -15,15 +14,15 @@ import {
   FAIL_LINE,
   READY_LINE,
 } from '../../apps/desktop/src/main/recovery/log-lines.ts'
-import { SANDBOX_FEED, STATE_FILES, VERSION_A, VERSION_B } from './update-rehearsal.mjs'
-import { rehearsalStateKept } from './update-rehearsal-state.mjs'
+import { rehearsalStateKept, STATE_FILES } from './update-rehearsal-state.mjs'
 import { aConversation } from './update-rehearsal-data.mjs'
 import { SCRIPTED_MODEL, until } from './update-rehearsal-app.mjs'
 import { readStateEntry, SKILL_TREE_NAMES, skillTreeStateDigest } from './skill-tree-state.mjs'
 import { MOVED_STATE_TABLES, withMovedFiles } from './moved-state-files.mjs'
 
-export const FEED_URL = 'http://127.0.0.1:47123/'
-export { STATE_FILES, VERSION_A, VERSION_B }
+/** The version `verifyCheckpoint` expects; the signed upgrade writes it over the candidate's own. */
+export const VERSION_B = '0.0.99'
+export { STATE_FILES }
 export { CHECKPOINT_LINE, FAIL_LINE, READY_LINE }
 
 export async function joinMeasurementChild(
@@ -163,20 +162,6 @@ export function packagedRegistryFile(dataRoot) {
   return join(dataRoot, 'packaged-workspaces.json')
 }
 
-/** Guided downloads can choose a numbered name when Downloads already holds the feed's name. */
-export function downloadedImagePath(state, downloads) {
-  requireEvidence(
-    state?.kind === 'ready' &&
-      state.how === 'opened' &&
-      typeof state.path === 'string' &&
-      state.path === resolve(state.path) &&
-      dirname(state.path) === resolve(downloads) &&
-      state.path.endsWith('.dmg'),
-    'The app did not report a downloaded disk image in Downloads.',
-  )
-  return state.path
-}
-
 export function requireEvidence(condition, message) {
   if (!condition) throw new Error(message)
 }
@@ -185,11 +170,11 @@ export function assertHostedMac(env, platform, arch) {
   requireEvidence(
     env.GITHUB_ACTIONS === 'true' &&
       env.RUNNER_ENVIRONMENT === 'github-hosted' &&
-      ['brocrew/brocrew', SANDBOX_FEED].includes(env.GITHUB_REPOSITORY) &&
+      env.GITHUB_REPOSITORY === 'brocrew/brocrew' &&
       /^\d+$/.test(env.GITHUB_RUN_ID ?? '') &&
       platform === 'darwin' &&
       arch === 'arm64',
-    `The Mac update rehearsal runs only on GitHub-hosted arm64 macOS runners of brocrew/brocrew or ${SANDBOX_FEED}.`,
+    'The Mac upgrade runs only on GitHub-hosted arm64 macOS runners of brocrew/brocrew.',
   )
 }
 
@@ -254,27 +239,9 @@ export function hash(bytes, algorithm = 'sha256', encoding = 'hex') {
   return createHash(algorithm).update(bytes).digest(encoding)
 }
 
-export function mountedImageOf(info, image) {
-  const matches = (info.images ?? []).filter(
-    (one) => typeof one['image-path'] === 'string' && resolve(one['image-path']) === resolve(image),
-  )
-  requireEvidence(matches.length <= 1, 'More than one mounted image matches the download.')
-  if (matches.length === 0) return null
-  const mounts = (matches[0]['system-entities'] ?? [])
-    .map((one) => one['mount-point'])
-    .filter((one) => typeof one === 'string')
-  if (mounts.length === 0) return null
-  requireEvidence(
-    mounts.length === 1 && mounts[0].startsWith('/Volumes/'),
-    'Downloaded image must have exactly one mounted volume.',
-  )
-  return { image: matches[0]['image-path'], mount: mounts[0] }
-}
-
-// ⚠️ 695-visible: the Mac rehearsal (`scripts/mac-update-test.mjs`) starts the installed app as a
-// person does, through LaunchServices, so the disk image really opens and the window really guides;
-// a hidden launch skips both. This names that app's executable to prove a process is one it started.
-// Only on a hosted runner.
+// ⚠️ 695-visible: the signed Mac upgrade starts the installed app as a person does, through
+// LaunchServices. This names that app's executable to prove a process is one it started. Only on a
+// hosted runner.
 export function assertOwnedProcess(record, current, app, port) {
   requireEvidence(
     record &&
@@ -347,52 +314,6 @@ function stateDigest(name, bytes) {
 export function stateSummary(state) {
   return Object.fromEntries(
     Object.entries(state).map(([name, bytes]) => [name, stateDigest(name, bytes)]),
-  )
-}
-
-export function registryPreserved(before, after, reopenedPath) {
-  const valid = (book) => {
-    requireEvidence(
-      book?.version === 1 && Array.isArray(book.workspaces),
-      'Invalid workspace registry.',
-    )
-    const paths = new Set()
-    for (const row of book.workspaces) {
-      requireEvidence(
-        typeof row?.path === 'string' &&
-          row.path !== '' &&
-          Number.isFinite(row.lastOpenedAt) &&
-          !paths.has(row.path),
-        'Invalid or duplicate workspace registry row.',
-      )
-      paths.add(row.path)
-    }
-    requireEvidence(paths.has(reopenedPath), 'Reopened workspace is missing from the registry.')
-  }
-  valid(before)
-  valid(after)
-  const { workspaces: beforeRows, ...beforeFormat } = before
-  const { workspaces: afterRows, ...afterFormat } = after
-  requireEvidence(
-    isDeepStrictEqual(beforeFormat, afterFormat),
-    'Workspace registry format changed.',
-  )
-  requireEvidence(beforeRows.length === afterRows.length, 'Workspace registry lost or added a row.')
-  const normalize = (rows) =>
-    rows
-      .map((row) => {
-        if (row.path !== reopenedPath) return row
-        return Object.fromEntries(Object.entries(row).filter(([name]) => name !== 'lastOpenedAt'))
-      })
-      .sort((a, b) => a.path.localeCompare(b.path))
-  requireEvidence(
-    isDeepStrictEqual(normalize(beforeRows), normalize(afterRows)),
-    'Workspace registry rows changed.',
-  )
-  requireEvidence(
-    afterRows.find((row) => row.path === reopenedPath).lastOpenedAt >=
-      beforeRows.find((row) => row.path === reopenedPath).lastOpenedAt,
-    'Workspace registry opening time moved backwards.',
   )
 }
 
@@ -476,47 +397,6 @@ export function verifyCheckpoint(manifest, files, expected) {
   }
   requireEvidence(files['workspace.json'], 'Required fixture state is missing from the checkpoint.')
   return { id: manifest.id, databaseSha256: manifest.database.sha256, files: manifest.files }
-}
-
-export const MAC_KEYCHAIN_REFUSAL =
-  'BroCrew can’t read the API key saved for Codex on this computer. macOS may be waiting for permission to read its saved key. Save it again under “API key” on the Codex card in Providers, or remove it there to use your sign-in instead.'
-
-/** Only the exact app refusal, optionally in Electron's fixed transport envelope, is this limit. */
-export function isMacKeychainRefusal(error) {
-  const refused = error?.refusal
-  return [
-    MAC_KEYCHAIN_REFUSAL,
-    `Error invoking remote method 'runtime:command': Error: ${MAC_KEYCHAIN_REFUSAL}`,
-  ].includes(refused?.said)
-}
-
-/** Forget only the hosted app's sealing entry, then let that build save its own fictional key. */
-export async function withMacKeychainRecovery({
-  platform,
-  attempt,
-  keyStatus,
-  posts,
-  stop,
-  forgetEntry,
-  start,
-  save,
-  recordLimit,
-}) {
-  const before = posts()
-  try {
-    return await attempt()
-  } catch (error) {
-    if (platform !== 'darwin' || !isMacKeychainRefusal(error) || posts() !== before) throw error
-    const status = await keyStatus()
-    if (!status?.providerMatches || !status.set || status.inUse || !status.unreadable) throw error
-    recordLimit(MAC_KEYCHAIN_REFUSAL, status)
-    await stop()
-    await forgetEntry()
-    await start()
-    await save()
-    // One recovery only: an unsuccessful retry remains a failed rehearsal.
-    return await attempt()
-  }
 }
 
 /** Start or resume the fixture turn on the configured local model, preserving plain refusals. */
@@ -665,7 +545,7 @@ export function macCommands(record) {
 }
 export function databaseSnapshot(
   file,
-  { credentials = false, usage = false, movedState = false, retention = false } = {},
+  { credentials = false, movedState = false, retention = false } = {},
 ) {
   const db = new DatabaseSync(file, { readOnly: true })
   try {
@@ -688,13 +568,6 @@ export function databaseSnapshot(
       snapshot.provider_api_key = db
         .prepare('SELECT * FROM provider_api_key ORDER BY provider')
         .all()
-    if (usage)
-      for (const table of USAGE_TABLES)
-        snapshot[table] = db
-          .prepare(
-            `SELECT * FROM ${table} ORDER BY provider${table === 'provider_usage_read_on' ? '' : ', "window"'}`,
-          )
-          .all()
     if (movedState) {
       const tables = new Set(['imported_side_file', ...Object.values(MOVED_STATE_TABLES).flat()])
       for (const table of tables)
@@ -829,7 +702,7 @@ export async function observeMacWindow({
   requireEvidence(
     info.version === expected.version &&
       info.build.commit === expected.source &&
-      (!expected.clean || info.build.dirty === false),
+      info.build.dirty === false,
     'Running version/source/clean build stamp does not match the frozen build.',
   )
   requireEvidence(
@@ -882,13 +755,10 @@ export async function quitMacChild(child, app, processInfo, report) {
   return null
 }
 
-export async function checkedMacBundle(bundle, version, marker, run) {
+export async function checkedMacBundle(bundle, version, run) {
   requireEvidence(!(await lstat(bundle)).isSymbolicLink(), 'App bundle must not be a symlink.')
   const info = packageOfAsar(`${bundle}/Contents/Resources/app.asar`)
-  requireEvidence(
-    info.version === version && info.rehearsalMarker === marker,
-    'Installed package version/marker differs.',
-  )
+  requireEvidence(info.version === version, 'Installed package version differs.')
   const id = (
     await run('/usr/bin/plutil', [
       '-extract',
@@ -903,26 +773,18 @@ export async function checkedMacBundle(bundle, version, marker, run) {
   await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle])
   return {
     version: info.version,
-    marker: info.rehearsalMarker,
     bundleId: id,
     asarSha256: await digest(`${bundle}/Contents/Resources/app.asar`),
   }
 }
 
-export function launchServicesArguments(
-  app,
-  evidence,
-  stage,
-  port,
-  { appArguments = [], environment = [] } = {},
-) {
+export function launchServicesArguments(app, evidence, stage, port, { appArguments = [] } = {}) {
   return [
     '-n',
     '--stdout',
     join(evidence, `${stage}.stdout.log`),
     '--stderr',
     join(evidence, `${stage}.log`),
-    ...environment.flatMap(([name, value]) => ['--env', `${name}=${value}`]),
     app,
     '--args',
     '--remote-debugging-address=127.0.0.1',

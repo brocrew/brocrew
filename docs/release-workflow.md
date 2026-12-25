@@ -2,7 +2,7 @@
 
 ## RC and signing checks without Windows signing charges
 
-For RC/test builds, the release operator uses `macos.yml` with `signed_release_validation: true` on a reserved `vX.Y.Z-mac-signing-check.N` tag (`N` starts at 1). Set `package_version` to `X.Y.Z`, `accepted_source_sha` to the reviewed full commit SHA at that tag, and leave `guided_update_rehearsal` false. The workflow checks the tag, version and actual checkout before signing.
+For RC/test builds, the release operator uses `macos.yml` with `signed_release_validation: true` on a reserved `vX.Y.Z-mac-signing-check.N` tag (`N` starts at 1). Set `package_version` to `X.Y.Z` and `accepted_source_sha` to the reviewed full commit SHA at that tag. The workflow checks the tag, version and actual checkout before signing.
 
 This route uses the release Mac build flags except the released stamp (`released: '0'`), so it also offers a provider marked `notPublicYet`, which a released build leaves out. It uses Developer ID signing and notarization, and keeps the five Mac distribution files in `mac-signing-validation-<run_id>-<run_attempt>`. It has no Windows build or SSL.com signing calls and publishes no release. Reserved tags are excluded from `release.yml`; do not use normal release tags for RC/test runs. Keep existing secrets and environments unchanged.
 

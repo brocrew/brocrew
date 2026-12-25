@@ -43,11 +43,9 @@ describe('how the runner ends the app on Windows', () => {
     expect(runnerSource()).toContain('asked = askTheAppToClose(pid)')
   })
 
-  it('and the Windows update test asks the same way, through the same code', () => {
-    const update = readFileSync(join(ROOT, 'scripts/windows-update-test.mjs'), 'utf8')
-    const calls = [...update.matchAll(/spawnSync\('taskkill', \[([^\]]*)\]/g)]
-    expect(calls.length).toBeGreaterThan(0)
-    expect(calls.map(([, argv]) => argv).filter((argv) => !argv.includes("'/F'"))).toEqual([])
+  it('and the Windows update check asks the same way, through the same code', () => {
+    const update = readFileSync(join(ROOT, 'scripts/windows-public-update.mjs'), 'utf8')
+    expect(update).not.toContain('taskkill')
     expect(update).toContain("import { askTheAppToClose } from './lib/windows-close.mjs'")
     expect(runnerSource()).toContain("import { askTheAppToClose } from '../windows-close.mjs'")
   })

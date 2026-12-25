@@ -1,10 +1,9 @@
-// The parts of the update rehearsal that drive a running BroBot and stand in for the world around
-// it, in `scripts/windows-update-test.mjs`: the window, reached over the DevTools protocol and
-// pressed as a person presses it; a scripted model; and a local feed. Node built-ins only.
-import { copyFileSync, createReadStream, readFileSync, statSync, writeFileSync } from 'node:fs'
+// What the upgrade and update checks, and the gates, share to drive a running BroCrew and stand in
+// for the world around it: the window, reached over the DevTools protocol and pressed as a person
+// presses it, and a scripted model. Node built-ins only.
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { basename, join } from 'node:path'
-import { feedToken, LOCAL_FEED_PORT, LOCAL_FEED_URL } from './update-rehearsal.mjs'
+import { join } from 'node:path'
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -189,9 +188,8 @@ export async function attach(port, { wait = 180_000, answerWithin = 120_000 } = 
  * goes down and up there. ⚑ Real input events, so a disabled or covered button is not pressed. A
  * window draws its controls a moment after it opens: the button has 30 s to be drawn and enabled.
  */
-export async function press(cdp, selector, { beforePress = async () => {}, wait = 30_000 } = {}) {
+export async function press(cdp, selector, { wait = 30_000 } = {}) {
   const where = async () => {
-    await beforePress()
     return cdp.evaluate(`
     const one = document.querySelector(${JSON.stringify(selector)})
     if (one === null || one.getBoundingClientRect().width <= 0) return null
@@ -288,46 +286,6 @@ const shown = (cdp, selector) =>
   cdp.evaluate(
     `return document.querySelector(${JSON.stringify(selector)})?.textContent?.replace(/\\s+/g, ' ').trim() ?? null`,
   )
-
-/** Confirm and close the provider setup that a fresh runner's first launch must show. */
-export async function closeExpectedLaunchSetup(cdp, { wait = 60_000 } = {}) {
-  const dialogs = () =>
-    cdp.evaluate(`return [...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]')]
-      .filter((one) => one.getClientRects().length > 0)
-      .map((one) => ({
-        label: one.getAttribute('aria-label'),
-        provider: one.querySelector('[data-provider][data-step]')?.getAttribute('data-provider') ?? null,
-      }))`)
-  const open = await until(
-    async () => {
-      const now = await dialogs()
-      return now.length > 0 ? now : null
-    },
-    wait,
-    250,
-  )
-  if (open?.length !== 1 || open[0].label !== 'Set up Claude' || open[0].provider !== 'claude') {
-    throw new Error(`the expected Set up Claude dialog was not shown: ${JSON.stringify(open)}`)
-  }
-  const pressed =
-    await cdp.evaluate(`const close = document.querySelector('[role=dialog] button[aria-label="Close setup"]')
-    if (close === null) return false
-    close.click()
-    return true`)
-  if (!pressed) throw new Error('the expected setup dialog has no Close setup button')
-  const closed = await until(
-    async () => ((await dialogs()).length === 0 ? true : null),
-    15_000,
-    250,
-  )
-  const remembered = await cdp.evaluate(
-    `return localStorage.getItem('brobot2.providerSetupDismissed') === 'true'`,
-  )
-  if (!closed || !remembered) {
-    throw new Error('closing the setup did not leave the window clear and remember the choice')
-  }
-  return { expected: 'Set up Claude', provider: 'claude', closed: true, remembered: true }
-}
 
 /** The updates menu, opened from the rail's version button if it is not open already. */
 export async function openTheUpdatesMenu(cdp) {
@@ -454,7 +412,7 @@ export async function aScriptedModel(holdMarker, stamp) {
 }
 
 /** Save the fictional key through the same window API on either platform; keep status only. */
-export async function saveRehearsalCodexKey(cdp, { record = () => {} } = {}) {
+export async function saveRehearsalCodexKey(cdp) {
   const facts = await cdp.evaluate(`
     let saved
     try {
@@ -470,7 +428,6 @@ export async function saveRehearsalCodexKey(cdp, { record = () => {} } = {}) {
       threw:false,
     }
   `)
-  record(facts)
   if (
     !facts?.providerMatches ||
     !facts.set ||
@@ -479,9 +436,7 @@ export async function saveRehearsalCodexKey(cdp, { record = () => {} } = {}) {
     facts.threw ||
     facts.unreadable
   ) {
-    throw new Error(
-      'The fictional Codex key was not saved and usable; see the recorded key status.',
-    )
+    throw new Error('The fictional Codex key was not saved and usable.')
   }
   return facts
 }
@@ -506,38 +461,8 @@ export function codexConfigFor(modelPort) {
   ].join('\n')
 }
 
-/**
- * The local feed: it serves one release's files at a time — A's update file first, so A finds itself
- * up to date, then B's once `offer(…)` is called. ⚑ A's own blockmap is never served, so
- * electron-updater downloads the whole installer rather than a difference.
- */
-export async function aLocalFeed(stamp) {
-  const log = []
-  let served = new Map()
-  const server = createServer((request, response) => {
-    const name = decodeURIComponent(new URL(request.url, LOCAL_FEED_URL).pathname.slice(1))
-    const file = served.get(name)
-    log.push(`${stamp()} ${request.method} ${request.url} → ${file ? 200 : 404}`)
-    if (file === undefined) return response.writeHead(404).end()
-    response.writeHead(200, { 'content-length': String(statSync(file).size) })
-    createReadStream(file).pipe(response)
-  })
-  await new Promise((done) => server.listen(LOCAL_FEED_PORT, '127.0.0.1', done))
-  return {
-    log,
-    offer: (files) => {
-      served = new Map(files.map((file) => [basename(file), file]))
-    },
-    close: () => server.close(),
-  }
-}
-
-/**
- * The environment the app under test starts with: the runner's, without any token, and on a private
- * feed with that feed's token as `GH_TOKEN`, which electron-updater and the guided download read
- * for a feed whose `app-update.yml` says `private: true`.
- */
-export function theAppsEnvironment(feed) {
+/** The environment the app under test starts with: the runner's, without any token. */
+export function theAppsEnvironment() {
   const env = { ...process.env }
   for (const name of [
     'GITHUB_TOKEN',
@@ -547,8 +472,6 @@ export function theAppsEnvironment(feed) {
   ]) {
     delete env[name]
   }
-  const token = feedToken(feed, process.env)
-  if (token !== null) env.GH_TOKEN = token
   return env
 }
 
