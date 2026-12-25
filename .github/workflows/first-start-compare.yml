@@ -56,7 +56,7 @@ jobs:
           df -h /c | tail -1
           pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart-fill.test.ts --maxWorkers=1 > /c/bc/fill.log 2>&1 || true
           sed 's/\x1b\[[0-9;]*m//g' /c/bc/fill.log | tail -12
-          grep -q "^FS filled" /c/bc/fill.log
+          grep -q "FS filled" /c/bc/fill.log
           df -h /c | tail -1
       - name: 0.2.82 opens the filled data; the data is kept as it leaves it
         shell: bash
@@ -118,7 +118,7 @@ jobs:
           export FS_FILE="$HOME/bc/data/brobot2.sqlite"
           pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart-fill.test.ts --maxWorkers=1 > "$HOME/bc/fill.log" 2>&1 || true
           sed 's/\x1b\[[0-9;]*m//g' "$HOME/bc/fill.log" | tail -12
-          grep -q "^FS filled" "$HOME/bc/fill.log"
+          grep -q "FS filled" "$HOME/bc/fill.log"
           df -h "$HOME" | tail -1
       - name: 0.2.82 opens the filled data; the data is kept as it leaves it
         shell: bash
