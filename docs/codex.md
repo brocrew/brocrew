@@ -5,11 +5,10 @@ BroCrew runs Codex agents with the Codex that comes bundled with it. To run them
 ## Add your key
 
 1. Create an API key in your OpenAI dashboard: <https://platform.openai.com/api-keys>.
-2. In BroCrew, open **Settings** in the left rail, then **Providers**. If the setup window opens first, choose **Use an API key instead** to reach the same tab.
-3. On the **Codex** card, paste the key under **API key** and press **Save key**.
-4. Press **Check it works**. BroCrew asks OpenAI for its list of models with the key, which costs nothing, and tells you whether OpenAI accepted it.
+2. In BroCrew, open **Settings** in the left rail, then **Providers**.
+3. Choose **Codex**, press **+ API key**, paste the key and press **Save and check**. If a connection is listed there already, press **+ Add connection** and choose **API key** instead. BroCrew then asks OpenAI for its list of models with the key, which costs nothing, and tells you whether OpenAI accepted it.
 
-New Codex conversations start on the key. A conversation that is already running may go on with what it started with until it starts again.
+New Codex conversations start on the key. Existing conversations stay on the connection they have. If you replace its key, they use the new one from your next message.
 
 OpenAI bills what your agents use to the account the key belongs to, at its standard API rates. BroCrew never pays for, resells or passes on your usage.
 
@@ -19,7 +18,7 @@ BroCrew keeps it in `api-keys.json` in its data folder. The file isn't encrypted
 
 ## What BroCrew does with it
 
-- It hands the key to Codex on this Mac, through Codex's own login, and sends it to OpenAI when you press **Check it works**. It sends it nowhere else.
+- It hands the key to Codex on your computer, through Codex's own login, and sends it to OpenAI when it checks the key. It sends it nowhere else.
 - It never puts the key in a command line, an environment variable, a log, an error or a transcript.
 - It never shows the key back to you. The window only knows whether a key is saved, since when, and whether it is in use.
 
@@ -29,8 +28,8 @@ Agents run as you, so the commands they run can read your key. Give agents a key
 
 ## If the key stops working
 
-If OpenAI refuses the key, the conversation says *"The API key this conversation was started with was refused"*, and tells you to check or replace it on the Codex card and start a new conversation. See [API keys](api-keys.md#if-a-key-stops-working).
+If OpenAI refuses the key, the conversation says so in a line that begins "Key refused." See [API keys](api-keys.md#if-a-key-stops-working).
 
 ## Removing it
 
-Press **Remove** under **API key** on the Codex card. New conversations start without it. To stop the key working anywhere, delete it in your OpenAI dashboard too.
+Open the key's connection under **Providers → Codex** and press **Remove**. New conversations start without it. To stop the key working anywhere, delete it in your OpenAI dashboard too.
