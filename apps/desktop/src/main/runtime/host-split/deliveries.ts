@@ -204,6 +204,7 @@ type IntoItsLedger =
   | WorkClosedEvent
   // A person's Stop in a conversation nothing here runs until its server is back.
   | UserCommandEvent
+  | WorkInterruptedEvent
   | WorkSentEvent
   | MessageSentEvent
   | UnqueuedMessageEvent
