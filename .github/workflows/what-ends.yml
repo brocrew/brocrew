@@ -1,0 +1,25 @@
+name: What Claude started on Windows
+on: { push: { branches: [scratch-what-ends] } }
+permissions: { contents: read }
+env: { BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1', PYTHONUTF8: '1', BROCREW_VITEST_NODE_ONLY: '1' }
+jobs:
+  tests:
+    name: tests ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: ./.github/actions/setup-desktop
+      - run: |
+          set +e; O=$RUNNER_TEMP/o; mkdir -p $O; T=packages/runtime/test; git checkout -q -f 89c20dc0318621784d72d1680bbdfd97bf674195
+          pnpm --filter @brobot2/runtime run typecheck > $O/typecheck.txt 2>&1; echo "typecheck $?" | tee -a $O/results.txt
+          pnpm exec vitest run --project runtime $T/claude-child $T/claude-group $T/codex-t $T/codex-cleanup $T/a-codex-tree $T/codex-is-given $T/windows-process > $O/after.txt 2>&1; X=$?; echo "after $X" | tee -a $O/results.txt
+          git checkout -q f230e77f79e7db200825b673ec30f62bf77e7d63 -- packages/runtime/src; git rm -q -f --cached packages/runtime/src/internal/windows-child-tree.ts; rm -f packages/runtime/src/internal/windows-child-tree.ts
+          pnpm exec vitest run --project runtime $T/claude-child > $O/before.txt 2>&1; echo "before $?" | tee -a $O/results.txt
+          grep -aE "Tests |×|error TS|AssertionError" $O/*.txt | cut -c1-220; exit $X
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'tests-${{ matrix.os }}', path: '${{ runner.temp }}/o', retention-days: 5 }
