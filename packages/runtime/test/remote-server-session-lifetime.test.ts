@@ -733,3 +733,103 @@ it('hands a plugin that was not ready at its launch to a conversation on a serve
   ])
   await session.close()
 })
+
+/** An agent whose app went while something it started still ran in the background. */
+async function leftRunning(onTheAppsMachine = false) {
+  const runtime = new FakeRuntime('claude')
+  const start = vi.spyOn(runtime, 'start')
+  const turns = turnOperations({ runtimeFor: () => runtime, onTheAppsMachine })
+  const first = peer(turns)
+  await launch(first.client)
+  const handle = await start.mock.results[0]!.value
+  const closed = vi.spyOn(handle, 'close')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  handle.simulateBackgroundWork({ running: [{ id: 'watch' }, { id: 'build' }] })
+  await vi.waitFor(() =>
+    expect(first.events.some(({ event }) => event?.type === 'background_work')).toBe(true),
+  )
+  first.close()
+  const told = () => new Promise((resolve) => setImmediate(resolve))
+  return {
+    turns,
+    handle,
+    closed,
+    told,
+    ends: async (id: string) => {
+      handle.simulateBackgroundWork({ running: undefined, ended: { id, outcome: 'completed' } })
+      await told()
+    },
+    meet: async (received = 0) =>
+      (
+        await peer(turns).client.ask<{ events: { type: string }[] }>('turn.reconnect', {
+          key,
+          received,
+        })
+      ).events.filter(({ type }) => type === 'background_work'),
+  }
+}
+
+it('keeps an agent on a server while something of it runs in the background, and five minutes more', async () => {
+  const { turns, closed, told, ends } = await leftRunning()
+  await told()
+  await ends('watch')
+  await vi.advanceTimersByTimeAsync(600_000)
+  expect(closed).not.toHaveBeenCalled()
+  // It keeps the agent, and not this program from being replaced.
+  expect(turns.running()).toBe(0)
+  await ends('build')
+  await vi.advanceTimersByTimeAsync(299_000)
+  expect(closed).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(closed).toHaveBeenCalledOnce()
+})
+
+it('keeps it for the turn in which it looks at what ended, and no longer', async () => {
+  const { handle, closed, told, ends } = await leftRunning()
+  await ends('watch')
+  await ends('build')
+  handle.holdNextTurn()
+  await handle.send('It looks at the result.')
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(closed).not.toHaveBeenCalled()
+  await handle.interrupt()
+  await told()
+  expect(closed).toHaveBeenCalledOnce()
+})
+
+it('keeps it for its look at what ended during a turn, once that turn is over', async () => {
+  const { handle, closed, told, ends } = await leftRunning()
+  handle.holdNextTurn()
+  await handle.send('It works on.')
+  await ends('watch')
+  await ends('build')
+  await vi.advanceTimersByTimeAsync(300_000)
+  await handle.interrupt()
+  await told()
+  await vi.advanceTimersByTimeAsync(299_000)
+  expect(closed).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(closed).toHaveBeenCalledOnce()
+})
+
+it('says what still runs to an app that opened since, and not again to one that heard it', async () => {
+  const { ends, meet } = await leftRunning()
+  await ends('watch')
+  expect((await meet()).at(-1)).toMatchObject({ running: [{ id: 'build' }] })
+  expect(await meet(99)).toEqual([])
+  await ends('build')
+  expect((await meet()).filter((one) => 'running' in one)).toEqual([])
+})
+
+it('ends an agent on the app’s machine with the app, whatever it runs in the background', async () => {
+  const { closed, told } = await leftRunning(true)
+  await told()
+  expect(closed).toHaveBeenCalledOnce()
+})
+
+it('lets go of an agent whose program ended by itself with something in the background', async () => {
+  const { handle, closed, told } = await leftRunning()
+  handle.simulateError('A fictional crash.', true)
+  await told()
+  expect(closed).toHaveBeenCalledOnce()
+})
