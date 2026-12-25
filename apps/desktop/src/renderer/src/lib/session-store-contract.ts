@@ -139,10 +139,11 @@ export interface SessionStore {
    */
   look(sessionId: string, by?: LookedBy): Promise<string | null>
   /**
-   * Drops a recorded record and tells the host this window stopped looking; a live one is kept.
+   * Drops a recorded record and tells the host this window stopped looking; a live one is kept,
+   * unless its conversation was archived or deleted: that can run on until its server is back.
    * While a hand-over or command is out, the drop waits for it.
    */
-  forget(sessionId: string): void
+  forget(sessionId: string, archivedOrDeleted?: boolean): void
   /**
    * Holds a conversation just made here until the answer is called: one that ends before the page
    * turns to it would otherwise be let go, and the page would open on nothing.

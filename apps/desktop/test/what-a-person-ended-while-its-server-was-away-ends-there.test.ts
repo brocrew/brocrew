@@ -34,11 +34,11 @@ describe.each(['codex', 'claude'] as const)(
     }
     const theLinkIsLost = async () => {
       made.loseTheLinkUnnoticed()
-      await vi.waitFor(() => {
-        for (const id of both())
-          expect(
-            sink.livenessMessages.filter(({ sessionId }) => sessionId === id).at(-1)?.liveness,
-          ).toMatchObject({ state: 'disconnected' })
+      await vi.waitFor(async () => {
+        for (const sessionId of both())
+          expect(await command({ kind: 'look', sessionId })).toMatchObject({
+            liveness: { state: 'disconnected' },
+          })
       })
     }
     // As the look every 30 seconds, which asks for each it still waits for.
@@ -73,6 +73,8 @@ describe.each(['codex', 'claude'] as const)(
       await theLinkIsLost()
       await archive()
       expect(await listed()).toEqual([])
+      // It is no longer this window's, also when the window is loaded again.
+      expect(await command({ kind: 'attachOpen' })).toEqual([])
       expect(runThere()).toBe(2)
       await theServerIsBack()
       expect(runThere()).toBe(0)

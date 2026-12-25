@@ -5936,6 +5936,7 @@ export class RuntimeHost implements LiveHost {
       moveTheListing: () => this.moveTheListing(),
       moveThePersons: () => this.moveThePersons(),
       now: () => this.now(),
+      release: (slot) => this.windowLooksAndClaims.release(slot),
       recordItsMissingSessionWake: (conversation) =>
         this.wakeUpRuns.recordItsMissingSessionWake(conversation),
       recordCommand: (session, command, table) =>

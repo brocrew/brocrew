@@ -63,6 +63,8 @@ interface FinalizeAndArchiveHost {
   moveThePersons(): void
   now(): number
   recordItsMissingSessionWake(conversation: string): void
+  /** The window that has it open holds it no longer; it runs on. */
+  release(slot: SessionSlot): void
   recordCommand(session: HostedSession, command: () => Promise<void>, table?: string): Promise<void>
   sessionLives(): SessionLives
   settleTheNoticesFor(session: HostedSession): void
@@ -533,7 +535,12 @@ export class FinalizeAndArchive {
           const later =
             this.host.settingAside().get(conversation) === 'archive' &&
             this.host.closesOnceItsServerIsBack(conversation)
-          if (later === false || !(await later)) await this.host.close(conversation, THE_APP_ITSELF)
+          if (later === false || !(await later)) {
+            await this.host.close(conversation, THE_APP_ITSELF)
+            return
+          }
+          const slot = this.host.slots().get(conversation)
+          if (slot !== undefined) this.host.release(slot)
         } catch (error) {
           console.warn(`runtime host could not stop ${conversation}: ${errorMessage(error)}`)
         }

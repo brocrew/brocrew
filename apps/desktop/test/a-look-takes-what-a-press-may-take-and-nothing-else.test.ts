@@ -137,6 +137,7 @@ class AWindow {
       close: (input) => run({ kind: 'close', ...input }),
       look: (input) => run({ kind: 'look', ...input }),
       release: (input) => run({ kind: 'release', ...input }),
+      stopLooking: (input) => run({ kind: 'stopLooking', ...input }),
       listResumable: () => run({ kind: 'listResumable' }),
       listUnresumable: () => run({ kind: 'listUnresumable' }),
       onEvent: (fn) => {
@@ -659,6 +660,22 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
         const notFed = await openAgentBorn()
         expect(await windowStore.look(notFed)).toBe(notFed)
         expect(win.looks).toEqual([{ sessionId: notFed, claim: true }])
+      })
+
+      it('a conversation that still runs stays as a person leaves it, and goes once it is archived or deleted', async () => {
+        const windowStore = aStoreOver(new AWindow(host))
+        const running = await windowStore.create({ provider: 'claude', cwd: userData })
+        if (running === null) throw new Error('the conversation did not start')
+        const listed = () => windowStore.live.value.map((record) => record.sessionId)
+
+        windowStore.forget(running)
+        expect(listed()).toEqual([running])
+        // An archive answered while the window is still busy with it counts once that settles.
+        const shown = windowStore.keepUntilShown(running)
+        windowStore.forget(running, true)
+        expect(listed()).toEqual([running])
+        shown()
+        expect(listed()).toEqual([])
       })
     })
   })
