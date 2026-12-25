@@ -36,12 +36,12 @@ const whole = () => combinedPersonsQueue(runtime)
 
 async function openWaitingOnYou(queue: typeof whole) {
   runtime.personsQueue.mockImplementation(queue)
-  standInForMainsCount(1)
+  const main = standInForMainsCount(1)
   const view = mount(RuntimeScreen, {})
   await expect.poll(() => view.all('waiting-badge').length).toBe(1)
   view.q('rail-waiting').click()
   await expect.poll(() => view.all('waiting-pill-work').length).toBe(1)
-  return view
+  return { view, main }
 }
 
 type Shown = { notes: number; empty: number; reading: number; count: string }
@@ -69,16 +69,29 @@ it.each([
   },
   { name: 'read whole', queue: whole, shown: NOTHING },
 ])('an empty list says only what is known when it was $name', async ({ queue, shown }) => {
-  const view = await openWaitingOnYou(queue)
+  const { view, main } = await openWaitingOnYou(queue)
+  main.push(0)
   for (const list of ['work', 'approvals']) await shows(view, list, shown)
 })
 
 it('keeps saying a list is empty while later reads of it are only behind a write', async () => {
-  const view = await openWaitingOnYou(whole)
+  const { view, main } = await openWaitingOnYou(whole)
+  main.push(0)
   await shows(view, 'work', NOTHING)
   runtime.personsQueue.mockImplementation(partial(true))
   await changedAfterTheReadSpacing(() => changed({ what: 'persons' }))
   // The badge's mark says the newer answer has landed.
   await expect.poll(() => view.q('waiting-badge').textContent).toContain('*')
   for (const list of ['work', 'approvals']) await shows(view, list, NOTHING)
+})
+
+it('says no list is empty while the main process counts more than the lists hold', async () => {
+  const { view, main } = await openWaitingOnYou(whole)
+  const READING = { notes: 0, empty: 0, reading: 1, count: '' }
+  for (const list of ['questions', 'approvals']) await shows(view, list, READING)
+  expect(view.q('waiting-on-you').textContent).not.toContain('No questions for you.')
+  main.push(0)
+  for (const list of ['questions', 'approvals']) await shows(view, list, NOTHING)
+  main.push(1)
+  await shows(view, 'questions', READING)
 })

@@ -881,6 +881,7 @@ onUnmounted(() => {
                 stack
                 :within="activeAndHelpers"
                 :needs-you="waitingHere"
+                :attention="homeNeedsYou"
                 :clock="clock"
                 :agents="agentStore.identities.value"
                 @decide="decideFromOverview"
@@ -890,17 +891,9 @@ onUnmounted(() => {
             </template>
           </ConversationPane>
 
-          <!-- You asked for a new one — and an app with no conversation in it is not an error state,
-               it is a thread waiting to be started.
-
-               ⚠️ **It reads `v-else` and it is no longer the fallback** (095). "Nothing open" used to
-               ARRIVE here, by falling past every branch above with `place` still null, and that is
-               precisely what made the launcher impossible to keep: a surface reached by absence
-               cannot be told apart from an absence. The election above now names it — `place` becomes
-               `'new'` the moment there is nothing to elect — so this branch is entered on purpose and
-               stays entered until the user leaves it. The `v-else` remains as the backstop it always
-               should have been: a record whose `meta` has not arrived yet has nothing to draw, and a
-               blank pane would be worse than the launcher. -->
+          <!-- You asked for a new one: `place` is `'new'`, also when there is nothing to elect, and
+               stays so until the person leaves. `v-else` is the backstop for a record whose `meta`
+               has not arrived yet: it has nothing to draw, and a blank page would be worse. -->
           <!-- The model picker reads BroBot's own lists, which {@link listsShown} read on mount, so it
                costs no new provider child. `choices` is held here and not in the component: see
                {@link launchChoices}. -->
