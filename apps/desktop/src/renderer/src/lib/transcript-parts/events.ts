@@ -17,7 +17,14 @@ import type { AskedToStop, StopUnanswered } from '../stop-unanswered'
 import { copyInventory } from '../tool-inventory'
 import { nextId, itemById } from './items'
 import { asAHeading, undoneSays } from '../own-call'
-import { awaitItsReceipt, endLimitWarnings, notice, ofWindow, remedyClause } from './notices'
+import {
+  awaitItsReceipt,
+  endLimitWarnings,
+  followItsReopening,
+  notice,
+  ofWindow,
+  remedyClause,
+} from './notices'
 import {
   closeStreaming,
   recountPending,
@@ -521,8 +528,11 @@ export function foldEvent(
     // Reconciliation and recovery are ledger-only receipts about existing work.
     // A separate item would repeat the work card and invent no new provider activity.
     case 'work_reconciliation':
-    case 'work_recovery':
     case 'work_stall_told':
+      return
+    // Its steps draw no row: they reword the lines the refusal and the reopening drew.
+    case 'work_recovery':
+      followItsReopening(state, event)
       return
 
     // A sent-message receipt belongs on its outgoing call card, not a second item.

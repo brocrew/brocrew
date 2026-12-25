@@ -292,6 +292,8 @@ export interface TranscriptState {
     /** It says how a turn at work is doing, not why it ended. */
     readonly progress: boolean
   } | null
+  /** The host said that it is reopening this conversation after a refused sign-in, and nothing since. */
+  reopeningAfterARefusal: boolean
   /**
    * The notice a reopen after a renewed sign-in drew, kept so a following turn that
    * carries on can reword it; `name` is the provider's display name.
