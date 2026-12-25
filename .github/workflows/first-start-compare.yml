@@ -1,0 +1,140 @@
+# Scratch (never merged): the first start of today's main over the data a released 0.2.82 leaves, beside 0.2.82
+# opening it again itself, alternating, on a hosted machine with made-up conversations. Tag: fsc-<win|mac>-<s200|s1000>-<n>.
+name: First start compared
+
+on:
+  push:
+    tags: ['fsc-*']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows:
+    if: ${{ contains(github.ref_name, '-win-') }}
+    runs-on: windows-2022
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: The two installers and the size
+        id: sizes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          IFS=- read -r _ _ what _ <<< "$GITHUB_REF_NAME"
+          case "$what" in s20) n=20;; s200) n=200;; s1000) n=1000;; *) n=200;; esac
+          echo "conversations=$n" >> "$GITHUB_OUTPUT"
+          echo "what=$what" >> "$GITHUB_OUTPUT"
+          mkdir -p /c/bc/installers && cd /c/bc/installers
+          base=https://github.com/brocrew/brocrew/releases/download/v0.2.82
+          curl -fsSL -o old.exe "$base/BroCrew-Setup-0.2.82-x64.exe"
+          curl -fsSL -o latest.yml "$base/latest.yml"
+          want=$(sed -n 's/^ *sha512: *//p' latest.yml | head -1)
+          have=$(openssl dgst -sha512 -binary old.exe | openssl base64 -A)
+          echo "released sha512 $want"; echo "downloaded     $have"; [ "$want" = "$have" ]
+          run=$(cd "$GITHUB_WORKSPACE" && node -p "require('./scripts/first-start-compare.json').winRun")
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n brobot2-windows -D newdl
+          cp "$(find newdl -name 'BroCrew-Setup-*.exe' | head -1)" new.exe
+          sha256sum old.exe new.exe; df -h /c | tail -1; git -C "$GITHUB_WORKSPACE" rev-parse HEAD
+      - name: 0.2.82 installed, its own first start writes its workspace
+        shell: bash
+        run: |
+          node scripts/first-start-compare.mjs --phase prepare --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size ${{ steps.sizes.outputs.what }}
+      - name: Made-up conversations, with the app closed
+        shell: bash
+        env:
+          FS_FILE: C:\bc\data\brobot2.sqlite
+          FS_CONV: ${{ steps.sizes.outputs.conversations }}
+        run: |
+          df -h /c | tail -1
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart-fill.test.ts --maxWorkers=1 > /c/bc/fill.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*m//g' /c/bc/fill.log | tail -12
+          grep -q "^FS filled" /c/bc/fill.log
+          df -h /c | tail -1
+      - name: 0.2.82 opens the filled data; the data is kept as it leaves it
+        shell: bash
+        run: |
+          node scripts/first-start-compare.mjs --phase seal --base 'C:\bc' --out 'C:\bc\evidence' --size ${{ steps.sizes.outputs.what }}
+      - name: Main installed; the trials, alternating
+        shell: bash
+        run: |
+          node scripts/first-start-compare.mjs --phase trials --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size ${{ steps.sizes.outputs.what }} --reps 2 --watch 120
+      - name: Keep the evidence, whatever happened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-start-win-${{ steps.sizes.outputs.what }}
+          path: |
+            C:\bc\evidence
+            C:\bc\fill.log
+          if-no-files-found: warn
+
+  mac:
+    if: ${{ contains(github.ref_name, '-mac-') }}
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Main built as an app, 0.2.82 downloaded, the size
+        id: sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          IFS=- read -r _ _ what _ <<< "$GITHUB_REF_NAME"
+          case "$what" in s20) n=20;; s200) n=200;; s1000) n=1000;; *) n=200;; esac
+          echo "conversations=$n" >> "$GITHUB_OUTPUT"
+          echo "what=$what" >> "$GITHUB_OUTPUT"
+          mkdir -p "$HOME/bc/installers"
+          base=https://github.com/brocrew/brocrew/releases/download/v0.2.82
+          curl -fsSL -o "$HOME/bc/installers/old.zip" "$base/BroCrew-0.2.82-arm64-mac.zip"
+          curl -fsSL -o "$HOME/bc/installers/latest-mac.yml" "$base/latest-mac.yml"
+          want=$(sed -n 's/^ *sha512: *//p' "$HOME/bc/installers/latest-mac.yml" | head -1)
+          have=$(openssl dgst -sha512 -binary "$HOME/bc/installers/old.zip" | openssl base64 -A)
+          echo "released sha512 $want"; echo "downloaded     $have"; [ "$want" = "$have" ]
+          pnpm --filter @brobot2/desktop package:mac-beta --dir --publish never
+          ditto -c -k --keepParent apps/desktop/dist/mac-arm64/BroCrew.app "$HOME/bc/installers/new.zip"
+          ls -la "$HOME/bc/installers"; df -h "$HOME" | tail -1; git rev-parse HEAD
+      - name: 0.2.82 unpacked, its own first start writes its workspace
+        shell: bash
+        run: |
+          node scripts/first-start-compare.mjs --phase prepare --old "$HOME/bc/installers/old.zip" --new "$HOME/bc/installers/new.zip" \
+            --base "$HOME/bc" --out "$HOME/bc/evidence" --size ${{ steps.sizes.outputs.what }}
+      - name: Made-up conversations, with the app closed
+        shell: bash
+        env:
+          FS_CONV: ${{ steps.sizes.outputs.conversations }}
+        run: |
+          export FS_FILE="$HOME/bc/data/brobot2.sqlite"
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart-fill.test.ts --maxWorkers=1 > "$HOME/bc/fill.log" 2>&1 || true
+          sed 's/\x1b\[[0-9;]*m//g' "$HOME/bc/fill.log" | tail -12
+          grep -q "^FS filled" "$HOME/bc/fill.log"
+          df -h "$HOME" | tail -1
+      - name: 0.2.82 opens the filled data; the data is kept as it leaves it
+        shell: bash
+        run: |
+          node scripts/first-start-compare.mjs --phase seal --base "$HOME/bc" --out "$HOME/bc/evidence" --size ${{ steps.sizes.outputs.what }}
+      - name: The trials, alternating
+        shell: bash
+        run: |
+          node scripts/first-start-compare.mjs --phase trials --old "$HOME/bc/installers/old.zip" --new "$HOME/bc/installers/new.zip" \
+            --base "$HOME/bc" --out "$HOME/bc/evidence" --size ${{ steps.sizes.outputs.what }} --reps 2 --watch 120
+      - name: Keep the evidence, whatever happened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-start-mac-${{ steps.sizes.outputs.what }}
+          path: |
+            ~/bc/evidence
+            ~/bc/fill.log
+          if-no-files-found: warn
