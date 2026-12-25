@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest'
-import { THE_APPS_OWN_WORD } from '../src/renderer/src/lib/transcript-parts/lifecycle'
 import type { SessionStore } from '../src/renderer/src/lib/session-store-contract'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { deferredRelease } from './helpers/test-timing'
@@ -90,7 +89,7 @@ it.each(['codex', 'claude'] as const)(
       // The page is read again and marks the turn that got no answer.
       await vi.waitFor(() =>
         expect(JSON.stringify(window.get(id)?.control.items)).toContain(
-          `turn failed — ${THE_APPS_OWN_WORD}`,
+          'stopped unexpectedly. Send a message to carry on.',
         ),
       )
     } finally {

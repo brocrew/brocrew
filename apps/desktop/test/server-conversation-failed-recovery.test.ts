@@ -190,9 +190,7 @@ it('ends a turn lost with the agent host and sends the queued message once', asy
       type: 'turn',
       state: 'failed',
       wordOf: 'this-app',
-      providerFailure: {
-        message: 'The agent host no longer has this turn, so it ended without an answer.',
-      },
+      providerFailure: { message: 'Codex stopped unexpectedly.' },
     })
     await vi.waitFor(() => {
       const turns = f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn')

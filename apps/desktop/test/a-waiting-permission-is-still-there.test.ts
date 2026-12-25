@@ -384,7 +384,10 @@ describe.each(['codex', 'claude'] as const)('a waiting permission: %s', (provide
       expect(made.world.store.theOpenTurn(id)).toBeNull()
       expect(rows('user_decision')).toEqual([])
       expect(rows('turn')).toMatchObject([
-        { state: 'failed', providerFailure: { message: expect.stringContaining('no longer has') } },
+        {
+          state: 'failed',
+          providerFailure: { message: expect.stringContaining('stopped unexpectedly') },
+        },
       ])
     }))
 })
