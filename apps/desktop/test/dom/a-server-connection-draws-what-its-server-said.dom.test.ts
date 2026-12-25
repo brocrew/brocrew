@@ -117,6 +117,10 @@ it.each([
     const command = 'command' in answer ? answer.command : undefined
     expect(said(inPane('server-command'))).toBe(command)
     expect(inPane('server-copy') !== null).toBe(command !== undefined)
+    // The way to the help page is with what the row asks; a row that asks nothing has none.
+    expect(inPane('server-help')?.getAttribute('href') ?? null).toBe(
+      command === undefined ? null : serverKindFixture('codex').help!.url,
+    )
     expect(said(inPane('server-check'))).toBe('Check again')
     expect(said(inPane('connection-edit'))).toBe('Rename')
     expect(said(inPane('server-remove'))).toBe('Remove')

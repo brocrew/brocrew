@@ -17,6 +17,8 @@ const props = defineProps<{
   connection: ConnectionView
   /** What the host says its kind offers. */
   actions: ConnectionKindView['actions']
+  /** Its kind's help, on the connection's own row. */
+  help?: ConnectionKindView['help']
   /** The connection's own reading and its check. */
   access: ProviderAccess
   /** What this one draws: the server's line and command, under the status, or the buttons. */
@@ -114,6 +116,17 @@ async function remove(): Promise<void> {
           refused="Could not copy. Select the command and copy it yourself."
           data-cy="server-copy"
         />
+        <!-- With the command: the help page's part on what the row asks. -->
+        <a
+          v-if="command && props.help"
+          class="bb-button"
+          :href="props.help.url"
+          target="_blank"
+          rel="noopener"
+          data-cy="server-help"
+        >
+          {{ props.help.label }}
+        </a>
         <ServerCheckButton
           v-if="!settingUp && offers('check')"
           :checking="checking"
