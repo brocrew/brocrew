@@ -72,7 +72,9 @@ function toggled(event: Event): void {
       @click="press('stopTurns')"
     >
       <strong>Stop now</strong>
-      <span>{{ says('stopTurns', 'Stops every turn and every wait for a usage limit.') }}</span>
+      <span>{{
+        says('stopTurns', 'Stops every agent, also those waiting for a usage limit.')
+      }}</span>
     </button>
     <button
       type="button"
@@ -82,9 +84,7 @@ function toggled(event: Event): void {
       @click="press('endProcesses')"
     >
       <strong>Emergency stop</strong>
-      <span>{{
-        says('endProcesses', 'The same, and ends every agent’s program and commands.')
-      }}</span>
+      <span>{{ says('endProcesses', 'The same, and ends their programs and commands.') }}</span>
     </button>
   </div>
 </template>
