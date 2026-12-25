@@ -1,4 +1,3 @@
-import Database from 'better-sqlite3'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -150,21 +149,13 @@ it('gives a use its own statement while the kept one is being read', () => {
   expect(statementOf(engine, sql)).toBe(kept)
 })
 
-it('registers an SQL function of one name once, and asks the newest one', () => {
-  const db = new Database(':memory:')
-  cleanup.push(() => db.close())
-  const native = vi.spyOn(db, 'function')
-  const once = registeringOnce(db)
-  const ask = db.prepare.bind(db)
-  once.function('one', { deterministic: true }, (value: unknown) => `first ${String(value)}`)
-  const kept = ask('SELECT one(?) AS said')
-  expect(kept.get('a')).toEqual({ said: 'first a' })
-  once.function('one', { deterministic: true }, (value: unknown) => `second ${String(value)}`)
-  once.function('two', () => 2)
-  expect(kept.get('a')).toEqual({ said: 'second a' })
-  expect(ask('SELECT two() AS said').get()).toEqual({ said: 2 })
-  expect(() => ask('SELECT one() AS said')).toThrow(/wrong number of arguments/)
-  expect(native.mock.calls.map(([name]) => name as string)).toEqual(['one', 'two'])
+it('registers an SQL function of one name once', () => {
+  const registered = vi.fn()
+  const db = registeringOnce({ function: registered } as unknown as AppDatabase)
+  db.function('one', () => 1)
+  db.function('one', () => 1)
+  db.function('two', { deterministic: true }, () => 2)
+  expect(registered.mock.calls.map(([name]) => name as string)).toEqual(['one', 'two'])
 })
 
 it('keeps no more statements when there is more to read', () => {

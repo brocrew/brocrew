@@ -60,20 +60,16 @@ export function readsFrom(rows: (args: unknown[]) => Rows) {
 }
 
 /**
- * `db` with each SQL function registered once, by name, and answered by the newest one given for that
- * name: a store's functions may hold what only its own read knows, such as whether it was cancelled.
- * Registering one again expires every statement of the connection, after a walk over all of them.
+ * `db` with each SQL function registered once, by name; a later one of that name is taken as the same
+ * function. Registering one again expires every statement of the connection, after a walk over all of
+ * them.
  */
 export function registeringOnce(db: AppDatabase): AppDatabase {
-  const newest = new Map<string, (...args: unknown[]) => unknown>()
+  const registered = new Set<string>()
   const register = (name: string, ...rest: unknown[]): AppDatabase => {
-    const known = newest.has(name)
-    newest.set(name, rest.at(-1) as (...args: unknown[]) => unknown)
-    if (!known) {
-      const answer = (...args: unknown[]): unknown => newest.get(name)!(...args)
-      // SQLite is told how many values a function takes by the length of the one registered.
-      Object.defineProperty(answer, 'length', { value: newest.get(name)!.length })
-      Reflect.apply(db.function, db, [name, ...rest.slice(0, -1), answer])
+    if (!registered.has(name)) {
+      Reflect.apply(db.function, db, [name, ...rest])
+      registered.add(name)
     }
     return db
   }
