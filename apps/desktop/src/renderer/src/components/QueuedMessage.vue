@@ -11,7 +11,11 @@ import { fullTime } from '../lib/clock'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { QueuedItem, TranscriptItem } from '../lib/transcript'
 import { RELAYED_MARK, relayedSender } from '../lib/relayed-turn'
-import { noticeMark, THE_APP_IS_THE_AUTHOR } from '../../../shared/app-notice'
+import {
+  A_BACKGROUND_TASK_ENDED,
+  noticeMark,
+  THE_APP_IS_THE_AUTHOR,
+} from '../../../shared/app-notice'
 import { WORK_REPORT_MARK, workReading, workSummary } from '../lib/work-report'
 import { GO_AHEAD_HELD_WHY, GO_AHEAD_SENDER, TAKE_BACK_THE_GO_AHEAD } from '../lib/plan-mode'
 import { THE_GO_AHEAD_TAKEN_BACK, THE_GO_AHEAD_WAS_NOT_SENT } from '../../../shared/the-go-ahead'
@@ -144,6 +148,11 @@ const waiting = (): boolean => props.item.outcome === null
 
 /** ⚑ **D-017 · R3** — see {@link withItsNextMessage}. */
 const withTheNextMessage = computed(() => props.withItsNextMessage === true)
+
+/** A notice kept in a pause: its words are the provider's, for the agent, so the row says its own. */
+const keptInAPause = computed(
+  () => props.item.appNotice === 'background-work-that-ended-in-a-pause',
+)
 
 /** ⚑ **D-017b · whether this window may take it back** — see {@link recorded}. */
 const mayTakeItBack = computed(() => props.recorded !== true || props.canCancelRecorded === true)
@@ -386,9 +395,9 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
                 ? 'held · not sent'
                 : 'not sent · it goes before the next message'
             }}</template>
-            <template v-else-if="item.outcome === null"
-              >not sent · waiting for the turn to end</template
-            >
+            <template v-else-if="item.outcome === null">{{
+              keptInAPause ? 'held · not sent' : 'not sent · waiting for the turn to end'
+            }}</template>
             <!-- ⚑ **688 · R33** — the go-ahead was TAKEN BACK with its own control, so the state
                  names that act; the sentence under the words says what follows. -->
             <template v-else-if="item.outcome === 'cancelled' && goAhead"
@@ -426,6 +435,12 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
           :title="fullTime(item.at)"
         >
           <MarkdownWords v-if="outside" :text="item.text" />
+          <template v-else-if="keptInAPause"
+            >{{ A_BACKGROUND_TASK_ENDED
+            }}{{
+              waiting() && !withTheNextMessage ? ' The agent hears about it after Resume.' : ''
+            }}</template
+          >
           <template v-else>{{ item.text }}</template>
         </div>
         <!-- ⛔ **What BroBot would add, shown while it can still be undone** (216 §2, review). Same

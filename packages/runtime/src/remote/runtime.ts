@@ -54,7 +54,7 @@ function launchOptions(
   const callsBack = launchCallbacks.filter(
     (name) =>
       (options as Partial<Record<LaunchCallback, unknown>>)[name] !== undefined &&
-      (onTheAppsMachine || name === 'startPhases' || name === 'onSessionCreated'),
+      (onTheAppsMachine || ['startPhases', 'keepsNotice', 'onSessionCreated'].includes(name)),
   )
   if (onTheAppsMachine) {
     return {
@@ -534,6 +534,9 @@ function answerTheLaunch(
         else reportPhase(phase, detail)
       }),
       ...answer('skills', 'beforeSkillDiscovery', () => options.beforeSkillDiscovery!()),
+      ...answer('notice', 'keepsNotice', (raw) =>
+        options.keepsNotice!((raw as { notice: string }).notice),
+      ),
       ...answer('plugins', 'observeManagedPlugins', (raw) =>
         observeManagedPlugins(options.observeManagedPlugins, raw as ManagedPluginDiscovery),
       ),

@@ -200,6 +200,7 @@ export class ReopenAndAttach {
           ...(planModeEnded ? { planModeEnded } : {}),
           ...(instructions?.systemHint ? { systemHint: instructions.systemHint } : {}),
           agentTools,
+          keepsNotice: (notice) => this.host.keepsNotice(sessionId, notice),
           ...externalMcpContext(this.host.deps.store, row.provider, row.profileId),
           ...workFoldersIn(this.host.theWorkFoldersALaunchCarries(sessionId)),
         })

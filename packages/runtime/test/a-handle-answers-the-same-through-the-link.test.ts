@@ -794,6 +794,27 @@ it.each([true, false])(
   },
 )
 
+it.each([true, false])(
+  'asks the app whether it keeps a notice, from a host on its machine or on a server (app host: %s)',
+  async (onTheAppsMachine) => {
+    const standIn = new StandIn()
+    const asked: string[] = []
+    const handle = await throughTheLink(standIn, onTheAppsMachine).start({
+      cwd: '/work',
+      providerHome: '/homes/claude',
+      keepsNotice: async (notice) => {
+        asked.push(notice)
+        return notice === 'kept'
+      },
+    })
+    const { keepsNotice } = standIn.launched!
+    expect(await keepsNotice!('kept')).toBe(true)
+    expect(await keepsNotice!('not kept')).toBe(false)
+    expect(asked).toEqual(['kept', 'not kept'])
+    await handle.close()
+  },
+)
+
 it('answers every member and event of a handle the same, called directly or through the link', async () => {
   const direct = new StandIn()
   const hosted = new StandIn()

@@ -56,6 +56,9 @@ function callsBackOver(
         await link()?.ask(`skills:${key}`, {})
       },
     }),
+    ...(names.includes('keepsNotice') && {
+      keepsNotice: async (notice) => (await link()?.ask(`notice:${key}`, { notice })) === true,
+    }),
     ...(names.includes('onSessionCreated') && { onSessionCreated: created }),
   }
 }

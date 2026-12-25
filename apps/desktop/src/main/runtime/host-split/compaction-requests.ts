@@ -1,10 +1,4 @@
-import {
-  A_PERSON_ASKED,
-  aReplacementGoesFirst,
-  somethingRunnableIsHeld,
-  aReasonGiven,
-  NO_REASON_GIVEN,
-} from './deliveries'
+import { A_PERSON_ASKED, aReplacementGoesFirst, aReasonGiven, NO_REASON_GIVEN } from './deliveries'
 import {
   type CompactConversationInput,
   type CompactConversationOutcome,
@@ -34,6 +28,7 @@ import type { SessionStore } from '../../db/session-store'
 
 /** What CompactionRequests reaches in RuntimeHost, each read only when called. */
 interface CompactionRequestsHost {
+  startsATurn(sessionId: string, held: readonly QueuedMessage[]): boolean
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
   compactConversation(input: CompactConversationInput): Promise<CompactConversationOutcome>
@@ -141,7 +136,7 @@ export class CompactionRequests {
         !this.host.stopsOnTheirWay().has(session) &&
         session.flushing === null &&
         session.handingOver.length === 0 &&
-        !somethingRunnableIsHeld(session) &&
+        !this.host.startsATurn(session.id, session.mailbox) &&
         session.explicitCompaction === undefined,
       checkSignIn: (session) => this.host.readyWithNoWords(session),
       request: (session, requestedBy, run) =>

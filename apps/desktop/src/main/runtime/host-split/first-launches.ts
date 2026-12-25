@@ -46,6 +46,7 @@ interface FirstLaunchesHost {
   instructionContext: LaunchInstructionFacts['instructionContext']
   theSelectedModel: AgentKnowledgeAndSettings['theSelectedModel']
   agentToolsForSession(sessionId: string): AgentToolset
+  keepsNotice(sessionId: string, notice: string): Promise<boolean>
   addressOf(conversation: string): string
   awaitLaunch: Launching['awaitLaunch']
   runtimeWithPlugins: ReturnType<typeof runtimePluginAttachments>
@@ -213,6 +214,7 @@ export class FirstLaunches {
           // The same agent tools for every conversation, built by the common wrapper for start,
           // resume and inventory reads; every call still goes through the host rails.
           agentTools,
+          keepsNotice: (notice) => this.host.keepsNotice(id, notice),
           ...externalMcpContext(this.deps.store, input.provider, profileId),
           ...workFoldersIn(this.host.theWorkFoldersALaunchCarries(id)),
         })

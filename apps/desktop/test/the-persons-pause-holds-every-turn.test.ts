@@ -7,11 +7,13 @@ import {
   waitFor,
 } from './lib/host-fixture'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { ProviderRuntimeContext } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { pauseKeptIn } from '../src/main/update-settings'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 
 /**
  * The person's Pause, Stop now and Emergency stop. While paused, a running turn finishes, no new
@@ -30,6 +32,8 @@ describe('the person’s pause holds every turn', () => {
   let handles: Set<FakeSessionHandle>
   let hosts: RuntimeHost[]
   let compactions: number
+  /** Offers the app a notice of its own, as the provider of the newest start does. */
+  let offers: ProviderRuntimeContext['keepsNotice']
   let signInGate: { arrived: () => void; open: Promise<void> } | null
 
   const buildHost = (): RuntimeHost => {
@@ -63,8 +67,14 @@ describe('the person’s pause holds every turn', () => {
           })
           return handle
         }
-        runtime.start = async (...args) => kept(await start(...args))
-        runtime.resume = async (...args) => kept(await resume(...args))
+        runtime.start = async (options) => {
+          offers = options.keepsNotice
+          return kept(await start(options))
+        }
+        runtime.resume = async (ref, options) => {
+          offers = options.keepsNotice
+          return kept(await resume(ref, options))
+        }
         return runtime
       },
     })
@@ -296,5 +306,147 @@ describe('the person’s pause holds every turn', () => {
     await after.pause('resume', window)
     const third = buildHost()
     expect(await third.pause('read', window)).toBe(false)
+  })
+
+  describe('a provider’s own notice that background work ended', () => {
+    const kept = (notice: string) => `A background task has ended.\n\n${notice}`
+
+    it('waits for Resume, two of them in order, and goes before what the person writes after', async () => {
+      const host = buildHost()
+      const id = await aFinishedTurn(host)
+      expect(await offers!('ended while nothing was paused')).toBe(false)
+
+      await host.pause('pause', window)
+      expect(await offers!('the beds are watered')).toBe(true)
+      expect(await offers!('the pots are watered')).toBe(true)
+      await host.send(id, 'and the lawn?', window)
+      await settle()
+      expect(turnsOf(id)).toEqual(['a first turn'])
+      expect(waiting(id)).toEqual([
+        kept('the beds are watered'),
+        kept('the pots are watered'),
+        'and the lawn?',
+      ])
+
+      await host.pause('resume', window)
+      await waitFor(() => waiting(id).length === 0, 'what waited sent')
+      const sent = turnsOf(id).slice(1).join('\n')
+      const places = ['the beds are', 'the pots are', 'the lawn'].map((words) =>
+        sent.indexOf(words),
+      )
+      expect(places).not.toContain(-1)
+      expect(places).toEqual([...places].sort((a, b) => a - b))
+      expect(sent.split('the beds are watered')).toHaveLength(2)
+    })
+
+    it('is taken back by the person’s Cancel', async () => {
+      const host = buildHost()
+      const id = await aFinishedTurn(host)
+      await host.pause('pause', window)
+      await offers!('the beds are watered')
+
+      await host.cancelQueuedMessage(id, store.messagesWaitingIn(id)[0]!.messageId, window)
+      await host.pause('resume', window)
+      await settle()
+
+      expect(turnsOf(id)).toEqual(['a first turn'])
+      expect(waiting(id)).toEqual([])
+    })
+
+    it('is not kept for a conversation being closed, so Resume starts nothing for it', async () => {
+      const host = buildHost()
+      const id = await aFinishedTurn(host)
+      const asked: Promise<boolean>[] = []
+      for (const handle of handles) {
+        const close = handle.close.bind(handle)
+        handle.close = (...args) => {
+          asked.push(offers!('stopped with its program'))
+          return close(...args)
+        }
+      }
+
+      await host.pause('endProcesses', window)
+      expect(await Promise.all(asked)).toEqual([false])
+      const started = handles.size
+      await host.pause('resume', window)
+      await settle()
+
+      expect(handles.size).toBe(started)
+      expect(waiting(id)).toEqual([])
+    })
+
+    /** Kept after Stop now, and still there after Resume. */
+    const keptAfterAStop = async (host: RuntimeHost): Promise<string> => {
+      const id = await aRunningTurn(host)
+      await host.pause('stopTurns', window)
+      await waitFor(() => turnEndings(id).includes('interrupted'), 'the turn interrupted')
+      expect(await offers!('the beds are watered')).toBe(true)
+      await host.pause('resume', window)
+      await settle()
+      expect(turnsOf(id)).toEqual(['the running turn'])
+      expect(waiting(id)).toEqual([kept('the beds are watered')])
+      return id
+    }
+
+    it('starts nothing after a stop, and goes with the next words, whoever wrote them', async () => {
+      const host = buildHost()
+      const id = await keptAfterAStop(host)
+      await host.queueMessage(id, 'and the lawn?', THE_APP_ITSELF)
+      await waitFor(() => waiting(id).length === 0, 'both sent')
+      const sent = turnsOf(id).slice(1).join('\n')
+      expect(sent.indexOf('the beds are watered')).toBeGreaterThan(-1)
+      expect(sent.indexOf('the beds are watered')).toBeLessThan(sent.indexOf('and the lawn?'))
+    })
+
+    it('goes at Resume when the agent was stopped earlier and has worked for another since', async () => {
+      const host = buildHost()
+      const another = { ownerId: agentCallerId(await aFinishedTurn(host)) }
+      const id = await aRunningTurn(host)
+      await host.interrupt(id, window)
+      await waitFor(() => turnEndings(id).includes('interrupted'), 'the turn interrupted')
+      const before = openCard(id)
+      await host.queueMessage(id, 'words from another agent', another)
+      await waitFor(() => openCard(id) !== null && openCard(id) !== before, 'it works again')
+      await host.respondPermission(id, openCard(id)!, { outcome: 'allow' }, window)
+      await waitFor(() => turnEndings(id).includes('completed'), 'that turn finished')
+
+      await host.pause('pause', window)
+      await offers!('the beds are watered')
+      await host.pause('resume', window)
+      await waitFor(() => turnsOf(id).length === 3, 'the notice sent')
+      expect(turnsOf(id)[2]).toContain('the beds are watered')
+    })
+
+    it('left waiting, it holds up neither a compaction nor the end of an idle program', async () => {
+      const host = buildHost()
+      const id = await keptAfterAStop(host)
+      const { heldQueue, workCardReads } = host as unknown as {
+        heldQueue: { idleEnoughToStop(id: string): boolean }
+        workCardReads: { nothingIsOnItsWayTo(id: string): boolean }
+      }
+      expect(heldQueue.idleEnoughToStop(id)).toBe(true)
+      expect(workCardReads.nothingIsOnItsWayTo(id)).toBe(true)
+      await host.compactForAPerson(id)
+      await waitFor(() => compactions === 1, 'compacted')
+      expect(waiting(id)).toEqual([kept('the beds are watered')])
+    })
+
+    it('is still there after a restart, and goes before the next message', async () => {
+      const before = buildHost()
+      const id = await aFinishedTurn(before)
+      await before.pause('pause', window)
+      await offers!('the beds are watered')
+      await before.closeAll()
+
+      const after = buildHost()
+      expect(waiting(id)).toEqual([kept('the beds are watered')])
+      await after.pause('resume', window)
+      await after.startAndSend(id, 'and the lawn?', window)
+      await waitFor(() => turnsOf(id).join('\n').includes('the lawn'), 'both sent')
+
+      const sent = turnsOf(id).join('\n')
+      expect(sent.indexOf('the beds are watered')).toBeGreaterThan(-1)
+      expect(sent.indexOf('the beds are watered')).toBeLessThan(sent.indexOf('and the lawn?'))
+    })
   })
 })

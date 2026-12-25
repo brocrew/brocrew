@@ -39,6 +39,7 @@ export interface ReopenAndAttachHost {
   sessionLives(): SessionLives
   theSelectedModel: AgentKnowledgeAndSettings['theSelectedModel']
   agentToolsForSession(sessionId: string): AgentToolset
+  keepsNotice(sessionId: string, notice: string): Promise<boolean>
   addressOf(conversation: string): string
   whyNotOurs(slot: SessionSlot): string | null
   awaitLaunch: Launching['awaitLaunch']

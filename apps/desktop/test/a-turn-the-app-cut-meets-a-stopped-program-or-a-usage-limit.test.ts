@@ -1,7 +1,7 @@
 import { type Stops } from './helpers/cut-account-cases'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it, vi } from 'vitest'
-import { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 import { THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { aTurnTheAppCutText } from '../src/main/runtime/host-split/wakes-and-restarts'
 import { turnsTheAppCutIn } from '../src/main/turns-the-app-cut-file'
@@ -530,6 +530,27 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         expect(saysItWaitsForWords(a)).toBe(1)
       },
     )
+
+    it('⛔ Stop now after its background task ended in a pause: the notice waits for the next words', async () => {
+      const starts = vi.spyOn(FakeRuntime.prototype, 'start')
+      const a = await aTurnRunsIn(limited)
+      const resetsAt = itsTurnMeetsTheLimit(a, anHour)
+      await settle()
+      await now.host.pause('pause', window)
+      expect(await starts.mock.calls.at(-1)![0].keepsNotice!('The pots are watered.')).toBe(true)
+      await now.host.pause('stopTurns', window)
+      await now.host.pause('resume', window)
+      setClock(resetsAt + 1_000)
+      await new Promise((resolve) => setTimeout(resolve, 4 * LIMIT_LOOK + 4 * LIMIT_GAP + 400))
+      const turns = () => ledger(a).flatMap((one) => (one.type === 'user_turn' ? [one.text] : []))
+      expect(turns()).toHaveLength(1)
+      expect(now.store.messagesWaitingIn(a)).toHaveLength(1)
+
+      await now.host.send(a, 'and the lawn?', window)
+      await waitFor(() => turns().join().includes('the lawn'), 'the new words to go in')
+      expect(turns().join()).toMatch(/The pots are watered\.[^]*and the lawn\?/)
+      expect(now.store.messagesWaitingIn(a)).toEqual([])
+    })
 
     it.each(['still runs', 'was stopped for being idle'] as const)(
       'a pause while its program %s only holds it: it goes on at the reset once resumed',

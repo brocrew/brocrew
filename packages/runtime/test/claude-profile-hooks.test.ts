@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ClaudeRuntime } from '../src/claude/claude-runtime'
 import { CLAUDE_CONFIG_LAYOUT } from '../src/claude/configuration'
 import { AsyncQueue } from '../src/internal/async-queue'
+import type { ProviderRuntimeContext } from '../src/runtime'
 
 const PROFILE_HOOKS = {
   PreToolUse: [{ matcher: 'Read', hooks: [{ type: 'command', command: 'echo profile-read' }] }],
@@ -45,7 +46,11 @@ function settingsFile(path: string, document: object): void {
   writeFileSync(path, JSON.stringify(document))
 }
 
-async function launch(kind: Launch, home = providerHome): Promise<Options> {
+async function launch(
+  kind: Launch,
+  home = providerHome,
+  more: Pick<ProviderRuntimeContext, 'keepsNotice'> = {},
+): Promise<Options> {
   let captured: Options | undefined
   const runtime = new ClaudeRuntime(
     ({ options }) => {
@@ -68,7 +73,7 @@ async function launch(kind: Launch, home = providerHome): Promise<Options> {
     undefined,
     managedRoot,
   )
-  const context = { providerHome: home }
+  const context = { providerHome: home, ...more }
   if (kind === 'model list') {
     await runtime.listModels(context)
   } else {
@@ -99,6 +104,20 @@ describe('Claude profile settings hooks', () => {
       expect(options.hooks?.PreToolUse).toHaveLength(2)
       expect(options.hooks?.PostToolUse).toBeDefined()
       expect(options.hooks?.Stop).toBeDefined()
+    },
+  )
+
+  it.each(['start', 'resume'] as const)(
+    'asks the app about its own notices beside the profile’s hook of that kind on %s',
+    async (kind) => {
+      const theirs = { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] }
+      settingsFile(join(providerHome, 'settings.json'), { hooks: theirs })
+
+      expect((await launch(kind)).hooks?.UserPromptSubmit).toBeUndefined()
+      const options = await launch(kind, providerHome, { keepsNotice: async () => true })
+
+      expect(options.hooks?.UserPromptSubmit).toHaveLength(1)
+      expect(options.settings).toMatchObject({ hooks: theirs })
     },
   )
 

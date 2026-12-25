@@ -10,6 +10,7 @@ import {
 } from '../src/renderer/src/lib/transcript'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import { acceptLiveness, createSessionRecord } from '../src/renderer/src/lib/session-record'
+import AppMessageEntry from '../src/renderer/src/components/AppMessageEntry.vue'
 import QueuedMessage from '../src/renderer/src/components/QueuedMessage.vue'
 
 /**
@@ -47,6 +48,59 @@ function fold(events: Parameters<typeof applyEvent>[1][]): TranscriptState {
 }
 
 const kinds = (state: TranscriptState): string[] => state.items.map((item) => item.kind)
+
+describe('a notice kept while everything is paused', () => {
+  const NOTICE = 'A background task has ended.\n\n<task-notification>b1</task-notification>'
+  const row = async (over: Partial<QueuedItem> = {}, withItsNextMessage = false) => {
+    const item = queued({
+      text: NOTICE,
+      appNotice: 'background-work-that-ended-in-a-pause',
+      ...over,
+    })
+    const html = await renderToString(
+      createSSRApp({ render: () => h(QueuedMessage as never, { item, withItsNextMessage }) }),
+    )
+    expect(html).not.toContain('task-notification')
+    return html
+  }
+
+  it('says when the agent hears about it, and can be cancelled', async () => {
+    const html = await row()
+    expect(html).toContain('A background task has ended. The agent hears about it after Resume.')
+    expect(html).toContain('held · not sent')
+    expect(html).toContain('data-cy="cancel-queued"')
+  })
+
+  it('folds to its own first line once the agent has it', async () => {
+    const html = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(AppMessageEntry as never, {
+            item: {
+              kind: 'appNotice',
+              id: 'notice_1',
+              notice: 'background-work-that-ended-in-a-pause',
+              text: NOTICE,
+              at: 1_700_000_000_000,
+            },
+          }),
+      }),
+    )
+    const line = /data-cy="exchange-preview"[^>]*>([^<]*)</.exec(html)?.[1]
+    expect(line).toBe('A background task has ended.')
+  })
+
+  it('promises nothing about Resume once it goes with the next message, or was cancelled', async () => {
+    const later = await row({}, true)
+    expect(later).toContain('it goes before the next message')
+    const cancelled = await row({ outcome: 'cancelled' })
+    expect(cancelled).toContain('you cancelled it')
+    for (const html of [later, cancelled]) {
+      expect(html).toContain('A background task has ended.')
+      expect(html).not.toContain('Resume')
+    }
+  })
+})
 
 describe('the fold: a queued message is not a turn', () => {
   it('shows it as its own kind, never as a user bubble', () => {

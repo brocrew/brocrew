@@ -25,6 +25,7 @@ import type { ClaudeFinalAnswers } from './final-answers'
 import { isRecord, readField, readNumber, readString } from '../wire-values'
 import { backgroundWorkEvents } from './normalize-parts/background-work-events'
 import { subAgentEvent, workflowRunEvent } from './normalize-parts/task-events'
+import { KEPT_BY_THE_APP } from './own-notices'
 import {
   informationalLevel,
   informationalWarning,
@@ -271,6 +272,12 @@ export function normalizeMessage(
           },
         ]
       }
+      // The app kept Claude's own notice, so there is nothing here to tell anybody.
+      if (
+        message.subtype === 'informational' &&
+        readString(message, 'content').includes(KEPT_BY_THE_APP)
+      )
+        return []
       if (message.subtype === 'informational' && informationalLevel(message) === 'warning') {
         return [{ type: 'error', message: informationalWarning(message), fatal: false }]
       }

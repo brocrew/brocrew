@@ -979,17 +979,14 @@ export class RuntimeHost implements LiveHost {
       publishOurs: (session, event) => this.publishOurs(session, event),
       theWorldMoved: (what) => this.theWorldMoved(what),
       theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
-      showTheWindowsLookingAt: (sessionId, message) =>
-        this.ledgerWrites.showTheWindowsLookingAt(sessionId, message),
+      showTheWindowsLookingAt: (...args) => this.ledgerWrites.showTheWindowsLookingAt(...args),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
       emitOurs: (session, message) => this.emitOurs(session, message),
-      holdUntilItStarts: (sessionId, text, facts, kind, kept) =>
-        this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept),
+      holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
       keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
       runsNow: (sessionId) => this.runsNow(sessionId),
       ensureRunning: (sessionId, window) => this.deliveryAndWindow.ensureRunning(sessionId, window),
-      reopenForItsTools: (conversation, told) =>
-        this.resuming.reopenForItsTools(conversation, told),
+      reopenForItsTools: (...args) => this.resuming.reopenForItsTools(...args),
       now: () => this.now(),
     })
     this.conversationInspection = new ConversationInspection(this.deps, {
@@ -2235,6 +2232,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly serviceStarts: ServiceStarts = new ServiceStarts(() => this.deps, {
+    startsATurn: (...args) => this.heldQueue.startsATurn(...args),
     queuedAhead: (...args) => this.serviceStarts.queuedAhead(...args),
     whenItsActivePieceStalled: (...args) => this.serviceStarts.whenItsActivePieceStalled(...args),
     aCutToContinue: (...args) => this.restartCuts.aCutToContinue(...args),
@@ -3989,6 +3987,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly workCardReads: WorkCardReads = new WorkCardReads(() => this.deps, {
+    startsATurn: (...args) => this.heldQueue.startsATurn(...args),
     slots: () => this.slots,
     startsInFlight: () => this.startsInFlight,
     arrivals: () => this.arrivals,
@@ -4065,6 +4064,7 @@ export class RuntimeHost implements LiveHost {
     instructionContext: (...args) => this.launchInstructionFacts.instructionContext(...args),
     theSelectedModel: (...args) => this.agentBookAndModels.theSelectedModel(...args),
     agentToolsForSession: (...args) => this.agentToolsForSession(...args),
+    keepsNotice: (...asked) => this.ledgerWrites.keepsNotice(...asked, this.everythingPaused),
     awaitLaunch: (...args) => this.launching.awaitLaunch(...args),
     runtimeWithPlugins: (...args) => this.runtimeWithPlugins(...args),
     addressOf: (...args) => this.addressOf(...args),
@@ -5035,8 +5035,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly queuedDeliveries = new QueuedDeliveries(() => this.deps, {
     prepareTurnBlock: (session, piece) => this.prepareTurnBlock(session, piece),
-    anEarlierPressIsUnsettled: (conversation, pressed) =>
-      this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed),
+    anEarlierPressIsUnsettled: (...args) => this.sendAndQueue.anEarlierPressIsUnsettled(...args),
     slots: () => this.slots,
     deliveryWaitMs: () => this.deliveryWaitMs,
     profileOf: () => this.profileOf,
@@ -5202,8 +5201,8 @@ export class RuntimeHost implements LiveHost {
   private readonly heldQueue: HeldQueue = new HeldQueue(() => this.deps, {
     paused: () => this.everythingPaused.paused,
     isToBeClosedThere: (id) => this.serverConversations.isToBeClosedThere(id),
-    anEarlierPressIsUnsettled: (conversation, pressed) =>
-      this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed),
+    wasClosedSinceItsWords: (id) => this.serverConversations.wasClosedSinceItsWords(id),
+    anEarlierPressIsUnsettled: (...args) => this.sendAndQueue.anEarlierPressIsUnsettled(...args),
     aContinuationLetGo: (...args) => this.restartCuts.aContinuationLetGo(...args),
     aServiceBrief: (...args) => this.serviceStarts.aServiceBrief(...args),
     compactBeforeTheNextInput: (...args) =>
@@ -5556,6 +5555,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly compactionRequests = new CompactionRequests(() => this.deps, {
+    startsATurn: (...args) => this.heldQueue.startsATurn(...args),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     paused: (): boolean => this.everythingPaused.paused,
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
@@ -5939,6 +5939,7 @@ export class RuntimeHost implements LiveHost {
       forgetItsWakeUp: (conversation) => this.forgetItsWakeUp(conversation),
       handOnWhatItHeld: (session) => this.heldQueue.handOnWhatItHeld(session),
       hasRunnableMessagesWaitingIn: (sessionId) => this.hasRunnableMessagesWaitingIn(sessionId),
+      startsATurn: (...args) => this.heldQueue.startsATurn(...args),
       moveTheListing: () => this.moveTheListing(),
       moveThePersons: () => this.moveThePersons(),
       now: () => this.now(),
@@ -5957,8 +5958,7 @@ export class RuntimeHost implements LiveHost {
       aLaunchThatWroteNothing: (session, ending) =>
         this.deleteAndArchive.aLaunchThatWroteNothing(session, ending),
       emitOurs: (session, message) => this.emitOurs(session, message),
-      showTheWindowsLookingAt: (sessionId, message) =>
-        this.ledgerWrites.showTheWindowsLookingAt(sessionId, message),
+      showTheWindowsLookingAt: (...args) => this.ledgerWrites.showTheWindowsLookingAt(...args),
       keepLookingWhenItStops: (sessionId, sink) =>
         this.windowLooksAndClaims.keepLookingWhenItStops(sessionId, sink),
     },
@@ -7021,8 +7021,7 @@ export class RuntimeHost implements LiveHost {
         this.deliveryAndWindow.afterWhatArrivedFirst(sessionId, deliver),
       sendAs: (...args) => this.sendBlock.sendAs(...args),
       queueAs: (...args) => this.queuedDeliveries.queueAs(...args),
-      recordedHandover: (sessionId, sink) =>
-        this.windowLooksAndClaims.recordedHandover(sessionId, sink),
+      recordedHandover: (...args) => this.windowLooksAndClaims.recordedHandover(...args),
       attachHeldSession: (sessionId, sink, how) =>
         this.reopenAndAttach.attachHeldSession(sessionId, sink, how),
       aPersonsWindowTakesIt: (sessionId, window) =>
@@ -7107,6 +7106,7 @@ export class RuntimeHost implements LiveHost {
       theSelectedModel: (...args) => this.agentBookAndModels.theSelectedModel(...args),
       sessionLives: () => this.sessionLives,
       agentToolsForSession: (...args) => this.agentToolsForSession(...args),
+      keepsNotice: (...asked) => this.ledgerWrites.keepsNotice(...asked, this.everythingPaused),
       whyNotOurs: (...args) => this.launching.whyNotOurs(...args),
       awaitLaunch: (...args) => this.launching.awaitLaunch(...args),
       readThreadLeads: (...args) => this.conversationInspection.readThreadLeads(...args),
@@ -7210,9 +7210,9 @@ export class RuntimeHost implements LiveHost {
 
   private hasRunnableMessagesWaitingIn(sessionId: string): boolean {
     const accepted = this.acceptedWithoutReceipt.get(sessionId)
-    return this.deps.store
-      .messagesWaitingIn(sessionId)
-      .some((row) => !accepted?.has(row.messageId) && isRunnableHeldMessage(row))
+    const waiting = this.deps.store.messagesWaitingIn(sessionId)
+    const free = waiting.filter((row) => !accepted?.has(row.messageId))
+    return this.heldQueue.startsATurn(sessionId, free)
   }
 
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {

@@ -21,6 +21,12 @@ const NOTICE = /^<task-notification>\s*<task-id>[^<]*<\/task-id>/
 
 const NOTICE_END = '</task-notification>'
 
+/** Whether a prompt is only Claude's own notice that background work ended. */
+export function isOnlyANotice(prompt: string): boolean {
+  const end = prompt.indexOf(NOTICE_END)
+  return NOTICE.test(prompt) && end > 0 && !prompt.slice(end + NOTICE_END.length).trim()
+}
+
 type TaskSubtype = 'task_started' | 'task_progress' | 'task_updated' | 'task_notification'
 const isTaskSubtype = (subtype: string): subtype is TaskSubtype =>
   /^task_(started|progress|updated|notification)$/.test(subtype)
@@ -51,8 +57,7 @@ export function subAgentEvent(
     const prompt = readString(message, 'prompt')
     // A background command's notification resumes an ended sub-agent as a repeat start whose prompt
     // is that notification. It is not what the sub-agent was asked, so the earlier input stays.
-    const end = prompt.indexOf(NOTICE_END)
-    const resumed = NOTICE.test(prompt) && end > 0 && !prompt.slice(end + NOTICE_END.length).trim()
+    const resumed = isOnlyANotice(prompt)
     return {
       type: 'sub_agent',
       phase: 'started',
