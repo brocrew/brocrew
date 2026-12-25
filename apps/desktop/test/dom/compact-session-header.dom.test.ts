@@ -124,3 +124,27 @@ it.each([
   expect(full.q('conversation-title').textContent).toBe(`W5 · Build the menu page${suffix}`)
   expect(compact.q('conversation-title').textContent).toBe(`Build the menu page${suffix}`)
 })
+
+it.each([320, 390])('a long agent name leaves the state readable at %i px', async (width) => {
+  const shown = mount(
+    SessionHeader,
+    {
+      session: META,
+      status: 'idle',
+      facets: { doing: 'idle', being: 'live' },
+      desktopActions: false,
+      compact: true,
+      agentName: 'Operations and infrastructure monitoring',
+      goBack: () => {},
+    },
+    { width, height: 250 },
+  )
+  shown.host.style.flexDirection = 'column'
+  await nextTick()
+  const state = shown.q('session-status')
+  expect(state.textContent).toContain('Idle')
+  expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth)
+  const name = shown.host.querySelector<HTMLElement>('.header-agent-name')!
+  expect(name.getClientRects()).toHaveLength(1)
+  expect(name.clientHeight).toBeLessThan(2 * parseFloat(getComputedStyle(name).fontSize))
+})

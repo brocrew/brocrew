@@ -518,8 +518,13 @@ const panelToggleName = computed(() =>
 }
 
 .header-agent-name {
+  overflow: hidden;
+  max-width: 50%;
+  flex: none;
   color: inherit;
   opacity: 0.76;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .session-header.compact .agent-standing .standing-word {
