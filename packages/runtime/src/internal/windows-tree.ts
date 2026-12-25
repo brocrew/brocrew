@@ -135,23 +135,6 @@ export function treeOf(
  */
 export const OBSERVER_READ_LIMIT_MS = 60_000
 
-/** Whether `work` (none: at once) has finished within `ms`; the timer never keeps the app alive. */
-export async function finishesWithin(work: Promise<unknown> | null, ms: number): Promise<boolean> {
-  if (work === null) return true
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      work.then(() => true),
-      new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), ms)
-        timer.unref?.()
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 function listTable(ms: number | null): Promise<TableReading | null> {
   return new Promise((resolve) => {
     try {

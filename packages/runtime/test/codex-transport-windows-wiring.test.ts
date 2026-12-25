@@ -113,9 +113,6 @@ function transport(read: (ms: number | null) => Promise<TableReading | null>) {
 function frame(message: object) {
   app.stdout.emit('data', `${JSON.stringify(message)}\n`)
 }
-function item() {
-  frame({ method: 'item/started', params: {} })
-}
 async function flush() {
   for (let i = 0; i < 12; i++) await Promise.resolve()
 }
@@ -137,116 +134,22 @@ async function closed(value: SpawnCodexTransport) {
   expect(settledAt! - started).toBeLessThanOrEqual(2000)
 }
 
-it('single-flight sampling owes one reread and retains a vanished launcher without adopting its reused PID', async () => {
-  const launcher = { pid: 4812, ppid: 4811, created: born + 100_000n }
-  const descendant = { pid: 4813, ppid: 4812, created: born + 200_000n }
-  const stranger = { pid: 4812, ppid: 1, created: born + 30_000_000n }
-  const strangersChild = { pid: 4814, ppid: 4812, created: born + 40_000_000n }
-  let release!: (value: TableReading) => void
+it('reads nothing while it runs, and leaves alone what a finished command left open', async () => {
+  const command = { pid: 4812, ppid: 4811, created: born + 100_000n }
+  const window = { pid: 4814, ppid: 4813, created: born + 200_000n }
   const read = vi
     .fn<(ms: number | null) => Promise<TableReading | null>>()
-    .mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          release = resolve
-        }),
-    )
-    .mockResolvedValueOnce(reading([launcher]))
-    .mockResolvedValue(reading([descendant, stranger, strangersChild], born + 50_000_000n))
+    .mockResolvedValue(reading([command, window]))
   const value = transport(read)
-  frame({ method: 'turn/started' })
+  frame({ method: 'item/started', params: {} })
+  await flush()
   expect(read).not.toHaveBeenCalled()
-  item()
-  item()
-  item()
-  expect(read).toHaveBeenCalledExactlyOnceWith(null)
-  release(reading([launcher], born + 10_000_000n))
-  await flush()
-  expect(read.mock.calls).toEqual([[null], [null]])
-  running.add(descendant.pid)
-  let quiet = false
-  void value.quiesced.then(() => {
-    quiet = true
-  })
-  await closed(value)
-  expect(ender.stdin.end).toHaveBeenCalledExactlyOnceWith(`4813:${descendant.created}|1960\n`)
-  expect(read.mock.calls[2]).toEqual([500])
-  expect(console.warn).not.toHaveBeenCalled()
-  expect(app.kill).not.toHaveBeenCalled()
-  expect(value.pid).toBeUndefined()
-  expect(quiet).toBe(true)
-  expect(spawn).toHaveBeenCalledTimes(2)
-})
-
-it('a rejected and then unavailable sample releases single-flight state and leaves responses usable', async () => {
-  const read = vi
-    .fn<(ms: number | null) => Promise<TableReading | null>>()
-    .mockRejectedValueOnce(new Error('fictional sampling failure'))
-    .mockResolvedValueOnce(null)
-    .mockResolvedValue(reading([]))
-  const value = transport(read)
-  item()
-  await flush()
-  item()
-  await flush()
-  const response = value.request('fictional/request', {})
-  expect(() =>
-    app.stdin.emit('error', Object.assign(new Error('fictional pipe'), { code: 'EPIPE' })),
-  ).not.toThrow()
-  frame({ id: 1, result: { recovered: true } })
-  await expect(response).resolves.toEqual({ recovered: true })
-  expect(read.mock.calls).toEqual([[null], [null]])
+  running.add(command.pid)
+  running.add(window.pid)
   await closed(value)
   await value.quiesced
-  expect(ender.stdin.end).toHaveBeenCalledExactlyOnceWith()
+  expect(ender.stdin.end).toHaveBeenCalledExactlyOnceWith(`4812:${command.created}|1960\n`)
   expect(console.warn).not.toHaveBeenCalled()
-})
-
-it('retains at most 4096 identities and refreshes a known launcher cutoff without evicting another identity', async () => {
-  const rows = Array.from({ length: 4096 }, (_, index) => ({
-    pid: 10_000 + index,
-    ppid: 4811,
-    created: born + BigInt(index + 1),
-  }))
-  const newest = { pid: 20_000, ppid: 4811, created: born + 9000n }
-  const laterChild = { pid: 20_001, ppid: rows[1]!.pid, created: born + 25_000_000n }
-  const read = vi
-    .fn<(ms: number | null) => Promise<TableReading | null>>()
-    .mockResolvedValueOnce(reading(rows))
-    .mockResolvedValueOnce(reading([rows[1]!], born + 30_000_000n))
-    .mockResolvedValueOnce(reading([newest], born + 40_000_000n))
-    .mockResolvedValueOnce(reading([laterChild], born + 50_000_000n))
-    .mockResolvedValue(null)
-  const value = transport(read)
-  item()
-  await flush()
-  item()
-  await flush()
-  item()
-  await flush()
-  item()
-  await flush()
-  for (const row of [...rows, newest, laterChild]) running.add(row.pid)
-  let quiet = false
-  void value.quiesced.then(() => {
-    quiet = true
-  })
-  await closed(value)
-  const targets = (ender.stdin.end.mock.calls[0]![0] as string).split('|')[0]!.split(' ')
-  expect(targets).toHaveLength(4096)
-  expect(targets).not.toContain(`${rows[0]!.pid}:${rows[0]!.created}`)
-  expect(targets).not.toContain(`${rows[1]!.pid}:${rows[1]!.created}`)
-  expect(targets).toContain(`${rows[2]!.pid}:${rows[2]!.created}`)
-  expect(targets).toContain(`${newest.pid}:${newest.created}`)
-  expect(targets).toContain(`${laterChild.pid}:${laterChild.created}`)
-  expect(quiet).toBe(false)
-  expect(console.warn).toHaveBeenCalledExactlyOnceWith(
-    'codex app-server 4811: the process table was not read in time, so only the processes found before were ended; what it started since may still be running',
-  )
-  running.clear()
-  running.add(rows[0]!.pid)
-  await vi.advanceTimersByTimeAsync(200_000)
-  expect(quiet).toBe(false)
 })
 
 it.each(['alive', 'failed'] as const)(
@@ -292,21 +195,16 @@ it('ends an uncooperative leader through its child handle and waits for that exi
   expect(console.warn).not.toHaveBeenCalled()
 })
 
-it('a table that never answers reaches the reserve deadline using only previously observed identities', async () => {
+it('a table that never answers reaches the reserve deadline and ends nothing it did not see', async () => {
   const row = { pid: 4813, ppid: 4811, created: born + 1000n }
   let finish!: (value: TableReading | null) => void
-  const read = vi
-    .fn<(ms: number | null) => Promise<TableReading | null>>()
-    .mockResolvedValueOnce(reading([row]))
-    .mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        }),
-    )
+  const read = vi.fn<(ms: number | null) => Promise<TableReading | null>>().mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
   const value = transport(read)
-  item()
-  await flush()
   running.add(row.pid)
   let settled = false
   const closing = value.close().then(() => {
@@ -317,7 +215,7 @@ it('a table that never answers reaches the reserve deadline using only previousl
   expect(ender.stdin.end).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(1)
   await closing
-  expect(ender.stdin.end).toHaveBeenCalledExactlyOnceWith(`4813:${row.created}|1500\n`)
+  expect(ender.stdin.end).toHaveBeenCalledExactlyOnceWith()
   expect(console.warn).toHaveBeenCalledOnce()
   finish(null)
   await flush()
@@ -348,7 +246,6 @@ it('a spawn without a PID settles exit and close without starting an ending help
   app.pid = undefined
   const read = vi.fn(async () => reading([]))
   const value = transport(read)
-  item()
   app.emit('error', new Error('fictional unavailable program'))
   await value.close()
   await value.exited
@@ -445,24 +342,6 @@ it('keeps post-stop table reads single-flight while a slow reading is outstandin
   }
 })
 
-it('🔴 releases after persistent failures even when the background sample never finishes', async () => {
-  const read = vi
-    .fn<(ms: number | null) => Promise<TableReading | null>>()
-    .mockImplementationOnce(() => new Promise(() => {}))
-    .mockResolvedValue(null)
-  const value = transport(read)
-  let quiet = false
-  void value.quiesced.then(() => {
-    quiet = true
-  })
-  item()
-  await closed(value)
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(quiet).toBe(false)
-  await vi.advanceTimersByTimeAsync(400_000)
-  expect(quiet).toBe(true)
-})
-
 it('joins a stop reading that outlasted its budget before observing again', async () => {
   let finish!: (value: TableReading | null) => void
   const read = vi
@@ -517,13 +396,11 @@ it('does not release on table failures while a known or reused PID remains alive
   const owned = { pid: 4813, ppid: 4811, created: born + 1000n }
   const read = vi
     .fn<(ms: number | null) => Promise<TableReading | null>>()
-    .mockResolvedValue(reading([owned]))
+    .mockResolvedValueOnce(reading([owned]))
+    .mockResolvedValue(null)
   const value = transport(read)
-  item()
-  await flush()
   running.add(owned.pid)
   outcomes.set(`4813:${owned.created}`, 'failed')
-  read.mockResolvedValue(null)
   let quiet = false
   void value.quiesced.then(() => {
     quiet = true
