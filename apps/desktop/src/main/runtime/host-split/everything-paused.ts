@@ -25,8 +25,9 @@ interface EverythingPausedHost {
   heldAtAStop(): Iterable<string>
   /** The window's Stop, as its button presses it. */
   interrupt(sessionId: string, by: Caller): Promise<void>
-  /** The window's Close, as its button presses it. */
+  /** The window's Close, once {@link noteClosed} has written down that a person pressed it. */
   close(sessionId: string, by: Caller): Promise<void>
+  noteClosed(sessionId: string, by: Caller): void
   /** Sends what a conversation holds: flushed if it runs, started for it if it has stopped. */
   release(sessionId: string): void
   /** Runs a compaction that waits for the conversation to be free, if one does. */
@@ -91,6 +92,8 @@ export class EverythingPaused {
   /** What a server that is away runs is not over yet: until it is, the stop is only asked. */
   private async end(id: string, by: Caller): Promise<void> {
     const later = this.host.closesOnceItsServerIsBack(id)
+    // Before any wait: after a quit, its record alone says it is to be closed there.
+    this.host.noteClosed(id, by)
     if (later === false || !(await later)) return this.host.close(id, by)
     const session = this.host.slots().get(id)?.session
     if (!session) this.host.stopOnceItsServerIsBack(id, by)

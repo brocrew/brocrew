@@ -43,6 +43,8 @@ type HeldQueueDeps = Pick<RuntimeHostDeps, 'store'>
 interface HeldQueueHost {
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
+  /** Emergency stop is still to close it on its server: words go to its next program. */
+  isToBeClosedThere(sessionId: string): boolean
   anEarlierPressIsUnsettled(conversation: string, pressed: PressStamp): boolean
   aContinuationLetGo(conversation: string, noticeId: string, why: NotContinuedBecause): void
   aServiceBrief(session: HostedSession, queued: QueuedMessage): boolean
@@ -249,6 +251,7 @@ export class HeldQueue {
   immediateSendCanGo(session: HostedSession): boolean {
     return (
       !this.host.paused() &&
+      !this.host.isToBeClosedThere(session.id) &&
       session.explicitCompaction === undefined &&
       session.compactionWhenIdle === undefined &&
       session.mailbox.every(

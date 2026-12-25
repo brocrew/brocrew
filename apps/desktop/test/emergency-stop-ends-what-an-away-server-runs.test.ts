@@ -151,6 +151,89 @@ describe.each(['codex', 'claude'] as const)(
       nothingRunsThere()
     })
 
+    const openedAgain = async () => {
+      await quit()
+      app = opened()
+      // Its own first question to the server is over once this one is.
+      for (const id of both()) await command({ kind: 'look', sessionId: id, checkStatus: true })
+    }
+    const goesToItsNextProgram = async (words: string) => {
+      await vi.waitFor(() => expect(send).toHaveBeenCalled())
+      nothingRunsThere()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(send).toHaveBeenCalledOnce()
+      expect(there).not.toContain(send.mock.contexts[0])
+      expect(send.mock.calls[0]![0]).toContain(words)
+    }
+
+    it.each(['as it ran', 'after it was opened again'])(
+      'pressed %s, and BroCrew was quit before the server was back: ends both',
+      async (when) => {
+        await theLinkIsLost()
+        if (when === 'after it was opened again') await openedAgain()
+        await press()
+        await openedAgain()
+        for (const id of both())
+          expect(await shown(id)).toMatchObject({ state: 'disconnected', stopRequested: true })
+        expect(runThere()).toBe(2)
+        await theServerIsBack()
+        nothingRunsThere()
+        await command({ kind: 'pause', act: 'resume' })
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        expect(send).not.toHaveBeenCalled()
+      },
+    )
+
+    it('BroCrew was quit while its server was still being asked: ends both the same', async () => {
+      made.theLinkGoesSilent()
+      const pressed = Promise.resolve(press()).catch(() => {})
+      await openedAgain()
+      await pressed
+      await theServerIsBack()
+      nothingRunsThere()
+    })
+
+    it('words written after the stop, and then BroCrew was quit: they go to its next program', async () => {
+      await theLinkIsLost()
+      await press()
+      await command({ kind: 'pause', act: 'resume' })
+      await command({ kind: 'queueMessage', sessionId: atRest, text: 'Water the plants.' })
+      await openedAgain()
+      expect(send).not.toHaveBeenCalled()
+      await theServerIsBack()
+      await goesToItsNextProgram('Water the plants.')
+    })
+
+    it('words that reached one after the stop: it is met again and goes on', async () => {
+      await theLinkIsLost()
+      await press()
+      await quit()
+      // As an earlier version of BroCrew leaves it, which meets it again and passes them on.
+      const { store } = made.world
+      const reached = { type: 'user_turn', text: 'Water the plants.' } as const
+      store.append(atRest, store.nextOrdinal(atRest), reached, Date.now())
+      void there[1]!.send(reached.text)
+      await openedAgain()
+      expect(await shown(atRest)).not.toHaveProperty('stopRequested')
+      await theServerIsBack()
+      expect(there.map((one) => one.status() === 'ended')).toEqual([true, false])
+    })
+
+    it.each(['send', 'queueMessage'])(
+      'words written (%s) while its server is still being asked: they go to its next program',
+      async (kind) => {
+        const answer = deferredRelease()
+        made.holdStatusReply(() => answer.promise)
+        await press()
+        await command({ kind: 'pause', act: 'resume' })
+        await command({ kind, sessionId: atRest, text: 'Water the plants.' })
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        expect(send).not.toHaveBeenCalled()
+        answer.release()
+        await goesToItsNextProgram('Water the plants.')
+      },
+    )
+
     it('Stop now leaves the one at rest alone', async () => {
       await theLinkIsLost()
       await command({ kind: 'pause', act: 'stopTurns' })

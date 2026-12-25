@@ -143,8 +143,25 @@ export class ServerConversationRecovery {
     this.afterRestart = this.deps.store
       .startupRepairOwners('unfinished')
       .filter((id) => !elsewhere.has(id) && !this.host.slot(id) && this.needsStatus(id))
+    for (const id of this.afterRestart) if (this.wasClosedSinceItsWords(id)) this.toClose.add(id)
     this.refreshRetry()
     await this.retryDisconnected()
+  }
+
+  /**
+   * A close is the last thing asked of it: its program started before, and no words have reached
+   * it since. Those that wait go to its next program.
+   */
+  private wasClosedSinceItsWords(sessionId: string): boolean {
+    const newest = this.deps.store.newestOfType
+    const from = Math.max(
+      newest?.(sessionId, 'launched')?.ordinal ?? 0,
+      newest?.(sessionId, 'user_turn')?.ordinal ?? 0,
+    )
+    let row = newest?.(sessionId, 'user_command', undefined, from)
+    while (row?.event.type === 'user_command' && row.event.command !== 'closed')
+      row = newest?.(sessionId, 'user_command', row.ordinal, from)
+    return row != null
   }
 
   private retryIds(): string[] {
@@ -202,6 +219,8 @@ export class ServerConversationRecovery {
       this.host.recordChanged(sessionId)
       return true
     }
+    // It is closed whatever its server answers: what waits is handed to its next program.
+    session.holdingQueue += 1
     if (session.liveness.current.state !== 'disconnected') {
       let late = false
       const answered = ask().then(
