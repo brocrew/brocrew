@@ -1,8 +1,10 @@
 import { shallowReactive } from 'vue'
 import {
   HELD_MESSAGES_PER_READ,
+  heldMessageState,
   type HeldMessage,
   type HeldMessageFate,
+  type HeldMessageState,
 } from '../../../shared/held-messages'
 import { oneReadAtATime } from './one-read-at-a-time'
 import { readOrNull } from './read-or-null'
@@ -16,7 +18,7 @@ export interface HeldMessages {
   mayHaveMoved(): void
 }
 
-const SETTLED: ReadonlySet<HeldMessageFate | undefined> = new Set<HeldMessageFate | undefined>([
+const SETTLED: ReadonlySet<HeldMessageState | undefined> = new Set<HeldMessageState | undefined>([
   'sent',
   'not-sent',
   'maybe-sent',
@@ -37,7 +39,7 @@ export function createHeldMessages(
     await Promise.resolve()
     const open = [...shown.values()]
       .map((one) => one.message)
-      .filter((message) => !SETTLED.has(fates.get(message.messageId)))
+      .filter((message) => !SETTLED.has(heldMessageState(fates.get(message.messageId))))
     for (let at = 0; at < open.length; at += HELD_MESSAGES_PER_READ) {
       const asked = open.slice(at, at + HELD_MESSAGES_PER_READ)
       const answer = await readOrNull(() => read(asked))
@@ -55,7 +57,7 @@ export function createHeldMessages(
       const one = shown.get(message.messageId) ?? { message, rows: 0 }
       one.rows += 1
       shown.set(message.messageId, one)
-      if (!SETTLED.has(fates.get(message.messageId))) void reread()
+      if (!SETTLED.has(heldMessageState(fates.get(message.messageId)))) void reread()
       return () => {
         one.rows -= 1
         if (one.rows === 0) shown.delete(message.messageId)

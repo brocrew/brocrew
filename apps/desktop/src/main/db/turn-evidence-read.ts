@@ -279,7 +279,14 @@ export function createTurnEvidenceRead(
       const { held, endings } = theseRowsSay(rows.get(to)?.get(messageId) ?? [])
       if (endings.some((said) => said['reason'] === 'sent')) return 'sent'
       if (endings.some(mayHaveArrived)) return 'maybe-sent'
-      if (endings.length > 0) return 'not-sent'
+      const ending = endings.at(-1)
+      if (ending !== undefined) {
+        const detail = ending['detail']
+        const reason = typeof detail === 'string' ? detail.trim() : ''
+        if (reason !== '') return { state: 'not-sent', reason }
+        if (ending['reason'] === 'cancelled') return { state: 'not-sent', reason: 'cancelled' }
+        return 'not-sent'
+      }
       return held ? 'waiting' : 'not-found'
     })
   }

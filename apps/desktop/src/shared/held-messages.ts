@@ -9,7 +9,14 @@ export interface HeldMessage {
  * it was going out, or went on to the conversation that took the receiver's place. `not-found` is a
  * message its rows do not name, or a conversation that is gone.
  */
-export type HeldMessageFate = 'waiting' | 'sent' | 'not-sent' | 'maybe-sent' | 'not-found'
+export type HeldMessageState = 'waiting' | 'sent' | 'not-sent' | 'maybe-sent' | 'not-found'
+
+export type HeldMessageFate =
+  HeldMessageState | { readonly state: 'not-sent'; readonly reason: string }
+
+export function heldMessageState(fate: HeldMessageFate | undefined): HeldMessageState | undefined {
+  return typeof fate === 'object' ? fate.state : fate
+}
 
 /** Most messages one read asks about. */
 export const HELD_MESSAGES_PER_READ = 200

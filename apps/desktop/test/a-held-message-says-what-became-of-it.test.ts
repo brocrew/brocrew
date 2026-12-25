@@ -69,7 +69,7 @@ describe('what the receiver’s rows say', () => {
     announced = []
     await host.cancelQueuedMessage(target, taken.messageId, world.window)
     await waitFor(() => announced.includes('persons'), 'the window to hear of the one taken back')
-    expect(await ask(goes, taken)).toEqual(['waiting', 'not-sent'])
+    expect(await ask(goes, taken)).toEqual(['waiting', { state: 'not-sent', reason: 'cancelled' }])
 
     announced = []
     turn.resolve()
@@ -78,15 +78,14 @@ describe('what the receiver’s rows say', () => {
       'the held message to go out',
     )
     await waitFor(() => announced.includes('persons'), 'the window to hear that it went out')
-    expect(await ask(goes, taken)).toEqual(['sent', 'not-sent'])
+    expect(await ask(goes, taken)).toEqual(['sent', { state: 'not-sent', reason: 'cancelled' }])
   })
 
   it.each<[HeldMessageFate, readonly object[]]>([
     ['waiting', [{ type: 'message_queued' }]],
     ['sent', [{ type: 'message_queued' }, { type: 'message_unqueued', reason: 'sent' }]],
-    ['not-sent', [{ type: 'message_queued' }, { type: 'message_unqueued', reason: 'cancelled' }]],
     [
-      'not-sent',
+      { state: 'not-sent', reason: A_RESTART_LEFT_THE_MESSAGE_WAITING },
       [
         { type: 'message_queued' },
         {
@@ -96,6 +95,7 @@ describe('what the receiver’s rows say', () => {
         },
       ],
     ],
+    ['not-sent', [{ type: 'message_queued' }, { type: 'message_unqueued', reason: 'abandoned' }]],
     ['maybe-sent', [{ type: 'message_queued' }, { type: 'message_unqueued', reason: 'handover' }]],
     [
       'maybe-sent',
@@ -150,10 +150,11 @@ describe('what the window asks', () => {
     expect(held.fateOf('msg_1')).toBe('waiting')
 
     answers.set('msg_1', 'sent')
-    answers.set('msg_2', 'not-sent')
+    const cancelled = { state: 'not-sent', reason: 'cancelled' } as const
+    answers.set('msg_2', cancelled)
     held.mayHaveMoved()
     await settle()
-    expect([1, 2, 3].map((n) => held.fateOf(`msg_${n}`))).toEqual(['sent', 'not-sent', 'waiting'])
+    expect([1, 2, 3].map((n) => held.fateOf(`msg_${n}`))).toEqual(['sent', cancelled, 'waiting'])
 
     read.mockClear()
     held.mayHaveMoved()
