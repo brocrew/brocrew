@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveMessagePaths, THIS_COMPUTER } from '../src/main/message-paths'
-import { renderChatMarkdown } from '../src/renderer/src/lib/markdown'
+import { renderChatMarkdown, renderChatMarkdownAsWritten } from '../src/renderer/src/lib/markdown'
 import { answerFor, fileManagerWord, pressFailedWords } from '../src/renderer/src/lib/message-paths'
 import type { MessagePath } from '../src/shared/runtime-ipc'
 import {
@@ -46,6 +46,50 @@ describe('the candidates a message names', () => {
     expect(named(`Open \`${windows}\``)[0]).toBe(windows)
     expect(named(`Open ${windows} for details.`)[0]).toBe(windows)
     expect(named('See reports/my report.md for details.')).toContain('reports/my report.md')
+  })
+
+  it('keeps a name with an ampersand whole, in prose and inline code', () => {
+    for (const path of [
+      'C:\\Users\\Jörg Müller\\OneDrive - Firma GmbH\\Geschäft & Pläne\\Übersicht März.txt',
+      '/Users/fictional/Smith & Sons/my report.md',
+    ]) {
+      for (const text of [`See ${path} for details.`, `See \`${path}\` for details.`]) {
+        expect(named(text)[0]).toBe(path)
+        const html = renderChatMarkdown(text)
+        const marked = markPathsIn(
+          html,
+          (asked) => (asked === path ? FOUND(path, { absolute: path }) : undefined),
+          MAC,
+        )
+        const shown = path.replaceAll('&', '&amp;')
+        expect(marked).toContain(`data-message-path="${shown}"`)
+        expect(marked).toContain(`data-message-path-copy="${shown}"`)
+        // Nothing else changes: without its controls the message reads as it did.
+        expect(
+          marked.replace(/<(?:span|button)[^>]*>|<\/(?:span|button)>|<svg.*?<\/svg>/g, ''),
+        ).toBe(html)
+      }
+    }
+    // Markdown reads `\\&` as an escape and takes the backslash away, right before the ampersand.
+    const escapedOne = 'C:\\Users\\Jörg\\& Söhne\\Notiz.md'
+    const written = renderChatMarkdownAsWritten(`See ${escapedOne} for details.`)
+    expect(pathsNamedIn(written)).toContain(escapedOne)
+    expect(
+      markPathsIn(
+        renderChatMarkdown(`See ${escapedOne} for details.`),
+        (asked) => (asked === escapedOne ? FOUND(escapedOne, { absolute: escapedOne }) : undefined),
+        MAC,
+        written,
+      ),
+    ).toContain(`data-message-path="${escapedOne.replace('&', '&amp;')}"`)
+    expect(named('R&D/notes.md')).toEqual(['R&D/notes.md'])
+    expect(named('src/one.ts & src/two.ts')).toEqual(
+      expect.arrayContaining(['src/one.ts', 'src/two.ts']),
+    )
+    const plain = renderChatMarkdown(
+      'Salt & pepper, [here](https://example.com/?a=1&b=2) & <there>',
+    )
+    expect(markPathsIn(plain, () => undefined, MAC)).not.toMatch(/&amp;amp;|\uFDD1/)
   })
 
   it('keeps both paths on one line and bounds expansions without losing later document candidates', () => {
@@ -258,6 +302,14 @@ describe('a file named without its folder, in the words of the conversation’s 
 
   it('is not taken from the end of a path with spaces', () => {
     expect(own('See docs/My report.md')).not.toContain('report.md')
+  })
+
+  it('keeps its ampersand, and is not taken for the file named by what follows it', () => {
+    expect(own('The plan is in R&D.md.')).toEqual(['R&D.md'])
+    const known = (text: string): MessagePath => FOUND(text)
+    const html = markPathsIn(renderChatMarkdown('See R&D.md.'), known, MAC, undefined, true)
+    expect(html).toContain('data-message-path="R&amp;D.md"')
+    expect(html.match(/data-message-path="/g)).toHaveLength(1)
   })
 
   it('is a file, never a folder, and nothing without an extension', () => {
