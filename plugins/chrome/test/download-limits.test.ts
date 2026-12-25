@@ -22,14 +22,17 @@ function fixture() {
     nativeDir: () => path.join(dir, 'kept'),
     onPolicyFailure: failed,
   })
-  const begin = (guid: string, frameId = 'fern-frame') => {
+  /** Chrome's announcement alone: it counts toward the limit, but only one with a file is cancelled. */
+  const announce = (guid: string, frameId = 'fern-frame') =>
+    session.emit('Browser.downloadWillBegin', { guid, frameId, suggestedFilename: 'paper.txt' })
+  const begin = (guid: string, frameId?: string) => {
     if (!fs.existsSync(path.join(dir, guid)))
       fs.writeFileSync(path.join(dir, guid), 'fictional staged bytes')
-    session.emit('Browser.downloadWillBegin', { guid, frameId, suggestedFilename: 'paper.txt' })
+    announce(guid, frameId)
   }
   const progress = (guid: string, receivedBytes: number, state = 'inProgress', totalBytes = 0) =>
     session.emit('Browser.downloadProgress', { guid, receivedBytes, totalBytes, state })
-  return { dir, session, router, failed, begin, progress }
+  return { dir, session, router, failed, announce, begin, progress }
 }
 it('reports only advancing received bytes for the owning active capture', async () => {
   const h = fixture()
@@ -93,7 +96,10 @@ it('keeps unclaimed downloads after the former hourly count, across browser gene
 })
 it('keeps 500 active records bounded and cancels only the overflow', async () => {
   const h = fixture()
-  for (let i = 0; i < 500; i++) h.begin(`fern-${i}`)
+  // A wrong cancel shows on the oldest and on the last one allowed. 501 files took 12 s on Windows.
+  h.begin('fern-0')
+  for (let i = 1; i < 499; i++) h.announce(`fern-${i}`)
+  h.begin('fern-499')
   h.begin('fern-overflow')
   await flush()
   expect(h.session.send.mock.calls).toEqual([['Browser.cancelDownload', { guid: 'fern-overflow' }]])
@@ -111,7 +117,7 @@ it('successful tool captures do not fill the record cap', async () => {
   const h = fixture()
   for (let i = 0; i < 501; i++) {
     const capture = h.router.capture(async () => new Set(['fern-frame']))
-    h.begin(`fern-tool-${i}`)
+    h.announce(`fern-tool-${i}`)
     await flush()
     // The tool saved and removed its artifact; its CDP completion can arrive late.
     capture.end(true, `fern-tool-${i}`)
