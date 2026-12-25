@@ -311,7 +311,7 @@ const providers = computed<Provider[]>(() => [...OFFERED_PROVIDERS])
           v-model="name"
           type="text"
           :maxlength="AGENT_DISPLAY_NAME_CHARS"
-          placeholder="No name — it is shown as its name on disk"
+          :placeholder="namingBroBot ? profileLabel(folded) : 'Blank: BroCrew picks a name'"
           data-cy="new-agent-name"
           @input="touched"
         />
