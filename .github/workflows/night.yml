@@ -1,0 +1,30 @@
+name: A night on a server
+on: { push: { branches: [scratch-night] } }
+permissions: { contents: read }
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    strategy: { fail-fast: false, matrix: { include: [{ provider: claude, part: night, scale: 0.06, rounds: '0', sha: 499bdf7a01e1ffe54055fa28e73287b38b21efa1 }, { provider: codex, part: night, scale: 0.06, rounds: '0', sha: 499bdf7a01e1ffe54055fa28e73287b38b21efa1 }, { provider: claude, part: press, scale: 1, rounds: '60', sha: 499bdf7a01e1ffe54055fa28e73287b38b21efa1 }, { provider: codex, part: press, scale: 1, rounds: '60', sha: 499bdf7a01e1ffe54055fa28e73287b38b21efa1 }] } }
+    env: { KIND: every, PROVIDER: '${{ matrix.provider }}', PART: '${{ matrix.part }}', QUEUE: '0', SCALE: '${{ matrix.scale }}', ROUNDS: '${{ matrix.rounds }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - run: |
+          cp -r measure /tmp/measure; git fetch -q origin ${{ matrix.sha }}; git checkout -q ${{ matrix.sha }}; mkdir -p measure; cp /tmp/measure/* measure/; chmod +x measure/servers.sh
+          set -o pipefail; measure/servers.sh up > servers.log 2>&1 & up=$!
+          pnpm install --frozen-lockfile 2>&1 | tail -2; pnpm run build 2>&1 | tail -2; if ! wait $up; then cat servers.log; exit 1; fi; tail -5 servers.log
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 > /dev/null || true
+          cp measure/walk.mjs apps/desktop/smoke/walk.mjs; mkdir -p shots
+          # a stand-in model for this machine's own Claude; nothing here can reach a provider
+          sudo mkdir -p /etc/claude-code; sudo cp measure/managed-settings.json /etc/claude-code/; sudo mkdir -p /etc/codex; printf 'openai_base_url = "http://127.0.0.1:8765/v1"\n' | sudo tee /etc/codex/config.toml > /dev/null; echo '127.0.0.1 api.anthropic.com api.openai.com chatgpt.com' | sudo tee -a /etc/hosts > /dev/null
+          nohup node measure/mock.mjs 8765 "$PWD/local-turns.log" > /dev/null 2>&1 &
+          export ELECTRON="$PWD/apps/desktop/node_modules/electron/dist/electron"; ls "$ELECTRON" || node apps/desktop/node_modules/electron/install.js
+          timeout 20700 xvfb-run -a -s "-screen 0 1280x900x24" node apps/desktop/smoke/walk.mjs 2>&1 | cut -c1-2200 | tee shots/walk.log; echo LOCAL TURNS; grep turn local-turns.log | cut -c1-300
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'night-${{ matrix.provider }}-${{ matrix.part }}-${{ matrix.scale }}', path: shots, retention-days: 5 }

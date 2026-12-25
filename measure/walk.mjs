@@ -1,0 +1,1225 @@
+import { _electron } from 'playwright'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, cpSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+const here = resolve(import.meta.dirname, '../../..'), shots = join(here, 'shots'); mkdirSync(shots, { recursive: true })
+const KIND = process.env.KIND, root = realpathSync(mkdtempSync(join(tmpdir(), 'a-'))), t0 = Date.now()
+const CASE = KIND === 'restart' ? 'program' : KIND.startsWith('gap') ? 'network' : KIND.startsWith('local') ? 'program' : KIND
+let mark = t0
+const log = (...said) => console.log('STEP', ((Date.now() - t0) / 1000).toFixed(1) + 's', `[${((Date.now() - mark) / 1000).toFixed(0)}]`, ...said)
+const sh = (...args) => { try { return execFileSync(join(here, 'measure/servers.sh'), args, { encoding: 'utf8', timeout: 90000, maxBuffer: 200 * 1024 * 1024 }).trim() } catch (e) { return 'FAILED ' + String(e.stdout ?? '') + String(e.stderr ?? e).slice(0, 300) } }
+let appDir = join(here, process.env.PART === 'older' || (process.env.PART === 'red' && process.env.QUEUE === '1') || (process.env.PART === 'rules' && process.env.QUEUE === '1') || (process.env.PART === 'asks' && process.env.QUEUE === '3') ? 'other/apps/desktop' : 'apps/desktop')
+const open = async () => {
+  const app = await _electron.launch({ args: [appDir, `--user-data-dir=${join(root, 'data')}`, '--no-sandbox', '--password-store=basic', ...(/drawings|seen/.test(process.env.PART ?? '') ? ['--force-device-scale-factor=2'] : [])], executablePath: process.env.ELECTRON, env: { ...process.env, HOME: root, ANTHROPIC_BASE_URL: 'http://127.0.0.1:8765' }, timeout: 60000 })
+  app.process().stdout.on('data', (d) => String(d).split('\n').filter((l) => /server|link|remote|interrupt|stop|clos|wait|put away|reopen|quit|shut/i.test(l)).forEach((l) => log('APP', l.slice(0, 260))))
+  app.process().stderr.on('data', (d) => String(d).split('\n').filter((l) => /runtime|server|quit|shut/i.test(l) && !/dbus|gpu|gl_|vaapi/i.test(l)).forEach((l) => log('APPERR', l.slice(0, 260))))
+  const page = await app.firstWindow(); await page.waitForFunction(() => window.api?.runtime !== undefined, null, { timeout: 60000 }); await page.setViewportSize({ width: 1280, height: 860 }).catch(() => {})
+  return { app, page }
+}
+let { app, page } = await open()
+const wait = (ms) => page.waitForTimeout(ms)
+const shot = async (name) => { await page.screenshot({ path: join(shots, `${KIND}-${name}.png`) }).catch(() => {}) }
+const words = async (sel = 'body') => (await page.locator(sel).first().innerText({ timeout: 5000 })).replace(/\s+/g, ' ').trim()
+const press = (sel) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return 'none'; if (e.disabled) return 'disabled'; e.click(); return 'ok' }, sel)
+const ids = () => page.evaluate(() => [...document.querySelectorAll('[data-cy^=open-session-]')].map((e) => e.dataset.cy.slice(13)))
+const conv = {}
+let starting = null
+const cancel = () => page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((e) => e.innerText.trim() === 'Cancel' && e.offsetParent); if (!b) return 'none'; b.click(); return 'ok' })
+const start = async (name, tile, box, model, text, mode = 'ask') => {
+  const before = new Set(await ids()), did = []
+  did.push(await press('[data-cy=new-conversation]')); await wait(1200)
+  did.push(await press('[data-cy=model-picker-face]')); await wait(1000)
+  did.push(await press(`[data-cy=model-picker-choose-${tile}]`)); await wait(1000)
+  const pickBox = () => page.evaluate((box) => { const l = [...document.querySelectorAll('[data-cy=model-picker-connection]')].find((e) => e.textContent.includes(box)); if (!l) return 'none'; (l.querySelector('input') ?? l).click(); return 'ok' }, box)
+  let picked = 'none'; await until(async () => (picked = await pickBox()) === 'ok', 45); did.push(picked); await wait(1500)
+  await until(async () => (await page.locator('[data-cy=model-picker-row]').count()) > 0, 45)
+  did.push(await page.evaluate((m) => { const all = [...document.querySelectorAll('[data-cy=model-picker-row]')]; const r = all.find((x) => new RegExp(m, 'i').test(x.dataset.model)) ?? all[0]; if (!r) return 'none'; (r.querySelector('input') ?? r).click(); return r.dataset.model }, model)); await wait(500)
+  did.push(await press('[data-cy=model-picker-take]')); await wait(1000)
+  if (await page.locator('[data-cy=prompt-input]').first().fill(text, { timeout: 5000 }).then(() => false, () => true)) return log('START', name, did.join(' '), 'the box takes no words |', await main())
+  await wait(400)
+  did.push(await press(`[data-cy=choose-${mode}]`)); await wait(400)
+  if (await page.locator('[data-cy=server-folder]').count()) await page.locator('[data-cy=server-folder]').first().fill('/home/walk/w')
+  await until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), KIND === 'local' ? 45 : 2); did.push(await press('[data-cy=send-prompt]')); await wait(1500)
+  const fresh = (await ids()).filter((id) => !before.has(id)); conv[name] = fresh[0]
+  log('START', name, did.join(' '), conv[name] ?? 'no row yet', JSON.stringify(await page.locator('[data-cy=send-blocked]').allInnerTexts().catch(() => [])))
+}
+const go = async (name) => { const r = await press(`[data-cy="open-session-${conv[name]}"]`); await wait(700); return r }
+const main = async () => { const t = await words('main').catch((e) => 'no main ' + String(e).slice(0, 80)); return t.length > 900 ? t.slice(0, 160) + ' … ' + t.slice(-700) : t }
+const buttons = () => page.evaluate(() => ['stop-now', 'interrupt-session', 'queue-prompt', 'send-prompt', 'interrupt-send-prompt'].filter((c) => { const e = document.querySelector(`[data-cy=${c}]`); return e && !e.disabled }).join(','))
+// A conversation whose start has no answer yet has no row: it is on the page for a new one.
+const see = async (name, when, picture = false) => { if (!conv[name] && starting !== name) return log('SEE', name, when, 'no conversation'); if (conv[name]) await go(name); else { await press('[data-cy=new-conversation]'); await wait(700) } log('SEE', name, when, '|', await main(), '| buttons', await buttons()); if (picture) await shot(`${name}-${when}`) }
+const say = async (name, text, how = 'send-prompt') => {
+  await go(name); if (await page.locator('[data-cy=prompt-input]').first().fill(text, { timeout: 5000 }).then(() => false, () => true)) return log('SAY', name, text, 'the box takes no words |', await main())
+  await wait(300)
+  let did = await press(`[data-cy=${how}]`); if (did === 'none') did = 'queued ' + (await press('[data-cy=queue-prompt]'))
+  log('SAY', name, text, how, did); await wait(800)
+}
+const stop = async (name) => { await go(name); const at = Date.now(); const did = await press('[data-cy=interrupt-session]'); log('STOP', name, did); await wait(600); return at }
+const until = async (test, s) => { const from = Date.now(); while (Date.now() - from < s * 1000) { if (await test().catch(() => false)) return ((Date.now() - from) / 1000).toFixed(1) + 's'; await wait(500) } return 'not in ' + s + 's' }
+const at = async (s) => { const left = mark + s * 1000 - Date.now(); if (left > 0) await wait(left) }
+const rail = async () => log('RAIL', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy^=open-session-]')].map((e) => e.dataset.cy.slice(13, 21) + ' ' + (e.closest('li') ?? e).innerText.replace(/\s+/g, ' ').slice(0, 130)))))
+const both = ['claude-box', 'codex-box']
+try {
+  for (const [provider, name, host] of [['claude', 'Claude box', 'claude-box'], ['codex', 'Codex box', 'codex-box'], ['codex', 'Helper box', 'helper-box'], ...(KIND === 'every' ? [['claude', 'Second box', 'helper-box']] : [])]) {
+    const a = await page.evaluate((c) => window.api.runtime.addServerConnection(c), { provider, name, host }); log('added', provider, a.id)
+  }
+  const rows = (tile) => page.evaluate(() => [...document.querySelectorAll('[data-cy=provider-connection]')].map((e) => e.textContent.replace(/\s+/g, ' ').slice(0, 200)).filter((x) => /box/.test(x)))
+  const settle = async (want) => {
+    await press('[data-cy=rail-settings]'); await wait(800); await press('[data-cy=settings-tab-providers]'); await wait(800)
+    for (const tile of ['claude', 'codex']) { await press(`[data-cy=provider-tile-${tile}]`); await wait(800); if (want === /Ready/) { /* asked below */ }
+      await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.innerText.trim() === 'Check again').forEach((b) => b.click()))
+      log(tile, await until(async () => { const s = await rows(); if (s.length === 0) { await press('[data-cy=rail-settings]'); await wait(400); await press('[data-cy=settings-tab-providers]'); await wait(500); await press(`[data-cy=provider-tile-${tile}]`) } return s.length > 0 && s.every((x) => want.test(x)) }, KIND === 'local-short' ? 60 : 240), JSON.stringify(await rows())) }
+  }
+  await settle(/Not signed in|Ready/)
+  for (const b of [...both, 'helper-box']) log('login', b, sh('login', b))
+  await settle(/Ready/)
+  if (KIND === 'every') {
+    // One hanging server beside a healthy one and a local connection, for one provider.
+    const P = process.env.PROVIDER, H = P === 'claude' ? 'Claude box' : 'Codex box', hung = P === 'claude' ? 'claude-box' : 'codex-box', OK = P === 'claude' ? 'Second box' : 'Helper box', LOCAL = 'This computer'
+    // Codex isn't bundled for Linux, so the connection on this computer is a Claude one in both walks.
+    const key = 'sk-ant-fictional-walk-not-a-real-key', of = (box) => (box === LOCAL ? 'claude' : box === 'Helper box' ? 'codex' : P), modelOf = (box) => (of(box) === 'claude' ? 'haiku' : '.')
+    log('local connection', await page.evaluate(async ([provider, key]) => JSON.stringify(await window.api.runtime.addProviderConnection({ provider, kindId: `${provider}-api-key`, name: 'This computer', fields: { key } }).catch(() => window.api.runtime.addProviderConnection({ provider, name: 'This computer', key })).catch((e) => 'refused ' + e)).slice(0, 160), ['claude', key])); await wait(3000)
+    const face = async () => (await words('[data-cy=model-picker-face]').catch(() => 'no face'))
+    // Writes down every change of what the page says, by itself, every 40 ms.
+    const record = () => page.evaluate(() => {
+      const said = (window.walkSaid = []), from = performance.now(); let last = ''
+      window.walkTimer = setInterval(() => {
+        const at = (c) => document.querySelector(`[data-cy=${c}]`), text = (e) => (e?.innerText ?? '').replace(/\s+/g, ' ').trim()
+        const t = text(document.querySelector('main')), send = at('send-prompt'), log = at('transcript'), said_ = text(log)
+        const own = [...document.querySelectorAll('[data-cy=user-message]')], five = own.find((e) => /Kept words 5\./.test(e.innerText)), numbers = said_.match(/Answer \d+\./g) ?? []
+        let box = log; while (box && !(box.scrollHeight > box.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement
+        const why = [...document.querySelectorAll('.liveness-detail, .turn-error, [data-cy=session-error], [data-cy=pane-server-sign-in], [data-cy=pane-sign-in], [data-cy=composer-notice]')].map((e) => `${e.dataset.cy ?? e.className}: ${text(e)}`), sheet = at('start-as-agent')
+        const now = JSON.stringify({ typed: (at('prompt-input')?.value ?? '').slice(0, 60), ...(why.length ? { why } : {}), ...(sheet ? { sheet: text(sheet).slice(0, 150) } : {}), face: text(at('model-picker-face')), blocked: text(at('send-blocked')), send: send ? !send.disabled : null, page: /Checking providers…/.test(t) ? 'Checking providers…' : '', conversation: log ? { head: t.slice(0, 110), away: /Disconnected\./.test(t), ...(/Checking…/.test(t) ? { checking: true } : {}), own: own.length, ownTwice: own.length - new Set(own.map((e) => e.innerText.trim())).size, answers: numbers.length, answersTwice: numbers.length - new Set(numbers).size, five: five ? Math.round(five.getBoundingClientRect().top) : null, below: box ? Math.round(box.scrollHeight - box.clientHeight - box.scrollTop) : null } : null })
+        if (now !== last) said.push(Math.round(performance.now() - from) + 'ms ' + now); last = now
+      }, 40)
+    })
+    const recorded = async (what) => { for (const line of await page.evaluate(() => { clearInterval(window.walkTimer); return window.walkSaid })) log('SAID', what, line) }
+    const pick = async (box) => {
+      if ((await face()).includes(box) && !/Checking/.test(await face())) return 'already'
+      const opened = await press('[data-cy=model-picker-face]'); await wait(700); await press(`[data-cy=model-picker-choose-${of(box)}]`); await wait(500)
+      log('PICKER', JSON.stringify(await page.locator('[data-cy=model-picker-connection]').allInnerTexts()).replace(/\\n/g, ' '))
+      const there = await until(async () => page.evaluate((box) => { const l = [...document.querySelectorAll('[data-cy=model-picker-connection]')].find((e) => e.textContent.includes(box)); if (!l) return false; (l.querySelector('input') ?? l).click(); return true }, box), 100)
+      const row = await until(async () => page.evaluate(([m, box]) => { const l = [...document.querySelectorAll('[data-cy=model-picker-connection]')].find((e) => e.textContent.includes(box)); if (!l?.querySelector('input')?.checked) return false; const r = [...document.querySelectorAll('[data-cy=model-picker-row]')].find((x) => new RegExp(m, 'i').test(x.dataset.model)); if (!r) return false; (r.querySelector('input') ?? r).click(); return true }, [modelOf(box), box]), 60)
+      await wait(400); return `${opened} listed ${there} models ${row} took ${await press('[data-cy=model-picker-take]')}`
+    }
+    const begin = async (name, box, text, mode = 'choose-ask') => {
+      const before = new Set(await ids()), from = Date.now()
+      await press('[data-cy=new-conversation]')
+      const shown = await until(async () => (await page.locator('[data-cy=model-picker-face]').count()) > 0, 240), picked = await pick(box); await wait(600)
+      if (!(await face()).includes(box)) { log('BEGIN', name, 'WRONG CONNECTION', picked, await face()); await shot(`${name}-wrong`); await page.keyboard.press('Escape'); await wait(300); return false }
+      await page.locator('[data-cy=prompt-input]').first().fill(text, { timeout: 5000 }).catch(() => {}); await press(`[data-cy=${mode}]`); await wait(300)
+      if (await page.locator('[data-cy=server-folder]').count()) await page.locator('[data-cy=server-folder]').first().fill('/home/walk/w')
+      const free = await until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 60), sent = await press('[data-cy=send-prompt]')
+      const row = await until(async () => (conv[name] = (await ids()).find((id) => !before.has(id))) !== undefined, 40)
+      const answered = row.startsWith('not') ? 'no' : await until(async () => /Answer \d+\.|Shall I fix it|look at the result|release-notes\.md|old branches are gone/.test(await words('main')), 40)
+      log('BEGIN', name, 'on', box, '| page', shown, '|', picked, '| send free', free, sent, '| row', row, '| answer', answered, '| whole', ((Date.now() - from) / 1000).toFixed(1) + 's', '|', (await main()).slice(0, 260)); return !row.startsWith('not')
+    }
+    const again = async (what, between = () => {}) => {
+      const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
+    }
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
+    if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
+    if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
+    if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
+    await begin('H-1', H, 'Kept words 1.')
+    for (let i = 2; i <= (UPDATE ? 2 : 9); i++) { await say('H-1', `Kept words ${i}.`); await until(async () => (await words('main')).split(/Answer \d+\./).length > i, 30) }
+    await see('H-1', 'before', true)
+    const freeze = () => log('HIT', sh('hit', 'program', hung)), thaw = () => log('HEAL', sh('heal', 'program', hung))
+    // Closing on the page for a new conversation, with no conversation to come back to.
+    const onThePage = async () => { await press('[data-cy=new-conversation]'); await wait(800); await page.evaluate(() => localStorage.removeItem('brocrew.lastConversation')) }
+    const ready = async () => /box/.test(await face()) && !/Checking/.test(await face()) && !/didn't answer|aborted/.test(await main())
+    const shown = async () => { const t = await words('[data-cy=transcript]'); return /Kept words 9/.test(t) && /Answer \d+\./.test(t) }
+    const PART = process.env.PART
+    const end = async () => { log('THE END'); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); process.exit(0) }
+    const both_ = async (what, seconds) => { await wait(seconds * 1000); await recorded(what); await shot(what.replaceAll(' ', '-')); log('SEEN', what, '|', await main()) }
+    if (PART === 'dropped') {
+      // The open connection goes silent, as after a change of network; a start there, Cancel, and a local start.
+      const starting = async () => /Starting…/.test(await words('main')), begun = async (box, words_) => { await press('[data-cy=new-conversation]'); await until(async () => (await page.locator('[data-cy=model-picker-face]').count()) > 0, 60); const took = await pick(box); await wait(500); await page.locator('[data-cy=prompt-input]').first().fill(words_, { timeout: 5000 }).catch(() => log('NO WORDS TAKEN')); await press('[data-cy=choose-ask]'); await wait(300); if (await page.locator('[data-cy=server-folder]').count()) await page.locator('[data-cy=server-folder]').first().fill('/home/walk/w'); return `${took} ${await face()} ${await press('[data-cy=send-prompt]')}` }
+      await press('[data-cy=new-conversation]'); await wait(3000); log('DROPPED', sh('hit', 'network', hung)); log('START THERE', await begun(H, 'Silent one: hello.')); const from = Date.now(); await wait(6000); log('AFTER 6 s', await main()); await shot('dropped-starting')
+      log('CANCEL', await cancel()); log('THE PAGE IS FREE', await until(async () => !(await starting()), 120), 'after Cancel,', ((Date.now() - from) / 1000).toFixed(1) + 's after the start |', await main()); await shot('dropped-after-cancel')
+      const again_ = Date.now(), before = new Set(await ids()); log('START BESIDE', await begun(OK, 'Beside it: hello.')); log('ANSWERED BESIDE', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !before.has(id)), 60), 'whole', ((Date.now() - again_) / 1000).toFixed(1) + 's'); await shot('dropped-beside')
+      const third = Date.now(), had = new Set(await ids()); log('A LOCAL START', await begun(LOCAL, 'Local beside it: hello.')); log('ANSWERED LOCALLY', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !had.has(id)), 60), 'whole', ((Date.now() - third) / 1000).toFixed(1) + 's')
+      log('BACK', sh('heal', 'network', hung)); await wait(5000); log('START THERE AGAIN', await begun(H, 'Back again: hello.')); log('ANSWERED THERE', await until(async () => /Answer \d+\./.test(await words('main')), 60), '|', (await main()).slice(0, 160)); await end()
+    }
+    if (PART === 'together') {
+      // The sign-in changes together: which boxes a conversation shows, how many, where, and what becomes of its messages. No button that opens a browser is pressed.
+      const { writeFileSync, rmSync } = await import('node:fs')
+      const seen = async (what, name = 'H-1', shoot = false) => {
+        await go(name); await wait(500)
+        const state = await page.evaluate(() => {
+          const vis = (e) => e.getClientRects().length > 0, txt = (e) => e.innerText.replace(/\s+/g, ' ').trim().slice(0, 230), at = (e) => { const b = e.getBoundingClientRect(); return `${Math.round(b.left)}-${Math.round(b.right)}` }
+          const boxes = [...document.querySelectorAll('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in], [data-cy=sign-in-superseded], [data-cy=credential-notice]')].filter(vis).map((e) => `${e.dataset.cy} @${at(e)}: ${txt(e)}`), box = document.querySelector('.composer')
+          const all = document.querySelector('[data-cy=transcript]')?.innerText ?? ''
+          return { boxes, field: box ? at(box) : 'none', notice: [...document.querySelectorAll('[data-cy=composer-notice], [data-cy=session-error], .turn-error')].filter(vis).map(txt), turnFailed: (all.match(/turn failed/g) ?? []).length, login: (all.match(/run \/login/g) ?? []).length, queued: (all.match(/not sent|Queued|goes before/g) ?? []).length, tail: all.replace(/\s+/g, ' ').slice(-260) }
+        })
+        log(what, name, '| boxes', state.boxes.length, JSON.stringify(state.boxes), '| field', state.field, '| notice', JSON.stringify(state.notice), '| turn failed', state.turnFailed, '| /login', state.login, '| waiting', state.queued, '|', state.tail); if (shoot) await shot(`together-${what.replace(/[^a-z0-9]+/gi, '-')}-${name}`)
+      }
+      const over = async (what, times, name) => { let t0 = Date.now(); for (const t of times) { await wait(Math.max(0, t0 + t * 1000 - Date.now())); await seen(`${what} ${t} s`, name, t === times.at(-1)) } }
+      const arrived = (text) => log('ARRIVED THERE', text, sh('turns', hung).split('\n').filter((l) => l.slice(l.lastIndexOf('",')).includes(text) || new RegExp(`\\["${text}`).test(l)).length, 'times')
+      const inBox = async () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=pane-server-sign-in] button')].find((e) => e.innerText.trim() === 'Check again'); b?.click(); return b ? 'pressed' : 'no such button' })
+      if (process.env.QUEUE === '2') {
+        // A message already waits behind a running turn when the server is signed out.
+        await say('H-1', 'Together 2, a slow 40 one.'); await wait(3000); await say('H-1', 'Together 3.'); await seen('C one waits')
+        log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)); await over('C signed out while one waits', [5, 45, 75], 'H-1')
+        await say('H-1', 'Together 4.'); await over('C sent meanwhile', [3, 12], 'H-1'); log('SIGNED IN', sh('signin', hung)); log('CHECK AGAIN', await inBox()); await over('D checked signed in', [3], 'H-1')
+        await say('H-1', 'Together 5.'); await over('D sent', [8, 25], 'H-1'); for (const n of [3, 4, 5]) arrived(`Together ${n}.`); await end()
+      }
+      if (process.env.QUEUE === '1') {
+        // Leaving a refused conversation and coming back; then a message that already waits when the server is signed out.
+        await again('signed out while closed', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000)
+        await say('H-1', 'Together 1.'); await over('A sent', [3], 'H-1'); await go('L-1'); await wait(2500); await over('B come back', [0, 1, 3, 8, 15], 'H-1')
+        await press('[data-cy=new-conversation]'); await wait(2000); await over('B come back from the start page', [1, 6], 'H-1')
+        log('SIGNED IN', sh('signin', hung)); await inBox(); await wait(3000); await say('H-1', 'Together 2, a slow 40 one.'); await wait(3000); await say('H-1', 'Together 3.'); await seen('C one waits')
+        log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)); await over('C signed out while one waits', [5, 45, 75], 'H-1')
+        await say('H-1', 'Together 4.'); await over('C sent meanwhile', [3, 12], 'H-1'); log('SIGNED IN', sh('signin', hung)); log('CHECK AGAIN', await inBox()); await over('D checked signed in', [3], 'H-1')
+        await say('H-1', 'Together 5.'); await over('D sent', [8, 25], 'H-1'); for (const n of [1, 3, 4, 5]) arrived(`Together ${n}.`); log('TURNS', sh('turns', hung).slice(-1500)); await end()
+      }
+      await again('signed out while closed', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000); await go('H-1'); await over('1 before sending', [1, 6], 'H-1')
+      await say('H-1', 'Together 1.'); await over('1 sent', [2, 8, 16], 'H-1')
+      await say('H-1', 'Together 2.'); await say('H-1', 'Together 3.'); await over('2 two more', [3, 12], 'H-1')
+      log('CHECK AGAIN WHILE SIGNED OUT', await inBox()); await over('2 checked signed out', [2, 10], 'H-1')
+      log('SIGNED IN', sh('signin', hung)); log('CHECK AGAIN', await inBox()); await over('3 checked signed in', [2, 10], 'H-1')
+      await say('H-1', 'Together 4.'); await over('3 sent', [6, 20], 'H-1'); for (const n of [1, 2, 3, 4]) arrived(`Together ${n}.`)
+      log('MODEL', sh('model', hung, 'off')); await say('H-1', 'Together 5.'); await over('4 no way to the model', [5, 30, 90], 'H-1'); log('MODEL', sh('model', hung, 'on')); await over('4 back', [15, 60], 'H-1'); await say('H-1', 'Together 6.'); await over('4 sent after', [10, 45], 'H-1'); arrived('Together 5.'); arrived('Together 6.')
+      writeFileSync('/tmp/walk-refuse', ''); await again('both refused', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000)
+      await say('L-1', 'Local 1.'); await say('H-1', 'Together 7.'); await wait(9000); for (const t of [1, 2]) { await seen(`5 look ${t}`, 'L-1', t === 2); await seen(`5 look ${t}`, 'H-1', t === 2); await wait(6000) }
+      rmSync('/tmp/walk-refuse'); await end()
+    }
+    if (PART === 'address') {
+      // A server gets a new address: once it was added by a name from ssh's settings, once by its address.
+      const free = async () => until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 150)
+      let old = ''; sh('asks')
+      const rowOf = async (box) => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(700); const name = box === hung ? H : 'By address'; await page.evaluate((n) => { const e = [...document.querySelectorAll('[data-cy=provider-connection]')].find((x) => x.textContent.includes(n)); e?.querySelector('[data-cy=server-check]')?.click() }, name); await wait(6000); await shot(`address-row-${name.replace(' ', '-')}`); return page.evaluate((n) => [...document.querySelectorAll('[data-cy=provider-connection]')].find((x) => x.textContent.includes(n))?.innerText.replace(/\s+/g, ' ').slice(0, 420), name) }
+      const moved = async (name, box, text, fix) => {
+        await go(name); log('OLD ADDRESS', sh('address', box)); log('MOVED', sh('move', box)); await wait(70000); log('WITHOUT THE NEW ADDRESS', name, (await main()).slice(0, 200)); await page.locator('[data-cy=prompt-input]').first().fill(text); log('SEND', await page.locator('[data-cy=send-prompt]').first().isDisabled() ? 'off' : 'on'); await shot(`address-${name}-lost`)
+        log('SETTINGS CHANGED', fix()); await wait(40000); log('BEFORE SSH WAS RUN ONCE', name, (await main()).slice(0, 200)); log('ROW', await rowOf(box)); await go(name); log('SSH ONCE', sh('once', name === 'H-1' ? box : `walk@${old}`)); const from = Date.now(); log('SEND IS FREE AFTER', await free()); await say(name, text); await wait(8000); log('CARRIES ON', name, ((Date.now() - from) / 1000).toFixed(0) + 's', (await words('[data-cy=transcript]')).slice(-420)); await shot(`address-${name}-back`)
+      }
+      await moved('H-1', hung, 'After the move, by name.', () => sh('byname', hung))
+      old = sh('address', 'helper-box'); sh('anykey')
+      const added = await page.evaluate((c) => window.api.runtime.addServerConnection(c), { provider: P, name: 'By address', host: `walk@${old}` }); log('ADDED BY ITS ADDRESS', added.host ?? added.sshHost ?? JSON.stringify(added).slice(0, 200)); await wait(3000)
+      const ready_ = async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(700); return page.evaluate(() => [...document.querySelectorAll('[data-cy=provider-connection]')].find((e) => e.textContent.includes('By address'))?.textContent.replace(/\s+/g, ' ').slice(0, 120)) }
+      log('READY', await until(async () => /Ready/.test((await ready_()) ?? ''), 120), await ready_())
+      await begin('A-1', 'By address', 'Address one: hello.'); await moved('A-1', 'helper-box', 'After the move, by address.', () => sh('byaddress', 'helper-box', old))
+      for (const n of ['H-1', 'A-1']) { await go(n); await wait(700); log(n, 'turn failed', ((await words('[data-cy=transcript]')).match(/turn failed/g) ?? []).length) }
+      await end()
+    }
+    if (PART === 'reason') {
+      // Why a message didn't go, after leaving its conversation and coming back: nobody signed in on the server, signed in meanwhile, and the server out of reach.
+      const look = async (what, shoot = true) => {
+        const state = await page.evaluate(() => {
+          const vis = (e) => e.getClientRects().length > 0, txt = (e) => e.innerText.replace(/\s+/g, ' ').trim().slice(0, 260), all = (c) => [...document.querySelectorAll(c)].filter(vis).map(txt), t = document.querySelector('[data-cy=transcript]')?.innerText ?? ''
+          return { typed: document.querySelector('[data-cy=prompt-input]')?.value, boxes: all('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in]'), red: all('[data-cy=session-error], .turn-error'), notice: all('[data-cy=composer-notice]'), login: (t.match(/run \/login/g) ?? []).length, tail: t.replace(/\s+/g, ' ').slice(-200) }
+        })
+        log(what, JSON.stringify(state)); if (shoot) await shot('reason-' + what.replace(/[^a-z0-9]+/gi, '-'))
+      }
+      const back = async (what, seconds, leave = 'L-1') => {
+        await record(); const from = Date.now(); await press(`[data-cy="open-session-${conv['H-1']}"]`); await wait(350); await look(`${what} at once`); await wait(Math.max(0, from + seconds * 1000 - Date.now())); await recorded(what); await look(`${what} after ${seconds} s`)
+      }
+      const settings = async () => { await press('[data-cy=rail-settings]'); await wait(2500) }
+      await again('signed out while closed', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await recorded('opening'); await wait(3000)
+      await say('H-1', 'Reason 1.'); await wait(8000); await look('sent')
+      if (process.env.QUEUE === '3') {
+        // Only the server out of reach: what stands there, and what Check again says once it is back, signed out and signed in.
+        const checkAgain = async (what, seconds = 9) => { await record(); log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => /^Check again$/.test(e.innerText.trim()) && e.getClientRects().length > 0); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(1000); await shot('reason-' + what.replace(/[^a-z0-9]+/gi, '-') + '-1-s'); await wait(seconds * 1000 - 1000); await recorded(what); await look(what) }
+        // The link drops while the refusal is the last thing in the open conversation.
+        await record(); log('DOOR', sh('door', hung, 'shut')); await wait(5000); await look('4 link dropped, 5 s'); await wait(40000); await recorded('4 link dropped'); await look('4 link dropped, 45 s'); await checkAgain('4 link dropped, checked', 15); log('DOOR', sh('door', hung, 'open')); await wait(40000); await look('4 link back, left alone')
+        await go('L-1'); await wait(1500); log('NETWORK', sh('hit', 'network', hung)); await back('3 network cut', 80); await checkAgain('3 checked while cut', 40); log('NETWORK', sh('heal', 'network', hung)); await wait(20000); await look('3 network back, left alone'); await checkAgain('3 network back, checked')
+        await go('L-1'); await wait(1500); log('DOOR', sh('door', hung, 'shut')); await back('3 refused at once', 15); log('DOOR', sh('door', hung, 'open')); log('SIGNED IN', sh('signin', hung)); await wait(3000); await look('3 door open, signed in, left alone'); await checkAgain('3 door open, signed in, checked')
+        const typed = await page.locator('[data-cy=prompt-input]').first().inputValue(); log('SEND', JSON.stringify(typed), typed ? await press('[data-cy=send-prompt]') : 'nothing in the box'); if (!typed) await say('H-1', 'Reason 3.'); await wait(P === 'codex' ? 14000 : 8000); await look('3 answered'); await end()
+      }
+      // 1: still signed out
+      await go('L-1'); await wait(2500); await back('1 come back', 12); await settings(); await back('1 come back from Settings', 12)
+      if (!(await page.locator('[data-cy=prompt-input]').first().inputValue())) { log('NOTHING LEFT IN THE BOX', 'the next cases send a message of their own'); await say('H-1', 'Reason 2.'); await wait(8000); await look('sent again') }
+      // 3: out of reach on coming back, silently and with a refusal at once
+      await go('L-1'); await wait(1500); log('NETWORK', sh('hit', 'network', hung)); await back('3 network cut', 80); log('NETWORK', sh('heal', 'network', hung)); await wait(35000); await look('3 network back')
+      await go('L-1'); await wait(1500); log('DOOR', sh('door', hung, 'shut')); await back('3 refused at once', 15); log('DOOR', sh('door', hung, 'open')); await wait(35000); await look('3 door open')
+      // 2: signed in meanwhile
+      await go('L-1'); await wait(1500); log('SIGNED IN', sh('signin', hung)); await back('2 signed in meanwhile', 12)
+      const typed = await page.locator('[data-cy=prompt-input]').first().inputValue(); log('SEND', JSON.stringify(typed), typed ? await press('[data-cy=send-prompt]') : 'nothing in the box'); if (!typed) await say('H-1', 'Reason 3.'); await wait(P === 'codex' ? 14000 : 8000); await look('2 answered')
+      await end()
+    }
+    if (PART === 'asks') {
+      // A permission waits on the server while its link is lost, BroCrew is quit, or the server's program is started again.
+      const ALLOW = '[data-cy=permission-allow]', ask = (n) => `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-${n}.txt THEN once.`
+      const cards = async () => JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=permission-card], [data-cy=permission-answered]')].map((e) => `${e.dataset.cy.slice(11)}: ${e.innerText.replace(/\s+/g, ' ').trim().slice(0, 170)}`).slice(-2)))
+      const openNow = () => page.locator(ALLOW).count()
+      const look = async (when) => { await press('[data-cy=rail-waiting]'); await wait(900); log(when, 'WAITING ON YOU', (await words('main')).slice(0, 420)); await shot(`asks-${when}-waiting`); await go('R-1'); await wait(900); log(when, 'CARDS', await cards(), '| open', await openNow(), '|', (await main()).slice(0, 130), '…', (await main()).slice(-330)); await shot(`asks-${when}-conversation`) }
+      const asked = async (n) => { await say('R-1', ask(n)); log('ASKS', n, await until(async () => (await openNow()) > 0, 40)); await wait(700) }
+      const approve = async (n) => { await go('R-1'); log('APPROVE', n, await press(ALLOW)); await wait(9000); log('MADE', n, sh('file', hung)); await look(`${n}-approved`) }
+      const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }
+      const { execFileSync: run_ } = await import('node:child_process')
+      const badge = async (when) => log(when, 'NUMBER', await page.evaluate(() => document.querySelector('[data-cy=rail-waiting]')?.innerText.replace(/\s+/g, ' ')), '| on the dock', await app.evaluate(({ app }) => app.getBadgeCount()).catch((e) => String(e).slice(0, 60)))
+      const seen = async (when) => { await badge(when); await look(when) }
+      const reopen = async (dir) => { if (dir) appDir = join(here, dir); mark = Date.now(); ({ app, page } = await open()) }
+      const later = (n, s) => `${ask(n)} AFTER ${s} seconds.`
+      const deny = async (n) => { await go('R-1'); log('DENY', n, await press('[data-cy=permission-deny]')); await wait(6000); log('MADE', n, sh('file', hung)); await look(`${n}-denied`) }
+      await begin('R-1', H, 'Asking one: hello.')
+      if (process.env.QUEUE === '3') {
+        // The released version asks and is quit; the new one opens while the released server program still runs the turn.
+        await asked('update'); await quit(); await reopen('apps/desktop'); await wait(8000); await seen('update'); log('MADE', sh('file', hung)); await say('R-1', ask('afterupdate')); log('ASKS', 'afterupdate', await until(async () => (await openNow()) > 0, 60)); await quit(); await reopen(); await wait(5000); await seen('afterupdate'); await approve('afterupdate'); await end()
+      }
+      if (process.env.QUEUE === '1') {
+        await asked('quit'); await quit(); await reopen(); await wait(2500); await seen('quit'); await approve('quit')
+        // First asked while BroCrew is closed.
+        await say('R-1', later('night', 25)); await wait(2500); await quit(); log('CLOSED'); await new Promise((r) => setTimeout(r, 35000)); await reopen(); await wait(4000); await seen('night'); await approve('night')
+        await say('R-1', later('nightno', 15)); await wait(2500); await quit(); await new Promise((r) => setTimeout(r, 25000)); await reopen(); await wait(4000); await deny('nightno')
+        await asked('shut'); await quit(); log('DOOR', sh('door', hung, 'shut')); await reopen(); await wait(6000); await seen('shut-away'); log('TAKE IT OVER', await press('[data-cy=permission-take-it-over]')); await wait(2500); await look('shut-taken'); log('DOOR', sh('door', hung, 'open')); log('OPEN BY ITSELF', await until(async () => (await openNow()) > 0, 75)); await seen('shut-back'); await approve('shut'); await end()
+      }
+      // The computer sleeps: BroCrew and its links stand still and nothing reaches the server; the agent asks meanwhile.
+      const tree = () => { const all = run_('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)); const found = [app.process().pid]; for (let i = 0; i < found.length; i++) for (const [pid, parent] of all) if (parent === found[i]) found.push(pid); return found }
+      await say('R-1', later('sleep', 20)); await wait(2500); const asleep = tree(); for (const pid of asleep) process.kill(pid, 'SIGSTOP'); sh('hit', 'network', hung); log('ASLEEP', asleep.length, 'programs'); await new Promise((r) => setTimeout(r, 150000)); sh('heal', 'network', hung); for (const pid of asleep) try { process.kill(pid, 'SIGCONT') } catch {}
+      const woke = Date.now(); log('AWAKE'); log('CARD THERE', await until(async () => (await openNow()) > 0, 120), ((Date.now() - woke) / 1000).toFixed(0) + 's'); await seen('sleep'); await wait(4000); await seen('sleep-5s'); await approve('sleep')
+      // Pressed as the link is lost: the server has the answer, its word never comes back.
+      if (process.env.QUEUE === '2') { await asked('moment'); log('SLOW', sh('slow', hung, '6000')); await wait(500); await go('R-1'); log('APPROVE', await press(ALLOW)); log('RAN THERE', await until(async () => /note-moment/.test(sh('file', hung)), 30)); log('NETWORK', sh('hit', 'network', hung)); log('GONE AFTER', await until(async () => /Disconnected/.test(await main()), 100)); await look('moment-away'); sh('slow', hung, '0'); sh('heal', 'network', hung); log('MET AGAIN', await until(async () => !/Disconnected/.test(await main()), 75)); await wait(4000); await seen('moment-back') }
+      // Stop pressed while away wins.
+      await asked('stop'); await seen('fresh'); await wait(4000); await seen('fresh-5s'); sh('hit', 'network', hung); log('GONE AFTER', await until(async () => /Disconnected/.test(await main()), 100)); await stop('R-1'); await look('stop-away'); sh('heal', 'network', hung); log('MET AGAIN', await until(async () => !/Disconnected/.test(await main()), 75)); await wait(5000); await seen('stop-back'); await say('R-1', ask('afterstop')); log('ASKS', 'afterstop', await until(async () => (await openNow()) > 0, 40)); await approve('afterstop'); log('MADE', sh('file', hung))
+      await end()
+    }
+    if (PART === 'refused') {
+      // The provider refuses the made-up key kept on the server: how often one conversation says so, for each message.
+      const LINE = /sign-in was rejected|(sign-in|key) was refused|refused (the|your|this) (sign-in|key|API key)|Incorrect API key|401/gi
+      const count = async (name, when) => {
+        await go(name); await wait(700); const over = await until(async () => !/ Active /.test((await main()).slice(0, 120)), 260); if (over !== '0.0s') log(when, name, 'TURN OVER AFTER', over); await wait(1500)
+        const rows = await page.evaluate(() => { const t = document.querySelector('[data-cy=transcript]'); return (t?.innerText ?? '').split('\n').map((l) => l.trim()).filter(Boolean) })
+        const from = rows.findLastIndex((l) => /^Refused (by mistake )?\d\./.test(l)), since = rows.slice(Math.max(0, from))
+        const same = {}; for (const l of since) if (l.length > 25) same[l.slice(0, 160)] = (same[l.slice(0, 160)] ?? 0) + 1
+        log(when, name, '| lines that name the refusal: since this message', since.filter((l) => l.match(LINE)).length, 'in all', rows.filter((l) => l.match(LINE)).length, '| turn failed since', since.filter((l) => /turn failed/.test(l)).length, '| repeated', JSON.stringify(Object.entries(same).filter(([, n]) => n > 1)))
+        log(when, name, 'SAYS', JSON.stringify(since).slice(0, 1500)); log(when, name, 'PAGE', (await main()).slice(0, 220), '| boxes', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in], [data-cy=composer-notice], [data-cy=session-error], .turn-error')].filter((e) => e.getClientRects().length).map((e) => `${e.dataset.cy ?? e.className}: ${e.innerText.replace(/\s+/g, ' ').slice(0, 200)}`)))); await shot(`refused-${when.replace(/ /g, '-')}-${name}`)
+      }
+      const settings = async (when) => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(1500); log(when, 'SETTINGS', (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 400), '| buttons', JSON.stringify(await page.evaluate((box) => { const r = [...document.querySelectorAll('[data-cy=provider-connection]')].find((e) => e.textContent.includes(box)); return [...(r?.querySelectorAll('button, code') ?? [])].map((b) => b.innerText.trim()).filter(Boolean) }, H))); await shot(`refused-${when.replace(/ /g, '-')}-settings`) }
+      const box = () => page.evaluate(() => { const e = [...document.querySelectorAll('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in]')].find((x) => x.getClientRects().length); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 300) : 'no box' })
+      const where = () => page.evaluate(() => { const e = document.activeElement; return `${e?.tagName} ${e?.innerText?.trim().slice(0, 30) ?? ''} ${e?.dataset?.cy ?? ''}${e?.closest('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in]') ? ' in the box' : ''}` })
+      const checkInBox = () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=pane-server-sign-in] button, [data-cy=pane-sign-in] button')].find((e) => e.innerText.trim() === 'Check again' && e.offsetParent); b?.click(); return b ? 'pressed' : 'no such button' })
+      const byKeyboard = async () => {
+      await go('H-1'); log('THE BOX STANDS THERE AFTER', await until(async () => (await box()) !== 'no box', 30)); await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); let tabs = 0; const stops = []; for (const key of ['Shift+Tab', 'Tab']) { await page.locator('[data-cy=prompt-input]').first().focus().catch(() => {}); for (tabs = 1; tabs <= 25; tabs++) { await page.keyboard.press(key); await wait(60); stops.push(await where()); if (/Check again.*in the box/.test(stops.at(-1))) break } if (tabs <= 25) { log('KEYBOARD', key, tabs, 'times, on', await where()); break } }
+      if (tabs <= 25) { await page.keyboard.press('Enter'); await wait(600); log('AFTER ENTER', await where(), '|', await box()); await wait(12000); log('ONCE CHECKED', await where(), '|', await box()); await shot('refused-keyboard') } else log('KEYBOARD', 'never on Check again', JSON.stringify(stops).slice(0, 1500), '| box', await box())
+      }
+      log('REFUSED FROM NOW ON', sh('refuse', hung, 'on'))
+      if (process.env.QUEUE === '2') {
+        // Only the first refused message of a new conversation, and when its box is there.
+        await begin('N-1', H, 'Refused 1.'); log('TURN OVER', await until(async () => !/ Active /.test((await main()).slice(0, 120)), 120)); log('THE BOX STANDS THERE', await until(async () => (await box()) !== 'no box', 60), await box()); await count('N-1', 'new, message 1'); await end()
+      }
+      if (process.env.QUEUE === '1') {
+        // Short: a new conversation begun while the server still reads Ready, then an open one, two messages each; the settings and the keyboard.
+        await begin('N-1', H, 'Refused 1.'); await wait(20000); await count('N-1', 'new, message 1'); await say('N-1', 'Refused 2.'); await wait(25000); await count('N-1', 'new, message 2')
+        for (const n of [3, 4]) { await say('H-1', `Refused ${n}.`); await wait(25000); await count('H-1', `open, message ${n}`) }
+        await settings('refused'); await byKeyboard(); await go('N-1'); await wait(3000); log('BOX IN THE NEW ONE', await box()); await end()
+      }
+      for (const n of [1, 2]) { await say('H-1', `Refused ${n}.`); await wait(30000); await count('H-1', `message ${n}`); log('THE STAND-IN REFUSED', sh('refusals', hung)) }
+      await begin('N-1', H, 'Refused 3.'); await wait(8000); await count('N-1', 'message 3'); await say('N-1', 'Refused 4.'); await wait(30000); await count('N-1', 'message 4')
+      await settings('refused')
+      await byKeyboard()
+      // A refusal by mistake: the same key is taken again without anybody signing in, then refused once more in two conversations at about the same time.
+      log('TAKEN AGAIN', sh('refuse', hung, 'off')); await say('H-1', 'Refused by mistake 4.'); await wait(25000); await count('H-1', 'same key taken again'); log('BOX', await box()); await settings('same key taken again')
+      log('REFUSED AGAIN', sh('refuse', hung, 'on')); await say('H-1', 'Refused 4.'); await say('N-1', 'Refused 4.'); await wait(30000); await settings('two refused together'); await count('H-1', 'two together'); await count('N-1', 'two together')
+      // Another made-up key is saved there, which is taken.
+      log('NEW KEY', sh('newkey', hung)); await go('H-1'); log('BOX', await box(), '| CHECK AGAIN', await checkInBox(), '| gone', await until(async () => (await box()) === 'no box', 60)); await shot('refused-new-key'); await settings('new key')
+      await say('H-1', 'Refused 5.'); await wait(25000); await count('H-1', 'message 5 new key'); await begin('N-2', H, 'Refused 6.'); await wait(6000); await count('N-2', 'message 6 new key')
+      await wait(320000); await say('H-1', 'Refused 7.'); await wait(25000); await count('H-1', 'message 7 after idle'); await settings('at the end')
+      await again('refused'); await wait(6000); await count('H-1', 'opened again'); await count('N-1', 'opened again'); await end()
+    }
+    if (PART === 'red') {
+      // What the conversation says after an update or a quit with agents at work, after a network loss, after a stop while the network goes, and when the server really lost the work.
+      const quit = async () => Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]), head = async () => (await words('main')).slice(0, 230), slow = (n, s) => say(n, `Work on this, a slow ${s} one.`)
+      const lines = async (when, name) => { await go(name); await wait(1200); log('LINES', when, name, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=transcript] *')].filter((e) => e.children.length === 0 || /notice/.test(String(e.className))).map((e) => e.innerText?.replace(/\s+/g, ' ').trim()).filter((t) => t && /stream failed|interrupted|turn failed|turn interrupted|unexpectedly|carry on|no longer|lost/i.test(t)).filter((t, i, all) => all.indexOf(t) === i))), '| above the box', JSON.stringify(await page.locator('[data-cy=session-error]').allInnerTexts()), '| head', (await head()).slice(0, 90), '| end', (await words('[data-cy=transcript]')).slice(-240)); await shot(`red-${when.replace(/ /g, '-')}-${name}`) }
+      const met = (s) => until(async () => !/Disconnected\.|Checking…/.test(await head()), s), answers = (n, s) => until(async () => { const t = (await words('[data-cy=transcript]')).split('a slow').at(-1); return /Answer \d+\./.test(t) }, s)
+      const reopen = async (when, dir) => { await quit(); if (dir) appDir = join(here, dir); mark = Date.now(); ({ app, page } = await open()); await wait(6000); log('OPENED', when, appDir.replace(here, ''), 'server', sh('version', hung)) }
+      if (process.env.QUEUE === '2') {
+        const busy = async (n, s) => { await begin(n, H, `${n}: hello.`, 'choose-auto'); await wait(6000); await slow(n, s); log('AT WORK', n, await until(async () => /working|Active/.test((await main()).slice(0, 200)) && !(await page.locator('[data-cy=prompt-input]').first().inputValue()), 20)) }
+        await busy('Q-1', 60); await busy('Q-2', 60); await wait(1500); await reopen('the same version'); await go('Q-1'); log('MET', await met(90)); await lines('quit at once', 'Q-1'); log('ENDS', await answers('Q-1', 90)); for (const n of ['Q-1', 'Q-2']) await lines('quit', n)
+        // Ended by a person as the link to its server breaks.
+        await busy('E-1', 200); log('NETWORK GOES', sh('hit', 'network', hung)); await wait(1500); const from = Date.now(), ended = page.evaluate((id) => window.api.runtime.close({ sessionId: id }).then(() => 'closed', (e) => 'refused ' + e), conv['E-1']); await wait(700); try { execFileSync('pkill', ['-x', 'ssh']) } catch {} log('LINK BROKEN WHILE IT ENDS'); log('ENDED', await ended, ((Date.now() - from) / 1000).toFixed(1) + 's'); await wait(2500); await lines('ended by a person', 'E-1'); await end()
+      }
+      await begin('W-1', H, 'Working one: hello.', 'choose-auto'); await begin('W-2', H, 'Second one: hello.', 'choose-auto')
+      if (process.env.QUEUE === '1') { await slow('W-1', 45); await slow('W-2', 45); await wait(1500); await reopen('from the older version', 'apps/desktop'); await go('W-1'); log('MET', await met(90)); await lines('update-old at once', 'W-1'); log('ENDS', await answers('W-1', 120)); for (const n of ['W-1', 'W-2', 'H-1']) await lines('update-old', n) }
+      await begin('U-1', H, 'Updated one: hello.', 'choose-auto'); await begin('U-2', H, 'Updated two: hello.', 'choose-auto'); await slow('U-1', 45); await slow('U-2', 45); await wait(1500); await reopen('the next version', 'apps/desktop-next'); await go('U-1'); log('MET', await met(90)); log('ENDS', await answers('U-1', 120)); await go('U-2'); await answers('U-2', 60); for (const n of ['U-1', 'U-2', 'H-1']) await lines('update', n)
+      await begin('Q-1', H, 'Quit one: hello.', 'choose-auto'); await slow('Q-1', 45); await wait(1500); await reopen('the same version'); await go('Q-1'); log('MET', await met(90)); log('ENDS', await answers('Q-1', 120)); await lines('quit', 'Q-1')
+      await begin('N-1', H, 'Network one: hello.', 'choose-auto'); await begin('N-2', H, 'Network two: hello.', 'choose-auto'); await slow('N-1', 100); await slow('N-2', 200); await wait(1500); log('NETWORK GOES', sh('hit', 'network', hung)); log('NOTICED', await until(async () => /Disconnected\./.test(await head()), 150)); await lines('network away', 'N-1'); log('NETWORK BACK', sh('heal', 'network', hung)); log('MET', await met(90)); log('ENDS', await answers('N-1', 150)); await lines('network back', 'N-1')
+      // A person ends a conversation just as the server goes.
+      await go('N-2'); log('MENU', await press('[data-cy=session-menu]')); await wait(500); log('ENTRIES', await page.evaluate(() => [...document.querySelectorAll('[role=menuitem], [role=menu] button')].map((e) => `${e.dataset.cy ?? ''}:${e.innerText.trim()}`).join(' / '))); await page.keyboard.press('Escape')
+      const asked = Date.now(); void page.evaluate((id) => window.api.runtime.close({ sessionId: id }).catch(() => {}), conv['N-2']); sh('heal', 'ended', hung); log('CLOSED AS THE SERVER GOES', ((Date.now() - asked) / 1000).toFixed(1)); await wait(9000); await lines('closed', 'N-2')
+      await begin('L-1', H, 'Lost one: hello.', 'choose-auto'); await begin('L-2', H, 'Lost two: hello.', 'choose-auto'); await slow('L-1', 300); await wait(3000); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); log('SAID', await until(async () => /turn failed|unexpectedly/.test(await words('[data-cy=transcript]')), 90)); await lines('really lost', 'L-1'); await say('L-1', 'Go on.'); await wait(9000); await lines('goes on', 'L-1')
+      await slow('L-2', 300); await wait(3000); await quit(); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); mark = Date.now(); ({ app, page } = await open()); await go('L-2'); log('SAID', await until(async () => /turn failed|unexpectedly/.test(await words('[data-cy=transcript]')), 90)); await lines('lost while closed', 'L-2'); await say('L-2', 'Go on.'); await wait(9000); await lines('goes on', 'L-2')
+      await end()
+    }
+    if (PART === 'closed') {
+      // Commands left in the background while BroCrew is closed: do they go on, what does a person see afterwards, and what ends them.
+      const Q = process.env.QUEUE, RAN = '/home/walk/w/ran.txt', leaves = (n, s) => `${P === 'claude' ? 'BACKGROUND' : 'RUN'} sleep ${s}; echo ${n}-done | tee -a ${RAN} THEN go.`, never = `${P === 'claude' ? 'BACKGROUND' : 'RUN'} sleep 3000 THEN go.`
+      const quit = async () => { const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's') }, still = () => sh('sleepers', hung).trim(), back = async () => { mark = Date.now(); ({ app, page } = await open()); await wait(15000) }
+      const head = async () => (await words('main')).slice(0, 200)
+      const row = async (when, name) => { await go(name); await wait(1200); const t = await words('[data-cy=transcript]'); log('ROW', when, name, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=tool-entry]')].map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 130)))), '| list', await page.evaluate((id) => (document.querySelector(`[data-cy="open-session-${id}"]`)?.closest('li') ?? document.querySelector(`[data-cy="open-session-${id}"]`))?.innerText.replace(/\s+/g, ' '), conv[name]), '| head', (await head()).slice(0, 130), '| end', t.slice(-260)); await shot(`closed-${when.replace(/ /g, '-')}-${name}`) }
+      const start = async (name, text) => { await begin(name, H, `${name}: hello.`, 'choose-auto'); await wait(5000); await say(name, text); log('LEFT', name, await until(async () => /LEFT IT RUNNING|Tool answer/.test(await words('main')) && !/Active/.test(await head()), 60)) }
+      if (Q === '5') {
+        // Claude's own timer goes off while BroCrew is closed, in a program kept for its command; and one that is still to come as BroCrew is back.
+        const timed = () => sh('timers', hung)
+        for (const [n, m] of [['T-1', 2], ['T-2', 6]]) { await begin(n, H, `${n}: hello.`, 'choose-auto'); await wait(5000); await say(n, `TIMER ${m} THEN go.`); await wait(7000); await say(n, never); await wait(5000); await row('timer set', n) }
+        log('TIMERS', timed()); await quit(); await new Promise((r) => setTimeout(r, 170000)); log('170s CLOSED', still(), 'TIMERS', timed())
+        await back(); for (const n of ['T-1', 'T-2']) await row('opened again', n); log('TIMERS', timed()); await wait(240000); log('TIMERS LATER', timed()); for (const n of ['T-1', 'T-2']) await row('later', n); log('RUNNING THERE', still()); await end()
+      }
+      if (Q === '6') {
+        // The command ends in the middle of a turn while BroCrew is closed: does Claude still look at it? And on Ask: does the next step wait for the person?
+        const looked = (n) => sh('looks', hung).split('\n').join(' // ')
+        await begin('M-1', H, 'M-1: hello.', 'choose-auto'); await wait(5000); await say('M-1', `BACKGROUND sleep 25; echo M-1-done | tee -a ${RAN} THEN go.`); await wait(5000); await say('M-1', 'Work on this, a slow 60 one.'); await wait(3000); log('AT WORK', still(), (await head()).slice(0, 90)); await quit()
+        await new Promise((r) => setTimeout(r, 50000)); log('50s CLOSED', 'ran', sh('ran', hung).replace(/\n/g, ' '), 'memory', sh('mem', hung)); await new Promise((r) => setTimeout(r, 25000)); log('75s CLOSED', 'memory', sh('mem', hung), 'LOOKED', looked('M-1')); await new Promise((r) => setTimeout(r, 70000)); log('145s CLOSED', 'memory', sh('mem', hung), 'LOOKED', looked('M-1')); await back(); await row('opened again', 'M-1')
+        { await begin('P-1', H, 'P-1: hello.', 'choose-auto'); await wait(5000); await say('P-1', `BACKGROUND sleep 20; echo P-1-done | tee -a ${RAN} THEN go.`); await wait(5000); await quit(); for (const s of [60, 120, 90, 60]) { await new Promise((r) => setTimeout(r, s * 1000)); log('CLOSED, ANOTHER', s + 's', 'memory', sh('mem', hung)) } await back(); await row('opened again', 'P-1') }
+        await begin('A-1', H, 'A-1: hello.', 'choose-ask'); await wait(5000); await say('A-1', `BACKGROUND sleep 30; echo A-1-done | tee -a ${RAN} THEN ASK AGAIN.`); const ALLOW = '[data-cy=permission-allow]'; log('ASKS', await until(async () => (await page.locator(ALLOW).count()) > 0, 30)); log('ALLOW', await press(ALLOW)); await wait(6000); await row('left running', 'A-1'); await quit()
+        await new Promise((r) => setTimeout(r, 70000)); log('70s CLOSED', 'ran', sh('ran', hung).replace(/\n/g, ' '), 'made', sh('file', hung), 'memory', sh('mem', hung)); await back(); await row('opened again', 'A-1'); log('CARDS', await page.locator(ALLOW).count(), 'made', sh('file', hung)); await shot('closed-ask'); log('ALLOW', await press(ALLOW)); await wait(9000); log('MADE', sh('file', hung)); await row('allowed', 'A-1'); await end()
+      }
+      if (Q === '3') {
+        // Claude's own timer goes off while BroCrew is closed; and an agent that was given work wants to hand it back then.
+        const turnsWith = (w) => sh('turns', hung).split('\n').filter((l) => l.lastIndexOf(w) > l.length - w.length - 12).length
+        await begin('T-1', H, 'T-1: hello.', 'choose-auto'); await wait(5000); await say('T-1', 'TIMER 3 THEN go.'); await wait(6000); await say('T-1', never); await wait(5000); await row('timer set', 'T-1')
+        await begin('W-1', H, 'W-1: hello.', 'choose-auto'); await wait(4000); await begin('G-1', H, 'G-1: hello.', 'choose-auto'); await wait(4000)
+        const to = await page.evaluate((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return (s?.closest('li') ?? s)?.innerText.match(/W\d+(\.\d+)*/)?.[0] ?? null }, conv['W-1'])
+        await say('G-1', `JOB ${JSON.stringify({ tool: 'give_work', args: { profile: 'brobot', to, title: 'A made-up job', brief: `BACKGROUND sleep 70; echo W-1-done | tee -a ${RAN} THEN REPLY WHEN DONE.`, definition_of_done: 'It is through.' }, check: { tool: 'list_tasks', args: {} }, find: 'A made-up job', after: 0 })} THEN go.`)
+        log('WORKING THERE', to, still(), await until(async () => { await go('W-1'); return /LEFT IT RUNNING/.test(await words('[data-cy=transcript]')) }, 60)); await row('given', 'W-1'); await quit(); await new Promise((r) => setTimeout(r, 190000)); log('190s CLOSED', still(), 'ran', sh('ran', hung).replace(/\n/g, ' '), 'timer turns', turnsWith('The timer went off.')); log('JOBS', sh('jobs', hung).split('\n').slice(-8).join(' // ')); log('REPLY', sh('replies', hung))
+        await back(); for (const n of ['T-1', 'W-1', 'G-1']) await row('opened again', n); await wait(100000); log('TIMER TURNS', turnsWith('The timer went off.')); for (const n of ['T-1', 'W-1', 'G-1']) await row('two minutes later', n); await press('[data-cy=rail-waiting]'); await wait(1500); log('WAITING', (await words('main')).slice(0, 700)); await end()
+      }
+      if (Q === '4') {
+        // On this computer: a command left in the background, and BroCrew crashes; then an ordinary quit.
+        const mine = () => { try { return execFileSync('pgrep', ['-fxc', 'sleep 2999'], { encoding: 'utf8' }).trim() } catch { return '0' } }
+        await begin('L-1', LOCAL, 'L-1: hello.', 'choose-auto'); await wait(5000); await say('L-1', 'BACKGROUND sleep 2999 THEN go.'); log('LEFT HERE', await until(async () => mine() !== '0', 40), mine()); await wait(4000)
+        app.process().kill('SIGKILL'); await new Promise((r) => setTimeout(r, 5000)); log('5s AFTER A CRASH', mine()); await new Promise((r) => setTimeout(r, 40000)); log('45s AFTER A CRASH', mine()); mark = Date.now(); ({ app, page } = await open()); await wait(20000); log('OPENED AGAIN', mine()); await row('after the crash', 'L-1')
+        const before = mine(); await begin('L-2', LOCAL, 'L-2: hello.', 'choose-auto'); await wait(5000); await say('L-2', 'BACKGROUND sleep 2999 THEN go.'); await wait(6000); log('LEFT HERE', before, mine()); await quit(); await new Promise((r) => setTimeout(r, 4000)); log('AFTER A QUIT', mine()); ({ app, page } = await open()); await end()
+      }
+      await start('E-1', leaves('E-1', 110)); await start('N-1', never); if (Q !== '2') await start('N-2', never); await row('before', 'N-1')
+      log('RUNNING THERE', still(), 'memory', sh('mem', hung)); await quit(); await new Promise((r) => setTimeout(r, 20000)); log('20s CLOSED', still(), 'memory', sh('mem', hung), 'ran', sh('ran', hung).replace(/\n/g, ' '))
+      if (Q !== '2') {
+        await new Promise((r) => setTimeout(r, 170000)); log('190s CLOSED', still(), 'memory', sh('mem', hung), 'ran', sh('ran', hung).replace(/\n/g, ' '), 'heard', sh('heard', hung), 'turns', sh('turns', hung).split('\n').length)
+        await back(); for (const n of ['E-1', 'N-1', 'N-2']) await row('opened again', n); log('RUNNING THERE', still())
+        await go('N-2'); await page.evaluate(() => document.querySelectorAll('[data-cy=tool-entry] button').forEach((b) => b.getAttribute('aria-expanded') === 'false' && b.click())); await wait(800); log('STOP THIS COMMAND', await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((e) => /Stop this command/.test(e.innerText)); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(6000); log('RUNNING THERE', still()); await row('stopped by hand', 'N-2')
+        await go('E-1'); for (let i = 1; i <= 7; i++) { await wait(60000); log('OPEN FOR', i + ' min', still()) } await row('after seven minutes', 'N-1'); log('RUNNING THERE', still())
+      } else {
+        // The next version replaces its program there; then the server is removed.
+        log('VERSION', sh('version', hung)); appDir = join(here, 'apps/desktop-next'); await back(); await wait(30000); log('AFTER THE UPDATE', still(), 'version', sh('version', hung)); for (const n of ['E-1', 'N-1']) await row('updated', n); await wait(45000); await row('updated later', 'N-1'); log('HEARD', sh('heard', hung))
+        await start('R-1', never); log('RUNNING THERE', still()); log('REMOVE', await page.evaluate(async ([provider, name]) => { const all = await window.api.runtime.listProviders?.().catch(() => null); const text = JSON.stringify(all ?? {}); return text.slice(0, 200) + ' ' + name }, [P, H]))
+        await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900)
+        const removeIt = () => page.evaluate((name) => { const r = [...document.querySelectorAll('[data-cy=provider-connection]')].find((e) => e.textContent.includes(name)); const b = [...(r?.querySelectorAll('button') ?? [])].find((e) => /Remove/.test(e.innerText + (e.ariaLabel ?? ''))); b?.click(); return b ? 'pressed' : [...(r?.querySelectorAll('button') ?? [])].map((e) => e.innerText || e.ariaLabel).join('/') }, H)
+        log('REMOVE', await removeIt()); await wait(1200); await shot('closed-remove'); log('SAYS', (await words('body')).match(/Remove this[^?]*\?[^.]*\./)?.[0]); log('CONFIRM', await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter((e) => e.offsetParent && /^Remove/.test(e.innerText.trim())).at(-1); b?.click(); return b?.innerText })); await wait(15000); log('AFTER REMOVING', still(), 'memory', sh('mem', hung)); await row('removed', 'R-1')
+      }
+      await end()
+    }
+    if (PART === 'night' || PART === 'press') {
+      // night: agents work on a server for hours while this computer sleeps, wakes for a moment, and BroCrew is quit once. press: a night's amount in minutes, and the link breaks while it is handed over.
+      const SCALE = Number(process.env.SCALE || 1), { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19), rest = (s) => new Promise((r) => setTimeout(r, s * 1000)), minutes = (m) => rest(m * 60 * SCALE)
+      const read = (sql, ...args) => { const db = new DatabaseSync(join(root, 'data/brobot2.sqlite'), { readOnly: true }); try { db.exec('pragma busy_timeout=4000'); return db.prepare(sql).all(...args) } finally { db.close() } }
+      const real = () => { const by = {}; for (const line of sh('night', hung).split('\n')) { const m = /^(\S+) (\S+) (?:step (\d+)|(.+))$/.exec(line); if (!m) continue; const one = (by[m[2]] ??= { steps: [], other: [] }); if (m[3]) one.steps[Number(m[3])] = Date.parse(m[1]); else one.other.push(clock(Date.parse(m[1])) + ' ' + m[4]) } return by }
+      const crew = [], runs = (n) => read(`select ordinal, type, created_at, payload from events where session_id=? and generation=(select max(generation) from events where session_id=?) and type in ('tool_call','tool_result') order by ordinal`, conv[n], conv[n])
+      // Each numbered step of an agent: there, once, in order, and when; against what the stand-in on the server did.
+      const check = (when, quiet = false) => { const did = real(); for (const n of crew) { const rows = runs(n), call = [], names = new Map(), ends = new Map(); for (const r of rows) { const e = JSON.parse(r.payload), m = r.type === 'tool_call' && /STEP (\d+) of/.exec(r.payload); if (m) { call.push(Number(m[1])); names.set(e.id, Number(m[1])) } else if (r.type === 'tool_result' && names.has(e.id)) ends.set(names.get(e.id), r.created_at) }
+        const steps = did[n]?.steps ?? [], last = steps.length - 1, missing = []; for (let i = 1; i < last; i++) if (!names.size || !call.includes(i)) missing.push(i); const twice = call.filter((v, i) => call.indexOf(v) !== i), order = call.every((v, i) => i === 0 || v > call[i - 1]); const off = [...ends].filter(([i]) => steps[i + 1]).map(([i, at]) => [i, Math.round((at - steps[i + 1]) / 1000)]), wrong = off.filter(([, d]) => Math.abs(d) > 5)
+        const ranges = missing.reduce((all, i) => { const l = all.at(-1); if (l && l[1] === i - 1) l[1] = i; else all.push([i, i]); return all }, []).map(([a, b]) => (a === b ? a : `${a}-${b}`))
+        if (!quiet || missing.length || twice.length) log('CHECK', when, n, '| done there', last, '| here', new Set(call).size, '| MISSING', missing.length, ranges.slice(0, 12).join(','), '| twice', twice.length, '| in order', order, '| times off by more than 5 s', wrong.length, 'of', off.length, JSON.stringify(wrong.slice(0, 3)), JSON.stringify(wrong.slice(-2)), 'worst', Math.max(0, ...off.map(([, d]) => Math.abs(d))) + 's', '| there', (did[n]?.other ?? []).slice(-2).join(' / ')) } }
+      const behindBy = () => { const did = real(); return crew.map((n) => { const last = (did[n]?.steps.length ?? 1) - 1, seen = Math.max(0, ...runs(n).slice(-12).map((r) => Number(/STEP (\d+) of/.exec(r.payload)?.[1] ?? 0))); return last - 1 - seen }) }
+      const events = () => read('select count(*) c from events')[0].c, tree = () => { const all = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)), mine = [app.process().pid]; for (const one of mine) mine.push(...all.filter(([, up]) => up === one).map(([pid]) => pid)); return mine }
+      const ours = () => { let kb = 0; for (const pid of tree()) try { kb += Number(/Pss:\s+(\d+)/.exec(execFileSync('cat', [`/proc/${pid}/smaps_rollup`], { encoding: 'utf8' }))?.[1] ?? 0) } catch {} return Math.round(kb / 1024) + 'MB' }
+      const sizes = (when) => { let made = ''; try { made = `events here ${events()}, database ${Math.round(Number(execFileSync('du', ['-sk', join(root, 'data')], { encoding: 'utf8' }).split('\t')[0]) / 1024)}MB` } catch (e) { made = String(e).slice(0, 80) } log('SIZES', when, clock(Date.now()), '|', sh('sizes', hung).split('\n').at(-1), '|', made, '| app', ours()) }
+      // How long the app and its window take to answer, asked all the time; only the slow answers are kept.
+      const feel = () => { let on = true; const slow = { app: [], window: [] }, mine = app, its = page; const loop = async (what, ask) => { while (on) { const t = Date.now(); await ask().catch(() => {}); const d = Date.now() - t; if (d > 300) slow[what].push(`${clock(t)} ${d}ms`); await rest(0.1) } }; void loop('app', () => mine.evaluate(() => 1)); void loop('window', () => its.evaluate(() => 1)); return () => { on = false; for (const w of ['app', 'window']) log('SLOW ANSWERS', w, slow[w].length, 'longest', Math.max(0, ...slow[w].map((l) => Number(/(\d+)ms/.exec(l)[1]))) + 'ms', '|', slow[w].slice(0, 14).join(', ')) } }
+      const caughtUp = async (when, limit = 300) => { const t = Date.now(), before = events(); let said = 0; for (;;) { const by = behindBy(); if (by.every((d) => d <= 1)) { log('CAUGHT UP', when, 'after', ((Date.now() - t) / 1000).toFixed(1) + 's', 'events taken in', events() - before); return true } if (Date.now() - t > limit * 1000) { log('NOT CAUGHT UP', when, 'in', limit + 's', 'behind by steps', by.join('/'), 'events taken in', events() - before); return false } if (Date.now() - t > said) { said += 20000; log('BEHIND', when, by.join('/'), 'events', events() - before) } await rest(1) } }
+      let asleep = []; const sleep = async (m, when) => { asleep = tree(); for (const pid of asleep) process.kill(pid, 'SIGSTOP'); sh('hit', 'network', hung); log('ASLEEP', when, clock(Date.now()), asleep.length, 'programs'); await minutes(m) }
+      const wake = (when) => { sh('heal', 'network', hung); for (const pid of asleep) try { process.kill(pid, 'SIGCONT') } catch {} log('AWAKE', when, clock(Date.now())) }
+      const quit = async () => { const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 90000))]); log('QUIT', clock(q), 'took', ((Date.now() - q) / 1000).toFixed(1) + 's') }, back = async (when) => { const t = Date.now(); mark = t; ({ app, page } = await open()); log('OPENED', when, clock(t), 'window after', ((Date.now() - t) / 1000).toFixed(1) + 's') }
+      const work = async (n, spec, mode = 'choose-auto') => { await begin(n, H, `${n}: hello.`, mode); await wait(5000); await say(n, `NIGHT ${JSON.stringify({ who: n, ...spec })} THEN go.`); if (spec.ask === undefined) crew.push(n); await wait(2500) }
+      const look = async (when, n) => { const t = Date.now(); await go(n); const shown = await until(async () => (await page.locator('[data-cy=transcript]').innerText({ timeout: 4000 })).length > 200, 60); log('LOOK', when, n, 'shown', shown, 'whole', Date.now() - t + 'ms', '| head', (await words('main').catch(() => 'no main')).slice(0, 130), '| end', (await words('[data-cy=transcript]').catch(() => 'nothing')).slice(-160)); await shot(`night-${when.replace(/ /g, '-')}-${n}`) }
+      const use = async (when) => { const t = Date.now(), before = (await (async () => { await go('L-1'); return words('[data-cy=transcript]') })().catch(() => '')).split(/Answer \d+\./).length; await say('L-1', `Good day, ${when}.`); log('WRITING HERE', when, 'answer after', await until(async () => (await words('[data-cy=transcript]')).split(/Answer \d+\./).length > before, 120), 'whole', ((Date.now() - t) / 1000).toFixed(1) + 's') }
+      const cards = async (when) => { await press('[data-cy=rail-waiting]'); await wait(1500); log('WAITING ON YOU', when, (await words('main').catch(() => '')).slice(0, 420)); await shot(`night-${when.replace(/ /g, '-')}-waiting`) }
+      await begin('L-1', LOCAL, 'L-1: hello.'); sizes('start')
+      if (PART === 'press') {
+        // Four agents make about as many events in minutes as in a night of hours.
+        for (const n of ['W-1', 'W-2', 'W-3', 'W-4']) await work(n, { min: 100000, gap: 0.4, words: 200, kb: 3, big: 20 }); await rest(20); sizes('working'); check('working')
+        for (const s of (process.env.ROUNDS || '60,300,900').split(',').map(Number)) { await quit(); await rest(s * SCALE); sizes(`closed for ${s}s`); await back(`after ${s}s`); const done = feel(); await Promise.all([caughtUp(`after ${s}s`, 600), (async () => { await use(`after ${s}s`); await look(`after ${s}s`, 'W-1') })()]); done(); sizes(`open after ${s}s`); check(`after ${s}s`) }
+        // The line is slow, and breaks while the server hands over what it kept.
+        await quit(); await rest(240 * SCALE); log('LINE', sh('rate', hung, '8mbit')); const was = Number(sh('sent', hung)); await back('on a slow line'); const met = await until(async () => Number(sh('sent', hung)) > was + 3000000, 60); log('ON ITS WAY', met, Number(sh('sent', hung)) - was, 'bytes'); sh('hit', 'network', hung); log('CUT', clock(Date.now()), 'events here', events()); await rest(100); sh('heal', 'network', hung); log('LINE', sh('rate', hung, 'off')); { const done = feel(); await caughtUp('after a cut in the hand-over', 240); done() } await rest(20); sizes('after the cut'); check('after the cut'); await look('after the cut', 'W-1')
+        log('JOURNAL', sh('journal', hung)); await end()
+      }
+      // The night, in minutes: awake 5, asleep 60, awake for 45 s, asleep 60, awake for 20 s, asleep 30, awake 3, BroCrew closed 60, open 3, asleep 55, morning.
+      const whole = 290 * SCALE, timer = setInterval(() => sizes('every five minutes'), 300000 * Math.max(SCALE, 0.2)), spec = { gap: 20, words: 60, kb: 3, big: 20 }
+      await work('W-1', { ...spec, min: whole }); await work('W-2', { ...spec, min: whole, gap: 35 }); await work('W-3', { ...spec, min: 90 * SCALE }); await work('W-4', { ...spec, min: 200 * SCALE, gap: 12, words: 120 }); await work('P-1', { ask: 100 * SCALE, run: 'touch /home/walk/w/made-in-the-night.txt' }, 'choose-ask')
+      log('ALL AT WORK', clock(Date.now())); await rail(); await minutes(5); check('evening')
+      await sleep(60, 'first'); wake('for 45 s'); await rest(45); check('45 s awake'); await sleep(60, 'second'); wake('for 20 s'); await rest(20); await sleep(30, 'third'); wake('for three minutes'); { const done = feel(); await caughtUp('at night'); done() } await minutes(3); check('at night'); await cards('at night'); sizes('before the quit')
+      await quit(); await minutes(60); sizes('closed for an hour'); await back('at night'); { const done = feel(); await caughtUp('opened at night'); done() } await minutes(3); check('opened at night'); await cards('opened at night'); await sleep(55, 'fourth')
+      wake('MORNING'); { const done = feel(); await Promise.all([caughtUp('in the morning', 600), (async () => { await look('morning', 'W-1'); await use('in the morning') })()]); done() }
+      sizes('morning'); check('morning'); await rail(); for (const n of ['W-1', 'W-3', 'W-4', 'P-1']) await look('morning seen', n); await cards('morning'); await go('P-1'); await wait(1500); const ALLOW = '[data-cy=permission-allow]'; log('ASKED IN THE NIGHT', 'cards', await page.locator(ALLOW).count(), '| made', sh('ls', hung)); log('ALLOW', await press(ALLOW)); log('GOES ON', await until(async () => /MADE IT/.test(await words('[data-cy=transcript]')), 60), '| made', sh('ls', hung)); await shot('night-allowed')
+      log('A WORKER ENDS', await until(async () => { await go('W-1'); return /NIGHT DONE after/.test(await words('[data-cy=transcript]')) }, 1500)); await say('W-1', 'MORNING 1: what did you do?'); await wait(15000); await look('asked in the morning', 'W-1'); check('at the end'); clearInterval(timer); sizes('at the end'); await quit(); await back('to read it again'); await wait(15000); check('read again'); for (const n of ['W-1', 'W-4']) await look('read again', n); sizes('very end'); log('JOURNAL', sh('journal', hung)); for (const [n, one] of Object.entries(real())) log('THERE', n, one.steps.length - 1, one.other.join(' / ')); await end()
+    }
+    if (PART === 'times') {
+      // Which times stand beside what an agent on a server did while BroCrew was closed (0), its link gone (1), or this computer asleep (2, minutes in SLEEP).
+      const Q = process.env.QUEUE === '4' ? '0' : process.env.QUEUE /* 4: as 0, with a server whose clock is hours wrong and is set meanwhile */, { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19)
+      const book = (name) => { const db = new DatabaseSync(join(root, 'data/brobot2.sqlite'), { readOnly: true }); try { const last = db.prepare('select max(generation) g from events where session_id=?').get(conv[name]).g; let before = 0
+        for (const { ordinal, created_at, type, payload } of db.prepare('select ordinal,created_at,type,payload from events where session_id=? and generation=? order by ordinal').all(conv[name], last)) { const e = JSON.parse(payload); if (/delta|^(activity|thinking|context_reading|provider_usage|tool_inventory|provider_commands)$/.test(type)) continue
+          log('ROW', name, ordinal, clock(created_at), created_at < before ? 'BEFORE THE ONE ABOVE' : '', created_at > Date.now() + 500 ? 'IN THE FUTURE' : '', type, e.state ?? '', String(e.text ?? e.message ?? e.output ?? JSON.stringify(e.input ?? '')).replace(/\s+/g, ' ').slice(0, 70), e.durationMs === undefined ? '' : `took ${Math.round(e.durationMs / 1000)}s`); before = created_at }
+        const row = db.prepare('select updated_at from provider_session where id=?').get(conv[name]); log('LAST ACTIVE', name, clock(row.updated_at)) } finally { db.close() } }
+      const seen = async (when, name) => { await go(name); await wait(1500); await page.evaluate(() => document.querySelectorAll('[data-cy=tool-entry] button').forEach((b) => b.getAttribute('aria-expanded') === 'false' && b.click())); await wait(500)
+        log('PAGE', when, name, 'now', clock(Date.now()), '|', (await words('main')).slice(0, 140), '…', (await words('[data-cy=transcript]')).slice(-900)); log('MARKED', name, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=transcript] [data-at], [data-cy=transcript] .time')].map((e) => `${e.dataset.at ?? e.innerText}`)))); await shot(`times-${when.replace(/ /g, '-')}-${name}`) }
+      const there = () => sh('clock', hung).split('\n').forEach((l) => log('REAL', l)), rest = (s) => new Promise((r) => setTimeout(r, s * 1000))
+      await begin('N-1', H, 'N-1: hello.', 'choose-auto'); await wait(6000); await begin('S-1', H, 'S-1: hello.', 'choose-auto'); await wait(6000)
+      await say('N-1', 'STEPS sleep 40; echo one NEXT sleep 45; echo two THEN go.'); await say('S-1', 'Think about it, a slow 80 one.'); await wait(4000); await rail(); log('LEAVES AT', clock(Date.now()))
+      if (Q === '0') { const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); await rest(260); there(); mark = Date.now(); log('OPENS AT', clock(mark)); ({ app, page } = await open()); await wait(15000) }
+      if (Q === '1') { sh('hit', 'network', hung); await rest(75); await rail(); await rest(185); sh('heal', 'network', hung); log('BACK AT', clock(Date.now())); there(); log('MET AGAIN', await until(async () => { await go('N-1'); return /BOTH STEPS|Answer \d+\.[^]*Answer \d+\./.test((await words('[data-cy=transcript]')).split('STEPS')[1] ?? '') }, 120)); await wait(5000) }
+      if (Q === '2') { const tree = () => { const all = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)), mine = [app.process().pid]; for (const one of mine) mine.push(...all.filter(([, up]) => up === one).map(([pid]) => pid)); return mine }
+        const asleep = tree(); for (const pid of asleep) process.kill(pid, 'SIGSTOP'); sh('hit', 'network', hung); log('ASLEEP', asleep.length, 'programs'); await rest(260); there(); sh('heal', 'network', hung); await rest(2); for (const pid of asleep) try { process.kill(pid, 'SIGCONT') } catch {} ; log('WAKES AT', clock(Date.now())); await wait(100000) }
+      if (Q === '3') {
+        // Short sleeps: does the link outlive them, and what time does an answer get that waited in it?
+        const tree = () => { const all = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)), mine = [app.process().pid]; for (const one of mine) mine.push(...all.filter(([, up]) => up === one).map(([pid]) => pid)); return mine }
+        await wait(95000)
+        for (const s of [30, 60, 100, 150, 220, 300]) { await say('S-1', `Sleep of ${s}, a slow 8 one.`); await wait(3000); const asleep = tree(), ssh = () => { try { return execFileSync('pgrep', ['-x', 'ssh'], { encoding: 'utf8' }).trim().split('\n').join(',') } catch { return 'none' } }, was = ssh(); for (const pid of asleep) process.kill(pid, 'SIGSTOP'); sh('hit', 'network', hung); await rest(s); sh('heal', 'network', hung); for (const pid of asleep) try { process.kill(pid, 'SIGCONT') } catch {}
+          const woke = clock(Date.now()), there_ = await until(async () => { await go('S-1'); const t = await words('[data-cy=transcript]'); return /Answer \d+\./.test(t.split(`Sleep of ${s},`).at(-1).slice(30)) && !/slow 8 one\.$/.test(t) }, 150); await wait(6000); log('SLEPT', s, 'woke', woke, 'answer there after', there_, 'ssh', was, '->', ssh(), 'real', sh('clock', hung).split('\n').filter((l) => /answered/.test(l)).at(-1)); }
+        await wait(20000); book('S-1'); await seen('short sleeps', 'S-1'); await end()
+      }
+      for (const n of ['H-1', 'N-1', 'S-1']) { await seen('back', n); book(n) }
+      await rail(); await say('N-1', 'One more after that.'); await wait(8000); await seen('one more', 'N-1'); book('N-1'); await rail()
+      await again('to read it from the record'); await wait(12000); for (const n of ['N-1', 'S-1']) { await seen('read again', n); book(n) } await rail(); there(); await end()
+    }
+    if (PART === 'detached') {
+      // A long command that an agent starts detached on the server: does it outlive a quit, and an update of the server's program?
+      const RAN = '/home/walk/w/ran.txt', still = () => sh('sleepers', hung).trim(), end_ = async (n) => { await go(n); await wait(1500); log('END', n, (await words('[data-cy=transcript]')).slice(-420)) }
+      const start = async (name, text) => { await begin(name, H, `${name}: hello.`, 'choose-auto'); await wait(6000); await say(name, text); await wait(14000); await end_(name) }
+      await start('D-1', `RUN nohup sh -c "sleep 60; echo nohup-done >> ${RAN}" >/dev/null 2>&1 & THEN go.`)
+      await start('D-2', `RUN setsid nohup sh -c "sleep 60; echo setsid-done >> ${RAN}" >/dev/null 2>&1 & THEN go.`)
+      await start('D-3', 'RUN setsid nohup sleep 3000 >/dev/null 2>&1 & THEN go.')
+      log('RUNNING THERE', still()); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 75000)); log('75s CLOSED', still(), 'ran', sh('ran', hung).replace(/\n/g, ' '))
+      appDir = join(here, 'apps/desktop-next'); mark = Date.now(); ({ app, page } = await open()); await wait(40000); log('AFTER THE UPDATE', still(), sh('version', hung)); await end_('D-3'); await shot('detached-D-3'); await end()
+    }
+    if (PART === 'seen') {
+      // Files and lists of agents on a server, as they really are. QUEUE 0: folders and the file manager. 1: the lists and the path too.
+      const all = process.env.QUEUE === '1'
+      log('ZOOM', await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(2); return 'ok' }).catch((e) => 'no ' + e)); await page.setViewportSize({ width: 2560, height: 1720 }).catch((e) => log('SIZE', String(e))); await wait(1000)
+      const { mkdirSync, writeFileSync } = await import('node:fs'); mkdirSync('/tmp/walk-story/product photos', { recursive: true }); writeFileSync('/tmp/walk-story/release-notes.md', 'Made up.\n'); writeFileSync('/tmp/walk-story/product photos/one.txt', 'Made up.\n')
+      const picture = async (name) => { await shot(`seen-${name}`); log('PICTURE', name) }
+      await begin('N-1', LOCAL, 'Write the release notes.', 'choose-auto'); if (all) log('FILE THERE', sh('put', hung, 'w/reports/checkout.md', '# Checkout: the product list is loaded twice.')); await begin('A-1', H, 'Why does the checkout page take so long?', 'choose-auto'); await wait(2000)
+      const count = (cy) => page.locator(`[data-cy="${cy}"]`).count()
+      const tab = (id) => press(`[data-cy=drawer-tab-${id}]`)
+      for (const [name, where] of [['N-1', 'this computer'], ['A-1', 'the server']]) {
+        await go(name); log('TAB', await tab('open')); await wait(900)
+        log('FINDER', where, 'on the card', await count('card-workspace-open'), 'copy the path', await count('card-workspace-copy'))
+        if (name === 'A-1' && (await count('card-workspace-open'))) { await press('[data-cy=card-workspace-open]'); await wait(700); log('FINDER SAYS', await words('.workspace-said').catch(() => 'nothing')) }
+        await picture(`finder-${name}`); log('TAB', await tab('info')); await wait(900); log('FINDER', where, 'under Info', await count('info-reveal-cwd'), 'the folder', await words('[data-cy=session-cwd]').catch(() => 'none')); await picture(`info-${name}`); await tab('open')
+      }
+      const drop = async (path) => { const box = await page.locator('[data-cy=prompt-input]').first().boundingBox(), cdp = await page.context().newCDPSession(page), x = box.x + 60, y = box.y + 20, data = { items: [], files: [path], dragOperationsMask: 1 }; for (const type of ['dragEnter', 'dragOver', 'drop']) { await cdp.send('Input.dispatchDragEvent', { type, x, y, data }); await wait(200) } await wait(1200) }
+      await go('N-1'); await go('A-1'); await drop('/tmp/walk-story/product photos'); await say('A-1', 'Use these pictures.'); await wait(2500); await picture('folder')
+      log('FOLDER TO THE SERVER', await page.evaluate(() => { const e = [...document.querySelectorAll('main *')].filter((e) => /folder can/i.test(e.textContent)).at(-1); return e?.textContent?.trim() ?? 'nothing said' }))
+      await page.locator('[data-cy=prompt-input]').first().fill('').catch(() => {}); for (let i = 0; i < 3; i++) { await press('[data-cy^=detach-]'); await wait(200) }
+      if (P === 'codex') { await say('A-1', 'CALL update_work {"status":"Photos are ready.","resources":["/home/walk/w"]}'); await wait(5000); log('FOLDER FROM THE SERVER', (await words('[data-cy=transcript]')).slice(-500)); log('ON THE SERVER', sh('turns', hung).slice(-900)); await picture('folder-back') }
+      if (!all) await end()
+      // Long names, given as a person gives them: the lists have to follow.
+      log('RENAMED', await page.evaluate(async ([P, H]) => { const all = await window.api.runtime.providerConnections(), said = []; for (const [was, name] of [[H, 'Build server Frankfurt am Main'], ['Helper box', 'Test server']]) { const one = all.find((c) => c.name === was); if (one) { await window.api.runtime.updateProviderConnection({ provider: one.provider, connectionId: one.id, name, description: null, fields: { host: one.sshHost } }).catch(() => window.api.runtime.updateProviderConnection({ provider: one.provider, connectionId: one.id, name, description: null })); said.push(name) } } return said.join(', ') }, [P, H]).catch((e) => 'no ' + e))
+      const line = async (name) => page.evaluate((id) => { const e = document.querySelector(`[data-cy="open-session-${id}"]`), row = e?.closest('.conversation-row') ?? e, small = row?.querySelector('small'); if (!small) return 'no row'; const word = [...small.querySelectorAll('span')].find((x) => !x.childElementCount && /disconnected|idle|active/.test(x.textContent)); return `${small.innerText.replace(/\s+/g, ' ')} | state whole ${word ? word.scrollWidth <= word.clientWidth + 1 && word.getBoundingClientRect().right <= small.getBoundingClientRect().right + 1 : 'no state'} | hover ${small.title}` }, conv[name])
+      const lines = async (when) => { for (const name of ['A-1', 'H-1', 'N-1']) log('LIST', when, name, await line(name)) }
+      const press_ = (text) => page.evaluate((text) => { const b = [...document.querySelectorAll('main button, main [role=tab], main a')].find((e) => e.offsetParent && e.innerText.trim() === text); b?.click(); return b ? 'ok' : 'none' }, text)
+      const places = async (when) => {
+        await go('A-1'); await wait(800); await lines(when); log('HEADER', when, (await words('main')).slice(0, 230)); await picture(`list-${when}`)
+        await press_('Graph'); await wait(2500); log('GRAPH', when, await page.evaluate(() => [...document.querySelectorAll('[data-cy^="forest-row-"]')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' ## '))); await picture(`graph-${when}`); await press_('Conversation')
+        await press('[data-cy=rail-team]'); await wait(2500); log('TEAM', when, await page.evaluate(() => [...document.querySelectorAll('[data-cy^="team-conversation-"] .conversation-row')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' ## '))); await picture(`team-${when}`)
+        await page.keyboard.press('Control+k'); await wait(900); log('SEARCH', when, await page.evaluate(() => [...document.querySelectorAll('[data-cy^="palette-row-open-"] .conversation-row')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' ## '))); await picture(`search-${when}`); await page.keyboard.press('Escape'); await wait(400)
+      }
+      await wait(1500); await places('here')
+      // The file the answer names was there before it.
+      await go('N-1'); await go('A-1'); await wait(500)
+      const path = () => page.evaluate(() => [...document.querySelectorAll('[data-cy=transcript] .message-path')].map((e) => `${e.innerText.trim()} [${[...e.querySelectorAll('button')].map((b) => b.title).join(', ')}] ${e.querySelector('[title]')?.title ?? ''}`).join(' ## ') || 'plain')
+      log('PATH', await until(async () => (await path()) !== 'plain', 20), await path()); await picture('path')
+      log('OPEN A COPY', await press('[data-cy=transcript] [data-cy=message-path]')); await wait(4000); log('OPENED', await page.evaluate(() => (document.querySelector('[role=dialog], [data-cy=document-overlay], .overlay-host')?.innerText ?? 'no viewer').replace(/\s+/g, ' ').slice(0, 300))); await picture('path-opened'); await page.keyboard.press('Escape'); await wait(500)
+      await press_('Files'); await wait(1500); log('FILES', (await words('main')).slice(150, 600)); await picture('files'); await press_('Conversation')
+      // The server goes away while an agent there is at work.
+      await say('A-1', 'slow 200'); await wait(3000); log('AT WORK', await line('A-1')); log('NETWORK GOES', sh('hit', 'network', hung)); await go('A-1')
+      log('NOTICED', await until(async () => /Disconnected\./.test((await words('main')).slice(0, 400)), 150)); await wait(1500); await places('away')
+      await go('A-1'); log('PATH AWAY', await path())
+      log('NETWORK BACK', sh('heal', 'network', hung)); log('MET AGAIN', await until(async () => !/disconnected/.test(await line('A-1')), 150)); await lines('back'); log('PATH BACK', await until(async () => (await path()) !== 'plain', 20), await path()); await picture('list-back')
+      await end()
+    }
+    if (PART === 'drawings') {
+      // Real pages with a made-up story, and the proposed words put into them for the picture only.
+      log('ZOOM', await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(2); return 'ok' }).catch((e) => 'no ' + e)); await page.setViewportSize({ width: 2560, height: 1720 }).catch((e) => log('SIZE', String(e))); await wait(1000)
+      const { mkdirSync, writeFileSync } = await import('node:fs'); mkdirSync('/tmp/walk-story/product photos', { recursive: true }); writeFileSync('/tmp/walk-story/release-notes.md', 'Made up.\n'); writeFileSync('/tmp/walk-story/product photos/one.txt', 'Made up.\n')
+      const dress = () => page.evaluate(() => { const swap = [['Kept words 1.', 'Check the backups.'], ['Kept words 2.', 'And yesterday?'], ['Claude box', 'Build server Frankfurt'], ['Helper box', 'Test server'], ['Codex box', 'Old server'], ['Second box', 'Spare server'], ['sleep 3000', 'npm run test:import'], ['A made-up step', 'Import test']]; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let t = walk.nextNode(); t; t = walk.nextNode()) for (const [a, b] of swap) if (t.nodeValue.trim() === 'w') t.nodeValue = 'shop'; else if (t.nodeValue.includes(a)) t.nodeValue = t.nodeValue.replaceAll(a, b) })
+      const picture = async (name) => { await dress(); await shot(`draw-${name}`); log('PICTURE', name) }
+      await begin('N-1', LOCAL, 'Write the release notes.', 'choose-auto'); await wait(2500); await picture('path-local'); const control = await page.evaluate(() => document.querySelector('[data-cy=transcript] .message-path')?.outerHTML ?? 'none'); log('CONTROL', control.slice(0, 900))
+      await begin('X-1', 'Helper box', 'Tidy up the old branches.', 'choose-auto'); await begin('B-1', H, 'Run the long import test in the background.', 'choose-auto'); await wait(2500); await picture('background-today'); log('MEMORY', sh('mem', hung))
+      await begin('A-1', H, 'Why does the checkout page take so long?', 'choose-auto'); await wait(2500); await picture('path-today')
+      log('DRAWN', await page.evaluate((control) => { const p = [...document.querySelectorAll('[data-cy=transcript] p')].find((e) => e.textContent.includes('reports/checkout.md')); if (!p) return 'no such words'; const made = control.replaceAll('/tmp/walk-story/release-notes.md', 'reports/checkout.md'); p.innerHTML = p.innerHTML.replace('reports/checkout.md', made); const b = p.querySelector('[data-cy=message-path]'), tip = document.createElement('span'); tip.textContent = 'Open a copy'; tip.style.cssText = 'position:absolute;transform:translate(-20px,22px);background:#0b1626;border:1px solid #3a4f69;border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap;z-index:9'; b?.after(tip); return 'ok' }, control)); await wait(300); await picture('path-proposed')
+      const drop = async (path) => { const box = await page.locator('[data-cy=prompt-input]').first().boundingBox(), cdp = await page.context().newCDPSession(page), x = box.x + 60, y = box.y + 20, data = { items: [], files: [path], dragOperationsMask: 1 }; for (const type of ['dragEnter', 'dragOver', 'drop']) { await cdp.send('Input.dispatchDragEvent', { type, x, y, data }); await wait(200) } await wait(1200) }
+      await go('N-1'); await go('A-1'); await drop('/tmp/walk-story/product photos'); await say('A-1', 'Use these pictures.'); await wait(2500); await picture('folder-today')
+      log('DRAWN', await page.evaluate(() => { const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let t = walk.nextNode(); t; t = walk.nextNode()) if (/A folder cannot be copied to a server yet/.test(t.nodeValue)) { t.nodeValue = "A folder can't be sent to a server. Send it as a .zip file, or name a folder that is already there."; return 'ok' } return 'no such words' })); await picture('folder-proposed')
+      await page.locator('[data-cy=prompt-input]').first().fill('').catch(() => {}); for (let i = 0; i < 3; i++) { await press('[data-cy^=detach-]'); await wait(200) }
+      await say('A-1', 'Yes, fix it.'); await wait(4000); log('MEMORY', sh('mem', hung)); log('NETWORK GOES', sh('hit', 'network', hung)); log('NOTICED', await until(async () => /Disconnected\./.test((await words('main')).slice(0, 300)), 150)); await picture('header-away')
+      const rows = () => page.evaluate((ids) => Object.entries(ids).map(([name, id]) => { const e = document.querySelector(`[data-cy="open-session-${id}"]`); return `${name}: ${(e?.closest('.conversation-row') ?? e)?.querySelector('small')?.outerHTML?.slice(0, 700)}` }), conv)
+      // Which words a row would say: where it runs in place of a folder name, and that its server is away.
+      const says = { 'A-1': ['Build server Frankfurt', 'disconnected'], 'B-1': ['Build server Frankfurt', 'disconnected'], 'H-1': ['Build server Frankfurt', 'disconnected'], 'X-1': ['Test server', 'idle · shop'] }
+      // The name gives way when there is no room; the state always stands whole.
+      const redraw = () => page.evaluate(([ids, says]) => { const done = [], put = (small, name, state, lead = '') => { if (!small) return false; small.innerHTML = ''; small.style.display = 'flex'; small.style.maxWidth = '100%'; const a = document.createElement('span'), b = document.createElement('span'); a.textContent = lead + name; b.textContent = '\u00a0· ' + state; a.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto'; b.style.cssText = 'flex:none;white-space:nowrap'; small.append(a, b); return true }
+        for (const [name, [where, state]] of Object.entries(says)) { const id = ids[name], label = document.querySelector(`[data-cy="open-session-${id}"]`)
+          if (put((label?.closest('.conversation-row') ?? label)?.querySelector('small'), where, state)) done.push(name + ' list')
+          if (put(document.querySelector(`[data-cy="forest-row-${id}"] small`), where, state)) done.push(name + ' graph')
+          if (put(document.querySelector(`[data-cy="team-conversation-${id}"] small`), where, state)) done.push(name + ' team') }
+        return done }, [conv, says])
+      await go('B-1'); await wait(1200); log('B-1 SAYS', (await words('main')).slice(0, 260)); await go('H-1'); await wait(1200); log('H-1 SAYS', (await words('main')).slice(0, 260))
+      await go('N-1'); await wait(1200); log('ROWS', JSON.stringify(await rows())); await picture('list-today'); log('REDRAWN', JSON.stringify(await redraw())); await picture('list-proposed')
+      const press_ = (text) => page.evaluate((text) => { const b = [...document.querySelectorAll('main button, main [role=tab], main a')].find((e) => e.offsetParent && e.innerText.trim() === text); b?.click(); return b ? 'ok' : 'none' }, text)
+      await go('A-1'); log('GRAPH', await press_('Graph')); await wait(2500); await picture('graph-today'); log('GRAPH CARD', await page.evaluate(() => [...document.querySelectorAll('[data-cy^="forest-row-"]')].map((e) => e.outerHTML.slice(0, 300)).join(' ### '))); log('REDRAWN', JSON.stringify(await redraw())); await picture('graph-proposed'); await press_('Conversation')
+      log('TEAM', await press('[data-cy=rail-team]')); await wait(2500); await picture('team-today'); await page.evaluate(() => { const l = document.querySelector('[data-cy^=team-shelf]'); if (l) l.style.maxHeight = 'none' }); await picture('team-today-whole'); log('REDRAWN', JSON.stringify(await redraw())); await picture('team-proposed')
+      await end()
+    }
+    if (PART === 'waits' || PART === 'calls' || PART === 'stops') {
+      const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }, reopen = async () => { mark = Date.now(); ({ app, page } = await open()) }
+      const head = async () => (await words('main')).slice(0, 230), gone = async (s) => until(async () => /Disconnected\./.test(await head()), s), met = async (s) => until(async () => !/Disconnected\.|Checking…/.test(await head()), s)
+      // How often some words are in what the model was sent: turns that hold them, and the most in one turn.
+      const heardOf = (box, w) => { const lines = sh('turns', box).split('\n').filter((l) => l.includes(w)); return `${lines.length} turns, at most ${Math.max(0, ...lines.map((l) => l.split(w).length - 1))} in one` }
+      if (PART === 'stops') {
+        // After reopening, with the server away: does archiving the conversation, or pausing everything, keep a waiting message from going in?
+        const names = ['A-1', 'P-1'], of_ = (n) => `Waited words of ${n}.`, look = async (when, n) => { await go(n); await wait(900); log(when, n, 'head', (await head()).slice(0, 120), '| waiting', JSON.stringify((await page.locator('[data-cy=queued-entry]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))), '| red', JSON.stringify(await page.locator('[data-cy=session-error], [data-cy=archive-refused], [data-cy=paused-strip]').allInnerTexts()), '| end', (await words('[data-cy=transcript]').catch(() => 'no page')).slice(-200)); await shot(`stops-${when.replace(/ /g, '-')}-${n}`) }, count = (when) => { for (const n of names) log(when, n, 'THE MODEL GOT IT IN', heardOf(hung, of_(n))) }
+        for (const n of names) await begin(n, H, `${n}: hello.`, 'choose-auto'); for (const n of names) await say(n, 'Work on this, a slow 45 one.'); await wait(2500); log('NETWORK GOES', sh('hit', 'network', hung)); for (const n of names) await say(n, of_(n)); log('NOTICED', await gone(150))
+        await quit(); await reopen(); await wait(5000); await go('A-1'); log('DISCONNECTED AFTER', await gone(150))
+        log('ARCHIVE', await press('[data-cy=conversation-more]')); await wait(700); log('ARCHIVE', await press('[data-cy=archive-conversation]')); await wait(4000); log('ASKS', (await words('body')).match(/Archive[^.]{0,160}\./)?.[0] ?? 'nothing'); await shot('stops-archive'); await look('archived', 'A-1')
+        await go('P-1'); log('PAUSE', await press('[data-cy=pause]')); await wait(500); log('PAUSE, SECOND PRESS', await press('[data-cy=pause]')); await wait(2500); await look('paused', 'P-1'); log('NETWORK BACK', sh('heal', 'network', hung)); await wait(35000); count('paused, server back'); await look('server back', 'P-1'); await look('server back', 'A-1')
+        await go('P-1'); await wait(500); log('CANCEL IT', await press('[data-cy=cancel-queued]')); await wait(1500); await look('withdrawn', 'P-1'); log('GO ON', await press('[data-cy=pause]')); await wait(25000); await look('goes on', 'P-1'); count('goes on'); await quit(); await reopen(); await wait(25000); count('opened once more'); await end()
+      }
+      if (PART === 'waits') {
+        // I-1 idle, E-1 to go in, Q-1 withdrawn before the quit, W-1 to be withdrawn after opening, D-1 only typed.
+        const names = ['I-1', 'E-1', 'Q-1', 'W-1', 'S-1', 'D-1'], of_ = (n) => `Waited words of ${n}.`
+        const look = async (when, n) => { await go(n); await wait(900); log(when, n, 'head', (await head()).slice(0, 150), '| waiting', JSON.stringify((await page.locator('[data-cy=queued-entry]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))), '| blocked', JSON.stringify(await page.locator('[data-cy=send-blocked]').allInnerTexts()), '| typed', JSON.stringify(await page.locator('[data-cy=prompt-input]').first().inputValue({ timeout: 2000 }).catch(() => 'no box')), '| red', JSON.stringify(await page.locator('[data-cy=session-error], .turn-error, .liveness-detail').allInnerTexts()), '| end', (await words('[data-cy=transcript]')).slice(-230)); await shot(`waits-${when.replace(/ /g, '-')}-${n}`) }
+        const all = async (when) => { for (const n of names) await look(when, n) }, count = (when) => { for (const n of names) log(when, n, 'THE MODEL GOT IT IN', heardOf(hung, of_(n))) }
+        for (const n of names) await begin(n, H, `${n}: hello.`, 'choose-auto')
+        for (const n of ['E-1', 'Q-1', 'W-1', 'S-1']) await say(n, 'Work on this, a slow 45 one.'); await wait(2500)
+        log('NETWORK GOES', sh('hit', 'network', hung)); for (const n of ['E-1', 'Q-1', 'W-1', 'S-1', 'I-1']) await say(n, of_(n)); await look('at once', 'E-1'); await look('at once', 'I-1')
+        await go('Q-1'); await wait(500); log('WITHDRAWN BEFORE THE QUIT', await press('[data-cy=cancel-queued]')); await wait(1200); await look('withdrawn', 'Q-1')
+        await go('E-1'); log('NOTICED', await gone(150)); await say('D-1', of_('D-1')); await all('away'); count('before the quit')
+        await quit(); await reopen(); await wait(6000); await all('opened'); await go('W-1'); log('DISCONNECTED AFTER', await gone(150), ((Date.now() - mark) / 1000).toFixed(0) + 's after opening'); await all('opened and away')
+        await go('W-1'); await wait(600); log('WITHDRAWN AFTER OPENING', await press('[data-cy=cancel-queued]'), '| buttons', await buttons()); await page.click('[data-cy=conversation-menu], [aria-label="More"]', { timeout: 1500 }).catch(() => {}); await wait(500); await shot('waits-menu-W-1'); await page.keyboard.press('Escape'); await wait(1200); await look('withdrawn after opening', 'W-1'); await go('S-1'); await wait(900); log('STOP', await press('[data-cy=interrupt-session]')); await wait(2500); await look('after Stop', 'S-1'); await go('H-1'); count('still away')
+        log('NETWORK BACK', sh('heal', 'network', hung)); const back = Date.now(), since = () => ((Date.now() - back) / 1000).toFixed(0) + 's', seen = {}
+        await until(async () => { for (const n of names) if (!seen[n] && !heardOf(hung, of_(n)).startsWith('0')) { seen[n] = since(); log('WENT IN BY ITSELF', n, 'after', seen[n]) } return false }, 75)
+        await all('back'); count('back'); await quit(); await reopen(); await wait(22000); count('opened once more'); await all('opened once more'); await end()
+      }
+      // A call to BroCrew on its way as the connection breaks. 1: the call is lost. 2: it was carried out and its answer is lost. 3: BroCrew was already away.
+      const way = process.env.QUEUE === '1' ? 'network' : process.env.QUEUE === '2' ? 'answers' : 'door', OKBOX = 'helper-box', SPOONS = 'Count the spoons', DRAWER = 'The spoons are in the drawer'
+      await begin('R-1', OK, 'R-1: hello.', 'choose-auto'); await begin('G-1', H, 'G-1: hello.', 'choose-auto'); await begin('M-1', H, 'M-1: hello.', 'choose-auto')
+      const to = await page.evaluate((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return (s?.closest('li') ?? s)?.innerText.match(/W\d+(\.\d+)*/)?.[0] ?? null }, conv['R-1']); log('RECEIVER', to)
+      const look = async (when) => { for (const n of ['G-1', 'M-1', 'R-1']) { await go(n); await wait(1000); log(when, n, 'head', (await head()).slice(0, 130), '| end', (await words('[data-cy=transcript]')).slice(-900)); await shot(`calls-${when.replace(/ /g, '-')}-${n}`) } }
+      const count = (when) => log(when, 'THE RECEIVER GOT', 'work:', heardOf(OKBOX, SPOONS + ' there'), heardOf(OKBOX, 'This is piece'), '| message:', heardOf(OKBOX, DRAWER))
+      const after = way === 'door' ? 12 : 9, job = (o) => `JOB ${JSON.stringify({ ...o, after })} THEN go.`
+      if (way === 'answers') { log(sh('late', '8000')); await wait(9000) }
+      await say('G-1', job({ tool: 'give_work', args: { profile: 'brobot', to, title: SPOONS, brief: SPOONS + ' there.', definition_of_done: 'Counted.' }, check: { tool: 'list_tasks', args: { state: 'all' } }, find: SPOONS }))
+      await say('M-1', job({ tool: 'message_agent', args: { agent: to, text: DRAWER + '.' }, check: { tool: 'read_transcript', args: { agent: to, search: DRAWER } }, find: DRAWER + '.' }))
+      // Cut once both calls were carried out here and their answers are still on their way back.
+      if (way === 'answers') { const has = async (n, w) => { await go(n); return (await words('main')).includes(w) }; log('CARRIED OUT', 'work', await until(async () => /Count the spoons/.test(await page.evaluate((id) => { const e = document.querySelector(`[data-cy="open-session-${id}"]`); return (e?.closest('li') ?? e)?.innerText ?? '' }, conv['R-1'])), 60), 'message', await until(() => has('R-1', DRAWER), 8)) }
+      log('BREAK', way, way === 'door' ? sh('door', hung, 'shut') : sh('hit', way, hung)); log('SENT THERE', sh('jobs', hung).split('\n').join(' ## ')); await wait(16000); await look('just after'); count('just after')
+      await go('G-1'); log('NOTICED', await gone(120)); await look('away'); if (way === 'door') await wait(20000)
+      log('BACK', way === 'door' ? sh('door', hung, 'open') : sh('heal', way, hung)); const back = Date.now(); await go('G-1'); log('MET', await met(150))
+      const ended = async (n) => until(async () => { await go(n); return /DONE\. \[|NOT REPEATED|LEFT UNDONE|COULD NOT/.test(await words('[data-cy=transcript]')) }, 260); for (const n of ['G-1', 'M-1']) log('ITS TURN ENDS', n, await ended(n), 'after', ((Date.now() - back) / 1000).toFixed(0) + 's')
+      await wait(9000); await look('ended'); count('ended'); for (const l of sh('jobs', hung).split('\n')) log('JOB', l)
+      await go('G-1'); await page.getByText('Graph', { exact: true }).first().click().catch(() => {}); await wait(1500); log('GRAPH', (await main()).slice(0, 700)); await shot('calls-graph')
+      await quit(); await reopen(); await wait(25000); await look('opened once more'); count('opened once more'); await end()
+    }
+    if (PART === 'behind') {
+      // A command left in the background is stopped by the server once it notices the loss; is the agent told, and once? And commands that ended meanwhile: which time do their rows show?
+      const head = async () => (await words('main')).slice(0, 230), RAN = '/home/walk/w/ran.txt', stays = P === 'claude' ? 'BACKGROUND sleep 3000 THEN go.' : 'RUN sleep 3000 THEN go.', names = ['B-1', 'B-2', 'N-1', 'T-1', 'T-2', 'T-3']
+      const row = async (when, name) => { await go(name); await wait(900); const t = await words('[data-cy=transcript]'); log(when, name, 'TIMES', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=tool-entry]')].map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 130)))), '| TOLD', (t.match(/your background work there stopped|stopped your background work/g) ?? []).length, '| head', (await head()).slice(0, 120), '| end', t.slice(-420)); await shot(`behind-${when.replace(/ /g, '-')}-${name}`) }
+      for (const n of names) await begin(n, H, `${n}: hello.`, 'choose-auto')
+      for (const n of ['B-1', 'B-2']) { await say(n, stays); log('LEFT', n, await until(async () => /LEFT IT RUNNING|Tool answer/.test(await words('main')) && !/Active/.test(await head()), 60)) }
+      for (const n of ['B-1', 'N-1']) await row('before', n)
+      await say('T-3', `${P === 'claude' ? 'BACKGROUND' : 'RUN'} sleep 45; echo T-3 | tee -a ${RAN} THEN go.`)
+      await say('T-2', `STEPS sleep 14; echo T-2-one | tee -a ${RAN} NEXT sleep 6; echo T-2-two | tee -a ${RAN} THEN done.`); await say('T-1', `RUN sleep 20; echo T-1 | tee -a ${RAN} THEN once.`); await wait(2500)
+      log('IMPATIENT', sh('impatient', hung)); const programs = () => sh('sleepers', hung).trim(); log('SLEEPERS', programs()); log('NETWORK GOES', sh('hit', 'network', hung)); const from = Date.now(); log('NOTICED', await until(async () => /Disconnected\./.test(await head()), 150))
+      log('THE SERVER STOPPED THEM', await until(async () => programs() === '0', 1500), 'after', ((Date.now() - from) / 1000).toFixed(0) + 's', 'left', programs()); await wait(5000)
+      log('NETWORK BACK', sh('heal', 'network', hung)); const back = Date.now(); await go('B-2'); log('MET', 'B-2', await until(async () => !/Disconnected\.|Checking…/.test(await head()), 80)); await say('B-2', 'What now?'); await wait(4000); await row('at once', 'B-2'); await row('at once', 'B-1')
+      log('WAITED', ((Date.now() - back) / 1000).toFixed(0) + 's'); await go('B-1'); log('TOLD BY ITSELF', await until(async () => /your background work there stopped/.test(await words('[data-cy=transcript]')), 90)); await wait(8000); for (const n of names) await row('later', n)
+      log('HEARD', sh('heard', hung)); await say('B-1', 'And now?'); await wait(8000)
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); mark = Date.now(); ({ app, page } = await open()); await wait(50000); for (const n of names) await row('opened again', n); log('HEARD', sh('heard', hung))
+      // Now BroCrew is only closed and opened again while a command it left runs.
+      await begin('Q-1', H, 'Q-1: hello.', 'choose-auto'); await say('Q-1', stays); log('LEFT', 'Q-1', await until(async () => /LEFT IT RUNNING|Tool answer/.test(await words('main')) && !/Active/.test(await head()), 60)); await wait(3000)
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 6000)); log('SLEEPERS', programs()); mark = Date.now(); ({ app, page } = await open()); await wait(55000); await row('closed and opened', 'Q-1'); log('HEARD', sh('heard', hung)); log('EACH COMMAND RAN', sh('ran', hung).replace(/\n/g, ' ')); await end()
+    }
+    if (PART === 'gone') {
+      // The server's program starts again while one agent works, one waits for a permission and one is idle.
+      const ask = (n) => `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-${n}.txt THEN once.`, ALLOW = '[data-cy=permission-allow]'
+      const list = async (when) => { await press('[data-cy=rail-waiting]'); await wait(1800); log(when, 'NUMBER', await page.evaluate(() => document.querySelector('[data-cy=rail-waiting]')?.innerText.replace(/\s+/g, ' '))); await page.evaluate(() => [...document.querySelectorAll('main button')].find((b) => /Work that needs you/.test(b.innerText))?.click()); await wait(700); log(when, 'WORK THAT NEEDS YOU', (await words('main')).slice(0, 900)); await shot(`gone-${when.replace(/ /g, '-')}-list`) }
+      const each = async (when, names) => { for (const n of names) { await go(n); await wait(900); const t = await main(); log(when, n, t.slice(0, 150), ' … ', t.slice(-420)); await shot(`gone-${when.replace(/ /g, '-')}-${n}`) } }
+      const asked = () => sh('turns', hung).split('\n').filter(Boolean).length
+      const busy = async (round) => { await say('W-1', `Work on this, a slow 200 one, ${round}.`); await say('R-1', ask(round)); log('ASKS', round, await until(async () => (await page.locator(ALLOW).count()) > 0, 40)); await wait(1500) }
+      await begin('W-1', H, 'Working one: hello.'); await begin('R-1', H, 'Asking one: hello.')
+      await busy('open'); await list('before'); const a = asked(); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); log('NOTICED', await until(async () => /turn failed|no longer|Disconnected/.test(await main()), 60)); await wait(40000); await list('open'); await each('open', ['W-1', 'R-1', 'H-1']); log('THE STAND-IN WAS ASKED', a, 'then', asked())
+      await wait(20000); await say('W-1', 'Where were you?'); await wait(9000); await list('one goes on'); await say('R-1', 'And you?'); await wait(9000); await list('both go on')
+      await busy('closed'); const b = asked(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); await new Promise((r) => setTimeout(r, 4000)); mark = Date.now(); ({ app, page } = await open()); await wait(12000); await list('closed'); await each('closed', ['W-1', 'R-1', 'H-1'])
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); mark = Date.now(); ({ app, page } = await open()); await wait(45000); await list('opened once more'); log('THE STAND-IN WAS ASKED', b, 'then', asked()); log('MADE', sh('file', hung))
+      log('LOOK', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => /^Look$|^Open|Look at/.test(e.innerText.trim())); b?.click(); return b?.innerText ?? 'no such button' })); await wait(1500); log('LOOKED', (await main()).slice(0, 200)); await list('looked'); await end()
+    }
+    if (PART === 'lost') {
+      // The network goes while a command runs and another agent waits for a permission; then it is back on a slow line and a person presses Check again. Last, the server's program starts again under a command.
+      const ALLOW = '[data-cy=permission-allow]', head = async () => (await words('main')).slice(0, 230)
+      const tools = async (when, name) => { await go(name); await wait(700); log(when, name, 'ROWS', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=tool-took], [data-cy=tool-unfinished], [data-cy=tool-amiss]')].map((e) => `${e.dataset.cy} ${e.innerText} | ${(e.closest('button') ?? e.parentElement).innerText.replace(/\s+/g, ' ').slice(0, 120)}`))), 'RUNNING', /running…/.test(await words('main')), '| end', (await words('[data-cy=transcript]')).slice(-260)); await shot(`lost-${when.replace(/ /g, '-')}-${name}`) }
+      const red = async (when) => { await go('R-1'); await wait(700); log(when, 'RED LINE', JSON.stringify(await page.locator('[data-cy=session-error]').allInnerTexts()), '| cards', await page.locator(ALLOW).count(), '| end', (await main()).slice(-330)); await shot(`lost-${when.replace(/ /g, '-')}-R-1`) }
+      const check = () => page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => e.innerText.trim() === 'Check again' && e.offsetParent); if (!b) return 'no such button'; b.click(); return 'pressed' })
+      const gone = async (s) => until(async () => /Disconnected\./.test(await head()), s), back = async (s) => until(async () => !/Disconnected\.|Checking…/.test(await head()), s)
+      await begin('C-1', H, 'Command one: hello.', 'choose-auto'); await begin('R-1', H, 'Asking one: hello.')
+      await say('R-1', `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-lost.txt THEN once.`); log('ASKS', await until(async () => (await page.locator(ALLOW).count()) > 0, 40))
+      await say('C-1', 'RUN sleep 20; echo ended >> /home/walk/w/ran.txt THEN once.'); await wait(3500); await tools('running', 'C-1')
+      log('NETWORK GOES', sh('hit', 'network', hung)); log('NOTICED', await gone(150)); await shot('lost-away-C-1')
+      await go('R-1'); await wait(500); log('ALLOW', await press(ALLOW)); await wait(2500); await red('away')
+      await go('C-1'); await record(); log('CHECK WHILE AWAY', await check()); await wait(1000); log('A SECOND LATER', await head()); await shot('lost-checking-while-away'); await wait(33000); await recorded('away'); log('LATER', await head(), '|', await page.locator('[data-cy=send-blocked]').allInnerTexts())
+      log('SLOW', sh('slow', hung, '1000')); log('NETWORK BACK', sh('heal', 'network', hung)); await record(); log('CHECK', await check()); await wait(1000); log('A SECOND LATER', await head()); await shot('lost-checking'); log('CONNECTED', await back(90)); await recorded('back'); sh('slow', hung, '0')
+      await until(async () => !/Active/.test(await head()), 60); await wait(4000); await tools('back', 'C-1'); log('THE COMMAND RAN', sh('ran', hung)); await red('back')
+      if (await page.locator(ALLOW).count()) { log('ALLOW', await press(ALLOW)); await wait(8000) } log('MADE', sh('file', hung)); await red('answered')
+      await say('C-1', 'RUN sleep 240; echo never >> /home/walk/w/ran.txt THEN stopped.'); await wait(5000); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); await wait(3000); log('CHECK', await check()); await wait(20000); await tools('stopped', 'C-1'); log('RAN', sh('ran', hung)); if (process.env.QUEUE !== '1') await end(); await begin('X-1', H, 'Next part: hello.')
+    }
+    if (PART === 'lost' || PART === 'kept') {
+      // The network goes without a word while an agent takes two steps with words between them. What is missing, what comes back, and what the agent knows.
+      const head = async () => (await words('main')).slice(0, 230), quit = async () => Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+      const is = async (when, name) => { await go(name); await wait(1200); const t = (await words('[data-cy=transcript]')).split('STEPS sleep').at(-1); log(when, name, 'BETWEEN', (t.match(/BETWEEN THE STEPS/g) ?? []).length, '| LAST ANSWER', (t.match(/BOTH STEPS ARE DONE/g) ?? []).length, '| did not finish', (t.match(/did not finish/g) ?? []).length, '| running', /running…/.test(t), '| rows', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=tool-took], [data-cy=tool-unfinished]')].slice(-3).map((e) => (e.closest('button') ?? e.parentElement).innerText.replace(/\s+/g, ' ').slice(0, 110)))), '| head', (await head()).slice(0, 110), '| text', t.slice(0, 500)); await shot(`kept-${when.replace(/ /g, '-')}-${name}`) }
+      const knows = async (name) => { await say(name, 'What did you do?'); log('KNOWS', name, await until(async () => /I REMEMBER/.test(await words('[data-cy=transcript]')), 60), (await words('[data-cy=transcript]')).split('I REMEMBER').at(-1).slice(0, 500)) }
+      const met = async (s) => until(async () => !/Disconnected\.|Checking…/.test(await head()), s), away = async (s) => until(async () => /Disconnected\./.test(await head()), s)
+      const RAN = '/home/walk/w/ran.txt', ALLOW = '[data-cy=permission-allow]', steps = (n, first, second) => `STEPS sleep ${first}; echo ${n}-one | tee -a ${RAN} NEXT sleep ${second}; echo ${n}-two | tee -a ${RAN} THEN done.`
+      for (const n of ['S-1', 'S-2', 'S-3', ...(P === 'claude' ? ['W-1'] : [])]) await begin(n, H, `${n}: hello.`, 'choose-auto'); for (const n of ['A-1', 'A-2']) await begin(n, H, `${n}: hello.`)
+      const own = async (when) => { await go('W-1'); await wait(900); const t = await words('[data-cy=transcript]'); log(when, 'W-1', 'LEFT IT RUNNING', (t.match(/LEFT IT RUNNING/g) ?? []).length, '| WOKEN', (t.match(/WOKEN BY MY OWN WORK/g) ?? []).length, '| text', t.split('BACKGROUND').at(-1).slice(0, 400)); await shot(`kept-${when.replace(/ /g, '-')}-W-1`) }
+      const asks = async (when, name = 'A-1') => { await go(name); await wait(900); log(when, name, 'CARDS', await page.locator(ALLOW).count(), '| made', sh('file', hung), '| end', (await words('[data-cy=transcript]')).slice(-330)); await shot(`kept-${when.replace(/ /g, '-')}-${name}`) }
+      // S-1 ends while the line is dead, S-2 is still at its second step when it is back, W-1 is woken by its own work and A-1 asks meanwhile.
+      if (P === 'claude') { await say('W-1', `BACKGROUND sleep 30; echo W-1-behind | tee -a ${RAN} THEN go.`); await until(async () => /LEFT IT RUNNING/.test(await words('main')), 20) }
+      await say('S-2', steps('S-2', 14, 104)); await say('A-1', `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-asks.txt THEN once. AFTER 20 seconds.`); await say('S-1', steps('S-1', 14, 6)); await wait(3000); log('NETWORK GOES', sh('hit', 'network', hung)); log('NOTICED', await away(150)); await wait(12000); log('NETWORK BACK', sh('heal', 'network', hung)); for (const n of ['S-1', 'S-2', 'A-1']) { await go(n); log('MET', n, await met(80)) } await wait(3000)
+      await is('back', 'S-1'); await is('back', 'S-2'); if (P === 'claude') await own('back'); await asks('back'); log('ALLOW', await press(ALLOW)); await wait(9000); await asks('allowed')
+      await go('S-2'); log('ENDS', await until(async () => /BOTH STEPS ARE DONE/.test(await words('[data-cy=transcript]')), 200)); await is('ended', 'S-2')
+      // S-3 ends while the line is dead, and BroCrew is closed before it has noticed.
+      await say('A-2', `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-quit.txt THEN once.`); log('ASKS', await until(async () => (await page.locator(ALLOW).count()) > 0, 40)); await say('S-3', steps('S-3', 14, 6)); await wait(3000); log('NETWORK GOES', sh('hit', 'network', hung)); await wait(32000); await quit(); log('NETWORK BACK', sh('heal', 'network', hung)); mark = Date.now(); ({ app, page } = await open()); await wait(9000); await go('S-3'); log('MET', 'S-3', await met(80)); await wait(3000)
+      for (const n of ['S-3', 'S-1', 'S-2']) await is('opened again', n); if (P === 'claude') await own('opened again'); await asks('opened again'); await asks('opened again', 'A-2'); log('ALLOW', await press(ALLOW)); await wait(9000); await asks('answered', 'A-2')
+      for (const n of ['S-1', 'S-3']) await knows(n); log('EACH COMMAND RAN', sh('ran', hung).replace(/\n/g, ' ')); await end()
+    }
+    if (PART === 'gone2') {
+      // BroCrew opens while its server is away; the server comes back started anew, without the request a card on screen still shows. What a press on it does, and what an ordinary quit with several agents leaves.
+      const ALLOW = '[data-cy=permission-allow]', ask = (n) => `${P === 'codex' ? 'RUN!' : 'RUN'} touch walk-note-${n}.txt THEN once.`, quit = async () => Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+      const card = async (when) => { await wait(700); log(when, 'CARDS', await page.locator(ALLOW).count(), '| made', sh('file', hung), '| page', (await main()).slice(0, 170), '| end', (await words('[data-cy=transcript]')).slice(-380), '| red', JSON.stringify(await page.locator('[data-cy=session-error]').allInnerTexts())); await shot(`gone2-${when.replace(/ /g, '-')}`) }
+      await begin('W-1', H, 'Working one: hello.'); await begin('A-1', H, 'Asking one: hello.')
+      // The server is away as BroCrew opens, and then no longer knows the request.
+      await say('A-1', ask('gone')); log('ASKS', await until(async () => (await page.locator(ALLOW).count()) > 0, 40)); await quit(); log('SERVER AWAY', sh('door', hung, 'shut')); mark = Date.now(); ({ app, page } = await open()); await wait(3000); await go('A-1'); log('THE CONVERSATION OPENS AFTER', await until(async () => (await page.locator('[data-cy=transcript]').count()) > 0, 150)); await card('server away'); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); log('SERVER BACK', sh('door', hung, 'open')); await wait(95000); await card('server back'); log('WAITING ON YOU SAYS', await page.evaluate(() => document.querySelector('[data-cy=rail-waiting]')?.innerText.replace(/\s+/g, ' '))); log('ALLOW', await press(ALLOW)); await wait(600); await card('at once after the press'); await wait(12000); await card('later')
+      log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => e.innerText.trim() === 'Check again' && e.offsetParent); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(8000); await card('checked again'); await say('A-1', 'Go on.'); await wait(12000); await card('goes on'); await end()
+    }
+    if (PART === 'question') {
+      // An agent asks the person with BroCrew's own question while the line is dead; then the same with an ordinary quit while a question waits.
+      const head = async () => (await words('main')).slice(0, 230), met = async (s) => until(async () => !/Disconnected\.|Checking…/.test(await head()), s)
+      const state = async (when) => { await go('Q-1'); await wait(900); const t = (await words('[data-cy=transcript]')).split('ASK AFTER').at(-1); log(when, 'ASKING…', (t.match(/asking…/g) ?? []).length, '| INTERRUPTED', (t.match(/call was interrupted/g) ?? []).length, '| ASKED', (t.match(/Answer \d+\. ASKED/g) ?? []).length, '| options', await page.locator('[data-cy=question-option]').count(), '| waiting', await page.evaluate(() => document.querySelector('[data-cy=rail-waiting]')?.innerText.replace(/\s+/g, ' ')), '| text', t.slice(0, 700)); await shot(`question-${when.replace(/ /g, '-')}`) }
+      const reply = async () => page.evaluate(() => { const o = [...document.querySelectorAll('[data-cy=question-option]')].find((e) => /Rye/.test(e.innerText)); if (!o) return 'no option'; (o.querySelector('input') ?? o).click(); return 'chosen' }).then(async (did) => { await wait(600); return did + ' / ' + (await page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=question-send]')].find((e) => e.offsetParent && !e.disabled); if (!b) return 'no send button'; b.click(); return b.innerText.trim() })) })
+      await begin('Q-1', H, 'Q-1: hello.', 'choose-auto'); await begin('W-1', H, 'W-1: hello.')
+      await say('Q-1', 'ASK AFTER 12 seconds, please.'); await wait(3000); log('NETWORK GOES', sh('hit', 'network', hung)); log('NOTICED', await until(async () => /Disconnected\./.test(await head()), 150)); await wait(8000); await state('away'); log('NETWORK BACK', sh('heal', 'network', hung)); log('MET', await met(90)); const back = Date.now()
+      log('ASKED AGAIN AFTER', await until(async () => (await page.locator('[data-cy=question-option]').count()) > 0, 150), 'of', ((Date.now() - back) / 1000).toFixed(1) + 's'); await state('back')
+      log('WHAT THE AGENT READ', sh('turns', hung).split('\n').length, sh('tries', hung))
+      // An ordinary quit while this question waits.
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 4000)); mark = Date.now(); ({ app, page } = await open()); await wait(9000); await state('after a quit'); log('REPLY', await reply()); await wait(12000); await state('answered'); log('ON THE SERVER', sh('tries', hung)); await end()
+    }
+    if (PART === 'rules') {
+      // "Always allow" in a conversation on the server: what the one list shows of it, and whether Remove takes it back.
+      const places = async () => page.locator('[data-cy=kept-rules-place]').allInnerTexts().then((all) => JSON.stringify(all.map((t) => t.replace(/\s+/g, ' ').trim())).slice(0, 1200)).catch((e) => String(e).slice(0, 80))
+      const details = async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(1500); const did = await page.evaluate((p) => { const b = [...document.querySelectorAll('[data-cy=provider-details]')].find((e) => e.offsetParent); b?.click(); return b ? 'opened' : 'no Details' }, P); await wait(700); return did }
+      const closed = async () => { await page.keyboard.press('Escape'); await wait(500) }
+      const read = async () => until(async () => { const t = await places(); return t.length > 4 && !/Checking…/.test(t) }, 45)
+      if (process.env.QUEUE === '1') {
+        // The released program still runs a turn there when the next version opens.
+        await say('H-1', 'Busy 1, a slow 120 one.'); await wait(1500); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); appDir = join(here, 'apps/desktop'); mark = Date.now(); ({ app, page } = await open()); await wait(5000)
+        log('DETAILS', await details(), 'read', await read()); log('PLACES WITH THE RELEASED PROGRAM', await places()); await shot('rules-older-program'); await closed(); await begin('N-1', H, 'New one: hello.')
+      } else {
+        const ask = P === 'codex' ? 'RUN! touch kept-a.txt THEN once.' : 'RUN npm run made-up THEN once.', card = () => page.locator('[data-cy=permission-card]').last().innerText({ timeout: 3000 }).then((t) => t.replace(/\s+/g, ' ').slice(0, 700), () => 'no card')
+        const always = async () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=permission-allow_always]')].at(-1); if (!b) return 'no such button'; b.click(); return 'pressed' })
+        const open_ = () => page.locator('[data-cy=permission-allow], [data-cy=permission-deny]').count()
+        await begin('R-1', H, ask); log('ASKS', await until(async () => (await open_()) > 0, 40), await card()); await shot('rules-asks'); log('ALWAYS ALLOW', await always()); await wait(P === 'codex' ? 14000 : 6000); log('AFTER', (await main()).slice(-300)); log('ON THE SERVER', sh('rules', hung))
+        await say('R-1', ask); await wait(P === 'codex' ? 14000 : 6000); log('ASKED AGAIN WHILE KEPT', await open_())
+        log('DETAILS', await details(), 'read', await read()); log('PLACES', await places()); await page.locator('[data-cy=kept-rules]').scrollIntoViewIfNeeded().catch(() => {}); await shot('rules-listed')
+        log('REMOVE', await page.evaluate((box) => { const place = [...document.querySelectorAll('[data-cy=kept-rules-place]')].find((e) => e.innerText.includes(box)); const b = place?.querySelector('[data-cy=kept-rule-remove]'); b?.click(); return b ? 'pressed' : 'none' }, H)); await wait(4000); log('PLACES AFTER', await places()); await shot('rules-removed'); log('ON THE SERVER', sh('rules', hung))
+        await closed(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); mark = Date.now(); ({ app, page } = await open()); await wait(4000)
+        await begin('R-2', H, ask.replace('once', 'after removing')); log('ASKS AFTER REMOVING', await until(async () => (await open_()) > 0, 40), await card()); await shot('rules-asks-again')
+        log('SERVER OFF', sh('door', hung, 'shut')); log('DETAILS', await details(), 'read', await read()); log('PLACES WITH THE SERVER OFF', await places()); await shot('rules-server-off'); sh('door', hung, 'open')
+      }
+      await end()
+    }
+    if (PART === 'folder') {
+      // A conversation on the server with nothing typed as its folder: where its agent works, and what is left after Remove and after the help page's commands.
+      const empty = async (name, text) => {
+        const before = new Set(await ids()); await press('[data-cy=new-conversation]'); await until(async () => (await page.locator('[data-cy=model-picker-face]').count()) > 0, 60); const took = await pick(H); await wait(600)
+        await page.locator('[data-cy=prompt-input]').first().fill(text); await press('[data-cy=choose-auto]'); await wait(300); const field = page.locator('[data-cy=server-folder]').first(); await field.fill('')
+        log('THE FIELD', took, 'value', JSON.stringify(await field.inputValue()), 'says', await field.getAttribute('placeholder')); await shot('folder-field')
+        await until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 60); await press('[data-cy=send-prompt]'); await until(async () => (conv[name] = (await ids()).find((id) => !before.has(id))) !== undefined, 40); await wait(P === 'codex' ? 20000 : 10000); log('STARTED', name, await main())
+      }
+      await empty('E-1', 'RUN echo made-up-work > made-by-the-agent.txt; pwd THEN say where.'); await shot('folder-conversation'); log('MADE', sh('made', hung))
+      await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(1500); log('ROWS', (await rows(P)).join(' || ').slice(0, 500))
+      const button = (c) => page.evaluate(([c, box]) => { const e = [...document.querySelectorAll('[data-cy=provider-connection]')].find((x) => x.textContent.includes(box))?.querySelector(`[data-cy=${c}]`); if (!e) return 'none'; e.click(); return 'ok' }, [c, H])
+      log('REMOVE', await button('server-remove')); await wait(700); log('ASKED', await page.locator('[data-cy=server-remove-confirmation]').allInnerTexts()); await shot('folder-remove-asks'); log('CONFIRM', await button('server-remove-confirm')); await wait(9000); log('ROWS AFTER', (await rows(P)).join(' || ').slice(0, 500), '|', await page.locator('[data-cy=server-remove-said]').allInnerTexts())
+      log('AFTER REMOVE', sh('made', hung)); log('THE COMMANDS', sh('wipe', hung)); log('AFTER THE COMMANDS', sh('made', hung)); await end()
+    }
+    if (PART === 'older') {
+      // An agent works on the server with the released version's program; the next version opens and starts new conversations on that program.
+      const version = () => sh('version', hung), old = version(), which = () => (version() === old ? 'OLD program' : 'NEW program')
+      const list = async () => { await press('[data-cy=new-conversation]'); await until(async () => (await face()).includes(H) && !/Checking/.test(await face()), 40); await press('[data-cy=model-picker-face]'); await wait(900); const t = await page.evaluate(() => [...document.querySelectorAll('[data-cy=model-picker-row]')].map((e) => e.dataset.model).join(', ')); await page.keyboard.press('Escape'); await wait(300); return t }
+      log('THE RELEASE', old, '| models', await list(), '| skills', sh('skills', hung)); await say('H-1', 'Busy 1, a slow 170 one.'); await wait(1500); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+      appDir = join(here, 'apps/desktop'); mark = Date.now(); ({ app, page } = await open()); await wait(5000); await press('[data-cy=new-conversation]'); await wait(6000); log('START PAGE', which(), await face(), '| send', await page.locator('[data-cy=send-prompt]').first().isEnabled().catch(() => null), '|', (await main()).slice(0, 200)); await shot('older-start-page')
+      log('MODELS', which(), await list()); await begin('N-1', H, 'New one: hello.'); log('PROGRAM', which()); await shot('older-new-conversation')
+      await begin('N-2', H, P === 'claude' ? 'RUN echo new >> /home/walk/w/ran.txt THEN new two.' : 'New two: hello.', 'choose-auto'); if (P === 'codex') { await say('N-2', 'CALL list_agents {}'); await wait(14000) } else await wait(5000)
+      log('A TOOL', which(), (await words('[data-cy=transcript]')).slice(-420), '| ran', sh('ran', hung)); log('SKILLS', sh('skills', hung))
+      // Hands over a file as a person does; the picker's own window is answered for them.
+      const { writeFileSync } = await import('node:fs'); writeFileSync('/tmp/walk-note.txt', 'A made-up note.\n'); await app.evaluate(({ dialog }) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: ['/tmp/walk-note.txt'] }) })
+      await go('N-2'); await page.locator('[data-cy=prompt-input]').first().fill('Read the note, please.'); log('ATTACH', await press('[data-cy=attach-path]')); await wait(1500); log('ATTACHED', await page.locator('[data-cy=attachment-chip]').allInnerTexts()); await press('[data-cy=send-prompt]'); await wait(P === 'codex' ? 14000 : 6000)
+      log('THE FILE', which(), sh('file', hung), '|', (await words('[data-cy=transcript]')).slice(-330)); await shot('older-file'); await say('N-1', 'New one again.'); await wait(12000); log('SECOND MESSAGE', which(), (await words('[data-cy=transcript]')).slice(-240))
+      log('SETTINGS', await (async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(1500); return (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 200) })())
+      await go('H-1'); log('THE FIRST ONE ENDS', await until(async () => /Answer \d+\. I see[^]*Busy 1/.test((await words('[data-cy=transcript]')).split('Show what was sent').at(-1)), 200), which())
+      await press('[data-cy=new-conversation]'); await wait(1000); log('REPLACED ONCE QUIET', await until(async () => version() !== old, 60)); await wait(6000); log('MODELS', which(), await list())
+      await go('N-1'); await page.locator('[data-cy=prompt-input]').first().fill('On the new program.'); log('SEND IS FREE AFTER', await until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 90)); await shot('older-carries-on'); await say('N-1', 'On the new program.'); await wait(14000); log('CARRIES ON', which(), (await words('[data-cy=transcript]')).slice(-330)); await begin('N-3', H, 'New on the new program: hello.')
+      for (const n of ['H-1', 'N-1', 'N-2', 'N-3']) { await go(n); await wait(700); log(n, 'turn failed', ((await words('[data-cy=transcript]')).match(/turn failed/g) ?? []).length) } await end()
+    }
+    if (PART === 'busy') {
+      // Agents on the server work without a pause across an update: what a person can still do there, and when the older program goes.
+      const version = () => sh('version', hung), old = version(), since = () => ((Date.now() - mark) / 1000).toFixed(0) + ' s', which = () => (version() === old ? 'OLD program' : 'NEW program')
+      const page_ = async (what) => { await press('[data-cy=rail-settings]'); await wait(900); await press('[data-cy=new-conversation]'); await wait(6000); log(what, since(), which(), '| face', await face(), '| send', await page.locator('[data-cy=send-prompt]').first().isEnabled().catch(() => null), '|', (await main()).slice(0, 260)); await shot(`busy-${what.replace(/[^a-z]+/gi, '-')}`) }
+      const row_ = async (what) => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900); await page.evaluate(() => document.querySelectorAll('[data-cy=server-check]').forEach((e) => e.click())); await wait(5000); log(what, since(), which(), '|', (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 230)); await shot(`busy-${what.replace(/[^a-z]+/gi, '-')}`) }
+      await begin('H-2', H, 'The second one: hello.')
+      await say('H-1', 'Busy 1, a slow 70 one.'); await wait(1500); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+      appDir = join(here, 'apps/desktop-next'); mark = Date.now(); ({ app, page } = await open()); await wait(5000); log('OPENED', which())
+      await page_('START PAGE WHILE BUSY'); await row_('SETTINGS WHILE BUSY')
+      await say('H-2', 'Busy 2, a slow 70 one.'); await wait(4000); log('AN OPEN CONVERSATION STILL TAKES WORDS', since(), which(), (await main()).slice(0, 130))
+      await page_('START PAGE STILL BUSY'); const free = await until(async () => /answered/.test(sh('answers', hung).split('|').at(-1) ?? '') && !/holding/.test(sh('answers', hung).split('|').at(-1) ?? ''), 150); log('ALL ANSWERED', free, since(), which())
+      const start = Date.now(); while (Date.now() - start < 65000 && version() === old) await wait(1000); log('LEFT ALONE FOR', ((Date.now() - start) / 1000).toFixed(0) + ' s', which()); await go('H-1'); await wait(3000); log('A CONVERSATION OPENED', which())
+      await say('H-1', 'Small words.'); await wait(9000); log('A MESSAGE SENT AND ANSWERED', which(), (await words('[data-cy=transcript]')).slice(-120)); await page_('START PAGE WHEN FREE'); log('PROGRAM', which()); await wait(4000); log('PROGRAM', which()); await page_('START PAGE ONCE MORE')
+      for (const n of ['H-1', 'H-2']) { await go(n); await wait(800); const t = await words('[data-cy=transcript]'); log(n, 'turn failed', (t.match(/turn failed/g) ?? []).length, '|', t.slice(-170)) }
+      await end()
+    }
+    if (PART === 'early') {
+      // A person writes to a conversation on the server right after opening the next version, while the program there is still to be replaced.
+      const OLD = appDir, NEXT = join(here, 'apps/desktop-next'), ms = process.env.DELAY ?? '0', version = () => sh('version', hung), old = version()
+      const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }, since = () => ((Date.now() - mark) / 1000).toFixed(1) + 's'
+      await begin('A-1', H, 'The careful one: hello.', 'choose-auto'); if (ms !== '0') log('SLOW', sh('slow', hung, ms)); let i = 0
+      for (const after of process.env.QUEUE === '1' ? [500, 700, 850, 1000, 1150, 1300, 1450, 1600] : ms === '0' ? [0, 700, 1500, 2500, 4000] : [500, 4000, 9000, 16000, 25000]) {
+        i += 1; const said = P === 'claude' ? `RUN echo ${i} >> /home/walk/w/ran.txt THEN early ${i}, a slow 45 one.` : `Early ${i}, a slow 45 one.`, key = new RegExp(`early ${i}, a slow`, 'i')
+        await quit(); appDir = NEXT; mark = Date.now(); ({ app, page } = await open()); const shown = since(); await wait(after); await record()
+        log(`TRY ${i}`, '| window', shown, '| written', since(), await say('A-1', said)); let replaced = null, last = ''
+        for (const end = Date.now() + (process.env.QUEUE === '1' ? 66000 : 110000); Date.now() < end; ) {
+          if (replaced === null && version() !== old) { replaced = since(); log(`TRY ${i}`, 'PROGRAM REPLACED at', replaced) }
+          const t = await words('main'), head = t.slice(0, 190), now = [/Disconnected\./.test(head) ? 'Disconnected' : /Checking…/.test(head) ? 'Checking' : /Starting/.test(head) ? 'Starting' : / Active/.test(head) ? 'Active' : 'Idle', 'in transcript ' + (await page.locator('[data-cy=user-message]').allInnerTexts()).filter((x) => key.test(x)).length, 'in box ' + key.test(await page.locator('[data-cy=prompt-input]').first().inputValue().catch(() => page.locator('[data-cy=prompt-input]').first().innerText().catch(() => ''))), 'failed ' + (t.match(/turn failed/g) ?? []).length].join(', ')
+          if (now !== last) { log(`TRY ${i}`, since(), now); last = now } await wait(700)
+        }
+        const t = await words('[data-cy=transcript]'); log(`TRY ${i}`, 'THE END OF IT', t.slice(-420)); await shot(`early-${i}`); await recorded(`early ${i}`)
+        log(`TRY ${i}`, 'ASKED OF THE MODEL', sh('turns', hung).split('\n').filter((l) => key.test(l.slice(l.lastIndexOf('",')))).length, 'times | ran', (sh('ran', hung).match(new RegExp(`^${i}$`, 'gm')) ?? []).length, 'times | program', version() === old ? 'NOT replaced' : 'replaced')
+        await quit(); appDir = OLD; mark = Date.now(); ({ app, page } = await open()); log('BACK', i, await until(async () => version() === old, 120)); await wait(4000)
+      }
+      await quit(); log('THE END'); process.exit(0)
+    }
+    if (PART === 'many') {
+      // Many agents finish while BroCrew is closed. The server is out of reach as the next version opens; then a check finds it back and asks for all of them at once.
+      const count = Number(process.env.QUEUE), names = ['H-1'], ms = process.env.DELAY ?? '0'
+      for (let i = 2; i <= count; i++) { names.push(`H-${i}`); await begin(`H-${i}`, H, `Number ${i}: hello.`) }
+      const old = sh('version', hung); for (const n of names) await say(n, `Waits here ${n}, a slow 45 one.`); await wait(1500)
+      const open_ = async () => page.evaluate((ids_) => ids_.filter((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return /active/i.test((s?.closest('li') ?? s)?.innerText ?? '') }).length, names.map((n) => conv[n]))
+      log('WORKING AT THE QUIT', await open_(), 'of', count); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 55000)); log('ANSWERED THERE', sh('turns', hung).split('\n').filter((l) => /Waits here[^"]*"\]$/.test(l.trim())).length, 'of', count)
+      if (ms !== '0') log('SLOW', sh('slow', hung, ms)); sh('door', hung, 'shut'); appDir = join(here, 'apps/desktop-next'); mark = Date.now(); ({ app, page } = await open()); await wait(5000)
+      await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900); log('OPEN BEFORE THE CHECK', await open_()); sh('door', hung, 'open'); await wait(1000)
+      const from = Date.now(), at_ = () => ((Date.now() - from) / 1000).toFixed(1) + 's'; log('CHECKED', await page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=server-check]')]; b.forEach((e) => e.click()); return b.length }))
+      let last = null, replaced = null; while (Date.now() - from < 110000 && (replaced === null || Date.now() - from < 60000)) { const n = await open_(); if (n !== last) { log('STILL WAITING FOR THEIR ANSWER', n, 'at', at_()); last = n } if (replaced === null && sh('version', hung) !== old) { replaced = at_(); log('PROGRAM REPLACED at', replaced) } await wait(400) }
+      let got = 0; for (const n of names) { await go(n); await wait(500); const t = await words('[data-cy=transcript]'); const has = /Answer \d+\. I see/.test(t.slice(t.lastIndexOf('Waits here ' + n + ', a slow 45 one. Show'))); got += has ? 1 : 0; if (!has) log('NO ANSWER', n, t.slice(-200)) }
+      log('ANSWERS', got, 'of', count); await shot('many'); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('THE END'); process.exit(0)
+    }
+    if (/^(stuck|frozen|idle)$/.test(PART)) {
+      const OLD = appDir, NEXT = join(here, 'apps/desktop-next'), version = () => sh('version', hung), old = version(), ms = process.env.DELAY ?? '0'
+      const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }, since = () => ((Date.now() - mark) / 1000).toFixed(1) + 's'
+      const row_ = async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900); return (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 260) }
+      const check = async () => page.evaluate((H) => { const e = [...document.querySelectorAll('[data-cy=provider-connection]')].find((x) => x.textContent.includes(H)); const b = e?.querySelector('[data-cy=server-check]') ?? document.querySelector('[data-cy=server-check]'); b?.click(); return b ? 'pressed' : 'no button' }, H)
+      const seen = async (n) => { await go(n); await wait(800); const t = await words('[data-cy=transcript]'); return `${n}: ${/Answer \d+\. I see/.test(t.slice(t.lastIndexOf(`Waits here ${n}, a slow 8 one. Show`))) ? 'ANSWER THERE' : 'no answer'}${/turn failed/.test(t) ? ', turn failed' : ''} | ${(await main()).slice(0, 150)}` }
+      if (PART === 'idle' && process.env.QUEUE === '1') {
+        if (ms !== '0') log('SLOW', sh('slow', hung, ms))
+        const base = [join(here, 'other/apps/desktop'), join(here, 'other/apps/desktop-next')], fix = [OLD, NEXT], took = { without: [], with: [] }
+        for (let i = 1; i <= Number(process.env.TRIES ?? 6); i++) for (const [name, pair] of i % 2 ? [['without', base], ['with', fix]] : [['with', fix], ['without', base]]) {
+          for (const [k, dir] of pair.entries()) {
+            await quit(); const was = version(); appDir = dir; mark = Date.now(); ({ app, page } = await open()); const at0 = Date.now()
+            const changed = await until(async () => version() !== was, 90); if (k === 1) { took[name].push(((Date.now() - at0) / 1000).toFixed(1)); log('ORDINARY UPDATE', name, 'the fix', changed) } await wait(2500)
+          }
+        }
+        log('ALL', JSON.stringify(took)); await quit(); log('THE END'); process.exit(0)
+      }
+      if (PART === 'idle') {
+        if (ms !== '0') log('SLOW', sh('slow', hung, ms))
+        for (let i = 1; i <= 4; i++) {
+          await quit(); appDir = NEXT; mark = Date.now(); ({ app, page } = await open()); const shown = since()
+          const replaced = await until(async () => version() !== old, 90); log('NOTHING WAITING', i, '| window', shown, '| program replaced', replaced, 'whole', since()); await wait(3000)
+          await quit(); appDir = OLD; mark = Date.now(); ({ app, page } = await open()); log('BACK', i, await until(async () => version() === old, 90)); await wait(3000)
+        }
+        await quit(); log('THE END'); process.exit(0)
+      }
+      await begin('H-2', H, 'The second one: hello.')
+      for (const n of ['H-1', 'H-2']) await say(n, `Waits here ${n}, a slow 8 one.`)
+      await wait(1500); await quit(); await new Promise((r) => setTimeout(r, 13000)); log('ON THE SERVER', sh('answers', hung))
+      if (PART === 'stuck') log('ONE IS STUCK', sh('stuck', hung)); else log('FROZEN', sh('hit', 'program', hung))
+      appDir = NEXT; mark = Date.now(); ({ app, page } = await open()); let when = null
+      for (const s of [8, 25, 45, 75]) { while (Date.now() < mark + s * 1000) { if (when === null && version() !== old) { when = since(); log('PROGRAM REPLACED at', when) } await wait(500) } log(`AFTER ${s} s`, await seen('H-1'), '||', await seen('H-2')) }
+      log('ROW', await row_()); log('CHECK AGAIN', await check(), since()); await wait(3000); await shot(`${PART}-checking`)
+      for (let i = 0; i < 80 && when === null; i++) { if (version() !== old) { when = since(); log('PROGRAM REPLACED at', when) } await wait(500) }
+      log('ROW LATER', since(), await row_()); await shot(`${PART}-row`); log('CONVERSATIONS', await seen('H-1'), '||', await seen('H-2')); await shot(`${PART}-conversation`)
+      if (when === null) { log('SERVICE RESTARTED', sh('restart', hung)); await wait(4000); log('ROW', await row_()); log('CHECK AGAIN', await check()); log('PROGRAM', await until(async () => version() !== old, 60)); await wait(8000); log('ROW', await row_()); log('CONVERSATIONS', await seen('H-1'), '||', await seen('H-2')) }
+      for (const n of ['H-1', 'H-2']) { await say(n, `Afterwards ${n}.`); log('SENT AFTERWARDS', n, await until(async () => { const t = await words('[data-cy=transcript]'); const i = t.lastIndexOf(`Afterwards ${n}. Show`); return i >= 0 && /Answer \d+\. I see/.test(t.slice(i)) }, 40)) }
+      await quit(); log('THE END'); process.exit(0)
+    }
+    if (PART === 'network') {
+      // The start page notices that its server is gone; then the network is back. What does the page say, and when can a conversation start there?
+      const now = async () => `${await face()} | send ${await page.locator('[data-cy=send-prompt]').first().isEnabled().catch(() => null)} | check ${await page.locator('[data-cy=notice-fix]').count()} | ${(await main()).slice(0, 230)}`
+      const fill = async () => { await page.locator('[data-cy=prompt-input]').first().fill('Back again: hello.', { timeout: 5000 }).catch(() => {}); if (await page.locator('[data-cy=server-folder]').count()) await page.locator('[data-cy=server-folder]').first().fill('/home/walk/w') }
+      await press('[data-cy=new-conversation]'); await wait(3000); await fill(); log('BEFORE', await now()); log('DROPPED', sh('hit', 'network', hung)); await press('[data-cy=send-prompt]'); await wait(6000); log('CANCEL', await cancel())
+      log('NOTICED', await until(async () => /Disconnected|can.t|reach/i.test(await words('main')), 65), await now())
+      if (!/Disconnected|can.t|reach/i.test(await words('main'))) { await press('[data-cy=rail-settings]'); await wait(1500); await press('[data-cy=new-conversation]'); log('OPENED DURING THE OUTAGE', await until(async () => /Disconnected\./.test(await words('main')), 100)); await fill(); log('NOTICED THEN', await now()) }
+      await shot('network-gone'); await page.locator('[data-cy=server-folder]').first().click().catch(() => {}); await page.keyboard.type('x'); await record(); await wait(40000); await recorded('gone for 40 s more')
+      const caret = async () => page.evaluate(() => `caret in ${document.activeElement?.dataset?.cy ?? document.activeElement?.tagName}, folder ${document.querySelector('[data-cy=server-folder]')?.value}`)
+      log('STILL GONE', await caret(), '|', await now()); await record(); log('BACK', sh('heal', 'network', hung)); const back = Date.now(), at_ = () => ((Date.now() - back) / 1000).toFixed(0) + ' s'
+      for (const s of [5, 20, 40, 65, 95]) { await wait(Math.max(0, back + s * 1000 - Date.now())); log('PAGE LEFT ALONE', at_(), await now()) }
+      await recorded('left alone'); log('CARET', await caret())
+      await shot('network-left-alone'); await press('[data-cy=rail-settings]'); await wait(1500); await press('[data-cy=new-conversation]'); await wait(4000); await fill(); log('PAGE OPENED ANEW', at_(), await now()); await wait(12000); log('PAGE OPENED ANEW', at_(), await now()); await shot('network-opened-anew')
+      log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => /^Check again$/.test(e.innerText.trim())); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(8000); await fill(); await wait(300); log('AFTER THE CHECK', at_(), await now())
+      log('START', await press('[data-cy=send-prompt]'), await until(async () => /Answer \d+\./.test(await words('main')), 40)); await shot('network-the-end'); await end()
+    }
+    if (PART === 'recorded') {
+      // Work given to an idle, open conversation: once as usual, once with the link lost before the server answers.
+      const to = await page.evaluate((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return (s?.closest('li') ?? s)?.innerText.match(/W\d+(\.\d+)*/)?.[0] ?? null }, conv['H-1'])
+      const give = (title, brief) => say('G-1', `CALL give_work ${JSON.stringify({ profile: 'brobot', to, title, brief, definition_of_done: 'Counted.' })}`)
+      const both = async (when) => { for (const n of ['H-1', 'G-1']) { await go(n); await wait(1200); const t = await words('main'); log(when, n, t.slice(0, 130), ' … ', t.slice(-1100)); await shot(`recorded-${when.replace(/ /g, '-')}-${n}`) } }
+      const board = async (when) => { await go('G-1'); await wait(500); await press('[data-cy=conversation-graph-tab], [data-cy=tab-graph]'); await page.getByText('Graph', { exact: true }).first().click().catch(() => {}); await wait(1500); log(when, 'GRAPH', (await main()).slice(0, 900)); await shot(`recorded-${when.replace(/ /g, '-')}-graph`); await page.getByText('Conversation', { exact: true }).first().click().catch(() => {}); await wait(400) }
+      if (process.env.QUEUE === '2') {
+        // Giver and receiver on one server: the work waits for a busy conversation, arrives, and the link is lost before the server's answer.
+        log('SLOW', sh('slow', hung, '5000')); await wait(6000); await say('H-1', 'Look out first, a slow 60 one.'); log('BUSY', await until(async () => /holding/.test(sh('answers', hung).split('|').at(-1)), 40))
+        await give('A job cut off', 'Count the folders.'); log('GIVER DONE', await until(async () => /held for brobot/.test(await main()) && !/working…/.test(await main()), 50)); await both('WAITING')
+        log('ARRIVED THERE', await until(async () => /This is piece/.test(sh('turns', hung)), 90), sh('answers', hung)); log('NETWORK', sh('hit', 'network', hung)); log('GONE AFTER', await until(async () => /Disconnected/.test(await main()), 90)); await wait(3000); await both('CUT OFF')
+        log('SLOW', sh('slow', hung, '0')); log('NETWORK', sh('heal', 'network', hung)); await wait(75000); await both('BACK AFTER A MINUTE')
+        await say('H-1', 'Any news?'); await wait(15000); await both('ASKED'); { const t = sh('turns', hung); log('THERE', t.split('\n').map((l) => l.slice(0, 700)).join(' ## ').slice(-6000)) } await end()
+      }
+      await go('H-1'); await wait(1500); await go('G-1')
+      await give('An ordinary job', 'Count the files.'); await wait(3000); await go('H-1'); await record(); await wait(9000); await recorded('ORDINARY'); await both('ORDINARY'); await board('ORDINARY')
+      await wait(4000); freeze(); await go('G-1'); await give('A job cut off', 'Count the folders.'); await wait(5000); await both('BEING SENT'); log('DOOR', sh('door', hung, 'shut')); const from = Date.now()
+      await go('G-1'); log('TOLD AFTER', await until(async () => /could not be confirmed|may have arrived|nothing was done|cannot be reached/.test(await main()), 60), ((Date.now() - from) / 1000).toFixed(1)); await both('CUT OFF'); await board('CUT OFF')
+      thaw(); await wait(1500); log('DOOR', sh('door', hung, 'open')); await wait(50000); await both('BACK AFTER 50 s'); await board('BACK AFTER 50 s'); log('THERE', sh('turns', hung).split('\n').filter((l) => /Count the/.test(l)).length, 'turns with a brief'); log(sh('turns', hung).slice(-1500))
+      await go('G-1'); await say('G-1', `CALL message_agent ${JSON.stringify({ agent: to, text: 'Any news on the folders?' })}`); await wait(12000); await both('ASKED'); log('THERE', sh('turns', hung).split('\n').filter((l) => /Count the folders/.test(l)).length, 'turns with the second brief')
+      await end()
+    }
+    if (PART === 'given') {
+      // Another agent gave the work; its agent finishes while BroCrew is closed, and a check replaces the program there.
+      const old = sh('version', hung), to = await page.evaluate((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return (s?.closest('li') ?? s)?.innerText.match(/W\d+(\.\d+)*/)?.[0] ?? null }, conv['H-1'])
+      const both = async (when) => { for (const n of ['H-1', 'G-1']) { await go(n); await wait(900); const t = await words('main'); log(when, n, t.slice(0, 130), ' … ', t.slice(-900)); await shot(`given-${when.replace(/ /g, '-')}-${n}`) } }
+      await say('G-1', `CALL give_work ${JSON.stringify({ profile: 'brobot', to, title: 'A made-up job', brief: 'Count the files, a slow 8 one.', definition_of_done: 'Counted, a slow 8 one.' })}`)
+      log('WORKING THERE', to, await until(async () => /holding/.test(sh('answers', hung).split('|').at(-1)), 40)); await both('BEFORE')
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 13000)); log('ON THE SERVER', sh('answers', hung), '|', process.env.AWAY === 'no' ? 'in reach' : sh('door', hung, 'shut'))
+      appDir = join(here, 'apps/desktop-next'); mark = Date.now(); ({ app, page } = await open()); if (process.env.AWAY !== 'no') { await wait(6000); sh('door', hung, 'open'); await wait(1000)
+      await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900)
+      log('CHECKED IN SETTINGS', await page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=server-check]')]; b.forEach((e) => e.click()); return b.length })); }
+      await wait(9000); await both('AFTER 9 s')
+      await wait(45000); await both('AFTER A MINUTE'); log('PROGRAM', sh('version', hung) === old ? 'not replaced' : 'replaced')
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('THE END'); process.exit(0)
+    }
+    if (PART === 'update') {
+      // The agent finishes on the server while BroCrew is closed; then another version of BroCrew is opened.
+      const OLD = appDir, NEXT = join(here, 'apps/desktop-next'), QUEUE = process.env.QUEUE === '1', ms = process.env.DELAY ?? '0'
+      const version = () => sh('version', hung), old = version(); log('VERSION', old); if (ms !== '0') log('SLOW', sh('slow', hung, ms))
+      const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }
+      for (let i = 1; i <= Number(process.env.TRIES ?? 5); i++) {
+        const said = `Try ${i} words, a slow 8 one.`; await say('H-1', said); await wait(1500)
+        if (ms !== '0') log('WORKING THERE', await until(async () => /holding/.test(sh('answers', hung).split('|').at(-1)), 80))
+        if (QUEUE) { await say('H-1', `Queued ${i} words.`); await wait(500) }
+        log('BEFORE', i, (await main()).slice(0, 110)); await quit(); await new Promise((r) => setTimeout(r, 13000)); log('ON THE SERVER', i, sh('answers', hung))
+        // Out of reach for a moment while the next version opens; then a person checks the server in Settings, or on the start page.
+        const AWAY = process.env.AWAY ?? ''; if (AWAY) log('OUT OF REACH', sh('door', hung, 'shut'))
+        appDir = NEXT; mark = Date.now(); ({ app, page } = await open()); await record()
+        if (AWAY) {
+          await wait(6000); log('IN REACH AGAIN', sh('door', hung, 'open')); await wait(1000)
+          if (AWAY === 'settings') { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900); log('CHECKED IN SETTINGS', await page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=server-check]')]; b.forEach((e) => e.click()); return b.length })); await wait(1500) }
+          if (AWAY === 'page') { await press('[data-cy=new-conversation]'); await wait(1500); log('CHECKED ON THE START PAGE', await press('[data-cy=notice-fix]')); await wait(1500) }
+          await wait(6000); await go('H-1')
+        }
+        const last = async () => { const t = await words('[data-cy=transcript]'); return t.slice(t.indexOf(said) + said.length) }
+        const told = await until(async () => /Answer \d+\. I see|turn failed|error|refused/i.test(await last()), 60); await wait(6000)
+        const t = await words('[data-cy=transcript]'), own = t.slice(t.indexOf(said)), answer = /Answer \d+\. I see[^]*?Try/.test(own.replace(said, ''))
+        log('TRY', i, answer && !/turn failed/.test(own) ? 'ANSWERED' : 'LOST', 'after', told, '| program', version() === old ? 'not replaced' : 'replaced', '|', (await main()).slice(0, 100), '|', own.slice(0, 420)); await recorded(`try ${i}`); await shot(`update-try-${i}`)
+        await quit(); appDir = OLD; mark = Date.now(); ({ app, page } = await open()); log('BACK ON THE OLD ONE', i, await until(async () => version() === old, 90)); await wait(4000)
+      }
+      await say('H-1', 'Last words.'); await until(async () => /Last words[^]*Answer \d+\. I see/.test(await words('[data-cy=transcript]')), 60); await wait(1500); const t = await words('[data-cy=transcript]'); log('WHAT THE MODEL KNOWS', t.slice(-900)); log('ON THE SERVER', 'end', sh('turns', hung))
+      await quit(); cpSync(join(root, 'data'), join(shots, 'data'), { recursive: true, filter: (p) => !/Cache|GPU|\.sock|Singleton|Crashpad|blob_storage/i.test(p) }); log('THE END'); process.exit(0)
+    }
+    if (PART === 'signin') {
+      const gone = () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }
+      // The program on the server is ended and its sign-in is gone while BroCrew is closed.
+      await say('H-1', 'Kept words 10, a slow 20 one.'); await wait(1500); await again('signed out, closed', gone); await both_('signed out while closed', 100)
+      await record(); log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => e.innerText.trim() === 'Check again'); b?.click(); return b ? 'pressed' : 'no such button' })); await both_('signed out after check again', 12)
+      await record(); await say('H-1', 'Kept words 11.'); await both_('signed out after sending', 15)
+      log('SIGNED IN', sh('signin', hung)); await record(); await say('H-1', 'Kept words 12.'); await both_('signed in after sending', 20)
+      // The same while BroCrew is open.
+      await say('H-1', 'Kept words 13, a slow 60 one.'); await wait(2000); await record(); gone(); await both_('signed out while open', 100)
+      await end()
+    }
+    if (PART === 'agent') {
+      log('AGENT', await page.evaluate((provider) => window.api.runtime.createAgent({ slug: 'fern', displayName: 'Fern', provider }).then((x) => x.slug, (e) => 'refused ' + e), P))
+      const sheet = async () => {
+        await until(async () => (await page.locator('[data-cy=new-conversation]').count()) > 0, 20)
+        await page.evaluate(() => [...document.querySelectorAll('nav button, aside button, button')].find((b) => b.innerText.trim() === 'Team')?.click()); await wait(700)
+        log('ROSTER', await press('[data-cy=team-tab-roster]')); await until(async () => (await page.locator('[data-cy=team-open-fern]').count()) > 0, 20); log('CARD', await press('[data-cy=team-open-fern]'))
+        await until(async () => (await page.locator('[data-cy=capabilities-start-conversation]').count()) > 0, 20); await wait(300); log('START AS', await press('[data-cy=capabilities-start-conversation]'), ((Date.now() - mark) / 1000).toFixed(1) + 's after opening the app')
+      }
+      const beside = async (name, box, words_) => {
+        const from = Date.now(), before = new Set(await ids()), took = await pick(box); await wait(500)
+        if (!(await face()).includes(box)) { log('AS FERN', name, 'WRONG CONNECTION', took, await face(), ((Date.now() - from) / 1000).toFixed(1) + 's'); await shot(`agent-${name}-wrong`); return }
+        await page.locator('[data-cy=start-as-agent] [data-cy=prompt-input]').first().fill(words_, { timeout: 5000 }).catch(() => log('AS FERN', name, 'no words taken')); await press('[data-cy=start-as-agent] [data-cy=send-prompt]')
+        const row = await until(async () => (conv[name] = (await ids()).find((id) => !before.has(id))) !== undefined, 40), answered = await until(async () => /Answer \d+\./.test(await words('main')), 40)
+        log('AS FERN', name, 'on', box, took, '| row', row, '| answer', answered, '| whole', ((Date.now() - from) / 1000).toFixed(1) + 's |', (await main()).slice(0, 200))
+      }
+      await onThePage(); await again('healthy, another agent'); await sheet(); await both_('agent healthy', 9)
+      await onThePage(); await again('hanging, another agent', freeze); await sheet(); await wait(4000); await shot('agent-hanging-5s'); log('AT 5 s', (await words('[data-cy=start-as-agent]').catch(() => 'no sheet')).slice(0, 300)); await recorded('agent hanging')
+      await beside('F-1', OK, 'Fern beside: hello.'); await end()
+    }
+    if (PART === 'checking') {
+      // The server hangs: what the conversation says until its check ends, after a press, and when it answers.
+      await say('H-1', 'Kept words 10, a slow 20 one.'); await wait(1500); await again('hanging, checking', freeze); await wait(3000); await shot('checking'); await both_('hanging until its check ends', 42)
+      await record(); log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => e.innerText.trim() === 'Check again'); b?.click(); return b ? 'pressed' : 'no such button' })); await both_('hanging after a press', 40)
+      await record(); thaw(); await both_('answers at last', 8); await say('H-1', 'Kept words 11.'); log('ANSWERED', await until(async () => /I see 11 messages/.test(await words('[data-cy=transcript]')), 40)); await end()
+    }
+    if (PART === 'slow') {
+      for (const ms of [0, 100, 500]) {
+        await say('H-1', `Kept words 1${ms}, a slow 8 one.`); await wait(1500); await again(`${ms} ms, working`, () => log('SLOW', sh('slow', hung, String(ms)))); await wait(ms === 500 ? 25000 : 16000); await recorded(`${ms} ms, working`)
+        await again(`${ms} ms, idle`); await wait(ms === 500 ? 12000 : 7000); await recorded(`${ms} ms, idle`)
+        await onThePage(); await again(`${ms} ms, page`); await wait(ms === 500 ? 25000 : 10000); await recorded(`${ms} ms, page`); log('SLOW', sh('slow', hung, '0'))
+      }
+      await end()
+    }
+    // 1. Healthy, server used last: the page from its first moment, then a conversation whose answer is under way.
+    if (!/conversation|ended/.test(process.env.PART ?? '')) { await onThePage(); await again('healthy, page'); await shot('healthy-page-first'); log('PAGE READY', await until(ready, 100), await face()); await wait(3000); await recorded('healthy page'); await shot('healthy-page') }
+    if (!/page|ended/.test(process.env.PART ?? '')) { await say('H-1', 'Kept words 10, a slow 12 one.'); await wait(1500); await again('healthy, busy conversation'); log('CONVERSATION SHOWN', await until(shown, 60)); await shot('healthy-conversation'); await wait(14000); await recorded('healthy conversation'); await shot('healthy-conversation-answered') }
+    // 2. The same server hangs before BroCrew is opened: the page alone, until its check ends.
+    if (!/conversation|ended/.test(process.env.PART ?? '')) { await onThePage(); await again('hanging, page', freeze); await wait(5000); await shot('hanging-page-5s'); log('AT 5 s', await main())
+    if ((await press('[data-cy=model-picker-face]')) === 'ok') { await wait(800); await press(`[data-cy=model-picker-choose-${P}]`); await wait(500); log('PICKER', JSON.stringify(await page.locator('[data-cy=model-picker-connection]').allInnerTexts()).replace(/\\n/g, ' ')); await shot('hanging-picker'); await page.keyboard.press('Escape'); await wait(300) }
+    log('CHECK ENDED', await until(async () => (await page.locator('[data-cy=notice-fix]').count()) > 0 || /didn't answer|aborted|couldn't|can't/i.test(await main()), 130), '|', await main()); await wait(500); await recorded('hanging page'); await shot('hanging-reason')
+    thaw(); await wait(3000); log('CHECK AGAIN', await press('[data-cy=notice-fix]'), 'ready after', await until(ready, 100), '|', await main()); await shot('healed-page') }
+    if (process.env.PART === 'page') { log('THE END'); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); process.exit(0) }
+    // 3. An answer is under way when BroCrew closes, and the server hangs before it is opened again.
+    await say('H-1', 'Kept words 11, a slow 20 one.'); await wait(1500); await again('hanging, conversation', freeze); const from = Date.now()
+    log('CONVERSATION SHOWN', await until(shown, 12), '|', await main()); await wait(500); await recorded('hanging conversation'); await shot('hanging-conversation')
+    if (process.env.PART === 'ended') {
+      // The hanging program is ended, as when a person restarts the server; the conversation stays on screen.
+      await record(); log('ENDED', sh('heal', 'ended', hung)); log('NO LONGER DISCONNECTED', await until(async () => !/Disconnected\.|Checking…/.test(await words('main')), 100), '|', await main()); await wait(1500); await recorded('server started again'); await shot('ended-conversation')
+      await say('H-1', 'Kept words 12.'); log('ANSWERED', await until(async () => /Answer \d+\. I see \d+ messages[^]*Kept words 12/.test(await words('[data-cy=transcript]')), 60), '|', await main()); await wait(1000); await shot('ended-answer'); log('THE END')
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); process.exit(0)
+    }
+    await begin('OK-2', OK, 'Healthy beside: hello.'); await begin('L-2', LOCAL, 'Local beside: hello.')
+    log('PRESSED', await go('H-1')); log('OPENED BY PRESS', await until(shown, 20), ((Date.now() - from) / 1000).toFixed(0) + 's after opening the app', '|', await main())
+    // Reading further up while the server comes back.
+    await page.mouse.move(600, 450); await page.mouse.wheel(0, -900); await wait(600); await record(); await wait(300); await shot('hanging-conversation-scrolled')
+    thaw(); log('FILLED IN', await until(async () => (await shown()) && !/Disconnected\.|Checking…/.test(await words('main')) && /I see 11 messages/.test(await words('[data-cy=transcript]')), 90), '|', await main()); await wait(2000); await recorded('conversation filling in'); await shot('healed-conversation')
+    await say('H-1', 'Kept words 12.'); log('ANSWERED', await until(async () => /I see 12 messages/.test(await words('[data-cy=transcript]')), 40), '|', await main()); await rail(); await shot('healed-answer')
+    log('LOOK', sh('look', hung)); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); process.exit(0)
+  }
+  if (KIND === 'local-short') {
+    // Strict: a start counts only once the page itself names the wanted connection.
+    const made = await page.evaluate(async (key) => { const add = window.api.runtime.addProviderConnection; const one = await add({ provider: 'claude', name: 'This computer', key }).catch(() => null) ?? await add({ provider: 'claude', kindId: 'claude-api-key', name: 'This computer', fields: { key } }).catch((e) => 'refused ' + e); return JSON.stringify(one).slice(0, 160) }, 'sk-ant-fictional-walk-not-a-real-key'); log('local connection', made); await wait(4000)
+    const face = async () => (await words('[data-cy=model-picker-face]').catch(() => 'no face'))
+    const choose = async (tile, box, model) => {
+      for (let go = 0; go < 4; go++) {
+        await press('[data-cy=new-conversation]'); await wait(700)
+        if ((await face()).includes(box)) return true
+        await press('[data-cy=model-picker-face]'); await wait(900); await press(`[data-cy=model-picker-choose-${tile}]`); await wait(900)
+        const there = await until(async () => (await page.evaluate((box) => { const l = [...document.querySelectorAll('[data-cy=model-picker-connection]')].find((e) => e.textContent.includes(box)); if (!l) return false; (l.querySelector('input') ?? l).click(); return true }, box)), 20)
+        await wait(2500); const row = await page.evaluate((m) => { const all = [...document.querySelectorAll('[data-cy=model-picker-row]')]; const r = all.find((x) => new RegExp(m, 'i').test(x.dataset.model)); if (!r) return 'no row'; (r.querySelector('input') ?? r).click(); return r.dataset.model }, model)
+        await wait(500); await press('[data-cy=model-picker-take]'); await wait(1200); log('PICK', box, there, row, '→', await face())
+      }
+      return (await face()).includes(box)
+    }
+    const begin = async (name, tile, box, model, text) => {
+      const before = new Set(await ids()), from = Date.now(), took = await choose(tile, box, model)
+      const box_ = page.locator('[data-cy=prompt-input]').first()
+      if (!took || await box_.fill(text, { timeout: 4000 }).then(() => false, () => true)) { log('BEGIN', name, 'NOT POSSIBLE', '|', await main()); await shot(`${name}-not-possible`); return false }
+      await press('[data-cy=choose-ask]'); await wait(300); if (await page.locator('[data-cy=server-folder]').count()) await page.locator('[data-cy=server-folder]').first().fill('/home/walk/w')
+      const free = await until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 40); const sent = await press('[data-cy=send-prompt]'); await wait(4000)
+      const fresh = (await ids()).filter((id) => !before.has(id)); conv[name] = fresh[0]
+      log('BEGIN', name, 'on', box, 'send free after', free, sent, fresh[0] ? 'STARTED' : 'NO ROW', '|', await main()); return fresh.length > 0
+    }
+    const talks = async (n, text) => { const before = (await go(n), await main()); await say(n, text); log('TALKS', n, await until(async () => { await go(n); const t = await main(); return t !== before && t.split(text).length > 2 }, 30)) }
+    const quitAndOpen = async (what) => {
+      const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); mark = Date.now(); ({ app, page } = await open()); const from = Date.now()
+      log('OPENED AGAIN', what, '|', await main())
+      const free = await until(async () => { await press('[data-cy=new-conversation]'); const box = page.locator('[data-cy=prompt-input]'); return (await box.count()) > 0 && (await box.first().isEditable()) }, 240)
+      log('START PAGE TAKES WORDS AFTER', free, '|', await main()); await shot(`page-${what.replaceAll(' ', '-')}`)
+    }
+    await begin('L-open', 'claude', 'This computer', 'haiku', 'Local open one: hello.')
+    await begin('C-idle', 'claude', 'Claude box', 'haiku', 'Hanging idle one: hello.'); await wait(3000)
+    await begin('C-warm', 'claude', 'Claude box', 'haiku', 'Second on the server: hello.'); await wait(3000)
+    mark = Date.now(); log('HIT', sh('hit', CASE, 'claude-box'), 'frozen'); await talks('L-open', 'Local while it hangs.')
+    log('A START ON THE HANGING SERVER'); await begin('C-new', 'claude', 'Claude box', 'haiku', 'New hanging one: hello.'); await shot('hanging-start')
+    await talks('L-open', 'Local during the hanging start.')
+    log('A LOCAL START BESIDE IT'); await begin('L-beside', 'claude', 'This computer', 'haiku', 'New local beside: hello.')
+    await press('[data-cy=new-conversation]'); await wait(700); log('CANCEL', await cancel()); log('PAGE FREE AFTER CANCEL', await until(async () => !/Starting…/.test(await main()), 30), '|', await main())
+    log('A LOCAL START AFTER CANCEL'); await begin('L-after-cancel', 'claude', 'This computer', 'haiku', 'New local after cancel: hello.')
+    await quitAndOpen('while hanging')
+    log('A LOCAL START AFTER OPENING AGAIN'); await begin('L-again', 'claude', 'This computer', 'haiku', 'New local again: hello.'); await talks('L-open', 'Local after opening again.')
+    log('HEAL', sh('heal', CASE, 'claude-box')); await wait(8000)
+    mark = Date.now(); log('OFF', sh('off', 'claude-box')); log('A START ON THE SERVER THAT IS OFF'); await begin('C-off', 'claude', 'Claude box', 'haiku', 'New one, server off: hello.')
+    log('THE PAGE IS FREE AFTER', await until(async () => { await press('[data-cy=new-conversation]'); return !/Starting…/.test(await main()) }, 120), '|', await main()); await begin('L-off', 'claude', 'This computer', 'haiku', 'New local, server off: hello.')
+    await quitAndOpen('server off'); await begin('L-off-again', 'claude', 'This computer', 'haiku', 'New local, server off, again: hello.')
+    await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); process.exit(0)
+  }
+  if (KIND === 'local') {
+    // One hanging server beside a connection on this computer and a healthy server.
+    const made = await page.evaluate((c) => window.api.runtime.addProviderConnection(c).then((x) => x.id ?? JSON.stringify(x), (e) => 'refused ' + e), { provider: 'claude', name: 'This computer', key: 'sk-ant-fictional-walk-not-a-real-key' }); log('local connection', made); await wait(3000)
+    const page_ = async (what, seconds) => { await press('[data-cy=new-conversation]'); await wait(500); log('PAGE', what, 'takes words after', await until(async () => { await press('[data-cy=new-conversation]'); return (await page.locator('[data-cy=prompt-input]').count()) > 0 && (await page.locator('[data-cy=prompt-input]').first().isEditable()) }, seconds), '|', await main()) }
+    const opens = async (n) => { const from = Date.now(); const took = await until(async () => { await go(n); return (await words('[data-cy=session-header]')).includes(first[n]) }, 60); log('OPENS', n, took, '|', await main()) }
+    const first = { 'L-open': 'Local open one', 'H-open': 'Healthy one', 'C-idle': 'Hanging idle one' }
+    const answered = async (n, text) => log('ANSWERED', n, await until(async () => { await go(n); return (await main()).split(text).length > 2 }, 40))
+    await start('L-open', 'claude', 'This computer', 'haiku', 'Local open one: hello.')
+    await start('H-open', 'codex', 'Helper box', 'luna', 'Healthy one: hello.')
+    await start('C-idle', 'claude', 'Claude box', 'haiku', 'Hanging idle one: hello.')
+    await start('C-busy', 'claude', 'Claude box', 'haiku', 'Hanging busy one: a slow 900 one.')
+    await wait(9000); for (const n of ['L-open', 'H-open', 'C-idle', 'C-busy']) await see(n, 'before')
+    mark = Date.now(); log('HIT', sh('hit', CASE, 'claude-box'))
+    await say('C-idle', 'Second words.')
+    await say('L-open', 'Local two.'); await answered('L-open', 'Local two.')
+    await say('H-open', 'Healthy two.'); await answered('H-open', 'Healthy two.')
+    await start('L-new-1', 'claude', 'This computer', 'haiku', 'New local one: hello.'); await wait(8000); await see('L-new-1', 'hanging', true)
+    starting = 'C-new'; await start('C-new', 'claude', 'Claude box', 'haiku', 'New hanging one: hello.')
+    await wait(20000); await see('C-new', 'hanging-start', true); log('OTHER WORK', 'during the hanging start'); await say('L-open', 'Local during a hanging start.'); await answered('L-open', 'Local during a hanging start.')
+    starting = 'L-early'; await start('L-early', 'claude', 'This computer', 'haiku', 'New local early: hello.'); await see('L-early', 'during-a-hanging-start', true)
+    await press('[data-cy=new-conversation]'); await wait(700); log('CANCEL', await cancel()); await wait(6000); log('AFTER CANCEL', await main()); await shot('after-cancel')
+    starting = 'L-new-2'; await start('L-new-2', 'claude', 'This computer', 'haiku', 'New local two: hello.'); await see('L-new-2', 'after-a-hanging-start', true)
+    await say('L-open', 'Local three.'); await answered('L-open', 'Local three.')
+    const again = async (what) => {
+      const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's')
+      mark = Date.now(); ({ app, page } = await open()); await wait(4000); log('OPENED AGAIN', what); await rail()
+      await opens('L-open'); await say('L-open', `Local ${what}.`); await answered('L-open', `Local ${what}.`)
+      await opens('H-open'); await say('H-open', `Healthy ${what}.`); await answered('H-open', `Healthy ${what}.`)
+      await page_(what, 330); await shot(`page-${what}`)
+      starting = `L-new-${what}`; await start(`L-new-${what}`, 'claude', 'This computer', 'haiku', `New local ${what}: hello.`); await wait(9000); await see(`L-new-${what}`, 'opened', true)
+      starting = `H-new-${what}`; await start(`H-new-${what}`, 'codex', 'Helper box', 'luna', `New healthy ${what}: hello.`); await wait(9000); await see(`H-new-${what}`, 'opened', true)
+      await opens('C-idle'); await shot(`C-idle-${what}`)
+    }
+    await again('while hanging')
+    mark = Date.now(); log('HEAL', sh('heal', CASE, 'claude-box')); await wait(20000); await see('C-idle', 'healed'); await page_('healed', 60)
+    // Now the server is switched off: first with BroCrew open, then with BroCrew opened again.
+    mark = Date.now(); log('OFF', sh('off', 'claude-box'))
+    const off = Date.now(); starting = 'C-off'; await start('C-off', 'claude', 'Claude box', 'haiku', 'New one, server off: hello.'); await press('[data-cy=new-conversation]'); log('SERVER OFF, the start ends after', await until(async () => !/Starting…/.test(await main()), 200), 'since off', ((Date.now() - off) / 1000).toFixed(0) + 's |', await main())
+    starting = 'L-off'; await start('L-off', 'claude', 'This computer', 'haiku', 'New local, server off: hello.'); await wait(9000); await see('L-off', 'server-off', true)
+    await again('server off')
+    await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+    cpSync(join(root, 'data'), join(here, 'shots/data'), { recursive: true, filter: (p) => !/Cache|GPU|\.sock|Singleton|Crashpad|blob_storage/i.test(p) })
+    process.exit(0)
+  }
+  if (KIND === 'gap-ways' || KIND === 'gap-37') {
+    // 'gap-37': the same eight, with a 37 s gap two minutes after their last answer, so nobody's five minutes are near.
+    const early = KIND === 'gap-37'
+    // One provider's server loses its network for about 25 s while the five idle minutes of eight conversations run out.
+    const P = process.env.PROVIDER, claude = P === 'claude', server = claude ? 'claude-box' : 'codex-box', box = claude ? 'Claude box' : 'Codex box', model = claude ? 'haiku' : 'luna'
+    const mine = ['t1', 't2', 't3', 't4', 'run', 'asked', 'told', 'given'], helpers = ['asker', 'teller', 'giver']
+    for (const n of helpers) await start(n, 'codex', 'Helper box', 'luna', `Helper ${n}: hello.`)
+    for (const n of mine) await start(n, P, box, model, `Conversation ${n}: hello.`, n === 'run' ? 'auto' : 'ask')
+    await wait(9000)
+    const label = async (n) => page.evaluate((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return (s?.closest('li') ?? s)?.innerText.match(/W\d+(\.\d+)*/)?.[0] ?? null }, conv[n])
+    const to = {}; for (const n of mine) to[n] = await label(n); log('labels', JSON.stringify(to))
+    mark = Date.now(); const last = {}
+    for (const n of mine) { last[n] = Date.now(); await say(n, 'The last answer before the pause.') }
+    await wait(4000); for (const n of mine) await see(n, 'answered')
+    const due = async (n) => { const left = last[n] + (early ? 120000 : 295000) - Date.now(); if (left > 0) await wait(left) }
+    await at(early ? 118 : 292); log('CUT', server, sh('hit', CASE, server)); const cut = Date.now()
+    for (const n of ['t1', 't2', 't3', 't4']) { await due(n); await say(n, `Sent in the gap, a slow 20 one.`) }
+    await due('run'); await say('run', claude ? 'RUN date >> /home/walk/w/ran.txt THEN a slow 20 answer.' : 'Sent in the gap, a slow 20 one.')
+    await say('asker', `CALL ask_question ${JSON.stringify({ who_answers: 'an-agent', agent: to.asked, question: 'Which colour, please?' })}`)
+    await say('teller', `CALL message_agent ${JSON.stringify({ agent: to.told, text: 'A note from another agent.' })}`)
+    await say('giver', `CALL give_work ${JSON.stringify({ profile: 'brobot', to: to.given, title: 'A made-up job', brief: 'Count the files.', definition_of_done: 'Counted.' })}`)
+    await wait(Math.max(0, early ? cut + 37000 - Date.now() : last.given + 304500 - Date.now())); log('BACK after', ((Date.now() - cut) / 1000).toFixed(0) + 's', sh('heal', CASE, server)); mark = Date.now()
+    const everyone = [...mine, ...helpers]
+    for (const s of [20, 90, 420]) { await at(s); await rail(); for (const n of everyone) await see(n, `back-${s}`, s === 90) }
+    log('RAN', sh('ran', server))
+    for (const n of mine) await say(n, 'Please carry on.')
+    await wait(25000); for (const n of everyone) await see(n, 'the-end', true)
+    if (early) {
+      // The server never comes back: whatever was on its way must not keep a conversation awake for good.
+      mark = Date.now(); log('GONE FOR GOOD', sh('hit', CASE, server))
+      for (const n of ['t1', 't2', 't3', 't4']) await say(n, 'Into nothing.')
+      for (const s of [90, 440]) { await at(s); await rail(); for (const n of mine) await see(n, `gone-${s}`) }
+      sh('heal', CASE, server); await wait(3000)
+    }
+    log('RAN', sh('ran', server)); log('LOOK', server, sh('look', server)); log('LOOK', 'helper', sh('look', 'helper-box'))
+    await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+    cpSync(join(root, 'data'), join(here, 'shots/data'), { recursive: true, filter: (p) => !/Cache|GPU|\.sock|Singleton|Crashpad|blob_storage/i.test(p) })
+    process.exit(0)
+  }
+  await start('C-idle', 'claude', 'Claude box', 'haiku', 'Idle one: hello.')
+  await start('X-idle', 'codex', 'Codex box', 'luna', 'Idle one: hello.')
+  await start('C-given', 'claude', 'Claude box', 'haiku', 'Given one: hello.')
+  await start('X-given', 'codex', 'Codex box', 'luna', 'Given one: hello.')
+  await start('H-claude', 'codex', 'Helper box', 'luna', 'Helper for Claude: hello.')
+  await start('H-codex', 'codex', 'Helper box', 'luna', 'Helper for Codex: hello.')
+  await start('C-busy', 'claude', 'Claude box', 'haiku', 'Busy one: a slow 260 one.')
+  await start('X-busy', 'codex', 'Codex box', 'luna', 'Busy one: a slow 260 one.')
+  await wait(14000)
+  for (const n of Object.keys(conv)) { await go(n); await wait(600); log('before', n, (await main()).slice(-330)) }
+  const label = async (n) => page.evaluate(async (id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return (s?.closest('li') ?? s)?.innerText.match(/W\d+(\.\d+)*/)?.[0] ?? null }, conv[n])
+  await rail()
+  const given = { C: await label('C-given'), X: await label('X-given') }; log('labels', JSON.stringify(given))
+  if (KIND === 'gap') {
+    // An ordinary network gap of 25 s that happens to span the five idle minutes of two conversations.
+    const idle = ['C-idle', 'X-idle'], control = ['C-given', 'X-given'], four = [...idle, ...control]
+    mark = Date.now(); for (const n of idle) await say(n, 'The last answer before the pause.')
+    await wait(3000); for (const n of idle) await see(n, 'answered')
+    await at(150); for (const n of control) await say(n, 'Answered later, so not due yet.')
+    await at(284); for (const b of both) log('CUT', b, sh('hit', CASE, b))
+    for (const n of four) await say(n, 'Sent in the gap.')
+    await at(309); for (const n of four) await see(n, 'in-the-gap')
+    for (const b of both) log('BACK', b, sh('heal', CASE, b)); mark = Date.now()
+    for (const s of [15, 60, 150]) { await at(s); await rail(); for (const n of four) await see(n, `back-${s}`, s === 150) }
+    for (const n of four) await say(n, `Last words to ${n}.`)
+    await wait(20000); for (const n of four) await see(n, 'the-end')
+    for (const b of both) log('LOOK', b, sh('look', b))
+    await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+    cpSync(join(root, 'data'), join(here, 'shots/data'), { recursive: true, filter: (p) => !/Cache|GPU|\.sock|Singleton|Crashpad|blob_storage/i.test(p) })
+    process.exit(0)
+  }
+  if (KIND === 'restart') {
+    const four = ['C-idle', 'X-idle', 'C-busy', 'X-busy']
+    // First a short freeze, well inside the five idle minutes.
+    mark = Date.now(); for (const b of both) log('HIT', b, sh('hit', CASE, b))
+    await say('C-idle', 'Short freeze.'); await say('X-idle', 'Short freeze.'); await at(40)
+    for (const n of four) await see(n, 'short-frozen')
+    mark = Date.now(); for (const b of both) log('HEAL', b, sh('heal', CASE, b)); await at(12); for (const n of four) await see(n, 'short-healed')
+    // Then BroCrew itself is quit and opened again while the servers are frozen.
+    mark = Date.now(); for (const b of both) log('HIT', b, sh('hit', CASE, b))
+    await say('C-idle', 'Sent before the quit.'); await say('X-idle', 'Sent before the quit.')
+    await start('C-new', 'claude', 'Claude box', 'haiku', 'New one: hello.'); await at(30); log('CANCEL', await cancel()); await wait(9000); log('AFTER CANCEL', await main()); await shot('cancelled')
+    starting = 'H-new'; await start('H-new', 'codex', 'Helper box', 'luna', 'New one elsewhere: hello.'); await wait(4000); await see('H-new', 'other-server', true)
+    let q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's')
+    ;({ app, page } = await open()); await wait(5000); log('OPENED AGAIN'); await rail()
+    for (const n of four) await see(n, 'opened-frozen', true)
+    starting = 'H-new'; await start('H-new', 'codex', 'Helper box', 'luna', 'New one elsewhere: hello.'); await wait(5000); await see('H-new', 'opened-other-server', true)
+    await wait(35000); for (const n of four) await see(n, 'opened-frozen-later')
+    for (const n of ['C-idle', 'X-idle']) { await go(n); log('IN THE BOX', n, JSON.stringify(await page.locator('[data-cy=prompt-input]').first().inputValue().catch(async () => words('[data-cy=prompt-input]').catch(() => 'no box')))) ; await say(n, 'Sent after the quit.') }
+    await wait(30000); for (const n of four) await see(n, 'sent-again-frozen')
+    mark = Date.now(); for (const b of both) log('HEAL', b, sh('heal', CASE, b))
+    for (const s of [10, 50, 100]) { await at(s); for (const n of [...four, 'H-new']) await see(n, `healed-${s}`, s === 100) }
+    for (const n of four) await say(n, `Last words to ${n}.`)
+    await wait(20000); for (const n of four) await see(n, 'the-end', true)
+    for (const b of both) log('LOOK', b, sh('look', b))
+    await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+    cpSync(join(root, 'data'), join(here, 'shots/data'), { recursive: true, filter: (p) => !/Cache|GPU|\.sock|Singleton|Crashpad|blob_storage/i.test(p) })
+    process.exit(0)
+  }
+  mark = Date.now()
+  for (const b of both) log('HIT', KIND, b, sh('hit', CASE, b))
+  mark = Date.now()
+  await say('C-idle', 'Second words.'); await say('X-idle', 'Second words.')
+  for (const [h, g] of [['H-claude', given.C ?? 'W3'], ['H-codex', given.X ?? 'W4']]) await say(h, `CALL give_work ${JSON.stringify({ profile: 'brobot', to: g, title: 'A made-up job', brief: 'Work from the helper: count the files.', definition_of_done: 'Counted.' })}`)
+  await start('C-new', 'claude', 'Claude box', 'haiku', 'New one: hello.')
+  starting = 'C-new'
+  const all = ['C-idle', 'X-idle', 'C-busy', 'X-busy', 'C-new', 'X-new', 'C-given', 'X-given', 'H-claude', 'H-codex']
+  for (const s of [35, 75, 130]) { await at(s); await rail(); for (const n of all) await see(n, `at-${s}`, s === 130) }
+  // A person tries to get out: Stop on the running turn and on the unanswered message.
+  if (!conv['C-new']) { await press('[data-cy=new-conversation]'); await wait(700); log('CANCEL C-new', await cancel()); await wait(1500); log('AFTER CANCEL', await main()); await shot('C-new-cancelled') }
+  starting = 'X-new'; await start('X-new', 'codex', 'Codex box', 'luna', 'New one from Codex: hello.')
+  await at(170)
+  for (const n of ['C-busy', 'X-busy', 'C-idle', 'X-idle']) { await stop(n); await wait(2600); log('AFTER STOP', n, await main(), '| buttons', await buttons()) }
+  for (const n of ['C-busy', 'X-busy']) { await say(n, 'Words after the stop.'); await wait(500); log('AFTER SAY', n, await main(), '| buttons', await buttons()); await shot(`${n}-after-stop`) }
+  for (const n of ['C-idle', 'X-idle']) { await say(n, 'Third words.', 'interrupt-send-prompt'); await wait(3000); log('AFTER STOP AND SEND', n, await main(), '| buttons', await buttons()); await shot(`${n}-stop-and-send`) }
+  await at(240); await rail(); for (const n of all) await see(n, 'before-heal')
+  await press('[data-cy=rail-settings]'); await wait(600); await press('[data-cy=settings-tab-providers]'); await wait(600); await press('[data-cy=provider-tile-claude]'); await wait(600)
+  await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.innerText.trim() === 'Check again').forEach((b) => b.click()))
+  log('PROVIDERS', await until(async () => !(await rows()).some((x) => /Checking/.test(x)), 70), JSON.stringify(await rows())); await shot('providers')
+  for (const b of both) if (KIND === 'disk') log('LOOK', b, sh('look', b))
+  mark = Date.now(); for (const b of both) log('HEAL', b, sh('heal', CASE, b)); mark = Date.now()
+  for (const s of [6, 45, 110]) { await at(s); await rail(); const known = new Set(Object.values(conv)); const late = (await ids()).filter((id) => !known.has(id)); if (late.length) { log('LATE ROWS', late.join(' ')); late.forEach((id, i) => (conv['late-' + i] = id)); for (const n of Object.keys(conv).filter((x) => x.startsWith('late') && !all.includes(x))) all.push(n) } for (const n of all) await see(n, `healed-${s}`, s === 110) }
+  for (const n of ['C-idle', 'X-idle', 'C-busy', 'X-busy', 'C-new', 'X-new', 'C-given', 'X-given']) if (conv[n]) await say(n, `Last words to ${n}.`)
+  await wait(25000); for (const n of all) await see(n, 'the-end', true)
+  for (const b of [...both, 'helper-box']) log('LOOK', b, sh('look', b))
+  // Quitting while it is hit, with a turn running.
+  await say('C-idle', 'A slow 200 turn for the quit.'); await say('X-idle', 'A slow 200 turn for the quit.'); await wait(4000)
+  for (const b of both) log('HIT', KIND, b, sh('hit', CASE, b))
+  await wait(3000); const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's')
+  for (const b of both) sh('heal', CASE, b)
+} catch (error) { log('FAILED', String(error?.stack ?? error).slice(0, 900)); log('PAGE', (await words().catch(() => '')).slice(0, 2500)); await shot('failed'); await Promise.race([app.close().catch(() => {}), new Promise((r) => setTimeout(r, 30000))]) }
+cpSync(join(root, 'data'), join(here, 'shots/data'), { recursive: true, filter: (p) => !/Cache|GPU|\.sock|Singleton|Crashpad|blob_storage/i.test(p) })
+process.exit(0)
