@@ -11,7 +11,7 @@ up)
   for b in claude-box codex-box helper-box; do
     sudo truncate -s 4G /mnt/$b.img; sudo mkfs.ext4 -q -m 0 /mnt/$b.img; sudo mkdir -p /mnt/$b; sudo mount -o loop /mnt/$b.img /mnt/$b
     c=$(D create walkbox); D cp -a $c:/home /mnt/$b/ > /dev/null; D rm $c > /dev/null; sudo chown -R 1001:1001 /mnt/$b/home/walk; sudo mkdir -p /mnt/$b/tmp /mnt/$b/vartmp; sudo chmod 1777 /mnt/$b/tmp /mnt/$b/vartmp
-    D run -d --name $b --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock -v /mnt/$b/home:/home -v /mnt/$b/tmp:/tmp -v /mnt/$b/vartmp:/var/tmp walkbox > /dev/null
+    D run -d --name $b ${BOX_MEMORY:+--memory $BOX_MEMORY --memory-swap $BOX_MEMORY} --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock -v /mnt/$b/home:/home -v /mnt/$b/tmp:/tmp -v /mnt/$b/vartmp:/var/tmp walkbox > /dev/null
     printf 'Host %s\n  HostName %s\n  User walk\n  IdentityFile ~/.ssh/walk\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' $b "$(ip $b)" >> ~/.ssh/config
   done
   chmod 600 ~/.ssh/config; sleep 6

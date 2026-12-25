@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -401,18 +401,18 @@ try {
       }
       await end()
     }
-    if (PART === 'night' || PART === 'press') {
+    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit') {
       // night: agents work on a server for hours while this computer sleeps, wakes for a moment, and BroCrew is quit once. press: a night's amount in minutes, and the link breaks while it is handed over.
       const SCALE = Number(process.env.SCALE || 1), { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19), rest = (s) => new Promise((r) => setTimeout(r, s * 1000)), minutes = (m) => rest(m * 60 * SCALE)
       const read = (sql, ...args) => { const db = new DatabaseSync(join(root, 'data/brobot2.sqlite'), { readOnly: true }); try { db.exec('pragma busy_timeout=4000'); return db.prepare(sql).all(...args) } finally { db.close() } }
       const real = () => { const by = {}; for (const line of sh('night', hung).split('\n')) { const m = /^(\S+) (\S+) (?:step (\d+)|(.+))$/.exec(line); if (!m) continue; const one = (by[m[2]] ??= { steps: [], other: [] }); if (m[3]) one.steps[Number(m[3])] = Date.parse(m[1]); else one.other.push(clock(Date.parse(m[1])) + ' ' + m[4]) } return by }
       const crew = [], runs = (n) => read(`select ordinal, type, created_at, payload from events where session_id=? and generation=(select max(generation) from events where session_id=?) and type in ('tool_call','tool_result') order by ordinal`, conv[n], conv[n])
       // Each numbered step of an agent: there, once, in order, and when; against what the stand-in on the server did.
-      const check = (when, quiet = false) => { const did = real(); for (const n of crew) { const rows = runs(n), call = [], names = new Map(), ends = new Map(); for (const r of rows) { const e = JSON.parse(r.payload), m = r.type === 'tool_call' && /STEP (\d+) of/.exec(r.payload); if (m) { call.push(Number(m[1])); names.set(e.id, Number(m[1])) } else if (r.type === 'tool_result' && names.has(e.id)) ends.set(names.get(e.id), r.created_at) }
+      const check = (when, quiet = false) => { const did = real(); for (const n of crew) { const rows = runs(n), call = [], names = new Map(), ends = new Map(); for (const r of rows) { const e = JSON.parse(r.payload), m = r.type === 'tool_call' && new RegExp(`STEP (\\d+) of ${n}\\b`).exec(r.payload); if (m) { call.push(Number(m[1])); names.set(e.id, Number(m[1])) } else if (r.type === 'tool_result' && names.has(e.id)) ends.set(names.get(e.id), r.created_at) }
         const steps = did[n]?.steps ?? [], last = steps.length - 1, missing = []; for (let i = 1; i < last; i++) if (!names.size || !call.includes(i)) missing.push(i); const twice = call.filter((v, i) => call.indexOf(v) !== i), order = call.every((v, i) => i === 0 || v > call[i - 1]); const off = [...ends].filter(([i]) => steps[i + 1]).map(([i, at]) => [i, Math.round((at - steps[i + 1]) / 1000)]), wrong = off.filter(([, d]) => Math.abs(d) > 5)
         const ranges = missing.reduce((all, i) => { const l = all.at(-1); if (l && l[1] === i - 1) l[1] = i; else all.push([i, i]); return all }, []).map(([a, b]) => (a === b ? a : `${a}-${b}`))
         if (!quiet || missing.length || twice.length) log('CHECK', when, n, '| done there', last, '| here', new Set(call).size, '| MISSING', missing.length, ranges.slice(0, 12).join(','), '| twice', twice.length, '| in order', order, '| times off by more than 5 s', wrong.length, 'of', off.length, JSON.stringify(wrong.slice(0, 3)), JSON.stringify(wrong.slice(-2)), 'worst', Math.max(0, ...off.map(([, d]) => Math.abs(d))) + 's', '| there', (did[n]?.other ?? []).slice(-2).join(' / ')) } }
-      const behindBy = () => { const did = real(); return crew.map((n) => { const last = (did[n]?.steps.length ?? 1) - 1, seen = Math.max(0, ...runs(n).slice(-12).map((r) => Number(/STEP (\d+) of/.exec(r.payload)?.[1] ?? 0))); return last - 1 - seen }) }
+      const behindBy = () => { const did = real(); return crew.map((n) => { const last = (did[n]?.steps.length ?? 1) - 1, seen = Math.max(0, ...runs(n).slice(-12).map((r) => Number(new RegExp(`STEP (\\d+) of ${n}\\b`).exec(r.payload)?.[1] ?? 0))); return last - 1 - seen }) }
       const events = () => read('select count(*) c from events')[0].c, tree = () => { const all = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)), mine = [app.process().pid]; for (const one of mine) mine.push(...all.filter(([, up]) => up === one).map(([pid]) => pid)); return mine }
       let pids = []; const ours = () => { let kb = 0; try { pids = tree() } catch { return 'closed' } for (const pid of pids) try { kb += Number(/Pss:\s+(\d+)/.exec(execFileSync('cat', [`/proc/${pid}/smaps_rollup`], { encoding: 'utf8' }))?.[1] ?? 0) } catch {} return Math.round(kb / 1024) + 'MB' }
       const sizes = (when) => { let made = ''; try { made = `events here ${events()}, database ${Math.round(Number(execFileSync('du', ['-sk', join(root, 'data')], { encoding: 'utf8' }).split('\t')[0]) / 1024)}MB` } catch (e) { made = String(e).slice(0, 80) } log('SIZES', when, clock(Date.now()), '|', sh('sizes', hung).split('\n').at(-1), '|', made, '| app', ours()) }
@@ -427,6 +427,22 @@ try {
       const use = async (when) => { const t = Date.now(), before = (await (async () => { await go('L-1'); return words('[data-cy=transcript]') })().catch(() => '')).split(/Answer \d+\./).length; await say('L-1', `Good day, ${when}.`); log('WRITING HERE', when, 'answer after', await until(async () => (await words('[data-cy=transcript]')).split(/Answer \d+\./).length > before, 120), 'whole', ((Date.now() - t) / 1000).toFixed(1) + 's') }
       const cards = async (when) => { await press('[data-cy=rail-waiting]'); await wait(1500); log('WAITING ON YOU', when, (await words('main').catch(() => '')).slice(0, 420)); await shot(`night-${when.replace(/ /g, '-')}-waiting`) }
       await begin('L-1', LOCAL, 'L-1: hello.'); sizes('start')
+      const kinds = (when) => log('KINDS', when, JSON.stringify(read('select type, count(*) c, sum(length(payload)) b from events group by type order by c desc').slice(0, 8).map((k) => `${k.type} ${k.c} ${Math.round(k.b / 1024)}KB`)))
+      const all = ['W-1', 'W-2', 'W-3', 'W-4'], done_ = () => { const did = real(); return crew.every((n) => (did[n]?.other ?? []).some((l) => /DONE/.test(l))) }
+      if (PART === 'calm') {
+        // A morning: everything was done while BroCrew was closed, and nothing goes on. How long until it is all here, and can one work meanwhile?
+        for (const n of all) { await begin(n, H, `${n}: hello.`, 'choose-auto'); await wait(3000) }
+        for (const m of (process.env.ROUNDS || '5,15,45').split(',').map(Number)) { crew.length = 0; for (const n of all) { const who = `${n}-${m}m`; conv[who] = conv[n]; await say(n, `NIGHT ${JSON.stringify({ who, gap: 1.5, words: 60, kb: 3, big: 20, min: m })} THEN go.`); crew.push(who); await wait(1500) }
+          await go('H-1'); const had = events(); await quit(); log('ALL DONE THERE', await (async () => { const t = Date.now(); while (!done_() && Date.now() - t < (m + 5) * 60000) await rest(5); return ((Date.now() - t) / 60000).toFixed(1) + ' min' })()); await rest(5); sizes(`closed, ${m} min of work`); await back(`after ${m} min of work`); const done = feel()
+          await Promise.all([caughtUp(`after ${m} min of work`, 900), (async () => { await use(`after ${m} min of work`); await look(`after ${m} min of work`, 'W-1') })()]); log('EVENTS', `${m} min of work`, events() - had); await rest(20); done(); kinds(`after ${m} min`); sizes(`all here, ${m} min of work`); check(`after ${m} min of work`); await say('W-1', `MORNING ${m}: what did you do?`); await wait(10000) }
+        await quit(); await end()
+      }
+      if (PART === 'limit') {
+        // A small server: agents work on and on while BroCrew is closed, until something gives.
+        for (const n of all) await work(n, { min: 100000, gap: 1.5, words: 60, kb: 3, big: 20 }); await go('W-1'); await quit(); const t = Date.now(); let gone = false
+        while (!gone && Date.now() - t < Number(process.env.ROUNDS || 150) * 60000) { await rest(60); sizes(`closed for ${Math.round((Date.now() - t) / 60000)} min`); gone = !/restarts 0(\+0)* /.test(sh('sizes', hung)) }
+        log('IT GAVE WAY', gone, 'after', ((Date.now() - t) / 60000).toFixed(1), 'min', '| JOURNAL', sh('journal', hung)); await rest(60); sizes('after that'); const did = real(); log('STEPS DONE THERE', crew.map((n) => `${n} ${did[n].steps.length - 1} last ${clock(did[n].steps.at(-1))}`).join(' | ')); await back('after that'); await rest(20); check('after that'); await rail(); for (const n of all) await look('after that', n); await cards('after that'); await say('W-1', 'MORNING 1: what did you do?'); await wait(20000); await look('asked after that', 'W-1'); await end()
+      }
       if (PART === 'press') {
         // Four agents make about as many events in minutes as in a night of hours.
         for (const n of ['W-1', 'W-2', 'W-3', 'W-4']) await work(n, { min: 100000, gap: 0.4, words: 200, kb: 3, big: 20 }); await rest(20); sizes('working'); check('working')

@@ -1,11 +1,11 @@
 name: A night on a server
-on: { push: { branches: [scratch-night] } }
+on: { push: { branches: [scratch-night, scratch-night-2] } }
 permissions: { contents: read }
 jobs:
   walk:
     runs-on: ubuntu-24.04
     timeout-minutes: 358
-    strategy: { fail-fast: false, matrix: { include: [{ provider: claude, part: night, scale: 1, rounds: '0', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: codex, part: night, scale: 1, rounds: '0', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: claude, part: press, scale: 1, rounds: '60,300,900', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: codex, part: press, scale: 1, rounds: '60,300,900', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: claude, part: night, scale: 0.06, rounds: '0', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: codex, part: night, scale: 0.06, rounds: '0', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ provider: claude, part: calm, scale: 1, rounds: '5,15,45', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: codex, part: calm, scale: 1, rounds: '5,15,45', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: claude, part: limit, scale: 1, rounds: '150', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: claude, part: press, scale: 2, rounds: '60', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }] } }
     env: { KIND: every, PROVIDER: '${{ matrix.provider }}', PART: '${{ matrix.part }}', QUEUE: '0', SCALE: '${{ matrix.scale }}', ROUNDS: '${{ matrix.rounds }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
     steps:
       - uses: actions/checkout@v7
@@ -15,7 +15,7 @@ jobs:
         with: { node-version-file: .nvmrc }
       - run: |
           cp -r measure /tmp/measure; git fetch -q origin ${{ matrix.sha }}; git checkout -q ${{ matrix.sha }}; mkdir -p measure; cp /tmp/measure/* measure/; chmod +x measure/servers.sh
-          set -o pipefail; measure/servers.sh up > servers.log 2>&1 & up=$!
+          set -o pipefail; [ '${{ matrix.part }}' != limit ] || export BOX_MEMORY=4g; measure/servers.sh up > servers.log 2>&1 & up=$!
           pnpm install --frozen-lockfile 2>&1 | tail -2; pnpm run build 2>&1 | tail -2; if ! wait $up; then cat servers.log; exit 1; fi; tail -5 servers.log
       - run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 > /dev/null || true
