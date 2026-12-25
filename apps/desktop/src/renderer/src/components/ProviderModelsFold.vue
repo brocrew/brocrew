@@ -78,7 +78,7 @@ onMounted(() => {
   visibility: hidden;
 }
 .fold :deep(.model) {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(8em, 2fr) minmax(0, 3fr);
   padding: var(--space-2) 0;
 }
 .more {
