@@ -185,6 +185,7 @@ export function useRuntimeConversations({
     told: LaunchTold = {},
   ): Promise<boolean> {
     const from = view()
+    const chosen = launchChoices.value
     return startConversation(store, input, firstMessage, attachments, {
       door,
       approvalChosen: agentStore.identities.value?.defaultApprovalModeChosen,
@@ -196,7 +197,9 @@ export function useRuntimeConversations({
         told.navigated?.()
         if (door === 'front-door') {
           void nextTick(() => caretOnInto(sessionId))
-          launchChoices.value = { ...launchChoices.value, model: '', reasoningEffort: '' }
+          // What was picked since is for the next conversation.
+          if (launchChoices.value === chosen)
+            launchChoices.value = { ...chosen, model: '', reasoningEffort: '' }
         }
         void refreshProfiles()
       },

@@ -170,6 +170,7 @@ export function useRuntimeNavigation({
     return (
       now.place === from.view.place &&
       now.activeId === from.view.activeId &&
+      now.launchersOpened === from.view.launchersOpened &&
       linkedHistory.value === from.history &&
       linkedIdentity.value === from.identity
     )

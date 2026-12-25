@@ -130,7 +130,7 @@ const librarySearchCaller = ref<string | null>(null)
  */
 const pane = ref<InstanceType<typeof ConversationPane> | null>(null)
 const screen = useSurface(store)
-const { place, activeId, active, surface, view, showConversation } = screen
+const { place, activeId, active, surface, view, openLauncher, showConversation } = screen
 const settingsTab = ref<SettingsTab>('providers')
 const setupProvider = ref<Provider | null>(null)
 function openProviderSettings(provider?: Provider): void {
@@ -541,7 +541,7 @@ function onKey(event: KeyboardEvent): void {
   // An open sheet keeps the keys, as it does Back and Forward's: the page under it stays.
   if (event.key === 'n' && sheetsOpen.value === 0) {
     event.preventDefault()
-    place.value = 'new'
+    openLauncher()
   }
 }
 
@@ -663,7 +663,7 @@ onUnmounted(() => {
           :waiting="conversationWaits"
           :collapsed="railFold.collapsed.value"
           @fold="railFold.toggle()"
-          @new-conversation="place = 'new'"
+          @new-conversation="openLauncher"
           @select="select"
           :read-identities="readRailIdentities"
           :identity-revision="titleRevision"

@@ -15,11 +15,13 @@ export interface Surface {
   readonly activeId: Ref<string | null>
   readonly active: ComputedRef<SessionSnapshot | null>
   readonly surface: ComputedRef<SurfaceName>
+  /** Goes to the New conversation page. Asked for again there, it counts as going there anew. */
+  openLauncher(): void
   /** Take this before an await and pass it to showConversation after it. */
   view(): View
   /**
-   * Does nothing if place or activeId changed since `asked` was taken, so a slow open cannot
-   * replace where the reader went. activeId is compared too: switching conversations leaves
+   * Does nothing if the reader went anywhere since `asked` was taken, so a slow open cannot
+   * replace where they went. activeId is compared too: switching conversations leaves
    * place null.
    */
   showConversation(sessionId: string, asked: View): void
@@ -27,6 +29,8 @@ export interface Surface {
 
 /** One value because place: null does not say which conversation. */
 interface View {
+  /** How often the New conversation page was asked for: place reads the same when asked for there. */
+  readonly launchersOpened: number
   readonly place: string | null
   readonly activeId: string | null
 }
@@ -58,6 +62,7 @@ export const RESERVED_PLACES = Object.keys(SURFACE_OF_PLACE) as readonly Reserve
 export function useSurface(store: Pick<SessionStore, 'live' | 'get'>): Surface {
   const place = ref<string | null>(null)
   const activeId = ref<string | null>(null)
+  let launchersOpened = 0
   const active = computed(() => (activeId.value ? store.get(activeId.value) : null))
 
   /**
@@ -80,14 +85,22 @@ export function useSurface(store: Pick<SessionStore, 'live' | 'get'>): Surface {
     return SURFACE_OF_PLACE[place.value as ReservedPlace] ?? 'launcher'
   })
 
+  const view = (): View => ({ place: place.value, activeId: activeId.value, launchersOpened })
+
   return {
     place,
     activeId,
     active,
     surface,
-    view: () => ({ place: place.value, activeId: activeId.value }),
+    view,
+    openLauncher() {
+      launchersOpened += 1
+      place.value = LAUNCHER
+    },
     showConversation(sessionId, asked) {
-      if (place.value !== asked.place || activeId.value !== asked.activeId) return
+      const now = view()
+      if (now.place !== asked.place || now.activeId !== asked.activeId) return
+      if (now.launchersOpened !== asked.launchersOpened) return
       activeId.value = sessionId
       place.value = null
     },

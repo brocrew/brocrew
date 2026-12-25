@@ -231,7 +231,10 @@ async function readCapabilities(): Promise<void> {
   capabilities.value = await wire.client.screen.capabilities().catch(() => capabilities.value)
 }
 
+/** How often New was pressed: the page is the same one when it is pressed there again. */
+let newPressed = 0
 function newConversation(): void {
+  newPressed += 1
   choices.value = { ...NO_LAUNCH_CHOICES }
   void readChoices()
 }
@@ -243,6 +246,8 @@ async function start(
   const store = conversationStore.value
   if (!store) return
   starting.value = true
+  const pressed = newPressed
+  const chosen = choices.value
   let went = null as SessionSnapshot | null
   try {
     await drafts.sendFromPage(newDraft, async (opened) => {
@@ -254,10 +259,14 @@ async function start(
           opened(id)
           starting.value = false
           went = store.get(id)
-          selected.value = id
-          if (conversationStore.value !== store) void conversationStore.value?.look(id)
-          companion.value?.showConversation(id)
-          choices.value = { ...NO_LAUNCH_CHOICES }
+          // Somebody who has gone elsewhere meanwhile stays there.
+          if (companion.value?.screen === 'new' && pressed === newPressed) {
+            selected.value = id
+            if (conversationStore.value !== store) void conversationStore.value?.look(id)
+            companion.value.showConversation(id)
+          }
+          // What was picked since is for the next conversation.
+          if (choices.value === chosen) choices.value = { ...NO_LAUNCH_CHOICES }
           void refreshIdentities()
           void modelLists.reread(input.provider)
         },

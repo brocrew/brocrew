@@ -366,6 +366,48 @@ withBrowser(
   30_000,
 )
 
+withBrowser.each(['the list', 'the New page once more'] as const)(
+  'somebody who went to %s while a conversation starts stays there',
+  async (where) => {
+    const send = vi.fn(async () => {})
+    const usual = aStart().providerLaunchChoices()
+    const providerLaunchChoices = () => ({
+      ...usual,
+      list: {
+        ...usual.list,
+        models: [{ id: 'other-model', label: 'other-model', efforts: [], addedBy: 'the-provider' }],
+      },
+    })
+    await withAPhone({ ...aStart(), providerLaunchChoices, send }, async (phone) => {
+      await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+      await phone.getByRole('button', { name: 'New', exact: true }).click()
+      const page = phone.locator('[data-screen="new"]')
+      const face = page.locator('[data-cy="model-picker-face"]')
+      await page.locator('textarea').fill(WORDS)
+      const held = holdTheNext(phone, 'createSession')
+      await page.locator('[data-cy="send-prompt"]').click()
+      const onItsWay = await held
+      await phone.getByRole('button', { name: /Back/ }).click()
+      if (where === 'the New page once more') {
+        await phone.getByRole('button', { name: 'New', exact: true }).click()
+        await face.click()
+        await phone.locator('[data-model="other-model"] input').click()
+        await phone.locator('[data-cy="model-picker-take"]').click()
+        expect(await face.innerText()).toContain('other-model')
+      }
+
+      await onItsWay.continue()
+      await expect.poll(() => send.mock.calls.length).toBe(1)
+      const stays = where === 'the list' ? 'conversations' : 'new'
+      expect(await phone.locator(`[data-screen="${stays}"]`).isVisible()).toBe(true)
+      expect(await phone.locator('[data-screen="conversation"]').isVisible()).toBe(false)
+      if (where === 'the New page once more')
+        expect(await face.innerText()).toContain('other-model')
+    })
+  },
+  30_000,
+)
+
 const SINCE = 'And the pots.'
 withBrowser.each([
   ['arrived', 'nothing typed since', '', 0],
