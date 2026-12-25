@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -401,7 +401,7 @@ try {
       }
       await end()
     }
-    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit') {
+    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit' || PART === 'handover') {
       // night: agents work on a server for hours while this computer sleeps, wakes for a moment, and BroCrew is quit once. press: a night's amount in minutes, and the link breaks while it is handed over.
       const SCALE = Number(process.env.SCALE || 1), { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19), rest = (s) => new Promise((r) => setTimeout(r, s * 1000)), minutes = (m) => rest(m * 60 * SCALE)
       const read = (sql, ...args) => { const db = new DatabaseSync(join(root, 'data/brobot2.sqlite'), { readOnly: true }); try { db.exec('pragma busy_timeout=4000'); return db.prepare(sql).all(...args) } finally { db.close() } }
@@ -436,6 +436,21 @@ try {
           await go('H-1'); const had = events(); await quit(); log('ALL DONE THERE', await (async () => { const t = Date.now(); while (!done_() && Date.now() - t < (m + 5) * 60000) await rest(5); return ((Date.now() - t) / 60000).toFixed(1) + ' min' })()); await rest(5); sizes(`closed, ${m} min of work`); await back(`after ${m} min of work`); const done = feel()
           await Promise.all([caughtUp(`after ${m} min of work`, 900), (async () => { await use(`after ${m} min of work`); await look(`after ${m} min of work`, 'W-1') })()]); log('EVENTS', `${m} min of work`, events() - had); await rest(20); done(); kinds(`after ${m} min`); sizes(`all here, ${m} min of work`); check(`after ${m} min of work`); await say('W-1', `MORNING ${m}: what did you do?`); await wait(10000) }
         await quit(); await end()
+      }
+      if (PART === 'handover') {
+        // The hand-over breaks off in every way a person's morning can: is everything there afterwards, once and in order?
+        const R = 'R-1'; await begin(R, H, 'R-1: hello.', 'choose-auto'); await go('L-1'); const idle = Date.now()
+        for (const n of all) await work(n, { min: 100000, gap: 0.8, words: 120, kb: 3, big: 20 })
+        // Put to sleep after five idle minutes, and started again in its place.
+        await until(async () => Date.now() - idle > 325000, 330); await say(R, `NIGHT ${JSON.stringify({ who: R, min: 100000, gap: 0.8, words: 120, kb: 3, big: 20 })} THEN go.`); crew.push(R); await rest(25); check('working'); sizes('working')
+        const away = async (s, when) => { await quit(); await rest(s); sizes(`closed, ${when}`) }, taking = async (n) => { const had = events(); return until(async () => events() - had > n, 40) }, settle = async (when) => { const done = feel(); await caughtUp(when, 420); await rest(15); done(); check(when); sizes(when) }
+        await away(150, 'before two cuts'); log('LINE', sh('rate', hung, '8mbit')); let was = Number(sh('sent', hung)); await back('on a slow line')
+        for (const k of [1, 2]) { log('ON ITS WAY', k, await until(async () => Number(sh('sent', hung)) > was + 2500000, 90), Number(sh('sent', hung)) - was, 'bytes'); const e = events(); sh('hit', 'network', hung); log('CUT', k, clock(Date.now()), 'events here', e); await rest(95); sh('heal', 'network', hung); was = Number(sh('sent', hung)) }
+        log('LINE', sh('rate', hung, 'off')); await settle('after two cuts')
+        for (const [how, n] of [['killed at once', 1], ['killed in the middle', 4000], ['killed late', 9000]]) { await away(100, `before ${how}`); await back(`to be ${how}`); log('TAKING', await taking(n)); const pid = app.process().pid; for (const one of tree()) try { process.kill(one, 'SIGKILL') } catch {} log('KILLED', how, pid, 'events here', events()); await rest(6); await back(`after ${how}`); await settle(`after ${how}`) }
+        await away(100, 'before a quit in the middle'); await back('to quit'); log('TAKING', await taking(1500)); await quit(); await rest(5); await back('after a quit in the middle'); await settle('after a quit in the middle')
+        await away(100, 'before a sleep in the middle'); await back('to sleep'); log('TAKING', await taking(1500)); await sleep(1.5 / SCALE, 'in the middle'); wake('after it'); await settle('after a sleep in the middle')
+        await rest(20); check('at the end'); for (const n of ['W-1', R]) await look('at the end', n); log('TOLD', JSON.stringify(read("select payload from events where type='user_turn' and session_id=? limit 9", conv['W-1']).map((x) => String(JSON.parse(x.payload).text).slice(0, 60)))); log('JOURNAL', sh('journal', hung)); await quit(); await end()
       }
       if (PART === 'limit') {
         // A small server: agents work on and on while BroCrew is closed, until something gives.
