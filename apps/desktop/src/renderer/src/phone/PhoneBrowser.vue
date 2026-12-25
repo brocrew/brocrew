@@ -309,6 +309,8 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined
 const retryDelays = [0, 500, 1_000, 2_000, 5_000]
 
 const minute = useMinuteClock()
+/** The time now, for what says how long ago something was; whatever reads it is drawn again each minute. */
+const now = (): number => Math.max(minute.value, Date.now())
 /**
  * The Mac's rail's own list, read and drawn the way the rail reads and draws it: its rows, its
  * order and its words, and the agents open that Status counts. The phone speaks as the Mac's
@@ -570,7 +572,7 @@ watchEffect(() => {
   persons.supply(
     escalated.value,
     decided.value,
-    { ...queueFacts.value, now: Date.now(), looked: true },
+    { ...queueFacts.value, now: now(), looked: true },
     doors,
     undefined,
     ...queueReading.lists(nameOf),
@@ -700,6 +702,7 @@ onUnmounted(() => {
       <template #waiting>
         <WaitingOnYou
           stack
+          :clock="now()"
           :needs-you="waitingHere"
           :attention="homeNeedsYou"
           :agents="agentStore.identities.value"
