@@ -21,7 +21,7 @@ export interface PublishedListing {
   readonly published: Published
   /** Shared read order, independent of publication ticks; repeated use of a snapshot keeps it. */
   readonly readAsOf?: number
-  /** Ordinary writes overtook the snapshot; show it, then ask once more. */
+  /** Writes the person's queue does not skip overtook the snapshot; show it, then ask once more. */
   readonly refresh?: boolean
 }
 

@@ -60,6 +60,8 @@ function rail(read: () => Promise<ListingAnswer>) {
 }
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  // The rail reads its list with every full minute, so each test starts right after one.
+  vi.setSystemTime(new Date('2026-01-01T12:00:00.000Z'))
   ;(appClosing as Ref<boolean>).value = false
 })
 /** Hides this window, or brings it back, as the browser says it. */
@@ -429,8 +431,11 @@ it('reads nothing while the window is hidden, and once when it is back', async (
   expect(answered).toBe(5)
   expect(listed(view, 'new')).not.toBeNull()
   expect(listed(view, 'kept')).toBeNull()
-  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.advanceTimersByTimeAsync(59_000)
   expect(read).toHaveBeenCalledTimes(3)
+  // In sight again, the list is read with the next full minute.
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(read).toHaveBeenCalledTimes(4)
 })
 
 it('reads nothing on coming back when nothing was asked meanwhile', async () => {
@@ -438,10 +443,22 @@ it('reads nothing on coming back when nothing was asked meanwhile', async () => 
   rail(read)
   await tick()
   sight('hidden')
-  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.advanceTimersByTimeAsync(50_000)
   sight('visible')
   await vi.advanceTimersByTimeAsync(5_000)
   expect(read).toHaveBeenCalledOnce()
+})
+
+it('reads once on coming back after full minutes out of sight', async () => {
+  const read = vi.fn().mockResolvedValue(answer(1, 1, ['kept']))
+  rail(read)
+  await tick()
+  sight('hidden')
+  await vi.advanceTimersByTimeAsync(200_000)
+  expect(read).toHaveBeenCalledOnce()
+  sight('visible')
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(read).toHaveBeenCalledTimes(2)
 })
 
 it('reads the first list in a hidden window, and tries again until it has one', async () => {

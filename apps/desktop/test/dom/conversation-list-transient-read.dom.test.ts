@@ -28,6 +28,8 @@ function open(read = vi.fn(async () => rows)) {
     () => window.api.runtime.listUnresumable(),
   )
   vi.useFakeTimers()
+  // The rail reads its list with every full minute, so each test starts right after one.
+  vi.setSystemTime(new Date('2026-01-01T12:00:00.000Z'))
   const workspace = reactive({ path: '/fictional/first', name: 'First', isDefault: false })
   const rail = ref<{
     refreshResumable(): Promise<void>

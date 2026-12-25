@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ResumableSessionInfo } from '../../src/shared/runtime-ipc'
 import { mount } from './harness'
 import { openableRow } from './ordinary-rail-rows.fixture'
@@ -11,10 +11,16 @@ import {
 
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
-beforeEach(installRuntimeScreenFixture)
+beforeEach(() => {
+  // The rail also reads its list with every full minute. Standing at one keeps the next out of the
+  // real waits below.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T12:00:00.000Z') })
+  installRuntimeScreenFixture()
+})
 afterEach(() => {
   Reflect.deleteProperty(document, 'visibilityState')
   disposeRuntimeScreenFixture()
+  vi.useRealTimers()
 })
 
 /** Hides this window, or brings it back, as the browser says it. */

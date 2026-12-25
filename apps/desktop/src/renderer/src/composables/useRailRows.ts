@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, toRaw, watchEffect, type Ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, toRaw, watch, watchEffect, type Ref } from 'vue'
 import { addressOf, railSectionOf } from '../lib/rail-sections'
 import { useRecoveredConversationList, type ListReads } from './useConversationListRecovery'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
@@ -126,6 +126,9 @@ export function useRailRows(
   })
 
   onMounted(refreshListed)
+  // An agent at work moves its row's time and place without anything being announced. The minute
+  // that ages "5 minutes ago" reads the list too, so neither is more than about a minute behind.
+  watch(railMinute, () => void refreshListed())
 
   function who(record: SessionRecord): string {
     const meta = record.meta
