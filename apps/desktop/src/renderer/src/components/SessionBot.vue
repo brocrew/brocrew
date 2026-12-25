@@ -126,12 +126,12 @@ const dot = computed(() => priorityDotToken(props.facets))
 }
 
 /* ⚑ **The profile, in a pill beside the name** — the app's accent pill, as every other pill.
-   ⚑ **The name gives way LAST**: the profile shrinks a thousand times faster, so a short name is
-   never cut to make room for it (measured at the drawer's 320px floor). */
+   ⚑ **The name gives way LAST**: the profile shrinks so much faster that the name's own share
+   rounds to nothing. At a thousand times it was 0.06px, and that alone cut "BroBot" to "BroB…". */
 .bot-profile {
   overflow: hidden;
   min-width: 0;
-  flex: 0 1000 auto;
+  flex: 0 100000 auto;
   padding: 1px var(--space-4);
   border: var(--border-width) solid var(--accent-pill-border);
   border-radius: var(--radius-pill);

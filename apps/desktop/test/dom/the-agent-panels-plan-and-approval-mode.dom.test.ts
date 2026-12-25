@@ -276,6 +276,18 @@ describe('the identity and the run strip keep their size', () => {
 
   const height = (el: Element): number => el.getBoundingClientRect().height
 
+  it('a short name is whole where the profile beside it is cut', async () => {
+    const m = await drawerAt(360)
+    const name = m.q('session-bot-name')
+    const profile = m.q('session-bot-profile')
+    const words = document.createRange()
+    words.selectNodeContents(name)
+    expect(profile.scrollWidth, 'the row has room for both').toBeGreaterThan(profile.clientWidth)
+    expect(name.getBoundingClientRect().width).toBeGreaterThanOrEqual(
+      words.getBoundingClientRect().width,
+    )
+  })
+
   it.each([535, 368])('at %ipx, Plan and the approval mode add no height', async (width) => {
     const m = await drawerAt(width)
     const strip = m.q('card-run')
