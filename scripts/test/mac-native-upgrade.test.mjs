@@ -313,7 +313,7 @@ it('copies the app out of a disk image and detaches it, also when the copy fails
     expect(run.mock.calls).toEqual([
       [
         '/usr/bin/ditto',
-        ['--rsrc', '--extattr', '/mounted/BroCrew.app', '/Applications/BroCrew.app'],
+        ['--rsrc', '--extattr', join('/mounted', 'BroCrew.app'), '/Applications/BroCrew.app'],
       ],
       ['/usr/bin/hdiutil', ['detach', '/mounted']],
     ])
@@ -365,13 +365,13 @@ it('ends a passed signed upgrade with the new build updating itself', () => {
       expect(spawnSync.mock.calls[0]).toEqual([
         '/node',
         [
-          '/scripts/mac-update-itself.mjs',
+          join('/scripts', 'mac-update-itself.mjs'),
           '--candidate',
           '/candidate',
           '--candidate-source',
           'abc',
           '--evidence',
-          '/evidence/update-itself',
+          join('/evidence', 'update-itself'),
         ],
         { stdio: 'inherit', timeout: 900_000 },
       ])
