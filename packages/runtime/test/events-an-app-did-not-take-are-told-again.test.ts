@@ -2,13 +2,14 @@ import { PassThrough } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { RuntimeEvent } from '../src/events'
-import { createRemoteRuntime } from '../src/remote/runtime'
+import { createRemoteRuntime, happenedAt } from '../src/remote/runtime'
 import { turnOperations } from '../src/remote/server'
 import { FakeRuntime } from './fake-runtime'
 
 const closing: (() => void)[] = []
 afterEach(() => {
   for (const close of closing.splice(0)) close()
+  vi.useRealTimers()
 })
 
 const aTick = () => new Promise<void>((resolve) => setImmediate(resolve))
@@ -169,4 +170,56 @@ it('keeps nothing of what a connected app took, and hands over once what came wh
     f.peer().runtime.reconnect(f.session.serverSessionKey, undefined, '/fictional-work')
   expect(words((await meet()).events)).toEqual(['while closed'])
   expect(words((await meet()).events)).toEqual([])
+})
+
+it("says when each happened by this computer's clock, however wrong the server's is", async () => {
+  const evening = Date.parse('2027-01-10T22:00:00Z')
+  const minutes = (count: number) => count * 60_000
+  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: evening })
+  const f = await running()
+  f.first.app.close()
+  await aTick()
+  vi.advanceTimersByTime(minutes(30))
+  await f.push('one')
+  // The server's clock is set, hours ahead and then back again.
+  vi.setSystemTime(evening + minutes(300))
+  vi.advanceTimersByTime(minutes(10))
+  await f.push('two')
+  vi.setSystemTime(evening + minutes(40))
+  vi.advanceTimersByTime(minutes(480))
+  const { events } = await f
+    .peer()
+    .runtime.reconnect(f.session.serverSessionKey, undefined, '/fictional-work')
+  expect(words(events)).toEqual(['one', 'two'])
+  expect(events?.map((event) => happenedAt(event))).toEqual([
+    evening + minutes(30),
+    evening + minutes(40),
+  ])
+})
+
+it.each([
+  ['says nothing of the time when an older host does not', undefined, undefined],
+  ['says it in whole milliseconds', [600.4], -600],
+] as const)('%s', async (_what, ago, before) => {
+  const now = Date.parse('2027-01-10T22:00:00Z')
+  vi.useFakeTimers({ toFake: ['Date', 'performance'], now })
+  const f = await running()
+  f.first.app.close()
+  await aTick()
+  await f.push('while closed')
+  const next = f.peer()
+  const ask = next.app.ask.bind(next.app)
+  vi.spyOn(next.app, 'ask').mockImplementation(async (op, args, signal) => ({
+    ...(await ask<object>(op, args, signal)),
+    ago,
+  }))
+  const { events } = await next.runtime.reconnect(
+    f.session.serverSessionKey,
+    undefined,
+    '/fictional-work',
+  )
+  expect(words(events)).toEqual(['while closed'])
+  expect(events?.map((event) => happenedAt(event))).toEqual([
+    before === undefined ? undefined : now + before,
+  ])
 })

@@ -3,7 +3,7 @@ import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { create, fixture } from './lib/a-server-conversation'
+import { create, fixture, giveThePlants } from './lib/a-server-conversation'
 import { fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
 
 afterEach(() => {
@@ -28,15 +28,7 @@ async function giverOnAServer(provider: 'codex' | 'claude') {
   const worker = await create(app, sink, `${provider}:sign-in`, undefined, provider)
   const handle = (await started.mock.results[0]!.value) as FakeSessionHandle
   handle.holdNextTurn()
-  await agentToolsFor(app, giver)
-    .tools.find((one) => one.name === 'give_work')!
-    .call({
-      profile: 'brobot',
-      to: worker,
-      title: 'Plants',
-      brief: 'Water the fictional plants.',
-      definition_of_done: 'They are wet.',
-    })
+  await giveThePlants(app, giver, worker)
   await vi.waitFor(() => expect(handle.status()).toBe('working'))
   return {
     f,
