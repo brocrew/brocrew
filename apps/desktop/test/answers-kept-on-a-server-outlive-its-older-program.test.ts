@@ -35,7 +35,7 @@ async function answeredWhileClosed(provider: 'codex' | 'claude') {
     open: () => (app = f.host(true)),
     /** A check that finds an older program there: the app takes in its answers, then replaces it. */
     replaceTheProgram: async () => {
-      await app!.takeInAnswersFrom(f.connection.id)
+      await app!.takeInAnswersFrom(f.connection.id).done
       f.nextLink(true)
       return null
     },
@@ -67,6 +67,51 @@ it.each(['codex', 'claude'] as const)(
       vi.advanceTimersByTime(30_000)
       await vi.waitFor(() => expect(f.answers()).toHaveLength(1))
       expect(f.failedTurns()).toEqual([])
+    } finally {
+      await f.done()
+    }
+  },
+)
+
+it.each(['codex', 'claude'] as const)(
+  'knows that a %s conversation still has its answer there until it is in the record',
+  async (provider) => {
+    const f = await answeredWhileClosed(provider)
+    try {
+      const app = f.open()
+      await settled()
+      f.nextLink()
+      f.holdReconnectReply(async () => f.close())
+      const first = app.takeInAnswersFrom(f.connection.id)
+      expect(first.lacking.size).toBe(1)
+      expect(await first.done).toBe(true)
+      expect(first.lacking.size).toBe(1)
+      expect(first.refused()).toBe(false)
+      expect(f.answers()).toEqual([])
+
+      f.holdReconnectReply(() => Promise.reject(new Error('A fictional refusal.')))
+      f.nextLink()
+      const refusing = app.takeInAnswersFrom(f.connection.id)
+      expect(await refusing.done).toBe(true)
+      expect(refusing.lacking.size).toBe(1)
+      expect(refusing.refused()).toBe(true)
+
+      f.holdReconnectReply(async () => {})
+      const full = vi.spyOn(f.world.store, 'append').mockImplementation(() => {
+        throw Object.assign(new Error('Fictional: the disk is full.'), { code: 'SQLITE_FULL' })
+      })
+      f.nextLink()
+      const unwritten = app.takeInAnswersFrom(f.connection.id)
+      expect(await unwritten.done).toBe(true)
+      expect(unwritten.lacking.size).toBe(1)
+      expect(unwritten.refused()).toBe(false)
+      full.mockRestore()
+
+      f.nextLink()
+      const second = app.takeInAnswersFrom(f.connection.id)
+      expect(await second.done).toBe(true)
+      expect(second.lacking.size).toBe(0)
+      await vi.waitFor(() => expect(f.answers()).toHaveLength(1))
     } finally {
       await f.done()
     }
@@ -119,7 +164,7 @@ it.each(['codex', 'claude'] as const)(
     )
     const checks = vi.spyOn(f.door, 'ownStanding').mockReturnValue(standing)
     try {
-      expect(await app.takeInAnswersFrom(f.connection.id)).toBe(false)
+      expect(await app.takeInAnswersFrom(f.connection.id).done).toBe(false)
       f.nextLink(true)
       await vi.waitFor(() => expect(ids.map(says)).toEqual(['disconnected', 'disconnected']))
       await settled()
