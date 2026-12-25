@@ -541,13 +541,15 @@ export class ServerConversationRecovery {
         if (cut) {
           // Kept before its ending is written, which has the lists of what waits read again.
           this.host.keepWhatItsServerCut(sessionId, cut)
-          const ending = {
-            type: 'turn',
-            state: 'failed',
-            wordOf: 'this-app',
-            // Told to whoever gave the work.
-            providerFailure: { message: stoppedUnexpectedly(PROVIDER_NAME[row.provider]) },
-          } as const
+          // Told to whoever gave the work. One already asked to stop ended as asked.
+          const ending = store.howATurnEnded(sessionId, cut.id)?.stopAsked
+            ? ({ type: 'turn', state: 'interrupted', wordOf: 'this-app' } as const)
+            : ({
+                type: 'turn',
+                state: 'failed',
+                wordOf: 'this-app',
+                providerFailure: { message: stoppedUnexpectedly(PROVIDER_NAME[row.provider]) },
+              } as const)
           if (live) this.host.deliver(live, ending)
           else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())
         }
@@ -755,7 +757,7 @@ export class ServerConversationRecovery {
         if (live) delete live.itsServerSaid
         else this.host.recordChanged(sessionId)
       } else if (!live && !this.host.quitting()) this.sayWhyNot(sessionId, failure)
-      if (failure === ITS_SERVER_WAS_REMOVED) this.host.tellWhoeverGaveTheWork(sessionId)
+      if (cut || failure === ITS_SERVER_WAS_REMOVED) this.host.tellWhoeverGaveTheWork(sessionId)
       this.refreshRetry()
     }
   }

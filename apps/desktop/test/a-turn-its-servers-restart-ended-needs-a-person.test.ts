@@ -1,5 +1,7 @@
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { StartOptions } from '@brobot2/runtime'
+import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { turnsTheAppCutIn } from '../src/main/turns-the-app-cut-file'
@@ -7,7 +9,7 @@ import { transcriptEventForDisplay } from '../src/main/error-presentation'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { incidentSays } from '../src/renderer/src/lib/work-waits'
 import { create, fixture } from './lib/a-server-conversation'
-import { RecordingSink } from './lib/host-fixture'
+import { fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
 
 /**
  * A server that restarts loses the turns it ran. Each is shown to a person as work to look at, and
@@ -185,6 +187,76 @@ describe.each(['codex', 'claude'] as const)('a turn its server’s restart ended
       expect(holders.sort()).toEqual([first.id, second.id].sort())
       expect(holders).not.toContain(idle.id)
     }))
+
+  it.each([
+    ['a person had stopped it', 'stayed open', true],
+    ['nobody had stopped it', 'stayed open', false],
+    ['a person had stopped it', 'was opened again before that', true],
+    ['nobody had stopped it', 'was opened again before that', false],
+  ] as const)(
+    'is told once to the agent that gave the work: %s, the app %s',
+    async (_when, how, stopped) =>
+      onAServer(async ({ made, app, sink, begin, restart, openAgain }) => {
+        const { store } = made.world
+        const { id } = await begin()
+        const beside = new RecordingSink('webContents:2')
+        const giver = await create(app(), beside, `${provider}:sign-in`, {}, provider)
+        const given = await app().giveWork(
+          {
+            profile: 'brobot',
+            to: id,
+            title: 'Fictional count',
+            brief: 'Count the fictional spoons.',
+            definition_of_done: 'They are counted.',
+          },
+          { ownerId: agentCallerId(giver) },
+        )
+        expect(given).toMatchObject({ ok: true })
+        await vi.waitFor(() => expect(store.theOpenTurn(id)).not.toBeNull())
+        const stop = async () => {
+          if (stopped)
+            await executeRuntimeCommand(app(), sink, { kind: 'interrupt', sessionId: id })
+        }
+        if (how === 'stayed open') {
+          made.close()
+          await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+          await stop()
+          await restart('the app was open')
+        } else {
+          made.loseTheLinkUnnoticed()
+          await openAgain()
+          app()['deps'].readProviderConfig = fixtureProviderConfig
+          vi.spyOn(FakeRuntime.prototype, 'resume').mockImplementation(function (
+            this: FakeRuntime,
+            _ref,
+            options,
+          ) {
+            return this.start(options as StartOptions)
+          })
+          await app().resumeSession(giver, beside)
+          await stop()
+          made.close()
+          made.nextLink(true)
+          await vi.waitFor(async () => {
+            await app().recheckDisconnectedServers()
+            expect(store.theOpenTurn(id)).toBeNull()
+          })
+        }
+        const told = () =>
+          store
+            .events(giver)
+            .flatMap(({ event }) => (event.type === 'user_turn' ? [event.text] : []))
+            .filter((text) => text.includes('Fictional count'))
+        await vi.waitFor(() => expect(told()).toHaveLength(1))
+        const says = stopped
+          ? 'is not being worked on: it was stopped, by a person'
+          : 'unexpectedly'
+        expect(told()[0]).toContain(says)
+        if (stopped) expect(told()[0]).not.toContain('unexpectedly')
+        await app().recheckDisconnectedServers()
+        expect(told()).toHaveLength(1)
+      }),
+  )
 
   it('is not listed when a person had stopped it', async () =>
     onAServer(async ({ made, app, sink, begin, restart, listed }) => {
