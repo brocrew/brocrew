@@ -5928,6 +5928,8 @@ export class RuntimeHost implements LiveHost {
       startOnceItsServerIsBack: (sessionId) =>
         this.serverConversations.startOnceItsServerIsBack(sessionId),
       close: (sessionId, by) => this.close(sessionId, by),
+      closesOnceItsServerIsBack: (sessionId): Promise<boolean> | false =>
+        this.serverConversations.closesOnceItsServerIsBack(sessionId),
       copyHomeWhenIdle: (provider, key) =>
         this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, key),
       ensureRunning: (sessionId, window) => this.deliveryAndWindow.ensureRunning(sessionId, window),
@@ -5937,6 +5939,7 @@ export class RuntimeHost implements LiveHost {
       moveTheListing: () => this.moveTheListing(),
       moveThePersons: () => this.moveThePersons(),
       now: () => this.now(),
+      release: (slot) => this.windowLooksAndClaims.release(slot),
       recordItsMissingSessionWake: (conversation) =>
         this.wakeUpRuns.recordItsMissingSessionWake(conversation),
       recordCommand: (session, command, table) =>

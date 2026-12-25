@@ -333,7 +333,7 @@ export function useRuntimeConversations({
     )
     activeId.value = next.activeId
     place.value = next.place
-    for (const sessionId of conversations) store.forget(sessionId)
+    for (const sessionId of conversations) store.forget(sessionId, true)
   }
 
   /** Conversations this window archived: their unsent words wait for them, and their views close. */

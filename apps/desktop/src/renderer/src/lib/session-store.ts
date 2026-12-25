@@ -202,7 +202,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
    * Sessions `forget` was asked to drop while a hand-over or command was out. Retried
    * when that settles, unless `keep` or a pressed look clears them first.
    */
-  const leftWhileBusy = new Set<string>()
+  const leftWhileBusy = new Map<string, { archivedOrDeleted: boolean }>()
 
   /** Conversations just made here and not shown yet ({@link SessionStore.keepUntilShown}). */
   const notShownYet = new Set<string>()
@@ -224,7 +224,10 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
   }
 
   function letGoIfLeft(sessionId: string): void {
-    if (leftWhileBusy.delete(sessionId)) store.forget(sessionId)
+    const left = leftWhileBusy.get(sessionId)
+    if (left === undefined) return
+    leftWhileBusy.delete(sessionId)
+    store.forget(sessionId, left.archivedOrDeleted)
   }
 
   /**
@@ -574,15 +577,17 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       }
     },
 
-    forget(sessionId) {
+    forget(sessionId, archivedOrDeleted = false) {
       const record = sessions.get(sessionId)
       if (record === undefined) return
       // Being handed over, a command for it still out, or not shown yet: let go once that settles.
       if (record.handover > 0 || commandsOutFor(record) > 0 || notShownYet.has(sessionId)) {
-        leftWhileBusy.add(sessionId)
+        // Leaving its page as well doesn't take back that it was archived or deleted.
+        const already = leftWhileBusy.get(sessionId)?.archivedOrDeleted === true
+        leftWhileBusy.set(sessionId, { archivedOrDeleted: archivedOrDeleted || already })
         return
       }
-      if (record.phase !== 'recorded') return
+      if (record.phase !== 'recorded' && !archivedOrDeleted) return
       sessions.delete(sessionId)
       // With the record gone, a later event for it must be able to ask again.
       askedAbout.delete(sessionId)
