@@ -72,6 +72,7 @@ export function fixture(
   let beforeCloseReply: (() => Promise<void>) | undefined
   let beforeStatusReply: (() => Promise<void>) | undefined
   let nextInputDropped: (() => void) | undefined
+  let losesWhatItTook = false
   let hangsAtPrepare = false
   let isFolderGone = false
   let nextWriteFails: true | string | undefined
@@ -88,6 +89,7 @@ export function fixture(
           nextWriteFails = undefined
           return done(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))
         }
+        if (losesWhatItTook && JSON.parse(String(chunk)).op === 'turn.took') return done()
         if (!nextInputDropped) return done(null, chunk)
         const request = JSON.parse(String(chunk)) as { op?: string; args?: { method?: string } }
         if (request.op !== 'turn.call' || request.args?.method !== 'send') return done(null, chunk)
@@ -160,13 +162,14 @@ export function fixture(
     ofThisComputer: Pick<
       RuntimeHostDeps,
       'announce' | 'readPromptSkills' | 'readSavedMethodsFor' | 'statesMoved' | 'turnsTheAppCut'
-    > = {},
+    > &
+      Partial<Pick<RuntimeHostDeps, 'store'>> = {},
   ) =>
     new RuntimeHost({
       ...timing,
       ...fixtureHostPaths(() => world.folder),
-      ...ofThisComputer,
       store: world.store,
+      ...ofThisComputer,
       door,
       deferStartupUntilFirstList,
       listProfiles: () => ['brobot'],
@@ -216,6 +219,10 @@ export function fixture(
       beforeCloseReply = wait
     },
     pluginsLetGo,
+    /** The app's word that it took what was handed over never arrives. */
+    loseWhatItTook: () => {
+      losesWhatItTook = true
+    },
     dropNextInput: (dropped: () => void) => {
       nextInputDropped = dropped
     },

@@ -204,6 +204,7 @@ it.each(['idle', 'finished before quit', 'finished after quit'] as const)(
     if (held) {
       await expect(runtime.checkStatus(session.serverSessionKey)).resolves.toEqual({
         status: 'working',
+        life: expect.any(String),
       })
       expect(closed).not.toHaveBeenCalled()
       await handle.interrupt()
@@ -483,7 +484,10 @@ it('checks detached work and reconnects without replaying or resending', async (
 
     const next = peer(turns)
     const runtime = createRemoteRuntime('codex', next.client)
-    await expect(runtime.checkStatus(serverKey)).resolves.toEqual({ status: 'working' })
+    await expect(runtime.checkStatus(serverKey)).resolves.toEqual({
+      status: 'working',
+      life: expect.any(String),
+    })
     await expect(
       next.client.ask('turn.call', { key: serverKey, method: 'interrupt', args: [] }),
     ).rejects.toThrow()

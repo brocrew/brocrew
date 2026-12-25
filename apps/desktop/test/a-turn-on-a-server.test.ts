@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { RemoteLink } from '@brobot2/shared/remote-link'
-import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
+import { createRemoteRuntime, turnOperations, wasStored } from '@brobot2/runtime/remote'
 import { FakeProcessExit, FakeRuntime } from '@brobot2/runtime/testing'
 import { answerRefusalOf, ResumeError, TurnInProgress } from '@brobot2/runtime'
 import type { RuntimeEvent, SessionHandle, StartOptions } from '@brobot2/runtime'
@@ -37,6 +37,13 @@ it('multiplexes both directions, even with matching ids, and fails pending calls
   await expect(held).rejects.toThrow('link interrupted')
 })
 
+/** The app puts what it is told into its record, so nothing waits there for that. */
+function keeps(session: SessionHandle): void {
+  void (async () => {
+    for await (const event of session.events()) wasStored(event)
+  })().catch(() => {})
+}
+
 const folder = { cwd: '/srv/work', providerHome: '/srv/brocrew/profiles/robin/codex' }
 
 it.each(['without closing', 'on link close'])(
@@ -58,7 +65,7 @@ it.each(['without closing', 'on link close'])(
     }).bind(server)
     const call = vi.fn(async () => ({ text: 'next read' }))
     call.mockImplementationOnce(() => new Promise<never>(() => {}))
-    await createRemoteRuntime('codex', client).start({
+    const session = await createRemoteRuntime('codex', client).start({
       ...folder,
       agentTools: {
         server: 'brobot',
@@ -72,6 +79,7 @@ it.each(['without closing', 'on link close'])(
         ],
       },
     })
+    keeps(session)
     vi.useFakeTimers()
     try {
       const closed = vi.fn()
@@ -226,6 +234,7 @@ it('calls BroCrew tools back on the Mac', async () => {
     workFolders: ['/Users/fictional/mac-work'],
     externalMcp: { servers: [] },
   })
+  keeps(session)
   const tool = received!.agentTools!.tools[0]!
   vi.useFakeTimers()
   try {
