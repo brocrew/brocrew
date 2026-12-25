@@ -13,6 +13,7 @@ import {
   AUTOMATIC_CONTINUATIONS_IN_A_ROW,
 } from './wakes-and-restarts'
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import { SEND_A_MESSAGE_TO_CARRY_ON } from '../../error-presentation'
 import { THE_APP_ITSELF, type Caller, type RuntimeEventSink } from '../conversation-caller'
 import type { HostedSession, WordsForTheNextStart } from './hosted-session'
 import type { LedgerWrites } from './ledger-writes'
@@ -535,21 +536,34 @@ export class CutTurnContinuations {
 
   aPersonEndedItsWait(conversation: string): void {
     const record = this.host.cutsKept().cuts[conversation]
-    if (record?.kind === 'limit' && record.state === 'pending')
-      this.notContinued(conversation, 'stopped')
-    if (record?.kind !== 'program' || isFinal(record.state)) return
+    if (record === undefined || isFinal(record.state)) return
+    if (record.kind !== 'program' && record.kind !== 'limit') return
+    // Newer words went in after its limit: it no longer waits to go on, and there is nothing to say.
+    const itWaits =
+      record.kind === 'program' || this.deps.store.theNewestTurn(conversation) === record.turn
     // Written as any stop is, so whoever gave the work hears whose it was.
-    this.host.writeIntoItsLedger(conversation, { type: 'work_interrupted', by: 'a-person' })
+    if (itWaits)
+      this.host.writeIntoItsLedger(conversation, { type: 'work_interrupted', by: 'a-person' })
     this.notContinued(conversation, 'stopped')
+    // A program's own line is written with its cut's end.
+    if (itWaits && record.kind === 'limit') {
+      this.host.writeIntoItsLedger(conversation, {
+        type: 'error',
+        message: SEND_A_MESSAGE_TO_CARRY_ON,
+        presentation: { message: SEND_A_MESSAGE_TO_CARRY_ON },
+        fatal: false,
+        wordOf: 'this-app',
+      })
+    }
     // It may have started again already and only hold its words, as while everything is paused.
     const session = this.host.slots().get(conversation)?.session
     if (session) this.letGoOfAContinuationNotForThisLife(session)
   }
 
-  /** A person stopped every turn: one whose program died is not started again by itself either. */
+  /** A person stopped every turn: one whose program died or whose limit ended it stays stopped too. */
   aPersonStoppedEveryTurn(): void {
-    for (const [conversation, record] of Object.entries(this.host.cutsKept().cuts))
-      if (record.kind === 'program') this.aPersonEndedItsWait(conversation)
+    for (const conversation of Object.keys(this.host.cutsKept().cuts))
+      this.aPersonEndedItsWait(conversation)
   }
 
   /** The limits' cuts of `provider` this run still continues, a person's own first, then newest. */

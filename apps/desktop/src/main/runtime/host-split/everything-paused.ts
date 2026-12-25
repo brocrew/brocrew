@@ -13,7 +13,7 @@ const inATurn = (session: HostedSession | null): boolean =>
 /** What the pause reaches in RuntimeHost, each read only when called. */
 interface EverythingPausedHost {
   slots(): ReadonlyMap<string, SessionSlot>
-  /** Ends the wait of every conversation whose program died and that would start again by itself. */
+  /** Ends the wait of every conversation that would go on by itself after its program or a limit. */
   aPersonStoppedEveryTurn(): void
   /** The conversations a server may still run since before a restart, which have no slot yet. */
   leftOnTheirServers(): readonly string[]
