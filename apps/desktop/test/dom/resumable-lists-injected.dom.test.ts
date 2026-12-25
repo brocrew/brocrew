@@ -1,7 +1,7 @@
 import { inertRuntime } from '../lib/inert-window-api'
 import { listingOf } from '../lib/listing-of'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import type { ResumableSessionInfo, UnresumableSessionInfo } from '../../src/shared/runtime-ipc'
 import { asClient, desktopClient } from '../lib/desktop-client'
@@ -52,9 +52,15 @@ const closedRow = (sessionId: string): UnresumableSessionInfo => ({
   reason: 'Fern retained the conversation.',
   updatedAt: 2,
 })
+beforeEach(() => {
+  // The rail also reads its list with every full minute. Standing at one keeps the next out of the
+  // reads counted here.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T12:00:00.000Z') })
+})
 afterEach(() => {
   unmountAll()
   vi.restoreAllMocks()
+  vi.useRealTimers()
   closing.value = false
   Reflect.deleteProperty(window, 'api')
 })
