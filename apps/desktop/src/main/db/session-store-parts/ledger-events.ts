@@ -70,6 +70,8 @@ interface LedgerEventsPartDeps extends FromTurnReads, FromWorkStatements {
 type LedgerEventsMethods = Pick<
   SessionStore,
   | 'append'
+  | 'newestRowNamed'
+  | 'holdsRow'
   | 'titleConversation'
   | 'conversationTitle'
   | 'conversationTitleHistory'
@@ -544,9 +546,21 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     )
   }
 
+  const selectRow = db.prepare(`SELECT 1 FROM events WHERE id = ?`)
+  const selectNewestRowNamed = db.prepare(
+    `SELECT id FROM events WHERE id > ? AND id < ? ORDER BY id DESC LIMIT 1`,
+  )
+
   const methods: LedgerEventsMethods & ThisType<SessionStore> = {
-    append(sessionId, ordinal, event, at) {
-      appendTx(sessionId, ordinal, event, at, activeGeneration(sessionId), true)
+    append(sessionId, ordinal, event, at, id) {
+      appendTx(sessionId, ordinal, event, at, activeGeneration(sessionId), true, id)
+    },
+    newestRowNamed(prefix) {
+      const row = selectNewestRowNamed.get(prefix, `${prefix}~`) as { id: string } | undefined
+      return row?.id
+    },
+    holdsRow(id) {
+      return selectRow.get(id) !== undefined
     },
 
     titleConversation(conversation, ordinal, titled, at) {

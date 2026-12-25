@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { Provider } from '@brobot2/shared'
 import {
   LINK_INTERRUPTED,
@@ -71,6 +72,8 @@ interface ToolLink {
 }
 
 interface Session {
+  /** Names this start: the numbers of its events begin again with the next one. */
+  readonly life: string
   handle?: SessionHandle
   released?: RemoteSessionState
   awaitingEnding: boolean
@@ -148,19 +151,32 @@ function detach(session: Session): void {
   session.waits.clear()
 }
 
+function forgetUpTo(session: Session, n: number): void {
+  for (const one of session.untaken.keys()) if (one <= n) session.untaken.delete(one)
+}
+
 /**
- * Those events for an app on a new link that took all up to `received`, and how long ago each
- * happened. An older app does not say how far it got, and is given what was told on no link.
+ * Those events for an app on a new link that took all up to `received`, with their numbers and how
+ * long ago each happened. They are kept until the app `confirms` that it took them: this answer can
+ * be lost on its way. An older app does not confirm, and is given them once. One from before that
+ * does not say how far it got, and is given what was told on no link.
  */
-function handOver(session: Session, link: RemoteLink, received: number | undefined) {
+function handOver(
+  session: Session,
+  link: RemoteLink,
+  { received, confirms }: { received?: number; confirms?: boolean },
+) {
   const now = performance.now()
-  const missed = [...session.untaken]
-    .filter(
-      ([n, { on }]) => on === undefined || (received !== undefined && on !== link && n > received),
-    )
-    .map(([, one]) => one)
-  session.untaken.clear()
-  return { events: missed.map(({ event }) => event), ago: missed.map(({ at }) => now - at) }
+  if (received !== undefined) forgetUpTo(session, received)
+  const missed = [...session.untaken].filter(
+    ([, { on }]) => on === undefined || (received !== undefined && on !== link),
+  )
+  if (confirms !== true) session.untaken.clear()
+  return {
+    events: missed.map(([, { event }]) => event),
+    ago: missed.map(([, { at }]) => now - at),
+    numbers: missed.map(([n]) => n),
+  }
 }
 
 function isWorking(session: Session): boolean {
@@ -218,9 +234,10 @@ function recordEvent(session: Session, event: RuntimeEvent): void {
 function turnStatus(session: Session | undefined) {
   if (!session) return { status: 'gone' as const }
   const answered = session.answered.length > 0 ? { answered: session.answered } : {}
-  if (isWorking(session)) return { status: 'working' as const, ...answered }
+  if (isWorking(session)) return { status: 'working' as const, life: session.life, ...answered }
   return {
     ...answered,
+    life: session.life,
     status: 'finished' as const,
     answer: session.answer,
     ending: session.ending,
@@ -320,6 +337,7 @@ export function turnOperations(deps: {
         const register = (handle: SessionHandle): Session => {
           if (session) return session
           const started: Session = {
+            life: randomUUID(),
             handle,
             awaitingEnding: false,
             untaken: new Map(),
@@ -345,7 +363,12 @@ export function turnOperations(deps: {
                 const on = bridge.current?.link
                 started.untaken.set(told, { event, on, at: performance.now() })
                 void on
-                  ?.ask(`event:${key}`, { state: stateOf(handle), event, n: told })
+                  ?.ask(`event:${key}`, {
+                    state: stateOf(handle),
+                    event,
+                    n: told,
+                    life: started.life,
+                  })
                   .then(() => started.untaken.delete(told))
                   .catch(() => {})
                 if (event.type === 'turn' || event.type === 'status')
@@ -512,10 +535,11 @@ export function turnOperations(deps: {
         closedHere.delete((raw as { key: string }).key)
       })
       operation('turn.reconnect', async (raw) => {
-        const { key, keepsRequests, received } = raw as {
+        const { key, keepsRequests, ...taken } = raw as {
           key: string
           keepsRequests?: boolean
           received?: number
+          confirms?: boolean
         }
         const session = sessions.get(key)
         if (!session) return statusOf(key)
@@ -523,7 +547,7 @@ export function turnOperations(deps: {
           return {
             ...turnStatus(session),
             released: session.released,
-            ...handOver(session, link, received),
+            ...handOver(session, link, taken),
           }
         // Client registrations can be gone even when the shared link stays open.
         detach(session)
@@ -536,7 +560,7 @@ export function turnOperations(deps: {
           return {
             ...turnStatus(session),
             released: session.released,
-            ...handOver(session, link, received),
+            ...handOver(session, link, taken),
           }
         const next = toolLink(link, key, session.offered)
         if (!next.closed.signal.aborted) {
@@ -547,8 +571,13 @@ export function turnOperations(deps: {
           ...turnStatus(session),
           state: stateOf(session.handle),
           open: [...session.approvals.values()],
-          ...handOver(session, link, received),
+          ...handOver(session, link, taken),
         }
+      })
+      operation('turn.took', (raw) => {
+        const { key, life, n } = raw as { key: string; life: string; n: number }
+        const session = sessions.get(key)
+        if (session?.life === life) forgetUpTo(session, n)
       })
       operation('turn.wait', (raw) => {
         const { key, wait, waiting } = raw as { key: string; wait: string; waiting: boolean }

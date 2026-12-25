@@ -106,12 +106,30 @@ interface RemoteTurnStatus {
   readonly open?: readonly OpenRequest[]
   /** The requests of its latest turn whose answer its provider has taken. */
   readonly answered?: readonly string[]
+  /** Which start of its program this is. An older host does not say. */
+  readonly life?: string
 }
 
-const happened = new WeakMap<RuntimeEvent, number>()
+/** What its host said of an event beside the event itself. */
+const told = new WeakMap<RuntimeEvent, { row?: string; at?: number; stored?: () => void }>()
 
 /** When an event its server told only later happened, on this computer's clock. */
-export const happenedAt = (event: RuntimeEvent): number | undefined => happened.get(event)
+export const happenedAt = (event: RuntimeEvent): number | undefined => told.get(event)?.at
+
+/** The rows of one start of a program, in the order of its events' numbers. */
+export const rowsOfLife = (life: string): string => `evt_${life}_`
+const rowOf = (life: string | undefined, n: number | undefined) =>
+  life === undefined || n === undefined
+    ? {}
+    : { row: rowsOfLife(life) + String(n).padStart(12, '0') }
+/** The number of the event kept in such a row. */
+export const numberInRow = (row: string): number => Number(row.slice(-12))
+
+/** The id an event's row has, so that one told twice is known; none from an older host. */
+export const rowOfEvent = (event: RuntimeEvent): string | undefined => told.get(event)?.row
+
+/** The event is in the record, or never goes there: its host need not keep it any more. */
+export const wasStored = (event: RuntimeEvent): void => told.get(event)?.stored?.()
 
 interface RemoteSessionHandle extends SessionHandle {
   readonly serverSessionKey: string
@@ -119,8 +137,10 @@ interface RemoteSessionHandle extends SessionHandle {
   /** Release this client's registrations while the transport and server session stay open. */
   dispose(): void
   letGo(): void
-  /** The number of the last event of its session it took. */
+  /** All events of its session up to this number are in the record. */
   readonly received: number
+  /** All that was handed over with it is in the record: its host need not keep that any more. */
+  tookWhatWasHandedOver(): void
   readonly ownToolsRoute: OwnTools | undefined
   takeOwnTools(): OwnTools | undefined
 }
@@ -140,6 +160,8 @@ export interface RemoteRuntime extends AgentRuntime {
     reaches?: { servers(): Promise<readonly ForwardedServer[]>; release(): void },
     /** The handle already held in this app, whose own-tools MCP session stays open. */
     previous?: SessionHandle,
+    /** The number of the last event in the record, where no handle knows it. */
+    received?: number,
   ): Promise<RemoteTurnStatus & { session?: RemoteSessionHandle }>
 }
 
@@ -147,7 +169,26 @@ class RemoteSession implements RemoteSessionHandle {
   private readonly queue = new AsyncQueue<RuntimeEvent>()
   private readonly accepted = new Map<string, () => void>()
   private state!: RemoteSessionState
-  received = 0
+  /** The events it was told that are not in the record yet, by number. */
+  private readonly lacking = new Set<number>()
+  private storedUpTo = 0
+  /** All up to this number are in the record; one that could not be written holds it back. */
+  get received(): number {
+    const [first] = this.lacking
+    return first === undefined ? this.storedUpTo : first - 1
+  }
+  startAt(received: number): void {
+    this.storedUpTo = received
+  }
+  /** One more to put into the record; the answer is called once it is there. */
+  awaits(n: number, stored = () => {}): () => void {
+    this.lacking.add(n)
+    return () => {
+      this.lacking.delete(n)
+      this.storedUpTo = Math.max(this.storedUpTo, n)
+      stored()
+    }
+  }
   private detachedForQuit = false
   /**
    * Settles when the app's quit lets go of a session on a server, whose program keeps running
@@ -192,12 +233,18 @@ class RemoteSession implements RemoteSessionHandle {
         accepted?.()
       }
       // A link that is over ended the queue, which takes nothing more.
-      if (message.event && !link.isOver) {
-        this.received = message.n ?? 0
-        this.queue.push(message.event)
+      const { event, n = 0, life } = message
+      let taken: Promise<void> | undefined
+      if (event && !link.isOver) {
+        // Answered once it is in the record: until then its host keeps it.
+        taken = new Promise((resolve) =>
+          told.set(event, { ...rowOf(life, message.n), stored: this.awaits(n, resolve) }),
+        )
+        this.queue.push(event)
       }
       if (message.error) this.queue.fail(new Error(message.error))
       if (message.ended) this.queue.close()
+      return taken
     })
     this.removeClosed = link.onClose((error) =>
       this.queue.fail(new RemoteSessionDisconnected(error)),
@@ -272,6 +319,13 @@ class RemoteSession implements RemoteSessionHandle {
     this.releasedOnServer = true
     this.state = state
     this.dispose()
+  }
+
+  /** Which start of its program handed something over with it, once one did. */
+  handedBy: string | undefined
+  tookWhatWasHandedOver(): void {
+    const { key, handedBy: life, received: n } = this
+    if (life !== undefined) void this.link.ask('turn.took', { key, life, n }).catch(() => {})
   }
 
   get released(): boolean {
@@ -716,7 +770,14 @@ export function createRemoteRuntime(
       context.signal?.removeEventListener('abort', cancel)
     }
   }
-  const reconnect: RemoteRuntime['reconnect'] = async (key, agentTools, cwd, reaches, previous) => {
+  const reconnect: RemoteRuntime['reconnect'] = async (
+    key,
+    agentTools,
+    cwd,
+    reaches,
+    previous,
+    received = 0,
+  ) => {
     const around = callbacks.toolCalls?.(cwd)
     const pluginFiles = callbacks.pluginCalls?.(cwd)
     const prior = previous as Partial<RemoteSessionHandle> | undefined
@@ -744,15 +805,30 @@ export function createRemoteRuntime(
     try {
       // The ages count from about now; a long answer can be on its way for minutes.
       const asked = Date.now()
-      const { state, released, ago, ...status } = await link.ask<
+      const { state, released, ago, numbers, ...status } = await link.ask<
         RemoteTurnStatus & {
           state?: RemoteSessionState
           released?: RemoteSessionState
           /** How many milliseconds ago each of the events happened. An older host does not say. */
           ago?: readonly number[]
+          numbers?: readonly number[]
         }
-      >('turn.reconnect', { key, keepsRequests: true, received: prior?.received ?? 0 })
-      ago?.forEach((ms, index) => happened.set(status.events![index]!, Math.round(asked - ms)))
+      >('turn.reconnect', {
+        key,
+        keepsRequests: true,
+        received: prior?.received ?? received,
+        confirms: true,
+      })
+      session.startAt(prior?.received ?? received)
+      if (numbers?.length) session.handedBy = status.life
+      status.events?.forEach((event, index) => {
+        const [ms, n] = [ago?.[index], numbers?.[index]]
+        told.set(event, {
+          ...rowOf(status.life, n),
+          ...(ms !== undefined && { at: Math.round(asked - ms) }),
+          ...(n !== undefined && { stored: session.awaits(n) }),
+        })
+      })
       if (released !== undefined) {
         session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
         prior?.dispose?.()

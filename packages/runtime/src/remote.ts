@@ -1,4 +1,13 @@
-export { createRemoteRuntime, happenedAt, theKeyAfter, type RemoteRuntime } from './remote/runtime'
+export {
+  createRemoteRuntime,
+  happenedAt,
+  numberInRow,
+  rowOfEvent,
+  rowsOfLife,
+  theKeyAfter,
+  wasStored,
+  type RemoteRuntime,
+} from './remote/runtime'
 export {
   aServerLostBy,
   aServerNotReached,

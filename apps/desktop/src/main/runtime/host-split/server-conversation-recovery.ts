@@ -1,5 +1,13 @@
 import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
-import { aServerNotReached, theKeyAfter, type ForwardedServer } from '@brobot2/runtime/remote'
+import {
+  aServerNotReached,
+  numberInRow,
+  rowOfEvent,
+  rowsOfLife,
+  theKeyAfter,
+  wasStored,
+  type ForwardedServer,
+} from '@brobot2/runtime/remote'
 import type { Provider } from '@brobot2/shared'
 import { AGENT_HOST_ANSWER_LIMIT_MS, NO_ANSWER_IN_TIME } from '@brobot2/shared/remote-server'
 import { errorMessage } from '@brobot2/runtime/wire-values'
@@ -520,12 +528,15 @@ export class ServerConversationRecovery {
         }
         const status = await server.runtime.checkStatus(launch.serverSessionKey)
         if (status.status === 'gone' || stopped()) return { status, server, session: undefined }
+        // Kept from the last run: what of this start is in the record already.
+        const newest = status.life && store.newestRowNamed?.(rowsOfLife(status.life))
         const connected = await server.runtime.reconnect(
           launch.serverSessionKey,
           this.host.tools(sessionId),
           row.cwd,
           this.reaches(row.provider, profileId, sessionId),
           live?.handle,
+          newest ? numberInRow(newest) : undefined,
         )
         return { status: connected, server, session: connected.session }
       }
@@ -692,9 +703,13 @@ export class ServerConversationRecovery {
           (event.type === 'session' && event.state === 'ended')
         )
           recoverFinished()
-        this.host.deliver(session, event)
+        const kept = rowOfEvent(event)
+        // One before it could not be written, so it is told again with that one.
+        if (kept !== undefined && store.holdsRow?.(kept)) wasStored(event)
+        else this.host.deliver(session, event)
       }
       recoverFinished()
+      handle.tookWhatWasHandedOver()
       if (live) {
         live.handle = handle
         if (!handle.released) live.pump = this.host.pump(live)

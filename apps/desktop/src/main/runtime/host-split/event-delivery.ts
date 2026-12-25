@@ -18,7 +18,12 @@ import { receiptStamp } from '../schedule-evidence'
 import type { SessionEnding, WhatAFailedTurnWasFor } from '../session-disclosures'
 import { couldNotStart, stoppedUnexpectedly } from '../session-unavailable'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { happenedAt, RemoteSessionDisconnected } from '@brobot2/runtime/remote'
+import {
+  happenedAt,
+  RemoteSessionDisconnected,
+  rowOfEvent,
+  wasStored,
+} from '@brobot2/runtime/remote'
 import { type HostedSession, TURN_ENDINGS } from './hosted-session'
 import { compactionClearsContext } from './reopens'
 import {
@@ -247,7 +252,7 @@ export class EventDelivery {
     const compactingAsItCame = session.explicitCompaction
     session.liveness.observe(event)
     // A fragment a later event states whole: proof the provider is working, and nothing to keep.
-    if (event.type === 'unknown' && event.passing === true) return
+    if (event.type === 'unknown' && event.passing === true) return wasStored(event)
     this.host.retryAskRecording(session, true)
     if (event.type === 'provider_turn') {
       session.personalHandover++
@@ -269,7 +274,7 @@ export class EventDelivery {
       this.host.noteTheWindowsSeen(session.provider, event)
       if (!this.host.readsAnOlderLogin(session)) this.host.takeTheUsage(session, event)
       this.host.keepAWindowFirstSeen()
-      return
+      return wasStored(event)
     }
     if (event.type === 'turn' && event.state === 'completed' && session.itRetriedRejectedLogin) {
       delete session.itRetriedRejectedLogin
@@ -467,7 +472,11 @@ export class EventDelivery {
     session.workAncestry.remember({ event: wire, ordinal, at })
     if (wire.type === 'conversation_reset') session.workAncestryAfter = ordinal
     keepGoing(() => {
-      this.host.record(session, () => this.deps.store.append(session.id, ordinal, wire, at))
+      const row = rowOfEvent(event)
+      this.host.record(session, () =>
+        this.deps.store.append(session.id, ordinal, wire, at, ...(row === undefined ? [] : [row])),
+      )
+      wasStored(event)
       this.host.rememberLedgerOrdinal(session, ordinal)
       this.host.aScheduleRowWasKept(session.id, ordinal, wire, at)
     }, undefined)
