@@ -357,6 +357,20 @@ it('automatically re-reads the program after installation and reveals connection
   expect(m.all('provider-band-facts')).toHaveLength(1)
 })
 
+it('signs in with the browser once a program installed from outside is seen', async () => {
+  const { m, props, bridge, publish } = fixture()
+  await settle()
+  publish({ available: false })
+  // Installed in a terminal: the app finds it when asked, and announces nothing.
+  bridge.state.mockResolvedValue(IDLE_CLAUDE_SETUP)
+  props.version = PROGRAM
+  await settle()
+  m.q('setup-sign-in').click()
+  await settle()
+  expect(bridge.signIn).toHaveBeenCalledExactlyOnceWith('claude')
+  expect(m.all('setup-command')).toHaveLength(0)
+})
+
 it('uses CLI-owned browser sign-in and automatically retries a warming model catalogue', async () => {
   const { m, bridge, publish, signedIn, modelList, legacySignIn } = fixture(true)
   await settle()

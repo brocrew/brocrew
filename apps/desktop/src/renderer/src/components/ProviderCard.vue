@@ -458,7 +458,10 @@ onMounted(() => {
   if (!programMissing.value) void lists.value.read(props.provider, undefined, { once: true })
 })
 watch(programMissing, (missing) => {
-  if (!missing) void lists.value.read(props.provider, undefined, { once: true })
+  if (missing) return
+  // Installed from outside: from now on this page can start its sign-in too.
+  void nativeSetup.readAgain()
+  void lists.value.read(props.provider, undefined, { once: true })
 })
 
 /**
