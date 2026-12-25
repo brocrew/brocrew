@@ -188,8 +188,9 @@ export async function attach(port, { wait = 180_000, answerWithin = 120_000 } = 
  * goes down and up there. ⚑ Real input events, so a disabled or covered button is not pressed. A
  * window draws its controls a moment after it opens: the button has 30 s to be drawn and enabled.
  */
-export async function press(cdp, selector, { wait = 30_000 } = {}) {
+export async function press(cdp, selector, { beforePress = async () => {}, wait = 30_000 } = {}) {
   const where = async () => {
+    await beforePress()
     return cdp.evaluate(`
     const one = document.querySelector(${JSON.stringify(selector)})
     if (one === null || one.getBoundingClientRect().width <= 0) return null

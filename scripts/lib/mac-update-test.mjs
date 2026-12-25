@@ -758,7 +758,10 @@ export async function quitMacChild(child, app, processInfo, report) {
 export async function checkedMacBundle(bundle, version, run) {
   requireEvidence(!(await lstat(bundle)).isSymbolicLink(), 'App bundle must not be a symlink.')
   const info = packageOfAsar(`${bundle}/Contents/Resources/app.asar`)
-  requireEvidence(info.version === version, 'Installed package version differs.')
+  requireEvidence(
+    info.version === version && info.rehearsalMarker === undefined,
+    'Installed package version/marker differs.',
+  )
   const id = (
     await run('/usr/bin/plutil', [
       '-extract',
