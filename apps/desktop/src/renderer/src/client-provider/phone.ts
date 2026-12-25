@@ -176,6 +176,13 @@ export function phoneClient() {
     const query = new URLSearchParams({ ...(version ? { v: version } : {}), link })
     return `/theme/${encodeURIComponent(id)}/${file}?${query}`
   }
+  /** A picture a message handed over, through this link: one that failed is asked for by the next. */
+  function sentPictureUrl(
+    sessionId: string,
+    ...place: [ordinal: number, part: number, at: number]
+  ): string {
+    return `/sent/${encodeURIComponent(sessionId)}/${place.join('/')}?${new URLSearchParams({ link })}`
+  }
   async function handFile(file: Blob, name: string, cwd = ''): Promise<DroppedPathVerdict[]> {
     const query = new URLSearchParams({ name, cwd })
     const answer = await fetch(`/api/attachment?${query}`, {
@@ -354,6 +361,7 @@ export function phoneClient() {
       command<'decideMcpServerRequest'>({ kind: 'decideMcpServerRequest', requestId, approve }),
     readTheme,
     themeFileUrl,
+    sentPictureUrl,
     messagesOnTheirWay: () => [...messages.values()],
     whatBecameOf,
     async scan(): Promise<boolean> {

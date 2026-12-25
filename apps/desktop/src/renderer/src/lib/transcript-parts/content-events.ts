@@ -92,7 +92,11 @@ export function foldEvent(
           messages.length > 0 ? messages : [{ text: event.text, attribution: 'app_authored' }]
         const turns = state.changes.turn
         const from = state.items.length
-        for (const one of drawn) foldEvent(state, { ...one, type: 'user_turn' }, at, ordinal)
+        for (const [part, one] of drawn.entries()) {
+          foldEvent(state, { ...one, type: 'user_turn' }, at, ordinal)
+          const item = state.items.at(-1)
+          if (item?.kind === 'user') item.part = part
+        }
         state.changes.turn = turns + 1
         // ⚑ The turn was handed over as ONE text, so each message drawn from it keeps that text,
         // and says it was handed over with the others.
