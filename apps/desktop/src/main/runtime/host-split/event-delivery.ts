@@ -18,7 +18,7 @@ import { receiptStamp } from '../schedule-evidence'
 import type { SessionEnding, WhatAFailedTurnWasFor } from '../session-disclosures'
 import { couldNotStart, stoppedUnexpectedly } from '../session-unavailable'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
+import { happenedAt, RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 import { type HostedSession, TURN_ENDINGS } from './hosted-session'
 import { compactionClearsContext } from './reopens'
 import {
@@ -89,7 +89,7 @@ interface EventDeliveryHost {
   reconcileWork(holders?: ReadonlySet<string>): void
   record(session: HostedSession, write: () => void, table?: string): void
   recordLimitAccount(session: HostedSession): void
-  recordMemoryNotes(session: HostedSession): RuntimeEventMessage | null
+  recordMemoryNotes(session: HostedSession, at: number): RuntimeEventMessage | null
   recordPlanPhase(session: HostedSession): void
   recordWhatItReportsRunning(session: HostedSession): void
   refusedLoginOfSession(session: HostedSession): string | null
@@ -109,7 +109,7 @@ interface EventDeliveryHost {
   takeTheUsage(session: HostedSession, event: ProviderUsageEvent): void
   takeWhatItsStopEnded(session: HostedSession, event: Extract<RuntimeEvent, { type: 'turn' }>): void
   tellItWhatCompactedIt(session: HostedSession, request: CompactionRequest): void
-  tellWhoeverGaveTheWork(holder: string): void
+  tellWhoeverGaveTheWork(holder: string, happened?: number): void
   theOpenTurnOf(session: HostedSession): OpenTurn | null
   theStateWasAskedFor(conversation: string): void
   wakeForOwedQuestions: QuestionDelivery['wakeForOwedQuestions']
@@ -419,7 +419,8 @@ export class EventDelivery {
     }
     // Stamped once, here, and used for both the ledger row and the message: "when did this
     // happen" has to be a single answer (Slice 2 · 001).
-    const at = this.host.now()
+    const happened = happenedAt(event)
+    const at = happened ?? this.host.now()
     const wire = toWireEvent(
       session.provider,
       ((event.type === 'error' && event.billingRefused === true) ||
@@ -482,7 +483,7 @@ export class EventDelivery {
 
     const note =
       event.type === 'status' && TURN_ENDINGS.has(event.state)
-        ? keepGoing(() => this.host.recordMemoryNotes(session), null)
+        ? keepGoing(() => this.host.recordMemoryNotes(session, at), null)
         : null
     const listing =
       wire.type === 'scheduled_work'
@@ -508,7 +509,7 @@ export class EventDelivery {
     }
 
     if (event.type === 'turn' || event.type === 'status') {
-      keepGoing(() => this.host.tellWhoeverGaveTheWork(session.id), undefined)
+      keepGoing(() => this.host.tellWhoeverGaveTheWork(session.id, happened), undefined)
       if (event.type === 'turn' || (event.type === 'status' && TURN_ENDINGS.has(event.state)))
         keepGoing(() => this.host.reconcileWork(new Set([session.id])), undefined)
     }

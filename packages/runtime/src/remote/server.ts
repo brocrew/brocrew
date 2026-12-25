@@ -73,9 +73,10 @@ interface Session {
   awaitingEnding: boolean
   /**
    * Events the app has not said it took, by their number, with the link each was told on. A link
-   * that is lost without a word takes what is told on it just the same.
+   * that is lost without a word takes what is told on it just the same. `at` is when it happened, on
+   * the clock that no change of this machine's time moves.
    */
-  untaken: Map<number, { event: RuntimeEvent; on: RemoteLink | undefined }>
+  untaken: Map<number, { event: RuntimeEvent; on: RemoteLink | undefined; at: number }>
   /** When each call still running began here: the app can hear of its end much later. */
   begun: Map<string, number>
   bridge: { current?: ToolLink }
@@ -145,17 +146,18 @@ function detach(session: Session): void {
 }
 
 /**
- * Those events for an app on a new link that took all up to `received`. An older app does not say
- * how far it got, and is given what was told on no link.
+ * Those events for an app on a new link that took all up to `received`, and how long ago each
+ * happened. An older app does not say how far it got, and is given what was told on no link.
  */
 function handOver(session: Session, link: RemoteLink, received: number | undefined) {
-  const untaken = [...session.untaken]
-  session.untaken.clear()
-  return untaken
+  const now = performance.now()
+  const missed = [...session.untaken]
     .filter(
       ([n, { on }]) => on === undefined || (received !== undefined && on !== link && n > received),
     )
-    .map(([, { event }]) => event)
+    .map(([, one]) => one)
+  session.untaken.clear()
+  return { events: missed.map(({ event }) => event), ago: missed.map(({ at }) => now - at) }
 }
 
 function isWorking(session: Session): boolean {
@@ -338,7 +340,7 @@ export function turnOperations(deps: {
                 recordEvent(started, event)
                 const told = ++n
                 const on = bridge.current?.link
-                started.untaken.set(told, { event, on })
+                started.untaken.set(told, { event, on, at: performance.now() })
                 void on
                   ?.ask(`event:${key}`, { state: stateOf(handle), event, n: told })
                   .then(() => started.untaken.delete(told))
@@ -518,7 +520,7 @@ export function turnOperations(deps: {
           return {
             ...turnStatus(session),
             released: session.released,
-            events: handOver(session, link, received),
+            ...handOver(session, link, received),
           }
         // Client registrations can be gone even when the shared link stays open.
         detach(session)
@@ -531,7 +533,7 @@ export function turnOperations(deps: {
           return {
             ...turnStatus(session),
             released: session.released,
-            events: handOver(session, link, received),
+            ...handOver(session, link, received),
           }
         const next = toolLink(link, key, session.offered)
         if (!next.closed.signal.aborted) {
@@ -542,7 +544,7 @@ export function turnOperations(deps: {
           ...turnStatus(session),
           state: stateOf(session.handle),
           open: [...session.approvals.values()],
-          events: handOver(session, link, received),
+          ...handOver(session, link, received),
         }
       })
       operation('turn.wait', (raw) => {
