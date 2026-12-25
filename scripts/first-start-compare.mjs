@@ -329,6 +329,18 @@ function coldCache() {
   return `purge ${done.status}`
 }
 
+/** What the copy just wrote is on the disk, not waiting in the machine's cache to be written. */
+async function settled() {
+  if (WIN) {
+    const done = powershell('Write-VolumeCache -DriveLetter C; "flushed"', 300_000)
+    await sleep(20_000)
+    return `Write-VolumeCache ${String(done.stdout).trim()} ${done.status}, then 20 s`
+  }
+  spawnSync('sync')
+  await sleep(20_000)
+  return 'sync, then 20 s'
+}
+
 // ---- one launch
 function launch(exe, label) {
   rmSync(join(DATA, 'logs'), { recursive: true, force: true })
@@ -557,7 +569,7 @@ async function trials() {
     const trial = { condition, rep, kind, copySeconds: copyFolder(D0, DATA) }
     rmSync(join(DATA, 'logs'), { recursive: true, force: true })
     trial.before = tablesAndIndexes(true)
-    trial.cache = condition === 'cold' ? coldCache() : 'as the copy left it'
+    trial.cache = condition === 'cold' ? coldCache() : condition === 'settled' ? await settled() : 'as the copy left it'
     const label = `${condition}-${kind}-rep${rep}`
     trial.first = await startAndWatch(builds[kind].exe, `${label}-first`, WATCH, rep === 1)
     keepLog(`${label}-first`)

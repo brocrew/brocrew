@@ -85,6 +85,35 @@ jobs:
             C:\bc\fill.log
           if-no-files-found: warn
 
+  probe:
+    if: ${{ contains(github.ref_name, 'probe') }}
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: A made-up database of 200 conversations
+        shell: bash
+        env:
+          FS_CREATE: '1'
+          FS_FILE: C:\bc\probe\base\brobot2.sqlite
+          FS_CONV: '200'
+        run: |
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart-fill.test.ts --maxWorkers=1 > /c/bc-fill.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*m//g' /c/bc-fill.log | tail -6
+          grep -q "FS filled" /c/bc-fill.log
+      - name: The same writes as the app's checkpoint, in variants, each on a fresh copy
+        shell: bash
+        run: node scripts/commit-probe.mjs 'C:\bc\probe\base\brobot2.sqlite' 'C:\bc\probe\work' 'C:\bc\probe\evidence'
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: commit-probe
+          path: C:\bc\probe\evidence
+
   mac:
     if: ${{ contains(github.ref_name, '-mac-') }}
     runs-on: macos-15
