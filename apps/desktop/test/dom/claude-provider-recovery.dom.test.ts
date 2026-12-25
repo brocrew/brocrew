@@ -98,6 +98,10 @@ function fixture(initial: AuthState = READY) {
     replyToProbe(next: AuthState) {
       probeReply = next
     },
+    setupIs(next: ProviderSetupState) {
+      setup = next
+      for (const listener of setupListeners) listener(setup)
+    },
     rejected() {
       auth = REFUSED
       for (const listener of authListeners) listener({ provider: 'claude', what: 'login' })
@@ -340,5 +344,24 @@ describe('Claude recovery on the real Providers page', () => {
     await settle()
     expect(m.q('connection-status').innerText).toBe('Ready')
     expect((m.q('native-sign-in-again') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('a sign-in that was cancelled is told only where the person pressed Cancel', async () => {
+    const api = fixture(REFUSED)
+    const cancelled = { ...SETUP, phase: 'cancelled', progress: 'Sign-in cancelled.' } as const
+    api.setupIs(cancelled)
+    const m = await screen()
+    expect(m.q('provider-status').innerText).toContain('Sign-in no longer works.')
+    expect(m.q('provider-status').innerText).not.toContain('cancelled')
+
+    m.q('native-sign-in').click()
+    await settle()
+    const cancel = [...m.q('provider-status').querySelectorAll('button')].find(
+      (button) => button.innerText === 'Cancel sign-in',
+    )!
+    cancel.click()
+    api.setupIs(cancelled)
+    await settle()
+    expect(m.q('provider-status').innerText).toContain('Sign-in cancelled.')
   })
 })
