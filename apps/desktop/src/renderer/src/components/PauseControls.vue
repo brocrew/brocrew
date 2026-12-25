@@ -2,7 +2,7 @@
 import { onMounted, ref, useId, useTemplateRef } from 'vue'
 import { usePause } from '../composables/usePause'
 
-const { paused, read, act } = usePause()
+const { paused, stopping, read, act } = usePause()
 onMounted(read)
 
 const menuId = `pause-menu-${useId()}`
@@ -38,11 +38,12 @@ function toggled(event: Event): void {
       class="pause"
       :class="{ on: paused }"
       :aria-pressed="paused"
+      :disabled="stopping > 0"
       data-cy="pause"
       @click="paused ? act('resume') : press('pause')"
       @blur="armed = null"
     >
-      {{ paused ? 'Paused' : says('pause', 'Pause') }}
+      {{ stopping ? 'Stopping…' : paused ? 'Paused' : says('pause', 'Pause') }}
     </button>
     <button
       type="button"
