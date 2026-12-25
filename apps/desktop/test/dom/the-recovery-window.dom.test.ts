@@ -59,6 +59,31 @@ const failed = (reason: StartFailure, canRetry: boolean): StartupVerdict => ({
   detail: `The coordinator stopped: ${reason}.`,
 })
 
+describe('a workspace from before 0.2.18', () => {
+  it('says what to do, links to that version and offers no second try', async () => {
+    const { view } = await open({
+      verdict: {
+        kind: 'failed',
+        reason: 'start-failed',
+        canRetry: true,
+        detail: 'Open this workspace in BroCrew 0.2.18 first.',
+      },
+    })
+    expect(view.q('recovery-heading').textContent?.trim()).toBe(
+      'This data is from a very old version.',
+    )
+    expect(view.host.textContent).toContain(
+      'Install BroCrew 0.2.18, open it once, then update again.',
+    )
+    expect(view.host.textContent).toContain('Nothing was changed.')
+    expect(view.host.textContent).not.toContain('something else failed')
+    expect(view.q('recovery-link').getAttribute('href')).toBe(
+      'https://github.com/brocrew/brocrew/releases/tag/v0.2.18',
+    )
+    expect(labels(view)).toEqual(['Close'])
+  })
+})
+
 describe('newer data', () => {
   it('offers the copy with its date, and the press restores that checkpoint', async () => {
     const { view, bridge } = await open({
