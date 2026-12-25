@@ -40,6 +40,7 @@ async function theLastDraftSaves() {${bodyAfter('async function theLastDraftSave
   const doors = runInNewContext(code, {
     draftReaders: new Map<number, string>(),
     draftWriter: writer,
+    quitWithoutSaving: false,
     drafts,
     draftLookups: null,
     restoreSavedDrafts,

@@ -1,8 +1,11 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, dialog } from 'electron'
 import { LAST_DRAFT_SAVE_CHANNEL } from '../shared/saved-drafts'
 import { ipcMain } from './app-ipc'
 import { createDraftWriter, requestLastDraftSaves, type DraftWriter } from './drafts-file'
 import { restoreSavedDrafts, type RestoreSavedDraftsDeps } from './saved-drafts'
+
+/** A full disk, as SQLite and as Node say it. */
+const DISK_FULL = ['SQLITE_FULL', 'ENOSPC']
 
 type DraftLookups = Pick<RestoreSavedDraftsDeps, 'exists' | 'openRequests'>
 
@@ -13,9 +16,15 @@ export function createAppDrafts() {
 
   const draftReaders = new Map<number, string>()
 
+  let quitWithoutSaving = false
+
+  let asking = false
+
   async function theLastDraftSaves(): Promise<void> {
     const writer = draftWriter
-    if (writer === null) return
+    if (writer === null || quitWithoutSaving) return
+    // With no window left to send its drafts again, a save that failed is tried again from here.
+    if (writer.lastFailure !== undefined) void writer.write({ drafts: [] })
     const readers = BrowserWindow.getAllWindows().flatMap((window) => {
       if (window.isDestroyed()) return []
       const contents = window.webContents
@@ -23,7 +32,29 @@ export function createAppDrafts() {
       return token === undefined ? [] : [{ contents, token }]
     })
     const outcome = await requestLastDraftSaves(writer, readers, LAST_DRAFT_SAVE_CHANNEL)
-    if (outcome === 'failed') throw new Error('the last unsent drafts could not be written to disk')
+    const cause = writer.lastFailure
+    if (outcome === 'failed') throw new Error('the last unsent drafts were not written', { cause })
+  }
+
+  /** A quit was given up over these drafts: says so, and quits again as the person chooses. */
+  async function askAboutUnsavedDrafts(error: unknown, quit: () => void): Promise<void> {
+    if (asking) return
+    asking = true
+    try {
+      const code = ((error as Error).cause as NodeJS.ErrnoException | undefined)?.code ?? ''
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        message: "BroCrew couldn't save your unsent drafts",
+        ...(DISK_FULL.includes(code) ? { detail: 'The disk may be full.' } : {}),
+        buttons: ['Try again', 'Quit without saving'],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      quitWithoutSaving = response === 1
+    } finally {
+      asking = false
+    }
+    quit()
   }
 
   function register(drafts: Parameters<typeof createDraftWriter>[0]): void {
@@ -65,5 +96,5 @@ export function createAppDrafts() {
     draftLookups = lookups
   }
 
-  return { register, keepDraftLookups, theLastDraftSaves }
+  return { register, keepDraftLookups, theLastDraftSaves, askAboutUnsavedDrafts }
 }
