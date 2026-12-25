@@ -534,6 +534,8 @@ describe('the signs a nested userData is recognised by', () => {
       'transcript-retention.json',
       'themes',
       'test-start',
+      // Any program keeps a folder of this name for throwaway files.
+      'tmp',
       // Any program may keep a choice of its own in a file of this name, or a folder of logs.
       'logging.json',
       'pause.json',

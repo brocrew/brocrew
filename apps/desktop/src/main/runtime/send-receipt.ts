@@ -133,13 +133,13 @@ function assembleReceipt(
   const person = state.needsPerson === true ? ' Ask the person to fix it, with request_action.' : ''
   return {
     receipt,
-    said: `${task} is recorded in ${target} ${conversation}${activity}, but it could not start: ${cause}. The work is kept. ${facts.startsOnceItsServerIsBack === true ? "BroCrew tries once to start it when the server is back. If that fails, or BroCrew restarts first, the next message to this address starts it, so don't give it again." : 'Once the cause is fixed, send a message to this address to try starting it again.'}${person} ${contextInTheReceipt(facts.context)}`,
+    said: `${task} is recorded in ${target} ${conversation}${activity}, but it could not start: ${cause}. The work is kept. ${facts.startsOnceItsServerIsBack === true ? "BroCrew starts it once the server can be reached. If that fails, or BroCrew restarts first, the next message to this address starts it, so don't give it again." : 'Once the cause is fixed, send a message to this address to try starting it again.'}${person} ${contextInTheReceipt(facts.context)}`,
   }
 }
 
 /** What becomes of words kept for a conversation whose server is away: one try, then its next message. */
 export function goesWhenItsServerIsBack(address: string): string {
-  return `BroCrew tries once to start it when the server is back, and delivers this then. If that fails, or BroCrew restarts first, this is kept and goes with the next message to ${address}, so don't send it again.`
+  return `BroCrew starts it and delivers this once the server can be reached. If that fails, or BroCrew restarts first, this is kept and goes at the latest with the next message to ${address}, so don't send it again.`
 }
 
 function contextInTheReceipt(reading: ContextReading | null | undefined): string {

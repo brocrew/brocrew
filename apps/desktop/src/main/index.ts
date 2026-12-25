@@ -931,7 +931,9 @@ const lifetime = createAppLifetime({
   keepUnsentDrafts: appDrafts.theLastDraftSaves,
   quitGivenUp: (error) => {
     if (!presentation.hidden)
-      void appDrafts.askAboutUnsavedDrafts(error, () => app.quit()).catch(console.error)
+      void appDrafts
+        .askAboutUnsavedDrafts(error, () => app.quit(), updates?.closingToUpdate() !== false)
+        .catch(console.error)
   },
   stopArchiveWork: () => {
     void eventRetention?.stop()

@@ -36,8 +36,15 @@ export function createAppDrafts() {
     if (outcome === 'failed') throw new Error('the last unsent drafts were not written', { cause })
   }
 
-  /** A quit was given up over these drafts: says so, and quits again as the person chooses. */
-  async function askAboutUnsavedDrafts(error: unknown, quit: () => void): Promise<void> {
+  /**
+   * A quit was given up over these drafts: says so, and quits again as the person chooses. For an
+   * update, the second choice says that it updates.
+   */
+  async function askAboutUnsavedDrafts(
+    error: unknown,
+    quit: () => void,
+    updating = false,
+  ): Promise<void> {
     if (asking) return
     asking = true
     try {
@@ -46,7 +53,7 @@ export function createAppDrafts() {
         type: 'warning',
         message: "BroCrew couldn't save your unsent drafts",
         ...(DISK_FULL.includes(code) ? { detail: 'The disk may be full.' } : {}),
-        buttons: ['Try again', 'Quit without saving'],
+        buttons: ['Try again', updating ? 'Update without saving' : 'Quit without saving'],
         defaultId: 0,
         cancelId: 0,
       })

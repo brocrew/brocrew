@@ -206,7 +206,6 @@ type IntoItsLedger =
   | UserCommandEvent
   | WorkSentEvent
   | MessageSentEvent
-  | WorkInterruptedEvent
   | UnqueuedMessageEvent
   | QueuedMessageEvent
   | QuestionAskedEvent
