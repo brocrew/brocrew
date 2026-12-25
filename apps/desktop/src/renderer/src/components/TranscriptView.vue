@@ -39,6 +39,7 @@ import CodeChangeEntry from './CodeChangeEntry.vue'
 import UserMessage from './UserMessage.vue'
 import QueuedMessage from './QueuedMessage.vue'
 import { filesOnScreen } from '../lib/files-kept'
+import { keptIfSame } from '../lib/kept-if-same'
 
 const props = withDefaults(defineProps<TranscriptViewProps>(), {
   who: 'Assistant',
@@ -108,10 +109,11 @@ const heldIds = computed<ReadonlySet<string> | null>(() =>
 const kept = computed(() => filesOnScreen(props.files ?? null))
 
 /**
- * Over every item, not `shown`, so a reply's document press ignores the transcript mode.
+ * Over every item, not `shown`, so a reply's document press ignores the transcript mode. The same
+ * names stay the same list: a new one has every reply on the screen searched again.
  */
-const documentsNamed = computed<readonly string[]>(() =>
-  everyResourceAReportNames(props.items, props.canOpenDocument),
+const documentsNamed = computed<readonly string[]>((held) =>
+  keptIfSame(held, everyResourceAReportNames(props.items, props.canOpenDocument)),
 )
 
 /**
