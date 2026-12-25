@@ -155,6 +155,7 @@ function directoryRows(member: TeamMemberView): DirectoryRow[] {
       word: quietIdle(row.word),
       detail: row.detail,
       says: row.says,
+      server: row.server,
       hint: conversationHint(member, row.conversation, row),
     })),
     ...member.atWork

@@ -4000,6 +4000,7 @@ export class RuntimeHost implements LiveHost {
     contextSizeOf: (conversation) => this.workspaceReads.contextSizeOf(conversation),
     instructionAsksCounted: () => this.listingsAndWindowReads.instructionAsksCounted(),
     isAskedOfItsServer: (sessionId) => this.serverConversations.isAskedOfItsServer(sessionId),
+    isOutOfReach: (sessionId) => this.serverConversations.isOutOfReach(sessionId),
     itsQueue: (conversation) => this.serviceConversations.itsQueue(conversation),
     leftOnTheirServers: () => this.serverConversations.leftOnTheirServers(),
     ledgerAsKept: (read) => this.perAnswerReads.ledgerAsKept(read),
@@ -5756,6 +5757,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private providersMoved(message: ProvidersChangedMessage): void {
+    if (message.what === 'connections') this.theWorldMoved('conversations')
     try {
       this.deps.providersMoved?.(message)
     } catch (error) {
@@ -6123,7 +6125,6 @@ export class RuntimeHost implements LiveHost {
     const shown = rows.filter(({ sessionId }) => !this.archived.has(sessionId))
     return shown.map(({ reportedModel, reportedEffort, ...session }) => ({
       ...session,
-      connectionId: this.deps.store.connectionOf(session.sessionId),
       ...(reportedModel === null
         ? {}
         : {
@@ -6133,7 +6134,6 @@ export class RuntimeHost implements LiveHost {
             },
           }),
       child: libraryChild(session.child ?? undefined),
-      running: this.listingReads.runningStateOf(session.sessionId),
       ...this.roster.workerFields(session.sessionId),
       state: stateOf(session.sessionId),
       ...this.providerLimitReads.providerBlockDisclosure(session.sessionId, session.provider),
@@ -7211,8 +7211,10 @@ export class RuntimeHost implements LiveHost {
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
     launches: () => this.launches,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
-    recordChanged: (id) =>
-      this.windowLooksAndClaims.recordChanged(id, this.slots.get(id)?.session ?? null),
+    recordChanged: (id) => {
+      this.windowLooksAndClaims.recordChanged(id, this.slots.get(id)?.session ?? null)
+      this.stateMayHaveMoved(id)
+    },
     paused: () => this.everythingPaused.paused,
     hasRunnableMessagesWaitingIn: (id) => this.hasRunnableMessagesWaitingIn(id),
     putBackWhatWaitedForThisStart: (...args) =>

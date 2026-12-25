@@ -29,11 +29,13 @@ export function compactionFactsOfAListedConversation(input: {
     state:
       input.is === 'needs-you'
         ? 'frozen'
-        : !input.running
-          ? 'stopped'
-          : input.is === 'active'
-            ? 'busy'
-            : 'idle',
+        : input.is === 'disconnected'
+          ? 'away'
+          : !input.running
+            ? 'stopped'
+            : input.is === 'active'
+              ? 'busy'
+              : 'idle',
     closing: false,
     signInSuperseded: false,
     hasQueued: false,
@@ -58,8 +60,11 @@ export const KEEP_EVERYTHING = 'Keep everything'
 export const THE_COMPACT_COMMAND = '/compact'
 
 export interface CompactionFacts {
-  /** `ComposerState`'s four words, or `stopped` for a listed conversation nothing runs. */
-  readonly state: 'idle' | 'busy' | 'starting' | 'frozen' | 'stopped'
+  /**
+   * `ComposerState`'s four words, or for a listed conversation `stopped` where nothing runs it and
+   * `away` where its server can't be reached.
+   */
+  readonly state: 'idle' | 'busy' | 'starting' | 'frozen' | 'stopped' | 'away'
   readonly closing: boolean
   /** No message goes out on a superseded sign-in. */
   readonly signInSuperseded: boolean
@@ -123,6 +128,7 @@ export function compactionOffer(
   if (facts.state === 'frozen') {
     return notNow('Answer the request first.')
   }
+  if (facts.state === 'away') return notNow('Its server is disconnected.')
   // A compaction queues behind other held messages; only a second /compact is withheld.
   if (facts.state === 'busy' && facts.hasQueued && facts.compactionIsWaiting) {
     return notNow(`Compaction is queued until ${facts.who} finishes.`)

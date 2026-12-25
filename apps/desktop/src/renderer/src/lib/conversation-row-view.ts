@@ -105,6 +105,7 @@ export function conversationRowView(
     status: {
       profile: !row.brobot && (identity || (row.named && !worker)) ? (known ?? row.label) : null,
       provider: row.brobot || !identity ? (row.provider as Provider | null) : null,
+      server: row.brobot || !identity ? row.server : null,
       word: row.brobot || !worker || identity ? word || null : null,
       detail: row.detail,
       standing: row.standing,
@@ -115,6 +116,7 @@ export function conversationRowView(
       hint: [
         !row.brobot && row.named ? row.label : null,
         row.provider ? providerLabel(row.provider as Provider) : null,
+        row.server,
         row.detail ?? word,
         !row.brobot && row.activityAt !== undefined ? agoWords(row.activityAt, minute) : null,
         row.elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,
@@ -125,6 +127,7 @@ export function conversationRowView(
     },
     address: !row.brobot && identity ? identity.address : null,
     addressProvider: !row.brobot && identity ? (row.provider as Provider | null) : null,
+    addressServer: !row.brobot && identity ? row.server : null,
     namedByYou: !row.brobot && identity?.author?.kind === 'person',
     pieces: worker && !row.brobot ? workerSubtitles(row.named) : [],
     opening: !row.brobot && !identity ? row.opening : null,
@@ -160,5 +163,6 @@ export function listedConversationRow(
     place: host.place,
     opening,
     elsewhere: host.inAnotherWindow,
+    ...(host.server === undefined ? {} : { server: host.server }),
   }
 }

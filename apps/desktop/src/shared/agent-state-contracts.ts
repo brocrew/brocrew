@@ -23,6 +23,7 @@ import type { BackgroundWork, ScheduledJob } from '@brobot2/runtime'
  *  1. **needs you** — a person's answer or approval is waiting in it: a card or question asked of a
  *     person, a decision, or an ask against its rules — ⚑ or (F097) it answered a person who wrote to
  *     it, with work it was given still open, and waits for their next words.
+ *     After it, **disconnected** — the link to its server is lost, so nothing below is known.
  *  2. **active** — a turn is running, or a start or a delivery is on its way in.
  *  3. **waiting on an answer from <name>** — a question it asked is its parent's (or the agent it
  *     named) to answer (R19): never a person's, so never *needs you*. ⚑ The conversation is named by
@@ -159,6 +160,12 @@ export type AgentState =
       /** A turn is also running: the plate shows it working as well. */
       readonly working?: true
     }
+  /** Its server can't be reached. It may still be working there; what it does isn't known here. */
+  | {
+      readonly is: 'disconnected'
+      /** A turn was running as the link was lost, and may still run there. */
+      readonly working?: true
+    }
   | {
       readonly is: 'active'
       /** Its start is on its way and no provider runs it yet: a person's Stop stops that start. */
@@ -229,6 +236,8 @@ export interface AgentStateFacts {
    * who wrote to it and waits for their next words.
    */
   readonly needsYou: boolean
+  /** The link to its server is lost. */
+  readonly disconnected?: boolean
   /** A turn is running, or a start or a delivery is on its way in. */
   readonly active: boolean
   /** The provider is parked on a person's card: its turn waits on them and does no work. */
@@ -274,6 +283,7 @@ export interface AgentStateFacts {
  */
 export interface AgentStateArmFacts {
   readonly needsYou: boolean
+  readonly disconnected?: boolean
   readonly active: boolean
   readonly waitingOnAnAnswer: boolean
   /**

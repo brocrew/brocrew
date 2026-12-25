@@ -51,6 +51,8 @@ export interface RailSays {
   readonly detail?: string
   readonly facets: AgentFacets
   readonly word: string
+  /** The server it runs on, by its connection's name; absent on this computer. */
+  readonly server?: string
   /** Open in another window; never on a conversation this window holds. */
   readonly elsewhere?: true
   /**
@@ -65,6 +67,8 @@ export interface AgentFacets {
   doing?: Doing
   being?: Being
   needing?: Needing
+  /** The link to its server is lost, so what it does isn't known: the plate rests. */
+  disconnected?: boolean
   /**
    * Work this session started that still runs outside the turn. A separate facet
    * so an idle or replying plate can carry it too.

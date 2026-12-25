@@ -120,6 +120,8 @@ export interface ForestRow {
    * Use the rail's word when its reading is available so Graph and rail agree. A parent's open delegated work is shown by its dashed child link rather than an invented extra state word.
    */
   readonly says: string | null
+  /** The server it runs on, by its connection's name; absent on this computer. */
+  readonly server?: string
   /** ⚑ The identity's slug, or `null` where this app never placed it as one. */
   readonly identity: string | null
   /** A conversation row's own facts. `null` on a task row. */
@@ -426,6 +428,7 @@ export function forestView(input: ForestViewInput): ForestView | null {
       facets,
       says,
       identity: node.identity,
+      ...(railed?.server === undefined ? {} : { server: railed.server }),
       conversationRow: {
         updatedAt: node.updatedAt,
         elsewhere,

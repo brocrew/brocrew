@@ -135,6 +135,7 @@ export function priorityDotToken(facets: AgentFacets): string {
   if (facets.being === 'silent') return '--waiting'
   if (facets.being === 'closing' || facets.being === 'ended' || facets.being === 'unstarted')
     return '--muted'
+  if (facets.disconnected) return '--muted'
   if (facets.doing === undefined || facets.doing === 'unknown') return UNKNOWN_TOKEN
   if (facets.doing === 'idle') return '--ready'
   return '--accent'

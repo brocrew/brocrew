@@ -37,7 +37,12 @@ const emit = defineEmits<{ open: [conversation: string] }>()
           plateLabel: row.title,
           head: 'plain',
           title: row.title,
-          status: { word: row.word, detail: row.detail, tail: row.says ? [row.says] : [] },
+          status: {
+            server: row.server,
+            word: row.word,
+            detail: row.detail,
+            tail: row.says ? [row.says] : [],
+          },
         }"
       >
         <template #title>

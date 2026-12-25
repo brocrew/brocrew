@@ -1,7 +1,7 @@
 import type { ConversationWait, HeldWork } from '../../../shared/task-contracts'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { WorkflowAgent } from '../../../shared/runtime-ipc'
-import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
+import { agentStateWords, scheduleHeld, somethingRunning } from '../../../shared/agent-state'
 // Use the work table's wording rather than a second copy of its labels.
 import { WORK_STATE_WORD } from './work-report'
 import type { SessionRecord } from './session-record'
@@ -86,7 +86,12 @@ export interface AccessibleNameInput extends AgentFacets {
  * (permission)". An absent facet is left out.
  */
 export function accessibleName(input: AccessibleNameInput): string {
-  const parts = [DOING_WORD[input.doing ?? 'unknown']]
+  // What it does on a server that can't be reached isn't known, so no doing is said.
+  const parts = [
+    input.disconnected
+      ? agentStateWords({ is: 'disconnected' })
+      : DOING_WORD[input.doing ?? 'unknown'],
+  ]
   if (input.being) {
     parts.push(
       input.being === 'silent' && input.silentSeconds !== undefined
@@ -211,6 +216,8 @@ export function facetsOfState(state: AgentState, needs?: Needing): AgentFacets {
         waiting: 'waiting-on-a-person',
         ...(needs === undefined ? {} : { needing: needs }),
       }
+    case 'disconnected':
+      return { doing: 'idle', disconnected: true }
     case 'active':
       return { doing: 'working' }
     case 'waiting-on-an-answer':

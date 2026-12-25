@@ -93,6 +93,8 @@ export interface PaletteOpenRow {
   readonly place: string | null
   /** The rail row's status word. */
   readonly word: string
+  /** The server it runs on, by its connection's name; absent on this computer. */
+  readonly server?: string
   /** The conversation's opening line, or `null` when not known. */
   readonly opening: string | null
   /** The rail row's plate, when the rail has one. */
@@ -149,7 +151,8 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
     const facts =
       row.opening ??
       [
-        row.provider ? (input.providerName?.(row.provider as Provider) ?? null) : null,
+        row.server ??
+          (row.provider ? (input.providerName?.(row.provider as Provider) ?? null) : null),
         row.word,
         row.place,
       ]
@@ -166,6 +169,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
         row.word,
         // Searchable even when the detail shows the opening line instead.
         row.place ?? '',
+        row.server ?? '',
         'jump',
         'switch',
         'go',
@@ -181,6 +185,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
         status: {
           profile: row.named === null ? null : row.label,
           provider: row.provider as Provider | null,
+          server: row.server,
           word: row.word,
           place: row.opening ?? row.place,
         },

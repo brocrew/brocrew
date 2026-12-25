@@ -283,6 +283,7 @@ const says = computed((was?: ReadonlyMap<string, RailSays>): ReadonlyMap<string,
       word: row.word,
       ...(row.detail ? { detail: row.detail } : {}),
       ...(row.elsewhere ? { elsewhere: true as const } : {}),
+      ...(row.server ? { server: row.server } : {}),
       ...(model === null ? {} : { model }),
       ...(effort === null ? {} : { effort }),
     })

@@ -59,6 +59,7 @@ const props = defineProps<{
    * reaches accessibleName instead of falling through as a root attribute.
    */
   detached?: boolean
+  disconnected?: boolean
   scheduled?: boolean
   waiting?: ConversationWait
   work?: HeldWork
@@ -97,6 +98,7 @@ const facets = computed<AgentFacets>(() => ({
   ...(props.being ? { being: props.being } : {}),
   ...(props.needing ? { needing: props.needing } : {}),
   ...(props.detached ? { detached: true } : {}),
+  ...(props.disconnected ? { disconnected: true } : {}),
   ...(props.scheduled ? { scheduled: true } : {}),
   ...(props.waiting !== undefined ? { waiting: props.waiting } : {}),
   ...(props.work !== undefined ? { work: props.work } : {}),

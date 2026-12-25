@@ -45,9 +45,13 @@ const props = withDefaults(
 
 const label = useProviderLabel()
 const s = computed(() => props.row.status)
-const providerWord = computed(() => (s.value.provider ? label(s.value.provider) || null : null))
-const addressProviderWord = computed(() =>
-  props.row.addressProvider ? label(props.row.addressProvider) || null : null,
+const providerWord = computed(
+  () => s.value.server || (s.value.provider ? label(s.value.provider) || null : null),
+)
+const addressProviderWord = computed(
+  () =>
+    props.row.addressServer ||
+    (props.row.addressProvider ? label(props.row.addressProvider) || null : null),
 )
 const age = computed(() =>
   s.value.activityAt === undefined ? null : agoWords(s.value.activityAt, props.minute),
@@ -172,18 +176,23 @@ const tailParts = computed(() =>
         <small
           :id="`${props.idPrefix}-state-${props.row.id}`"
           class="rail-brobot-standing"
+          :class="{ 'names-a-server': s.server }"
           :data-standing="s.standing"
           :data-needing="s.needing ?? undefined"
           :data-place="s.place ?? undefined"
           :aria-description="s.detail"
           :title="statusText"
-          ><template v-for="(part, i) in compactParts" :key="part.key"
+          ><span
+            v-for="(part, i) in compactParts"
+            :key="part.key"
+            class="standing-part"
+            :data-part="part.key"
             ><template v-if="i > 0"> · </template
             ><ProviderLabel
-              v-if="part.key === 'provider'"
+              v-if="part.key === 'provider' && !s.server"
               :provider="s.provider!"
               :data-cy="props.cy.provider"
-            /><span v-else :data-cy="part.cy" :title="part.hint">{{ part.text }}</span></template
+            /><span v-else :data-cy="part.cy" :title="part.hint">{{ part.text }}</span></span
           ></small
         >
       </slot>
@@ -211,11 +220,13 @@ const tailParts = computed(() =>
           ><span
             v-if="providerWord"
             class="rail-standing-profile rail-standing-provider"
+            :class="{ 'rail-standing-server': s.server }"
             :title="providerWord ?? undefined"
             :data-cy="props.cy.provider"
           >
             <template v-if="s.profile?.trim()"> · </template>
-            <ProviderLabel :provider="s.provider!" /> </span
+            <template v-if="s.server">{{ s.server }}</template
+            ><ProviderLabel v-else :provider="s.provider!" /> </span
           ><template v-if="hasWord">
             <span v-if="hasPrefix" class="rail-standing-separator"> · </span>
             <!-- In a card the inner span keeps the word to two lines, so it carries the name. -->
@@ -247,7 +258,8 @@ const tailParts = computed(() =>
           >Conversation
           <span :data-cy="props.cy.address">{{ props.row.address }}</span>
           <template v-if="addressProviderWord">
-            · <ProviderLabel :provider="props.row.addressProvider!"
+            · <template v-if="props.row.addressServer">{{ props.row.addressServer }}</template
+            ><ProviderLabel v-else :provider="props.row.addressProvider!"
           /></template>
           <template v-if="props.row.namedByYou"> · Named by you</template>
         </small>
@@ -329,9 +341,18 @@ const tailParts = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A server's name has a line of its own and the state the next, with no dot between them. */
+.conversation-row[data-layout='own'][data-form='full']
+  .rail-standing-server
+  + .rail-standing-separator {
+  display: none;
+}
 .conversation-row[data-layout='own'][data-form='full'] .rail-standing-word {
   min-width: 0;
   flex: 0 1 auto;
+}
+.conversation-row[data-layout='own'][data-form='full'] .rail-standing-server ~ .rail-standing-word {
+  flex-basis: 100%;
 }
 .conversation-row[data-layout='own'][data-form='full'] .rail-standing-word-text {
   display: -webkit-box;
@@ -357,6 +378,23 @@ const tailParts = computed(() =>
   flex: 1 1 0;
   min-width: 0;
   margin-top: 0;
+}
+/* A server's name can be long: the place gives way first, then the name, never the state. */
+.rail-copy > small.names-a-server {
+  display: flex;
+  white-space: pre;
+}
+.names-a-server > .standing-part {
+  flex: none;
+}
+.names-a-server > .standing-part:is([data-part='provider'], [data-part='place']) {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.names-a-server > .standing-part[data-part='place'] {
+  flex-shrink: 1000;
 }
 .row-mark {
   display: inline-flex;
@@ -422,6 +460,9 @@ const tailParts = computed(() =>
 .rail-standing-with-age .rail-standing-profile + .rail-standing-provider {
   flex: none;
 }
+.rail-standing-with-age .rail-standing-profile + .rail-standing-server {
+  flex: 0 1 auto;
+}
 .rail-standing-word {
   flex: none;
 }
@@ -456,6 +497,13 @@ const tailParts = computed(() =>
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* That its server is away is said whole: the agent's name gives way. */
+.rail-standing-canonical[data-standing='disconnected'] .rail-standing-profile {
+  flex: 0 1 auto;
+}
+.rail-standing-canonical[data-standing='disconnected'] .rail-standing-word {
+  flex: none;
 }
 .rail-standing-with-age.rail-standing-worker .rail-standing-prefix {
   display: contents;
