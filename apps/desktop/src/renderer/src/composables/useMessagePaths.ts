@@ -112,8 +112,11 @@ export function useMessagePaths(
 
     const settle = (texts: readonly string[], said: readonly MessagePath[]): void => {
       texts.forEach((text, index) => {
-        answers.set(keyOf(session, text), answerFor(text, said[index]))
-        asking.delete(keyOf(session, text))
+        const key = keyOf(session, text)
+        const answer = answerFor(text, said[index])
+        // Still not there says nothing new: kept again, it has every message that names it searched.
+        if (answer.found || !answers.has(key)) answers.set(key, answer)
+        asking.delete(key)
       })
     }
 

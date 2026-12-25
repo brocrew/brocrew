@@ -110,9 +110,11 @@ const kept = computed(() => filesOnScreen(props.files ?? null))
 /**
  * Over every item, not `shown`, so a reply's document press ignores the transcript mode.
  */
-const documentsNamed = computed<readonly string[]>(() =>
-  everyResourceAReportNames(props.items, props.canOpenDocument),
-)
+const documentsNamed = computed<readonly string[]>((before) => {
+  const named = everyResourceAReportNames(props.items, props.canOpenDocument)
+  // Each reply is given this list, and a new one has every reply read again for what it names.
+  return before?.join('\n') === named.join('\n') ? before : named
+})
 
 /**
  * Index in `shown` of the newest compaction, or -1. Rows above it are faded.
