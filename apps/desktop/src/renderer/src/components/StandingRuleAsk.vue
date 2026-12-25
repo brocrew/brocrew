@@ -52,7 +52,6 @@ const emit = defineEmits<{ decide: [approve: boolean] }>()
 
 /* Rules are prose with newlines and can be long; the page itself must never scroll sideways. */
 .ask-text {
-  max-height: 200px;
   margin: 0;
   padding: var(--space-2);
   border-radius: var(--radius-sm);
@@ -66,8 +65,17 @@ const emit = defineEmits<{ decide: [approve: boolean] }>()
   max-height: 120px;
 }
 
+/* Long rules are read down the page, and the answers stay in reach. */
 .ask-controls {
+  position: sticky;
+  bottom: 0;
   display: flex;
+  padding-block: var(--space-2);
+  background: var(--panel);
   gap: var(--space-3);
+}
+
+.ask.compact .ask-controls {
+  background: var(--panel-2);
 }
 </style>

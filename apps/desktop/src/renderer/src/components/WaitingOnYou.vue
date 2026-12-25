@@ -625,11 +625,18 @@ const noticed = computed(
   container: waiting-requests / inline-size;
   min-height: 0;
   flex: 1;
-  padding: 0 var(--space-12) var(--space-20);
+  padding: 0 var(--space-12);
   background: var(--attention-bg);
   overflow: auto;
   scrollbar-color: var(--scrollbar-thumb) transparent;
   scrollbar-width: thin;
+}
+
+/* The room under the last card. As padding it would hold what stays in view off the lower edge. */
+.attention-list::after {
+  display: block;
+  height: var(--space-20);
+  content: '';
 }
 
 .attention-list[data-list='all'] {

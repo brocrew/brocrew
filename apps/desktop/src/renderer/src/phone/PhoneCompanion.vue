@@ -494,6 +494,10 @@ defineExpose({ showConversation, screen })
 .phone-scroll > :deep(.waiting-surface) {
   min-height: 100%;
 }
+/* This page scrolls, not the list in it, so what stays in view in the list does so here. */
+.phone-scroll > :deep(.waiting-surface > .attention-list) {
+  overflow: visible;
+}
 .phone-empty {
   padding: 0 var(--space-9);
 }
