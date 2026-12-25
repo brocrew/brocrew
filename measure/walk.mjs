@@ -9,7 +9,7 @@ const CASE = KIND === 'restart' ? 'program' : KIND.startsWith('gap') ? 'network'
 let mark = t0
 const log = (...said) => console.log('STEP', ((Date.now() - t0) / 1000).toFixed(1) + 's', `[${((Date.now() - mark) / 1000).toFixed(0)}]`, ...said)
 const sh = (...args) => { try { return execFileSync(join(here, 'measure/servers.sh'), args, { encoding: 'utf8', timeout: 90000 }).trim() } catch (e) { return 'FAILED ' + String(e.stdout ?? '') + String(e.stderr ?? e).slice(0, 300) } }
-let appDir = join(here, process.env.PART === 'older' || (process.env.PART === 'rules' && process.env.QUEUE === '1') || (process.env.PART === 'asks' && process.env.QUEUE === '3') ? 'other/apps/desktop' : 'apps/desktop')
+let appDir = join(here, process.env.PART === 'older' || (process.env.PART === 'red' && process.env.QUEUE === '1') || (process.env.PART === 'rules' && process.env.QUEUE === '1') || (process.env.PART === 'asks' && process.env.QUEUE === '3') ? 'other/apps/desktop' : 'apps/desktop')
 const open = async () => {
   const app = await _electron.launch({ args: [appDir, `--user-data-dir=${join(root, 'data')}`, '--no-sandbox', '--password-store=basic', ...(/drawings|seen/.test(process.env.PART ?? '') ? ['--force-device-scale-factor=2'] : [])], executablePath: process.env.ELECTRON, env: { ...process.env, HOME: root, ANTHROPIC_BASE_URL: 'http://127.0.0.1:8765' }, timeout: 60000 })
   app.process().stdout.on('data', (d) => String(d).split('\n').filter((l) => /server|link|remote|interrupt|stop|clos|wait|put away|reopen|quit|shut/i.test(l)).forEach((l) => log('APP', l.slice(0, 260))))
@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -319,6 +319,24 @@ try {
       await say('H-1', 'Refused 5.'); await wait(25000); await count('H-1', 'message 5 new key'); await begin('N-2', H, 'Refused 6.'); await wait(6000); await count('N-2', 'message 6 new key')
       await wait(320000); await say('H-1', 'Refused 7.'); await wait(25000); await count('H-1', 'message 7 after idle'); await settings('at the end')
       await again('refused'); await wait(6000); await count('H-1', 'opened again'); await count('N-1', 'opened again'); await end()
+    }
+    if (PART === 'red') {
+      // What the conversation says after an update or a quit with agents at work, after a network loss, after a stop while the network goes, and when the server really lost the work.
+      const quit = async () => Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]), head = async () => (await words('main')).slice(0, 230), slow = (n, s) => say(n, `Work on this, a slow ${s} one.`)
+      const lines = async (when, name) => { await go(name); await wait(1200); log('LINES', when, name, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=transcript] *')].filter((e) => e.children.length === 0 || /notice/.test(String(e.className))).map((e) => e.innerText?.replace(/\s+/g, ' ').trim()).filter((t) => t && /stream failed|interrupted|turn failed|turn interrupted|unexpectedly|carry on|no longer|lost/i.test(t)).filter((t, i, all) => all.indexOf(t) === i))), '| above the box', JSON.stringify(await page.locator('[data-cy=session-error]').allInnerTexts()), '| head', (await head()).slice(0, 90), '| end', (await words('[data-cy=transcript]')).slice(-240)); await shot(`red-${when.replace(/ /g, '-')}-${name}`) }
+      const met = (s) => until(async () => !/Disconnected\.|Checking…/.test(await head()), s), answers = (n, s) => until(async () => { const t = (await words('[data-cy=transcript]')).split('a slow').at(-1); return /Answer \d+\./.test(t) }, s)
+      const reopen = async (when, dir) => { await quit(); if (dir) appDir = join(here, dir); mark = Date.now(); ({ app, page } = await open()); await wait(6000); log('OPENED', when, appDir.replace(here, ''), 'server', sh('version', hung)) }
+      await begin('W-1', H, 'Working one: hello.', 'choose-auto'); await begin('W-2', H, 'Second one: hello.', 'choose-auto')
+      if (process.env.QUEUE === '1') { await slow('W-1', 45); await slow('W-2', 45); await wait(1500); await reopen('from the older version', 'apps/desktop'); await go('W-1'); log('MET', await met(90)); await lines('update-old at once', 'W-1'); log('ENDS', await answers('W-1', 120)); for (const n of ['W-1', 'W-2', 'H-1']) await lines('update-old', n) }
+      await begin('U-1', H, 'Updated one: hello.', 'choose-auto'); await begin('U-2', H, 'Updated two: hello.', 'choose-auto'); await slow('U-1', 45); await slow('U-2', 45); await wait(1500); await reopen('the next version', 'apps/desktop-next'); await go('U-1'); log('MET', await met(90)); log('ENDS', await answers('U-1', 120)); await go('U-2'); await answers('U-2', 60); for (const n of ['U-1', 'U-2', 'H-1']) await lines('update', n)
+      await begin('Q-1', H, 'Quit one: hello.', 'choose-auto'); await slow('Q-1', 45); await wait(1500); await reopen('the same version'); await go('Q-1'); log('MET', await met(90)); log('ENDS', await answers('Q-1', 120)); await lines('quit', 'Q-1')
+      await begin('N-1', H, 'Network one: hello.', 'choose-auto'); await begin('N-2', H, 'Network two: hello.', 'choose-auto'); await slow('N-1', 100); await slow('N-2', 200); await wait(1500); log('NETWORK GOES', sh('hit', 'network', hung)); log('NOTICED', await until(async () => /Disconnected\./.test(await head()), 150)); await lines('network away', 'N-1'); log('NETWORK BACK', sh('heal', 'network', hung)); log('MET', await met(90)); log('ENDS', await answers('N-1', 150)); await lines('network back', 'N-1')
+      // A person ends a conversation just as the server goes.
+      await go('N-2'); log('MENU', await press('[data-cy=session-menu]')); await wait(500); log('ENTRIES', await page.evaluate(() => [...document.querySelectorAll('[role=menuitem], [role=menu] button')].map((e) => `${e.dataset.cy ?? ''}:${e.innerText.trim()}`).join(' / '))); await page.keyboard.press('Escape')
+      const asked = Date.now(); void page.evaluate((id) => window.api.runtime.close({ sessionId: id }).catch(() => {}), conv['N-2']); sh('heal', 'ended', hung); log('CLOSED AS THE SERVER GOES', ((Date.now() - asked) / 1000).toFixed(1)); await wait(9000); await lines('closed', 'N-2')
+      await begin('L-1', H, 'Lost one: hello.', 'choose-auto'); await begin('L-2', H, 'Lost two: hello.', 'choose-auto'); await slow('L-1', 300); await wait(3000); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); log('SAID', await until(async () => /turn failed|unexpectedly/.test(await words('[data-cy=transcript]')), 90)); await lines('really lost', 'L-1'); await say('L-1', 'Go on.'); await wait(9000); await lines('goes on', 'L-1')
+      await slow('L-2', 300); await wait(3000); await quit(); log('PROGRAM STARTS AGAIN', sh('heal', 'ended', hung)); mark = Date.now(); ({ app, page } = await open()); await go('L-2'); log('SAID', await until(async () => /turn failed|unexpectedly/.test(await words('[data-cy=transcript]')), 90)); await lines('lost while closed', 'L-2'); await say('L-2', 'Go on.'); await wait(9000); await lines('goes on', 'L-2')
+      await end()
     }
     if (PART === 'seen') {
       // Files and lists of agents on a server, as they really are. QUEUE 0: folders and the file manager. 1: the lists and the path too.
