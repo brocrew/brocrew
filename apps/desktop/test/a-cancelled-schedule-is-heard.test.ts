@@ -37,28 +37,65 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
   const turns = (conversation: string) =>
     world.ledger(conversation).filter((event) => event.type === 'turn').length
 
-  it('tells its maker and the one it was for, with the reason, with their next input', async () => {
+  const saidTo = (conversation: string): string[] =>
+    world
+      .ledger(conversation)
+      .flatMap((event) =>
+        event.type === 'user_turn' && event.text.startsWith('I cancelled') ? [event.text] : [],
+      )
+
+  it('with a reason, tells its maker and the one it was for at once, as the person', async () => {
+    const maker = await world.opens('maker')
+    const other = await world.opens('other')
+    const id = await scheduled(maker, other)
+    const before = [turns(maker), turns(other)]
+
+    expect(await byAPerson(id, '  We talk every day now.  ')).toBe(true)
+    await waitFor(
+      () => turns(maker) > before[0]! && turns(other) > before[1]!,
+      'both conversations to take it',
+    )
+
+    expect(saidTo(maker)).toEqual([
+      expect.stringMatching(
+        /^I cancelled your reminder “Team check” for .+ \(every 2 hours\)\.\n\nWe talk every day now\.$/,
+      ),
+    ])
+    expect(saidTo(other)).toEqual([
+      expect.stringMatching(
+        /^I cancelled the reminder “Team check” that .+ made for you \(every 2 hours\)\.\n\nWe talk every day now\.$/,
+      ),
+    ])
+    expect([...heard(maker), ...heard(other)]).toEqual([])
+  })
+
+  it('with a reason, does not wake an archived conversation: it is held there instead', async () => {
+    const maker = await world.opens('maker')
+    const other = await world.opens('other')
+    const id = await scheduled(maker, other)
+    await world.host.archiveConversation(other)
+    const before = turns(other)
+
+    expect(await byAPerson(id, 'Not needed.')).toBe(true)
+    await settle()
+
+    expect(turns(other)).toBe(before)
+    expect(saidTo(other)).toEqual([])
+    expect(heard(other)).toEqual([expect.stringMatching(/made for you .+ Reason: Not needed\.$/)])
+  })
+
+  it('without a reason, waits for their next input and starts no turn of its own', async () => {
     const maker = await world.opens('maker')
     const other = await world.opens('other')
     const id = await scheduled(maker, other)
     await world.host.setApprovalMode(other, 'auto', world.window)
     const before = [turns(maker), turns(other)]
 
-    expect(await byAPerson(id, '  We talk every day now.  ')).toBe(true)
+    expect(await byAPerson(id)).toBe(true)
     await settle()
 
-    expect(heard(maker)).toEqual([
-      expect.stringMatching(
-        /^A person cancelled your reminder “Team check” for .+ \(every 2 hours\)\. Reason: We talk every day now\.$/,
-      ),
-    ])
-    expect(heard(other)).toEqual([
-      expect.stringMatching(
-        /^A person cancelled the reminder “Team check” that .+ made for you \(every 2 hours\)\. Reason: We talk every day now\.$/,
-      ),
-    ])
-    // It waits for the next input and starts no turn of its own.
     expect([turns(maker), turns(other)]).toEqual(before)
+    expect(heard(other)).toHaveLength(1)
     await world.host.send(other, 'Anything new?', world.window)
     await waitFor(() => turns(other) > before[1]!, 'the next turn to end')
     const next = world

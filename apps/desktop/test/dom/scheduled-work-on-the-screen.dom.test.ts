@@ -323,15 +323,35 @@ describe('the Scheduled page', () => {
     expect(m.all('scheduled-more')).toHaveLength(0)
   })
 
-  it('Cancel cancels an upcoming row, and Dismiss dismisses a due one at its time', async () => {
+  /** The row's own button: Cancel for an upcoming one, Dismiss for a due one. */
+  const rowButton = (m: Mounted, section: string, id: string): HTMLButtonElement =>
+    rowIn(m, section, id).querySelector<HTMLButtonElement>('button.bb-button')!
+  const said = (m: Mounted): string => m.q('cancel-schedule').textContent!.replace(/\s+/g, ' ')
+
+  it('Cancel asks first and names what it would cancel, and Dismiss dismisses at once', async () => {
     const work = stub(ROWS)
     const m = await page(work)
-    rowIn(m, 'upcoming', 'ada-to-ada').querySelector<HTMLButtonElement>('button.bb-button')!.click()
+    rowButton(m, 'upcoming', 'brobot-to-bo').click()
     await settled()
-    expect(work.cancelScheduledWork).toHaveBeenCalledWith({ id: 'ada-to-ada' })
-    const dismiss = rowIn(m, 'due', STANDUP_DUE).querySelector<HTMLButtonElement>(
-      'button.bb-button',
-    )!
+    expect(work.cancelScheduledWork).not.toHaveBeenCalled()
+    expect(said(m)).toContain('Cancel this work?')
+    expect(said(m)).toContain('Run the weekly report')
+    expect(said(m)).toContain('BroBot → Bo')
+    expect(said(m)).toContain('every 2 hours')
+    // Enter right after opening must not be the press that cancels.
+    expect(document.activeElement).not.toBe(m.q('cancel-schedule-confirm'))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await settled()
+    expect(m.all('cancel-schedule')).toHaveLength(0)
+    rowButton(m, 'upcoming', 'ada-to-ada').click()
+    await settled()
+    expect(said(m)).toContain('Cancel this reminder?')
+    m.q('cancel-schedule-keep').click()
+    await settled()
+    expect(m.all('cancel-schedule')).toHaveLength(0)
+    expect(work.cancelScheduledWork).not.toHaveBeenCalled()
+
+    const dismiss = rowButton(m, 'due', STANDUP_DUE)
     expect(dismiss.textContent!.trim()).toBe('Dismiss')
     dismiss.click()
     await settled()
@@ -339,31 +359,49 @@ describe('the Scheduled page', () => {
       id: 'daily-standup',
       dueAt: at(0, 6),
     })
-    expect(work.cancelScheduledWork).toHaveBeenCalledTimes(1)
   })
 
-  it('a note typed before Cancel goes with it, in the box a to-do uses', async () => {
+  it('the confirmation cancels, with the reason only when one is typed', async () => {
     const work = stub(ROWS)
     const m = await page(work)
-    m.q('scheduled-add-note-ada-to-ada').click()
+    rowButton(m, 'upcoming', 'ada-to-ada').click()
     await settled()
-    const note = m.q('scheduled-note-ada-to-ada') as HTMLTextAreaElement
-    expect(note.classList).toContain('note-box')
-    expect(note.placeholder).toBe('Why are you cancelling it? (optional)')
-    note.value = 'We talk every day now.'
-    note.dispatchEvent(new Event('input', { bubbles: true }))
-    // Folded away, as on a to-do, the box keeps its words.
-    m.q('scheduled-add-note-ada-to-ada').click()
+    m.q('cancel-schedule-confirm').click()
     await settled()
-    expect(m.all('scheduled-note-ada-to-ada')).toHaveLength(0)
-    rowIn(m, 'upcoming', 'ada-to-ada').querySelector<HTMLButtonElement>('button.bb-button')!.click()
+    expect(work.cancelScheduledWork).toHaveBeenLastCalledWith({ id: 'ada-to-ada' })
+    expect(m.all('cancel-schedule')).toHaveLength(0)
+
+    rowButton(m, 'upcoming', 'ada-to-you').click()
     await settled()
-    expect(work.cancelScheduledWork).toHaveBeenCalledWith({
-      id: 'ada-to-ada',
+    const reason = m.q('cancel-schedule-reason') as HTMLTextAreaElement
+    expect(reason.classList).toContain('note-box')
+    expect(reason.placeholder).toBe('Tell the agent why (optional)')
+    reason.value = 'We talk every day now.'
+    reason.dispatchEvent(new Event('input', { bubbles: true }))
+    await settled()
+    m.q('cancel-schedule-confirm').click()
+    await settled()
+    expect(work.cancelScheduledWork).toHaveBeenLastCalledWith({
+      id: 'ada-to-you',
       reason: 'We talk every day now.',
     })
-    // A due reminder is dismissed, not cancelled: it takes no note.
-    expect(m.all(`scheduled-add-note-${STANDUP_DUE}`)).toHaveLength(0)
+    // The next one starts with an empty box.
+    rowButton(m, 'upcoming', 'brobot-to-bo').click()
+    await settled()
+    expect((m.q('cancel-schedule-reason') as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it('says so when the schedule ran while the question was open', async () => {
+    const work = stub(ROWS)
+    const m = await page(work)
+    rowButton(m, 'upcoming', 'ada-to-ada').click()
+    await settled()
+    work.rows = ROWS.filter((one) => one.id !== 'ada-to-ada')
+    work.changed()
+    await settled()
+    expect(said(m)).toContain('It has already run.')
+    expect(m.all('cancel-schedule-confirm')).toHaveLength(0)
+    expect(m.all('cancel-schedule-reason')).toHaveLength(0)
   })
 
   it('a daily reminder left undismissed twice is due twice, each dismissed at its own time', async () => {
