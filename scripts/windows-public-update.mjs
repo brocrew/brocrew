@@ -333,6 +333,15 @@ try {
   const on = await goesOn(again.cdp, made.conversations[0])
   check(on.answered, `a conversation from before is answered (${String(on.seconds)} s)`)
   await screenshot(again.cdp, join(results, '3-after.png'))
+  const asked = (name) =>
+    standIn.requests.some(
+      (one) => one.completed && one.version === after.version && one.path.endsWith(`/${name}`),
+    )
+  check(
+    asked('latest.yml') && asked(after.installer),
+    'the update information and the installer came from the stand-in',
+  )
+  standIn.requireHealthy()
   // ── the new version can itself update: it is offered its own installer as the next version ──
   if (failures.length === 0) {
     // An installer that ran has written the program as a new file; the version cannot show it.
@@ -349,14 +358,6 @@ try {
     await close(again.child.pid, after.version)
   }
 
-  const asked = (name) =>
-    standIn.requests.some(
-      (one) => one.completed && one.version === after.version && one.path.endsWith(`/${name}`),
-    )
-  check(
-    asked('latest.yml') && asked(after.installer),
-    'the update information and the installer came from the stand-in',
-  )
   standIn.requireHealthy()
   exitCode = failures.length === 0 ? 0 : 1
 } catch (error) {

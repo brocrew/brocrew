@@ -512,13 +512,6 @@ jobs:
           --predecessor-source "$PREDECESSOR_SOURCE" --candidate apps/desktop/dist
           --candidate-source "$CANDIDATE_SOURCE" --evidence upgrade-path-evidence
 
-      - name: The new version updates itself
-        timeout-minutes: 15
-        run: >-
-          node scripts/mac-update-itself.mjs --candidate apps/desktop/dist
-          --candidate-source "$CANDIDATE_SOURCE"
-          --evidence upgrade-path-evidence/update-itself
-
       - name: Keep the evidence, whatever happened
         if: always()
         uses: actions/upload-artifact@v4

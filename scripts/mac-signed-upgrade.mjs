@@ -27,8 +27,9 @@ import {
   macFirstStartReceipt,
   requestNativeMacRestart,
   pressCheckForTheCandidate,
+  installFromDiskImage,
 } from './lib/mac-native-upgrade.mjs'
-import { execFile } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { promisify, parseArgs, isDeepStrictEqual } from 'node:util'
 import { mkdir, readFile, writeFile, lstat, realpath, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -166,7 +167,6 @@ const summary = {
 let candidateLineage
 let active = null,
   model = null,
-  mountedA = null,
   squirrelApp = null,
   installedByHarness = false,
   transport = null
@@ -786,19 +786,8 @@ try {
   model = await aScriptedModel(summary.sameCode ? UPDATE_NOW_PROMPT : null, () =>
     new Date().toISOString(),
   )
-  const attached = await plist('/usr/bin/hdiutil', [
-    'attach',
-    baselineImage,
-    '-readonly',
-    '-nobrowse',
-    '-plist',
-  ])
-  mountedA = attached['system-entities'].find((one) => one['mount-point'])?.['mount-point']
-  requireEvidence(mountedA, 'Public baseline disk image did not mount.')
   installedByHarness = true
-  await run('/usr/bin/ditto', ['--rsrc', '--extattr', join(mountedA, 'BroCrew.app'), app])
-  await run('/usr/bin/hdiutil', ['detach', mountedA])
-  mountedA = null
+  await installFromDiskImage(baselineImage, app, { run, plist })
   summary.baselineBundle = await bundleChecked(app, VERSION_A)
   for (const workspace of workspaces) await seedWorkspace(workspace)
   await allRunning(VERSION_A, 'concurrentBaseline')
@@ -949,16 +938,6 @@ try {
     process.exitCode = 1
   }
   for (const channel of channels) channel.close()
-  for (const mount of [mountedA])
-    if (mount) {
-      try {
-        await run('/usr/bin/hdiutil', ['detach', mount])
-      } catch (error) {
-        summary.cleanupFailure = String(error)
-        summary.success = false
-        process.exitCode = 1
-      }
-    }
   if (installedByHarness) {
     try {
       await requireNoInstalledProcesses()
@@ -997,4 +976,12 @@ try {
   console.log(summary.result)
   await writeFile(join(evidenceRoot, 'summary.json'), JSON.stringify(summary, null, 2))
   if (summary.success !== true) process.exitCode = 1
+}
+// The new build can itself update: its own check, on a clean install of the same signed files.
+if (summary.success && !summary.sameCode) {
+  const itself = [join(import.meta.dirname, 'mac-update-itself.mjs')]
+  itself.push('--candidate', candidate.directory, '--candidate-source', candidate.source)
+  itself.push('--evidence', join(evidenceRoot, 'update-itself'))
+  const { status } = spawnSync(process.execPath, itself, { stdio: 'inherit', timeout: 900_000 })
+  if (status !== 0) process.exitCode = 1
 }

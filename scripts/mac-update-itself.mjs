@@ -10,6 +10,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
+  installFromDiskImage,
   observeMacReplacement,
   pressCheckForTheCandidate,
   quitRestartedMacApp,
@@ -69,25 +70,15 @@ const click = (cdp, selector) => press(cdp, selector, { wait: 180_000 })
 let transport = null
 let running = null
 let restarted = null
-let mounted = null
 let installed = false
 try {
   requireEvidence(!existsSync(app) && !existsSync(data), 'BroCrew or this folder is already here.')
   await mkdir(evidence, { recursive: true })
-  const image = join(directory, diskImageFrom(manifest, version).url)
-  const attached = await plist('/usr/bin/hdiutil', [
-    'attach',
-    image,
-    '-readonly',
-    '-nobrowse',
-    '-plist',
-  ])
-  mounted = attached['system-entities'].find((one) => one['mount-point'])?.['mount-point']
-  requireEvidence(mounted, 'The disk image did not mount.')
   installed = true
-  await run('/usr/bin/ditto', ['--rsrc', '--extattr', join(mounted, 'BroCrew.app'), app])
-  await run('/usr/bin/hdiutil', ['detach', mounted])
-  mounted = null
+  await installFromDiskImage(join(directory, diskImageFrom(manifest, version).url), app, {
+    run,
+    plist,
+  })
 
   // The stand-in is the app's only way out while it runs under this check.
   transport = await startControlledTransport({ folder: evidence, initial: release, closed: true })
@@ -172,7 +163,6 @@ try {
 } finally {
   for (const child of [running, restarted])
     if (child) await quitRestartedMacApp(child, processInfo).catch((error) => console.error(error))
-  if (mounted) await run('/usr/bin/hdiutil', ['detach', mounted])
   await transport?.close()
   if (installed) await rm(app, { recursive: true, force: true })
   await mkdir(evidence, { recursive: true })
