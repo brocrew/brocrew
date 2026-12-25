@@ -37,6 +37,8 @@ const BASE = arg('base')
 const SIZE = arg('size', 'run')
 const REPS = Number(arg('reps', '2'))
 const WATCH = Number(arg('watch', '120'))
+const CONDITIONS = arg('conditions', 'warm,cold').split(',')
+const TOOLS = join(BASE, 'tools')
 const PORT = 9447
 const DATA = join(BASE, 'data')
 const D0 = join(BASE, 'd0')
@@ -247,8 +249,15 @@ const PROBE = `(() => {
   const items = [...document.querySelectorAll('[data-cy^="open-session-"]')].filter((e) => !/^open-session-tools/.test(e.getAttribute('data-cy'))).length
   const input = document.querySelector('[data-cy="prompt-input"]')
   const typeable = !!input && !input.disabled && !input.readOnly && input.offsetParent !== null
+  const anyInput = [...document.querySelectorAll('input:not([type=hidden]), textarea, [contenteditable=""], [contenteditable="true"]')].some((e) => !e.disabled && !e.readOnly && e.offsetParent !== null)
   const text = document.body ? document.body.innerText : ''
-  return { items, typeable, updating: /Updating/i.test(text), body: text.slice(0, 90).replace(/\\s+/g, ' ') }
+  return { items, typeable, anyInput, updating: /Updating/i.test(text), body: text.slice(0, 90).replace(/\\s+/g, ' '), cy: [...new Set([...document.querySelectorAll('[data-cy]')].map((e) => e.getAttribute('data-cy').replace(/sess_[\\w-]+|fictional-[\\w-]+/g, '*')))].slice(0, 30) }
+})()`
+const OPEN_FIRST = `(() => {
+  const one = [...document.querySelectorAll('[data-cy^="open-session-"]')].find((e) => !/^open-session-tools/.test(e.getAttribute('data-cy')))
+  if (!one) return false
+  one.click()
+  return true
 })()`
 const TYPE_PROBE = `(async () => {
   const input = document.querySelector('[data-cy="prompt-input"]')
@@ -280,15 +289,14 @@ function stallsSince() {
     .reduce((a, b) => Math.max(a, b), 0)
   return { lines: rows.length, longestMs: longest }
 }
-function tablesAndIndexes() {
+function tablesAndIndexes(cheap = false) {
   const db = new DatabaseSync(DB, { readOnly: true })
   try {
     const one = (sql) => db.prepare(sql).get()
     return {
       migrations: one('SELECT count(*) AS n FROM __drizzle_migrations').n,
       indexes: one("SELECT count(*) AS n FROM sqlite_master WHERE type = 'index'").n,
-      sessions: one('SELECT count(*) AS n FROM provider_session').n,
-      events: one('SELECT count(*) AS n FROM events').n,
+      ...(cheap ? {} : { sessions: one('SELECT count(*) AS n FROM provider_session').n, events: one('SELECT count(*) AS n FROM events').n }),
       fileMB: Math.round(statSync(DB).size / 1e6),
     }
   } catch (error) {
@@ -306,6 +314,19 @@ const timelineOf = (began) =>
     .slice(0, 40)
 const problemsInTheLog = () =>
   logLines().filter((line) => /\[(error|warn)\]/.test(line) && !/\(stall\)|Node\.js 20/.test(line)).map((line) => line.slice(0, 200)).slice(0, 15)
+
+// ---- a cold start: the files the copy just wrote are not in the machine's cache
+function coldCache() {
+  if (WIN) {
+    const ram = join(TOOLS, 'RAMMap64.exe')
+    if (!existsSync(ram)) return 'RAMMap is not there'
+    const done = []
+    for (const flag of ['-Ew', '-Em', '-Es', '-Et', '-E0']) done.push(spawnSync(ram, ['-accepteula', flag], { windowsHide: true, timeout: 180_000 }).status)
+    return `RAMMap ${done.join(',')}`
+  }
+  const done = spawnSync('sudo', ['-n', 'purge'], { timeout: 180_000 })
+  return `purge ${done.status}`
+}
 
 // ---- one launch
 function launch(exe, label) {
@@ -390,13 +411,16 @@ async function quit(run) {
  * Starts a build over the live data folder and watches it: the first page, the list, the first moment something
  * can be typed, then for `watchSeconds` a probe of how fast the window answers and what typing costs.
  */
-async function startAndWatch(exe, label, watchSeconds) {
+async function startAndWatch(exe, label, watchSeconds, pictures = false) {
   const run = launch(exe, label)
+  const shotsTaken = new Set()
   const facts = {
     label,
     secondsToFirstPage: null,
     secondsToList: null,
     secondsToTypeable: null,
+    secondsToOpenedAndTypeable: null,
+    firstScreen: null,
     secondsToFirstListEnd: null,
     updatingSeconds: null,
     items: null,
@@ -407,6 +431,7 @@ async function startAndWatch(exe, label, watchSeconds) {
   let page = null
   let updatingFrom = null
   let updatingTo = null
+  let opened = null
   const typingAt = new Set()
   const end = Date.now() + watchSeconds * 1000
   const hardEnd = Date.now() + 1_800_000
@@ -424,6 +449,15 @@ async function startAndWatch(exe, label, watchSeconds) {
         }
       }
     }
+    if (page !== null && pictures) {
+      for (const at of [2, 5, 10, 20, 45, 90]) {
+        if (offset >= at && !shotsTaken.has(at)) {
+          shotsTaken.add(at)
+          const png = await page.call('Page.captureScreenshot', { format: 'png' })
+          if (png.result?.data) writeFileSync(join(OUT, `${SIZE}-${label}-${at}s.png`), Buffer.from(png.result.data, 'base64'))
+        }
+      }
+    }
     if (page !== null) {
       const asked = performance.now()
       const answer = await page.call('Runtime.evaluate', { expression: PROBE, returnByValue: true }, 30_000)
@@ -436,7 +470,13 @@ async function startAndWatch(exe, label, watchSeconds) {
         if (value.updating) updatingTo = offset
         facts.items = value.items
         if (value.items > 0 && facts.secondsToList === null) facts.secondsToList = seconds(Date.now() - run.began)
-        if (value.typeable && facts.secondsToTypeable === null) facts.secondsToTypeable = seconds(Date.now() - run.began)
+        if (value.anyInput && facts.secondsToTypeable === null) facts.secondsToTypeable = seconds(Date.now() - run.began)
+        if (facts.firstScreen === null && value.items > 0) facts.firstScreen = { body: value.body, cy: value.cy }
+        if (value.items > 0 && facts.secondsToList !== null && opened === null && Date.now() - run.began > (facts.secondsToList + 2) * 1000) {
+          const clicked = await page.call('Runtime.evaluate', { expression: OPEN_FIRST, returnByValue: true })
+          opened = clicked.result?.result?.value === true ? Date.now() : -1
+        }
+        if (value.typeable && opened > 0 && facts.secondsToOpenedAndTypeable === null) facts.secondsToOpenedAndTypeable = seconds(Date.now() - run.began)
         for (const at of [typingAt.size === 0 && value.typeable ? 0 : null, 15, 30, 60, 100]) {
           if (at === null || typingAt.has(at) || offset < at || !value.typeable) continue
           typingAt.add(at)
@@ -509,18 +549,22 @@ async function trials() {
   summary.oldBuild = { ...summary.old }
   const builds = { old: summary.old, new: summary.new }
   const order = []
-  for (let rep = 1; rep <= REPS; rep++) order.push(...(rep % 2 === 1 ? ['old', 'new'] : ['new', 'old']).map((kind) => [rep, kind]))
-  for (const [rep, kind] of order) {
-    const trial = { rep, kind, copySeconds: copyFolder(D0, DATA) }
+  for (const condition of CONDITIONS)
+    for (let rep = 1; rep <= REPS; rep++)
+      order.push(...(rep % 2 === 1 ? ['old', 'new'] : ['new', 'old']).map((kind) => [condition, rep, kind]))
+  for (const [condition, rep, kind] of order) {
+    const trial = { condition, rep, kind, copySeconds: copyFolder(D0, DATA) }
     rmSync(join(DATA, 'logs'), { recursive: true, force: true })
-    trial.before = tablesAndIndexes()
-    trial.first = await startAndWatch(builds[kind].exe, `${kind}-rep${rep}-first`, WATCH)
-    keepLog(`${kind}-rep${rep}-first`)
+    trial.before = tablesAndIndexes(true)
+    trial.cache = condition === 'cold' ? coldCache() : 'as the copy left it'
+    const label = `${condition}-${kind}-rep${rep}`
+    trial.first = await startAndWatch(builds[kind].exe, `${label}-first`, WATCH, rep === 1)
+    keepLog(`${label}-first`)
     trial.afterFirst = tablesAndIndexes()
     if (kind === 'new') {
       await sleep(2000)
-      trial.second = await startAndWatch(builds[kind].exe, `${kind}-rep${rep}-second`, 30)
-      keepLog(`${kind}-rep${rep}-second`)
+      trial.second = await startAndWatch(builds[kind].exe, `${label}-second`, 30)
+      keepLog(`${label}-second`)
       trial.afterSecond = tablesAndIndexes()
     }
     summary.trials.push(trial)
