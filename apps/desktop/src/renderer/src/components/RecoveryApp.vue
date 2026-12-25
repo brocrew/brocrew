@@ -465,6 +465,16 @@ const messagePaths = useMessagePaths(
             >
               {{ action.label }}
             </button>
+            <a
+              v-if="words.link"
+              class="bb-button bb-button--primary"
+              :href="words.link.href"
+              target="_blank"
+              rel="noopener"
+              data-cy="recovery-link"
+            >
+              {{ words.link.label }}
+            </a>
           </footer>
         </section>
 

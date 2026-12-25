@@ -49,6 +49,8 @@ function labels(view: Mounted): string[] {
     .map((b) => b.textContent?.trim() ?? '')
 }
 
+const textOf = (element: Element): string => element.textContent?.trim() ?? ''
+
 const failed = (reason: StartFailure, canRetry: boolean): StartupVerdict => ({
   kind: 'failed',
   reason,
@@ -57,6 +59,30 @@ const failed = (reason: StartFailure, canRetry: boolean): StartupVerdict => ({
     ? { where: 'gate' as const, checkpointCreatedAt: COPY_AT }
     : {}),
   detail: `The coordinator stopped: ${reason}.`,
+})
+
+describe('a workspace from before 0.2.18', () => {
+  it('says what to do, links to that version and offers no second try', async () => {
+    const { view } = await open({
+      verdict: {
+        kind: 'failed',
+        reason: 'start-failed',
+        canRetry: true,
+        detail: 'Open this workspace in BroCrew 0.2.18 first.',
+      },
+    })
+    expect(view.q('recovery-heading').textContent?.trim()).toBe(
+      'This data is from a very old version.',
+    )
+    expect([...view.host.querySelectorAll('[data-cy=recovery-body]')].map(textOf)).toEqual([
+      'Open it once in BroCrew 0.2.18, then update again.',
+    ])
+    expect(view.host.textContent).not.toContain('something else failed')
+    expect(view.q('recovery-link').getAttribute('href')).toBe(
+      'https://github.com/brocrew/brocrew/releases/tag/v0.2.18',
+    )
+    expect(labels(view)).toEqual(['Close'])
+  })
 })
 
 describe('newer data', () => {

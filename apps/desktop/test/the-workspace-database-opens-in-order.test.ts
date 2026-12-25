@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { counted, NewerDatabaseError, openOrRefuse } from '../src/main/db/newer-database'
-import { OPEN_IN_0_2_18_FIRST } from '../src/main/database/sqlite/workspace/side-file-import'
+import { OPEN_IN_0_2_18_FIRST } from '../src/shared/recovery'
 import {
   MigrationFailed,
   openWorkspaceDatabase,

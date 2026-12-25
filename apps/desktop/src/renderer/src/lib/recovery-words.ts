@@ -1,5 +1,5 @@
 import { localFields } from '../../../shared/local-time'
-import type { StartupVerdict } from '../../../shared/recovery'
+import { OPEN_IN_0_2_18_FIRST, type StartupVerdict } from '../../../shared/recovery'
 
 export type RecoveryAction =
   | { readonly kind: 'restore'; readonly label: string; readonly checkpointId: string }
@@ -13,6 +13,8 @@ export interface RecoveryWords {
   readonly body: readonly string[]
   /** Diagnostic detail, available on demand. */
   readonly detail?: string
+  /** A page that helps, opened in the person's browser. */
+  readonly link?: { readonly label: string; readonly href: string }
   readonly actions: readonly RecoveryAction[]
 }
 
@@ -172,11 +174,23 @@ function failureFacts(
   }
 }
 
+/** Trying again can't help a workspace from before 0.2.18; opening it in that version does. */
+const FROM_BEFORE_0_2_18: RecoveryWords = {
+  heading: 'This data is from a very old version.',
+  body: ['Open it once in BroCrew 0.2.18, then update again.'],
+  link: {
+    label: 'Get BroCrew 0.2.18',
+    href: 'https://github.com/brocrew/brocrew/releases/tag/v0.2.18',
+  },
+  actions: [CLOSE],
+}
+
 /** A start that stopped before anything else ran. */
 export function failedWords(
   verdict: Extract<StartupVerdict, { kind: 'failed' }>,
   now?: number,
 ): RecoveryWords {
+  if (verdict.detail === OPEN_IN_0_2_18_FIRST) return FROM_BEFORE_0_2_18
   const { heading, body, more } = failureFacts(verdict, now)
   const detail = [more, verdict.detail].filter((part) => part !== undefined).join('\n')
   return {

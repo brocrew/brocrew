@@ -9,7 +9,7 @@ import { Worker } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { openDatabase, openReadOnlyDatabase, type AppDatabase } from '../src/main/db/connection'
 import { counted, NewerDatabaseError, UnreadableDatabaseError } from '../src/main/db/newer-database'
-import { OPEN_IN_0_2_18_FIRST } from '../src/main/database/sqlite/workspace/side-file-import'
+import { OPEN_IN_0_2_18_FIRST } from '../src/shared/recovery'
 import { ROUTED_PARENT } from '../src/main/db/routing-parent-index'
 import { createSessionStore } from '../src/main/db/session-store'
 import {

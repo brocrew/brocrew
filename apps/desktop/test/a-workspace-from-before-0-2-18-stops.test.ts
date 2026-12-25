@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
+import { OPEN_IN_0_2_18_FIRST } from '../src/shared/recovery'
 import {
-  OPEN_IN_0_2_18_FIRST,
   refuseSideFilesBefore0218,
   SIDE_FILES_BEFORE_0_2_18,
 } from '../src/main/database/sqlite/workspace/side-file-import'
