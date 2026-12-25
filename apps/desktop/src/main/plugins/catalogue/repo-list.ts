@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { strictPluginJson } from '../strict-json'
 import { PluginTarget, PluginAuthors, parsePluginCatalogue } from '../package-schema'
@@ -7,6 +8,7 @@ import {
   immutableFile,
   privateChild,
   publishPrivateDirectory,
+  sourceBytes,
   verifyImmutableFile,
 } from '../node-host-files'
 import { PluginSupervisorError } from '../supervisor/protocol'
@@ -141,12 +143,50 @@ export async function loadRepoPluginList(options: {
           )
         })
   const parsed = parseRepoPluginList(input, options.target, options.appVersion)
-  const parent = await privateChild(options.root, 'repo-catalogues')
+  await keep(options.root, 'repo-lists', input)
+  return {
+    ...parsed,
+    saved: false,
+    catalogue: await keep(options.root, 'repo-catalogues', parsed.bytes),
+  }
+}
+async function keep(root: string, folder: string, bytes: Uint8Array): Promise<string> {
   const kept = await publishPrivateDirectory(
-    parent,
-    parsed.sha256,
-    async (stage) => immutableFile(join(stage, 'catalogue.json'), parsed.bytes),
-    async (directory) => verifyImmutableFile(join(directory, 'catalogue.json'), parsed.bytes),
+    await privateChild(root, folder),
+    pluginSha256(bytes),
+    async (stage) => immutableFile(join(stage, 'catalogue.json'), bytes),
+    async (directory) => verifyImmutableFile(join(directory, 'catalogue.json'), bytes),
   )
-  return { ...parsed, catalogue: join(kept, 'catalogue.json') }
+  return join(kept, 'catalogue.json')
+}
+/**
+ * For a start without a network: the names and descriptions of the last list, and nothing to
+ * install. Installed plugins run from their own verified packages, and a release withdrawn since
+ * cannot come back. Versions up to 0.2.89 kept an older, shorter list beside the full one: format 1.
+ */
+export async function savedRepoPluginList(options: Parameters<typeof loadRepoPluginList>[0]) {
+  const lists = join(options.root, 'repo-lists')
+  const kept = await Promise.all(
+    (await readdir(lists)).map(async (name) => ({
+      file: join(lists, name, 'catalogue.json'),
+      at: (await stat(join(lists, name))).mtimeMs,
+    })),
+  )
+  for (const { file } of kept.sort((a, b) => b.at - a.at)) {
+    // One left half saved, or by a newer version, does not stand in the way of the one before it.
+    const saved = await sourceBytes(file, PLUGIN_LIMITS.catalogueBytes)
+      .then((bytes) => parseRepoPluginList(bytes, options.target, options.appVersion))
+      .catch(() => undefined)
+    if (saved?.format !== 2) continue
+    const bytes = Buffer.from(JSON.stringify({ format: 2, entries: [] }))
+    return {
+      ...saved,
+      saved: true,
+      releases: [],
+      bytes,
+      sha256: pluginSha256(bytes),
+      catalogue: await keep(options.root, 'repo-catalogues', bytes),
+    }
+  }
+  return fail()
 }
