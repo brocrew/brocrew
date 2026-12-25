@@ -181,6 +181,12 @@ const signingIn = computed(() => authBusy.value === 'signing-in' || nativeSetup.
 const withoutBrowser = computed(() =>
   nativeSetup.signingIn.value ? props.setup?.signInWithoutBrowser : undefined,
 )
+/** Beside a sign-in that works, one that was ended is not told: Check ends the one still waiting. */
+const tellsOfTheSetup = computed(
+  () =>
+    nativeSetup.error.value !== null ||
+    !['idle', 'cancelling', 'cancelled'].includes(nativeSetup.state.value?.phase ?? 'idle'),
+)
 const authNotice = ref<string | null>(null)
 const authNoticeSummary = ref<string | null>(null)
 /** Whether the notice above warns or refuses, rather than saying how a gesture is going. */
@@ -613,7 +619,7 @@ defineExpose({ beginSetup })
                   </button>
                 </div>
                 <ProviderSetupProgress
-                  v-if="nativeSignIn && nativeSetup.state.value?.phase !== 'idle'"
+                  v-if="nativeSignIn && tellsOfTheSetup"
                   :progress="nativeSetup.state.value?.progress ?? ''"
                   :auth-url="nativeSetup.state.value?.authUrl ?? null"
                   :error="nativeSetup.error.value"
