@@ -51,14 +51,14 @@ const kinds = (state: TranscriptState): string[] => state.items.map((item) => it
 
 describe('a notice kept while everything is paused', () => {
   const NOTICE = 'A background task has ended.\n\n<task-notification>b1</task-notification>'
-  const row = async (over: Partial<QueuedItem> = {}, withItsNextMessage = false) => {
+  const row = async (over: Partial<QueuedItem> = {}, more: object = {}) => {
     const item = queued({
       text: NOTICE,
       appNotice: 'background-work-that-ended-in-a-pause',
       ...over,
     })
     const html = await renderToString(
-      createSSRApp({ render: () => h(QueuedMessage as never, { item, withItsNextMessage }) }),
+      createSSRApp({ render: () => h(QueuedMessage as never, { item, ...more }) }),
     )
     expect(html).not.toContain('task-notification')
     return html
@@ -91,11 +91,12 @@ describe('a notice kept while everything is paused', () => {
   })
 
   it('promises nothing about Resume once it goes with the next message, or was cancelled', async () => {
-    const later = await row({}, true)
-    expect(later).toContain('it goes before the next message')
+    const stopped = await row({}, { withItsNextMessage: true })
+    const running = await row({}, { holdDisclosure: { withTheNextMessage: true } })
+    for (const html of [stopped, running]) expect(html).toContain('it goes before the next message')
     const cancelled = await row({ outcome: 'cancelled' })
     expect(cancelled).toContain('you cancelled it')
-    for (const html of [later, cancelled]) {
+    for (const html of [stopped, running, cancelled]) {
       expect(html).toContain('A background task has ended.')
       expect(html).not.toContain('Resume')
     }

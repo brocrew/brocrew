@@ -180,6 +180,8 @@ export interface QueuedMessageDisclosure {
   readonly holdReasonStatus?: 'current' | 'unavailable'
   /** Held until a model or effort pick has been applied. */
   readonly waitsForAPick?: PickOnItsWay
+  /** Starts no turn of its own, and goes with the next message. */
+  readonly withTheNextMessage?: true
   /** Required here; older ledger rows lack it. */
   kind: MailboxKind
   /**
