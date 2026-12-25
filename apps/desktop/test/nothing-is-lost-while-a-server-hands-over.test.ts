@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { createSessionStore } from '../src/main/db/session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import type { SessionLiveness } from '../src/shared/runtime-ipc'
 import { EventDelivery } from '../src/main/runtime/host-split/event-delivery'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
@@ -28,10 +29,17 @@ describe.each(['codex', 'claude'] as const)(
       run: (on: {
         f: ReturnType<typeof fixture>
         step: (name: string) => Promise<void>
+        /** Its turn is over there, and its program with it. */
+        ends: () => Promise<void>
         /** Meets the server on a new link, in this run of the app or, once it was closed, the next. */
         meet: () => Promise<unknown>
+        /** Looks again on the link there is, as the app does by itself. */
+        look: () => Promise<unknown>
+        /** What the window was told last of how it stands, or was answered. */
+        said: () => SessionLiveness | undefined
         /** Stops this run of the app here: what follows is neither said nor in the record. */
         dies: () => void
+        quits: () => Promise<void>
         steps: () => string[]
         isThere: () => Promise<void>
       }) => Promise<void>,
@@ -64,12 +72,14 @@ describe.each(['codex', 'claude'] as const)(
         handle.holdNextTurn()
         await say('Work.')
         await vi.waitFor(() => expect(f.world.store.theOpenTurn(id)).not.toBeNull())
-        if (how !== 'link lost') {
+        const quits = async () => {
           await app.recordOpenForQuit()
           await app.closeAll()
           f.close()
           gone = true
-        } else {
+        }
+        if (how !== 'link lost') await quits()
+        else {
           f.close()
           await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
         }
@@ -80,6 +90,10 @@ describe.each(['codex', 'claude'] as const)(
             .flatMap(({ event }) =>
               event.type === 'tool_call' && STEPS.includes(event.id) ? [event.id] : [],
             )
+        let answered: SessionLiveness | undefined
+        const look = async () => {
+          answered = (await app.checkServerStatus(id, sink)).liveness
+        }
         const meet = async () => {
           if (gone) await app.closeAll()
           f.nextLink()
@@ -89,7 +103,7 @@ describe.each(['codex', 'claude'] as const)(
             sink = new RecordingSink(`webContents:${runs.length}`)
             gone = false
           }
-          return app.checkServerStatus(id, sink)
+          return look()
         }
         await run({
           f,
@@ -97,7 +111,14 @@ describe.each(['codex', 'claude'] as const)(
             handle['push']({ type: 'tool_call', id: name, name: 'Bash', summary: `step ${name}` })
             await aTick()
           },
+          ends: async () => {
+            await handle.interrupt()
+            await aTick()
+          },
           meet,
+          look,
+          said: () => sink.liveness.at(-1) ?? answered,
+          quits,
           dies: () => {
             f.close()
             const file = join(f.world.folder, `left-${left.length}.sqlite`)
@@ -174,27 +195,144 @@ describe.each(['codex', 'claude'] as const)(
         await isThere()
       }))
 
-    it('has each once when one of them could not be written at first', async () =>
-      away('link lost', async ({ f, step, meet, steps }) => {
-        for (const name of STEPS) await step(name)
-        const { append } = f.world.store
-        let failed = false
-        const failing = vi.spyOn(f.world.store, 'append').mockImplementation((...row) => {
-          if (!failed && row[2].type === 'tool_call' && row[2].id === '3') {
-            failed = true
-            throw new Error('Fictional: the disk is full.')
-          }
-          append(...row)
-        })
-        await meet()
-        failing.mockRestore()
-        expect(steps()).toEqual(['1', '2', '4', '5', '6'])
-        f.close()
-        await vi.waitFor(async () => {
+    const NO_ROOM = {
+      state: 'disconnected',
+      detail: 'This conversation could not save the change: Error: Fictional: the disk is full.',
+    }
+    /** From this step on nothing can be written until there is room again; or only this one can't. */
+    const writingFails = (
+      f: ReturnType<typeof fixture>,
+      from: string,
+      { code = 'SQLITE_FULL', once = false } = {},
+    ) => {
+      const { append } = f.world.store
+      let fails = false
+      let failed = false
+      const failing = vi.spyOn(f.world.store, 'append').mockImplementation((...row) => {
+        const isIt = row[2].type === 'tool_call' && row[2].id === from
+        fails = isIt || (fails && !once && code === 'SQLITE_FULL')
+        if (fails && !(once && failed)) {
+          failed = true
+          throw Object.assign(new Error('Fictional: the disk is full.'), { code })
+        }
+        append(...row)
+      })
+      return () => failing.mockRestore()
+    }
+
+    it.each([
+      ['closed', false],
+      ['closed', true],
+      ['link lost', false],
+      ['link lost', true],
+    ] as const)(
+      'stops at the first that finds no room, and has all in order once there is some: %s, only one: %s',
+      async (how, once) =>
+        away(how, async ({ f, step, meet, look, said, steps, isThere }) => {
+          for (const name of STEPS) await step(name)
+          const thereIsRoom = writingFails(f, '3', { once })
           await meet()
-          expect(steps()).toEqual(['1', '2', '4', '5', '6', '3'])
-        })
+          await aTick()
+          expect(steps()).toEqual(['1', '2'])
+          expect(said()).toMatchObject(NO_ROOM)
+          thereIsRoom()
+          await look()
+          expect(steps()).toEqual(STEPS)
+          expect(said()?.detail).toBeUndefined()
+          expect(said()?.state).not.toBe('disconnected')
+          await isThere()
+        }),
+    )
+
+    it.each(['closed', 'link lost'] as const)(
+      'has all of one that is over there, too, when one of its steps found no room: %s',
+      async (how) =>
+        away(how, async ({ f, step, ends, meet, look, said, steps, isThere }) => {
+          for (const name of STEPS) await step(name)
+          await ends()
+          const thereIsRoom = writingFails(f, '3', { once: true })
+          await meet()
+          await aTick()
+          expect(steps()).toEqual(['1', '2'])
+          expect(said()).toMatchObject(NO_ROOM)
+          thereIsRoom()
+          await look()
+          expect(steps()).toEqual(STEPS)
+          await isThere()
+        }),
+    )
+
+    it('has all in order when the app is opened again after it stopped for want of room', async () =>
+      away('closed', async ({ f, step, meet, dies, steps, isThere }) => {
+        for (const name of STEPS) await step(name)
+        writingFails(f, '3', { once: true })
+        await meet()
+        dies()
+        expect(steps()).toEqual(['1', '2'])
+        await isThere()
       }))
+
+    it('stops as well at one that is told as it happens, and has the rest on the same link', async () =>
+      away('link lost', async ({ f, step, meet, look, said, steps, isThere }) => {
+        await meet()
+        const thereIsRoom = writingFails(f, '3', { once: true })
+        for (const name of ['1', '2', '3', '4']) await step(name)
+        expect(steps()).toEqual(['1', '2'])
+        expect(said()).toMatchObject(NO_ROOM)
+        for (const name of ['5', '6']) await step(name)
+        thereIsRoom()
+        await look()
+        // A call its agent is waiting for goes on.
+        expect(f.meetings.map(({ keepsCalls }) => keepsCalls)).toEqual([false, true])
+        expect(steps()).toEqual(STEPS)
+        await isThere()
+      }))
+
+    it.each([
+      ['there is room for the next ones', true],
+      ['there is room only once it is open again', false],
+    ] as const)(
+      'has all in order when one found no room as it happened and the app was quit: %s',
+      async (_when, once) =>
+        away('link lost', async ({ f, step, meet, look, quits, steps, isThere }) => {
+          await meet()
+          const thereIsRoom = writingFails(f, '3', { once })
+          for (const name of ['1', '2', '3', '4', '5']) await step(name)
+          expect(steps()).toEqual(['1', '2'])
+          await quits()
+          await step('6')
+          await meet()
+          if (!once) {
+            expect(steps()).toEqual(['1', '2'])
+            thereIsRoom()
+            await look()
+          }
+          expect(steps()).toEqual(STEPS)
+          await isThere()
+        }),
+    )
+
+    it.each(['handed over', 'told as it happens'] as const)(
+      'goes on past one that can never be written, and misses only that one: %s',
+      async (how) =>
+        away('link lost', async ({ f, step, meet, said, quits, steps }) => {
+          writingFails(f, '3', { code: 'SQLITE_CONSTRAINT' })
+          if (how === 'told as it happens') await meet()
+          for (const name of ['1', '2', '3', '4']) await step(name)
+          f.close()
+          await vi.waitFor(() => expect(said()?.state).toBe('disconnected'))
+          await meet()
+          const allButThat = ['1', '2', '4']
+          expect(steps()).toEqual(allButThat)
+          expect(said()?.state).not.toBe('disconnected')
+          await quits()
+          await step('5')
+          await meet()
+          expect(steps()).toEqual([...allButThat, '5'])
+          await step('6')
+          expect(steps()).toEqual([...allButThat, '5', '6'])
+        }),
+    )
 
     it('has each once when only the word that it took them is lost', async () =>
       away('closed', async ({ f, step, meet, dies, steps, isThere }) => {

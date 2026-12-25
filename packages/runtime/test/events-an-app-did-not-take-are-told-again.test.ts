@@ -5,6 +5,7 @@ import type { RuntimeEvent } from '../src/events'
 import {
   createRemoteRuntime,
   happenedAt,
+  isToldAgain,
   numberInRow,
   rowOfEvent,
   type RemoteRuntime,
@@ -63,7 +64,20 @@ async function running(older = false) {
     fromServer.pipe(toApp)
     const app = new RemoteLink(toApp, fromApp)
     const server = new RemoteLink(toServer, fromServer)
+    let beforeHandingOver = async () => {}
     if (older) anOlderHost(server)
+    else {
+      const handle = server.handle.bind(server)
+      vi.spyOn(server, 'handle').mockImplementation((op, run) =>
+        op !== 'turn.reconnect'
+          ? handle(op, run)
+          : handle(op, async (args, from) => {
+              const answer = await run(args, from)
+              await beforeHandingOver()
+              return answer
+            }),
+      )
+    }
     turns.bind(server)
     closing.push(() => {
       app.close()
@@ -72,6 +86,10 @@ async function running(older = false) {
     return {
       app,
       runtime: createRemoteRuntime('codex', app),
+      /** What happens there once it is decided what is handed over, and before that leaves. */
+      meanwhile: (happens: () => Promise<void>) => {
+        beforeHandingOver = happens
+      },
       /** What the app writes no longer arrives, its word that it took an event included. */
       muteTheApp: () => void fromApp.unpipe(toServer),
       /** What the server says is on its way until the returned call lets it arrive. */
@@ -367,6 +385,32 @@ describe('nothing is lost while it is handed over', () => {
     await f.push('while closed')
     const { events } = await meet(f, undefined, undefined, f.session)
     expect(words(events)).toEqual(['unwritten', 'while closed'])
+  })
+
+  it('keeps what the app could not write when a later one came before what was handed over', async () => {
+    const f = await closedAt('one', 'two')
+    const peer = f.peer()
+    peer.meanwhile(() => f.push('three'))
+    const met = await meet(f, peer)
+    expect(words(met.events)).toEqual(['one', 'two'])
+    takesAll(met, 'two')
+    await aTick()
+    expect(words((await meet(f)).events)).toEqual(['two', 'three'])
+  })
+
+  it('tells again on the same link what the app refused, and all that came after it', async () => {
+    const f = await closedAt()
+    const peer = f.peer()
+    const { session } = await meet(f, peer)
+    const events = session!.events()[Symbol.asyncIterator]()
+    await f.push('one')
+    await f.push('two')
+    wasStored((await events.next()).value as RuntimeEvent)
+    expect(isToldAgain((await events.next()).value as RuntimeEvent)).toBe(true)
+    await f.push('three')
+    await expect(events.next()).rejects.toThrow()
+    const again = await meet(f, peer, undefined, session)
+    expect(words(again.events)).toEqual(['two', 'three'])
   })
 
   it('does not take the numbers of an earlier start for those of the one in its place', async () => {
