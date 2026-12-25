@@ -28,6 +28,8 @@ const props = withDefaults(
     /** `contents` lets the row's parts sit in the list's own grid. */
     layout?: 'own' | 'contents'
     worker?: boolean
+    /** The line says only whose it is and what it is doing; when and where are on its hover. */
+    brief?: boolean
     cy?: ConversationRowCy
     /** Seconds the agent has been silent, from the owner's own counter, for the plate. */
     silentSeconds?: number
@@ -95,6 +97,8 @@ const compactParts = computed(() =>
 const hasPrefix = computed(() => !!(s.value.profile?.trim() || providerWord.value))
 const hasWord = computed(() => !!s.value.word?.trim())
 const beforeAge = computed(() => hasPrefix.value || hasWord.value)
+/** A row with no saved title yet says neither on this line, so it keeps its age. */
+const brief = computed(() => props.brief && props.row.canonical === true)
 const shortenProfileFirst = computed(
   () => (s.value.profile?.length ?? 0) > (s.value.word?.length ?? 0),
 )
@@ -203,7 +207,8 @@ const tailParts = computed(() =>
           'rail-standing-with-age': s.activityAt !== undefined,
           'rail-standing-canonical': props.row.canonical,
           'rail-standing-worker': props.worker,
-          'rail-standing-shorten-profile': props.worker && shortenProfileFirst,
+          'rail-standing-brief': brief,
+          'rail-standing-shorten-profile': (props.worker || brief) && shortenProfileFirst,
         }"
         :data-standing="s.standing"
         :aria-description="s.detail"
@@ -215,7 +220,7 @@ const tailParts = computed(() =>
             v-if="s.profile?.trim()"
             class="rail-standing-profile"
             :data-cy="props.cy.profile"
-            :title="s.profile"
+            :title="brief ? undefined : s.profile"
             >{{ s.profile }}</span
           ><span
             v-if="providerWord"
@@ -241,10 +246,13 @@ const tailParts = computed(() =>
               >
             </span></template
           ></span
-        ><span v-if="age !== null" class="rail-standing-age">
+        ><span v-if="!brief && age !== null" class="rail-standing-age">
           <span v-if="beforeAge" class="rail-standing-separator"> · </span>
           <time :title="`${age} · ${fullTime(s.activityAt!)}`">{{ age }}</time> </span
-        ><span v-if="tailParts.length > 0" class="rail-standing-tail" :data-cy="props.cy.place"
+        ><span
+          v-if="!brief && tailParts.length > 0"
+          class="rail-standing-tail"
+          :data-cy="props.cy.place"
           ><template v-for="(part, i) in tailParts" :key="part.key"
             ><template v-if="i > 0 || hasBefore"> · </template
             ><span :data-cy="part.cy" :title="part.hint">{{ part.text }}</span></template
@@ -533,7 +541,15 @@ const tailParts = computed(() =>
   /* A long folder must leave room for the state, age and start of the name. */
   max-width: max(0px, calc(100% - 8em));
 }
-.rail-standing-worker :is(.rail-standing-separator, .rail-standing-tail) {
+.rail-standing-brief .rail-standing-prefix {
+  max-width: none;
+}
+/* Where both are long, what it is doing has the larger part. */
+.rail-standing-brief .rail-standing-profile {
+  max-width: 40%;
+}
+:is(.rail-standing-worker, .rail-standing-brief)
+  :is(.rail-standing-separator, .rail-standing-tail) {
   white-space: pre;
 }
 .rail-worker-top {
