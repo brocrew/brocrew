@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { BUNDLE_SUFFIX } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import { useBundleImport } from '../lib/bundle-import'
 import { MAX_PATH_CHARS } from '../../../shared/text-budgets'
@@ -68,7 +67,7 @@ const restoreNote = computed<string | null>(() => {
         :maxlength="MAX_PATH_CHARS"
         class="mono bb-input"
         data-cy="library-bundle-path"
-        :placeholder="`a …${BUNDLE_SUFFIX} file Export wrote, or one somebody sent you`"
+        placeholder="Path to the exported file"
         @keyup.enter="restoreBundle"
       />
       <button class="bb-button" type="button" data-cy="library-bundle-choose" @click="chooseBundle">
