@@ -28,7 +28,7 @@ const said = (text: string): RuntimeEvent => ({ type: 'assistant_message', text,
 function anOlderHost(link: RemoteLink): void {
   const ask = link.ask.bind(link)
   vi.spyOn(link, 'ask').mockImplementation((op, args, signal) =>
-    ask(op, { ...(args as object), n: undefined }, signal),
+    ask(op, { ...(args as object), n: undefined, clock: undefined }, signal),
   )
   const handle = link.handle.bind(link)
   vi.spyOn(link, 'handle').mockImplementation((op, run) =>
@@ -37,10 +37,12 @@ function anOlderHost(link: RemoteLink): void {
 }
 
 /** The app puts what it is told into its record, as it comes; "unwritten" could not be. */
-function keeps(session: SessionHandle): void {
+function keeps(session: SessionHandle, told: RuntimeEvent[] = []): void {
   void (async () => {
-    for await (const event of session.events())
+    for await (const event of session.events()) {
+      told.push(event)
       if (words([event])![0] !== 'unwritten') wasStored(event)
+    }
   })().catch(() => {})
 }
 
@@ -53,10 +55,10 @@ function takesAll(
   session!.tookWhatWasHandedOver()
 }
 
-async function running(older = false) {
+async function running(older = false, onTheAppsMachine = false) {
   const fake = new FakeRuntime('codex')
   const start = vi.spyOn(fake, 'start')
-  const turns = turnOperations({ runtimeFor: () => fake })
+  const turns = turnOperations({ runtimeFor: () => fake, onTheAppsMachine })
   const peer = () => {
     const [fromApp, toServer, toApp] = [new PassThrough(), new PassThrough(), new PassThrough()]
     const fromServer = new PassThrough()
@@ -85,7 +87,7 @@ async function running(older = false) {
     })
     return {
       app,
-      runtime: createRemoteRuntime('codex', app),
+      runtime: createRemoteRuntime('codex', app, { onTheAppsMachine }),
       /** What happens there once it is decided what is handed over, and before that leaves. */
       meanwhile: (happens: () => Promise<void>) => {
         beforeHandingOver = happens
@@ -112,7 +114,8 @@ async function running(older = false) {
       approvalMode: 'auto',
       ...(replaces && { replaces }),
     })
-    keeps(session)
+    const told: RuntimeEvent[] = []
+    keeps(session, told)
     const handle = await start.mock.results.at(-1)!.value
     handle.holdNextTurn()
     await session.send('Work.')
@@ -122,7 +125,13 @@ async function running(older = false) {
       await aTick()
     }
     closing.push(() => void handle.close())
-    return { session, push }
+    /** When each of the words told so far happened, in minutes since `from`. */
+    const minutesOf = (from: number, events: readonly RuntimeEvent[] = told) =>
+      events.flatMap((event) => {
+        const at = happenedAt(event)
+        return words([event])!.map((text) => [text, at === undefined ? at : (at - from) / 60_000])
+      })
+    return { session, push, minutesOf }
   }
   return { first, peer, open, ...(await open()) }
 }
@@ -272,6 +281,101 @@ it('says when each happened however long the answer is on its way', async () => 
   arrives()
   const { events } = await again
   expect(events?.map((event) => happenedAt(event))).toEqual([evening + 60_000])
+})
+
+describe('held up on a link that froze and did not break', () => {
+  const evening = Date.parse('2027-01-10T22:00:00Z')
+  const minutes = (count: number) => vi.advanceTimersByTime(count * 60_000)
+  const atNight = () => vi.useFakeTimers({ toFake: ['Date', 'performance'], now: evening })
+
+  it('says when each happened, not when it arrived', async () => {
+    atNight()
+    const f = await running()
+    await f.push('awake')
+    const wakes = f.first.holdAnswers()
+    minutes(30)
+    await f.push('one')
+    minutes(60)
+    await f.push('two')
+    minutes(5)
+    wakes()
+    await aTick()
+    await f.push('awake again')
+    expect(f.minutesOf(evening)).toEqual([
+      ['awake', 0],
+      ['one', 30],
+      ['two', 90],
+      ['awake again', 95],
+    ])
+  })
+
+  it('says it after a sleep of the server too, in which its running clock stood still', async () => {
+    atNight()
+    const f = await running()
+    await f.push('one')
+    vi.setSystemTime(evening + 60 * 60_000)
+    await f.push('two')
+    expect(f.minutesOf(evening)).toEqual([
+      ['one', 0],
+      ['two', 60],
+    ])
+  })
+
+  /** The app was closed, and meets it again on a new link. */
+  const metAgain = async (freezes: 'after the meeting' | 'in the meeting') => {
+    atNight()
+    const f = await running()
+    f.first.app.close()
+    await aTick()
+    const next = f.peer()
+    let wakes = freezes === 'in the meeting' ? next.holdAnswers() : undefined
+    const met = next.runtime.reconnect(f.session.serverSessionKey, undefined, '/fictional-work')
+    if (freezes === 'after the meeting') {
+      await met
+      wakes = next.holdAnswers()
+    } else await aTick()
+    const told: RuntimeEvent[] = []
+    void met.then(({ session }) => keeps(session!, told))
+    return { push: f.push, wakes: wakes!, minutesOf: () => f.minutesOf(evening, told) }
+  }
+
+  it('says it as well when nothing was told between the meeting and the sleep', async () => {
+    const f = await metAgain('after the meeting')
+    minutes(20)
+    await f.push('one')
+    minutes(60)
+    f.wakes()
+    await aTick()
+    expect(f.minutesOf()).toEqual([['one', 20]])
+  })
+
+  it('never says one happened after it arrived, nor before an earlier one', async () => {
+    const f = await metAgain('in the meeting')
+    minutes(50)
+    await f.push('one')
+    minutes(5)
+    await f.push('two')
+    minutes(5)
+    f.wakes()
+    await aTick()
+    // Nothing came quickly, so the least late is the measure.
+    await f.push('three')
+    expect(f.minutesOf()).toEqual([
+      ['one', 60],
+      ['two', 60],
+      ['three', 60],
+    ])
+  })
+
+  it.each([
+    ['an older host, which does not say it', true, false],
+    ["a host on the app's machine", false, true],
+  ] as const)('leaves the time to the app for %s', async (_which, older, here) => {
+    atNight()
+    const f = await running(older, here)
+    await f.push('one')
+    expect(f.minutesOf(evening)).toEqual([['one', undefined]])
+  })
 })
 
 it.each([
