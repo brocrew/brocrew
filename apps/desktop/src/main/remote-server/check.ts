@@ -1,4 +1,4 @@
-import { serverStepFailed, withDeadline, type ModelChoice } from '@brobot2/runtime'
+import { serverStepFailed, type ModelChoice } from '@brobot2/runtime'
 import {
   agentHostVersion,
   AGENT_HOST_INSTALL_LIMIT_MS,
@@ -9,6 +9,8 @@ import {
 } from '@brobot2/shared/remote-server'
 import { askAgentHost, NoAnswer } from './ask'
 import { installAgentHost, OlderOneRunsATurn, SetupFailed } from './install'
+import { staysForItsWork, type TakingIn } from './older-program'
+import { arrivedFrom } from './session-link'
 import { SshFailed, type SshSeams } from './ssh'
 
 /** The agent host as this build of the app carries it. */
@@ -42,13 +44,10 @@ interface AgentHostCheckOptions {
   readonly startWait?: number
   /**
    * Run before an older agent host is replaced, which forgets every answer it still keeps: takes
-   * in the ones the app has not had yet, and says whether any conversation was asked about.
+   * in the ones the app has not had yet.
    */
-  readonly beforeReplacing?: () => Promise<boolean>
+  readonly beforeReplacing?: () => TakingIn
 }
-
-/** How long an older agent host is kept for the answers it still has. */
-const ANSWERS_LIMIT_MS = 30_000
 
 /** The check running for each server connection, and how many callers still wait for it. */
 interface Shared {
@@ -129,23 +128,22 @@ async function checkOnce(
         throw error
       })
     let running = await status()
+    let stays = false
     if (
       options.beforeReplacing &&
       running !== null &&
       running.version !== program.version &&
       running.running === 0
     ) {
-      // An answer that never arrives, as from an agent host that is stuck, doesn't keep it in place.
-      const asked = await withDeadline(
-        options.beforeReplacing(),
-        ANSWERS_LIMIT_MS,
-        'the agent host',
-      ).catch(() => true)
+      stays = await staysForItsWork(connection, options.beforeReplacing, () =>
+        arrivedFrom(connection),
+      )
       // An answer taken in can let the next message go to it.
-      if (asked) running = await status()
+      running = await status()
     }
-    // An older one that runs a turn stays for it, and answers the app meanwhile.
-    if (running?.version !== program.version && !(running !== null && running.running > 0))
+    // One that runs a turn, or still has work to hand over, stays and answers the app meanwhile.
+    stays ||= running !== null && running.running > 0
+    if (running?.version !== program.version && !stays)
       await installAgentHost(host, connection, program.bytes, ssh, options).catch((error) => {
         if (!(error instanceof OlderOneRunsATurn)) throw error
       })
