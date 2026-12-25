@@ -90,6 +90,7 @@ export function conversationRowView(
       ? workerName(row.worker, agents.identities)
       : null
   const worker = !!row.worker
+  const profile = !row.brobot && (identity || (row.named && !worker)) ? (known ?? row.label) : null
   const workerTop = worker && !identity
   const word = worker && !row.brobot ? workerState(row.word, row.named) : row.word
   return {
@@ -103,7 +104,7 @@ export function conversationRowView(
     topWord: workerTop ? workerState(row.word, row.named) : undefined,
     topWordHint: workerTop ? (row.detail ?? workerState(row.word, row.named)) : undefined,
     status: {
-      profile: !row.brobot && (identity || (row.named && !worker)) ? (known ?? row.label) : null,
+      profile,
       provider: row.brobot || !identity ? (row.provider as Provider | null) : null,
       server: row.brobot || !identity ? row.server : null,
       word: row.brobot || !worker || identity ? word || null : null,
@@ -114,7 +115,7 @@ export function conversationRowView(
       elsewhere: row.elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,
       place: row.place,
       hint: [
-        !row.brobot && row.named ? row.label : null,
+        !row.brobot && row.named ? row.label : profile,
         row.provider ? providerLabel(row.provider as Provider) : null,
         row.server,
         row.detail ?? word,
