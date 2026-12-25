@@ -317,16 +317,16 @@ describe('Since you were last here', () => {
     expect(m.q('since-last-here').title).toBe('See all in Recent activity')
   })
 
-  it('says nothing finished or failed only over a whole read', () => {
+  it('says no tasks were reported only over a whole read', () => {
     const { m } = box([line('started', 2)], NOW - 10 * MINUTE)
-    expect(m.q('since-summary').textContent).toContain('nothing finished or failed')
+    expect(m.q('since-summary').textContent).toContain('no tasks reported done or failed')
     expect(m.all('since-some-missing')).toHaveLength(0)
   })
 
   it('a read made only in part claims no absence, and says some may be missing', () => {
     for (const read of [{ rowsUnread: 2 }, { ledgersSkipped: 1 }]) {
       const { m } = box([line('started', 2)], NOW - 10 * MINUTE, read)
-      expect(m.q('since-summary').textContent).not.toContain('nothing')
+      expect(m.q('since-summary').textContent).not.toContain('no tasks')
       expect(m.q('since-some-missing').textContent).toContain('some may be missing')
       unmountAll()
     }
@@ -334,7 +334,7 @@ describe('Since you were last here', () => {
 
   it('a read stopped at its newest lines, all starts and stops, claims no absence', () => {
     const { m } = box([line('started', 2), line('stopped', 3)], NOW - 10 * MINUTE, {}, true)
-    expect(m.q('since-summary').textContent).not.toContain('nothing')
+    expect(m.q('since-summary').textContent).not.toContain('no tasks')
     expect(m.q('since-some-missing').textContent).toContain('some may be missing')
   })
 

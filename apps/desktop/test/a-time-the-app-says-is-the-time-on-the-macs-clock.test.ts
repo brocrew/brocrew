@@ -725,7 +725,9 @@ describe('§2 · every time the app says is the Mac’s, in the person’s own l
     // (a) when the box starts — 22:45 at +5:45.
     readLocalTimeFrom(() => Z_NP)
     const words = sinceSaid()
-    expect(words).toBe(`Today, since ${said(CLOCK, to, 20_700_000)} · nothing finished or failed`)
+    expect(words).toBe(
+      `Today, since ${said(CLOCK, to, 20_700_000)} · no tasks reported done or failed`,
+    )
     // (b) the pane's date — 01:45:00 on Oct 2.
     const html = await paneHtml()
     expect(html).toContain('hello there')
@@ -749,7 +751,7 @@ describe('§2 · every time the app says is the Mac’s, in the person’s own l
     readLocalTimeFrom(() => null)
     const own = sinceSaid()
     expect(own).toBe(
-      `Today, since ${new Date(to).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · nothing finished or failed`,
+      `Today, since ${new Date(to).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · no tasks reported done or failed`,
     )
     if (!RUNTIME_IS_NEPAL) expect(own).not.toBe(words)
     const ownHtml = await paneHtml()
