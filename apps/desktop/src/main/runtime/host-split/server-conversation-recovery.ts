@@ -23,6 +23,7 @@ import type { SessionEnding } from '../session-disclosures'
 import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import { tellTheHandle } from './tell-the-handle'
 import type { Launching } from './launching'
+import { somethingRunnableIsHeld } from './deliveries'
 import type { HeldQueue } from './held-queue'
 import type { LaunchRegistry } from '../launch-registry'
 import type { RegistrationAndLedger } from './registration-and-ledger'
@@ -630,12 +631,13 @@ export class ServerConversationRecovery {
         }
         // What waited as BroCrew was closed goes in, as at any other start.
         if (!live) this.host.putBackWhatWaitedForThisStart(session)
-        // Its server was away as it was to hear that work it gave is unconfirmed, and nothing else
-        // starts the queue of a conversation met again idle.
+        // Nothing else starts the queue of a conversation met again idle. A notice that work it gave
+        // is unconfirmed goes whatever else is held.
         if (
           session.mailbox.some(
             ({ authorship }) => authorship.appNotice === 'a-given-brief-could-not-start',
-          )
+          ) ||
+          (live && somethingRunnableIsHeld(session))
         )
           this.host.flushQueued(session)
       }
