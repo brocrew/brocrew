@@ -26,9 +26,7 @@ The Mac download is signed. It is also notarized by Apple. These steps install t
 3. On the **Codex** card, do the same with your OpenAI key.
 4. Press **Check it works** on each card. Claude's check sends one short message, which costs a tiny amount; Codex's model-list check costs nothing.
 
-BroCrew seals each key it saves with a key kept in your Mac's Keychain. To change a key, save the new one in the same place. To stop using a key, remove it there.
-
-**The Keychain may ask** whether BroCrew may use "@brobot2/desktop Safe Storage". On your own Mac, enter your login password and choose **Always Allow**: that is how BroCrew opens the keys it saved. On someone else's Mac, choose **Deny**.
+BroCrew keeps the keys you save in one file, `api-keys.json`, in its data folder. It isn't encrypted: any program running as you can read it. To replace or remove a key, open its connection in **Settings → Providers**.
 
 ## Your first conversation
 

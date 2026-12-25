@@ -30,9 +30,9 @@ Additional providers are planned.
 
 ![The Waiting on you list with a pending request.](docs/images/waiting-on-you.png)
 
-Approval behaviour depends on the provider. In Ask mode, Claude asks when its permission system requires approval, and Codex can run commands inside its own sandbox without asking (on Windows, unless you have set that sandbox up, it asks before every command and file change). When approval is needed, you see the request and its exact action before it runs. See [Safety](docs/safety.md).
+Approval behaviour depends on the provider. In Ask mode, Claude asks when its permission system requires approval, and Codex can run commands inside its own sandbox without asking (on Windows, unless you have set that sandbox up, it asks before every command and file change). When approval is needed, you see the request before it runs. If approving covers more than is shown, BroCrew says so. See [Safety](docs/safety.md).
 
-![An approval request: the action is shown in full, with Approve, Deny and Cancel turn.](docs/images/approval.png)
+![An approval request, with Approve, Deny and Cancel turn.](docs/images/approval.png)
 
 **4. Read the result.** A finished piece of work comes back with its outcome, what was checked, what wasn't, and where the files are.
 

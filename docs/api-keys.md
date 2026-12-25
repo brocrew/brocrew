@@ -25,24 +25,18 @@ New conversations start on the key. A conversation that is already running goes 
 
 ## What BroCrew does with your keys
 
-On a Mac, BroCrew hands your Anthropic key to Claude without putting it anywhere an agent's commands can see. On Windows the key is in the Claude CLI's own environment: the CLI keeps it out of the commands it runs, but a command running as you could still read it from there. Codex keeps your OpenAI key in a file in BroCrew's data folder, readable by your user account, so any command an agent runs could read it, even one Codex runs in its sandbox without asking you.
+Agents run as you, so the commands they run can read your keys. Give agents a key you are comfortable with them using, and watch what it spends in the provider's dashboard.
 
 **Where BroCrew keeps them:**
-- BroCrew keeps the keys you save in one file, `api-keys.json`, in its data folder, the way Claude Code and Codex keep theirs. On macOS and Linux only your user account can read it; on Windows it has your user folder's permissions. Any program running as you can read it.
+- BroCrew keeps the keys you save in one file, `api-keys.json`, in its data folder. It isn't encrypted: any program running as you can read it. On macOS and Linux no other user account can; on Windows it has your user folder's permissions.
 - Recovery copies never include it, and a restore leaves it as it is.
 - The window is never sent a key. It is told only whether one is saved, since when, and whether it can be used.
-- No log, error, event or transcript carries a key.
+- BroCrew itself writes a key into no log, error, event or transcript.
 - BroCrew sends a key nowhere but to that provider's own program on your computer, and to the provider when you press **Check it works**.
 
-**How Claude gets its key:**
-- **On a Mac,** through a pipe BroCrew opens for each start. The Claude CLI reads the key once, so it is never in an environment, and the agent's shell, hooks and MCP servers never see it.
-- **On Windows,** the CLI can't read such a pipe, so BroCrew hands the key over in the CLI's environment, beside a switch Claude Code [documents](https://code.claude.com/docs/en/env-vars) for apps that embed it. With that switch, the CLI removes the key from the environment of everything it runs. A same-user command that reads the CLI's own environment could still find it.
+**How Claude gets its key:** in the environment of the Claude program, each time BroCrew starts it.
 
-**How Codex gets its key:**
-- BroCrew logs each Codex profile in with the key, through Codex's own login. The key reaches Codex on its standard input, never in a command line or an environment.
-- Codex then keeps the key in that profile's `auth.json`, in BroCrew's data folder, readable only by your user account. Saving or removing the key logs every Codex profile in or out right away. A profile BroCrew couldn't reach then is brought in line when it next starts.
-
-**What no key setting protects against:** your agents run as you, with your permissions. Give agents a key you are comfortable with them using, and watch what it spends in the provider's dashboard.
+**How Codex gets its key:** through Codex's own login, each time BroCrew starts it. Codex keeps it in memory only; nothing is written in the profile's folder.
 
 ## If a key stops working
 
@@ -62,6 +56,6 @@ An agent that gave work to the refused one is told that a person needs to check 
 Press **Remove** under **API key** on the card.
 
 - **Claude:** new conversations no longer use the key.
-- **Codex:** BroCrew logs every Codex profile out of the key.
+- **Codex:** new conversations no longer use the key.
 
 To stop a key working anywhere, delete it in the provider's dashboard too.
