@@ -588,7 +588,10 @@ it('shows the Windows installer, told all users, for the default workspace in Pr
     // The window is told before it presses: nobody waits for BroCrew to open by itself.
     expect((await ask<UpdatesSnapshot>(UPDATES_CHANNELS.read)).installerShows).toBe(true)
     let atTheQuit: ReturnType<NonNullable<typeof updates>['closingToUpdate']> | null = null
-    fake.onQuit = () => (atTheQuit = updates!.closingToUpdate())
+    fake.onQuit = () => {
+      atTheQuit = updates!.closingToUpdate()
+      updates?.finishQuit()
+    }
     await ask(UPDATES_CHANNELS.restartWhenQuiet)
     await vi.waitFor(() => expect(fake.quits).toBe(1))
     expect(atTheQuit).toBe('an-installer-shows')
