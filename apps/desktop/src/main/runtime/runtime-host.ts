@@ -5199,6 +5199,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly heldQueue: HeldQueue = new HeldQueue(() => this.deps, {
     paused: () => this.everythingPaused.paused,
+    isToBeClosedThere: (id) => this.serverConversations.isToBeClosedThere(id),
     anEarlierPressIsUnsettled: (conversation, pressed) =>
       this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed),
     aContinuationLetGo: (...args) => this.restartCuts.aContinuationLetGo(...args),
@@ -5527,9 +5528,11 @@ export class RuntimeHost implements LiveHost {
       this.noteUserCommand(id, 'interrupted', by)
       return this.interrupt(id, by)
     },
-    close: (id, by) => {
-      this.noteUserCommand(id, 'closed', by)
-      return this.close(id, by)
+    close: (id, by) => this.close(id, by),
+    noteClosed: (id, by) => {
+      if (this.serverConversations.isToBeClosedThere(id))
+        this.ledgerWrites.writeIntoItsLedger(id, { type: 'user_command', command: 'closed' })
+      else this.noteUserCommand(id, 'closed', by)
     },
     release: (id) => this.limitHold.deliverReleasedUsageMail(id),
     compactBeforeTheNextInput: (session) =>
