@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { aServiceWorld } from './helpers/a-service-world'
+import { acceptedGive, aServiceWorld } from './helpers/a-service-world'
 import { footerCandidateReads } from './helpers/snapshot-window-reads'
 import { pollUntil } from './helpers/test-timing'
 import { TURN_BLOCK_WORDS } from '../src/main/runtime/what-this-app-adds-to-a-turn'
@@ -19,16 +19,18 @@ afterEach(async () => {
 it('a Send goes on once the helper list is slow, asks the reader nothing more, and says only less', async () => {
   const world = aServiceWorld()
   worlds.push(world)
-  world.anAgent('fictional', 'normal')
+  world.anAgent('giver', 'normal')
+  world.anAgent('helper', 'normal')
   const reads = footerCandidateReads(world.store, world.db)
   const asked: string[] = []
+  let holding = false
   let release!: () => void
   const held = new Promise<void>((resolve) => (release = resolve))
   const host = world.aHost({
     ...reads,
     windowReader: {
       async read(query, signal) {
-        if (query.kind === 'turn-block-candidates') {
+        if (holding && query.kind === 'turn-block-candidates') {
           asked.push(query.sessionId)
           await held
         }
@@ -37,20 +39,24 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
       close: () => reads.windowReader!.close(),
     },
   })
-  const { sessionId: conversation } = await host.createSession(
-    { provider: 'claude', profileId: 'fictional', cwd: world.folder, approvalMode: 'auto' },
-    world.window,
+  // A giver with a helper holding open work: once the giver's own list is read, the helper's would
+  // be asked for next.
+  const giver = await world.aPersonOpens(host, 'giver')
+  acceptedGive(await world.gives(host, giver, 'helper'))
+  await pollUntil(
+    () => world.sent.some((one) => one.as === 'helper'),
+    'the helper to be handed its brief',
   )
   const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   let answered = false
   try {
-    const sending = host.send(conversation, 'Go on without the list', world.window).then(() => {
+    holding = true
+    const sending = host.send(giver, 'Go on without the list', world.window).then(() => {
       answered = true
     })
     await pollUntil(() => asked.length > 0, 'the helper list to be asked for')
     // The read is held back and stays so: the Send is answered by the limit, not by the read.
     await pollUntil(() => answered, 'the Send to go on', { timeoutMs: 6_000 })
-    const askedAtTheLimit = asked.length
     await sending
     await pollUntil(
       () => world.sent.some((one) => one.words.includes('Go on without the list')),
@@ -62,14 +68,15 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
     expect(whatThisAppAdded(words)).toContain('list_tasks shows the work you gave.')
     expect(words).not.toContain(TURN_BLOCK_WORDS.helpersHeading)
     expect(words).not.toContain(TURN_BLOCK_WORDS.nobody)
+    // The held read ends after the limit: the helper's list, which would be asked for next, is not.
     release()
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(asked).toHaveLength(askedAtTheLimit)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(asked).toEqual([giver])
     expect(
       warned.mock.calls.filter((call) =>
-        String(call[0]).startsWith(`turn block limit passed for ${conversation} after `),
+        String(call[0]).startsWith(`turn block limit passed for ${giver} after 1 reads`),
       ),
-    ).not.toHaveLength(0)
+    ).toHaveLength(1)
   } finally {
     release()
   }
