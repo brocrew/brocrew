@@ -229,6 +229,10 @@ function submit(...message: Parameters<NonNullable<typeof props.submit>>): Promi
   view.value?.toNewest()
   return props.submit!(...message)
 }
+function goAhead(): void {
+  view.value?.toNewest()
+  emit('endPlanMode', goAheadMessage)
+}
 
 /** The parent focuses this after a start from the new-conversation screen. */
 const composer = ref<InstanceType<typeof PromptComposer> | null>(null)
@@ -705,7 +709,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
                     : 'Wait for the current turn to finish, then start work.'
             "
             data-cy="plan-go-ahead-button"
-            @click="emit('endPlanMode', goAheadMessage)"
+            @click="goAhead"
           >
             {{ goAheadLabel }}
           </button>

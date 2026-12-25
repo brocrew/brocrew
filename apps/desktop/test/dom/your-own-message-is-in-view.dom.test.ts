@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { applyEvent } from '../../src/renderer/src/lib/transcript'
-import { mount, paneProps, record, unmountAll } from './harness'
+import { META, mount, paneProps, record, unmountAll } from './harness'
 import { scrollLines } from './scroll-lines'
 
 /** A person who scrolled up and sends sees their message; what others write moves nobody. */
@@ -88,6 +88,24 @@ it.each(SCREENS)(
     await expect.poll(fromEnd).toBeLessThanOrEqual(1)
   },
 )
+
+it('the button that starts work after a plan brings its message into view', async () => {
+  const ended = vi.fn()
+  const talk = reactive(record(LINES))
+  talk.meta = { ...META, provider: 'codex', planNeedsGoAhead: true }
+  const m = mount(ConversationPane, paneProps({ record: talk, onEndPlanMode: ended }), SCREENS[0])
+  await nextTick()
+  const box = m.q('transcript')
+  const fromEnd = () => Math.round(box.scrollHeight - box.scrollTop - box.clientHeight)
+  await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+  box.scrollTop -= 500
+  box.dispatchEvent(new Event('scroll'))
+  await nextTick()
+  expect(fromEnd()).toBeGreaterThan(400)
+  m.q('plan-go-ahead-button').click()
+  await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+  expect(ended).toHaveBeenCalledOnce()
+})
 
 it.each(SCREENS)('words from other agents move nobody, $width wide', async (screen) => {
   const { m, fromEnd, arrives } = await scrolledUp(screen)
