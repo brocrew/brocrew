@@ -435,7 +435,7 @@ export function useRuntimeNavigation({
       places.markArchived([id], archiveKey)
       historyMoved.value += 1
     } else if (!archived) {
-      if ((await store.look(id, 'again')) !== null) return { kind: 'ready', archive: null }
+      if ((await store.look(id)) !== null) return { kind: 'ready', archive: null }
       return { kind: 'refused', words: refusedToOpen(store.lookError.value) }
     }
     // A page already read is shown again only once the host has said the conversation is there.
