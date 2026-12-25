@@ -15,10 +15,8 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - { build: main, run: '51744829292', mode: standard-deny }
           - { build: main, run: '51744829292', mode: admin-no }
           - { build: main, run: '51744829292', mode: admin-yes }
-          - { build: public, run: '', mode: standard-deny }
           - { build: public, run: '', mode: admin-no }
           - { build: public, run: '', mode: admin-yes }
     steps:

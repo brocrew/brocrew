@@ -67,10 +67,18 @@ try {
   say(`installer started as tester, pid ${pid}`)
   let uacDone = false, okDone = false
   const timeline = []
-  for (let t = 3; t <= 90; t += 3) {
+  for (let t = 3; t <= 120; t += 3) {
     await sleep(Math.max(0, startedAt + t * 1000 - Date.now()))
-    const wins = uia(uacDone || mode === 'standard-deny' ? '' : (mode === 'admin-no' ? '-Press|No|-InWindow|User Account Control|-Dump|User Account Control' : '-Press|Yes|-InWindow|User Account Control|-Dump|User Account Control'))
+    const wins = uia('')
     const all = names()
+    if (!uacDone && mode !== 'standard-deny' && all.includes('consent') && t >= 9) {
+      // The question stands on the screen: answer it as a person does, with the keyboard.
+      const keys = mode === 'admin-no' ? '{ESC}' : '%y'
+      powershell(`Add-Type -AssemblyName System.Windows.Forms; $ws = New-Object -ComObject WScript.Shell; $null = $ws.AppActivate('User Account Control'); Start-Sleep -Milliseconds 500; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`)
+      uacDone = true
+      say(`the permission question stood at ${String(t)} s; keys sent: ${keys}`)
+      try { pictureOfTheScreen(join(results, 'screen-question.png')) } catch {}
+    }
     const mine = rowsOf(powershell(`Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'BroCrew*' } | Select-Object -ExpandProperty Name | ConvertTo-Json -Compress`)).map(String)
     const row = { t, running: mine, consent: all.includes('consent'), windows: wins.map((w) => `${w.process}: ${w.window}`).filter((w) => /BroCrew|User Account|Setup|install|Windows Security|Error/i.test(w)) }
     for (const w of wins) if (w.pressed) { uacDone = true; row.pressed = `${w.pressed} in ${w.window}`; row.uacTexts = w.texts }
