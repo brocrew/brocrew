@@ -143,6 +143,16 @@ describe('bringing a bundle back, from the Sessions page', () => {
     }
   })
 
+  it('the empty field’s hint fits in it', async () => {
+    const field = (await open()).q('library-bundle-path') as HTMLInputElement
+    const { font, paddingLeft, paddingRight } = getComputedStyle(field)
+    const pen = document.createElement('canvas').getContext('2d')!
+    pen.font = font
+    expect(pen.measureText(field.placeholder).width).toBeLessThanOrEqual(
+      field.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight),
+    )
+  })
+
   it('⛔ Restore stays off until there is a path, so it is never a control that cannot act (106)', async () => {
     const m = await open()
     const button = m.q('library-bundle-restore') as HTMLButtonElement
