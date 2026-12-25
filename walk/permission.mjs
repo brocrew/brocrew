@@ -60,6 +60,17 @@ try {
   if (!existsSync(feed)) writeFileSync(feed, 'provider: github\nowner: brocrew\nrepo: brocrew\n')
   summary.installedBefore = entries[0].DisplayVersion
   standIn = await startControlledTransport({ folder: results, initial: release, closed: true })
+  powershell('Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled False')
+  const probe = join(results, 'curl-as-tester.txt')
+  summary.curlAsTester = (() => {
+    try {
+      asTester('cmd.exe', ['/c', `curl.exe -sk -m 20 -x ${standIn.address} -o NUL -w %{http_code} https://api.github.com/repos/brocrew/brocrew/releases/latest > "C:\\Users\\Public\\curl-as-tester.txt" 2>&1`])
+      return 'started'
+    } catch (error) { return String(error).slice(0, 200) }
+  })()
+  await sleep(15_000)
+  summary.curlAsTesterResult = existsSync('C:\\Users\\Public\\curl-as-tester.txt') ? readFileSync('C:\\Users\\Public\\curl-as-tester.txt', 'utf8').slice(0, 200) : 'no file'
+  say(`curl as tester through the stand-in: ${summary.curlAsTesterResult}`)
   const data = 'C:\\Users\\tester\\AppData\\Roaming\\@brobot2\\desktop'
   const flags = [`--user-data-dir=${data}`, `--remote-debugging-port=${String(PORT)}`, `--proxy-server=${standIn.address}`, `--ignore-certificate-errors-spki-list=${standIn.spki}`]
   const pid = asTester(exe, flags)
