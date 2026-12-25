@@ -445,6 +445,14 @@ describe.skipIf(process.platform === 'win32')(
       return { door, add: (id: string, provider: Provider) => records.push(onTheBox(id, provider)) }
     }
     const setUpsDone = () => calls('done.log', 'server.mjs.XXXXXX')
+    /** A removal clears the server behind it: waits until the service is off and gone. */
+    const takenOff = () =>
+      vi.waitFor(() => {
+        expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+        expect(
+          existsSync(join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`)),
+        ).toBe(false)
+      })
 
     it('never installs or starts a removed connection again, though another is added on its server at once', async () => {
       say('linger', 'yes')
@@ -459,7 +467,7 @@ describe.skipIf(process.platform === 'win32')(
       const late = door.ownStanding(CONNECTION)
       await vi.waitFor(() => expect(calls('ssh.log', 'bridge')).toBe(asked + 1))
       await door.connections.remove(CONNECTION, 'claude')
-      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+      await takenOff()
       // Codex is added on the same server at once.
       add('c2', 'codex')
       const added = door.ownStanding('c2')
@@ -486,7 +494,27 @@ describe.skipIf(process.platform === 'win32')(
         auth: { state: 'unknown', reason: 'This connection was removed.' },
       })
       expect(calls('ssh.log', '')).toBe(asked)
-      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+      await takenOff()
+    })
+
+    it('lets a connection go while its server is still being cleared, its stopped check in plain words', async () => {
+      say('linger', 'yes')
+      const slow = deferredRelease()
+      const { door } = aDoorOnTheBox([[CONNECTION, 'claude']], { onTheServer: slow.promise })
+      expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
+      say('hold', '')
+      const asked = calls('ssh.log', 'bridge')
+      const late = door.ownStanding(CONNECTION)
+      await vi.waitFor(() => expect(calls('ssh.log', 'bridge')).toBe(asked + 1))
+
+      await door.connections.remove(CONNECTION, 'claude')
+      expect(unitOf(CONNECTION)).toEqual({ running: true, enabled: true })
+      expect((await late)?.auth).toMatchObject({ reason: 'This connection was removed.' })
+      expect(door.lastServerStanding(CONNECTION)).toBeUndefined()
+
+      rmSync(join(server, 'hold'))
+      slow.release()
+      await takenOff()
     })
 
     it.each(['still there', 'deleted meanwhile'] as const)(
@@ -499,7 +527,7 @@ describe.skipIf(process.platform === 'win32')(
         mkdirSync(memory, { recursive: true })
         writeFileSync(join(memory, 'MEMORY.md'), '- A fictional fact\n')
         await door.connections.remove(CONNECTION, 'claude')
-        expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+        await takenOff()
         if (folder === 'deleted meanwhile')
           rmSync(agentHostFolder(home, CONNECTION), { recursive: true })
 
@@ -532,7 +560,7 @@ describe.skipIf(process.platform === 'win32')(
       await removed
       rmSync(join(server, 'hold'))
       expect((await late)?.offered).toBe(false)
-      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+      await takenOff()
       expect(existsSync(join(agentHostFolder(home, CONNECTION), 'removed'))).toBe(true)
     })
 
@@ -581,10 +609,7 @@ describe.skipIf(process.platform === 'win32')(
         rmSync(join(server, 'hold-enable'))
         await vi.waitFor(() => expect(setUpsDone()).toBe(before + 1), { timeout: 10_000 })
 
-        expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
-        expect(
-          existsSync(join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`)),
-        ).toBe(false)
+        await takenOff()
         expect(unitOf('c2')).toEqual({ running: true, enabled: true })
         expect(calls('systemctl.log', `disable --now ${serviceName('c2')}`)).toBe(0)
       },
