@@ -30,10 +30,22 @@ const CHOOSE_BUNDLE_OPTIONS: OpenDialogOptions = {
   properties: ['openFile'],
 }
 
-const CHOOSE_ATTACHMENT_OPTIONS: OpenDialogOptions = {
-  title: 'Choose a file or folder to hand to the agent',
-  buttonLabel: 'Attach',
-  properties: ['openFile', 'openDirectory'],
+/**
+ * Only macOS has one window for files and folders. Asked for both, Windows and Linux show folders
+ * alone, so there the button offers files; a folder can be dropped on the message box.
+ */
+function chooseAttachmentOptions(platform: NodeJS.Platform): OpenDialogOptions {
+  return platform === 'darwin'
+    ? {
+        title: 'Choose a file or folder to hand to the agent',
+        buttonLabel: 'Attach',
+        properties: ['openFile', 'openDirectory'],
+      }
+    : {
+        title: 'Choose a file to hand to the agent',
+        buttonLabel: 'Attach',
+        properties: ['openFile'],
+      }
 }
 
 export const CHOOSE_WORKSPACE_OPTIONS: OpenDialogOptions = {
@@ -47,6 +59,7 @@ export function registerPickerIpc(
     owner: BrowserWindow | null,
     options: OpenDialogOptions,
   ) => Promise<{ canceled: boolean; filePaths: string[] }>,
+  platform: NodeJS.Platform = process.platform,
 ): void {
   ipcMain.handle('app:choose-cwd', async (event): Promise<ChosenCwd> => {
     const owner = BrowserWindow.fromWebContents(event.sender)
@@ -69,7 +82,7 @@ export function registerPickerIpc(
     'app:choose-attachment',
     async (event, input: { cwd?: string } = {}): Promise<ChosenAttachment> => {
       const owner = BrowserWindow.fromWebContents(event.sender)
-      const result = await pick(owner, CHOOSE_ATTACHMENT_OPTIONS)
+      const result = await pick(owner, chooseAttachmentOptions(platform))
       const picked = result.canceled ? undefined : result.filePaths[0]
       if (picked === undefined) return null
       const verdict = await classifyHandedPath(picked, input.cwd ?? '')
