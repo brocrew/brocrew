@@ -62,6 +62,8 @@ function fixture() {
       ledger: unexpected,
       // Cancelling one tells the conversation that made it.
       tell: async () => ({ delivery: 'held' }),
+      say: unexpected,
+      isArchived: () => false,
       brief: unexpected,
       give: unexpected,
       admit: (_, record) => record(),
