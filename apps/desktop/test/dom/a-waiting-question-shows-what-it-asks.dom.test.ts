@@ -216,3 +216,77 @@ describe('in a low window the row above the page leaves its room to the question
     expect(visible(phone.m.q('shelf-attention'))).toBe(true)
   })
 })
+
+it.each([320, 390])('the widest answer stays inside its question at %i px', async (width) => {
+  const { m, asks } = await page(width, 640, true)
+  const tool = 'mcp__plugin-chrome__create_browser_profile'
+  await asks({
+    ...claudes,
+    action: tool,
+    scope: {
+      ...claudes.scope,
+      grants: { allow_all_for_session: [{ kind: 'tool', tool }] },
+      availableDecisions: ['allow', 'allow_all_for_session', 'deny', 'cancel'],
+    },
+  } as unknown as Asked)
+  const card = m.q('permission-card').getBoundingClientRect()
+  const widest = m.q('permission-allow_all_for_session')
+  expect(widest.textContent).toContain('for this conversation')
+  for (const part of [widest, widest.querySelector('strong')!])
+    expect(part.getBoundingClientRect().right).toBeLessThanOrEqual(card.right)
+})
+
+it.each([
+  { when: 'the page grows in two steps', new: false, grows: [40, 80] },
+  { when: 'something new comes and the page grows', new: true, grows: [80] },
+  { when: 'the page grows past where the question rested', new: false, grows: ['past'] },
+  { when: 'they scroll while the page grows', new: false, grows: [80], atOnce: true },
+])('a reader a little past Approve is not pulled back when $when', async (then) => {
+  const { m, talk, box, fromEnd, asks } = await page(390, 380, true)
+  await asks(claudesWithAll)
+  const rested = box.scrollTop
+  const room = box.scrollHeight - box.clientHeight - rested
+  expect(room).toBeGreaterThan(150)
+  box.scrollTop = rested + 60
+  if (!then.atOnce) await settles()
+  if (then.new) {
+    applyEvent(talk.transcript, says('A word from beside it.'))
+    await settles()
+  }
+  for (const more of then.grows) {
+    m.host.style.height = `${380 + (more === 'past' ? room + 30 : Number(more))}px`
+    await settles()
+  }
+  if (then.grows[0] === 'past') expect(fromEnd()).toBeLessThanOrEqual(1)
+  else expect(box.scrollTop).toBeCloseTo(rested + 60, 0)
+})
+
+/** Claude's with its widest answer, which is taller than a phone's page. */
+const claudesWithAll = {
+  ...claudes,
+  scope: {
+    ...claudes.scope,
+    grants: { allow_all_for_session: [{ kind: 'tool', tool: 'Bash' }] },
+    availableDecisions: ['allow', 'allow_all_for_session', 'deny', 'cancel'],
+  },
+} as unknown as Asked
+
+it('a phone whose keyboard closes over a waiting question shows what is asked', async () => {
+  const { m, box, shows, asks } = await page(390, 380, true)
+  await asks(claudesWithAll)
+  expect(shows(m.q('permission-allow'))).toBe(1)
+  expect(shows(m.q('permission-detail'))).toBeLessThan(1)
+  m.host.style.height = '540px'
+  await settles()
+  expect(m.q('permission-card').getBoundingClientRect().height).toBeGreaterThan(box.clientHeight)
+  await expect.poll(() => shows(m.q('permission-detail'))).toBe(1)
+  expect(shows(m.q('permission-allow'))).toBe(1)
+
+  // Someone who has gone on to the last answer keeps it as the page grows again.
+  box.scrollTop = box.scrollHeight
+  await settles()
+  m.host.style.height = '560px'
+  await settles()
+  expect(shows(m.q('permission-allow_all_for_session'))).toBe(1)
+  expect(box.scrollHeight - box.scrollTop - box.clientHeight).toBeLessThanOrEqual(1)
+})
