@@ -333,6 +333,7 @@ it('ends a passed signed upgrade with the new build updating itself', () => {
   expect(last.getText(source)).toContain('mac-update-itself.mjs')
   const end = new Function(
     'summary',
+    'values',
     'spawnSync',
     'process',
     'candidate',
@@ -341,17 +342,21 @@ it('ends a passed signed upgrade with the new build updating itself', () => {
     'here',
     last.getText(source).replaceAll('import.meta.dirname', 'here'),
   )
-  for (const [success, sameCode, status, runs, exitCode] of [
-    [true, false, 0, 1, undefined],
-    [true, false, 1, 1, 1],
-    [true, false, null, 1, 1],
-    [false, false, 0, 0, undefined],
-    [true, true, 0, 0, undefined],
+  // A release has no markers, also when its tag sits on the same commit as the published one; only
+  // the made-up builds of a rehearsal carry them.
+  for (const [success, sameCode, marker, status, runs, exitCode] of [
+    [true, false, undefined, 0, 1, undefined],
+    [true, true, undefined, 0, 1, undefined],
+    [true, false, undefined, 1, 1, 1],
+    [true, false, undefined, null, 1, 1],
+    [false, false, undefined, 0, 0, undefined],
+    [true, true, 'mac-b-abc', 0, 0, undefined],
   ]) {
     const spawnSync = vi.fn(() => ({ status }))
     const fake = { execPath: '/node' }
     end(
       { success, sameCode },
+      { 'marker-b': marker },
       spawnSync,
       fake,
       { directory: '/candidate', source: 'abc' },

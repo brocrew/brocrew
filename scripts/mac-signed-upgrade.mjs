@@ -978,7 +978,7 @@ try {
   if (summary.success !== true) process.exitCode = 1
 }
 // The new build can itself update: its own check, on a clean install of the same signed files.
-if (summary.success && !summary.sameCode) {
+if (summary.success && !values['marker-b']) {
   const itself = [join(import.meta.dirname, 'mac-update-itself.mjs')]
   itself.push('--candidate', candidate.directory, '--candidate-source', candidate.source)
   itself.push('--evidence', join(evidenceRoot, 'update-itself'))
