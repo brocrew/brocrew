@@ -107,12 +107,14 @@ export function useConversationSignIn(
         profileSignIn.value,
         props.record.error,
         signInRefused.value ?? signInRefusedInWords.value,
+        props.record.sessionId,
       ] as const,
-    ([signIn, error, refused], before) => {
+    ([signIn, error, refused, sessionId], before) => {
       if (refused !== before?.[2]) signInRenewedFor.value = null
       if (signIn === null || (error === null && !refused)) return
-      if (signIn.auth === null || error !== before?.[1] || refused !== before?.[2])
-        void signIn.check()
+      // Another conversation can show the same error, or its refusal under the same row id.
+      const asked = before?.[1] === error && before[2] === refused && before[3] === sessionId
+      if (signIn.auth === null || !asked) void signIn.check()
     },
     { immediate: true },
   )
