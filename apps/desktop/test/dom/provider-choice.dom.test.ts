@@ -87,7 +87,7 @@ function fixture(codex: ModelList = list('codex')) {
     {
       providers: ['claude', 'codex'],
       shown: { provider: 'claude', model: 'claude-default', effort: null },
-      takeWords: 'Start on this',
+      takeWords: 'Use this model',
       take,
       lists,
       setUp: setup,
@@ -271,7 +271,7 @@ it('blocks an unknown provider even with retained models, and never relabels its
     providers: ['claude', 'codex'],
     shown: { provider: 'codex', model: 'codex-default', effort: null },
     readiness,
-    takeWords: 'Start on this',
+    takeWords: 'Use this model',
     take,
     lists,
   })

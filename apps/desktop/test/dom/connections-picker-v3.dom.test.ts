@@ -93,7 +93,7 @@ async function picker(
         ? {}
         : { connectionId: options.shownConnectionId }),
     },
-    takeWords: 'Start on this',
+    takeWords: 'Use this model',
     take,
     lists,
   })

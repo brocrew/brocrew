@@ -417,6 +417,7 @@ describe('§3 · the choices are reachable from THIS screen, and they reach the 
     await nextTick()
     expect((door.m.q('model-picker-face') as HTMLButtonElement).disabled).toBe(false)
     await openPicker(door.m)
+    expect(door.m.q('model-picker-take').textContent?.trim()).toBe('Use this model')
     // ⚠️ **Take IS disabled here, and that is a state about the DRAFT**: nothing is picked yet.
     expect((door.m.q('model-picker-take') as HTMLButtonElement).disabled).toBe(true)
     // …and it comes back the moment there is something to send, which is the other direction and
