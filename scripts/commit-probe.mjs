@@ -39,10 +39,16 @@ async function settle() {
   else spawnSync('sync')
   await sleep(20_000)
 }
-async function variant(name, { settled, autocheckpoint, passiveAfter, synchronous }) {
+async function variant(name, { settled, autocheckpoint, passiveAfter, synchronous, backup }) {
   const file = join(WORK, `${name}.sqlite`)
   const copySeconds = copy(BASE_DB, file)
   if (settled) await settle()
+  if (backup !== undefined) {
+    // As an install does: after the data is quiet, a backup of it is made, then the build starts and writes.
+    const began = Date.now()
+    const made = spawnSync('cp', backup === 'clone' ? ['-c', file, `${file}.backup`] : [file, `${file}.backup`])
+    say(name, 'backup', backup, 'status', made.status, 'in', Math.round((Date.now() - began) / 100) / 10, 's')
+  }
   const db = new DatabaseSync(file)
   db.exec('PRAGMA journal_mode = WAL')
   db.exec('PRAGMA journal_size_limit = 8388608')
@@ -77,16 +83,25 @@ async function variant(name, { settled, autocheckpoint, passiveAfter, synchronou
   const result = { name, settled, autocheckpoint, synchronous: JSON.stringify(sync), copySeconds, rows: rows.length, writesMs, commits, passiveCheckpointMs: passive, dbMB: Math.round(statSync(file).size / 1e6) }
   say(name, JSON.stringify({ ...result, commits: result.commits.map((c) => c.commitMs).join(',') }))
   rmSync(file, { force: true })
+  rmSync(`${file}.backup`, { force: true })
   rmSync(`${file}-wal`, { force: true })
   rmSync(`${file}-shm`, { force: true })
   return result
 }
 const results = []
-for (let round = 1; round <= 2; round++) {
-  results.push(await variant(`fresh-copy-as-the-app-r${round}`, { settled: false, autocheckpoint: 250 }))
-  results.push(await variant(`settled-as-the-app-r${round}`, { settled: true, autocheckpoint: 250 }))
-  results.push(await variant(`fresh-copy-no-inline-checkpoint-r${round}`, { settled: false, autocheckpoint: 0, passiveAfter: true }))
-  results.push(await variant(`settled-no-inline-checkpoint-r${round}`, { settled: true, autocheckpoint: 0, passiveAfter: true }))
-  results.push(await variant(`fresh-copy-synchronous-normal-r${round}`, { settled: false, autocheckpoint: 250, synchronous: 'NORMAL' }))
+if (WIN) {
+  for (let round = 1; round <= 2; round++) {
+    results.push(await variant(`fresh-copy-as-the-app-r${round}`, { settled: false, autocheckpoint: 250 }))
+    results.push(await variant(`settled-as-the-app-r${round}`, { settled: true, autocheckpoint: 250 }))
+    results.push(await variant(`fresh-copy-no-inline-checkpoint-r${round}`, { settled: false, autocheckpoint: 0, passiveAfter: true }))
+    results.push(await variant(`settled-no-inline-checkpoint-r${round}`, { settled: true, autocheckpoint: 0, passiveAfter: true }))
+    results.push(await variant(`fresh-copy-synchronous-normal-r${round}`, { settled: false, autocheckpoint: 250, synchronous: 'NORMAL' }))
+  }
+} else {
+  for (let round = 1; round <= 3; round++) {
+    results.push(await variant(`mac-no-backup-r${round}`, { settled: true, autocheckpoint: 250 }))
+    results.push(await variant(`mac-apfs-clone-backup-r${round}`, { settled: true, autocheckpoint: 250, backup: 'clone' }))
+    results.push(await variant(`mac-ordinary-copy-backup-r${round}`, { settled: true, autocheckpoint: 250, backup: 'copy' }))
+  }
 }
 writeFileSync(join(OUT, 'probe.json'), JSON.stringify(results, null, 1))

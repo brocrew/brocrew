@@ -86,7 +86,7 @@ jobs:
           if-no-files-found: warn
 
   probe:
-    if: ${{ contains(github.ref_name, 'probe') }}
+    if: ${{ contains(github.ref_name, 'probe-') && !contains(github.ref_name, 'probemac') }}
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
@@ -113,6 +113,33 @@ jobs:
         with:
           name: commit-probe
           path: C:\bc\probe\evidence
+
+  probemac:
+    if: ${{ contains(github.ref_name, 'probemac') }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: A made-up database of 200 conversations
+        shell: bash
+        env:
+          FS_CREATE: '1'
+          CONV: '200'
+        run: |
+          export FS_FILE="$HOME/probe/base/brobot2.sqlite" FS_CONV=200
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart-fill.test.ts --maxWorkers=1 > "$HOME/fill.log" 2>&1 || true
+          grep -q "FS filled" "$HOME/fill.log"; df -h "$HOME" | tail -1
+      - name: The same writes after an install-style backup (none, APFS clone, ordinary copy)
+        shell: bash
+        run: node scripts/commit-probe.mjs "$HOME/probe/base/brobot2.sqlite" "$HOME/probe/work" "$HOME/probe/evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: commit-probe-mac
+          path: ~/probe/evidence
 
   mac:
     if: ${{ contains(github.ref_name, '-mac-') }}
