@@ -20,7 +20,7 @@ import {
 } from '../../../../shared/work-report-contracts'
 import { moveOfferOf, moveOriginOf } from '../../../../shared/move-request'
 import { anActionAsked, questionFilesOf } from '../../../../shared/questions'
-import { splitQualified } from '../tool-inventory'
+import { ownToolOf } from '../tool-inventory'
 import { argumentExcerpt } from '../argument-excerpt'
 import { readAnsweredQuestion } from '../answered-question'
 import { pieceNumbersOf } from '../../../../shared/piece-called'
@@ -71,23 +71,21 @@ export function outgoingToolOf(
   summary: unknown,
 ): OutgoingWords['tool'] | null {
   const set = state.tools.set
-  if (typeof name !== 'string' || set === null || set.declared === null) return null
-  const split = splitQualified(set.naming, name)
-  if (split === null || split.server !== set.declared.server) return null
-  if (!set.declared.tools.some((tool) => tool.name === split.tool)) return null
-  return split.tool === 'reply_to_parent' ||
-    split.tool === 'message_agent' ||
-    split.tool === 'ask_question' ||
-    split.tool === 'request_action' ||
-    split.tool === 'pass_question_up' ||
-    split.tool === 'give_work' ||
-    split.tool === 'take_on_work'
-    ? split.tool
+  const own = ownToolOf(set, name)
+  if (own === null || !set?.declared?.tools.some((tool) => tool.name === own)) return null
+  return own === 'reply_to_parent' ||
+    own === 'message_agent' ||
+    own === 'ask_question' ||
+    own === 'request_action' ||
+    own === 'pass_question_up' ||
+    own === 'give_work' ||
+    own === 'take_on_work'
+    ? own
     : // `update_work` counts only with a `brief`: other updates write no `work_sent` row.
-      split.tool === 'update_work' &&
+      own === 'update_work' &&
         typeof summary === 'string' &&
         argumentExcerpt(summary, 'brief') !== null
-      ? split.tool
+      ? own
       : null
 }
 

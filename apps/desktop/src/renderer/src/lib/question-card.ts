@@ -18,6 +18,7 @@ import type {
   TranscriptItem,
   UserInputItem,
 } from './transcript'
+import type { Undone } from './transcript-tool-contracts'
 import { argumentExcerpt } from './argument-excerpt'
 import { pieceSays } from './relayed-turn'
 import { workIsWith, type WorkIsWith } from './where-the-work-is'
@@ -27,9 +28,11 @@ import {
   AN_UNNAMED_RECIPIENT,
   AN_UNRESOLVED_RECIPIENT,
   ITSELF_ADDRESSED,
+  whatItWasTold,
   withoutHandles,
 } from './outgoing-card'
 import { THIS_CONVERSATION_FIRST } from './from-outside'
+import { undoneBy, undoneWord } from './undone-call'
 import type { QueueQuestionContext } from './question-queue-contracts'
 import { sinceWords } from './queue-time'
 import { legacyQuestionFiles } from './legacy-question-files'
@@ -44,6 +47,7 @@ export type QuestionState =
   | 'not-answered'
   | 'closed'
   | 'receipt'
+  | Undone
   | 'failed'
   | 'did-not-finish'
 
@@ -57,6 +61,8 @@ export const QUESTION_STATE_WORD: Readonly<Record<QuestionState, string>> = {
   'not-answered': 'not answered · its conversation ended',
   closed: '',
   receipt: '',
+  'not-done': undoneWord('ask_question', 'not-done'),
+  'not-known': undoneWord('ask_question', 'not-known'),
   failed: 'failed',
   'did-not-finish': 'did not finish',
 }
@@ -221,12 +227,12 @@ function whoAnswersSaid(summary: string): OutgoingQuestion['to'] | null {
 }
 
 function stateInTheConversation(
-  item: Pick<ToolItem, 'result' | 'unfinished'>,
+  item: Pick<ToolItem, 'result' | 'unfinished' | 'told' | 'refusalRail'>,
   asked: OutgoingQuestion | null,
 ): QuestionState {
   if (asked === null) {
     if (item.result === null) return item.unfinished === true ? 'did-not-finish' : 'asking'
-    return item.result.ok ? 'receipt' : 'failed'
+    return item.result.ok ? (undoneBy(item) ?? 'receipt') : 'failed'
   }
   if (asked.answered === 'answered') return 'answered'
   if (asked.answered === 'rejected') return 'declined'
@@ -237,7 +243,7 @@ function stateInTheConversation(
 }
 
 export function questionInTheConversation(
-  item: Pick<ToolItem, 'summary' | 'result' | 'unfinished' | 'refusalRail'> &
+  item: Pick<ToolItem, 'summary' | 'result' | 'unfinished' | 'told' | 'refusalRail'> &
     Pick<TranscriptItem, 'at'>,
   tool: QuestionTool,
   asked: OutgoingQuestion | null,
@@ -302,9 +308,13 @@ export function questionInTheConversation(
     refused: asked?.refused ?? null,
     note: asked?.note ?? null,
     receipt:
-      (state === 'receipt' || state === 'failed') && item.result !== null
-        ? withoutHandles(item.result.summary)
-        : null,
+      item.result === null
+        ? null
+        : state === 'not-done' || state === 'not-known'
+          ? whatItWasTold(item.result, item.told)
+          : state === 'receipt' || state === 'failed'
+            ? withoutHandles(item.result.summary)
+            : null,
     where:
       asked?.toConversation === undefined
         ? null

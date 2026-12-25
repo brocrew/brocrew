@@ -66,14 +66,13 @@ const toggleOf = (m: Mounted): HTMLElement | null =>
   card(m).querySelector<HTMLElement>('[data-cy="exchange-toggle"]')
 
 describe('a question card that waits on nobody folds to one line', () => {
-  it('a refused call: closed, and the refusal is on the line', () => {
+  it('a refused call: closed, and the line says it was not asked', () => {
     const m = pane(refused('c1'))
     const toggle = toggleOf(m)!
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(words(toggle)).toContain('Which bakery should we pick')
     const state = card(m).querySelector<HTMLElement>('[data-cy="exchange-state"]')!
-    expect(words(state).startsWith('refused (name-the-piece-you-ask-about)')).toBe(true)
-    expect(state.title).toContain('refused (name-the-piece-you-ask-about)')
+    expect(words(state)).toBe('not asked')
     expect(m.all('question-card')).toHaveLength(0)
   })
 
@@ -102,7 +101,9 @@ describe('a question card that waits on nobody folds to one line', () => {
     expect(toggleOf(m)!.getAttribute('aria-expanded')).toBe('true')
     expect(visible(m.q('question-card'))).toBe(true)
     expect(words(m.q('question-words'))).toContain('Which bakery should we pick for Sunday?')
-    expect(words(m.q('question-card'))).toContain('refused (name-the-piece-you-ask-about)')
+    expect(words(m.q('question-card'))).toContain(
+      'Name the piece this question is about, by its label.',
+    )
   })
 })
 

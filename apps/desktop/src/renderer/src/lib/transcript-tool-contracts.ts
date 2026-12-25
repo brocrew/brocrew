@@ -29,6 +29,9 @@ export type PermissionOutcome = PermissionDecision['outcome']
  */
 export type NoPositiveBecause = NonNullable<PermissionRequestEvent['scope']['noPositiveBecause']>
 
+/** Of a call that did nothing: refused or never arrived, or lost on the way, so nobody knows. */
+export type Undone = 'not-done' | 'not-known'
+
 export interface ToolItem {
   run?: Partial<NativeRun>
   kind: 'tool'
@@ -53,6 +56,8 @@ export interface ToolItem {
   told?: RefusalTold
   /** The rail from the uniquely matched refusal row for this call. */
   refusalRail?: 'that-agent-is-you' | 'that-server-may-have-it'
+  /** Of a call to one of this app's tools that did nothing and has no card: "notes not saved". */
+  undone?: { readonly how: Undone; readonly says: string }
   /**
    * This call's target relative to the profile's memory store, which the row leads with. Set
    * only when the provider knows the store and a path field in the call's input resolves

@@ -1085,9 +1085,10 @@ describe('425 · a refusal carries its remedy', () => {
       const said = theNoticeFor(row).text
       expect(said).toContain('it can shorten the summary and give the path to the full version')
       expect(said).not.toContain('shorten-the-summary-and-attach-the-long-form')
-      // ⛔ **The facts a person was left with are all still there** — the remedy is beside them.
-      expect(said).toContain('reply_to_parent')
-      expect(said).toContain('summary-too-long')
+      // What didn't happen, in plain words: neither the tool's name nor the rule's.
+      expect(said).toMatch(/^Reply not sent · /)
+      expect(said).not.toContain('reply_to_parent')
+      expect(said).not.toContain('summary-too-long')
       expect(said).not.toContain(PERMANENCE_SAID['while-this-holds'])
       expect(said).not.toContain('retrying may work')
     })
@@ -1164,7 +1165,7 @@ describe('425 · a refusal carries its remedy', () => {
         theNoticeFor(rowSaying(null)).text,
         theNoticeFor(rowSaying('a-word-from-a-later-build')).text,
       ]
-      const before = 'refused: message_agent · a-rail'
+      const before = 'Message not sent'
       expect(drawn).toEqual([before, before, before])
       for (const line of drawn) expect(line).not.toContain('undefined')
       expect(drawn[2]).not.toContain('a-word-from-a-later-build')
@@ -1249,8 +1250,8 @@ describe('425 · a refusal carries its remedy', () => {
           rail,
         ).toBe(false)
         const drawn = theNoticeFor(row(rail)).text
-        expect(drawn, rail).toContain(`refused: ${tool} · ${rail}`)
-        expect(drawn, rail).toBe(theNoticeFor(row('a-rail')).text.replace('a-rail', rail))
+        expect(drawn, rail).toMatch(/^[A-Z][a-z -]+ not [a-z ]+/)
+        expect(drawn, rail).toBe(theNoticeFor(row('a-rail')).text)
       }
     })
   })

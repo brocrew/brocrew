@@ -1,4 +1,3 @@
-import { openWarningLine } from './open-warning-line'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
@@ -27,6 +26,12 @@ afterEach(async () => {
   unmountAll()
   await page.viewport(REAL.width, REAL.height)
 })
+
+/** The reason on its own: without the rule's name, and with a capital letter. */
+const onItsOwn = (receipt: string): string => {
+  const words = receipt.replace(/^refused \([^)]*\): /, '')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
 
 /** The receipt `agent-tools.ts` writes for `too-deep`, as the Claude cut leaves it. */
 const RECEIPT =
@@ -119,20 +124,16 @@ async function openTheAnswer(m: Mounted): Promise<void> {
   await nextTick()
 }
 
-describe('685 §2.1 · the notice quotes what the refused call was told', () => {
-  it('🔴 the act is ON the notice, drawn whole, inside what the notice says', async () => {
+describe('685 §2.1 · the row holds what the refused call was told', () => {
+  it('🔴 opened, the act is on the row, and no line stands beside it', async () => {
     const m = await aLivePane(async () => null)
-    const told = m.q('refusal-told')
-    const what = told.closest<HTMLElement>('[data-cy="what-the-notice-says"]')!
+    expect(m.all('what-the-notice-says')).toHaveLength(0)
+    m.q('tool-run-toggle').click()
+    await nextTick()
     await drawnReady()
-    await openWarningLine(what)
-    // ⛔ The receipt was cut at the row's bound, and the cut mark is the normalizer's — so it is not
-    // inside the quotation; *in part* says the words are the first part (`685`'s review).
-    expect(words(told)).toBe(
-      `· it was told, in part: “${RECEIPT.slice('refused (too-deep): '.length, -1)}”`,
-    )
+    const told = m.q('tool-output')
+    expect(words(told)).toBe(onItsOwn(RECEIPT))
     expect(words(told)).toContain(ACT)
-    expect(m.q('what-the-notice-says').contains(told)).toBe(true)
     assertDrawn(told, 'what the refused call was told')
   })
 
@@ -144,7 +145,7 @@ describe('685 §2.1 · the notice quotes what the refused call was told', () => 
           kind: 'notice',
           id: 'n1',
           level: 'warn',
-          text: 'refused: spawn_agent · too-deep',
+          text: 'Agent not created',
           at: 1,
         },
       },
@@ -152,7 +153,7 @@ describe('685 §2.1 · the notice quotes what the refused call was told', () => 
     )
     await nextTick()
     expect(m.all('refusal-told')).toHaveLength(0)
-    expect(words(m.q('what-the-notice-says'))).toBe('refused: spawn_agent · too-deep')
+    expect(words(m.q('what-the-notice-says'))).toBe('Agent not created')
   })
 })
 
@@ -226,7 +227,7 @@ describe('a refused give’s card offers the whole reason when its receipt was c
       return { parts: [{ text: WHOLE, dropped: 0 }], partsDropped: 0 }
     })
     const receipt = m.q('outgoing-receipt')
-    expect(words(receipt)).toBe(CUT)
+    expect(words(receipt)).toBe(onItsOwn(CUT))
     await drawnReady()
     // Every character the row kept is on the card: wrapped, nothing clipped.
     assertDrawn(receipt, 'the refusal reason on the opened card')
@@ -254,7 +255,7 @@ describe('a refused give’s card offers the whole reason when its receipt was c
   it('⛔ the control: a reason that fits its row is whole already, and offers nothing more', async () => {
     const short = 'refused (agent-did-not-start): that agent’s conversation could not be started.'
     const m = await theCard(short, true)
-    expect(words(m.q('outgoing-receipt'))).toBe(short)
+    expect(words(m.q('outgoing-receipt'))).toBe(onItsOwn(short))
     expect(m.all('outgoing-receipt-cut')).toHaveLength(0)
     expect(m.all('outgoing-whole-answer')).toHaveLength(0)
   })
@@ -279,7 +280,7 @@ describe('a refusal whose whole sentence the host kept is read whole on the card
   it('🔴 the opened card says the whole reason, remedy and all, with nothing more to press', async () => {
     const m = await opened({ text: SENTENCE, dropped: 0 })
     const receipt = m.q('outgoing-receipt')
-    expect(words(receipt)).toBe(LEAD + SENTENCE)
+    expect(words(receipt)).toBe(onItsOwn(SENTENCE))
     expect(words(receipt)).toContain(REMEDY)
     expect(words(receipt)).not.toContain('…')
     expect(m.all('outgoing-receipt-cut')).toHaveLength(0)
@@ -290,13 +291,13 @@ describe('a refusal whose whole sentence the host kept is read whole on the card
 
   it('🔴 one the host had to cut says so, and still offers the whole answer', async () => {
     const m = await opened({ text: SENTENCE.slice(0, 120), dropped: SENTENCE.length - 120 })
-    expect(words(m.q('outgoing-receipt'))).toBe(LEAD + SENTENCE.slice(0, 120))
+    expect(words(m.q('outgoing-receipt'))).toBe(onItsOwn(CUT))
     expect(words(m.q('outgoing-whole-answer'))).toBe('Show the whole answer')
   })
 
   it('⚑ the control: the same refusal kept by no host still reads the row’s cut receipt and its press', async () => {
     const m = await theCardOf(CUT)
-    expect(words(m.q('outgoing-receipt'))).toBe(CUT)
+    expect(words(m.q('outgoing-receipt'))).toBe(onItsOwn(CUT))
     expect(words(m.q('outgoing-whole-answer'))).toBe('Show the whole answer')
   })
 
@@ -323,8 +324,8 @@ describe('a refusal whose whole sentence the host kept is read whole on the card
   }
 })
 
-describe('a refusal whose whole sentence the host kept is quoted whole on its notice', () => {
-  it('🔴 the notice quotes the kept sentence, not the row’s cut receipt', async () => {
+describe('a refusal whose whole sentence the host kept is read whole on its row', () => {
+  it('🔴 the opened row says the kept sentence, not the cut receipt', async () => {
     const sentence = `${RECEIPT.slice('refused (too-deep): '.length, -2)} is 1, so ask a person to start it.`
     const r = record(
       EVENTS.map((event) =>
@@ -343,6 +344,8 @@ describe('a refusal whose whole sentence the host kept is quoted whole on its no
     const m = mount(ConversationPane, paneProps({ record: r }), REAL)
     await nextTick()
     await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(words(m.q('refusal-told'))).toBe(`· it was told: “${sentence} Fix it and call again.”`)
+    m.q('tool-run-toggle').click()
+    await nextTick()
+    expect(words(m.q('tool-output'))).toBe(onItsOwn(`${sentence} Fix it and call again.`))
   })
 })

@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
+import { applyEvent, createTranscript, type ToolItem } from '../src/renderer/src/lib/transcript'
+import { runLine, transcriptRows } from '../src/renderer/src/lib/tool-runs'
+import { undoneSays } from '../src/renderer/src/lib/undone-call'
+
+/** A call of this app's own tools that did nothing says so in plain words on its own row. */
+
+const ev = (event: Record<string, unknown>): TranscriptEvent => event as unknown as TranscriptEvent
+const TOOLS = ev({
+  type: 'tool_inventory',
+  naming: { prefix: 'mcp__', separator: '__' },
+  declared: {
+    server: 'brobot',
+    tools: TOOL_NAMES.map((name) => ({ name, description: '', parameters: [] })),
+  },
+  published: null,
+})
+const call = (id: string, tool: string, name = `mcp__brobot__${tool}`) =>
+  ev({ type: 'tool_call', id, name, summary: '{}' })
+const refusal = (tool: string, text?: string) =>
+  ev({
+    type: 'tool_refused',
+    tool,
+    rail: 'malformed-request',
+    permanence: 'permanent',
+    retryable: false,
+    remedy: null,
+    ...(text === undefined ? {} : { told: { text, dropped: 0 } }),
+  })
+const answer = (id: string, summary: string) => ev({ type: 'tool_result', id, summary, ok: true })
+const refused = (why: string) => `refused (malformed-request): ${why}`
+const AWAY =
+  'BroCrew is not connected right now, so this call was not carried out. It can be back …'
+const LOST =
+  'The connection to BroCrew was lost during this call, so it may or may not have been carried out. …'
+
+const items = (...events: TranscriptEvent[]) => {
+  const state = createTranscript()
+  for (const event of [TOOLS, ...events]) applyEvent(state, event)
+  return state.items
+}
+const lineOf = (...events: TranscriptEvent[]) => {
+  const rows = transcriptRows(items(...events))
+  expect(rows.map((row) => row.kind)).toEqual(['run'])
+  const [row] = rows
+  return runLine(row?.kind === 'run' ? row.members : [])
+}
+
+describe('a call that did nothing', () => {
+  it('has words for every tool, and none of them is a name from inside the app', () => {
+    for (const tool of TOOL_NAMES) {
+      expect(undoneSays(tool, 'not-done'), tool).toMatch(/^[a-z -]+ not [a-z ]+$/)
+      expect(undoneSays(tool, 'not-done'), tool).not.toBe(undoneSays('gone', 'not-done'))
+    }
+    expect(undoneSays('gone', 'not-done')).toBe('call not done')
+  })
+
+  it.each([
+    [refused('Name the agent.'), 'Agent not created'],
+    ['Not changed: the name is taken.', 'Agent not created'],
+    [AWAY, 'Agent not created'],
+    [LOST, 'Agent maybe created'],
+  ])('"%s" reads "%s" on its row, and no line stands beside it', (said, words) => {
+    const why = said.replace(/^refused \([^)]*\): /, '')
+    const line = lineOf(
+      call('a', 'create_agent'),
+      ...(said === AWAY || said === LOST ? [] : [refusal('create_agent', why)]),
+      answer('a', said),
+    )
+    expect(line).toMatchObject({ head: words, amiss: [] })
+  })
+
+  it('stands beside other calls in place of its name, and is counted', () => {
+    const line = lineOf(
+      call('a', 'Read', 'Read'),
+      answer('a', 'ok'),
+      ...['b', 'c'].flatMap((id) => [
+        call(id, 'update_work'),
+        refusal('update_work', 'Name one piece.'),
+        answer(id, refused('Name one piece.')),
+      ]),
+    )
+    expect(line).toMatchObject({
+      head: '3 tool calls',
+      detail: 'Read',
+      undone: ['work not updated ×2'],
+      amiss: [],
+    })
+  })
+
+  it('says how many when they are of several kinds, for a row has no room for each', () => {
+    const line = lineOf(
+      ...['update_work', 'write_own_notes'].flatMap((tool) => [
+        call(tool, tool),
+        refusal(tool, 'No.'),
+        answer(tool, refused('No.')),
+      ]),
+      call('c', 'create_agent'),
+      answer('c', LOST),
+    )
+    expect(line).toMatchObject({
+      head: '3 tool calls',
+      detail: '',
+      undone: ['2 not done', 'agent maybe created'],
+    })
+  })
+
+  it('refused twice at once under one rule, each call takes its own reason', () => {
+    const rows = items(
+      call('a', 'update_work'),
+      call('b', 'update_work'),
+      refusal('update_work', 'Name one piece.'),
+      refusal('update_work', 'Say what changed.'),
+      answer('b', refused('Say what changed.')),
+      answer('a', refused('Name one piece.')),
+    )
+    expect(rows.map((row) => (row as ToolItem).told?.text)).toEqual([
+      'Name one piece.',
+      'Say what changed.',
+    ])
+  })
+
+  it('a refusal recorded before its sentence was kept is matched by its rule', () => {
+    const line = lineOf(
+      call('a', 'rename_conversation'),
+      refusal('rename_conversation'),
+      answer('a', refused('Give it a title.')),
+    )
+    expect(line.head).toBe('Conversation not renamed')
+  })
+
+  it("another program's tool that answers in the same words is left alone", () => {
+    const line = lineOf(call('a', 'x', 'mcp__other__create_agent'), answer('a', refused('No.')))
+    expect(line).toMatchObject({ head: 'mcp__other__create_agent', undone: [], amiss: [] })
+  })
+
+  it('a refusal whose call has left the window keeps one plain line', () => {
+    const [row] = items(refusal('create_agent', 'Name the agent.'))
+    expect(row).toMatchObject({ kind: 'notice', text: 'Agent not created' })
+  })
+})

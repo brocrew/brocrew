@@ -1,11 +1,7 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import type { WorkSentEvent } from '../src/shared/task-contracts'
 import { describe, expect, it } from 'vitest'
-import {
-  applyEvent,
-  type NoticeItem,
-  type TranscriptState,
-} from '../src/renderer/src/lib/transcript'
+import { applyEvent, type TranscriptState } from '../src/renderer/src/lib/transcript'
 import { drawsAsACard } from '../src/renderer/src/lib/draws-as-a-card'
 import { inACard } from '../src/renderer/src/lib/from-outside'
 import { joinsARun, transcriptRows } from '../src/renderer/src/lib/tool-runs'
@@ -370,7 +366,7 @@ describe('§4 · every surface asks one predicate', () => {
     expect(drawsAsACard({ outgoing: { tool: 'take_on_work', taken: null } })).toBe(true)
   })
 
-  it('🔴 a REFUSED new brief has no row, so its notice prints the refusal — ⛔ a refused give, a card, says so itself and leaves no notice', () => {
+  it('🔴 a REFUSED new brief is no card, and its row says so — a refused give, a card, says so itself; neither leaves a notice', () => {
     const RAIL = 'the-giver-briefs-a-piece'
     const refusal = (tool: string, rail: string): TranscriptEvent =>
       ({
@@ -381,12 +377,7 @@ describe('§4 · every surface asks one predicate', () => {
         retryable: false,
         remedy: null,
       }) as unknown as TranscriptEvent
-    /** ⚑ The notice a refusal of this tool drew — `refused: <tool> · <rail> · …`. */
-    const notices = (state: TranscriptState, of: string): NoticeItem[] =>
-      state.items.filter(
-        (item): item is NoticeItem & (typeof state.items)[number] =>
-          item.kind === 'notice' && item.text.startsWith(`refused: ${of} · `),
-      )
+    const notices = (state: TranscriptState) => state.items.filter((item) => item.kind === 'notice')
 
     const brief = fold([
       inventory(),
@@ -398,9 +389,8 @@ describe('§4 · every surface asks one predicate', () => {
       ),
     ])
     expect(drawsAsACard(tool(brief, 'u1'))).toBe(false)
-    expect(notices(brief, 'update_work').map((one) => one.told)).toEqual([
-      'only the conversation that gave a piece gives it a new brief.',
-    ])
+    expect(tool(brief, 'u1').undone?.says).toBe('work not updated')
+    expect(notices(brief)).toEqual([])
 
     const GIVE_RAIL = 'no-such-profile'
     const give = fold([
@@ -419,6 +409,6 @@ describe('§4 · every surface asks one predicate', () => {
       result('g1', `refused (${GIVE_RAIL}): no agent is called nobody.`),
     ])
     expect(drawsAsACard(tool(give, 'g1'))).toBe(true)
-    expect(notices(give, 'give_work')).toEqual([])
+    expect(notices(give)).toEqual([])
   })
 })

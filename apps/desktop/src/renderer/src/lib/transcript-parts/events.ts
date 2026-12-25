@@ -16,6 +16,7 @@ import { askedToStopSays, stopUnansweredSays } from '../stop-unanswered'
 import type { AskedToStop, StopUnanswered } from '../stop-unanswered'
 import { copyInventory } from '../tool-inventory'
 import { nextId, itemById } from './items'
+import { asAHeading, undoneSays } from '../undone-call'
 import { awaitItsReceipt, endLimitWarnings, notice, ofWindow, remedyClause } from './notices'
 import {
   closeStreaming,
@@ -565,7 +566,11 @@ export function foldEvent(
     // Keep the reason and concrete fix; classification belongs to the agent's answer.
     // Wait for the matching call receipt to quote what the agent was told; never guess a join.
     case 'tool_refused':
-      notice(state, 'warn', `refused: ${event.tool} · ${event.rail}${remedyClause(event.remedy)}`)
+      notice(
+        state,
+        'warn',
+        `${asAHeading(undoneSays(event.tool, 'not-done'))}${remedyClause(event.remedy)}`,
+      )
       awaitItsReceipt(state, event.tool, event.rail, event.told ?? null)
       return
 
