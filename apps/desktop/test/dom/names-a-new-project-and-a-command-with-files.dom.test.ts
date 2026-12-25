@@ -129,7 +129,7 @@ describe('§1 · R41 (`712` F-4) — the identity a person reads is NAMED', () =
     const row = m.q('attention-request-sess_a')
     // The row draws the separator before the name, so the name is the part on its own.
     expect(words(m.q('attention-who'))).toBe('Ada')
-    expect(words(m.q('attention-who').parentElement!)).toMatch(/ · Ada$/)
+    expect(words(m.q('attention-who').closest('small')!)).toMatch(/ · Ada$/)
     expect(visible(m.q('attention-who'))).toBe(true)
     expect(words(row)).not.toContain('developer')
   })
@@ -138,7 +138,7 @@ describe('§1 · R41 (`712` F-4) — the identity a person reads is NAMED', () =
     const m = await home([waitingAs('sess_w', 'worker'), waitingAs('sess_n', null)])
     const who = m.q('attention-request-sess_w').querySelector('[data-cy="attention-who"]')!
     expect(words(who)).toBe('worker')
-    expect(words(who.parentElement!)).toMatch(/ · worker$/)
+    expect(words(who.closest('small')!)).toMatch(/ · worker$/)
     expect(m.q('attention-request-sess_n').querySelector('[data-cy="attention-who"]')).toBeNull()
   })
 

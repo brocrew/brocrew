@@ -55,8 +55,10 @@ const NOTHING_LEVELS = { background: NOTHING_IN_THE_BACKGROUND, scheduled: NOTHI
 
 describe('§1 · agentStateArm ranks all eight, and agentStateOf carries each arm’s own detail', () => {
   it('🔴 the whole ladder: each rung wins once everything above it is false, and only then', () => {
-    const all: AgentStateArmFacts = {
+    const all: { -readonly [Fact in keyof AgentStateArmFacts]: AgentStateArmFacts[Fact] } = {
       needsYou: true,
+      // The link to its server is lost, so nothing below is known.
+      disconnected: true,
       active: true,
       waitingOnAnAnswer: true,
       // ⚑ F036 · another conversation waits on an answer from this one — true too.
@@ -68,6 +70,8 @@ describe('§1 · agentStateArm ranks all eight, and agentStateOf carries each ar
       waitingOnAWorker: true,
     }
     expect(agentStateArm(all)).toBe('needs-you')
+    expect(agentStateArm({ ...all, needsYou: false })).toBe('disconnected')
+    all.disconnected = false
     expect(agentStateArm({ ...all, needsYou: false })).toBe('active')
     expect(agentStateArm({ ...all, needsYou: false, active: false })).toBe('waiting-on-an-answer')
     // ⚑ **F036 · the rung right after its own question** — owing an answer, once nothing above it

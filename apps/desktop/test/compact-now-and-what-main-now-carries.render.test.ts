@@ -7,6 +7,7 @@ import {
   COMPACT_HEADING_AFTER_THE_TURN,
   COMPACT_LINE,
   compactHeading,
+  compactionFactsOfAListedConversation,
   NOT_DECLARED,
   NOT_NOW,
   NOT_OFFERED,
@@ -142,6 +143,10 @@ describe('§1 · `R60` — "Compact now…" is offered where a plain Send of /co
       [{ signInSuperseded: true }, 'Reopen on the current sign-in first.'],
       [{ state: 'starting' }, 'still opening'],
       [{ state: 'frozen' }, 'Answer the request first.'],
+      [
+        compactionFactsOfAListedConversation({ is: 'disconnected', running: true, who: 'Ada' }),
+        'Its server is disconnected.',
+      ],
     ]
     for (const [over, words] of cases) {
       const offer = compactionOffer(AVAILABLE, facts(over))

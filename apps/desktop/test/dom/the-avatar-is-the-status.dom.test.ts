@@ -478,7 +478,7 @@ describe('§4 · one conversation, as the shelf draws it', () => {
     // The row's status line draws its parts in order: the state, then the folder and what it says.
     // Neither row here has a folder, so the parts are the state and, where there is one, the phrase.
     const parts = (row: HTMLElement): HTMLElement[] => [
-      ...row.querySelectorAll<HTMLElement>('.rail-brobot-standing > span'),
+      ...row.querySelectorAll<HTMLElement>('.rail-brobot-standing > .standing-part > span'),
     ]
     const recording = q(card, 'team-conversation-sess_old')
     // ⚑ An idle row says no word: the title alone is the row.
