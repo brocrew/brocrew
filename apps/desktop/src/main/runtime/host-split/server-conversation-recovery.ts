@@ -10,6 +10,7 @@ import {
   type ForwardedServer,
 } from '@brobot2/runtime/remote'
 import type { Provider } from '@brobot2/shared'
+import { RemoteCallError } from '@brobot2/shared/remote-link'
 import { AGENT_HOST_ANSWER_LIMIT_MS, NO_ANSWER_IN_TIME } from '@brobot2/shared/remote-server'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { withDeadline } from '@brobot2/runtime'
@@ -101,7 +102,7 @@ interface ConversationHost {
 export class ServerConversationRecovery {
   private readonly checking = new Set<string>()
   /** For each conversation being checked, the question to its server under way, or the next one. */
-  private readonly asking = new Map<string, () => Promise<unknown>>()
+  private readonly asking = new Map<string, () => Promise<boolean>>()
   private retryTimer: ReturnType<typeof setInterval> | undefined
   private closed = false
   private afterRestart: string[] = []
@@ -342,16 +343,19 @@ export class ServerConversationRecovery {
 
   /**
    * Has the conversations of a connection take in what its agent host kept for them, before it is
-   * replaced and forgets it; says whether there were any. One whose first question failed waits for
-   * the check that replaces it, so it is asked again from here.
+   * replaced and forgets it; says at the end whether there were any. `lacking` holds those not met
+   * yet. One whose first question failed waits for the check that replaces it, so it is asked again
+   * from here.
    */
-  async takeInAnswersFrom(connectionId: string): Promise<boolean> {
+  takeInAnswersFrom(connectionId: string) {
     const ids = this.retryIds().filter(
       (id) =>
         (this.checking.has(id) || this.needsStatus(id)) &&
         recordedServerLaunch(this.deps.store, id)?.connectionId === connectionId,
     )
-    await Promise.all(
+    const lacking = new Set(ids)
+    let refused = false
+    const all = Promise.all(
       ids.map(async (id) => {
         if (!this.checking.has(id))
           void this.checkStatus(
@@ -362,17 +366,26 @@ export class ServerConversationRecovery {
         let asked: (() => Promise<unknown>) | undefined
         for (let ask = this.asking.get(id); ask && ask !== asked; ask = this.asking.get(id)) {
           asked = ask
-          await ask().catch(() => {})
+          await ask().then(
+            (isHere) => isHere && lacking.delete(id),
+            (error) => {
+              refused ||= error instanceof RemoteCallError
+            },
+          )
         }
+        if (asked === undefined) lacking.delete(id)
       }),
     )
-    // The conversations open there lose their link with it: they are met again once the check that
-    // replaces it has its answer, not at the next look.
-    void this.deps.door.ownStanding(connectionId)?.then(
-      () => this.retryDisconnected(),
-      () => {},
-    )
-    return ids.length > 0
+    const done = all.then(() => {
+      // The conversations open there lose their link with it: they are met again once the check that
+      // replaces it has its answer, not at the next look.
+      void this.deps.door.ownStanding(connectionId)?.then(
+        () => this.retryDisconnected(),
+        () => {},
+      )
+      return ids.length > 0
+    })
+    return { done, lacking, refused: () => refused }
   }
 
   stop(): void {
@@ -518,6 +531,8 @@ export class ServerConversationRecovery {
     // In an open conversation they say nothing: the person there didn't ask.
     if (by !== THE_APP_ITSELF || (!live && !this.asked.has(sessionId))) this.sayItIsAsked(sessionId)
     let answered = false
+    let isInTheRecord!: (is: boolean) => void
+    const inTheRecord = new Promise<boolean>((resolve) => (isInTheRecord = resolve))
     let failure: string | undefined
     let cut: ReturnType<typeof store.theOpenTurn> = null
     try {
@@ -544,12 +559,18 @@ export class ServerConversationRecovery {
         return { status: connected, server, session: connected.session }
       }
       const first = reconnect()
-      this.asking.set(sessionId, () => first)
+      /** Whether what was asked for came and is in the record. */
+      const isHere = async (asked: typeof first) => (await asked) !== null && inTheRecord
+      this.asking.set(sessionId, () => isHere(first))
       const result = await first
         .catch(async (error: unknown) => {
           if (stopped()) throw error
           const taken = new Promise<Awaited<typeof first>>((resolve) => {
-            this.asking.set(sessionId, async () => resolve(await reconnect()))
+            this.asking.set(sessionId, () => {
+              const again = reconnect()
+              again.then(resolve, () => {})
+              return isHere(again)
+            })
           })
           const check = this.deps.door.ownStanding(launch.connectionId)
           if (check === null) throw error
@@ -576,6 +597,7 @@ export class ServerConversationRecovery {
       }
       answered = result !== null
       if (result?.status.status === 'gone') {
+        isInTheRecord(true)
         cut = store.theOpenTurn(sessionId)
         if (cut) {
           // Kept before its ending is written, which has the lists of what waits read again.
@@ -728,6 +750,7 @@ export class ServerConversationRecovery {
       }
       this.halfMet.delete(sessionId)
       recoverFinished()
+      isInTheRecord(true)
       handle.tookWhatWasHandedOver()
       if (live) {
         live.handle = handle
@@ -802,6 +825,7 @@ export class ServerConversationRecovery {
       }
       return look(true)
     } finally {
+      isInTheRecord(false)
       this.checking.delete(sessionId)
       this.asking.delete(sessionId)
       if (!slot) {

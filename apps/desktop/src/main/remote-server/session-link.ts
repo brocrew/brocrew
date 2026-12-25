@@ -11,6 +11,10 @@ interface Target {
 
 const connections = new Map<string, { host: string; link: RemoteLink }>()
 
+/** How much each connection's bridges have received since the app was opened. */
+const arrived = new Map<string, number>()
+export const arrivedFrom = (connection: string): number => arrived.get(connection) ?? 0
+
 /** How much of ssh's stderr is kept: enough for its last line. */
 const STDERR_KEPT = 4096
 
@@ -23,6 +27,9 @@ export function agentHostBridge(target: Target, seams: SshSeams = {}): RemoteLin
   // said by then. Not on 'close': a process ssh leaves behind can hold its stderr open for good.
   const fromServer = new PassThrough()
   child.stdout!.pipe(fromServer, { end: false })
+  child.stdout!.on('data', (chunk: Buffer) =>
+    arrived.set(target.connection, arrivedFrom(target.connection) + chunk.length),
+  )
   const link = new RemoteLink(fromServer, child.stdin!)
   let stderr = ''
   child.stderr!.on('data', (chunk) => {
