@@ -6,6 +6,11 @@ on:
     tags: ['mac-beta-*', 'beta-*']
   workflow_dispatch:
     inputs:
+      # GitHub refuses a dispatch that names an undeclared input, and the signing preview sends this one.
+      guided_update_rehearsal:
+        description: Unused
+        type: boolean
+        default: false
       package_version:
         description: Version stamped into the artifact-only Mac build
         type: string
