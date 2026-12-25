@@ -246,6 +246,8 @@ interface HostedSession extends LiveHistoryState {
    * again until a turn completes or a setting changes.
    */
   refusedUnsent?: Set<string>
+  /** Whether its last turn was refused for the sign-in on its server, which its program holds on to. */
+  refusedOnItsServer?: boolean
   /** Whether the last flush passed over a person's press, behind one still in its checks. */
   passedOverAPress?: boolean
   /**
