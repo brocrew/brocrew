@@ -1050,8 +1050,7 @@ export class RuntimeHost implements LiveHost {
       theProviderOfConversation: (conversation) =>
         this.giveWorkDoors.theProviderOfConversation(conversation),
       thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
-      whyItKeepsItsConnection: (conversation, connectionId) =>
-        this.giveWorkDoors.whyItKeepsItsConnection(conversation, connectionId),
+      whyItKeepsItsConnection: (...args) => this.giveWorkDoors.whyItKeepsItsConnection(...args),
       switchedFor: (...args) => this.giveWorkDoors.switchedFor(...args),
       aGiveNamed: (conversation, named) => this.sessionSettings.aGiveNamed(conversation, named),
       aGiveLeftUnsent: (...args) => this.giveWorkDoors.aGiveLeftUnsent(...args),
@@ -3311,6 +3310,7 @@ export class RuntimeHost implements LiveHost {
       prepareProviderLimitFacts: (walk, at, epoch, confirmedThrough) =>
         this.providerLimitReads.prepareProviderLimitFacts(walk, at, epoch, confirmedThrough),
       publishStateIfChanged: (session) => this.publishStateIfChanged(session),
+      startsATurn: (...args) => this.heldQueue.startsATurn(...args),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
       usageInUse: () => this.usageReadings.usageInUse(),
       get providerLimitEpoch() {

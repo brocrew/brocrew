@@ -557,7 +557,9 @@ export class CutTurnContinuations {
     }
     // It may have started again already and only hold its words, as while everything is paused.
     const session = this.host.slots().get(conversation)?.session
-    if (session) this.letGoOfAContinuationNotForThisLife(session)
+    if (!session) return
+    this.letGoOfAContinuationNotForThisLife(session)
+    this.host.publishStateIfChanged(session)
   }
 
   /** A person stopped every turn: one whose program died or whose limit ended it stays stopped too. */

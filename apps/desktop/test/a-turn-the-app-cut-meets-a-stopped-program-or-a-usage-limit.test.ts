@@ -538,7 +538,11 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       await now.host.pause('pause', window)
       expect(await starts.mock.calls.at(-1)![0].keepsNotice!('The pots are watered.')).toBe(true)
+      const row = () => window.livenessMessages.at(-1)!.liveness.queued?.[0]
+      expect(row()).toBeDefined()
+      expect(row()).not.toHaveProperty('withTheNextMessage')
       await now.host.pause('stopTurns', window)
+      expect(row()).toMatchObject({ holdReason: null, withTheNextMessage: true })
       await now.host.pause('resume', window)
       setClock(resetsAt + 1_000)
       await new Promise((resolve) => setTimeout(resolve, 4 * LIMIT_LOOK + 4 * LIMIT_GAP + 400))

@@ -147,7 +147,9 @@ const emit = defineEmits<{
 const waiting = (): boolean => props.item.outcome === null
 
 /** ⚑ **D-017 · R3** — see {@link withItsNextMessage}. */
-const withTheNextMessage = computed(() => props.withItsNextMessage === true)
+const withTheNextMessage = computed(
+  () => props.withItsNextMessage === true || props.holdDisclosure?.withTheNextMessage === true,
+)
 
 /** A notice kept in a pause: its words are the provider's, for the agent, so the row says its own. */
 const keptInAPause = computed(

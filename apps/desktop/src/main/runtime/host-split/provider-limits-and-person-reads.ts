@@ -21,6 +21,7 @@ import { type ReadingInUse, limitsOfTheAccountInUse } from '../../usage-readings
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import { aPersonsOwn } from './whose-words'
+import { isRunnableHeldMessage } from './deliveries'
 import { limitsForDisplay } from '../../usage-readings/limit-meaning'
 import { queuedDisclosure } from '../queued-message'
 
@@ -50,6 +51,7 @@ interface ProviderLimitReadsHost {
     confirmedThrough?: number,
   ): void
   publishStateIfChanged(session: HostedSession): void
+  startsATurn(sessionId: string, held: HostedSession['mailbox']): boolean
   stateMayHaveMoved(conversation: string): void
   usageInUse(): Record<Provider, ReadingInUse[]>
 }
@@ -254,6 +256,11 @@ export class ProviderLimitReads {
     const origins = new Map(session.mailbox.map((message) => [message.id, aPersonsOwn(message)]))
     const current =
       this.host.isCurrentLife(session) && !onItsWayOut(this.host.slots().get(session.id)!)
+    // Words that otherwise start a turn, and start none here, go with the next message.
+    const runnable = session.mailbox.filter(isRunnableHeldMessage)
+    const withTheNext = new Set(
+      this.host.startsATurn(session.id, runnable) ? [] : runnable.map(({ id }) => id),
+    )
     return {
       ...(current
         ? this.providerBlockDisclosure(session.id, session.provider)
@@ -263,6 +270,13 @@ export class ProviderLimitReads {
             providerBlockLastKnown: null,
           }),
       queued: queued.map((row) => {
+        if (withTheNext.has(row.id))
+          return {
+            ...row,
+            holdReasonStatus: 'current' as const,
+            holdReason: null,
+            withTheNextMessage: true as const,
+          }
         const person = origins.get(row.id)
         const fact =
           !current || person === undefined
