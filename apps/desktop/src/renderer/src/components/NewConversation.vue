@@ -861,7 +861,7 @@ watch(
                     :connection-provider="props.defaultProvider"
                     :first-provider="firstProvider"
                     :empty="touch ? 'Choose connection and model' : shownEmpty"
-                    take-words="Start on this"
+                    take-words="Use this model"
                     :take="startOn"
                     :reaches="() => startsOnSays"
                     :lists="lists"

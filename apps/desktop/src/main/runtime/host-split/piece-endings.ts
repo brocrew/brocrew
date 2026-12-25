@@ -574,8 +574,8 @@ export class PieceEndings {
   ): Promise<Told> {
     const text = [
       endedBy === null
-        ? `${actor === undefined || actor.who === 'a-person' ? 'A person' : didIt(actor)} took back ${pieceLine(piece.label, piece.title)}. Stop working on it and do not reply_to_parent about it.`
-        : `${this.host.whatToCallTheConversation(endedBy)} took back ${pieceLine(piece.label, piece.title)}. Stop working on it and do not reply_to_parent about it.`,
+        ? `${actor === undefined || actor.who === 'a-person' ? 'A person' : didIt(actor)} took back ${pieceLine(piece.label, piece.title)}. Stop working on it; no reply is needed.`
+        : `${this.host.whatToCallTheConversation(endedBy)} took back ${pieceLine(piece.label, piece.title)}. Stop working on it; no reply is needed.`,
       reasonSaid(reason),
       ...this.itsOpenPiecesAreStillYours(piece),
     ].join(' ')
@@ -591,7 +591,7 @@ export class PieceEndings {
     const named = pieceLine(piece.label, piece.title)
     const words =
       endedBy === null
-        ? `${actor === undefined || actor.who === 'a-person' ? 'A person' : didIt(actor)} closed ${named}: its reply is no longer owed. Stop working on it and do not reply_to_parent about it.`
+        ? `${actor === undefined || actor.who === 'a-person' ? 'A person' : didIt(actor)} closed ${named}: its reply is no longer owed. Stop working on it; no reply is needed.`
         : `${this.host.whatToCallTheConversation(endedBy)}, ${this.host.nameByItsWork(endedBy)}, closed your task ${named}. ${reasonSaid(reason)} It keeps its outcome; stop work on it.`
     const text = [
       endedBy === null ? `${words} ${reasonSaid(reason)}` : words,

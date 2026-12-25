@@ -45,7 +45,7 @@ export function theWaitIn(state: TaskState): TaskWait | null {
  */
 export const WAITING_STANDS_FOR: Readonly<Record<TaskWait, string>> = {
   'waiting-on-an-answer': 'it asked about this and nobody has answered',
-  'waiting-on-a-person': 'it raised something only a person can settle and nobody has',
+  'waiting-on-a-person': "it needs a person's answer",
   'waiting-on-a-worker': 'it handed work out and that work is still open',
   // ⚑ **D-016 · commit 6 · R3** — entered at a turn's end and left on any drive, a person's words
   // included: the ledger holds that nothing drove it since, and names nobody who must move.

@@ -55,7 +55,7 @@ describe('F083 · a piece whose agent replied asks nothing of you', () => {
   it('⚑ …and a real ask still says it waits on a person, with its own why', () => {
     const m = panel('waiting-on-a-person')
     expect(text(m.q('cast-taken-work'))).toContain('waiting on a person')
-    expect(text(m.q('cast-work-why'))).toBe(WAITING_STANDS_FOR['waiting-on-a-person'])
+    expect(text(m.q('cast-work-why'))).toBe("it needs a person's answer")
   })
 
   it('⛔ a piece that is simply working draws no why', () => {

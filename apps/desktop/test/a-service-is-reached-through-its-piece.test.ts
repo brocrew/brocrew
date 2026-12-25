@@ -113,7 +113,7 @@ describe('a service is reached through the piece it is on', () => {
       const line = pieceLine(one.label, 'One')
       await vi.waitFor(() => {
         expect(toldUnder(service, 'a-piece-a-person-took-back')).toEqual([
-          `A person took back ${line}. Stop working on it and do not reply_to_parent about it. Reason: no reason given.`,
+          `A person took back ${line}. Stop working on it; no reply is needed. Reason: no reason given.`,
         ])
       })
       await vi.waitFor(() => {

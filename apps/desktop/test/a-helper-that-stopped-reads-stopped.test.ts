@@ -570,6 +570,14 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     expect(retry.reason).toContain('Leave it to the person, or ask them before continuing.')
     expect(retry.reason).not.toContain('give_work')
     await waitFor(() => told(ada, 'A person closed W1.1'), 'its holder to be told')
+    expect(
+      ledger(ada).some(
+        (event) =>
+          (event.type === 'user_turn' || event.type === 'message_queued') &&
+          event.text.startsWith('A person closed W1.1') &&
+          event.text.includes('Stop working on it; no reply is needed.'),
+      ),
+    ).toBe(true)
     await waitFor(() => told(brobot, 'A person closed W1.1'), 'its giver to be told')
     // Read again from the database, it stays closed and off every list a person is shown.
     const reread = createSessionStore(db, tick)

@@ -78,7 +78,7 @@ scene('mac-model-picker-connections', async (stage) => {
     providers: ['codex'],
     chooseConnection: true,
     shown: { provider: 'codex', model: 'sample-model', effort: null },
-    takeWords: 'Start on this',
+    takeWords: 'Use this model',
     take: async () => null,
     lists,
   })

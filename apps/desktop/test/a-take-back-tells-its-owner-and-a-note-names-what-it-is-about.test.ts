@@ -333,7 +333,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(back.outcome, JSON.stringify(back)).toBe('ok')
     const told = await theNoticeIn(worker)
 
-    expect(told).toContain('Stop working on it and do not reply_to_parent about it.')
+    expect(told).toContain('Stop working on it; no reply is needed.')
     // The list is real and filtered: the second child is named, exactly as the sentence says it,
     // and the withdrawn first one is not. ⚑ D-016c (`72b78a37`) gave the owner a second act on
     // each: close it with update_work.
@@ -357,7 +357,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     // Read off a real notice: it names the piece and carries the stop, so its missing clause is an absence.
     expect(told).toContain('took back')
     expect(told).toContain(label)
-    expect(told).toContain('Stop working on it and do not reply_to_parent about it.')
+    expect(told).toContain('Stop working on it; no reply is needed.')
     expect(told).not.toContain('Its open pieces')
     expect(told).not.toContain('are still yours')
     expect(world.store.messagesWaitingIn(worker)).not.toContainEqual(
