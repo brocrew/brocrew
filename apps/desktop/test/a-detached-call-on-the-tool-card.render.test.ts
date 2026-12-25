@@ -63,6 +63,22 @@ describe('the tool card', () => {
     expect(html).not.toContain('>5.1 s<')
   })
 
+  it.each([
+    ['while its turn runs', {}, 'still running'],
+    ['once its turn is over', { unfinished: true }, 'still running'],
+    [
+      'once nothing runs it',
+      { unfinished: true, background: { unfinished: true } },
+      'did not finish',
+    ],
+  ])('a command that goes on without a receipt says one thing %s', async (_when, more, says) => {
+    const html = await tool({
+      item: { ...CALL, result: null, background: { id: '4711' }, ...more },
+    })
+    const beside = /class="tool-meta"[^>]*>([\s\S]*?)<\/button>/.exec(html)?.[1] ?? ''
+    expect(beside.replace(/<[^>]*>/g, ' ').trim()).toBe(says)
+  })
+
   it('an ordinary call is untouched — the row still reads exactly as it did', async () => {
     const html = await tool({
       item: { ...CALL, result: { summary: 'ok', ok: true, at: 1_400 } },

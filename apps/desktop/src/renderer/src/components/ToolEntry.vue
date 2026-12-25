@@ -247,13 +247,13 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
              that finished. The `status` computed already prefers the result; this makes the label
              agree with it rather than with the clock. -->
         <span
-          v-else-if="!item.result && item.unfinished"
+          v-else-if="!backgroundWord && !item.result && item.unfinished"
           class="took unfinished"
           data-cy="tool-unfinished"
         >
           did not finish
         </span>
-        <span v-else-if="!item.result" class="took">running…</span>
+        <span v-else-if="!backgroundWord && !item.result" class="took">running…</span>
         <svg class="icon bb-chevron" :class="{ open: !folded }"><use href="#i-chevron" /></svg>
       </span>
     </button>
