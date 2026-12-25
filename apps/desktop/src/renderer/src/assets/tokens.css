@@ -548,6 +548,13 @@
   --preview-page: initial;
 }
 
+/* The frame's own words, for a bar on the frame inside a page of the content zone. */
+:root {
+  --frame-accent-text: color-mix(in oklab, var(--frame-accent) 80%, var(--frame-ink));
+  --frame-text-soft: color-mix(in oklab, var(--frame-ink) 85%, var(--frame-paper));
+  --frame-muted: color-mix(in oklab, var(--frame-ink) 76%, var(--frame-paper));
+}
+
 /* Zone aliases share formulas without overriding a theme's hand-tuned colours. */
 
 /* The frame, and what the whole window shares. */

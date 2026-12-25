@@ -86,14 +86,18 @@ const rows = computed(() =>
 
 .working {
   display: grid;
+  grid-template-columns:
+    minmax(0, 2fr) minmax(0, 2fr) minmax(max-content, 1fr)
+    minmax(max-content, 1fr);
+  column-gap: var(--space-4);
   margin-top: var(--space-5);
   font-size: var(--type-caption);
 }
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-4);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-xs);

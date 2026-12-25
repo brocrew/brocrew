@@ -124,3 +124,67 @@ it.each([
   expect(full.q('conversation-title').textContent).toBe(`W5 · Build the menu page${suffix}`)
   expect(compact.q('conversation-title').textContent).toBe(`Build the menu page${suffix}`)
 })
+
+it.each([320, 390])('a long agent name leaves the state readable at %i px', async (width) => {
+  const shown = mount(
+    SessionHeader,
+    {
+      session: META,
+      status: 'idle',
+      facets: { doing: 'idle', being: 'live' },
+      desktopActions: false,
+      compact: true,
+      agentName: 'Operations and infrastructure monitoring',
+      goBack: () => {},
+    },
+    { width, height: 250 },
+  )
+  shown.host.style.flexDirection = 'column'
+  await nextTick()
+  const state = shown.q('session-status')
+  expect(state.textContent).toContain('Idle')
+  expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth)
+  const name = shown.host.querySelector<HTMLElement>('.header-agent-name')!
+  expect(name.getClientRects()).toHaveLength(1)
+  expect(name.clientHeight).toBeLessThan(2 * parseFloat(getComputedStyle(name).fontSize))
+})
+
+it('Back and the line below the name take the bar’s own colours where the page is light', async () => {
+  const page = document.documentElement
+  const theme = page.dataset.theme
+  page.dataset.theme = 'defined'
+  try {
+    const shown = mount(
+      SessionHeader,
+      {
+        session: META,
+        status: 'working',
+        facets: { doing: 'working', being: 'live' },
+        activity: { text: 'running Bash' },
+        lastReportAt: 1_700_000_000_000,
+        desktopActions: false,
+        compact: true,
+        goBack: () => {},
+      } as never,
+      { width: 390, height: 250 },
+    )
+    const bar = shown.q('session-header')
+    const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    const light = (colour: string): number => {
+      paint.fillStyle = colour
+      paint.fillRect(0, 0, 1, 1)
+      const [r, g, b] = paint.getImageData(0, 0, 1, 1).data
+      return 0.3 * r! + 0.6 * g! + 0.1 * b!
+    }
+    const onTheBar = ['.header-back', '.now-at', '[data-cy="shelf-now"] .label']
+    shown.host.dataset.chatTheme = 'light'
+    await nextTick()
+    const behind = light(getComputedStyle(bar).backgroundColor)
+    expect(behind).toBeLessThan(60)
+    for (const part of onTheBar)
+      expect(light(getComputedStyle(bar.querySelector(part)!).color), part).toBeGreaterThan(150)
+  } finally {
+    if (theme === undefined) delete page.dataset.theme
+    else page.dataset.theme = theme
+  }
+})

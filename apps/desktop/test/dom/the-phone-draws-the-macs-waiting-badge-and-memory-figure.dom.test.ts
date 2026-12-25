@@ -29,6 +29,24 @@ const MB = 1024 ** 2
 const drawnBy = (el: Element): Component | undefined =>
   (el as unknown as { __vueParentComponent?: { type: Component } }).__vueParentComponent?.type
 
+it('keeps an agent’s effort and the heads of the columns whole on a narrow phone', () => {
+  const agent = {
+    sessionId: 'sess_1',
+    provider: 'claude',
+    connectionId: null,
+    state: { is: 'idle' },
+  }
+  const m = mount(AgentRows, { agents: [agent], heading: 'Agent', none: 'None' } as never, {
+    width: 288,
+    height: 400,
+  })
+  m.host.style.display = 'block'
+  const line = 1.8 * parseFloat(getComputedStyle(m.host.querySelector('.labels')!).fontSize)
+  const heads = [...m.host.querySelectorAll<HTMLElement>('.labels > span')]
+  expect(heads.map((head) => head.textContent)).toEqual(['Agent', 'Model', 'Effort', 'Context'])
+  for (const head of heads) expect(head.getBoundingClientRect().height).toBeLessThan(line)
+})
+
 /** An empty, connected Mac as the phone's shell sees it, with `shown` over it. */
 const NOTHING_YET = {
   mac: 'Mac',

@@ -520,12 +520,30 @@ const panelToggleName = computed(() =>
 }
 
 .header-agent-name {
+  overflow: hidden;
+  max-width: 50%;
+  flex: none;
   color: inherit;
   opacity: 0.76;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .session-header.compact .agent-standing .standing-word {
   color: inherit;
+}
+
+/* The bar is the frame's, also where the page below it is light. */
+.session-header.compact .header-back {
+  color: var(--frame-accent-text);
+}
+
+.session-header.compact .now {
+  color: var(--frame-muted);
+}
+
+.session-header.compact .now :deep(.label) {
+  color: var(--frame-text-soft);
 }
 
 .session-header.compact :is(.provider-chip, .pending-tag, .liveness) {
