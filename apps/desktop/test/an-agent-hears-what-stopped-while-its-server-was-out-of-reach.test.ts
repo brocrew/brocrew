@@ -17,9 +17,11 @@ async function leftRunning(
   provider: 'codex' | 'claude',
   how: 'normal' | 'drop' = 'normal',
   forGivenWork = false,
+  idleStopAfterMs?: number,
 ) {
   const made = fixture(how, [], undefined, provider)
-  const open = () => made.host(false, { startGapMs: 100 }, { statesMoved: () => {} })
+  const open = () =>
+    made.host(false, { startGapMs: 100, idleStopAfterMs }, { statesMoved: () => {} })
   let app = open()
   let sink = new RecordingSink('webContents:1')
   const id = await create(app, sink, made.connection.id, undefined, provider)
@@ -77,7 +79,8 @@ async function leftRunning(
       await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
       await settle()
     },
-    meetAgain: async (restarted = false) => {
+    /** The server started again meanwhile, which ends what runs there, or it did not. */
+    meetAgain: async (restarted = true) => {
       made.nextLink(restarted)
       await app.checkServerStatus(id, sink)
       await settle()
@@ -108,8 +111,8 @@ async function leftRunning(
       await settle()
     },
     /** Its server is reached again as BroCrew opens, which asks it by itself. */
-    openAgain: () => {
-      made.nextLink()
+    openAgain: (restarted = true) => {
+      made.nextLink(restarted)
       app = open()
       sink = new RecordingSink('webContents:2')
     },
@@ -123,14 +126,11 @@ async function leftRunning(
 }
 
 for (const provider of ['claude', 'codex'] as const) {
-  it.each([
-    ['closed it once nobody was connected', false],
-    ['started again and no longer knows it', true],
-  ])(`is started and told once, its server having %s: ${provider}`, async (_what, restarted) => {
+  it(`is started and told once, its server having started again: ${provider}`, async () => {
     const f = await leftRunning(provider)
     try {
       await f.lose()
-      await f.meetAgain(restarted)
+      await f.meetAgain()
       await vi.waitFor(() => expect(f.told()).toEqual([SAID]))
       expect(f.resume).toHaveBeenCalledOnce()
       await f.later()
@@ -190,20 +190,32 @@ for (const provider of ['claude', 'codex'] as const) {
     }
   })
 
-  it(`is told once when BroCrew was closed as its turn ended there: ${provider}`, async () => {
-    const f = await leftRunning(provider, 'drop')
-    try {
-      await f.quit()
-      await f.handle.interrupt()
-      await f.settle()
-      f.openAgain()
-      await vi.waitFor(() => expect(f.told()).toHaveLength(1))
-      await f.later()
-      expect(f.told()).toHaveLength(1)
-    } finally {
-      await f.done()
-    }
-  })
+  it.each(['the link was lost', 'BroCrew was closed'] as const)(
+    `goes on with what it runs while %s, and is not stopped for being idle: ${provider}`,
+    async (how) => {
+      const f = await leftRunning(provider, 'normal', false, 100)
+      const closed = vi.spyOn(f.handle, 'close')
+      const idle = () => new Promise<void>((resolve) => setTimeout(resolve, 300))
+      try {
+        if (how === 'the link was lost') {
+          await f.lose()
+          await f.meetAgain(false)
+        } else {
+          await f.quit()
+          f.openAgain(false)
+        }
+        await idle()
+        await f.later()
+        expect(closed).not.toHaveBeenCalled()
+        expect(f.told()).toEqual([])
+        await f.says([])
+        await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce())
+        expect(f.resume).not.toHaveBeenCalled()
+      } finally {
+        await f.done()
+      }
+    },
+  )
 
   it.each([
     ['is closed before it is met again', true],
@@ -266,7 +278,7 @@ for (const provider of ['claude', 'codex'] as const) {
     const f = await leftRunning(provider, 'drop')
     try {
       await f.lose()
-      await f.meetAgain(true)
+      await f.meetAgain()
       await f.later()
       await f.later()
       expect(f.told()).toHaveLength(0)
