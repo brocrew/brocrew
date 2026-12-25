@@ -12,6 +12,7 @@ import {
   TOOK_THE_PLACE_OF_ONE,
   notice,
   blockNotice,
+  lastDrawn,
   reasonStandsAbove,
   signInNotice,
   currentSignInNotice,
@@ -284,7 +285,7 @@ export function foldEvent(
       if (typeof presentation === 'string' && presentation !== '') {
         // Display words come from the provider boundary; raw diagnostics still identify repeats.
         const shown = presentation
-        const last = state.items.at(-1)
+        const last = lastDrawn(state)
         // Once the provider gave up, its line counts no further: it is the reason for the ending.
         const countsOn =
           event.presentation?.repeat === 'in-place' && event.unanswered?.gaveUp !== true
@@ -294,6 +295,7 @@ export function foldEvent(
           last.id === state.lastError?.countsUp
         ) {
           last.text = shown
+          if (event.presentation.details !== undefined) last.detail = event.presentation.details
           state.lastError = {
             raw: event.message,
             shown,
@@ -321,7 +323,7 @@ export function foldEvent(
           raw: event.message,
           shown,
           diagnostic: sentence,
-          ...(countsOn && { countsUp: state.items.at(-1)?.id }),
+          ...(countsOn && { countsUp: lastDrawn(state)?.id }),
         }
         if (event.presentation?.terminal ?? event.fatal)
           markTerminal(state, NOTHING_WAITS_FOR_THIS_ANSWER)

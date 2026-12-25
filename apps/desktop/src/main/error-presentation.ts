@@ -52,11 +52,18 @@ export function replacedSignInNotice(name: string): string {
   )
 }
 
-function unansweredNotice(name: string, { attempt, of, overloaded, gaveUp }: Unanswered): string {
+function unansweredNotice(provider: string, unanswered: Unanswered): string {
+  const { attempt, of, overloaded, failed, gaveUp, anotherModelHelps, from } = unanswered
+  const name = from ?? provider
   const count =
     attempt === undefined ? '' : of === undefined ? ` (${attempt})` : ` (${attempt} of ${of})`
-  const why = overloaded ? `${name} is overloaded.` : `No answer from ${name} yet.`
-  return gaveUp ? `${why} Try again in a few minutes.` : `${why} Trying again${count}.`
+  const why = overloaded
+    ? `${name} is overloaded.`
+    : failed
+      ? `${name} has a problem on its side.`
+      : `No answer from ${name}${gaveUp ? '' : ' yet'}.`
+  if (!gaveUp) return `${why} Trying again${count}.`
+  return `${why} Try again in a few minutes${anotherModelHelps ? ', or choose another model' : ''}.`
 }
 
 function signInWords(event: ErrorEvent, name: string | undefined): ErrorEvent {
@@ -147,6 +154,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
   if (observed.unanswered !== undefined)
     return presented(observed, {
       message: unansweredNotice(name ?? 'the provider', observed.unanswered),
+      ...withDetails(observed.unanswered.gaveUp ? observed.message : undefined),
       level: 'warn',
       terminal: false,
       repeat: 'in-place',

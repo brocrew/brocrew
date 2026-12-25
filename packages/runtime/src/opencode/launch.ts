@@ -8,7 +8,7 @@ import { managedPluginHttpServers } from '../managed-plugin-mcp'
 import { StartRefused, type ProviderRuntimeContext } from '../runtime'
 import { CANT_USE_TOOLS, tooLittleContext } from './model-failure'
 import { ollamaContexts, unusableModels, type ModelContext } from './model-limits'
-import { endpointModels, type EndpointModel, unreachedSays } from './models'
+import { endpointModels, type EndpointModel, serviceOf, unreachedSays } from './models'
 import { COMPACTION, contextFor, sentWithEveryRequest, type McpServerAt } from './room'
 import type { OpencodeStart } from './start'
 import { opencodeName } from './tool-naming'
@@ -129,6 +129,8 @@ export interface PreparedLaunch {
   settingHelps(model?: string): boolean
   /** What a person is told when the model server is no longer there. */
   readonly ifUnreached: string
+  /** The model server by the name a person knows. */
+  readonly service: string
   /** Whether a model leaves a conversation enough room; true where that is not known. */
   fits(model: string, signal: AbortSignal): Promise<boolean>
   close(): Promise<void>
@@ -263,6 +265,7 @@ export async function prepareLaunch(
     },
     mcpServers: Object.keys(servers),
     ifUnreached: unreachedSays(start),
+    service: serviceOf(start),
     settingHelps: (model = asked) => settingHelps(model),
     async fits(model, signal) {
       const known = (await contextsFor(model, [model], signal)).get(model)

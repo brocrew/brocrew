@@ -60,6 +60,18 @@ describe('core-supplied error display outcomes', () => {
     )
   })
 
+  it('folds the provider’s last words away once it stopped trying, and not before', () => {
+    const event: ErrorEvent = { type: 'error', message: 'fictional: socket hang up', fatal: false }
+    const last = projected({ ...event, unanswered: { gaveUp: true } }, 'codex')
+    expect(last.presentation).toMatchObject({
+      message: 'No answer from Codex. Try again in a few minutes.',
+      details: event.message,
+    })
+    const again = projected({ ...event, unanswered: { attempt: 2, of: 5 } }, 'codex')
+    expect(again.presentation?.message).toBe('No answer from Codex yet. Trying again (2 of 5).')
+    expect(again.presentation).not.toHaveProperty('details')
+  })
+
   for (const owner of ['claude', 'codex', undefined] as const) {
     for (const onAKey of [true, false]) {
       it(`keeps billing severity, early return and dedup for ${owner ?? 'unknown owner'}/${onAKey}`, () => {

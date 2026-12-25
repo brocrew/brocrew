@@ -65,6 +65,10 @@ export function ollamaSays(why: NoList, baseUrl: string, then: string): string {
 
 const SEND_AGAIN = 'send your message again'
 
+/** The service a connection asks, as a person knows it. One that takes no key is an Ollama. */
+export const serviceOf = ({ baseUrl, apiKey }: OpencodeStart): string =>
+  apiKey === undefined ? 'Ollama' : new URL(baseUrl).host
+
 /** What a conversation says when its model server isn't there. One that takes no key is an Ollama. */
 export const unreachedSays = ({ baseUrl, apiKey }: OpencodeStart): string =>
   apiKey === undefined

@@ -219,6 +219,12 @@ export const errorEventSchema = z.object({
       of: z.number().optional(),
       /** It said that it is overloaded, rather than nothing. */
       overloaded: z.literal(true).optional(),
+      /** It answered with an error of its own, which the request did not cause. */
+      failed: z.literal(true).optional(),
+      /** Another model may answer: it is this one that is overloaded. */
+      anotherModelHelps: z.literal(true).optional(),
+      /** The service that was asked, where it is not the provider itself. */
+      from: z.string().optional(),
       /** That was the last try. */
       gaveUp: z.literal(true).optional(),
     })

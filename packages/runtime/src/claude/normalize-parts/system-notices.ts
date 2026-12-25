@@ -56,17 +56,20 @@ export function apiRetryMessage(message: Extract<SDKMessage, { type: 'system' }>
 }
 
 /**
- * A request that got no answer to use: Claude Code writes null for its status where there was no
- * connection, or one was lost, and names an overloaded service.
+ * A request tried again: Claude Code writes null for its status where there was no connection, or
+ * one was lost, and names an overloaded service.
  */
 export function claudeUnanswered(message: Extract<SDKMessage, { type: 'system' }>) {
   const overloaded = readField(message, 'error') === 'overloaded'
-  if (!overloaded && readField(message, 'error_status') !== null) return {}
+  const status = readField(message, 'error_status')
+  const failed = !overloaded && typeof status === 'number' && status >= 500
+  if (!overloaded && !failed && status !== null) return {}
   return {
     unanswered: {
       attempt: readNumber(message, 'attempt'),
       of: readNumber(message, 'max_retries'),
       ...(overloaded && { overloaded }),
+      ...(failed && { failed }),
     },
   }
 }

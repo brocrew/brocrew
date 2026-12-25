@@ -12,6 +12,7 @@ import {
   readOptionalString,
   readString,
 } from '../wire-values'
+import { howItFailed } from './model-failure'
 import { mcpToolOf, OPENCODE_TOOL_NAMING } from './tool-naming'
 
 /** Set on the updates of a sub-agent's own session, which arrive in the same stream. */
@@ -33,15 +34,6 @@ export interface MessageReceipt {
   readonly messageAct: string
 }
 
-/** A request tried again because nothing came back; a server that answered has a status. */
-function unanswered(retry: unknown): RuntimeEvent[] {
-  const error = readField(retry, 'error')
-  if (!isRecord(error) || error['status'] !== undefined) return []
-  const message = readString(error, 'message')
-  const attempt = readNumber(retry, 'attempt')
-  return [{ type: 'error', message, fatal: false, unanswered: { attempt } }]
-}
-
 /**
  * One session's `session/update` notifications as normalized events. Streamed text is joined
  * into one message per provider message id; a tool is announced once its arguments are known,
@@ -58,6 +50,8 @@ export class OpencodeNormalizer {
   constructor(
     /** MCP servers declared to the child, so their tools can be named the way the app reads them. */
     private readonly mcpServers: readonly string[],
+    /** The model server by the name a person knows. */
+    private readonly service: string,
   ) {}
 
   noteReceipt(receipt: MessageReceipt): void {
@@ -113,7 +107,7 @@ export class OpencodeNormalizer {
       case 'compaction_update':
         return this.compaction(update)
       case 'session_info_update':
-        return child ? [] : unanswered(readField(update['_meta'], RETRY_META))
+        return child ? [] : this.triesAgain(readField(update['_meta'], RETRY_META))
       // An echo of the input, a summary the app does not show, and settings the handle reads itself.
       case 'user_message_chunk':
       case 'compaction_summary_chunk':
@@ -124,6 +118,15 @@ export class OpencodeNormalizer {
       default:
         return [wrapUnknown('opencode', update, 'unrecognized', kind)]
     }
+  }
+
+  private triesAgain(retry: unknown): RuntimeEvent[] {
+    const error = readField(retry, 'error')
+    const how = howItFailed(error)
+    if (how === undefined) return []
+    const message = readString(error, 'message')
+    const unanswered = { ...how, from: this.service, attempt: readNumber(retry, 'attempt') }
+    return [{ type: 'error', message, fatal: false, unanswered }]
   }
 
   /** Close what is still streaming, at the end of a turn. */

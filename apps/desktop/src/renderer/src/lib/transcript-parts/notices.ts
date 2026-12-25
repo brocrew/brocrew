@@ -1,5 +1,5 @@
 import { hasDirectRefusalOpening } from '../../../../shared/tool-outcome'
-import type { NoticeItem } from '../transcript-message-contracts'
+import type { NoticeItem, TranscriptItem } from '../transcript-message-contracts'
 import type { TranscriptState } from '../transcript-state-contracts'
 import type { TranscriptEvent } from '../../../../shared/conversation-events'
 import { A_RENEWED_SIGN_IN_SAYS } from '../../../../shared/a-renewed-sign-in'
@@ -64,6 +64,13 @@ export function notice(
   return item
 }
 
+/** The last row a person sees: what a provider reports in passing is kept, but not drawn. */
+export function lastDrawn({ items }: TranscriptState): TranscriptItem | undefined {
+  let at = items.length - 1
+  while (items[at]?.kind === 'unknown') at -= 1
+  return items[at]
+}
+
 /** Takes rows this turn drew back out, for one that says it better. */
 export function removeRows(state: TranscriptState, rows: readonly NoticeItem[]): void {
   const gone = new Set(rows.map((row) => row.id))
@@ -83,7 +90,7 @@ export function reasonStandsAbove(
   event: Extract<TranscriptEvent, { type: 'turn' }>,
 ): boolean {
   const error = state.lastErrorEvent
-  const row = state.items.at(-1)
+  const row = lastDrawn(state)
   if (!error || error.progress || row?.kind !== 'notice') return false
   const own = event.providerFailure?.message
   const gaveTheReason =

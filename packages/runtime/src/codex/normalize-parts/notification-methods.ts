@@ -1,5 +1,5 @@
 import { wrapUnknown, type RuntimeEvent, type UnknownCategory } from '../../events'
-import { readField, readString } from '../../wire-values'
+import { isRecord, readField, readNumber, readString } from '../../wire-values'
 import type { ServerNotification } from '../protocol/ServerNotification'
 
 /**
@@ -54,14 +54,53 @@ export function isWarningMethod(method: string): method is WarningMethod {
   return (WARNING_METHODS as readonly string[]).includes(method)
 }
 
+/** The members of `codexErrorInfo` that carry the status a request was answered with, if it was. */
+const WITH_A_STATUS = [
+  'httpConnectionFailed',
+  'responseStreamConnectionFailed',
+  'responseStreamDisconnected',
+  'responseTooManyFailedAttempts',
+]
+/** Codex's own words for a connection that broke; the service's sentence takes their place. */
+const CONNECTION_BROKE =
+  /^(error sending request|transport error|network error|idle timeout|stream closed|websocket closed|connection|failed to connect|IO error|tls )/i
+
+/**
+ * How a request failed that Codex tries again, or stopped trying: without an answer, or with an
+ * error of the service's own. `undefined` for a refusal, which another try does not change.
+ */
+function howItFailed(info: unknown, said: string) {
+  if (info === 'serverOverloaded')
+    return { overloaded: true as const, anotherModelHelps: true as const }
+  if (/experiencing high demand/i.test(said)) return { failed: true as const }
+  const carrier = WITH_A_STATUS.map((name) => readField(info, name)).find((one) => isRecord(one))
+  const status = readNumber(carrier, 'httpStatusCode')
+  if (status !== undefined) return status >= 500 ? { failed: true as const } : undefined
+  const broke = /^stream disconnected before completion(?:: (.*))?$/s.exec(said)
+  if (broke !== null) {
+    const why = broke[1] ?? ''
+    // A limit, or an answer the service's filter stopped: neither is a fault that passes.
+    if (/rate limit|^Incomplete response returned/i.test(why)) return undefined
+    return why === '' || CONNECTION_BROKE.test(why) ? {} : { failed: true as const }
+  }
+  return carrier === undefined ? undefined : {}
+}
+
 /** Codex names every request it tries again a lost connection, a service that failed included. */
 export function codexUnanswered(params: unknown, said: string) {
-  const info = readField(readField(params, 'error'), 'codexErrorInfo')
-  const lost = readField(info, 'responseStreamDisconnected')
-  if (readField(params, 'willRetry') !== true || readField(lost, 'httpStatusCode') !== null)
-    return {}
+  const error = readField(params, 'error')
+  const info = readField(error, 'codexErrorInfo')
+  const triesAgain = readField(params, 'willRetry') === true
+  const how = howItFailed(info, triesAgain ? readString(error, 'additionalDetails') : said)
+  if (how === undefined) return {}
+  if (!triesAgain) return { unanswered: { ...how, gaveUp: true as const } }
   const [, attempt, of] = /(\d+)\/(\d+)$/.exec(said) ?? []
-  return { unanswered: attempt === undefined ? {} : { attempt: Number(attempt), of: Number(of) } }
+  return {
+    unanswered: {
+      ...how,
+      ...(attempt !== undefined && { attempt: Number(attempt), of: Number(of) }),
+    },
+  }
 }
 
 export function warningMessage(method: string, params: unknown): string {

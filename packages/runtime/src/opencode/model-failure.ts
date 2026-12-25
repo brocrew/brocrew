@@ -1,4 +1,5 @@
 import type { ErrorPresentation } from '../events-lifecycle'
+import { readNumber, readString } from '../wire-values'
 
 export const NO_ANSWER = 'The model gave no answer. Try again, or choose another model.'
 
@@ -13,7 +14,20 @@ const CANT_SEE_SAID =
 const TOO_SMALL_SAID =
   /exceeds the available context size|longer than the context length|exceeds the context length|maximum context length|context_length_exceeded|compaction request cannot be reduced/i
 const NO_ANSWER_SAID = /response remained empty|gave no answer/i
-const NOT_REACHED_SAID = /ECONNREFUSED|unable to connect/i
+const NOT_REACHED_SAID = /ECONNREFUSED|unable to connect|^(internal error: )?can't reach /i
+
+/**
+ * How a request failed that OpenCode tries again, or stopped trying: without an answer, or with an
+ * error of the server's own. `undefined` for a refusal, which another try does not change.
+ */
+export function howItFailed(error: unknown) {
+  // Before its status: an answer that broke off had begun with a good one.
+  if (readString(error, 'type') === 'provider.transport') return {}
+  const status = readNumber(error, 'status')
+  if (status === 529 || (status === 503 && /overload/i.test(readString(error, 'message'))))
+    return { overloaded: true as const }
+  return status !== undefined && status >= 500 ? { failed: true as const } : undefined
+}
 
 /** Whether the server refused the model itself, as one that was removed. */
 export const refusesTheModel = (said: string): boolean =>
