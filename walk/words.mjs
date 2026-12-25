@@ -93,6 +93,10 @@ try {
     holder = spawn('python', ['-c', `import sqlite3,time\nc=sqlite3.connect(r'${db}', timeout=0, isolation_level=None)\nc.execute('BEGIN IMMEDIATE')\nprint('locked', flush=True)\ntime.sleep(300)`], { stdio: ['ignore', 'pipe', 'inherit'] })
     await new Promise((done) => holder.stdout.once('data', done))
     say('the database is locked by another program')
+    // A change to the unsent draft that the lock keeps from being written before the quit.
+    await press(cdp, '[data-cy="prompt-input"]')
+    await cdp.send('Input.insertText', { text: ' one more word, typed after the lock' })
+    await openTheUpdatesMenu(cdp)
   }
   const pressedAt = Date.now()
   await press(cdp, '[data-cy="updates-restart"]')
