@@ -370,7 +370,7 @@ describe('§4 · every surface asks one predicate', () => {
     expect(drawsAsACard({ outgoing: { tool: 'take_on_work', taken: null } })).toBe(true)
   })
 
-  it('🔴 a REFUSED new brief has no row, so its notice prints the refusal — ⛔ a refused give, a card, leaves its receipt to the card', () => {
+  it('🔴 a REFUSED new brief has no row, so its notice prints the refusal — ⛔ a refused give, a card, says so itself and leaves no notice', () => {
     const RAIL = 'the-giver-briefs-a-piece'
     const refusal = (tool: string, rail: string): TranscriptEvent =>
       ({
@@ -419,9 +419,6 @@ describe('§4 · every surface asks one predicate', () => {
       result('g1', `refused (${GIVE_RAIL}): no agent is called nobody.`),
     ])
     expect(drawsAsACard(tool(give, 'g1'))).toBe(true)
-    const given = notices(give, 'give_work')
-    expect(given).toHaveLength(1)
-    const [notice] = given
-    expect(notice?.told).toBeUndefined()
+    expect(notices(give, 'give_work')).toEqual([])
   })
 })

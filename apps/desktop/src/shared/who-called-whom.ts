@@ -303,6 +303,8 @@ export interface WorkEdge {
    * restates.
    */
   readonly endedAt: number | null
+  /** `true` once the brief has gone out: {@link PieceRow.briefHandedOver}, copied. */
+  readonly briefHandedOver?: true
   /**
    * Present only while a person may take this piece back: services run, its owner is a service,
    * and this is the piece that service is on.
@@ -344,5 +346,6 @@ export function workEdge(
     ...(row.outcome === null ? {} : { outcome: row.outcome }),
     givenAt: row.givenAt,
     endedAt: row.endedAt,
+    ...(row.briefHandedOver === true ? { briefHandedOver: true as const } : {}),
   }
 }

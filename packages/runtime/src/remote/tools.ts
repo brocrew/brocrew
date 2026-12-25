@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z, type ZodRawShape } from 'zod'
+import { MAYBE_CARRIED_OUT, NOT_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
 import {
   type AgentToolAnswer,
@@ -170,12 +171,12 @@ export const TOOL_INTERRUPTED = new Error('The BroCrew call was interrupted.')
 
 /** What an agent on a server hears of a BroCrew call that was on its way as the link was lost. */
 export const CUT_OFF =
-  'The connection to BroCrew was lost during this call, so it may or may not have been carried out. ' +
+  `${MAYBE_CARRIED_OUT} ` +
   'Once BroCrew is back, in a minute or later, check before you repeat it.'
 /** The same for a call made while no app is connected, which never left the server. */
 export const AWAY =
-  'BroCrew is not connected right now, so this call was not carried out. It can be back in a minute ' +
-  'or much later. Go on without it if you can. If you can’t, try again once in a minute, then end ' +
+  `${NOT_CARRIED_OUT} It can be back in a minute or much later. ` +
+  'Go on without it if you can. If you can’t, try again once in a minute, then end ' +
   'your turn and say what is left.'
 
 /**

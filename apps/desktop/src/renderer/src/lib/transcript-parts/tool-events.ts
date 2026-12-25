@@ -4,7 +4,7 @@ import { mergeWorkflowAgents, mergeWorkflowPhases } from '../workflow'
 import { drawsAsACard } from '../draws-as-a-card'
 import { messageCall, messageResult } from '../message-receipts'
 import { nextId, itemById } from './items'
-import { tellItsRefusal } from './notices'
+import { removeRows, tellItsRefusal } from './notices'
 import { toolOutcome } from '../tool-outcome'
 import { closeStreaming, detachment } from './lifecycle'
 import { outgoingToolOf, settleTheGive, claimAhead } from './messages'
@@ -189,8 +189,13 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
             .find((one) => one.kind === 'tool' && toolOutcome(one) === 'running')
           state.activity = open?.kind === 'tool' ? { phase: 'tool', detail: open.name } : null
         }
-        const told = tellItsRefusal(state, item.name, event.summary, drawsAsACard(item), (rail) => {
-          if (rail === 'that-agent-is-you') item.refusalRail = rail
+        const card = drawsAsACard(item)
+        const told = tellItsRefusal(state, item.name, event.summary, card, (rail, line) => {
+          if (rail === 'that-agent-is-you' || rail === 'that-server-may-have-it')
+            item.refusalRail = rail
+          // The card of work or a message says so itself, with the reason when opened.
+          if (card && item.outgoing !== undefined && !('asked' in item.outgoing))
+            removeRows(state, [line])
         })
         if (told !== null) item.told = told
         settleTheGive(state, item)

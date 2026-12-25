@@ -29,15 +29,15 @@ import type { OutgoingWords, ToolItem, TranscriptItem } from '../lib/transcript'
 import {
   A_PERSON_ADDRESSED,
   BODY_WAS_CUT,
-  GIVEN_WORD,
   giveOutcome,
-  OUTGOING_STATE_WORD,
   outgoingCard,
+  outgoingStateWord,
   receiptIsCut,
   STATUS_LEAD,
   TOO_SHORT_TO_READ,
   TOOK_ON_WORD,
   withoutHandles,
+  WORK_MARK,
 } from '../lib/outgoing-card'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { workSummary } from '../lib/work-report'
@@ -276,7 +276,6 @@ const give = computed(() => {
   return {
     briefShown: given.body !== null && !(tooShort && given.title !== null && given.wholeBrief),
     outcome: giveOutcome(given, destination.value),
-    state: given.state === 'sent' ? GIVEN_WORD : OUTGOING_STATE_WORD[given.state],
     toolSaid:
       given.receipt === null && props.item.result?.ok === true
         ? withoutHandles(props.item.result.summary)
@@ -433,12 +432,12 @@ async function takeItBack(piece: string): Promise<void> {
         ? {
             from: props.ownAgent ?? THIS_CONVERSATION_FIRST,
             to: A_PERSON_ADDRESSED,
-            kind: TOOK_ON_WORD,
+            kind: card.state === 'taken-on' ? TOOK_ON_WORD : WORK_MARK,
             label: card.piece,
             text: card.title ?? card.body ?? '',
             at: item.at,
             // The heading already names the person, so “for you” is not said twice.
-            state: card.state === 'taken-on' ? null : OUTGOING_STATE_WORD[card.state],
+            state: card.state === 'taken-on' ? null : outgoingStateWord(card),
           }
         : agentCard || handBack
           ? {
@@ -456,12 +455,8 @@ async function takeItBack(piece: string): Promise<void> {
               at: item.at,
               where: card.where,
               state: give
-                ? give.state
-                : [
-                    card.facts ? workSummary(card.facts) : null,
-                    filesSaid,
-                    OUTGOING_STATE_WORD[card.state],
-                  ]
+                ? outgoingStateWord(card)
+                : [card.facts ? workSummary(card.facts) : null, filesSaid, outgoingStateWord(card)]
                     .filter(Boolean)
                     .join(' · '),
               outcome: give ? null : card.facts?.outcome,
@@ -490,11 +485,11 @@ async function takeItBack(piece: string): Promise<void> {
       }}</strong>
       <span v-if="card.mark" class="about" data-cy="outgoing-mark">{{ card.mark }}</span>
       <span
-        v-if="OUTGOING_STATE_WORD[card.state]"
+        v-if="outgoingStateWord(card)"
         class="about state"
         :class="{ failed: card.state === 'failed' }"
         data-cy="outgoing-state"
-        >{{ OUTGOING_STATE_WORD[card.state] }}</span
+        >{{ outgoingStateWord(card) }}</span
       >
       <button
         v-if="card.where"
