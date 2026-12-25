@@ -18,6 +18,7 @@ it('Emergency stop ends the provider launches no conversation holds, and later o
     aPersonStoppedEveryTurn: () => {},
     leftOnTheirServers: () => [],
     stopOnceItsServerIsBack: () => {},
+    closesOnceItsServerIsBack: () => false,
     heldAtAStop: () => [],
     interrupt: async () => {},
     close: async (id) => void closed.push(id),

@@ -19,6 +19,8 @@ interface EverythingPausedHost {
   leftOnTheirServers(): readonly string[]
   /** Records a stop there that goes on to the server once it is met again. */
   stopOnceItsServerIsBack(sessionId: string, by: Caller): void
+  /** Whether its server gives no answer now, and closes it once it is back; `false` for one here. */
+  closesOnceItsServerIsBack(sessionId: string): Promise<boolean> | false
   /** Every stopped conversation that holds words from its stop. */
   heldAtAStop(): Iterable<string>
   /** The window's Stop, as its button presses it. */
@@ -37,7 +39,7 @@ interface EverythingPausedHost {
  * The person's pause over every conversation. While it is on, a running turn finishes and no new
  * turn starts: what would start one is held in its queue, in order, and goes when it is lifted.
  * Stop now also interrupts every running turn, and Emergency stop also closes every conversation,
- * each through the window's own Stop and Close.
+ * each through the window's own Stop and Close, on a server that is away once it is back.
  */
 export class EverythingPaused {
   private on: boolean | undefined
@@ -66,15 +68,17 @@ export class EverythingPaused {
       if (act === 'endProcesses') this.host.endProviderReads()
       this.host.aPersonStoppedEveryTurn()
       const all = [...this.host.slots().values()]
-      const asked = act === 'stopTurns' ? all.filter(({ session }) => inATurn(session)) : all
-      const settled = await Promise.allSettled([
-        ...this.host
-          .leftOnTheirServers()
-          .map(async (id) => this.host.stopOnceItsServerIsBack(id, by)),
-        ...asked.map(({ id }) =>
-          act === 'stopTurns' ? this.host.interrupt(id, by) : this.host.close(id, by),
-        ),
-      ])
+      const left = this.host.leftOnTheirServers()
+      const settled = await Promise.allSettled(
+        act === 'stopTurns'
+          ? [
+              ...left.map(async (id) => this.host.stopOnceItsServerIsBack(id, by)),
+              ...all
+                .filter(({ session }) => inATurn(session))
+                .map(({ id }) => this.host.interrupt(id, by)),
+            ]
+          : [...new Set([...left, ...all.map(({ id }) => id)])].map((id) => this.end(id, by)),
+      )
       if (settled.some((one) => one.status === 'rejected')) {
         throw new Error(
           act === 'stopTurns' ? 'Some turns did not stop.' : 'Some conversations did not stop.',
@@ -82,6 +86,15 @@ export class EverythingPaused {
       }
     }
     return this.paused
+  }
+
+  /** What a server that is away runs is not over yet: until it is, the stop is only asked. */
+  private async end(id: string, by: Caller): Promise<void> {
+    const later = this.host.closesOnceItsServerIsBack(id)
+    if (later === false || !(await later)) return this.host.close(id, by)
+    const session = this.host.slots().get(id)?.session
+    if (!session) this.host.stopOnceItsServerIsBack(id, by)
+    else if (inATurn(session)) await this.host.interrupt(id, by)
   }
 
   private set(paused: boolean): void {

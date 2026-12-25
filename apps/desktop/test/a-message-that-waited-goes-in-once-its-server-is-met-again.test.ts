@@ -214,6 +214,21 @@ describe.each(['codex', 'claude'] as const)(
       },
     )
 
+    it('Emergency stop, and Resume before the server is back: what waits goes in once, to its next program', async () => {
+      const old = (await made.start.mock.results[0]!.value) as FakeSessionHandle
+      await command({ kind: 'pause', act: 'endProcesses' })
+      await command({ kind: 'pause', act: 'resume' })
+      expect(send).not.toHaveBeenCalled()
+      await serverIsBack()
+      await vi.waitFor(() => expect(send).toHaveBeenCalled())
+      expect(old.status()).toBe('ended')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(send).toHaveBeenCalledOnce()
+      expect(send.mock.contexts[0]).not.toBe(old)
+      expect(send.mock.calls[0]![0]).toContain(WORDS)
+      expect(waiting()).toEqual([])
+    })
+
     it.each(['stopTurns', 'endProcesses'] as const)(
       '%s pressed while the server is being asked stops the turn too',
       async (act) => {

@@ -25,6 +25,7 @@ import type {
   UnqueuedMessageEvent,
   RestoredFromTheArchiveEvent,
   TranscriptEvent,
+  UserCommandEvent,
 } from '../../../shared/conversation-events'
 import type {
   QuestionAskedEvent,
@@ -202,7 +203,7 @@ type IntoItsLedger =
   | WorkRebriefedEvent
   | WorkClosedEvent
   // A person's Stop in a conversation nothing here runs until its server is back.
-  | WorkInterruptedEvent
+  | UserCommandEvent
   | WorkSentEvent
   | MessageSentEvent
   | WorkInterruptedEvent
