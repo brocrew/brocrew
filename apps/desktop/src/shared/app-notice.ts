@@ -228,7 +228,8 @@ export const NOTICE_MEANS: Readonly<Record<AppNotice, string>> = {
     'as the app restarted or while its server was out of reach. You did not write them, and they ' +
     'were not sent on anybody’s behalf.',
   'background-work-that-ended-in-a-pause':
-    'This app kept its provider’s own notice while everything was paused. You did not write it.',
+    'This app put these words here because background work this conversation started ended while ' +
+    'everything was paused. You did not write them, and they were not sent on anybody’s behalf.',
   'a-turn-a-refused-login-stopped':
     'This app put these words here because its provider refused the login this conversation was ' +
     'started with while a turn of it was running, and this app reopened it on the current login. ' +
