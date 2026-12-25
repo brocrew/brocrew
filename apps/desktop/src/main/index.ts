@@ -932,7 +932,7 @@ const lifetime = createAppLifetime({
   quitGivenUp: (error) => {
     if (!presentation.hidden)
       void appDrafts
-        .askAboutUnsavedDrafts(error, () => app.quit(), updates?.closingToUpdate() !== false)
+        .askAboutUnsavedDrafts(error, () => app.quit(), Boolean(updates?.closingToUpdate()))
         .catch(console.error)
   },
   stopArchiveWork: () => {
