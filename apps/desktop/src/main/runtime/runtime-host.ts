@@ -1659,6 +1659,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly startupAfterRestart = new StartupAfterRestart(() => this.deps, {
     aCutToContinue: (...args) => this.restartCuts.aCutToContinue(...args),
+    aPersonEndedItSinceItsWords: (id) => this.heldQueue.aPersonEndedItSinceItsWords(id),
     aPacedStartEnded: (...args) => this.restartCuts.aPacedStartEnded(...args),
     aStoppedConversation: (...args) => this.resuming.aStoppedConversation(...args),
     continueOnItsLife: (...args) => this.cutTurnContinuations.continueOnItsLife(...args),
@@ -2979,8 +2980,7 @@ export class RuntimeHost implements LiveHost {
     holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     requireToCommand: (sessionId, by) => this.callerGates.requireToCommand(sessionId, by),
     takeLedgerOrdinal: (session) => this.registration.takeLedgerOrdinal(session),
-    rememberLedgerOrdinal: (session, ordinal) =>
-      this.registration.rememberLedgerOrdinal(session, ordinal),
+    rememberLedgerOrdinal: (...args) => this.registration.rememberLedgerOrdinal(...args),
     recordWorkReply: (reply) => this.workReplies.recordWorkReply(reply),
     writeTheRecord: (sessionId, table, write) =>
       this.pieceEndings.writeTheRecord(sessionId, table, write),

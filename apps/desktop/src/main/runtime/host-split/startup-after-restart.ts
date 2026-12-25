@@ -32,6 +32,7 @@ type StartupAfterRestartDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store
 /** What StartupAfterRestart reaches in RuntimeHost, each read only when called. */
 interface StartupAfterRestartHost {
   aCutToContinue(conversation: string): boolean
+  aPersonEndedItSinceItsWords(conversation: string): boolean
   aPacedStartEnded(conversation: string, noticeId: string | undefined): void
   aStoppedConversation(sessionId: string): Startable | null
   continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void>
@@ -358,6 +359,10 @@ export class StartupAfterRestart {
 
   // ─────────────── the turns cut by this app's quit, a crash, a program stopping or a usage limit ───
 
+  /**
+   * Starts, one after another, each conversation a quit closed while words that start a turn waited in
+   * it, however long ago that was.
+   */
   wakeForBriefsTheQuitLeft(quitClosed: readonly string[], running: ReadonlySet<string>): void {
     for (const conversation of quitClosed) {
       if (running.has(conversation) || this.host.startComingAfterTheRestart().has(conversation))
@@ -376,11 +381,20 @@ export class StartupAfterRestart {
     }
   }
 
+  /**
+   * Whether given work, or what a person or another agent wrote, waits in it. Not where a person
+   * stopped it. This app's own notices start nobody: they go with the next message.
+   */
   hasABriefToWakeFor(conversation: string): boolean {
     if (this.host.keptStopped(conversation) || this.host.aCutToContinue(conversation)) return false
-    const waiting = this.deps.store
-      .messagesWaitingIn(conversation)
-      .filter((row) => row.kind === 'work' && row.piece !== undefined && isRunnableHeldMessage(row))
+    const runnable = this.deps.store.messagesWaitingIn(conversation).filter(isRunnableHeldMessage)
+    if (runnable.length === 0 || this.host.aPersonEndedItSinceItsWords(conversation)) return false
+    const waiting = runnable.filter(
+      ({ kind, piece, authorship: { appNotice } }) =>
+        (kind === 'work' && piece !== undefined) ||
+        appNotice === undefined ||
+        appNotice === 'an-answer-to-a-question',
+    )
     if (waiting.length === 0 || this.host.startable(conversation) === null) return false
     const service = this.host.theServiceOf(conversation)
     if (service === 'unknown') return false

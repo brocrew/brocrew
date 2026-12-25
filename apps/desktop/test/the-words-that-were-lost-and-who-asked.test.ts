@@ -393,9 +393,9 @@ describe('729 · the words that were lost, and who asked', () => {
      * ⚑ **D-017 · R3 — a quit is a STOP.** This was *"RED on `main`: the app quits while the giver
      * holds the answer; read at the next launch"*, and the quit abandoned it. ⛔ Now its
      * `message_queued` row stays open: the next launch reads the answer as still on its way (no
-     * record, no words on the row), and the giver's next start sends it.
+     * record, no words on the row), and starts the giver for it (card 1902).
      */
-    it('§1.4 a quit leaves it waiting: read at the next launch, and sent at the giver’s next start', async () => {
+    it('§1.4 a quit leaves it waiting: read at the next launch, and sent once that starts the giver', async () => {
       const { pm, worker, piece } = await aBusyGiverHoldingTheAnswer()
       await host.closeAll()
       expect(endingsOfTheAnswer(pm)).toEqual([])
@@ -404,7 +404,6 @@ describe('729 · the words that were lost, and who asked', () => {
       const [row] = await youGaveOut(pm, next)
       expect(row).toMatchObject({ piece, state: 'answered' })
       expect(row).not.toHaveProperty('summary')
-      await next.resumeSession(pm, window)
       await theAnswerWentAtTheNextStart(pm, worker, piece, next)
     })
 

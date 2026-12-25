@@ -455,6 +455,9 @@ describe('scheduled jobs across a crash', () => {
         await aPersonStarts(a)
         await waitFor(() => saidWords(a).length === 1, 'the held words to be said')
         expect(saidWords(a)).toEqual(heldWords(a))
+        // The person's own words still wait behind its card, and would start it again: they go.
+        for (const { messageId } of now.store.messagesWaitingIn(a))
+          await now.host.cancelQueuedMessage(a, messageId, window)
         await now.host.closeAll()
 
         starts(at + 3_600_000)
