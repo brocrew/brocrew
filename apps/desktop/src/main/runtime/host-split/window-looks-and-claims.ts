@@ -64,6 +64,7 @@ interface WindowLooksAndClaimsHost {
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   recordedHandover(sessionId: string, sink: RuntimeEventSink): ResumedSession
   whatItsServerSaid(sessionId: string): Pick<SessionLiveness, 'checking' | 'detail'>
+  isToBeClosedThere(sessionId: string): boolean
 }
 
 type WindowLooksAndClaimsDeps = {
@@ -271,7 +272,8 @@ export class WindowLooksAndClaims {
         state: detached ? 'disconnected' : 'ended',
         since: row.updatedAt,
         ...(detached ? this.host.whatItsServerSaid(sessionId) : {}),
-        ...(detached && serverStopIsPending(this.deps.store, sessionId)
+        ...(detached &&
+        (this.host.isToBeClosedThere(sessionId) || serverStopIsPending(this.deps.store, sessionId))
           ? { stopRequested: true }
           : {}),
       },

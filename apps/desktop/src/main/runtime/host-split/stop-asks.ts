@@ -57,7 +57,7 @@ interface StopAsksHost {
   isAskedOfItsServer(sessionId: string): boolean
   whatItsLedgerHoldsForItsStart: PieceEndings['whatItsLedgerHoldsForItsStart']
   takeBackInItsRecord: PieceEndings['takeBackInItsRecord']
-  writeIntoItsLedger(sessionId: string, row: WorkInterruptedEvent): void
+  writeIntoItsLedger(sessionId: string, row: WorkInterruptedEvent | UserCommandEvent): void
   interruptWaitMs(): number
   cardReads(): CardReads
   isCurrentLife(session: HostedSession): boolean
@@ -317,8 +317,11 @@ export class StopAsks {
       ask !== null &&
       this.deps.store.theOpenTurn(sessionId) !== null &&
       !serverStopIsPending(this.deps.store, sessionId)
-    )
+    ) {
+      // As a Stop writes in one that runs: it means every command the turn started.
+      this.host.writeIntoItsLedger(sessionId, { type: 'user_command', command: 'interrupted' })
       this.host.writeIntoItsLedger(sessionId, ask)
+    }
   }
 
   private onlyItsServerMayRunIt(sessionId: string): boolean {
@@ -339,7 +342,7 @@ export class StopAsks {
     // The server link is down: the ask is recorded, so the header says Stop requested, and Check
     // again sends it once the conversation is reattached. A second press joins the first.
     if (session.liveness.current.state === 'disconnected') {
-      if (!session.serverStopRequested) this.recordTheAsk(session, by, reason)
+      if (!serverStopIsPending(this.deps.store, session.id)) this.recordTheAsk(session, by, reason)
       return
     }
     const stillAsked = session.stopStillAsked

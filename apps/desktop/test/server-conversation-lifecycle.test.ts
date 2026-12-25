@@ -250,6 +250,47 @@ async function aStoppableServerTurn(reply: Promise<void>) {
   return { ...made, app, sink, sessionId, handle, ended, asks, disconnect, stopped, done }
 }
 
+it.each([{ kind: 'interrupt' }, { kind: 'pause', act: 'stopTurns' }])(
+  'opened again while its server is away, a person’s stop ends the commands of its turn too: %o',
+  async (press) => {
+    const turn = await aStoppableServerTurn(Promise.resolve())
+    const { sessionId, ended, handle } = turn
+    const window = new RecordingSink('webContents:1')
+    let app = turn.app
+    const quit = async () => {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+    }
+    try {
+      await turn.disconnect()
+      await quit()
+      app = turn.host()
+      // Its own first question, asked as it opens, has had no answer.
+      await executeRuntimeCommand(app, window, { kind: 'look', sessionId, checkStatus: true })
+      await executeRuntimeCommand(app, window, { ...press, sessionId })
+      expect(
+        turn.world.store
+          .events(sessionId)
+          .slice(-2)
+          .map(({ event }) => event),
+      ).toMatchObject([
+        { type: 'user_command', command: 'interrupted' },
+        { type: 'work_interrupted', by: 'a-person' },
+      ])
+      expect(ended).not.toHaveBeenCalled()
+      turn.nextLink()
+      await app.checkServerStatus(sessionId, window)
+      await vi.waitFor(() => expect(handle.interrupt).toHaveBeenCalledOnce())
+      await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce())
+    } finally {
+      await quit()
+      await handle.close()
+      turn.close()
+      await turn.world.cleanUp()
+    }
+  },
+)
+
 it('a Stop while disconnected says Stop requested and goes once Check again reattaches', async () => {
   const answer = deferredRelease()
   const turn = await aStoppableServerTurn(answer.promise)

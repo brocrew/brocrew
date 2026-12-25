@@ -5515,6 +5515,8 @@ export class RuntimeHost implements LiveHost {
     aPersonStoppedEveryTurn: () => this.cutTurnContinuations.aPersonStoppedEveryTurn(),
     leftOnTheirServers: (): readonly string[] => this.serverConversations.leftOnTheirServers(),
     stopOnceItsServerIsBack: (...args) => this.stopAsks.stopOnceItsServerIsBack(...args),
+    closesOnceItsServerIsBack: (id): Promise<boolean> | false =>
+      this.serverConversations.closesOnceItsServerIsBack(id),
     heldAtAStop: () => this.heldAtAStop.keys(),
     interrupt: (id, by) => {
       this.noteUserCommand(id, 'interrupted', by)
@@ -7170,6 +7172,7 @@ export class RuntimeHost implements LiveHost {
       recordedHandover: (sessionId, sink) =>
         this.windowLooksAndClaims.recordedHandover(sessionId, sink),
       whatItsServerSaid: (sessionId) => this.serverConversations.whatItsServerSaid(sessionId),
+      isToBeClosedThere: (sessionId) => this.serverConversations.isToBeClosedThere(sessionId),
     },
   )
 

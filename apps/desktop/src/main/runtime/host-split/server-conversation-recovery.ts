@@ -30,6 +30,7 @@ import { tellTheHandle } from './tell-the-handle'
 import type { Launching } from './launching'
 import { somethingRunnableIsHeld } from './deliveries'
 import type { HeldQueue } from './held-queue'
+import { settledWithin } from './host-waits'
 import type { LaunchRegistry } from '../launch-registry'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
@@ -102,6 +103,8 @@ export class ServerConversationRecovery {
   private readonly waitingForTheirServer = new Set<string>()
   /** Those that could not be told that work they gave stopped, because their server was away. */
   readonly owedWord = new Set<string>()
+  /** Emergency stop found no answer from their server: each is closed there once it is met again. */
+  private readonly toClose = new Set<string>()
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
   /**
@@ -163,6 +166,66 @@ export class ServerConversationRecovery {
   /** The conversations a server may still run since before the restart, met again or not yet. */
   leftOnTheirServers(): readonly string[] {
     return this.afterRestart
+  }
+
+  isToBeClosedThere(sessionId: string): boolean {
+    return this.toClose.has(sessionId)
+  }
+
+  /**
+   * Emergency stop asks this before it closes one. A lost link is noticed only after a while, so
+   * its server is asked now. One that answers late, on the same link, has it closed then. One that
+   * runs here is told apart at once, and waits for nothing.
+   */
+  closesOnceItsServerIsBack(sessionId: string): Promise<boolean> | false {
+    const slot = this.host.slot(sessionId)
+    const row = this.deps.store.recordedOne(sessionId)
+    const launch = recordedServerLaunch(this.deps.store, sessionId)
+    const server = row && launch && this.deps.door.serverFor?.(row.provider, launch.connectionId)
+    // One already over there, or still being started, is closed as any other.
+    const mayRunThere = slot
+      ? slot.session !== null || this.checking.has(sessionId)
+      : this.needsStatus(sessionId)
+    if (!server || !mayRunThere) return false
+    this.toClose.add(sessionId)
+    return this.givesNoAnswer(sessionId, slot?.session, () =>
+      server.runtime.checkStatus(launch.serverSessionKey),
+    )
+  }
+
+  private async givesNoAnswer(
+    sessionId: string,
+    session: HostedSession | null | undefined,
+    ask: () => Promise<unknown>,
+  ): Promise<boolean> {
+    if (!session) {
+      this.host.recordChanged(sessionId)
+      return true
+    }
+    if (session.liveness.current.state !== 'disconnected') {
+      let late = false
+      const answered = ask().then(
+        async () => {
+          if (late && this.toClose.delete(sessionId)) await this.host.close(sessionId)
+          return true
+        },
+        () => false,
+      )
+      if ((await settledWithin(answered, this.host.closeDrainTimeoutMs())) && (await answered)) {
+        this.toClose.delete(sessionId)
+        return false
+      }
+      late = true
+    }
+    this.refreshStop(session)
+    return true
+  }
+
+  /** Emergency stop meant what the server ended by itself too: nobody is woken to start it again. */
+  private endedThere(sessionId: string, aTurnWasCut: boolean, end: () => Promise<unknown>) {
+    return this.toClose.has(sessionId)
+      ? end()
+      : this.host.endWhatItsServerEnded(sessionId, aTurnWasCut, end)
   }
 
   waitsForItsServer(sessionId: string): boolean {
@@ -488,7 +551,7 @@ export class ServerConversationRecovery {
           if (live) this.host.deliver(live, ending)
           else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())
         }
-        await this.host.endWhatItsServerEnded(sessionId, cut !== null, async () => {
+        await this.endedThere(sessionId, cut !== null, async () => {
           if (live) {
             live.stopping = Promise.resolve(false)
             this.host.deliver(live, { type: 'status', state: 'ended' })
@@ -636,9 +699,7 @@ export class ServerConversationRecovery {
           !undelivered.some((event) => event.type === 'status' && event.state === 'ended')
         )
           this.host.deliver(session, { type: 'status', state: 'ended' })
-        await this.host.endWhatItsServerEnded(sessionId, false, () =>
-          this.host.finalize(session, 'stream-ended'),
-        )
+        await this.endedThere(sessionId, false, () => this.host.finalize(session, 'stream-ended'))
         return this.host.recordedHandover(sessionId, sink)
       }
       const providerStatus = handle.status()
@@ -655,9 +716,11 @@ export class ServerConversationRecovery {
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
       else {
-        // Archived while its server was away: its program ends now, as at any archiving, and what
-        // waits in it goes in once it is restored.
-        if (!live && this.host.keptStopped(sessionId)) {
+        // Archived or stopped by Emergency stop while its server was away: its program ends now, as
+        // it would have then, and what waits in it goes in once it is restored or resumed.
+        const archived = this.host.keptStopped(sessionId)
+        if (this.toClose.has(sessionId) || (!live && archived)) {
+          if (!live && !archived) this.host.putBackWhatWaitedForThisStart(session)
           await this.host.close(sessionId)
           return this.host.recordedHandover(sessionId, sink)
         }
@@ -685,6 +748,7 @@ export class ServerConversationRecovery {
       // Nothing holds it any more, so a person is shown it now rather than at the next look.
       if (cut) this.host.reconcileWork(new Set([sessionId]))
       if (answered) {
+        this.toClose.delete(sessionId)
         this.asked.delete(sessionId)
         if (live) delete live.itsServerSaid
         else this.host.recordChanged(sessionId)
@@ -809,7 +873,8 @@ export class ServerConversationRecovery {
 
   refreshStop(session: HostedSession): void {
     if (!whichServerStarted(session.connection, session.handle).onServer) return
-    const requested = serverStopIsPending(this.deps.store, session.id)
+    const requested =
+      this.toClose.has(session.id) || serverStopIsPending(this.deps.store, session.id)
     if (requested === (session.serverStopRequested ?? false)) return
     session.serverStopRequested = requested
     if (session.sink.alive)

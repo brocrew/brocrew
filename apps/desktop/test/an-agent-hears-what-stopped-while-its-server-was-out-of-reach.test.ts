@@ -90,6 +90,8 @@ async function leftRunning(
     },
     send: (text: string) =>
       executeRuntimeCommand(app, sink, { kind: 'startAndSend', sessionId: id, text }),
+    pause: (act: 'endProcesses' | 'resume') =>
+      executeRuntimeCommand(app, sink, { kind: 'pause', act }),
     /** The person's words wait while everything is paused. */
     queueWhilePaused: async (text: string) => {
       await executeRuntimeCommand(app, sink, { kind: 'pause', act: 'pause' })
@@ -138,6 +140,25 @@ for (const provider of ['claude', 'codex'] as const) {
       await f.done()
     }
   })
+
+  it.each([false, true])(
+    `⛔ Emergency stop meanwhile: nobody starts it to have it run its command again: ${provider}, its server started again: %s`,
+    async (restarted) => {
+      const f = await leftRunning(provider)
+      try {
+        await f.lose()
+        await f.pause('endProcesses')
+        await f.meetAgain(restarted)
+        await f.pause('resume')
+        await f.later()
+        await f.later()
+        expect(f.told()).toEqual([])
+        expect(f.resume).not.toHaveBeenCalled()
+      } finally {
+        await f.done()
+      }
+    },
+  )
 
   it(`hears it with a message sent before that, and only once: ${provider}`, async () => {
     const f = await leftRunning(provider)
