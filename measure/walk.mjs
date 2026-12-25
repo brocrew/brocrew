@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -401,7 +401,7 @@ try {
       }
       await end()
     }
-    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit' || PART === 'handover' || PART === 'stuck') {
+    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit' || PART === 'handover' || PART === 'stuck' || PART === 'workday') {
       // night: agents work on a server for hours while this computer sleeps, wakes for a moment, and BroCrew is quit once. press: a night's amount in minutes, and the link breaks while it is handed over.
       const SCALE = Number(process.env.SCALE || 1), { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19), rest = (s) => new Promise((r) => setTimeout(r, s * 1000)), minutes = (m) => rest(m * 60 * SCALE)
       const read = (sql, ...args) => { const db = new DatabaseSync(join(root, 'data/brobot2.sqlite'), { readOnly: true }); try { db.exec('pragma busy_timeout=4000'); return db.prepare(sql).all(...args) } finally { db.close() } }
@@ -457,6 +457,18 @@ try {
         for (const n of all) await work(n, { min: 100000, gap: 1.5, words: 60, kb: 3, big: 20 }); await go('W-1'); await quit(); const t = Date.now(); let gone = false
         while (!gone && Date.now() - t < Number(process.env.ROUNDS || 150) * 60000) { await rest(60); sizes(`closed for ${Math.round((Date.now() - t) / 60000)} min`); gone = !/restarts 0(\+0)* /.test(sh('sizes', hung)) }
         log('IT GAVE WAY', gone, 'after', ((Date.now() - t) / 60000).toFixed(1), 'min', '| JOURNAL', sh('journal', hung)); await rest(60); sizes('after that'); const did = real(); log('STEPS DONE THERE', crew.map((n) => `${n} ${did[n].steps.length - 1} last ${clock(did[n].steps.at(-1))}`).join(' | ')); await back('after that'); await rest(20); check('after that'); await rail(); for (const n of all) await look('after that', n); await cards('after that'); await say('W-1', 'MORNING 1: what did you do?'); await wait(20000); await look('asked after that', 'W-1'); await end()
+      }
+      if (PART === 'workday') {
+        // An ordinary day on this computer: one long conversation, open, and four more agents at work. How often is every message searched, and what does it cost?
+        const night = (who, spec) => `NIGHT ${JSON.stringify({ who, kb: 1, big: 50, ...spec })} THEN go.`
+        await say('L-1', night('L-1', { gap: 0.2, words: 60, min: 5 })); for (const n of ['L-2', 'L-3', 'L-4', 'L-5']) { await begin(n, LOCAL, `${n}: hello.`, 'choose-auto'); await wait(3000); await say(n, night(n, { gap: 5, words: 60, min: 60 })); await wait(1500) }
+        await rest(270); await go('L-1'); await until(async () => /NIGHT DONE/.test(await words('[data-cy=transcript]')), 120); await say('L-1', night('L-1b', { gap: 5, words: 60, min: 60 })); await rest(15)
+        const shown = await page.evaluate(() => ({ rows: document.querySelector('[data-cy=transcript]')?.children.length, words: document.querySelectorAll('.markdown-words').length })); log('SHOWN', JSON.stringify(shown))
+        const cdp = await page.context().newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); const done = feel(), before = events(); await cdp.send('Profiler.start'); await rest(60); const { profile } = await cdp.send('Profiler.stop'); done(); log('A MINUTE', 'events saved', events() - before)
+        { const at = new Map(profile.nodes.map((n) => [n.id, n])), up = new Map(), ms = new Map(); for (const n of profile.nodes) for (const c of n.children ?? []) up.set(c, n.id); profile.samples.forEach((id, i) => { const seen = new Set(); for (let k = id; k !== undefined; k = up.get(k)) { const f = at.get(k).callFrame.functionName || '(anonymous)'; if (!seen.has(f)) { seen.add(f); ms.set(f, (ms.get(f) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000) } } })
+          log('COST IN A MINUTE', ['(idle)', 'flushJobs', 'markPathsIn', 'pathsNamedIn', 'panelRuns', 'sessionPanel', 'renderChatMarkdown', '(garbage collector)'].map((f) => `${f} ${Math.round(ms.get(f) ?? 0)}ms`).join(' | ')) }
+        await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false }); await rest(60); const { result } = await cdp.send('Profiler.takePreciseCoverage'); await cdp.send('Profiler.stopPreciseCoverage'); const count = {}; for (const script of result) for (const f of script.functions) if (['markPathsIn', 'pathsNamedIn', 'acceptLiveness', 'acceptEvent', 'useMessagePaths', 'resolve', 'resolveMessagePaths'].includes(f.functionName)) count[f.functionName] = (count[f.functionName] ?? 0) + f.ranges[0].count
+        log('CALLS IN A MINUTE', JSON.stringify(count)); await shot('day'); await quit(); await end()
       }
       if (PART === 'stuck') {
         // The conversation left open is the one a lot arrives in. What does the page do meanwhile?
