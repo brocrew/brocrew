@@ -23,7 +23,13 @@ export function createSessionControls(
   return {
     async jumpToLatest(sessionId) {
       const record = sessions.get(sessionId)
-      if (!record || record.window.atTail) return
+      if (!record) return
+      if (record.window.atTail) {
+        // A new window, so that an older page still on its way is dropped: in a long conversation it
+        // would push the newest entries out.
+        record.window = { ...record.window }
+        return
+      }
       const window = record.window
       const { ok, value: page } = await forSession(sessionId, () =>
         bridge.latestHistory({ sessionId }),

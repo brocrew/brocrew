@@ -294,7 +294,10 @@ async function jumpBack(): Promise<void> {
     await props.jumpToLatest?.()
     await nextTick()
     // atTail is the receipt. A refused history read leaves the old window and scroll where they were.
-    if (props.atTail) resumeFollow()
+    if (!props.atTail) return
+    // Older messages still on their way would put the reader's old place back once they land.
+    older.abandonAnchor()
+    resumeFollow()
   } finally {
     jumping.value = false
   }
@@ -341,7 +344,7 @@ function focusItem(itemId: string, behavior: ScrollBehavior = 'smooth'): boolean
 let flashTimer = 0
 onScopeDispose(() => window.clearTimeout(flashTimer))
 
-defineExpose({ focusItem })
+defineExpose({ focusItem, toNewest: () => void jumpBack() })
 </script>
 
 <template>
