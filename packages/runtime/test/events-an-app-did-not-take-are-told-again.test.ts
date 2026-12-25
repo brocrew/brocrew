@@ -49,6 +49,11 @@ async function running(older = false) {
       runtime: createRemoteRuntime('codex', app),
       /** What the app writes no longer arrives, its word that it took an event included. */
       muteTheApp: () => void fromApp.unpipe(toServer),
+      /** What the server says is on its way until the returned call lets it arrive. */
+      holdAnswers: () => {
+        fromServer.unpipe(toApp)
+        return () => void fromServer.pipe(toApp)
+      },
       /** Nothing arrives any more on either side, and neither notices. */
       cut: () => {
         fromApp.unpipe(toServer)
@@ -195,6 +200,25 @@ it("says when each happened by this computer's clock, however wrong the server's
     evening + minutes(30),
     evening + minutes(40),
   ])
+})
+
+it('says when each happened however long the answer is on its way', async () => {
+  const evening = Date.parse('2027-01-10T22:00:00Z')
+  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: evening })
+  const f = await running()
+  f.first.app.close()
+  await aTick()
+  vi.advanceTimersByTime(60_000)
+  await f.push('while closed')
+  vi.advanceTimersByTime(60_000)
+  const next = f.peer()
+  const arrives = next.holdAnswers()
+  const again = next.runtime.reconnect(f.session.serverSessionKey, undefined, '/fictional-work')
+  await aTick()
+  vi.advanceTimersByTime(120_000)
+  arrives()
+  const { events } = await again
+  expect(events?.map((event) => happenedAt(event))).toEqual([evening + 60_000])
 })
 
 it.each([
