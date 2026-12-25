@@ -51,6 +51,10 @@ try {
   const exe = join(installDir, 'BroCrew.exe')
   summary.exe = exe
   say(`installed at ${exe}`)
+  // A release build carries the place it looks for updates; a CI build does not, so it is written as the release writes it.
+  const feed = join(installDir, 'resources', 'app-update.yml')
+  if (!existsSync(feed)) writeFileSync(feed, 'provider: github\nowner: brocrew\nrepo: brocrew\n')
+  say(`resources/app-update.yml: ${readFileSync(feed, 'utf8').replace(/\n/g, ' | ')}`)
   powershell(`New-NetFirewallRule -DisplayName 'words check' -Direction Outbound -Action Block -Program '${exe}' | Out-Null`)
   standIn = await startControlledTransport({ folder: results, initial: release, closed: true })
   model = await aScriptedModel('never-held', record.stamp)
@@ -61,6 +65,7 @@ try {
   const child = spawn(exe, [`--user-data-dir=${dataFolder}`, `--remote-debugging-port=${String(PORT)}`, `--proxy-server=${standIn.address}`, `--ignore-certificate-errors-spki-list=${standIn.spki}`], { stdio: ['ignore', fd, fd], env: theAppsEnvironment() })
   closeSync(fd)
   const cdp = await attach(PORT)
+  globalThis.theCdp = cdp
   await makeData(cdp, { say, connectionId: 'codex:api-key' })
   await openTheUpdatesMenu(cdp)
   must(Boolean(await until(async () => /^Up to date/.test((await menuSays(cdp)).said ?? ''), 150_000)), 'its own look finds nothing newer')
@@ -117,7 +122,9 @@ try {
   exitCode = 0
 } catch (error) {
   fail(error.stack ?? String(error))
+  try { say(`the menu: ${JSON.stringify(await menuSays(globalThis.theCdp))}`) } catch {}
 } finally {
+  try { const log = join(dataFolder, 'logs', 'brocrew.log'); if (existsSync(log)) keep('brocrew.log', readFileSync(log, 'utf8')) } catch {}
   keep('summary.json', JSON.stringify(summary, null, 2))
   keep('harness.log', `${record.lines.join('\n')}\n`)
   try { await standIn?.close() } catch {}
