@@ -3,6 +3,7 @@ import { WindowsChildTree } from '../internal/windows-child-tree'
 
 const GRACE_MS = 2000
 const POLL_MS = 25
+const LATE_END_MS = 30_000
 
 export interface ClaudeProcessGroup {
   close(): Promise<void>
@@ -144,10 +145,15 @@ export function ownClaudeProcessTree(child: ChildProcess, startedAt: bigint): Cl
   const quiesced = new Promise<void>((resolve) => {
     markQuiet = resolve
   })
+  // The first reading of the process table can take longer than a close may wait: the next one ends
+  // what it finds behind the close.
+  const endLate = async (): Promise<void> => {
+    if (!(await tree.end(LATE_END_MS))) await tree.observeItsEnd()
+  }
   const endOnce = (): Promise<void> =>
     (ending ??= tree.end().then((quiet) => {
       if (quiet) markQuiet()
-      else void tree.observeItsEnd().then(markQuiet)
+      else void endLate().then(markQuiet)
     }))
   child.once('exit', () => void endOnce())
   child.once('error', () => {

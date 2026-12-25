@@ -92,7 +92,7 @@ export class WindowsChildTree {
    * Tries to end the tree by number and creation time within the budget, and says whether all of
    * it is gone. It may return with processes still alive.
    */
-  async end(): Promise<boolean> {
+  async end(budgetMs = this.opts.stopBudgetMs): Promise<boolean> {
     const pid = this.child.pid
     if (pid === undefined) return true // nothing was ever spawned, so nothing is running
     return endTree({
@@ -123,7 +123,7 @@ export class WindowsChildTree {
         }),
       graceMs: this.opts.graceMs,
       killGraceMs: this.opts.killGraceMs,
-      budgetMs: this.opts.stopBudgetMs,
+      budgetMs,
       warn: (line) => console.warn(line),
     })
   }
