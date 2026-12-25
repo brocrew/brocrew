@@ -64,6 +64,14 @@ async function uploadControl(tabId: string) {
   return ref!
 }
 
+/**
+ * For a page's onclick: asks for a file once the test sets `go`, so surely after the agent's click has
+ * been answered. A timer in the page came too early on a busy machine; the click's own answer then
+ * says what a note would have said.
+ */
+const whenTold = (ask: string) =>
+  `const t = setInterval(() => { if (window.go) { clearInterval(t); ${ask} } }, 20)`
+
 const HEADLESS_CHROME = {
   channel: 'chrome',
   headless: true,
@@ -314,13 +322,14 @@ it('opens the newer file picker for a person at their first press, not for the p
     'picker.html',
     `<!doctype html><title>Picker</title><script>
       const pick = () => showOpenFilePicker().catch((error) => (document.title = error.message))
-    </script><button onclick="setTimeout(pick, 300)">Agent</button><button onclick="pick()">Mine</button>`,
+    </script><button onclick="${whenTold('pick()')}">Agent</button><button onclick="pick()">Mine</button>`,
   )
   const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: page }))
   await call('wait_for', { tabId, text: 'Agent' })
   const ref = /button "Agent" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
   const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
-  await call('click', { tabId, ref })
+  expect(JSON.parse(await call('click', { tabId, ref }))).toEqual({ ok: true })
+  await tab.page.evaluate('window.go = true')
   await expect.poll(() => tab.page.title()).toMatch(/Intercepted/)
   expect(tab.notes.splice(0)).toEqual([expect.stringMatching(/upload_file/)])
   await tab.page.evaluate(() => (document.title = 'Intercepted, so far'))
@@ -337,7 +346,7 @@ it('opens the newer file picker for a person at their first press, not for the p
 it('tells the agent when the page asks for a file only after the click', async () => {
   const slow = fixture(
     'slow.html',
-    `<!doctype html><button onclick="setTimeout(() => f.click(), 400)">Add later</button>
+    `<!doctype html><button onclick="${whenTold('f.click()')}">Add later</button>
     <input id="f" type="file" hidden oncancel="document.title = 'a dialog opened'"
       onchange="document.title = this.files[0].name">`,
   )
@@ -345,6 +354,8 @@ it('tells the agent when the page asks for a file only after the click', async (
   await call('wait_for', { tabId, text: 'Add later' })
   const ref = /button "Add later" \[ref=(\w+)\]/.exec(await call('snapshot', { tabId }))![1]
   expect(JSON.parse(await call('click', { tabId, ref }))).toEqual({ ok: true })
+  const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
+  await tab.page.evaluate('window.go = true')
   await expect
     .poll(() => call('snapshot', { tabId }), { timeout: 10_000 })
     .toMatch(/Nothing was chosen.*upload_file/)
