@@ -7,7 +7,7 @@ import ExternalMcpRegistry from '../../src/renderer/src/components/ExternalMcpRe
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import SettingsScreen from '../../src/renderer/src/components/SettingsScreen.vue'
 import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
-import { EXTERNAL_MCP_NONE_YET, EXTERNAL_MCP_REMOVAL_MEANS } from '../../src/shared/external-mcp'
+import { EXTERNAL_MCP_NONE_YET, EXTERNAL_MCP_REGISTER_IS } from '../../src/shared/external-mcp'
 import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../../src/shared/external-mcp'
 import type {
   AgentIdentities,
@@ -16,6 +16,7 @@ import type {
   RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
 import { assertDrawn, cutsOf, drawnReady, lineCount } from './drawn'
+import { fictionalPlugins } from '../../look/fixtures/plugins'
 import { mount, windowCleanup, type Mounted } from './harness'
 import { MAX_PATH_CHARS } from '../../src/shared/text-budgets'
 
@@ -205,7 +206,7 @@ describe('566 §1 · every server this app registered, and what each one is', ()
     }
   })
 
-  it('🔴 the headline: both rows, both addresses whole, and 566 §4.1 — which is which', async () => {
+  it('🔴 the headline: both rows, both addresses whole', async () => {
     const m = await openPage()
     expect(m.q('tools-count').textContent).toBe('2')
 
@@ -213,11 +214,6 @@ describe('566 §1 · every server this app registered, and what each one is', ()
     expect(m.q('tools-url-kibana').textContent).toBe('http://127.0.0.1:4000/demo-logs/mcp')
     expect(m.q('tools-name-browser').textContent).toBe('browser')
     expect(m.q('tools-url-browser').textContent).toBe('http://localhost:3070/mcp')
-
-    // 🔴 **`566` §4.1** — *"A register that does not show which is which is hiding the only
-    // per-server decision a person makes."* ⛔ Both values drawn, never only the exception.
-    expect(m.q('tools-reach-kibana').textContent).toBe('Available to every identity')
-    expect(m.q('tools-reach-browser').textContent).toBe('Available to every identity')
   })
 
   it('⚑ legacy grants are hidden for all servers', async () => {
@@ -227,13 +223,11 @@ describe('566 §1 · every server this app registered, and what each one is', ()
     // grant rows at all, so a count over it would read `0` for a server every agent can use.
     expect(m.all('tools-granted-kibana')).toHaveLength(0)
     // ⚠️ Non-vacuous: the row this absence is about was drawn, with its own reading, in this mount.
-    expect(m.q('tools-registered-kibana').textContent).toBe('Registered 3d ago')
+    expect(m.q('tools-registered-kibana').textContent).toBe('Added 3d ago')
   })
 
-  it('says removal consequences before the press and removes only the chosen server', async () => {
+  it('removes only the chosen server', async () => {
     const m = await openPage()
-    expect(m.q('tools-removal-means-browser').textContent?.trim()).toBe(EXTERNAL_MCP_REMOVAL_MEANS)
-    expect(m.q('tools-removal-means-kibana').textContent?.trim()).toBe(EXTERNAL_MCP_REMOVAL_MEANS)
     expect(answers.removed).toEqual([])
     expect(m.q('tools-remove-browser').textContent?.trim()).toBe('Remove')
     m.q('tools-remove-browser').click()
@@ -387,8 +381,8 @@ describe('566 §3 · the provider block, rendered from the capability table', ()
     // ⚑ **The display NAME, through `providerName`, never the key** — and read off its own
     // element rather than the block, so a hit inside a neighbouring sentence cannot answer
     // (`an-assertion-can-be-satisfied-by-a-neighbouring-element`).
-    expect(m.q('tools-provider-claude').querySelector('strong')?.textContent).toBe('Claude')
-    expect(m.q('tools-provider-codex').querySelector('strong')?.textContent).toBe('Codex')
+    expect(m.q('tools-provider-claude').querySelector('dt')?.textContent).toBe('Claude')
+    expect(m.q('tools-provider-codex').querySelector('dt')?.textContent).toBe('Codex')
   })
 
   it('⛔ a table nobody has answered draws NO block — 086, not an empty one and not a claim', async () => {
@@ -399,16 +393,39 @@ describe('566 §3 · the provider block, rendered from the capability table', ()
     expect(m.q('tools-register-is').textContent?.length).toBeGreaterThan(0)
   })
 
-  it('⚑ the two refusals v2.10 asked for are said to the person, not left in a docblock', async () => {
+  it('keeps when agents ask, and how servers change, behind a closed Details', async () => {
     const m = await openPage()
-    const said = m.q('tools-not-a-report').textContent ?? ''
-    // ⛔ no health claim …
-    expect(said).toContain('does not say the server is running')
-    // ⛔ … and registration ≠ a conversation's reported tool inventory.
-    expect(said).toContain('read from the conversation itself')
-    // ⚠️ **And it names no destination** — `a-pointer-clause-is-a-claim`: v2.10's version ends
-    // *"Inspect that conversation's Tools tab"*, which is navigation this dispatch did not build.
-    expect(said).not.toContain('tab')
+    const details = m.q('tools-details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expect(details.contains(m.q('tools-providers'))).toBe(true)
+    expect(m.q('tools-auto-means').textContent).toBe("With Auto on, agents don't ask first.")
+    expect(m.q('tools-not-a-report').textContent).toBe(
+      "This list doesn't show whether a server is running.",
+    )
+    expect(m.q('tools-removal-means').textContent).toContain('remove the server and add it again')
+    expect(m.q('tools-takes-effect').textContent).toBe(
+      'New conversations get a change at once, others the next time they start.',
+    )
+  })
+
+  it('leads to the plugins, and moves the focus to their tab', async () => {
+    const went: string[] = []
+    const m = await openPage({
+      plugins: fictionalPlugins().client,
+      'onUpdate:tab': (tab: string) => went.push(tab),
+    })
+    m.q('tools-open-plugins').click()
+    await nextTick()
+    expect(went).toEqual(['plugins'])
+    await nextTick()
+    expect(document.activeElement).toBe(m.q('settings-tab-plugins'))
+  })
+
+  it('names no Plugins tab where there is none', async () => {
+    const m = await openPage()
+    expect(m.all('settings-tab-plugins')).toHaveLength(0)
+    expect(m.all('tools-open-plugins')).toHaveLength(0)
+    expect(m.q('tools-register-is').textContent).toBe(EXTERNAL_MCP_REGISTER_IS)
   })
 })
 

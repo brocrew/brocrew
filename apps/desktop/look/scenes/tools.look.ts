@@ -12,13 +12,13 @@ const CAPABILITY_FIXTURE = {
   claude: {
     externalMcpServers: {
       state: 'available',
-      note: 'A server this identity may use is passed to the session as a known MCP server. In a conversation that asks you first, each of its tool calls asks you before it runs, whatever the server says about the tool — unless you allowed that tool for the conversation or kept a rule that allows it — and a form the server sends reaches you to answer.',
+      note: "Asks before each use, unless you've allowed that tool.",
     },
   },
   codex: {
     externalMcpServers: {
       state: 'available',
-      note: "A server this identity may use is declared to the conversation, and its tools reach the agent through Codex's own code mode. In a conversation that asks you first, Codex asks before one of them runs, naming the server, the tool and what it is given — except a tool the server itself marks as only reading, or as destroying nothing and reaching nothing outside, or one you already allowed, which Codex runs without asking, as it runs every tool in a conversation that does not ask. A request the server makes of its own names the server and not the call.",
+      note: "Asks before each use, unless you've allowed that tool or the server marks it as safe.",
     },
   },
 } as unknown as ProviderCapabilityMap

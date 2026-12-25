@@ -137,11 +137,11 @@ describe('external MCP registration', () => {
     expect(m.all('external-mcp-reach-field')).toHaveLength(0)
     expect(m.all('external-mcp-url-note')).toHaveLength(0)
     expect(m.q('external-mcp-everyone-means').textContent).toContain(
-      'Available to every identity. Auto uses these tools without asking.',
+      "All your agents can use it. With Auto on, agents don't ask first.",
     )
   })
 
-  it('shows every registered server’s reach in Tools', async () => {
+  it('shows every registered server in Tools', async () => {
     answers.list = {
       ...answers.list,
       externalMcpServers: [server('kibana', 'everyone'), server('browser', 'restricted', 9001)],
@@ -150,8 +150,8 @@ describe('external MCP registration', () => {
     await store.load()
     const m = mount(ToolsRegister, { store }, { width: 900, height: 1200 })
     await nextTick()
-    expect(m.q('tools-reach-kibana').textContent).toContain('every identity')
-    expect(m.q('tools-reach-browser').textContent).toContain('every identity')
+    expect(m.q('tools-name-kibana').textContent).toBe('kibana')
+    expect(m.q('tools-name-browser').textContent).toBe('browser')
   })
 })
 

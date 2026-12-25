@@ -136,6 +136,13 @@ const attentionHelp = /win/i.test(platformHere())
     ? 'Bounce the Dock icon once and show the count.'
     : 'Show the count on the app icon in the background, where supported.'
 
+/** The link goes away with its page, so the focus moves to the tab it opened. */
+async function openPlugins(): Promise<void> {
+  emit('update:tab', 'plugins')
+  await nextTick()
+  document.getElementById('settings-tab-plugins')?.focus()
+}
+
 async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void> {
   const at = tabs.value.findIndex((item) => item.id === current)
   const next = tabDestination(event.key, at, tabs.value.length)
@@ -200,7 +207,9 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
         :store="props.store"
         :capabilities="props.capabilities"
         :now="props.toolsNow"
+        :plugins-here="pluginEnabled"
         @add-server="emit('addServer')"
+        @open-plugins="openPlugins"
       />
     </div>
     <div

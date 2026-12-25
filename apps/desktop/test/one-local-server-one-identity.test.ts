@@ -36,7 +36,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { AGENT_TOOL_SERVER, TOOL_NAMES } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import { EXTERNAL_MCP_REMOVAL_MEANS, externalMcpServerRowId } from '../src/shared/external-mcp'
+import { externalMcpServerRowId } from '../src/shared/external-mcp'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -318,34 +318,17 @@ describe('one local server, one identity', () => {
       expect(lastLaunch().provider).toBe('codex')
       expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
 
-      // ⛔ **And the DECLARATION both readers share carries the sentence a person is shown** —
-      // standing rule 5: a safety sentence with no test is a comment. ⚑ `available` on BOTH now,
-      // and each says what its own provider does with a server rather than what it cannot do.
-      const codex = capabilitiesFor('codex').externalMcpServers
-      expect(codex.state).toBe('available')
-      expect(codex.state === 'available' ? (codex.note ?? '') : '').toContain(
-        'names the server and not the call',
-      )
-      // 🔴 **723 · R80 — and the clauses a person decides on, by name** (review: a safety sentence
-      // with no test is a comment). ⚑ Each was measured by `probe:codex-mcp-tool-approval`; a Codex
-      // bump that moves one must move this sentence with it.
-      for (const clause of [
-        'Codex asks before one of them runs',
-        'naming the server, the tool and what it is given',
-        'which Codex runs without asking',
-        'as it runs every tool in a conversation that does not ask',
-      ]) {
-        expect(codex.state === 'available' ? (codex.note ?? '') : '', clause).toContain(clause)
+      // The sentences a person reads about when each provider asks. Codex's exception was measured by
+      // `probe:codex-mcp-tool-approval`, and Claude's lack of one by `probe:tool-calls-as-the-cli`.
+      const says = (provider: Provider) => {
+        const status = capabilitiesFor(provider).externalMcpServers
+        return status.state === 'available' ? status.note : status.reason
       }
-      // ⛔ …and never the sentence R80 corrected.
-      expect(codex.state === 'available' ? (codex.note ?? '') : '').not.toContain('asks nothing')
-      // ⚠️ **The pair, in the same sample**: two `available` entries that say DIFFERENT things, so
-      // the fold that renders them is measured where the two readings diverge (rule 3).
-      const claude = capabilitiesFor('claude').externalMcpServers
-      expect(claude.state).toBe('available')
-      expect(claude.state === 'available' ? (claude.note ?? '') : '').not.toBe(
-        codex.state === 'available' ? (codex.note ?? '') : '',
+      expect(says('claude')).toBe("Asks before each use, unless you've allowed that tool.")
+      expect(says('codex')).toBe(
+        "Asks before each use, unless you've allowed that tool or the server marks it as safe.",
       )
+      expect(says('opencode')).toBe('Asks before each use.')
     })
   })
 
@@ -390,9 +373,6 @@ describe('one local server, one identity', () => {
       await personOpens('worker')
       expect(lastLaunch().hasField).toBe(false)
 
-      // ⚑ **And the sentence a person reads BEFORE the press says so** — the immutable URL makes
-      // remove-and-add the only way to change an address, so the cascade is on the path they walk.
-      expect(EXTERNAL_MCP_REMOVAL_MEANS).toContain('remove and add the server again')
       // ⚠️ **`false` is *it was already gone* and is not an error** — a second press, or another
       // window's, asks for a state that already holds.
       expect(await host.removeExternalMcpServer(row.id)).toBe(false)

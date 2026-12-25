@@ -238,7 +238,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
   commands.push({
     id: 'go-tools',
     title: 'Tools',
-    detail: 'The external MCP servers registered on this machine',
+    detail: 'Connect your own MCP servers',
     group: 'go',
     keywords: ['mcp', 'server', 'servers', 'external', 'registry', 'register', 'add server'],
     action: { kind: 'go', place: 'tools' },

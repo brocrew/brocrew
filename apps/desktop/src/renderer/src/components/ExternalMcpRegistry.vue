@@ -5,7 +5,6 @@ import { computed, ref } from 'vue'
 import {
   EXTERNAL_MCP_EVERYONE,
   EXTERNAL_MCP_EVERYONE_MEANS,
-  EXTERNAL_MCP_NAME_RULE,
   EXTERNAL_MCP_TAKES_EFFECT,
 } from '../../../shared/external-mcp'
 import { foldProfileName } from '../../../shared/runtime-ipc'
@@ -69,8 +68,7 @@ function onKey(event: KeyboardEvent): void {
     @close="emit('close')"
   >
     <template #header>
-      <strong data-cy="external-mcp-title">External tools</strong>
-      <small>Tools shared across agents</small>
+      <strong data-cy="external-mcp-title">Add MCP server</strong>
     </template>
 
     <template #body>
@@ -109,7 +107,7 @@ function onKey(event: KeyboardEvent): void {
           <!-- ⚑ The RULE, not a refusal: a person is told the alphabet before they meet it. The
                reserved name and the `__` rule are the door's sentences and are not restated here. -->
           <p class="note" data-cy="external-mcp-name-note">
-            Tool namespace: {{ EXTERNAL_MCP_NAME_RULE }}.
+            Letters, digits, dots, dashes and single underscores.
           </p>
         </div>
 

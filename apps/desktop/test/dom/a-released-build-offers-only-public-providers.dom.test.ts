@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { allProviderCapabilities } from '../../../../packages/runtime/src/capabilities'
 import { providersBridge } from '../../look/fixtures/providers'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import ProviderSetupAtLaunch from '../../src/renderer/src/components/ProviderSetupAtLaunch.vue'
@@ -86,4 +87,17 @@ it('starts in Settings when all that is set up is an OpenCode connection, which 
   const open = vi.fn()
   mount(ProviderSetupAtLaunch, { onOpenProviders: open })
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
+})
+
+it('leaves OpenCode out of Settings, Tools', async () => {
+  const capabilities = allProviderCapabilities()
+  expect(capabilities.opencode.externalMcpServers.state).toBe('available')
+  const m = mount(
+    SettingsScreen,
+    { tab: 'tools', capabilities, warnings: null, clock: 1 },
+    { width: 1180, height: 1000 },
+  )
+  await vi.waitFor(() => expect(m.all('tools-provider-codex')).toHaveLength(1))
+  expect(m.all('tools-provider-claude')).toHaveLength(1)
+  expect(m.q('tools-register').textContent).not.toMatch(/opencode/i)
 })

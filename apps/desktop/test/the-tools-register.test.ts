@@ -13,7 +13,6 @@ import {
   registeredWords,
   whatEachProviderDoesWithThem,
 } from '../src/renderer/src/lib/the-servers-this-app-registered'
-import { EXTERNAL_MCP_EVERYONE } from '../src/shared/external-mcp'
 import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../src/shared/external-mcp'
 import type { AgentIdentities, AgentIdentity } from '../src/shared/runtime-ipc'
 import type { ProviderCapabilityMap } from '../src/shared/runtime-ipc'
@@ -78,14 +77,12 @@ describe('566 §1 · the adapter 564 said the registry was missing', () => {
       id: 'ems:kibana',
       name: 'kibana',
       url: 'http://127.0.0.1:4000/demo-logs/mcp',
-      reachSays: EXTERNAL_MCP_EVERYONE,
       registeredAt: 1_700_000_000_000,
     })
     expect(rows[1]).toEqual({
       id: 'ems:browser',
       name: 'browser',
       url: 'http://localhost:3070/mcp',
-      reachSays: EXTERNAL_MCP_EVERYONE,
       registeredAt: 1_700_000_000_000,
     })
   })
@@ -105,16 +102,9 @@ describe('566 §1 · the adapter 564 said the registry was missing', () => {
     expect(registeredServers(world([]))).toEqual([])
   })
 
-  it('⚠️ an obsolete reach value still reads as available to every identity', () => {
-    const rows = registeredServers(
-      world([server('odd', 'http://127.0.0.1:1/mcp', 'sideways' as ExternalMcpServerReach)]),
-    )
-    expect(rows[0]?.reachSays).toBe(EXTERNAL_MCP_EVERYONE)
-  })
-
   it('⚑ registered words are the house idiom, and they take the instant as an argument', () => {
-    expect(registeredWords(1_000, 1_000 + 3 * 86_400_000)).toBe('Registered 3d ago')
-    expect(registeredWords(1_000, 1_000)).toBe('Registered 0s ago')
+    expect(registeredWords(1_000, 1_000 + 3 * 86_400_000)).toBe('Added 3d ago')
+    expect(registeredWords(1_000, 1_000)).toBe('Added 0s ago')
   })
 })
 
@@ -272,6 +262,6 @@ describe('the Tools entry opens the Tools tab of Settings', () => {
     const tools = rows.find((row) => row.id === 'go-tools')
     expect(tools?.action).toEqual({ kind: 'go', place: 'tools' })
     expect(tools?.title).toBe('Tools')
-    expect(tools?.detail).toContain('registered on this machine')
+    expect(tools?.detail).toBe('Connect your own MCP servers')
   })
 })

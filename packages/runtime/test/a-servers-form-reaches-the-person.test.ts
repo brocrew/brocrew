@@ -6,7 +6,6 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
 import { AnswerRefused } from '../src/answer-refused'
-import { capabilitiesFor } from '../src/capabilities'
 import { ClaudeRuntime, type ClaudeQuery } from '../src/claude/claude-runtime'
 import type { RuntimeEvent } from '../src/events'
 import { AsyncQueue } from '../src/internal/async-queue'
@@ -266,17 +265,6 @@ describe('728 · R93 — a server’s form on Claude', () => {
     await third.handle.respondPermission(hidden.id, { outcome: 'deny' })
     await expect(withheld).resolves.toEqual({ action: 'decline' })
     await third.handle.close()
-  })
-
-  it('⚑ the note a person reads says it — and says the CLI asks before EVERY tool of the server, whatever the server says of it (rule 5: by name)', () => {
-    const status = capabilitiesFor('claude').externalMcpServers
-    const note = status.state === 'available' ? (status.note ?? '') : ''
-    // ⚑ Measured (`probe:tool-calls-as-the-cli`): the CLI asked before `readOnlyHint` tools too.
-    expect(note).toContain('each of its tool calls asks you before it runs')
-    expect(note).toContain('whatever the server says about the tool')
-    expect(note).toContain('a form the server sends reaches you to answer')
-    // ⛔ The comparison R93 made false — BroBot no longer cards what the CLI runs unasked.
-    expect(note).not.toContain('every other consequential action')
   })
 
   it('🔴 a form still open when the conversation closes — or is Stopped — is answered `cancel`: nobody declined it (728 review)', async () => {

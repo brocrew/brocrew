@@ -69,7 +69,7 @@ export function externalMcpServerRowId(name: string): string {
 const EXTERNAL_MCP_FORBIDDEN_IN_A_NAME = '__'
 
 /** How to say the name rule, once, wherever a bad one has to be explained. */
-export const EXTERNAL_MCP_NAME_RULE = `${PATH_SEGMENT_SHAPE_RULE}, and never two underscores together`
+const EXTERNAL_MCP_NAME_RULE = `${PATH_SEGMENT_SHAPE_RULE}, and never two underscores together`
 
 /**
  * 🔴 **Why a name is refused, as the sentence a person reads — or null when it is fine.**
@@ -130,56 +130,24 @@ export function collidingToolNames(
   return [...new Set(offered.filter((name) => ours.has(foldProfileName(name))))].sort()
 }
 
-/** A launch or reopen reads the current registry. */
+/** Each start of a conversation's agent reads the current registry; looking at one starts nothing. */
 export const EXTERNAL_MCP_TAKES_EFFECT =
-  'A change here reaches the next conversation an agent starts, or the next time one is ' +
-  'reopened. Nothing running moves.'
+  'New conversations get a change at once, others the next time they start.'
 
-export const EXTERNAL_MCP_REMOVAL_MEANS = 'To change the address, remove and add the server again.'
+export const EXTERNAL_MCP_REMOVAL_MEANS =
+  'To change an address, remove the server and add it again.'
 
-export const EXTERNAL_MCP_EVERYONE = 'Available to every identity'
+export const EXTERNAL_MCP_EVERYONE = 'All your agents can use it'
 
-export const EXTERNAL_MCP_EVERYONE_MEANS = 'Auto uses these tools without asking.'
+export const EXTERNAL_MCP_EVERYONE_MEANS = "With Auto on, agents don't ask first."
 
-export const EXTERNAL_MCP_NONE_YET = 'No external MCP servers yet.'
+export const EXTERNAL_MCP_NONE_YET = 'No MCP servers yet.'
 
-/**
- * 🔴 **The two things this register REFUSES to claim, said once on the page that draws it** (v2.10
- * §4).
- *
- * ## ⛔ Both halves are this module's own docblock, promoted to something a person reads
- *
- * ⚠️ **Neither clause is new and neither is the mock's.** *"A registry row says what a person
- * configured; it does not claim that the endpoint is presently alive"* is quoted at the head of
- * this file; *"what actually connected is the child's own inventory"* is the sentence beside it. ⛔
- * **v2.10 asked for exactly these two refusals** — *"no tool standing badge, health claim, tool
- * execution control or injection toggle"* and *"registration is deliberately distinct from a
- * conversation's reported tool inventory"* — ⚑ **and the product had already written both as
- * comments.** Rule 5: a safety sentence with no test is a comment, and a comment no person reads is
- * a refusal the surface does not make.
- *
- * ## ⚠️ Why the second clause names no destination
- *
- * ⛔ **v2.10's version ends *"Inspect that conversation's Tools tab"*, and this one does not.** A
- * pointer clause is a claim (`a-pointer-clause-is-a-claim`): the inventory this app actually has is
- * `SessionTools`, an overlay opened from inside one conversation, and a sentence on a workspace
- * page that names a tab would be describing navigation this app does not enforce. ⚑ **Saying WHERE
- * the answer lives — in the conversation — is true and survives the day that overlay is renamed.**
- */
+/** A row is what a person configured; what connected is in each conversation's own Tools. */
 export const EXTERNAL_MCP_REGISTER_IS_NOT_A_REPORT =
-  'A registration says what you configured. It does not say the server is running, and it does not ' +
-  'say which of its tools reached an agent — that is read from the conversation itself.'
+  "This list doesn't show whether a server is running."
 
-/**
- * ⚑ **What the register IS, on the page whose whole subject it is.**
- *
- * The registry lives on this machine. It says *registered* rather than *available*, which is the
- * one distinction this projection must not blur:** *"registry presence is not a live/usable-session
- * claim."*
- */
-export const EXTERNAL_MCP_REGISTER_IS =
-  'Every MCP server you have registered on this machine. Registering one is a choice you made, not ' +
-  'a report about what is running.'
+export const EXTERNAL_MCP_REGISTER_IS = 'Connect your own MCP servers for all your agents.'
 
 /**
  * One server's address as a key, so two spellings of one address compare equal: every loopback
