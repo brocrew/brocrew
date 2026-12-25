@@ -83,6 +83,24 @@ describe.each(['codex', 'claude'] as const)(
       for (const id of both()) expect(await shown(id)).not.toHaveProperty('stopRequested')
     })
 
+    it('Resume before the server is back: what waits goes in once, to its next program', async () => {
+      await command({ kind: 'queueMessage', sessionId: inATurn, text: 'Water the plants.' })
+      send.mockClear()
+      await theLinkIsLost()
+      await press()
+      await command({ kind: 'pause', act: 'resume' })
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(send).not.toHaveBeenCalled()
+      await theServerIsBack()
+      await vi.waitFor(() => expect(send).toHaveBeenCalled())
+      nothingRunsThere()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(send).toHaveBeenCalledOnce()
+      expect(there).not.toContain(send.mock.contexts[0])
+      expect(send.mock.calls[0]![0]).toContain('Water the plants.')
+      expect(made.world.store.messagesWaitingIn(inATurn)).toEqual([])
+    })
+
     it('nobody here has noticed yet that the link is dead: the same', async () => {
       made.theLinkGoesSilent()
       await press()

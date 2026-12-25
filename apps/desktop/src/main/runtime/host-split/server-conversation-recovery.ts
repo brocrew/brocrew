@@ -720,6 +720,8 @@ export class ServerConversationRecovery {
         // it would have then, and what waits in it goes in once it is restored or resumed.
         const archived = this.host.keptStopped(sessionId)
         if (this.toClose.has(sessionId) || (!live && archived)) {
+          // What waits is handed on to its next program, not to this one.
+          session.holdingQueue += 1
           if (!live && !archived) this.host.putBackWhatWaitedForThisStart(session)
           await this.host.close(sessionId)
           return this.host.recordedHandover(sessionId, sink)
