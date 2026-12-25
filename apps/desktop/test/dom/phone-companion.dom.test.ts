@@ -28,6 +28,30 @@ const readyPhoneProps = () => ({
   conversationReady: true,
 })
 
+it('keeps how long ago on the line, as a phone has no hover', async () => {
+  localStorage.clear()
+  const m = mount(
+    throughTheClient(PhoneCompanion, { processMemory: async () => null }),
+    {
+      ...readyPhoneProps(),
+      connected: true,
+      minute: 10 * 60_000,
+      conversations: phoneWorkerRows(),
+      conversation: null,
+      readIdentities: async ({ sessionIds }: Parameters<ReadConversationIdentities>[0]) =>
+        sessionIds.map((conversation) => ({
+          conversation,
+          address: 'W6',
+          title: 'Worker notes',
+          author: null,
+        })),
+    },
+    { width: 390, height: 844 },
+  )
+  await expect.poll(() => m.all('rail-profile-worker-1').length).toBe(1)
+  expect(m.q('rail-profile-worker-1').closest('small')!.textContent).toContain('10m ago')
+})
+
 it('reads the canonical titles for the list, and rereads a changed title', async () => {
   localStorage.clear()
   const identityRevision = ref(0)

@@ -92,6 +92,7 @@ const onSelect = (section: RailSectionKey, sessionId: string): void =>
         :row-id-prefix="section.rowIdPrefix"
         :on-screen="row.sessionId === onScreenId"
         :collapsed="collapsed"
+        :brief="!touch"
         :agents="agents"
         :rail-minute="railMinute"
         :show-stars="showStars"
