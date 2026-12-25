@@ -5,6 +5,7 @@ import { useOlderHistory } from '../composables/useOlderHistory'
 import { useLogging } from '../composables/useLogging'
 import { useStickToBottom } from '../composables/useStickToBottom'
 import { repliedAfter } from '../lib/asked-without-waiting'
+import { whereAQuestionShows } from '../lib/where-a-question-shows'
 import { isAwaitingAnswer, itemKey, type ImageItem, type TranscriptItem } from '../lib/transcript'
 import { drawsAsACard } from '../lib/draws-as-a-card'
 import { visibleItems } from '../lib/transcript-mode'
@@ -147,6 +148,27 @@ const answerAvailable = (callId: string): boolean =>
 
 defineEmits<TranscriptViewEmits>()
 
+/** The last permission an agent waits on, as its row in the page; null when it waits on none. */
+const waitingQuestion = computed(() => {
+  let at = shown.value.length - 1
+  while (at >= 0 && !(shown.value[at]!.kind === 'permission' && isAwaitingAnswer(shown.value[at]!)))
+    at -= 1
+  return shown.value[at]?.id ?? null
+})
+/** The one the reader has gone on past, to the very end: they stay there when something new comes. */
+let gonePast: string | null = null
+
+const endOf = (box: HTMLElement): number => box.scrollHeight - box.clientHeight
+
+function noteWhetherGonePast(box: HTMLElement): void {
+  const waiting = waitingQuestion.value
+  const past =
+    waiting !== null &&
+    endOf(box) - box.scrollTop <= 40 &&
+    box.scrollTop - whereAQuestionShows(box, waiting) > 1
+  gonePast = past ? waiting : null
+}
+
 // Follows what is shown, plus the text length of the last item above any waiting messages, so a
 // streaming reply keeps the follow while a message waits under it.
 // `footprint` is in it because the activity pill is a sibling: when it appears the box shrinks
@@ -156,14 +178,24 @@ const {
   onScroll: followBottom,
   release: releaseFollow,
   resume: resumeFollow,
+  restElsewhere,
   grew,
   endInView,
-} = useStickToBottom(() => {
-  let at = shown.value.length - 1
-  while (shown.value[at]?.kind === 'queued') at -= 1
-  const last = shown.value[at]
-  return `${shown.value.length}:${last && 'text' in last ? last.text.length : 0}:${props.footprint}`
-})
+} = useStickToBottom(
+  () => {
+    let at = shown.value.length - 1
+    while (shown.value[at]?.kind === 'queued') at -= 1
+    const last = shown.value[at]
+    return `${shown.value.length}:${last && 'text' in last ? last.text.length : 0}:${props.footprint}`
+  },
+  undefined,
+  (box) =>
+    waitingQuestion.value === null || waitingQuestion.value === gonePast
+      ? endOf(box)
+      : whereAQuestionShows(box, waitingQuestion.value),
+)
+// Another question waits now, below or above the one before.
+watch(waitingQuestion, (now) => now !== null && restElsewhere(), { flush: 'post' })
 
 /**
  * What the person answered here, with the last row and their place at that moment, until the answer
@@ -231,6 +263,7 @@ const older = useOlderHistory({
 let focusedAt: number | undefined
 
 function onScroll(): void {
+  if (el.value) noteWhetherGonePast(el.value)
   followBottom()
   const cardScroll = focusedAt !== undefined && el.value?.scrollTop === focusedAt
   focusedAt = undefined

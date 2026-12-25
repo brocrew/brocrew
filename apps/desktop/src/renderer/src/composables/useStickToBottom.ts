@@ -3,8 +3,13 @@ import { nextTick, onBeforeUnmount, onMounted, readonly, ref, watch } from 'vue'
 /**
  * Keep a scrolling panel pinned to its newest line while the reader is at its end.
  * The mount pins too, through the same stuck flag, so a reopened history starts at its newest line.
+ * `restsAt` says where the box is kept when its end is not what the reader needs to see.
  */
-export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
+export function useStickToBottom(
+  signal: () => unknown,
+  thresholdPx = 40,
+  restsAt = (node: HTMLElement): number => node.scrollHeight - node.clientHeight,
+) {
   const el = ref<HTMLElement | null>(null)
   let stuck = true
 
@@ -35,7 +40,7 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   const sizeOf = (node: HTMLElement): string => `${node.clientWidth}x${node.clientHeight}`
 
   function measure(node: HTMLElement): boolean {
-    endInView.value = node.scrollHeight - node.scrollTop - node.clientHeight <= thresholdPx
+    endInView.value = restsAt(node) - node.scrollTop <= thresholdPx
     if (!endInView.value && leftTheEnd === false) leftTheEnd = true
     return endInView.value
   }
@@ -66,14 +71,13 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   }
 
   /**
-   * This file's one write of scrollTop and one read of stuck, so a release before the write wins.
+   * The follow's one write of scrollTop and one read of stuck, so a release before the write wins.
    */
   function toNewest(): void {
     const node = el.value
     if (!node) return
     // No write when already at the end: a same-value write cancels a smooth scroll in flight.
-    if (stuck && node.scrollHeight - node.clientHeight - node.scrollTop >= 1)
-      node.scrollTop = node.scrollHeight
+    if (stuck && restsAt(node) - node.scrollTop >= 1) node.scrollTop = restsAt(node)
     lookedAt = sizeOf(node)
     const away = !endInView.value
     // A box further down than its last scroll event said has a move down still to be told, so that
@@ -81,9 +85,12 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
     if (measure(node) && away && !stuck && node.scrollTop <= was) leftTheEnd = false
   }
 
+  /** Goes to where the box rests, up as well as down; the follow by itself only goes down. */
   function resume(): void {
     stuck = true
     leftTheEnd = null
+    const node = el.value
+    if (node && node.scrollTop - restsAt(node) >= 1) node.scrollTop = restsAt(node)
     toNewest()
   }
 
@@ -116,5 +123,16 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   )
 
   // A picture's height is known only once its file has loaded, and nothing else says it grew.
-  return { el, onScroll, release, resume, grew: toNewest, endInView: readonly(endInView) }
+  return {
+    el,
+    onScroll,
+    release,
+    resume,
+    /** For a reader who follows, when the place the box rests at is another one now. */
+    restElsewhere: () => {
+      if (stuck) resume()
+    },
+    grew: toNewest,
+    endInView: readonly(endInView),
+  }
 }
