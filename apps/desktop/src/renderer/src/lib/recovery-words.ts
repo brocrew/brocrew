@@ -177,10 +177,7 @@ function failureFacts(
 /** Trying again can't help a workspace from before 0.2.18; opening it in that version does. */
 const FROM_BEFORE_0_2_18: RecoveryWords = {
   heading: 'This data is from a very old version.',
-  body: [
-    'Install BroCrew 0.2.18, open it once, then update again.',
-    'Your conversations stay; API keys have to be added again.',
-  ],
+  body: ['Open it once in BroCrew 0.2.18, then update again.'],
   link: {
     label: 'Get BroCrew 0.2.18',
     href: 'https://github.com/brocrew/brocrew/releases/tag/v0.2.18',

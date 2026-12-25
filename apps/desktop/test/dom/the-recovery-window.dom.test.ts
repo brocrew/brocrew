@@ -49,6 +49,8 @@ function labels(view: Mounted): string[] {
     .map((b) => b.textContent?.trim() ?? '')
 }
 
+const textOf = (element: Element): string => element.textContent?.trim() ?? ''
+
 const failed = (reason: StartFailure, canRetry: boolean): StartupVerdict => ({
   kind: 'failed',
   reason,
@@ -72,12 +74,9 @@ describe('a workspace from before 0.2.18', () => {
     expect(view.q('recovery-heading').textContent?.trim()).toBe(
       'This data is from a very old version.',
     )
-    expect(view.host.textContent).toContain(
-      'Install BroCrew 0.2.18, open it once, then update again.',
-    )
-    expect(view.host.textContent).toContain(
-      'Your conversations stay; API keys have to be added again.',
-    )
+    expect([...view.host.querySelectorAll('[data-cy=recovery-body]')].map(textOf)).toEqual([
+      'Open it once in BroCrew 0.2.18, then update again.',
+    ])
     expect(view.host.textContent).not.toContain('something else failed')
     expect(view.q('recovery-link').getAttribute('href')).toBe(
       'https://github.com/brocrew/brocrew/releases/tag/v0.2.18',
