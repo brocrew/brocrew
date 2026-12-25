@@ -42,6 +42,7 @@ const whole = computed(() =>
     ...(line.value.memory ? ['this profile’s memory'] : []),
     line.value.detail,
     line.value.thoughts,
+    ...line.value.undone,
     ...line.value.amiss,
   ]
     .filter(Boolean)
@@ -118,6 +119,9 @@ function moveTab(event: KeyboardEvent, index: number): void {
       <span v-if="line.thoughts" class="thoughts" data-cy="tool-run-thoughts"
         >· {{ line.thoughts }}</span
       >
+      <span v-for="words in line.undone" :key="words" class="undone" data-cy="tool-run-undone"
+        >· {{ words }}</span
+      >
       <!-- 🔴 **The one loud thing on a quiet line** (587 §3). Settled and not plainly done, computed
            as the COMPLEMENT of the two success words rather than from a list of failures — see
            `runLine`. It takes `--waiting`, which is the colour the refusal notice beside it already
@@ -147,7 +151,8 @@ function moveTab(event: KeyboardEvent, index: number): void {
           class="tab"
           :class="{
             on: index === tab,
-            amiss: member.kind === 'tool' && didNotPlainlySucceed(member),
+            amiss:
+              member.kind === 'tool' && member.undone === undefined && didNotPlainlySucceed(member),
           }"
           type="button"
           role="tab"
@@ -158,7 +163,7 @@ function moveTab(event: KeyboardEvent, index: number): void {
           @click="tab = index"
           @keydown="moveTab($event, index)"
         >
-          {{ member.kind === 'tool' ? member.name : 'thought' }}
+          {{ member.kind === 'tool' ? (member.undone?.says ?? member.name) : 'thought' }}
         </button>
       </div>
 
@@ -225,7 +230,8 @@ function moveTab(event: KeyboardEvent, index: number): void {
   color: var(--muted);
 }
 
-.detail {
+.detail,
+.undone {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -253,6 +259,10 @@ function moveTab(event: KeyboardEvent, index: number): void {
   background: var(--wash-2);
   color: var(--text-soft);
   font-size: var(--type-caption);
+}
+
+.detail {
+  flex-shrink: 100;
 }
 
 .amiss {

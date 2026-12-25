@@ -194,6 +194,8 @@ describe('§1 · a run is a span of settled, ordinary tool calls', () => {
   })
 })
 
+const NOT_SAVED = { how: 'not-done', says: 'notes not saved' } as const
+
 describe('§2 · the outcome vocabulary is closed, and walkable', () => {
   /**
    * ⛔ **Every reachable input to {@link toolOutcome}, built rather than listed.**
@@ -219,6 +221,7 @@ describe('§2 · the outcome vocabulary is closed, and walkable', () => {
       { ...base, unfinished: true },
       { ...base, result: { summary: 'ok', ok: true } },
       { ...base, result: { summary: 'no', ok: false } },
+      { ...base, result: { summary: 'no', ok: true }, undone: NOT_SAVED },
       { ...base, background: {} },
       { ...base, background: { unfinished: true } },
       // 🔴 **The pair `248` is about, and it was missing from the first draft of this list.** A
@@ -269,8 +272,15 @@ describe('§2 · the outcome vocabulary is closed, and walkable', () => {
         !TOOL_OUTCOMES_IN_FLIGHT.includes(outcome) && !TOOL_OUTCOMES_DONE.includes(outcome),
     )
     // ⛔ **The middle set is what `EXT-013` §3 asks about**: *"if a state exists that is neither
-    // success nor refusal, say what your line does with it."* These five are that state.
-    expect([...amiss].sort()).toEqual(['error', 'failed', 'stopped', 'unfinished', 'unknown'])
+    // success nor refusal, say what your line does with it."* These are that state.
+    expect([...amiss].sort()).toEqual([
+      'error',
+      'failed',
+      'stopped',
+      'undone',
+      'unfinished',
+      'unknown',
+    ])
     expect(TOOL_OUTCOMES_IN_FLIGHT.length).toBeGreaterThan(0)
     expect(TOOL_OUTCOMES_DONE.length).toBeGreaterThan(0)
     // ⚠️ And the three sets cover the list with no member in two of them.
@@ -333,6 +343,9 @@ describe('§3 · the collapsed line says what happened, and shouts on anything e
       const line = run(item)
       if (TOOL_OUTCOMES_DONE.includes(outcome)) {
         expect(line.amiss, outcome).toEqual([])
+      } else if (outcome === 'undone') {
+        // Said quietly, in the call's own words.
+        expect(line).toMatchObject({ head: 'Notes not saved', detail: '', amiss: [] })
       } else {
         expect(line.amiss, outcome).toEqual([TOOL_OUTCOME_WORD[outcome]])
       }
@@ -356,7 +369,9 @@ describe('§3 · the collapsed line says what happened, and shouts on anything e
     // as the constant cannot pin the constant (`a-bound-written-as-the-constant-cannot-pin-it`).
     const settledAmiss = TOOL_OUTCOMES.filter(
       (outcome) =>
-        !TOOL_OUTCOMES_IN_FLIGHT.includes(outcome) && !TOOL_OUTCOMES_DONE.includes(outcome),
+        outcome !== 'undone' &&
+        !TOOL_OUTCOMES_IN_FLIGHT.includes(outcome) &&
+        !TOOL_OUTCOMES_DONE.includes(outcome),
     )
     const words = new Set(settledAmiss.map((outcome) => TOOL_OUTCOME_WORD[outcome]))
     expect(
@@ -394,6 +409,7 @@ describe('§3 · the collapsed line says what happened, and shouts on anything e
     const made: Record<string, Partial<ToolItem>> = {
       done: { result: { summary: 'ok', ok: true } },
       error: { result: { summary: 'no', ok: false } },
+      undone: { result: { summary: 'no', ok: true }, undone: NOT_SAVED },
       unfinished: { result: null, unfinished: true },
       completed: { background: { outcome: 'completed' } },
       failed: { background: { outcome: 'failed' } },

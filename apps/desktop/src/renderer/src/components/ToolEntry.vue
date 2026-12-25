@@ -14,6 +14,8 @@ import { useStickToBottom } from '../composables/useStickToBottom'
 import { ANSWER_NOT_HELD } from '../lib/tool-answer'
 import { TOOL_OUTCOME_WORD, didNotPlainlySucceed, toolOutcome, toolTook } from '../lib/tool-outcome'
 import type { ToolItem, TranscriptItem } from '../lib/transcript'
+import { whatItWasTold } from '../lib/outgoing-card'
+import { asAHeading } from '../lib/undone-call'
 import PathFailure from './PathFailure.vue'
 import PrintedText from './PrintedText.vue'
 import SubAgentEntry from './SubAgentEntry.vue'
@@ -107,6 +109,7 @@ const backgroundWord = computed(() =>
   background.value === null ? null : BACKGROUND_WORD[background.value],
 )
 const amiss = computed(() => {
+  if (props.item.undone !== undefined) return null
   if (props.item.result === null || !didNotPlainlySucceed(props.item)) return null
   const word = TOOL_OUTCOME_WORD[status.value]
   // Detached work's ending already says this word beside it; one word, said once.
@@ -121,6 +124,11 @@ const took = computed(() => toolTook(props.item, props.item.at))
 const live = computed(() => commandIsLive(props.item))
 
 const printed = computed(() => answerIsPrinted(props.item))
+const answered = computed(() => {
+  const { result, undone, told } = props.item
+  if (result === null) return ''
+  return undone === undefined ? result.summary : whatItWasTold(result, told)
+})
 /** A path press in the printed answer that did not work, said under the box. */
 const printedFailure = ref<string | null>(null)
 
@@ -203,7 +211,7 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
       <svg class="icon"><use href="#i-terminal" /></svg>
       <!-- Label memory activity explicitly because ellipsis can hide the informative end of a long path. Put the relative filename first and retain the full path on `title`, in selectable body text and on the event. Derive the store from `system/init.memory_paths.auto`. Keep the tool's own `Write`/`Edit`/`Read` name first: it says what happened, while the badge says where. -->
       <span class="tool-summary">
-        <strong>{{ item.name }}</strong>
+        <strong>{{ item.undone === undefined ? item.name : asAHeading(item.undone.says) }}</strong>
         <!-- ⚠️ **Truthiness, and deliberately** (found reviewing this diff). `target` never produces
              an empty relative path — the store directory itself is refused there — but the ledger's
              bound is a `.max()` and a REPLAYED row from a build whose rules differed reaches this
@@ -318,7 +326,7 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
               class="text tool-body"
               :class="item.result.ok ? 'out-ok' : 'out-bad'"
               data-cy="tool-output"
-              :text="item.result.summary"
+              :text="answered"
               :paths="props.paths"
               @failure="(why) => (printedFailure = why)"
             />
@@ -329,7 +337,7 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
             class="text tool-body"
             :class="item.result.ok ? 'out-ok' : 'out-bad'"
             data-cy="tool-output"
-            :text="item.result.summary"
+            :text="answered"
             :paths="props.paths"
           />
           <!-- The door to the whole answer (462), or the sentence that says there is none. A call

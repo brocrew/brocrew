@@ -14,6 +14,8 @@ export const TOOL_OUTCOMES = [
   'error',
   /** Detached work reported failure. */
   'failed',
+  /** One of this app's tools refused it, or it never arrived: {@link ToolItem.undone}. */
+  'undone',
   /** Stopped before it finished; not a failure. */
   'stopped',
   /** It ended with no reported outcome. */
@@ -39,6 +41,7 @@ export function toolOutcome(item: ToolItem): ToolOutcome {
     const state = backgroundState(item.background)
     return state === 'running' ? 'background' : state
   }
+  if (item.undone !== undefined) return 'undone'
   if (item.result) return item.result.ok ? 'done' : 'error'
   return item.unfinished === true ? 'unfinished' : 'running'
 }
@@ -60,6 +63,7 @@ export const TOOL_OUTCOME_WORD: Readonly<Record<ToolOutcome, string>> = {
   done: 'done',
   completed: BACKGROUND_WORD.completed,
   error: 'failed',
+  undone: 'not done',
   failed: BACKGROUND_WORD.failed,
   stopped: BACKGROUND_WORD.stopped,
   unknown: BACKGROUND_WORD.unknown,

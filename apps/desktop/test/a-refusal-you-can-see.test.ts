@@ -971,12 +971,11 @@ describe('405 · a refusal you can see', () => {
   }
 
   describe('§5 · a person reading a transcript can see it', () => {
-    it('🔴 the refused call draws a notice naming the tool and the rule; the admitted one draws nothing', async () => {
+    it('🔴 the refused call draws a notice in plain words; the admitted one draws nothing', async () => {
       const pm = await aGiveRefusedByItsFolder()
 
       const said = theNoticeFor(theRefusalIn(pm)).text
-      expect(said).toContain('give_work')
-      expect(said).toContain('folder-unusable')
+      expect(said).toBe('Work not given')
       expect(said).not.toContain('until somebody changes it')
       expect(said).not.toContain('retrying will not help')
 
@@ -1032,7 +1031,7 @@ describe('405 · a refusal you can see', () => {
       expect(new Set(said).size).toBe(1)
       for (const [at, permanence] of RAIL_PERMANENCES.entries()) {
         expect(said[at], permanence).not.toContain(permanence)
-        expect(said[at]).toContain('a-rail')
+        expect(said[at]).not.toContain('a-rail')
       }
       const later = theNoticeFor({
         type: 'tool_refused',

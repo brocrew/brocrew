@@ -1,0 +1,76 @@
+import { MAYBE_CARRIED_OUT, NOT_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
+import { hasDirectRefusalOpening } from '../../../shared/tool-outcome'
+import type { ToolItem, Undone } from './transcript-tool-contracts'
+
+/** What each of this app's tools does, as `[what, done]`: "agent", "created". */
+const WHAT_IT_DOES: Readonly<Record<string, readonly [what: string, done: string]>> = {
+  list_agents: ['conversations', 'listed'],
+  get_agent_status: ['status', 'read'],
+  give_work: ['work', 'given'],
+  message_agent: ['message', 'sent'],
+  read_document: ['document', 'read'],
+  reply_to_parent: ['reply', 'sent'],
+  list_tasks: ['tasks', 'listed'],
+  answer_question: ['answer', 'sent'],
+  interrupt_agent: ['agent', 'stopped'],
+  list_questions: ['questions', 'listed'],
+  create_agent: ['agent', 'created'],
+  withdraw_task: ['work', 'taken back'],
+  ask_question: ['question', 'asked'],
+  list_profiles: ['agents', 'listed'],
+  propose_agent_rules: ['new rules', 'proposed'],
+  withdraw_question: ['question', 'taken back'],
+  read_transcript: ['conversation', 'read'],
+  update_work: ['work', 'updated'],
+  take_on_work: ['work', 'taken on'],
+  search_work: ['work', 'searched'],
+  find_files: ['files', 'searched'],
+  request_mcp_server: ['tool server', 'asked for'],
+  request_action: ['to-do', 'given'],
+  list_themes: ['themes', 'listed'],
+  save_theme: ['theme', 'saved'],
+  set_theme: ['theme', 'changed'],
+  search_past_work: ['past work', 'searched'],
+  read_agent_rules: ['rules', 'read'],
+  write_agent_rules: ['rules', 'changed'],
+  read_own_notes: ['notes', 'read'],
+  write_own_notes: ['notes', 'saved'],
+  compact_agent: ['conversation', 'compacted'],
+  rename_conversation: ['conversation', 'renamed'],
+  schedule_work: ['schedule', 'saved'],
+  list_schedules: ['schedules', 'listed'],
+  cancel_schedule: ['schedule', 'cancelled'],
+}
+/** A tool an older version had. */
+const ANY_CALL = ['call', 'done'] as const
+
+const LEAD: Readonly<Record<Undone, string>> = { 'not-done': 'not', 'not-known': 'maybe' }
+
+/** For a card, whose heading already names what the call was about: "not sent". */
+export const undoneWord = (tool: string, undone: Undone): string =>
+  `${LEAD[undone]} ${(WHAT_IT_DOES[tool] ?? ANY_CALL)[1]}`
+
+/** For a row with no heading of its own: "agent not created". */
+export const undoneSays = (tool: string, undone: Undone): string =>
+  `${(WHAT_IT_DOES[tool] ?? ANY_CALL)[0]} ${undoneWord(tool, undone)}`
+
+export const asAHeading = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
+
+/**
+ * What an answer of one of this app's tools says of a call that did nothing: refused, never
+ * arrived, or lost on the way. All of them answer ok.
+ */
+export function undoneBy(
+  item: Pick<ToolItem, 'result' | 'told' | 'refusalRail'>,
+): Undone | undefined {
+  if (item.result?.ok !== true) return undefined
+  const answer = item.result.summary
+  if (answer.startsWith(MAYBE_CARRIED_OUT) || item.refusalRail === 'that-server-may-have-it')
+    return 'not-known'
+  return answer.startsWith(NOT_CARRIED_OUT) ||
+    item.told !== undefined ||
+    hasDirectRefusalOpening(answer) ||
+    answer.startsWith('refused (')
+    ? 'not-done'
+    : undefined
+}

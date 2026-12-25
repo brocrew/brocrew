@@ -21,6 +21,9 @@ import {
   type TranscriptState,
 } from './lib/core-transcript'
 import { numberedFixtureHostPaths } from './lib/host-fixture'
+import { whatItWasTold } from '../src/renderer/src/lib/outgoing-card'
+import type { ToolItem } from '../src/renderer/src/lib/transcript'
+import { refusalForAPerson } from '../src/shared/refusals'
 
 /**
  * # 🔴 685 · §2.1 — the act a refusal carries, on the notice a person reads (`675` F-d)
@@ -113,8 +116,17 @@ function codexReceipt(id: string, tool: string, text: string, _json: unknown): T
 /** ⚑ The refusal notices only — a turn's own ending draws a notice of its own. */
 const notices = (state: TranscriptState): NoticeItem[] =>
   state.items.filter(
-    (item): item is NoticeItem => item.kind === 'notice' && item.text.startsWith('refused: '),
+    (item): item is NoticeItem =>
+      item.kind === 'notice' && / not (sent|created|given)$/.test(item.text),
   )
+
+/** Why the call was not done, as its own row says it when opened — and no line beside the row. */
+function theReason(state: TranscriptState): string {
+  expect(notices(state)).toHaveLength(0)
+  const call = state.items.find((item): item is ToolItem => item.kind === 'tool')
+  if (call?.result == null) throw new Error('no call was answered')
+  return whatItWasTold(call.result, call.told)
+}
 
 /** The one refusal notice the fold drew — and a failure, loudly, when it drew any other number. */
 function theNotice(state: TranscriptState): NoticeItem {
@@ -123,7 +135,7 @@ function theNotice(state: TranscriptState): NoticeItem {
   return drawn[0] as NoticeItem
 }
 
-describe('685 §2.1 · the act a refusal carries, on its notice', () => {
+describe('685 §2.1 · the act a refusal carries, on the row of its call', () => {
   let userData: string
   let work: string
   let db: AppDatabase
@@ -249,15 +261,10 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
     ] as const) {
       const state = createTranscript()
       for (const event of [inventory(naming), call, kept, receipt]) applyEvent(state, event)
-      const notice = theNotice(state)
-      // The receipt on the row is cut; the quotation is not.
+      // The receipt on the row is cut; the reason is not.
       expect(whole.length).toBeGreaterThan(170)
-      expect(notice.told).toBe(whole)
-      expect(notice.told).toContain(ANSWER_ACT)
-      expect(notice.toldInPart).toBeUndefined()
-      expect(toldClause(notice.told, notice.toldInPart === true)).toBe(
-        ` · it was told: “${whole.replace(' The same call would be refused again now.', '')}”`,
-      )
+      expect(theReason(state)).toBe(whole.replace(' The same call would be refused again now.', ''))
+      expect(theReason(state)).toContain(ANSWER_ACT)
     }
   })
 
@@ -279,8 +286,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
         receipt,
       ])
         applyEvent(state, event)
-      expect(theNotice(state).told).toBe(text)
-      expect(theNotice(state).toldInPart).toBeUndefined()
+      expect(theReason(state)).toBe(refusalForAPerson(text))
     }
   })
 
@@ -298,11 +304,8 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
       for (const [stored, pending] of [
         [[row, wrongQuote], [wrongQuote.told]],
         [[wrongQuote], [wrongQuote.told]],
-        [
-          [row, row],
-          // On a card, refusals in the same words are interchangeable.
-          tool === 'give_work' ? [row.told] : [row.told, row.told],
-        ],
+        // Refusals in the same words are interchangeable.
+        [[row, row], [row.told]],
       ] as const) {
         const state = createTranscript()
         const receipt = codexReceipt('c1', tool, quote, undefined)
@@ -317,28 +320,13 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
         ])
           applyEvent(state, event)
         expect(state.refusalsAwaitingReceipt.map((one) => one.told)).toEqual(pending)
-        if (tool !== 'give_work' && stored[0] === row && stored[1] === wrongQuote)
-          expect(notices(state)[0]?.told).toBe(quote)
+        const call = state.items.find((item): item is ToolItem => item.kind === 'tool')
+        expect(call?.told).toEqual(stored[0] === row ? row.told : undefined)
       }
     },
   )
 
-  it('⚑ a kept sentence the host had to cut is called a part, and a handle in it is read aloud', async () => {
-    const { text, json, kept } = await aRefusedAnswer()
-    const state = createTranscript()
-    for (const event of [
-      inventory(CLAUDE_NAMING),
-      ev({ type: 'tool_call', id: 'c1', name: 'mcp__brobot__answer_question', summary: '{}' }),
-      { ...kept, told: { text: 'nobody is waiting on you (sess_abc123) for', dropped: 40 } },
-      claudeReceipt('c1', text, json),
-    ])
-      applyEvent(state, event)
-    const notice = theNotice(state)
-    expect(notice.told).toBe('nobody is waiting on you (that conversation) for')
-    expect(notice.toldInPart).toBe(true)
-  })
-
-  it('🔴 Claude · the notice quotes what the call was told, and the ACT is in it', async () => {
+  it('🔴 Claude · the row holds what the call was told, and the ACT is in it', async () => {
     const { text, json, row } = await aRefusedAnswer()
     expect(text.startsWith('refused (no-question-by-that-name): ')).toBe(true)
     const state = createTranscript()
@@ -349,22 +337,16 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
       claudeReceipt('toolu_1', text, json),
     ])
       applyEvent(state, event)
-    const notice = theNotice(state)
-    expect(notice.told).toBeDefined()
-    expect(notice.told).toContain(ANSWER_ACT)
-    // ⚑ The words are the receipt's own, after the prefix — nothing composed here. ⛔ And the
-    // normalizer's `…` is NOT inside them: it was never said to the model, so the notice says the
-    // words are the first part instead (`685`'s review).
-    const told = notice.told ?? '∅'
-    expect(told.endsWith('…')).toBe(false)
-    expect(notice.toldInPart).toBe(true)
-    expect(text.slice('refused (no-question-by-that-name): '.length).startsWith(told)).toBe(true)
-    // ⛔ …and the app's own sentence is untouched: `text` is not where the quotation goes.
-    expect(notice.text).toBe('refused: answer_question · no-question-by-that-name')
-    expect(notice.text).not.toContain(ANSWER_ACT)
+    const reason = theReason(state)
+    expect(reason).toContain(ANSWER_ACT)
+    // The words are the receipt's own, after the rule's name — nothing composed here.
+    expect(text.slice('refused (no-question-by-that-name): '.length)).toContain(
+      reason.slice(1).replace(/…$/, ''),
+    )
+    expect(reason).not.toContain('no-question-by-that-name')
   })
 
-  it('🔴 Codex · the same join through the other normalizer’s cut', async () => {
+  it('🔴 Codex · the same through the other normalizer’s cut', async () => {
     const { text, json, row } = await aRefusedAnswer()
     const state = createTranscript()
     for (const event of [
@@ -374,31 +356,13 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
       codexReceipt('exec_1', 'answer_question', text, json),
     ])
       applyEvent(state, event)
-    const notice = theNotice(state)
-    expect(notice.told).toContain(ANSWER_ACT)
-    // ⛔ Codex's cut mark is `… (200 of N characters)` — N counts the prefix the quotation drops, and
-    // none of it was said to the model.
-    expect(notice.told).not.toMatch(/…|of \d+ characters/)
-    expect(notice.toldInPart).toBe(true)
+    expect(theReason(state)).toContain(ANSWER_ACT)
   })
 
-  it('⚑ the refusal notice includes the joined receipt clause', async () => {
-    const { text, json, row } = await aRefusedAnswer()
-    const state = createTranscript()
-    for (const event of [
-      inventory(CLAUDE_NAMING),
-      ev({ type: 'tool_call', id: 'toolu_1', name: 'mcp__brobot__answer_question', summary: '{}' }),
-      row,
-      claudeReceipt('toolu_1', text, json),
-    ])
-      applyEvent(state, event)
-    const notice = theNotice(state)
-    const clause = toldClause(notice.told, notice.toldInPart === true)
-    expect(clause.startsWith(' · it was told, in part: “')).toBe(true)
-    expect(clause).toContain(ANSWER_ACT)
-    // ⚑ The controls: a notice with nothing joined adds nothing; a whole receipt is not *in part*.
+  it('⚑ a line whose call is not here says what it was told, whole or in part', () => {
     expect(toldClause(undefined)).toBe('')
     expect(toldClause('the words.')).toBe(' · it was told: “the words.”')
+    expect(toldClause('the words', true)).toBe(' · it was told, in part: “the words”')
   })
 
   it('⚑ a handle in what the call was told is read aloud — the card’s rule, one surface over', async () => {
@@ -417,12 +381,12 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
       claudeReceipt('toolu_1', withAHandle, json),
     ])
       applyEvent(state, event)
-    const told = theNotice(state).told ?? ''
+    const told = theReason(state)
     expect(told).toContain('(that conversation)')
     expect(told).not.toContain('sess_abc123')
   })
 
-  it('⚑ a receipt that was NOT cut is quoted whole, and not called a part', async () => {
+  it('⚑ a receipt that was NOT cut is the whole reason', async () => {
     const { json, row } = await aRefusedAnswer()
     const short = 'refused (no-question-by-that-name): nobody is waiting on you for that.'
     const state = createTranscript()
@@ -433,9 +397,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
       claudeReceipt('toolu_1', short, json),
     ])
       applyEvent(state, event)
-    const notice = theNotice(state)
-    expect(notice.told).toBe('nobody is waiting on you for that.')
-    expect(notice.toldInPart).toBeUndefined()
+    expect(theReason(state)).toBe('Nobody is waiting on you for that.')
   })
 
   it('⚑ `receiptOf` finds a call’s kept receipt on a top-level row AND on a sub-agent’s card', () => {

@@ -209,22 +209,14 @@ const settledForThePerson = computed(
     question.value !== null &&
     SETTLED.has(question.value.state),
 )
-/**
- * A question call that ended with no question waiting — the app refused it, it failed, or it did
- * not finish — folds too, its receipt on the line so a refusal is still read without opening it.
- */
-const callEnded = computed(() => {
-  const ended = question.value
-  if (ended === null) return false
-  if (ended.state === 'failed' || ended.state === 'did-not-finish') return true
-  const said = ended.receipt ?? ''
-  // A refusal's receipt opens with `refused (<rail>): `; the rail ends at the first `)`.
-  return (
-    ended.state === 'receipt' &&
-    said.startsWith('refused (') &&
-    said.slice(said.indexOf(')')).startsWith('): ')
-  )
-})
+/** A question call that ended with no question waiting: refused, lost, failed or cut short. */
+const NEVER_ASKED: ReadonlySet<string> = new Set([
+  'not-done',
+  'not-known',
+  'failed',
+  'did-not-finish',
+])
+const callEnded = computed(() => question.value !== null && NEVER_ASKED.has(question.value.state))
 /** A question card drawn folded to one line. */
 const questionFolds = computed(
   () => agentQuestion.value || settledForThePerson.value || callEnded.value,
@@ -392,8 +384,8 @@ async function takeItBack(piece: string): Promise<void> {
             text: question.words ?? '',
             at: item.at,
             where: question.where,
-            // The host's own note says what became of one it closed; a refusal's receipt says so.
-            state: QUESTION_STATE_WORD[question.state] || question.note || question.receipt,
+            // The host's own note says what became of one it closed.
+            state: QUESTION_STATE_WORD[question.state] || question.note,
           }
         : undefined
     "

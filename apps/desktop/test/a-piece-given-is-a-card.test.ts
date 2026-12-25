@@ -174,9 +174,7 @@ describe('§3 · the card’s words', () => {
     expect(card.state).toBe('not-done')
     expect(card.piece).toBeNull()
     expect(card.where).toBeNull()
-    expect(card.receipt).toBe(
-      `refused (no-such-profile): no agent is called dev; ${A_HANDLE_READ_ALOUD} was not asked`,
-    )
+    expect(card.receipt).toBe(`No agent is called dev; ${A_HANDLE_READ_ALOUD} was not asked`)
   })
 
   it('⛔ a call that errored is failed, and one the run ended before its answer did not finish', () => {

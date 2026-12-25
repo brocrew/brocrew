@@ -1,12 +1,11 @@
-import { hasDirectRefusalOpening } from '../../../../shared/tool-outcome'
 import type { NoticeItem, TranscriptItem } from '../transcript-message-contracts'
 import type { TranscriptState } from '../transcript-state-contracts'
 import type { TranscriptEvent } from '../../../../shared/conversation-events'
 import { A_RENEWED_SIGN_IN_SAYS } from '../../../../shared/a-renewed-sign-in'
 import { isRefusalRemedy, refusalForAPerson } from '../../../../shared/refusals'
 import type { RefusalRemedy, RefusalTold } from '../../../../shared/refusals'
-import { splitQualified } from '../tool-inventory'
-import { withoutHandles } from '../outgoing-card'
+import { ownToolOf } from '../tool-inventory'
+import { RECEIPT_CUT, withoutHandles } from '../outgoing-card'
 import { nextId } from './items'
 import { everyToolRow } from './cards'
 
@@ -222,10 +221,9 @@ export function awaitItsReceipt(
 }
 
 /**
- * Joins a waiting refusal to a receipt from this app's server: `refused (rail): ` by rail,
- * `Not sent:`/`Not answered:` by starting with the recorded quote (up to the 200-char cut).
- * More than one match joins nothing, except on a card, where refusals in the same words are
- * interchangeable; a receipt printed as a card gives the notice nothing.
+ * Joins a waiting refusal to the answer its call got, by the recorded sentence, or by the rule's
+ * name where none was recorded. More than one match joins nothing, except where the call's own row
+ * says it: there, refusals in the same words are interchangeable.
  */
 export function tellItsRefusal(
   state: TranscriptState,
@@ -235,22 +233,20 @@ export function tellItsRefusal(
   matched?: (rail: string, line: NoticeItem) => void,
 ): RefusalTold | null {
   if (state.refusalsAwaitingReceipt.length === 0) return null
-  const set = state.tools.set
-  if (typeof name !== 'string' || set === null || set.declared === null) return null
-  const split = splitQualified(set.naming, name)
-  if (split === null || split.server !== set.declared.server) return null
-  const direct = hasDirectRefusalOpening(summary)
-  const clipped = direct && RECEIPT_CUT.exec(summary)?.index === TOOL_RECEIPT_CUTOFF
-  const head = clipped ? summary.slice(0, TOOL_RECEIPT_CUTOFF) : summary
+  const own = ownToolOf(state.tools.set, name)
+  if (own === null) return null
+  const cutAt = RECEIPT_CUT.exec(summary)?.index ?? 0
+  const clipped = cutAt >= TOOL_RECEIPT_CUTOFF
+  const answer = clipped ? summary.slice(0, cutAt) : summary
   const matching = state.refusalsAwaitingReceipt.filter((waiting) => {
-    if (waiting.tool !== split.tool) return false
-    if (!direct) return summary.startsWith(`refused (${waiting.rail}): `)
+    if (waiting.tool !== own) return false
+    const lead = `refused (${waiting.rail}): `
+    const named = answer.startsWith(lead)
+    if (!named && answer.startsWith('refused (')) return false
+    const head = named ? answer.slice(lead.length) : answer
     const quote = waiting.told?.text
-    return (
-      quote !== undefined &&
-      hasDirectRefusalOpening(quote) &&
-      (head.startsWith(quote) || (clipped && quote.startsWith(head)))
-    )
+    if (quote === undefined) return named
+    return head.startsWith(quote) || (clipped && quote.startsWith(head))
   })
   const [first, ...others] = matching
   const alike = others.every(
@@ -274,12 +270,8 @@ export function tellItsRefusal(
   return null
 }
 
-/**
- * Marks added when the runtime cuts a receipt at 200: Claude's `…`, Codex's `… (N of M
- * characters)`.
- */
-const RECEIPT_CUT = /…(?: \(\d+ of \d+ characters\))?$/
-const TOOL_RECEIPT_CUTOFF = 200
+/** An answer that ends in `…` of its own is shorter than the runtime's cut. */
+const TOOL_RECEIPT_CUTOFF = 199
 
 export function receiptOf(state: TranscriptState, callId: string): string | null {
   for (const row of everyToolRow(state))

@@ -6,6 +6,13 @@ import type { ToolRegistry } from './transcript-state-contracts'
 
 export { qualify, splitQualified } from '@brobot2/shared/tool-naming'
 
+/** The unqualified name of a call to one of this app's own tools; null for any other call. */
+export function ownToolOf(set: ToolRegistry['set'], name: unknown): string | null {
+  if (typeof name !== 'string' || set === null || set.declared === null) return null
+  const split = splitQualified(set.naming, name)
+  return split?.server === set.declared.server ? split.tool : null
+}
+
 /**
  * The standing of each row is computed here, not in a template, from BroBot's declaration
  * and the child's published inventory. A provider that publishes none (Codex) gives

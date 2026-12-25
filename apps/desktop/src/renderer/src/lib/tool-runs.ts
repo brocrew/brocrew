@@ -1,5 +1,6 @@
 import type { ThinkingItem, ToolItem, TranscriptItem } from './transcript'
 import { drawsAsACard } from './draws-as-a-card'
+import { asAHeading, undoneWord } from './undone-call'
 import {
   TOOL_OUTCOME_WORD,
   didNotPlainlySucceed,
@@ -84,6 +85,16 @@ export function rowKey(row: TranscriptRow, keyOfItem: (item: TranscriptItem) => 
   return row.kind === 'run' ? row.id : keyOfItem(row.item)
 }
 
+/** The one thing that was not done, or how many were not: a row has no room for the words of each. */
+function undoneSaid(calls: readonly RunCall[]): readonly string[] {
+  return (['not-done', 'not-known'] as const).flatMap((how) => {
+    const says = calls.flatMap(({ undone }) => (undone?.how === how ? [undone.says] : []))
+    const kinds = new Set(says)
+    if (kinds.size > 1) return [`${says.length} ${undoneWord('', how)}`]
+    return [...kinds].map((one) => timesOver(one, says.length))
+  })
+}
+
 /** Chosen, not measured; past it the line says `+N more`. Exported so the test reads it. */
 export const NAMES_SPELLED = 3
 
@@ -100,6 +111,8 @@ export interface RunLine {
   thoughts: string
   /** Calls that did not plainly succeed, counted and worded. */
   amiss: readonly string[]
+  /** The app's own calls that did nothing, in plain words and in place of their names. */
+  undone: readonly string[]
   /** Kept on the folded line so a call on a memory file is visible without opening the run. */
   memory: boolean
 }
@@ -109,10 +122,12 @@ export function runLine(members: readonly RunMember[]): RunLine {
   const counted = members.length - calls.length
   const thoughts = counted === 1 ? '1 thought' : `${counted} thoughts`
   if (calls.length === 0)
-    return { head: thoughts, detail: '', thoughts: '', amiss: [], memory: false }
+    return { head: thoughts, detail: '', thoughts: '', amiss: [], undone: [], memory: false }
   const one = calls.length === 1 ? calls[0] : undefined
   const amiss = tally(
-    calls.filter(didNotPlainlySucceed).map((call) => TOOL_OUTCOME_WORD[toolOutcome(call)]),
+    calls
+      .filter((call) => call.undone === undefined && didNotPlainlySucceed(call))
+      .map((call) => TOOL_OUTCOME_WORD[toolOutcome(call)]),
     // Uncapped: unlike names, outcomes must not be counted away.
     Number.POSITIVE_INFINITY,
     (word, count) => (one === undefined ? `${count} ${word}` : word),
@@ -120,25 +135,30 @@ export function runLine(members: readonly RunMember[]): RunLine {
   const memory = calls.some((call) => call.memoryPath !== undefined)
   if (one !== undefined) {
     return {
-      head: one.name,
-      detail: amiss.length > 0 ? '' : (toolTook(one, one.at) ?? ''),
+      head: one.undone === undefined ? one.name : asAHeading(one.undone.says),
+      detail: amiss.length > 0 || one.undone !== undefined ? '' : (toolTook(one, one.at) ?? ''),
       thoughts: counted > 0 ? thoughts : '',
       amiss,
+      undone: [],
       memory,
     }
   }
   return {
     head: `${calls.length} tool calls`,
     detail: tally(
-      calls.map((call) => call.name),
+      calls.filter((call) => call.undone === undefined).map((call) => call.name),
       NAMES_SPELLED,
-      (name, count) => (count === 1 ? name : `${name} ×${count}`),
+      timesOver,
     ).join(', '),
     thoughts: counted > 0 ? thoughts : '',
     amiss,
+    undone: undoneSaid(calls),
     memory,
   }
 }
+
+const timesOver = (word: string, count: number): string =>
+  count === 1 ? word : `${word} ×${count}`
 
 /**
  * First-seen order follows the calls; a Map, so a tool named `constructor` is counted

@@ -614,13 +614,13 @@ describe('§4 · the reading', () => {
     // cannot read off a row
     const outOfView = reply(undefined, {})
     expect(state(answered, outOfView)).toBe('answered')
-    expect(outgoingCard(answered, outOfView, IDS, null).receipt).toBe(answered.result.summary)
+    expect(outgoingCard(answered, outOfView, IDS, null).receipt).toBe('no')
     expect(state(answered, reply('no-conversation'))).toBe('not-delivered')
     expect(state(bare, reply('no-conversation'))).toBe('not-delivered')
     expect(state({ ...bare, unfinished: true }, reply())).toBe('did-not-finish')
     expect(state(answered, { tool: 'reply_to_parent', reply: null })).toBe('not-done')
     // ⚑ the receipt is printed where the state alone doesn't say why — and only there
-    expect(outgoingCard(answered, message(false), IDS, null).receipt).toBe('refused (x): no')
+    expect(outgoingCard(answered, message(false), IDS, null).receipt).toBe('no')
     expect(outgoingCard(answered, message(true), IDS, null).receipt).toBeNull()
     // ⛔ every state but `answered` has a word, the words differ — and `answered` is the one state
     // whose card prints the receipt instead, so it cannot be silent

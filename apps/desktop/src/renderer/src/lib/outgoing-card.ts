@@ -1,8 +1,7 @@
-import { MAYBE_CARRIED_OUT, NOT_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
+import { MAYBE_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
 import { refusalForAPerson, type RefusalTold } from '../../../shared/refusals'
-import { hasDirectRefusalOpening } from '../../../shared/tool-outcome'
 
 import type {
   OutgoingGive,
@@ -18,6 +17,7 @@ import { workIsWith, type WorkIsWith } from './where-the-work-is'
 import { argumentExcerpt } from './argument-excerpt'
 import { pieceSays } from './relayed-turn'
 import { TO_WORD } from './from-outside'
+import { asAHeading, undoneBy, undoneWord } from './undone-call'
 import { pieceNumbersOf } from '../../../shared/piece-called'
 import type { WorkEdge } from '../../../shared/who-called-whom'
 
@@ -119,19 +119,10 @@ export const OUTGOING_STATE_WORD: Readonly<
   'taken-on': FOR_A_PERSON,
 }
 
-/** What each call does when it arrives, as its state word says it. */
-const DONE_WORD: Readonly<Record<OutgoingCardWords['tool'], string>> = {
-  give_work: OUTGOING_STATE_WORD.given,
-  take_on_work: 'taken on',
-  message_agent: OUTGOING_STATE_WORD.sent,
-  reply_to_parent: OUTGOING_STATE_WORD.sent,
-  update_work: OUTGOING_STATE_WORD.sent,
-}
-
 export function outgoingStateWord(card: Pick<OutgoingCardReading, 'tool' | 'state'>): string {
-  if (card.state === 'not-done') return `not ${DONE_WORD[card.tool]}`
-  if (card.state === 'not-known') return `maybe ${DONE_WORD[card.tool]}`
-  if (card.state === 'sent') return DONE_WORD[card.tool]
+  if (card.state === 'not-done' || card.state === 'not-known')
+    return undoneWord(card.tool, card.state)
+  if (card.state === 'sent' && card.tool === 'give_work') return OUTGOING_STATE_WORD.given
   return OUTGOING_STATE_WORD[card.state]
 }
 
@@ -197,9 +188,7 @@ export function outgoingCard(
 ): OutgoingCardReading {
   const state = stateOf(item, words)
   const receipt =
-    PRINTS_RECEIPT.has(state) && item.result !== null
-      ? withoutHandles(wholeReceipt(item.result.summary, item.told))
-      : null
+    PRINTS_RECEIPT.has(state) && item.result !== null ? whatItWasTold(item.result, item.told) : null
   if (words.tool === 'give_work') {
     return giveCard(item, words.given, state, receipt, identities, held, gaveOut)
   }
@@ -280,25 +269,32 @@ export function outgoingCard(
  */
 export const BODY_WAS_CUT = 'Cut at the size limit.'
 
+/** The mark on an answer the runtime cut: Claude's `…`, Codex's `… (N of M characters)`. */
+export const RECEIPT_CUT = /…(?: \(\d+ of \d+ characters\))?$/
+
+/** Words written to follow a colon, now on their own. Those that open with a tool's name stay. */
+const asASentence = (words: string): string =>
+  /^[a-z]+[ ,’]/.test(words) ? asAHeading(words) : words
+
 /**
- * The receipt as a person reads it: where the host kept a refusal's whole sentence, the receipt's
- * own lead (`refused (<rail>): `) followed by that whole sentence; otherwise the receipt as the
- * row holds it.
+ * What the agent was told, as a person reads it: without the rule's inner name, and whole where the
+ * host kept more of it than the row holds.
  */
-function wholeReceipt(summary: string, told: RefusalTold | undefined): string {
-  const lead = told === undefined ? null : /^refused \([^)]*\): /.exec(summary)
-  return refusalForAPerson(told === undefined || lead === null ? summary : `${lead[0]}${told.text}`)
+export function whatItWasTold(result: { readonly summary: string }, told?: RefusalTold): string {
+  const said = result.summary.replace(/^refused \([^)]*\): /, '')
+  const cutAt = RECEIPT_CUT.exec(said)?.index
+  const whole = cutAt !== undefined && told !== undefined && told.text.length > cutAt
+  const words = withoutHandles(refusalForAPerson(whole ? told.text : said))
+  return said === result.summary ? words : asASentence(words)
 }
 
 /**
- * Whether a receipt was cut at the row's bound: each provider's normalizer marks one it cut with
- * `…`, or `… (N of M characters)`. A cut receipt may have lost the part that says what to do, so
- * its card offers the whole answer. Where the host kept the refusal's whole sentence, it is cut
- * only if the host cut that.
+ * Whether a receipt lost its end, which may be the part that says what to do, so its card offers
+ * the whole answer. The host counts what it dropped of a refusal's sentence.
  */
 export function receiptIsCut(receipt: string | null, told?: RefusalTold): boolean {
-  if (told !== undefined) return told.dropped > 0
-  return receipt !== null && /…(?: \(\d+ of \d+ characters\))?$/.test(receipt)
+  if ((told?.dropped ?? 0) > 0) return true
+  return receipt !== null && RECEIPT_CUT.test(receipt)
 }
 
 export function readItWholeIn(recipient: string): string {
@@ -338,24 +334,9 @@ function stateOf(
     // A call that errored after the reply was recorded says nothing about where it went
     if (item.result !== null) return item.result.ok ? 'delivered' : 'failed'
   } else if (item.result !== null) {
-    return item.result.ok ? answeredHow(item, item.result.summary) : 'failed'
+    return item.result.ok ? (undoneBy(item) ?? 'answered') : 'failed'
   }
   return item.unfinished === true ? 'did-not-finish' : 'sending'
-}
-
-/** What an answer to a call that recorded nothing says became of it. */
-function answeredHow(
-  item: Pick<ToolItem, 'told' | 'refusalRail'>,
-  answer: string,
-): 'not-done' | 'not-known' | 'answered' {
-  if (answer.startsWith(MAYBE_CARRIED_OUT) || item.refusalRail === 'that-server-may-have-it')
-    return 'not-known'
-  return answer.startsWith(NOT_CARRIED_OUT) ||
-    item.told !== undefined ||
-    hasDirectRefusalOpening(answer) ||
-    answer.startsWith('refused (')
-    ? 'not-done'
-    : 'answered'
 }
 
 /** Same reader as the parent's work-report line, so both ends word a reply alike. */

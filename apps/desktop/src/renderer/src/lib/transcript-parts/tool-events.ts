@@ -2,6 +2,8 @@ import { mergeRun } from '../native-run'
 import type { WorkflowRunCard, SubAgentToolRow } from '../transcript-tool-contracts'
 import { mergeWorkflowAgents, mergeWorkflowPhases } from '../workflow'
 import { drawsAsACard } from '../draws-as-a-card'
+import { ownToolOf } from '../tool-inventory'
+import { undoneBy, undoneSays } from '../undone-call'
 import { messageCall, messageResult } from '../message-receipts'
 import { nextId, itemById } from './items'
 import { removeRows, tellItsRefusal } from './notices'
@@ -189,15 +191,17 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
             .find((one) => one.kind === 'tool' && toolOutcome(one) === 'running')
           state.activity = open?.kind === 'tool' ? { phase: 'tool', detail: open.name } : null
         }
-        const card = drawsAsACard(item)
-        const told = tellItsRefusal(state, item.name, event.summary, card, (rail, line) => {
+        // The call's own row says that it wasn't done, with the reason when opened.
+        const told = tellItsRefusal(state, item.name, event.summary, true, (rail, line) => {
           if (rail === 'that-agent-is-you' || rail === 'that-server-may-have-it')
             item.refusalRail = rail
-          // The card of work or a message says so itself, with the reason when opened.
-          if (card && item.outgoing !== undefined && !('asked' in item.outgoing))
-            removeRows(state, [line])
+          removeRows(state, [line])
         })
         if (told !== null) item.told = told
+        const own = drawsAsACard(item) ? null : ownToolOf(state.tools.set, item.name)
+        const how = own === null ? undefined : undoneBy(item)
+        if (own !== null && how !== undefined) item.undone = { how, says: undoneSays(own, how) }
+        else delete item.undone
         settleTheGive(state, item)
         // Merged so an ending from background_work, which may arrive before this receipt, is kept.
         if (detached) item.background = { ...item.background, ...detached }
