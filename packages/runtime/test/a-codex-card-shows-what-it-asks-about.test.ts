@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { type RuntimeEvent } from '../src/index'
 import { MAX_PERMISSION_DETAIL_CHARS } from '../src/events'
+import { commandInItsShell } from '../src/codex/shell-command'
 import { completedTurn, turnCompletedNotification } from './fixtures/codex-protocol'
 import { has, startCodexInTurn, scopeOf, commandParams } from './helpers/fake-codex-transport'
 
@@ -25,6 +26,58 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
     })
     await handle.close()
     await consumer
+  })
+
+  describe('what a shell was asked to run, for the answered row', () => {
+    const PWSH = String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command `
+    it.each([
+      [`${PWSH}Get-Location`, 'Get-Location'],
+      [`${PWSH}'Get-Content "shopping.txt"'`, 'Get-Content "shopping.txt"'],
+      [`${PWSH}'cd ..; Get-Location'`, 'cd ..; Get-Location'],
+      [String.raw`${PWSH}"Write-Output \"it's done\""`, `Write-Output "it's done"`],
+      [String.raw`${PWSH}"Get-Item C:\\work"`, String.raw`Get-Item C:\work`],
+      ["pwsh -NoProfile -Command 'git status'", 'git status'],
+      ["/bin/zsh -lc 'cat a.txt | tee b.txt'", 'cat a.txt | tee b.txt'],
+      [`/bin/bash -lc 'echo '"'"'hi'"'"''`, "echo 'hi'"],
+      ["cmd.exe /c 'dir & ver'", 'dir & ver'],
+      ["/bin/zsh -lc 'git status\nrm -rf build'", 'git status\nrm -rf build'],
+    ])('%s', (command, shown) => {
+      expect(commandInItsShell(command)).toBe(shown)
+    })
+
+    it.each([
+      'touch notes.txt',
+      "python -c 'print(1)'",
+      'rm -rf build',
+      'bash -c \'ls "$1"\' x /etc',
+      "bash --rcfile=other -c 'ls'",
+      'bash build.sh',
+      'bash -C build.sh',
+      'bash /c build.sh',
+      "cmd -c 'dir'",
+      "'bash -c' ls",
+      "bash -c ''",
+      "bash -c 'not closed",
+    ])('⛔ never leaves anything out of: %s', (command) => {
+      expect(commandInItsShell(command)).toBeUndefined()
+    })
+
+    it('⚑ the card keeps the whole command, and says the short one beside it', async () => {
+      const { transport, handle, events, consumer } = await startCodexInTurn()
+      const command = `${PWSH}'git status'`
+      transport.serverRequest(81, 'item/commandExecution/requestApproval', {
+        ...commandParams,
+        command,
+      })
+      await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
+      expect(scopeOf(events)).toMatchObject({
+        action: command,
+        detail: command,
+        shellCommand: 'git status',
+      })
+      await handle.close()
+      await consumer
+    })
   })
 
   /**
