@@ -43,11 +43,11 @@ const summary = { mode, steps: [] }
 let standIn = null, exitCode = 1
 try {
   const sys = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System'
-  powershell(`net user tester '${pw}' /add | Out-Null; ` + (mode === 'standard-deny' ? '' : 'net localgroup Administrators tester /add | Out-Null; '))
+  powershell(`New-LocalUser -Name tester -Password (ConvertTo-SecureString '${pw}' -AsPlainText -Force) -PasswordNeverExpires | Out-Null; Add-LocalGroupMember -Group Users -Member tester; ` + (mode === 'standard-deny' ? '' : 'Add-LocalGroupMember -Group Administrators -Member tester; '))
   if (mode === 'standard-deny') powershell(`Set-ItemProperty '${sys}' -Name ConsentPromptBehaviorUser -Value 0 -Type DWord`)
   else powershell(`Set-ItemProperty '${sys}' -Name ConsentPromptBehaviorAdmin -Value 4 -Type DWord; Set-ItemProperty '${sys}' -Name PromptOnSecureDesktop -Value 0 -Type DWord`)
   summary.policy = String(powershell(`Get-ItemProperty '${sys}' | Select-Object EnableLUA,ConsentPromptBehaviorAdmin,ConsentPromptBehaviorUser,PromptOnSecureDesktop | ConvertTo-Json -Compress`)).trim()
-  summary.testerGroups = String(powershell(`net user tester | Select-String 'Local Group'`)).trim()
+  summary.testerGroups = String(powershell(`Get-LocalGroup | Where-Object { (Get-LocalGroupMember -Group $_.Name -ErrorAction SilentlyContinue | Where-Object Name -like '*\\tester') } | Select-Object -ExpandProperty Name | ConvertTo-Json -Compress`)).trim()
   say(`policy ${summary.policy}; ${summary.testerGroups}`)
   const install = spawnSync(join(dir, installerName), ['/S', '/allusers'], { timeout: 420_000, windowsHide: true })
   const entries = apps()
