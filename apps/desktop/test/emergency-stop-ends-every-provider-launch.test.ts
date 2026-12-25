@@ -16,6 +16,8 @@ it('Emergency stop ends the provider launches no conversation holds, and later o
   const pause = new EverythingPaused(() => NOT_KEPT, {
     slots: () => new Map(),
     aPersonStoppedEveryTurn: () => {},
+    leftOnTheirServers: () => [],
+    stopOnceItsServerIsBack: () => {},
     heldAtAStop: () => [],
     interrupt: async () => {},
     close: async (id) => void closed.push(id),

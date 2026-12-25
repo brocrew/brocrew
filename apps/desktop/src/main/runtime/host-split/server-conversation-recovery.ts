@@ -148,6 +148,11 @@ export class ServerConversationRecovery {
     ]
   }
 
+  /** The conversations a server may still run since before the restart, met again or not yet. */
+  leftOnTheirServers(): readonly string[] {
+    return this.afterRestart
+  }
+
   waitsForItsServer(sessionId: string): boolean {
     return this.waitingForTheirServer.has(sessionId)
   }

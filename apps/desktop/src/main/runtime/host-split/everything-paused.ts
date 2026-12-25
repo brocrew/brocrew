@@ -15,6 +15,10 @@ interface EverythingPausedHost {
   slots(): ReadonlyMap<string, SessionSlot>
   /** Ends the wait of every conversation whose program died and that would start again by itself. */
   aPersonStoppedEveryTurn(): void
+  /** The conversations a server may still run since before a restart, which have no slot yet. */
+  leftOnTheirServers(): readonly string[]
+  /** Records a stop there that goes on to the server once it is met again. */
+  stopOnceItsServerIsBack(sessionId: string, by: Caller): void
   /** Every stopped conversation that holds words from its stop. */
   heldAtAStop(): Iterable<string>
   /** The window's Stop, as its button presses it. */
@@ -63,11 +67,14 @@ export class EverythingPaused {
       this.host.aPersonStoppedEveryTurn()
       const all = [...this.host.slots().values()]
       const asked = act === 'stopTurns' ? all.filter(({ session }) => inATurn(session)) : all
-      const settled = await Promise.allSettled(
-        asked.map(({ id }) =>
+      const settled = await Promise.allSettled([
+        ...this.host
+          .leftOnTheirServers()
+          .map(async (id) => this.host.stopOnceItsServerIsBack(id, by)),
+        ...asked.map(({ id }) =>
           act === 'stopTurns' ? this.host.interrupt(id, by) : this.host.close(id, by),
         ),
-      )
+      ])
       if (settled.some((one) => one.status === 'rejected')) {
         throw new Error(
           act === 'stopTurns' ? 'Some turns did not stop.' : 'Some conversations did not stop.',
