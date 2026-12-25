@@ -192,6 +192,59 @@ describe.each(['codex', 'claude'] as const)(
       interrupt.mockRestore()
     })
 
+    it.each(['stopTurns', 'endProcesses'] as const)(
+      '%s stops the turn once the server is back, and what waits goes in after Resume',
+      async (act) => {
+        const interrupt = vi.spyOn(FakeSessionHandle.prototype, 'interrupt')
+        try {
+          await command({ kind: 'pause', act })
+          await command({ kind: 'pause', act })
+          expect(waiting()).toHaveLength(1)
+          expect(made.world.store.lastAskToStop(sessionId)).toMatchObject({ by: 'a-person' })
+          expect(interrupt).not.toHaveBeenCalled()
+          await serverIsBack()
+          expect(interrupt).toHaveBeenCalledOnce()
+          expect(send).not.toHaveBeenCalled()
+          await command({ kind: 'pause', act: 'resume' })
+          await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+          expect(send.mock.calls[0]![0]).toContain(WORDS)
+        } finally {
+          interrupt.mockRestore()
+        }
+      },
+    )
+
+    it.each(['stopTurns', 'endProcesses'] as const)(
+      '%s pressed while the server is being asked stops the turn too',
+      async (act) => {
+        const interrupt = vi.spyOn(FakeSessionHandle.prototype, 'interrupt')
+        try {
+          const answer = deferredRelease()
+          made.holdStatusReply(() => answer.promise)
+          made.nextLink()
+          const checked = app.checkServerStatus(sessionId, sink)
+          const pressed = command({ kind: 'pause', act })
+          answer.release()
+          await Promise.all([checked, pressed])
+          await app.checkServerStatus(sessionId, sink)
+          await vi.waitFor(() => expect(interrupt).toHaveBeenCalledOnce())
+        } finally {
+          interrupt.mockRestore()
+        }
+      },
+    )
+
+    it('Pause alone leaves the turn running', async () => {
+      const interrupt = vi.spyOn(FakeSessionHandle.prototype, 'interrupt')
+      try {
+        await command({ kind: 'pause', act: 'pause' })
+        await serverIsBack()
+        expect(interrupt).not.toHaveBeenCalled()
+      } finally {
+        interrupt.mockRestore()
+      }
+    })
+
     it('while everything is paused nothing goes in, and after Resume it does', async () => {
       await command({ kind: 'pause', act: 'pause' })
       await serverIsBack()

@@ -298,14 +298,20 @@ export class StopAsks {
    * stop once the server is back.
    */
   private stopWhileItsServerIsAway(sessionId: string, by: Caller): boolean {
-    const slot = this.host.slots().get(sessionId)
-    const nothingRunsIt =
-      slot === undefined || (slot.session === null && this.host.isAskedOfItsServer(sessionId))
-    if (!nothingRunsIt || recordedServerLaunch(this.deps.store, sessionId) === undefined)
-      return false
+    if (!this.onlyItsServerMayRunIt(sessionId)) return false
     for (const waiting of this.host.whatItsLedgerHoldsForItsStart(sessionId)) {
       if (aPersonsOwn(waiting)) this.host.takeBackInItsRecord(sessionId, waiting)
     }
+    this.stopOnceItsServerIsBack(sessionId, by)
+    return true
+  }
+
+  /**
+   * Records the stop alone. Stop now and Emergency stop leave what waits there: everything is paused
+   * then, and it goes in after Resume.
+   */
+  stopOnceItsServerIsBack(sessionId: string, by: Caller): void {
+    if (!this.onlyItsServerMayRunIt(sessionId)) return
     const ask = this.theAsk(by)
     if (
       ask !== null &&
@@ -313,7 +319,13 @@ export class StopAsks {
       !serverStopIsPending(this.deps.store, sessionId)
     )
       this.host.writeIntoItsLedger(sessionId, ask)
-    return true
+  }
+
+  private onlyItsServerMayRunIt(sessionId: string): boolean {
+    const slot = this.host.slots().get(sessionId)
+    const nothingRunsIt =
+      slot === undefined || (slot.session === null && this.host.isAskedOfItsServer(sessionId))
+    return nothingRunsIt && recordedServerLaunch(this.deps.store, sessionId) !== undefined
   }
 
   async interruptLiveSession(
