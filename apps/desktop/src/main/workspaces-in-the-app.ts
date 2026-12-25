@@ -41,7 +41,7 @@ import {
   workspaceListFile,
   workspaceRows,
 } from './workspaces'
-import { expandHome } from './runtime/scratch-cwd'
+import { expandHome } from './expand-home'
 import { sameFolder, samePath } from './same-folder'
 import { DEFAULT_THEME_ID } from './themes/defaults'
 import { writeActiveTheme } from './themes/state'

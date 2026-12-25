@@ -1,7 +1,7 @@
 import type { HandedPath } from '../../shared/attachment-contracts'
 import { plainPromises } from '@brobot2/runtime/plain-files'
 import { isTheSameFile, type FileIdentity } from '@brobot2/runtime'
-import { expandHome } from './scratch-cwd'
+import { expandHome } from '../expand-home'
 import { isAbsolute, relative, sep, win32 } from 'node:path'
 import { quotedLiteral, type DroppedPathVerdict } from '../../shared/runtime-ipc'
 import { MAX_HANDED_PATHS, MAX_PATH_CHARS } from '../../shared/text-budgets'

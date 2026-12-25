@@ -1,5 +1,7 @@
 import type { Worker } from 'node:worker_threads'
 import type {
+  FolderStayed,
+  KeptWhy,
   StorageError,
   StorageLocation,
   StorageOverview,
@@ -7,16 +9,32 @@ import type {
 } from '../../shared/storage'
 import type { StorageRoots } from './accounting'
 import { storageFreeBytes } from './overview'
+import type { ConversationFolder, OwnFolderSeen } from './own-folders'
 
 export type StorageRequest =
   | { readonly kind: 'measure' }
   | { readonly kind: 'children'; readonly location: StorageLocation }
   | { readonly kind: 'reveal'; readonly location?: StorageLocation }
+  | { readonly kind: 'own-folders'; readonly conversations: readonly ConversationFolder[] }
+  | { readonly kind: 'unsaved-in-own-folders'; readonly folders: readonly OwnFolderSeen[] }
+  | {
+      readonly kind: 'why-it-stays'
+      readonly folder: OwnFolderSeen
+      readonly unsaved: KeptWhy | null
+      readonly conversations: readonly ConversationFolder[]
+    }
 /** The tool caches card's read, which uses the tool-cache sizing budget. */
 export function isToolCachesRead(request: StorageRequest): boolean {
   return request.kind === 'children' && request.location.part === 'tool-caches'
 }
-type StorageReply = StorageOverview | StorageDirectory | { readonly path: string }
+type StorageReply =
+  | StorageOverview
+  | StorageDirectory
+  | { readonly path: string }
+  | readonly OwnFolderSeen[]
+  | readonly (KeptWhy | null)[]
+  | FolderStayed
+  | null
 /** A worker that reports no progress for this long is judged stalled; a slow walk that keeps reporting is not. */
 const STORAGE_STALL_TIMEOUT = 15_000
 
@@ -44,6 +62,14 @@ export class StorageService {
     private readonly start: StorageWorkerFactory,
     private readonly stall = STORAGE_STALL_TIMEOUT,
   ) {}
+
+  /**
+   * A service with permits of its own, for reads that ask Git and the computer's list of open files:
+   * those say nothing until they answer, and must not keep the page's other reads waiting.
+   */
+  beside(stall: number): StorageService {
+    return new StorageService(this.roots, this.start, stall)
+  }
 
   freeSpace(): Promise<number | null> {
     return storageFreeBytes(this.roots.data)

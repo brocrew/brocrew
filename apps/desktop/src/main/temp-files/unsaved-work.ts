@@ -98,11 +98,7 @@ function filesElsewhere(
  * git could not say, null when all of it is saved elsewhere. For a worktree, the folder in which its
  * main copy keeps the record of it is added to `records`.
  */
-export function unsavedWorkIn(
-  { path, bare }: GitFolder,
-  item: string,
-  records: string[],
-): KeptWhy | null {
+function unsavedWorkIn({ path, bare }: GitFolder, item: string, records: string[]): KeptWhy | null {
   const run = (args: readonly string[]): string =>
     git(bare ? ['--git-dir', path] : ['-C', path], dirname(path), args)
   try {
@@ -148,4 +144,15 @@ export function unsavedWorkIn(
   } catch {
     return 'unsure'
   }
+}
+
+/** The worst of what {@link unsavedWorkIn} answers for these git folders of an item. */
+export function unsavedWorkInAny(
+  repositories: readonly GitFolder[],
+  item: string,
+  records: string[] = [],
+): KeptWhy | null {
+  return repositories
+    .map((repo) => unsavedWorkIn(repo, item, records))
+    .reduce<KeptWhy | null>((worst, one) => (worst === 'unsaved' ? worst : (one ?? worst)), null)
 }

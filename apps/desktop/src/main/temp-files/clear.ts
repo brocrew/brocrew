@@ -4,7 +4,8 @@ import type { Stats } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { KeptWhy } from '../../shared/storage'
 import { tempFolder } from './folder'
-import { unsavedWorkIn, type GitFolder } from './unsaved-work'
+import { changedAt, lookThrough } from './look-through'
+import { unsavedWorkInAny } from './unsaved-work'
 import { isOpenOnWindows, openIn, openPaths } from './open-files'
 
 export const UNUSED_FOR_MS = 7 * 24 * 60 * 60 * 1000
@@ -26,50 +27,6 @@ interface Seams {
   readonly platform: NodeJS.Platform
 }
 const SEAMS: Seams = { now: Date.now, open: openPaths, platform: process.platform }
-
-/** A new link to a file elsewhere changes its ctime, so a linked file goes by what was last written. */
-const changedAt = (one: Stats): number =>
-  Math.max(one.mtimeMs, one.isFile() && one.nlink > 1 ? 0 : one.ctimeMs)
-
-const codeOf = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code
-
-interface Inside {
-  readonly repositories: GitFolder[]
-  /** Files Windows runs as they are, without keeping the folder they are in. */
-  readonly programs: string[]
-}
-const PROGRAM = /\.(exe|com|scr|dll|ocx|node|pyd|so)$/i
-
-/**
- * What is in an item: `recent` as soon as one thing in it is, else what has to be asked about. A link is
- * looked at and never followed, and another disk mounted inside is not entered: that is `unsure`.
- */
-function lookThrough(item: string, disk: number, since: number): 'recent' | 'unsure' | Inside {
-  const found: GitFolder[] = []
-  const programs: string[] = []
-  const left = [item]
-  try {
-    while (left.length > 0) {
-      const path = left.pop()!
-      const one = lstatSync(path)
-      if (changedAt(one) > since) return 'recent'
-      if (one.isFile() && PROGRAM.test(path)) programs.push(path)
-      if (!one.isDirectory()) continue
-      if (one.dev !== disk) return 'unsure'
-      const names = readdirSync(path)
-      if (names.includes('.git')) found.push({ path, bare: false })
-      // A repository without files of its own, a submodule's inside `.git` included.
-      else if (['HEAD', 'objects', 'refs'].every((name) => names.includes(name)))
-        if (!found.some((repo) => join(repo.path, '.git') === path))
-          found.push({ path, bare: true })
-      for (const name of names) left.push(join(path, name))
-    }
-  } catch (error) {
-    // Something went away while it was read: a program is at work there.
-    return codeOf(error) === 'ENOENT' ? 'recent' : 'unsure'
-  }
-  return { repositories: found, programs }
-}
 
 /**
  * Deletes a folder, or a link itself; what fails is tried again next time. One by one, as Electron's
@@ -121,16 +78,15 @@ export function clearTempFiles(data: string, seams: Seams = SEAMS): TempFilesCle
       continue
     }
     const since = seams.now() - UNUSED_FOR_MS
-    const inside = lookThrough(item, disk, since)
+    const unused = (one: Stats): boolean => changedAt(one) <= since
+    const inside = lookThrough(item, disk, unused)
     if (inside === 'recent') continue
     if (inside === 'unsure') {
       kept.push({ name, why: 'unsure' })
       continue
     }
     const records: string[] = []
-    const why = inside.repositories
-      .map((repo) => unsavedWorkIn(repo, item, records))
-      .reduce<KeptWhy | null>((worst, one) => (worst === 'unsaved' ? worst : (one ?? worst)), null)
+    const why = unsavedWorkInAny(inside.repositories, item, records)
     if (why !== null) {
       kept.push({ name, why })
       continue
@@ -149,7 +105,7 @@ export function clearTempFiles(data: string, seams: Seams = SEAMS): TempFilesCle
       }
     }
     // Judging took a moment; look once more just before it goes.
-    if (typeof lookThrough(item, disk, since) === 'string') continue
+    if (typeof lookThrough(item, disk, unused) === 'string') continue
     const going = join(folder, GOING + randomUUID())
     try {
       renameSync(item, going)

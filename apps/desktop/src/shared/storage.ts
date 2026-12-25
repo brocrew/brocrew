@@ -91,6 +91,34 @@ export type CacheClearState = { readonly id: number } & (
 export type CacheClearReply =
   | { readonly ok: true; readonly operation: CacheClearState }
   | { readonly ok: false; readonly error: StorageError }
+/** One of agents' own folders, as the list shows it. */
+export interface AgentOwnFolder {
+  readonly id: string
+  readonly name: string
+  /** Where it lies, for showing it in the file manager. */
+  readonly location: StorageLocation
+  /** The agent's profile; null when nothing says whose it is. */
+  readonly profile: string | null
+  /** The conversations that worked in it, the newest first. */
+  readonly conversations: readonly string[]
+  readonly bytes: number
+  /** Not all of it could be read: the bytes are what was measured. */
+  readonly partial: boolean
+  readonly changedAt: number
+}
+export type OwnFoldersReply =
+  | { readonly ok: true; readonly folders: readonly AgentOwnFolder[] }
+  | { readonly ok: false; readonly error: StorageError }
+/** Why a folder the person chose is still there. */
+export type FolderStayed = 'in-use' | 'changed' | 'no-room' | 'refused'
+/** What became of each folder, by id: null for one that is in the Trash now. */
+export type TrashReply =
+  | { readonly ok: true; readonly stayed: Readonly<Record<string, FolderStayed | null>> }
+  | { readonly ok: false; readonly error: StorageError }
+/** What Git says of each folder's work, by id: null when it knows of none unsaved. */
+export type UnsavedReply =
+  | { readonly ok: true; readonly unsaved: Readonly<Record<string, KeptWhy | null>> }
+  | { readonly ok: false; readonly error: StorageError }
 export interface StorageBridge {
   freeSpace(): Promise<number | null>
   measure(): Promise<StorageOverview>
@@ -102,6 +130,12 @@ export interface StorageBridge {
     onError: (error: unknown) => void,
   ): () => void
   pruneBackups(): Promise<PruneReply>
+  /** Agents' own folders, the largest first. */
+  ownFolders(): Promise<OwnFoldersReply>
+  /** Looks for unsaved work in folders of the last list. */
+  checkOwnFolders(ids: readonly string[]): Promise<UnsavedReply>
+  /** Moves folders of the last list to the Trash, each only as it was listed. */
+  trashOwnFolders(ids: readonly string[]): Promise<TrashReply>
 }
 export const STORAGE_CHANNELS = {
   freeSpace: 'storage:free-space',
@@ -110,6 +144,9 @@ export const STORAGE_CHANNELS = {
   reveal: 'storage:reveal',
   clearCache: 'storage:clear-cache',
   pruneBackups: 'storage:prune-backups',
+  ownFolders: 'storage:own-folders',
+  checkOwnFolders: 'storage:check-own-folders',
+  trashOwnFolders: 'storage:trash-own-folders',
   watchCacheClear: 'storage:watch-cache-clear',
   unwatchCacheClear: 'storage:unwatch-cache-clear',
   cacheClearChanged: 'storage:cache-clear-changed',

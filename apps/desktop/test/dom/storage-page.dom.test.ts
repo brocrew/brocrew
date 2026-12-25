@@ -59,6 +59,15 @@ function setup(
       return () => {}
     }),
     pruneBackups: vi.fn(async () => ({ ok: true as const, removed: 1 })),
+    ownFolders: vi.fn<StorageBridge['ownFolders']>(async () => ({ ok: true, folders: [] })),
+    checkOwnFolders: vi.fn<StorageBridge['checkOwnFolders']>(async () => ({
+      ok: true,
+      unsaved: {},
+    })),
+    trashOwnFolders: vi.fn<StorageBridge['trashOwnFolders']>(async () => ({
+      ok: true,
+      stayed: {},
+    })),
     ...over,
   } satisfies StorageBridge
   // The tool caches card reads its own location; these tests are about BroCrew's folders.
@@ -85,6 +94,7 @@ function setup(
           clearCache: wrongBridge,
           watchCacheClear: wrongBridge,
           pruneBackups: wrongBridge,
+          ownFolders: wrongBridge,
         }
       : sectionBridge,
   })

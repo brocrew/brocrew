@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import { resolve, win32 } from 'node:path'
 
 /** `path` resolved, and case-blind where the system's disks usually are (macOS, Windows). */
-function folded(path: string, platform: NodeJS.Platform): string {
+export function folded(path: string, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'win32') return workspaceKeySpelling(path, platform)
   return platform === 'darwin' ? resolve(path).toLowerCase() : resolve(path)
 }

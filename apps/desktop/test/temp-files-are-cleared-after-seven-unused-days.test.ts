@@ -24,6 +24,7 @@ import { dirname, join, relative } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { clearTempFiles, UNUSED_FOR_MS } from '../src/main/temp-files/clear'
 import { isOpenOnWindows, openPaths } from '../src/main/temp-files/open-files'
+import { writeWithFolders as write } from './lib/write-with-folders'
 
 const windows = process.platform === 'win32'
 const DAY = 24 * 60 * 60 * 1000
@@ -42,11 +43,6 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 })
 
-const write = (path: string, text = 'words'): string => {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, text)
-  return path
-}
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
 /** The clearing as it runs `days` after everything here was written. */
 const clearAfter = (days: number, open: readonly string[] | null = []) =>

@@ -142,6 +142,9 @@ async function section(rows?: WorkspaceRow[], firstReadFails = false) {
     clearCache: unusedStorage,
     watchCacheClear: unusedStorage,
     pruneBackups: unusedStorage,
+    ownFolders: unusedStorage,
+    checkOwnFolders: unusedStorage,
+    trashOwnFolders: unusedStorage,
   }
   const wrong = (): never => {
     rawCall()

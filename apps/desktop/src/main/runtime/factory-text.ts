@@ -231,6 +231,8 @@ export interface InstructionContext {
   readonly root: string | 'not-yet-numbered' | null
   /** The profile's folder, when `cwd` is another; absent: `cwd` is it, or it is not known. */
   readonly profileFolder?: string
+  /** The conversation's own folder was gone at this start, and was made again. */
+  readonly folderMadeAgain?: true
   /** The folder for throwaway files on the machine it runs on; absent: it has none. */
   readonly tempFolder?: string
   /** The person's own instructions for this profile; null or blank adds no section. */
@@ -258,6 +260,11 @@ function dynamicLayer(context: InstructionContext): string[] {
         ? ''
         : ` Older files and your other conversations' folders are in \`${context.profileFolder}\`: use full paths.`
     }`,
+    ...(context.folderMadeAgain
+      ? [
+          '- That folder was gone, so BroCrew made it again, empty. If files you need are missing, they may be in the Trash: tell the person before you do the work again. Tell them too that putting the old folder back over this one can lose what you make here now.',
+        ]
+      : []),
     ...(context.tempFolder === undefined
       ? []
       : [

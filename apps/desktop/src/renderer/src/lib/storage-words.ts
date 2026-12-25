@@ -1,13 +1,15 @@
 import { allProviderNames, type ProviderNameLookup } from './provider-name-list'
 import type {
   StorageEntry,
+  FolderStayed,
   KeptWhy,
   StorageError,
   StorageOverview,
   StoragePartId,
 } from '../../../shared/storage'
 import { clockTime, clockTimeFrom } from '../../../shared/clock'
-import { sameLocalDay } from '../../../shared/local-time'
+import { localDayStartAt, localFields, sameLocalDay } from '../../../shared/local-time'
+import { binWord, platformHere } from './this-computer'
 export function storageParts(
   nameOf: ProviderNameLookup,
 ): Readonly<Record<StoragePartId, { name: string; meaning: string; colour: string }>> {
@@ -121,3 +123,25 @@ export function storageError(error: StorageError): string {
       return 'Storage could not be read. Try again.'
   }
 }
+/** Why a folder the person chose stayed where it is, and what to do. */
+export const folderStayed = (why: FolderStayed): string =>
+  ({
+    'in-use': 'In use. Close what uses it and try again.',
+    changed: 'Changed just now. Look again.',
+    'no-room': `Doesn’t fit in the ${binWord(platformHere())}.`,
+    refused: `Couldn’t move it to the ${binWord(platformHere())}.`,
+  })[why]
+/** When something in a folder last changed, by the days on this computer's calendar. */
+export function changedWhen(at: number, now: number): string {
+  const day = (time: number): number => {
+    const { year, month, date } = localFields(time)
+    return localDayStartAt(year, month, date)
+  }
+  const days = Math.max(0, Math.round((day(now) - day(at)) / 86_400_000))
+  if (days === 0) return 'changed today'
+  if (days === 1) return 'changed yesterday'
+  if (days < 14) return `changed ${days} days ago`
+  if (days < 60) return `changed ${Math.floor(days / 7)} weeks ago`
+  return `changed ${Math.floor(days / 30)} months ago`
+}
+export const foldersOf = (count: number): string => (count === 1 ? '1 folder' : `${count} folders`)

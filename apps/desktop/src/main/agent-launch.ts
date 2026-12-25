@@ -233,11 +233,16 @@ export function withAgentLaunch(
       const providerHome = launched.folder
       const tempFolder = folders.tempFolder?.()
       const agentFolder = folders.agentFolder?.(profileId, cwd)
-      // An empty one may have gone with another conversation that used it.
-      if (agentFolder !== undefined) mkdirSync(cwd, { recursive: true })
+      // It may be in the Trash, or an empty one went with another conversation that used it.
+      const madeAgain =
+        agentFolder !== undefined && mkdirSync(cwd, { recursive: true }) !== undefined
+      const context = {
+        ...agent.context(),
+        ...(madeAgain ? { folderMadeAgain: true as const } : {}),
+      }
       const { instructions, builtInSkills } = await prepareBeforeStart(
         folders,
-        { provider, profileId, cwd, providerHome, context: agent.context() },
+        { provider, profileId, cwd, providerHome, context },
         { pack: agent.pack, isCurrent: agent.isCurrent, inUseUntil: agent.inUseUntil },
       )
       return {

@@ -18,8 +18,10 @@ import {
   storageKept,
   STORAGE_KEPT_WHY,
   saidWithTheTime,
+  foldersOf,
 } from '../lib/storage-words'
-import { platformHere } from '../lib/this-computer'
+import { binWord, platformHere } from '../lib/this-computer'
+import AgentOwnFolders from './AgentOwnFolders.vue'
 import StorageFolderRow from './StorageFolderRow.vue'
 import StorageRevealLink from './StorageRevealLink.vue'
 import { readableError } from '../lib/session-record'
@@ -183,6 +185,13 @@ async function cacheCompleted(id: number) {
   )
     message.value = 'Cache cleared.'
 }
+/** The figures are read again, and then the page says what went, unless that read had more to say. */
+async function foldersWent(count: number, bytes: number) {
+  forgetFolders()
+  await measure()
+  if (live && !message.value)
+    message.value = `${foldersOf(count)} ${count === 1 ? 'is' : 'are'} in the ${binWord(platformHere())}. Empty it to free ${storageSize(bytes)}.`
+}
 async function clearCache() {
   actionBusy.value = true
   cacheMessage.value = ''
@@ -324,6 +333,14 @@ onMounted(() => {
           :title="`${STORAGE_PARTS[part.id].name}: ${storageFigure(part.bytes, part.partial)}`"
         ></span>
       </div>
+      <AgentOwnFolders
+        v-if="overview"
+        v-show="!location"
+        :reveal-word="revealWord"
+        @reveal="reveal"
+        @gone="foldersWent"
+        @failed="message = $event"
+      />
     </section>
     <nav v-if="location" class="storage-crumbs" aria-label="Storage location">
       <button type="button" @click="measure">Storage</button

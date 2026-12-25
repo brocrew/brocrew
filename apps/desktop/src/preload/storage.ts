@@ -46,5 +46,15 @@ export function storageBridge(
     },
     pruneBackups: () =>
       ipc.invoke(STORAGE_CHANNELS.pruneBackups) as ReturnType<StorageBridge['pruneBackups']>,
+    ownFolders: () =>
+      ipc.invoke(STORAGE_CHANNELS.ownFolders) as ReturnType<StorageBridge['ownFolders']>,
+    checkOwnFolders: (ids: readonly string[]) =>
+      ipc.invoke(STORAGE_CHANNELS.checkOwnFolders, ids) as ReturnType<
+        StorageBridge['checkOwnFolders']
+      >,
+    trashOwnFolders: (ids: readonly string[]) =>
+      ipc.invoke(STORAGE_CHANNELS.trashOwnFolders, ids) as ReturnType<
+        StorageBridge['trashOwnFolders']
+      >,
   })
 }

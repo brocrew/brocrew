@@ -2,13 +2,18 @@ import {
   workspaceInstructionFile as claudeFile,
   conversationDirectories as claudeDirectories,
   pluginDirectories as claudePluginDirectories,
+  homeSigns as claudeSigns,
+  signInFile as claudeSignIn,
 } from './claude/layout.mjs'
 import {
   workspaceInstructionFile as codexFile,
   conversationDirectories as codexDirectories,
   pluginDirectories as codexPluginDirectories,
+  homeSigns as codexSigns,
+  signInFile as codexSignIn,
 } from './codex/layout.mjs'
 import {
+  homeSigns as opencodeSigns,
   conversationDirectories as opencodeDirectories,
   pluginDirectories as opencodePluginDirectories,
 } from './opencode/layout.mjs'
@@ -90,4 +95,19 @@ export function mayHoldAProfilesWork(parts) {
 /** A file that is a profile's own work: inside its home and outside its provider homes. */
 export function isAProfilesWork(parts) {
   return parts.length >= 3 && mayHoldAProfilesWork(parts)
+}
+
+/** Whether these are the names in a provider's home, whatever that folder is called. */
+export function isAProvidersHome(names) {
+  return (
+    names.includes(claudeSignIn) ||
+    [claudeSigns, codexSigns, opencodeSigns].some(
+      (signs) => signs.names.filter((name) => names.includes(name)).length >= signs.least,
+    )
+  )
+}
+
+/** Whether a folder with these names at its top was made to keep a provider's home or sign-in. */
+export function keepsAProvidersHome(names) {
+  return names.some((name) => name === codexSignIn || providerConversationDirectories.has(name))
 }
