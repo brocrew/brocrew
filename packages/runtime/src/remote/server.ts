@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Provider } from '@brobot2/shared'
 import {
   LINK_INTERRUPTED,
+  RemoteCallError,
   type RemoteLink,
   type RemoteOperation,
 } from '@brobot2/shared/remote-link'
@@ -369,8 +370,14 @@ export function turnOperations(deps: {
                     n: told,
                     life: started.life,
                   })
-                  .then(() => started.untaken.delete(told))
-                  .catch(() => {})
+                  .then(
+                    () => started.untaken.delete(told),
+                    (error: unknown) => {
+                      // The app refused it though the link holds, so it is told again on any.
+                      const one = started.untaken.get(told)
+                      if (one && error instanceof RemoteCallError) one.on = undefined
+                    },
+                  )
                 if (event.type === 'turn' || event.type === 'status')
                   releaseIfIdle(started, onTheAppsMachine)
               }
@@ -535,9 +542,11 @@ export function turnOperations(deps: {
         closedHere.delete((raw as { key: string }).key)
       })
       operation('turn.reconnect', async (raw) => {
-        const { key, keepsRequests, ...taken } = raw as {
+        const { key, keepsRequests, keepsCalls, ...taken } = raw as {
           key: string
           keepsRequests?: boolean
+          /** The app met it on this link before, and still answers its agent's calls there. */
+          keepsCalls?: boolean
           received?: number
           confirms?: boolean
         }
@@ -549,10 +558,15 @@ export function turnOperations(deps: {
             released: session.released,
             ...handOver(session, link, taken),
           }
-        // Client registrations can be gone even when the shared link stays open.
-        detach(session)
-        // A link lost without a word still holds the calls that went into it.
-        proxy.interrupt(key)
+        const current = session.bridge.current
+        const callsGoOn =
+          keepsCalls === true && current?.link === link && !current.closed.signal.aborted
+        if (!callsGoOn) {
+          // Client registrations can be gone even when the shared link stays open.
+          detach(session)
+          // A link lost without a word still holds the calls that went into it.
+          proxy.interrupt(key)
+        }
         // An app that does not say it keeps them open would leave the provider waiting for good.
         if (session.approvals.size && keepsRequests !== true) await session.handle.interrupt()
         if (sessions.get(key) !== session) return turnStatus(undefined)
@@ -562,8 +576,8 @@ export function turnOperations(deps: {
             released: session.released,
             ...handOver(session, link, taken),
           }
-        const next = toolLink(link, key, session.offered)
-        if (!next.closed.signal.aborted) {
+        const next = callsGoOn ? undefined : toolLink(link, key, session.offered)
+        if (next && !next.closed.signal.aborted) {
           detach(session)
           session.bridge.current = next
         }

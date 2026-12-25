@@ -111,7 +111,14 @@ interface RemoteTurnStatus {
 }
 
 /** What its host said of an event beside the event itself. */
-const told = new WeakMap<RuntimeEvent, { row?: string; at?: number; stored?: () => void }>()
+interface Told {
+  row?: string
+  at?: number
+  stored?: () => void
+  /** The app takes neither it nor what comes after it. */
+  refused?: () => void
+}
+const told = new WeakMap<RuntimeEvent, Told>()
 
 /** When an event its server told only later happened, on this computer's clock. */
 export const happenedAt = (event: RuntimeEvent): number | undefined => told.get(event)?.at
@@ -130,6 +137,17 @@ export const rowOfEvent = (event: RuntimeEvent): string | undefined => told.get(
 
 /** The event is in the record, or never goes there: its host need not keep it any more. */
 export const wasStored = (event: RuntimeEvent): void => told.get(event)?.stored?.()
+
+/**
+ * The event could not be written just now. Whether its host tells it again, with all that comes
+ * after it, once they meet again: until then the session gives out nothing more.
+ */
+export const isToldAgain = (event: RuntimeEvent): boolean => {
+  const { row, refused } = told.get(event) ?? {}
+  if (row === undefined || refused === undefined) return false
+  refused()
+  return true
+}
 
 interface RemoteSessionHandle extends SessionHandle {
   readonly serverSessionKey: string
@@ -169,25 +187,47 @@ class RemoteSession implements RemoteSessionHandle {
   private readonly queue = new AsyncQueue<RuntimeEvent>()
   private readonly accepted = new Map<string, () => void>()
   private state!: RemoteSessionState
-  /** The events it was told that are not in the record yet, by number. */
-  private readonly lacking = new Set<number>()
+  /** The events it was told that are not in the record yet, by number, and how each is refused. */
+  private readonly lacking = new Map<number, (why: Error) => void>()
   private storedUpTo = 0
   /** All up to this number are in the record; one that could not be written holds it back. */
   get received(): number {
-    const [first] = this.lacking
-    return first === undefined ? this.storedUpTo : first - 1
+    // One told live can come before those handed over, so they are not in order here.
+    let upTo = this.storedUpTo
+    for (const n of this.lacking.keys()) if (n <= upTo) upTo = n - 1
+    return upTo
   }
   startAt(received: number): void {
     this.storedUpTo = received
   }
   /** One more to put into the record; the answer is called once it is there. */
-  awaits(n: number, stored = () => {}): () => void {
-    this.lacking.add(n)
-    return () => {
-      this.lacking.delete(n)
-      this.storedUpTo = Math.max(this.storedUpTo, n)
-      stored()
+  awaits(n: number, stored = () => {}, refuse: (why: Error) => void = () => {}) {
+    this.lacking.set(n, refuse)
+    return {
+      stored: () => {
+        this.lacking.delete(n)
+        this.storedUpTo = Math.max(this.storedUpTo, n)
+        stored()
+      },
+      refused: () => this.takeNoMore(),
     }
+  }
+  /** Why it takes nothing more: one of its events could not be written. */
+  private refuses: Error | undefined
+  private takeNoMore(): void {
+    this.refuses = new RemoteSessionDisconnected(new Error('An event could not be written.'))
+    for (const refuse of this.lacking.values()) refuse(this.refuses)
+    this.queue.abandon(this.refuses)
+  }
+  /** It stopped taking on a link that still holds, so its agent's calls can go on there. */
+  stoppedOn(link: RemoteLink): boolean {
+    return this.refuses !== undefined && this.link === link && !link.isOver
+  }
+  /** What its agent calls here is answered for the session that takes its place on the same link. */
+  givesItsCallsTo(next: RemoteSession): void {
+    next.removeTools = this.removeTools
+    this.removeTools = () => {}
+    next.whileItLives.push(...this.whileItLives.splice(0))
   }
   private detachedForQuit = false
   /**
@@ -235,10 +275,11 @@ class RemoteSession implements RemoteSessionHandle {
       // A link that is over ended the queue, which takes nothing more.
       const { event, n = 0, life } = message
       let taken: Promise<void> | undefined
+      if (event && this.refuses) throw this.refuses
       if (event && !link.isOver) {
         // Answered once it is in the record: until then its host keeps it.
-        taken = new Promise((resolve) =>
-          told.set(event, { ...rowOf(life, message.n), stored: this.awaits(n, resolve) }),
+        taken = new Promise((resolve, reject) =>
+          told.set(event, { ...rowOf(life, message.n), ...this.awaits(n, resolve, reject) }),
         )
         this.queue.push(event)
       }
@@ -783,9 +824,12 @@ export function createRemoteRuntime(
     const prior = previous as Partial<RemoteSessionHandle> | undefined
     const retained = prior?.ownToolsRoute
     const ownTools = retained ?? openOwnTools(agentTools, around)
-    const tools = offerTools(link, key, agentTools, around)
+    // Opened anew, they would cut a call under way, which its agent may then repeat.
+    const keepsCalls = previous instanceof RemoteSession && previous.stoppedOn(link)
+    const tools = keepsCalls ? { dispose: () => {} } : offerTools(link, key, agentTools, around)
     const session = new RemoteSession(link, key, failure, onTheAppsMachine)
-    if (reaches !== undefined || ownTools !== undefined) {
+    if (keepsCalls) reaches?.release()
+    else if (reaches !== undefined || ownTools !== undefined) {
       // Its provider still dials its host's proxy; this link answers it from here on.
       const forwarding = offerForwarding(
         link,
@@ -816,6 +860,7 @@ export function createRemoteRuntime(
       >('turn.reconnect', {
         key,
         keepsRequests: true,
+        keepsCalls,
         received: prior?.received ?? received,
         confirms: true,
       })
@@ -826,7 +871,7 @@ export function createRemoteRuntime(
         told.set(event, {
           ...rowOf(status.life, n),
           ...(ms !== undefined && { at: Math.round(asked - ms) }),
-          ...(n !== undefined && { stored: session.awaits(n) }),
+          ...(n !== undefined && session.awaits(n)),
         })
       })
       if (released !== undefined) {
@@ -837,6 +882,7 @@ export function createRemoteRuntime(
       }
       if (state === undefined) return status
       session.adopt(state, tools.dispose)
+      if (keepsCalls) previous.givesItsCallsTo(session)
       session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
       prior?.dispose?.()
       attached = true

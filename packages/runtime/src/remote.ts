@@ -1,6 +1,7 @@
 export {
   createRemoteRuntime,
   happenedAt,
+  isToldAgain,
   numberInRow,
   rowOfEvent,
   rowsOfLife,
