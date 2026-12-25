@@ -1122,6 +1122,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         await settle(() => answered)
         expect(answered).toBe(true)
         const askedByThen = askedFor.length
+        process.stderr.write('DEBUG-ASKED ' + JSON.stringify(askedFor) + ' ' + JSON.stringify(warned.mock.calls) + '\n')
         vi.useRealTimers()
         await sending
         await waitFor(
