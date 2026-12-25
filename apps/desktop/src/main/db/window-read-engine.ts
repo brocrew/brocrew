@@ -1,4 +1,3 @@
-import { TURN_HELPER_PAGE } from '../../shared/turn-helper-bounds'
 import { openWorkerReader, type AppDatabase, type AppStatement } from './connection'
 import { preparingWith, registeringOnce, statementWith } from './statements'
 import { findTargetPosition } from './target-history'
@@ -772,11 +771,6 @@ export class WindowReadEngine {
               ),
             }
           }),
-        }
-      } else if (query.kind === 'turn-block-candidates') {
-        result = {
-          kind: 'turn-block-candidates',
-          rows: store.turnBlockCandidates(query.sessionId, TURN_HELPER_PAGE, query.after),
         }
       } else if (query.kind === 'schedule-evidence') {
         result = { kind: 'schedule-evidence', ...store.scheduleEvidenceRows(query.sessionId) }

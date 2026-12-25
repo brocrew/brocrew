@@ -6,6 +6,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import {
+  type WindowReadQuery,
   type WindowReadResult,
   type WindowStoreReader,
 } from '../src/main/database/window-read-protocol'
@@ -42,27 +43,29 @@ function give(
   piece: string,
   number: number,
   title: string,
+  owner = 'holder',
+  giver = 'giver',
 ) {
-  const root = f.store.ensurePersonalRoot('giver', 1)
+  const root = f.store.ensurePersonalRoot(giver, 1)
   f.store.recordGive(
     {
       piece,
       parent: root.piece,
       number,
-      owner: 'holder',
-      givenBy: 'giver',
+      owner,
+      givenBy: giver,
       title,
       brief: 'Report the result',
       folder: null,
       inputs: [],
     },
-    f.store.nextOrdinal('holder'),
+    f.store.nextOrdinal(owner),
     {
       type: 'work_given',
       piece,
       label: `${root.label}.${String(number)}`,
       parent: root.piece,
-      givenBy: 'giver',
+      givenBy: giver,
       title,
       brief: 'Report the result',
     },
@@ -546,38 +549,12 @@ it('answers the relationship read from the second snapshot when a writer moves d
   })
 })
 
-it('reads bounded footer candidate pages through the real worker without retained folds', async () => {
-  const f = fixture()
-  const reader = await startAWindowReader(f.file, f.directory, 'footer-candidates.cjs')
-  cleanup.push(() => reader.close())
-  for (const after of [null, 'given', 'missing']) {
-    expect(await reader.read({ kind: 'turn-block-candidates', sessionId: 'giver', after })).toEqual(
-      { kind: 'turn-block-candidates', rows: f.store.turnBlockCandidates('giver', 257, after) },
-    )
-  }
-  f.store.append(
-    'holder',
-    f.store.nextOrdinal('holder'),
-    {
-      type: 'work_replied',
-      piece: 'given',
-      outcome: 'done',
-      summary: 'Done',
-      resources: [],
-    },
-    3,
-  )
-  expect(
-    await reader.read({ kind: 'turn-block-candidates', sessionId: 'giver', after: null }),
-  ).toEqual({ kind: 'turn-block-candidates', rows: [] })
-})
-
-it('prepares footer facts through the worker with zero main candidate calls', async () => {
+it('prepares footer facts through the worker, with no given work folded on main', async () => {
   const f = fixture()
   const reader = await startAWindowReader(f.file, f.directory, 'footer-facts.cjs')
   const { host } = hostWith(f, reader)
-  const mainCandidates = vi.spyOn(f.store, 'turnBlockCandidates').mockImplementation(() => {
-    throw new Error('Footer candidates ran on main')
+  const foldedOnMain = vi.spyOn(f.store, 'piecesGivenBy').mockImplementation(() => {
+    throw new Error('Given work was folded on main')
   })
   const prepared = await host['prepareTurnBlock'](
     { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
@@ -586,8 +563,57 @@ it('prepares footer facts through the worker with zero main candidate calls', as
   expect(prepared.unmoved()).toBe(true)
   expect(prepared.facts.helpers.map((row) => row.piece)).toEqual(['given'])
   expect(prepared.facts.helpersIncomplete).toBe(false)
-  expect(mainCandidates).not.toHaveBeenCalled()
+  expect(foldedOnMain).not.toHaveBeenCalled()
 }, 60_000)
+
+it('asks for the open work of everybody it needs in two reads, however many helpers there are', async () => {
+  const f = fixture()
+  const helpers = Array.from({ length: 12 }, (_, at) => `helper-${String(at).padStart(2, '0')}`)
+  for (const [at, helper] of helpers.entries()) {
+    f.owner(helper)
+    give(f, `open-${helper}`, 2 + at, 'Open work', helper)
+    f.owner(`${helper}-own`)
+    give(f, `deep-${helper}`, 1, 'Work a helper gave', `${helper}-own`, helper)
+  }
+  // Forty pieces that ended long ago are no reason to open their holders.
+  for (let at = 0; at < 40; at++) {
+    f.owner(`done-${at}`)
+    give(f, `ended-${at}`, 100 + at, 'Ended work', `done-${at}`)
+    f.store.append(
+      `done-${at}`,
+      f.store.nextOrdinal(`done-${at}`),
+      { type: 'work_replied', piece: `ended-${at}`, outcome: 'done', summary: '', resources: [] },
+      200,
+    )
+  }
+  const engine = new WindowReadEngine(f.file)
+  const asked: WindowReadQuery[] = []
+  const { host } = hostWith(f, {
+    read: async (query) => {
+      asked.push(query)
+      return engine.read(query)
+    },
+    close: async () => engine.close(),
+  })
+  // The folds this read keeps are used again by the ones that follow.
+  await host['windowReads'].query({ kind: 'routes' }, () => null)
+  const opened = vi.spyOn(f.store, 'turnBlockPiecesOwnedBy')
+  asked.length = 0
+  const { facts } = await host['prepareTurnBlock'](
+    { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
+    null,
+  )
+  expect(asked.map((query) => (query.kind === 'pieces-given' ? query.givers : query.kind))).toEqual(
+    [['giver'], ['holder', ...helpers]],
+  )
+  expect(asked.every((query) => 'reuse' in query && query.reuse !== undefined)).toBe(true)
+  expect(facts.helpersIncomplete).toBe(false)
+  expect(facts.helpers.map((row) => row.piece)).toEqual([
+    'given',
+    ...helpers.map((helper) => `open-${helper}`),
+  ])
+  expect(opened.mock.calls.some(([owner]) => owner.startsWith('done-'))).toBe(false)
+})
 
 it('discards the whole prepared footer after two moving snapshots', async () => {
   const f = fixture()
@@ -597,7 +623,7 @@ it('discards the whole prepared footer after two moving snapshots', async () => 
   const { host } = hostWith(f, {
     read: async (query) => {
       const answer = engine.read(query)
-      if (moving && query.kind === 'turn-block-candidates' && query.sessionId === 'giver') {
+      if (moving && query.kind === 'pieces-given' && query.givers.includes('giver')) {
         f.store.append(
           'holder',
           f.store.nextOrdinal('holder'),

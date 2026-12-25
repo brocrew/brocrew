@@ -436,7 +436,6 @@ export function windowWriterSampler(
           query.kind === 'work-given-edges' ||
           query.kind === 'pieces-given' ||
           query.kind === 'board-given' ||
-          query.kind === 'turn-block-candidates' ||
           query.kind === 'link-state' ||
           query.kind === 'files'
             ? row.complete

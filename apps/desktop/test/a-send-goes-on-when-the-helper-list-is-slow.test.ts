@@ -22,7 +22,7 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
   world.anAgent('giver', 'normal')
   world.anAgent('helper', 'normal')
   const reads = footerCandidateReads(world.store, world.db)
-  const asked: string[] = []
+  const asked: (readonly string[])[] = []
   let holding = false
   let release!: () => void
   const held = new Promise<void>((resolve) => (release = resolve))
@@ -30,8 +30,8 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
     ...reads,
     windowReader: {
       async read(query, signal) {
-        if (holding && query.kind === 'turn-block-candidates') {
-          asked.push(query.sessionId)
+        if (holding && query.kind === 'pieces-given') {
+          asked.push(query.givers)
           await held
         }
         return reads.windowReader!.read(query, signal)
@@ -71,7 +71,7 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
     // The held read ends after the limit: the helper's list, which would be asked for next, is not.
     release()
     await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(asked).toEqual([giver])
+    expect(asked).toEqual([[giver]])
     expect(
       warned.mock.calls.filter((call) =>
         String(call[0]).startsWith(`turn block limit passed for ${giver} after 1 reads`),

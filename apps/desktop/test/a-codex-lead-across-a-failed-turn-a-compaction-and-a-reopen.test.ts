@@ -258,7 +258,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
             ...snapshots,
             windowReader: {
               read: (query) =>
-                query.kind === 'turn-block-candidates'
+                query.kind === 'pieces-given'
                   ? snapshots.windowReader!.read(query)
                   : new Promise<WindowReadResult>(() => {}),
               close: () => snapshots.windowReader!.close(),

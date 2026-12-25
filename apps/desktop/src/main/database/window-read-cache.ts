@@ -433,7 +433,7 @@ class WindowReadCache {
   private theFirstFoldsBeingRead(kind: WindowReadQuery['kind']) {
     if (this.windowFoldKept !== undefined) return undefined
     const pending = this.windowPending
-    if (kind !== 'publication' && kind !== 'work-given-edges') {
+    if (kind !== 'publication' && kind !== 'work-given-edges' && kind !== 'pieces-given') {
       // A read of its own kind is already out: it is shared, below.
       if (
         (kind !== 'routes' && kind !== 'listing' && kind !== 'incidents') ||
@@ -575,15 +575,20 @@ class WindowReadCache {
       }
     | undefined
   > {
+    if (query.kind === 'pieces-given')
+      await this.theFirstFoldsBeingRead(query.kind)?.catch(() => {})
     const sampled = this.sample(query)
     const reader = this.host.windowReader()
     if (sampled === null || reader === undefined || this.host.closed()) return undefined
     let before: WindowWriterStamp = sampled
     let asked = query
     const kept = this.windowFoldKept
-    // The sweep and the link read fold the same pieces the window reads keep (card 1356).
+    // The sweep, the link read and the read of given work fold the same pieces the window reads keep
+    // (card 1356).
     if (
-      (query.kind === 'reconciliation-folds' || query.kind === 'link-state') &&
+      (query.kind === 'reconciliation-folds' ||
+        query.kind === 'link-state' ||
+        query.kind === 'pieces-given') &&
       kept !== undefined
     ) {
       const changed = this.host.windowWriterStamp()?.changedOwners?.(kept.stamp, before)

@@ -23,7 +23,7 @@ it('keeps two immediate Sends in press order when the first footer read finishes
     windowReader: {
       async read(query, signal) {
         const result = await reads.windowReader!.read(query, signal)
-        if (query.kind === 'turn-block-candidates' && first) {
+        if (query.kind === 'pieces-given' && first) {
           first = false
           entered.open()
           await release.promise

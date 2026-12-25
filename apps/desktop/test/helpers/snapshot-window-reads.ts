@@ -1,4 +1,4 @@
-import { TURN_HELPER_PAGE } from '../../src/shared/turn-helper-bounds'
+import { counted } from '../../src/main/database/window-work-reading'
 import type { SessionStore } from '../../src/main/db/session-store'
 import { WindowReadUnavailable } from '../../src/main/database/window-reads'
 import type { AppDatabase } from '../../src/main/db/connection'
@@ -21,7 +21,7 @@ export function snapshotWindowReads(
   }
 }
 
-/** A controllable candidate port for bounded footer fixtures; real IPC has its own parity test. */
+/** The open work a footer fixture is answered with; the real reader has its own parity test. */
 export function footerCandidateReads(
   store: SessionStore,
   writer: AppDatabase,
@@ -30,10 +30,12 @@ export function footerCandidateReads(
     windowWriterStamp: windowWriterSampler(writer, () => true),
     windowReader: {
       read: async (query) => {
-        if (query.kind !== 'turn-block-candidates') throw new WindowReadUnavailable()
+        if (query.kind !== 'pieces-given') throw new WindowReadUnavailable()
         return {
-          kind: 'turn-block-candidates',
-          rows: store.turnBlockCandidates(query.sessionId, TURN_HELPER_PAGE, query.after),
+          kind: 'pieces-given',
+          pieces: counted((unread) =>
+            query.givers.flatMap((giver) => store.piecesGivenBy(giver, unread, 'open')),
+          ),
         }
       },
       close: async () => {},

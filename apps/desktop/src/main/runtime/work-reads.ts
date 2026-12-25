@@ -37,6 +37,9 @@ import type {
   WorkOutOf,
 } from './work-records'
 
+/** What the reader says of a piece of open work: enough to find it in its owner's ledger. */
+type OpenWorkGiven = Pick<PieceRow, 'piece' | 'owner' | 'giver' | 'givenAt'>
+
 /** How long a send waits for the list of helpers in the turn block before it goes without it. */
 const TURN_BLOCK_WAIT_MS = 2_000
 const PAST = Symbol('the limit passed')
@@ -436,7 +439,7 @@ export class WorkReads {
     currentPiece: string | null,
     cache: Pick<WindowReadCache, 'sample' | 'readAtStamp'>,
   ): Promise<PreparedTurnBlock> {
-    const query = { kind: 'turn-block-candidates', sessionId: conversation, after: null } as const
+    const query = { kind: 'pieces-given', givers: [conversation] } as const
     const atUse = (facts: TurnBlockFacts, unmoved: () => boolean): PreparedTurnBlock => ({
       facts,
       unmoved,
@@ -465,19 +468,17 @@ export class WorkReads {
         const reading = this.factsForTheTurnBlock(
           conversation,
           currentPiece,
-          async (giver, after) => {
+          async (givers) => {
             if (past) throw new Error('turn block limit passed')
             reads += 1
-            const read = await cache.readAtStamp({
-              kind: 'turn-block-candidates',
-              sessionId: giver,
-              after,
-            })
+            const read = await cache.readAtStamp({ kind: 'pieces-given', givers })
             if (read === undefined) throw new Error('turn helper reader unavailable')
             checks.push(read.unmoved)
-            if (read.result.kind !== 'turn-block-candidates')
+            if (read.result.kind !== 'pieces-given')
               throw new Error('unexpected turn helper answer')
-            return read.result.rows
+            // Rows it could not read are not counted here: they may lie in any ledger this giver ever
+            // gave work to. Each owner of open work is opened below, and says what it could not read.
+            return read.result.pieces.value
           },
           identities,
         )
@@ -514,10 +515,7 @@ export class WorkReads {
   async factsForTheTurnBlock(
     conversation: string,
     currentPiece: string | null,
-    candidatesAt: (
-      giver: string,
-      after: string | null,
-    ) => Promise<ReturnType<SessionStore['turnBlockCandidates']>>,
+    openWorkGivenBy: (givers: string[]) => Promise<readonly OpenWorkGiven[]>,
     identities = new Map<string, readonly string[]>(),
   ): Promise<TurnBlockFacts> {
     const unread = rowsUnreadOnce()
@@ -557,43 +555,52 @@ export class WorkReads {
     }
     const given = new Map<string, readonly PieceRow[]>()
     const helperRows = new Map<string, AHelperInTheTurn>()
-    const workOut = async (id: string): Promise<readonly PieceRow[]> => {
+    /** What each giver gave that is still open, newest first. */
+    const openGiven = new Map<string, readonly OpenWorkGiven[]>()
+    /** Asks for the open work of all these conversations in one read, so it waits in line once. */
+    const readOpenWork = async (ids: Iterable<string>): Promise<void> => {
+      const givers = [...ids].flatMap((id) => {
+        const itsIds = [...this.sources.idsForTurnRead(id)]
+        identities.set(id, itsIds)
+        return itsIds.length > TURN_HELPER_OWNERS ? [] : itsIds
+      })
+      if (givers.length === 0) return
+      const rows = await openWorkGivenBy([...new Set(givers)])
+      for (const giver of givers)
+        openGiven.set(
+          giver,
+          rows
+            .filter((row) => row.giver === giver)
+            .sort((a, b) => b.givenAt - a.givenAt || (a.piece < b.piece ? 1 : -1)),
+        )
+    }
+    const workOut = (id: string): readonly PieceRow[] => {
       const before = given.get(id)
       if (before !== undefined) return before
       const rows: PieceRow[] = []
-      const givers = [...this.sources.idsForTurnRead(id)]
-      identities.set(id, givers)
-      if (givers.length > TURN_HELPER_OWNERS) throw new Error('turn giver bound')
-      readGivers: for (const giver of givers) {
-        let after: string | null = null
-        for (;;) {
-          const candidates = await candidatesAt(giver, after)
-          const page = candidates.slice(0, TURN_HELPER_PIECES)
-          for (const candidate of page) {
-            let row: PieceRow | undefined
-            try {
-              row = pieces(candidate.owner).find(
-                (one) => one.piece === candidate.piece && one.giver === giver,
-              )
-            } catch {
-              unreadOwners.add(candidate.owner)
-            }
-            if (row !== undefined && !TASK_IS_OPEN[row.state]) continue
-            candidatesRead += 1
-            if (candidatesRead > TURN_HELPER_PIECES) {
-              helpersIncomplete = true
-              break readGivers
-            }
-            if (row === undefined || unreadOwners.has(candidate.owner)) {
-              helpersIncomplete = true
-              continue
-            }
-            rows.push(row)
+      readGivers: for (const giver of identities.get(id) ?? []) {
+        const candidates = openGiven.get(giver)
+        if (candidates === undefined) throw new Error('turn helper was not read')
+        for (const candidate of candidates) {
+          let row: PieceRow | undefined
+          try {
+            row = pieces(candidate.owner).find(
+              (one) => one.piece === candidate.piece && one.giver === giver,
+            )
+          } catch {
+            unreadOwners.add(candidate.owner)
           }
-          if (candidates.length <= TURN_HELPER_PIECES) break
-          const last = page.at(-1)!.piece
-          if (last === after) throw new Error('turn helper candidate page did not advance')
-          after = last
+          if (row !== undefined && !TASK_IS_OPEN[row.state]) continue
+          candidatesRead += 1
+          if (candidatesRead > TURN_HELPER_PIECES) {
+            helpersIncomplete = true
+            break readGivers
+          }
+          if (row === undefined || unreadOwners.has(candidate.owner)) {
+            helpersIncomplete = true
+            continue
+          }
+          rows.push(row)
         }
       }
       rows.sort((a, b) => a.givenAt - b.givenAt || a.piece.localeCompare(b.piece))
@@ -609,17 +616,21 @@ export class WorkReads {
     let replyQuestionTurn: string | null = null
     if (instructions === undefined || personRequests === undefined) return local.facts
     try {
-      const raw = await workOut(conversation)
+      await readOpenWork([conversation])
+      const raw = workOut(conversation)
       // Resolve in the same order as synchronous wait composition, with one shared budget.
       // A failed helper ledger must not consume any of that helper's child allowance.
       const failed = new Map<string, unknown>()
-      for (const id of new Set([
+      const helpersToRead = new Set([
         ...raw.filter((row) => TASK_IS_OPEN[row.state]).map((row) => row.owner),
         ...mine.filter((row) => TASK_IS_OPEN[row.state]).map((row) => row.owner),
-      ])) {
+      ])
+      // A read that fails leaves each of them unread, as it is found below.
+      await readOpenWork([...helpersToRead].filter((id) => !identities.has(id))).catch(() => {})
+      for (const id of helpersToRead) {
         try {
           ledger(id)
-          await workOut(id)
+          workOut(id)
         } catch (error) {
           failed.set(id, error)
         }
