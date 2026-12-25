@@ -28,6 +28,7 @@ import { wordsForACard } from '../../words-on-a-card'
 import { persistenceOf, type PermissionOutcome } from '../../permission'
 
 import type { PatchTarget } from '../patch-targets'
+import { commandInItsShell } from '../shell-command'
 
 // Disclose what approval authorizes. Keep model reasons and provider rule text under their own authors.
 export function approvalDetails(
@@ -137,12 +138,16 @@ export function approvalCard(
   details: ReturnType<typeof approvalDetails>,
 ): RuntimeEvent {
   const { action, detail, summary, agentReason, policysWords, scope } = details
+  const shellCommand = kind === 'command' ? commandInItsShell(detail) : undefined
   return {
     type: 'permission_request',
     id: requestKey(id),
     kind,
     action,
     ...boundPermissionDetail(detail),
+    ...(shellCommand === undefined
+      ? {}
+      : { shellCommand: boundPermissionDetail(shellCommand).detail }),
     ...(summary ? { summary } : {}),
     ...(agentReason === null ? {} : { agentReason }),
     ...(policysWords === null

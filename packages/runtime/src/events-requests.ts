@@ -54,6 +54,11 @@ export const permissionRequestSchema = z.object({
    * disclosure cannot fake it.
    */
   detailOmitted: z.number().int().positive().optional(),
+  /**
+   * What the command asks its shell to run, when that is all it does. For the answered row only;
+   * {@link detail} stays whole.
+   */
+  shellCommand: z.string().optional(),
   /** A label from the provider, shown beside the disclosure and never instead of it. */
   summary: z.string().optional(),
   /**

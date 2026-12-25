@@ -132,7 +132,7 @@ describe('§1 · the permission card — always a person, and it says so', () =>
       return what
     }
     expect(said('ls -la /tmp', 'ls -la /tmp')).toBe('ls -la /tmp')
-    expect(said('set -e\nmake build', 'set -e\nmake build')).toBe('set -e')
+    expect(said('set -e\nmake build', 'set -e\nmake build')).toBe('set -e …')
     expect(said('Bash', 'npm test')).toBe('Bash · npm test')
   })
 })

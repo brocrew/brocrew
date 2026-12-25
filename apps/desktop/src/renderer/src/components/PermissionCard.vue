@@ -286,14 +286,18 @@ const tone = computed(() => {
 
 /**
  * The action, then the detail's first line clipped to 72 characters, so a multi-line command
- * does not reflow the summary line. Codex names a command by the command itself, so when the
- * action's first line is the detail's, it is said once.
+ * does not reflow the summary line; "…" says that more follows. Codex names a command by the
+ * command itself, so when the action's first line is the detail's, it is said once. A command given
+ * to a shell is said without the shell, whose path alone can fill the line; the opened card has the
+ * whole of it.
  */
 const what = computed(() => {
-  const { action, detail } = props.item.request
-  const head = detail.split('\n')[0]?.trim() ?? ''
-  const clipped = head.length > 72 ? `${head.slice(0, 71)}…` : head
-  const named = action.split('\n')[0]?.trim() === head ? '' : action
+  const { action, detail, shellCommand } = props.item.request
+  const firstLine = (text: string): string => text.split('\n')[0]?.trim() ?? ''
+  const whole = (shellCommand ?? detail).trim()
+  const head = firstLine(whole)
+  const clipped = head.length > 72 ? `${head.slice(0, 71)}…` : head === whole ? head : `${head} …`
+  const named = firstLine(action) === firstLine(detail) ? '' : action
   return [named, clipped].filter(Boolean).join(' · ')
 })
 
