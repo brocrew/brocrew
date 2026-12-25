@@ -56,6 +56,7 @@ const cancelling = ref<ScheduledEntry | null>(null)
 const cancellingNow = computed(() =>
   sections.value.upcoming.find((one) => one.row.id === cancelling.value?.row.id),
 )
+const cancelFailed = ref(false)
 
 async function marked(key: string, run: () => Promise<unknown>): Promise<void> {
   busy.value = new Set(busy.value).add(key)
@@ -71,6 +72,7 @@ async function marked(key: string, run: () => Promise<unknown>): Promise<void> {
 async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<void> {
   if (entry.dueAt === null) {
     cancelling.value = entry
+    cancelFailed.value = false
     return
   }
   const dueAt = entry.dueAt
@@ -78,8 +80,14 @@ async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<vo
 }
 
 async function cancel(entry: ScheduledEntry, reason: string): Promise<void> {
-  cancelling.value = null
-  await marked(`upcoming:${entry.key}`, () => work.cancel(entry.row.id, reason))
+  cancelFailed.value = false
+  await marked(`upcoming:${entry.key}`, async () => {
+    const done = await work.cancel(entry.row.id, reason)
+    // Another row's question may be open by now.
+    if (cancelling.value !== entry) return
+    if (done) cancelling.value = null
+    else cancelFailed.value = true
+  })
 }
 </script>
 
@@ -172,6 +180,7 @@ async function cancel(entry: ScheduledEntry, reason: string): Promise<void> {
       :entry="cancellingNow"
       :now="now"
       :busy="busy.has(`upcoming:${cancelling.key}`)"
+      :failed="cancelFailed"
       @confirm="cancel(cancelling, $event)"
       @close="cancelling = null"
     />

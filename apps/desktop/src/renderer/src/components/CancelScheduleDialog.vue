@@ -14,11 +14,15 @@ const props = defineProps<{
   entry: ScheduledEntry | undefined
   now: number
   busy: boolean
+  /** The last press did not cancel it. */
+  failed: boolean
 }>()
 const emit = defineEmits<{ confirm: [reason: string]; close: [] }>()
 const titleId = useId()
 const reason = ref('')
 const what = computed(() => (props.asked.row.kind === 'work' ? 'work' : 'reminder'))
+/** Still there to cancel, or being cancelled by this press. */
+const going = computed(() => props.entry !== undefined || props.busy)
 const words = computed(() => scheduledRowWords(props.entry ?? props.asked, 'upcoming', props.now))
 </script>
 
@@ -38,13 +42,15 @@ const words = computed(() => scheduledRowWords(props.entry ?? props.asked, 'upco
           <MarkdownWords class="from-to" compact :text="words.fromTo" /> · {{ words.meta
           }}{{ words.after }}
         </p>
-        <NoteBox
-          v-if="props.entry"
-          v-model="reason"
-          hint="Tell the agent why (optional)"
-          data-cy="cancel-schedule-reason"
-        />
-        <p v-else role="status">It has already run.</p>
+        <template v-if="going">
+          <NoteBox
+            v-model="reason"
+            hint="Tell the agent why (optional)"
+            data-cy="cancel-schedule-reason"
+          />
+          <p v-if="props.failed" role="alert">Couldn’t cancel it.</p>
+        </template>
+        <p v-else role="status">It’s no longer scheduled.</p>
         <div class="cancel-actions">
           <button
             type="button"
@@ -52,10 +58,10 @@ const words = computed(() => scheduledRowWords(props.entry ?? props.asked, 'upco
             data-cy="cancel-schedule-keep"
             @click="emit('close')"
           >
-            {{ props.entry ? 'Keep it' : 'Close' }}
+            {{ going ? 'Keep it' : 'Close' }}
           </button>
           <button
-            v-if="props.entry"
+            v-if="going"
             type="button"
             class="bb-button danger"
             :disabled="props.busy"
