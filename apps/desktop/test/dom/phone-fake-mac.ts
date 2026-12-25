@@ -47,6 +47,8 @@ interface FakeMac {
   listed: () => boolean
   /** The Mac's link closes and stays closed, as when the phone loses it. */
   drop: () => void
+  /** The link closes and the phone gets a new one, as after its screen was locked. */
+  relink: () => void
 }
 
 /** A phone linked to a Mac that also answers the commands `more` knows, by their body. */
@@ -108,7 +110,12 @@ function aPhoneWhoseLaunchChoicesSay(
     dropped = true
     LinkedSocket.last?.onclose?.()
   }
-  return { asked: () => asked, listed: () => listed, drop }
+  const relink = (): void => {
+    const old = LinkedSocket.last!
+    old.readyState = 3
+    old.onclose?.()
+  }
+  return { asked: () => asked, listed: () => listed, drop, relink }
 }
 
 /** The phone has its lists, so it counts as connected and a New conversation reads the choices. */

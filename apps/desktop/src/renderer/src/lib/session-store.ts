@@ -532,7 +532,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       }
       const holding = slot(sessionId)
       // A life that begins while the conversation is on screen is this window's, as if it were
-      // pressed now. One handed back, or that the person has just left, is not.
+      // pressed now. One handed back is not while it runs, nor is one the person has just left.
       const claim =
         by === 'press' ||
         (by === 'again' && drawnWhileNothingRanIt(holding) && !leftWhileBusy.has(sessionId))
