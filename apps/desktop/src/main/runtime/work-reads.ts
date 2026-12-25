@@ -4,6 +4,7 @@ import {
   withoutBrief,
   type WindowFact,
   type WindowReadCache,
+  type WindowReadQuery,
 } from '../database'
 import { workStateWord } from '../../shared/work-state-words'
 import { errorMessage } from '@brobot2/runtime/wire-values'
@@ -17,7 +18,7 @@ import {
 } from './what-this-app-adds-to-a-turn'
 import { TURN_HELPER_OWNERS, TURN_HELPER_PIECES } from './turn-block-changes'
 import { boardPieces, ledgersSkippedOf, oncePerAnswer, readOrSkip } from '../db/session-store'
-import { rowsUnreadOnce } from '../../shared/rows-unread'
+import { rowsUnreadOnce, THE_WHOLE_LEDGER } from '../../shared/rows-unread'
 import type { SessionStore, WorkRow } from '../db/session-store'
 import type { RowsUnread } from '../../shared/rows-unread'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
@@ -442,7 +443,7 @@ export class WorkReads {
     currentPiece: string | null,
     cache: Pick<WindowReadCache, 'sample' | 'readAtStamp'>,
   ): Promise<PreparedTurnBlock> {
-    const query = { kind: 'pieces-given', givers: [conversation] } as const
+    const query: WindowReadQuery = { kind: 'pieces-given', givers: [conversation] }
     const atUse = (facts: TurnBlockFacts, unmoved: () => boolean): PreparedTurnBlock => ({
       facts,
       unmoved,
@@ -571,7 +572,9 @@ export class WorkReads {
     }
     const readOpenWork = async (givers: string[], andTheirHolders?: true): Promise<void> => {
       const { value, skipped } = await openWorkGivenBy(givers, andTheirHolders)
-      if (skipped.length > 0) helpersIncomplete = true
+      // A ledger that could not be read at all may hold open work. A single unread row is left to the
+      // holders opened below, or one in a ledger that ended long ago would mark every footer.
+      if (skipped.some(([, rows]) => rows.includes(THE_WHOLE_LEDGER))) helpersIncomplete = true
       const answered = new Set(givers)
       if (andTheirHolders === true)
         for (const row of value) if (givers.includes(row.giver ?? '')) answered.add(row.owner)

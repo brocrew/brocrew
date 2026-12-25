@@ -1,7 +1,6 @@
 import type {
   InstructionProposedEvent,
   InstructionSettledEvent,
-  TranscriptEvent,
 } from '../../../shared/conversation-events'
 import { aConversationTitle, titleFromOpeningMessage } from '../../../shared/conversation-title'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
@@ -26,7 +25,7 @@ import { agentIdentityRowId } from '../../../shared/identity'
 import { closePastWorkSearch, pastWorkSource, searchPastWork } from '../past-work-search'
 import { profileIsKnown } from '../profile-is-known'
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
-import { aStoredObject, boundStoredEvent, noteUnreadRow } from '../stored-event-codec'
+import { aStoredObject, noteUnreadRow } from '../stored-event-codec'
 import type { SessionStore } from './session-store-contract'
 import type {
   ClosedTurnRow,

@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { Worker } from 'node:worker_threads'
 import { afterEach, expect, it, vi } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { openDatabase, type AppDatabase, type AppStatement } from '../src/main/db/connection'
+import { statementWith } from '../src/main/db/statements'
 import { createSessionStore } from '../src/main/db/session-store'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
@@ -630,29 +631,74 @@ it('asks for all the open work a footer needs in one read, however many helpers 
   expect(asked.map((query) => (query.kind === 'pieces-given' ? query.givers : query.kind))).toEqual(
     [['giver'], ['helper-00-own']],
   )
-  expect(again.facts.helpers).toEqual(facts.helpers.map((row) => expect.objectContaining({ piece: row.piece })))
+  expect(again.facts.helpers).toEqual(
+    facts.helpers.map((row) => expect.objectContaining({ piece: row.piece })),
+  )
   expect(again.facts.helpersIncomplete).toBe(false)
 })
 
-it('says a footer is incomplete when a row of a ledger it gave work to cannot be read', async () => {
-  const f = fixture()
-  const engine = new WindowReadEngine(f.file)
-  const { host } = hostWith(f, {
-    read: async (query) => engine.read(query),
-    close: async () => engine.close(),
-  })
-  const session = { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0]
-  expect((await host['prepareTurnBlock'](session, null)).facts.helpersIncomplete).toBe(false)
-  f.db
-    .prepare(
-      `INSERT INTO events (id,session_id,generation,ordinal,type,payload,created_at)
-     VALUES ('bad','holder',0,?,'work_given','{',4)`,
+it.each([
+  ['its own helper', 'holder'],
+  ["its helper's helper", 'below'],
+  ['a helper that ended long ago', 'done'],
+])(
+  'says a footer is incomplete when the whole ledger of %s cannot be read',
+  async (_who, broken) => {
+    const f = fixture()
+    for (const id of ['below', 'done']) f.owner(id)
+    give(f, 'deep', 1, 'Work a helper gave', 'below', 'holder')
+    give(f, 'ended', 2, 'Ended work', 'done')
+    f.store.append(
+      'done',
+      f.store.nextOrdinal('done'),
+      { type: 'work_replied', piece: 'ended', outcome: 'done', summary: '', resources: [] },
+      3,
     )
-    .run(f.store.nextOrdinal('holder'))
-  f.store.checkCommitted()
-  const { facts } = await host['prepareTurnBlock'](session, null)
-  expect(facts).toMatchObject({ helpersIncomplete: true, nobodyWaiting: false })
-})
+    const engine = new WindowReadEngine(f.file)
+    const connection = (engine as unknown as { db: AppDatabase }).db
+    const { host } = hostWith(f, {
+      read: async (query) => engine.read(query),
+      close: async () => engine.close(),
+    })
+    const footer = async () =>
+      (
+        await host['prepareTurnBlock'](
+          { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
+          null,
+        )
+      ).facts
+    expect(await footer()).toMatchObject({ helpersIncomplete: false })
+
+    // One unread row in a ledger that ended long ago does not mark the footer for good.
+    f.db
+      .prepare(
+        `INSERT INTO events (id,session_id,generation,ordinal,type,payload,created_at)
+     VALUES ('bad','done',0,?,'work_replied','{',4)`,
+      )
+      .run(f.store.nextOrdinal('done'))
+    f.store.checkCommitted()
+    expect(await footer()).toMatchObject({ helpersIncomplete: false })
+
+    // Only this ledger's own fold fails; the read goes on and says that it skipped the ledger.
+    const prepare = connection.prepare.bind(connection) as (sql: string) => AppStatement
+    vi.spyOn(connection, 'prepare').mockImplementation(((sql: string) => {
+      const statement = prepare(sql)
+      if (!sql.startsWith('SELECT min(ordinal) AS ordinal FROM events')) return statement
+      return statementWith(statement, {
+        get: (owner: string, generation: number) => {
+          if (owner === broken) throw new Error('fictional passing database error')
+          return statement.get(owner, generation)
+        },
+      })
+    }) as AppDatabase['prepare'])
+    const read = engine.read({ kind: 'pieces-given', givers: ['giver'], andTheirHolders: true })
+    expect(read.kind === 'pieces-given' && read.pieces.skipped).toContainEqual([
+      broken,
+      ['the-whole-ledger'],
+    ])
+    expect(await footer()).toMatchObject({ helpersIncomplete: true, nobodyWaiting: false })
+  },
+)
 
 it('discards the whole prepared footer after two moving snapshots', async () => {
   const f = fixture()
