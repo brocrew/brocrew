@@ -148,13 +148,26 @@ const answerAvailable = (callId: string): boolean =>
 
 defineEmits<TranscriptViewEmits>()
 
-/** The permission the agent waits on, as its row in the page; null when it waits on none. */
+/** The last permission an agent waits on, as its row in the page; null when it waits on none. */
 const waitingQuestion = computed(() => {
   let at = shown.value.length - 1
-  while (at >= 0 && shown.value[at]!.kind !== 'permission') at -= 1
-  const last = shown.value[at]
-  return last !== undefined && isAwaitingAnswer(last) ? last.id : null
+  while (at >= 0 && !(shown.value[at]!.kind === 'permission' && isAwaitingAnswer(shown.value[at]!)))
+    at -= 1
+  return shown.value[at]?.id ?? null
 })
+/** The one the reader has gone on past, to the very end: they stay there when something new comes. */
+let gonePast: string | null = null
+
+const endOf = (box: HTMLElement): number => box.scrollHeight - box.clientHeight
+
+function noteWhetherGonePast(box: HTMLElement): void {
+  const waiting = waitingQuestion.value
+  const past =
+    waiting !== null &&
+    endOf(box) - box.scrollTop <= 40 &&
+    box.scrollTop - whereAQuestionShows(box, waiting) > 1
+  gonePast = past ? waiting : null
+}
 
 // Follows what is shown, plus the text length of the last item above any waiting messages, so a
 // streaming reply keeps the follow while a message waits under it.
@@ -165,6 +178,7 @@ const {
   onScroll: followBottom,
   release: releaseFollow,
   resume: resumeFollow,
+  restElsewhere,
   grew,
   endInView,
 } = useStickToBottom(
@@ -175,8 +189,13 @@ const {
     return `${shown.value.length}:${last && 'text' in last ? last.text.length : 0}:${props.footprint}`
   },
   undefined,
-  (box) => whereAQuestionShows(box, waitingQuestion.value),
+  (box) =>
+    waitingQuestion.value === null || waitingQuestion.value === gonePast
+      ? endOf(box)
+      : whereAQuestionShows(box, waitingQuestion.value),
 )
+// Another question waits now, below or above the one before.
+watch(waitingQuestion, (now) => now !== null && restElsewhere(), { flush: 'post' })
 
 /**
  * What the person answered here, with the last row and their place at that moment, until the answer
@@ -244,6 +263,7 @@ const older = useOlderHistory({
 let focusedAt: number | undefined
 
 function onScroll(): void {
+  if (el.value) noteWhetherGonePast(el.value)
   followBottom()
   const cardScroll = focusedAt !== undefined && el.value?.scrollTop === focusedAt
   focusedAt = undefined

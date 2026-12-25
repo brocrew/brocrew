@@ -71,7 +71,7 @@ export function useStickToBottom(
   }
 
   /**
-   * This file's one write of scrollTop and one read of stuck, so a release before the write wins.
+   * The follow's one write of scrollTop and one read of stuck, so a release before the write wins.
    */
   function toNewest(): void {
     const node = el.value
@@ -85,9 +85,12 @@ export function useStickToBottom(
     if (measure(node) && away && !stuck && node.scrollTop <= was) leftTheEnd = false
   }
 
+  /** Goes to where the box rests, up as well as down; the follow by itself only goes down. */
   function resume(): void {
     stuck = true
     leftTheEnd = null
+    const node = el.value
+    if (node && node.scrollTop - restsAt(node) >= 1) node.scrollTop = restsAt(node)
     toNewest()
   }
 
@@ -120,5 +123,16 @@ export function useStickToBottom(
   )
 
   // A picture's height is known only once its file has loaded, and nothing else says it grew.
-  return { el, onScroll, release, resume, grew: toNewest, endInView: readonly(endInView) }
+  return {
+    el,
+    onScroll,
+    release,
+    resume,
+    /** For a reader who follows, when the place the box rests at is another one now. */
+    restElsewhere: () => {
+      if (stuck) resume()
+    },
+    grew: toNewest,
+    endInView: readonly(endInView),
+  }
 }

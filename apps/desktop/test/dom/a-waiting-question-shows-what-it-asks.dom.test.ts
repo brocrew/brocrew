@@ -110,23 +110,63 @@ it('a reader who scrolled up is not moved by a question', async () => {
   expect(box.scrollTop).toBe(at)
 })
 
+const says = (text: string) => ({ type: 'assistant_message', text }) as TranscriptEvent
+const settles = () => new Promise((resolve) => setTimeout(resolve, 80))
+
+it('something new under a waiting question: who rests at it stays, who has gone on to the end is taken along', async () => {
+  const { m, talk, box, fromEnd, shows, asks } = await page(600, 560)
+  await asks(codexs)
+  const at = box.scrollTop
+  applyEvent(talk.transcript, says('A word from beside it. '.repeat(20)))
+  await settles()
+  expect(box.scrollTop).toBe(at)
+  expect(shows(m.q('permission-allow'))).toBe(1)
+
+  box.scrollTop = box.scrollHeight
+  await settles()
+  applyEvent(talk.transcript, says('And another one. '.repeat(40)))
+  await settles()
+  expect(fromEnd()).toBeLessThanOrEqual(1)
+  expect(m.host.textContent).not.toContain('Jump to latest')
+})
+
 it('a reader who goes down to the other answers stays there, and what follows the answer is followed', async () => {
   const { m, talk, box, fromEnd, shows, asks } = await page(600, 560)
   await asks(codexs)
   box.scrollTop = box.scrollHeight
-  box.dispatchEvent(new Event('scroll'))
-  await nextTick()
+  await settles()
   const at = box.scrollTop
   applyEvent(talk.transcript, { type: 'status', state: 'waiting_permission' } as TranscriptEvent)
-  await new Promise((resolve) => setTimeout(resolve, 80))
+  await settles()
   expect(box.scrollTop).toBe(at)
   expect(shows(m.q('permission-cancel'))).toBe(1)
   markPermissionAnswered(talk.transcript, 'req_1', 'allow')
-  applyEvent(talk.transcript, {
-    type: 'assistant_message',
-    text: 'On it. '.repeat(80),
-  } as TranscriptEvent)
+  applyEvent(talk.transcript, says('On it. '.repeat(80)))
   await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+})
+
+it('a new question is shown to a reader who had gone on past the one before', async () => {
+  const { talk, box, shows, asks, m } = await page(600, 760)
+  await asks(codexs)
+  box.scrollTop = box.scrollHeight
+  await settles()
+  markPermissionAnswered(talk.transcript, 'req_1', 'allow')
+  await asks({ ...codexs, id: 'req_2' })
+  await settles()
+  expect(shows(m.q('permission-allow'))).toBe(1)
+  expect(shows(m.q('permission-detail'))).toBe(1)
+})
+
+it('two at once: with the lower one answered here, the page shows the one still waiting', async () => {
+  const { m, talk, shows, asks } = await page(600, 760)
+  await asks(codexs)
+  await asks({ ...codexs, id: 'req_2' })
+  const [upper, lower] = m.all('permission-card')
+  expect(shows(lower!.querySelector('[data-cy="permission-allow"]')!)).toBe(1)
+  lower!.querySelector<HTMLButtonElement>('[data-cy="permission-allow"]')!.click()
+  markPermissionAnswered(talk.transcript, 'req_2', 'allow')
+  await settles()
+  expect(shows(upper!.querySelector('[data-cy="permission-allow"]')!)).toBe(1)
 })
 
 it('answered from where it rests, the page goes on to its end', async () => {

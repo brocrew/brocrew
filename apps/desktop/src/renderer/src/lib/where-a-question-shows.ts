@@ -8,9 +8,8 @@ const LINE = 28
  * page. It then shows what is asked together with the first answer; where both don't fit, the first
  * answer and the line above it. What follows them may stay below the edge.
  */
-export function whereAQuestionShows(box: HTMLElement, item: string | null): number {
+export function whereAQuestionShows(box: HTMLElement, item: string): number {
   const end = box.scrollHeight - box.clientHeight
-  if (item === null) return end
   const card = box.querySelector(`.entry[data-item="${CSS.escape(item)}"]`)
   const answer = card?.querySelector('.permission-actions .btn')
   if (!card || !answer) return end
