@@ -1,6 +1,7 @@
 /**
  * What a person approves, drawn so that nothing in it goes unseen: a second line stays a second
- * line, and a sign that draws nothing, or turns the text around it, stands there by its number.
+ * line, and a sign that draws nothing, or turns the text around it, stands there by its number. Only
+ * the two joiners (U+200C and U+200D) stay as they are: emoji and some scripts are written with them.
  */
 
 const UNSEEN =

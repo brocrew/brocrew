@@ -38,7 +38,10 @@ import {
   type AttentionDecision,
 } from '../src/renderer/src/lib/user-input-offer'
 import { DEFAULT_PROFILE_ID, type CreatedSession } from '../src/shared/runtime-ipc'
+import { holdTheCatalogue } from './lib/answered-catalogue'
 import { ScriptedAppServer, waitFor } from './lib/scripted-codex-host'
+
+holdTheCatalogue()
 
 /** Claude Code forgets the answer when its program stops, so its line says so. */
 const PAUSE = ' After a longer pause it asks again.'

@@ -106,7 +106,8 @@
     },
     "approval": {
       "autoNote": "⚠ approvals: Auto — nothing is asked",
-      "grantReach": "reads"
+      "grantReach": "reads",
+      "conversationGrantEndsWithAPause": true
     },
     "limitClearsOnSignInChange": true,
     "limitLines": {

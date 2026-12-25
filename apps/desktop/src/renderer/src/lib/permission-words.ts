@@ -8,6 +8,7 @@ import {
   I_OPENED_IT,
   THE_AGENT,
 } from './permission-offer'
+import { conversationGrantEndsWithAPause } from './held-provider-names'
 import { serversAskOf } from './user-input-offer'
 import type { Provider } from '../../../shared/runtime-ipc'
 import type { PermissionOutcome, PermissionRequestEvent } from './transcript'
@@ -56,10 +57,7 @@ export function answerLabel(outcome: PermissionOutcome, request: PermissionReque
   return LABELS[outcome]
 }
 
-/**
- * Claude Code keeps a conversation's rule in its program, which stops when the agent is idle for a
- * while. Not tried with Codex, so nothing is said there.
- */
+/** The program that keeps such an answer stops when the agent is idle for a while. */
 const ENDS_WITH_A_PAUSE = 'After a longer pause it asks again.'
 
 /** The whole tool the question is about, which it names itself. */
@@ -100,7 +98,7 @@ export function whatAPressDoes(
     case 'allow_for_session': {
       const rules = grantRulesInPlainWords(scope.grants?.allow_for_session ?? [], scope.cwd)
       const covers = `In this conversation: ${rules.join('; ') || UNNAMED}.`
-      return provider === 'claude' ? `${covers} ${ENDS_WITH_A_PAUSE}` : covers
+      return conversationGrantEndsWithAPause(provider) ? `${covers} ${ENDS_WITH_A_PAUSE}` : covers
     }
     case 'allow_all_for_session': {
       const covers = `In this conversation: ${whatTheWidestCovers(request)}.`

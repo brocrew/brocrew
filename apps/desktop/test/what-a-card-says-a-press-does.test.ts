@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALWAYS_HONOURED, PLAN_CONSENTS, permissionOutcomeSchema } from '@brobot2/runtime'
+import { holdTheCatalogue } from './lib/answered-catalogue'
 import { permissionOffer } from '../src/renderer/src/lib/permission-offer'
 import { answerLabel, whatAPressDoes } from '../src/renderer/src/lib/permission-words'
 import type {
@@ -115,7 +116,8 @@ describe('the line under a permission’s answer', () => {
     expect(whatAPressDoes('deny', goesOn)).toBe('Not this time.')
   })
 
-  it('says of an answer for the conversation that it ends with a pause, where that was tried', () => {
+  it('says of an answer for the conversation that it ends with a pause, where the provider says so', () => {
+    holdTheCatalogue()
     const here = request({
       scope: { grants: { allow_for_session: [{ kind: 'directory', path: '/b' }] } } as never,
     })

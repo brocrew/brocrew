@@ -1,3 +1,4 @@
+import { holdTheCatalogue } from '../lib/answered-catalogue'
 import {
   permissionDecisionRow,
   personsQueueWorld,
@@ -161,6 +162,8 @@ const detailOf = (m: Mounted, key: string): HTMLElement =>
 beforeEach(() => {
   settled = []
 })
+
+holdTheCatalogue()
 
 afterEach(async () => {
   unmountAll()
