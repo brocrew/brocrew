@@ -1,0 +1,34 @@
+name: What each stop ends on Windows
+on: { push: { branches: [scratch-what-ends] } }
+permissions: { contents: read }
+env: { BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
+jobs:
+  here:
+    name: ${{ matrix.who }}
+    strategy: { fail-fast: false, matrix: { who: [claude, codex] } }
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env: { CASES: 'emergency-stop one-stop' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - uses: ./.github/actions/setup-desktop
+      - shell: bash
+        run: pnpm run build 2>&1 | tail -2; ls apps/desktop/node_modules/electron/dist/electron.exe || node apps/desktop/node_modules/electron/install.js
+      - shell: pwsh
+        run: |
+          $version = node scripts/lib/scripted-claude.mjs version
+          & ([scriptblock]::Create((Invoke-RestMethod https://claude.ai/install.ps1))) $version
+          New-Item -ItemType Directory -Force 'C:\Program Files\ClaudeCode', 'C:\ProgramData\OpenAI\Codex' | Out-Null
+          node scripts/lib/scripted-claude.mjs managed-settings 8765 | Out-File -Encoding ascii 'C:\Program Files\ClaudeCode\managed-settings.json'
+          "openai_base_url = `"http://127.0.0.1:8765/v1`"" | Out-File -Encoding ascii 'C:\ProgramData\OpenAI\Codex\config.toml'
+          & "$env:USERPROFILE\.local\bin\claude.exe" --version
+          # nothing can reach a provider
+          Add-Content C:\Windows\System32\drivers\etc\hosts "`r`n127.0.0.1 api.anthropic.com claude.ai platform.claude.com api.openai.com chatgpt.com auth.openai.com"
+      - shell: bash
+        run: |
+          K=apps/desktop/measure/multi-server-walk; export OUT="$RUNNER_TEMP/ends" MODEL_LOG="$RUNNER_TEMP/model.log"; mkdir -p "$OUT"; : > "$MODEL_LOG"; trap 'cp "$MODEL_LOG" "$OUT/"' EXIT
+          node $K/mock.mjs 8765 "$MODEL_LOG" & sleep 1; node $K/local.mjs "$PWD" ${{ matrix.who }} 2>&1 | cut -c1-900
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'windows-${{ matrix.who }}', path: '${{ runner.temp }}/ends', retention-days: 5 }
