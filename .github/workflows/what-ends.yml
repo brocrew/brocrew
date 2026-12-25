@@ -1,0 +1,43 @@
+name: The two programs alone in a terminal
+on: { push: { branches: [scratch-what-ends] } }
+permissions: { contents: read }
+jobs:
+  alone:
+    name: alone-${{ matrix.who }}-${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: { os: [windows-2022], who: [claude, codex] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, sparse-checkout: apps/desktop/measure/multi-server-walk }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - if: matrix.who == 'codex'
+        shell: bash
+        run: npm install -g @openai/codex@0.177.3 --silent; codex --version
+      - if: matrix.who == 'claude' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & ([scriptblock]::Create((Invoke-RestMethod https://claude.ai/install.ps1))) 2.1.358
+          "$env:USERPROFILE\.local\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          & "$env:USERPROFILE\.local\bin\claude.exe" --version
+      - if: matrix.who == 'claude' && runner.os != 'Windows'
+        shell: bash
+        run: curl -fsSL https://claude.ai/install.sh | bash -s 2.1.358; echo "$HOME/.local/bin" >> "$GITHUB_PATH"; "$HOME/.local/bin/claude" --version
+      - shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/pty"; cd "$RUNNER_TEMP/pty"; npm init -y >/dev/null; npm install --silent node-pty@1.1.0 @xterm/headless@6.0.0; chmod +x node_modules/node-pty/prebuilds/*/spawn-helper 2>/dev/null || true
+          # nothing can reach a provider
+          H="127.0.0.1 api.anthropic.com claude.ai platform.claude.com api.openai.com chatgpt.com auth.openai.com"
+          if [ "$RUNNER_OS" = Windows ]; then printf '\r\n%s\r\n' "$H" >> /c/Windows/System32/drivers/etc/hosts; else printf '\n%s\n' "$H" | sudo tee -a /etc/hosts >/dev/null; fi
+      - shell: bash
+        env: { ROUNDS: '1' }
+        run: |
+          K=apps/desktop/measure/multi-server-walk; export OUT="$RUNNER_TEMP/ends" KIT="$RUNNER_TEMP/pty" MODEL_LOG="$RUNNER_TEMP/model.log"; mkdir -p "$OUT"; : > "$MODEL_LOG"; trap 'cp "$MODEL_LOG" "$OUT/"' EXIT
+          node $K/mock.mjs 8765 "$MODEL_LOG" & sleep 1; node $K/alone.mjs ${{ matrix.who }} 2>&1 | cut -c1-900
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'alone-${{ matrix.who }}-${{ matrix.os }}', path: '${{ runner.temp }}/ends', retention-days: 5 }
