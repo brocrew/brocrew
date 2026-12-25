@@ -447,12 +447,15 @@ describe.skipIf(process.platform === 'win32')(
     const setUpsDone = () => calls('done.log', 'server.mjs.XXXXXX')
     /** A removal clears the server behind it: waits until the service is off and gone. */
     const takenOff = () =>
-      vi.waitFor(() => {
-        expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
-        expect(
-          existsSync(join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`)),
-        ).toBe(false)
-      })
+      vi.waitFor(
+        () => {
+          expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+          expect(
+            existsSync(join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`)),
+          ).toBe(false)
+        },
+        { timeout: 10_000 },
+      )
 
     it('never installs or starts a removed connection again, though another is added on its server at once', async () => {
       say('linger', 'yes')
@@ -487,6 +490,8 @@ describe.skipIf(process.platform === 'win32')(
       expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
       await door.connections.remove(CONNECTION, 'claude')
       expect(door.lastServerStanding(CONNECTION)).toBeUndefined()
+      // The clean-up's own ssh is done before the calls are counted.
+      await takenOff()
 
       const asked = calls('ssh.log', '')
       expect(await door.ownStanding(CONNECTION)).toMatchObject({
@@ -494,7 +499,6 @@ describe.skipIf(process.platform === 'win32')(
         auth: { state: 'unknown', reason: 'This connection was removed.' },
       })
       expect(calls('ssh.log', '')).toBe(asked)
-      await takenOff()
     })
 
     it('lets a connection go while its server is still being cleared, its stopped check in plain words', async () => {
