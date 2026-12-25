@@ -6,7 +6,7 @@ import { access, readdir, lstat, readFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
 import { closeSync, lstatSync, openSync, readSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { readUpdateFile } from '../release-check.mjs'
 import {
