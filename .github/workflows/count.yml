@@ -1,0 +1,18 @@
+name: How often a message is searched
+on: { push: { branches: [scratch-night, scratch-night-2] } }
+permissions: { contents: read }
+jobs:
+  count:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { include: [{ of: 'public-0.2.82', sha: 3ff63c046b8f42e565fbb758aedde04d57c638c5 }, { of: 'noon', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { of: 'main', sha: 9a03a502274b93831ac520a79beb8d6098366fc5 }, { of: 'first-cure', sha: 2e3966a56575f49db4c00d1cc3e63ad88c8697ef }, { of: 'all-cures', sha: 9bff49c75df119865e9706762ce045b81e79cfe9 }] } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - run: |
+          cp count/count.dom.test.ts /tmp/; git fetch -q origin ${{ matrix.sha }}; git checkout -q ${{ matrix.sha }}; cp /tmp/count.dom.test.ts apps/desktop/test/dom/one-more-message-searches-no-other-again.dom.test.ts
+          pnpm install --frozen-lockfile 2>&1 | tail -2; pnpm --filter @brobot2/desktop exec playwright install chromium 2>&1 | tail -1
+          pnpm exec vitest run --project dom apps/desktop/test/dom/one-more-message-searches-no-other-again.dom.test.ts
