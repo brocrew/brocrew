@@ -403,7 +403,7 @@ try {
     }
     if (PART === 'times') {
       // Which times stand beside what an agent on a server did while BroCrew was closed (0), its link gone (1), or this computer asleep (2, minutes in SLEEP).
-      const Q = process.env.QUEUE, { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19)
+      const Q = process.env.QUEUE === '4' ? '0' : process.env.QUEUE /* 4: as 0, with a server whose clock is hours wrong and is set meanwhile */, { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19)
       const book = (name) => { const db = new DatabaseSync(join(root, 'data/brobot2.sqlite'), { readOnly: true }); try { const last = db.prepare('select max(generation) g from events where session_id=?').get(conv[name]).g; let before = 0
         for (const { ordinal, created_at, type, payload } of db.prepare('select ordinal,created_at,type,payload from events where session_id=? and generation=? order by ordinal').all(conv[name], last)) { const e = JSON.parse(payload); if (!/^(user_turn|assistant_message|tool_call|tool_result|turn|status|error|launched|background_work|session)$/.test(type)) continue
           log('ROW', name, ordinal, clock(created_at), created_at < before ? 'BEFORE THE ONE ABOVE' : '', created_at > Date.now() + 500 ? 'IN THE FUTURE' : '', type, e.state ?? '', String(e.text ?? e.message ?? e.output ?? JSON.stringify(e.input ?? '')).replace(/\s+/g, ' ').slice(0, 70), e.durationMs === undefined ? '' : `took ${Math.round(e.durationMs / 1000)}s`); before = created_at }
@@ -417,6 +417,14 @@ try {
       if (Q === '1') { sh('hit', 'network', hung); await rest(75); await rail(); await rest(185); sh('heal', 'network', hung); log('BACK AT', clock(Date.now())); there(); log('MET AGAIN', await until(async () => { await go('N-1'); return /BOTH STEPS|Answer \d+\.[^]*Answer \d+\./.test((await words('[data-cy=transcript]')).split('STEPS')[1] ?? '') }, 120)); await wait(5000) }
       if (Q === '2') { const tree = () => { const all = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)), mine = [app.process().pid]; for (const one of mine) mine.push(...all.filter(([, up]) => up === one).map(([pid]) => pid)); return mine }
         const asleep = tree(); for (const pid of asleep) process.kill(pid, 'SIGSTOP'); sh('hit', 'network', hung); log('ASLEEP', asleep.length, 'programs'); await rest(260); there(); sh('heal', 'network', hung); await rest(2); for (const pid of asleep) try { process.kill(pid, 'SIGCONT') } catch {} ; log('WAKES AT', clock(Date.now())); await wait(100000) }
+      if (Q === '3') {
+        // Short sleeps: does the link outlive them, and what time does an answer get that waited in it?
+        const tree = () => { const all = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)), mine = [app.process().pid]; for (const one of mine) mine.push(...all.filter(([, up]) => up === one).map(([pid]) => pid)); return mine }
+        await wait(95000)
+        for (const s of [30, 60, 100, 150, 220, 300]) { await say('S-1', `Sleep of ${s}, a slow 8 one.`); await wait(3000); const asleep = tree(), ssh = () => { try { return execFileSync('pgrep', ['-x', 'ssh'], { encoding: 'utf8' }).trim().split('\n').join(',') } catch { return 'none' } }, was = ssh(); for (const pid of asleep) process.kill(pid, 'SIGSTOP'); sh('hit', 'network', hung); await rest(s); sh('heal', 'network', hung); for (const pid of asleep) try { process.kill(pid, 'SIGCONT') } catch {}
+          const woke = clock(Date.now()), there_ = await until(async () => { await go('S-1'); const t = await words('[data-cy=transcript]'); return /Answer \d+\./.test(t.split(`Sleep of ${s},`).at(-1).slice(30)) && !/slow 8 one\.$/.test(t) }, 150); await wait(6000); log('SLEPT', s, 'woke', woke, 'answer there after', there_, 'ssh', was, '->', ssh(), 'real', sh('clock', hung).split('\n').filter((l) => /answered/.test(l)).at(-1)); }
+        await wait(20000); book('S-1'); await seen('short sleeps', 'S-1'); await end()
+      }
       for (const n of ['H-1', 'N-1', 'S-1']) { await seen('back', n); book(n) }
       await rail(); await say('N-1', 'One more after that.'); await wait(8000); await seen('one more', 'N-1'); book('N-1'); await rail()
       await again('to read it from the record'); await wait(12000); for (const n of ['N-1', 'S-1']) { await seen('read again', n); book(n) } await rail(); there(); await end()
