@@ -1,0 +1,26 @@
+name: A window stays, in 0.2.82
+on: { push: { branches: [scratch-what-ends] } }
+permissions: { contents: read }
+env: { BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1', PYTHONUTF8: '1', BROCREW_VITEST_NODE_ONLY: '1' }
+jobs:
+  tests:
+    name: tests ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: ./.github/actions/setup-desktop
+      - run: |
+          set +e; O=$RUNNER_TEMP/o; mkdir -p $O; T=packages/runtime/test; git checkout -q -f ce8a590c357c3f56260ae11f17653eb5153cf59b; pnpm install --frozen-lockfile > /dev/null 2>&1
+          pnpm --filter @brobot2/runtime run typecheck > $O/typecheck.txt 2>&1; echo "typecheck $?" | tee -a $O/results.txt
+          pnpm exec eslint packages/runtime/src packages/runtime/test/codex-transport*.ts > $O/lint.txt 2>&1; echo "lint $?" | tee -a $O/results.txt
+          pnpm exec vitest run --project runtime $T/codex $T/a-codex $T/background $T/cancel-interrupt $T/windows > $O/after.txt 2>&1; X=$?; echo "after $X" | tee -a $O/results.txt
+          git checkout -q $(git rev-parse v0.2.82) -- packages/runtime/src
+          pnpm exec vitest run --project runtime $T/codex-transport > $O/before.txt 2>&1; echo "before $?" | tee -a $O/results.txt
+          sed 's/\x1b\[[0-9;]*m//g' $O/*.txt | grep -aE "Tests |×|error TS|AssertionError| error " | cut -c1-220; exit $X
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'repair-${{ matrix.os }}', path: '${{ runner.temp }}/o', retention-days: 5 }
