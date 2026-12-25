@@ -2,6 +2,7 @@ import { listingOf } from '../lib/listing-of'
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import { settleTicks } from '../helpers/test-timing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import UpdatesMenu from '../../src/renderer/src/components/UpdatesMenu.vue'
 import { provideOverlayLayer } from '../../src/renderer/src/components/OverlayHost.vue'
@@ -184,10 +185,8 @@ describe('B2 · the menu, state by state', () => {
   })
 
   it('confirms every affected workspace before updating, and Cancel leaves agents running', async () => {
-    const { m, fake } = await menuIn(
-      { kind: 'ready', version: '0.2.0', how: 'restart', path: null },
-      { updateNow: true },
-    )
+    const ready = { kind: 'ready', version: '0.2.0', how: 'restart', path: null } as const
+    const { m, fake } = await menuIn(ready, { updateNow: true })
     const click = (cy: string) => {
       const button = document.querySelector<HTMLButtonElement>(`[data-cy="${cy}"]`)
       expect(button).not.toBeNull()
@@ -207,8 +206,20 @@ describe('B2 · the menu, state by state', () => {
     expect(fake.restartNow).not.toHaveBeenCalled()
     click('updates-restart')
     await settle()
+    const comesBack = 'It closes and opens again by itself. This can take a minute or two.'
+    expect(text(m.q('updates-state'))).toContain('Saves drafts, stops agents, restarts workspaces.')
+    expect(text(m.q('updates-state'))).not.toContain(comesBack)
+    let closed!: () => void
+    fake.restartNow.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (closed = resolve))
+      return snapshotOf(ready, { updateNow: true })
+    })
     click('updates-confirm-now')
     await settle()
+    expect(text(m.q('updates-state'))).toContain(comesBack)
+    closed()
+    await settle()
+    expect(text(m.q('updates-state'))).not.toContain(comesBack)
     expect(fake.restartNow).toHaveBeenCalledTimes(1)
     expect(fake.restartWhenQuiet).not.toHaveBeenCalled()
   })
@@ -252,13 +263,46 @@ describe('B2 · the menu, state by state', () => {
     expect(fake.cancelRestart).toHaveBeenCalledTimes(1)
   })
 
-  it('⚑ waiting to restart · other BroBots not known yet says when they are looked for', async () => {
+  // The app's menu grows upwards from the footer, so the two buttons partly share one place.
+  it.each([
+    ['updates-restart', 30, 'updates-cancel', 'waiting-to-restart'],
+    ['updates-cancel', 6, 'updates-restart', 'ready'],
+  ] as const)('a double-click on %s is one press', async (pressed, y, then, ends) => {
+    const ready = { kind: 'ready', version: '0.2.0', how: 'restart', path: null } as const
+    const waits = {
+      kind: 'waiting-to-restart',
+      version: '0.2.0',
+      stops: { conversations: [], otherWorkspaces: null },
+    } as const
+    const fake = fakeUpdates(snapshotOf(ends === 'ready' ? waits : ready))
+    fake.restartWhenQuiet.mockResolvedValue(snapshotOf(waits))
+    const anchored = defineComponent(
+      () => () => h('div', { style: 'position:fixed;left:0;bottom:0' }, [h(UpdatesMenu)]),
+    )
+    const m = mount(anchored, {})
+    await settle()
+    const landed: (string | undefined)[] = []
+    m.q('updates-menu').addEventListener(
+      'mousedown',
+      (event) => landed.push((event.target as HTMLElement).dataset.cy),
+      true,
+    )
+    await userEvent.dblClick(m.q(pressed), { position: { x: 20, y }, delay: 40 })
+    await settle()
+    expect(landed).toEqual([pressed, then])
+    expect(m.q('updates-state').dataset.state).toBe(ends)
+    expect(fake.restartWhenQuiet.mock.calls.length + fake.cancelRestart.mock.calls.length).toBe(1)
+  })
+
+  it('⚑ waiting to restart · it says BroCrew comes back by itself, before anything is counted', async () => {
     const { m } = await menuIn({
       kind: 'waiting-to-restart',
       version: '0.2.0',
       stops: { conversations: [], otherWorkspaces: null },
     })
-    expect(text(m.q('updates-others'))).toContain('Waits until nothing is running')
+    expect(text(m.q('updates-state'))).toBe(
+      'BroCrew restarts to update to 0.2.0 once nothing is running. It closes and opens again by itself. This can take a minute or two. Cancel',
+    )
   })
 
   it('🔴 error · its message, plainly, and Check again', async () => {

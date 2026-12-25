@@ -20,7 +20,7 @@ import type { ScheduledWorkClient } from './scheduled-work-contract'
 export interface ClientDesktopApi {
   chooseBundle(): Promise<string | null>
   chooseCwd(): Promise<ChosenCwd>
-  onClosing(listener: () => void): () => void
+  onClosing(listener: (toUpdate: boolean) => void): () => void
   readonly updates: UpdatesBridge
   getAppInfo(): Promise<AppInfo>
   onNavigate(listener: (direction: 'back' | 'forward') => void): () => void

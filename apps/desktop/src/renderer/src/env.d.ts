@@ -117,10 +117,11 @@ declare global {
       /**
        * 🔴 **The app is closing** (271 §2) — subscribe, and unsubscribe with the returned function.
        *
-       * ⚠️ **It arrives once and is never withdrawn**: a quit that has begun cannot be cancelled, so
-       * a listener that saw it may treat the app as ending for good.
+       * ⚠️ **It is never withdrawn**: a quit that has begun cannot be cancelled, so a listener that
+       * saw it may treat the app as ending for good. `toUpdate` says the app opens again by itself;
+       * it arrives again as `false` when that update is given up.
        */
-      onClosing: (listener: () => void) => () => void
+      onClosing: (listener: (toUpdate: boolean) => void) => () => void
       runtime: RuntimeBridge
       /**
        * 🔴 **A2 — workspaces** (`main/workspaces.ts` decides). ⛔ None of this chooses where

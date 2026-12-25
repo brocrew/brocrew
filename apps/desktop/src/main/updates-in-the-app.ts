@@ -58,11 +58,14 @@ export function startUpdates(options: {
   readonly hidden: boolean
   readonly prepareForQuit: () => Promise<void>
   readonly quitting: () => boolean
+  readonly tellWindowsItCloses: () => void
 }): Updates & {
   drain(): Promise<void>
   workspaceUpdates: ReturnType<typeof workspaceUpdate>
   relaunching(): boolean
   finishQuit(): boolean
+  /** Whether a close now is for an update, after which the app opens again by itself. */
+  closingToUpdate(): boolean
 } {
   const { app } = options
   const feed = app.isPackaged ? feedOfTheApp(join(process.resourcesPath, 'app-update.yml')) : null
@@ -172,6 +175,7 @@ export function startUpdates(options: {
     },
     request: requestWorkspaceUpdate,
     prepare: options.prepareForQuit,
+    givenUp: options.tellWindowsItCloses,
     quitting: options.quitting,
     running: ({ pid }) => processRuns(pid),
     // A later turn, so the reply to the workspace that asked is written before this one quits.
@@ -377,6 +381,8 @@ export function startUpdates(options: {
       installNative()
       return true
     },
+    closingToUpdate: () =>
+      nativeInstallOnQuit || installOnTheWayOut || workspaceUpdates.details().owner !== null,
     stop,
     drain: () => {
       stop()

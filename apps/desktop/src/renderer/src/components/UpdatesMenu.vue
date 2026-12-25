@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import type {
-  UpdateRestartWorkspace,
-  UpdateState,
-  WhatARestartWouldStopIn,
+import {
+  COMES_BACK_BY_ITSELF,
+  type UpdateRestartWorkspace,
+  type UpdateState,
+  type WhatARestartWouldStopIn,
 } from '../../../shared/updates'
 import TitledSheet from './TitledSheet.vue'
 import ProgressBar from './ProgressBar.vue'
@@ -24,6 +25,8 @@ const panel = ref<HTMLElement | null>(null)
 /** What the last press could not do, said once — the answer's own words. */
 const refused = ref<string | null>(null)
 const busy = ref(false)
+/** Updating now was confirmed, and the window is still here: other workspaces close first. */
+const updatingNow = ref(false)
 const confirmWorkspaces = ref<readonly UpdateRestartWorkspace[] | null>(null)
 
 async function beginRestart(): Promise<void> {
@@ -34,7 +37,9 @@ async function beginRestart(): Promise<void> {
 
 async function confirmRestart(): Promise<void> {
   confirmWorkspaces.value = null
+  updatingNow.value = true
   await press(updates.restartNow)
+  updatingNow.value = false
 }
 
 const version = computed(() => snapshot.value?.version ?? props.version ?? null)
@@ -53,8 +58,12 @@ watch(
   },
 )
 
-async function press(act: () => Promise<void>): Promise<void> {
-  if (busy.value) return
+/**
+ * Restart and Cancel take each other's place at once, so they hand in their `click`: the second one
+ * of a double-click would press the other button.
+ */
+async function press(act: () => Promise<void>, click?: MouseEvent): Promise<void> {
+  if (busy.value || (click?.detail ?? 0) > 1) return
   busy.value = true
   refused.value = null
   try {
@@ -80,8 +89,7 @@ function stopsSays(one: WhatARestartWouldStopIn): string {
 }
 
 function otherBrobotsSay(count: number | null): string | null {
-  if (count === null) return 'Waits until nothing is running.'
-  if (count === 0) return null
+  if (count === null || count === 0) return null
   return count === 1
     ? 'Another BroCrew is open. Quit it to restart.'
     : `${count} other BroCrews are open. Quit them to restart.`
@@ -203,15 +211,17 @@ onMounted(async () => {
             class="go"
             :disabled="busy"
             data-cy="updates-restart"
-            @click="snapshot?.updateNow ? beginRestart() : press(updates.restartWhenQuiet)"
+            @click="snapshot?.updateNow ? beginRestart() : press(updates.restartWhenQuiet, $event)"
           >
             {{ snapshot?.updateNow ? 'Update now' : 'Restart to update' }}
           </button>
           <p class="aside">
             {{
-              snapshot?.updateNow
-                ? 'Saves drafts, stops agents, restarts workspaces.'
-                : 'Waits until agents stop.'
+              updatingNow
+                ? COMES_BACK_BY_ITSELF
+                : snapshot?.updateNow
+                  ? 'Saves drafts, stops agents, restarts workspaces.'
+                  : 'Waits until agents stop.'
             }}
           </p>
         </template>
@@ -220,6 +230,7 @@ onMounted(async () => {
           <p class="said" data-cy="updates-said">
             BroCrew restarts to update to {{ state.version }} once nothing is running.
           </p>
+          <p class="aside" data-cy="updates-comes-back">{{ COMES_BACK_BY_ITSELF }}</p>
           <ul v-if="state.stops.conversations.length > 0" class="stops" data-cy="updates-stops">
             <li v-for="one in state.stops.conversations" :key="one.conversation">
               {{ stopsSays(one) }}
@@ -236,7 +247,7 @@ onMounted(async () => {
             type="button"
             :disabled="busy"
             data-cy="updates-cancel"
-            @click="press(updates.cancelRestart)"
+            @click="press(updates.cancelRestart, $event)"
           >
             Cancel
           </button>

@@ -24,6 +24,9 @@
  * implies a duration nobody can predict. The sentence says what is happening; the window going away
  * says when it is done.
  */
+import { COMES_BACK_BY_ITSELF } from '../../../shared/updates'
+
+defineProps<{ updating?: boolean }>()
 </script>
 
 <template>
@@ -33,8 +36,12 @@
   -->
   <div class="closing-shade" data-cy="closing-shade" role="status" aria-live="assertive">
     <div class="closing-card">
-      <p class="closing-title">BroCrew is closing</p>
-      <p class="closing-detail">Stopping your agents and finishing their transcripts.</p>
+      <p class="closing-title">{{ updating ? 'BroCrew is updating' : 'BroCrew is closing' }}</p>
+      <p class="closing-detail">
+        {{
+          updating ? COMES_BACK_BY_ITSELF : 'Stopping your agents and finishing their transcripts.'
+        }}
+      </p>
     </div>
   </div>
 </template>

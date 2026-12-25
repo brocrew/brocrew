@@ -19,16 +19,16 @@ import { watchClosing } from '../src/renderer/src/App.vue'
  * one alone passes over the other's defect (083's whole argument).
  */
 
-const render = (): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(ClosingShade as never) }))
+const render = (updating = false): Promise<string> =>
+  renderToString(createSSRApp({ render: () => h(ClosingShade, { updating }) }))
 
 /** A `window.api` with only the piece under test on it. Restored by `afterEach`. */
-function bridge(onClosing?: unknown): { fired: (() => void)[]; offs: number } {
-  const state = { fired: [] as (() => void)[], offs: 0 }
+function bridge(onClosing?: unknown) {
+  const state = { fired: [] as ((toUpdate: boolean) => void)[], offs: 0 }
   const api =
     onClosing === undefined
       ? {
-          onClosing: (listener: () => void) => {
+          onClosing: (listener: (toUpdate: boolean) => void) => {
             state.fired.push(listener)
             return () => {
               state.offs += 1
@@ -52,6 +52,13 @@ describe('the closing shade', () => {
     // app with agents in it wants to know whether their transcripts are safe.
     expect(html).toContain('BroCrew is closing')
     expect(html).toContain('Stopping your agents and finishing their transcripts.')
+  })
+
+  it('says the app is updating and comes back by itself, when it closes for an update', async () => {
+    const html = await render(true)
+    expect(html).toContain('BroCrew is updating')
+    expect(html).toContain('It closes and opens again by itself. This can take a minute or two.')
+    expect(html).not.toContain('BroCrew is closing')
   })
 
   it('offers no way to dismiss it, because a quit that has begun cannot be cancelled', async () => {
@@ -80,14 +87,17 @@ describe('subscribing to the announcement', () => {
   it('sets the flag when main says the app is closing', () => {
     const state = bridge()
     let closing = false
-    watchClosing(() => {
+    let toUpdate = false
+    watchClosing((update) => {
       closing = true
+      toUpdate = update
     })
 
     expect(closing, 'the flag was set before anything was announced').toBe(false)
     expect(state.fired).toHaveLength(1)
-    state.fired[0]!()
+    state.fired[0]!(true)
     expect(closing).toBe(true)
+    expect(toUpdate).toBe(true)
   })
 
   it('unsubscribes when the app unmounts', () => {

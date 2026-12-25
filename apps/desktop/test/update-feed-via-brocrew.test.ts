@@ -282,6 +282,7 @@ async function start(
     host: { whatARestartWouldStop: () => [] } as never,
     prepareForQuit: async () => {},
     quitting: () => false,
+    tellWindowsItCloses: () => {},
   })
 }
 

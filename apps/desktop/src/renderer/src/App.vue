@@ -9,7 +9,7 @@ import { desktopProviderApi } from './client-provider/window'
  * @returns the unsubscribe.
  */
 export function watchClosing(
-  onClosing: () => void,
+  onClosing: (toUpdate: boolean) => void,
   client: ClientApi = desktopProviderApi,
 ): () => void {
   return client.desktop.onClosing(onClosing)
@@ -21,7 +21,7 @@ import { onBeforeUnmount, onMounted } from 'vue'
 import RuntimeScreen from './components/RuntimeScreen.vue'
 import ClosingShade from './components/ClosingShade.vue'
 import { useClientApi } from './client-provider/injection'
-import { appClosing, beginClosing } from './lib/app-closing'
+import { appClosing, beginClosing, closingToUpdate } from './lib/app-closing'
 
 /**
  * Mount the screen's own title bar, rail and surface, with {@link ClosingShade} outside
@@ -39,5 +39,5 @@ onBeforeUnmount(() => stopWatching?.())
 
 <template>
   <RuntimeScreen />
-  <ClosingShade v-if="appClosing" />
+  <ClosingShade v-if="appClosing" :updating="closingToUpdate" />
 </template>

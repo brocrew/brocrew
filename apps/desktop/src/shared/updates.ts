@@ -23,11 +23,15 @@ export interface WhatARestartWouldStop {
   readonly conversations: readonly WhatARestartWouldStopIn[]
   /**
    * Other BroBot workspaces running on this computer — never closed by BroBot. `null`: not known,
-   * because a conversation here is still busy (they are looked for once none is) or the computer's
-   * process list could not be read; it waits as if one were running.
+   * because a conversation here is still busy (they are looked for once none is), or the computer's
+   * process list is still being read or could not be read; it waits as if one were running.
    */
   readonly otherWorkspaces: number | null
 }
+
+/** What a person reads once they chose to update, until the window is gone. */
+export const COMES_BACK_BY_ITSELF =
+  'It closes and opens again by itself. This can take a minute or two.'
 
 /** Where an update stands. */
 export type UpdateState =

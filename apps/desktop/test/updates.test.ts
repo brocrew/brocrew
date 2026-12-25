@@ -312,6 +312,20 @@ describe('§1 · the rules', () => {
     expect(win.armed()).toEqual([])
   })
 
+  it('the press is answered at once, before the process list is read, and can be cancelled', async () => {
+    const win = anUpdater({ otherWorkspacesRunning: () => new Promise(() => {}) })
+    await win.updates.checkNow()
+    await win.updates.download()
+    const waits = {
+      kind: 'waiting-to-restart',
+      version: '0.2.0',
+      stops: { conversations: [], otherWorkspaces: null },
+    }
+    expect(win.updates.restartWhenQuiet().state).toEqual(waits)
+    expect(win.asked.published.at(-1)?.state).toEqual(waits)
+    expect(win.updates.cancelRestart().state).toMatchObject({ kind: 'ready', how: 'restart' })
+  })
+
   it('a turn that starts while the process list is read is seen, and nothing installs', async () => {
     let answer: (count: number | null) => void = () => {}
     let busy: readonly WhatARestartWouldStopIn[] = []

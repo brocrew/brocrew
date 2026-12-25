@@ -740,8 +740,9 @@ const api = Object.freeze({
     }
   },
   /** See {@link APP_CLOSING_CHANNEL}. */
-  onClosing: (listener: () => void): (() => void) => {
-    const forward = (): void => listener()
+  onClosing: (listener: (toUpdate: boolean) => void): (() => void) => {
+    const forward = (_event: IpcRendererEvent, toUpdate: unknown): void =>
+      listener(toUpdate === true)
     ipcRenderer.on(APP_CLOSING_CHANNEL, forward)
     return () => {
       ipcRenderer.off(APP_CLOSING_CHANNEL, forward)

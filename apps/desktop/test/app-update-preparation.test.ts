@@ -133,6 +133,7 @@ it('a held quit whose drafts could not be kept leaves a later update free to qui
       throw new Error('no other workspace')
     },
     prepare: () => lifetime.prepareForQuit(),
+    givenUp: () => log.push('update given up'),
     quitting: () => lifetime.shuttingDown !== null,
     running: () => true,
     reopen: () => log.push('reopen'),
@@ -153,6 +154,7 @@ it('a held quit whose drafts could not be kept leaves a later update free to qui
   expect(quit.prevented).toBe(1)
   release()
   await expect(first).rejects.toThrow('drafts not saved')
+  expect(log).toContain('update given up')
   await lifetime.shuttingDown
   expect(log).toContain('log:BroCrew is staying open because its unsent drafts were not saved')
   expect(lifetime.shuttingDown).toBeNull()

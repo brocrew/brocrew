@@ -31,6 +31,7 @@ import { readonly, ref } from 'vue'
  * exported ref is `readonly` and the only way in is {@link beginClosing}.
  */
 const closing = ref(false)
+const toUpdate = ref(false)
 
 /**
  * Whether main has said the app is closing. `false` until it does, forever after it has.
@@ -41,10 +42,14 @@ const closing = ref(false)
  */
 export const appClosing = readonly(closing)
 
+/** Whether it closes for an update, and so opens again by itself. */
+export const closingToUpdate = readonly(toUpdate)
+
 /**
- * Main said so. Idempotent, because the `app:closing` announcement may reach a window more than once
- * and there is no way back from the first one.
+ * Main said so. The `app:closing` announcement may reach a window more than once: there is no way
+ * back from closing, but an update can be given up, so the latest word on that stands.
  */
-export function beginClosing(): void {
+export function beginClosing(update: boolean): void {
   closing.value = true
+  toUpdate.value = update
 }

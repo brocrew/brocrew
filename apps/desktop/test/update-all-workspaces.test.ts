@@ -80,6 +80,7 @@ function cluster(held = false, ownerReady = false) {
       running: (workspace) => actors.has(workspace.folder),
       reopen: () => journal.push(`reopen ${i}`),
       stayStopped: () => journal.push(`stays stopped ${i}`),
+      givenUp: () => {},
     })
     actors.set(folder, actor)
   }

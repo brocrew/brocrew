@@ -8,6 +8,24 @@ interface WindowTarget {
   }
 }
 
+/** One window that cannot be told does not stop the others. */
+export function tellEveryWindow(
+  windows: readonly WindowTarget[],
+  channel: string,
+  message: unknown,
+  failed: (error: unknown) => void,
+): void {
+  for (const window of windows) {
+    try {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+        window.webContents.send(channel, message)
+      }
+    } catch (error) {
+      failed(error)
+    }
+  }
+}
+
 export function broadcastRuntime(
   windows: () => readonly WindowTarget[],
   channel: string,
@@ -17,14 +35,6 @@ export function broadcastRuntime(
   phase: 'window state broadcast' | 'window change broadcast' | 'window provider broadcast',
 ): void {
   timing.timed(phase, () => {
-    for (const window of windows()) {
-      try {
-        if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-          window.webContents.send(channel, message)
-        }
-      } catch (error) {
-        failed(error)
-      }
-    }
+    tellEveryWindow(windows(), channel, message, failed)
   })
 }

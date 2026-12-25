@@ -194,10 +194,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   let cancelLook: (() => void) | null = null
   /** Each choice to restart, and each cancel, starts a new one: a look from an older one stops. */
   let restartChoice = 0
-  /**
-   * Set by the restart choice, so cancelRestart works before the first look has set
-   * waiting-to-restart.
-   */
+  /** From the restart choice until the install begins: after that a cancel changes nothing. */
   let restartChosen = false
   /** The app is quitting: nothing more is armed, and nothing installs. */
   let stopped = false
@@ -304,13 +301,15 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     const choice = ++restartChoice
     restartChosen = true
     let otherWorkspaces = ready.kind === 'waiting-to-restart' ? ready.stops.otherWorkspaces : null
-    const wait = (stops: WhatARestartWouldStop): void => {
+    const sayItWaits = (stops: WhatARestartWouldStop): void => {
       if (
         state.kind !== 'waiting-to-restart' ||
         JSON.stringify(state.stops) !== JSON.stringify(stops)
       ) {
         become({ kind: 'waiting-to-restart', version, stops })
       }
+    }
+    const lookAgainLater = (): void => {
       cancelLook = deps.later(() => void look(), QUIET_LOOK_EVERY_MS)
     }
     const look = async (): Promise<void> => {
@@ -320,8 +319,11 @@ export function createUpdates(deps: UpdatesDeps): Updates {
         // This app's conversations first: while one is busy the computer's process list is not
         // read at all (on Windows that is a PowerShell, every look).
         const busy = deps.conversationsARestartWouldStop()
+        // Said before the process list is read: that can take many seconds on a slow PC, and the
+        // press must show at once.
+        sayItWaits({ conversations: busy, otherWorkspaces })
         if (busy.length > 0) {
-          wait({ conversations: busy, otherWorkspaces })
+          lookAgainLater()
           return
         }
         otherWorkspaces = await deps.otherWorkspacesRunning()
@@ -336,7 +338,8 @@ export function createUpdates(deps: UpdatesDeps): Updates {
         // a conversation that started during the process-list read is caught.
         const stops = { conversations: deps.conversationsARestartWouldStop(), otherWorkspaces }
         if (!nothingWouldStop(stops)) {
-          wait(stops)
+          sayItWaits(stops)
+          lookAgainLater()
           return
         }
         restartChosen = false

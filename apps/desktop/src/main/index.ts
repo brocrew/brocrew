@@ -40,7 +40,7 @@ import {
   setDebug,
 } from './logging/log'
 import { LOGGING_CHANNELS } from '../shared/logging'
-import { broadcastRuntime } from './runtime/window-broadcast'
+import { broadcastRuntime, tellEveryWindow } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
 import { startRuntimeMaintenance } from './runtime/start-maintenance'
 import { desktopPhoneAccess } from './phone/desktop-phone-access'
@@ -811,6 +811,7 @@ function start(ownership: HostGateVerdict): void {
         hidden: presentation.hidden,
         prepareForQuit: () => lifetime.prepareForQuit(),
         quitting: () => lifetime.shuttingDown !== null,
+        tellWindowsItCloses,
       })
       const openWorkspace = startWorkspaces({
         app,
@@ -905,20 +906,21 @@ function start(ownership: HostGateVerdict): void {
 /** What ran under the app when Quit began, for the sweep after the sessions close. */
 let belowTheApp: ReadonlyMap<number, string> = new Map()
 
+function tellWindowsItCloses(): void {
+  tellEveryWindow(
+    BrowserWindow.getAllWindows(),
+    APP_CLOSING_CHANNEL,
+    updates?.closingToUpdate() ?? false,
+    (error) => console.error('BroCrew could not tell a window it is closing:', error),
+  )
+}
+
 const lifetime = createAppLifetime({
   holdQuit: () => updates?.workspaceUpdates.holdQuit() ?? false,
   recordOpenSessions: () => host?.recordOpenForQuit(),
   announceClosing: () => {
     memoryJournal.stopAdmission()
-    for (const window of BrowserWindow.getAllWindows()) {
-      try {
-        if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-          window.webContents.send(APP_CLOSING_CHANNEL)
-        }
-      } catch (error) {
-        console.error('BroCrew could not tell a window it is closing:', error)
-      }
-    }
+    tellWindowsItCloses()
   },
   closeAllSessions: async (reason) => {
     belowTheApp = await processesBelowThisApp()
