@@ -258,6 +258,39 @@ describe('the diff is paper — even in dark chrome (092 §5)', () => {
     }
   })
 
+  it.each(['unified', 'split'])('a long line is read to its end in %s', async (view) => {
+    const long = `const rates = [${Array.from({ length: 60 }, (_, i) => String(i)).join(', ')}] // end`
+    const diff = ['@@ -1,1 +1,1 @@', '-short', `+${long}`].join('\n')
+    const path = '/work/src/rates.ts'
+    const m = pane(changed([{ path, status: 'modified', added: 1, removed: 1, diff }]))
+    await nextTick()
+    m.q(`changes-row-${path}`).click()
+    await nextTick()
+    const body = m.q('diff-body')
+    if (view === 'split') {
+      ;[...body.querySelectorAll('button')].find((one) => one.textContent === 'Split')!.click()
+      await nextTick()
+    }
+    const cell = [...body.querySelectorAll<HTMLElement>('.lc')].find((one) =>
+      one.textContent!.endsWith('// end'),
+    )!
+    const end = document.createRange()
+    end.setStart(cell.firstChild!, long.length - 1)
+    end.setEnd(cell.firstChild!, long.length)
+    expect(end.getBoundingClientRect().right).toBeLessThanOrEqual(
+      body.getBoundingClientRect().right,
+    )
+    // The path reads as it is, with its first slash first.
+    const name = body.querySelector('.lbl')!.firstChild!
+    const slash = document.createRange()
+    slash.setStart(name, 0)
+    slash.setEnd(name, 1)
+    const last = document.createRange()
+    last.setStart(name, path.length - 1)
+    last.setEnd(name, path.length)
+    expect(slash.getBoundingClientRect().left).toBeLessThan(last.getBoundingClientRect().left)
+  })
+
   it('switching to Split keeps the line count and the paper', async () => {
     const m = pane(
       changed([{ path: 'a.ts', status: 'modified', added: 1, removed: 1, diff: DIFF }]),
