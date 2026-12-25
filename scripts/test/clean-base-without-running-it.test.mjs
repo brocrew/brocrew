@@ -101,6 +101,8 @@ describe('the source census — a new durable write under userData must not slip
       // The person's Pause over every conversation (`WORKSPACE`): a fresh install is not paused.
       "'pause.json'",
       "'provider-accounts.json'",
+      // The program a test start puts ahead of macOS's own (`WORKSPACE`).
+      "'test-start'",
       // The updater's settings in a hidden launch's data folder.
       "'update-settings.json'",
       "'workspaces.json'",
@@ -200,6 +202,7 @@ describe('the source census — a new durable write under userData must not slip
       'backups',
       'recovery',
       'themes',
+      'test-start',
       'active-theme.json',
       'dock-label.json',
       'transcript-retention.json',
@@ -530,6 +533,7 @@ describe('the signs a nested userData is recognised by', () => {
       'dock-label.json',
       'transcript-retention.json',
       'themes',
+      'test-start',
       // Any program may keep a choice of its own in a file of this name, or a folder of logs.
       'logging.json',
       'pause.json',

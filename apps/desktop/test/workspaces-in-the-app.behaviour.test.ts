@@ -120,9 +120,20 @@ beforeEach(() => {
     isPackaged: false,
     getPath: (name: string) => paths[name],
     getAppPath: () => join(root, 'fictional-app'),
+    commandLine: { hasSwitch: () => false },
   } as unknown as App
   startWorkspaces({ app, hidden: true, pickFolder: async () => null })
 })
+
+/** The installed app, on this test's own folders. */
+const installedApp = (appPath: string): App =>
+  ({
+    isPackaged: true,
+    getPath: (name: string) =>
+      ({ userData, appData, home: root })[name as 'userData' | 'appData' | 'home'],
+    getAppPath: () => appPath,
+    commandLine: { hasSwitch: () => false },
+  }) as unknown as App
 
 afterEach(() => {
   fake.onWrite = undefined
@@ -256,6 +267,7 @@ it('a public dev window refuses packaged-owned folders before checks, reads or s
       isPackaged: false,
       getPath: (name: string) => paths[name],
       getAppPath: () => join(root, 'fictional-app'),
+      commandLine: { hasSwitch: () => false },
     } as unknown as App,
     hidden: false,
     pickFolder: async () => null,
@@ -356,12 +368,7 @@ async function createBirchFromAConfiguredWindow(): Promise<{ appPath: string; ta
   )
   fake.handlers.clear()
   startWorkspaces({
-    app: {
-      isPackaged: true,
-      getPath: (name: string) =>
-        ({ userData, appData, home: root })[name as 'userData' | 'appData' | 'home'],
-      getAppPath: () => appPath,
-    } as unknown as App,
+    app: installedApp(appPath),
     hidden: true,
     pickFolder: async () => null,
   })
@@ -413,12 +420,7 @@ it.each(['listed', 'owned', 'reserved'] as const)(
     if (kind === 'owned') claimPackagedWorkspace(appData, target)
     fake.handlers.clear()
     startWorkspaces({
-      app: {
-        isPackaged: true,
-        getPath: (name: string) =>
-          ({ userData, appData, home: root })[name as 'userData' | 'appData' | 'home'],
-        getAppPath: () => appPath,
-      } as unknown as App,
+      app: installedApp(appPath),
       hidden: false,
       pickFolder: async () => null,
     })

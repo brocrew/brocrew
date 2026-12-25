@@ -346,16 +346,23 @@ export function nameWorkspace(folder: string, name: string): void {
 
 /**
  * Built from scratch so nothing of this launch (such as a debugging port) carries over. A
- * hidden (test) launch opens the new one hidden too, so tests never show a window.
+ * hidden (test) launch opens the new one hidden too, so tests never show a window, and a launch
+ * kept from the keychain opens one that is kept from it as well.
  */
 export function argumentsToOpen(
   folder: string,
-  how: { readonly packaged: boolean; readonly appPath: string; readonly hidden: boolean },
+  how: {
+    readonly packaged: boolean
+    readonly appPath: string
+    readonly hidden: boolean
+    readonly mockKeychain: boolean
+  },
 ): string[] {
   return [
     ...(how.packaged ? [] : [how.appPath]),
     `--user-data-dir=${folder}`,
     ...(how.hidden ? ['--brobot-hidden'] : []),
+    ...(how.mockKeychain ? ['--use-mock-keychain'] : []),
   ]
 }
 

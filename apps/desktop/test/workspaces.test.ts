@@ -528,18 +528,26 @@ describe('§4 · a new workspace’s name and folder', () => {
 })
 
 describe('the arguments that open a workspace: built, never copied', () => {
+  const PERSONS = { hidden: false, mockKeychain: false }
   it('the folder, and nothing of this launch’s own', () => {
-    expect(
-      argumentsToOpen('/w/Research', { packaged: true, appPath: '/app', hidden: false }),
-    ).toEqual(['--user-data-dir=/w/Research'])
+    expect(argumentsToOpen('/w/Research', { packaged: true, appPath: '/app', ...PERSONS })).toEqual(
+      ['--user-data-dir=/w/Research'],
+    )
     // A development build is `electron <app> …`.
-    expect(
-      argumentsToOpen('/w/R', { packaged: false, appPath: '/dev/app', hidden: false }),
-    ).toEqual(['/dev/app', '--user-data-dir=/w/R'])
+    expect(argumentsToOpen('/w/R', { packaged: false, appPath: '/dev/app', ...PERSONS })).toEqual([
+      '/dev/app',
+      '--user-data-dir=/w/R',
+    ])
     // A hidden launch — a test — opens it hidden too: no test puts a window on a person's screen.
-    expect(argumentsToOpen('/w/R', { packaged: true, appPath: '/app', hidden: true })).toEqual([
+    const app = { packaged: true, appPath: '/app' }
+    expect(argumentsToOpen('/w/R', { ...app, ...PERSONS, hidden: true })).toEqual([
       '--user-data-dir=/w/R',
       '--brobot-hidden',
+    ])
+    // A launch kept from the keychain opens one that is kept from it too.
+    expect(argumentsToOpen('/w/R', { ...app, ...PERSONS, mockKeychain: true })).toEqual([
+      '--user-data-dir=/w/R',
+      '--use-mock-keychain',
     ])
   })
 

@@ -37,6 +37,7 @@ export const MANIFEST = Object.freeze([
     source: 'main/transcript-retention.ts',
   },
   { name: 'themes', expect: 'dir', why: WORKSPACE, source: 'main/themes/state.ts' },
+  { name: 'test-start', expect: 'dir', why: WORKSPACE, source: 'main/test-start.ts' },
   { name: 'logging.json', expect: 'file', why: WORKSPACE, source: 'main/logging/log.ts' },
   {
     name: 'pause.json',

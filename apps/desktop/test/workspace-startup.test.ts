@@ -11,6 +11,7 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { pinTheDataFolder, workspaceStartup, type PinnableApp } from '../src/main/data-folder'
+import { keepATestStartFromTheKeychain } from '../src/main/test-start'
 import { workspaceLaunchMessage } from '../src/main/workspace-routing'
 import { ExistingWorkspace, WorkspaceUnavailable } from '../src/main/workspace-startup'
 import { createRecoveryService, inspect } from '../src/main/recovery/coordinator'
@@ -130,6 +131,7 @@ async function startup(
     }),
     workspaceStartup,
     pinTheDataFolder,
+    keepATestStartFromTheKeychain,
     updateReopenAtLaunch: null,
     WorkspaceUnavailable,
     workspaceLaunchMessage,
