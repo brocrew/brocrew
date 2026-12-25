@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { createLaunchRegistry } from '../src/main/runtime/launch-registry'
-import { EverythingPaused, NOT_KEPT } from '../src/main/runtime/host-split/everything-paused'
+import { aPauseOverAStandIn } from './lib/a-pause-over-a-stand-in'
 import { THE_APP_ITSELF } from './helpers/test-host'
 
 /**
@@ -13,18 +13,8 @@ it('Emergency stop ends the provider launches no conversation holds, and later o
   const modelList = launches.open('claude model probe')
   const conversation = launches.open('session sess_1', 'sess_1')
   const closed: string[] = []
-  const pause = new EverythingPaused(() => NOT_KEPT, {
-    slots: () => new Map(),
-    aPersonStoppedEveryTurn: () => {},
-    leftOnTheirServers: () => [],
-    stopOnceItsServerIsBack: () => {},
-    closesOnceItsServerIsBack: () => false,
-    heldAtAStop: () => [],
-    interrupt: async () => {},
+  const pause = aPauseOverAStandIn({
     close: async (id) => void closed.push(id),
-    noteClosed: () => {},
-    release: () => {},
-    compactBeforeTheNextInput: () => {},
     endProviderReads: () => launches.endWhatNoConversationHolds(),
   })
 

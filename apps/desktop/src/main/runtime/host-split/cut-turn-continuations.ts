@@ -546,20 +546,29 @@ export class CutTurnContinuations {
       this.host.writeIntoItsLedger(conversation, { type: 'work_interrupted', by: 'a-person' })
     this.notContinued(conversation, 'stopped')
     // A program's own line is written with its cut's end.
-    if (itWaits && record.kind === 'limit') {
-      this.host.writeIntoItsLedger(conversation, {
-        type: 'error',
-        message: SEND_A_MESSAGE_TO_CARRY_ON,
-        presentation: { message: SEND_A_MESSAGE_TO_CARRY_ON },
-        fatal: false,
-        wordOf: 'this-app',
-      })
-    }
+    if (itWaits && record.kind === 'limit') this.saySendAMessageToCarryOn(conversation)
     // It may have started again already and only hold its words, as while everything is paused.
     const session = this.host.slots().get(conversation)?.session
     if (!session) return
     this.letGoOfAContinuationNotForThisLife(session)
     this.host.publishStateIfChanged(session)
+  }
+
+  /** What goes on by itself after a sign-in change was kept for Resume: a person's stop ends it. */
+  aPersonEndedItsCarryOn(conversation: string): void {
+    this.host.writeIntoItsLedger(conversation, { type: 'work_interrupted', by: 'a-person' })
+    this.saySendAMessageToCarryOn(conversation)
+    this.host.tellWhoeverGaveTheWork(conversation)
+  }
+
+  private saySendAMessageToCarryOn(conversation: string): void {
+    this.host.writeIntoItsLedger(conversation, {
+      type: 'error',
+      message: SEND_A_MESSAGE_TO_CARRY_ON,
+      presentation: { message: SEND_A_MESSAGE_TO_CARRY_ON },
+      fatal: false,
+      wordOf: 'this-app',
+    })
   }
 
   /** A person stopped every turn: one whose program died or whose limit ended it stays stopped too. */
