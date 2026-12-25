@@ -56,6 +56,8 @@ if [ ! -x "$dest/bin/node" ]; then
   tmp=$(mktemp -d "$(dirname "$dest")/${DOWNLOAD}${connection}.XXXXXX")
   # A try that fails, as on a full disk, leaves nothing behind.
   trap "rm -rf \\"$tmp\\"" EXIT
+  # With its ssh gone, this shell's next word would kill it, and the trap above would not run.
+  trap "exit 1" HUP PIPE TERM
   curl -fsSL ${WHILE_IT_MOVES} -o "$tmp/node.tgz" "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-$arch.tar.gz" || {
     code=$?
     # curl says only that it could not write. Writing once more says why, as on a full disk.

@@ -916,10 +916,11 @@ exit 6
 
     it('ends a download the removed connection began, and no other', async () => {
       rmSync(join(home, '.brocrew'), { recursive: true })
-      // The download goes on for as long as its half-written file is there.
+      // The download goes on for as long as its half-written file is there. Ended, the shell's
+      // word about it meets the Mac's ssh gone, which ends a shell that does not catch it.
       writeFileSync(
         join(server, 'bin', 'curl'),
-        `#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\n: > "$2"\nwhile [ -f "$2" ]; do sleep 0.02; done\nexit 6\n`,
+        `#!/bin/sh\ntrap 'kill -PIPE $PPID; exit 143' TERM\nwhile [ "$1" != -o ]; do shift; done\n: > "$2"\nwhile [ -f "$2" ]; do sleep 0.02; done\nexit 6\n`,
       )
       chmodSync(join(server, 'bin', 'curl'), 0o755)
       const downloads = () => readdirSync(join(home, '.brocrew/node')).sort()
