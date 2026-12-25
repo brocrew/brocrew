@@ -65,6 +65,7 @@ import { useComposerFacts } from '../composables/useComposerFacts'
 import { aTurnIsRunning } from '../lib/composer-state'
 import { HELD_WHILE_AWAY } from '../lib/held-while-away'
 import type { ConversationPaneEmits, ConversationPaneProps } from '../lib/conversation-pane-props'
+import { useRowsWithTheFirstMessage } from '../composables/useRowsWithTheFirstMessage'
 
 /** Reused across records without a key, so each open viewer names its session. */
 const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopActions: true })
@@ -76,6 +77,8 @@ const { paneBody, fit } = useDrawerFit()
 const errorWords = computed(() => recordFailureWords(props.record))
 
 const transcript = computed(() => props.record.transcript)
+
+const rowsWithTheFirst = useRowsWithTheFirstMessage(props)
 
 /** Beside the composer unless the conversation's last notice says the same, so it stands once. */
 const errorShown = computed(() => {
@@ -528,7 +531,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :key="props.record.sessionId"
           ref="view"
           class="live-transcript"
-          :items="transcript.items"
+          :items="rowsWithTheFirst"
           :session-id="props.record.sessionId"
           :queued-disclosures="props.record.meta?.queued ?? null"
           :limit-now="limitMinute"

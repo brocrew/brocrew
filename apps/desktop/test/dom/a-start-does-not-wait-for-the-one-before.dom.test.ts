@@ -9,7 +9,7 @@ import { newAgentDraftSlot } from '../../src/shared/saved-drafts'
 import { forgetClientModelLists } from '../../src/renderer/src/client-provider/model-lists'
 import { draftKey, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
-import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
+import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 import { META, mount } from './harness'
 
 /**
@@ -141,3 +141,46 @@ it.each(PAGES)(
     taken()
   },
 )
+
+it.each(PAGES.flatMap((page) => [[page, 'before'] as const, [page, 'after'] as const]))(
+  'what the %s page sent is in its conversation all along and once, its row %s the answer',
+  async (page, row) => {
+    const { view, taken } = await whileTheFirstIsOnItsWay(page)
+    const transcript = () => view.q('transcript').innerText
+    const times = () => transcript().split(FIRST).length - 1
+    await expect.poll(times).toBe(1)
+    expect(view.q('queued-state').textContent).toContain('Sending…')
+    expect(transcript()).not.toContain('Nothing to show yet')
+    const seen = new Set<number>()
+    const watching = new MutationObserver(() => seen.add(times()))
+    watching.observe(view.host, { childList: true, subtree: true, characterData: true })
+
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+    if (row === 'after') {
+      taken()
+      await settle()
+    }
+    for (const [hear] of runtime.onEvent.mock.calls as unknown as [
+      (row: RuntimeEventMessage) => void,
+    ][])
+      hear({
+        sessionId: 'fictional-first',
+        ordinal: 0,
+        at: 1_800_000_000_000,
+        event: { type: 'user_turn', text: FIRST, humanInitiated: true },
+      })
+    await expect.poll(() => view.host.querySelector('[data-cy="queued-state"]')).toBeNull()
+    if (row === 'before') taken()
+    await settle()
+    watching.disconnect()
+    expect([...seen]).toEqual([1])
+  },
+)
+
+it.each(PAGES)('a first message from the %s page that is refused leaves no row', async (page) => {
+  const { view, refused } = await whileTheFirstIsOnItsWay(page)
+  await expect.poll(() => view.q('transcript').innerText).toContain(FIRST)
+  refused('The fictional provider did not start.')
+  await expect.poll(() => view.q('transcript').innerText).not.toContain(FIRST)
+  expect((view.q('prompt-input') as HTMLTextAreaElement).value).toBe(FIRST)
+})

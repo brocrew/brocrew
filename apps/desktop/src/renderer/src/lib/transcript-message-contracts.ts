@@ -162,6 +162,8 @@ export interface QueuedItem {
   /** The recorded sender, retained for opening its conversation. */
   relayedFrom?: string
   kind: 'queued'
+  /** On its way to a provider that is still starting; it waits for no turn. */
+  sending?: true
   id: string
   /**
    * The held words. A work_rebriefed whose messageId names this waiting row replaces them.

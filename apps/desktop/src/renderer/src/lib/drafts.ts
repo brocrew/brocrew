@@ -345,6 +345,13 @@ export function createAttachmentBook(): AttachmentBook {
   }
 }
 
+/** What a start page sent, shown in its conversation until the provider has taken it. */
+export interface FirstMessage {
+  readonly text: string
+  readonly attached: HandedPath[]
+  readonly at: number
+}
+
 export interface DraftBook {
   /** What is typed in this conversation, or '' — never another conversation's text. */
   read(key: string): string
@@ -362,6 +369,8 @@ export interface DraftBook {
     key: string,
     start: (opened: (sessionId: string) => void) => Promise<boolean>,
   ): Promise<void>
+  /** The first message on its way to the conversation that opened for it, until it is taken. */
+  firstMessage(key: string): FirstMessage | undefined
   /** Includes a submitted queue draft or first message until acceptance, beside any newer typing. */
   saved(): SavedDraft[]
   /** Slots closed for good, which a handover names so no later save writes them. */
@@ -583,7 +592,7 @@ export function createDraftBook(): DraftBook {
   const sending = shallowReactive(new Map<string, { run: Promise<void>; keepsDraft: boolean }>())
   const queued = shallowReactive(new Map<string, SavedDraft>())
   /** First messages on their way to the conversation that opened for them, by its slot. */
-  const starting = shallowReactive(new Map<string, SavedDraft>())
+  const starting = shallowReactive(new Map<string, FirstMessage>())
 
   const savedSlot = (key: string): SavedDraft => {
     const held = queued.get(key)
@@ -598,6 +607,8 @@ export function createDraftBook(): DraftBook {
   const book: DraftBook = {
     paths,
     read: (key) => drafts.get(key) ?? '',
+    firstMessage: (key) => starting.get(key),
+
     awaitingSend: (key) => sending.get(key)?.keepsDraft === true,
 
     send(key, send, hideQueued = false) {
@@ -625,10 +636,11 @@ export function createDraftBook(): DraftBook {
         () =>
           new Promise<boolean>((resolve, reject) => {
             const first = savedSlot(key)
+            const at = Date.now()
             let slot: string | null = null
             start((sessionId) => {
               slot = draftKey(sessionId)
-              starting.set(slot, { ...first, slot })
+              starting.set(slot, { ...first, at })
               resolve(true)
             })
               .finally(() => slot !== null && starting.delete(slot))
