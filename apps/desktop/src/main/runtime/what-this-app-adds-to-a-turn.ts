@@ -57,9 +57,9 @@ export const TURN_BLOCK_WORDS = {
     `${label} · ${state}${age === null ? '' : ` · updated ${age}`}`,
   more: (count: number, incomplete = false): string =>
     `and ${incomplete ? 'at least ' : ''}${String(count)} more: list_tasks`,
-  mayBeMissing: (questionsToo: boolean): string =>
-    questionsToo
-      ? 'Work you gave and questions you asked may be missing here: list_tasks and list_questions show them.'
+  mayBeMissing: (ownLedgerToo: boolean): string =>
+    ownLedgerToo
+      ? 'Work you gave, questions you asked and who waits on you may be missing here. list_tasks shows your work, list_questions the questions waiting on you.'
       : 'Work you gave may be missing here: list_tasks shows it.',
   updateGivenWork: 'Update outdated work with update_work.',
   current: (label: string, title: string, conversation: string): string =>
@@ -385,7 +385,7 @@ function itsOpenQuestions(questions: readonly AQuestionItHasOpen[], now: number)
   return [
     "Questions you're waiting on:",
     ...named,
-    ...(more > 0 ? [`and ${String(more)} more: list_questions`] : []),
+    ...(more > 0 ? [`and ${String(more)} more`] : []),
     "Withdraw one you don't need with withdraw_question; withdraw your questions about a task when it ends.",
   ]
 }

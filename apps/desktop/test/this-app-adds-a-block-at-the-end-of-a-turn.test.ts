@@ -1346,7 +1346,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         `- req_3 to the person, asked just now: “${'x'.repeat(80)}…”`,
         '- req_4 to the person, asked just now',
         '- req_5 to the person, asked just now',
-        'and 2 more: list_questions',
+        'and 2 more',
         "Withdraw one you don't need with withdraw_question; withdraw your questions about a task when it ends.",
       ])
       expect(OPEN_QUESTIONS_NAMED).toBe(5)

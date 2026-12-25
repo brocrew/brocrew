@@ -265,9 +265,9 @@ describe('turn block changes', () => {
     expect(block(partial.extra)).toContain(
       'Work you gave may be missing here: list_tasks shows it.',
     )
-    // With the agent's own questions unread too, both are named, and where to find them.
+    // With the agent's own ledger unread too, its questions and who waits on it are named as well.
     expect(block(partial.extra, null)).toContain(
-      'Work you gave and questions you asked may be missing here: list_tasks and list_questions show them.',
+      'Work you gave, questions you asked and who waits on you may be missing here. list_tasks shows your work, list_questions the questions waiting on you.',
     )
     expect(block(partial.extra)).not.toContain(TURN_BLOCK_WORDS.nobody)
     expect(block(partial.extra)).not.toContain('no change')
