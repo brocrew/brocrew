@@ -88,7 +88,7 @@ interface SignInReopensHost {
     sessionId: string,
     decided: RefusedInputReference,
     continuation?: { readonly text: string; readonly ref: SessionRef },
-  ): Promise<void>
+  ): Promise<'after-resume' | undefined>
   aReopenIsDecided(sessionId: string): void
   close(sessionId: string, by: Caller): Promise<void>
 }
@@ -132,6 +132,7 @@ export class SignInReopens {
     let renewedAt: number | null = null
     const carried = this.host.heldAtAStop().get(session.id)?.some(isRunnableHeldMessage) === true
     let attempted = false
+    let waitsForResume = false
     try {
       if (this.host.launches().closed || this.host.keptStopped(session.id)) return
       await this.host.signInReopens().run(async () => {
@@ -228,16 +229,17 @@ export class SignInReopens {
           this.host.renewedForItsReopen().delete(session.id)
         }
         if (carryOn !== null)
-          await this.host.carryOnAfterARepair(
-            session.id,
-            carryOn,
-            looksFirst && failedRef !== null && wasFor !== undefined
-              ? {
-                  text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),
-                  ref: failedRef,
-                }
-              : undefined,
-          )
+          waitsForResume =
+            (await this.host.carryOnAfterARepair(
+              session.id,
+              carryOn,
+              looksFirst && failedRef !== null && wasFor !== undefined
+                ? {
+                    text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),
+                    ref: failedRef,
+                  }
+                : undefined,
+            )) === 'after-resume'
       })
       if (renewedAt !== null) this.theLoginWasRenewed(session.provider, renewedAt)
     } catch (error) {
@@ -278,6 +280,7 @@ export class SignInReopens {
             this.host.writeIntoItsLedger(session.id, {
               ...recovery,
               phase: this.host.runsNow(session.id) ? 'sent' : attempted ? 'failed' : 'declined',
+              ...(waitsForResume ? { waitsForResume: true as const } : {}),
             })
           } catch (error) {
             console.warn(

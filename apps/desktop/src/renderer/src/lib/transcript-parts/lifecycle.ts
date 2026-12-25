@@ -83,6 +83,7 @@ export function createTranscript(): TranscriptState {
     limitWarnings: [],
     lastErrorEvent: null,
     nobodySentThisTurn: null,
+    reopeningAfterARefusal: false,
     renewedLine: null,
     refusalsAwaitingReceipt: [],
     meter: { reading: { kind: 'unknown' }, source: null, at: null },

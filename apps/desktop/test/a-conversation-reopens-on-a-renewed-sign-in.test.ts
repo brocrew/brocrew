@@ -491,10 +491,18 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       if (what === 'work closed') await does(giver, 'update_work', { piece, close: true })
       if (what === 'work taken back') await does(giver, 'withdraw_task', { piece })
       expect(fq.sent).toEqual([])
+      expect(ledger.newestOfType?.(agent, 'work_recovery')?.event).toMatchObject({
+        phase: 'sent',
+        waitsForResume: true,
+      })
       await host.pause('resume', sink)
       if (goesOn) await waitFor(() => fq.sent.length > 0, 'the turn going on')
       await new Promise((resolve) => setTimeout(resolve, 150))
       expect(fq.sent).toHaveLength(goesOn ? 1 : 0)
+      // Said either way, so the page never goes on promising it.
+      const after = ledger.newestOfType?.(agent, 'work_recovery')?.event
+      expect(after).toMatchObject({ phase: 'sent' })
+      expect(after).not.toHaveProperty('waitsForResume')
     },
   )
 

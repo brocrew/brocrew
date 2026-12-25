@@ -50,4 +50,6 @@ export interface WorkRecoveryEvent {
   readonly pieces: readonly string[]
   readonly since: number
   readonly phase: 'pending' | 'sent' | 'declined' | 'failed'
+  /** Everything is paused, so the cut turn goes on once the person presses Resume. */
+  readonly waitsForResume?: true
 }
