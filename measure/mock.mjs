@@ -144,7 +144,7 @@ async function answerClaude(req, res, body) {
   }
   const job = asked.stream ? jobOf(last) : undefined; let ended
   // "TIMER <minutes> THEN": Claude's own timer, once, in so many minutes. "REPLY WHEN DONE": looks at what ended and hands the piece back.
-  const timer = /TIMER (\d+) THEN/.exec(last), madeTimer = JSON.stringify(parts).includes('CronCreate'), piece = /piece (W[\d.]*\d)/.exec(body)?.[1]
+  const timer = /TIMER (\d+) THEN/.exec(last), madeTimer = parts.some((p) => p.type === 'tool_use' && p.name === 'CronCreate'), piece = /piece (W[\d.]*\d)/.exec(body)?.[1]
   const replies = after.filter((p) => p.type === 'tool_result').slice(1).map((p) => JSON.stringify(p.content))
   const own = timer && !madeTimer ? ['CronCreate', (() => { const d = new Date(Date.now() + Number(timer[1]) * 60000); return { cron: `${d.getMinutes()} ${d.getHours()} ${d.getDate()} ${d.getMonth() + 1} *`, prompt: 'The timer went off.', recurring: false } })()] : /REPLY WHEN DONE/.test(last) && woken && replies.length === 0 ? ['mcp__brobot__reply_to_parent', { piece, outcome: 'done', summary: 'The made-up job is through.' }] : undefined
   if (own && asked.stream) {

@@ -351,6 +351,13 @@ try {
       const head = async () => (await words('main')).slice(0, 200)
       const row = async (when, name) => { await go(name); await wait(1200); const t = await words('[data-cy=transcript]'); log('ROW', when, name, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=tool-entry]')].map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 130)))), '| list', await page.evaluate((id) => (document.querySelector(`[data-cy="open-session-${id}"]`)?.closest('li') ?? document.querySelector(`[data-cy="open-session-${id}"]`))?.innerText.replace(/\s+/g, ' '), conv[name]), '| head', (await head()).slice(0, 130), '| end', t.slice(-260)); await shot(`closed-${when.replace(/ /g, '-')}-${name}`) }
       const start = async (name, text) => { await begin(name, H, `${name}: hello.`, 'choose-auto'); await wait(5000); await say(name, text); log('LEFT', name, await until(async () => /LEFT IT RUNNING|Tool answer/.test(await words('main')) && !/Active/.test(await head()), 60)) }
+      if (Q === '5') {
+        // Claude's own timer goes off while BroCrew is closed, in a program kept for its command; and one that is still to come as BroCrew is back.
+        const timed = () => sh('timers', hung)
+        for (const [n, m] of [['T-1', 2], ['T-2', 6]]) { await begin(n, H, `${n}: hello.`, 'choose-auto'); await wait(5000); await say(n, `TIMER ${m} THEN go.`); await wait(7000); await say(n, never); await wait(5000); await row('timer set', n) }
+        log('TIMERS', timed()); await quit(); await new Promise((r) => setTimeout(r, 170000)); log('170s CLOSED', still(), 'TIMERS', timed())
+        await back(); for (const n of ['T-1', 'T-2']) await row('opened again', n); log('TIMERS', timed()); await wait(240000); log('TIMERS LATER', timed()); for (const n of ['T-1', 'T-2']) await row('later', n); log('RUNNING THERE', still()); await end()
+      }
       if (Q === '3') {
         // Claude's own timer goes off while BroCrew is closed; and an agent that was given work wants to hand it back then.
         const turnsWith = (w) => sh('turns', hung).split('\n').filter((l) => l.lastIndexOf(w) > l.length - w.length - 12).length
