@@ -216,7 +216,9 @@ const bars = computed(() => {
             LETTER[row.status]
           }}</span>
           <span class="path">
-            <span class="dir">{{ dirOf(row.path) }}</span>
+            <span class="cut-at-start"
+              ><bdi class="dir" dir="ltr">{{ dirOf(row.path) }}</bdi></span
+            >
             <span class="name">{{ basenameOf(row.path) }}</span>
           </span>
           <span class="meta">
@@ -389,8 +391,15 @@ const bars = computed(() => {
   background: transparent;
   color: var(--text-soft);
   gap: var(--space-4);
-  grid-template-columns: 14px 18px minmax(0, 1fr) auto;
+  /* The name always keeps some room; beside it the notes wrap. */
+  grid-template-columns: 14px 18px minmax(7em, 1fr) minmax(0, auto);
   text-align: left;
+}
+
+/* A row that doesn't open still says which file changed: it is to be read, not a switched-off button. */
+.row:disabled {
+  cursor: default;
+  opacity: 1;
 }
 
 .row:hover:not(:disabled) {
@@ -450,14 +459,20 @@ const bars = computed(() => {
   overflow-x: hidden;
 }
 
-.dir {
+/* `rtl` puts the "…" at the start; the `bdi` inside keeps the path's own order. */
+.cut-at-start {
+  min-width: 0;
+  flex: 0 100000 auto;
   overflow: hidden;
-  color: var(--faint);
   direction: rtl;
-  font-family: var(--font-mono);
-  font-size: var(--role-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.dir {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--role-meta);
 }
 
 /*
@@ -468,9 +483,12 @@ const bars = computed(() => {
  * (`label`), the directory is where the file lives (`meta`) and is the half this pane sacrifices.
  */
 .name {
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-soft);
   font-size: var(--role-label);
   font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -480,8 +498,11 @@ const bars = computed(() => {
 
 .meta {
   display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-4);
 }
 
 /*
@@ -518,12 +539,16 @@ const bars = computed(() => {
 }
 
 .tag {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   padding: var(--space-1) var(--space-3);
   border: var(--border-width) solid var(--line-strong);
   border-radius: var(--radius-2xs);
   background: var(--wash-1);
   color: var(--muted);
   font: var(--fw-semibold) var(--role-meta) / 1 var(--font-mono);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

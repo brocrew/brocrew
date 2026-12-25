@@ -335,6 +335,35 @@ describe('the tokens 092 named, resolved where they actually sit', () => {
  * carry fixes that; the CAP on the carry is what this sentence is for, and a cap is never silent.
  */
 describe('reports a release let go of are said, not swallowed (299 §2)', () => {
+  it('every row says which file it is, readably, in a drawer at its usual width', async () => {
+    const m = pane(
+      changed([
+        {
+          path: '/work/Jahresabschluss 2026/riesig.csv',
+          status: 'modified',
+          added: 90000,
+          removed: 12,
+          oversize: true,
+        } as never,
+        { path: '/work/Entwurf mit allen Angaben zum Vorgang und dem Datum.md', status: 'touched' },
+        { path: '/work/konto.ts', status: 'modified', added: 3, removed: 1, diff: DIFF },
+      ]),
+    )
+    await nextTick()
+    const list = m.q('session-changes')
+    expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth)
+    for (const row of list.querySelectorAll<HTMLElement>('.row')) {
+      const name = row.querySelector<HTMLElement>('.name')!
+      expect(name.getBoundingClientRect().width, name.textContent!).toBeGreaterThan(40)
+      expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(
+        name.parentElement!.getBoundingClientRect().right,
+      )
+      expect(getComputedStyle(name).textOverflow).toBe('ellipsis')
+      expect(getComputedStyle(row).opacity).toBe('1')
+      expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+    }
+  })
+
   it('⛔ the pane says how many observations it has stopped holding', async () => {
     const written = record(TWO)
     written.transcript.changes.dropped = 3
