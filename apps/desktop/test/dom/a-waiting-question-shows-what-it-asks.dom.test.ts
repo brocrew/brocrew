@@ -1,9 +1,10 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { page as browser } from 'vitest/browser'
 import { nextTick, reactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { applyEvent, markPermissionAnswered } from '../../src/renderer/src/lib/transcript'
-import { mount, paneProps, record, unmountAll } from './harness'
+import { mount, paneProps, record, visible, windowCleanup } from './harness'
 import { scrollLines } from './scroll-lines'
 
 /**
@@ -11,7 +12,7 @@ import { scrollLines } from './scroll-lines'
  * are on screen, not at its end. One that fits, and a reader who scrolled away, are as before.
  */
 
-afterEach(unmountAll)
+afterEach(windowCleanup())
 
 const LINES = scrollLines(1, 40).map((one) => one.event)
 const FOLDER = 'C:\\Users\\Example\\AppData\\Roaming\\@brobot2\\desktop\\provider-homes\\default'
@@ -178,4 +179,40 @@ it('answered from where it rests, the page goes on to its end', async () => {
     text: 'On it. '.repeat(80),
   } as TranscriptEvent)
   await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+})
+
+describe('in a low window the row above the page leaves its room to the question', () => {
+  /** A window this high, with the app's title bar over the conversation. */
+  const inAWindow = async (height: number, touch = false) => {
+    await browser.viewport(1100, height)
+    const opened = await page(touch ? 390 : 1030, height - 32, touch)
+    await opened.asks(claudes)
+    return opened
+  }
+
+  it.each([600, 640, 670])(
+    '%ipx: the command, Approve and Deny are all in view',
+    async (height) => {
+      const { m, shows } = await inAWindow(height)
+      expect(visible(m.q('shelf-attention'))).toBe(false)
+      for (const part of ['permission-detail', 'permission-allow', 'permission-deny']) {
+        expect(shows(m.q(part)), part).toBe(1)
+      }
+    },
+  )
+
+  it('stays in a higher window, on another tab and on a phone, which has no tabs', async () => {
+    const higher = await inAWindow(700)
+    expect(visible(higher.m.q('shelf-attention'))).toBe(true)
+    higher.m.unmount()
+
+    const low = await inAWindow(600)
+    low.m.q('main-tab-files').click()
+    await nextTick()
+    expect(visible(low.m.q('shelf-attention'))).toBe(true)
+    low.m.unmount()
+
+    const phone = await inAWindow(600, true)
+    expect(visible(phone.m.q('shelf-attention'))).toBe(true)
+  })
 })

@@ -450,7 +450,11 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
     <!-- ⛔ **The shared shelf** — a `flex: 0 0 auto` sibling of `.pane-body`, so it spans
          the transcript AND the companion and takes no horizontal pixels from either. ⚠️ `v-if` on
          `meta`: before the host describes the conversation, the header's *"Starting…"* says it. -->
-    <SessionShelf v-if="props.record.meta" :facets="agentFacets" />
+    <SessionShelf
+      v-if="props.record.meta"
+      :facets="agentFacets"
+      :over-the-question="!props.touch && main?.tab === 'conversation'"
+    />
 
     <div
       class="pane-body"
