@@ -194,7 +194,7 @@ describe.each(['codex', 'claude'] as const)(
     })
 
     it('words written after the stop, and then BroCrew was quit: they go to its next program', async () => {
-      await theLinkIsLost()
+      made.theLinkGoesSilent()
       await press()
       await command({ kind: 'pause', act: 'resume' })
       await command({ kind: 'queueMessage', sessionId: atRest, text: 'Water the plants.' })
