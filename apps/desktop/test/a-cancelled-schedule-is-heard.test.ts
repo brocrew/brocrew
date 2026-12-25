@@ -48,11 +48,10 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
     const maker = await world.opens('maker')
     const other = await world.opens('other')
     const id = await scheduled(maker, other)
-    const before = [turns(maker), turns(other)]
 
     expect(await byAPerson(id, '  We talk every day now.  ')).toBe(true)
     await waitFor(
-      () => turns(maker) > before[0]! && turns(other) > before[1]!,
+      () => saidTo(maker).length > 0 && saidTo(other).length > 0,
       'both conversations to take it',
     )
 

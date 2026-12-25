@@ -391,7 +391,30 @@ describe('the Scheduled page', () => {
     expect((m.q('cancel-schedule-reason') as HTMLTextAreaElement).value).toBe('')
   })
 
-  it('says so when the schedule ran while the question was open', async () => {
+  it('keeps the question and the reason until the schedule is really cancelled', async () => {
+    const work = stub(ROWS)
+    vi.mocked(work.cancelScheduledWork).mockRejectedValueOnce(new Error('the database is busy'))
+    const m = await page(work)
+    rowButton(m, 'upcoming', 'ada-to-ada').click()
+    await settled()
+    const reason = m.q('cancel-schedule-reason') as HTMLTextAreaElement
+    reason.value = 'No longer needed.'
+    reason.dispatchEvent(new Event('input', { bubbles: true }))
+    await settled()
+    m.q('cancel-schedule-confirm').click()
+    await settled()
+    expect(said(m)).toContain('Couldn’t cancel it.')
+    expect((m.q('cancel-schedule-reason') as HTMLTextAreaElement).value).toBe('No longer needed.')
+    m.q('cancel-schedule-confirm').click()
+    await settled()
+    expect(work.cancelScheduledWork).toHaveBeenLastCalledWith({
+      id: 'ada-to-ada',
+      reason: 'No longer needed.',
+    })
+    expect(m.all('cancel-schedule')).toHaveLength(0)
+  })
+
+  it('says so when the schedule went while the question was open', async () => {
     const work = stub(ROWS)
     const m = await page(work)
     rowButton(m, 'upcoming', 'ada-to-ada').click()
@@ -399,7 +422,8 @@ describe('the Scheduled page', () => {
     work.rows = ROWS.filter((one) => one.id !== 'ada-to-ada')
     work.changed()
     await settled()
-    expect(said(m)).toContain('It has already run.')
+    // It ran, or was cancelled somewhere else: it says neither.
+    expect(said(m)).toContain('It’s no longer scheduled.')
     expect(m.all('cancel-schedule-confirm')).toHaveLength(0)
     expect(m.all('cancel-schedule-reason')).toHaveLength(0)
   })
