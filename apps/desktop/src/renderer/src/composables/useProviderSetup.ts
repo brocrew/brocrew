@@ -118,5 +118,7 @@ export function useProviderSetup(
     install: () => run('install'),
     signIn: (after?: () => void) => run('signIn', after),
     cancel,
+    /** Asks again what can be done from here, unless something is being done. */
+    readAgain: () => (busy.value ? undefined : refresh()),
   }
 }
