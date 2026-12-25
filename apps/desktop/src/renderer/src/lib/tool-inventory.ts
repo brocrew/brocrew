@@ -1,5 +1,5 @@
 import type { DeclaredTool, ToolParameter } from '../../../shared/runtime-ipc'
-import { qualify, runningCallWords, splitQualified } from '@brobot2/shared/tool-naming'
+import { qualify, splitQualified, toolWords } from '@brobot2/shared/tool-naming'
 import { fullTime } from './clock'
 import { counted } from '../../../shared/count-words'
 import type { ToolRegistry } from './transcript-state-contracts'
@@ -13,9 +13,11 @@ export function ownToolOf(set: ToolRegistry['set'], name: unknown): string | nul
   return split?.server === set.declared.server ? split.tool : null
 }
 
-/** {@link runningCallWords}, by the inventory in force. */
-export const runningCall = (set: ToolRegistry['set'], name: string): string =>
-  set?.declared ? runningCallWords(set.naming, set.declared.server, name) : name
+/** What a running call is called: one of this app's own in words, any other by its name. */
+export function runningCall(set: ToolRegistry['set'], name: string): string {
+  const own = ownToolOf(set, name)
+  return own === null ? name : toolWords(own)
+}
 
 /**
  * The standing of each row is computed here, not in a template, from BroBot's declaration

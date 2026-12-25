@@ -478,6 +478,7 @@ describe('what each agent is doing', () => {
           naming: { prefix: 'mcp__', separator: '__' },
           declared: { server: 'brobot', tools: [] },
           published: null,
+          source: 'init',
         },
         1,
       )
