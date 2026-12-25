@@ -5,7 +5,6 @@ import type { ProviderSetupState } from '../src/shared/provider-setup'
 import {
   CLAUDE_SETUP_BOUNDS,
   ClaudeSetupService,
-  officialAuthUrl,
   officialInstaller,
 } from '../src/main/providers/claude/setup-service'
 import { setupProcesses, type SetupProcessHost } from '../src/main/provider-setup/process'
@@ -186,48 +185,24 @@ describe('fixed official setup commands, with no real execution', () => {
 })
 
 describe('the CLI owns browser sign-in', () => {
-  it('invokes only the detected program with auth login and forwards only an approved chunked URL', () => {
+  it('invokes only the detected program with auth login, and shows nothing of what it prints', () => {
     const f = fixture('darwin', true)
     expect(f.service.signIn()).toEqual({ ok: true })
     expect(f.spawn).toHaveBeenCalledWith({
       file: '/fictional/tools/official-cli',
       args: ['auth', 'login'],
     })
-    f.child.stdout.write('Never show fictional-login-output\n' + auth.slice(0, 40))
-    f.child.stdout.write(auth.slice(40) + '\n')
-    expect(f.service.state().authUrl).toBe(auth)
-    expect(JSON.stringify(f.states)).not.toContain('fictional-login-output')
+    f.child.stdout.write(`Never show fictional-login-output\n${auth}\n`)
+    expect(JSON.stringify(f.states)).not.toMatch(/fictional-login-output|fictional-state/)
     f.child.stderr.write('invented private callback code\n')
     f.child.emit('close', 1)
     expect(f.service.state()).toMatchObject({
       phase: 'failed',
       error: 'login-failed',
       details: null,
-      authUrl: null,
     })
     expect(JSON.stringify(f.states)).not.toContain('invented private callback code')
   })
-  it('handles a final URL without newline, and clears it when the command closes', () => {
-    const f = fixture('darwin', true)
-    f.service.signIn()
-    f.child.stdout.write(auth)
-    f.child.emit('close', 0)
-    expect(f.states.some((state) => state.authUrl === auth)).toBe(true)
-    expect(f.service.state()).toMatchObject({ phase: 'signed-in', authUrl: null, error: null })
-  })
-  it.each([
-    'http://claude.ai/oauth/authorize?response_type=code',
-    'https://claude.ai.attacker.invalid/oauth/authorize?response_type=code',
-    'https://fictional-user@claude.ai/oauth/authorize?response_type=code',
-    'https://claude.ai:444/oauth/authorize?response_type=code',
-    'https://claude.ai/oauth/authorize?response_type=token',
-    'https://claude.ai/oauth/callback?code=fictional-code',
-    auth + '&access_token=fictional-value',
-    auth + '&code=fictional-callback',
-    auth + '#fictional-fragment',
-  ])('rejects non-request/credential-bearing URL %s', (url) =>
-    expect(officialAuthUrl(url)).toBeNull(),
-  )
 })
 
 describe('bounded process lifecycle', () => {
@@ -244,7 +219,7 @@ describe('bounded process lifecycle', () => {
     expect(f.service.install()).toEqual({ ok: false, reason: 'busy' })
     f.child.emit('close', null)
     expect(f.service.busy).toBe(false)
-    expect(f.service.state()).toMatchObject({ phase: 'cancelled', authUrl: null })
+    expect(f.service.state()).toMatchObject({ phase: 'cancelled' })
   })
   it.each([
     ['signIn', 'Sign-in cancelled.'],
@@ -296,10 +271,10 @@ describe('bounded process lifecycle', () => {
       CLAUDE_SETUP_BOUNDS.diagnosticChars,
     )
   })
-  it('bounds incomplete login lines and does not expose them', () => {
+  it('bounds what a sign-in prints and does not expose it', () => {
     const f = fixture('darwin', true)
     f.service.signIn()
-    f.child.stdout.write('x'.repeat(20_000))
+    f.child.stdout.write('x'.repeat(280_000))
     f.child.emit('close', 1)
     expect(f.service.state()).toMatchObject({ error: 'output-limit', details: null })
   })
