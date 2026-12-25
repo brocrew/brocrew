@@ -23,7 +23,7 @@ import type { LoginRenewalOperations, LoginRenewalOutcome } from '@brobot2/runti
 import type { ConnectionKind } from '../kind'
 
 const PRESENCE_TIMEOUT_MS = 1_500
-const SECURITY = '/usr/bin/security'
+const SECURITY = 'security'
 const PRESENCE_ARGS = ['find-generic-password', '-s', 'Claude Code-credentials']
 /** What `security` exits with when the item is not there. */
 const NO_SUCH_ITEM = 44
