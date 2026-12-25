@@ -493,16 +493,20 @@ export function claudeCommandIn(program: string | null, platform: NodeJS.Platfor
 export function claudeSetup(
   platform: NodeJS.Platform = process.platform,
   program: string | null = null,
+  home: string = homedir(),
 ): ProviderSetup {
   const docs = 'https://code.claude.com/docs/en/setup'
   const windows = platform === 'win32'
+  const command = claudeCommandIn(program, platform)
+  const fromHome = !windows && command.startsWith(`${home}/`)
   return {
     tool: 'Claude Code',
     install: windows
       ? { command: 'irm https://claude.ai/install.ps1 | iex', docs }
       : { command: 'curl -fsSL https://claude.ai/install.sh | bash', docs },
-    signInCommand: claudeCommandIn(program, platform),
+    signInCommand: command,
     signInInstructions: 'Type /login in Claude Code, then come back.',
+    signInWithoutBrowser: `${fromHome ? `~${command.slice(home.length)}` : command} auth login`,
     platform: windows ? 'Windows' : 'macOS',
     shell: windows ? 'PowerShell' : 'Terminal',
   }

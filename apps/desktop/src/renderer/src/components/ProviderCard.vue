@@ -177,6 +177,10 @@ const signInAccess = createProviderAccess(
 )
 const { auth: signInAuth, authBusy, asked, withGesture, check } = signInAccess
 const signingIn = computed(() => authBusy.value === 'signing-in' || nativeSetup.signingIn.value)
+/** While the program waits for a browser, the command that signs in without it. */
+const withoutBrowser = computed(() =>
+  nativeSetup.signingIn.value ? props.setup?.signInWithoutBrowser : undefined,
+)
 const authNotice = ref<string | null>(null)
 const authNoticeSummary = ref<string | null>(null)
 /** Whether the notice above warns or refuses, rather than saying how a gesture is going. */
@@ -403,6 +407,7 @@ const {
   setupStep,
   setupChecking,
   setupBusy,
+  canCheckSetup,
   canSetUpSignIn,
   beginSetup,
   setupSignIn,
@@ -416,6 +421,7 @@ const {
   signIn,
   signInHere,
   checkAgain: aPersonChecksAgain,
+  withoutBrowser,
 })
 
 const controlsBusy = computed(
@@ -782,13 +788,27 @@ defineExpose({ beginSetup })
                 data-cy="setup-copy"
               />
             </div>
+            <div v-else-if="withoutBrowser && props.setup" class="setup-command">
+              <p class="line" role="status">
+                Browser didn't open? Run this in {{ props.setup.shell }}, then press Check.
+              </p>
+              <code data-cy="setup-command">{{ withoutBrowser }}</code>
+              <CopyButton
+                :text="withoutBrowser"
+                label="Copy command"
+                copied="Copied."
+                refused="Could not copy. Select the command and copy it yourself."
+                class="bb-button"
+                data-cy="setup-copy"
+              />
+            </div>
             <template v-if="signIn.state !== 'available' && !props.setup">
               <p class="line quiet">Sign-in unavailable.</p>
               <ErrorDetails :detail="signIn.reason" />
             </template>
             <ProviderSetupProgress
               v-if="nativeSignIn"
-              :progress="nativeSetup.state.value?.progress ?? ''"
+              :progress="withoutBrowser ? '' : (nativeSetup.state.value?.progress ?? '')"
               :auth-url="nativeSetup.state.value?.authUrl ?? null"
               :error="nativeSetup.error.value"
             />
@@ -797,7 +817,7 @@ defineExpose({ beginSetup })
                 type="button"
                 class="bb-button bb-button--primary"
                 data-cy="setup-check"
-                :disabled="setupBusy || !(setupExternal || signInAuth?.state === 'usable')"
+                :disabled="!canCheckSetup"
                 @click="checkSetup"
               >
                 {{ setupChecking ? 'Checking…' : 'Check' }}
