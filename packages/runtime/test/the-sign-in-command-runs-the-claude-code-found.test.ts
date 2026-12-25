@@ -134,6 +134,16 @@ describe('everything that tells a person to run Claude Code names the same comma
     })
   })
 
+  it.each([
+    ['win32', FOUND_ON_WINDOWS, `${command} auth login`],
+    ['darwin', '/Users/someone/.local/bin/claude', '~/.local/bin/claude auth login'],
+    ['darwin', '/opt/homebrew/bin/claude', '/opt/homebrew/bin/claude auth login'],
+    ['darwin', '/Users/someone/my tools/claude', "'/Users/someone/my tools/claude' auth login"],
+    ['darwin', null, 'claude auth login'],
+  ] as const)('signs in without the browser on %s, found at %s', (platform, program, says) => {
+    expect(claudeSetup(platform, program, '/Users/someone').signInWithoutBrowser).toBe(says)
+  })
+
   it('🔴 the sentence on the Providers card, and the one a refused start says', () => {
     const state = claudeLoginState(
       () => null,
