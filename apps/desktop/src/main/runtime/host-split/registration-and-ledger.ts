@@ -53,6 +53,7 @@ interface RegistrationHost {
   now(): number
   close(sessionId: string, by: Caller): Promise<void>
   emit(session: HostedSession, message: RuntimeEventMessage): void
+  askedAtTheClose(id: string): HostedSession['askedAtTheClose']
   explicitNoticeFromItsLastTurn(id: string): ExplicitStopNotice | null
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
   forgetItsWakeUp(conversation: string): void
@@ -237,6 +238,8 @@ export class RegistrationAndLedger {
         ? this.host.theQuestionsTheStopOfItsLastTurnEnded(id)
         : [],
       questionsAStopEndedSaid: 0,
+      askedAtTheClose: options.continuesARecording ? this.host.askedAtTheClose(id) : null,
+      askedAtTheCloseSaid: false,
       whenATurnEnds: [],
       itsWorkWasReadBeforeItsWords: false,
       // Nothing has been sent, which is not the same as "ordinal 0 has been sent" — a resumed

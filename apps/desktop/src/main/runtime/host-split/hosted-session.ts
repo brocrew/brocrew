@@ -26,6 +26,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ProviderRequestEvent } from '../../../shared/question-contracts'
 import type { KeptPromptStart, SessionInstructions } from '../../../shared/instruction-contracts'
 import { type AQuestionAStopEnded } from '../turn-origin'
+import type { CutRecord } from '../../turns-the-app-cut-file'
 import { type TurnBlockSnapshot } from '../turn-block-changes'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type { WhatALaunchGave } from '../../../shared/what-this-agent-was-given'
@@ -266,7 +267,13 @@ interface HostedSession extends LiveHistoryState {
    */
   openCards: Map<
     string,
-    { readonly asked: ProviderRequestEvent; readonly at: number; readonly ordinal: number }
+    {
+      readonly asked: ProviderRequestEvent
+      readonly at: number
+      readonly ordinal: number
+      /** Somebody's answer to it is on its way to the provider. */
+      answered?: boolean
+    }
   >
   /** By request id, what records the first answer that got no word back from its server. */
   answersWithoutWord: Map<string, () => void>
@@ -286,6 +293,9 @@ interface HostedSession extends LiveHistoryState {
   explicitStopNotice: ExplicitStopNotice | null
   explicitStopSaid: ExplicitStopNotice | null
   questionsAStopEndedUntold: AQuestionAStopEnded[]
+  /** What the app's close left without an answer, until a turn has been told. */
+  askedAtTheClose: CutRecord['asked'] | null
+  askedAtTheCloseSaid: boolean
   /** How many of {@link questionsAStopEndedUntold} the last words handed over said. */
   questionsAStopEndedSaid: number
   readonly whenATurnEnds: ((ended: readonly string[]) => void)[]
