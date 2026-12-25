@@ -99,7 +99,7 @@ export class WindowsChildTree {
       name: this.name,
       leader: { pid, startedAt: this.startedAt },
       leaderEndedAt: () => this.endedAt,
-      awaitLeader: (ms) => this.awaitExit(ms),
+      awaitLeader: (ms) => finishesWithin(this.exited, ms),
       endLeader: () => {
         this.child.kill()
       },
@@ -211,14 +211,5 @@ export class WindowsChildTree {
       }
       this.known.set(key, { ...row, seenAt: at })
     }
-  }
-
-  private awaitExit(ms: number): Promise<boolean> {
-    let timer: ReturnType<typeof setTimeout>
-    const timed = new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => resolve(false), ms)
-      if (typeof timer.unref === 'function') timer.unref()
-    })
-    return Promise.race([this.exited.then(() => true), timed]).finally(() => clearTimeout(timer))
   }
 }

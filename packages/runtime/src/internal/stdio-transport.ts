@@ -2,7 +2,7 @@ import { fileTimeOf } from '@brobot2/shared/windows-process-identity'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { AsyncQueue } from './async-queue'
 import { WindowsChildTree } from './windows-child-tree'
-import { readTable, type ReadLane, type TableReading } from './windows-tree'
+import { finishesWithin, readTable, type ReadLane, type TableReading } from './windows-tree'
 import { whatItPrinted } from './what-it-printed'
 import { isRecord } from '../wire-values'
 
@@ -385,7 +385,7 @@ export class SpawnStdioTransport implements StdioTransport {
     }
     if (this.windowsTree) return this.windowsTree.end()
     // A descendant can outlive the leader, so the group is signalled even after the leader exits.
-    await this.awaitExit(gracefulStopMs(process.platform, this.opts))
+    await finishesWithin(this.exited, gracefulStopMs(process.platform, this.opts))
     this.killGroup('SIGTERM')
     if (await this.awaitGroupQuiet(this.opts.killGraceMs)) return true
     // Not sent to a group just seen empty: its pid may be reused.
@@ -435,15 +435,6 @@ export class SpawnStdioTransport implements StdioTransport {
         if (typeof timer.unref === 'function') timer.unref()
       })
     }
-  }
-
-  private awaitExit(ms: number): Promise<boolean> {
-    let timer: ReturnType<typeof setTimeout>
-    const timed = new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => resolve(false), ms)
-      if (typeof timer.unref === 'function') timer.unref()
-    })
-    return Promise.race([this.exited.then(() => true), timed]).finally(() => clearTimeout(timer))
   }
 
   /** Signals the group the detached spawn leads; the fallback reaches only the leader. */
