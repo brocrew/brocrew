@@ -2,24 +2,9 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { agentName } from '../../../shared/runtime-ipc'
 
-import {
-  computed,
-  nextTick,
-  onMounted,
-  onUnmounted,
-  provide,
-  reactive,
-  ref,
-  shallowRef,
-  watch,
-} from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
 
-import {
-  attachmentsNotRestored,
-  joiningTheBox,
-  withTheseToo,
-  type FirstMessage,
-} from '../lib/drafts'
+import { attachmentsNotRestored, joiningTheBox, withTheseToo } from '../lib/drafts'
 import { TAB_OF_THE_BAND } from '../lib/drawer'
 import {
   controlHoldsTheStart,
@@ -36,7 +21,6 @@ import {
 } from '../lib/plan-mode'
 import { owedInConversation } from '../lib/owed-here'
 import { usePersonsQueue } from '../lib/persons-queue'
-import type { TranscriptItem } from '../lib/transcript'
 import { sessionPanel } from '../lib/session-panel'
 import { aSurfaceMayOpenADocument } from '../lib/opening-a-document'
 import { A_COMMAND_HAS_NOT_ANSWERED } from '../lib/session-store'
@@ -80,6 +64,7 @@ import { useComposerFacts } from '../composables/useComposerFacts'
 import { aTurnIsRunning } from '../lib/composer-state'
 import { HELD_WHILE_AWAY } from '../lib/held-while-away'
 import type { ConversationPaneEmits, ConversationPaneProps } from '../lib/conversation-pane-props'
+import { useRowsWithTheFirstMessage } from '../composables/useRowsWithTheFirstMessage'
 
 /** Reused across records without a key, so each open viewer names its session. */
 const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopActions: true })
@@ -92,35 +77,7 @@ const errorWords = computed(() => recordFailureWords(props.record))
 
 const transcript = computed(() => props.record.transcript)
 
-/** The first message once taken: its own row travels separately and can arrive a moment later. */
-const justTaken = shallowRef<FirstMessage>()
-let itsRowIsDue = 0
-watch(
-  () => [props.firstMessage, props.record.sessionId] as const,
-  ([now, here], [before, there]) => {
-    justTaken.value = now || here !== there ? undefined : before
-    window.clearTimeout(itsRowIsDue)
-    itsRowIsDue = window.setTimeout(() => (justTaken.value = undefined), 1_000)
-  },
-)
-onUnmounted(() => window.clearTimeout(itsRowIsDue))
-
-/** With what a start page sent here, until the provider has taken it and it is on the record. */
-const rowsWithTheFirst = computed<TranscriptItem[]>(() => {
-  const { items } = transcript.value
-  const first = props.firstMessage ?? justTaken.value
-  if (
-    !first ||
-    props.record.error ||
-    items.some(({ kind }) => kind === 'user' || kind === 'queued')
-  )
-    return items
-  const { text, attached: attachments, at } = first
-  return [
-    ...items,
-    { kind: 'queued', id: 'first_message', text, attachments, at, outcome: null, sending: true },
-  ]
-})
+const rowsWithTheFirst = useRowsWithTheFirstMessage(props)
 
 /** Beside the composer unless the conversation's last notice says the same, so it stands once. */
 const errorShown = computed(() => {
