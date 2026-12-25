@@ -77,12 +77,18 @@ it('takes in the answer of a conversation that is itself waiting for the check t
   const f = await answeredWhileClosed('codex')
   try {
     // Its own first question fails, so it asks for the check, which finds the server back.
-    const check = vi.spyOn(f.door, 'ownStanding').mockImplementation(async () => {
+    const check = vi.fn(async () => {
       f.nextLink()
       await settled()
       await f.replaceTheProgram()
-      return { offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } }
+      return {
+        offered: true,
+        auth: { state: 'usable', login: 'account', expiresAt: null },
+      } as const
     })
+    // One check of a server at a time: a second ask joins the one running.
+    let running: ReturnType<typeof check> | undefined
+    vi.spyOn(f.door, 'ownStanding').mockImplementation(() => (running ??= check()))
     f.open()
     await vi.waitFor(() => expect(f.answers()).toHaveLength(1))
     expect(check).toHaveBeenCalledOnce()
@@ -91,3 +97,47 @@ it('takes in the answer of a conversation that is itself waiting for the check t
     await f.done()
   }
 })
+
+it.each(['codex', 'claude'] as const)(
+  'meets open %s conversations again as soon as the check that replaced the program has its answer',
+  async (provider) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const f = fixture('normal', [], undefined, provider)
+    const app = f.host()
+    const sink = new RecordingSink('fictional-window')
+    const ids = [
+      await create(app, sink, f.connection.id, undefined, provider),
+      await create(app, sink, f.connection.id, undefined, provider),
+    ]
+    const says = (id: string) =>
+      sink.livenessMessages.filter((one) => one.sessionId === id).at(-1)?.liveness.state
+    let checkAnswers = (): void => {}
+    const standing = new Promise<void>((done) => (checkAnswers = done)).then(
+      () =>
+        ({ offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } }) as const,
+    )
+    const checks = vi.spyOn(f.door, 'ownStanding').mockReturnValue(standing)
+    try {
+      expect(await app.takeInAnswersFrom(f.connection.id)).toBe(false)
+      f.nextLink(true)
+      await vi.waitFor(() => expect(ids.map(says)).toEqual(['disconnected', 'disconnected']))
+      await settled()
+      expect(ids.map(says)).toEqual(['disconnected', 'disconnected'])
+
+      checkAnswers()
+      await vi.waitFor(() => expect(app.sessionIds).toEqual([]))
+      expect(checks).toHaveBeenCalledOnce()
+
+      await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: ids[0]!, text: 'Go on.' })
+      expect(
+        f.world.store.events(ids[0]!).filter(({ event }) => event.type === 'user_turn'),
+      ).toHaveLength(1)
+    } finally {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      f.close()
+      await f.world.cleanUp()
+    }
+  },
+)
