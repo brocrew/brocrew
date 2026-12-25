@@ -221,7 +221,7 @@ export const NOTICE_MEANS: Readonly<Record<AppNotice, string>> = {
     'not write them, and they were not sent on anybody’s behalf.',
   'a-scheduled-reminder': 'BroCrew delivered a scheduled reminder to this conversation.',
   'a-schedule-that-was-cancelled':
-    'This app reports a cancellation. These words were not sent on anybody’s behalf.',
+    'This app reports a cancelled schedule. These words were not sent on anybody’s behalf.',
   'background-work-a-restart-stopped':
     'This app put these words here because background work this conversation was running stopped, ' +
     'as the app restarted or while its server was out of reach. You did not write them, and they ' +
