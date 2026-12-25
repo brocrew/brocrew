@@ -5,6 +5,8 @@
 # at a time.
 #
 # Runs on pull requests to main, pushes to gate/windows-suite branches, and manual dispatch.
+# A pull request that is a draft takes no machine: its jobs are skipped, and they start when it is
+# marked ready for review and again on every push after that (card 1903).
 # It references no secret and signs in to nothing. Every test process runs in the fictional home
 # the vitest configs give it (`scripts/lib/tests-run-in-a-fictional-home.mjs`), as on Linux; like
 # ci.yml, it leaves `BROBOT_TESTS_START_NO_PROGRAM` unset, since many tests start git or a worker.

@@ -1,3 +1,5 @@
+# A pull request that is a draft takes no machine: the job is skipped, and it starts when the pull
+# request is marked ready for review and again on every push after that (card 1903).
 name: Packaged plugin smoke
 on:
   pull_request:
