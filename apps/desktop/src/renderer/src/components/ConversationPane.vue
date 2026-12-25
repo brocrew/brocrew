@@ -183,7 +183,15 @@ const {
   canTakeAMessage,
   interruptible,
   stopUnansweredWords,
-} = useComposerFacts(props, control, panel, agentState, signInSuperseded, who)
+} = useComposerFacts(
+  props,
+  control,
+  panel,
+  agentState,
+  signInSuperseded,
+  who,
+  props.desktopActions === false ? () => emit('checkStatus') : undefined,
+)
 
 /**
  * Docked on the Open tab, the card's plate already names the agent, so the header drops its own.
