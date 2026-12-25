@@ -364,4 +364,29 @@ describe('Claude recovery on the real Providers page', () => {
     await settle()
     expect(m.q('provider-status').innerText).toContain('Sign-in cancelled.')
   })
+
+  it.each(['while the card is open', 'before it was opened'])(
+    'a sign-in completed %s is not told once Claude refuses it',
+    async (when) => {
+      const api = fixture()
+      const completed = {
+        ...SETUP,
+        phase: 'signed-in',
+        progress: 'The fictional sign-in completed.',
+      } as const
+      if (when === 'before it was opened') api.setupIs(completed)
+      const m = await screen()
+      if (when === 'while the card is open') {
+        m.q('native-sign-in-again').click()
+        await settle()
+        api.setupIs(completed)
+        await vi.waitFor(() => expect(m.q('provider-auth-notice').innerText).toBe('Signed in.'))
+      }
+      api.rejected()
+      await vi.waitFor(() =>
+        expect(m.q('provider-status').innerText).toContain('Sign-in no longer works.'),
+      )
+      expect(m.q('provider-status').innerText).not.toContain('completed')
+    },
+  )
 })
