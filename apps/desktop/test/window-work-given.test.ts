@@ -712,6 +712,47 @@ it.each([1, 2])(
   },
 )
 
+it.each(['in time', 'after the deadline'])(
+  "says why a holder's other question failed, and stops when it fails %s",
+  async (when) => {
+    const f = fixture()
+    f.owner('previous')
+    const engine = new WindowReadEngine(f.file)
+    const held = deferredRelease()
+    if (when === 'in time') held.release()
+    const { host } = hostWith(f, {
+      read: async (query) => {
+        if (query.kind === 'pieces-given' && query.givers.includes('previous')) {
+          await held.promise
+          throw new Error('fictional second read error')
+        }
+        return engine.read(query)
+      },
+      close: async () => engine.close(),
+    })
+    const standsFor = host['deliveryAndWindow'].theIdsItStandsFor.bind(host['deliveryAndWindow'])
+    vi.spyOn(host['deliveryAndWindow'], 'theIdsItStandsFor').mockImplementation((id) =>
+      id === 'holder' ? ['holder', 'previous'] : standsFor(id),
+    )
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const { facts } = await host['prepareTurnBlock'](
+        { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
+        null,
+      )
+      expect(facts.helpersIncomplete).toBe(true)
+    } finally {
+      held.release()
+    }
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const lines = warned.mock.calls.map(([line]) => String(line))
+    expect(lines.filter((line) => line.includes('turn helper was not read'))).toEqual([])
+    expect(lines.some((line) => line.includes('fictional second read error'))).toBe(
+      when === 'in time',
+    )
+  },
+)
+
 it.each([
   ['its own helper', 'holder'],
   ["its helper's helper", 'below'],

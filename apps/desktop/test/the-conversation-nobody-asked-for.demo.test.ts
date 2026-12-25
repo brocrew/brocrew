@@ -209,7 +209,8 @@ describe('336 §5 · a conversation nobody asked for, taken over and shown', () 
     // (`HO-095` §2). ⚠️ It was aimed at `event stream gap`, and `623` reworded exactly that line —
     // so this assertion would have gone on passing while measuring nothing. ⚑ A hand-over losing an
     // event is `HO-095` §2's own hypothesis, and this is the assertion that stands against it.
-    expect(shown).not.toContain(NOT_REACHED_THIS_WINDOW)
+    // The whole claim, because an agent's notes say of given work that it may be missing here.
+    expect(shown).not.toMatch(new RegExp(`events? (?:is|are) ${NOT_REACHED_THIS_WINDOW}`))
 
     // ── the control ──────────────────────────────────────────────────────────────────────────────
     //

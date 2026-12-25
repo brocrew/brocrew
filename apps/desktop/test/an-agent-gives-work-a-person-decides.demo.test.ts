@@ -180,7 +180,8 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
     // was written against `event stream gap`, and rewording that line for a person would have left
     // it green over a claim it had stopped being able to make — which is the one failure mode a
     // negative has (`a-negative-is-only-as-strong-as-the-search-shape`).
-    expect(shown).not.toContain(NOT_REACHED_THIS_WINDOW)
+    // The whole claim, because an agent's notes say of given work that it may be missing here.
+    expect(shown).not.toMatch(new RegExp(`events? (?:is|are) ${NOT_REACHED_THIS_WINDOW}`))
 
     // ── 5 · …and answers it ──────────────────────────────────────────────────────────────────
     await storeA.respondPermission(spawned.sessionId, requestId, { outcome: 'allow' })

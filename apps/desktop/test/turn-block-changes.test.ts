@@ -31,12 +31,13 @@ const helper = (id: number, urgent = false): AHelperInTheTurn => ({
   changedAt: null,
   urgent,
 })
-const block = (extra: Parameters<typeof whatThisAppAddsToATurn>[0]['extra']): string =>
+type Turn = Parameters<typeof whatThisAppAddsToATurn>[0]
+const block = (extra: Turn['extra'], questions: Turn['questions'] = []): string =>
   whatThisAppAddsToATurn({
     now: input.now,
     aPersonStartedIt: true,
     thePersonLastWroteAt: null,
-    questions: null,
+    questions,
     waiting: null,
     extra,
   })
@@ -261,7 +262,13 @@ describe('turn block changes', () => {
       { ...input, helpers: [], helpersIncomplete: true, personWait: null, nobodyWaiting: false },
       EMPTY_TURN_BLOCK,
     )
-    expect(block(partial.extra)).toContain('list_tasks shows the work you gave.')
+    expect(block(partial.extra)).toContain(
+      'Work you gave may be missing here: list_tasks shows it.',
+    )
+    // With the agent's own ledger unread too, its questions and who waits on it are named as well.
+    expect(block(partial.extra, null)).toContain(
+      'Work you gave, questions you asked and who waits on you may be missing here. list_tasks shows your work, list_questions the questions waiting on you.',
+    )
     expect(block(partial.extra)).not.toContain(TURN_BLOCK_WORDS.nobody)
     expect(block(partial.extra)).not.toContain('no change')
     expect(partial.next.personWait).toBeNull()
@@ -324,7 +331,7 @@ describe('turn block changes', () => {
         `- ${diagnosis}`,
       ])
       expect(text).not.toContain('W1.4')
-      expect(text).toContain('list_tasks shows the work you gave.')
+      expect(text).toContain('Work you gave may be missing here: list_tasks shows it.')
       expect(text).not.toContain(older.message)
     }
   })
