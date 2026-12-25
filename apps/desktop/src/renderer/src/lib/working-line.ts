@@ -1,3 +1,4 @@
+import { callWords } from './own-call'
 import type { TranscriptItem } from './transcript'
 
 /** What the quiet line at the end of a conversation says while a turn runs: the tool, if one runs. */
@@ -8,7 +9,8 @@ export interface WorkingLine {
 /**
  * The line at the end of a conversation for as long as a turn runs, whatever started it — or `null`
  * when the end already shows the turn at work: the model's thinking or its reply, still arriving.
- * Uses the adapter's display name when supplied, otherwise the recorded name.
+ * One of this app's own reads in plain words; any other by the adapter's display name when supplied,
+ * otherwise the recorded name.
  */
 export function workingLine(
   turnRunning: boolean,
@@ -21,7 +23,7 @@ export function workingLine(
     const item = shown[at]
     if (item?.kind !== 'tool') continue
     if (item.result === null && item.unfinished !== true) {
-      return { tool: item.displayName ?? item.name }
+      return { tool: item.own === undefined ? (item.displayName ?? item.name) : callWords(item) }
     }
     break
   }

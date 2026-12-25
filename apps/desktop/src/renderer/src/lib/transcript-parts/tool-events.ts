@@ -3,7 +3,7 @@ import type { WorkflowRunCard, SubAgentToolRow } from '../transcript-tool-contra
 import { mergeWorkflowAgents, mergeWorkflowPhases } from '../workflow'
 import { drawsAsACard } from '../draws-as-a-card'
 import { ownToolOf } from '../tool-inventory'
-import { undoneBy, undoneSays } from '../undone-call'
+import { undoneBy, undoneSays } from '../own-call'
 import { messageCall, messageResult } from '../message-receipts'
 import { nextId, itemById } from './items'
 import { removeRows, tellItsRefusal } from './notices'
@@ -105,11 +105,13 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
       // Derive activity from the call instead of emitting a duplicate event per adapter.
       state.activity = { phase: 'tool', detail: event.name }
       const id = nextId(state, 'tool')
+      const own = ownToolOf(state.tools.set, event.name)
       state.items.push({
         kind: 'tool',
         id,
         callId: event.id,
         name: event.name,
+        ...(own === null ? {} : { own }),
         ...(event.displayName === undefined ? {} : { displayName: event.displayName }),
         summary: event.summary,
         result: null,
@@ -198,9 +200,9 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
           removeRows(state, [line])
         })
         if (told !== null) item.told = told
-        const own = drawsAsACard(item) ? null : ownToolOf(state.tools.set, item.name)
-        const how = own === null ? undefined : undoneBy(item)
-        if (own !== null && how !== undefined) item.undone = { how, says: undoneSays(own, how) }
+        const how = item.own === undefined || drawsAsACard(item) ? undefined : undoneBy(item)
+        if (item.own !== undefined && how !== undefined)
+          item.undone = { how, says: undoneSays(item.own, how) }
         else delete item.undone
         settleTheGive(state, item)
         // Merged so an ending from background_work, which may arrive before this receipt, is kept.

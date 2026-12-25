@@ -3,9 +3,9 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
 import { applyEvent, createTranscript, type ToolItem } from '../src/renderer/src/lib/transcript'
 import { runLine, transcriptRows } from '../src/renderer/src/lib/tool-runs'
-import { undoneSays } from '../src/renderer/src/lib/undone-call'
+import { callHeading, undoneSays } from '../src/renderer/src/lib/own-call'
 
-/** A call of this app's own tools that did nothing says so in plain words on its own row. */
+/** A call of this app's own tools says in plain words what it did, or that it did nothing. */
 
 const ev = (event: Record<string, unknown>): TranscriptEvent => event as unknown as TranscriptEvent
 const TOOLS = ev({
@@ -13,7 +13,11 @@ const TOOLS = ev({
   naming: { prefix: 'mcp__', separator: '__' },
   declared: {
     server: 'brobot',
-    tools: TOOL_NAMES.map((name) => ({ name, description: '', parameters: [] })),
+    tools: [...TOOL_NAMES, 'fly_kites'].map((name) => ({
+      name,
+      description: '',
+      parameters: [],
+    })),
   },
   published: null,
 })
@@ -140,4 +144,50 @@ describe('a call that did nothing', () => {
     const [row] = items(refusal('create_agent', 'Name the agent.'))
     expect(row).toMatchObject({ kind: 'notice', text: 'Agent not created' })
   })
+})
+
+describe('a call that was carried out', () => {
+  const done = (id: string, tool: string) => [call(id, tool), answer(id, 'Done.')]
+
+  it.each([
+    ['update_work', 'Work updated'],
+    ['answer_question', 'Answer sent'],
+    ['write_own_notes', 'Notes saved'],
+  ])('%s reads "%s"', (tool, words) => {
+    expect(lineOf(...done('a', tool)).head).toBe(words)
+  })
+
+  it('stands among others in the same words', () => {
+    const line = lineOf(...done('a', 'search_work'), ...done('b', 'read_transcript'))
+    expect(line).toMatchObject({
+      head: '2 tool calls',
+      detail: 'work searched, conversation read',
+    })
+  })
+
+  it('no tool of this app shows a name from inside it', () => {
+    for (const tool of TOOL_NAMES)
+      expect(callHeading(items(...done('a', tool))[0] as ToolItem), tool).toMatch(/^[A-Z][a-z -]+$/)
+  })
+
+  it('a tool that has no words yet reads by its own name', () => {
+    expect(lineOf(...done('a', 'fly_kites')).head).toBe('Fly kites')
+  })
+
+  it('says that it is done only once it is', () => {
+    const [running] = items(call('a', 'update_work'))
+    expect(callHeading(running as ToolItem)).toBe('Update work')
+    const failed = ev({ type: 'tool_result', id: 'a', summary: 'No.', ok: false })
+    expect(lineOf(call('a', 'update_work'), failed)).toMatchObject({
+      head: 'Update work',
+      amiss: ['failed'],
+    })
+  })
+
+  it.each(['Read', 'mcp__other__update_work', 'mcp__plugin-chrome__click'])(
+    'another tool keeps its name: %s',
+    (name) => {
+      expect(lineOf(call('a', 'x', name), answer('a', 'ok')).head).toBe(name)
+    },
+  )
 })
