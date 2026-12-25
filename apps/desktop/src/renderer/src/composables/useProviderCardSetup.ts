@@ -126,7 +126,7 @@ export function useProviderCardSetup(
       if (setupReady.value) {
         settingUp.value = false
         // Signed in without the browser: the program that still waits for it is not needed.
-        if (nativeSetup.signingIn.value) await nativeSetup.cancel()
+        if (nativeSetup.signingIn.value) await nativeSetup.cancel(false)
       } else {
         const reading = signInAuth.value
         setupCheckFailure.value = checkRanOutOfTime(reading)
