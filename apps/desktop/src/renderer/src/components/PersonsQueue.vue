@@ -20,6 +20,8 @@ import {
   type StalledWorkRow,
 } from '../lib/persons-queue'
 import { sinceWords } from '../lib/queue-time'
+import { addressOf } from '../lib/rail-sections'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import {
   permissionOutcomes,
   permissionShortcutFor,
@@ -288,6 +290,12 @@ function workWords(row: PersonsQueueRow): string {
   return held === ''
     ? 'No piece of work is recorded for the conversation that asked.'
     : `The asker is working on ${held}. No related task is recorded.`
+}
+
+const cast = useWhoCalledWhom()
+/** The number of the conversation that asks, as the list of conversations shows it. */
+function numberOf(row: PersonsQueueRow): string | undefined {
+  return addressOf(cast.listedConversations.value?.find((one) => one.sessionId === row.sessionId))
 }
 
 function hasDetails(row: PersonsQueueRow): boolean {
@@ -592,12 +600,18 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
               <span v-if="hop.did !== null" class="pq-did" data-cy="persons-queue-did">{{
                 DID_WORDS[hop.did]
               }}</span>
+              <strong
+                v-if="index === row.chain.length - 1 && numberOf(row)"
+                class="pq-of"
+                :data-cy="`persons-queue-of-${row.key}`"
+                >{{ numberOf(row) }}</strong
+              >
             </li>
           </ol>
           <!-- 🔴 **737 · `734` F-2 — two conversations of one agent, told apart** (`namesakesIn`):
                beside the name and OUTSIDE the chain, whose hops say only what the host named. -->
           <p
-            v-if="namesakes.has(row.key)"
+            v-if="!numberOf(row) && namesakes.has(row.key)"
             class="pq-namesake"
             :data-cy="`persons-queue-namesake-${row.key}`"
           >
