@@ -152,6 +152,28 @@ function detach(session: Session): void {
   session.waits.clear()
 }
 
+/**
+ * Says for each event which streamed words before it need not be told any more: a message takes the
+ * place of the words it came in, as in the app's record. A turn that ends without one leaves them.
+ */
+function wordsAMessageReplaces(): (n: number, event: RuntimeEvent) => readonly number[] {
+  let words: number[] = []
+  let isOver = false
+  return (n, event) => {
+    if (event.type === 'assistant_delta') {
+      if (isOver) words = []
+      isOver = false
+      words.push(n)
+      return []
+    }
+    isOver = true
+    const isTheMessage = event.type === 'assistant_message' && event.parentToolCallId === undefined
+    const replaced = isTheMessage ? words : []
+    if (isTheMessage || event.type === 'turn') words = []
+    return replaced
+  }
+}
+
 function forgetUpTo(session: Session, n: number): void {
   for (const one of session.untaken.keys()) if (one <= n) session.untaken.delete(one)
 }
@@ -356,6 +378,7 @@ export function turnOperations(deps: {
           const tell = (extra: object) =>
             bridge.current?.link.tell(`event:${key}`, { state: stateOf(handle), ...extra })
           let n = 0
+          const replaced = wordsAMessageReplaces()
           started.told = (async () => {
             try {
               for await (const said of handle.events()) {
@@ -364,6 +387,7 @@ export function turnOperations(deps: {
                 const told = ++n
                 const on = bridge.current?.link
                 started.untaken.set(told, { event, on, at: performance.now() })
+                for (const word of replaced(told, event)) started.untaken.delete(word)
                 void on
                   ?.ask(`event:${key}`, {
                     state: stateOf(handle),
