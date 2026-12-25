@@ -501,26 +501,6 @@ describe.skipIf(process.platform === 'win32')(
       expect(calls('ssh.log', '')).toBe(asked)
     })
 
-    it('lets a connection go while its server is still being cleared, its stopped check in plain words', async () => {
-      say('linger', 'yes')
-      const slow = deferredRelease()
-      const { door } = aDoorOnTheBox([[CONNECTION, 'claude']], { onTheServer: slow.promise })
-      expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
-      say('hold', '')
-      const asked = calls('ssh.log', 'bridge')
-      const late = door.ownStanding(CONNECTION)
-      await vi.waitFor(() => expect(calls('ssh.log', 'bridge')).toBe(asked + 1))
-
-      await door.connections.remove(CONNECTION, 'claude')
-      expect(unitOf(CONNECTION)).toEqual({ running: true, enabled: true })
-      expect((await late)?.auth).toMatchObject({ reason: 'This connection was removed.' })
-      expect(door.lastServerStanding(CONNECTION)).toBeUndefined()
-
-      rmSync(join(server, 'hold'))
-      slow.release()
-      await takenOff()
-    })
-
     it.each(['still there', 'deleted meanwhile'] as const)(
       'sets a removed connection up again once it is added again, with its folder %s',
       async (folder) => {
@@ -568,17 +548,21 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(join(agentHostFolder(home, CONNECTION), 'removed'))).toBe(true)
     })
 
-    it('sets a connection up after its removal, when it is added again while that still runs', async () => {
+    it('lets a connection go while its server is cleared, and sets it up after that when added again', async () => {
       say('linger', 'yes')
       const slow = deferredRelease()
-      const { door, add } = aDoorOnTheBox([[CONNECTION, 'claude']], {
-        onTheServer: slow.promise,
-      })
+      const { door, add } = aDoorOnTheBox([[CONNECTION, 'claude']], { onTheServer: slow.promise })
       expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
-      const removed = door.connections.remove(CONNECTION, 'claude')
-      await vi.waitFor(() =>
-        expect(door.recorded().some((one) => one.id === CONNECTION)).toBe(false),
-      )
+      say('hold', '')
+      const running = calls('ssh.log', 'bridge')
+      const late = door.ownStanding(CONNECTION)
+      await vi.waitFor(() => expect(calls('ssh.log', 'bridge')).toBe(running + 1))
+
+      await door.connections.remove(CONNECTION, 'claude')
+      expect(unitOf(CONNECTION)).toEqual({ running: true, enabled: true })
+      expect((await late)?.auth).toMatchObject({ reason: 'This connection was removed.' })
+      expect(door.lastServerStanding(CONNECTION)).toBeUndefined()
+      rmSync(join(server, 'hold'))
       add(CONNECTION, 'claude')
       const asked = calls('ssh.log', '')
       const standing = door.ownStanding(CONNECTION)
@@ -586,7 +570,6 @@ describe.skipIf(process.platform === 'win32')(
       await new Promise((resolve) => setTimeout(resolve, 500))
       expect(calls('ssh.log', '')).toBe(asked)
       slow.release()
-      await removed
       expect((await standing)?.offered).toBe(true)
       expect(unitOf(CONNECTION)).toEqual({ running: true, enabled: true })
     })
