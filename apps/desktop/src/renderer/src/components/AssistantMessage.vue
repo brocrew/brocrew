@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import MarkdownWords from './MarkdownWords.vue'
@@ -25,6 +25,8 @@ const props = defineProps<{
   documents?: readonly string[]
   /** Draw question choices only when the conversation can take a message. */
   canAnswer?: boolean
+  /** The person has replied after this message, so its choices are spent. */
+  replied?: boolean
   /** This conversation's paths. Absent: a path in the reply stays plain text. */
   paths?: PathsHere | null
 }>()
@@ -36,6 +38,7 @@ const emit = defineEmits<{
   answer: [text: string]
 }>()
 
+const canChoose = computed(() => props.canAnswer === true && props.replied !== true)
 const choices = computed(() =>
   props.item.streaming ? [] : questionsWithChoices(props.item.questions),
 )
@@ -44,6 +47,13 @@ const questionsWithoutProse = computed(() =>
 )
 /** Block repeated presses until the transcript records the reply and disables the choices. */
 const pressed = ref<string | null>(null)
+// The reply was taken back while it waited: every choice is open again.
+watch(
+  () => props.replied === true,
+  (replied) => {
+    if (!replied) pressed.value = null
+  },
+)
 
 function choose(question: AskedWithoutWaiting, option: string): void {
   if (pressed.value !== null) return
@@ -55,11 +65,11 @@ function choose(question: AskedWithoutWaiting, option: string): void {
 const displayedQuestions = computed(() =>
   questionsWithoutProse.value.length > 0
     ? questionsWithoutProse.value
-    : props.canAnswer === true
+    : canChoose.value
       ? choices.value
       : [],
 )
-const showChoices = computed(() => props.canAnswer === true && choices.value.length > 0)
+const showChoices = computed(() => canChoose.value && choices.value.length > 0)
 
 function choicesReading(question: AskedWithoutWaiting): QuestionCardReading {
   const choices = showChoices.value ? (question.options ?? []) : []

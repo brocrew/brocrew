@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { nextTick, reactive } from 'vue'
 import AssistantMessage from '../../src/renderer/src/components/AssistantMessage.vue'
+import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
+import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 import { mount, unmountAll } from './harness'
 
 /**
@@ -94,4 +96,28 @@ describe('the choices of a question asked without waiting', () => {
     expect(m.all('asked-choice')).toHaveLength(0)
     expect(m.all('asked-without-waiting')).toHaveLength(0)
   })
+})
+
+it('an answer cancelled while it waited opens every choice again, and each press sends once', async () => {
+  const state = reactive(createTranscript())
+  applyEvent(state, { type: 'assistant_message', text: 'Which database?', questions: ONE })
+  const sent = vi.fn<(text: string) => void>()
+  const m = mount(TranscriptView, { items: state.items, canSendAnswers: true, onSendAnswer: sent })
+  const press = (index: number) => (m.all('asked-choice')[index] as HTMLButtonElement).click()
+  press(0)
+  press(1)
+  await nextTick()
+  expect(sent.mock.calls).toEqual([['Postgres']])
+
+  const waiting = { messageId: 'answer', kind: 'work', text: 'Postgres' } as const
+  applyEvent(state, { type: 'message_queued', ...waiting })
+  await nextTick()
+  expect(m.all('asked-choice')).toHaveLength(0)
+
+  applyEvent(state, { type: 'message_unqueued', ...waiting, reason: 'cancelled' })
+  await nextTick()
+  expect(m.all('asked-pressed')).toHaveLength(0)
+  press(1)
+  await nextTick()
+  expect(sent.mock.calls).toEqual([['Postgres'], ['SQLite']])
 })

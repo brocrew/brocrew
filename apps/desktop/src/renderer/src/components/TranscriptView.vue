@@ -471,7 +471,8 @@ defineExpose({ focusItem })
           :who="props.who"
           :documents="documentsNamed"
           :paths="props.paths"
-          :can-answer="props.canSendAnswers && !answeredAssistantIds.has(row.item.id)"
+          :can-answer="props.canSendAnswers"
+          :replied="answeredAssistantIds.has(row.item.id)"
           @open-document="(resourceId) => $emit('openDocument', resourceId)"
           @answer="(text) => (onAnswer(row.item.id), $emit('sendAnswer', text))"
         />

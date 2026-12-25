@@ -22,6 +22,7 @@ import { workIsWith } from '../lib/where-the-work-is'
 import { fromOutside, inACard, THIS_CONVERSATION } from '../lib/from-outside'
 import { MESSAGE_KIND_WORD } from '../lib/outgoing-card'
 import { isOnlyAStopWord } from '../lib/a-stop-word'
+import { heldForAnother } from '../lib/held-for-another'
 
 /**
  * A message the user wrote while a turn was running and has NOT been sent (077).
@@ -199,17 +200,15 @@ const heading = computed(() => {
  * so this asks the question the other way round: the controls are offered only on a row whose
  * words nothing on the event attributes to anybody but the person.
  */
+// 🔴 **688 · R22 — BroBot's plan go-ahead is one too.** ⛔ *Put it back in the composer* would load
+// BroBot's sentence into the person's draft to be sent under their name, and *Cancel it* is the
+// PERSON's control over the PERSON's words. ⚑ The go-ahead has its own control (R33) — see
+// {@link goAhead}.
 const theirs = computed(
   () =>
-    props.item.report !== undefined ||
-    props.item.relayed === true ||
+    heldForAnother(props.item) ||
     // The question is settled while its answer is still on the way.
-    props.item.appNotice === 'an-answer-to-a-question' ||
-    // 🔴 **688 · R22 — and BroBot's plan go-ahead.** ⛔ *Put it back in the composer* would load
-    // BroBot's sentence into the person's draft to be sent under their name, and *Cancel it* is
-    // the PERSON's control over the PERSON's words. ⚑ The go-ahead has its own control instead
-    // (R33) — see {@link goAhead}.
-    props.item.goAhead === true,
+    props.item.appNotice === 'an-answer-to-a-question',
 )
 
 /**
