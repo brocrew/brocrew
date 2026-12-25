@@ -2,6 +2,7 @@ import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
 import {
   aServerNotReached,
   numberInRow,
+  RemoteSessionDisconnected,
   rowOfEvent,
   rowsOfLife,
   theKeyAfter,
@@ -115,6 +116,8 @@ export class ServerConversationRecovery {
   private readonly toClose = new Set<string>()
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
+  /** Met after a restart, but what was handed over could not all be written yet. */
+  private readonly halfMet = new Set<string>()
   /**
    * The put-aways under way: whoever starts a conversation meanwhile waits for the same one, so
    * none is still closing by key once its next program is launched under it.
@@ -696,7 +699,8 @@ export class ServerConversationRecovery {
         )
           this.host.deliver(session, status.ending)
       }
-      for (const event of undelivered) {
+      const firstMeeting = !live || this.halfMet.has(sessionId)
+      const takeIn = (event: RuntimeEvent) => {
         if (
           event.type === 'turn' ||
           (event.type === 'status' && TURN_ENDINGS.has(event.state)) ||
@@ -708,6 +712,21 @@ export class ServerConversationRecovery {
         if (kept !== undefined && store.holdsRow?.(kept)) wasStored(event)
         else this.host.deliver(session, event)
       }
+      try {
+        for (const event of undelivered) takeIn(event)
+      } catch (error) {
+        if (!(error instanceof RemoteSessionDisconnected)) throw error
+        // It is met again at the next look, which is handed the rest.
+        handle.tookWhatWasHandedOver()
+        if (live) live.handle = handle
+        if (firstMeeting) this.halfMet.add(sessionId)
+        session.liveness.disconnect()
+        answered = false
+        failure = error.message
+        this.sayWhyNot(sessionId, failure)
+        return look(true)
+      }
+      this.halfMet.delete(sessionId)
       recoverFinished()
       handle.tookWhatWasHandedOver()
       if (live) {
@@ -761,15 +780,15 @@ export class ServerConversationRecovery {
         // Archived or stopped by Emergency stop while its server was away: its program ends now, as
         // it would have then, and what waits in it goes in once it is restored or resumed.
         const archived = this.host.keptStopped(sessionId)
-        if (this.toClose.has(sessionId) || (!live && archived)) {
+        if (this.toClose.has(sessionId) || (firstMeeting && archived)) {
           // What waits is handed on to its next program, not to this one.
           session.holdingQueue += 1
-          if (!live && !archived) this.host.putBackWhatWaitedForThisStart(session)
+          if (firstMeeting && !archived) this.host.putBackWhatWaitedForThisStart(session)
           await this.host.close(sessionId)
           return this.host.recordedHandover(sessionId, sink)
         }
         // What waited as BroCrew was closed goes in, as at any other start.
-        if (!live) this.host.putBackWhatWaitedForThisStart(session)
+        if (firstMeeting) this.host.putBackWhatWaitedForThisStart(session)
         // Nothing else starts the queue of a conversation met again idle. A notice that work it gave
         // is unconfirmed goes whatever else is held.
         if (
