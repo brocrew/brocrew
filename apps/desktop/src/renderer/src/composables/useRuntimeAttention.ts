@@ -1,7 +1,7 @@
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import { computed, onUnmounted, ref, watch, type Ref } from 'vue'
 import type { AgentStore } from '../lib/agent-store'
-import { conversationAndHelpers, owedHere, owedSummary } from '../lib/owed-here'
+import { conversationAndHelpers, owedSummary } from '../lib/owed-here'
 import type { ClientDesktopApi } from '../../../shared/client-api'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { limitsDisplayLane, type LimitsDisplayState } from '../lib/limits-display'
@@ -75,7 +75,8 @@ export function useRuntimeAttention({
    * The main process's count: the rail badge and the page header total use it; rows use local
    * reads.
    */
-  const waitingCount = useWaitingCount(desktop.waitingCount)
+  const waiting = useWaitingCount(desktop.waitingCount)
+  const waitingCount = computed(() => waiting.value?.count ?? null)
 
   /** The conversation on screen and its helpers: whose cards its Waiting on you tab draws. */
   const cast = useWhoCalledWhom()
@@ -84,10 +85,13 @@ export function useRuntimeAttention({
       ? new Set<string>()
       : conversationAndHelpers(cast.reading.value, activeId.value),
   )
-  /** Its tab's count: what those conversations owe, as the page's pills count it. */
-  const waitingInActive = computed(() =>
-    owedHere(persons, agentStore.identities.value, waitingHere.value, activeAndHelpers.value),
-  )
+  /** The tab takes its conversations from the same count that the rail shows whole. */
+  const waitingInActive = computed(() => {
+    const within = activeAndHelpers.value
+    const reading = waiting.value
+    if (reading === null) return undefined
+    return [...within].reduce((sum, id) => sum + (reading.byConversation[id] ?? 0), 0)
+  })
 
   /** The summary Waiting on you and the rail share, decided where the page's own is. */
   const homeNeedsYou = computed(() =>

@@ -1,3 +1,9 @@
+import type { WaitingCountReading } from '../../shared/attention-signals'
+
+export interface CountedWaiting extends WaitingCountReading {
+  readonly unread: number
+}
+
 /**
  * 731 · **How much waits on the person, kept in the main process** — one number with one owner, read
  * by the Dock and by every window, with or without a window open.
@@ -8,8 +14,7 @@
  * second copy: the number is what the last read said.
  */
 export class WaitingCount {
-  private last: number | null = null
-  private lastUnread = 0
+  private last: CountedWaiting | null = null
   private armed: ReturnType<typeof setImmediate> | null = null
   private closed = false
   /** A read served by the window worker is in flight; a move meanwhile reads once more after it. */
@@ -21,10 +26,8 @@ export class WaitingCount {
   private started = false
 
   constructor(
-    private readonly read: () => number | Promise<number>,
-    private readonly moved: (count: number, unread: number) => void,
-    /** How many rows the number just read could not read: zero for a complete read. */
-    private readonly rowsUnread: () => number = () => 0,
+    private readonly read: () => CountedWaiting | Promise<CountedWaiting>,
+    private readonly moved: (reading: CountedWaiting) => void,
   ) {}
 
   /** The person's queue (or what it is read from) moved: read once the loop has finished. */
@@ -39,20 +42,20 @@ export class WaitingCount {
 
   /** The number now, read once, and told if it, or the rows it could not read, are not as last told. */
   tell(): number | null {
-    if (this.closed) return this.last
+    if (this.closed) return this.last?.count ?? null
     this.started = true
     if (this.reading) {
       this.readAgain = true
-      return this.last
+      return this.last?.count ?? null
     }
-    let read: number | Promise<number>
+    let read: CountedWaiting | Promise<CountedWaiting>
     try {
       read = this.read()
     } catch (error) {
       console.warn(`runtime host could not count what waits on a person: ${String(error)}`)
-      return this.last
+      return this.last?.count ?? null
     }
-    if (typeof read === 'number') return this.settle(read)
+    if (!('then' in read)) return this.settle(read)
     // Card 359 · served by the window worker: the number is told when the read settles, and the
     // last one stands meanwhile. A failed read keeps it and tries once more, never in a loop.
     this.reading = true
@@ -74,17 +77,24 @@ export class WaitingCount {
         this.readAgain = false
         this.tell()
       })
-    return this.last
+    return this.last?.count ?? null
   }
 
-  private settle(count: number): number {
-    const unread = this.rowsUnread()
-    if (count !== this.last || unread !== this.lastUnread) {
-      this.last = count
-      this.lastUnread = unread
-      this.moved(count, unread)
+  private settle(reading: CountedWaiting): number {
+    const last = this.last
+    if (
+      last === null ||
+      reading.count !== last.count ||
+      reading.unread !== last.unread ||
+      Object.keys(reading.byConversation).length !== Object.keys(last.byConversation).length ||
+      Object.entries(reading.byConversation).some(
+        ([id, count]) => last.byConversation[id] !== count,
+      )
+    ) {
+      this.last = reading
+      this.moved(reading)
     }
-    return count
+    return reading.count
   }
 
   close(): void {
@@ -112,21 +122,28 @@ export function waitingTotal(parts: WaitingParts): number {
   return parts.queue + parts.incidents + parts.undriven + parts.providers + parts.unrouted
 }
 
-interface Walked {
-  readonly rows: readonly { readonly piece: string }[]
+interface Walked<Row extends { readonly piece: string }> {
+  readonly rows: readonly Row[]
   readonly rowsUnread: number
   readonly ledgersSkipped?: number
 }
 
 /** The work list's other pieces beside its incidents, each once, and what none of the reads could read. */
-export function theWorkListsPieces(incidents: Walked, ...others: readonly Walked[]) {
+export function theWorkListsPieces<Row extends { readonly piece: string }>(
+  incidents: Walked<{ readonly piece: string }>,
+  ...others: readonly Walked<Row>[]
+) {
   const listed = new Set(incidents.rows.map((one) => one.piece))
-  const undriven = new Set(
-    others.flatMap((walk) => walk.rows.map((one) => one.piece)).filter((one) => !listed.has(one)),
+  const undriven = others.flatMap(({ rows }) =>
+    rows.filter(({ piece }) => {
+      if (listed.has(piece)) return false
+      listed.add(piece)
+      return true
+    }),
   )
   const unread = [incidents, ...others].reduce(
     (sum, walk) => sum + walk.rowsUnread + (walk.ledgersSkipped ?? 0),
     0,
   )
-  return { undriven: undriven.size, unread }
+  return { undriven, unread }
 }

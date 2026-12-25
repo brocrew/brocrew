@@ -1,18 +1,19 @@
 import { effectScope, nextTick } from 'vue'
 import { describe, expect, it } from 'vitest'
+import type { WaitingCountBridge } from '../src/shared/attention-signals'
 import { useWaitingCount } from '../src/renderer/src/composables/useWaitingCount'
 
 function main(first: number | null) {
-  const listeners = new Set<(count: number) => void>()
+  const listeners = new Set<Parameters<WaitingCountBridge['onWaitingCount']>[0]>()
   return {
     bridge: {
-      read: async () => first,
-      onWaitingCount: (listener: (count: number) => void) => {
+      read: async () => (first === null ? null : { count: first, byConversation: { own: first } }),
+      onWaitingCount: (listener) => {
         listeners.add(listener)
         return () => listeners.delete(listener)
       },
-    },
-    push: (count: number) => listeners.forEach((listener) => listener(count)),
+    } satisfies WaitingCountBridge,
+    push: (count: number) => listeners.forEach((listener) => listener(count, { helper: count })),
     listening: () => listeners.size,
   }
 }
@@ -25,9 +26,9 @@ describe('the number the window shows for what waits on the person', () => {
     expect(count.value).toBeNull()
     await nextTick()
     await Promise.resolve()
-    expect(count.value).toBe(4)
+    expect(count.value).toEqual({ count: 4, byConversation: { own: 4 } })
     m.push(6)
-    expect(count.value).toBe(6)
+    expect(count.value).toEqual({ count: 6, byConversation: { helper: 6 } })
     scope.stop()
     expect(m.listening()).toBe(0)
   })
@@ -38,6 +39,6 @@ describe('the number the window shows for what waits on the person', () => {
     m.push(9)
     await Promise.resolve()
     await Promise.resolve()
-    expect(count.value).toBe(9)
+    expect(count.value).toEqual({ count: 9, byConversation: { helper: 9 } })
   })
 })

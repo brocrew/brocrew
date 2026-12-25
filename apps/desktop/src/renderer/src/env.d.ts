@@ -1,3 +1,4 @@
+import type { WaitingCountBridge } from '../../shared/attention-signals'
 import type { LoggingClient } from '../../shared/logging'
 import type { HandedPath, SentFile } from '../../shared/attachment-contracts'
 import type { ProviderSetupBridge } from '../../shared/provider-setup'
@@ -52,10 +53,7 @@ declare global {
       recordPagePerformance: (report: PagePerformanceReport) => Promise<PageReportAnswer>
       /** 🔴 **B1 · updates** — every call answers the new snapshot (`shared/updates.ts`). */
       updates: UpdatesBridge
-      waitingCount: {
-        read: () => Promise<number | null>
-        onWaitingCount: (listener: (count: number) => void) => () => void
-      }
+      waitingCount: WaitingCountBridge
       attentionPreference: {
         read: () => Promise<boolean>
         write: (signals: boolean) => Promise<boolean>

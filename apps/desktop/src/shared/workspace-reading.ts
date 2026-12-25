@@ -1,3 +1,4 @@
+import type { WaitingByConversation } from './attention-signals'
 import type { LedgerWalk } from './question-contracts'
 
 // ⚑ **TYPES and nothing else from the workspace package** (567) — `who-called-whom.ts`' rule, kept
@@ -86,6 +87,8 @@ export interface WorkspaceReading {
    * it.
    */
   readonly needsYou: OneCount
+  /** The same waiting rows, counted by the conversation that asked. */
+  readonly waitingByConversation: WaitingByConversation
 }
 
 /**

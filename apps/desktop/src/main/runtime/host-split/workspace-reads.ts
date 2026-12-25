@@ -164,17 +164,25 @@ export class WorkspaceReads {
 
   private readWorkspaceComposed(): WorkspaceReading {
     const waiting = listsWaitingOnAPerson(this.host.deps().store)
-    const needsAPerson: Readonly<
-      Record<WhatNeedsAPerson, LedgerWalk<unknown> | readonly unknown[]>
-    > = {
+    const needsAPerson = {
       'a-question': this.shown(waiting.questions, (row) => row.askedBy),
       'a-decision': this.shown(waiting.decisions, (row) => row.askedBy),
       'an-instruction-ask': this.host.instructionAsksNow(),
       // The agents' requests to register an MCP server, the read *Waiting on you* draws.
       'a-server-request': this.host.mcpServerRequestsNow(),
+    } satisfies Record<WhatNeedsAPerson, LedgerWalk<unknown> | readonly unknown[]>
+    const waitingByConversation = new Map<string, number>()
+    for (const id of [
+      ...needsAPerson['a-question'].rows.map((row) => row.askedBy),
+      ...needsAPerson['a-decision'].rows.map((row) => row.askedBy),
+      ...needsAPerson['an-instruction-ask'].map((row) => row.conversation),
+      ...needsAPerson['a-server-request'].map((row) => row.conversation),
+    ]) {
+      waitingByConversation.set(id, (waitingByConversation.get(id) ?? 0) + 1)
     }
     return {
       needsYou: countedTogether(Object.values(needsAPerson)),
+      waitingByConversation: Object.fromEntries(waitingByConversation),
       readAt: Date.now(),
     }
   }
