@@ -139,3 +139,50 @@ it('stops the timer when the disconnected conversation ends', async () => {
     await f.done()
   }
 })
+
+it.each(['the next check', 'Check again'] as const)(
+  'says at %s that the server was removed, and meets the same turn again once it is added again',
+  async (when) => {
+    const f = await disconnected()
+    const { serverFor } = f.door
+    const detail = () => f.sink.liveness.at(-1)?.detail
+    try {
+      Object.assign(f.door, { serverFor: () => undefined, removed: () => f.connection })
+      if (when === 'Check again') await f.app.checkServerStatus(f.id, f.sink)
+      else vi.advanceTimersByTime(30_000)
+      await vi.waitFor(() =>
+        expect(detail()).toBe('This server was removed. Start a new conversation to go on.'),
+      )
+      const told = f.sink.liveness.length
+      await f.app.recheckDisconnectedServers()
+      expect(f.sink.liveness).toHaveLength(told)
+
+      Object.assign(f.door, { serverFor, removed: () => undefined })
+      f.nextLink()
+      await f.app.recheckDisconnectedServers()
+      expect(f.sink.liveness.at(-1)).toMatchObject({ state: 'live' })
+      expect(detail()).toBeUndefined()
+      f.expectOriginalTurn(f.id)
+      expect(f.sent).not.toHaveBeenCalled()
+    } finally {
+      await f.done()
+    }
+  },
+)
+
+it('no longer says so once the server is added again but cannot be reached', async () => {
+  const f = await disconnected()
+  const { serverFor } = f.door
+  try {
+    Object.assign(f.door, { serverFor: () => undefined, removed: () => f.connection })
+    await f.app.recheckDisconnectedServers()
+    expect(f.sink.liveness.at(-1)?.detail).toContain('was removed')
+
+    Object.assign(f.door, { serverFor, removed: () => undefined })
+    await f.app.recheckDisconnectedServers()
+    expect(f.sink.liveness.at(-1)?.state).toBe('disconnected')
+    expect(f.sink.liveness.at(-1)?.detail ?? '').not.toContain('was removed')
+  } finally {
+    await f.done()
+  }
+})
