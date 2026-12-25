@@ -18,6 +18,7 @@ import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { RuntimeHost } from './helpers/test-host'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { recentActivity } from '../src/main/db/recent-activity'
+import { sinceView, sinceWords } from '../src/renderer/src/lib/recent-activity'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { RECENT_ACTIVITY_LINES } from '../src/shared/recent-activity'
 import { DIGEST_EVENT_TYPES, MAX_DIGEST_SPAN_MS } from '../src/shared/digest'
@@ -139,6 +140,16 @@ it('maps each per-piece act, preserves claims and sorts newest first without con
     })
   expect(JSON.stringify(result)).not.toContain('Private')
   expect(read()).toEqual(result)
+})
+
+it('an answer finished without a task is not called nothing, and a task reported done is counted', () => {
+  const said = () => sinceWords(sinceView(read(), 150)!, 150, 1000).split(' · ').slice(1)
+  append(200, { type: 'user_turn', text: 'Count the fictional loaves.' })
+  append(300, { type: 'assistant_message', text: 'There are nine.' })
+  append(301, { type: 'status', state: 'idle' })
+  expect(said()).toEqual(['no tasks reported done or failed'])
+  append(400, { type: 'work_replied', piece, outcome: 'done', summary: 'Baked', resources: [] })
+  expect(said()).toEqual(['1 reported done'])
 })
 
 it('a stopped line names who stopped the piece, not the agent that held it', () => {

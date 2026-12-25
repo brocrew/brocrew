@@ -133,8 +133,10 @@ export function sinceView(
 }
 
 /**
- * "Today, since 09:10 · 2 reported done · 1 failed". "Nothing finished or failed" is said only
- * over a whole, uncapped read: over any other, finding none is not knowing there was none.
+ * "Today, since 09:10 · 2 reported done · 1 failed". Only tasks an agent reported are counted: an
+ * answer finished in a conversation without a task is not among them, so an empty count names
+ * the tasks and never says that nothing finished. Even that is said only over a whole, uncapped
+ * read: over any other, finding none is not knowing there was none.
  */
 export function sinceWords(view: SinceView, since: number, now: number): string {
   const when = sameLocalDay(since, now)
@@ -145,7 +147,7 @@ export function sinceWords(view: SinceView, since: number, now: number): string 
     view.failed > 0 ? `${String(view.failed)} failed` : null,
   ].filter((part): part is string => part !== null)
   if (counts.length > 0) return `${when} · ${counts.join(' · ')}`
-  return view.partial || view.capped ? when : `${when} · nothing finished or failed`
+  return view.partial || view.capped ? when : `${when} · no tasks reported done or failed`
 }
 
 /** "W1.3 · Check the release notes", or the label alone when the piece has no title. */
