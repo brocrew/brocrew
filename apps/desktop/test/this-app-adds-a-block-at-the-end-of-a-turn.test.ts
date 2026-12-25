@@ -1130,6 +1130,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           'the input to arrive',
         )
         const sent = handedOver(pm).find((text) => text.includes('Go on without the list'))!
+        process.stderr.write('SENT-BEGIN\n' + sent + '\nSENT-END\n')
         // What the agent gets says less and nothing false: its open question stays, the list of
         // helpers is replaced by the pointer, and it is not told that nobody waits or that no work is open.
         expect(sent).toContain(question)
