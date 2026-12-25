@@ -38,7 +38,13 @@ export function indexesAtStart(
       settled()
     },
     exit(code) {
-      if (building) armTheLastResort(ELECTRON_EXIT_GRACE_MS)
+      if (building) {
+        try {
+          armTheLastResort(ELECTRON_EXIT_GRACE_MS)
+        } catch (error) {
+          console.error('BroCrew could not arm its last-resort exit:', error)
+        }
+      }
       app.exit(code)
     },
   }
