@@ -968,12 +968,20 @@ export class CodexSessionHandle implements SessionHandle {
     }
     this.requests.settle()
     await withTimeout(this.requests.drain(), CLOSE_FLUSH_TIMEOUT_MS)
-    if (this.machine.hasProviderWork) {
+    const hadTurn = this.machine.hasProviderWork
+    const asked: Promise<unknown>[] = []
+    if (hadTurn) {
       this.machine.requestInterrupt()
       const providerTurnId = this.currentTurn?.providerTurnId
-      if (providerTurnId) {
-        await withTimeout(this.sendInterruptRpc(providerTurnId), CLOSE_INTERRUPT_TIMEOUT_MS)
-      }
+      if (providerTurnId) asked.push(this.sendInterruptRpc(providerTurnId))
+    }
+    // Codex ends each command with all it started. Once Codex is gone, a command whose shell went
+    // with it can no longer be told from anything else that runs.
+    const threadId = this.machine.deliveredRef?.sessionId
+    if (threadId !== undefined)
+      asked.push(this.transport.request('thread/backgroundTerminals/clean', { threadId }))
+    await withTimeout(Promise.allSettled(asked), CLOSE_INTERRUPT_TIMEOUT_MS)
+    if (hadTurn) {
       this.currentTurn = null
       this.machine.forceEnd()
     }
