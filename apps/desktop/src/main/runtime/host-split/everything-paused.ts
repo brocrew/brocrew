@@ -15,6 +15,7 @@ interface EverythingPausedHost {
   slots(): ReadonlyMap<string, SessionSlot>
   /** Ends the wait of every conversation that would go on by itself after its program or a limit. */
   aPersonStoppedEveryTurn(): void
+  now(): number
   /** The conversations a server may still run since before a restart, which have no slot yet. */
   leftOnTheirServers(): readonly string[]
   /** Records a stop there that goes on to the server once it is met again. */
@@ -40,12 +41,15 @@ interface EverythingPausedHost {
  * The person's pause over every conversation. While it is on, a running turn finishes and no new
  * turn starts: what would start one is held in its queue, in order, and goes when it is lifted.
  * Stop now also interrupts every running turn, and Emergency stop also closes every conversation,
- * each through the window's own Stop and Close, on a server that is away once it is back.
+ * each through the window's own Stop and Close, on a server that is away once it is back. Both also
+ * end what would go on by itself after a sign-in change, whenever Resume is pressed.
  */
 export class EverythingPaused {
   private on: boolean | undefined
-  /** Turns that would start by themselves, kept for Resume. */
-  private readonly forResume: (() => unknown)[] = []
+  /** The carry-ons after a sign-in change that would start by themselves, kept for Resume. */
+  private readonly forResume: { readonly ends: () => void; readonly start: () => unknown }[] = []
+  /** When a person last pressed Stop now or Emergency stop. */
+  private lastStop = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly kept: () => PauseKept,
@@ -56,10 +60,18 @@ export class EverythingPaused {
     return (this.on ??= this.kept().read())
   }
 
-  /** While paused, keeps a turn that would start by itself for Resume, and says so. */
-  keepsForResume(start: () => unknown): boolean {
-    if (this.paused) this.forResume.push(start)
+  /**
+   * While paused, keeps a turn that would start by itself for Resume, and says so. A stop ends it
+   * with `ends`.
+   */
+  keepsForResume(ends: () => void, start: () => unknown): boolean {
+    if (this.paused) this.forResume.push({ ends, start })
     return this.paused
+  }
+
+  /** Whether a person pressed Stop now or Emergency stop since `at`, also if Resume came after. */
+  stoppedAfter(at: number): boolean {
+    return this.lastStop >= at
   }
 
   /** Does what the person pressed, and answers whether the pause is on. */
@@ -68,6 +80,8 @@ export class EverythingPaused {
     if (act === 'stopTurns' || act === 'endProcesses') {
       if (act === 'endProcesses') this.host.endProviderReads()
       this.host.aPersonStoppedEveryTurn()
+      this.lastStop = this.host.now()
+      for (const { ends } of this.forResume.splice(0)) ends()
       const all = [...this.host.slots().values()]
       const left = this.host.leftOnTheirServers()
       const settled = await Promise.allSettled(
@@ -105,7 +119,7 @@ export class EverythingPaused {
     this.kept().write(paused)
     this.on = paused
     if (paused) return
-    for (const start of this.forResume.splice(0)) start()
+    for (const { start } of this.forResume.splice(0)) start()
     for (const { session } of this.host.slots().values()) {
       if (session !== null) this.host.compactBeforeTheNextInput(session)
     }

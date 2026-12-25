@@ -5537,6 +5537,7 @@ export class RuntimeHost implements LiveHost {
   private readonly everythingPaused = new EverythingPaused(() => this.deps.pause ?? NOT_KEPT, {
     slots: () => this.slots,
     aPersonStoppedEveryTurn: () => this.cutTurnContinuations.aPersonStoppedEveryTurn(),
+    now: () => this.now(),
     leftOnTheirServers: (): readonly string[] => this.serverConversations.leftOnTheirServers(),
     stopOnceItsServerIsBack: (...args) => this.stopAsks.stopOnceItsServerIsBack(...args),
     closesOnceItsServerIsBack: (id): Promise<boolean> | false =>
@@ -7611,10 +7612,10 @@ export class RuntimeHost implements LiveHost {
   private async carryOnAfterARepair(
     sessionId: string,
     decided: RefusedInputReference,
+    refusedAt: number,
     continuation?: { readonly text: string; readonly ref: SessionRef },
   ): Promise<void> {
-    const again = () => this.carryOnAfterARepair(sessionId, decided, continuation)
-    if (this.everythingPaused.keepsForResume(again)) return
+    const again = () => this.carryOnAfterARepair(sessionId, decided, refusedAt, continuation)
     const itMay = (): HostedSession | null => {
       const slot = this.slots.get(sessionId)
       const session = slot?.session ?? null
@@ -7649,6 +7650,17 @@ export class RuntimeHost implements LiveHost {
         return null
       return session
     }
+    // A person's stop after the turn was refused ends it, whenever Resume comes, and says so unless
+    // it would not have gone on any more.
+    const ends = (): void => {
+      if (itMay() !== null) this.cutTurnContinuations.aPersonEndedItsCarryOn(sessionId)
+    }
+    const stopped = (): boolean => {
+      if (!this.everythingPaused.stoppedAfter(refusedAt)) return false
+      ends()
+      return true
+    }
+    if (stopped() || this.everythingPaused.keepsForResume(ends, again)) return
     const before = itMay()
     if (before === null) return
     try {
@@ -7658,7 +7670,7 @@ export class RuntimeHost implements LiveHost {
       console.warn(`runtime host did not carry ${sessionId} on: ${errorMessage(error)}`)
       return
     }
-    if (this.everythingPaused.keepsForResume(again)) return
+    if (stopped() || this.everythingPaused.keepsForResume(ends, again)) return
     const session = itMay()
     if (session !== before) return
     const turn: UserTurnEvent = {
@@ -7724,8 +7736,8 @@ export class RuntimeHost implements LiveHost {
       this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
-    carryOnAfterARepair: (sessionId, decided, continuation) =>
-      this.carryOnAfterARepair(sessionId, decided, continuation),
+    carryOnAfterARepair: (sessionId, decided, refusedAt, continuation) =>
+      this.carryOnAfterARepair(sessionId, decided, refusedAt, continuation),
     aReopenIsDecided: (sessionId) => this.aReopenIsDecided(sessionId),
   })
 
