@@ -60,7 +60,10 @@ export type FirstMessageCameTo =
       readonly tookItsPlace?: string
     }
 
-/** `press` lets the host claim a conversation running with no window; `again` claims nothing. */
+/**
+ * `press` lets the host claim a conversation running with no window. `again` does so only for one
+ * that was drawn here while nothing ran it.
+ */
 export type LookedBy = 'press' | 'again' | 'check-status'
 
 export type LaunchDoor = 'front-door' | 'sheet'

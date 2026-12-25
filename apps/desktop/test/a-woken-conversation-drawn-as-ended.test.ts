@@ -176,6 +176,7 @@ class Window {
       // ⚑ **D-017b** — a record whose fold ends is looked at again, through this door. ⚠️ Not
       // `kept`: {@link handed} is the claims' and the reopens' record, and a look is neither.
       look: (input) => run('look', { ...input }),
+      release: (input) => run('release', { ...input }),
       claim: async (input) => {
         const answered = await run<ResumedSession>('claim', { ...input })
         if (this.inTheGap !== null) await this.inTheGap()
@@ -717,6 +718,8 @@ describe('653 · a woken conversation drawn as ended', () => {
       expect(drawn(store, worker).phase).toBe('recorded')
 
       await host.resumeSession(worker, null)
+      await waitFor(() => store.isLive(worker), 'the window that shows it to hold it')
+      await store.release(worker)
       holdTheWokenTurn()
       expect(
         (

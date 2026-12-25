@@ -18,6 +18,10 @@ import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import {
+  turnsTakenWithoutThisWindow,
+  type SessionRecord,
+} from '../src/renderer/src/lib/session-record'
+import {
   type ResumedSession,
   type RuntimeBridge,
   type RuntimeCommand,
@@ -38,8 +42,9 @@ const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/m
  * starts nothing. What it may TAKE is narrow and it is the whole of what this file measures:
  *
  *  - a conversation this window already owns is attached, press or no press;
- *  - a conversation running with no window is taken only when the caller PRESSED (`claim` is
- *    exactly `true` on the wire), and by the claim's own rule (nobody owns it);
+ *  - a conversation running with no window is taken only when the caller claims it (`claim` is
+ *    exactly `true` on the wire), and by the claim's own rule (nobody owns it). The window claims
+ *    on a press, and on a look again at one the person pressed while nothing ran it;
  *  - every other conversation is drawn from its ledger, `recorded`: nothing running it, one another
  *    window has open, one still settling a stop, and one whose provider has said it is over.
  *
@@ -579,6 +584,60 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
         expect(windowStore.isLive(sessionId)).toBe(false)
       })
 
+      const aStoreOver = (win: AWindow) => {
+        wins.push(win)
+        const windowStore = createSessionStore(win.bridge())
+        stops.push(() => windowStore.dispose())
+        return windowStore
+      }
+      /** The app starts it with no window, as after a restart or for another agent's message. */
+      const startsWithNoWindow = async (sessionId: string): Promise<void> => {
+        await host.resumeSession(sessionId, null)
+        handles.set(sessionId, provider().latest())
+        await agentSays(sessionId, 'going on by itself')
+      }
+
+      it('a stopped conversation on screen that starts again with no window is this window’s, and one another window starts is not', async () => {
+        const win = new AWindow(host)
+        const windowStore = aStoreOver(win)
+        const woken = await openThenEnded()
+        const taken = await openThenEnded()
+
+        expect(await windowStore.look(woken)).toBe(woken)
+        expect(windowStore.isLive(woken)).toBe(false)
+        await startsWithNoWindow(woken)
+        await waitFor(() => windowStore.isLive(woken), 'the window to hold it')
+        expect(isUnclaimed(woken)).toBe(false)
+        expect(turnsTakenWithoutThisWindow(windowStore.get(woken) as SessionRecord)).toBeNull()
+
+        // The control: another window has it, and keeps it.
+        expect(await windowStore.look(taken)).toBe(taken)
+        await host.resumeSession(taken, two)
+        handles.set(taken, provider().latest())
+        await agentSays(taken, 'going on over there')
+        await letItSettle()
+        expect(windowStore.isLive(taken)).toBe(false)
+        await agentSays(taken, 'still fed there')
+        await waitFor(() => said(two.events(), 'still fed there'), 'the other window to be fed')
+      })
+
+      it('one that had been reopened before and is handed back stays nobody’s', async () => {
+        const win = new AWindow(host)
+        const windowStore = aStoreOver(win)
+        const sessionId = await openThenEnded()
+        await startsWithNoWindow(sessionId)
+
+        expect(await windowStore.look(sessionId)).toBe(sessionId)
+        expect(windowStore.get(sessionId)?.liveFrom).not.toBeNull()
+        await windowStore.release(sessionId)
+        await waitFor(() => win.looks.length === 2, 'the look again to reach the host')
+        expect(win.looks[1]).toEqual({ sessionId, claim: false })
+        await agentSays(sessionId, 'said after it was handed back')
+        await letItSettle()
+        expect(isUnclaimed(sessionId)).toBe(true)
+        expect(windowStore.isLive(sessionId)).toBe(false)
+      })
+
       it('a conversation this window already feeds sends no look at all, and one it does not feed sends one', async () => {
         const win = new AWindow(host)
         wins.push(win)
@@ -735,7 +794,7 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
       expect(win.stoppedLooking).toEqual(['sess_a'])
     })
 
-    it('a press whose page a held event reaches past looks again once, and that look asks as no press and never chains', async () => {
+    it('a press on a conversation nothing ran, whose page a held event reaches past, looks again once, and that look claims as the press did and never chains', async () => {
       const win = aWindow()
       const pressing = win.store.look('sess_a')
       const first = await win.gate(0)
@@ -747,9 +806,9 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
       expect(await pressing).toBe('sess_a')
       expect(win.store.get('sess_a')?.nextOrdinal).toBe(3)
 
-      // The one look again: not a press.
+      // The one look again: the person pressed it, and nothing ran it then.
       const second = await win.gate(1)
-      expect(win.looks[1]).toEqual({ sessionId: 'sess_a', claim: false })
+      expect(win.looks[1]).toEqual({ sessionId: 'sess_a', claim: true })
       // Another event arrives while THAT look is in the air, and it must not earn a third.
       win.emit(eventFor('sess_a', 11))
       second.answer(recordedPage('sess_a'))
@@ -757,18 +816,48 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
       await letItSettle()
       expect(win.looks).toEqual([
         { sessionId: 'sess_a', claim: true },
-        { sessionId: 'sess_a', claim: false },
+        { sessionId: 'sess_a', claim: true },
       ])
       expect(win.store.get('sess_a')?.earlyEvents).toEqual([])
 
+      // A row written before the program is up is followed by a later one, and that look claims too.
+      win.emit(eventFor('sess_a', 12))
+      await win.gate(2)
+      expect(win.looks[2]).toEqual({ sessionId: 'sess_a', claim: true })
+
       // The control: an event the page already carries earns no look again at all.
       const covered = win.store.look('sess_b')
-      const gateB = await win.gate(2)
+      const gateB = await win.gate(3)
       win.emit(eventFor('sess_b', 2))
       gateB.answer(recordedPage('sess_b'))
       expect(await covered).toBe('sess_b')
       await letItSettle()
-      expect(win.looks).toHaveLength(3)
+      expect(win.looks).toHaveLength(4)
+    })
+
+    it('a person who leaves while the look again is out has it let go, and one who left before a row came takes nothing with it', async () => {
+      const win = aWindow()
+      const open = async (sessionId: string, nth: number): Promise<void> => {
+        const pressing = win.store.look(sessionId)
+        ;(await win.gate(nth)).answer(recordedPage(sessionId))
+        await pressing
+      }
+      await open('sess_a', 0)
+      win.emit(eventFor('sess_a', 10))
+      const again = await win.gate(1)
+      win.store.forget('sess_a')
+      win.emit(eventFor('sess_a', 11))
+      again.answer(recordedPage('sess_a'))
+      await waitFor(() => win.store.get('sess_a') === null, 'the record to be let go')
+      expect(win.stoppedLooking).toEqual(['sess_a'])
+      expect(win.looks).toHaveLength(2)
+
+      await open('sess_b', 2)
+      win.store.keepUntilShown('sess_b')
+      win.store.forget('sess_b')
+      win.emit(eventFor('sess_b', 10))
+      await win.gate(3)
+      expect(win.looks[3]).toEqual({ sessionId: 'sess_b', claim: false })
     })
 
     it('a refused look drops what it held, says why, does not ask again, and the next look clears the sentence', async () => {

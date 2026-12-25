@@ -14,6 +14,7 @@ import {
   acceptEvent,
   acceptLiveness,
   adoptSession,
+  drawnWhileNothingRanIt,
   foldHeldEvents,
   openWindow,
   readableError,
@@ -530,6 +531,11 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
         return sessionId
       }
       const holding = slot(sessionId)
+      // A life that begins while the conversation is on screen is this window's, as if it were
+      // pressed now. One handed back, or that the person has just left, is not.
+      const claim =
+        by === 'press' ||
+        (by === 'again' && drawnWhileNothingRanIt(holding) && !leftWhileBusy.has(sessionId))
       const providerReadAt = providerBlocks.beginRead()
       // Hold events while the page is read, as `resume` does.
       holding.handover += 1
@@ -538,7 +544,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       try {
         const handed = await bridge.look({
           sessionId,
-          claim: by === 'press',
+          claim,
           ...(by === 'check-status' ? { checkStatus: true } : {}),
         })
         const into = handed.sessionId === sessionId ? holding : slot(handed.sessionId)
