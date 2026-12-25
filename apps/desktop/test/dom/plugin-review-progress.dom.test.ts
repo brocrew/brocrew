@@ -344,7 +344,7 @@ it('retains the action and producer detail on a failed review', async () => {
   })
   await vi.waitFor(() => expect(m.all('plugins-error')).toHaveLength(1))
   expect(m.q('plugins-error').textContent).toBe(
-    "Couldn't review install of Chrome. The Settings request failed before a reply was received. Try again.",
+    "Couldn't install Chrome. The Settings request failed before a reply was received. Try again.",
   )
   expect(f.listeners.size).toBe(0)
 })

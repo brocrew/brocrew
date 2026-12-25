@@ -384,7 +384,7 @@ it.each([
     m.q('plugin-review-update').click()
     await vi.waitFor(() => expect(m.all('plugins-error')).toHaveLength(1))
     const text = m.q('plugins-error').textContent!
-    expect(text).toContain('review update of Chrome')
+    expect(text).toContain("Couldn't update Chrome.")
     expect(text.split(detail)).toHaveLength(2)
   },
 )
