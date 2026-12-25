@@ -11,6 +11,7 @@ import { draftKey, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 import { META, mount } from './harness'
+import { nextTick } from 'vue'
 
 /**
  * A provider can take many seconds to start before it takes a first message. The conversation is on
@@ -184,3 +185,68 @@ it.each(PAGES)('a first message from the %s page that is refused leaves no row',
   await expect.poll(() => view.q('transcript').innerText).not.toContain(FIRST)
   expect((view.q('prompt-input') as HTMLTextAreaElement).value).toBe(FIRST)
 })
+
+it.each([
+  ['pressed', 'after it'],
+  ['pressed', 'before Send'],
+  ['not pressed', 'before Send'],
+] as const)(
+  'New conversation, %s while the first one starts, with a model picked %s: the page and the pick stay for the second one only',
+  async (again, picked) => {
+    let started!: () => void
+    runtime.createSession.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          started = () => resolve({ ...META, sessionId: 'fictional-first' })
+        }),
+    )
+    runtime.send.mockResolvedValue(undefined)
+    const { q, host } = mount(RuntimeScreen, {}, { width: 1200, height: 900 })
+    const page = () => host.querySelector('[data-cy="new-conversation-surface"]')
+    const box = () => q('prompt-input') as HTMLTextAreaElement
+    const type = (words: string) => {
+      box().value = words
+      box().dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const face = () => q('model-picker-face').textContent
+    q('new-conversation').click()
+    await expect.poll(() => host.querySelector('[data-cy="prompt-input"]')).not.toBeNull()
+    type(FIRST)
+    await expect.poll(() => (q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
+    const usual = face()
+    const pick = async () => {
+      q('model-picker-face').click()
+      const other = '[data-cy="model-picker-row"] input:not(:checked):not(:disabled)'
+      await expect.poll(() => host.querySelector(other)).not.toBeNull()
+      host.querySelector<HTMLInputElement>(other)!.click()
+      await nextTick()
+      q('model-picker-take').click()
+      await expect.poll(face).not.toBe(usual)
+      return face()
+    }
+    const first = picked === 'before Send' ? await pick() : usual
+    q('send-prompt').click()
+    await expect.poll(() => runtime.createSession.mock.calls.length).toBe(1)
+    let second = usual
+    if (again === 'pressed') {
+      q('new-conversation').click()
+      expect(face()).toBe(first)
+      if (picked === 'after it') second = await pick()
+      type(`${FIRST}\n\n${SECOND}`)
+    }
+
+    started()
+    await expect.poll(() => runtime.send.mock.calls.length).toBe(1)
+    expect(runtime.send.mock.calls[0]![0]).toMatchObject({
+      sessionId: 'fictional-first',
+      text: FIRST,
+    })
+    if (again === 'not pressed') {
+      await expect.poll(page).toBeNull()
+      return
+    }
+    await expect.poll(() => box().value).toBe(SECOND)
+    expect(page()).not.toBeNull()
+    await expect.poll(face).toBe(second)
+  },
+)
