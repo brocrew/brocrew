@@ -5,6 +5,8 @@
 # at a time.
 #
 # Runs on pull requests to main, pushes to gate/windows-suite branches, and manual dispatch.
+# A pull request that is a draft takes no machine: its jobs are skipped, and they start when it is
+# marked ready for review and again on every push after that (card 1903).
 # It references no secret and signs in to nothing. Every test process runs in the fictional home
 # the vitest configs give it (`scripts/lib/tests-run-in-a-fictional-home.mjs`), as on Linux; like
 # ci.yml, it leaves `BROBOT_TESTS_START_NO_PROGRAM` unset, since many tests start git or a worker.
@@ -19,6 +21,7 @@ name: Windows suite
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: ['gate/windows-suite-*']
   workflow_dispatch:
@@ -34,7 +37,7 @@ concurrency:
 jobs:
   test:
     name: test ${{ matrix.shard }}/4${{ matrix.part && format(' part {0}/{1}', matrix.part, matrix.parts) || '' }} (Windows)
-    if: github.repository == 'brocrew/brocrew'
+    if: github.repository == 'brocrew/brocrew' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     # `windows-2022`, as windows.yml explains: installing needs a Visual Studio node-gyp knows.
     runs-on: windows-2022
     env:
@@ -163,7 +166,7 @@ jobs:
 
   dom:
     name: dom groups ${{ matrix.part }}/4 (Windows)
-    if: github.repository == 'brocrew/brocrew'
+    if: github.repository == 'brocrew/brocrew' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: windows-2022
     timeout-minutes: 60
     strategy:
@@ -249,7 +252,7 @@ jobs:
 
   chrome-native-birth:
     name: Chrome native process birth (Windows)
-    if: github.repository == 'brocrew/brocrew'
+    if: github.repository == 'brocrew/brocrew' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: windows-2022
     timeout-minutes: 30
     env:
@@ -353,7 +356,7 @@ jobs:
 
   installer-codex:
     name: Installed Codex completion (Windows)
-    if: github.repository == 'brocrew/brocrew'
+    if: github.repository == 'brocrew/brocrew' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: windows-2022
     timeout-minutes: 10
     steps:
