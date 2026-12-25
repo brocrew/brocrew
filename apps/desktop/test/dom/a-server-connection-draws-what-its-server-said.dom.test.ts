@@ -1,7 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import type { ConnectionView } from '../../src/shared/connection-views'
-import type { AuthState } from '../../src/shared/runtime-ipc'
+import { DEFAULT_PROFILE_ID, type AuthState } from '../../src/shared/runtime-ipc'
+import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
+import { signInFact } from '../../src/renderer/src/composables/useProfileSignIn'
+import { observe, ticketFor } from '../../src/renderer/src/lib/sign-in-gesture'
 import { connectionKindFixtures, serverKindFixture } from '../../look/fixtures/connection-reads'
 import { providersBridge } from '../../look/fixtures/providers'
 import { connectionsCardCleanUp, mountConnections, settle } from './connections-card.fixture'
@@ -131,7 +134,7 @@ it.each([
   },
 )
 
-it('the first check of a server says it is setting up, with nothing to press until it answers', async () => {
+it('the first check of a server says it is setting up, with only Remove to press until it answers', async () => {
   let answer: (said: AuthState) => void = () => {}
   const { inPane } = serverPage(() => new Promise((resolve) => (answer = resolve)), {
     ...SERVER,
@@ -139,15 +142,83 @@ it('the first check of a server says it is setting up, with nothing to press unt
   })
   await settle()
   expect(said(inPane('server-line'))).toBe('Setting up on the server…')
-  for (const action of ['server-check', 'connection-edit', 'server-remove']) {
+  for (const action of ['server-check', 'connection-edit']) {
     expect(inPane(action), `${action} while setting up`).toBeNull()
   }
+  expect(said(inPane('server-remove'))).toBe('Remove')
 
   answer({ state: 'usable', login: 'account', expiresAt: null })
   await settle()
   expect(inPane('server-line')).toBeNull()
   expect(said(inPane('connection-status'))).toBe('Ready')
   expect(said(inPane('connection-edit'))).toBe('Rename')
+})
+
+it('a server removed while it is set up is set up afresh when added again', async () => {
+  providersBridge()
+  const server = { ...SERVER, id: 'codex:fictional-server-removed-mid-set-up' }
+  let there = true
+  const listeners = new Set<(message: { what: string; provider: string }) => void>()
+  const listChanged = () => {
+    for (const heard of listeners) heard({ what: 'connections', provider: 'codex' })
+  }
+  const answers: ((said: AuthState) => void)[] = []
+  const checks = vi.fn((input: { connectionId?: string }) =>
+    input.connectionId === server.id
+      ? new Promise<AuthState>((resolve) => answers.push(resolve))
+      : Promise.resolve({ state: 'usable', login: 'account', expiresAt: null } as const),
+  )
+  Object.assign(window.api.runtime, {
+    connectionKinds: async () => [...connectionKindFixtures('codex'), serverKindFixture('codex')],
+    connectionViews: async () => (there ? [SUBSCRIPTION, server] : [SUBSCRIPTION]),
+    checkProviderAuth: checks,
+    removeProviderConnection: async () => {
+      there = false
+      listChanged()
+    },
+    onProvidersChanged: (heard: (message: { what: string; provider: string }) => void) => {
+      listeners.add(heard)
+      return () => listeners.delete(heard)
+    },
+  })
+  const m = mountConnections('codex')
+  const inPane = (cy: string) =>
+    m
+      .all('provider-connection')
+      .find((one) => one.getAttribute('data-connection') === server.id)
+      ?.querySelector<HTMLElement>(`[data-cy=${cy}]`) ?? null
+  await settle()
+  inPane('server-remove')!.click()
+  await settle()
+  inPane('server-remove-confirm')!.click()
+  await settle()
+  expect(inPane('connection-status')).toBeNull()
+  // A read of the removed connection, as of its model list, writes what it was answered.
+  const fact = signInFact(
+    { provider: 'codex', profileId: DEFAULT_PROFILE_ID, connectionId: server.id },
+    desktopProviderApi,
+  )
+  observe(fact, ticketFor(fact), {
+    state: 'unknown',
+    server: 'cannot-connect',
+    reason: 'This connection was removed.',
+  })
+
+  there = true
+  listChanged()
+  await settle()
+  expect(answers).toHaveLength(2)
+  expect(said(inPane('server-line'))).toBe('Setting up on the server…')
+  // The check of the removed connection answers late and is not taken for the new one.
+  answers[0]!({ state: 'unknown', server: 'cannot-connect', reason: 'This was removed.' })
+  await settle()
+  expect(said(inPane('server-line'))).toBe('Setting up on the server…')
+  expect(said(inPane('connection-status'))).toBe('Checking…')
+
+  answers[1]!({ state: 'usable', login: 'account', expiresAt: null })
+  await settle()
+  expect(said(inPane('connection-status'))).toBe('Ready')
+  expect(inPane('server-line')).toBeNull()
 })
 
 it('a check that fails says so in one line, with why behind Details, and can be asked again', async () => {

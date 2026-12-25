@@ -445,6 +445,17 @@ describe.skipIf(process.platform === 'win32')(
       return { door, add: (id: string, provider: Provider) => records.push(onTheBox(id, provider)) }
     }
     const setUpsDone = () => calls('done.log', 'server.mjs.XXXXXX')
+    /** A removal clears the server behind it: waits until the service is off and gone. */
+    const takenOff = () =>
+      vi.waitFor(
+        () => {
+          expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+          expect(
+            existsSync(join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`)),
+          ).toBe(false)
+        },
+        { timeout: 10_000 },
+      )
 
     it('never installs or starts a removed connection again, though another is added on its server at once', async () => {
       say('linger', 'yes')
@@ -459,7 +470,7 @@ describe.skipIf(process.platform === 'win32')(
       const late = door.ownStanding(CONNECTION)
       await vi.waitFor(() => expect(calls('ssh.log', 'bridge')).toBe(asked + 1))
       await door.connections.remove(CONNECTION, 'claude')
-      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+      await takenOff()
       // Codex is added on the same server at once.
       add('c2', 'codex')
       const added = door.ownStanding('c2')
@@ -479,6 +490,8 @@ describe.skipIf(process.platform === 'win32')(
       expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
       await door.connections.remove(CONNECTION, 'claude')
       expect(door.lastServerStanding(CONNECTION)).toBeUndefined()
+      // The clean-up's own ssh is done before the calls are counted.
+      await takenOff()
 
       const asked = calls('ssh.log', '')
       expect(await door.ownStanding(CONNECTION)).toMatchObject({
@@ -486,7 +499,6 @@ describe.skipIf(process.platform === 'win32')(
         auth: { state: 'unknown', reason: 'This connection was removed.' },
       })
       expect(calls('ssh.log', '')).toBe(asked)
-      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
     })
 
     it.each(['still there', 'deleted meanwhile'] as const)(
@@ -499,7 +511,7 @@ describe.skipIf(process.platform === 'win32')(
         mkdirSync(memory, { recursive: true })
         writeFileSync(join(memory, 'MEMORY.md'), '- A fictional fact\n')
         await door.connections.remove(CONNECTION, 'claude')
-        expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+        await takenOff()
         if (folder === 'deleted meanwhile')
           rmSync(agentHostFolder(home, CONNECTION), { recursive: true })
 
@@ -532,21 +544,25 @@ describe.skipIf(process.platform === 'win32')(
       await removed
       rmSync(join(server, 'hold'))
       expect((await late)?.offered).toBe(false)
-      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+      await takenOff()
       expect(existsSync(join(agentHostFolder(home, CONNECTION), 'removed'))).toBe(true)
     })
 
-    it('sets a connection up after its removal, when it is added again while that still runs', async () => {
+    it('lets a connection go while its server is cleared, and sets it up after that when added again', async () => {
       say('linger', 'yes')
       const slow = deferredRelease()
-      const { door, add } = aDoorOnTheBox([[CONNECTION, 'claude']], {
-        onTheServer: slow.promise,
-      })
+      const { door, add } = aDoorOnTheBox([[CONNECTION, 'claude']], { onTheServer: slow.promise })
       expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
-      const removed = door.connections.remove(CONNECTION, 'claude')
-      await vi.waitFor(() =>
-        expect(door.recorded().some((one) => one.id === CONNECTION)).toBe(false),
-      )
+      say('hold', '')
+      const running = calls('ssh.log', 'bridge')
+      const late = door.ownStanding(CONNECTION)
+      await vi.waitFor(() => expect(calls('ssh.log', 'bridge')).toBe(running + 1))
+
+      await door.connections.remove(CONNECTION, 'claude')
+      expect(unitOf(CONNECTION)).toEqual({ running: true, enabled: true })
+      expect((await late)?.auth).toMatchObject({ reason: 'This connection was removed.' })
+      expect(door.lastServerStanding(CONNECTION)).toBeUndefined()
+      rmSync(join(server, 'hold'))
       add(CONNECTION, 'claude')
       const asked = calls('ssh.log', '')
       const standing = door.ownStanding(CONNECTION)
@@ -554,7 +570,6 @@ describe.skipIf(process.platform === 'win32')(
       await new Promise((resolve) => setTimeout(resolve, 500))
       expect(calls('ssh.log', '')).toBe(asked)
       slow.release()
-      await removed
       expect((await standing)?.offered).toBe(true)
       expect(unitOf(CONNECTION)).toEqual({ running: true, enabled: true })
     })
@@ -581,10 +596,7 @@ describe.skipIf(process.platform === 'win32')(
         rmSync(join(server, 'hold-enable'))
         await vi.waitFor(() => expect(setUpsDone()).toBe(before + 1), { timeout: 10_000 })
 
-        expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
-        expect(
-          existsSync(join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`)),
-        ).toBe(false)
+        await takenOff()
         expect(unitOf('c2')).toEqual({ running: true, enabled: true })
         expect(calls('systemctl.log', `disable --now ${serviceName('c2')}`)).toBe(0)
       },
@@ -883,6 +895,31 @@ exit 6
         printed: says,
       })
       expect(readdirSync(join(home, '.brocrew/node'))).toEqual([])
+    })
+
+    it('ends a download the removed connection began, and no other', async () => {
+      rmSync(join(home, '.brocrew'), { recursive: true })
+      // The download goes on for as long as its half-written file is there. Ended, the shell's
+      // word about it meets the Mac's ssh gone, which ends a shell that does not catch it.
+      writeFileSync(
+        join(server, 'bin', 'curl'),
+        `#!/bin/sh\ntrap 'kill -PIPE $PPID; exit 143' TERM\nwhile [ "$1" != -o ]; do shift; done\n: > "$2"\nwhile [ -f "$2" ]; do sleep 0.02; done\nexit 6\n`,
+      )
+      chmodSync(join(server, 'bin', 'curl'), 0o755)
+      const downloads = () => readdirSync(join(home, '.brocrew/node')).sort()
+      const removed = checkAgentHost(TARGET, program, options())
+      const other = checkAgentHost({ ...TARGET, connection: 'c2' }, program, options())
+      // Both are writing: curl runs, not only its folder is there.
+      const writing = () =>
+        downloads().filter((one) => existsSync(join(home, '.brocrew/node', one, 'node.tgz')))
+      await vi.waitFor(() => expect(writing()).toHaveLength(2), { timeout: 10_000 })
+
+      await removeAgentHost(TARGET.host, CONNECTION, options().ssh)
+      expect((await removed).state).toBe('cannot-connect')
+      expect(downloads()).toEqual([expect.stringContaining('.download.c2.')])
+
+      rmSync(join(home, '.brocrew/node', downloads()[0]!, 'node.tgz'))
+      await other
     })
 
     it("never touches the account's Codex folder", async () => {

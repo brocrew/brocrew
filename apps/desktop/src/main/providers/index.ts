@@ -197,6 +197,7 @@ export function doorOverModules(
   >()
   const serverAnswers = new Map<string, OwnStanding>()
   // Removals still at work on their servers: one added again meanwhile is set up after its removal.
+  // The removal itself does not wait for them, so the row goes at once.
   const removing = new Map<string, Promise<void>>()
   const bound = (provider: Provider) => {
     const connections = access[provider].connections
@@ -232,22 +233,22 @@ export function doorOverModules(
         const onItsServer = recorded().find((one) => one.id === id && one.sshHost != null)
         await remove(id, provider)
         // Only now is no further check of it begun, so none is left that could set it up again.
-        serverChecks.get(id)?.stop.abort()
-        if (onItsServer === undefined || servers?.remove === undefined) return
-        const of = { host: onItsServer.sshHost!, connection: id, provider: onItsServer.provider }
-        const removal = servers
-          .remove(of)
-          .catch((error: unknown) =>
-            console.warn(
-              `connection ${id} is removed, but its service on ${of.host} may still be there: ${errorMessage(error)}`,
-            ),
-          )
-        removing.set(id, removal)
-        await removal
-        removing.delete(id)
+        serverChecks.get(id)?.stop.abort(new Error('This connection was removed.'))
         // Added again, it is set up again: what it last answered no longer holds.
         serverAnswers.delete(id)
         reachedServers.delete(id)
+        if (onItsServer === undefined || servers?.remove === undefined) return
+        const of = { host: onItsServer.sshHost!, connection: id, provider: onItsServer.provider }
+        removing.set(
+          id,
+          (removing.get(id) ?? Promise.resolve())
+            .then(() => servers.remove!(of))
+            .catch((error: unknown) =>
+              console.warn(
+                `connection ${id} is removed, but its service on ${of.host} may still be there: ${errorMessage(error)}`,
+              ),
+            ),
+        )
       },
       addServer,
     },
@@ -288,7 +289,8 @@ export function doorOverModules(
       // Settled in the check's own first step, so a caller that awaited it next asks afresh.
       const settled = () => serverChecks.delete(connectionId)
       void standing.then((said) => {
-        serverAnswers.set(connectionId, said)
+        // A check stopped by a removal has nothing to say of the server.
+        if (!stop.signal.aborted) serverAnswers.set(connectionId, said)
         settled()
       }, settled)
       return standing
