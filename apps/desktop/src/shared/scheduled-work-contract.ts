@@ -54,7 +54,7 @@ export type ScheduleWorkResult = { id: string; dueAt: number } | { reason: strin
 export interface AgentSchedules {
   create(input: ScheduleWorkInput): ScheduleWorkResult
   list(): readonly ScheduledWorkRow[]
-  cancel(id: string): boolean
+  cancel(id: string, reason?: string): boolean
 }
 
 interface ScheduledWorkId {

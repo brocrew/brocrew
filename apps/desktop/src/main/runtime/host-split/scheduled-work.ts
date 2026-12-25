@@ -12,8 +12,8 @@ import type { SessionStore, StoredScheduledWork } from '../../db/session-store'
 import { scheduledRepeatWords } from '../../../shared/scheduled-work-words'
 import type { CalendarSource } from '../../../shared/schedule-wake'
 import { newAskedQuestionId, newWorkId } from '../../ids'
-import { agentCallerId, type Caller } from '../conversation-caller'
-import type { ThePieceWrittenDown } from '../message-records'
+import { agentCallerId } from '../conversation-caller'
+import type { FactsAQueueCarries, ThePieceWrittenDown } from '../message-records'
 import { nextDailyTime, nextHourlyTime } from '../scheduled-work-time'
 import { unavailableOn } from '../session-unavailable'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
@@ -35,12 +35,6 @@ type Store = Pick<
   | 'workById'
 >
 
-/** A person's reason for cancelling, and their window to send it from. */
-export interface CancelledBecause {
-  readonly reason: string
-  readonly by: Caller
-}
-
 interface ScheduleHost {
   now(): number
   calendar(): CalendarSource
@@ -56,8 +50,8 @@ interface ScheduleHost {
   checkSchedule(): void
   ledger(): Pick<LedgerWrites, 'appendInTheTransaction' | 'wordsThisAppHolds'>
   tell: PieceEndings['holdANoticeForItsNextInput']
-  /** Sends words as the person at `by` would from the message box. */
-  say(conversation: string, words: string, by: Caller): Promise<unknown>
+  /** Tells a conversation now, in this app's name: a turn is started or queued for it. */
+  tellNow(conversation: string, words: string, facts: FactsAQueueCarries): Promise<unknown>
   isArchived(conversation: string): boolean
   brief: GivenWork['briefForTheNextStart']
   give: QueuedDeliveries['recordTheGive']
@@ -135,7 +129,8 @@ export class ScheduledWork {
     return {
       create: (input) => this.create(sender, input),
       list: () => mine().map((row) => this.display(row)),
-      cancel: (id) => mine().some((one) => one.id === id) && this.cancel(id, sender),
+      cancel: (id, reason) =>
+        mine().some((one) => one.id === id) && this.cancel(id, sender, reason),
     }
   }
 
@@ -156,23 +151,20 @@ export class ScheduledWork {
       .map((row) => this.display(row))
   }
 
-  /**
-   * `by` is the conversation that cancels its own schedule; `null` is a person. `why` is the reason
-   * a person typed: it goes at once, as theirs, to the one the schedule was for.
-   */
-  cancel(id: string, by: string | null, why?: CancelledBecause): boolean {
+  /** `by` is the conversation that cancels its own schedule; `null` is a person. */
+  cancel(id: string, by: string | null, reason?: string): boolean {
     const row = this.store().scheduledWork().find(id)
     const changed = this.store().scheduledWork().cancel(id)
     if (changed) {
       this.host.changed()
       this.host.checkSchedule()
-      if (row !== undefined) this.tellWhoRelied(row, by, why)
+      if (row !== undefined) this.tellWhoRelied(row, by, reason)
     }
     return changed
   }
 
   /** Its maker and the conversation it was for hear of it, but not the one that cancelled it. */
-  private tellWhoRelied(row: StoredScheduledWork, by: string | null, why?: CancelledBecause): void {
+  private tellWhoRelied(row: StoredScheduledWork, by: string | null, reason?: string): void {
     const maker = this.host.currentConversation(row.sender)
     const target = row.recipient === null ? null : this.host.currentConversation(row.recipient)
     const canceller = by === null ? null : this.host.currentConversation(by)
@@ -180,20 +172,18 @@ export class ScheduledWork {
     const what = `${row.kind === 'work' ? 'scheduled work' : 'reminder'} “${row.title}”`
     const repeats = scheduledRepeatWords(row)
     const often = repeats === undefined ? '' : ` (${repeats})`
+    const given = reason?.trim()
     const tell = (conversation: string, words: string, atOnce: boolean): void => {
-      const note = (): void =>
-        void this.host.tell(
-          conversation,
-          `${who} cancelled ${words}${often}. ${reasonSaid(why?.reason)}`,
-          { appNotice: 'a-schedule-that-was-cancelled' },
-        )
+      const said = `${who} cancelled ${words}${often}. ${reasonSaid(given)}`
+      const withItsNextInput = (): void =>
+        void this.host.tell(conversation, said, { appNotice: 'a-schedule-that-was-cancelled' })
       // An archived conversation is not started for it: it reads it if it is ever restored.
-      if (why === undefined || !atOnce || this.host.isArchived(conversation)) return note()
+      if (!atOnce || !given || this.host.isArchived(conversation)) return withItsNextInput()
       void this.host
-        .say(conversation, `I cancelled ${words}${often}.\n\n${why.reason}`, why.by)
+        .tellNow(conversation, said, { appNotice: 'a-schedule-cancelled-with-a-reason' })
         .catch((error: unknown) => {
-          console.warn(`Could not send why a schedule was cancelled: ${errorMessage(error)}`)
-          note()
+          console.warn(`Could not tell why a schedule was cancelled: ${errorMessage(error)}`)
+          withItsNextInput()
         })
     }
     const forAnother = target !== null && target !== maker
@@ -204,6 +194,9 @@ export class ScheduledWork {
       const from = maker === canceller ? 'it' : this.host.named(maker)
       tell(target, `the ${what} that ${from} made for you`, true)
     }
+    // A person reads there, where it was made, that an agent cancelled what was meant for them.
+    if (target === null && canceller !== null)
+      tell(maker, `the ${what} meant for the person`, false)
   }
 
   dismiss(occurrence: ScheduledOccurrence): boolean {

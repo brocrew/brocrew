@@ -304,7 +304,6 @@ export async function executeRuntimeCommand(
     case 'cancelScheduledWork':
       return host.cancelScheduledWork(
         command.id,
-        sink,
         command.reason,
       ) satisfies Answer<'cancelScheduledWork'>
     case 'dismissScheduledReminder':

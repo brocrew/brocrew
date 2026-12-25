@@ -528,6 +528,7 @@ import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS, keptFileOf } from './host-split/wh
 import { type UnclaimedSession, NO_SURFACE } from './host-split/unclaimed-sessions'
 import { ReopenAndAttach } from './host-split/reopen-and-attach'
 import {
+  AStartAfterItsWordsWereKept,
   isRunnableHeldMessage,
   somethingRunnableIsHeld,
   type OwedQuestion,
@@ -2130,17 +2131,15 @@ export class RuntimeHost implements LiveHost {
     checkSchedule: () => this.workReconciler?.checkScheduledWork(),
     ledger: () => this.ledgerWrites,
     tell: (...args) => this.pieceEndings.holdANoticeForItsNextInput(...args),
-    say: async (conversation, words, by) => {
+    tellNow: async (conversation, words, facts) => {
       try {
-        await this.send(conversation, words, by)
+        await this.queueMessage(conversation, words, THE_APP_ITSELF, [], 'notice', facts)
       } catch (error) {
+        // Kept already: it goes when its start is tried again.
+        if (error instanceof AStartAfterItsWordsWereKept) return
         if (aServerNotReached(error) === null || mayHaveArrived(error)) throw error
-        // Held as the person's own, it goes by itself once the server is met again.
-        await this.serviceStarts.keptUntilItStarts(conversation, words, {}, 'work', {
-          by,
-          says: WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-          attachments: [],
-        })
+        // Held, it goes by itself once the server is met again.
+        await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
       }
     },
     isArchived: (conversation) => this.isArchivedOrBeing(conversation),
@@ -2179,9 +2178,8 @@ export class RuntimeHost implements LiveHost {
     return this.archived.has(conversation) || this.settingAside.get(conversation) === 'archive'
   }
 
-  cancelScheduledWork(id: string, by: Caller, reason?: string): boolean {
-    const given = reason?.trim()
-    return this.scheduledWork.cancel(id, null, given ? { reason: given, by } : undefined)
+  cancelScheduledWork(id: string, reason?: string): boolean {
+    return this.scheduledWork.cancel(id, null, reason)
   }
 
   dismissScheduledReminder(occurrence: ScheduledOccurrence): boolean {

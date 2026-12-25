@@ -140,13 +140,16 @@ export function createCancelScheduleTool(
   return {
     name: 'cancel_schedule',
     description: 'Cancel one of your upcoming schedules by id.',
-    input: { id: z.string().describe('The schedule, from list_schedules.') },
+    input: {
+      id: z.string().describe('The schedule, from list_schedules.'),
+      reason: z.string().optional().describe('Why, told to whoever else it concerns.'),
+    },
     call: async (args) => {
       const id = typeof args.id === 'string' ? args.id.trim() : ''
       if (id === '') return malformed('id: Name the schedule to cancel.')
       const mine = host.schedulesOf(by)
       if (mine === null) return malformed(NOT_AN_AGENT)
-      return mine.cancel(id)
+      return mine.cancel(id, typeof args.reason === 'string' ? args.reason : undefined)
         ? answer({ outcome: 'ok', id }, 'Cancelled.')
         : malformed(NO_SUCH_SCHEDULE)
     },
