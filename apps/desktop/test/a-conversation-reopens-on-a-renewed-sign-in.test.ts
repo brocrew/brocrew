@@ -1,5 +1,5 @@
 import { RecordingSink } from './lib/host-fixture'
-import { ClaudeQueryDouble } from './lib/scripted-claude-query'
+import { FakeQuery, frame, REVOKED, Window } from './lib/a-window-over-a-host'
 import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync } from 'node:fs'
@@ -11,84 +11,24 @@ import {
   type ClaudeLoginRenewal,
   ClaudeRuntime,
 } from '@brobot2/runtime/claude'
-import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { prepareOnTheLogin } from '../src/main/connections/claude/subscription'
 import { claudeLoginRenewer } from '../../../packages/runtime/src/claude/login-renewal'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { pauseKeptIn } from '../src/main/update-settings'
+import { SEND_A_MESSAGE_TO_CARRY_ON } from '../src/main/error-presentation'
 import { createSessionStore as createRendererStore } from '../src/renderer/src/lib/session-store'
 import type { SessionRecord } from '../src/renderer/src/lib/session-record'
 import { REOPENED_ON_A_RENEWED_SIGN_IN, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
-import type { ResumedSession, RuntimeBridge, RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { everythingOverTheWire } from './lib/the-wire'
+import type { PauseAct, ResumedSession } from '../src/shared/runtime-ipc'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
-import { emptyStateReads } from './lib/listing-of'
 
 // Real host, ledger and Claude adapter over scripted SDK frames and a synthetic machine login.
-
-class FakeQuery extends ClaudeQueryDouble {
-  readonly sent: unknown[] = []
-}
-
-class Window {
-  readonly received: RuntimeEventMessage[] = []
-  readonly resumes: ResumedSession[] = []
-  private listeners: ((message: RuntimeEventMessage) => void)[] = []
-  readonly sink: RuntimeEventSink
-
-  constructor(private readonly host: RuntimeHost) {
-    const listeners = (): ((message: RuntimeEventMessage) => void)[] => this.listeners
-    this.sink = {
-      ownerId: 'webContents:1',
-      aPersonIsBehindIt: true,
-      alive: true,
-      send: (message) => {
-        this.received.push(message)
-        listeners().forEach((listener) => listener(message))
-      },
-      sendLiveness: () => {},
-    }
-  }
-
-  bridge(): RuntimeBridge {
-    const run = async <T>(kind: string, input: Record<string, unknown> = {}): Promise<T> => {
-      const answered = await executeRuntimeCommand(this.host, this.sink, {
-        kind,
-        ...input,
-      } as Parameters<typeof executeRuntimeCommand>[2])
-      return structuredClone(answered) as T
-    }
-    const bridge: Partial<RuntimeBridge> = {
-      createSession: (input) => run('createSession', { ...input }),
-      resume: async (input) => {
-        const handed = await run<ResumedSession>('resume', { ...input })
-        this.resumes.push(handed)
-        return handed
-      },
-      look: async (input) => {
-        const handed = await run<ResumedSession>('look', { ...input })
-        this.resumes.push(handed)
-        return handed
-      },
-      onEvent: (fn) => {
-        this.listeners.push(fn)
-        return () => {
-          this.listeners = this.listeners.filter((one) => one !== fn)
-        }
-      },
-      onLiveness: () => () => {},
-      attachOpen: () => run<ResumedSession[]>('attachOpen'),
-    }
-    return everythingOverTheWire({ ...emptyStateReads(), ...bridge }) as RuntimeBridge
-  }
-}
-
-const frame = (value: Record<string, unknown>): SDKMessage => value as unknown as SDKMessage
-const REVOKED = 'Failed to authenticate. API Error: 401 OAuth access token has been revoked.'
 
 describe('D-004 · R101 — a login renewed elsewhere reopens the conversation it killed', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-d004-')
@@ -110,6 +50,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   function buildHost(): RuntimeHost {
     const renewForThisHost = renewal
     const built = scratch.host({
+      pause: pauseKeptIn(dir),
       ...(authOps === undefined ? {} : { providerAuth: authOps }),
       providersMoved: (change) => {
         authChanges.push(change)
@@ -617,6 +558,62 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     await waitFor(() => launches[1]!.fq.sent.length === 1, 'the newer request')
     expect(JSON.stringify(launches[1]!.fq.sent)).toContain('newer human request')
     expect(JSON.stringify(launches[1]!.fq.sent)).not.toContain('Continue answering')
+  })
+
+  describe('while everything is paused, the carry-on waits for Resume', () => {
+    /** The turn is refused and the renewal held: `whileRenewing` is pressed, then Resume if `early`. */
+    async function pressed(whileRenewing: PauseAct, early = false, afterwards?: PauseAct) {
+      renewAfterRejection = true
+      let release!: () => void
+      let entered = false
+      renewal = async (reason) => {
+        if (reason !== 'rejected') return 'not-needed'
+        entered = true
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        machineLogin = 'fictional-after-the-pause'
+        return 'renewed'
+      }
+      const { host, window, sessionId } = await killedMidTurn(() => {})
+      await waitFor(() => entered, 'the pending renewal')
+      await host.pause(whileRenewing, window.sink)
+      if (early) await host.pause('resume', window.sink)
+      release()
+      await decided(host, sessionId)
+      await waitFor(() => launches.length === 2, 'the reopen on the renewed sign-in')
+      if (afterwards !== undefined) await host.pause(afterwards, window.sink)
+      return { host, window, sessionId }
+    }
+    const carriedOn = () => JSON.stringify(launches[1]!.fq.sent).includes('Continue answering')
+
+    it('goes on at Resume when nobody stopped it', async () => {
+      const { host, window } = await pressed('pause')
+      expect(carriedOn()).toBe(false)
+      await host.pause('resume', window.sink)
+      await waitFor(carriedOn, 'the carry-on at Resume')
+    })
+
+    it.each([
+      ['Stop now once it is kept', 'pause', false, 'stopTurns'],
+      ['Emergency stop once it is kept', 'pause', false, 'endProcesses'],
+      ['Stop now and Resume before it is started again', 'stopTurns', true, undefined],
+      ['Emergency stop before it is started again', 'endProcesses', false, undefined],
+    ] as const)(
+      '%s ends it, and the conversation says a person stopped it',
+      async (_name, whileRenewing, early, afterwards) => {
+        const { host, window, sessionId } = await pressed(whileRenewing, early, afterwards)
+        await host.pause('resume', window.sink)
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        expect(carriedOn()).toBe(false)
+        expect(eventsOf(sessionId)).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ type: 'work_interrupted', by: 'a-person' }),
+            expect.objectContaining({ type: 'error', message: SEND_A_MESSAGE_TO_CARRY_ON }),
+          ]),
+        )
+      },
+    )
   })
 
   it.each(['archive', 'delete', 'shutdown'] as const)(
