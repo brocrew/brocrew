@@ -117,19 +117,24 @@ describe('window reader owns its native connection until confirmed exit', () => 
       await import('../src/main/db/window-reader.worker')
       expect(port.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'ready' })
       port.postMessage.mockClear()
+      read.mockImplementationOnce(() => {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200)
+        return result
+      })
       port.emit('message', { type: 'read', id: 1, query: { kind: 'routes' } })
       read.mockImplementationOnce(() => {
         throw new Error('fictional worker failure')
       })
       port.emit('message', { type: 'read', id: 2, query: { kind: 'routes' } })
-      // The end mark carries what the read folded whole (1632).
+      // The end mark carries what the read folded whole (1632), and its own processor time (1484).
+      const cpu = { user: expect.any(Number), system: expect.any(Number) }
       const phase = (id: number, phase: 'start' | 'end') => [
         {
           type: 'debug-window-read-timing',
           id,
           phase,
           atUs: expect.any(Number),
-          ...(phase === 'end' ? { whole } : {}),
+          ...(phase === 'end' ? { cpu, whole } : {}),
         },
       ]
       expect(port.postMessage.mock.calls).toEqual([
@@ -147,6 +152,11 @@ describe('window reader owns its native connection until confirmed exit', () => 
         ],
       ])
       expect(read).toHaveBeenCalledTimes(2)
+      if (debug) {
+        const [start, end] = port.postMessage.mock.calls.map(([sent]) => sent)
+        expect(end.atUs - start.atUs).toBeGreaterThan(150_000)
+        expect(end.cpu.user + end.cpu.system, 'a read that waited').toBeLessThan(100_000)
+      }
     } finally {
       port.removeAllListeners('message')
       vi.unstubAllEnvs()

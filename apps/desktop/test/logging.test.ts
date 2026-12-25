@@ -288,6 +288,7 @@ it.each([false, true])(
           id,
           phase: 'end',
           atUs: 200,
+          cpu: { user: 310_000, system: 70_000 },
           whole: {
             folds: 14,
             ms: 6120,
@@ -314,6 +315,8 @@ it.each([false, true])(
         expect(written).toMatch(/\(window-reader-timing\) enqueue.*kind: 'routes'.*token: false/)
         expect(written).toMatch(/\[debug\] \(window-reader-timing\) start.*workerId: 77.*atUs: 100/)
         expect(written).toMatch(/\[debug\] \(window-reader-timing\) end.*workerId: 77.*atUs: 200/)
+        // How long the reader itself was at work, so a read that waited can be told (1484).
+        expect(written).toMatch(/\) end.*cpuUserUs: 310000, cpuSystemUs: 70000/)
         // What the read folded whole, by kind, conversation and ms (1632).
         expect(written).toContain(
           "whole: { folds: 14, ms: 6120, top: [ 'reconciliation sess_fictional_a 3812 ms', 'routes sess_fictional_b 900 ms' ] }",
@@ -374,6 +377,24 @@ it('writes a read’s timing lines only when it is slow, cancelled or failed, an
   report('enqueue', { id: 5, kind: 'routes', atUs: 1_000 })
   report('release', { id: 5, kind: 'routes', atUs: 1_010, outcome: 'failed' })
   expect(written.slice(-2)).toEqual(['enqueue 5', 'release 5'])
+})
+
+it('says on a slow read what the app was doing meanwhile, and asks for no quick one', () => {
+  const written: unknown[] = []
+  const appOverTheLast = vi.fn(() => 'partly-in-sight' as const)
+  const report = slowReadsOnly((phase, { app }) => written.push([phase, app]), appOverTheLast)
+  const read = (tookUs: number) => {
+    report('enqueue', { id: 1, kind: 'routes', atUs: 1_000 })
+    report('release', { id: 1, kind: 'routes', atUs: 1_000 + tookUs, outcome: 'read' })
+  }
+  read(A_SLOW_WINDOW_READ_US - 1)
+  expect(appOverTheLast).not.toHaveBeenCalled()
+  read(5_000_000)
+  expect(appOverTheLast).toHaveBeenCalledExactlyOnceWith(5_000)
+  expect(written).toEqual([
+    ['enqueue', undefined],
+    ['release', 'partly-in-sight'],
+  ])
 })
 
 it('keeps minute writer totals at info with Debug off', async () => {

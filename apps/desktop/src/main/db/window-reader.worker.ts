@@ -39,16 +39,21 @@ if (parentPort !== null) {
   if (engine !== undefined) {
     const reader = engine
     const posted = new PostedAnswers()
+    let atStart: NodeJS.CpuUsage | undefined
     const mark =
       process.env.BROCREW_WINDOW_READ_TIMING === '1'
         ? (id: number, phase: 'start' | 'end') => {
             try {
+              // This thread's own processor time. A read that took long and used little waited.
+              const cpu = process.threadCpuUsage(phase === 'end' ? atStart : undefined)
+              if (phase === 'start') atStart = cpu
               const whole = phase === 'end' ? reader.wholeFoldsMade() : undefined
               port.postMessage({
                 type: 'debug-window-read-timing',
                 id,
                 phase,
                 atUs: Number(process.hrtime.bigint() / 1_000n),
+                ...(phase === 'end' ? { cpu } : {}),
                 ...(whole === undefined ? {} : { whole }),
               })
             } catch {
