@@ -83,6 +83,20 @@ describe.each(['codex', 'claude'] as const)(
       expect(send).not.toHaveBeenCalled()
     })
 
+    it('archived in one window: another that has it open hears of its end there', async () => {
+      await theLinkIsLost()
+      const another = new RecordingSink('webContents:2')
+      await executeRuntimeCommand(app, another, { kind: 'archiveConversation', sessionId: inATurn })
+      const heard = () =>
+        sink.messages.filter(
+          ({ sessionId, event }) =>
+            sessionId === inATurn && event.type === 'status' && event.state === 'ended',
+        )
+      expect(heard()).toEqual([])
+      await theServerIsBack()
+      expect(heard()).toMatchObject([{ notHeldHere: true }])
+    })
+
     it('archived before anybody here noticed that the link is dead: the same', async () => {
       made.theLinkGoesSilent()
       await archive()

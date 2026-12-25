@@ -582,7 +582,9 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       if (record === undefined) return
       // Being handed over, a command for it still out, or not shown yet: let go once that settles.
       if (record.handover > 0 || commandsOutFor(record) > 0 || notShownYet.has(sessionId)) {
-        leftWhileBusy.set(sessionId, { archivedOrDeleted })
+        // Leaving its page as well doesn't take back that it was archived or deleted.
+        const already = leftWhileBusy.get(sessionId)?.archivedOrDeleted === true
+        leftWhileBusy.set(sessionId, { archivedOrDeleted: archivedOrDeleted || already })
         return
       }
       if (record.phase !== 'recorded' && !archivedOrDeleted) return

@@ -673,6 +673,8 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
         // An archive answered while the window is still busy with it counts once that settles.
         const shown = windowStore.keepUntilShown(running)
         windowStore.forget(running, true)
+        // Turning to another page lets go of it as well, and takes nothing back.
+        windowStore.forget(running)
         expect(listed()).toEqual([running])
         shown()
         expect(listed()).toEqual([])

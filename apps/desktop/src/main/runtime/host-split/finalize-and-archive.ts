@@ -540,7 +540,11 @@ export class FinalizeAndArchive {
             return
           }
           const slot = this.host.slots().get(conversation)
-          if (slot !== undefined) this.host.release(slot)
+          if (slot === undefined) return
+          // Another window that has it open hears of its end there, and lets go of it then.
+          if (slot.session !== null)
+            this.host.keepLookingWhenItStops(conversation, slot.session.sink)
+          this.host.release(slot)
         } catch (error) {
           console.warn(`runtime host could not stop ${conversation}: ${errorMessage(error)}`)
         }
