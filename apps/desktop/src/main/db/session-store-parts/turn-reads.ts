@@ -341,6 +341,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       at: number,
       generation: number,
       reconcileStatus: boolean,
+      id = newEventId(),
     ) => {
       const event = boundStoredEvent(incoming)
       invalidateForAppend(sessionId, ordinal, event)
@@ -371,7 +372,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       const open = selectOpenTurn.get(sessionId, generation) as OpenTurnRow | undefined
       markOwnAppend(sessionId, generation, ordinal, event)
       insertEvent.run(
-        newEventId(),
+        id,
         sessionId,
         ordinal,
         event.type,

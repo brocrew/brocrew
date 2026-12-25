@@ -1,8 +1,16 @@
 import { PassThrough } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeEvent } from '../src/events'
-import { createRemoteRuntime, happenedAt } from '../src/remote/runtime'
+import {
+  createRemoteRuntime,
+  happenedAt,
+  numberInRow,
+  rowOfEvent,
+  type RemoteRuntime,
+  wasStored,
+} from '../src/remote/runtime'
+import type { SessionHandle } from '../src/runtime'
 import { turnOperations } from '../src/remote/server'
 import { FakeRuntime } from './fake-runtime'
 
@@ -25,6 +33,23 @@ function anOlderHost(link: RemoteLink): void {
   vi.spyOn(link, 'handle').mockImplementation((op, run) =>
     handle(op, (args, from) => run({ ...(args as object), received: undefined }, from)),
   )
+}
+
+/** The app puts what it is told into its record, as it comes; "unwritten" could not be. */
+function keeps(session: SessionHandle): void {
+  void (async () => {
+    for await (const event of session.events())
+      if (words([event])![0] !== 'unwritten') wasStored(event)
+  })().catch(() => {})
+}
+
+/** The app puts all it was handed into its record, but for `lacking`, and says how far it got. */
+function takesAll(
+  { events, session }: Awaited<ReturnType<RemoteRuntime['reconnect']>>,
+  lacking?: string,
+): void {
+  for (const event of events!) if (words([event])![0] !== lacking) wasStored(event)
+  session!.tookWhatWasHandedOver()
 }
 
 async function running(older = false) {
@@ -62,21 +87,26 @@ async function running(older = false) {
     }
   }
   const first = peer()
-  const session = await first.runtime.start({
-    cwd: '/fictional-work',
-    providerHome: '/fictional-home',
-    approvalMode: 'auto',
-  })
-  const handle = await start.mock.results[0]!.value
-  handle.holdNextTurn()
-  await session.send('Work.')
-  await aTick()
-  const push = async (text: string) => {
-    handle['push'](said(text))
+  const open = async (replaces?: SessionHandle) => {
+    const session = await first.runtime.start({
+      cwd: '/fictional-work',
+      providerHome: '/fictional-home',
+      approvalMode: 'auto',
+      ...(replaces && { replaces }),
+    })
+    keeps(session)
+    const handle = await start.mock.results.at(-1)!.value
+    handle.holdNextTurn()
+    await session.send('Work.')
     await aTick()
+    const push = async (text: string) => {
+      handle['push'](said(text))
+      await aTick()
+    }
+    closing.push(() => void handle.close())
+    return { session, push }
   }
-  closing.push(() => void handle.close())
-  return { first, peer, session, push }
+  return { first, peer, open, ...(await open()) }
 }
 
 const words = (events: readonly RuntimeEvent[] | undefined) =>
@@ -98,6 +128,8 @@ it('tells again what was lost with the link, in order, and nothing the app took'
       f.session,
     )
   expect(words(again.events)).toEqual(['lost one', 'lost two'])
+  takesAll(again)
+  await aTick()
   const later = await f
     .peer()
     .runtime.reconnect(
@@ -173,7 +205,10 @@ it('keeps nothing of what a connected app took, and hands over once what came wh
   await f.push('while closed')
   const meet = () =>
     f.peer().runtime.reconnect(f.session.serverSessionKey, undefined, '/fictional-work')
-  expect(words((await meet()).events)).toEqual(['while closed'])
+  const first = await meet()
+  expect(words(first.events)).toEqual(['while closed'])
+  takesAll(first)
+  await aTick()
   expect(words((await meet()).events)).toEqual([])
 })
 
@@ -246,4 +281,116 @@ it.each([
   expect(events?.map((event) => happenedAt(event))).toEqual([
     before === undefined ? undefined : now + before,
   ])
+})
+
+describe('nothing is lost while it is handed over', () => {
+  /** An app that was closed meets the host on a new link; `received` is what its record holds. */
+  const meet = (
+    f: Awaited<ReturnType<typeof running>>,
+    peer = f.peer(),
+    received?: number,
+    previous?: SessionHandle,
+  ) =>
+    peer.runtime.reconnect(
+      f.session.serverSessionKey,
+      undefined,
+      '/fictional-work',
+      undefined,
+      previous,
+      received,
+    )
+  const closedAt = async (...said: string[]) => {
+    const f = await running()
+    f.first.app.close()
+    await aTick()
+    for (const one of said) await f.push(one)
+    return f
+  }
+
+  it('tells again what it handed over when that answer is lost, however often', async () => {
+    const f = await closedAt('one')
+    for (const later of ['two', 'three', 'four']) {
+      const peer = f.peer()
+      peer.holdAnswers()
+      meet(f, peer).catch(() => {})
+      await aTick()
+      peer.app.close()
+      await aTick()
+      await f.push(later)
+    }
+    const { events } = await meet(f)
+    expect(words(events)).toEqual(['one', 'two', 'three', 'four'])
+  })
+
+  it('tells again what an app got and did not say it took, and only what its record lacks', async () => {
+    const f = await closedAt('one', 'two', 'three')
+    const all = await meet(f)
+    expect(words(all.events)).toEqual(['one', 'two', 'three'])
+    expect(words((await meet(f)).events)).toEqual(['one', 'two', 'three'])
+    const numbers = all.events!.map((event) => numberInRow(rowOfEvent(event)!))
+    expect(words((await meet(f, undefined, numbers[1])).events)).toEqual(['three'])
+    // Said to be in the record, so it is not kept there any more.
+    expect(words((await meet(f)).events)).toEqual(['three'])
+  })
+
+  it('tells again what came on a new link before the app had stored it', async () => {
+    const f = await closedAt('one')
+    takesAll(await meet(f))
+    await f.push('two')
+    // Closed now: "two" arrived, and nobody put it into the record.
+    f.first.app.close()
+    expect(words((await meet(f)).events)).toEqual(['two'])
+  })
+
+  it('knows the number of what was handed over at the next lost link', async () => {
+    const f = await closedAt('one')
+    const peer = f.peer()
+    const met = await meet(f, peer)
+    peer.muteTheApp()
+    takesAll(met)
+    await aTick()
+    expect(words((await meet(f, undefined, undefined, met.session)).events)).toEqual([])
+  })
+
+  it('keeps what the app could not write, and all after it', async () => {
+    const f = await closedAt('one', 'two', 'three')
+    takesAll(await meet(f), 'two')
+    await aTick()
+    expect(words((await meet(f)).events)).toEqual(['two', 'three'])
+  })
+
+  it('tells again what came live and could not be written, though the next one was', async () => {
+    const f = await running()
+    for (const one of ['before', 'unwritten', 'after']) await f.push(one)
+    f.first.app.close()
+    await aTick()
+    await f.push('while closed')
+    const { events } = await meet(f, undefined, undefined, f.session)
+    expect(words(events)).toEqual(['unwritten', 'while closed'])
+  })
+
+  it('does not take the numbers of an earlier start for those of the one in its place', async () => {
+    const f = await running()
+    for (let i = 0; i < 12; i += 1) await f.push(`${i}`)
+    await f.session.close()
+    const next = await f.open(f.session)
+    expect(next.session.serverSessionKey).toBe(f.session.serverSessionKey)
+    f.first.app.close()
+    await aTick()
+    await next.push('later')
+    const { events } = await meet(f)
+    expect(words(events)).toEqual(['later'])
+  })
+
+  it('gives an app that does not confirm what it always gave: once', async () => {
+    const f = await closedAt('one')
+    const ask = () =>
+      f.peer().app.ask<{ events: RuntimeEvent[] }>('turn.reconnect', {
+        key: f.session.serverSessionKey,
+        keepsRequests: true,
+        received: 0,
+      })
+    expect(words((await ask()).events)).toEqual(['one'])
+    expect(words((await ask()).events)).toEqual([])
+  })
 })

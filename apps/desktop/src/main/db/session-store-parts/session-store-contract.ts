@@ -270,7 +270,10 @@ export interface SessionStore
   startPlanMode(sessionId: string, at: number): void
   findByProviderRef(provider: Provider, sessionId: string): string | null
   nameItsLaunch(sessionId: string, ref: ReturnType<typeof parseSessionRef>): boolean
-  append(sessionId: string, ordinal: number, event: TranscriptEvent, at: number): void
+  append(sessionId: string, ordinal: number, event: TranscriptEvent, at: number, id?: string): void
+  /** The greatest id among the rows whose ids begin so. */
+  newestRowNamed?(prefix: string): string | undefined
+  holdsRow?(id: string): boolean
   /**
    * Throws, writing nothing, unless the trimmed title is one line of 1 to 200 characters and the
    * author is valid.

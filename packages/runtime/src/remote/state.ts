@@ -121,6 +121,8 @@ export interface RemoteEvent {
   event?: RuntimeEvent
   /** Which event of its session this is, counted from 1. An older host sends none. */
   n?: number
+  /** Which start of its program numbers it. An older host does not say. */
+  life?: string
   accepted?: string
   ended?: true
   error?: string
