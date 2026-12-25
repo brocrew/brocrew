@@ -53,7 +53,7 @@ export class MutationPreparation {
   ) {}
   /**
    * The catalogue the controller opened with: verified completely before its provenance is
-   * retained, its policy at revision 0, and the catalogue ids and repo lists it admits.
+   * retained, its policy at revision 0, and the catalogue ids it admits.
    */
   initialize(): void {
     const catalogue = this.catalogue()
@@ -66,8 +66,6 @@ export class MutationPreparation {
       this.options.catalogue.bytes,
       catalogue.entries.map((one) => one.id),
     )
-    this.admittedCatalogues.retainRepoList(this.options.repoList, this.options.repoCatalogueSha256)
-    this.admittedCatalogues.retainLegacyRepoList(this.options.legacyRepoList)
   }
   catalogueIdentity(): string {
     return pluginSha256(this.options.catalogue.bytes)
@@ -94,8 +92,6 @@ export class MutationPreparation {
         if (this.requiresPreparedMutations()) throw new PluginSupervisorError('source-mismatch')
         return refuse()
       }
-      this.admittedCatalogues.retainRepoList(next.repoList, next.repoCatalogueSha256)
-      this.admittedCatalogues.retainLegacyRepoList(next.legacyRepoList)
       this.admittedCatalogues.retain(
         next.catalogue.bytes,
         verified.entries.map((one) => one.id),
@@ -107,8 +103,6 @@ export class MutationPreparation {
       })
       this.options.catalogue = next.catalogue
       this.options.repoCatalogueSha256 = next.repoCatalogueSha256
-      this.options.repoList = next.repoList
-      this.options.legacyRepoList = next.legacyRepoList
       this.options.names = next.names
     })
   }

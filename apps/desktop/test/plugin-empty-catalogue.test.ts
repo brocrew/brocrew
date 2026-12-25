@@ -103,16 +103,9 @@ async function restarted(appVersion: string, empty: boolean) {
     catalogue: { bytes: view.bytes },
     repoCatalogueSha256: view.sha256,
     names: {},
-    repoList: { bytes: raw, sha256: pluginSha256(raw), appVersion },
-    legacyRepoList: {
-      bytes: Buffer.from(JSON.stringify(legacy)),
-      sha256: pluginSha256(Buffer.from(JSON.stringify(legacy))),
-      appVersion,
-    },
     refreshCatalogue: async () => ({
       catalogue: { bytes: view.bytes },
       repoCatalogueSha256: view.sha256,
-      repoList: { bytes: raw, sha256: pluginSha256(raw), appVersion },
       names: {},
     }),
   })
@@ -198,17 +191,12 @@ it.each([false, true])(
   'owner bootstrap accepts an empty catalogue and preserves installed=%s without a download',
   async (installed) => {
     const f = await setup(installed)
-    const { legacy, future } = futureList(f)
+    const { future } = futureList(f)
     const appVersion = '0.0.0'
-    const raw = Buffer.from(JSON.stringify(future)),
-      old = Buffer.from(JSON.stringify(legacy))
+    const raw = Buffer.from(JSON.stringify(future))
     const view = parseRepoPluginList(raw, f.opts.target, appVersion)
-    const catalogue = join(f.root, 'fictional-empty-catalogue.json'),
-      repo = join(f.root, 'fictional-future-list.json'),
-      previous = join(f.root, 'fictional-frozen-list.json')
+    const catalogue = join(f.root, 'fictional-empty-catalogue.json')
     await immutableFile(catalogue, view.bytes)
-    await immutableFile(repo, raw)
-    await immutableFile(previous, old)
     let closeOwner!: () => void
     const closed = new Promise<void>((resolve) => {
       closeOwner = resolve
@@ -233,12 +221,9 @@ it.each([false, true])(
       host: {} as Parameters<typeof bootstrapPluginLifecycle>[0]['host'],
       plan: {
         source: 'repo-list',
-        sourceVersion: 2,
         appVersion,
         catalogue,
         catalogueSha256: view.sha256,
-        repoList: { path: repo, sha256: pluginSha256(raw) },
-        legacyRepoList: { path: previous, sha256: pluginSha256(old) },
         personKey: 'e'.repeat(64),
         names: {},
       },

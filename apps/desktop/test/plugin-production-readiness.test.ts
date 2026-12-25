@@ -30,7 +30,6 @@ describe.skipIf(process.platform === 'win32')(
       const target = await owners.fixture()
       const app = new PluginSupervisorAttachment()
       apps.push(app)
-      vi.spyOn(app, 'supports').mockReturnValue(false)
       const admitting = deferred<void>()
       const start = app.start.bind(app)
       vi.spyOn(app, 'start').mockImplementation((options) => {
@@ -147,7 +146,6 @@ describe.skipIf(process.platform === 'win32')(
       const secondApp = new PluginSupervisorAttachment()
       apps.push(firstApp, secondApp)
       controllers.push(first.controller, second.controller)
-      for (const app of [firstApp, secondApp]) vi.spyOn(app, 'supports').mockReturnValue(false)
       const launching = deferred<void>()
       const publish = deferred<void>()
       const joining = deferred<void>()

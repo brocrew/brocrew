@@ -5,7 +5,7 @@ import { fixture, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
 import { packageFixture } from './plugin-package-fixtures'
 import { repoListFor } from './plugin-repo-list-fixtures'
 import { parseRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
-import { PLUGIN_LIST_URL, PLUGIN_LIST_V2_URL } from '../src/main/plugins/catalogue/download'
+import { PLUGIN_LIST_URL } from '../src/main/plugins/catalogue/download'
 import { PersonChannel } from '../src/main/plugins/lifecycle/transport'
 import { preparedPeer } from './plugin-prepared-peer-fixtures'
 import { join } from 'node:path'
@@ -85,7 +85,6 @@ async function production(installed: boolean) {
       hooks: [],
     }
   const pkg = packageFixture({ manifest }),
-    v1 = repoListFor(f.pkg.release),
     raw = repoListFor(pkg.release)
   const v2 = {
     ...raw,
@@ -98,9 +97,8 @@ async function production(installed: boolean) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: unknown) => {
-      const value = String(url)
-      expect([PLUGIN_LIST_URL, PLUGIN_LIST_V2_URL]).toContain(value)
-      return new Response(JSON.stringify(value === PLUGIN_LIST_URL ? v1 : v2))
+      expect(String(url)).toBe(PLUGIN_LIST_URL)
+      return new Response(JSON.stringify(v2))
     }),
   )
   const actual = await vi.importActual<
@@ -128,7 +126,6 @@ async function production(installed: boolean) {
     lifecycleReady: vi.fn(async () => {}),
     holdsLease: () => false,
     stoppedCleanly: () => false,
-    supports: () => true,
   }
   controller.start({
     root: f.root,

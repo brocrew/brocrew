@@ -3,13 +3,10 @@ import { authenticatedHookHealth, pluginNodePolicy } from '../src/main/plugins/n
 import { parsePluginManifest } from '../src/main/plugins/package-schema'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import { connectPluginSettings as oldClient } from './fixtures/plugin-update-parent/lifecycle-settings-client'
 import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
-import { parseRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { fixture, projection, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
 import { packageFixture, verified } from './plugin-package-fixtures'
-import { repoListFor } from './plugin-repo-list-fixtures'
 
 const closers: Array<() => Promise<unknown>> = []
 afterEach(async () => {
@@ -116,46 +113,6 @@ describe.skipIf(process.platform === 'win32')('independent owned contributions',
     })
     expect(updated.current()).toBe(false)
     expect(f.controller.contributions(restored, f.pkg.manifest.id).current()).toBe(true)
-  })
-  it('keeps an old frozen source admitted when the new owner uses a versioned source', async () => {
-    const f = await fixture()
-    const legacy = repoListFor(f.pkg.release)
-    const raw = Buffer.from(
-      JSON.stringify({
-        format: 2,
-        entries: legacy.entries.map((entry) => ({ ...entry, legacy: true })),
-      }),
-    )
-    const legacyRaw = Buffer.from(JSON.stringify(legacy))
-    const source = parseRepoPluginList(raw, f.opts.target, '1.0.0')
-    const old = parseRepoPluginList(legacyRaw, f.opts.target, '1.0.0')
-    const options = {
-      ...f.opts,
-      repoCatalogueSha256: source.sha256,
-      catalogue: { bytes: source.bytes },
-      repoList: { bytes: raw, sha256: pluginSha256(raw), appVersion: '1.0.0' },
-      legacyRepoList: { bytes: legacyRaw, sha256: pluginSha256(legacyRaw), appVersion: '1.0.0' },
-    }
-    const controller = await PluginLifecycleController.open(options)
-    const bridge = await servePersonPluginControl({
-      root: f.root,
-      key: 'b'.repeat(64),
-      controller,
-      read: async () => ({}),
-    })
-    closers.push(() => bridge.close())
-    const client = await oldClient({
-      root: f.root,
-      path: bridge.path,
-      personKey: 'b'.repeat(64),
-      repoCatalogueSha256: old.sha256,
-      target: f.opts.target,
-      catalogue: { bytes: old.bytes },
-      projection: projection().sink,
-      propose() {},
-    })
-    closers.push(() => client.close())
-    expect((await client.catalogue()).map((entry) => entry.id)).toEqual([f.pkg.manifest.id])
   })
   it('negotiates contribution support without expanding the strict attach reply', async () => {
     const f = await fixture()

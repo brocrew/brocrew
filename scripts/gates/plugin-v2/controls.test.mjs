@@ -126,8 +126,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 // The public list's archives for one target; the mac target carries the Google plugin as well.
 function networkFixture(os = 'darwin', ids = ['chrome', 'elevenlabs', 'google', 'whatsapp']) {
   return {
-    v1: 'c'.repeat(64),
-    v2: 'd'.repeat(64),
+    list: 'c'.repeat(64),
     archives: ids.length,
     synthetic: false,
     archiveMeasurements: ids.map((id, i) => ({
@@ -525,7 +524,7 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
         ],
       },
     },
-    { ...s, unmodifiedNetwork: { ...s.unmodifiedNetwork, v2: 'not-a-digest' } },
+    { ...s, unmodifiedNetwork: { ...s.unmodifiedNetwork, list: 'not-a-digest' } },
     { ...s, measurement: { platform: 'win32', arch: 'x64' } },
   ])
     assert.throws(() => receipt(changed))
