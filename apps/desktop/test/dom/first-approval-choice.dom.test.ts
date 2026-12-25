@@ -63,7 +63,9 @@ it.each(['ask', 'auto'] as const)(
       new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ctrlKey: true, bubbles: true }),
     )
     expect(start).not.toHaveBeenCalled()
-    expect(m.all('first-approval-description')).toHaveLength(0)
+    const stays = ' Your choice stays for new conversations; change it in Settings.'
+    const says = () => m.q('first-approval-description').textContent?.trim()
+    expect(says()).toBe(`Auto runs without asking.${stays}`)
     expect(m.q('first-approval-choice').querySelector('.governs')?.textContent?.trim()).toBe(
       'CHOOSE HOW THIS AGENT WORKS',
     )
@@ -74,9 +76,7 @@ it.each(['ask', 'auto'] as const)(
     await settle()
     expect(send.disabled).toBe(false)
     assertDrawn(m.q('first-approval-description'), 'chosen mode description')
-    expect(m.q('first-approval-description').textContent).toContain(
-      mode === 'ask' ? 'Asks before acting.' : 'Runs without asking.',
-    )
+    expect(says()).toBe((mode === 'ask' ? 'Asks before acting.' : 'Runs without asking.') + stays)
     send.click()
     await settle()
     expect(start).toHaveBeenCalledTimes(1)

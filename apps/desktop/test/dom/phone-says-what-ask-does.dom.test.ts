@@ -73,5 +73,5 @@ it.each([
   host.querySelector<HTMLElement>('[data-cy="choose-ask"]')!.click()
   await expect
     .poll(() => host.querySelector('[data-cy="first-approval-description"]')?.textContent?.trim())
-    .toBe(said)
+    .toBe(`${said} Your choice stays for new conversations; change it on your computer.`)
 })
