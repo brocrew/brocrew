@@ -229,6 +229,18 @@ class RemoteSession implements RemoteSessionHandle {
     for (const refuse of this.lacking.values()) refuse(this.refuses)
     this.queue.abandon(this.refuses)
   }
+  /**
+   * This computer's clock less its host's, as the quickest of what it was told showed it. A link can
+   * freeze for as long as this computer sleeps, and all that was on its way then arrives at once.
+   */
+  private apart = Infinity
+  /** When something its host's clock had at `clock` happened here; never after it arrived. */
+  toldAt(clock: number | undefined): { at?: number } {
+    // On this computer nothing is held up on the way.
+    if (clock === undefined || this.onTheAppsMachine) return {}
+    this.apart = Math.min(this.apart, Date.now() - clock)
+    return { at: Math.round(clock + this.apart) }
+  }
   stoppedOn(link: RemoteLink): boolean {
     return this.refuses !== undefined && this.link === link && !link.isOver
   }
@@ -286,13 +298,17 @@ class RemoteSession implements RemoteSessionHandle {
         accepted?.()
       }
       // A link that is over ended the queue, which takes nothing more.
-      const { event, n = 0, life } = message
+      const { event, n = 0, life, clock } = message
       let taken: Promise<void> | undefined
       if (event && this.refuses) throw this.refuses
       if (event && !link.isOver) {
         // Answered once it is in the record: until then its host keeps it.
         taken = new Promise((resolve, reject) =>
-          told.set(event, { ...rowOf(life, message.n), ...this.awaits(n, resolve, reject) }),
+          told.set(event, {
+            ...rowOf(life, message.n),
+            ...this.toldAt(clock),
+            ...this.awaits(n, resolve, reject),
+          }),
         )
         this.queue.push(event)
       }
@@ -863,13 +879,14 @@ export function createRemoteRuntime(
     try {
       // The ages count from about now; a long answer can be on its way for minutes.
       const asked = Date.now()
-      const { state, released, ago, numbers, ...status } = await link.ask<
+      const { state, released, ago, numbers, clock, ...status } = await link.ask<
         RemoteTurnStatus & {
           state?: RemoteSessionState
           released?: RemoteSessionState
           /** How many milliseconds ago each of the events happened. An older host does not say. */
           ago?: readonly number[]
           numbers?: readonly number[]
+          clock?: number
         }
       >('turn.reconnect', {
         key,
@@ -879,6 +896,7 @@ export function createRemoteRuntime(
         confirms: true,
       })
       session.startAt(prior?.received ?? received)
+      session.toldAt(clock)
       if (numbers?.length) session.handedBy = status.life
       status.events?.forEach((event, index) => {
         const [ms, n] = [ago?.[index], numbers?.[index]]
