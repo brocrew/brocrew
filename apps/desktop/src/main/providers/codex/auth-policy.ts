@@ -7,22 +7,21 @@ import type {
   ProviderAuthPolicy,
 } from '@brobot2/runtime/provider-module'
 
-/** Protocol housekeeping observed while an accepted give was being refused. */
-const refusedLabels: ReadonlySet<string> = new Set([
-  'thread/status/changed',
-  'mcpServer/startupStatus/updated',
-  'account/rateLimits/read',
+/**
+ * Named with the housekeeping, but the turn had begun: the agent slept, or set a goal, which has no
+ * line of its own. After the last one the conversation lost turns, and the task may be among them.
+ */
+const notHousekeeping: ReadonlySet<string> = new Set([
+  'sleep',
+  'thread/goal/updated',
+  'thread/reverted',
 ])
-/** Startup notifications a renewed conversation can publish before its retained give continues. */
-const reopenedLabels: ReadonlySet<string> = new Set([
-  ...refusedLabels,
-  'remoteControl/status/changed',
-  'account/updated',
-  'skills/changed',
-  'thread/goal/cleared',
-])
-/** A classified notification, never an erased event or an arbitrary provider payload. */
-function lifecycle(event: ProtocolNotice, labels: ReadonlySet<string>): boolean {
+
+/**
+ * What Codex, and this app at a start, say of themselves and not of the work. Every notice is given
+ * its category where it is read, and one of an unknown kind is `unrecognized`.
+ */
+function housekeeping(event: ProtocolNotice): boolean {
   return (
     event.type === 'unknown' &&
     event.provider === 'codex' &&
@@ -30,7 +29,7 @@ function lifecycle(event: ProtocolNotice, labels: ReadonlySet<string>): boolean 
     event.degradedFrom === undefined &&
     event.passing !== true &&
     event.label !== undefined &&
-    labels.has(event.label)
+    !notHousekeeping.has(event.label)
   )
 }
 function tagOf(handle: IdentityHandle): IdentityFact {
@@ -62,7 +61,7 @@ export const authPolicy: ProviderAuthPolicy = {
   },
   protocol: {
     refusedGive: (event) =>
-      lifecycle(event, refusedLabels) ||
+      housekeeping(event) ||
       (event.type === 'unknown' &&
         event.provider === 'codex' &&
         event.category === 'echo' &&
@@ -70,7 +69,7 @@ export const authPolicy: ProviderAuthPolicy = {
         event.degradedFrom === undefined &&
         event.passing !== true),
     reopenedGive: (event) =>
-      lifecycle(event, reopenedLabels) ||
+      housekeeping(event) ||
       (event.type === 'background_work' &&
         event.source === 'thread/backgroundTerminals/list' &&
         Array.isArray(event.running) &&
