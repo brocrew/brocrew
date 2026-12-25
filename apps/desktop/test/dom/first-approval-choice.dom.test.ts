@@ -74,8 +74,8 @@ it.each(['ask', 'auto'] as const)(
     await settle()
     expect(send.disabled).toBe(false)
     assertDrawn(m.q('first-approval-description'), 'chosen mode description')
-    expect(m.q('first-approval-description').textContent).toContain(
-      mode === 'ask' ? 'Asks before acting.' : 'Runs without asking.',
+    expect(m.q('first-approval-description').textContent?.trim()).toBe(
+      `${mode === 'ask' ? 'Asks before acting.' : 'Runs without asking.'} Your choice stays for new conversations; change it in Settings.`,
     )
     send.click()
     await settle()
