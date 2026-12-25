@@ -1,5 +1,6 @@
 import type { PersonsQuestionsWalk } from '../../../shared/persons-questions-read'
 import type { AppNotice } from '../../../shared/app-notice'
+import type { HeldMessage, HeldMessageFate } from '../../../shared/held-messages'
 import { type LedgerWindowQuery, type LedgerWindow } from '../../database/sqlite/ledger/history'
 import {
   type ResumableSession,
@@ -401,6 +402,8 @@ export interface SessionStore
     messageId: string,
     keepRestartedBrief?: boolean,
   ): 'sent' | 'ended' | 'waiting' | 'absent'
+  /** The same rows as a sender's row reads them, in the order asked. */
+  whatBecameOfHeldMessages(messages: readonly HeldMessage[]): readonly HeldMessageFate[]
   startupRepairOwners(
     phase?: 'builds' | 'runs' | 'requests' | 'work' | 'unfinished',
   ): readonly string[]

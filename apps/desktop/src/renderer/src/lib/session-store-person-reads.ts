@@ -1,4 +1,5 @@
 import type { ClientSessionApi } from '../../../shared/client-session-api'
+import { createHeldMessages } from './held-messages'
 import { readOrNull } from './read-or-null'
 import type { SessionStore } from './session-store-contract'
 
@@ -22,6 +23,7 @@ export function createPersonReads(
   | 'recentActivity'
   | 'workGivenBy'
   | 'whoCalledWhom'
+  | 'heldMessages'
 > {
   return {
     personsQueue: () => readOrNull(() => bridge.personsQueue()),
@@ -38,5 +40,6 @@ export function createPersonReads(
     recentActivity: (from, to) => readOrNull(() => bridge.recentActivity({ from, to })),
     workGivenBy: (sessionId) => readOrNull(() => bridge.workGivenBy({ sessionId })),
     whoCalledWhom: (sessionId) => readOrNull(() => bridge.whoCalledWhom({ sessionId })),
+    heldMessages: createHeldMessages((messages) => bridge.whatBecameOfHeldMessages({ messages })),
   }
 }

@@ -8,6 +8,7 @@ import {
 } from '../conversation-caller'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { AStartThatDidNotHappen } from '../session-unavailable'
+import { THE_MESSAGE_WENT_TO_ITS_REPLACEMENT } from '../../restart-disposition'
 import {
   type CreatedSession,
   type ResumedSession,
@@ -513,7 +514,7 @@ export class DeliveryAndWindow {
           ? `this conversation could never be reopened, and the piece this message carried (${queued.label ?? queued.piece}) was not sent to the conversation that took its place: it is its giver's to give again or take back`
           : itsJobs
             ? ITS_JOB_MESSAGES_WERE_NOT_DELIVERED
-            : 'this conversation could never be reopened, so it went to the conversation that took its place',
+            : THE_MESSAGE_WENT_TO_ITS_REPLACEMENT,
         text: queued.text,
         ...(queued.attachments.length > 0 ? { attachments: [...queued.attachments] } : {}),
         ...queued.authorship,

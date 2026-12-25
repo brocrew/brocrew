@@ -1,6 +1,7 @@
 import { ref, shallowRef, type Ref } from 'vue'
 import type { TheWholeForest } from '../../../shared/the-whole-forest'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
+import type { HeldMessages } from '../lib/held-messages'
 import type { PickedModel } from '../lib/model-lists'
 import type { RailSays } from '../lib/agent-state'
 import type { FilesRead } from '../lib/files-kept'
@@ -65,6 +66,8 @@ interface CastState {
   readonly readIdentities: ReadConversationIdentities | null
   /** Moves when a title may have changed. */
   readonly identityRevision: number
+  /** What became of messages held for other conversations; null where no screen supplies it. */
+  readonly heldMessages: HeldMessages | null
   /** Null where no screen supplies it. */
   readonly openConnections: (() => void) | null
 }
@@ -113,6 +116,7 @@ function refs(): CastRefs {
     readAtWork: ref<(() => void) | null>(null),
     readIdentities: shallowRef<ReadConversationIdentities | null>(null),
     identityRevision: ref(0),
+    heldMessages: shallowRef<HeldMessages | null>(null),
     openConnections: ref<(() => void) | null>(null),
   }
   return shared
@@ -155,6 +159,7 @@ export function screenFacts(): ScreenFacts {
         shownConversation: null,
         readAtWork: null,
         readIdentities: null,
+        heldMessages: null,
         openConnections: null,
       }),
   }

@@ -45,6 +45,7 @@ import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-cont
 import type { ForestNodesPage, ForestReading } from '../the-whole-forest'
 import type { WhatIsBeingDone } from '../what-is-being-done'
 import type { WhatTheModelGot, WhatThisAgentWasGiven } from '../what-this-agent-was-given'
+import type { HeldMessageFate } from '../held-messages'
 import type { WhoCalledWhom } from '../who-called-whom'
 import type { WorkspaceReading } from '../workspace-reading'
 import type { RuntimeCommandKind } from './commands'
@@ -204,6 +205,7 @@ export interface RuntimeCommandResults {
   recentActivity: RecentActivityReading
   workGivenBy: LedgerWalk<WorkGivenOut>
   whoCalledWhom: WhoCalledWhom
+  whatBecameOfHeldMessages: readonly HeldMessageFate[]
   readWorkspace: WorkspaceReading
   readScheduledWork: readonly ScheduledWorkRow[]
   cancelScheduledWork: boolean

@@ -276,6 +276,8 @@ export function phoneClient() {
       listStarredConversations: () =>
         command<'listStarredConversations'>({ kind: 'listStarredConversations' }),
       processMemory: () => command<'processMemory'>({ kind: 'processMemory' }),
+      whatBecameOfHeldMessages: (input) =>
+        command<'whatBecameOfHeldMessages'>({ kind: 'whatBecameOfHeldMessages', ...input }),
       currentEpoch: () => command<'currentEpoch'>({ kind: 'currentEpoch' }),
       attachOpen: () => command<'attachOpen'>({ kind: 'attachOpen' }),
       look: (input) => command<'look'>({ kind: 'look', ...input }),
@@ -321,6 +323,7 @@ export function phoneClient() {
       | 'whatEachConversationIsWaitingOn'
       | 'listStarredConversations'
       | 'processMemory'
+      | 'whatBecameOfHeldMessages'
       | 'currentEpoch'
       | 'attachOpen'
       | 'look'

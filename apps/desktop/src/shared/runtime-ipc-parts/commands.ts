@@ -14,6 +14,7 @@ import type {
   ConversationTaskPageInput,
 } from '../conversation-task-page'
 import type { ExternalMcpServerReach } from '../external-mcp'
+import type { HeldMessage } from '../held-messages'
 import type { DecideMoveRequestInput } from '../move-contracts'
 import type { OwnNoteSave } from '../own-notes'
 import type { ProviderModelReadInput, ResolveProviderLaunchInput } from '../provider-launch'
@@ -132,6 +133,8 @@ export type RuntimeCommand =
    * Answers direct edges only.
    */
   | { kind: 'whoCalledWhom'; sessionId: string }
+  /** At most HELD_MESSAGES_PER_READ of them; the answers come in the order asked. */
+  | { kind: 'whatBecameOfHeldMessages'; messages: readonly HeldMessage[] }
   /** One command, so the reads it sums share one `readAt`. */
   | { kind: 'readWorkspace' }
   | { kind: 'readScheduledWork' }

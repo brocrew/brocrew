@@ -3,6 +3,7 @@ import { SkillsRequest } from '../../shared/skills-window'
 import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
 import { z } from 'zod'
 import { CONVERSATION_IDENTITY_BATCH_SIZE } from '../../shared/conversation-title'
+import { HELD_MESSAGES_PER_READ } from '../../shared/held-messages'
 import { ALL_TASKS_FILTERS } from '../../shared/conversation-task-page'
 import { MAX_SETTINGS_BYTES } from '@brobot2/runtime'
 import { providerSchema } from '@brobot2/shared'
@@ -98,6 +99,12 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cancelProviderSignIn'), provider: providerSchema, profileId }),
   z.object({ kind: z.literal('workGivenBy'), sessionId }),
   z.object({ kind: z.literal('whoCalledWhom'), sessionId }),
+  z.object({
+    kind: z.literal('whatBecameOfHeldMessages'),
+    messages: z
+      .array(z.object({ to: sessionId, messageId: z.string().min(1).max(200) }))
+      .max(HELD_MESSAGES_PER_READ),
+  }),
   z.object({ kind: z.literal('readWorkspace') }),
   z.object({ kind: z.literal('readScheduledWork') }),
   z.object({ kind: z.literal('cancelScheduledWork'), id: z.string().min(1) }),

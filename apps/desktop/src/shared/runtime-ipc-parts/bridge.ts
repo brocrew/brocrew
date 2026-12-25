@@ -65,6 +65,7 @@ import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-cont
 import type { ForestListed, ForestNodesPage, ForestReading, ForestScope } from '../the-whole-forest'
 import type { WhatIsBeingDone } from '../what-is-being-done'
 import type { WhatTheModelGot, WhatThisAgentWasGiven } from '../what-this-agent-was-given'
+import type { HeldMessage, HeldMessageFate } from '../held-messages'
 import type { WhoCalledWhom } from '../who-called-whom'
 import type { WorkspaceReading } from '../workspace-reading'
 import type { AgentIdentities, NewAgent } from './identity'
@@ -252,6 +253,9 @@ export interface RuntimeBridge extends ProviderBridge {
   recentActivity(input: { from: number; to: number }): Promise<RecentActivityReading>
   workGivenBy(input: { sessionId: string }): Promise<LedgerWalk<WorkGivenOut>>
   whoCalledWhom(input: { sessionId: string }): Promise<WhoCalledWhom>
+  whatBecameOfHeldMessages(input: {
+    messages: readonly HeldMessage[]
+  }): Promise<readonly HeldMessageFate[]>
   readWorkspace(): Promise<WorkspaceReading>
   readScheduledWork(): Promise<readonly ScheduledWorkRow[]>
   cancelScheduledWork(input: ScheduledWorkId): Promise<boolean>

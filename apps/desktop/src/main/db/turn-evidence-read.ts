@@ -2,10 +2,16 @@ import { turnEndingSchema } from '@brobot2/shared'
 import type { AppDatabase, AppStatement } from './connection'
 import { LAST_ENDING_INDEX } from './last-ending-index'
 import { inTheSchema, preparedOnFirstUse } from './statements'
-import { QUEUED_ROWS_OF_A_MESSAGE } from './queued-message-rows'
+import { QUEUED_ROWS_OF_A_MESSAGE, QUEUED_ROWS_OF_MESSAGES } from './queued-message-rows'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
-import { A_RESTART_LEFT_THE_MESSAGE_WAITING, type TurnAsItEnded } from '../restart-disposition'
+import type { HeldMessage, HeldMessageFate } from '../../shared/held-messages'
+import {
+  A_RESTART_LEFT_THE_MESSAGE_WAITING,
+  A_STOP_CUT_THE_MESSAGE_GOING_OUT,
+  THE_MESSAGE_WENT_TO_ITS_REPLACEMENT,
+  type TurnAsItEnded,
+} from '../restart-disposition'
 
 export type { TurnAsItEnded }
 
@@ -62,6 +68,7 @@ export function createTurnEvidenceRead(
             AND type IN ('turn', 'work_interrupted', 'user_decision', 'user_turn')`,
     ),
     itsMessage: db.prepare(`SELECT type, payload ${QUEUED_ROWS_OF_A_MESSAGE}`),
+    itsMessages: db.prepare(QUEUED_ROWS_OF_MESSAGES),
   }))
   // Whether a conversation's newest turn is still open is in the small turn index; the turn's own
   // row, which holds its whole prompt, is read only for one that is (a cold list build read every
@@ -235,31 +242,46 @@ export function createTurnEvidenceRead(
     messageId: string,
     keepRestartedBrief = false,
   ): 'sent' | 'ended' | 'waiting' | 'absent' {
-    let held = false
-    let ended: 'sent' | 'ended' | null = null
-    for (const one of cutTurnSql().itsMessage.all({ target: sessionId, messageId }) as {
-      type: string
-      payload: string
-    }[]) {
-      if (one.type === 'message_queued') held = true
-      else {
-        let said: Record<string, unknown> = {}
-        try {
-          said = JSON.parse(one.payload) as Record<string, unknown>
-        } catch {
-          // An unreadable ending is still an ending.
-        }
-        if (
+    const { held, endings } = theseRowsSay(
+      cutTurnSql().itsMessage.all({ target: sessionId, messageId }) as QueueRow[],
+    )
+    const counted = endings.filter(
+      (said) =>
+        !(
           keepRestartedBrief &&
           said['reason'] === 'abandoned' &&
           said['detail'] === A_RESTART_LEFT_THE_MESSAGE_WAITING
-        )
-          continue
-        ended = said['reason'] === 'sent' ? 'sent' : (ended ?? 'ended')
+        ),
+    )
+    if (counted.some((said) => said['reason'] === 'sent')) return 'sent'
+    if (counted.length > 0) return 'ended'
+    return held ? 'waiting' : 'absent'
+  }
+
+  /** One read per receiving conversation, however many of its messages are asked about. */
+  function whatBecameOfHeldMessages(messages: readonly HeldMessage[]): readonly HeldMessageFate[] {
+    const rows = new Map<string, Map<string, QueueRow[]>>()
+    for (const { to } of messages) {
+      if (rows.has(to)) continue
+      const ofEach = new Map<string, QueueRow[]>()
+      rows.set(to, ofEach)
+      const asked = messages.filter((one) => one.to === to).map((one) => one.messageId)
+      for (const row of cutTurnSql().itsMessages.all({
+        target: to,
+        messageIds: JSON.stringify(asked),
+      }) as (QueueRow & { message: string })[]) {
+        const found = ofEach.get(row.message)
+        if (found === undefined) ofEach.set(row.message, [row])
+        else found.push(row)
       }
     }
-    if (ended !== null) return ended
-    return held ? 'waiting' : 'absent'
+    return messages.map(({ to, messageId }) => {
+      const { held, endings } = theseRowsSay(rows.get(to)?.get(messageId) ?? [])
+      if (endings.some((said) => said['reason'] === 'sent')) return 'sent'
+      if (endings.some(mayHaveArrived)) return 'maybe-sent'
+      if (endings.length > 0) return 'not-sent'
+      return held ? 'waiting' : 'not-found'
+    })
   }
 
   return {
@@ -270,5 +292,41 @@ export function createTurnEvidenceRead(
     aLifeOpenedTheTurn,
     howATurnEnded,
     whatBecameOfAMessage,
+    whatBecameOfHeldMessages,
   }
+}
+
+interface QueueRow {
+  readonly type: string
+  readonly payload: string
+}
+
+/** Whether these rows of one message held it, and each ending they give it. */
+function theseRowsSay(rows: readonly QueueRow[]): {
+  readonly held: boolean
+  readonly endings: readonly Record<string, unknown>[]
+} {
+  let held = false
+  const endings: Record<string, unknown>[] = []
+  for (const one of rows) {
+    if (one.type === 'message_queued') held = true
+    else {
+      try {
+        endings.push(JSON.parse(one.payload) as Record<string, unknown>)
+      } catch {
+        // An unreadable ending is still an ending.
+        endings.push({})
+      }
+    }
+  }
+  return { held, endings }
+}
+
+/** An ending that leaves open whether the words arrived. */
+function mayHaveArrived(said: Readonly<Record<string, unknown>>): boolean {
+  return (
+    said['reason'] === 'handover' ||
+    said['detail'] === A_STOP_CUT_THE_MESSAGE_GOING_OUT ||
+    said['detail'] === THE_MESSAGE_WENT_TO_ITS_REPLACEMENT
+  )
 }

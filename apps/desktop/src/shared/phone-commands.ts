@@ -46,6 +46,7 @@ type PhoneCommandKind = Extract<
   | 'interrupt'
   | 'cancelLaunch'
   | 'processMemory'
+  | 'whatBecameOfHeldMessages'
   | 'answerAction'
   | 'respondPermission'
   | 'respondUserInput'

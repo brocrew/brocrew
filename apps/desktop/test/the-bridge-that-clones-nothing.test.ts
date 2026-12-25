@@ -190,6 +190,8 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   recentActivity: { how: 'plain-by-construction' },
   workGivenBy: { how: 'plain-by-construction' },
   whoCalledWhom: { how: 'plain-by-construction' },
+  // The preload copies each message's two ids.
+  whatBecameOfHeldMessages: { how: 'plain-by-construction' },
   respondPermission: {
     how: 'handed-over',
     note:

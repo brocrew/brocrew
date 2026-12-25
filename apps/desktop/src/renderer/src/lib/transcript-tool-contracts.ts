@@ -286,6 +286,8 @@ export interface OutgoingMessage {
   kind: MessageSentEvent['kind'] | null
   /** null when the row carries neither 'sent' nor 'queued'. */
   delivery: MessageSentEvent['delivery'] | null
+  /** The held message's id, which the receiver's rows name when it goes out. */
+  messageId?: string
   /**
    * The words as the host recorded them. null when the row's text is not a string, and the
    * card then reads the call's arguments.

@@ -15,6 +15,7 @@ import {
 import { argumentExcerpt } from '../src/renderer/src/lib/argument-excerpt'
 import { OPEN_THE_CONVERSATION } from '../src/renderer/src/lib/taking-over'
 import { agentName } from '../src/shared/runtime-ipc'
+import type { HeldMessageFate } from '../src/shared/held-messages'
 import {
   CLAUDE,
   CODEX,
@@ -172,7 +173,7 @@ describe('§2 · the host’s row lands on the call that wrote it', () => {
     const state = fold([
       inventory(CLAUDE),
       wholeCall('c1', MESSAGE, { agent: 'sess_ada', text: 'hello' }),
-      sent('sess_ada', 'ada', { delivery: 'queued', kind: 'follow-up' }),
+      sent('sess_ada', 'ada', { delivery: 'queued', messageId: 'msg_1', kind: 'follow-up' }),
       result('c1', 'held for sess_ada as follow-up'),
     ])
     expect(tool(state, 'c1').outgoing).toEqual({
@@ -182,6 +183,7 @@ describe('§2 · the host’s row lands on the call that wrote it', () => {
         toConversation: 'sess_ada',
         kind: 'follow-up',
         delivery: 'queued',
+        messageId: 'msg_1',
         text: null,
         clipped: false,
       },
@@ -585,13 +587,14 @@ describe('§4 · the reading', () => {
     const state = (
       item: Parameters<typeof outgoingCard>[0],
       words: OutgoingCardWords,
-    ): OutgoingState => outgoingCard(item, words, IDS, null).state
+      became?: HeldMessageFate,
+    ): OutgoingState => outgoingCard(item, words, IDS, null, null, became).state
     const answered = { summary: '{}', result: { summary: 'refused (x): no', ok: true } }
     expect(state(bare, message(false))).toBe('sending')
     expect(state({ ...bare, unfinished: true }, message(false))).toBe('did-not-finish')
     expect(state(answered, message(false))).toBe('not-done')
     expect(state(answered, message(true))).toBe('sent')
-    expect(state(answered, message(true, 'queued'))).toBe('held')
+    expect(state(answered, message(true, 'queued'), 'waiting')).toBe('held')
     // 🔴 a reply is *delivered* only once the call has answered with no `reply_undelivered` —
     // never on the reply row alone, because the host writes the failure row before it answers —
     // ⚑ and only over a give in view that a conversation made (D-016 · commit 6)

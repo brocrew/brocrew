@@ -600,6 +600,7 @@ function connect(): void {
       conversationStore.value?.dispose()
       const freshStore = createSessionStore(sessions as ClientSessionApi)
       conversationStore.value = freshStore
+      screenFacts().update({ heldMessages: freshStore.heldMessages })
       if (showing !== null)
         void freshStore.look(showing, takes ? 'press' : 'again').then((restored) => {
           if (socket === next && selected.value === showing) selected.value = restored
@@ -621,6 +622,7 @@ function connect(): void {
       // The list names each conversation's work and agent, so the rail reads it again for both.
       if (message.what === 'work' || message.what === 'agents') void refreshListed()
       if (message.what === 'persons' || message.what === 'conversations') void refresh()
+      if (message.what === 'persons') conversationStore.value?.heldMessages.mayHaveMoved()
       if (message.what === 'conversations' || message.what === 'starred-conversations')
         void refreshStars()
       if (message.what === 'agents') void refreshIdentities()

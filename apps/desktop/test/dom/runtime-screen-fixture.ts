@@ -205,6 +205,9 @@ export const runtime = {
   filesKept: vi.fn<RuntimeBridge['filesKept']>(async () => ({ ok: true, files: [], added: [] })),
   whatEachConversationIsWaitingOn: vi.fn(async () => null),
   whoCalledWhom: vi.fn<RuntimeBridge['whoCalledWhom']>(),
+  whatBecameOfHeldMessages: vi.fn<RuntimeBridge['whatBecameOfHeldMessages']>(async ({ messages }) =>
+    messages.map(() => 'waiting' as const),
+  ),
   whatIsBeingDone: vi.fn<RuntimeBridge['whatIsBeingDone']>(async () => ({
     readAt: 1,
     conversations: [],

@@ -289,6 +289,10 @@ export async function executeRuntimeCommand(
       return host.workGivenBy(command.sessionId) satisfies Answer<'workGivenBy'>
     case 'whoCalledWhom':
       return host.whoCalledWhom(command.sessionId) satisfies Answer<'whoCalledWhom'>
+    case 'whatBecameOfHeldMessages':
+      return host.whatBecameOfHeldMessages(
+        command.messages,
+      ) satisfies Answer<'whatBecameOfHeldMessages'>
     case 'readWorkspace':
       return host.readForWindow(() => {
         return host.readWorkspace()

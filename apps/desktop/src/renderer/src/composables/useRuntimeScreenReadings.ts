@@ -758,6 +758,7 @@ export function useRuntimeScreenReadings({
       },
       persons: () => {
         lookAfterAQueueNotice()
+        store.heldMessages.mayHaveMoved()
       },
       // An open All conversations page follows each turn that ends, without a read.
       'turn-endings': (message) => library.value?.noteEndings(message.endings ?? []),
@@ -789,6 +790,7 @@ export function useRuntimeScreenReadings({
     window.addEventListener('focus', glanceOnReturn)
     document.addEventListener('visibilitychange', glanceOnReturn)
     castFacts.update({
+      heldMessages: store.heldMessages,
       goTo: (conversation) => void goToTheWork(conversation),
       compact: (conversation) => store.compact(conversation),
       pickModel: (conversation, pick) =>
