@@ -158,8 +158,13 @@ describe('captured message path and link calls', () => {
     await first
     expect(one.known('a.md')).toEqual({ text: 'a.md', found: false })
     expect(two.known('a.md')).toEqual(found('a.md'))
-    one.ask(['a.md'])
+    two.ask(['a.md'])
     expect(asks).toHaveLength(2)
+    // One that was not there is asked about again when it is named again.
+    one.ask(['a.md'])
+    await Promise.resolve()
+    expect(asks).toHaveLength(3)
+    expect(one.known('a.md')).toEqual(found('a.md'))
   })
 
   it('keeps open and reveal rejection words at the existing press seam', async () => {
