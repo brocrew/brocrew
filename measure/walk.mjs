@@ -326,7 +326,7 @@ try {
       log('ZOOM', await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(2); return 'ok' }).catch((e) => 'no ' + e)); await page.setViewportSize({ width: 2560, height: 1720 }).catch((e) => log('SIZE', String(e))); await wait(1000)
       const { mkdirSync, writeFileSync } = await import('node:fs'); mkdirSync('/tmp/walk-story/product photos', { recursive: true }); writeFileSync('/tmp/walk-story/release-notes.md', 'Made up.\n'); writeFileSync('/tmp/walk-story/product photos/one.txt', 'Made up.\n')
       const picture = async (name) => { await shot(`seen-${name}`); log('PICTURE', name) }
-      await begin('N-1', LOCAL, 'Write the release notes.', 'choose-auto'); await begin('A-1', H, 'Why does the checkout page take so long?', 'choose-auto'); await wait(2000)
+      await begin('N-1', LOCAL, 'Write the release notes.', 'choose-auto'); if (all) log('FILE THERE', sh('put', hung, 'w/reports/checkout.md', '# Checkout: the product list is loaded twice.')); await begin('A-1', H, 'Why does the checkout page take so long?', 'choose-auto'); await wait(2000)
       const count = (cy) => page.locator(`[data-cy="${cy}"]`).count()
       const tab = (id) => press(`[data-cy=drawer-tab-${id}]`)
       for (const [name, where] of [['N-1', 'this computer'], ['A-1', 'the server']]) {
@@ -341,6 +341,29 @@ try {
       await page.locator('[data-cy=prompt-input]').first().fill('').catch(() => {}); for (let i = 0; i < 3; i++) { await press('[data-cy^=detach-]'); await wait(200) }
       if (P === 'codex') { await say('A-1', 'CALL update_work {"status":"Photos are ready.","resources":["/home/walk/w"]}'); await wait(5000); log('FOLDER FROM THE SERVER', (await words('[data-cy=transcript]')).slice(-500)); log('ON THE SERVER', sh('turns', hung).slice(-900)); await picture('folder-back') }
       if (!all) await end()
+      // Long names, given as a person gives them: the lists have to follow.
+      log('RENAMED', await page.evaluate(async ([P, H]) => { const all = await window.api.runtime.providerConnections(), said = []; for (const [was, name] of [[H, 'Build server Frankfurt am Main'], ['Helper box', 'Test server']]) { const one = all.find((c) => c.name === was); if (one) { await window.api.runtime.updateProviderConnection({ provider: one.provider, connectionId: one.id, name, description: null, fields: { host: one.sshHost } }).catch(() => window.api.runtime.updateProviderConnection({ provider: one.provider, connectionId: one.id, name, description: null })); said.push(name) } } return said.join(', ') }, [P, H]).catch((e) => 'no ' + e))
+      const line = async (name) => page.evaluate((id) => { const e = document.querySelector(`[data-cy="open-session-${id}"]`), row = e?.closest('.conversation-row') ?? e, small = row?.querySelector('small'); if (!small) return 'no row'; const word = [...small.querySelectorAll('span')].find((x) => !x.childElementCount && /disconnected|idle|active/.test(x.textContent)); return `${small.innerText.replace(/\s+/g, ' ')} | state whole ${word ? word.scrollWidth <= word.clientWidth + 1 && word.getBoundingClientRect().right <= small.getBoundingClientRect().right + 1 : 'no state'} | hover ${small.title}` }, conv[name])
+      const lines = async (when) => { for (const name of ['A-1', 'H-1', 'N-1']) log('LIST', when, name, await line(name)) }
+      const press_ = (text) => page.evaluate((text) => { const b = [...document.querySelectorAll('main button, main [role=tab], main a')].find((e) => e.offsetParent && e.innerText.trim() === text); b?.click(); return b ? 'ok' : 'none' }, text)
+      const places = async (when) => {
+        await go('A-1'); await wait(800); await lines(when); log('HEADER', when, (await words('main')).slice(0, 230)); await picture(`list-${when}`)
+        await press_('Graph'); await wait(2500); log('GRAPH', when, await page.evaluate(() => [...document.querySelectorAll('[data-cy^="forest-row-"]')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' ## '))); await picture(`graph-${when}`); await press_('Conversation')
+        await press('[data-cy=rail-team]'); await wait(2500); log('TEAM', when, await page.evaluate(() => [...document.querySelectorAll('[data-cy^="team-conversation-"] .conversation-row')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' ## '))); await picture(`team-${when}`)
+        await page.keyboard.press('Control+k'); await wait(900); log('SEARCH', when, await page.evaluate(() => [...document.querySelectorAll('[data-cy^="palette-row-open-"] .conversation-row')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' ## '))); await picture(`search-${when}`); await page.keyboard.press('Escape'); await wait(400)
+      }
+      await wait(1500); await places('here')
+      // The file the answer names was there before it.
+      await go('N-1'); await go('A-1'); await wait(500)
+      const path = () => page.evaluate(() => [...document.querySelectorAll('[data-cy=transcript] .message-path')].map((e) => `${e.innerText.trim()} [${[...e.querySelectorAll('button')].map((b) => b.title).join(', ')}] ${e.querySelector('[title]')?.title ?? ''}`).join(' ## ') || 'plain')
+      log('PATH', await until(async () => (await path()) !== 'plain', 20), await path()); await picture('path')
+      log('OPEN A COPY', await press('[data-cy=transcript] [data-cy=message-path]')); await wait(4000); log('OPENED', await page.evaluate(() => (document.querySelector('[role=dialog], [data-cy=document-overlay], .overlay-host')?.innerText ?? 'no viewer').replace(/\s+/g, ' ').slice(0, 300))); await picture('path-opened'); await page.keyboard.press('Escape'); await wait(500)
+      await press_('Files'); await wait(1500); log('FILES', (await words('main')).slice(150, 600)); await picture('files'); await press_('Conversation')
+      // The server goes away while an agent there is at work.
+      await say('A-1', 'slow 200'); await wait(3000); log('AT WORK', await line('A-1')); log('NETWORK GOES', sh('hit', 'network', hung)); await go('A-1')
+      log('NOTICED', await until(async () => /Disconnected\./.test((await words('main')).slice(0, 400)), 150)); await wait(1500); await places('away')
+      await go('A-1'); log('PATH AWAY', await path())
+      log('NETWORK BACK', sh('heal', 'network', hung)); log('MET AGAIN', await until(async () => !/disconnected/.test(await line('A-1')), 150)); await lines('back'); log('PATH BACK', await until(async () => (await path()) !== 'plain', 20), await path()); await picture('list-back')
       await end()
     }
     if (PART === 'drawings') {

@@ -80,6 +80,7 @@ wipe) # the help page's own lines, word for word
 rm -f ~/.config/systemd/user/brocrew-server-*.service
 systemctl --user daemon-reload
 rm -rf ~/.brocrew; echo "done $?"' 2>&1 | paste -sd'|' - ;;
+put) D exec $2 bash -c "mkdir -p /home/walk/$(dirname "$3"); printf '%s\n' \"$4\" > /home/walk/$3; chown -R walk /home/walk/$(dirname "$3"); ls -l /home/walk/$3" ;;
 file) D exec $2 bash -c 'find /home/walk /tmp -name "*walk-note*" -type f 2>/dev/null | while read -r f; do echo "$f: $(cat "$f")"; done; grep -c "walk-note" /run/user/1001/turns.log' | paste -sd'|' - ;;
 results) D exec $2 bash -c 'grep -o "tool answered.*" /run/user/1001/turns.log | uniq | tail -6 | cut -c1-400' | paste -sd'|' - ;;
 refuse) # on: the stand-in on the server refuses the made-up key; off: as before
