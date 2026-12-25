@@ -108,6 +108,11 @@ interface RemoteTurnStatus {
   readonly answered?: readonly string[]
 }
 
+const happened = new WeakMap<RuntimeEvent, number>()
+
+/** When an event its server told only later happened, on this computer's clock. */
+export const happenedAt = (event: RuntimeEvent): number | undefined => happened.get(event)
+
 interface RemoteSessionHandle extends SessionHandle {
   readonly serverSessionKey: string
   readonly released: boolean
@@ -734,9 +739,16 @@ export function createRemoteRuntime(
     }
     let attached = false
     try {
-      const { state, released, ...status } = await link.ask<
-        RemoteTurnStatus & { state?: RemoteSessionState; released?: RemoteSessionState }
+      const { state, released, ago, ...status } = await link.ask<
+        RemoteTurnStatus & {
+          state?: RemoteSessionState
+          released?: RemoteSessionState
+          /** How many milliseconds ago each of the events happened. An older host does not say. */
+          ago?: readonly number[]
+        }
       >('turn.reconnect', { key, keepsRequests: true, received: prior?.received ?? 0 })
+      const now = Date.now()
+      ago?.forEach((ms, index) => happened.set(status.events![index]!, Math.round(now - ms)))
       if (released !== undefined) {
         session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
         prior?.dispose?.()

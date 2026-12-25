@@ -8036,7 +8036,7 @@ export class RuntimeHost implements LiveHost {
     reconcileWork: (holders) => this.reconciliation.reconcileWork(holders),
     record: (session, write, table) => this.registration.record(session, write, table),
     recordLimitAccount: (session) => this.limitHold.recordLimitAccount(session),
-    recordMemoryNotes: (session) => this.recordMemoryNotes(session),
+    recordMemoryNotes: (session, at) => this.recordMemoryNotes(session, at),
     recordPlanPhase: (session) => this.providerAnswers.recordPlanPhase(session),
     recordWhatItReportsRunning: (session) =>
       this.agentBookAndModels.recordWhatItReportsRunning(session),
@@ -8059,7 +8059,7 @@ export class RuntimeHost implements LiveHost {
     takeWhatItsStopEnded: (session, event) => this.turnWords.takeWhatItsStopEnded(session, event),
     tellItWhatCompactedIt: (session, request) =>
       this.compactionRequests.tellItWhatCompactedIt(session, request),
-    tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
+    tellWhoeverGaveTheWork: (...args) => this.stallNotices.tellWhoeverGaveTheWork(...args),
     theOpenTurnOf: (session) => this.cutTurnContinuations.theOpenTurnOf(session),
     theStateWasAskedFor: (conversation) => this.changeTracking.theStateWasAskedFor(conversation),
     wakeForOwedQuestions: (session, terminal) =>
@@ -8071,7 +8071,7 @@ export class RuntimeHost implements LiveHost {
     this.eventDelivery.deliver(session, given)
   }
 
-  private recordMemoryNotes(session: HostedSession): RuntimeEventMessage | null {
+  private recordMemoryNotes(session: HostedSession, at: number): RuntimeEventMessage | null {
     const { event, names } = notesThatAppeared(
       session.memoryNoteDir,
       session.memoryNotes,
@@ -8080,7 +8080,7 @@ export class RuntimeHost implements LiveHost {
     session.memoryNotes = names
     if (!session.turnOpened) return null
     session.turnOpened = false
-    return event === null ? null : this.askRecording.recordOurs(session, event)
+    return event === null ? null : this.askRecording.recordOurs(session, event, at)
   }
 }
 

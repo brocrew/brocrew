@@ -112,6 +112,8 @@ type StallNoticesDeps = {
 export class StallNotices {
   /** Pieces whose giver was started to hear that their server was removed, in this run. */
   private readonly startedForARemovedServer = new Set<string>()
+  /** Since when a conversation's server told this app only now what happened there. */
+  private readonly toldLateFrom = new Map<string, number>()
 
   constructor(
     private readonly readDeps: () => StallNoticesDeps,
@@ -204,7 +206,9 @@ export class StallNotices {
    * 🔴 **D-033 · its one read decides the windows' push too** — every window hears, once, when a
    * piece it holds moved ({@link sayWhenItsWorkMoved}).
    */
-  tellWhoeverGaveTheWork(holder: string): void {
+  tellWhoeverGaveTheWork(holder: string, happened?: number): void {
+    if (happened !== undefined && !this.toldLateFrom.has(holder))
+      this.toldLateFrom.set(holder, happened)
     try {
       const composed = this.whatItHolds(holder)
       this.sayWhenItsWorkMoved(holder, composed)
@@ -503,7 +507,11 @@ export class StallNotices {
     if (piece.stalledBecause === 'server_removed') {
       // Asked again at every check of its server: a giver that cannot start is tried once.
       if (this.startedForARemovedServer.has(piece.piece)) return
-    } else if (piece.stalledAt === null || piece.stalledAt < this.host.upSince()) return
+    } else {
+      // What stopped before this app was up is news all the same when its server says it only now.
+      const since = Math.min(this.host.upSince(), this.toldLateFrom.get(piece.owner) ?? Infinity)
+      if (piece.stalledAt === null || piece.stalledAt < since) return
+    }
     if (this.host.repairingStartup()) return
     const giver = this.host.theOneInItsPlace(piece.giver)
     if (this.host.startable(giver) === null) return

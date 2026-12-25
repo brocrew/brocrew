@@ -8,6 +8,7 @@ import { addServerConnection } from '../../src/main/connections/records'
 import type { PluginInstructionSource } from '../../src/main/plugins/instructions'
 import type { RuntimeHostDeps } from '../../src/main/runtime/host-dependencies'
 import { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import { agentToolsFor } from '../../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../../src/main/runtime/ipc'
 import type { SavedMethodsReading } from '../../src/main/saved-methods'
 import { aDoor, aSignInRecord } from '../helpers/a-door'
@@ -242,6 +243,18 @@ export function fixture(
     theLinkGoesSilent: () => goSilent(),
   }
 }
+
+/** One conversation gives another work through its tool. */
+export const giveThePlants = (app: RuntimeHost, giver: string, worker: string) =>
+  agentToolsFor(app, giver)
+    .tools.find((one) => one.name === 'give_work')!
+    .call({
+      profile: 'brobot',
+      to: worker,
+      title: 'Plants',
+      brief: 'Water the fictional plants.',
+      definition_of_done: 'They are wet.',
+    })
 
 export async function create(
   app: RuntimeHost,
