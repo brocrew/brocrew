@@ -12,7 +12,7 @@ const walk = (...pieces: string[]) => ({ rows: pieces.map((piece) => ({ piece })
 describe('every marker says only what waits on the person', () => {
   it('counts each piece the work list draws once, beside its incidents', () => {
     expect(theWorkListsPieces(walk('a'), walk('a', 'b'), walk('b', 'c'))).toEqual({
-      undriven: 2,
+      undriven: [{ piece: 'b' }, { piece: 'c' }],
       unread: 0,
     })
   })

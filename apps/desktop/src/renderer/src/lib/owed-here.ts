@@ -45,8 +45,7 @@ export function owedByList(
 
 /**
  * Everything a person owes, in all of Waiting on you or, with `within`, in a conversation's own
- * tab. The sidebar badge, the page and the tab all count with {@link owedByList}, so the numbers
- * cannot drift apart. Without `live`, none of this window's cards.
+ * tab, as of the last list reading. Without `live`, none of this window's cards.
  */
 export function owedHere(
   persons: PersonsQueue,

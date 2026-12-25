@@ -3506,7 +3506,6 @@ export class RuntimeHost implements LiveHost {
       theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
       theListing: (...args) => this.theListing(...args),
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
-      waitingOnAPerson: () => this.waitingOnAPerson(),
       windowReads: () => this.windowReads,
       windowRoutingReads: () => this.windowRoutingReads,
       workRunningElsewhere: () => workRunningElsewhere(this),
