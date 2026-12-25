@@ -1,6 +1,9 @@
 import { writeAtomicallySync } from '@brobot2/runtime/atomic-write'
+import { providerSchema } from '@brobot2/shared'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { z } from 'zod'
+import type { LeftOnServersKept } from './runtime/host-dependencies'
 
 /**
  * Update settings are per computer (`<appData>/@brobot2/settings.json`), not per workspace.
@@ -84,6 +87,19 @@ export function pauseKeptIn(userData: string): { read(): boolean; write(paused: 
     write: (paused) => writeSettingsObject(file, { paused }),
   }
 }
+
+/** Where deleted conversations may still run. A file that does not read as that is empty. */
+export function leftOnServersKeptIn(userData: string): LeftOnServersKept {
+  const file = join(userData, 'left-on-servers.json')
+  return {
+    read: () => leftOnServersSchema.catch([]).parse(readSettingsObject(file).left),
+    write: (left) => writeSettingsObject(file, { left }),
+  }
+}
+
+const leftOnServersSchema = z.array(
+  z.object({ provider: providerSchema, connectionId: z.string(), serverSessionKey: z.string() }),
+)
 
 /** The file's JSON, or `undefined` (which JSON never is) when it cannot be read or parsed. */
 function parseSettingsFile(file: string): unknown {

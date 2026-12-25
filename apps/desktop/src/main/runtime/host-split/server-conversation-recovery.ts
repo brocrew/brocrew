@@ -5,7 +5,6 @@ import {
   RemoteSessionDisconnected,
   rowOfEvent,
   rowsOfLife,
-  theKeyAfter,
   wasStored,
   type ForwardedServer,
 } from '@brobot2/runtime/remote'
@@ -30,13 +29,14 @@ import {
   serverStopIsPending,
   whichServerStarted,
 } from '../host-connections'
-import type { RuntimeHostDeps } from '../host-dependencies'
+import type { LeftOnAServer, RuntimeHostDeps } from '../host-dependencies'
 import type { RestartCuts } from './restart-cuts'
 import type { SessionEnding } from '../session-disclosures'
 import { stoppedUnexpectedly } from '../session-unavailable'
 import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import { tellTheHandle } from './tell-the-handle'
 import type { Launching } from './launching'
+import { endOnItsServer, LeftByDeletes } from './left-by-deletes'
 import { somethingRunnableIsHeld } from './deliveries'
 import type { HeldQueue } from './held-queue'
 import { settledWithin } from './host-waits'
@@ -114,6 +114,7 @@ export class ServerConversationRecovery {
   readonly owedWord = new Set<string>()
   /** Ended by a person while their server was away: each is closed there once it is met again. */
   private readonly toClose = new Set<string>()
+  private readonly leftByDeletes: LeftByDeletes
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
   /** Met after a restart, but what was handed over could not all be written yet. */
@@ -132,11 +133,23 @@ export class ServerConversationRecovery {
   private readonly askedThisRun = new Set<string>()
 
   constructor(
-    private readonly readDeps: () => Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'>,
+    private readonly readDeps: () => Pick<
+      RuntimeHostDeps,
+      'store' | 'door' | 'pluginAttachments' | 'leftOnServers'
+    >,
     private readonly host: ConversationHost,
-  ) {}
+  ) {
+    this.leftByDeletes = new LeftByDeletes(
+      readDeps,
+      () => host.closeDrainTimeoutMs() * 2,
+      () => this.refreshRetry(),
+    )
+  }
 
-  private get deps(): Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'> {
+  private get deps(): Pick<
+    RuntimeHostDeps,
+    'store' | 'door' | 'pluginAttachments' | 'leftOnServers'
+  > {
     return this.readDeps()
   }
 
@@ -308,7 +321,8 @@ export class ServerConversationRecovery {
   }
 
   refreshRetry(): void {
-    if (!this.closed && !this.host.quitting() && this.retryIds().length > 0) {
+    const more = this.retryIds().length > 0 || this.leftByDeletes.any()
+    if (!this.closed && !this.host.quitting() && more) {
       this.retryTimer ??= setInterval(() => {
         void this.retryDisconnected()
       }, 30_000)
@@ -321,8 +335,9 @@ export class ServerConversationRecovery {
 
   async retryDisconnected(): Promise<void> {
     if (this.closed || this.host.quitting()) return
-    await Promise.all(
-      this.retryIds().map(async (id) => {
+    await Promise.all([
+      this.leftByDeletes.endEach(),
+      ...this.retryIds().map(async (id) => {
         try {
           const waits = this.waitingForTheirServer.has(id)
           if (!waits || this.needsStatus(id))
@@ -336,7 +351,18 @@ export class ServerConversationRecovery {
           console.warn(`Could not recheck ${id}: ${errorMessage(error)}`)
         }
       }),
-    )
+    ])
+    this.refreshRetry()
+  }
+
+  whatADeleteLeaves(tree: readonly string[]): readonly LeftOnAServer[] {
+    return this.leftByDeletes.of(tree)
+  }
+
+  /** Once their records are gone, not before: a delete that fails leaves them to work on. */
+  endWhatADeleteLeft(tree: readonly string[], left: readonly LeftOnAServer[]): void {
+    for (const id of tree) this.toClose.delete(id)
+    this.leftByDeletes.end(left)
     this.refreshRetry()
   }
 
@@ -881,23 +907,9 @@ export class ServerConversationRecovery {
     if (!row || !launch || !server) return false
     // A conversation still recorded as running is met again, not put away.
     if (!held && row.status !== 'ended' && row.status !== 'errored') return false
-    // A reopen whose link was lost before it was answered was never recorded: what its server runs
-    // for it is known by the key after the recorded one.
-    // An agent host that answers but never reports the program's exit would hold every reopen.
-    const asking = (async () => {
-      for (const key of [theKeyAfter(launch.serverSessionKey), launch.serverSessionKey]) {
-        if ((await server.runtime.checkStatus(key)).status === 'gone') continue
-        // One launched since then is known by the same key, and is not what was left there.
-        if (this.host.slot(sessionId)) return
-        const { status, session } = await server.runtime.reconnect(key, undefined, row.cwd)
-        if (session && !session.released) {
-          const exited = session.awaitProcessExit?.()
-          await session.close()
-          await exited
-        } else if (session) session.dispose()
-        else if (status !== 'gone') throw new Error('Its program there is still starting.')
-      }
-    })()
+    // One launched since then is known by the same key, and is not what was left there.
+    const isAnother = () => this.host.slot(sessionId) !== undefined
+    const asking = endOnItsServer(server, launch.serverSessionKey, row.cwd, isAnother)
     try {
       await withDeadline(asking, this.host.closeDrainTimeoutMs() * 2, 'the put-away on its server')
       this.host.launches().letGo(sessionId)

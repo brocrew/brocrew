@@ -1,6 +1,6 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { LedgerWrites } from './ledger-writes'
-import type { RuntimeHostDeps } from '../host-dependencies'
+import type { LeftOnAServer, RuntimeHostDeps } from '../host-dependencies'
 import { type SessionEnding } from '../session-disclosures'
 import { type Caller } from '../conversation-caller'
 import { providerDefinitions } from '../../providers/index'
@@ -42,6 +42,10 @@ interface DeleteAndArchiveHost {
   afterTheTakeBackIsDown(ready: TakeBackReady, show: () => void, itsGiverStays: boolean): boolean
   forgetTheConversations(ids: readonly string[]): Promise<void>
   markNormalPoolsRemoving(pools: readonly { identity: string; giver: string }[]): void
+  /** Where those of the tree that ran on a server are found there, read before they are deleted. */
+  whatADeleteLeaves(tree: readonly string[]): readonly LeftOnAServer[]
+  /** Ends them there now, or once their server is back. */
+  endWhatADeleteLeft(tree: readonly string[], left: readonly LeftOnAServer[]): void
   moveTheListing(): void
   moveThePersons(): void
   normalPoolsInTree(tree: readonly string[]): readonly { identity: string; giver: string }[]
@@ -411,8 +415,10 @@ export class DeleteAndArchive {
       let showEndings: readonly (() => void)[]
       let givenFromOutside: readonly PieceAConversationGave[]
       let takenBackBelow: readonly { readonly ready: TakeBackReady; readonly show: () => void }[]
+      let leftOnServers: readonly LeftOnAServer[]
       let rowsRemoved = false
       try {
+        leftOnServers = this.host.whatADeleteLeaves(tree)
         // What the delete does not read goes first, a batch at a time with main free between
         // batches, so the one transaction below holds main only for the rows its decisions read.
         // What the window does not show goes before what it does, so the tree keeps its turns, its
@@ -517,6 +523,7 @@ export class DeleteAndArchive {
         }
       }
       recordsDeleted = true
+      this.host.endWhatADeleteLeft(tree, leftOnServers)
       // Said at the commit: what follows can be slow, or throw.
       this.host.theWorldMoved('conversations')
       if (wasStarred) this.host.theWorldMoved('starred-conversations')

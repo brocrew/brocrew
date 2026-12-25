@@ -95,6 +95,8 @@ describe('the source census — a new durable write under userData must not slip
     }
     expect([...found].sort()).toEqual([
       "'exports'",
+      // What deletes left on servers that were away (`WORKSPACE`).
+      "'left-on-servers.json'",
       // The app's log file, in `logs` (`WORKSPACE`).
       "'logs', 'brocrew.log'",
       "'one-host.sock'",
@@ -539,6 +541,7 @@ describe('the signs a nested userData is recognised by', () => {
       // Any program may keep a choice of its own in a file of this name, or a folder of logs.
       'logging.json',
       'pause.json',
+      'left-on-servers.json',
       'logs',
       'resources',
       'drafts.json',

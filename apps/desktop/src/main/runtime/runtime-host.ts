@@ -5987,6 +5987,8 @@ export class RuntimeHost implements LiveHost {
     afterTheTakeBackIsDown: (...args) => this.pieceEndings.afterTheTakeBackIsDown(...args),
     forgetTheConversations: (...args) => this.forgetTheConversations(...args),
     markNormalPoolsRemoving: (...args) => this.serviceStarts.markNormalPoolsRemoving(...args),
+    whatADeleteLeaves: (tree) => this.serverConversations.whatADeleteLeaves(tree),
+    endWhatADeleteLeft: (...args) => this.serverConversations.endWhatADeleteLeft(...args),
     moveTheListing: (...args) => this.moveTheListing(...args),
     moveThePersons: (...args) => this.moveThePersons(...args),
     normalPoolsInTree: (...args) => this.serviceStarts.normalPoolsInTree(...args),
