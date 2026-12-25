@@ -10,7 +10,6 @@ import {
 import { boundPermissionDetail } from '../../../../packages/runtime/src/events'
 import { persistenceOf, publishedOffer } from '../../../../packages/runtime/src/permission'
 import * as since737 from '../../src/renderer/src/lib/permission-offer'
-import { CANCEL_STOPS_NOTHING } from '../../src/renderer/src/lib/user-input-offer'
 import { aFrozenCardWorld, text } from './a-frozen-permission-card.fixture'
 import { assertDrawn, lineCount } from './drawn'
 import { CODEX_META } from './conversation-records'
@@ -136,9 +135,6 @@ describe('§1 · a Codex conversation at 972 px, frozen on a server’s zero-fie
     const row = (['allow', 'deny', 'cancel'] as const).map((outcome) =>
       m.q(`permission-${outcome}`),
     )
-    // ⛔ What `main` draws: the chip *command*, and *Approve*.
-    expect(text(chip)).not.toBe('command')
-    expect(text(wordOf(row[0]!))).not.toBe('Approve')
     // ⚑ Once verbatim, then by the constants the card reads.
     expect(text(chip)).toBe('MCP server')
     expect(text(chip)).toBe(since737.MCP_SERVER_KIND)
@@ -161,9 +157,9 @@ describe('§1 · a Codex conversation at 972 px, frozen on a server’s zero-fie
       m.q(`permission-does-${outcome}`),
     )
     expect(lines.map(text)).toEqual([
-      `${SERVER} is told yes`,
-      `${SERVER} is told no`,
-      CANCEL_STOPS_NOTHING,
+      `${SERVER} is told yes.`,
+      `${SERVER} is told no.`,
+      'The agent goes on.',
     ])
     for (const line of lines) {
       expect(visible(line), text(line)).toBe(true)
@@ -171,12 +167,10 @@ describe('§1 · a Codex conversation at 972 px, frozen on a server’s zero-fie
     }
   })
 
-  it('⚑ THE CONTROL — the same card without `mcpServerAsks` (a row before `728`) draws *command* and *Approve*', async () => {
+  it('⚑ THE CONTROL — the same card without `mcpServerAsks` (a row before `728`) has no chip and draws *Approve*', async () => {
     const m = await pane(unmarkedCard())
     expect(visible(m.q('permission-card'))).toBe(true)
-    const chip = chipOf(m)
-    expect(text(chip)).toBe('command')
-    expect(visible(chip)).toBe(true)
+    expect(m.q('permission-card').querySelector('.permission-top .kind')).toBeNull()
     const allow = m.q('permission-allow')
     expect(text(wordOf(allow))).toBe('Approve')
     expect(visible(allow)).toBe(true)
@@ -206,9 +200,9 @@ describe('§2 · Home at 972 px — the same request’s row', () => {
       return line!
     })
     expect(lines.map(text)).toEqual([
-      `${SERVER} is told yes`,
-      `${SERVER} is told no`,
-      CANCEL_STOPS_NOTHING,
+      `${SERVER} is told yes.`,
+      `${SERVER} is told no.`,
+      'The agent goes on.',
     ])
     for (const [index, button] of buttons.entries()) {
       expect(visible(button), text(button)).toBe(true)

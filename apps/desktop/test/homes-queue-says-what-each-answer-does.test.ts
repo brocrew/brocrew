@@ -7,7 +7,11 @@ import {
   type AttentionDecision,
   type ConsentAsked,
 } from '../src/renderer/src/lib/user-input-offer'
-import type { UserInputRequestEvent } from '../src/renderer/src/lib/transcript'
+import { answerLabel, whatAPressDoes } from '../src/renderer/src/lib/permission-words'
+import type {
+  PermissionRequestEvent,
+  UserInputRequestEvent,
+} from '../src/renderer/src/lib/transcript'
 
 /**
  * Every answer the queue can offer says what it does in its own words. The painted half, both
@@ -24,7 +28,6 @@ const EVERY_OUTCOME = {
   allow: 0,
   allow_for_session: 0,
   allow_all_for_session: 0,
-  // ⚑ 736 · R95
   allow_always: 0,
   deny: 0,
   cancel: 0,
@@ -44,12 +47,29 @@ const asking = (questions: UserInputRequestEvent['questions']): UserInputRequest
   questions,
 })
 
+const asked: PermissionRequestEvent = {
+  type: 'permission_request',
+  id: 'req_1',
+  kind: 'command',
+  action: 'Bash',
+  detail: 'ls',
+  scope: {
+    paths: [],
+    networkHosts: [],
+    persistence: 'always',
+    amendments: [],
+    availableDecisions: Object.keys(EVERY_OUTCOME) as PermissionOutcome[],
+    underDisclosed: false,
+  },
+}
+
 /** Every decision any surface can offer, built by the two production offer functions. */
 function everyDecision(): AttentionDecision[] {
   const permissions = (Object.keys(EVERY_OUTCOME) as PermissionOutcome[]).map((outcome) => ({
     kind: 'permission' as const,
     label: outcome,
     decision: permissionDecisionFor(outcome),
+    does: whatAPressDoes(outcome, asked) ?? answerLabel(outcome, asked),
   }))
   const consents = (Object.keys(EVERY_CONSENT) as ConsentAsked[]).map((consent) => ({
     kind: 'approve' as const,

@@ -8,8 +8,9 @@ import { mount, paneProps, record, visible, windowCleanup } from './harness'
 import { scrollLines } from './scroll-lines'
 
 /**
- * A permission taller than the conversation's page: the page rests where what is asked and Approve
- * are on screen, not at its end. One that fits, and a reader who scrolled away, are as before.
+ * A waiting permission says what the agent wants and shows it together with Approve, also in a low
+ * window: what doesn't fit is counted, and the wider answers wait behind one press. The page rests
+ * there; a reader who scrolled away stays where they are.
  */
 
 afterEach(windowCleanup())
@@ -78,19 +79,14 @@ async function page(width: number, height: number, touch = false) {
 }
 
 it.each([
-  { says: 'its command and Approve', width: 600, height: 760, touch: false, both: true },
-  { says: 'Approve, where both don’t fit', width: 600, height: 560, touch: false, both: false },
-  { says: 'Approve on a phone', width: 390, height: 640, touch: true, both: false },
-])('a question taller than the page shows $says', async ({ width, height, touch, both }) => {
-  const { m, box, shows, asks } = await page(width, height, touch)
+  { where: 'a window', width: 600, height: 760, touch: false },
+  { where: 'a low window', width: 600, height: 560, touch: false },
+  { where: 'a phone', width: 390, height: 640, touch: true },
+])('in $where a question shows what it asks together with Approve', async (at) => {
+  const { m, shows, asks } = await page(at.width, at.height, at.touch)
   await asks(codexs)
-  const card = m.q('permission-card').getBoundingClientRect().height
-  expect(card).toBeGreaterThan(box.clientHeight)
-  expect(shows(m.q('permission-allow'))).toBe(1)
-  if (both) {
-    expect(shows(m.q('permission-action'))).toBe(1)
-    expect(shows(m.q('permission-detail'))).toBe(1)
-  }
+  for (const part of ['permission-top', 'permission-detail', 'permission-allow'])
+    expect(shows(m.q(part)), part).toBe(1)
   expect(m.host.textContent).not.toContain('Jump to latest')
 })
 
@@ -114,6 +110,18 @@ it('a reader who scrolled up is not moved by a question', async () => {
 const says = (text: string) => ({ type: 'assistant_message', text }) as TranscriptEvent
 const settles = () => new Promise((resolve) => setTimeout(resolve, 80))
 
+it('something new under a question that shows whole moves none of its answers', async () => {
+  const { m, talk, asks } = await page(900, 900)
+  await asks(claudes)
+  const at = () => m.q('permission-allow').getBoundingClientRect().top
+  const before = at()
+  for (const text of ['A word from beside it. ', 'And another one. ']) {
+    applyEvent(talk.transcript, says(text.repeat(20)))
+    await settles()
+    expect(at()).toBe(before)
+  }
+})
+
 it('something new under a waiting question: who rests at it stays, who has gone on to the end is taken along', async () => {
   const { m, talk, box, fromEnd, shows, asks } = await page(600, 560)
   await asks(codexs)
@@ -131,9 +139,23 @@ it('something new under a waiting question: who rests at it stays, who has gone 
   expect(m.host.textContent).not.toContain('Jump to latest')
 })
 
+it('new text right after the question does not move Approve', async () => {
+  const { m, talk, asks } = await page(600, 560)
+  await asks(codexs)
+  const at = () => m.q('permission-allow').getBoundingClientRect().top
+  const before = at()
+  for (const text of ['One. ', 'Two. ', 'Three. ']) {
+    applyEvent(talk.transcript, says(text.repeat(20)))
+    await settles()
+    expect(at()).toBe(before)
+  }
+})
+
 it('a reader who goes down to the other answers stays there, and what follows the answer is followed', async () => {
   const { m, talk, box, fromEnd, shows, asks } = await page(600, 560)
   await asks(codexs)
+  m.q('permission-more-answers').click()
+  await settles()
   box.scrollTop = box.scrollHeight
   await settles()
   const at = box.scrollTop
@@ -181,39 +203,245 @@ it('answered from where it rests, the page goes on to its end', async () => {
   await expect.poll(fromEnd).toBeLessThanOrEqual(1)
 })
 
-describe('in a low window the row above the page leaves its room to the question', () => {
-  /** A window this high, with the app's title bar over the conversation. */
-  const inAWindow = async (height: number, touch = false) => {
-    await browser.viewport(1100, height)
-    const opened = await page(touch ? 390 : 1030, height - 32, touch)
-    await opened.asks(claudes)
-    return opened
-  }
+/** A window this high, with the app's title bar over the conversation. */
+const inAWindow = async (height: number, touch = false, question: Asked = claudes) => {
+  await browser.viewport(1100, height)
+  const opened = await page(touch ? 390 : 1030, height - 32, touch)
+  await opened.asks(question)
+  return opened
+}
 
-  it.each([600, 640, 670])(
-    '%ipx: the command, Approve and Deny are all in view',
-    async (height) => {
-      const { m, shows } = await inAWindow(height)
-      expect(visible(m.q('shelf-attention'))).toBe(false)
-      for (const part of ['permission-detail', 'permission-allow', 'permission-deny']) {
-        expect(shows(m.q(part)), part).toBe(1)
-      }
+describe('what the agent wants, in plain words', () => {
+  const LINES_OF_IT = 60
+  const longCommand = {
+    ...codexs,
+    asks: 'run-a-command',
+    detail: Array.from({ length: LINES_OF_IT }, (_, at) => `echo line ${String(at + 1)}`).join(
+      '\n',
+    ),
+  } as unknown as Asked
+
+  it.each([
+    ['run-a-command', 'BroBot wants to run a command'],
+    ['read-a-file', 'BroBot wants to read a file'],
+    ['write-a-file', 'BroBot wants to write a file'],
+    ['change-files', 'BroBot wants to change files'],
+    ['read-a-web-page', 'BroBot wants to read a web page'],
+  ])('%s', async (asks, words) => {
+    const { m } = await inAWindow(900, false, { ...claudes, asks } as Asked)
+    expect(m.q('permission-wants').textContent).toBe(words)
+    expect(m.host.querySelector('[data-cy="permission-action"]')).toBeNull()
+  })
+
+  it.each([
+    ['the one a command runs in', { cwd: '/tmp/a' }, 'run-a-command', 'In /tmp/a'],
+    ['the agent’s own', { agentFolder: '/tmp/a' }, 'run-a-command', 'BroBot’s folder: /tmp/a'],
+    ['the agent’s own, for a file', { cwd: '/tmp/a' }, 'write-a-file', 'BroBot’s folder: /tmp/a'],
+  ])('the folder stands above the answers: %s', async (_, folder, asks, words) => {
+    const { m, shows } = await inAWindow(574, false, {
+      ...claudes,
+      asks,
+      scope: { ...claudes.scope, cwd: undefined, ...folder },
+    } as Asked)
+    const line = m.q('permission-folder')
+    expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe(words)
+    expect(shows(line)).toBe(1)
+    expect(line.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      m.q('permission-allow').getBoundingClientRect().top,
+    )
+  })
+
+  it.each([320, 390])(
+    'at %i px a long name wraps, and the time and the dot stay whole',
+    async (width) => {
+      const { m, asks } = await page(width, 640, true)
+      await asks({ ...claudes, asks: 'run-a-command' } as Asked)
+      m.q('permission-wants').textContent =
+        `${'Überprüfungsbeauftragte'.repeat(2)} wants to run a command`
+      const top = m.q('permission-top')
+      const time = top.querySelector<HTMLElement>('.time')!
+      expect(time.getClientRects()).toHaveLength(1)
+      expect(time.offsetHeight).toBeLessThan(2 * parseFloat(getComputedStyle(time).fontSize))
+      const dot = top.querySelector<HTMLElement>('.frozen-pulse')!
+      expect(dot.offsetWidth).toBe(dot.offsetHeight)
+      expect(top.scrollWidth).toBeLessThanOrEqual(top.clientWidth)
     },
   )
 
-  it('stays in a higher window, on another tab and on a phone, which has no tabs', async () => {
-    const higher = await inAWindow(700)
-    expect(visible(higher.m.q('shelf-attention'))).toBe(true)
-    higher.m.unmount()
+  it('the provider’s name for it stands under Details, and not where it is the command itself', async () => {
+    const own = (question: Asked) =>
+      inAWindow(900, false, { ...question, asks: 'run-a-command' } as Asked)
+    const claude = await own(claudes)
+    expect(claude.m.q('permission-own-tool').textContent).toBe('Bash')
+    claude.m.unmount()
+    const codex = await own({ ...codexs, detail: codexs.action })
+    expect(codex.m.all('permission-own-tool')).toHaveLength(0)
+  })
 
-    const low = await inAWindow(600)
-    low.m.q('main-tab-files').click()
+  it('a kind nobody named keeps the provider’s own words', async () => {
+    const { m } = await inAWindow(900)
+    expect(m.q('permission-wants').textContent).toBe('Frozen until you answer')
+    expect(m.q('permission-action').textContent).toBe('Bash')
+  })
+
+  it.each([
+    { where: 'a low window', touch: false },
+    { where: 'a phone', touch: true },
+  ])(
+    'in $where a long command starts under the title, says what is missing, and Approve is in view',
+    async ({ touch }) => {
+      const { m, shows } = await inAWindow(574, touch, longCommand)
+      for (const part of [
+        'permission-top',
+        'permission-detail',
+        'permission-allow',
+        'permission-deny',
+      ])
+        expect(shows(m.q(part)), part).toBe(1)
+      const text = m.q('permission-detail')
+      const line = parseFloat(getComputedStyle(text).lineHeight)
+      const drawn = Math.round(text.clientHeight / line)
+      expect(drawn).toBeGreaterThanOrEqual(2)
+      expect(m.q('cut-text-more').textContent.trim()).toBe(
+        `Show ${String(LINES_OF_IT - drawn)} more lines`,
+      )
+    },
+  )
+
+  it('a second press where the first one was never lands on an answer', async () => {
+    for (const part of ['cut-text-more', 'permission-more-answers']) {
+      const { m } = await inAWindow(574, false, longCommand)
+      const { left, top, width, height } = m.q(part).getBoundingClientRect()
+      const under = () => document.elementFromPoint(left + width / 2, top + height / 2)
+      under()!.closest('button')!.click()
+      await settles()
+      expect(under()?.closest('[data-permission-decision]') ?? null, part).toBeNull()
+      m.unmount()
+    }
+  })
+
+  it('opened, the page stays where it is read, also when something new comes', async () => {
+    const { m, talk, box, shows } = await inAWindow(574, false, longCommand)
+    m.q('cut-text-more').click()
+    await settles()
+    const at = box.scrollTop
+    applyEvent(talk.transcript, says('A word from beside it. '.repeat(20)))
+    await settles()
+    expect(box.scrollTop).toBe(at)
+    expect(shows(m.q('permission-allow')), 'Approve comes after the last line').toBe(0)
+    box.scrollTop = box.scrollHeight
+    await settles()
+    expect(shows(m.q('permission-allow'))).toBe(1)
+  })
+
+  it('a script an outside tool is given keeps its lines, and Always allow the lines of its rule', async () => {
+    const script = 'echo ok # note\nrm -rf x'
+    const { m } = await inAWindow(900, false, {
+      ...codexs,
+      detail: `run ${JSON.stringify({ script, name: 'a' })}`,
+      mcpToolCall: {
+        server: 'tools',
+        tool: 'run',
+        parameters: [
+          { name: 'script', value: script },
+          { name: 'name', value: 'a' },
+        ],
+        listsTheWholeCall: true,
+      },
+      scope: {
+        ...codexs.scope,
+        grants: { allow_always: [{ kind: 'command-prefix', prefix: ['sh', '-c', script] }] },
+      },
+    } as unknown as Asked)
+    /** The lines as they are drawn, by where each word stands. */
+    const top = (part: string, word: string): number => {
+      const words = document.createTreeWalker(m.q(part), NodeFilter.SHOW_TEXT)
+      for (let node = words.nextNode(); node; node = words.nextNode()) {
+        const at = node.textContent!.indexOf(word)
+        if (at < 0) continue
+        const range = document.createRange()
+        range.setStart(node, at)
+        range.setEnd(node, at + word.length)
+        return range.getBoundingClientRect().top
+      }
+      throw new Error(`${part} does not say ${word}`)
+    }
+    for (const part of ['permission-detail', 'permission-does-allow_always'])
+      expect(top(part, 'rm -rf x'), part).toBeGreaterThan(top(part, 'echo ok') + 8)
+  })
+
+  it('a window made lower while it waits keeps the title, the command and Approve in view', async () => {
+    const { m, shows } = await inAWindow(900, false, longCommand)
+    m.host.style.height = '542px'
+    await browser.viewport(1100, 574)
+    await settles()
+    for (const part of ['permission-top', 'permission-detail', 'permission-allow'])
+      expect(shows(m.q(part)), part).toBe(1)
+  })
+
+  it('answered in a low window, it opens with its Details', async () => {
+    const { m, talk } = await inAWindow(574, false, longCommand)
+    expect(visible(m.q('permission-details'))).toBe(false)
+    // The next question waits already, so the page stays as high as it was.
+    applyEvent(talk.transcript, { ...longCommand, id: 'req_2' } as Asked)
+    markPermissionAnswered(talk.transcript, 'req_1', 'allow_always')
+    await settles()
+    m.q('permission-answered').click()
+    await settles()
+    expect(visible(m.q('permission-details'))).toBe(true)
+    expect(visible(m.q('permission-always-keeps'))).toBe(true)
+  })
+
+  it('the wider answers wait behind one press, and stay as they were where there is room', async () => {
+    const low = await inAWindow(574, false, longCommand)
+    expect(visible(low.m.q('permission-allow_always'))).toBe(false)
+    low.m.q('permission-more-answers').click()
     await nextTick()
-    expect(visible(low.m.q('shelf-attention'))).toBe(true)
+    expect(visible(low.m.q('permission-allow_always'))).toBe(true)
+    expect(low.m.q('permission-does-allow_always').textContent).toBe(
+      'From now on, commands starting with Get-Location.',
+    )
     low.m.unmount()
+    const high = await inAWindow(1400, false, { ...codexs, asks: 'run-a-command' } as Asked)
+    expect(visible(high.m.q('permission-allow_always'))).toBe(true)
+    expect(high.m.host.querySelector('[data-cy="permission-more-answers"]')).toBeNull()
+  })
+})
 
-    const phone = await inAWindow(600, true)
-    expect(visible(phone.m.q('shelf-attention'))).toBe(true)
+describe('the row "needs you" above the page', () => {
+  const rows = (m: Awaited<ReturnType<typeof inAWindow>>['m']) =>
+    m.all('shelf-attention').filter((row) => visible(row)).length
+
+  it.each([600, 640, 670, 900])(
+    '%ipx: a permission’s card says it, so the command, Approve and Deny have the room',
+    async (height) => {
+      const { m, shows } = await inAWindow(height)
+      expect(rows(m)).toBe(0)
+      for (const part of ['permission-detail', 'permission-allow', 'permission-deny'])
+        expect(shows(m.q(part)), part).toBe(1)
+    },
+  )
+
+  it('is there on another tab, and not on a phone, which has no tabs', async () => {
+    const { m } = await inAWindow(900)
+    m.q('main-tab-files').click()
+    await nextTick()
+    expect(rows(m)).toBe(1)
+    m.unmount()
+    expect(rows((await inAWindow(600, true)).m)).toBe(0)
+  })
+
+  it('a question keeps it, except in a low window', async () => {
+    const question = {
+      type: 'user_input_request',
+      id: 'req_q',
+      prompt: 'Which one?',
+      questions: [{ id: 'q', prompt: 'Which one?', options: [{ label: 'This' }] }],
+    } as unknown as Asked
+    const high = await inAWindow(900, false, question)
+    expect(rows(high.m)).toBe(1)
+    high.m.unmount()
+    expect(rows((await inAWindow(600, false, question)).m)).toBe(0)
   })
 })
 
@@ -244,6 +472,8 @@ it.each([
 ])('a reader a little past Approve is not pulled back when $when', async (then) => {
   const { m, talk, box, fromEnd, asks } = await page(390, 380, true)
   await asks(claudesWithAll)
+  m.q('permission-more-answers').click()
+  await settles()
   const rested = box.scrollTop
   const room = box.scrollHeight - box.clientHeight - rested
   expect(room).toBeGreaterThan(150)
@@ -261,7 +491,7 @@ it.each([
   else expect(box.scrollTop).toBeCloseTo(rested + 60, 0)
 })
 
-/** Claude's with its widest answer, which is taller than a phone's page. */
+/** Claude's with its widest answer; with its other answers open, taller than a phone's page. */
 const claudesWithAll = {
   ...claudes,
   scope: {
@@ -274,11 +504,11 @@ const claudesWithAll = {
 it('a phone whose keyboard closes over a waiting question shows what is asked', async () => {
   const { m, box, shows, asks } = await page(390, 380, true)
   await asks(claudesWithAll)
+  m.q('permission-more-answers').click()
+  await settles()
   expect(shows(m.q('permission-allow'))).toBe(1)
-  expect(shows(m.q('permission-detail'))).toBeLessThan(1)
   m.host.style.height = '540px'
   await settles()
-  expect(m.q('permission-card').getBoundingClientRect().height).toBeGreaterThan(box.clientHeight)
   await expect.poll(() => shows(m.q('permission-detail'))).toBe(1)
   expect(shows(m.q('permission-allow'))).toBe(1)
 

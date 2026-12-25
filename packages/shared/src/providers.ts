@@ -47,6 +47,16 @@ export interface ProviderDescriptor {
   readonly approval: {
     readonly autoNote: string
     readonly grantReach: 'reads' | 'writes'
+    /**
+     * An answer for the conversation lives in the provider's program, so it ends when that stops, as
+     * it does when the agent is idle for a while. Only as `true`, where it was tried.
+     */
+    readonly conversationGrantEndsWithAPause?: true
+    /**
+     * What an answer for the conversation covers on a question about files, where no rule says it:
+     * any change to those files, and deleting them.
+     */
+    readonly conversationGrantOnFiles?: 'the-same-files'
   }
   readonly limitClearsOnSignInChange: boolean
   /** Limit-line words only this provider writes, beside the ones every adapter writes. */

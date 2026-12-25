@@ -47,7 +47,8 @@ const PERSONS_QUEUE_PERMISSION_OUTCOMES = [
   'allow_always',
   'deny',
   'cancel',
-] as const satisfies readonly Exclude<PermissionOutcome, 'allow_all_for_session'>[]
+  'allow_all_for_session',
+] as const satisfies readonly PermissionOutcome[]
 
 /**
  * ⚠️ **736 · R95 — offered by the runtime, drawn by NO surface yet** — until `739` drew it. 🔴 **739
@@ -56,34 +57,24 @@ const PERSONS_QUEUE_PERMISSION_OUTCOMES = [
  */
 const DRAWN_SINCE_739 = ['allow_always'] as const satisfies readonly PermissionOutcome[]
 
-const PERMISSION_WORDS = {
-  allow: 'the agent may do this once',
-  // ⚑ 736 · R94 — the CLI's own rule for the ask, no longer *"the same thing again"* (`728`'s file rule).
-  allow_for_session: 'allows this and what the provider’s rule covers for this conversation',
-  allow_all_for_session: 'the agent may do anything of this kind for this conversation',
-  // ⚑ 736 · R95 — typed out, as every other row here. 🔴 739 · re-aimed — the line for a card that
-  // names neither the rule nor the file (a card that names them says both, `always-allow-on-every-
-  // surface.render.test.ts`); `736`'s placeholder is gone.
-  allow_always: 'allows this and saves the provider’s rule beyond this conversation',
-  deny: 'the agent is refused this one thing',
-  // ⚑ **478** — this oracle said `'the request is cancelled'`, which `476` itself reported as
-  // materially incomplete: both adapters call `requestInterrupt()` before they answer, so the
-  // press ends the whole turn. The oracle moves with the repair and stays an independent literal.
-  // ⚠️ **492** — and it moves again, for the claim rather than the scope: the Codex agent-tool door
-  // now sends `turn/interrupt` instead of latching, and `asked` is what this app may say about an
-  // interrupt on either provider. ⛔ Typed out, never imported: `ASKED_TO_STOP` is the subject here.
-  cancel: 'the whole turn is asked to stop, and this request is refused',
-} as const satisfies Readonly<Record<PermissionOutcome, string>>
+/** Keyed by the outcome, so a new one does not compile until it is listed. */
+const EVERY_OUTCOME = {
+  allow: true,
+  allow_for_session: true,
+  allow_all_for_session: true,
+  allow_always: true,
+  deny: true,
+  cancel: true,
+} as const satisfies Readonly<Record<PermissionOutcome, true>>
 
 const DECISION_WORDS = {
-  permission: PERMISSION_WORDS.deny,
   answer: 'the agent is given “Current” as the answer',
   // ⚑ **478** — `'the request is approved with no answer'` described the PAYLOAD. The sentence is
   // now keyed by what the card is a consent TO; this row's decision is built with
   // `access-for-this-turn`, which is what a Codex `item/permissions/requestApproval` asks for.
   approve: 'Allowed for this turn only',
   reject: 'declines; the agent is told nothing was answered',
-} as const satisfies Readonly<Record<AttentionDecision['kind'], string>>
+} as const satisfies Readonly<Record<Exclude<AttentionDecision['kind'], 'permission'>, string>>
 
 const LIMITED_QUESTIONS = {
   multiple: [
@@ -106,28 +97,11 @@ function fromADeepQueueWorld(decision: AttentionDecision): AttentionDecision {
 }
 
 describe('476 · the source-derived PersonsQueue answer roster', () => {
-  it('enumerates every permission outcome the row may offer, with the wholesale grant apart', () => {
-    const everyOutcome = Object.keys(PERMISSION_WORDS) as PermissionOutcome[]
-    const offered = permissionOffer(everyOutcome, 'Bash')
+  it('enumerates every permission outcome the row may offer', () => {
+    const everyOutcome = Object.keys(EVERY_OUTCOME) as PermissionOutcome[]
+    const offered = permissionOffer(everyOutcome)
     expect(offered.row).toEqual(PERSONS_QUEUE_PERMISSION_OUTCOMES)
     for (const outcome of DRAWN_SINCE_739) expect(offered.row).toContain(outcome)
-    // 🔴 739 review · re-aimed — the wholesale grant's label was *"Always allow Bash this session"*;
-    // since R95 *Always allow* is `allow_always` (in the row above), and this grant ends with the
-    // conversation, so it says so.
-    expect(offered.wide).toEqual({
-      outcome: 'allow_all_for_session',
-      label: 'Allow every Bash call for this conversation',
-    })
-
-    for (const outcome of everyOutcome) {
-      expect(
-        whatThisAnswerDoes({
-          kind: 'permission',
-          label: outcome,
-          decision: { outcome },
-        }),
-      ).toBe(PERMISSION_WORDS[outcome])
-    }
   })
 
   it('derives option, empty-consent and every limited question offer from the question shape', () => {
@@ -207,10 +181,11 @@ describe('476 · what actually reaches structured clone from a Vue-deep queue an
         kind: 'permission',
         label: outcome,
         decision: { outcome },
+        does: 'what the card says',
       })
       if (decision.kind !== 'permission') throw new Error('the permission decision changed kind')
 
-      expect(whatThisAnswerDoes(decision)).toBe(PERMISSION_WORDS[outcome])
+      expect(whatThisAnswerDoes(decision)).toBe('what the card says')
       expect(isProxy(decision.decision)).toBe(true)
 
       // ⛔ The pre-473 hand-over, planted beside the repair: the nested object is still a Proxy and

@@ -9,34 +9,23 @@ import type { NoPositiveBecause, PermissionOutcome, PermissionRequestEvent } fro
  * button row in the same order.
  */
 
-const WIDE = 'allow_all_for_session' as const satisfies PermissionOutcome
-
-/**
- * A number is the outcome's slot in the button row. 'apart' is never in the row: surfaces
- * draw it on its own, with a warning.
- */
-const PLACE: Record<PermissionOutcome, number | 'apart'> = {
+/** The outcome's slot in the button row; the widest stands apart, after all the others. */
+const PLACE: Record<PermissionOutcome, number> = {
   allow: 0,
   allow_for_session: 1,
   allow_always: 2,
   deny: 3,
   cancel: 4,
-  [WIDE]: 'apart',
+  allow_all_for_session: 5,
 }
 
 export function outcomeAllows(outcome: PermissionOutcome): boolean {
   return OUTCOME_SENSE[outcome] === 'allows'
 }
 
-interface WideGrant {
-  outcome: typeof WIDE
-  label: string
-}
-
 export interface PermissionOffer {
-  /** PLACE order, refusals first when primary is 'refuses'. The wide grant is never here. */
+  /** PLACE order, refusals first when primary is 'refuses'. */
   row: PermissionOutcome[]
-  wide: WideGrant | null
   /** 'refuses' when the ask is marked defaultToNo. Surfaces style their buttons from this value. */
   primary: 'allows' | 'refuses'
 }
@@ -91,7 +80,9 @@ export function whatTheMarksSay(
   readonly defaultIsNo: string | null
   readonly providerReason: string | null
 } {
-  const offersAGrant = offer.wide !== null || offer.row.includes('allow_for_session')
+  const offersAGrant = offer.row.some(
+    (one) => one === 'allow_for_session' || one === 'allow_all_for_session',
+  )
   return {
     grantWithheld: marks.suppressAlwaysAllowRule === true && !offersAGrant ? GRANT_WITHHELD : null,
     defaultIsNo: offer.primary === 'refuses' ? DEFAULT_IS_NO : null,
@@ -105,17 +96,12 @@ export function whatTheMarksSay(
 
 export const DEFAULT_IS_NO = 'Provider recommends declining.'
 
-export const ALLOW_ONCE = 'Allow once'
 export const ALLOW_FOR_THIS_CONVERSATION = 'Allow for this conversation'
-
-export const ALLOWED_ONCE = 'Allowed once'
 
 export const ALWAYS_ALLOW = 'Always allow'
 
 /** Cancel's word on a card marked cancelStopsNothing, where pressing it stops no turn. */
 export const CANCEL_REQUEST = 'Cancel request'
-
-export const MCP_TOOL_KIND = 'MCP tool'
 
 export const MCP_SERVER_KIND = 'MCP server'
 
@@ -123,63 +109,6 @@ export const ALLOW = 'Allow'
 
 /** For a server card that shows a link to open; the press still sends allow. */
 export const I_OPENED_IT = 'I opened it'
-
-/**
- * An MCP tool card's label names no tool; mcpToolGrantCovers names the tool and server in
- * the warning.
- */
-export function wideGrantLabel(action: string, marks: AskMarks = {}): string {
-  if (marks.mcpToolCall !== undefined) return ALLOW_FOR_THIS_CONVERSATION
-  // Says "for this conversation" so it cannot be confused with Always allow, which outlives the
-  // conversation.
-  return `Allow every ${action} call for this conversation`
-}
-
-export function mcpToolAsker(provider: Provider | null): string {
-  const who = (provider === null ? undefined : heldProviderName(provider)) ?? 'The provider'
-  return `${who} asks to run an MCP tool`
-}
-
-/** The runtime sends '' when it has no usable tool name. */
-function theMcpTool(call: { readonly tool: string }): string {
-  return call.tool === '' ? `this tool` : call.tool
-}
-
-/**
- * Does not claim the server's other tools will still be asked: Codex may run some without
- * asking.
- */
-export function mcpToolGrantCovers(call: {
-  readonly server: string
-  readonly tool: string
-}): string {
-  return `⚠ Allows every call to ${theMcpTool(call)} on ${call.server}, whatever its input, for this conversation.`
-}
-
-/** Names the one tool and server so the grant does not read as covering every MCP tool. */
-export function mcpToolGrantDoes(call: { readonly server: string; readonly tool: string }): string {
-  return `allows every call to ${theMcpTool(call)} on ${call.server}, with any input, for this conversation`
-}
-
-export function wideGrantWarning(action: string, marks: AskMarks = {}): string {
-  const call = marks.mcpToolCall
-  if (call !== undefined) return mcpToolGrantCovers(call)
-  const { lead, reach, rest } = wideGrantWarningParts(action)
-  return `${lead}${reach}${rest}`
-}
-
-/** Split so the card can set the reach in bold. */
-export function wideGrantWarningParts(action: string): {
-  readonly lead: string
-  readonly reach: string
-  readonly rest: string
-} {
-  return {
-    lead: '⚠ Allows ',
-    reach: `any ${action} command`,
-    rest: ' for this conversation, without asking again.',
-  }
-}
 
 /** A settled card's persistence row when its answer granted nothing. */
 const NOTHING_GRANTED = 'nothing granted'
@@ -191,7 +120,7 @@ const NOTHING_GRANTED = 'nothing granted'
 const GRANTED_FOR: Record<PermissionOutcome, GrantedFor> = {
   allow: 'once',
   allow_for_session: 'session',
-  [WIDE]: 'session',
+  allow_all_for_session: 'session',
   allow_always: 'always',
   deny: NOTHING_GRANTED,
   cancel: NOTHING_GRANTED,
@@ -231,9 +160,13 @@ export function noWayToAllow(
   because: NoPositiveBecause | undefined,
   offer: PermissionOffer,
 ): NoWayToAllow | null {
-  // The wholesale grant is a way to allow even though it is never in the row.
-  if (because === undefined || offer.wide !== null || offer.row.some(outcomeAllows)) return null
+  if (because === undefined || offer.row.some(outcomeAllows)) return null
   return { why: because, says: noPositiveSays(because) }
+}
+
+/** Codex's grant for one tool is no wider than Always allow, so only the others stand apart. */
+export function standsApart(outcome: PermissionOutcome, marks: AskMarks): boolean {
+  return outcome === 'allow_all_for_session' && marks.mcpToolCall === undefined
 }
 
 /**
@@ -242,20 +175,18 @@ export function noWayToAllow(
  */
 export function permissionOffer(
   available: readonly PermissionOutcome[],
-  action: string,
   marks: AskMarks = {},
 ): PermissionOffer {
-  const offered = new Set(available)
-  const placed = (Object.keys(PLACE) as PermissionOutcome[])
-    .filter((outcome) => offered.has(outcome) && typeof PLACE[outcome] === 'number')
-    .sort((a, b) => (PLACE[a] as number) - (PLACE[b] as number))
+  const place = (one: PermissionOutcome): number =>
+    one === 'allow_all_for_session' && !standsApart(one, marks)
+      ? PLACE.allow_for_session
+      : PLACE[one]
+  const placed = [...new Set(available)].sort((a, b) => place(a) - place(b))
   const refusesFirst = marks.defaultToNo === true
-  const row = refusesFirst
-    ? [...placed.filter((one) => !outcomeAllows(one)), ...placed.filter(outcomeAllows)]
-    : placed
   return {
-    row,
-    wide: offered.has(WIDE) ? { outcome: WIDE, label: wideGrantLabel(action, marks) } : null,
+    row: refusesFirst
+      ? [...placed.filter((one) => !outcomeAllows(one)), ...placed.filter(outcomeAllows)]
+      : placed,
     primary: refusesFirst ? 'refuses' : 'allows',
   }
 }
@@ -295,29 +226,56 @@ const A_FOLDER_FROM_THE_ROOT = /^\/\/(.+)\/\*\*$/
 /** A command rule with any further arguments — `make build *`, `npm run test:*` — and its prefix. */
 const A_COMMAND_PREFIX = /^(.*\S)(?: \*|:\*)$/
 
-function ruleSaid(rule: GrantRules[number], cwd?: string): string {
+/** A command's words, its program without the folders before it. */
+const withoutFolders = ([program = '', ...rest]: readonly string[]): string[] => [
+  program.split(/[\\/]/).at(-1) ?? '',
+  ...rest,
+]
+
+/** The tools whose exact rule is a command. */
+const A_SHELL = new Set(['Bash', 'PowerShell'])
+
+/** Claude's WebFetch(domain:<site>). */
+const A_SITE = /^domain:(.+)$/
+
+/** `asWritten` adds the rule as the provider writes it, for the places that list rules. */
+function ruleSaid(rule: GrantRules[number], cwd?: string, asWritten = true): string {
   switch (rule.kind) {
     case 'tool': {
+      const written = asWritten ? ` (${rule.tool}(${rule.content}))` : ''
       const folder = rule.tool === 'Read' ? A_FOLDER_FROM_THE_ROOT.exec(rule.content ?? '') : null
-      if (folder !== null) return `reading from /${folder[1]} (${rule.tool}(${rule.content}))`
+      if (folder !== null) return `reading from /${folder[1]}${written}`
       const on = rule.server === undefined ? '' : ` on ${rule.server}`
       if (rule.server !== undefined && rule.tool === '') {
         return rule.content === undefined
           ? `every call to this tool${on}`
           : `this tool (${rule.content})${on}`
       }
-      if (rule.content === undefined) return `every ${rule.tool} call${on}`
+      if (rule.content === undefined) {
+        if (!asWritten && rule.server === undefined) {
+          // Claude Code still asks before a few, such as removing the disk's root or changing `.git`,
+          // and on Windows before those of its other shell.
+          if (A_SHELL.has(rule.tool)) return 'nearly any command'
+          if (rule.tool === 'WebFetch') return 'reading any page on the web'
+        }
+        return `every ${rule.tool} call${on}`
+      }
       // Same words as a command-prefix rule.
       const prefix = A_COMMAND_PREFIX.exec(rule.content)
+      if (prefix === null && !asWritten) {
+        if (A_SHELL.has(rule.tool)) return `the command ${rule.content}`
+        const site = rule.tool === 'WebFetch' ? A_SITE.exec(rule.content) : null
+        if (site !== null) return `reading web pages on ${site[1]}`
+      }
       return prefix !== null
-        ? `commands starting with ${prefix[1]} (${rule.tool}(${rule.content}))${on}`
+        ? `commands starting with ${prefix[1]}${written}${on}`
         : `${rule.tool}(${rule.content})${on}`
     }
     case 'mode':
-      // acceptEdits covers edits inside the working folders, so it is not said as "every file
-      // edit".
+      // With acceptEdits Claude Code also deletes and moves files by a command without asking, in
+      // every folder the agent was given, and nowhere else.
       return rule.mode === 'acceptEdits'
-        ? 'edits in its working folders, without asking'
+        ? 'changing and deleting any file in its folders'
         : rule.mode === 'bypassPermissions'
           ? 'every action, without asking'
           : `${rule.mode} mode`
@@ -327,7 +285,7 @@ function ruleSaid(rule: GrantRules[number], cwd?: string): string {
         ? `working in ${rule.path} (its current folder; you’re still asked)`
         : `working in ${rule.path}`
     case 'command-prefix':
-      return `commands starting with ${rule.prefix.join(' ')}`
+      return `commands starting with ${(asWritten ? rule.prefix : withoutFolders(rule.prefix)).join(' ')}`
   }
 }
 
@@ -338,7 +296,24 @@ export function grantRulesSaid(rules: GrantRules, cwd?: string): string {
   return rules.map((rule) => ruleSaid(rule, cwd)).join('; ')
 }
 
-export function conversationGrantCovers(scope: {
+/** The same without the provider's own notation. */
+export function grantRulesInPlainWords(rules: GrantRules, cwd?: string): string[] {
+  const said = (rule: GrantRules[number]) => ruleSaid(rule, cwd, false)
+  const changes = rules.find((rule) => rule.kind === 'mode' && rule.mode === 'acceptEdits')
+  if (changes === undefined) return rules.map(said)
+  // A folder the same answer adds is one of those it may then change.
+  const added = rules.flatMap((rule) =>
+    rule.kind === 'directory' && !sameFolder(rule.path, cwd) ? [rule.path] : [],
+  )
+  const others = rules.filter((rule) => rule !== changes && rule.kind !== 'directory')
+  return [[said(changes), ...added].join(' and in '), ...others.map(said)]
+}
+
+/** A directory rule for the conversation's own folder adds nothing. */
+export const addsNothing = (rule: GrantRules[number], cwd?: string): boolean =>
+  rule.kind === 'directory' && sameFolder(rule.path, cwd)
+
+function conversationGrantCovers(scope: {
   readonly availableDecisions?: readonly string[]
   readonly grants?: PermissionRequestEvent['scope']['grants']
   readonly cwd?: string
@@ -385,10 +360,8 @@ export function keptGrantOf(scope: {
 }): KeptGrant | null {
   if (!(scope.availableDecisions ?? []).includes('allow_always')) return null
   const kept = (scope.grants?.allow_always ?? []).map((rule) => ruleSaid(rule, scope.cwd))
-  // A directory rule for the conversation's own folder adds nothing, so it is left out of what
-  // the press also covers.
   const here = (scope.grants?.allow_for_session ?? [])
-    .filter((rule) => !(rule.kind === 'directory' && sameFolder(rule.path, scope.cwd)))
+    .filter((rule) => !addsNothing(rule, scope.cwd))
     .map((rule) => ruleSaid(rule, scope.cwd))
   const also = here.filter((said) => !kept.includes(said))
   return {

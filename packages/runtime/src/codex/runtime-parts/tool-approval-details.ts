@@ -1,15 +1,15 @@
 import type { RuntimeEvent } from '../../events'
 import type { ClaimedToolApproval } from '../external-mcp'
 
-// Describe the claimed tool with parameters in provider order and the original omitted count.
+// Describe the claimed tool with the parameters Codex lists, in its order.
 export function toolApprovalCall(
-  approval: Pick<ClaimedToolApproval, 'serverName' | 'parameters' | 'parametersOmitted'>,
+  approval: Pick<ClaimedToolApproval, 'serverName' | 'parameters' | 'listsTheWholeCall'>,
   tool: string,
 ): NonNullable<Extract<RuntimeEvent, { type: 'permission_request' }>['mcpToolCall']> {
   return {
     server: approval.serverName,
     tool,
     parameters: [...approval.parameters],
-    ...(approval.parametersOmitted > 0 ? { parametersOmitted: approval.parametersOmitted } : {}),
+    ...(approval.listsTheWholeCall ? { listsTheWholeCall: true as const } : {}),
   }
 }

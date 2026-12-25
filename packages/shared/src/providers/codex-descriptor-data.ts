@@ -44,6 +44,8 @@ export const CODEX_DESCRIPTOR_DATA = {
   approval: {
     autoNote: '⚠ approvals: Auto — nothing is asked · sandbox OFF',
     grantReach: 'writes',
+    conversationGrantEndsWithAPause: true,
+    conversationGrantOnFiles: 'the-same-files',
   },
   limitClearsOnSignInChange: false,
   limitLines: {

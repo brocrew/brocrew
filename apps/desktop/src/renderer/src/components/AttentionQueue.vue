@@ -129,8 +129,7 @@ function answer(request: AttentionRequest, response: UserInputResponse): void {
           :provider="request.provider"
           :queue-sent="request.sent"
           :queue-outcomes="permissionOutcomes(request.decisions)"
-          compact
-          stack-answers
+          bare
           @decide="(_, decision) => permission(request, decision)"
         />
         <QuestionCard

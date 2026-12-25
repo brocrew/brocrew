@@ -422,10 +422,10 @@ describe('the composer renders as a multi-line field', () => {
     expect(html).not.toContain('A message is already waiting')
   })
 
-  it('frozen: disabled, and the hint still says why a message will not help', async () => {
+  it('frozen: disabled, and it says to answer above', async () => {
     const html = await render({ state: 'frozen' })
     expect(html).toMatch(/<textarea[^>]* disabled/)
-    expect(html).toContain('A message won&#39;t answer it')
+    expect(html).toContain('placeholder="Answer above to go on."')
   })
 })
 
@@ -442,9 +442,7 @@ describe('a frozen turn can be abandoned without answering it (094)', () => {
   it('offers the stop button, and says so in the hint', async () => {
     const html = await render({ state: 'frozen' })
     expect(html).toContain('data-cy="interrupt-session"')
-    // ⚑ **737 · `730` F-3 — in R43's words**: it said *"Esc stops the turn"* and *"Stop the turn
-    // instead of answering"*, and a press only ASKS (`A_STOP_ASKS_THE_TURN`).
-    expect(html).toContain('Esc</strong> is Stop: the turn is asked to stop')
+    expect(html).toContain('Esc</strong> stops the agent.')
     // The title is the one place the button explains the choice it is offering.
     expect(html).toContain('Stop instead of answering — the turn is asked to stop (Esc)')
     // ⚠️ The old words as they RENDERED — the component's own comments quote them, and SSR keeps comments.
@@ -463,7 +461,6 @@ describe('a frozen turn can be abandoned without answering it (094)', () => {
     expect(html).not.toContain('data-cy="queue-prompt"')
     expect(html).not.toContain('data-cy="interrupt-send-prompt"')
     expect(canSend('let me just say something', 'frozen')).toBe(false)
-    expect(html).toContain('A message won&#39;t answer it')
     // ⚠️ Paired positive, and it is the one combination nothing else covers (review): frozen WITH
     // text falls past the busy-and-typed branch, so what it lands on has to be asserted here or
     // the three absences above are the whole test.
@@ -477,8 +474,7 @@ describe('a frozen turn can be abandoned without answering it (094)', () => {
     // itself: a caller that says no must get no stop button, in every state including `frozen`.
     const html = await render({ state: 'frozen', interruptible: false })
     expect(html).not.toContain('data-cy="interrupt-session"')
-    expect(html).not.toContain('Esc</strong> is Stop')
-    expect(html).toContain('A message won&#39;t answer it')
+    expect(html).not.toContain('Esc</strong>')
   })
 
   it('a launch is stoppable under its OWN name, never the turn one (102, re-homed by 103)', async () => {

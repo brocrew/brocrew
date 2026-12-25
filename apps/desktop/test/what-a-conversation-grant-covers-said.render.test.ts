@@ -24,9 +24,7 @@ import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
 import { type AttentionRequest } from '../src/renderer/src/lib/attention'
 import {
   ALLOW_FOR_THIS_CONVERSATION,
-  conversationGrantCovers,
   conversationGrantSaid,
-  permissionDecisionFor,
 } from '../src/renderer/src/lib/permission-offer'
 import { usePersonsQueue } from '../src/renderer/src/lib/persons-queue'
 import {
@@ -40,16 +38,28 @@ import {
   type AttentionDecision,
 } from '../src/renderer/src/lib/user-input-offer'
 import { DEFAULT_PROFILE_ID, type CreatedSession } from '../src/shared/runtime-ipc'
+import { holdTheCatalogue } from './lib/answered-catalogue'
 import { ScriptedAppServer, waitFor } from './lib/scripted-codex-host'
 
-const LINE_WITHOUT_RULE = 'allows this and what the provider’s rule covers for this conversation'
+holdTheCatalogue()
+
+/** The provider's program forgets the answer when it stops, so the line says so. */
+const PAUSE = ' After a longer pause it asks again.'
+
+/** Codex keeps such an answer file by file, and its question carries no rule that says so. */
+const lineWithoutRule = (provider: 'claude' | 'codex'): string =>
+  LINE_WITH(
+    provider === 'claude' ? 'what the provider’s rule covers' : 'changing and deleting this file',
+  )
 
 const READ_SAID = 'reading from /elsewhere (Read(//elsewhere/**))'
 
-const EDITS_SAID = 'edits in its working folders, without asking'
+const EDITS_SAID = 'changing and deleting any file in its folders'
 
-const LINE_WITH = (covers: string): string =>
-  `allows this now and, for this conversation, what the provider’s rule covers: ${covers}`
+/** Under the answer the rule is said without the provider's own notation. */
+const READ_PLAINLY = 'reading from /elsewhere'
+
+const LINE_WITH = (covers: string): string => `In this conversation: ${covers}.${PAUSE}`
 
 const DISCLOSED = (covers: string): string => `for this conversation, its grant covers: ${covers}`
 
@@ -61,6 +71,7 @@ const READ_OUTSIDE: PermissionRequest = {
   type: 'permission_request',
   id: 'tu_read',
   kind: 'command',
+  asks: 'read-a-file',
   action: 'Read',
   detail: '/elsewhere/n.txt',
   scope: {
@@ -325,7 +336,7 @@ describe('§1 · the card — the line under *Allow for this conversation* names
   it('a read outside the folder: the line says the folder in the CLI’s words, and the `conversation grant` row too', async () => {
     const html = await renderCard(captured.read)
     expect(wordOn(html, 'allow_for_session')).toBe('Allow for this conversation')
-    expect(cardLine(html)).toBe(LINE_WITH(READ_SAID))
+    expect(cardLine(html)).toBe(LINE_WITH(READ_PLAINLY))
     expect(textsOf(html, 'permission-grant-covers')).toEqual([DISCLOSED(READ_SAID)])
   })
 
@@ -364,14 +375,14 @@ describe('§1 · the card — the line under *Allow for this conversation* names
 
   it('a read card with no `grants` keeps the general line, and draws no `conversation grant` row', async () => {
     const html = await renderCard(withoutGrants(captured.read))
-    expect(cardLine(html)).toBe(LINE_WITHOUT_RULE)
+    expect(cardLine(html)).toBe(lineWithoutRule('claude'))
     expect(textsOf(html, 'permission-grant-covers')).toEqual([])
     expect(textsOf(html, 'permission-persistence')).toEqual(['session'])
   })
 
-  it('the Codex file card, which carries no rule, keeps the general line', async () => {
+  it('the Codex file card, which carries no rule, says that it covers the same file', async () => {
     const html = await renderCard(captured.codexFile, 'codex')
-    expect(cardLine(html)).toBe(LINE_WITHOUT_RULE)
+    expect(cardLine(html)).toBe(lineWithoutRule('codex'))
     expect(textsOf(html, 'permission-grant-covers')).toEqual([])
     expect(textsOf(html, 'permission-persistence')).toEqual(['session'])
   })
@@ -380,21 +391,21 @@ describe('§1 · the card — the line under *Allow for this conversation* names
 describe('§2 · Home — the effect under *Allow for this conversation* names the rule', () => {
   it('a read outside the folder: the effect and the scope line both say the folder in the CLI’s words', async () => {
     const row = homeRow(frozenOn(captured.read))
-    expect(await homeLine(row)).toBe(LINE_WITH(READ_SAID))
-    expect(whatThisAnswerDoes(homesGrant(row))).toBe(LINE_WITH(READ_SAID))
+    expect(await homeLine(row)).toBe(LINE_WITH(READ_PLAINLY))
+    expect(whatThisAnswerDoes(homesGrant(row))).toBe(LINE_WITH(READ_PLAINLY))
     const scope = await homeScope(row)
     expect(scope).toContain(DISCLOSED(READ_SAID))
     expect(scope).toContain('session')
   })
 
-  it('a card with no `grants`, and the Codex file card, keep the general line on Home', async () => {
+  it('a card with no `grants`, and the Codex file card, say the same on Home', async () => {
     for (const [card, provider] of [
       [withoutGrants(captured.read), 'claude'],
       [captured.codexFile, 'codex'],
     ] as const) {
       const row = homeRow(frozenOn(card, provider))
-      expect(await homeLine(row), provider).toBe(LINE_WITHOUT_RULE)
-      expect(whatThisAnswerDoes(homesGrant(row)), provider).toBe(LINE_WITHOUT_RULE)
+      expect(await homeLine(row), provider).toBe(lineWithoutRule(provider))
+      expect(whatThisAnswerDoes(homesGrant(row)), provider).toBe(lineWithoutRule(provider))
       expect(
         (await homeScope(row)).filter((line) => line.startsWith('for this conversation, its')),
       ).toEqual([])
@@ -405,16 +416,16 @@ describe('§2 · Home — the effect under *Allow for this conversation* names t
 describe('§3 · the person’s queue — it copies Home’s decision, and so its line', () => {
   it('a spawned child’s read outside the folder: the queue’s line under *Allow for this conversation* names the rule', async () => {
     const live = homeRow(frozenOn(captured.read))
-    expect(await queueLine(live, captured.read)).toBe(LINE_WITH(READ_SAID))
+    expect(await queueLine(live, captured.read)).toBe(LINE_WITH(READ_PLAINLY))
   })
 
-  it('a card with no `grants`, and the Codex file card, keep the general line in the queue', async () => {
+  it('a card with no `grants`, and the Codex file card, say the same in the queue', async () => {
     for (const [card, provider] of [
       [withoutGrants(captured.read), 'claude'],
       [captured.codexFile, 'codex'],
     ] as const) {
       const live = homeRow(frozenOn(card, provider))
-      expect(await queueLine(live, card), provider).toBe(LINE_WITHOUT_RULE)
+      expect(await queueLine(live, card), provider).toBe(lineWithoutRule(provider))
       usePersonsQueue().forget()
     }
   })
@@ -436,40 +447,13 @@ describe('§4 · the card, Home and the queue — one sentence for one grant', (
 })
 
 describe('§5 · the rule, in words — one derivation, and only the `//<dir>/**` form is a folder', () => {
-  it('`conversationGrantCovers` says the rules the conversation grant installs, or `null` where there are none to say', () => {
-    expect(conversationGrantCovers(READ_OUTSIDE.scope)).toBe(READ_SAID)
-    expect(
-      conversationGrantCovers({ ...READ_OUTSIDE.scope, availableDecisions: ['allow', 'deny'] }),
-    ).toBeNull()
-    expect(conversationGrantCovers(withoutGrants(READ_OUTSIDE).scope)).toBeNull()
-    expect(conversationGrantCovers(withRules(READ_OUTSIDE, []).scope)).toBeNull()
-    expect(conversationGrantSaid(READ_OUTSIDE.scope)).toBe(
-      DISCLOSED(conversationGrantCovers(READ_OUTSIDE.scope)!),
-    )
-  })
-
-  it('a decision with no `covers` keeps the general line, and `covers` beside another outcome moves nothing', () => {
-    expect(
-      whatThisAnswerDoes({
-        kind: 'permission',
-        label: ALLOW_FOR_THIS_CONVERSATION,
-        decision: permissionDecisionFor('allow_for_session'),
-      }),
-    ).toBe(LINE_WITHOUT_RULE)
-    const allowOnce = whatThisAnswerDoes({
-      kind: 'permission',
-      label: 'Approve',
-      decision: permissionDecisionFor('allow'),
-    })
-    expect(
-      whatThisAnswerDoes({
-        kind: 'permission',
-        label: 'Approve',
-        decision: permissionDecisionFor('allow'),
-        covers: READ_SAID,
-      } as AttentionDecision),
-    ).toBe(allowOnce)
-    expect(allowOnce).toBe('the agent may do this once')
+  it('`conversationGrantSaid` says the rules the grant installs, or `null` where there are none', () => {
+    const said = (scope: Parameters<typeof conversationGrantSaid>[0]) =>
+      conversationGrantSaid(scope)
+    expect(said(READ_OUTSIDE.scope)).toBe(DISCLOSED(READ_SAID))
+    expect(said({ ...READ_OUTSIDE.scope, availableDecisions: ['allow', 'deny'] })).toBeNull()
+    expect(said(withoutGrants(READ_OUTSIDE).scope)).toBeNull()
+    expect(said(withRules(READ_OUTSIDE, []).scope)).toBeNull()
   })
 
   it('a Bash rule, a Read rule whose path is not `//<dir>/**`, and an `Edit` over a folder are said RAW', async () => {
@@ -513,6 +497,6 @@ describe('§5 · the rule, in words — one derivation, and only the `//<dir>/**
     const row = homeRow(
       frozenOn(withRules(captured.read, [{ kind: 'tool', tool: 'Bash', content: 'rm -f x' }])),
     )
-    expect(await homeLine(row)).toBe(LINE_WITH('Bash(rm -f x)'))
+    expect(await homeLine(row)).toBe(LINE_WITH('the command rm -f x'))
   })
 })

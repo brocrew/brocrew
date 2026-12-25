@@ -24,11 +24,15 @@ import {
 } from '../external-mcp'
 
 import { boundPermissionDetail, type RuntimeEvent } from '../../events'
+import type { PermissionAsks } from '../../events-requests'
 import { wordsForACard } from '../../words-on-a-card'
 import { persistenceOf, type PermissionOutcome } from '../../permission'
 
 import type { PatchTarget } from '../patch-targets'
 import { commandInItsShell } from '../shell-command'
+
+const asksAboutAHost = (params: unknown): boolean =>
+  isRecord(params) && isRecord(params['networkApprovalContext'])
 
 // Disclose what approval authorizes. Keep model reasons and provider rule text under their own authors.
 export function approvalDetails(
@@ -36,6 +40,7 @@ export function approvalDetails(
   params: unknown,
   targets: readonly PatchTarget[],
   providerHome: string,
+  agentFolder: string,
 ) {
   const action = kind === 'command' ? readString(params, 'command') || 'shell' : 'apply_patch'
   const detail = kind === 'command' ? readString(params, 'command') || kind : fileDetail(targets)
@@ -49,10 +54,19 @@ export function approvalDetails(
     kind === 'command'
       ? commandScope(params)
       : { ...fileScope(params, targets), alwaysAnswer: undefined }
+  if (scope.cwd === undefined) scope.agentFolder = agentFolder
   if (scope.grants?.allow_always !== undefined) {
     scope.grants.alwaysFile = join(providerHome, CODEX_EXEC_POLICY_RULES)
+    scope.grants.alwaysFor = 'this-agent'
   }
-  return { action, detail, summary, agentReason, policysWords, scope, allowed, alwaysAnswer }
+  // A question about reaching a host, or one without a command, is not about running a command.
+  const asks: PermissionAsks | undefined =
+    kind === 'file'
+      ? 'change-files'
+      : readString(params, 'command') !== '' && !asksAboutAHost(params)
+        ? 'run-a-command'
+        : undefined
+  return { action, asks, detail, summary, agentReason, policysWords, scope, allowed, alwaysAnswer }
 }
 
 // isBlocking is reported data; the native request still waits for its answer in either case.
@@ -137,12 +151,13 @@ export function approvalCard(
   approvalMode: 'ask' | 'auto',
   details: ReturnType<typeof approvalDetails>,
 ): RuntimeEvent {
-  const { action, detail, summary, agentReason, policysWords, scope } = details
+  const { action, asks, detail, summary, agentReason, policysWords, scope } = details
   const shellCommand = kind === 'command' ? commandInItsShell(detail) : undefined
   return {
     type: 'permission_request',
     id: requestKey(id),
     kind,
+    ...(asks === undefined ? {} : { asks }),
     action,
     ...boundPermissionDetail(detail),
     ...(shellCommand === undefined

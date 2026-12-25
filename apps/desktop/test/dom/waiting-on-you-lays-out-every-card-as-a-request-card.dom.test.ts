@@ -130,9 +130,14 @@ describe('every kind of card is a card like the request cards', () => {
     const text = m.host.querySelector<HTMLElement>('.ask-text')!
     const code = m.q('permission-detail')
     expect(text.textContent).toBe('Always show prices with two decimals.')
-    for (const name of ['background-color', 'color', 'border-top-color'] as const)
+    const frame = code.parentElement!
+    for (const [name, drawnBy] of [
+      ['background-color', frame],
+      ['color', code],
+      ['border-top-color', frame],
+    ] as const)
       expect(getComputedStyle(text).getPropertyValue(name), name).toBe(
-        getComputedStyle(code).getPropertyValue(name),
+        getComputedStyle(drawnBy).getPropertyValue(name),
       )
   })
 

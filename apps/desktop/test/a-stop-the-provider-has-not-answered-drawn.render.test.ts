@@ -303,10 +303,7 @@ describe('§3 · `PromptComposer` says, while `busy`, that Stop joins the ask th
   it('⚑ THE CONTROL — `frozen` WITH it keeps the frozen title and foot: while a card is up a press is a NEW ask', async () => {
     const html = await composer({ state: 'frozen', stopUnanswered: CODEX_STOP_JOINS })
     expect(titlesOf(html, 'interrupt-session')).toEqual([FROZEN_TITLE])
-    expect(footOf(html)).toBe(
-      "Answer the request above to continue. A message won't answer it, but Esc is Stop: the turn is asked to stop.",
-    )
-    expect(footOf(html)).not.toContain('has not answered')
+    expect(footOf(html)).toBe('Esc stops the agent.')
   })
 
   it('⚑ THE CONTROL — `idle` WITH it draws the idle foot and no Stop at all', async () => {

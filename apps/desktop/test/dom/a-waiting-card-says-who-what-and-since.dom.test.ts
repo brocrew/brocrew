@@ -1,3 +1,4 @@
+import { holdTheCatalogue } from '../lib/answered-catalogue'
 import {
   permissionDecisionRow,
   personsQueueWorld,
@@ -162,6 +163,8 @@ beforeEach(() => {
   settled = []
 })
 
+holdTheCatalogue()
+
 afterEach(async () => {
   unmountAll()
   queue.forget()
@@ -293,7 +296,7 @@ describe('§2 · every choice the card supplies, in its own words', () => {
         .filter((one) => !primaries.includes(one))
         .map(label)
         .sort(),
-    ).toEqual(['Allow for this conversation', 'Cancel turn'])
+    ).toEqual(['Allow for this conversation', 'Stop the agent'])
   })
 
   it('offers only the two decisions on a request with just approve and deny', async () => {
@@ -313,7 +316,7 @@ describe('§2 · every choice the card supplies, in its own words', () => {
     )
     supply([decision('sess_orbit', 'req_no', 40_000)], new Map([[cannot.key, cannot]]))
     const m = await thePage()
-    expect(answersOf(m, cannot.key).map(label)).toEqual(['Deny', 'Cancel turn'])
+    expect(answersOf(m, cannot.key).map(label)).toEqual(['Deny', 'Stop the agent'])
     const why = m.q('permission-cannot-allow')
     expect(visible(why)).toBe(true)
     expect(why.textContent?.trim()).toBe(cannot.noPositive)
@@ -340,13 +343,20 @@ describe('§3 · scope, effects and details', () => {
     const m = await thePage()
     const detail = detailOf(m, BROBOT)
     expect(detail.textContent?.trim()).toBe(COMMAND)
-    const scope = m.q('permission-grant-covers')
     const grant = m.q('permission-allow_for_session')
-    expect(visible(scope)).toBe(true)
+    expect(visible(grant)).toBe(false)
+    m.q('permission-more-answers').click()
+    await nextTick()
     expect(visible(grant)).toBe(true)
+    expect(grant.querySelector('small')?.textContent).toBe(
+      'In this conversation: commands starting with npm test. After a longer pause it asks again.',
+    )
+    // The rule as the provider writes it is one press further.
+    m.q('permission-details').querySelector('summary')!.click()
+    await nextTick()
+    const scope = m.q('permission-grant-covers')
+    expect(visible(scope)).toBe(true)
     expect(scope.innerText).toContain('Bash(npm test:*)')
-    expect(grant.querySelector('small')?.textContent).toContain('Bash(npm test:*)')
-    expect(scope.compareDocumentPosition(grant) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('places the immediate effect on the same answer control', async () => {
@@ -355,24 +365,26 @@ describe('§3 · scope, effects and details', () => {
     const allow = m.q('permission-allow')
     const effect = m.q('permission-does-allow')
     expect(effect.closest('button')).toBe(allow)
-    expect(effect.textContent?.trim()).toBe('the agent may do this once')
+    expect(effect.textContent?.trim()).toBe('This once.')
   })
 })
 
 describe('§4 · the action in full', () => {
-  it('keeps a long command complete and keyboard-scrollable', async () => {
-    const long = `${COMMAND} ${'--reporter=verbose '.repeat(38)}`
+  it('says how much of a long command is missing, and opens it whole, with no scroll of its own', async () => {
+    const long = Array.from({ length: 60 }, (_, at) => `${COMMAND} --part=${String(at)}`).join('\n')
     brobot(long)
     const m = await thePage(1180)
     await drawnReady()
     const line = detailOf(m, BROBOT)
-    expect(line.textContent?.trim()).toBe(long.trim())
+    expect(line.textContent?.trim()).toBe(long)
     expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth)
-    expect(line.scrollHeight).toBeGreaterThan(line.clientHeight)
-    expect(cutsOf(line, m.host)).toEqual([])
-    expect(line.tabIndex).toBe(0)
-    line.focus()
-    expect(document.activeElement).toBe(line)
+    await expect.poll(() => m.all('cut-text-more')).toHaveLength(1)
+    const more = m.q('cut-text-more')
+    expect(more.textContent?.trim()).toMatch(/^Show \d+ more lines$/)
+    more.click()
+    await nextTick()
+    expect(m.all('cut-text-more')).toEqual([])
+    expect(line.scrollHeight).toBeLessThanOrEqual(line.clientHeight + 1)
   })
 
   it('fits a short command without a scrollbar', async () => {
@@ -402,8 +414,8 @@ describe('§5 · a helper nobody opened is answered with its own choices', () =>
       .click()
     await nextTick()
     expect(settled.map((one) => [one.row.key, one.decision.label])).toEqual([
-      [BROBOT, 'Allow'],
-      [BROBOT, 'Cancel'],
+      [BROBOT, 'Approve'],
+      [BROBOT, 'Stop the agent'],
     ])
   })
 

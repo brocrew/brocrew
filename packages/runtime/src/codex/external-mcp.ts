@@ -59,7 +59,7 @@ export interface CodexToolApproval {
   readonly tool: string | null
   readonly question: string
   readonly parameters: readonly ToolParameter[]
-  readonly parametersOmitted: number
+  readonly listsTheWholeCall: boolean
   readonly toolParams: JsonValue | undefined
   readonly offersSession: boolean
   readonly offersAlways: boolean
@@ -70,22 +70,45 @@ function displayValue(value: unknown): string {
   return JSON.stringify(value) ?? ''
 }
 
-function displayedParameters(listed: unknown): { kept: ToolParameter[]; omitted: number } {
+/** A value stays as it is, line breaks and all; only one with escapes or unseen signs is cleaned. */
+function asItIsOrInWords(value: string): string | null {
+  const words = wordsForACard(value)
+  return words === value.replace(/\s+/g, ' ').trim() ? value : words
+}
+
+function displayedParameters(listed: unknown): ToolParameter[] {
   const entries: unknown[] = Array.isArray(listed) ? listed : []
   const kept: ToolParameter[] = []
   let used = 0
-  for (const [at, entry] of entries.entries()) {
-    if (!isPlainRecord(entry)) return { kept, omitted: entries.length - at }
+  for (const entry of entries) {
+    if (!isPlainRecord(entry)) return kept
     const shown = readString(entry, 'display_name') || readString(entry, 'name')
     const said = displayValue(entry['value'])
     const name = shown === '' ? '' : wordsForACard(shown)
-    const value = said === '' ? '' : wordsForACard(said)
-    if (name === null || value === null) return { kept, omitted: entries.length - at }
+    const value = said === '' ? '' : asItIsOrInWords(said)
+    if (name === null || value === null) return kept
     used += name.length + value.length
-    if (used > MAX_PERMISSION_DETAIL_CHARS) return { kept, omitted: entries.length - at }
+    if (used > MAX_PERMISSION_DETAIL_CHARS) return kept
     kept.push({ name, value })
   }
-  return { kept, omitted: 0 }
+  return kept
+}
+
+/**
+ * Whether the list a card shows is every parameter Codex sends, each with its value to the letter.
+ * Codex's display list is its own choice of what to show.
+ */
+function listsEverything(kept: readonly ToolParameter[], listed: unknown, sent: unknown): boolean {
+  if (!isPlainRecord(sent) || !Array.isArray(listed) || kept.length !== listed.length) return false
+  const names = new Set(listed.map((entry) => readString(entry, 'name')))
+  return (
+    names.size === listed.length &&
+    names.size === Object.keys(sent).length &&
+    listed.every((entry, at) => {
+      const name = readString(entry, 'name')
+      return Object.hasOwn(sent, name) && kept[at]?.value === displayValue(sent[name])
+    })
+  )
 }
 
 export function codexToolApproval(params: unknown): CodexToolApproval | null {
@@ -101,14 +124,18 @@ export function codexToolApproval(params: unknown): CodexToolApproval | null {
   if (Object.keys(properties).length > 0) return null
   const question = readString(params, 'message')
   const tool = readString(meta, 'tool_name') || null
-  const { kept, omitted } = displayedParameters(meta['tool_params_display'])
+  const parameters = displayedParameters(meta['tool_params_display'])
   const persist = meta['persist']
   return {
     serverName,
     tool,
     question,
-    parameters: kept,
-    parametersOmitted: omitted,
+    parameters,
+    listsTheWholeCall: listsEverything(
+      parameters,
+      meta['tool_params_display'],
+      meta['tool_params'],
+    ),
     toolParams: 'tool_params' in meta ? (meta['tool_params'] as JsonValue) : undefined,
     offersSession: Array.isArray(persist) && persist.includes('session'),
     offersAlways: Array.isArray(persist) && persist.includes('always'),

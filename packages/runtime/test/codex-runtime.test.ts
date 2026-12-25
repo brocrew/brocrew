@@ -976,6 +976,13 @@ describe('CodexRuntime — approvals', () => {
    * `decline` with no card, and Codex told the model *"user rejected MCP tool call"* (the probe on
    * `main`, run `2026-09-25T16-48-47-198Z-87823`: ten asks, no card, every one declined).
    */
+  /** What the card says of that call, which Codex lists whole. */
+  const THE_NOTE = {
+    server: 'brobot723',
+    tool: 'note_it',
+    parameters: [{ name: 'note', value: 'one' }],
+    listsTheWholeCall: true,
+  }
   const CODEX_ASKS = {
     serverName: 'brobot723',
     mode: 'form',
@@ -1121,11 +1128,7 @@ describe('CodexRuntime — approvals', () => {
     // ⛔ **On `main` this is the silent decline**: a response, and no card.
     await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
     const card = firstOfType(events, 'permission_request')
-    expect(card.mcpToolCall).toEqual({
-      server: 'brobot723',
-      tool: 'note_it',
-      parameters: [{ name: 'note', value: 'one' }],
-    })
+    expect(card.mcpToolCall).toEqual(THE_NOTE)
     // ⚑ The disclosure is the call, whole; Codex's own question stands beside it, not instead.
     expect(card.kind).toBe('command')
     expect(card.action).toBe('note_it')
@@ -1432,11 +1435,7 @@ describe('CodexRuntime — approvals', () => {
     })
     await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
     const card = firstOfType(events, 'permission_request')
-    expect(card.mcpToolCall).toEqual({
-      server: 'brobot723',
-      tool: 'note_it',
-      parameters: [{ name: 'note', value: 'one' }],
-    })
+    expect(card.mcpToolCall).toEqual(THE_NOTE)
     expect(card.action).toBe('note_it')
     expect(card.detail).toBe('note_it {"note":"one"}')
     // ⚑ One fact over: with TWO calls waiting, words that name neither tie the frame to neither.
@@ -1518,9 +1517,9 @@ describe('CodexRuntime — approvals', () => {
     await vi.waitFor(() => expect(permissionCards(events)).toHaveLength(2))
     const [one, two] = permissionCards(events)
     expect(one?.mcpToolCall?.parameters).toEqual([{ name: 'path', value: 'deploy.sh' }])
-    expect(one?.mcpToolCall?.parametersOmitted).toBe(2)
+    expect(one?.mcpToolCall?.listsTheWholeCall).toBeUndefined()
     expect(two?.mcpToolCall?.parameters).toEqual([{ name: 'a', value: long }])
-    expect(two?.mcpToolCall?.parametersOmitted).toBe(2)
+    expect(two?.mcpToolCall?.listsTheWholeCall).toBeUndefined()
     await handle.close()
     await consumer
   })
@@ -1652,6 +1651,7 @@ describe('CodexRuntime — approvals', () => {
       allow_all_for_session: [rule],
       allow_always: [rule],
       alwaysFile: file,
+      alwaysFor: 'this-agent',
     })
     // ⚑ The ORDER: kept before the answer is written.
     let keptWhenAnswered: boolean | null = null
@@ -1812,11 +1812,9 @@ describe('CodexRuntime — approvals', () => {
   })
 
   /**
-   * 🔴 **736 · R95 — a command approval that offers Codex's prefix-rule amendment has *Always
-   * allow*,** and pressing it sends back EXACTLY the decision Codex offered — the terminal's *"Yes, and
-   * don't ask again for commands that start with …"*, which Codex writes to `rules/default.rules`
-   * itself (measured). ⛔ On `main`: the amendment decision mapped to nothing, so the card carried
-   * the rule only as a disclosure, with no button to choose it.
+   * Codex's terminal answer "Yes, and don't ask again for commands that start with …" is Always
+   * allow here, and pressing it sends back exactly the decision Codex offered (measured). Codex
+   * writes `rules/default.rules` itself.
    */
   it('🔴 736 · R95 — a command approval offering the prefix-rule amendment has Always allow, and sends the offered decision verbatim', async () => {
     const OFFERED = {
@@ -1836,6 +1834,7 @@ describe('CodexRuntime — approvals', () => {
     expect(card.scope.grants).toEqual({
       allow_always: [{ kind: 'command-prefix', prefix: ['/usr/bin/touch', 'x'] }],
       alwaysFile: join('/tmp/x/home', 'rules', 'default.rules'),
+      alwaysFor: 'this-agent',
     })
     await handle.respondPermission('number:123', { outcome: 'allow_always' })
     await vi.waitFor(() => expect(transport.responses.length).toBe(1))

@@ -33,38 +33,10 @@ import { assertDrawn, drawnReady } from './drawn'
 import { META, mount, paneProps, visible, windowCleanup, type Mounted } from './harness'
 
 /**
- * # 🔴 739 · Draw 1 (the button) and `737` F-5, DRAWN — *Always allow* where a person reads it
- *
- * ⚑ **The finding, verbatim** (`736` §12 F-1): *"⚠️ **F-1 · *Always allow* is offered by the
- * runtime and drawn by no surface.** … give it words from `scope.grants.allow_always` +
- * `alwaysFile`"*; **F-6**: *"A failed keep is refused `not-usable`, and the host words every
- * `not-usable` as the empty-answer sentence."*; ⚑ **`737` F-5**: *"Codex's own MCP card reads back
- * *Approved* after *Allow once*."*
- *
- * | § | surface | 🔴 subject | ⚑ control, one fact over |
- * |---|---|---|---|
- * | 1 | Codex's MCP card, pending, in a conversation at 972 px | *Allow once* · *Always allow* · *Deny* · *Cancel request* in reading order; the line under *Always allow* (the rule and the whole file path) and the `kept grant` row drawn whole | the card Codex offered no `always`: no *Always allow*, no `kept grant` row |
- * | 2 | the press, through the pane | *Always allow* emits the plain `{outcome:'allow_always'}` and the wire carries it | *Allow once* emits `{outcome:'allow'}` |
- * | 3 | Home's row, at 972 px | *Always allow* with the card's own line, and the kept line, drawn whole; a failed keep's reason drawn whole on the row | the row for the card with no `always`; a row nobody refused draws no reason |
- * | 4 | the settled card, in the conversation | Codex's MCP card answered *Allow once* reads *Allowed once* | the same request without `mcpToolCall` reads *Approved* |
- * | 5 | the paint (review, findings 14 and 19) | *Always allow* is drawn OUTLINED — `approve-quiet`, an empty fill inside a drawn border — on the MCP card and on the always-only command card | the plain answer on the same card (*Allow once*) is the FILLED `approve` |
- *
- * ⚑ **The card is built by the adapter's exported composers** — `aToolApprovalCard`'s assembly,
- * with the rule each standing button installs and the file *Always allow* is kept in, exactly as
- * `when-codex-asks-to-run-an-mcp-tool.render.test.ts`' `composedToolCard`, which §0 there pins to
- * the card main's REAL host sends. ⚠️ The file is a realistic app path (a provider home under the
- * app's own folder, a space in it), so the line is drawn at the length a person meets it.
- * ⚑ Mounted through `ConversationPane` over a record every row reached by `acceptEvent`, at the
- * width a conversation is drawn at beside the rail (1180 − 208 = 972 px), and left mounted until
- * the test ends (the lead photographs these mounts).
- *
- * ⚠️ **What `main` (5f406f2f) draws instead, measured**: *Allow once* · *Deny* · *Cancel request*
- * and no `kept grant` row; on Home *Allow once* · *Deny* · *Cancel* and no refusal line; the settled
- * card *Approved*; and no *Always allow* to paint. ⚠️ **The new exports** (`ALWAYS_ALLOW`, `ALLOWED_ONCE`, `keptGrantOf`,
- * `keptGrantSaid`) are read through the module's namespace ({@link since739}), only inside
- * subjects: a namespace import of a module `main` has resolves there, and a missing member is
- * `undefined`, so a subject fails on what `main` draws and the controls still run. The SSR half —
- * main's own host, every surface — is `test/always-allow-on-every-surface.render.test.ts`.
+ * Always allow where a person reads it: its place and its line in the conversation and on Waiting on
+ * you, what a press sends, what a failed keep says, and that it is outlined, never the filled
+ * default. The cards are built by the adapter's composers with a realistic app path; main's own host
+ * is in `test/always-allow-on-every-surface.render.test.ts`.
  */
 
 afterEach(windowCleanup())
@@ -131,7 +103,9 @@ function codexToolCard(persist: readonly string[] = ['session', 'always']): Perm
   const rule = { kind: 'tool' as const, tool, server: approval.serverName }
   const grants = {
     ...(approval.offersSession ? { allow_all_for_session: [rule] } : {}),
-    ...(approval.offersAlways ? { allow_always: [rule], alwaysFile: KEPT_FILE } : {}),
+    ...(approval.offersAlways
+      ? { allow_always: [rule], alwaysFile: KEPT_FILE, alwaysFor: 'this-agent' as const }
+      : {}),
   }
   return {
     type: 'permission_request',
@@ -197,12 +171,8 @@ function alwaysOnlyCommandCard(): PermissionRequest {
 
 /* ------------------------------------------------------------------ the words, verbatim ONCE */
 
-/**
- * ⚑ The line under *Always allow* — the rule and then the whole file, as the wire names them.
- * 🔴 **739 review · re-aimed — rule first** (it read *"…, in <file> — <rule>"*): the path is long,
- * and what is kept is what a person weighs.
- */
-const THE_LINE = `allows this and saves the provider’s rule beyond this conversation: every ${TOOL} call on ${SERVER}, in ${KEPT_FILE}`
+/** The line under Always allow: the rule, not the file. */
+const THE_LINE = `From now on for BroBot: every ${TOOL} call on ${SERVER}.`
 /** ⚑ The `kept grant` row, and Home's scope line. */
 const THE_KEPT_ROW = `beyond this conversation, its grant keeps: every ${TOOL} call on ${SERVER} — in ${KEPT_FILE}`
 /**
@@ -272,6 +242,9 @@ async function home(row: AttentionRequest): Promise<Mounted> {
   const m = mount(AttentionQueue, { requests: [row], now: AT + 60_000 }, { width: PANE_W })
   await nextTick()
   await drawnReady()
+  // In a list the wider answers wait behind one press.
+  m.q('permission-more-answers').click()
+  await nextTick()
   return m
 }
 
@@ -287,6 +260,12 @@ const readBefore = (a: Element, b: Element): boolean => {
   return ra.bottom <= rb.top + 0.5 || (ra.top < rb.bottom && ra.right <= rb.left + 0.5)
 }
 
+/** Details, opened as a person does. */
+async function openDetails(m: Mounted): Promise<void> {
+  m.q('permission-details').querySelector('summary')!.click()
+  await drawnReady()
+}
+
 /** ⚑ Brought on screen the way a person does — scrolled to — then measured. */
 async function onScreen(el: HTMLElement): Promise<HTMLElement> {
   el.scrollIntoView({ block: 'nearest' })
@@ -297,22 +276,19 @@ async function onScreen(el: HTMLElement): Promise<HTMLElement> {
 /* ------------------------------------------------------------------ §1 · the card */
 
 describe('§1 · Codex’s MCP card, pending in a conversation at 972 px', () => {
-  it('🔴 *Allow once* · *Always allow* · *Deny* · *Cancel request* in reading order — the line under *Always allow* and the `kept grant` row drawn whole, the file path whole', async () => {
+  it('Approve and Deny first, then Always allow with its rule drawn whole; what is kept, and where, under Details', async () => {
     const m = await pane(conversation('sess_1', codexToolCard(), waiting))
-    // ⛔ What `main` draws: *Allow once* · *Deny* · *Cancel request* — no *Always allow*.
     const always = m.q('permission-allow_always')
-    const row = [m.q('permission-allow'), always, m.q('permission-deny'), m.q('permission-cancel')]
-    expect(row.map(wordOf)).toEqual(['Allow once', 'Always allow', 'Deny', 'Cancel request'])
-    expect(wordOf(always)).toBe(since739.ALWAYS_ALLOW)
+    const row = [m.q('permission-allow'), m.q('permission-deny'), always, m.q('permission-cancel')]
+    expect(row.map(wordOf)).toEqual(['Approve', 'Deny', 'Always allow', 'Cancel request'])
     for (let i = 1; i < row.length; i++) expect(readBefore(row[i - 1]!, row[i]!)).toBe(true)
-    // ⚑ The line under it: the rule AND the file, and every character of both drawn.
     const line = await onScreen(m.q('permission-does-allow_always'))
     expect(always.contains(line)).toBe(true)
     expect(text(line)).toBe(THE_LINE)
     expect(visible(line)).toBe(true)
     assertDrawn(line, 'the line under Always allow', m.host)
     assertDrawn(always.querySelector('strong')!, 'the word Always allow', m.host)
-    // ⚑ The disclosure row — what is kept beyond this conversation, and where.
+    await openDetails(m)
     const kept = await onScreen(m.q('permission-always-keeps'))
     expect(text(kept)).toBe(THE_KEPT_ROW)
     expect(text(kept)).toBe(
@@ -332,7 +308,7 @@ describe('§1 · Codex’s MCP card, pending in a conversation at 972 px', () =>
     expect(m.all('permission-always-keeps')).toEqual([])
     expect(
       [m.q('permission-allow'), m.q('permission-deny'), m.q('permission-cancel')].map(wordOf),
-    ).toEqual(['Allow once', 'Deny', 'Cancel request'])
+    ).toEqual(['Approve', 'Deny', 'Cancel request'])
     expect(visible(m.q('permission-allow'))).toBe(true)
   })
 })
@@ -360,7 +336,7 @@ describe('§2 · the press, through the conversation', () => {
     })
   })
 
-  it('⚑ THE CONTROL — *Allow once* emits its own plain outcome', async () => {
+  it('⚑ THE CONTROL — *Approve* emits its own plain outcome', async () => {
     const decided = await pressIn('allow')
     expect(decided).toEqual([{ outcome: 'allow' }])
     expect(asTheWireWouldCarry('739 · Allow once from the card', decided[0])).toEqual({
@@ -386,20 +362,24 @@ describe('an answer that did not go, in a small window', () => {
     await drawn()
     if (press) always.click()
     await nextTick()
+    const at = transcript.scrollTop
     markAnswerRefused(record.transcript, 'number:60', NOT_KEPT_740)
     requestDraft(record, 'number:60').sent = false
     await drawn()
     const line = m.q('permission-refused').getBoundingClientRect()
     const room = transcript.getBoundingClientRect()
-    return line.top >= room.top - 1 && line.bottom <= room.bottom + 1
+    return {
+      seen: line.top >= room.top - 1 && line.bottom <= room.bottom + 1,
+      moved: transcript.scrollTop !== at,
+    }
   }
 
   it('says why where the person pressed', async () => {
-    expect(await inASmallWindow(true)).toBe(true)
+    expect((await inASmallWindow(true)).seen).toBe(true)
   })
 
   it('moves nobody who did not press here', async () => {
-    expect(await inASmallWindow(false)).toBe(false)
+    expect((await inASmallWindow(false)).moved).toBe(false)
   })
 })
 
@@ -413,19 +393,18 @@ describe('§3 · Home’s row, at 972 px', () => {
         .q('attention-request-sess_home')
         .querySelectorAll<HTMLElement>('[data-permission-decision]'),
     ]
-    // ⛔ What `main` draws: *Allow once* · *Deny* · *Cancel*. 🔴 743 · re-aimed — since `739` F-1 was
-    // ruled, the conversation's grant follows the row here too.
     expect(buttons.map(wordOf)).toEqual([
-      'Allow once',
+      'Approve',
+      'Allow for this conversation',
       'Always allow',
       'Deny',
       'Cancel request',
-      'Allow for this conversation',
     ])
-    const line = buttons[1]!.querySelector<HTMLElement>('small')!
-    expect(text(line)).toBe(THE_LINE)
+    const line = buttons[2]!.querySelector<HTMLElement>('small')!
+    expect(text(line)).toMatch(new RegExp(`: every ${TOOL} call on ${SERVER}\\.$`))
     expect(visible(line)).toBe(true)
     assertDrawn(line, 'the line under Always allow on Home', m.host)
+    await openDetails(m)
     const kept = m.q('permission-always-keeps')
     expect(text(kept)).toBe(THE_KEPT_ROW)
     expect(visible(kept!)).toBe(true)
@@ -434,14 +413,13 @@ describe('§3 · Home’s row, at 972 px', () => {
 
   it('⚑ THE CONTROL — the row for the card Codex offered no `always` keeps its three answers', async () => {
     const m = await home(homeRow(conversation('sess_home', codexToolCard(['session']), waiting)))
-    // 🔴 743 · re-aimed — the conversation's grant follows the row (`739` F-1, ruled).
     expect(
       [
         ...m
           .q('attention-request-sess_home')
           .querySelectorAll<HTMLElement>('[data-permission-decision]'),
       ].map(wordOf),
-    ).toEqual(['Allow once', 'Deny', 'Cancel request', 'Allow for this conversation'])
+    ).toEqual(['Approve', 'Allow for this conversation', 'Deny', 'Cancel request'])
     expect(m.all('permission-always-keeps')).toEqual([])
   })
 
@@ -485,12 +463,10 @@ describe('§3 · Home’s row, at 972 px', () => {
 /* ------------------------------------------------------------------ §4 · the read-back */
 
 describe('§4 · `737` F-5 — the settled card, in the conversation', () => {
-  it('🔴 Codex’s MCP card answered *Allow once* reads back *Allowed once*, drawn whole', async () => {
+  it('Codex’s MCP card answered with Approve reads back Approved, drawn whole', async () => {
     const m = await pane(conversation('sess_1', codexToolCard(), answered('allow')))
     const verdict = await onScreen(m.q('permission-verdict'))
-    // ⛔ What `main` draws: *Approved*, a word no button on this card says.
-    expect(text(verdict)).toBe('Allowed once')
-    expect(text(verdict)).toBe(since739.ALLOWED_ONCE)
+    expect(text(verdict)).toBe('Approved')
     expect(visible(verdict)).toBe(true)
     assertDrawn(verdict, 'the verdict', m.host)
   })
@@ -564,10 +540,10 @@ describe('§5 · the paint — *Always allow* is outlined, at 972 px', () => {
     },
   )
 
-  it('⚑ THE CONTROL — the plain answer on the same card, *Allow once*, is the FILLED `approve`', async () => {
+  it('⚑ THE CONTROL — the plain answer on the same card, *Approve*, is the FILLED `approve`', async () => {
     const m = await pane(conversation('sess_1', codexToolCard(), waiting))
     const once = m.q('permission-allow')
-    expect(wordOf(once)).toBe('Allow once')
+    expect(wordOf(once)).toBe('Approve')
     expect([...once.classList]).toContain('approve')
     expect([...once.classList]).not.toContain('approve-quiet')
     expect(paintOf(once).fill).not.toBe(NO_FILL)

@@ -40,15 +40,10 @@ export function permissionAnswers(markup: string) {
       /<button\b([^>]*data-permission-decision="([^"]+)"[^>]*)>([\s\S]*?)<\/button>/g,
     ),
   ].map(([, attributes, outcome, body]) => {
-    const describedBy = /aria-describedby="([^"]+)"/.exec(attributes!)?.[1]
-    const warning =
-      describedBy &&
-      new RegExp(`<p[^>]*id="${escapeRegExp(describedBy)}"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1]
     return {
       outcome: outcome!,
       word: words(/<strong[^>]*>([\s\S]*?)<\/strong>/.exec(body!)![1]!),
-      says: words(/<small[^>]*>([\s\S]*?)<\/small>/.exec(body!)![1]!),
-      warns: warning ? words(warning) : null,
+      says: words(/<small[^>]*>([\s\S]*?)<\/small>/.exec(body!)?.[1] ?? ''),
       attributes: attributes!,
     }
   })

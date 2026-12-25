@@ -1,4 +1,5 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import { asItIsSent } from '../../src/renderer/src/lib/text-as-it-is-sent'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
@@ -15,10 +16,8 @@ import { boundPermissionDetail } from '../../../../packages/runtime/src/events'
 import { persistenceOf, publishedOffer } from '../../../../packages/runtime/src/permission'
 import { wordsForACard } from '../../../../packages/runtime/src/words-on-a-card'
 import AttentionQueue from '../../src/renderer/src/components/AttentionQueue.vue'
-import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import PermissionCard from '../../src/renderer/src/components/PermissionCard.vue'
 import { attentionQueue, type AttentionRequest } from '../../src/renderer/src/lib/attention'
-import { permissionDecisionFor, wideGrantLabel } from '../../src/renderer/src/lib/permission-offer'
 import * as since730 from '../../src/renderer/src/lib/permission-offer'
 import { acceptEvent, createSessionRecord } from '../../src/renderer/src/lib/session-record'
 import { answerTheCatalogue } from './answered-catalogue'
@@ -26,26 +25,19 @@ import {
   applyEvent,
   createTranscript,
   type PermissionItem,
-  type PermissionOutcome,
 } from '../../src/renderer/src/lib/transcript'
-import { whatThisAnswerDoes } from '../../src/renderer/src/lib/user-input-offer'
-import * as said730 from '../../src/renderer/src/lib/user-input-offer'
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 import { assertDrawn, clipsOf, describeClip, drawnReady, lineCount } from './drawn'
 import { CODEX_META } from './conversation-records'
-import {
-  mount,
-  paneProps,
-  visible,
-  type Mounted,
-  permissionButtons,
-  windowCleanup,
-} from './harness'
+import { mount, visible, type Mounted, permissionButtons, windowCleanup } from './harness'
 
 /**
- * Draw the same tool and server requests in the conversation and in Waiting on you.
- * The companion render tests compare the browser fixtures to the adapter output.
+ * When Codex asks to run an MCP tool, drawn in a real engine at the transcript's width: what is
+ * asked, every parameter, and the answers in their places, on the card and on Waiting on you. What
+ * main sends is pinned in `when-codex-asks-to-run-an-mcp-tool.render.test.ts`; the cards here are
+ * built from the same composers.
  */
+
 afterEach(windowCleanup())
 
 const AT = 1_700_000_000_000
@@ -124,7 +116,7 @@ function codexToolCard(): PermissionRequest {
       server: approval.serverName,
       tool,
       parameters: [...approval.parameters],
-      ...(approval.parametersOmitted > 0 ? { parametersOmitted: approval.parametersOmitted } : {}),
+      ...(approval.listsTheWholeCall ? { listsTheWholeCall: true as const } : {}),
     },
     // ⚑ 736 · R97 — every elicitation card's Cancel is the provider's cancel and nothing more.
     cancelStopsNothing: true,
@@ -209,24 +201,6 @@ async function aCard(
   return m
 }
 
-/** ⚑ The pane, frozen on its one card, in a window as wide as the pane plus the rail. */
-async function aPane(event: PermissionRequest): Promise<Mounted> {
-  await page.viewport(WINDOW_W, 900)
-  const record = createSessionRecord(CODEX_META.sessionId)
-  record.meta = CODEX_META
-  record.phase = 'open'
-  applyEvent(record.transcript, event, AT)
-  applyEvent(
-    record.transcript,
-    { type: 'status', state: 'waiting_permission' } as TranscriptEvent,
-    AT,
-  )
-  const m = mount(ConversationPane, paneProps({ record }), { width: PANE_W, height: 900 })
-  await nextTick()
-  await drawnReady()
-  return m
-}
-
 /** ⚑ Home's row for a request, through the real projection over a record folded by `acceptEvent`. */
 function homeRow(event: PermissionRequest): AttentionRequest {
   const record = createSessionRecord('sess_home')
@@ -244,6 +218,9 @@ async function home(row: AttentionRequest): Promise<Mounted> {
   const m = mount(AttentionQueue, { requests: [row], now: AT + 60_000 }, { width: PANE_W })
   await nextTick()
   await drawnReady()
+  // In a list the wider answers wait behind one press.
+  m.q('permission-more-answers').click()
+  await nextTick()
   return m
 }
 
@@ -279,43 +256,31 @@ const wordOf = (button: HTMLElement): string => text(button.querySelector('stron
 /** ⚑ Every clip of any reach — a value a person has to SCROLL sideways to read is not wrapped. */
 const everyClip = (el: HTMLElement, m: Mounted): string[] => clipsOf(el, m.host).map(describeClip)
 
-const plainCancel = (outcome: PermissionOutcome = 'cancel'): string =>
-  whatThisAnswerDoes({
-    kind: 'permission',
-    label: outcome,
-    decision: permissionDecisionFor(outcome),
-  })
-
 /* ------------------------------------------------------------------ §1 · the R80 card */
 
 beforeAll(answerTheCatalogue)
 
+/** What the conversation's grant for Codex's one tool says it covers. */
+const THE_GRANT = `In this conversation: every ${TOOL} call on ${SERVER}.`
+
 describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the transcript’s measure', () => {
-  it('🔴 who asks, the server, the tool and every parameter are drawn whole — the long value wraps inside the card and is never cut', async () => {
+  it('who wants what, the tool and every parameter are drawn whole; the long one wraps and is never cut', async () => {
     const m = await aCard(codexToolCard())
-    // ⛔ What `main` draws: none of these — no list at all.
-    const asker = m.all('permission-mcp-asker')
-    expect(asker.map(text), 'no line saying who asks').toEqual(['Codex asks to run an MCP tool'])
-    expect(text(asker[0]!)).toBe(since730.mcpToolAsker('codex'))
-    const facts = [
-      asker[0]!,
-      m.q('permission-mcp-server'),
-      m.q('permission-mcp-tool'),
-      ...m.all('permission-mcp-parameter-name'),
-      ...m.all('permission-mcp-parameter-value'),
-    ]
-    expect(text(m.q('permission-mcp-server'))).toBe(SERVER)
+    expect(text(m.q('permission-wants'))).toBe(`The agent wants to use a tool of ${SERVER}`)
     expect(text(m.q('permission-mcp-tool'))).toBe(TOOL)
-    expect(m.all('permission-mcp-parameter-name').map(text)).toEqual(['repo', 'title', 'body'])
-    const values = m.all('permission-mcp-parameter-value')
-    expect(values.map(text)).toEqual(['demo-org/notes-app', TITLE, wordsForACard(BODY)])
-    for (const fact of facts) {
+    expect(m.all('permission-mcp-parameter-name').map(text)).toEqual(['repo', 'title'])
+    expect(m.all('permission-mcp-parameter-value').map(text)).toEqual(['demo-org/notes-app', TITLE])
+    const body = m.q('permission-detail')
+    expect(text(body)).toBe(wordsForACard(BODY))
+    for (const fact of [
+      m.q('permission-wants'),
+      m.q('permission-mcp-tool'),
+      ...m.all('permission-mcp-parameter-value'),
+      body,
+    ]) {
       expect(visible(fact), text(fact)).toBe(true)
-      assertDrawn(fact, `the MCP fact “${text(fact).slice(0, 40)}”`, m.host)
+      assertDrawn(fact, `“${text(fact).slice(0, 40)}”`, m.host)
     }
-    // ⚑ The long one — a paragraph and an unbroken link — WRAPS: several lines, nothing past any
-    // edge, not even one a person could scroll to.
-    const body = values[2]!
     const card = m.q('permission-card').getBoundingClientRect()
     expect(card.width).toBeGreaterThan(MEASURE - 1)
     // Text wrapping and its resulting edge depend on the Mac font used for this fit measurement.
@@ -324,89 +289,64 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the t
       expect(everyClip(body, m)).toEqual([])
       expect(body.getBoundingClientRect().right).toBeLessThanOrEqual(card.right + 0.5)
     }
-    // ⚑ Beside the disclosure and read before it — the block is still the whole call.
-    expect(above(m.q('permission-mcp-call'), m.q('permission-detail'))).toBe(true)
-    expect(text(m.q('permission-detail'))).toBe(
-      `${TOOL} ${JSON.stringify(PARAMS)}`.replace(/\s+/g, ' '),
-    )
+    expect(above(m.q('permission-mcp-call'), body)).toBe(true)
+    expect(above(body, m.q('permission-allow'))).toBe(true)
+    // The whole call, as the provider sent it, is one press away.
+    const whole = m.q('permission-whole-call')
+    expect(visible(whole)).toBe(false)
+    m.q('permission-details').querySelector('summary')!.click()
+    await nextTick()
+    expect(visible(whole)).toBe(true)
+    expect(whole.textContent).toBe(asItIsSent(`${TOOL} ${JSON.stringify(PARAMS)}`, TOOL))
   })
 
-  // ⚑ **736 · the Cancel re-aimed, the persistence flipped**: this card is BUILT here, so R97's marker
-  // arrives with the builder and its drawing is `main`'s (that the adapter now SENDS it is RED on
-  // `main` in the render twin's §0); the persistence row drawn from the buttons is new, and RED there.
-  it('🔴 *Allow once* · *Always allow* (739) · *Deny* · *Cancel request* are drawn in that order, *Allow for this conversation* below them under its warning, and the persistence drawn is the buttons’ (736)', async () => {
+  it('Approve and Deny stand beside each other, the wider answers below: the conversation’s grant and the kept one on one line', async () => {
     const m = await aCard(codexToolCard())
-    // 🔴 739 · re-aimed — R95's *Always allow* was in the card's offer and drawn by no surface
-    // (`736` F-1); since `739` it is in the row, after *Allow once* and before the refusals.
     const row = (['allow', 'allow_always', 'deny', 'cancel'] as const).map((outcome) =>
       m.q(`permission-${outcome}`),
     )
-    // ⛔ What `main` draws: *Approve*. ⛔ And until `736`: *Cancel turn* (R74's stop, which R97 took
-    // away).
-    expect(wordOf(row[0]!)).not.toBe('Approve')
-    expect(row.map(wordOf)).toEqual(['Allow once', 'Always allow', 'Deny', 'Cancel request'])
-    expect(m.all('permission-allow_always')).toHaveLength(1)
-    expect(wordOf(row[0]!)).toBe(since730.ALLOW_ONCE)
+    expect(row.map(wordOf)).toEqual(['Approve', 'Always allow', 'Deny', 'Cancel request'])
     for (const button of row) {
       expect(visible(button), wordOf(button)).toBe(true)
       assertDrawn(button.querySelector('strong')!, `the word on ${wordOf(button)}`, m.host)
     }
-    expect(readBefore(row[0]!, row[1]!)).toBe(true)
-    expect(readBefore(row[1]!, row[2]!)).toBe(true)
-    expect(readBefore(row[2]!, row[3]!)).toBe(true)
-    // ⚑ The wide grant, apart: its warning below the row, the button below the warning.
-    const warning = m.q('permission-wide-warning')
+    const [allow, always, deny, cancel] = row
+    expect(allow!.getBoundingClientRect().top).toBe(deny!.getBoundingClientRect().top)
+    expect(readBefore(allow!, deny!)).toBe(true)
+    expect(above(deny!, always!)).toBe(true)
+    expect(above(always!, cancel!)).toBe(true)
     const wide = m.q('permission-allow_all_for_session')
     expect(wordOf(wide)).toBe('Allow for this conversation')
     expect(wordOf(wide)).toBe(since730.ALLOW_FOR_THIS_CONVERSATION)
-    expect(text(warning)).toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }))
-    for (const el of [warning, wide]) {
-      expect(visible(el)).toBe(true)
-      assertDrawn(el, 'the conversation’s grant', m.host)
-    }
-    for (const button of row) expect(above(button, warning), wordOf(button)).toBe(true)
-    expect(above(warning, wide)).toBe(true)
-    // ⚑ **The CONVERSATION's grant never says *always*** — its warning and its button — and nothing
+    const says = m.q('permission-does-allow_all_for_session')
+    expect(text(says)).toBe(THE_GRANT)
+    expect(visible(says)).toBe(true)
+    assertDrawn(says, 'the conversation’s grant', m.host)
+    expect(wide.getBoundingClientRect().top).toBe(always!.getBoundingClientRect().top)
+    expect(readBefore(wide, always!)).toBe(true)
+    // ⚑ **The CONVERSATION's grant never says *always***, and nothing
     // on the card does but R95's own button and the offer's persistence (🔴 739 · re-aimed).
     const card = m.q('permission-card')
-    expect(text(warning)).not.toMatch(/always/i)
-    expect(wordOf(wide)).not.toMatch(/always/i)
+    expect(text(wide)).not.toMatch(/always/i)
     expect(textWithoutR95(card)).not.toMatch(/always/i)
     expect(text(card)).toMatch(/always/i)
     // ⚑ …the persistence it draws being that of the buttons drawn — since `739` the offer's own
     // `always`, beside the *Always allow* that makes it true.
     expect(text(m.q('permission-persistence'))).toBe('always')
-    expect(text(card.querySelector('.kind')!)).toBe(since730.MCP_TOOL_KIND)
   })
 
-  // ⚑ 739 review · retitled — it named *"Always allow … this session"*, the wholesale grant's words
-  // until the review moved them off *always*; the control reads them by `wideGrantLabel`, as it did.
-  it('⚑ THE CONTROL — the same request without `mcpToolCall` is a plain command card: *Approve*, and the tool’s wholesale grant in `wideGrantLabel`’s words', async () => {
+  it('⚑ THE CONTROL — the same request without `mcpToolCall` is a plain command card: *Approve*, and the tool’s wholesale grant in its own words', async () => {
     const m = await aCard(plainCommandCard())
     expect(m.all('permission-mcp-call')).toEqual([])
     expect(wordOf(m.q('permission-allow'))).toBe('Approve')
     // ⚑ 736 · R97 — the same elicitation request, so its Cancel is still the request's alone.
     expect(wordOf(m.q('permission-cancel'))).toBe('Cancel request')
     const wide = m.q('permission-allow_all_for_session')
-    expect(wordOf(wide)).toBe(wideGrantLabel(TOOL))
+    expect(wordOf(wide)).toBe('⚠ Allow all for this conversation')
     expect(visible(wide)).toBe(true)
-    expect(text(m.q('permission-wide-warning'))).toContain(`Allows any ${TOOL} command`)
-    expect(text(m.q('permission-card').querySelector('.kind')!)).toBe('command')
-  })
-})
-
-/* ------------------------------------------------------------------ §2 · the hop */
-
-describe('§2 · in a Codex conversation, the card names Codex as the one asking', () => {
-  it('🔴 the provider travels from the conversation to the card: *Codex asks to run an MCP tool*, drawn in the pane', async () => {
-    const m = await aPane(codexToolCard())
-    const asker = m.all('permission-mcp-asker')
-    expect(asker.map(text), 'no line saying who asks').toEqual(['Codex asks to run an MCP tool'])
-    expect(visible(asker[0]!)).toBe(true)
-    assertDrawn(asker[0]!, 'who asks', m.host)
-    // ⚑ …on the card the pane really drew, at the pane's own measure.
-    expect(m.q('permission-card').getBoundingClientRect().width).toBeLessThanOrEqual(MEASURE + 0.5)
-    expect(text(m.q('permission-mcp-server'))).toBe(SERVER)
+    expect(text(m.q('permission-does-allow_all_for_session'))).toBe(
+      `In this conversation: every ${TOOL} call. After a longer pause it asks again.`,
+    )
   })
 })
 
@@ -421,8 +361,7 @@ describe('§3 · R81 — the Cancel that cannot stop the turn says so, under its
     expect(text(m.q('permission-card'))).not.toContain('whole turn')
     expect(wordOf(cancel)).toBe('Cancel request')
     expect(wordOf(cancel)).toBe(since730.CANCEL_REQUEST)
-    expect(text(line)).toBe('cancels the request; the turn is not asked to stop')
-    expect(text(line)).toBe(said730.CANCEL_STOPS_NOTHING)
+    expect(text(line)).toBe('The agent goes on.')
     expect(cancel.contains(line)).toBe(true)
     expect(visible(line)).toBe(true)
     assertDrawn(line, 'R81’s line under Cancel request', m.host)
@@ -436,20 +375,17 @@ describe('§3 · R81 — the Cancel that cannot stop the turn says so, under its
     const m = await aCard(serverCard(false))
     const cancel = m.q('permission-cancel')
     expect(wordOf(cancel)).toBe('Cancel request')
-    expect(text(m.q('permission-does-cancel'))).toBe(said730.CANCEL_STOPS_NOTHING)
+    expect(text(m.q('permission-does-cancel'))).toBe('The agent goes on.')
     expect(visible(m.q('permission-does-cancel'))).toBe(true)
   })
 
-  it('⚑ THE CONTROL — the same named-turn card WITHOUT the marker (a row written before `736`) draws *Cancel turn* and the whole-turn line', async () => {
-    // ⚑ `736`'s review: every builder here carries the marker now, so without this no DOM test drew
-    // the whole-turn line — and the R81 negatives above would pass on a card that could never say it.
+  it('⚑ THE CONTROL — the same named-turn card WITHOUT the marker (a row written before `736`) draws *Stop the agent*', async () => {
     const unmarked = Object.fromEntries(
       Object.entries(serverCard(false)).filter(([key]) => key !== 'cancelStopsNothing'),
     ) as PermissionRequest
     const m = await aCard(unmarked)
-    expect(wordOf(m.q('permission-cancel'))).toBe('Cancel turn')
-    expect(text(m.q('permission-does-cancel'))).toBe(plainCancel())
-    expect(visible(m.q('permission-does-cancel'))).toBe(true)
+    expect(wordOf(m.q('permission-cancel'))).toBe('Stop the agent')
+    expect(m.all('permission-does-cancel')).toEqual([])
   })
 })
 
@@ -459,70 +395,42 @@ describe('§4 · Home — the same requests, in the same words', () => {
   // 🔴 743 · re-aimed — `739` F-1: *"Where Always allow is a one-click answer
   // (Home, the person's queue), Allow for this conversation is too."* It pinned the sentence saying
   // the grant was not offered here.
-  it('🔴 the MCP row offers *Allow once*, and the grant — the tool, the server — under the card’s warning', async () => {
+  it('🔴 the MCP row offers *Allow once*, and the grant, saying the tool and the server', async () => {
     const event = codexToolCard()
     const m = await home(homeRow(event))
     const words = permissionButtons(m.q('attention-request-sess_home')).map((button) =>
       button.querySelector<HTMLElement>('strong')!,
     )
-    // ⛔ What `main` draws: *Allow once* · *Always allow* · *Deny* · *Cancel*, and a sentence saying
-    // the conversation's grant is not offered here.
-    expect(words.map(text)).not.toContain('Allow')
     expect(words.map(text)).toEqual([
-      'Allow once',
+      'Approve',
+      'Allow for this conversation',
       'Always allow',
       'Deny',
       'Cancel request',
-      'Allow for this conversation',
     ])
     for (const word of words) expect(visible(word), text(word)).toBe(true)
-    const warning = m.q('permission-wide-warning')
-    expect(text(warning)).toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }))
-    expect(text(warning)).toContain(`every call to ${TOOL} on ${SERVER}`)
-    expect(visible(warning)).toBe(true)
-    assertDrawn(warning, 'the conversation’s grant, warned of', m.host)
-    const button = m.q('permission-allow_all_for_session')
-    expect(button.getAttribute('aria-describedby')).toBe(warning.id)
-    expect(text(button.querySelector('strong')!)).toBe('Allow for this conversation')
-    expect(text(button.querySelector('small')!)).toBe(
-      `allows every call to ${TOOL} on ${SERVER}, with any input, for this conversation`,
-    )
+    const says = m.q('permission-does-allow_all_for_session')
+    expect(text(says)).toBe(THE_GRANT)
+    expect(visible(says)).toBe(true)
+    assertDrawn(says, 'the conversation’s grant', m.host)
     // 🔴 739 · re-aimed — R95's own button says *always*; nothing else on the row does (R80).
     expect(textWithoutR95(m.q('attention-request-sess_home'))).not.toMatch(/always/i)
     expect(text(m.q('attention-request-sess_home'))).toMatch(/always/i)
   })
 
-  it('⚑ THE CONTROL — a plain command row keeps *Allow* and the old sentence', async () => {
+  it('a plain command row has the same answers, the widest apart from them', async () => {
     const m = await home(homeRow(plainCommandCard()))
-    // 🔴 739 · re-aimed — the same offer's *Always allow* is on this row as on the MCP row (§4's
-    // subject pins that row exactly); ⚑ one field over, only the Allow's word moves.
-    // 🔴 743 · re-aimed — and the conversation's grant, after the row since `739` F-1 was ruled,
-    // in the plain card's words (R80's are the MCP card's alone).
-    const asPlain = homeRow(codexToolCard()).decisions.map((one) =>
-      one.label === 'Allow once'
-        ? 'Approve'
-        : one.label === 'Allow for this conversation'
-          ? wideGrantLabel(TOOL)
-          : one.label === 'Cancel'
-            ? 'Cancel request'
-            : one.label,
-    )
     expect(
-      permissionButtons(m.q('attention-request-sess_home'))
-        .map((button) => button.querySelector<HTMLElement>('strong')!)
-        .map(text),
-    ).toEqual(asPlain)
-    expect(
-      text(
-        permissionButtons(m.q('attention-request-sess_home')).map((button) =>
-          button.querySelector<HTMLElement>('strong')!,
-        )[0]!,
+      permissionButtons(m.q('attention-request-sess_home')).map((button) =>
+        text(button.querySelector<HTMLElement>('strong')!),
       ),
-    ).toBe('Approve')
-    // 🔴 743 · re-aimed — the plain grant's warning, not the MCP one (it pinned the old sentence).
-    expect(text(m.q('permission-wide-warning'))).toBe(
-      `⚠ Allows any ${TOOL} command for this conversation, without asking again.`,
-    )
+    ).toEqual([
+      'Approve',
+      'Always allow',
+      'Deny',
+      'Cancel request',
+      '⚠ Allow all for this conversation',
+    ])
   })
 
   it('🔴 the R81 row’s Cancel says only what the press does — drawn under it, whole', async () => {
@@ -533,9 +441,7 @@ describe('§4 · Home — the same requests, in the same words', () => {
       'Cancel request',
     ])
     const line = buttons[1]!.querySelector<HTMLElement>('small')!
-    // ⛔ What `main` draws: the whole-turn line.
-    expect(text(line)).not.toBe(plainCancel())
-    expect(text(line)).toBe(said730.CANCEL_STOPS_NOTHING)
+    expect(text(line)).toBe('The agent goes on.')
     expect(visible(line)).toBe(true)
     assertDrawn(line, 'R81’s line on Home', m.host)
     expect(text(m.q('attention-request-sess_home'))).not.toContain('whole turn')
@@ -547,7 +453,7 @@ describe('§4 · Home — the same requests, in the same words', () => {
     const m = await home(homeRow(serverCard(false)))
     const buttons = permissionButtons(m.q('attention-request-sess_home'))
     const line = buttons[1]!.querySelector<HTMLElement>('small')!
-    expect(text(line)).toBe(said730.CANCEL_STOPS_NOTHING)
+    expect(text(line)).toBe('The agent goes on.')
     expect(visible(line)).toBe(true)
   })
 })

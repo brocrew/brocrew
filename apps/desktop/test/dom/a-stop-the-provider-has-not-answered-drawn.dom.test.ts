@@ -246,9 +246,6 @@ describe('§3 · with a card up the Stop is a NEW ask, and keeps the frozen word
     expect(visible(m.q('permission-card'))).toBe(true)
     expect(stopTitle(m)).toBe(FROZEN_TITLE)
     const foot = text(m.q('composer-hint'))
-    expect(foot).toBe(
-      "Answer the request above to continue. A message won't answer it, but Esc is Stop: the turn is asked to stop.",
-    )
-    expect(foot).not.toContain('has not answered')
+    expect(foot).toBe('Esc stops the agent.')
   })
 })

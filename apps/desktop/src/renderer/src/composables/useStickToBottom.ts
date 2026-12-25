@@ -165,6 +165,8 @@ export function useStickToBottom(
     restElsewhere: () => {
       if (stuck) resume()
     },
+    /** What stands in the box has fitted itself to its size: as for the size itself. */
+    fitted: onResize,
     /** Whether a scroll seen now comes from the box's new size, not from the reader. */
     movedByItsSize: () => el.value !== null && resizing(el.value),
     grew: toNewest,

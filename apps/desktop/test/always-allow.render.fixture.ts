@@ -11,7 +11,6 @@ import { toWireEvent } from '../src/main/runtime/event-wire'
 import AttentionQueue from '../src/renderer/src/components/AttentionQueue.vue'
 import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
-import { permissionDecisionFor, type KeptGrant } from '../src/renderer/src/lib/permission-offer'
 import {
   acceptEvent,
   createSessionRecord,
@@ -22,10 +21,7 @@ import {
   createTranscript,
   type PermissionItem,
 } from '../src/renderer/src/lib/transcript'
-import {
-  whatThisAnswerDoes,
-  type AttentionDecision,
-} from '../src/renderer/src/lib/user-input-offer'
+import { type AttentionDecision } from '../src/renderer/src/lib/user-input-offer'
 import {
   type ProviderAnswerAck,
   type CreatedSession,
@@ -451,15 +447,6 @@ export const alwaysWordsOn = (markup: string): string[] =>
 /** ⚑ The card, EXPANDED — a settled card folds its body away until a person opens it (034). */
 export const expanded = { draft: { answers: new Map(), sent: false, answered: false, open: true } }
 
-/** ⚑ A decision exactly as a surface builds one for an outcome it adds nothing to. */
-export const plain = (
-  outcome: PermissionOutcome,
-): Extract<AttentionDecision, { kind: 'permission' }> => ({
-  kind: 'permission',
-  label: outcome,
-  decision: permissionDecisionFor(outcome),
-})
-
 /** ⚑ The Home row's decision for one outcome, or `undefined` where the row offers none. */
 export const decisionFor = (
   row: AttentionRequest,
@@ -472,17 +459,9 @@ export const decisionFor = (
 
 /* ------------------------------------------------------------------ the words, verbatim ONCE */
 
-/**
- * ⚑ **The line under *Always allow*, verbatim once** — the one action, that the provider's own rule
- * is kept beyond this conversation, then THE RULE and then the FILE the wire names. ⚑ Each subject
- * also composes it by the function every surface reads (`whatThisAnswerDoes` handed `keeps`, rule 5).
- * 🔴 **739 review · re-aimed — rule first**: it said *"…, in <file> — <rule>"*; the file's path is
- * long, and what is kept is what a person weighs, so the rule now leads (*"…: <rule>, in <file>"*).
- */
-export const THE_KEPT_LINE = 'allows this and saves the provider’s rule beyond this conversation'
-export const keptLine = (rule: string, file: string): string =>
-  `${THE_KEPT_LINE}: ${rule}, in ${file}`
-export const mcpLine = (file: string): string => keptLine(`every ${TOOL} call on ${SERVER}`, file)
+/** The line under Always allow on Codex's MCP card: the rule and whom it reaches; no file. */
+export const mcpLine = (who = 'this agent') =>
+  `From now on for ${who}: every ${TOOL} call on ${SERVER}.`
 /** ⚑ The `kept grant` row and Home's scope line, verbatim once. */
 export const mcpKept = (file: string): string =>
   `beyond this conversation, its grant keeps: every ${TOOL} call on ${SERVER} — in ${file}`
@@ -494,7 +473,7 @@ export const mcpKept = (file: string): string =>
  * request is still asked"* — false after this press, which keeps (and installs for this conversation)
  * the rule that covers the request. ⚑ A folder that adds nothing is left out, so only the edits are.
  */
-export const RM_ALSO = 'edits in its working folders, without asking'
+export const RM_ALSO = 'changing and deleting any file in its folders'
 /** ⚑ One fact over — the same card, its folder ANOTHER one: that folder IS what the press adds. */
 export const RM_ELSEWHERE_GRANTS: Grants = {
   ...RM_GRANTS,
@@ -505,10 +484,6 @@ export const RM_ELSEWHERE_GRANTS: Grants = {
 /** The host's failed-keep sentence (740, not-kept arm); §0 verifies this verbatim renderer input. */
 export const NOT_KEPT_740 =
   '“always” could not be kept, so nothing was sent — this request is still waiting'
-
-/** ⚑ The line the card and Home compose for an *Always allow* that carries `keeps`. */
-export const keptLineBy = (keeps: KeptGrant): string =>
-  whatThisAnswerDoes({ ...plain('allow_always'), keeps })
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // §0 · the wire

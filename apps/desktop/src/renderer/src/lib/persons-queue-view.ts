@@ -29,14 +29,9 @@ import {
 function withoutALinkItDoesNotShow(
   live: AttentionRequest | undefined,
 ): AttentionRequest | undefined {
-  if (live === undefined || live.kind !== 'permission') return live
+  if (live?.card?.kind !== 'permission' || !live.card.request.mcpServerAsks?.url) return live
   const decisions = live.decisions.filter(
-    (one) =>
-      !(
-        one.kind === 'permission' &&
-        one.decision.outcome === 'allow' &&
-        one.server?.opensALink === true
-      ),
+    (one) => !(one.kind === 'permission' && one.decision.outcome === 'allow'),
   )
   return decisions.length === live.decisions.length ? live : { ...live, decisions }
 }

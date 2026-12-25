@@ -229,7 +229,7 @@ describe('an open card survives the sign-in moving — 147 acceptance 7', () => 
     expect(m.all('permission-allow').length).toBeGreaterThan(0)
     expect(m.all('permission-deny').length).toBeGreaterThan(0)
     // …and the composer still says the card is what is holding the turn, not the sign-in.
-    expect(m.q('composer-hint').textContent).toContain("A message won't answer it")
+    expect(m.q('composer-hint').textContent).toContain('Esc stops the agent.')
   })
 
   it('and a session with NO card open shows the bar with an ordinary composer under it', () => {
@@ -239,6 +239,6 @@ describe('an open card survives the sign-in moving — 147 acceptance 7', () => 
     const { m } = pane({ record: quiet() })
     expect(visible(m.q('sign-in-superseded'))).toBe(true)
     expect(m.all('permission-allow')).toHaveLength(0)
-    expect(m.q('composer-band').textContent).not.toContain("A message won't answer it")
+    expect(m.q('composer-band').textContent).not.toContain('Esc stops the agent.')
   })
 })

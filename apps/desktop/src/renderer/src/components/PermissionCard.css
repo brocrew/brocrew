@@ -6,12 +6,14 @@
 }
 
 .permission-card {
+  width: 100%; /* A size container takes no width from what is in it. */
   max-width: var(--measure-message);
   margin: 0 auto var(--space-10);
   border: var(--border-width) solid var(--waiting-card-border);
   border-radius: var(--radius-card);
   background: var(--panel);
   box-shadow: inset var(--border-edge-width) 0 0 var(--waiting);
+  container-type: inline-size;
   overflow: hidden;
 }
 
@@ -98,6 +100,8 @@
 }
 
 .permission-top strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--waiting-text);
   font-size: var(--type-small);
   font-weight: var(--fw-bold);
@@ -109,6 +113,7 @@
 }
 
 .frozen-pulse {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: var(--radius-pill);
@@ -124,6 +129,7 @@
 }
 
 .permission-top .time {
+  flex: none;
   margin-left: auto;
   color: var(--waiting-text-weak);
   font-family: var(--font-mono);
@@ -147,18 +153,10 @@
   color: var(--waiting-text);
 }
 
-.command-block {
-  margin: var(--space-5) 0;
-  padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--code-bg);
-  color: var(--code-text);
-  font: var(--type-caption) / 1.45 var(--font-mono);
-  max-height: 40vh;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+/* What the agent says is quieter than what it asks for. */
+.permission-body .agent-says {
+  color: var(--muted);
+  font-size: var(--type-caption);
 }
 
 .permission-body .detail-omitted {
@@ -169,13 +167,11 @@
 
 .mcp-facts {
   display: grid;
-  max-height: 30vh;
   margin: 0 0 var(--space-5);
   color: var(--text-soft);
   font: var(--type-caption) / 1.5 var(--font-mono);
   gap: var(--space-1) var(--space-5);
   grid-template-columns: auto 1fr;
-  overflow: auto;
 }
 
 .mcp-facts dt {
@@ -206,6 +202,10 @@
   overflow-wrap: anywhere;
 }
 
+.scope .as-sent {
+  white-space: pre-wrap;
+}
+
 .warn {
   margin: 0 0 var(--space-5);
   color: var(--waiting);
@@ -216,6 +216,74 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  gap: var(--space-2);
+}
+
+/* Approve and Deny side by side, the wider answers below them, the door at the end. */
+.permission-actions.paired {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.permission-actions.paired > * {
+  order: 2;
+  grid-column: 1 / -1;
+}
+
+.permission-actions.paired > .after {
+  order: 0;
+}
+
+.permission-actions.paired > :is([data-cy='permission-allow'], [data-cy='permission-deny']) {
+  order: 1;
+  grid-column: auto;
+}
+
+.permission-actions.paired > .more-answers {
+  order: 1;
+}
+
+.permission-actions.paired > [data-cy='permission-cancel'] {
+  order: 3;
+}
+
+.permission-actions > .btn.apart {
+  margin-top: var(--space-8);
+}
+
+.permission-actions.paired > .btn.apart {
+  order: 4;
+}
+
+.permission-actions.paired > :slotted(*) {
+  order: 5;
+  grid-column: 1 / -1;
+}
+
+/* Two wider answers share a line where there is room for both. */
+@container (min-width: 480px) {
+  .permission-actions.paired
+    > :is(
+      [data-cy='permission-allow_for_session'],
+      [data-cy='permission-allow_all_for_session']
+    ):has(+ [data-cy='permission-allow_always']),
+  .permission-actions.paired
+    > :is([data-cy='permission-allow_for_session'], [data-cy='permission-allow_all_for_session'])
+    + [data-cy='permission-allow_always'] {
+    grid-column: auto;
+  }
+}
+
+.more-answers {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  margin: var(--space-1) 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: var(--type-caption);
   gap: var(--space-2);
 }
 
@@ -248,10 +316,11 @@
   font-weight: var(--fw-normal);
   line-height: var(--leading-tight);
   opacity: 0.85;
-  white-space: normal;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
-.after {
+.permission-body .after {
   margin: 0;
   color: var(--muted);
   font-size: var(--type-caption);
@@ -293,31 +362,6 @@
   background: transparent;
 }
 
-.wide-grant {
-  margin-top: var(--space-6);
-  padding-top: var(--space-5);
-  border-top: var(--border-width) solid var(--line);
-}
-
-.wide-grant .warn {
-  margin-bottom: var(--space-4);
-}
-
-.wide-grant.answer-sent .warn {
-  opacity: 0.6;
-}
-
-.btn.wide {
-  border-color: var(--danger-border);
-  background: transparent;
-  color: var(--danger-text-soft);
-  font-weight: var(--fw-semibold);
-}
-
-.btn.wide:hover:not(:disabled) {
-  background: var(--danger-bg);
-}
-
 .btn.deny:hover:not(:disabled) {
   background: var(--danger-fill-hover);
 }
@@ -337,97 +381,47 @@
   font-size: var(--type-caption);
   line-height: var(--leading-normal);
 }
-.compact {
-  margin: 0;
+
+/* The name of the long value below it, as the short ones have theirs. */
+.permission-body .text-name {
+  color: var(--faint);
+  font: var(--type-caption) / 1.5 var(--font-mono);
+}
+
+.permission-body .in-folder {
+  margin: 0 0 var(--space-4);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+}
+
+.scope-details {
+  margin-top: var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.scope-details summary {
+  cursor: pointer;
+}
+
+.scope-details .scope {
+  max-height: 40vh;
+  margin: var(--space-3) 0 0;
+  overflow: auto;
+}
+
+/* One frame is enough: the row is the question's frame. */
+.bare {
   max-width: none;
+  margin: 0;
   border: 0;
   border-radius: 0; /* No frame or padding here: rounding would cut the text at the corners. */
   background: transparent;
   box-shadow: none;
 }
-.compact:not(.stack-answers) {
-  container-type: inline-size;
-}
-.compact .permission-body {
-  padding: 0;
-}
-.compact .scope dd {
-  white-space: pre;
-  overflow-x: auto;
-}
-/* A few lines, wrapped: a long one scrolls down to its end, and the answers stay in reach. */
-.compact .command-block {
-  margin: 2px 0;
-  padding: 2px var(--space-3);
-  max-height: 9em;
-}
-.compact .scope {
-  margin: 2px 0;
-  line-height: 1.25;
-  gap: 0 var(--space-3);
-  grid-template-columns: max-content minmax(0, 1fr);
-}
 
-@container (min-width: 420px) {
-  .compact:not(.stack-answers) .permission-body:has(> .command-block + .scope) {
-    display: grid;
-    column-gap: var(--space-4);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .compact:not(.stack-answers)
-    .permission-body:has(> .command-block + .scope)
-    > :not(.command-block, .scope) {
-    grid-column: 1 / -1;
-  }
-
-  .compact:not(.stack-answers) .permission-body > .command-block {
-    align-self: start;
-  }
-}
-
-.compact .permission-actions {
-  flex-flow: row wrap;
-  align-items: stretch;
-  gap: var(--space-2);
-}
-.compact .permission-actions.stacked {
-  flex-direction: column;
-  flex-wrap: nowrap;
-}
-.compact .btn {
-  min-width: 0;
-  max-width: 100%;
-  min-height: 26px;
-  padding: 2px var(--space-3);
-  gap: 0;
-}
-.compact .btn.approve {
-  background: var(--waiting-bg);
-  color: var(--waiting-text-label);
-}
-.compact .btn.deny {
-  background: var(--wash-2);
-  border-color: var(--line-strong);
-  color: var(--muted);
-}
-.compact .btn.deny.refuse-first,
-.compact .btn.approve-quiet {
-  color: var(--text);
-}
-.compact .btn small {
-  color: var(--text-soft);
-  opacity: 1;
-}
-.compact .btn:disabled small {
-  color: var(--muted);
-}
-.compact .after,
-.compact .warn {
-  flex-basis: 100%;
-}
-.compact .permission-body .after {
-  color: var(--muted);
-  font-size: var(--type-caption);
-  line-height: var(--leading-tight);
+.bare .permission-top,
+.bare .permission-body {
+  padding-inline: 0;
 }
