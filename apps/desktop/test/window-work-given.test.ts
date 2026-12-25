@@ -87,6 +87,25 @@ function hostWith(f: ReturnType<typeof fixture>, reader?: WindowStoreReader) {
   return { host, mainFold }
 }
 
+/**
+ * While `fails` says so, only `owner`'s own piece fold fails in this reader; a read goes on and says
+ * that it skipped the ledger. Put in place before the first read: the reader keeps its statements.
+ */
+function theFoldOf(engine: WindowReadEngine, owner: string, fails: () => boolean) {
+  const connection = (engine as unknown as { db: AppDatabase }).db
+  const prepare = connection.prepare.bind(connection) as (sql: string) => AppStatement
+  vi.spyOn(connection, 'prepare').mockImplementation(((sql: string) => {
+    const statement = prepare(sql)
+    if (!sql.startsWith('SELECT min(ordinal) AS ordinal FROM events')) return statement
+    return statementWith(statement, {
+      get: (session: string, generation: number) => {
+        if (session === owner && fails()) throw new Error('fictional database read error')
+        return statement.get(session, generation)
+      },
+    })
+  }) as AppDatabase['prepare'])
+}
+
 const query = { kind: 'work-given', sessionId: 'giver' } as const
 
 it('carries the full canonical walk across cold reads, malformed rows and an external commit', () => {
@@ -645,18 +664,7 @@ it.each([1, 2])(
     f.owner('broken')
     give(f, 'other', 2, 'Other work', 'broken')
     const engine = new WindowReadEngine(f.file)
-    const connection = (engine as unknown as { db: AppDatabase }).db
-    const prepare = connection.prepare.bind(connection) as (sql: string) => AppStatement
-    vi.spyOn(connection, 'prepare').mockImplementation(((sql: string) => {
-      const statement = prepare(sql)
-      if (!sql.startsWith('SELECT min(ordinal) AS ordinal FROM events')) return statement
-      return statementWith(statement, {
-        get: (owner: string, generation: number) => {
-          if (owner === 'broken') throw new Error('fictional database read error')
-          return statement.get(owner, generation)
-        },
-      })
-    }) as AppDatabase['prepare'])
+    theFoldOf(engine, 'broken', () => true)
     const held = deferredRelease()
     const asked: (readonly string[])[] = []
     const { host } = hostWith(f, {
@@ -683,6 +691,8 @@ it.each([1, 2])(
       )
       expect(facts).toMatchObject({ helpers: [], helpersIncomplete: true })
     } finally {
+      // The host's own first look at all work opened ledgers during the wait; only later ones count.
+      routed.mockClear()
       held.release()
     }
     // Let the late reply reach the host before checking for extra work and warnings.
@@ -720,7 +730,8 @@ it.each([
       3,
     )
     const engine = new WindowReadEngine(f.file)
-    const connection = (engine as unknown as { db: AppDatabase }).db
+    let failing = false
+    theFoldOf(engine, broken, () => failing)
     const { host } = hostWith(f, {
       read: async (query) => engine.read(query),
       close: async () => engine.close(),
@@ -744,18 +755,7 @@ it.each([
     f.store.checkCommitted()
     expect(await footer()).toMatchObject({ helpersIncomplete: false })
 
-    // Only this ledger's own fold fails; the read goes on and says that it skipped the ledger.
-    const prepare = connection.prepare.bind(connection) as (sql: string) => AppStatement
-    vi.spyOn(connection, 'prepare').mockImplementation(((sql: string) => {
-      const statement = prepare(sql)
-      if (!sql.startsWith('SELECT min(ordinal) AS ordinal FROM events')) return statement
-      return statementWith(statement, {
-        get: (owner: string, generation: number) => {
-          if (owner === broken) throw new Error('fictional passing database error')
-          return statement.get(owner, generation)
-        },
-      })
-    }) as AppDatabase['prepare'])
+    failing = true
     const read = engine.read({ kind: 'pieces-given', givers: ['giver'], andTheirHolders: true })
     expect(read.kind === 'pieces-given' && read.pieces.skipped).toContainEqual([
       broken,
