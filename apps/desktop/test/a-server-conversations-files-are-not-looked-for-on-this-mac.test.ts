@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ProviderConnection } from '@brobot2/shared'
@@ -50,6 +50,9 @@ let asked: string[]
 let revealed: string[]
 let cleaned: string[]
 let serverRemoved: boolean
+/** The files on the server, by their full path there; null while it can't be reached. */
+let onTheServer: Record<string, string> | null
+let brought: string[]
 
 const native = new FakeProviderSessions()
 
@@ -93,6 +96,8 @@ beforeEach(() => {
      VALUES (?, ?, ?, 'sign-in', 'provider-sign-in', ?, 1)`,
   ).run(server.id, server.provider, server.name, server.sshHost)
   serverRemoved = false
+  onTheServer = {}
+  brought = []
   asked = []
   revealed = []
   cleaned = []
@@ -127,6 +132,24 @@ beforeEach(() => {
     },
     revealPath: (path) => {
       revealed.push(path)
+    },
+    resourcesRoot: () => join(userData, 'resources'),
+    filesOnServer: (_connection, cwd) => {
+      const files = () => {
+        if (onTheServer === null) throw new Error('The server did not answer.')
+        return onTheServer
+      }
+      return {
+        named: async (texts) =>
+          texts.map((text) => (`${cwd}/${text}` in files() ? `${cwd}/${text}` : null)),
+        bring: async (path) => {
+          const folder = mkdtempSync(join(userData, 'brought-'))
+          const copy = join(folder, basename(path))
+          writeFileSync(copy, files()[path]!)
+          brought.push(copy)
+          return { path: copy, release: () => rmSync(folder, { recursive: true }) }
+        },
+      }
     },
     stopWorkerCommands: async (cwd) => {
       cleaned.push(cwd)
@@ -179,6 +202,51 @@ it('does not find a path of its messages on this Mac, even one that exists here'
   writeFileSync(here, 'notes')
   const found = await host.resolveMessagePaths({ sessionId: id, texts: [here] })
   expect(found).toEqual([{ text: here, found: false }])
+})
+
+it('finds a file its messages name on the server, and keeps a copy of it when pressed', async () => {
+  const { id } = await aServerConversation()
+  onTheServer = { [`${SERVER_CWD}/reports/checkout.md`]: '# Checkout\n\nTwo reads.' }
+  const texts = ['reports/checkout.md', 'reports/gone.md']
+  expect(await host.resolveMessagePaths({ sessionId: id, texts })).toEqual([
+    {
+      text: texts[0],
+      found: true,
+      absolute: `${SERVER_CWD}/reports/checkout.md`,
+      name: 'checkout.md',
+      kind: 'file',
+      opens: false,
+      onServer: true,
+    },
+    { text: texts[1], found: false },
+  ])
+  const pressed = await host.openMessagePath({ sessionId: id, text: texts[0]! })
+  expect(pressed).toMatchObject({ ok: true, did: 'kept' })
+  // It stands among the conversation's files, under the id the press answered.
+  const kept = host.filesKept({ scope: 'tree', conversation: id })
+  expect(kept.ok && kept.files.map(({ resourceId, name }) => ({ resourceId, name }))).toEqual([
+    { resourceId: 'resourceId' in pressed ? pressed.resourceId : null, name: 'checkout.md' },
+  ])
+  expect(brought).toHaveLength(1)
+  expect(existsSync(brought[0]!)).toBe(false)
+  expect(await host.openMessagePath({ sessionId: id, text: texts[1]! })).toEqual({
+    ok: false,
+    reason: 'gone',
+  })
+  expect(revealed).toEqual([])
+})
+
+it('says why a file of a server that is away could not be copied, and finds none meanwhile', async () => {
+  const { id } = await aServerConversation()
+  onTheServer = null
+  const text = 'reports/checkout.md'
+  await expect(host.resolveMessagePaths({ sessionId: id, texts: [text] })).rejects.toThrow()
+  expect(await host.openMessagePath({ sessionId: id, text })).toEqual({
+    ok: false,
+    reason: 'failed',
+    why: 'The server did not answer.',
+  })
+  expect(host.filesKept({ scope: 'tree', conversation: id })).toMatchObject({ files: [] })
 })
 
 it('stops no command of this Mac when it ends, and asks about no folder of the server', async () => {
