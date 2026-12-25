@@ -104,6 +104,9 @@ function presented(event: ErrorEvent, presentation: Display): ErrorEvent {
 const withDetails = (details: string | undefined): Pick<Display, 'details'> =>
   details === undefined ? {} : { details }
 
+/** Said where a turn ended and nothing goes on by itself. */
+export const SEND_A_MESSAGE_TO_CARRY_ON = 'Send a message to carry on.'
+
 /** Resolve display outcomes only; diagnostics, session status and provider lifecycle stay intact. */
 export function errorForDisplay(event: TranscriptEvent, name?: string): TranscriptEvent {
   if (event.type !== 'error') return event
@@ -144,7 +147,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       message: `${stoppedUnexpectedly(name)} ${
         observed.programStopped.startsAgain
           ? 'It carries on by itself.'
-          : 'Send a message to carry on.'
+          : SEND_A_MESSAGE_TO_CARRY_ON
       }`,
       ...withDetails(whatItPrinted(observed.message)),
       level: 'error',
