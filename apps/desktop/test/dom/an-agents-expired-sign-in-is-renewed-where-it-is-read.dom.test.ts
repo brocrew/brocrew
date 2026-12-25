@@ -2,7 +2,7 @@ import { listingOf } from '../lib/listing-of'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { answerTheCatalogue } from './answered-catalogue'
-import { nextTick, type Component } from 'vue'
+import { nextTick, reactive, type Component } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import {
   forgetProfileSignIns,
@@ -10,6 +10,7 @@ import {
 } from '../../src/renderer/src/composables/useProfileSignIn'
 import type { AuthState, CreatedSession } from '../../src/shared/runtime-ipc'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
+import { applyEvent } from '../../src/renderer/src/lib/transcript'
 import { META, mount, paneProps, record, unmountAll } from './harness'
 
 /**
@@ -162,6 +163,64 @@ describe('an agent’s expired sign-in, renewed where it is read', () => {
       provider: 'codex',
       profileId: PROFILE,
     })
+  })
+
+  // Signed in elsewhere on the computer, nothing tells the window: the answer does.
+  it.each([
+    ['is answered', true],
+    ['is refused again', false],
+  ] as const)('once the next message %s, the panel is gone: %s', async (_how, answered) => {
+    const runtime = theBridge()
+    const r = reactive(record([]))
+    r.meta = { ...SESSION, provider: 'claude', ref: { ...META.ref!, provider: 'claude' } }
+    const say = (...events: TranscriptEvent[]) => {
+      for (const event of events) applyEvent(r.transcript, event)
+    }
+    const refused: TranscriptEvent[] = [
+      {
+        type: 'error',
+        message: '401 invalid authentication credentials',
+        fatal: false,
+        cause: 'auth',
+        signIn: { state: 'refused', message: 'Claude sign-in expired.' },
+      },
+      { type: 'turn', state: 'failed', loginRefused: true },
+      { type: 'status', state: 'idle' },
+    ]
+    say({ type: 'user_turn', text: 'Read the fictional menu.' }, ...refused)
+    const m = mount(
+      ConversationPane as Component,
+      paneProps({ record: r, capabilities: CAPABILITY_FIXTURE }),
+      { width: 1200, height: 900 },
+    )
+    await settled()
+    expect(m.all('pane-sign-in')).toHaveLength(1)
+
+    if (answered)
+      runtime.checkProviderAuth.mockResolvedValue({
+        state: 'usable',
+        login: 'account',
+        expiresAt: null,
+      })
+    say({ type: 'user_turn', text: 'Once more.' }, { type: 'status', state: 'working' })
+    await settled()
+    expect(m.all('pane-sign-in')).toHaveLength(1)
+    if (answered)
+      say(
+        { type: 'assistant_message', text: 'Rye bread.' },
+        { type: 'turn', state: 'completed' },
+        { type: 'status', state: 'idle' },
+      )
+    else say(...refused)
+    await settled()
+    expect(m.all('pane-sign-in')).toHaveLength(answered ? 0 : 1)
+
+    // With nothing to clear, a further answer asks nothing.
+    const asked = runtime.checkProviderAuth.mock.calls.length
+    if (!answered) return
+    say({ type: 'status', state: 'working' }, { type: 'status', state: 'idle' })
+    await settled()
+    expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(asked)
   })
 
   it.each([
