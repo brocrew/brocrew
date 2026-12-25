@@ -5,13 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parsePluginManifest } from '../src/main/plugins/package-schema'
 import { createContributionRegistry, pluginContributions } from '../src/main/plugins/contributions'
-import { loadRepoPluginList, parseRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
-import { PLUGIN_LIST_URL, downloadPluginBytes } from '../src/main/plugins/catalogue/download'
+import { loadRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { hookOnlyFields, manifestFor, packageFixture, verified } from './plugin-package-fixtures'
 import { repoListFor } from './plugin-repo-list-fixtures'
 
 const target = { os: 'linux', cpu: 'x64' } as const
-const v2Url = PLUGIN_LIST_URL.replace('catalogue.json', 'catalogue-v2.json')
 const folders: string[] = []
 const modernManifest = () => ({ ...manifestFor(), ...hookOnlyFields() })
 afterEach(async () => {
@@ -119,39 +117,5 @@ describe('versioned contribution metadata', () => {
     } finally {
       vi.useRealTimers()
     }
-  })
-  it('uses the fixed versioned URL only when explicitly selected, retaining the frozen source', async () => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), 'fictional-catalogue-')))
-    folders.push(root)
-    const pkg = packageFixture()
-    const legacy = repoListFor(pkg.release)
-    const expanded = {
-      format: 2,
-      entries: [
-        ...legacy.entries.map((one) => ({ ...one, authors: ['brocrew'] })),
-        { ...legacy.entries[0]!, id: 'fictional-new', authors: ['brocrew'] },
-      ],
-    }
-    const fetch = vi.fn(
-      async (url: Parameters<typeof globalThis.fetch>[0]) =>
-        new Response(JSON.stringify(String(url) === v2Url ? expanded : legacy)),
-    )
-    vi.stubGlobal('fetch', fetch)
-    const old = await loadRepoPluginList({ root, target, appVersion: '1.0.0' })
-    expect(old.entries.map((one) => one.id)).toEqual([pkg.release.id])
-    const modern = await loadRepoPluginList({
-      root,
-      target,
-      appVersion: '1.0.0',
-      sourceVersion: 2,
-    } as Parameters<typeof loadRepoPluginList>[0])
-    expect(modern.entries.map((one) => one.id)).toEqual([pkg.release.id, 'fictional-new'])
-    expect(fetch.mock.calls.map(([url]) => String(url))).toContain(v2Url)
-    const wrong = vi.fn(async () => new Response(JSON.stringify(expanded)))
-    await downloadPluginBytes({ url: v2Url, maximum: 1024 * 1024, fetch: wrong })
-    expect(wrong).toHaveBeenCalledOnce()
-    expect(parseRepoPluginList(Buffer.from(JSON.stringify(legacy)), target, '1.0.0').bytes).toEqual(
-      old.bytes,
-    )
   })
 })

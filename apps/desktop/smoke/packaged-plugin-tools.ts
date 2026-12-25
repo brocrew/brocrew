@@ -46,37 +46,24 @@ export async function preparePluginTools(root: string, scratch: string, packages
       })),
     })
   }
-  await writeFile(join(source, 'catalogue.json'), JSON.stringify({ format: 1, entries: [] }), {
-    mode: 0o600,
-  })
-  await writeFile(join(source, 'catalogue-v2.json'), JSON.stringify({ format: 2, entries }), {
+  await writeFile(join(source, 'catalogue.json'), JSON.stringify({ format: 2, entries }), {
     mode: 0o600,
   })
   const target = {
     os: process.platform as 'darwin' | 'win32',
     cpu: process.arch as 'arm64' | 'x64',
   }
-  const legacy = await loadRepoPluginList({
-    root,
-    target,
-    appVersion: '0.2.9',
-    fixtureSource: source,
-  })
   const catalogue = await loadRepoPluginList({
     root,
     target,
     appVersion: '0.2.9',
     fixtureSource: source,
-    sourceVersion: 2,
   })
   return {
     source: 'repo-list' as const,
-    sourceVersion: 2 as const,
-    legacyRepoList: legacy.repoList,
     appVersion: '0.2.9',
     catalogue: catalogue.catalogue,
     catalogueSha256: catalogue.sha256,
-    repoList: catalogue.repoList,
     personKey: randomBytes(32).toString('hex'),
     names: { chrome: 'Chrome', whatsapp: 'WhatsApp' },
     fixtureSource: source,

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { GlobalPluginState } from '../src/main/plugins/state/store'
 import * as committed from '../src/main/plugins/state/observe-committed'
 import { repoListFor } from './plugin-repo-list-fixtures'
-import { PLUGIN_LIST_URL, PLUGIN_LIST_V2_URL } from '../src/main/plugins/catalogue/download'
+import { PLUGIN_LIST_URL } from '../src/main/plugins/catalogue/download'
 import { readPluginInstructions } from '../src/main/plugins/instructions'
 import {
   PluginSupervisorAttachment,
@@ -140,10 +140,9 @@ describe.skipIf(process.platform === 'win32')(
           })),
         }
         f.fetch.mockImplementation(async (url) => {
-          expect([PLUGIN_LIST_URL, PLUGIN_LIST_V2_URL]).toContain(String(url))
-          return new Response(JSON.stringify(String(url) === PLUGIN_LIST_V2_URL ? future : legacy))
+          expect(String(url)).toBe(PLUGIN_LIST_URL)
+          return new Response(JSON.stringify(future))
         })
-        Object.assign(f.supervisor, { supports: () => true })
         f.peer.catalogue.mockResolvedValue([
           {
             id: f.pkg.release.id,
@@ -155,6 +154,8 @@ describe.skipIf(process.platform === 'win32')(
           },
         ])
         f.peer.screen.mockResolvedValue({ fictional: 'configuration' })
+        // What an installed plugin leaves on the disk; without it an empty list starts no service.
+        await mkdir(join(f.options.root, 'state'), { recursive: true, mode: 0o700 })
         const ownerUpdate = vi.fn(async () => {})
         Object.assign(f.peer, { update: ownerUpdate })
         f.controller.start({ ...f.options, appVersion })
@@ -182,23 +183,18 @@ describe.skipIf(process.platform === 'win32')(
       const f = await setup()
       const legacy = repoListFor(f.pkg.release)
       f.fetch.mockImplementation(
-        async (url) =>
+        async () =>
           new Response(
-            JSON.stringify(
-              String(url) === PLUGIN_LIST_V2_URL
-                ? {
-                    format: 2,
-                    entries: legacy.entries.map((entry) => ({
-                      ...entry,
-                      authors: ['brocrew'],
-                      minAppVersion: '2.0.0',
-                    })),
-                  }
-                : legacy,
-            ),
+            JSON.stringify({
+              format: 2,
+              entries: legacy.entries.map((entry) => ({
+                ...entry,
+                authors: ['brocrew'],
+                minAppVersion: '2.0.0',
+              })),
+            }),
           ),
       )
-      Object.assign(f.supervisor, { supports: () => true })
       f.peer.catalogue.mockResolvedValue([])
       f.controller.start(f.options)
       await f.controller.ready!()

@@ -45,10 +45,9 @@ export function hosted(env = process.env, platform = process.platform, arch = pr
 }
 export function networkReceipt(net) {
   demand(
-    net &&
-      Object.keys(net).sort().join(',') === 'archiveMeasurements,archives,hops,synthetic,v1,v2',
+    net && Object.keys(net).sort().join(',') === 'archiveMeasurements,archives,hops,list,synthetic',
   )
-  demand(/^[a-f0-9]{64}$/.test(net.v1) && /^[a-f0-9]{64}$/.test(net.v2))
+  demand(/^[a-f0-9]{64}$/.test(net.list))
   demand(net.synthetic === false)
   demand(Array.isArray(net.archiveMeasurements) && net.archives === net.archiveMeasurements.length)
   let target

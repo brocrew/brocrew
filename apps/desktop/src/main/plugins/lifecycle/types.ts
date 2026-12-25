@@ -48,20 +48,12 @@ export interface LifecycleOptions {
   state: GlobalPluginState
   /** The repo list's parsed digest must match it too. */
   repoCatalogueSha256?: string
-  /**
-   * Older catalogue views are retained, so a client with an older digest still resolves its plugin
-   * ids.
-   */
-  repoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
-  legacyRepoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
   target: PluginTarget
   catalogue: { bytes: Uint8Array }
   names: Readonly<Record<string, string>>
   refreshCatalogue?: () => Promise<{
     catalogue: { bytes: Uint8Array }
     repoCatalogueSha256?: string
-    repoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
-    legacyRepoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
     names: Readonly<Record<string, string>>
   }>
   hasAppLease?: () => boolean

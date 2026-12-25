@@ -217,7 +217,6 @@ it.each([
       attachment.start({ root: f.root, workspaceRoot: f.workspace, build: 'fictional' })
       close.push(() => attachment.quit())
       expect(await attachment.ready()).toBe(true)
-      expect(attachment.supports('agent-routes-format-2')).toBe(true)
       const workspaceId = pluginWorkspaceIdentity(f.workspace)
       const settings = await connectPluginSettings({
         path: join(f.root, 'person-control/person.sock'),

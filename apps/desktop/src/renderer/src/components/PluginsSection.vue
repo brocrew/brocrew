@@ -8,7 +8,6 @@ import { useClientApi } from '../client-provider/injection'
 import {
   pluginMutationAllowed,
   pluginUnavailableNotice,
-  pluginStartupDiagnosticNotice,
   pluginUnavailableRetryable,
   pluginDisplayedConsent,
   pluginMutationNotice,
@@ -653,13 +652,11 @@ onUnmounted(() => {
             data-cy="plugin-start-error"
           >
             {{ card.name }} can't start right now.
-            <span v-if="card.toolsCause">{{ card.toolsCause }}.</span>
-            <template v-if="card.unavailableReason || !card.toolsCause">
-              {{ pluginUnavailableNotice(card.unavailableReason) }}
-            </template>
-            <span v-if="card.startupDiagnostic" data-cy="plugin-start-diagnostic">{{
-              pluginStartupDiagnosticNotice(card.startupDiagnostic)
-            }}</span>
+            {{
+              card.toolsCause && !card.unavailableReason
+                ? `${card.toolsCause}.`
+                : pluginUnavailableNotice(card.unavailableReason)
+            }}
             <span
               v-if="
                 failedRetries.has(card.id) &&

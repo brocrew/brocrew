@@ -147,8 +147,6 @@ export function productionPluginController() {
   let catalogueLoadedAt: number | undefined
   let startupCatalogueVerifiedAt: number | undefined
   let firstSettingsList = true
-  let frozenCatalogue: typeof catalogueEntries | undefined
-  let sourceVersion: 1 | 2 = 1
   const fail = (): never => {
     throw new PluginSupervisorError('unavailable')
   }
@@ -555,7 +553,6 @@ export function productionPluginController() {
               devSource,
               target: options.target ?? thisMachine(),
               signal: lifetime.signal,
-              sourceVersion,
             })
             catalogueLoadedAt = performance.now()
             return next
@@ -565,7 +562,6 @@ export function productionPluginController() {
               const fetched = pluginStartupTrace.begin('catalogue')
               catalogueEntries = await loadCatalogue()
               fetched()
-              if (sourceVersion === 1) frozenCatalogue = catalogueEntries
               listFailure = undefined
             } catch (error) {
               failed('catalogue', error)
@@ -610,45 +606,11 @@ export function productionPluginController() {
             resourcesRoot: options.resourcesRoot,
             sharedDataOwner:
               options.fixtureSource || devSource ? undefined : options.sharedDataOwner,
-            lifecycleForNewOwner:
-              options.fixtureSource || devSource
-                ? undefined
-                : async () => {
-                    const fetched = pluginStartupTrace.begin('catalogue-new-owner')
-                    let next
-                    try {
-                      next = await loadRepoPluginList({
-                        root: options.root,
-                        appVersion: options.appVersion,
-                        target: options.target ?? thisMachine(),
-                        sourceVersion: 2,
-                      })
-                      fetched()
-                    } catch (error) {
-                      fetched(error)
-                      throw error
-                    }
-                    if (!frozenCatalogue) return fail()
-                    return {
-                      source: 'repo-list',
-                      sourceVersion: 2,
-                      appVersion: options.appVersion,
-                      catalogue: next.catalogue,
-                      catalogueSha256: next.sha256,
-                      repoList: next.repoList,
-                      legacyRepoList: frozenCatalogue.repoList,
-                      personKey,
-                      names: Object.fromEntries(
-                        next.entries.map((entry) => [entry.id, entry.name]),
-                      ),
-                    }
-                  },
             lifecycle: {
               source: 'repo-list',
               appVersion: options.appVersion,
               catalogue: catalogueEntries.catalogue,
               catalogueSha256: catalogueEntries.sha256,
-              repoList: catalogueEntries.repoList,
               personKey,
               names,
               fixtureSource: options.fixtureSource,
@@ -692,20 +654,6 @@ export function productionPluginController() {
           }
           await options.supervisor.lifecycleReady(lifetime.signal)
           if (ended) return false
-          phase = 'catalogue'
-          if (
-            !options.fixtureSource &&
-            !devSource &&
-            options.supervisor.supports?.('contributions-v1')
-          ) {
-            sourceVersion = 2
-            const fetched = pluginStartupTrace.begin('catalogue-modern')
-            catalogueEntries = await loadCatalogue()
-            fetched()
-            names = Object.fromEntries(
-              catalogueEntries.entries.map((entry) => [entry.id, entry.name]),
-            )
-          }
           phase = 'connection'
           let connectionError: unknown
           do {

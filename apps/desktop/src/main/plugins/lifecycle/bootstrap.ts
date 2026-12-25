@@ -1,10 +1,10 @@
-import { loadRepoPluginList, parseRepoPluginList } from '../catalogue/repo-list'
+import { loadRepoPluginList } from '../catalogue/repo-list'
 import { localPluginArchive } from '../catalogue/local'
 import { devPluginArchive } from '../catalogue/dev-source'
 import { join } from 'node:path'
 import { pathExists } from '../../recovery/files'
 import { GlobalPluginState } from '../state/store'
-import { immutableFile, sourceBytes, verifyImmutableFile } from '../node-host-files'
+import { immutableFile, sourceBytes } from '../node-host-files'
 import { PLUGIN_LIMITS, pluginSha256 } from '../package-digests'
 import { thisMachine } from '../package-schema'
 import { createRepoAwarePluginVerifier } from '../package-verifier'
@@ -32,32 +32,6 @@ export async function bootstrapPluginLifecycle(options: {
   createRepoAwarePluginVerifier({
     target,
   }).verifyCatalogue(catalogue.bytes)
-  let repoList: { bytes: Uint8Array; sha256: string; appVersion: string } | undefined
-  if (repo.repoList) {
-    if (!repo.appVersion) throw new Error('unavailable')
-    const bytes = await sourceBytes(repo.repoList.path, PLUGIN_LIMITS.catalogueBytes)
-    await verifyImmutableFile(repo.repoList.path, bytes)
-    if (
-      pluginSha256(bytes) !== repo.repoList.sha256 ||
-      parseRepoPluginList(bytes, target, repo.appVersion).sha256 !== repo.catalogueSha256 ||
-      parseRepoPluginList(bytes, target, repo.appVersion).format !== (repo.sourceVersion ?? 1) ||
-      (repo.sourceVersion === 2 && !repo.legacyRepoList)
-    )
-      throw new Error('unavailable')
-    repoList = { bytes, sha256: repo.repoList.sha256, appVersion: repo.appVersion }
-  }
-  let legacyRepoList: typeof repoList
-  if (repo.legacyRepoList) {
-    if (repo.sourceVersion !== 2 || !repo.appVersion) throw new Error('unavailable')
-    const bytes = await sourceBytes(repo.legacyRepoList.path, PLUGIN_LIMITS.catalogueBytes)
-    await verifyImmutableFile(repo.legacyRepoList.path, bytes)
-    if (
-      pluginSha256(bytes) !== repo.legacyRepoList.sha256 ||
-      parseRepoPluginList(bytes, target, repo.appVersion).format !== 1
-    )
-      throw new Error('unavailable')
-    legacyRepoList = { bytes, sha256: repo.legacyRepoList.sha256, appVersion: repo.appVersion }
-  }
   const root = join(options.root, 'state')
   const exists = await pathExists(root)
   if (!exists) {
@@ -90,8 +64,6 @@ export async function bootstrapPluginLifecycle(options: {
         root: options.root,
         state,
         repoCatalogueSha256: repo.catalogueSha256,
-        repoList,
-        legacyRepoList,
         target,
         catalogue,
         names: repo.names,
@@ -103,34 +75,10 @@ export async function bootstrapPluginLifecycle(options: {
                 appVersion: repo.appVersion!,
                 devSource: repo.devSource,
                 fixtureSource: repo.fixtureSource,
-                sourceVersion: repo.sourceVersion,
               })
-              const frozen =
-                repo.sourceVersion === 2
-                  ? await loadRepoPluginList({
-                      root: options.root,
-                      target,
-                      appVersion: repo.appVersion!,
-                      fixtureSource: repo.fixtureSource,
-                      devSource: repo.devSource,
-                      sourceVersion: 1,
-                    })
-                  : undefined
               return {
-                legacyRepoList: frozen
-                  ? {
-                      bytes: frozen.rawBytes,
-                      sha256: frozen.repoList.sha256,
-                      appVersion: repo.appVersion!,
-                    }
-                  : undefined,
                 catalogue: { bytes: list.bytes },
                 repoCatalogueSha256: list.sha256,
-                repoList: {
-                  bytes: list.rawBytes,
-                  sha256: list.repoList.sha256,
-                  appVersion: repo.appVersion!,
-                },
                 names: Object.fromEntries(list.entries.map((entry) => [entry.id, entry.name])),
               }
             }

@@ -14,12 +14,7 @@ import { pluginSha256 } from '../src/main/plugins/package-digests'
 import type { PluginSupervisorAttachment } from '../src/main/plugins/supervisor/client'
 import { productionPluginController as oldProduction } from './fixtures/plugin-update-parent/production'
 import { connectPluginSettings as oldClient } from './fixtures/plugin-update-parent/lifecycle-settings-client'
-import {
-  cleanupLifecycleFixtures,
-  fixture,
-  projection,
-  reopenLifecycleFixture,
-} from './plugin-lifecycle-fixtures'
+import { cleanupLifecycleFixtures, fixture, projection } from './plugin-lifecycle-fixtures'
 import { packageFixture } from './plugin-package-fixtures'
 import { repoListFor } from './plugin-repo-list-fixtures'
 
@@ -42,7 +37,7 @@ afterEach(async () => {
   await cleanupLifecycleFixtures()
 })
 
-async function setup(fixedVersion = false, invalidSource?: 'digest' | 'view') {
+async function setup() {
   const f = await fixture({}, 'whatsapp')
   const chrome = packageFixture({ manifest: { ...f.pkg.manifest, id: 'chrome' } })
   const extra = packageFixture({ manifest: { ...f.pkg.manifest, id: 'fictional-maps' } })
@@ -78,14 +73,7 @@ async function setup(fixedVersion = false, invalidSource?: 'digest' | 'view') {
   const one = parse(original),
     two = parse(expanded),
     three = parse(expanded, '99.0.0')
-  let source = fixedVersion ? three : two
-  const initial = fixedVersion ? three : one
-  const raw = Buffer.from(JSON.stringify(expanded))
-  const repoList = fixedVersion
-    ? { bytes: raw, sha256: pluginSha256(raw), appVersion: '99.0.0' }
-    : undefined
-  if (repoList && invalidSource === 'digest') repoList.sha256 = '0'.repeat(64)
-  if (repoList && invalidSource === 'view') repoList.appVersion = '1.0.0'
+  let source = two
   const start = f.opts.runtime.start.bind(f.opts.runtime)
   f.opts.runtime.start = async (spec) => {
     const run = await start(spec)
@@ -103,14 +91,12 @@ async function setup(fixedVersion = false, invalidSource?: 'digest' | 'view') {
   }
   const ownerOptions = {
     ...f.opts,
-    repoCatalogueSha256: initial.sha256,
-    catalogue: { bytes: initial.bytes },
-    repoList,
+    repoCatalogueSha256: one.sha256,
+    catalogue: { bytes: one.bytes },
     names: { whatsapp: 'Fictional messages', chrome: 'Fictional browser' },
     refreshCatalogue: async () => ({
       catalogue: { bytes: source.bytes },
       repoCatalogueSha256: source.sha256,
-      repoList,
       names: {
         whatsapp: 'Fictional messages',
         chrome: 'Fictional browser',
@@ -121,7 +107,7 @@ async function setup(fixedVersion = false, invalidSource?: 'digest' | 'view') {
   const controller = await PluginLifecycleController.open(ownerOptions)
   const handle = await controller.attach(projection().sink)
   await controller.install(handle, 'whatsapp')
-  if (!fixedVersion) await controller.refreshCatalogue(two.sha256)
+  await controller.refreshCatalogue(two.sha256)
   const key = await pluginPersonCapability(f.root)
   const bridge = await servePersonPluginControl({
     root: f.root,
@@ -211,41 +197,6 @@ describe.skipIf(process.platform === 'win32')('pinned production discovery', () 
     await reattached.ready!()
     expect((await reattached.catalogue()).map((one) => one.id)).toEqual(['whatsapp', 'chrome'])
   })
-
-  it('keeps older views when a fixed-version owner starts fresh and restarts', async () => {
-    const f = await setup(true)
-    const legacy = f.facade()
-    await legacy.ready!()
-    expect((await legacy.catalogue()).map((one) => one.id)).toEqual(['whatsapp', 'chrome'])
-    expect((await legacy.screen('whatsapp')).verified.manifest.id).toBe('whatsapp')
-    const oldest = await oldClient(f.clientOptions(f.one))
-    keepClient(oldest)
-    expect((await oldest.catalogue()).map((one) => one.id)).toEqual(['whatsapp'])
-    await oldest.close()
-    await legacy.close()
-    await f.bridge.close()
-    await f.controller.drain()
-    const state = reopenLifecycleFixture(f)
-    const restored = await PluginLifecycleController.open({ ...f.ownerOptions, state })
-    const bridge = await servePersonPluginControl({
-      root: f.root,
-      key: f.key,
-      controller: restored,
-      read: async () => ({}),
-    })
-    closers.push(() => bridge.close())
-    const again = f.facade()
-    await again.ready!()
-    expect((await again.catalogue()).map((one) => one.id)).toEqual(['whatsapp', 'chrome'])
-    expect((await again.screen('whatsapp')).verified.manifest.id).toBe('whatsapp')
-  })
-
-  it.each(['digest', 'view'] as const)(
-    'refuses raw source with a mismatched %s binding',
-    async (invalid) => {
-      await expect(setup(true, invalid)).rejects.toThrow()
-    },
-  )
 
   it('retains different admitted ID sets for two legacy clients across owner refresh', async () => {
     const f = await setup()

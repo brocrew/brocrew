@@ -11,12 +11,7 @@ import {
 } from '../node-host-files'
 import { PluginSupervisorError } from '../supervisor/protocol'
 import { readLocalRelease } from './local'
-import {
-  downloadPluginBytes,
-  PLUGIN_LIST_URL,
-  PLUGIN_LIST_V2_URL,
-  PluginDownloadError,
-} from './download'
+import { downloadPluginBytes, PLUGIN_LIST_URL, PluginDownloadError } from './download'
 import { PluginListError } from './list-error'
 
 const text = (maximum: number) =>
@@ -85,50 +80,35 @@ export function parseRepoPluginList(input: Uint8Array, target: PluginTarget, app
     if (new Set(entry.targets.map((one) => one.os + '/' + one.cpu)).size !== entry.targets.length)
       return fail()
   }
-  const view = (version: string) => {
-    const releases = list.entries.flatMap((entry) => {
-      const selected = entry.targets.find((one) => one.os === target.os && one.cpu === target.cpu)
-      if (!selected || !compatible(version, entry.minAppVersion)) return []
-      return [
-        {
-          ...('authors' in entry && entry.authors ? { authors: entry.authors } : {}),
-          ...('legacy' in entry && entry.legacy ? { legacy: true as const } : {}),
-          id: entry.id,
-          version: entry.version,
-          sourceCommit: entry.sourceCommit,
-          description: entry.description,
-          platforms: [{ os: selected.os, cpu: selected.cpu }],
-          archive: {
-            url: selected.url,
-            size: selected.bytes,
-            sha256: selected.sha256,
-            compression: selected.compression,
-          },
-          manifestSha256: selected.manifestSha256,
+  const releases = list.entries.flatMap((entry) => {
+    const selected = entry.targets.find((one) => one.os === target.os && one.cpu === target.cpu)
+    if (!selected || !compatible(appVersion, entry.minAppVersion)) return []
+    return [
+      {
+        ...('authors' in entry && entry.authors ? { authors: entry.authors } : {}),
+        ...('legacy' in entry && entry.legacy ? { legacy: true as const } : {}),
+        id: entry.id,
+        version: entry.version,
+        sourceCommit: entry.sourceCommit,
+        description: entry.description,
+        platforms: [{ os: selected.os, cpu: selected.cpu }],
+        archive: {
+          url: selected.url,
+          size: selected.bytes,
+          sha256: selected.sha256,
+          compression: selected.compression,
         },
-      ]
-    })
-    const bytes = Buffer.from(JSON.stringify({ format: list.format, entries: releases }))
-    return { releases: parsePluginCatalogue(bytes), bytes, sha256: pluginSha256(bytes) }
-  }
-  // Every older app view changes only at a declared minimum-version threshold.
-  const versions = new Set([
-    '0.0.0',
-    ...list.entries
-      .map((entry) => entry.minAppVersion)
-      .filter((minimum) => compatible(appVersion, minimum)),
-  ])
-  const views = new Map(
-    [...versions].map((version) => {
-      const parsed = view(version)
-      return [parsed.sha256, parsed] as const
-    }),
-  )
+        manifestSha256: selected.manifestSha256,
+      },
+    ]
+  })
+  const bytes = Buffer.from(JSON.stringify({ format: list.format, entries: releases }))
   return {
     format: list.format,
     entries: list.entries,
-    ...view(appVersion),
-    legacyCatalogues: list.format === 1 ? [...views.values()] : [],
+    releases: parsePluginCatalogue(bytes),
+    bytes,
+    sha256: pluginSha256(bytes),
   }
 }
 /** The endpoint is app-owned and fixed. Local inputs come only from trusted app launch code. */
@@ -139,16 +119,18 @@ export async function loadRepoPluginList(options: {
   signal?: AbortSignal
   fixtureSource?: string
   devSource?: string
-  sourceVersion?: 1 | 2
 }) {
   if (options.devSource && options.fixtureSource) return fail()
-  const name = options.sourceVersion === 2 ? 'catalogue-v2.json' : 'catalogue.json'
   const input = options.devSource
-    ? await readLocalRelease(options.devSource, [name], PLUGIN_LIMITS.catalogueBytes)
+    ? await readLocalRelease(options.devSource, ['catalogue.json'], PLUGIN_LIMITS.catalogueBytes)
     : options.fixtureSource
-      ? await readLocalRelease(options.fixtureSource, [name], PLUGIN_LIMITS.catalogueBytes)
+      ? await readLocalRelease(
+          options.fixtureSource,
+          ['catalogue.json'],
+          PLUGIN_LIMITS.catalogueBytes,
+        )
       : await downloadPluginBytes({
-          url: options.sourceVersion === 2 ? PLUGIN_LIST_V2_URL : PLUGIN_LIST_URL,
+          url: PLUGIN_LIST_URL,
           maximum: PLUGIN_LIMITS.catalogueBytes,
           signal: options.signal,
         }).catch((error: unknown) => {
@@ -159,7 +141,6 @@ export async function loadRepoPluginList(options: {
           )
         })
   const parsed = parseRepoPluginList(input, options.target, options.appVersion)
-  if (parsed.format !== (options.sourceVersion ?? 1)) return fail()
   const parent = await privateChild(options.root, 'repo-catalogues')
   const kept = await publishPrivateDirectory(
     parent,
@@ -167,18 +148,5 @@ export async function loadRepoPluginList(options: {
     async (stage) => immutableFile(join(stage, 'catalogue.json'), parsed.bytes),
     async (directory) => verifyImmutableFile(join(directory, 'catalogue.json'), parsed.bytes),
   )
-  const rawSha256 = pluginSha256(input)
-  const rawLists = await privateChild(options.root, 'repo-lists')
-  const raw = await publishPrivateDirectory(
-    rawLists,
-    rawSha256,
-    async (stage) => immutableFile(join(stage, 'catalogue.json'), input),
-    async (directory) => verifyImmutableFile(join(directory, 'catalogue.json'), input),
-  )
-  return {
-    ...parsed,
-    catalogue: join(kept, 'catalogue.json'),
-    repoList: { path: join(raw, 'catalogue.json'), sha256: rawSha256 },
-    rawBytes: Buffer.from(input),
-  }
+  return { ...parsed, catalogue: join(kept, 'catalogue.json') }
 }
