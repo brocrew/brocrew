@@ -325,7 +325,8 @@ it('returns through a recorded conversation even after the window released its r
   await expect.poll(() => sessions.get('recorded-a')).toBeNull()
   backOf(screen).click()
   await expect.poll(() => transcriptLinks(screen)[0]?.textContent).toBe('W9.2')
-  expect(runtime.look).toHaveBeenCalledWith({ sessionId: 'recorded-a', claim: false })
+  // Back opens it as a press on it does, so a request it raised meanwhile can be answered.
+  expect(runtime.look).toHaveBeenNthCalledWith(3, { sessionId: 'recorded-a', claim: true })
   // The step ends once its page is drawn; a press before that is the same step's.
   await new Promise<void>((done) =>
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))),
