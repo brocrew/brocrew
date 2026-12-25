@@ -1096,6 +1096,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       let release!: () => void
       const held = new Promise<void>((resolve) => (release = resolve))
       reads.readAtStamp = async (...args) => {
+        if (args[0].kind !== 'turn-block-candidates') return readAtStamp(...args)
         askedFor.push(args[0].sessionId)
         await held
         return readAtStamp(...args)
