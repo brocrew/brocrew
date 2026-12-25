@@ -72,6 +72,8 @@ export function waitForDownload(
 }
 class DownloadTooLarge extends Error {}
 const MAX_REDIRECTS = 10
+/** Node itself gives up on a site that has not begun to answer after five minutes. */
+export const MAX_ANSWER_MS = 300_000
 function downloadCounter(deps: ToolDeps) {
   let bytes = 0
   const cap = new Transform({
@@ -102,25 +104,40 @@ export async function fetchToDisk(
   deps: ToolDeps,
   ctx: BrowserContext,
   start: string,
-  ms: number | undefined,
+  ms: number,
 ): Promise<Record<string, unknown>> {
-  const explicit = ms === undefined ? undefined : AbortSignal.timeout(ms)
-  const signal =
-    explicit && deps.signal ? AbortSignal.any([explicit, deps.signal]) : (explicit ?? deps.signal)
   let url = start
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const cookie = (await ctx.cookies(url)).map((c) => `${c.name}=${c.value}`).join('; ')
     checkToolAuthorization(deps)
+    // The limit ends with the site's first answer: a file that is arriving takes the time it needs.
+    const silent = new AbortController()
+    const timer = setTimeout(
+      () =>
+        silent.abort(
+          new ToolError(
+            `the site did not begin to answer within ${Math.ceil(ms / 1000)} s; timeoutMs can be up to ${MAX_ANSWER_MS} for a site that needs longer`,
+          ),
+        ),
+      ms,
+    )
+    // BroCrew gives up on a call that shows no sign of life for 60 seconds.
+    const waiting = setInterval(() => deps.activity?.('waiting-for-site'), 20_000)
     const res = await fetch(url, {
       redirect: 'manual',
-      signal,
+      signal: deps.signal ? AbortSignal.any([silent.signal, deps.signal]) : silent.signal,
       headers: cookie ? { cookie } : {},
-    }).catch((error: unknown) => {
-      if (!(error instanceof TypeError)) throw error
-      // Node says only "fetch failed"; the reason is in its cause.
-      const { code } = (error.cause ?? {}) as { code?: string }
-      throw new ToolError(`the server could not be reached${code ? ` (${code})` : ''}`)
     })
+      .catch((error: unknown) => {
+        if (!(error instanceof TypeError)) throw error
+        // Node says only "fetch failed"; the reason is in its cause.
+        const { code } = (error.cause ?? {}) as { code?: string }
+        throw new ToolError(`the server could not be reached${code ? ` (${code})` : ''}`)
+      })
+      .finally(() => {
+        clearTimeout(timer)
+        clearInterval(waiting)
+      })
     try {
       checkToolAuthorization(deps)
     } catch (error) {
@@ -156,7 +173,7 @@ export async function fetchToDisk(
           Readable.fromWeb(res.body as never),
           received.cap,
           fs.createWriteStream(target, { fd }),
-          { signal },
+          { signal: deps.signal },
         )
         checkToolAuthorization(deps)
         deps.activity?.('download-saved')
