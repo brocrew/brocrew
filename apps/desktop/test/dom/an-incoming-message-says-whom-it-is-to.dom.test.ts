@@ -326,7 +326,7 @@ describe('658 · a message from outside, on a real screen', () => {
 
     it('⚑ the participants — and a tool call that is not one of ours — are in no card', async () => {
       const m = await pane(PARENT)
-      for (const text of [W.mine, W.agent, W.goAhead, 'mcp__brobot__list_tasks']) {
+      for (const text of [W.mine, W.agent, W.goAhead, 'Tasks listed']) {
         const found = [...m.host.querySelectorAll<HTMLElement>('.entry')].filter((el) =>
           el.textContent?.includes(text),
         )

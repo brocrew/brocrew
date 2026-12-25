@@ -130,7 +130,7 @@ describe('a new brief given with update_work, on its giver’s page', () => {
     expect(m.all('outgoing')).toHaveLength(0)
     const row = [...m.all('tool-entry'), ...m.all('tool-run')]
     expect(row.length).toBeGreaterThan(0)
-    expect(read(row[0]!)).toContain('update_work')
+    expect(read(row[0]!)).toContain('Work updated')
   })
 
   it('⛔ a status-only update_work, row or not, is the tool row — never a card', async () => {
@@ -144,6 +144,6 @@ describe('a new brief given with update_work, on its giver’s page', () => {
     expect(m.all('outgoing')).toHaveLength(0)
     const row = [...m.all('tool-entry'), ...m.all('tool-run')]
     expect(row.length).toBeGreaterThan(0)
-    expect(read(row[0]!)).toContain('update_work')
+    expect(read(row[0]!)).toContain('Work updated')
   })
 })

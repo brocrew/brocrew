@@ -167,7 +167,7 @@ describe('a call that was carried out', () => {
 
   it('no tool of this app shows a name from inside it', () => {
     for (const tool of TOOL_NAMES)
-      expect(lineOf(...done('a', tool)).head, tool).toMatch(/^[A-Z][a-z -]+$/)
+      expect(callHeading(items(...done('a', tool))[0] as ToolItem), tool).toMatch(/^[A-Z][a-z -]+$/)
   })
 
   it('a tool that has no words yet reads by its own name', () => {

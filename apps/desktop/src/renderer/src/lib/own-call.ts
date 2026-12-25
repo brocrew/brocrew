@@ -71,7 +71,7 @@ export function callWords(item: ToolItem): string {
 
 /** {@link callWords}, for a row that begins with them. */
 export const callHeading = (item: ToolItem): string =>
-  item.own === undefined ? callWords(item) : asAHeading(callWords(item))
+  item.own === undefined && item.undone === undefined ? item.name : asAHeading(callWords(item))
 
 /**
  * What an answer of one of this app's tools says of a call that did nothing: refused, never
