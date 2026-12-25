@@ -221,7 +221,7 @@ describe('ending notices ride the next input', () => {
       expect(cancelled).toContain('cancelled your queued message')
       const check = { kind: 'reminder', to: 'a-person', every_hours: 2, title: 'Go', text: 'Go' }
       const made = await call(holder, 'schedule_work', check)
-      await host.cancelScheduledWork(made.id as string)
+      await host.cancelScheduledWork(made.id as string, world.window)
       const [unscheduled] = heldNotices(holder, 'a-schedule-that-was-cancelled')
 
       const observer = await open('observer')

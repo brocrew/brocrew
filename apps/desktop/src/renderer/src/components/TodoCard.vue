@@ -15,7 +15,6 @@ import { cardLead } from '../lib/card-lead'
 import FileRows from './FileRows.vue'
 import CardTime from './CardTime.vue'
 import NoteBox from './NoteBox.vue'
-import NoteButton from './NoteButton.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
 const props = withDefaults(
@@ -167,11 +166,15 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
         >
           {{ TODO_CANT }}
         </button>
-        <NoteButton
-          v-model:open="noting"
+        <button
+          type="button"
           class="todo-quiet"
+          :aria-expanded="noting"
           :data-cy="`${cy}-todo-add-note-${card.row.key}`"
-        />
+          @click="noting = !noting"
+        >
+          Add a note
+        </button>
       </template>
       <span class="todo-spacer"></span>
       <button

@@ -336,7 +336,7 @@ describe('the Scheduled page', () => {
     expect(work.cancelScheduledWork).not.toHaveBeenCalled()
     expect(said(m)).toContain('Cancel this work?')
     expect(said(m)).toContain('Run the weekly report')
-    expect(said(m)).toContain('BroBot → Bo')
+    expect(said(m)).toContain('W1 · Product → W3.1 · Weekly report')
     expect(said(m)).toContain('every 2 hours')
     // Enter right after opening must not be the press that cancels.
     expect(document.activeElement).not.toBe(m.q('cancel-schedule-confirm'))

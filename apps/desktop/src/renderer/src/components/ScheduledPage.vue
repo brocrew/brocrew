@@ -10,9 +10,8 @@ import {
   type ScheduledEntry,
   type ScheduledSection,
 } from '../lib/scheduled-list'
+import CancelScheduleDialog from './CancelScheduleDialog.vue'
 import MarkdownWords from './MarkdownWords.vue'
-import NoteBox from './NoteBox.vue'
-import NoteButton from './NoteButton.vue'
 import OverlayHost from './OverlayHost.vue'
 import ScheduledJobDialog from './ScheduledJobDialog.vue'
 import SheetEntry from './SheetEntry.vue'
@@ -51,26 +50,36 @@ function rowsOf(key: ScheduledSection, entries: readonly ScheduledEntry[]) {
 }
 
 const busy = ref(new Set<string>())
-/** Why a schedule is cancelled, as typed; a box folded away keeps its words. */
-const notes = ref(new Map<string, string>())
-const noting = ref(new Set<string>())
-function openNote(id: string, open: boolean): void {
-  if (open) noting.value.add(id)
-  else noting.value.delete(id)
-}
 const opened = ref<{ entry: ScheduledEntry; section: ScheduledSection } | null>(null)
+/** The upcoming row whose Cancel was pressed, until the question is answered. */
+const cancelling = ref<ScheduledEntry | null>(null)
+const cancellingNow = computed(() =>
+  sections.value.upcoming.find((one) => one.row.id === cancelling.value?.row.id),
+)
 
-async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<void> {
-  const key = `${section}:${entry.key}`
+async function marked(key: string, run: () => Promise<unknown>): Promise<void> {
   busy.value = new Set(busy.value).add(key)
   try {
-    if (entry.dueAt === null) await work.cancel(entry.row.id, notes.value.get(entry.row.id) ?? '')
-    else await work.dismiss(entry.row.id, entry.dueAt)
+    await run()
   } finally {
     const left = new Set(busy.value)
     left.delete(key)
     busy.value = left
   }
+}
+
+async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<void> {
+  if (entry.dueAt === null) {
+    cancelling.value = entry
+    return
+  }
+  const dueAt = entry.dueAt
+  await marked(`${section}:${entry.key}`, () => work.dismiss(entry.row.id, dueAt))
+}
+
+async function cancel(entry: ScheduledEntry, reason: string): Promise<void> {
+  cancelling.value = null
+  await marked(`upcoming:${entry.key}`, () => work.cancel(entry.row.id, reason))
 }
 </script>
 
@@ -141,21 +150,6 @@ async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<vo
                 >
                   {{ part.action }}
                 </button>
-                <NoteButton
-                  v-if="part.key === 'upcoming'"
-                  class="bb-button bb-button--quiet"
-                  :open="noting.has(entry.row.id)"
-                  :data-cy="`scheduled-add-note-${entry.key}`"
-                  @update:open="openNote(entry.row.id, $event)"
-                />
-              </template>
-              <template v-if="part.key === 'upcoming' && noting.has(entry.row.id)" #below>
-                <NoteBox
-                  hint="Why are you cancelling it? (optional)"
-                  :model-value="notes.get(entry.row.id) ?? ''"
-                  :data-cy="`scheduled-note-${entry.key}`"
-                  @update:model-value="notes.set(entry.row.id, $event)"
-                />
               </template>
             </SheetEntry>
           </ol>
@@ -171,6 +165,16 @@ async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<vo
         </section>
       </template>
     </div>
+    <CancelScheduleDialog
+      v-if="cancelling"
+      :key="cancelling.key"
+      :asked="cancelling"
+      :entry="cancellingNow"
+      :now="now"
+      :busy="busy.has(`upcoming:${cancelling.key}`)"
+      @confirm="cancel(cancelling, $event)"
+      @close="cancelling = null"
+    />
     <OverlayHost
       v-if="opened"
       :label="opened.entry.row.kind === 'work' ? 'Scheduled work' : 'Reminder'"

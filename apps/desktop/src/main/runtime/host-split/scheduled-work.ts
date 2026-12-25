@@ -12,7 +12,7 @@ import type { SessionStore, StoredScheduledWork } from '../../db/session-store'
 import { scheduledRepeatWords } from '../../../shared/scheduled-work-words'
 import type { CalendarSource } from '../../../shared/schedule-wake'
 import { newAskedQuestionId, newWorkId } from '../../ids'
-import { agentCallerId } from '../conversation-caller'
+import { agentCallerId, type Caller } from '../conversation-caller'
 import type { ThePieceWrittenDown } from '../message-records'
 import { nextDailyTime, nextHourlyTime } from '../scheduled-work-time'
 import { unavailableOn } from '../session-unavailable'
@@ -35,6 +35,12 @@ type Store = Pick<
   | 'workById'
 >
 
+/** A person's reason for cancelling, and their window to send it from. */
+export interface CancelledBecause {
+  readonly reason: string
+  readonly by: Caller
+}
+
 interface ScheduleHost {
   now(): number
   calendar(): CalendarSource
@@ -50,6 +56,9 @@ interface ScheduleHost {
   checkSchedule(): void
   ledger(): Pick<LedgerWrites, 'appendInTheTransaction' | 'wordsThisAppHolds'>
   tell: PieceEndings['holdANoticeForItsNextInput']
+  /** Sends words as the person at `by` would from the message box. */
+  say(conversation: string, words: string, by: Caller): Promise<unknown>
+  isArchived(conversation: string): boolean
   brief: GivenWork['briefForTheNextStart']
   give: QueuedDeliveries['recordTheGive']
   admit(target: string, record: () => void): void | Promise<void>
@@ -147,31 +156,46 @@ export class ScheduledWork {
       .map((row) => this.display(row))
   }
 
-  /** `by` is the conversation that cancels its own schedule; `null` is a person. */
-  cancel(id: string, by: string | null, reason?: string): boolean {
+  /**
+   * `by` is the conversation that cancels its own schedule; `null` is a person. `why` is the reason
+   * a person typed: it is sent at once, as theirs.
+   */
+  cancel(id: string, by: string | null, why?: CancelledBecause): boolean {
     const row = this.store().scheduledWork().find(id)
     const changed = this.store().scheduledWork().cancel(id)
     if (changed) {
       this.host.changed()
       this.host.checkSchedule()
-      if (row !== undefined) this.tellWhoRelied(row, by, reason)
+      if (row !== undefined) this.tellWhoRelied(row, by, why)
     }
     return changed
   }
 
   /** Its maker and the conversation it was for hear of it, but not the one that cancelled it. */
-  private tellWhoRelied(row: StoredScheduledWork, by: string | null, reason?: string): void {
+  private tellWhoRelied(row: StoredScheduledWork, by: string | null, why?: CancelledBecause): void {
     const maker = this.host.currentConversation(row.sender)
     const target = row.recipient === null ? null : this.host.currentConversation(row.recipient)
     const canceller = by === null ? null : this.host.currentConversation(by)
     const who = canceller === null ? 'A person' : this.host.named(canceller)
     const what = `${row.kind === 'work' ? 'scheduled work' : 'reminder'} “${row.title}”`
     const repeats = scheduledRepeatWords(row)
-    const end = `${repeats === undefined ? '' : ` (${repeats})`}. ${reasonSaid(reason)}`
-    const tell = (conversation: string, words: string): void =>
-      void this.host.tell(conversation, `${who} cancelled ${words}${end}`, {
-        appNotice: 'a-schedule-that-was-cancelled',
-      })
+    const often = repeats === undefined ? '' : ` (${repeats})`
+    const tell = (conversation: string, words: string): void => {
+      const note = (): void =>
+        void this.host.tell(
+          conversation,
+          `${who} cancelled ${words}${often}. ${reasonSaid(why?.reason)}`,
+          { appNotice: 'a-schedule-that-was-cancelled' },
+        )
+      // An archived conversation is not started for it: it reads it if it is ever restored.
+      if (why === undefined || this.host.isArchived(conversation)) return note()
+      void this.host
+        .say(conversation, `I cancelled ${words}${often}.\n\n${why.reason}`, why.by)
+        .catch((error: unknown) => {
+          console.warn(`Could not send why a schedule was cancelled: ${errorMessage(error)}`)
+          note()
+        })
+    }
     const forAnother = target !== null && target !== maker
     if (maker !== canceller)
       tell(maker, `your ${what}${forAnother ? ` for ${this.host.named(target)}` : ''}`)

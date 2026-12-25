@@ -2130,6 +2130,8 @@ export class RuntimeHost implements LiveHost {
     checkSchedule: () => this.workReconciler?.checkScheduledWork(),
     ledger: () => this.ledgerWrites,
     tell: (...args) => this.pieceEndings.holdANoticeForItsNextInput(...args),
+    say: (conversation, words, by) => this.send(conversation, words, by),
+    isArchived: (conversation) => this.isArchivedOrBeing(conversation),
     brief: (...args) => this.givenWork.briefForTheNextStart(...args),
     give: (target, ...args) =>
       this.queuedDeliveries.recordTheGive(
@@ -2161,8 +2163,13 @@ export class RuntimeHost implements LiveHost {
     return this.scheduledWork.list()
   }
 
-  cancelScheduledWork(id: string, reason?: string): boolean {
-    return this.scheduledWork.cancel(id, null, reason)
+  private isArchivedOrBeing(conversation: string): boolean {
+    return this.archived.has(conversation) || this.settingAside.get(conversation) === 'archive'
+  }
+
+  cancelScheduledWork(id: string, by: Caller, reason?: string): boolean {
+    const given = reason?.trim()
+    return this.scheduledWork.cancel(id, null, given ? { reason: given, by } : undefined)
   }
 
   dismissScheduledReminder(occurrence: ScheduledOccurrence): boolean {
@@ -3191,8 +3198,7 @@ export class RuntimeHost implements LiveHost {
     tellOnceItsServerIsBack: (id) => this.serverConversations.tellOnceItsServerIsBack(id),
     itIsToldNow: (id) => this.serverConversations.owedWord.delete(id),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
-    itIsArchived: (sessionId) =>
-      this.archived.has(sessionId) || this.settingAside.get(sessionId) === 'archive',
+    itIsArchived: (sessionId) => this.isArchivedOrBeing(sessionId),
     archivedAt: (sessionId) => this.archived.archivedAt(sessionId),
     limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
     now: () => this.now(),

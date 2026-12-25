@@ -242,7 +242,7 @@ describe('BroCrew scheduled work', () => {
     expect(world.host.dismissScheduledReminder({ id, dueAt })).toBe(true)
     expect(world.host.claimScheduledReminderToast({ id, dueAt: secondDueAt })).toBe(true)
     expect(read()[0]?.reminderOccurrences.map((entry) => entry.dueAt)).toEqual([secondDueAt])
-    expect(world.host.cancelScheduledWork(id)).toBe(true)
+    expect(world.host.cancelScheduledWork(id, world.window)).toBe(true)
     expect(read()[0]).toMatchObject({
       nextDueAt: null,
       reminderOccurrences: [{ dueAt: secondDueAt }],
