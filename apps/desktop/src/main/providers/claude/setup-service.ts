@@ -21,7 +21,6 @@ export const CLAUDE_SETUP_BOUNDS = {
   stopMs: 2_000,
   outputBytes: 262_144,
   diagnosticChars: 8_192,
-  lineChars: 16_384,
 } as const
 type Bounds = { [K in keyof typeof CLAUDE_SETUP_BOUNDS]: number }
 type Kind = 'install' | 'signIn'
@@ -63,35 +62,6 @@ export function officialInstaller(
   return null
 }
 
-/** Authorization requests only; no callback codes, credentials, alternate hosts or arbitrary links. */
-export function officialAuthUrl(candidate: string): string | null {
-  if (candidate.length > 8_192) return null
-  try {
-    const url = new URL(candidate)
-    if (
-      url.protocol !== 'https:' ||
-      url.hostname !== 'claude.ai' ||
-      url.port ||
-      url.username ||
-      url.password ||
-      url.hash ||
-      url.pathname !== '/oauth/authorize'
-    )
-      return null
-    if (url.searchParams.get('response_type') !== 'code') return null
-    for (const [name, value] of url.searchParams) {
-      if (
-        /token|password|secret|authorization/iu.test(name) ||
-        (name.toLowerCase() === 'code' && value !== 'true')
-      )
-        return null
-    }
-    return url.href
-  } catch {
-    return null
-  }
-}
-
 function diagnostics(text: string): string {
   return stripVTControlCharacters(text)
     .split('')
@@ -109,7 +79,6 @@ export class ClaudeSetupService {
     phase: 'idle',
     available: false,
     progress: '',
-    authUrl: null,
     error: null,
     details: null,
     exitCode: null,
@@ -177,7 +146,6 @@ export class ClaudeSetupService {
         phase: 'installed',
         available: true,
         progress: 'Claude Code is installed.',
-        authUrl: null,
         error: null,
         details: null,
         exitCode: null,
@@ -196,7 +164,6 @@ export class ClaudeSetupService {
         available: false,
         progress: 'Install Claude Code before signing in.',
         error: 'not-found',
-        authUrl: null,
         details: null,
         exitCode: null,
       })
@@ -229,7 +196,6 @@ export class ClaudeSetupService {
         kind === 'install'
           ? 'Downloading and installing Claude Code…'
           : 'Waiting for Claude Code to open your browser…',
-      authUrl: null,
       error: null,
       details: null,
       exitCode: null,
@@ -258,7 +224,6 @@ export class ClaudeSetupService {
       for (const stream of [child.stdout, child.stderr]) {
         if (!stream) continue
         const decoder = new StringDecoder('utf8')
-        let line = ''
         const receive = (chunk: unknown): void => {
           if (this.active !== operation || operation.finished || operation.stop) return
           if (!Buffer.isBuffer(chunk) && typeof chunk !== 'string') return
@@ -267,28 +232,15 @@ export class ClaudeSetupService {
             this.stop(operation, 'output-limit')
             return
           }
+          // What a sign-in prints is neither kept nor shown.
+          if (kind === 'signIn') return
           const text = decoder.write(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-          if (kind === 'install')
-            operation.diagnostics = (operation.diagnostics + text).slice(
-              -this.bounds.diagnosticChars,
-            )
-          else {
-            line += stripVTControlCharacters(text)
-            const rows = line.split(/\r?\n/u)
-            line = rows.pop() ?? ''
-            for (const row of rows) this.authLine(operation, row)
-            if (line.length > this.bounds.lineChars) {
-              this.stop(operation, 'output-limit')
-              line = ''
-            }
-          }
+          operation.diagnostics = (operation.diagnostics + text).slice(-this.bounds.diagnosticChars)
         }
         const pipeFailed = (): void => this.stop(operation, 'start-failed')
         stream.on('error', pipeFailed)
         stream.on('data', receive)
         operation.cleanup.push(() => {
-          if (kind === 'signIn' && !operation.stop) this.authLine(operation, line)
-          line = ''
           stream.removeListener('data', receive)
           stream.destroy()
           stream.removeListener('error', pipeFailed)
@@ -310,14 +262,6 @@ export class ClaudeSetupService {
     }
   }
 
-  private authLine(operation: Operation, line: string): void {
-    if (this.active !== operation || operation.stop) return
-    for (const match of line.matchAll(/https:\/\/[^\s<>"']+/gu)) {
-      const url = officialAuthUrl(match[0].replace(/[),.;]+$/u, ''))
-      if (url && url !== this.current.authUrl)
-        this.publish({ authUrl: url, progress: 'Complete sign-in in your browser.' })
-    }
-  }
   private signal(operation: Operation, force: boolean): void {
     const pid = operation.child?.pid
     if (
@@ -339,7 +283,6 @@ export class ClaudeSetupService {
     operation.stop = reason
     this.publish({
       phase: 'cancelling',
-      authUrl: null,
       progress: 'Stopping Claude Code setup…',
       details: null,
     })
@@ -354,7 +297,6 @@ export class ClaudeSetupService {
                 phase: 'cancelling',
                 error: 'timed-out',
                 progress: 'Claude Code setup has not stopped yet.',
-                authUrl: null,
               })
           }, this.bounds.stopMs),
         )
@@ -397,7 +339,6 @@ export class ClaudeSetupService {
               ? 'installed'
               : 'signed-in',
       available,
-      authUrl: null,
       error: failure === 'cancelled' ? null : failure,
       details:
         operation.kind === 'install' && failure && failure !== 'cancelled'

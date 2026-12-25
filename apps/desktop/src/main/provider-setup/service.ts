@@ -22,7 +22,6 @@ export function unsupportedSetup(provider: Provider): ProviderSetupState {
     phase: 'idle',
     available: false,
     progress: '',
-    authUrl: null,
     error: 'unsupported-provider',
     details: null,
     exitCode: null,
