@@ -179,6 +179,7 @@ const {
   release: releaseFollow,
   resume: resumeFollow,
   restElsewhere,
+  movedByItsSize,
   grew,
   endInView,
 } = useStickToBottom(
@@ -263,7 +264,7 @@ const older = useOlderHistory({
 let focusedAt: number | undefined
 
 function onScroll(): void {
-  if (el.value) noteWhetherGonePast(el.value)
+  if (el.value && !movedByItsSize()) noteWhetherGonePast(el.value)
   followBottom()
   const cardScroll = focusedAt !== undefined && el.value?.scrollTop === focusedAt
   focusedAt = undefined

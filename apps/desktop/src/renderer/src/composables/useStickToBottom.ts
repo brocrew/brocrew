@@ -37,7 +37,11 @@ export function useStickToBottom(
   let lookedAt = ''
   /** Where the last scroll event found the box. */
   let was = 0
+  /** Where the follow last put the box, and whether its reader has left it there since. */
+  let put = 0
+  let leftThere = true
   const sizeOf = (node: HTMLElement): string => `${node.clientWidth}x${node.clientHeight}`
+  const resizing = (node: HTMLElement): boolean => stuck && sizeOf(node) !== lookedAt
 
   function measure(node: HTMLElement): boolean {
     endInView.value = restsAt(node) - node.scrollTop <= thresholdPx
@@ -50,7 +54,10 @@ export function useStickToBottom(
     if (!node) return
     const down = node.scrollTop > was
     was = node.scrollTop
-    if (stuck && sizeOf(node) !== lookedAt) return
+    // A new size can only move the box up, so further down it was the reader.
+    if (node.scrollTop - put >= 1) leftThere = false
+    if (resizing(node)) return
+    leftThere = Math.abs(node.scrollTop - put) < 1
     const atEnd = measure(node)
     // A reader arrives at the end on the way down. A box that grew, or whose text got shorter, is
     // moved up by the browser until its end is in view.
@@ -78,6 +85,10 @@ export function useStickToBottom(
     if (!node) return
     // No write when already at the end: a same-value write cancels a smooth scroll in flight.
     if (stuck && restsAt(node) - node.scrollTop >= 1) node.scrollTop = restsAt(node)
+    if (stuck && Math.abs(restsAt(node) - node.scrollTop) < 1) {
+      put = node.scrollTop
+      leftThere = true
+    }
     lookedAt = sizeOf(node)
     const away = !endInView.value
     // A box further down than its last scroll event said has a move down still to be told, so that
@@ -102,9 +113,18 @@ export function useStickToBottom(
   // Pin on mount for content already there (in setup the template ref is still null).
   onMounted(toNewest)
 
+  /**
+   * A taller box may rest higher up than it stands, as when a phone's keyboard closes over a waiting
+   * question. A reader who has scrolled on from there stays.
+   */
+  function onResize(): void {
+    if (stuck && leftThere) resume()
+    else toNewest()
+  }
+
   // Pin again whenever the box changes size: a window made narrower, or a panel mounted hidden,
   // which has no height at first.
-  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(toNewest)
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize)
   onBeforeUnmount(() => resized?.disconnect())
 
   // A box drawn again, such as a folded card opened, has not been left yet: it starts at its end.
@@ -132,6 +152,8 @@ export function useStickToBottom(
     restElsewhere: () => {
       if (stuck) resume()
     },
+    /** Whether a scroll seen now comes from the box's new size, not from the reader. */
+    movedByItsSize: () => el.value !== null && resizing(el.value),
     grew: toNewest,
     endInView: readonly(endInView),
   }
