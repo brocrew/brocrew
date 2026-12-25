@@ -53,15 +53,28 @@ export function runtimePathCalls(
 export function useClientMessagePaths(
   sessionId: () => string | null,
   enabled: () => boolean = () => true,
+  onServer: ServerPaths = {},
 ): ComputedRef<PathsHere | null> {
   const client = useClientApi()
   let calls: PathCalls | undefined
   if (enabled()) calls = runtimePathCalls(client.sessions)
-  return useMessagePaths(sessionId, () => {
-    if (!enabled()) return null
-    if (calls === undefined) calls = runtimePathCalls(client.sessions)
-    return calls
-  })
+  return useMessagePaths(
+    sessionId,
+    () => {
+      if (!enabled()) return null
+      if (calls === undefined) calls = runtimePathCalls(client.sessions)
+      return calls
+    },
+    onServer,
+  )
+}
+
+/** What a pane adds for a conversation on a server. */
+interface ServerPaths {
+  /** Whether its server is away. Once it is back, what it could not answer is asked again. */
+  readonly away?: () => boolean
+  /** Opens the copy of a server's file, kept under this id. */
+  readonly open?: (resourceId: string) => void
 }
 
 function fileManagerHere(): string {
@@ -78,6 +91,7 @@ function fileManagerHere(): string {
 export function useMessagePaths(
   sessionId: () => string | null,
   calls: () => PathCalls | null,
+  onServer: ServerPaths = {},
 ): ComputedRef<PathsHere | null> {
   const answers = shallowReactive(new Map<string, MessagePath>())
   const asking = new Set<string>()
@@ -88,6 +102,7 @@ export function useMessagePaths(
     const here = calls()
     if (here === null) return null
     const session = sessionId()
+    const away = onServer.away?.() === true
     const words: PathWords = { canOpen: here.open !== null, fileManager }
     const known = (text: string): MessagePath | undefined => answers.get(keyOf(session, text))
 
@@ -110,12 +125,16 @@ export function useMessagePaths(
               !answers.get(keyOf(session, text))?.found && !asking.has(keyOf(session, text)),
           )
           .slice(0, MAX_MESSAGE_PATHS)
-        if (fresh.length === 0) return
+        if (fresh.length === 0 || away) return
         for (const text of fresh) asking.add(keyOf(session, text))
-        // A refused or failed call leaves those texts plain.
+        // A refused or failed call leaves those texts plain until a later message names them, or
+        // until their server was away and is back.
         here.resolve({ sessionId: session, texts: fresh }).then(
           (said) => settle(fresh, said),
-          () => settle(fresh, []),
+          () => {
+            if (onServer.away === undefined) settle(fresh, [])
+            else for (const text of fresh) asking.delete(keyOf(session, text))
+          },
         )
       },
       async press(text, kindHint = 'file', yours = false) {
@@ -126,7 +145,12 @@ export function useMessagePaths(
         try {
           if (here.open !== null) {
             const did = await here.open({ sessionId: session, text })
-            return did.ok ? null : pressFailedWords(did.reason, kind, fileManager, 'open', yours)
+            if (did.ok) {
+              if (did.did !== 'kept') return null
+              onServer.open?.(did.resourceId)
+              return onServer.open === undefined ? 'The copy is under Files.' : null
+            }
+            return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
           }
           const shown = await here.reveal({ sessionId: session, text })
           return shown.ok ? null : pressFailedWords(shown.reason, kind, fileManager, 'show', yours)

@@ -36,7 +36,7 @@ export interface HandedOnTheServer {
 }
 
 /** A file brought from the server: an ordinary Mac file, until it is let go. */
-interface BroughtFile {
+export interface BroughtFile {
   readonly path: string
   release(): void
 }

@@ -24,6 +24,7 @@ import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ArchivedConversations } from '../archived-file'
 import type { TheBuildRunning } from './factory-text'
 import type { MessagePathPlace } from '../message-paths'
+import type { ServerFiles } from '../remote-server/named-files'
 import type { AgentDoor, AgentFolderOps } from '../agent-launch'
 import type { SignInChanges } from '../sign-in-changes'
 import type { ListedProcess } from './process-listing'
@@ -113,6 +114,11 @@ export interface RuntimeHostDeps {
    * connection named. Absent: the list is empty.
    */
   keptRules?(connectionId?: string): Promise<KeptRules>
+  /**
+   * The files on a connection's server that texts of a conversation there name, and one of them
+   * brought here until it is let go. Absent, or null for a connection that is gone: none are read.
+   */
+  filesOnServer?(connectionId: string, cwd: string): ServerFiles | null
   removeKeptRule?(input: KeptRuleNamed): KeptRuleRemoved | Promise<KeptRuleRemoved>
   /**
    * One listing of this computer's processes, for measuring the ones this app started.

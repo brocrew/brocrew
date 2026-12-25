@@ -1142,6 +1142,7 @@ export class RuntimeHost implements LiveHost {
       (sessionId) => this.slots.get(sessionId)?.session,
       (row) => this.providerHomeFor(row),
       (sessionId) => this.runsOnAServer(sessionId),
+      (sender, paths) => this.giveWorkDoors.prepareFilesForSend(sender, paths),
     )
     this.signInReopens = new ReopenQueue(deps.mainThreadWork)
     if (deps.mainThreadWork !== undefined) {

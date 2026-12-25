@@ -235,8 +235,15 @@ function pathMarkup(
   display: string = found.text,
   label?: string,
 ): string {
-  const opens = words.canOpen && found.opens
-  const name = opens ? 'Open file' : escaped(`Show in ${words.fileManager}`)
+  const opens = words.canOpen && (found.opens || found.onServer === true)
+  const name = !opens
+    ? escaped(`Show in ${words.fileManager}`)
+    : found.onServer
+      ? 'Open a copy'
+      : 'Open file'
+  // This window can't bring a server's file here, and there is nothing of it to show.
+  if (found.onServer && !opens)
+    return pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label) + '</span>'
   return (
     pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label) +
     `<button type="button" class="message-path-icon" data-cy="message-path" ` +

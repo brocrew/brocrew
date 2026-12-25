@@ -286,6 +286,10 @@ const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadRes
 const messagePaths = useClientMessagePaths(
   () => props.record.sessionId,
   () => props.desktopActions !== false,
+  {
+    away: () => props.record.meta?.liveness.state === 'disconnected',
+    open: (resourceId) => void openResource(resourceId),
+  },
 )
 
 async function openResource(resourceId: string): Promise<void> {

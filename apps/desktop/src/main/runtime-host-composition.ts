@@ -108,6 +108,7 @@ import {
   type WhereRulesAreKept,
 } from './kept-rules'
 import { serverRules } from './remote-server/kept-rules'
+import { filesOnServer } from './remote-server/named-files'
 import { startSettingsLocator } from './providers'
 import { locateOffTheMainThread, settingsLocations } from './settings-locations'
 import { snapshotFor } from './provider-snapshots'
@@ -254,13 +255,13 @@ export async function composeRuntimeHost(
       ? [...new Set([...recorded, ...SUPPORTED_PROVIDERS.flatMap(agentsRuleFolders)])]
       : recorded
   }
+  const serverOf = (connectionId: string) =>
+    SUPPORTED_PROVIDERS.flatMap((provider) => listProviderConnections(database, provider)).find(
+      (one) => one.id === connectionId && onAServer(one),
+    )
   const rulesOnServer = (connectionId: string) => {
-    const connection = SUPPORTED_PROVIDERS.flatMap((provider) =>
-      listProviderConnections(database, provider),
-    ).find((one) => one.id === connectionId)
-    if (connection === undefined || !onAServer(connection)) {
-      throw new Error('That server was removed.')
-    }
+    const connection = serverOf(connectionId)
+    if (connection === undefined) throw new Error('That server was removed.')
     const { id, provider } = connection
     return {
       provider,
@@ -502,6 +503,10 @@ export async function composeRuntimeHost(
         )
       }
       return readKeptRules(whereRulesAreKept())
+    },
+    filesOnServer: (connectionId, cwd) => {
+      const connection = serverOf(connectionId)
+      return connection === undefined ? null : filesOnServer(connection, cwd)
     },
     removeKeptRule: (input) =>
       input.connectionId === undefined
