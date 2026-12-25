@@ -1118,7 +1118,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     it('opens at most 32 helper ledgers, before reading any overflowing owner', async () => {
       const { pm, worker } = await aWorkerHoldingWork()
       const template = store.piecesOwnedBy(worker)[0]!
-      // Newest first, as the notes take them.
       const candidates = Array.from({ length: 33 }, (_, i) => ({
         ...template,
         piece: `fiction-piece-${i}`,
