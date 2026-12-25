@@ -73,7 +73,9 @@ export {
   opensTurn,
 } from './transcript-parts/lifecycle'
 export {
+  REOPENED_AND_GOES_ON,
   REOPENED_ON_A_RENEWED_SIGN_IN,
+  REOPENED_UNTIL_RESUME,
   REOPENED_FOR_WHAT_WAITED,
   receiptOf,
   toldClause,

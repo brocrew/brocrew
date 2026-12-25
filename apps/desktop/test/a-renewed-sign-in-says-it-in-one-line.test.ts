@@ -1,11 +1,16 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { transcriptEventForDisplay } from '../src/main/error-presentation'
+import {
+  transcriptEventForDisplay,
+  transcriptMessageForDisplay,
+} from '../src/main/error-presentation'
 import { A_RENEWED_SIGN_IN_SAYS } from '../src/shared/a-renewed-sign-in'
 import {
   applyEvent,
   createTranscript,
+  REOPENED_AND_GOES_ON,
   REOPENED_ON_A_RENEWED_SIGN_IN,
+  REOPENED_UNTIL_RESUME,
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
 import { holdTheCatalogue } from './lib/answered-catalogue'
@@ -88,6 +93,84 @@ describe('the rows of a sign-in this app renewed fold into its one line', () => 
     expect(state.items.some((item) => item.kind === 'appNotice')).toBe(true)
     expect(rowsSaid(folded(...events))).toEqual(rowsSaid(state))
     expect(continued).not.toHaveProperty('carriesOn')
+  })
+
+  describe('while it is being reopened, it says whether it goes on by itself', () => {
+    const cut = [
+      ev({ ...STARTED, ref: { provider: 'claude', sessionId: 's2' } }),
+      ASKED,
+      ev({ type: 'error', message: 'expired', fatal: true, cause: 'auth_stale' }),
+      FAILED,
+    ]
+    const step = (phase: string, more = {}): TranscriptEvent =>
+      ev({ type: 'work_recovery', turn: 't1', pieces: [], since: 1, phase, ...more })
+    const reopened = ev({ type: 'reopened', because: 'the-sign-in-was-renewed' })
+    const goesOn = ev({
+      type: 'user_turn',
+      text: 'Check what already happened, then continue.',
+      attribution: 'app_authored',
+      appNotice: 'a-turn-continued-after-sign-in',
+    })
+    const last = (...events: TranscriptEvent[]): string | undefined =>
+      rowsSaid(folded(...cut, ...events)).at(-1)
+    const waits = (...events: TranscriptEvent[]): boolean =>
+      folded(...cut, ...events).items.some(
+        (item) => item.kind === 'notice' && item.signIn?.reopening === true,
+      )
+
+    it('its refusal says that it waits for its turn, until it is reopened or that is given up', () => {
+      expect(waits()).toBe(false)
+      expect(waits(step('pending'))).toBe(true)
+      expect(waits(step('pending'), reopened)).toBe(false)
+      expect(waits(step('pending'), step('declined'))).toBe(false)
+    })
+
+    it('🔴 reopened, it does not ask for the message while its turn is about to go on', () => {
+      expect(last(step('pending'), reopened)).toBe(REOPENED_AND_GOES_ON)
+      expect(last(step('pending'), reopened, goesOn)).toContain('The agent is carrying on.')
+      expect(last(step('pending'), reopened, goesOn, step('sent'))).toContain(
+        'The agent is carrying on.',
+      )
+    })
+
+    it('it asks for the message once nothing goes on', () => {
+      expect(last(step('pending'), reopened, step('sent'))).toBe(REOPENED_ON_A_RENEWED_SIGN_IN)
+      expect(last(step('pending'), reopened, ev({ type: 'reopened' }))).toBe(
+        REOPENED_ON_A_RENEWED_SIGN_IN,
+      )
+    })
+
+    it('while everything is paused, it goes on after Resume; closed before that, it does not', () => {
+      const paused = [step('pending'), reopened, step('sent', { waitsForResume: true })]
+      expect(last(...paused)).toBe(REOPENED_UNTIL_RESUME)
+      expect(last(...paused, goesOn)).toContain('The agent is carrying on.')
+      expect(last(...paused, ev({ type: 'session', state: 'ended' }))).toBe(
+        REOPENED_ON_A_RENEWED_SIGN_IN,
+      )
+    })
+
+    it('🔴 what an earlier start of the app promised ended with it', () => {
+      const now = (event: TranscriptEvent): TranscriptEvent =>
+        transcriptMessageForDisplay({ event, at: 1 }, 'claude', 2).event
+      expect(waits(now(step('pending')))).toBe(false)
+      expect(last(now(step('pending')), reopened)).toBe(REOPENED_ON_A_RENEWED_SIGN_IN)
+      const kept = now(step('sent', { waitsForResume: true }))
+      expect(last(now(step('pending')), reopened, kept)).toBe(REOPENED_ON_A_RENEWED_SIGN_IN)
+      // This start's own promises stand.
+      const own = transcriptMessageForDisplay({ event: step('pending'), at: 3 }, 'claude', 2)
+      expect(waits(own.event)).toBe(true)
+    })
+
+    it('after Resume, nothing going on brings the old sentence back', () => {
+      const paused = [step('pending'), reopened, step('sent', { waitsForResume: true })]
+      expect(last(...paused, step('sent'))).toBe(REOPENED_ON_A_RENEWED_SIGN_IN)
+      expect(last(...paused, goesOn, step('sent'))).toContain('The agent is carrying on.')
+    })
+
+    it('a message a person sends in between is what goes in, so nothing more is promised', () => {
+      const again = ev({ type: 'user_turn', text: 'read the menu' })
+      expect(last(step('pending'), reopened, again, step('sent'))).toBe('Reopened.')
+    })
   })
 
   it('a stopped-turn notice is not evidence that a guarded continuation was sent', () => {

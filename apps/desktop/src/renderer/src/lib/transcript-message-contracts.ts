@@ -293,6 +293,8 @@ export interface NoticeItem {
     state: 'retrying' | 'refused' | 'recovered' | 'ended'
     captions?: NonNullable<Extract<TranscriptEvent, { type: 'error' }>['signIn']>['captions']
     needsSignIn?: true
+    /** The app is reopening the conversation, which takes its turn behind others. */
+    reopening?: true
     details: string[]
   }
   /** The provider refused the sign-in this turn ran on; `text` says so. */

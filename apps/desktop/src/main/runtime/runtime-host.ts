@@ -7617,13 +7617,28 @@ export class RuntimeHost implements LiveHost {
     return this.signInReopening.doReopenOnARenewedSignIn(session)
   }
 
+  /** Says that a turn kept for Resume has had its go, whether it went on or not. */
+  private itNoLongerWaitsForResume(sessionId: string): void {
+    try {
+      const recovery = this.deps.store.reconciliationRecovery(sessionId)
+      if (recovery?.phase === 'sent') this.ledgerWrites.writeIntoItsLedger(sessionId, recovery)
+    } catch (error) {
+      console.warn(
+        `runtime host could not record how ${sessionId} went on after Resume: ${errorMessage(error)}`,
+      )
+    }
+  }
+
   private async carryOnAfterARepair(
     sessionId: string,
     decided: RefusedInputReference,
     refusedAt: number,
     continuation?: { readonly text: string; readonly ref: SessionRef },
-  ): Promise<void> {
-    const again = () => this.carryOnAfterARepair(sessionId, decided, refusedAt, continuation)
+  ): Promise<'after-resume' | undefined> {
+    const again = async (): Promise<void> => {
+      const ended = await this.carryOnAfterARepair(sessionId, decided, refusedAt, continuation)
+      if (ended !== 'after-resume') this.itNoLongerWaitsForResume(sessionId)
+    }
     const itMay = (): HostedSession | null => {
       const slot = this.slots.get(sessionId)
       const session = slot?.session ?? null
@@ -7662,13 +7677,15 @@ export class RuntimeHost implements LiveHost {
     // it would not have gone on any more.
     const ends = (): void => {
       if (itMay() !== null) this.cutTurnContinuations.aPersonEndedItsCarryOn(sessionId)
+      this.itNoLongerWaitsForResume(sessionId)
     }
     const stopped = (): boolean => {
       if (!this.everythingPaused.stoppedAfter(refusedAt)) return false
       ends()
       return true
     }
-    if (stopped() || this.everythingPaused.keepsForResume(ends, again)) return
+    if (stopped()) return
+    if (this.everythingPaused.keepsForResume(ends, again)) return 'after-resume'
     const before = itMay()
     if (before === null) return
     try {
@@ -7678,7 +7695,8 @@ export class RuntimeHost implements LiveHost {
       console.warn(`runtime host did not carry ${sessionId} on: ${errorMessage(error)}`)
       return
     }
-    if (stopped() || this.everythingPaused.keepsForResume(ends, again)) return
+    if (stopped()) return
+    if (this.everythingPaused.keepsForResume(ends, again)) return 'after-resume'
     const session = itMay()
     if (session !== before) return
     const turn: UserTurnEvent = {

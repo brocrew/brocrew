@@ -10,6 +10,39 @@ import { nextId } from './items'
 import { everyToolRow } from './cards'
 
 export const REOPENED_ON_A_RENEWED_SIGN_IN = 'Reopened. Send your message again to continue.'
+/** Its cut turn is about to go on: sent again now, the work would be asked for twice. */
+export const REOPENED_AND_GOES_ON = 'Reopened. It carries on by itself in a moment.'
+export const REOPENED_UNTIL_RESUME = 'Reopened. It carries on after Resume.'
+
+/** Whether a reopened conversation's line still says that its cut turn goes on by itself. */
+const saysItGoesOn = (state: TranscriptState): boolean =>
+  state.renewedLine?.line.text === REOPENED_AND_GOES_ON ||
+  state.renewedLine?.line.text === REOPENED_UNTIL_RESUME
+
+/** What was promised will not come now, so the line says what the person can do. */
+export function itDoesNotGoOnByItself(state: TranscriptState): void {
+  if (saysItGoesOn(state)) state.renewedLine!.line.text = REOPENED_ON_A_RENEWED_SIGN_IN
+}
+
+/** The refused sign-in this turn's own row shows, when it has one. */
+export const refusedSignInOf = (state: TranscriptState): NoticeItem['signIn'] =>
+  state.turnErrorRows.filter((row) => row.signIn !== undefined).at(-1)?.signIn
+
+/** The host's steps in reopening a conversation after a refused sign-in: said on the lines there are. */
+export function followItsReopening(
+  state: TranscriptState,
+  event: Extract<TranscriptEvent, { type: 'work_recovery' }>,
+): void {
+  state.reopeningAfterARefusal = event.phase === 'pending'
+  const refusal = refusedSignInOf(state)
+  if (refusal !== undefined) {
+    if (event.phase === 'pending') refusal.reopening = true
+    else delete refusal.reopening
+  }
+  if (event.phase === 'pending' || !saysItGoesOn(state)) return
+  if (event.waitsForResume === true) state.renewedLine!.line.text = REOPENED_UNTIL_RESUME
+  else itDoesNotGoOnByItself(state)
+}
 
 export const REOPENED_FOR_WHAT_WAITED = 'Reopened. “Allow for this conversation” approvals reset.'
 
@@ -314,12 +347,17 @@ export function followTheTurnsErrors(
   if (continued && renewed !== null) {
     removeRows(state, state.turnErrorRows)
     renewed.line.text = `${renewed.name} sign-in changed. The agent is carrying on.`
-  } else if (event.carriesOn === true && renewed !== null) {
-    if (event.carriedOnAfterAccountChange === true) {
-      renewed.line.text = `${renewed.name} sign-in changed. The agent is carrying on.`
-    } else if (renewed.replacedCopy === true) {
-      renewed.line.text = A_RENEWED_SIGN_IN_SAYS.carriedOn(renewed.name)
-    }
+  } else if (
+    renewed !== null &&
+    event.carriesOn === true &&
+    event.carriedOnAfterAccountChange === true
+  ) {
+    renewed.line.text = `${renewed.name} sign-in changed. The agent is carrying on.`
+  } else if (event.carriesOn === true && renewed?.replacedCopy === true) {
+    renewed.line.text = A_RENEWED_SIGN_IN_SAYS.carriedOn(renewed.name)
+  } else if (saysItGoesOn(state)) {
+    // Another message went in first, and the cut turn does not go on beside it.
+    renewed!.line.text = 'Reopened.'
   }
   state.turnErrorRows = []
   state.lastErrorEvent = null

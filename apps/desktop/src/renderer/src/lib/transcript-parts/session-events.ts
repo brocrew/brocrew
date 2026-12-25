@@ -6,7 +6,10 @@ import { endMessageRun } from '../message-receipts'
 import { textPackRefusedSaid } from '../../../../shared/text-pack'
 import { nextId } from './items'
 import {
+  REOPENED_AND_GOES_ON,
   REOPENED_ON_A_RENEWED_SIGN_IN,
+  itDoesNotGoOnByItself,
+  refusedSignInOf,
   REOPENED_FOR_WHAT_WAITED,
   REPLACED_BY_A_NEW_CONVERSATION,
   TOOK_THE_PLACE_OF_ONE,
@@ -82,6 +85,7 @@ export function foldEvent(
 
     case 'session': {
       if (event.state === 'ended') {
+        itDoesNotGoOnByItself(state)
         markTerminal(state, NOTHING_WAITS_FOR_THIS_ANSWER)
         return
       }
@@ -370,6 +374,7 @@ export function foldEvent(
     // restoration explanation draws a warning; ordinary reopening adds no row.
     case 'reopened':
       endMessageRun(state)
+      itDoesNotGoOnByItself(state)
       if (
         event.because === 'the-sign-in-was-renewed' &&
         event.itsCopyWasReplaced === true &&
@@ -383,7 +388,12 @@ export function foldEvent(
         const line = state.items[state.items.length - 1]
         if (line?.kind === 'notice') state.renewedLine = { line, name, replacedCopy: true }
       } else if (event.because === 'the-sign-in-was-renewed') {
-        notice(state, 'warn', REOPENED_ON_A_RENEWED_SIGN_IN)
+        delete refusedSignInOf(state)?.reopening
+        notice(
+          state,
+          'warn',
+          state.reopeningAfterARefusal ? REOPENED_AND_GOES_ON : REOPENED_ON_A_RENEWED_SIGN_IN,
+        )
         const line = state.items[state.items.length - 1]
         if (state.ref !== null && line?.kind === 'notice') {
           state.renewedLine = { line, name: heldProviderName(state.ref.provider) ?? 'Provider' }
