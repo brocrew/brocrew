@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           node scripts/first-start-compare.mjs --phase trials --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
-            --base 'C:\bc' --out 'C:\bc\evidence' --size ${{ steps.sizes.outputs.what }} --reps 2 --watch 120
+            --base 'C:\bc' --out 'C:\bc\evidence' --size ${{ steps.sizes.outputs.what }} --reps 2 --watch 120 --conditions settled
       - name: Keep the evidence, whatever happened
         if: always()
         uses: actions/upload-artifact@v4
