@@ -20,6 +20,8 @@ export function useComposerFacts(
   agentState: ComputedRef<AgentState | undefined>,
   signInSuperseded: ComputedRef<boolean>,
   who: ComputedRef<string>,
+  /** Given where the header above has no Check again of its own. */
+  checkAgain?: () => void,
 ) {
   /** A send is on its way in: the agent state is active while the status is still idle. */
   const yetToStart = computed(() =>
@@ -99,7 +101,14 @@ export function useComposerFacts(
     if (disconnected.value) {
       // Said here and not under the header, where a line that comes and goes moves the page.
       const { checking, detail } = props.record.meta!.liveness
-      reasons.push({ words: checking ? 'Checking…' : (detail ?? DISCONNECTED_BLOCK) })
+      reasons.push(
+        checking
+          ? { words: 'Checking…' }
+          : {
+              words: detail ?? DISCONNECTED_BLOCK,
+              ...(checkAgain && { fixes: [{ label: 'Check again', press: checkAgain }] }),
+            },
+      )
     }
     // Set by the host when it drew the view, in its own words.
     const cannot = props.record.meta?.cannotTakeAMessage ?? null
