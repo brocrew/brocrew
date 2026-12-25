@@ -494,3 +494,44 @@ describe('§9 · a run of late ticks', () => {
     expect(watch.lines).toHaveLength(1)
   })
 })
+
+describe('what the app was doing over the last twelve seconds', () => {
+  const after = (
+    ...steps: readonly [atMs: number, is: 'asleep' | 'awake' | 'outOfSight' | 'inSight'][]
+  ) => {
+    let now = 0
+    const app = new WhatTheAppWasDoing(true, () => now)
+    for (const [at, is] of steps) {
+      now = at
+      app[is]()
+    }
+    now = 100_000
+    return app.overTheLast(12_000)
+  }
+
+  it('is in sight only when no time away touched it', () => {
+    expect(after()).toBe('in-sight')
+    expect(after([10_000, 'outOfSight'], [88_000, 'inSight'])).toBe('in-sight')
+    expect(after([10_000, 'outOfSight'], [88_500, 'inSight'])).toBe('partly-in-sight')
+  })
+
+  it('says most of it as away or asleep', () => {
+    expect(after([90_000, 'outOfSight'])).toBe('out-of-sight')
+    expect(after([89_000, 'asleep'], [99_000, 'awake'])).toBe('asleep')
+  })
+
+  it('is not in sight when a look in between ended the longer time away', () => {
+    // Away 11 s with a second's look in the middle.
+    expect(after([80_000, 'outOfSight'], [94_000, 'inSight'], [95_000, 'outOfSight'])).toBe(
+      'partly-in-sight',
+    )
+    // Away 11.5 s with half a second's look near the end.
+    expect(after([80_000, 'outOfSight'], [99_000, 'inSight'], [99_500, 'outOfSight'])).toBe(
+      'partly-in-sight',
+    )
+    // Asleep for 5 s, then away for 5 s.
+    expect(
+      after([88_000, 'asleep'], [93_000, 'awake'], [93_000, 'outOfSight'], [98_000, 'inSight']),
+    ).toBe('partly-in-sight')
+  })
+})

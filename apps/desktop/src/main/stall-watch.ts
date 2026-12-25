@@ -177,6 +177,8 @@ function whatRanInIt(
 
 /** Why a late tick was not a wait anyone saw. */
 export type QuietBecause = 'asleep' | 'out-of-sight'
+/** What the app was doing over a span; in sight only when it was so all along. */
+export type AppDuring = QuietBecause | 'partly-in-sight' | 'in-sight'
 
 /**
  * Tracks the latest sleep and the latest time out of sight, so a late timer then can be told
@@ -227,6 +229,14 @@ export class WhatTheAppWasDoing {
     if (most(this.slept)) return 'asleep'
     if (most(this.hidden)) return 'out-of-sight'
     return null
+  }
+
+  /** The last `ms`. When the latest time away ended before them, every earlier one did too. */
+  overTheLast(ms: number): AppDuring {
+    const to = this.now()
+    const from = to - ms
+    const touched = [this.slept, this.hidden].some((span) => span && (span.to ?? to) > from)
+    return this.quietBetween(from, to) ?? (touched ? 'partly-in-sight' : 'in-sight')
   }
 }
 

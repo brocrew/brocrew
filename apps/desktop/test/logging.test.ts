@@ -379,25 +379,21 @@ it('writes a read’s timing lines only when it is slow, cancelled or failed, an
   expect(written.slice(-2)).toEqual(['enqueue 5', 'release 5'])
 })
 
-it('says on a slow read whether the app was in sight, and asks for no quick one', () => {
+it('says on a slow read what the app was doing meanwhile, and asks for no quick one', () => {
   const written: unknown[] = []
-  const quietFor = vi.fn(() => 'out-of-sight' as 'out-of-sight' | null)
-  const report = slowReadsOnly((phase, facts) => written.push([phase, facts['app']]), quietFor)
+  const appOverTheLast = vi.fn(() => 'partly-in-sight' as const)
+  const report = slowReadsOnly((phase, { app }) => written.push([phase, app]), appOverTheLast)
   const read = (tookUs: number) => {
     report('enqueue', { id: 1, kind: 'routes', atUs: 1_000 })
     report('release', { id: 1, kind: 'routes', atUs: 1_000 + tookUs, outcome: 'read' })
   }
   read(A_SLOW_WINDOW_READ_US - 1)
-  expect(quietFor).not.toHaveBeenCalled()
+  expect(appOverTheLast).not.toHaveBeenCalled()
   read(5_000_000)
-  expect(quietFor).toHaveBeenCalledExactlyOnceWith(5_000)
-  quietFor.mockReturnValue(null)
-  read(5_000_000)
+  expect(appOverTheLast).toHaveBeenCalledExactlyOnceWith(5_000)
   expect(written).toEqual([
     ['enqueue', undefined],
-    ['release', 'out-of-sight'],
-    ['enqueue', undefined],
-    ['release', 'in-sight'],
+    ['release', 'partly-in-sight'],
   ])
 })
 

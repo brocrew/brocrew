@@ -4,7 +4,7 @@ import { debugIsOn, logDebug } from '../logging/log'
 import { WindowReaderLifetime, WindowWorkerReader, type TimingReport } from './window-worker-reader'
 import type { WindowStoreReader } from '../database/window-read-protocol'
 import { checkpointMaker } from './window-fold-checkpoint'
-import type { QuietBecause } from '../stall-watch'
+import type { AppDuring } from '../stall-watch'
 
 /**
  * A read's timing lines are written only when it took this long, enqueue to release (card 1353).
@@ -17,12 +17,12 @@ export const A_SLOW_WINDOW_READ_US = 1_000_000
  * follows it has no enqueue, so it is written too. A line bound to no read (`busy`) is written at
  * once. The reader's own bound on pending reads bounds what is held.
  *
- * `quietFor` says what the app was doing for most of the last so many ms. macOS may slow an app down,
- * its disk reads too, only while it is not the one in front.
+ * `appOverTheLast` says what the app was doing over the last so many ms, to find out whether slow
+ * reads come from macOS slowing an app that is not in front (App Nap).
  */
 export function slowReadsOnly(
   write: TimingReport,
-  quietFor?: (ms: number) => QuietBecause | null,
+  appOverTheLast?: (ms: number) => AppDuring,
 ): TimingReport {
   const held = new Map<unknown, Parameters<TimingReport>[]>()
   return (phase, facts) => {
@@ -43,15 +43,15 @@ export function slowReadsOnly(
       typeof released !== 'number' ||
       released - enqueued >= A_SLOW_WINDOW_READ_US
     if (!slow) return
-    if (quietFor && typeof enqueued === 'number' && typeof released === 'number')
-      facts['app'] = quietFor((released - enqueued) / 1_000) ?? 'in-sight'
+    if (appOverTheLast && typeof enqueued === 'number' && typeof released === 'number')
+      facts['app'] = appOverTheLast((released - enqueued) / 1_000)
     for (const [one, its] of lines) write(one, its)
   }
 }
 
 export function startWindowReader(
   file: string,
-  quietFor?: (ms: number) => QuietBecause | null,
+  appOverTheLast?: (ms: number) => AppDuring,
 ): WindowStoreReader {
   return new WindowReaderLifetime(() => {
     const debug = debugIsOn()
@@ -69,7 +69,7 @@ export function startWindowReader(
         ? slowReadsOnly(
             (phase, facts) =>
               logDebug('window-reader-timing', phase, { pid: process.pid, workerId, ...facts }),
-            quietFor,
+            appOverTheLast,
           )
         : undefined,
     )

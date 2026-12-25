@@ -117,8 +117,8 @@ import { askingAs } from './window-read-askers'
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
 export interface RuntimeHostWiring {
   firstWindowLoad: Promise<void>
-  /** What the app was doing for most of the last so many ms, for a slow read's line. */
-  quietFor?: Parameters<typeof startWindowReader>[1]
+  /** What the app was doing over the last so many ms, for a slow read's line. */
+  appOverTheLast?: Parameters<typeof startWindowReader>[1]
   firstListAccepted: Promise<void>
   mainThreadWork: MainThreadWork
   pluginController: ReturnType<typeof productionPluginController>
@@ -279,7 +279,7 @@ export async function composeRuntimeHost(
   wiring.assertStarting?.(database)
   const stopProviderServices = new AbortController()
   app.once('will-quit', () => stopProviderServices.abort())
-  const windowReader = startWindowReader(database.name, wiring.quietFor)
+  const windowReader = startWindowReader(database.name, wiring.appOverTheLast)
   keepDraftLookups({
     exists: (sessionId) => databaseClosed() || store.recordedOne(sessionId) !== null,
     // Read before an archived asker's rows are left out of the person's lists.
