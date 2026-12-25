@@ -45,7 +45,7 @@ export const OPENCODE_CAPABILITIES: ProviderCapabilities = {
   },
   externalMcpServers: {
     state: 'available',
-    note: 'A server this agent may use is passed to OpenCode.',
+    note: 'Asks before each use.',
   },
   turnProvenance: {
     state: 'absent',

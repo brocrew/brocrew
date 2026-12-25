@@ -395,7 +395,7 @@ const settingsReady = computed(
 
             <div class="capability" data-cy="capability-external-mcp">
               <div class="row">
-                <span class="label">External tools</span>
+                <span class="label">MCP servers</span>
                 <span v-if="registry.length > 0" data-cy="external-mcp-everyones">
                   <template v-for="(server, index) in registry" :key="server.id"
                     ><template v-if="index > 0">, </template

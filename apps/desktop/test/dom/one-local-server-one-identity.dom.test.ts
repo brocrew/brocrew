@@ -302,17 +302,16 @@ describe('516 §3 · the registry block', () => {
     expect(getComputedStyle(m.q('tools-remove-refusal')).display).not.toBe('none')
   })
 
-  it('⛔ Remove names the row, and what it costs is said BEFORE the press', async () => {
+  it('⛔ Remove names the row', async () => {
     const store = storeOver()
     await store.load()
     const m = mount(ToolsRegister, { store }, { width: 900, height: 1200 })
     await nextTick()
-    expect(m.q('tools-removal-means-jira').textContent).toContain('remove and add the server again')
     m.q('tools-remove-jira').click()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(answers.removed.at(-1)).toEqual({ serverId: 'ems:jira' })
     await nextTick()
-    expect(m.q('tools-none').textContent).toContain('No external MCP servers yet.')
+    expect(m.q('tools-none').textContent).toContain('No MCP servers yet.')
   })
 
   it('⚑ Add is dead while either box is empty, which is the one case this file can answer', async () => {

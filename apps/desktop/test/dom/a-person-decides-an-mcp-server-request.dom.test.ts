@@ -94,9 +94,9 @@ describe('the person’s MCP server card', () => {
       })),
     ).toEqual([{ href: 'https://fictional.example', text: 'https://fictional.example' }])
     // The scope is on the card's face; what it means is under "What approving does".
-    expect(m.host.textContent).toContain('Available to every identity.')
+    expect(m.host.textContent).toContain('All your agents can use it.')
     expect(m.host.querySelector('.request-means')?.textContent).toContain(
-      'Checks the address before registering. Auto uses these tools without asking.',
+      "Checks the address before registering. With Auto on, agents don't ask first.",
     )
     expect(m.host.textContent).not.toContain('BroCrew has not contacted this address yet.')
   })
@@ -122,7 +122,7 @@ describe('the person’s MCP server card', () => {
     ])
     const m = mount(McpServerRequests, {})
     await nextTick()
-    expect(m.host.textContent).toContain('Available to every identity.')
+    expect(m.host.textContent).toContain('All your agents can use it.')
     expect(m.host.textContent).not.toContain('reopens Fictional note writer')
   })
 
@@ -217,7 +217,7 @@ describe('the person’s MCP server card', () => {
     supply([])
     await nextTick()
     expect(m.host.querySelector('[data-cy="tools-asked-for"]')).toBeNull()
-    expect(m.host.textContent).toContain('Registered servers')
+    expect(m.host.textContent).toContain('MCP servers')
   })
 
   it('the Waiting on you request group disappears when empty', async () => {
@@ -261,7 +261,7 @@ describe('the person’s MCP server card', () => {
     await nextTick()
     expect(m.host.querySelector('[data-cy="persons-queue-server-requests"]')).not.toBeNull()
     expect(m.host.querySelector('.request-url')?.textContent).toBe(URL)
-    expect(m.host.textContent).toContain('Available to every identity.')
+    expect(m.host.textContent).toContain('All your agents can use it.')
     m.host
       .querySelector<HTMLButtonElement>(
         '[data-cy="persons-queue-server-request-refuse-fictional-request"]',

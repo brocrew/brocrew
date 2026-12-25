@@ -1,6 +1,5 @@
 import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import { agoWords } from './clock'
-import { EXTERNAL_MCP_EVERYONE } from '../../../shared/external-mcp'
 import type {
   AgentIdentities,
   CapabilityStatus,
@@ -12,7 +11,6 @@ export interface RegisteredServer {
   readonly id: string
   readonly name: string
   readonly url: string
-  readonly reachSays: string
   readonly registeredAt: number
 }
 
@@ -23,14 +21,13 @@ export function registeredServers(identities: AgentIdentities | null): readonly 
     id: server.id,
     name: server.name,
     url: server.url,
-    reachSays: EXTERNAL_MCP_EVERYONE,
     registeredAt: server.registeredAt,
   }))
 }
 
 /** No minute clock: past the first hour these words change at most once an hour. */
 export function registeredWords(registeredAt: number, now: number): string {
-  return `Registered ${agoWords(registeredAt, now)}`
+  return `Added ${agoWords(registeredAt, now)}`
 }
 
 export interface ProviderStanding {

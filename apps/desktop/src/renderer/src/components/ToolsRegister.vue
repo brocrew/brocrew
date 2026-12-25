@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import {
+  EXTERNAL_MCP_EVERYONE_MEANS,
   EXTERNAL_MCP_NONE_YET,
   EXTERNAL_MCP_REGISTER_IS,
   EXTERNAL_MCP_REGISTER_IS_NOT_A_REPORT,
   EXTERNAL_MCP_REMOVAL_MEANS,
+  EXTERNAL_MCP_TAKES_EFFECT,
 } from '../../../shared/external-mcp'
 import type { ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import {
@@ -20,38 +22,8 @@ import LoadingCards from './LoadingCards.vue'
 import ProviderLabel from './ProviderLabel.vue'
 
 /**
- * 🔴 **The Tools register — every external server this app has registered, and what each one is**
- * (566, `564`'s smallest standalone slice, `EXT-008` §4.1).
- *
- * > ⚑ **`EXT-008` §4.1:** *"Add a Tools destination. External MCP servers are real now and
- * > registered ones need a home. The mockup has no slot for them."*
- *
- * ## ⛔ A READ, and the two refusals that make it one
- *
- * ⚠️ **`564` priced this slice as *"a read-only Tools projection over the existing external-server
- * registry, with no health claim and no Add-server action"*.** ⛔ **The health claim stays refused
- * and always will** — {@link EXTERNAL_MCP_REGISTER_IS_NOT_A_REPORT} is that refusal, said to the
- * person rather than left in a docblock. 🔴 **The Add-server action is taken, and the difference is
- * that v2.10 had no host and this app does**: `Add server…` opens
- * {@link ExternalMcpRegistry}, which `516` shipped with the real fields, the real reach radios, the
- * real collision refusal and the real *"the server was not running"* sentence. ⚑ **`566` §3 made it
- * this dispatch's call — *"if it is cheap and honest, take it"* — and the honest form was to route
- * to the flow that exists, never to draw a second one.** ⛔ v2.10 disables its button because
- * *"no credential fields, guessed product registration form or local pretend registration is
- * supplied"*; this one is not a pretend registration, it is the only one there has ever been.
- *
- * ## ⚑ What a row may show, and the four fields that are NOT on it
- *
- * ⛔ A row's fields come from {@link registeredServers}.
- * ⚠️ **v2.10's register also draws a description, a transport pill, a tool standing and reported
- * conversation links.** This product has none of the four: there is no description column, stage 1
- * is loopback HTTP and nothing else so a transport pill would be a constant, the tool list obtained
- * at registration is used for the collision check and thrown away, and a conversation link is the
- * session inventory this page refuses to be. ⛔ **Every one of those is a field to ask for, not a
- * field to invent** — `566` §6: *"if you need a field the renderer does not have, NAME it and
- * stop."* They are named in this dispatch's response.
- *
- * The register appears in Settings and keeps its existing registration action.
+ * Settings → Tools: the MCP servers a person connected, and the way to the plugins. A row is what
+ * was configured and makes no claim about whether the server is running.
  */
 const props = withDefaults(
   defineProps<{
@@ -69,13 +41,16 @@ const props = withDefaults(
      * argued in {@link registeredWords}.
      */
     now?: number
+    /** Whether Settings has a Plugins tab to open. */
+    pluginsHere?: boolean
   }>(),
-  { store: undefined, capabilities: null, now: () => Date.now() },
+  { store: undefined, capabilities: null, now: () => Date.now(), pluginsHere: false },
 )
 
 const emit = defineEmits<{
   /** ⛔ **Emitted, never performed** — the overlay is `RuntimeScreen`'s, as every overlay is. */
   addServer: []
+  openPlugins: []
 }>()
 
 const store = props.store ?? useAgentStore()
@@ -116,6 +91,17 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
       <header class="page-head">
         <div class="head-copy">
           <p data-cy="tools-register-is">{{ EXTERNAL_MCP_REGISTER_IS }}</p>
+          <p v-if="props.pluginsHere">
+            <button
+              class="bb-link"
+              type="button"
+              data-cy="tools-open-plugins"
+              @click="emit('openPlugins')"
+            >
+              Plugins
+            </button>
+            are on their own tab.
+          </p>
         </div>
         <span class="head-spacer"></span>
         <button
@@ -128,108 +114,98 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
         </button>
       </header>
 
-      <div class="tools-columns">
-        <div class="tools-main">
-          <section v-if="requested + settledHere > 0" class="band" data-cy="tools-asked-for">
-            <div class="band-bar">
-              <h2 class="bb-heading">Asked for by agents</h2>
-              <span class="band-spacer"></span>
-              <span class="count bb-chip" data-cy="tools-asked-for-count">{{ requested }}</span>
-            </div>
-            <McpServerRequests place="tools" />
-          </section>
-          <section class="band">
-            <div class="band-bar">
-              <h2 class="bb-heading">Registered servers</h2>
-              <span class="band-spacer"></span>
-              <span
-                v-if="store.loaded.value && !store.loadError.value"
-                class="count bb-chip"
-                data-cy="tools-count"
-                >{{ servers.length }}</span
-              >
-            </div>
-
-            <LoadingCards v-if="!store.loaded.value" :count="2" data-cy="tools-loading" />
-            <p
-              v-else-if="store.loadError.value"
-              class="note err"
-              data-cy="tools-load-error"
-              role="alert"
-            >
-              <svg class="icon"><use href="#i-alert" /></svg>
-              <span>{{ store.loadError.value }}</span>
-            </p>
-
-            <template v-else>
-              <p v-if="servers.length === 0" class="empty" data-cy="tools-none">
-                {{ EXTERNAL_MCP_NONE_YET }}
-              </p>
-
-              <ul v-else class="rows bb-plain-list bb-plain-list--wide" data-cy="tools-rows">
-                <li
-                  v-for="server in servers"
-                  :key="server.id"
-                  class="row bb-card"
-                  :data-cy="`tools-row-${server.name}`"
-                >
-                  <span class="row-head">
-                    <strong :data-cy="`tools-name-${server.name}`">{{ server.name }}</strong>
-                    <span class="reach bb-chip" :data-cy="`tools-reach-${server.name}`">{{
-                      server.reachSays
-                    }}</span>
-                  </span>
-                  <code class="address" :data-cy="`tools-url-${server.name}`">{{
-                    server.url
-                  }}</code>
-                  <span class="row-foot">
-                    <small :data-cy="`tools-registered-${server.name}`">{{
-                      registeredWords(server.registeredAt, props.now)
-                    }}</small>
-                  </span>
-                  <p class="remove-means" :data-cy="`tools-removal-means-${server.name}`">
-                    {{ EXTERNAL_MCP_REMOVAL_MEANS }}
-                  </p>
-                  <button
-                    type="button"
-                    class="bb-button"
-                    :disabled="removing !== null"
-                    :data-cy="`tools-remove-${server.name}`"
-                    @click="remove(server.id)"
-                  >
-                    {{ removing === server.id ? 'Removing…' : 'Remove' }}
-                  </button>
-                </li>
-              </ul>
-            </template>
-            <p v-if="removeRefusal" class="note err" role="alert" data-cy="tools-remove-refusal">
-              {{ removeRefusal }}
-            </p>
-          </section>
-        </div>
-
-        <section
-          v-if="standings.length > 0"
-          class="band provider-guide bb-card"
-          data-cy="tools-providers"
-        >
+      <div class="tools-main">
+        <section v-if="requested + settledHere > 0" class="band" data-cy="tools-asked-for">
           <div class="band-bar">
-            <h2 class="bb-heading">What each provider is handed</h2>
+            <h2 class="bb-heading">Asked for by agents</h2>
+            <span class="band-spacer"></span>
+            <span class="count bb-chip" data-cy="tools-asked-for-count">{{ requested }}</span>
           </div>
-          <div
-            v-for="standing in standings"
-            :key="standing.provider"
-            class="provider"
-            :data-cy="`tools-provider-${standing.provider}`"
+          <McpServerRequests place="tools" />
+        </section>
+        <section class="band">
+          <div class="band-bar">
+            <h2 class="bb-heading">MCP servers</h2>
+            <span class="band-spacer"></span>
+            <span
+              v-if="store.loaded.value && !store.loadError.value"
+              class="count bb-chip"
+              data-cy="tools-count"
+              >{{ servers.length }}</span
+            >
+          </div>
+
+          <LoadingCards v-if="!store.loaded.value" :count="2" data-cy="tools-loading" />
+          <p
+            v-else-if="store.loadError.value"
+            class="note err"
+            data-cy="tools-load-error"
+            role="alert"
           >
-            <strong><ProviderLabel :provider="standing.provider" /></strong>
-            <p :data-cy="`tools-provider-says-${standing.provider}`">{{ standing.says }}</p>
-          </div>
+            <svg class="icon"><use href="#i-alert" /></svg>
+            <span>{{ store.loadError.value }}</span>
+          </p>
+
+          <template v-else>
+            <p v-if="servers.length === 0" class="empty" data-cy="tools-none">
+              {{ EXTERNAL_MCP_NONE_YET }}
+            </p>
+
+            <ul v-else class="rows bb-plain-list bb-plain-list--wide" data-cy="tools-rows">
+              <li
+                v-for="server in servers"
+                :key="server.id"
+                class="row bb-card"
+                :data-cy="`tools-row-${server.name}`"
+              >
+                <span class="row-head">
+                  <strong :data-cy="`tools-name-${server.name}`">{{ server.name }}</strong>
+                </span>
+                <code class="address" :data-cy="`tools-url-${server.name}`">{{ server.url }}</code>
+                <span class="row-foot">
+                  <small :data-cy="`tools-registered-${server.name}`">{{
+                    registeredWords(server.registeredAt, props.now)
+                  }}</small>
+                </span>
+                <button
+                  type="button"
+                  class="bb-button"
+                  :disabled="removing !== null"
+                  :data-cy="`tools-remove-${server.name}`"
+                  @click="remove(server.id)"
+                >
+                  {{ removing === server.id ? 'Removing…' : 'Remove' }}
+                </button>
+              </li>
+            </ul>
+          </template>
+          <p v-if="removeRefusal" class="note err" role="alert" data-cy="tools-remove-refusal">
+            {{ removeRefusal }}
+          </p>
         </section>
       </div>
-      <p class="boundary" data-cy="tools-not-a-report">
-        {{ EXTERNAL_MCP_REGISTER_IS_NOT_A_REPORT }}
-      </p>
+
+      <details class="more" data-cy="tools-details">
+        <summary>Details</summary>
+        <template v-if="standings.length > 0">
+          <h3>When agents ask</h3>
+          <dl data-cy="tools-providers">
+            <div
+              v-for="standing in standings"
+              :key="standing.provider"
+              :data-cy="`tools-provider-${standing.provider}`"
+            >
+              <dt><ProviderLabel :provider="standing.provider" /></dt>
+              <dd :data-cy="`tools-provider-says-${standing.provider}`">{{ standing.says }}</dd>
+            </div>
+          </dl>
+        </template>
+        <p data-cy="tools-auto-means">{{ EXTERNAL_MCP_EVERYONE_MEANS }}</p>
+        <h3>Your MCP servers</h3>
+        <p data-cy="tools-not-a-report">{{ EXTERNAL_MCP_REGISTER_IS_NOT_A_REPORT }}</p>
+        <p data-cy="tools-removal-means">{{ EXTERNAL_MCP_REMOVAL_MEANS }}</p>
+        <p data-cy="tools-takes-effect">{{ EXTERNAL_MCP_TAKES_EFFECT }}</p>
+      </details>
     </div>
   </section>
 </template>
@@ -237,7 +213,6 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
 <style scoped>
 .page {
   padding: var(--space-12);
-  container-type: inline-size;
   gap: var(--space-12);
 }
 
@@ -313,11 +288,6 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
   font-size: var(--type-reading);
 }
 
-.reach {
-  color: var(--muted);
-  font-size: var(--type-caption);
-}
-
 .address {
   color: var(--text-soft);
   font-family: var(--font-mono);
@@ -335,38 +305,12 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
   gap: var(--space-2) var(--space-5);
 }
 
-.remove-means {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  line-height: var(--leading-relaxed);
-}
-
 .row > button {
   align-self: flex-start;
 }
 
-.provider {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.provider strong {
-  color: var(--text);
-  font-size: var(--type-body);
-}
-
-.provider p {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--type-small);
-  line-height: var(--leading-relaxed);
-}
-
 .empty,
-.note,
-.boundary {
+.note {
   display: flex;
   margin: 0;
   max-width: var(--measure-message);
@@ -387,36 +331,46 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
   margin-top: 1px;
 }
 
-.tools-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
-  gap: var(--space-12);
-  align-items: start;
-}
 .head-copy {
   min-width: 0;
 }
-/* The agents' requests sit above the registered servers, in the same column. */
+/* The agents' requests sit above the servers. */
 .tools-main {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: var(--space-12);
 }
-.provider-guide {
-  gap: var(--space-8);
-}
-.provider-guide .band-bar {
-  border: 0;
+/* A link inside a sentence reads at the sentence's own size. */
+.head-copy .bb-link {
   padding: 0;
+  font-size: inherit;
 }
-.provider-guide .provider + .provider {
-  padding-top: var(--space-6);
-  border-top: var(--border-width) solid var(--line);
+.more {
+  color: var(--muted);
+  font-size: var(--type-small);
+  line-height: var(--leading-relaxed);
 }
-@container (max-width: 720px) {
-  .tools-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.more summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.more h3 {
+  margin: var(--space-6) 0 var(--space-2);
+  color: var(--text);
+  font-size: var(--type-small);
+}
+.more p,
+.more dl,
+.more dd {
+  margin: 0;
+}
+.more dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+.more dt {
+  color: var(--text);
 }
 </style>

@@ -242,7 +242,7 @@ function overlayLabel(overlay: Overlay): string {
     case 'newAgent':
       return 'New agent'
     case 'externalMcpServers':
-      return 'External tools'
+      return 'Add MCP server'
     case 'agentProfile':
       return agentHeadingFor(overlay.profileSlug)
     case 'startAsAgent':

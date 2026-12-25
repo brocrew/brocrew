@@ -148,7 +148,8 @@ export const CLAUDE_CAPABILITIES: ProviderCapabilities = {
    */
   externalMcpServers: {
     state: 'available',
-    note: 'A server this identity may use is passed to the session as a known MCP server. In a conversation that asks you first, each of its tool calls asks you before it runs, whatever the server says about the tool — unless you allowed that tool for the conversation or kept a rule that allows it — and a form the server sends reaches you to answer.',
+    // Asked even for a tool the server marks as only reading.
+    note: "Asks before each use, unless you've allowed that tool.",
   },
   /**
    * An unattributed turn fails closed at the CLI's strict human-trust gates. A `peer` stamp changes nothing in what
