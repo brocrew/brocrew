@@ -169,6 +169,12 @@ const calls = (file: string, what: string): number =>
         .split('\n')
         .filter((line) => line.includes(what)).length
     : 0
+/** What an older program still keeps, all asked for; these conversations are not met. */
+const takingIn = (...lacking: string[]) => ({
+  done: Promise.resolve(),
+  lacking: new Set(lacking),
+  refused: () => false,
+})
 const installed = () => readFileSync(join(agentHostFolder(home, CONNECTION), 'server.mjs'))
 
 beforeAll(async () => {
@@ -624,10 +630,10 @@ describe.skipIf(process.platform === 'win32')(
 
     it('has the answers of an older program taken in while it still runs, and of none other', async () => {
       say('linger', 'yes')
-      const beforeReplacing = vi.fn(async () => {
+      const beforeReplacing = vi.fn(() => {
         expect(installed().equals(program.bytes)).toBe(true)
         expect(calls('systemctl.log', 'restart')).toBe(1)
-        return true
+        return takingIn()
       })
       await checkAgentHost(TARGET, program, options({ beforeReplacing }))
       await checkAgentHost(TARGET, program, options({ beforeReplacing }))
@@ -640,32 +646,38 @@ describe.skipIf(process.platform === 'win32')(
       expect(installed().equals(newer.bytes)).toBe(true)
     })
 
-    it('replaces an older program all the same once an answer has not arrived for 30 seconds', async () => {
+    it('leaves an older program that still has something for a conversation, and uses it meanwhile', async () => {
       say('linger', 'yes')
       await checkAgentHost(TARGET, program, options())
       const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
-      const beforeReplacing = vi.fn(() => {
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-        setImmediate(() => {
-          vi.advanceTimersByTime(30_000)
-          vi.useRealTimers()
-        })
-        return new Promise<boolean>(() => {})
-      })
-      expect((await checkAgentHost(TARGET, newer, options({ beforeReplacing }))).state).toBe(
-        'ready',
-      )
-      expect(beforeReplacing).toHaveBeenCalledOnce()
+      const check = (...lacking: string[]) =>
+        checkAgentHost(TARGET, newer, options({ beforeReplacing: () => takingIn(...lacking) }))
+      expect((await check('fictional-conversation')).state).toBe('ready')
+      expect(installed().equals(program.bytes)).toBe(true)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+      expect((await check()).state).toBe('ready')
       expect(installed().equals(newer.bytes)).toBe(true)
+    })
+
+    it('does not replace an older program that has something left when it does not answer just then', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      const beforeReplacing = () => {
+        rmSync(join(agentHostFolder(home, CONNECTION), 'server.sock'))
+        return takingIn('fictional-conversation')
+      }
+      await checkAgentHost(TARGET, newer, options({ beforeReplacing }))
+      expect(installed().equals(program.bytes)).toBe(true)
     })
 
     it('leaves an older program that began a turn while its answers were taken in', async () => {
       say('linger', 'yes')
       await checkAgentHost(TARGET, program, options())
       const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
-      const beforeReplacing = async () => {
+      const beforeReplacing = () => {
         say('running', '1')
-        return true
+        return takingIn()
       }
       expect((await checkAgentHost(TARGET, newer, options({ beforeReplacing }))).state).toBe(
         'ready',

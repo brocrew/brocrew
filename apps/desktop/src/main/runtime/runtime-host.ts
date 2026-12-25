@@ -7284,7 +7284,7 @@ export class RuntimeHost implements LiveHost {
     return this.serverConversations.retryDisconnected()
   }
 
-  takeInAnswersFrom(connectionId: string): Promise<boolean> {
+  takeInAnswersFrom(connectionId: string) {
     return this.serverConversations.takeInAnswersFrom(connectionId)
   }
 

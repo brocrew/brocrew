@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { checkAgentHost, agentHostModels, agentHostFrom } from './check'
 import { handedOnTheServer, serverFiles } from './files'
 import { removeAgentHost } from './install'
+import type { TakingIn } from './older-program'
 import { aServerLostBy, createRemoteRuntime } from '@brobot2/runtime/remote'
 import type { WirePrepareRequest, WirePrepareAnswer } from '../prepare-agent'
 import { agentHostBridge } from './session-link'
@@ -19,7 +20,7 @@ export function agentHostLinkOver(
   /** The folder this Mac's plugin host keeps for a plugin, when there is one. */
   pluginHome?: (plugin: string) => string | undefined,
   /** Takes in the answers a connection's agent host still keeps, before it is replaced. */
-  takeInAnswers?: (connection: string) => Promise<boolean>,
+  takeInAnswers?: (connection: string) => TakingIn,
 ) {
   const program = () => readFile(agentHostFile).then(agentHostFrom)
   return {
