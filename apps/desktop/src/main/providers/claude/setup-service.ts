@@ -1,6 +1,7 @@
 import { StringDecoder } from 'node:string_decoder'
 import { stripVTControlCharacters } from 'node:util'
 import { win32 } from 'node:path'
+import { claudeSetup } from '@brobot2/runtime/claude'
 import type {
   ProviderSetupAction,
   ProviderSetupError,
@@ -111,7 +112,15 @@ export class ClaudeSetupService {
       ...(this.current.phase === 'signed-in'
         ? { completedSignInMessage: 'Signed in with Claude Code.' }
         : {}),
+      ...(this.current.phase === 'signing-in' ? { withoutBrowser: this.withoutBrowser() } : {}),
     }
+  }
+  private withoutBrowser(): ProviderSetupState['withoutBrowser'] {
+    const { signInWithoutBrowser: command, shell } = claudeSetup(
+      this.deps.platform,
+      this.detected(),
+    )
+    return command === undefined ? undefined : { command, shell }
   }
   onState(listener: (state: ProviderSetupState) => void): () => void {
     this.listeners.add(listener)
