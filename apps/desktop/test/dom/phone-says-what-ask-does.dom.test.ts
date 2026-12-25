@@ -14,13 +14,8 @@ afterEach(() => {
 const FIRST = 'Asks before acting.'
 const NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' }
 
-it.each([
-  [
-    'codex',
-    `${FIRST} On a Mac or a Linux server, Codex works in the conversation's folder without asking.`,
-  ],
-  ['claude', FIRST],
-] as const)('says what Ask does for %s, wherever the computer is', async (provider, said) => {
+/** The phone's New conversation page, once it knows where one starts. */
+async function theNewPage(provider: Provider, chosenBefore?: 'ask' | 'auto'): Promise<HTMLElement> {
   localStorage.clear()
   const signIn = `${provider}:sign-in`
   const usable = { state: 'usable', login: 'account', expiresAt: null }
@@ -54,8 +49,8 @@ it.each([
     agentIdentities: () => ({
       identities: [],
       foldersWithoutARow: [],
-      defaultApprovalMode: 'ask',
-      defaultApprovalModeChosen: false,
+      defaultApprovalMode: chosenBefore ?? 'ask',
+      defaultApprovalModeChosen: chosenBefore !== undefined,
     }),
   }
   const mac = aPhoneWhoseMacAlsoAnswers((body) => {
@@ -70,8 +65,31 @@ it.each([
   host.querySelector<HTMLElement>('.phone-new')!.click()
   // Off until the phone knows where a new conversation starts.
   await expect.poll(() => host.querySelector('[data-cy="choose-ask"]:enabled')).not.toBeNull()
+  return host
+}
+
+const says = (host: HTMLElement) =>
+  host.querySelector('[data-cy="first-approval-description"]')?.textContent?.trim()
+
+it.each([
+  [
+    'codex',
+    `${FIRST} On a Mac or a Linux server, Codex works in the conversation's folder without asking.`,
+  ],
+  ['claude', FIRST],
+] as const)('says what Ask does for %s, wherever the computer is', async (provider, said) => {
+  const host = await theNewPage(provider)
   host.querySelector<HTMLElement>('[data-cy="choose-ask"]')!.click()
   await expect
-    .poll(() => host.querySelector('[data-cy="first-approval-description"]')?.textContent?.trim())
-    .toBe(said)
+    .poll(() => says(host))
+    .toBe(`${said} Your choice stays for new conversations; change it on your computer.`)
+})
+
+it('keeps both buttons on the phone after the first choice, on what was chosen', async () => {
+  const host = await theNewPage('claude', 'auto')
+  const pressed = (mode: string) =>
+    host.querySelector(`[data-cy="choose-${mode}"]`)?.getAttribute('aria-pressed')
+  await expect.poll(() => pressed('auto')).toBe('true')
+  expect(pressed('ask')).toBe('false')
+  expect(says(host)).toBe('Runs without asking.')
 })

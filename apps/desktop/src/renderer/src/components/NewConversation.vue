@@ -371,6 +371,14 @@ const askSays = computed(() => {
     ? askMeansByDefault(declared ? { [props.defaultProvider]: declared } : null, providerName)
     : askMeans(declared?.approvals, onAServer.value)
 })
+/** What the chosen mode does; with the first choice, that new conversations keep it. */
+const modeSays = computed(() => {
+  const says = launchMode.value === 'ask' ? askSays.value : 'Runs without asking.'
+  const where = props.touch ? 'on your computer' : 'in Settings'
+  return needsApproval.value
+    ? `${says} Your choice stays for new conversations; change it ${where}.`
+    : says
+})
 /** Read by useFrontDoorResolve through the frontDoor template ref. */
 const signInUp = computed(
   () =>
@@ -871,7 +879,7 @@ watch(
                 </div>
               </div>
 
-              <div v-if="!touch || needsApproval" class="setting" data-cy="first-approval-choice">
+              <div class="setting" data-cy="first-approval-choice">
                 <p class="governs">
                   {{ needsApproval ? 'CHOOSE HOW THIS AGENT WORKS' : 'HOW THIS AGENT WORKS' }}
                 </p>
@@ -891,7 +899,7 @@ watch(
                   </button>
                 </div>
                 <p v-if="launchMode" class="note" data-cy="first-approval-description">
-                  {{ launchMode === 'ask' ? askSays : 'Runs without asking.' }}
+                  {{ modeSays }}
                 </p>
               </div>
             </div>
