@@ -311,15 +311,16 @@ export function followTheTurnsErrors(
   const renewed = state.renewedLine
   const continued =
     event.attribution === 'app_authored' && event.appNotice === 'a-turn-continued-after-sign-in'
-  if (continued && renewed !== null) {
+  const carriedOn = event.carriesOn === true
+  if (
+    renewed !== null &&
+    (continued || (carriedOn && event.carriedOnAfterAccountChange === true))
+  ) {
+    // The refusal is over: its rows would still say that the conversation cannot go on.
     removeRows(state, state.turnErrorRows)
     renewed.line.text = `${renewed.name} sign-in changed. The agent is carrying on.`
-  } else if (event.carriesOn === true && renewed !== null) {
-    if (event.carriedOnAfterAccountChange === true) {
-      renewed.line.text = `${renewed.name} sign-in changed. The agent is carrying on.`
-    } else if (renewed.replacedCopy === true) {
-      renewed.line.text = A_RENEWED_SIGN_IN_SAYS.carriedOn(renewed.name)
-    }
+  } else if (carriedOn && renewed?.replacedCopy === true) {
+    renewed.line.text = A_RENEWED_SIGN_IN_SAYS.carriedOn(renewed.name)
   }
   state.turnErrorRows = []
   state.lastErrorEvent = null
