@@ -29,32 +29,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A landing fast-forwards main to a commit this workflow already passed on its gate branch, so
-  # that push skips the jobs below. A commit with no passing run, or a failed lookup, runs them all.
-  # Main's Code health run still saves the Linux pnpm cache that gate branches restore.
-  gated:
-    name: already passed
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    outputs:
-      passed: ${{ steps.look.outputs.passed }}
-    steps:
-      - name: Find a passing run of this commit
-        id: look
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
-          count=$(gh api "$runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success" --jq .total_count) || count=0
-          if [ "$count" -gt 0 ]; then echo passed=true >> "$GITHUB_OUTPUT"; fi
-
   plugins:
     name: plugins
-    needs: gated
-    if: ${{ !cancelled() && needs.gated.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -92,8 +68,6 @@ jobs:
 
   check:
     name: ${{ matrix.check }}
-    needs: gated
-    if: ${{ !cancelled() && needs.gated.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -127,8 +101,6 @@ jobs:
 
   test:
     name: test ${{ matrix.shard }}/${{ strategy.job-total }}
-    needs: gated
-    if: ${{ !cancelled() && needs.gated.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -174,8 +146,6 @@ jobs:
     name: dom (in groups) ${{ matrix.part }}/4
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
-    needs: gated
-    if: ${{ !cancelled() && needs.gated.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
