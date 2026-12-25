@@ -52,6 +52,7 @@ version) D exec -u walk $2 bash -c 'for f in /home/walk/.brocrew/c/*/server.mjs;
 answers) D exec $2 bash -c 'grep -E "answered|holding|caller left" /run/user/1001/turns.log | tail -2 | paste -sd"|"' ;;
 turns) D exec $2 bash -c 'grep -E "person messages" /run/user/1001/turns.log | cut -c12-900' ;;
 timers) D exec $2 bash -c 'grep -E "calls Cron|timer went off" /run/user/1001/turns.log | cut -c12-420' ;;
+looks) D exec $2 bash -c 'grep -E "person messages" /run/user/1001/turns.log | cut -c12-420' ;;
 replies) D exec $2 bash -c 'grep -E "calls |REPLIED" /run/user/1001/turns.log | cut -c12-700' ;;
 jobs) D exec $2 bash -c 'grep -E " job |tools: " /run/user/1001/turns.log | cut -c12-560' ;;
 late) sudo tc qdisc replace dev docker0 root netem delay ${2}ms limit 20000; echo "servers hear this computer ${2} ms later" ;;
