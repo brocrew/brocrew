@@ -326,6 +326,13 @@ export class AgentInputReads {
     return first
   }
 
+  /** The path of one thing handed over with a message of this conversation, by its place there. */
+  attachedPath(sessionId: string, ordinal: number, at: number): string | null {
+    const there = this.deps.store.eventsFrom(sessionId, ordinal, 1)[0]
+    if (there?.ordinal !== ordinal || there.event.type !== 'user_turn') return null
+    return there.event.attachments?.[at]?.path ?? null
+  }
+
   async whatTheModelGot(sessionId: string, ordinal: number): Promise<WhatTheModelGot> {
     const store = this.deps.store
     const row = store.recordedOne(sessionId)

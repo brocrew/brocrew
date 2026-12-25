@@ -20,6 +20,7 @@ import {
 import { THEME_SCHEME } from '../../shared/themes/css'
 import { themeAssetResponse } from '../themes/asset-protocol'
 import type { ThemeStore } from '../themes/store'
+import type { PhonePicture } from './sent-picture'
 import { phoneSession } from './phone-session'
 
 export interface PhoneAccess {
@@ -50,6 +51,8 @@ export async function servePhone(options: {
     file: { name: string; bytes: AsyncIterable<Uint8Array> },
     cwd: string,
   ) => Promise<DroppedPathVerdict[]>
+  /** The picture handed over with one message of one conversation, by its place in that message. */
+  sentPicture?: (sessionId: string, ordinal: number, at: number) => Promise<PhonePicture | null>
   port?: number
   beat?: number
 }): Promise<PhoneAccess> {
@@ -134,6 +137,20 @@ export async function servePhone(options: {
       'Content-Length': String(asset.bytes.length),
     })
     response.send(asset.bytes)
+  })
+
+  app.get('/sent/:conversation/:ordinal/:at', access.read, async (request, response) => {
+    if (!access.paired(request)) return void response.sendStatus(401)
+    const { conversation, ordinal, at } = request.params
+    const picture = await options.sentPicture?.(conversation as string, Number(ordinal), Number(at))
+    if (!picture) return void response.sendStatus(404)
+    response.set({
+      'Content-Type': picture.contentType,
+      // A sent file is never rewritten in place.
+      'Cache-Control': 'private, max-age=3600',
+    })
+    // A phone that leaves meanwhile, or a file that goes, ends this answer only.
+    await pipeline(picture.body, response).catch(() => {})
   })
 
   app.set('env', 'production')

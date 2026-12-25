@@ -176,6 +176,10 @@ export function phoneClient() {
     const query = new URLSearchParams({ ...(version ? { v: version } : {}), link })
     return `/theme/${encodeURIComponent(id)}/${file}?${query}`
   }
+  /** A picture a message handed over; the page's own sign-in goes with it. */
+  function sentPictureUrl(sessionId: string, ordinal: number, at: number): string {
+    return `/sent/${encodeURIComponent(sessionId)}/${ordinal}/${at}`
+  }
   async function handFile(file: Blob, name: string, cwd = ''): Promise<DroppedPathVerdict[]> {
     const query = new URLSearchParams({ name, cwd })
     const answer = await fetch(`/api/attachment?${query}`, {
@@ -354,6 +358,7 @@ export function phoneClient() {
       command<'decideMcpServerRequest'>({ kind: 'decideMcpServerRequest', requestId, approve }),
     readTheme,
     themeFileUrl,
+    sentPictureUrl,
     messagesOnTheirWay: () => [...messages.values()],
     whatBecameOf,
     async scan(): Promise<boolean> {
