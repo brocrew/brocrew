@@ -13,6 +13,7 @@ import {
   AUTOMATIC_CONTINUATIONS_IN_A_ROW,
 } from './wakes-and-restarts'
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import { noWordsSinceAPersonsStop } from './reconciliation-notices'
 import { SEND_A_MESSAGE_TO_CARRY_ON } from '../../error-presentation'
 import { THE_APP_ITSELF, type Caller, type RuntimeEventSink } from '../conversation-caller'
 import type { HostedSession, WordsForTheNextStart } from './hosted-session'
@@ -98,6 +99,8 @@ type CutTurnContinuationsDeps = {
   readonly store: Pick<
     SessionStore,
     | 'howATurnEnded'
+    | 'lastAskToStop'
+    | 'newestOfType'
     | 'piecesOwnedBy'
     | 'providerLimitsSeen'
     | 'restartedWorkLate'
@@ -469,6 +472,8 @@ export class CutTurnContinuations {
       const slot = this.host.slots().get(conversation)
       if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return
       if (this.host.keptStopped(conversation)) return
+      // A person's stop ended its wait for a limit, whatever it did by itself since.
+      if (noWordsSinceAPersonsStop(this.deps.store, conversation)) return
       const asItEnded = this.deps.store.howATurnEnded(conversation, turn.id)
       if (asItEnded === null || asItEnded.stopAsked || asItEnded.refused) return
       const now = this.host.now()
