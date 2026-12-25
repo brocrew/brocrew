@@ -158,7 +158,7 @@ export class ScheduledWork {
 
   /**
    * `by` is the conversation that cancels its own schedule; `null` is a person. `why` is the reason
-   * a person typed: it is sent at once, as theirs.
+   * a person typed: it goes at once, as theirs, to the one the schedule was for.
    */
   cancel(id: string, by: string | null, why?: CancelledBecause): boolean {
     const row = this.store().scheduledWork().find(id)
@@ -180,7 +180,7 @@ export class ScheduledWork {
     const what = `${row.kind === 'work' ? 'scheduled work' : 'reminder'} “${row.title}”`
     const repeats = scheduledRepeatWords(row)
     const often = repeats === undefined ? '' : ` (${repeats})`
-    const tell = (conversation: string, words: string): void => {
+    const tell = (conversation: string, words: string, atOnce: boolean): void => {
       const note = (): void =>
         void this.host.tell(
           conversation,
@@ -188,7 +188,7 @@ export class ScheduledWork {
           { appNotice: 'a-schedule-that-was-cancelled' },
         )
       // An archived conversation is not started for it: it reads it if it is ever restored.
-      if (why === undefined || this.host.isArchived(conversation)) return note()
+      if (why === undefined || !atOnce || this.host.isArchived(conversation)) return note()
       void this.host
         .say(conversation, `I cancelled ${words}${often}.\n\n${why.reason}`, why.by)
         .catch((error: unknown) => {
@@ -197,11 +197,12 @@ export class ScheduledWork {
         })
     }
     const forAnother = target !== null && target !== maker
+    // Made for another, the reason is for that one: its maker reads it with its next input.
     if (maker !== canceller)
-      tell(maker, `your ${what}${forAnother ? ` for ${this.host.named(target)}` : ''}`)
+      tell(maker, `your ${what}${forAnother ? ` for ${this.host.named(target)}` : ''}`, !forAnother)
     if (forAnother && target !== canceller) {
       const from = maker === canceller ? 'it' : this.host.named(maker)
-      tell(target, `the ${what} that ${from} made for you`)
+      tell(target, `the ${what} that ${from} made for you`, true)
     }
   }
 

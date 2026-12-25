@@ -273,7 +273,7 @@ import type {
   SessionRef,
 } from '@brobot2/runtime'
 import { TurnInProgress, type AgentToolset, type AgentToolAnswer } from '@brobot2/runtime'
-import { ServerNotReached } from '@brobot2/runtime/remote'
+import { aServerNotReached, mayHaveArrived, ServerNotReached } from '@brobot2/runtime/remote'
 import {
   onAServer,
   providerDescriptor,
@@ -2130,7 +2130,19 @@ export class RuntimeHost implements LiveHost {
     checkSchedule: () => this.workReconciler?.checkScheduledWork(),
     ledger: () => this.ledgerWrites,
     tell: (...args) => this.pieceEndings.holdANoticeForItsNextInput(...args),
-    say: (conversation, words, by) => this.send(conversation, words, by),
+    say: async (conversation, words, by) => {
+      try {
+        await this.send(conversation, words, by)
+      } catch (error) {
+        if (aServerNotReached(error) === null || mayHaveArrived(error)) throw error
+        // Held as the person's own, it goes by itself once the server is met again.
+        await this.serviceStarts.keptUntilItStarts(conversation, words, {}, 'work', {
+          by,
+          says: WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
+          attachments: [],
+        })
+      }
+    },
     isArchived: (conversation) => this.isArchivedOrBeing(conversation),
     brief: (...args) => this.givenWork.briefForTheNextStart(...args),
     give: (target, ...args) =>
