@@ -531,6 +531,19 @@ const panelToggleName = computed(() =>
   color: inherit;
 }
 
+/* The bar is the frame's, also where the page below it is light. */
+.session-header.compact .header-back {
+  color: var(--frame-accent-text);
+}
+
+.session-header.compact .now {
+  color: var(--frame-muted);
+}
+
+.session-header.compact .now :deep(.label) {
+  color: var(--frame-text-soft);
+}
+
 .session-header.compact :is(.provider-chip, .pending-tag, .liveness) {
   color: var(--frame-ink, var(--chrome-text));
 }
