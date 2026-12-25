@@ -37,6 +37,10 @@ import type {
   WorkOutOf,
 } from './work-records'
 
+/** How long a send waits for the list of helpers in the turn block before it goes without it. */
+const TURN_BLOCK_WAIT_MS = 2_000
+const PAST = Symbol('the limit passed')
+
 interface WorkReadSources {
   readonly currentStore: () => Pick<
     SessionStore,
@@ -442,41 +446,65 @@ export class WorkReads {
       },
     })
     const incomplete = (): PreparedTurnBlock => atUse(incompleteTurnBlock(), () => false)
-    for (let attempt = 0; attempt < 2; attempt++) {
-      this.sources.checkCommitted()
-      const before = cache.sample(query)
-      if (before === null) return incomplete()
-      const identities = new Map<string, readonly string[]>()
-      const checks: (() => boolean)[] = []
-      const facts = await this.factsForTheTurnBlock(
-        conversation,
-        currentPiece,
-        async (giver, after) => {
-          const read = await cache.readAtStamp({
-            kind: 'turn-block-candidates',
-            sessionId: giver,
-            after,
-          })
-          if (read === undefined) throw new Error('turn helper reader unavailable')
-          checks.push(read.unmoved)
-          if (read.result.kind !== 'turn-block-candidates')
-            throw new Error('unexpected turn helper answer')
-          return read.result.rows
-        },
-        identities,
-      )
-      const unmoved = () => {
+    // The wait is bounded as a whole: past the limit the turn goes with the incomplete block, and
+    // the reads still to come are not asked.
+    const startedAt = Date.now()
+    let reads = 0
+    let past = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const limit = new Promise<typeof PAST>((resolve) => {
+      timer = setTimeout(() => resolve(PAST), TURN_BLOCK_WAIT_MS)
+    })
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
         this.sources.checkCommitted()
-        return (
-          sameWindowWriter(before, cache.sample(query)) &&
-          checks.every((check) => check()) &&
-          [...identities].every(([id, ids]) => {
-            const now = this.sources.idsForTurnRead(id)
-            return now.length === ids.length && now.every((one, at) => one === ids[at])
-          })
+        const before = cache.sample(query)
+        if (before === null) return incomplete()
+        const identities = new Map<string, readonly string[]>()
+        const checks: (() => boolean)[] = []
+        const reading = this.factsForTheTurnBlock(
+          conversation,
+          currentPiece,
+          async (giver, after) => {
+            if (past) throw new Error('turn block limit passed')
+            reads += 1
+            const read = await cache.readAtStamp({
+              kind: 'turn-block-candidates',
+              sessionId: giver,
+              after,
+            })
+            if (read === undefined) throw new Error('turn helper reader unavailable')
+            checks.push(read.unmoved)
+            if (read.result.kind !== 'turn-block-candidates')
+              throw new Error('unexpected turn helper answer')
+            return read.result.rows
+          },
+          identities,
         )
+        reading.catch(() => undefined)
+        const facts = await Promise.race([reading, limit])
+        if (facts === PAST) {
+          past = true
+          console.warn(
+            `turn block limit passed for ${conversation} after ${reads} reads in ${Date.now() - startedAt} ms`,
+          )
+          return incomplete()
+        }
+        const unmoved = () => {
+          this.sources.checkCommitted()
+          return (
+            sameWindowWriter(before, cache.sample(query)) &&
+            checks.every((check) => check()) &&
+            [...identities].every(([id, ids]) => {
+              const now = this.sources.idsForTurnRead(id)
+              return now.length === ids.length && now.every((one, at) => one === ids[at])
+            })
+          )
+        }
+        if (unmoved()) return atUse(facts, unmoved)
       }
-      if (unmoved()) return atUse(facts, unmoved)
+    } finally {
+      clearTimeout(timer)
     }
     // None of the mixed pages may escape. The established incomplete block keeps the turn usable.
     return incomplete()
