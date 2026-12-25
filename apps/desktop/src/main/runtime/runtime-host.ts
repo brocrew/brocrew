@@ -7003,8 +7003,8 @@ export class RuntimeHost implements LiveHost {
       theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
       afterWhatArrivedFirst: (sessionId, deliver) =>
         this.deliveryAndWindow.afterWhatArrivedFirst(sessionId, deliver),
-      sendAs: (sessionId, text, by, attachments, how) =>
-        this.sendBlock.sendAs(sessionId, text, by, attachments, how),
+      sendAs: (...args) => this.sendBlock.sendAs(...args),
+      queueAs: (...args) => this.queuedDeliveries.queueAs(...args),
       recordedHandover: (sessionId, sink) =>
         this.windowLooksAndClaims.recordedHandover(sessionId, sink),
       attachHeldSession: (sessionId, sink, how) =>
