@@ -26,6 +26,7 @@ import type {
   ScheduledWorkCancellation,
 } from '../shared/scheduled-work-contract'
 import type { PersonsQueueAnswer } from '../shared/persons-published'
+import { isAfterTheUpdate, type AfterTheUpdate } from '../shared/updates'
 import { providerSetupBridge } from './provider-setup'
 import type { RulesBaseline } from '../shared/agent-rules'
 import type { OwnNoteSave } from '../shared/own-notes'
@@ -751,9 +752,9 @@ const api = Object.freeze({
     }
   },
   /** See {@link APP_CLOSING_CHANNEL}. */
-  onClosing: (listener: (toUpdate: boolean) => void): (() => void) => {
+  onClosing: (listener: (toUpdate: AfterTheUpdate | false) => void): (() => void) => {
     const forward = (_event: IpcRendererEvent, toUpdate: unknown): void =>
-      listener(toUpdate === true)
+      listener(isAfterTheUpdate(toUpdate) ? toUpdate : false)
     ipcRenderer.on(APP_CLOSING_CHANNEL, forward)
     return () => {
       ipcRenderer.off(APP_CLOSING_CHANNEL, forward)

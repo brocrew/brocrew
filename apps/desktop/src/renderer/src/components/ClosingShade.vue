@@ -24,9 +24,9 @@
  * implies a duration nobody can predict. The sentence says what is happening; the window going away
  * says when it is done.
  */
-import { COMES_BACK_BY_ITSELF } from '../../../shared/updates'
+import { afterTheUpdateSays, type AfterTheUpdate } from '../../../shared/updates'
 
-defineProps<{ updating?: boolean }>()
+defineProps<{ updating?: AfterTheUpdate | false }>()
 </script>
 
 <template>
@@ -39,7 +39,9 @@ defineProps<{ updating?: boolean }>()
       <p class="closing-title">{{ updating ? 'BroCrew is updating' : 'BroCrew is closing' }}</p>
       <p class="closing-detail">
         {{
-          updating ? COMES_BACK_BY_ITSELF : 'Stopping your agents and finishing their transcripts.'
+          updating
+            ? afterTheUpdateSays(updating)
+            : 'Stopping your agents and finishing their transcripts.'
         }}
       </p>
     </div>

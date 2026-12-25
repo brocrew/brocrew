@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { ClientApi } from '../../shared/client-api'
+import type { AfterTheUpdate } from '../../shared/updates'
 import { desktopProviderApi } from './client-provider/window'
 
 /**
@@ -9,7 +10,7 @@ import { desktopProviderApi } from './client-provider/window'
  * @returns the unsubscribe.
  */
 export function watchClosing(
-  onClosing: (toUpdate: boolean) => void,
+  onClosing: (toUpdate: AfterTheUpdate | false) => void,
   client: ClientApi = desktopProviderApi,
 ): () => void {
   return client.desktop.onClosing(onClosing)

@@ -3,7 +3,7 @@ import { join, win32 } from 'node:path'
 import { autoUpdater as nativeUpdater, BrowserWindow, dialog } from 'electron'
 import type { App } from 'electron'
 import type { AppUpdater, BaseUpdater } from 'electron-updater'
-import { UPDATES_CHANNELS } from '../shared/updates'
+import { UPDATES_CHANNELS, type AfterTheUpdate } from '../shared/updates'
 import { shownVersion } from './build-identity'
 import { freeBytesOn } from './archive/native-io'
 import { defaultDataFolder, workspaceOf } from './data-folder'
@@ -64,8 +64,8 @@ export function startUpdates(options: {
   workspaceUpdates: ReturnType<typeof workspaceUpdate>
   relaunching(): boolean
   finishQuit(): boolean
-  /** Whether a close now is for an update, after which the app opens again by itself. */
-  closingToUpdate(): boolean
+  /** Whether a close now is for an update, and how the app comes back after it. */
+  closingToUpdate(): AfterTheUpdate | false
 } {
   const { app } = options
   const feed = app.isPackaged ? feedOfTheApp(join(process.resourcesPath, 'app-update.yml')) : null
@@ -206,6 +206,9 @@ export function startUpdates(options: {
     otherDataFolder(userData, defaultDataFolder(app.getPath('appData'))) === null,
   )
   let installerStarted = false
+  /** The default workspace of an install in Program Files: its installer is shown, not run silently. */
+  const installerShows = (): boolean =>
+    wayBack.on !== 'a-folder' && installedForAllUsers(process.execPath, process.env)
   // Started once our own shutdown is done, not from Electron's `quit`: a slow Electron exit is
   // stopped by the last-resort closer before that event, and no installer would ever start.
   const startTheInstallerOnce = (): void => {
@@ -216,7 +219,7 @@ export function startUpdates(options: {
     // workspace's all-users install shows the installer, so its administrator prompt is seen.
     let args: readonly string[] | null = null
     if (wayBack.on === 'a-folder') args = installerArgsFor(wayBack.folder)
-    else if (installedForAllUsers(process.execPath, process.env)) args = SHOWN_INSTALLER_ARGS
+    else if (installerShows()) args = SHOWN_INSTALLER_ARGS
     if (installer === null || args === null) {
       silently()
       return
@@ -238,6 +241,7 @@ export function startUpdates(options: {
 
   const updates = createUpdates({
     updateNow: process.platform === 'darwin',
+    installerShows: () => process.platform === 'win32' && installerShows(),
     version: shownVersion(app.getVersion(), app.isPackaged),
     notHere: !app.isPackaged ? 'a-development-build' : feed === null ? 'no-release-feed' : null,
     settings: {
@@ -382,7 +386,11 @@ export function startUpdates(options: {
       return true
     },
     closingToUpdate: () =>
-      nativeInstallOnQuit || installOnTheWayOut || workspaceUpdates.details().owner !== null,
+      installOnTheWayOut && installerShows()
+        ? 'an-installer-shows'
+        : nativeInstallOnQuit || installOnTheWayOut || workspaceUpdates.details().owner !== null
+          ? 'it-opens-by-itself'
+          : false,
     stop,
     drain: () => {
       stop()

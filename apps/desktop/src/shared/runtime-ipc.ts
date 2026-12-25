@@ -529,7 +529,8 @@ export const RUNTIME_EVENT_CHANNEL = 'runtime:event'
  *
  * ⚠️ **A channel of its own, and not a `RuntimeEvent`.** Nothing about it belongs to a session — it
  * is the APPLICATION ending, which is exactly the scope `RUNTIME_EVENT_CHANNEL` does not have — and
- * its one argument says whether the app closes for an update, and so opens again by itself.
+ * its one argument says whether the app closes for an update, and how it comes back: by itself, or
+ * by an installer a person goes through.
  * `RUNTIME_LIVENESS_CHANNEL` is the shape being followed and the note above it is the argument.
  *
  * ⚑ **Never withdrawn.** A quit that has begun is not cancellable — `before-quit` has already been

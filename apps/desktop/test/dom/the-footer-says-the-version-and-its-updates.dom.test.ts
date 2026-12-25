@@ -305,6 +305,20 @@ describe('B2 · the menu, state by state', () => {
     )
   })
 
+  it('⚑ waiting to restart · where an installer shows, it does not promise BroCrew opens by itself', async () => {
+    const { m } = await menuIn(
+      {
+        kind: 'waiting-to-restart',
+        version: '0.2.0',
+        stops: { conversations: [], otherWorkspaces: null },
+      },
+      { installerShows: true },
+    )
+    expect(text(m.q('updates-state'))).toBe(
+      'BroCrew restarts to update to 0.2.0 once nothing is running. It closes and an installer opens. Allow it, then press Finish at the end. Cancel',
+    )
+  })
+
   it('🔴 error · its message, plainly, and Check again', async () => {
     const { m, fake } = await menuIn({
       kind: 'error',

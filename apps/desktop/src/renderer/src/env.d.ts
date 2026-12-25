@@ -5,6 +5,7 @@ import type { RecoveryRetentionClient } from '../../shared/recovery-retention'
 import type { PluginsClient } from '../../shared/plugin-settings'
 import type { DockLabel, DockLabelChange } from '../../shared/dock-label'
 import type { PhoneAccessClient } from '../../shared/phone-access-setting'
+import type { AfterTheUpdate } from '../../shared/updates'
 /// <reference types="vite/client" />
 import type { AppInfo } from '@brobot2/shared'
 import type {
@@ -118,10 +119,10 @@ declare global {
        * 🔴 **The app is closing** (271 §2) — subscribe, and unsubscribe with the returned function.
        *
        * ⚠️ **It is never withdrawn**: a quit that has begun cannot be cancelled, so a listener that
-       * saw it may treat the app as ending for good. `toUpdate` says the app opens again by itself;
-       * it arrives again as `false` when that update is given up.
+       * saw it may treat the app as ending for good. `toUpdate` says how the app comes back after
+       * an update; it arrives again as `false` when that update is given up.
        */
-      onClosing: (listener: (toUpdate: boolean) => void) => () => void
+      onClosing: (listener: (toUpdate: AfterTheUpdate | false) => void) => () => void
       runtime: RuntimeBridge
       /**
        * 🔴 **A2 — workspaces** (`main/workspaces.ts` decides). ⛔ None of this chooses where

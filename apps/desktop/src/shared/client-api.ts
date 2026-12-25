@@ -8,6 +8,7 @@ import type { DockLabelClient } from './dock-label'
 import type { ClientAgentApi } from './client-agent-api'
 import type { StorageBridge } from './storage'
 import type { WorkspacesClient } from './workspaces'
+import type { AfterTheUpdate } from './updates'
 import type { ThemesBridge } from './theme-library'
 import type { UpdatesBridge } from './updates'
 import type { ChosenCwd } from './runtime-ipc'
@@ -20,7 +21,7 @@ import type { ScheduledWorkClient } from './scheduled-work-contract'
 export interface ClientDesktopApi {
   chooseBundle(): Promise<string | null>
   chooseCwd(): Promise<ChosenCwd>
-  onClosing(listener: (toUpdate: boolean) => void): () => void
+  onClosing(listener: (toUpdate: AfterTheUpdate | false) => void): () => void
   readonly updates: UpdatesBridge
   getAppInfo(): Promise<AppInfo>
   onNavigate(listener: (direction: 'back' | 'forward') => void): () => void

@@ -29,9 +29,25 @@ export interface WhatARestartWouldStop {
   readonly otherWorkspaces: number | null
 }
 
+/**
+ * How BroCrew comes back after it closed to update. A Windows install in Program Files shows its
+ * installer, which asks for an administrator and ends on a page the person presses; every other
+ * install opens again by itself.
+ */
+export type AfterTheUpdate = 'it-opens-by-itself' | 'an-installer-shows'
+
 /** What a person reads once they chose to update, until the window is gone. */
-export const COMES_BACK_BY_ITSELF =
-  'It closes and opens again by itself. This can take a minute or two.'
+const COMES_BACK_BY_ITSELF = 'It closes and opens again by itself. This can take a minute or two.'
+
+/** The same, where the installer shows: nobody should wait for BroCrew to open by itself. */
+const AN_INSTALLER_SHOWS =
+  'It closes and an installer opens. Allow it, then press Finish at the end.'
+
+export const afterTheUpdateSays = (how: AfterTheUpdate): string =>
+  how === 'an-installer-shows' ? AN_INSTALLER_SHOWS : COMES_BACK_BY_ITSELF
+
+export const isAfterTheUpdate = (said: unknown): said is AfterTheUpdate =>
+  said === 'it-opens-by-itself' || said === 'an-installer-shows'
 
 /** Where an update stands. */
 export type UpdateState =
@@ -61,6 +77,8 @@ export type UpdateState =
 /** What `updates:read` answers, and `updates:changed` carries. */
 export interface UpdatesSnapshot {
   readonly updateNow?: boolean
+  /** Present when updating shows an installer to press through, instead of opening by itself. */
+  readonly installerShows?: true
   /** This BroBot's version. */
   readonly version: string
   /** Whether it checks by itself, at launch and once a day. A person can always check now. */

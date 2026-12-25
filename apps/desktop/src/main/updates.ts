@@ -23,6 +23,8 @@ export interface FoundUpdate {
 
 export interface UpdatesDeps {
   readonly updateNow?: boolean
+  /** Whether updating shows an installer to press through, rather than opening again by itself. */
+  readonly installerShows?: () => boolean
   readonly version: string
   /** Why this build never checks, or null when it does. */
   readonly notHere: 'a-development-build' | 'no-release-feed' | null
@@ -203,6 +205,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     const settings = deps.settings.read()
     return {
       ...(deps.updateNow ? { updateNow: true } : {}),
+      ...(deps.installerShows?.() ? { installerShows: true as const } : {}),
       version: deps.version,
       checkAutomatically: settings.checkAutomatically,
       state,
