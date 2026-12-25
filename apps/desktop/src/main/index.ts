@@ -24,7 +24,7 @@ import { clearHttpCache } from './storage/cache'
 import { registerStorageIpc } from './storage/ipc'
 import { registerVoiceIpc } from './voice/ipc'
 import { VoiceService } from './voice/service'
-import { runVoiceHelper } from './voice/engine'
+import { voiceHelperOf } from './voice/helper'
 import { databaseFile } from './recovery/layout'
 import { aListingAsk, theListingAnswered } from './runtime/window-listing-postings'
 import { createRetainedRecoveryCopies } from './retained-recovery-copies'
@@ -444,13 +444,7 @@ function registerIpc(
   }
   stopVoiceIpc = registerVoiceIpc(
     ipcMain,
-    new VoiceService((state) => {
-      if (process.platform !== 'darwin') throw new Error('Voice input requires macOS')
-      const binary = app.isPackaged
-        ? join(process.resourcesPath, '..', 'Helpers', 'brocrew-voice')
-        : join(app.getAppPath(), 'resources', 'voice', process.arch, 'brocrew-voice')
-      return runVoiceHelper(binary, state)
-    }),
+    new VoiceService(voiceHelperOf(app)),
     (event) =>
       appWindows.isStorageWindow(event.sender) &&
       !event.sender.isDestroyed() &&
