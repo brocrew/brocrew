@@ -1,0 +1,64 @@
+# Scratch (never merged): the update on a Program Files install when the permission question is refused or can't be answered.
+name: Permission walk (Windows)
+on:
+  push:
+    tags: ['permission-walk-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  walk:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { build: main, run: '51744829292', mode: standard-deny }
+          - { build: main, run: '51744829292', mode: admin-no }
+          - { build: main, run: '51744829292', mode: admin-yes }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: src
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: The main build
+        if: ${{ matrix.run != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: brobot2-windows
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+          path: C:\pm\artifact
+      - name: The installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /c/pm
+          if [ "${{ matrix.build }}" = "main" ]; then
+            cp "$(find /c/pm/artifact -name '*.exe' | head -1)" /c/pm/in.exe
+            echo "VERSION=0.2.99" >> "$GITHUB_ENV"
+          else
+            curl -fsSL -o /c/pm/in.exe https://github.com/brocrew/brocrew/releases/download/v0.2.82/BroCrew-Setup-0.2.82-x64.exe
+            echo "VERSION=0.2.82" >> "$GITHUB_ENV"
+          fi
+      - name: Walk
+        timeout-minutes: 18
+        shell: pwsh
+        run: node walk/permission.mjs --installer C:\pm\in.exe --version $env:VERSION --mode ${{ matrix.mode }} --evidence C:\pm\out
+      - name: Keep what was seen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: permission-${{ matrix.build }}-${{ matrix.mode }}
+          path: C:\pm\out
+          if-no-files-found: warn
+          retention-days: 7
