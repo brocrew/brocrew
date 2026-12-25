@@ -33,7 +33,6 @@ const SETUP: ProviderSetupState = {
   available: true,
   phase: 'idle',
   progress: '',
-  authUrl: null,
   error: null,
   details: null,
   exitCode: null,
@@ -68,7 +67,6 @@ function fixture(initial: AuthState = READY) {
         ...SETUP,
         phase: 'signing-in',
         progress: 'Finish signing in in your browser.',
-        authUrl: 'https://claude.ai/oauth/authorize?response_type=code&state=fictional',
       }
       for (const listener of setupListeners) listener(setup)
       return { ok: true }
@@ -233,9 +231,7 @@ describe('Claude recovery on the real Providers page', () => {
     action.click()
     await settle()
     expect(api.providerSetup.signIn).toHaveBeenCalledExactlyOnceWith('claude')
-    expect(m.q('native-sign-in-link').getAttribute('href')).toContain(
-      'https://claude.ai/oauth/authorize',
-    )
+    expect(m.q('native-setup-progress').innerText).toBe('Finish signing in in your browser.')
   })
 
   it('a rejection notice replaces Ready and keeps the native recovery action enabled', async () => {

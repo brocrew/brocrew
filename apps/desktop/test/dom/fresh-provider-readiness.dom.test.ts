@@ -100,7 +100,6 @@ function fixture(
     available: true,
     phase: 'idle',
     progress: '',
-    authUrl: null,
     error: null,
     details: null,
     exitCode: null,
