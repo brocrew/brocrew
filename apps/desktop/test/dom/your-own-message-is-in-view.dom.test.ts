@@ -122,3 +122,48 @@ it.each(SCREENS)('words from other agents move nobody, $width wide', async (scre
   expect(m.q('transcript').scrollTop).toBe(at)
   expect(fromEnd()).toBeGreaterThan(500)
 })
+
+it.each(
+  SCREENS.flatMap((screen) => [
+    { ...screen, first: 'the font' },
+    { ...screen, first: 'the scroll' },
+  ]),
+)(
+  'the end stays in view when the font arrives after the text, and $first says so first, $width wide',
+  async (screen) => {
+    const { m, fromEnd, arrives } = await scrolledUp(screen)
+    m.q('send-prompt').click()
+    await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+    // A wider font: every line wraps again, and nothing else says so. The browser moves the box along
+    // some of the way, or all of it; here it doesn't, so that the follow has to.
+    m.q('transcript').style.overflowAnchor = 'none'
+    m.q('transcript').style.letterSpacing = '8px'
+    expect(fromEnd()).toBeGreaterThan(40)
+    // The browser can tell of the follow's own move to the end before it tells of the font.
+    if (screen.first === 'the scroll') {
+      const loading = vi.spyOn(document.fonts, 'status', 'get').mockReturnValue('loading')
+      m.q('transcript').dispatchEvent(new Event('scroll'))
+      loading.mockRestore()
+    }
+    document.fonts.dispatchEvent(new FontFaceSetLoadEvent('loadingdone'))
+    await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+    await arrives({ type: 'assistant_message', text: 'Then you bake it. '.repeat(60) })
+    await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+  },
+)
+
+it.each(SCREENS)(
+  'a reader who scrolls up as the font arrives is left there, $width wide',
+  async (screen) => {
+    const { m, fromEnd } = await scrolledUp(screen)
+    m.q('send-prompt').click()
+    await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+    const box = m.q('transcript')
+    box.scrollTop -= 500
+    const at = box.scrollTop
+    // Before the browser has told anybody about the scroll.
+    document.fonts.dispatchEvent(new FontFaceSetLoadEvent('loadingdone'))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(box.scrollTop).toBe(at)
+  },
+)
