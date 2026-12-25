@@ -203,6 +203,8 @@ describe('the source census — a new durable write under userData must not slip
       'recovery',
       'themes',
       'test-start',
+      // Any program keeps a folder of this name for throwaway files.
+      'tmp',
       'active-theme.json',
       'dock-label.json',
       'transcript-retention.json',
