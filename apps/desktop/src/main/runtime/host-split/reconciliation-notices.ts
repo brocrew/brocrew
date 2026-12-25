@@ -114,6 +114,18 @@ export function aPersonsStopStands(
   return stop?.by === 'a-person' && (store.whenAPersonLastWrote(target) ?? -1) <= stop.at
 }
 
+/**
+ * Whether a person asked this conversation to stop and no words have reached it since, anyone's. A
+ * turn its provider starts by itself brings none.
+ */
+export function noWordsSinceAPersonsStop(
+  store: Pick<SessionStore, 'lastAskToStop' | 'newestOfType'>,
+  target: string,
+): boolean {
+  const stop = store.lastAskToStop(target)
+  return stop?.by === 'a-person' && (store.newestOfType?.(target, 'user_turn')?.at ?? -1) <= stop.at
+}
+
 /** Reconciliation reads and the notices they drive. */
 export class ReconciliationNotices {
   constructor(

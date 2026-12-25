@@ -7,7 +7,7 @@ import type {
   WindowReadQuery,
   WindowReadResult,
 } from '../../database/index'
-import { ReconciliationNotices } from './reconciliation-notices'
+import { noWordsSinceAPersonsStop, ReconciliationNotices } from './reconciliation-notices'
 import { describeConversation } from '../../../shared/conversation-address'
 import { toldOf } from '../../../shared/stalled-work'
 import type { ProviderFailureEvidence } from '../../db/session-store'
@@ -882,6 +882,15 @@ export class Reconciliation {
       this.deps.store.theNewestTurn(work.owner) === cut.turn &&
       piecesOn(cut.turn).includes(work.piece)
     ) {
+      // A person's stop is theirs, not a recovery the app declined: work a person gave shows as
+      // stopped, and work an agent gave is among the stops. The app ends a cut as stopped by itself
+      // too, when it lets held words go, and somebody has to see that.
+      if (
+        typeof cut.state === 'object' &&
+        cut.state.ended === 'stopped' &&
+        noWordsSinceAPersonsStop(this.deps.store, work.owner)
+      )
+        return work.givenBy === null ? { kind: 'stopped', since: cut.at } : null
       const failed =
         typeof cut.state === 'object' &&
         ['start-failed', 'start-uncertain', 'never-queued', 'handover-uncertain'].includes(

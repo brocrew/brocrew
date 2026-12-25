@@ -26,6 +26,7 @@ import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
 import { type NotContinuedBecause } from '../../turns-the-app-cut-file'
 import { TOLD_ABOUT_A_SERVER_REQUEST } from './server-requests'
 import { aPersonsOwn } from './whose-words'
+import { noWordsSinceAPersonsStop } from './reconciliation-notices'
 import { ITS_PIECE_HAD_ENDED, isANoticeForItsNextInput, isRunnableHeldMessage } from './deliveries'
 import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
 import { type SessionSlot, onItsWayOut } from './session-slot'
@@ -328,11 +329,8 @@ export class HeldQueue {
       ({ authorship }) => authorship.appNotice !== 'background-work-that-ended-in-a-pause',
     )
     if (others || runnable.length === 0) return others
-    const { store } = this.deps
-    const stop = store.lastAskToStop(sessionId)
-    const words = store.newestOfType?.(sessionId, 'user_turn')
     return !(
-      (stop?.by === 'a-person' && (words?.at ?? -1) <= stop.at) ||
+      noWordsSinceAPersonsStop(this.deps.store, sessionId) ||
       this.host.wasClosedSinceItsWords(sessionId)
     )
   }

@@ -3,6 +3,7 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it, vi } from 'vitest'
 import { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 import { THE_APP_ITSELF } from './helpers/giver-notice-host'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { aTurnTheAppCutText } from '../src/main/runtime/host-split/wakes-and-restarts'
 import { turnsTheAppCutIn } from '../src/main/turns-the-app-cut-file'
 import {
@@ -429,6 +430,14 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     const anHour = 60 * 60_000
     const limited = { limitLookMs: LIMIT_LOOK } as const
 
+    /** What Waiting on you lists of its work, once the app has looked at it. */
+    const waitingOnYou = async (): Promise<string[]> => {
+      await (
+        now.host as unknown as { workReconciler: { run(): Promise<void> } }
+      ).workReconciler.run()
+      return now.host.workIncidentsForAPerson().rows.map((one) => one.kind)
+    }
+
     it('is continued once its limit resets, on the life still running', async () => {
       const a = await aTurnRunsIn(limited)
       const resetsAt = itsTurnMeetsTheLimit(a, anHour)
@@ -502,6 +511,8 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         expect(stateOf(a)).toEqual({ ended: 'stopped' })
         expect(now.store.lastAskToStop(a)).toMatchObject({ by: 'a-person' })
         expect(saysItWaitsForWords(a)).toBe(1)
+        // Listed as stopped, once: not again as a recovery nobody picked up.
+        expect(await waitingOnYou()).toEqual(['stopped'])
         const before = ledger(a).filter((one) => one.type === 'user_turn').length
         const sent = await now.host.startAndSend(a, 'go on, please', window)
         expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
@@ -554,6 +565,81 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await waitFor(() => turns().join().includes('the lawn'), 'the new words to go in')
       expect(turns().join()).toMatch(/The pots are watered\.[^]*and the lawn\?/)
       expect(now.store.messagesWaitingIn(a)).toEqual([])
+    })
+
+    it('⛔ Stop now stays: a turn it starts by itself after Resume meets the limit, and nothing goes on at the reset', async () => {
+      const a = await aTurnRunsIn(limited)
+      itsTurnMeetsTheLimit(a, anHour)
+      await settle()
+      await now.host.pause('stopTurns', window)
+      await now.host.pause('resume', window)
+      const stopped = now.store.theNewestTurn(a)
+      // As Claude does when a background command ends.
+      ;(
+        itsHandle(a) as unknown as { machine: { noteProviderWork(): void } }
+      ).machine.noteProviderWork()
+      await settle()
+      expect(now.store.theNewestTurn(a)).not.toBe(stopped)
+      const resetsAt = itsTurnMeetsTheLimit(a, anHour)
+      await settle()
+      setClock(resetsAt + 1_000)
+      await new Promise((resolve) => setTimeout(resolve, 4 * LIMIT_LOOK + 4 * LIMIT_GAP + 400))
+      await settle()
+      expect(continuations(a)).toEqual([])
+      expect(stateOf(a)).toEqual({ ended: 'stopped' })
+    })
+
+    it('a person who writes after Stop now ends the stop: the next limit is waited for as before', async () => {
+      const a = await aTurnRunsIn(limited)
+      itsTurnMeetsTheLimit(a, anHour)
+      await settle()
+      await now.host.pause('stopTurns', window)
+      await now.host.pause('resume', window)
+      await now.host.send(a, 'go on, please', window)
+      await settle()
+      const resetsAt = itsTurnMeetsTheLimit(a, anHour)
+      await settle()
+      expect(stateOf(a)).toBe('pending')
+      setClock(resetsAt + 1_000)
+      await waitFor(() => continuations(a).length === 1, 'the continuation')
+    })
+
+    it('words another agent writes after Stop now end the stop: the next limit is waited for', async () => {
+      const a = await aTurnRunsIn(limited)
+      const firstReset = itsTurnMeetsTheLimit(a, anHour)
+      await settle()
+      await now.host.pause('stopTurns', window)
+      await now.host.pause('resume', window)
+      setClock(firstReset + 1_000)
+      const { sessionId: other } = await now.host.createSession(
+        { provider: 'claude', profileId: 'agent-b', approvalMode: 'auto', cwd: root },
+        window,
+      )
+      await settle()
+      const written = await agentToolsFor(now.host, other)
+        .tools.find((tool) => tool.name === 'message_agent')!
+        .call({ agent: a, text: 'carry on with the other thing' })
+      expect(written.structured).toMatchObject({ outcome: 'ok' })
+      await settle()
+      const resetsAt = itsTurnMeetsTheLimit(a, anHour)
+      await settle()
+      expect(stateOf(a)).toBe('pending')
+      setClock(resetsAt + 1_000)
+      await waitFor(() => continuations(a).length === 1, 'the continuation')
+    })
+
+    it('a quit while a pause holds its continuation is nobody’s stop: the next launch asks for a look', async () => {
+      const a = await aTurnRunsIn(limited)
+      const resetsAt = itsTurnMeetsTheLimit(a, anHour)
+      await settle()
+      await now.host.pause('pause', window)
+      setClock(resetsAt + 1_000)
+      await waitFor(() => stateOf(a) === 'queued', 'its words to be held')
+      await now.host.closeAll()
+      expect(stateOf(a)).toEqual({ ended: 'stopped' })
+      starts(clock + 60_000, limited)
+      await settle()
+      expect(await waitingOnYou()).toEqual(['recovery-declined'])
     })
 
     it.each(['still runs', 'was stopped for being idle'] as const)(
