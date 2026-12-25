@@ -45,6 +45,8 @@
     ".jscpd-baseline.json",
     ".jscpd.json",
     "docs/dry/**",
+    "docs/install-macos.md",
+    "docs/install-windows.md",
     "**/.jscpd-reports/**",
     "**/release-tooling-lock.json",
     "plugins/*/manifest-template.json"
