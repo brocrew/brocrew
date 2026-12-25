@@ -5,7 +5,7 @@ jobs:
   walk:
     runs-on: ubuntu-24.04
     timeout-minutes: 358
-    strategy: { fail-fast: false, matrix: { include: [{ provider: codex, part: stuck, scale: 1, rounds: '300', sha: 55053825b677608cd2d62e5fa1ae1a5d0cc5b12f }, { provider: codex, part: stuck, scale: 2, rounds: '300', sha: 3ff63c046b8f42e565fbb758aedde04d57c638c5 }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ provider: codex, part: stuck, scale: 3, rounds: '300', sha: 612aa8d0ae92f099232a822a2e5ba2c434344874 }, { provider: codex, part: stuck, scale: 4, rounds: '300', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }] } }
     env: { KIND: every, PROVIDER: '${{ matrix.provider }}', PART: '${{ matrix.part }}', QUEUE: '0', SCALE: '${{ matrix.scale }}', ROUNDS: '${{ matrix.rounds }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
     steps:
       - uses: actions/checkout@v7
