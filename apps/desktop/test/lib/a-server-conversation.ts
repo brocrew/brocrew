@@ -1,7 +1,7 @@
 import { PassThrough, Transform } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
-import { FakeRuntime } from '@brobot2/runtime/testing'
+import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { expect, vi } from 'vitest'
 import { withAgentLaunch } from '../../src/main/agent-launch'
 import { addServerConnection } from '../../src/main/connections/records'
@@ -267,4 +267,22 @@ export async function create(
   )
     throw new Error('Missing session id.')
   return opened.sessionId
+}
+
+/** Two conversations on the server, with the programs that run them there. */
+export async function oneInATurnAndOneAtRest(
+  made: ReturnType<typeof fixture>,
+  app: RuntimeHost,
+  sink: RecordingSink,
+  provider: 'codex' | 'claude',
+) {
+  const inATurn = await create(app, sink, made.connection.id, undefined, provider)
+  await executeRuntimeCommand(app, sink, {
+    kind: 'send',
+    sessionId: inATurn,
+    text: 'Look out of the window.',
+  })
+  const atRest = await create(app, sink, made.connection.id, undefined, provider)
+  const there = await Promise.all(made.start.mock.results.map(({ value }) => value))
+  return { inATurn, atRest, there: there as FakeSessionHandle[] }
 }

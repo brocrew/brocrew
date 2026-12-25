@@ -128,7 +128,7 @@ describe.each(['codex', 'claude'] as const)(
           meetAgain: async () => {
             f.nextLink()
             // As the app does for every conversation on a server that was away.
-            for (const one of [worker, giver]) await app.checkServerStatus(one, sink)
+            await app.recheckDisconnectedServers()
             await new Promise((done) => setTimeout(done, 300))
           },
         })

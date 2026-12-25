@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { deferredRelease } from './helpers/test-timing'
-import { create, fixture } from './lib/a-server-conversation'
+import { fixture, oneInATurnAndOneAtRest } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 
 const NO_ANSWER_AFTER_MS = 200
@@ -50,12 +50,7 @@ describe.each(['codex', 'claude'] as const)(
       made = fixture('drop', [], undefined, provider)
       app = opened()
       sink = new RecordingSink('webContents:1')
-      inATurn = await create(app, sink, made.connection.id, undefined, provider)
-      await command({ kind: 'send', sessionId: inATurn, text: 'Look out of the window.' })
-      atRest = await create(app, sink, made.connection.id, undefined, provider)
-      there = (await Promise.all(
-        made.start.mock.results.map(({ value }) => value as Promise<unknown>),
-      )) as FakeSessionHandle[]
+      ;({ inATurn, atRest, there } = await oneInATurnAndOneAtRest(made, app, sink, provider))
       expect(runThere()).toBe(2)
       send = vi.spyOn(FakeSessionHandle.prototype, 'send')
     })
