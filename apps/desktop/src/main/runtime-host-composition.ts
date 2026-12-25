@@ -119,7 +119,7 @@ import { agentFolder, dropUnusedFolder, resolveSessionCwd } from './runtime/scra
 import { resourcesRoot } from './resources/resources'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
-import { pauseKeptIn } from './update-settings'
+import { leftOnServersKeptIn, pauseKeptIn } from './update-settings'
 import { askingAs } from './window-read-askers'
 
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
@@ -567,6 +567,7 @@ export async function composeRuntimeHost(
     announce: (change) => windowChangeNotices.announce(change),
     waitingCountMoved,
     pause: pauseKeptIn(userData),
+    leftOnServers: leftOnServersKeptIn(userData),
     statesMoved: (message) => {
       broadcastRuntime(
         () => BrowserWindow.getAllWindows(),

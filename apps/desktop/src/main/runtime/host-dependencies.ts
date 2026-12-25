@@ -58,6 +58,19 @@ export interface PauseKept {
   write(paused: boolean): void
 }
 
+/** Where a deleted conversation may still run: its server, and the number it has there. */
+export interface LeftOnAServer {
+  readonly provider: Provider
+  readonly connectionId: string
+  readonly serverSessionKey: string
+}
+
+/** Where those are kept until each is closed there, or its server is removed. */
+export interface LeftOnServersKept {
+  read(): readonly LeftOnAServer[]
+  write(left: readonly LeftOnAServer[]): void
+}
+
 export interface RuntimeHostDeps {
   readPromptSkills?(): PromptSkillsReading | undefined
   closeSharedSkills?: () => void
@@ -296,6 +309,8 @@ export interface RuntimeHostDeps {
   announce?: (change: RuntimeChangeMessage) => void
   /** Where the person's pause is kept across restarts. Absent: kept nowhere, off at every start. */
   pause?: PauseKept
+  /** Absent: kept nowhere, so what a delete leaves on an away server is not closed there. */
+  leftOnServers?: LeftOnServersKept
   /** Tells the composition root how much waits on a person (count, unread). */
   waitingCountMoved?: (count: number, unread: number, byConversation: WaitingByConversation) => void
   /**

@@ -1,6 +1,7 @@
 import { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import type { LeftOnAServer } from '../src/main/runtime/host-dependencies'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { fixture, oneInATurnAndOneAtRest } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
@@ -23,6 +24,27 @@ describe.each(['codex', 'claude'] as const)(
         expect(await command({ kind: 'archiveConversation', sessionId })).toMatchObject({
           done: true,
         })
+    }
+    let left: readonly LeftOnAServer[]
+    let noRoom: boolean
+    const opened = () =>
+      made.host(
+        false,
+        { closeDrainTimeoutMs: 200 },
+        {
+          leftOnServers: {
+            read: () => left,
+            write: (now) => {
+              if (noRoom) throw new Error('fictional: no space left')
+              left = now
+            },
+          },
+        },
+      )
+    const openAgain = async () => {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      app = opened()
     }
     const remove = (sessionId: string) =>
       command({ kind: 'deleteConversation', sessionId, parts: ['records'] })
@@ -47,9 +69,18 @@ describe.each(['codex', 'claude'] as const)(
       await app['serverConversations'].retryDisconnected()
     }
 
+    const theServerIsRemoved = () =>
+      Object.assign(made.door, {
+        serverFor: () => undefined,
+        removed: (_of: string, id: string) =>
+          id === made.connection.id ? made.connection : undefined,
+      })
+
     beforeEach(async () => {
       made = fixture('drop', [], undefined, provider)
-      app = made.host(false, { closeDrainTimeoutMs: 200 })
+      left = []
+      noRoom = false
+      app = opened()
       sink = new RecordingSink('webContents:1')
       ;({ inATurn, atRest, there } = await oneInATurnAndOneAtRest(made, app, sink, provider))
       expect(runThere()).toBe(2)
@@ -132,15 +163,81 @@ describe.each(['codex', 'claude'] as const)(
       expect(app.unclaimedSessions()).toEqual([])
     })
 
-    it.each(['with the link lost', 'archived before'])(
-      'deleted, %s: it is gone at once',
+    it.each(['the link was lost', 'it was archived before', 'BroCrew was opened again'])(
+      'deleted, %s: it is gone at once, and ends there once its server is back',
       async (how) => {
         await theLinkIsLost()
-        if (how === 'archived before') await archive()
+        if (how === 'it was archived before') await archive()
+        if (how === 'BroCrew was opened again') await openAgain()
         for (const id of both())
           expect(await remove(id)).toMatchObject({ done: true, recordsKept: null })
         expect(kept()).toEqual([])
+        expect(runThere()).toBe(2)
+        // Nothing of the conversation: Claude or Codex, which server, and its number there.
+        expect(left).toEqual(
+          both().map(() => ({
+            provider,
+            connectionId: made.connection.id,
+            serverSessionKey: expect.stringMatching(/^[0-9a-f-]{36}(\.\d+)?$/),
+          })),
+        )
+        // BroCrew may be closed before that.
+        await openAgain()
+        await theServerIsBack()
+        expect(runThere()).toBe(0)
+        expect(left).toEqual([])
       },
     )
+
+    it('deleted with a server that answers: it is closed as ever, and nothing is kept', async () => {
+      for (const id of both()) expect(await remove(id)).toMatchObject({ done: true })
+      expect(runThere()).toBe(0)
+      await vi.waitFor(() => expect(left).toEqual([]))
+    })
+
+    it.each(['once BroCrew has looked', 'before BroCrew looks again'])(
+      'a delete that fails, and a message %s: its agent works on, and nothing is kept',
+      async (when) => {
+        await theLinkIsLost()
+        vi.spyOn(made.world.store, 'deleteTheTree').mockImplementationOnce(() => {
+          throw new Error('fictional: the database refused')
+        })
+        expect(await remove(atRest)).toMatchObject({ recordsKept: expect.any(String) })
+        expect(left).toEqual([])
+        if (when === 'once BroCrew has looked') await theServerIsBack()
+        else made.nextLink()
+        send.mockClear()
+        await command({ kind: 'send', sessionId: atRest, text: 'Water the plants.' })
+        await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+        await app['serverConversations'].retryDisconnected()
+        expect((send.mock.contexts[0] as FakeSessionHandle).status()).not.toBe('ended')
+      },
+    )
+
+    it('deleted while the note cannot be written: it is gone, and ends there in this run', async () => {
+      await theLinkIsLost()
+      noRoom = true
+      expect(await remove(inATurn)).toMatchObject({ done: true, recordsKept: null })
+      expect(left).toEqual([])
+      const before = runThere()
+      await theServerIsBack()
+      expect(runThere()).toBeLessThan(before)
+    })
+
+    it('deleted once its server was removed: nothing is kept', async () => {
+      await theLinkIsLost()
+      theServerIsRemoved()
+      await remove(inATurn)
+      expect(left).toEqual([])
+    })
+
+    it('deleted, and its server is removed before it is back: nothing is kept any longer', async () => {
+      await theLinkIsLost()
+      await remove(inATurn)
+      expect(left).toHaveLength(1)
+      theServerIsRemoved()
+      await app['serverConversations'].retryDisconnected()
+      expect(left).toEqual([])
+    })
   },
 )

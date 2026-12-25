@@ -18,6 +18,7 @@ export const STATE_FILES = [
   'schedule-attempts.json',
   'profile-execution.json',
   'pause.json',
+  'left-on-servers.json',
   'logging.json',
   'workspace.json',
   'update-settings.json',

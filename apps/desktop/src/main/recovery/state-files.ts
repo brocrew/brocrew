@@ -87,6 +87,13 @@ export const APP_STATE_FILES: readonly AppStateFile[] = [
       'lift a pause they set, or pause work they had resumed.',
   },
   {
+    name: 'left-on-servers.json',
+    restore: 'kept-current',
+    why:
+      'Where a deleted conversation may still run on a server that is away; an older copy would ' +
+      'forget one that is still to be closed there.',
+  },
+  {
     name: 'logging.json',
     restore: 'kept-current',
     why: 'The Debug mode choice for this workspace, which a database restore must not rewind.',
