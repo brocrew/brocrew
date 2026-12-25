@@ -117,6 +117,14 @@ export function useConversationSignIn(
     const state = profileSignIn.value?.auth?.state
     return state === 'stale' || state === 'absent'
   })
+  // An answer shows that the sign-in works again, also one made elsewhere: what is known is read anew.
+  watch(
+    () => control.value.status,
+    (status, before) => {
+      if (before === 'working' && status !== before && signInNeeded.value)
+        void profileSignIn.value?.check()
+    },
+  )
   const signInBoxed = computed(() => signInNeeded.value || serverSignIn.saysWhy.value)
   /**
    * The refused sign-in whose words wait for what is known now: a box has said it, or the person
