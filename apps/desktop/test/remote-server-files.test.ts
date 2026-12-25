@@ -132,6 +132,13 @@ describe.skipIf(process.platform === 'win32')('a file comes from the server', ()
     expect(existsSync(copy.path)).toBe(false)
   })
 
+  it('says of a folder what to name instead, and keeps nothing', async () => {
+    aServerFile('report.md', 'x')
+    await expect(fromHere().bring('.')).rejects.toThrow(
+      `${join(server, 'srv/work')} is a folder, and only single files can be copied from a server. Pack it into one file, such as a .zip, and name that.`,
+    )
+  })
+
   it('reads a relative path from the conversation folder on the server', async () => {
     aServerFile('report.md', 'the result')
     const copy = await fromHere().bring('report.md')

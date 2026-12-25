@@ -50,11 +50,11 @@ describe.skipIf(process.platform === 'win32')('attachments copied to a server', 
     expect(readFileSync(handed.pathOf(file.path), 'utf8')).toBe('two')
   })
 
-  it('refuses a folder in plain words, and copies nothing', async () => {
+  it('refuses a folder, says what to do instead, and copies nothing', async () => {
     const file = attached('notes.md', 'x')
     const handed = onTheServer()
     await expect(handed.copy([file, { path: fake.mac, kind: 'directory' }])).rejects.toThrow(
-      /folder/i,
+      "A folder can't be sent to a server. Send it as a .zip file, or name a folder that is already there.",
     )
     expect(() => handed.pathOf(file.path)).toThrow()
   })
