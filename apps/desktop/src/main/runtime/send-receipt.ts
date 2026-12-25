@@ -137,7 +137,10 @@ function assembleReceipt(
   }
 }
 
-/** What becomes of words kept for a conversation whose server is away: one try, then its next message. */
+/**
+ * What becomes of words kept for a conversation whose server is away: asked again at each check
+ * while it cannot be reached, one start once it answers, and at the latest the next message.
+ */
 export function goesWhenItsServerIsBack(address: string): string {
   return `BroCrew starts it and delivers this once the server can be reached. If that fails, or BroCrew restarts first, this is kept and goes at the latest with the next message to ${address}, so don't send it again.`
 }
