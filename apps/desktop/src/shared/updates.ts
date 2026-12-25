@@ -37,11 +37,11 @@ export interface WhatARestartWouldStop {
 export type AfterTheUpdate = 'it-opens-by-itself' | 'an-installer-shows'
 
 /** What a person reads once they chose to update, until the window is gone. */
-export const COMES_BACK_BY_ITSELF =
+const COMES_BACK_BY_ITSELF =
   'It closes and opens again by itself. This can take a minute or two.'
 
 /** The same, where the installer shows: nobody should wait for BroCrew to open by itself. */
-export const AN_INSTALLER_SHOWS =
+const AN_INSTALLER_SHOWS =
   'It closes and an installer opens. Allow it, then press Run BroCrew on its last page.'
 
 export const afterTheUpdateSays = (how: AfterTheUpdate): string =>
