@@ -163,13 +163,14 @@ async function remove(): Promise<void> {
           Cancel
         </button>
       </div>
-      <div v-else-if="!settingUp" class="actions">
+      <div v-else class="actions">
         <ServerCheckButton
           v-if="offers('check') && !saysSomething"
           :checking="checking"
           @check="props.access.check(true)"
         />
-        <slot />
+        <!-- A set-up can be taken back with Remove; there is nothing else to change yet. -->
+        <slot v-if="!settingUp" />
         <button
           v-if="offers('remove')"
           type="button"

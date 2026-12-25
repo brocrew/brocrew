@@ -1,4 +1,4 @@
-import { effectScope, onBeforeUnmount, shallowReactive, watch } from 'vue'
+import { effectScope, onBeforeUnmount, shallowReactive, watch, type EffectScope } from 'vue'
 import type { Provider } from '@brobot2/shared'
 import type { useClientProviders } from '../client-provider/injection'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
@@ -11,13 +11,13 @@ export function useServerConnections(
   /** A server became ready, or stopped being ready. */
   readinessMoved: () => void,
 ) {
-  const held = shallowReactive(new Map<string, ProviderAccess>())
-  const scope = effectScope()
+  const held = shallowReactive(new Map<string, { access: ProviderAccess; scope: EffectScope }>())
 
   function of(connectionId: string): ProviderAccess {
-    let access = held.get(connectionId)
-    if (!access) {
-      access = scope.run(() => {
+    let kept = held.get(connectionId)
+    if (!kept) {
+      const scope = effectScope()
+      const access = scope.run(() => {
         const own = createProviderAccess(
           provider,
           () => {},
@@ -36,11 +36,22 @@ export function useServerConnections(
         return own
       })!
       void access.check()
-      held.set(connectionId, access)
+      kept = { access, scope }
+      held.set(connectionId, kept)
     }
-    return access
+    return kept.access
   }
-  onBeforeUnmount(() => scope.stop())
+  /** A connection no longer listed keeps nothing, so added again it is checked afresh. */
+  function keepOnly(listed: readonly { readonly id: string }[]): void {
+    for (const [id, { access, scope }] of held) {
+      if (listed.some((one) => one.id === id)) continue
+      scope.stop()
+      // Newer than a check still out, whose late answer is then not taken.
+      access.auth.value = null
+      held.delete(id)
+    }
+  }
+  onBeforeUnmount(() => held.forEach(({ scope }) => scope.stop()))
 
-  return { of }
+  return { of, keepOnly }
 }

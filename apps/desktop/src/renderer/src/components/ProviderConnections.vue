@@ -119,6 +119,7 @@ async function readOnce(): Promise<void> {
         keeping.value && reading.value !== null && !moved.value
           ? reading.value.map((row) => ours.find(({ id }) => id === row.id) ?? row)
           : ours
+      servers.keepOnly(reading.value)
       moved.value = false
     }
   } catch {
