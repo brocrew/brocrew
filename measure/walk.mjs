@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -367,6 +367,16 @@ try {
         log('REMOVE', await removeIt()); await wait(1200); await shot('closed-remove'); log('SAYS', (await words('body')).match(/Remove this[^?]*\?[^.]*\./)?.[0]); log('CONFIRM', await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter((e) => e.offsetParent && /^Remove/.test(e.innerText.trim())).at(-1); b?.click(); return b?.innerText })); await wait(15000); log('AFTER REMOVING', still(), 'memory', sh('mem', hung)); await row('removed', 'R-1')
       }
       await end()
+    }
+    if (PART === 'detached') {
+      // A long command that an agent starts detached on the server: does it outlive a quit, and an update of the server's program?
+      const RAN = '/home/walk/w/ran.txt', still = () => sh('sleepers', hung).trim(), end_ = async (n) => { await go(n); await wait(1500); log('END', n, (await words('[data-cy=transcript]')).slice(-420)) }
+      const start = async (name, text) => { await begin(name, H, `${name}: hello.`, 'choose-auto'); await wait(6000); await say(name, text); await wait(14000); await end_(name) }
+      await start('D-1', `RUN nohup sh -c "sleep 60; echo nohup-done >> ${RAN}" >/dev/null 2>&1 & THEN go.`)
+      await start('D-2', `RUN setsid nohup sh -c "sleep 60; echo setsid-done >> ${RAN}" >/dev/null 2>&1 & THEN go.`)
+      await start('D-3', 'RUN setsid nohup sleep 3000 >/dev/null 2>&1 & THEN go.')
+      log('RUNNING THERE', still()); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); await new Promise((r) => setTimeout(r, 75000)); log('75s CLOSED', still(), 'ran', sh('ran', hung).replace(/\n/g, ' '))
+      appDir = join(here, 'apps/desktop-next'); mark = Date.now(); ({ app, page } = await open()); await wait(40000); log('AFTER THE UPDATE', still(), sh('version', hung)); await end_('D-3'); await shot('detached-D-3'); await end()
     }
     if (PART === 'seen') {
       // Files and lists of agents on a server, as they really are. QUEUE 0: folders and the file manager. 1: the lists and the path too.
