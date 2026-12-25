@@ -120,7 +120,7 @@ jobs:
   macos:
     name: Build the Mac app (dmg, Apple silicon, signed ad hoc)
     needs: flags
-    if: >-
+    if: &mac-build-asked >-
       inputs.signed_release_validation != true &&
       (
         github.event_name == 'workflow_dispatch' ||
@@ -222,14 +222,7 @@ jobs:
   recovery-real-entry:
     name: Recovery real-entry check (macOS)
     needs: flags
-    if: >-
-      inputs.signed_release_validation != true &&
-      (
-        github.event_name == 'workflow_dispatch' ||
-        startsWith(github.ref, 'refs/tags/mac-beta-') ||
-        startsWith(github.ref, 'refs/tags/beta-') ||
-        needs.flags.outputs.mac == 'true'
-      )
+    if: *mac-build-asked
     uses: ./.github/workflows/recovery-real-entry.yml
     with:
       runner: ${{ vars.MAC_RUNNER || 'macos-15' }}
