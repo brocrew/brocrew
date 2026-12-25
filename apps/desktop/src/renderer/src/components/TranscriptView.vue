@@ -5,6 +5,7 @@ import { useOlderHistory } from '../composables/useOlderHistory'
 import { useLogging } from '../composables/useLogging'
 import { useStickToBottom } from '../composables/useStickToBottom'
 import { repliedAfter } from '../lib/asked-without-waiting'
+import { whereAQuestionShows } from '../lib/where-a-question-shows'
 import { isAwaitingAnswer, itemKey, type ImageItem, type TranscriptItem } from '../lib/transcript'
 import { drawsAsACard } from '../lib/draws-as-a-card'
 import { visibleItems } from '../lib/transcript-mode'
@@ -147,6 +148,14 @@ const answerAvailable = (callId: string): boolean =>
 
 defineEmits<TranscriptViewEmits>()
 
+/** The permission the agent waits on, as its row in the page; null when it waits on none. */
+const waitingQuestion = computed(() => {
+  let at = shown.value.length - 1
+  while (at >= 0 && shown.value[at]!.kind !== 'permission') at -= 1
+  const last = shown.value[at]
+  return last !== undefined && isAwaitingAnswer(last) ? last.id : null
+})
+
 // Follows what is shown, plus the text length of the last item above any waiting messages, so a
 // streaming reply keeps the follow while a message waits under it.
 // `footprint` is in it because the activity pill is a sibling: when it appears the box shrinks
@@ -158,12 +167,16 @@ const {
   resume: resumeFollow,
   grew,
   endInView,
-} = useStickToBottom(() => {
-  let at = shown.value.length - 1
-  while (shown.value[at]?.kind === 'queued') at -= 1
-  const last = shown.value[at]
-  return `${shown.value.length}:${last && 'text' in last ? last.text.length : 0}:${props.footprint}`
-})
+} = useStickToBottom(
+  () => {
+    let at = shown.value.length - 1
+    while (shown.value[at]?.kind === 'queued') at -= 1
+    const last = shown.value[at]
+    return `${shown.value.length}:${last && 'text' in last ? last.text.length : 0}:${props.footprint}`
+  },
+  undefined,
+  (box) => whereAQuestionShows(box, waitingQuestion.value),
+)
 
 /**
  * What the person answered here, with the last row and their place at that moment, until the answer
