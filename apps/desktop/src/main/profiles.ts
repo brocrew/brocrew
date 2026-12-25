@@ -55,7 +55,7 @@ export function profileHome(userData: string, profileId: string): string {
   return join(providerHomesRoot(userData), HOME_FOLDER, profileId)
 }
 
-const SAVED_METHODS_FOLDER = 'runbooks'
+export const SAVED_METHODS_FOLDER = 'runbooks'
 
 /** Shared by a profile's Claude and Codex homes. */
 export function savedMethodsFolder(userData: string, profileId: string): string {

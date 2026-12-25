@@ -15,6 +15,7 @@ import { failedOverview } from './overview'
 import { storageReason } from './failure'
 import { isToolCachesRead, type StorageService, type StorageRequest } from './service'
 import { installSessionRelease } from '../window-navigation'
+import { OWN_FOLDERS_STALL_MS, type OwnFoldersInTheApp } from './own-folders-in-the-app'
 
 export interface StorageActions {
   readonly reveal: (path: string) => void
@@ -23,6 +24,8 @@ export interface StorageActions {
   readonly pruneBackups: () => Promise<number>
   /** What the last clearing of the temp folder kept, by name. */
   readonly keptTempFiles?: () => ReadonlyMap<string, KeptWhy>
+  /** Agents' own folders, and moving them to the Trash. */
+  readonly ownFolders?: OwnFoldersInTheApp
   readonly isAppWindow: (event: IpcMainInvokeEvent) => boolean
 }
 
@@ -73,7 +76,7 @@ export function registerStorageIpc(
     if (observer?.subscriptions.size === 0) observer.release()
   })
   const invalid = (): StorageAction => ({ ok: false, error: 'invalid-location' })
-  const read = async (event: IpcMainInvokeEvent, request: StorageRequest) => {
+  const read = async (event: IpcMainInvokeEvent, request: StorageRequest, from = service) => {
     // The tool caches card reads beside the folder panel; neither cancels the other.
     const lane = isToolCachesRead(request) ? 'tool-caches' : request.kind
     if (closed || !actions.isAppWindow(event))
@@ -104,7 +107,7 @@ export function registerStorageIpc(
     requests.set(lane, controller)
     running.set(sender, requests)
     try {
-      return await service.run(request, controller.signal)
+      return await from.run(request, controller.signal)
     } finally {
       if (requests.get(lane) === controller) requests.delete(lane)
       if (requests.size === 0) running.delete(sender)
@@ -229,8 +232,22 @@ export function registerStorageIpc(
       clearing = false
     }
   })
+  const { ownFolders } = actions
+  const slow = ownFolders && service.beside(OWN_FOLDERS_STALL_MS)
+  if (ownFolders) {
+    const asked = (event: IpcMainInvokeEvent) => (request: StorageRequest) =>
+      read(event, request, slow)
+    ipc.handle(STORAGE_CHANNELS.ownFolders, (event) => ownFolders.list(asked(event)))
+    ipc.handle(STORAGE_CHANNELS.checkOwnFolders, (event, ids: unknown) =>
+      ownFolders.check(ids, asked(event)),
+    )
+    ipc.handle(STORAGE_CHANNELS.trashOwnFolders, (event, ids: unknown) =>
+      ownFolders.trash(ids, asked(event)),
+    )
+  }
   return () => {
     closed = true
+    slow?.close()
     for (const observer of cacheObservers.values()) observer.release()
     service.close()
     for (const unwatch of watched.values()) unwatch()

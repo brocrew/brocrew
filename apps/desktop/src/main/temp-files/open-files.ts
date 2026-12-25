@@ -34,6 +34,8 @@ const PLAIN_NAME = /^[\p{L}\p{N} !#$%&'()+,\-.;=@[\]^_`{}~]+$/u
 
 /** Whether something in `folder`'s item is open; true too when its name can't be compared. */
 export function openIn(open: readonly string[], folder: string, name: string): boolean {
+  // Written as codes too, so nothing below such a folder can be told from anything else.
+  if (/[\\\p{C}]/u.test(folder)) return true
   const here = folder.normalize() + sep
   const item = join(folder, name).normalize()
   if (open.some((path) => path === item || path.startsWith(item + sep))) return true

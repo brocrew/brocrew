@@ -22,6 +22,7 @@ import { startEventRetention } from './storage/event-retention'
 import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
 import { clearHttpCache } from './storage/cache'
 import { registerStorageIpc } from './storage/ipc'
+import { ownFoldersOf } from './storage/own-folders-in-the-app'
 import { registerVoiceIpc } from './voice/ipc'
 import { VoiceService } from './voice/service'
 import { voiceHelperOf } from './voice/helper'
@@ -433,6 +434,7 @@ function registerIpc(
     reveal: (path) => shell.showItemInFolder(path),
     clearCache: () => clearHttpCache(storage, () => session.defaultSession.clearCache()),
     pruneBackups: recoveryCopies.pruneBackups,
+    ownFolders: ownFoldersOf(storageData, () => db, runtimeHost, shell),
     isAppWindow: (event) =>
       appWindows.isStorageWindow(event.sender) &&
       !event.sender.isDestroyed() &&

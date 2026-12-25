@@ -3,12 +3,8 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { profileHome } from '../src/main/profiles'
-import {
-  agentFolder,
-  checkSessionCwd,
-  expandHome,
-  resolveSessionCwd,
-} from '../src/main/runtime/scratch-cwd'
+import { agentFolder, checkSessionCwd, resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { expandHome } from '../src/main/expand-home'
 
 describe('resolveSessionCwd', () => {
   let userData: string

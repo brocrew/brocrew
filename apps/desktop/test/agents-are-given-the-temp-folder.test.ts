@@ -60,6 +60,44 @@ it('gives a start the shared folder, and one of its own named by its address', a
   expect(existsSync(work), 'an empty one may have gone with another conversation').toBe(true)
 })
 
+it('tells an agent that its folder was gone and is a new one, only where that is so', async () => {
+  const work = join(data, 'W53')
+  const seen: InstructionContext[] = []
+  const folders: AgentFolderOps = {
+    resolveCwd: () => work,
+    readProviderConfig: () => {
+      throw new Error('not read here')
+    },
+    agentFolder: () => data,
+    readInstructions: (_provider, _cwd, _home, asked) => {
+      seen.push(asked)
+      return { instructions: { sources: [] }, systemHint: undefined } as unknown as ReturnType<
+        NonNullable<AgentFolderOps['readInstructions']>
+      >
+    },
+  }
+  const door = {
+    recorded: () => [],
+    launch: async () => ({ runtime: new FakeRuntime('claude'), folder: '/home' }),
+  } as unknown as DoorOfTheHost
+  for (let start = 0; start < 2; start++)
+    await withAgentLaunch(door, folders).launchAgent({
+      provider: 'claude',
+      connectionId: 'fictional',
+      profileId: 'mira',
+      address: 'W53',
+      folder: work,
+      context: () => context,
+      pack: undefined,
+      isCurrent: () => true,
+      inUseUntil: Promise.resolve(),
+      owned: async (_what, run) => run(),
+    })
+  const told = seen.map((one) => thisConversationSpans(one, undefined, 'claude').text)
+  expect(told[0]).toContain('- That folder was gone, so BroCrew made it again, empty.')
+  expect(told[1]).not.toContain('That folder was gone')
+})
+
 it('tells an agent the folder and that it is cleared, and says nothing where there is none', () => {
   const told = (more: Partial<InstructionContext>): string =>
     thisConversationSpans({ ...context, ...more }, undefined, 'claude').text

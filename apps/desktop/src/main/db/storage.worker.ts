@@ -1,6 +1,7 @@
 import { isToolCachesRead, type StorageRequest } from '../storage/service'
 import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
+import { ownFolders, unsavedIn, whyItStays } from '../storage/own-folders'
 import { clearTempFiles } from '../temp-files/clear'
 import { trimOldEvents, type EventTrimWrite } from './event-retention'
 import { describeOpenFailure, openWorkspaceDatabase } from './open-workspace-database'
@@ -81,16 +82,34 @@ if (port) {
       }
       const { roots, request } = workerData as { roots: StorageRoots; request: StorageRequest }
       let lastReport = 0
+      const progressed = () => {
+        const now = Date.now()
+        if (now - lastReport < 1000) return
+        lastReport = now
+        port.postMessage({ progress: true })
+      }
+      if (request.kind === 'own-folders') {
+        port.postMessage({ ok: true, value: ownFolders(roots, request.conversations, progressed) })
+        return
+      }
+      if (request.kind === 'unsaved-in-own-folders') {
+        const value = request.folders.map((folder) => {
+          progressed()
+          return unsavedIn(folder)
+        })
+        port.postMessage({ ok: true, value })
+        return
+      }
+      if (request.kind === 'why-it-stays') {
+        const { folder, unsaved, conversations } = request
+        port.postMessage({ ok: true, value: whyItStays(folder, unsaved, conversations) })
+        return
+      }
       const engine = new StorageEngine(
         roots,
         isToolCachesRead(request) ? TOOL_CACHE_BOUNDS : undefined,
         undefined,
-        () => {
-          const now = Date.now()
-          if (now - lastReport < 1000) return
-          lastReport = now
-          port.postMessage({ progress: true })
-        },
+        progressed,
       )
       const value =
         request.kind === 'measure'

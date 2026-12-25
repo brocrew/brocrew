@@ -28,6 +28,7 @@ export type { McpServerStore } from './sqlite/mcp-servers'
 export { asyncStarredConversations } from './sqlite/starring'
 export { archivedConversationsIn, archivedInMemory } from './sqlite/workspace/archived'
 export type { ArchivedConversations } from './sqlite/workspace/archived'
+export { conversationFolders } from './sqlite/workspace/conversation-folders'
 export { personalSkillRowsPage } from './sqlite/workspace/personal-skill-rows'
 export {
   NO_PROFILE_EXECUTION,

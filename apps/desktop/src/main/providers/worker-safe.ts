@@ -22,9 +22,11 @@ export { pluginDirectories as CODEX_PLUGIN_DIRECTORIES } from './codex/layout.mj
 export type { DesktopProviderValues } from './desktop-values'
 export {
   isAProfilesWork,
+  isAProvidersHome,
   isProviderHistory,
   isProviderPluginData,
   isProviderPluginFolder,
+  keepsAProvidersHome,
   mayHoldAProfilesWork,
   mayHoldProviderHistory,
   mayHoldProviderPlugins,

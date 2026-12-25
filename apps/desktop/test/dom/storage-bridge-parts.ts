@@ -12,4 +12,7 @@ export const emptyStorageOperations = {
   }),
   reveal: async () => ({ ok: true }),
   pruneBackups: async () => ({ ok: true, removed: 0 }),
-} satisfies Pick<StorageBridge, 'children' | 'reveal' | 'pruneBackups'>
+  ownFolders: async () => ({ ok: true, folders: [] }),
+  checkOwnFolders: async () => ({ ok: true, unsaved: {} }),
+  trashOwnFolders: async () => ({ ok: true, stayed: {} }),
+} satisfies Partial<StorageBridge>

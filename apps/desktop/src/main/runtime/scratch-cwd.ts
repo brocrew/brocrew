@@ -1,17 +1,9 @@
 import { accessSync, constants, mkdirSync, rmdirSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
-import { afterTheHome } from '../../shared/home-spelling'
 import type { CwdVerdict } from '../../shared/runtime-ipc'
 import { profileHome } from '../profiles'
+import { expandHome } from '../expand-home'
 import { realPathOrResolved } from '../real-path'
-
-/** Exported so callers that compare a hand-typed folder expand `~` as the cwd rule does. */
-export function expandHome(path: string): string {
-  const rest = afterTheHome(path, process.platform)
-  if (rest === null) return path
-  return rest === '' ? homedir() : join(homedir(), rest)
-}
 
 /** A conversation's own folder inside its profile's: its address, `-2` and on where that is taken. */
 const OWN_FOLDER = /^W\d+(\.\d+)*(-\d+)?$/
