@@ -465,7 +465,6 @@ export class WorkReads {
           conversation,
           currentPiece,
           async (giver, after) => {
-            if (past) throw new Error('turn block limit passed')
             reads += 1
             const read = await cache.readAtStamp({
               kind: 'turn-block-candidates',
