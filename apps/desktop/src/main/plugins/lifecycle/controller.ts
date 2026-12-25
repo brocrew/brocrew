@@ -98,7 +98,7 @@ export class PluginLifecycleController {
   private readonly toolRestartBlocks = new Map<string, symbol>()
   private readonly attempted = new Set<string>()
   private readonly localOperations = new Set<string>()
-  private readonly admittedCatalogues = new AdmittedCatalogues(() => this.options.target)
+  private readonly admittedCatalogues = new AdmittedCatalogues()
   private readonly cleanup = new Set<string>()
   /** Release digests whose authors or permissions changed; automatic updates skip them. */
   private readonly reviewNeeded = new Set<string>()

@@ -1,7 +1,6 @@
 import { createContributionRegistry, pluginContributions } from '../../../src/main/plugins/contributions'
 import { pluginNodePolicy } from '../../../src/main/plugins/node-policy'
 import { newerVersion as newerPluginVersion } from '../../../src/main/newer-version'
-import { parseRepoPluginList } from '../../../src/main/plugins/catalogue/repo-list'
 import { PluginProfileLedger } from '../plugin-configuration-parent/profile-ledger'
 import { pluginAdapter } from '../plugin-configuration-parent/adapters'
 import { PluginProposal, proposalFor } from '../plugin-configuration-parent/proposals'
@@ -100,8 +99,6 @@ export class PluginLifecycleController {
         options.catalogue.bytes,
         catalogue.entries.map((one) => one.id),
       )
-      controller.retainRepoList(options.repoList, options.repoCatalogueSha256)
-      controller.retainLegacyRepoList(options.legacyRepoList)
       await options.state.withExclusive(() => controller.recover())
       return controller
     } catch {
@@ -117,41 +114,6 @@ export class PluginLifecycleController {
     // Never evict a source underneath an attached or returning older app.
     if (this.admittedCatalogues.size >= 512) throw new PluginSupervisorError('incompatible')
     this.admittedCatalogues.set(digest, Object.freeze([...new Set(ids)].sort()))
-  }
-  private retainRepoList(source: LifecycleOptions['repoList'], expected: string | undefined): void {
-    if (!source) return
-    if (
-      !expected ||
-      pluginSha256(source.bytes) !== source.sha256
-    )
-      return refuse()
-    const parsed = parseRepoPluginList(source.bytes, this.options.target, source.appVersion)
-    if (parsed.sha256 !== expected) return refuse()
-    const fresh = parsed.legacyCatalogues.filter((one) => !this.admittedCatalogues.has(one.sha256))
-    if (this.admittedCatalogues.size + fresh.length > 512)
-      throw new PluginSupervisorError('incompatible')
-    for (const view of fresh)
-      this.retainCatalogue(
-        view.bytes,
-        view.releases.map((one) => one.id),
-      )
-  }
-  private retainLegacyRepoList(source: LifecycleOptions['legacyRepoList']): void {
-    if (!source) return
-    if (pluginSha256(source.bytes) !== source.sha256)
-      return refuse()
-    const parsed = parseRepoPluginList(source.bytes, this.options.target, source.appVersion)
-    if (parsed.format !== 1) return refuse()
-    const fresh = parsed.legacyCatalogues.filter(
-      (view) => !this.admittedCatalogues.has(view.sha256),
-    )
-    if (this.admittedCatalogues.size + fresh.length > 512)
-      throw new PluginSupervisorError('incompatible')
-    for (const view of fresh)
-      this.retainCatalogue(
-        view.bytes,
-        view.releases.map((release) => release.id),
-      )
   }
   /** Only sources actually verified and admitted by this owner identify a legacy client's IDs. */
   legacyCatalogueIds(digest: string): readonly string[] {
@@ -169,16 +131,12 @@ export class PluginLifecycleController {
         target: this.options.target,
       }).verifyCatalogue(next.catalogue.bytes)
       if (pluginSha256(next.catalogue.bytes) !== expectedDigest) return refuse()
-      this.retainRepoList(next.repoList, next.repoCatalogueSha256)
-      this.retainLegacyRepoList(next.legacyRepoList)
       this.retainCatalogue(
         next.catalogue.bytes,
         verified.entries.map((one) => one.id),
       )
       this.options.catalogue = next.catalogue
       this.options.repoCatalogueSha256 = next.repoCatalogueSha256
-      this.options.repoList = next.repoList
-      this.options.legacyRepoList = next.legacyRepoList
       this.options.names = next.names
     })
   }

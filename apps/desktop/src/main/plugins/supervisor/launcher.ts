@@ -30,11 +30,8 @@ export function createPluginSupervisorLauncher(options: {
   resourcesRoot: string
   lifecycle?: PluginLifecyclePlan
   sharedDataOwner?: SharedDataOwner
-  /** Resolves the app-fixed modern source only when a new owner is actually needed. */
-  lifecycleForNewOwner?(): Promise<PluginLifecyclePlan>
 }): (() => Promise<void>) & { diagnostic(cause?: unknown): Error | undefined } {
-  const { lifecycleForNewOwner, ...plain } = options
-  const captured = structuredClone(plain)
+  const captured = structuredClone(options)
   let pending: Promise<void> | undefined
   let diagnostic: ReturnType<typeof observePluginSupervisorLaunch> | undefined
   async function launch(): Promise<void> {
@@ -51,8 +48,6 @@ export function createPluginSupervisorLauncher(options: {
           const current = storage.read()
           return current?.epoch === previous.epoch && current.wire.major === 1
         })
-      phase = 'catalogue'
-      const lifecycle = lifecycleForNewOwner ? await lifecycleForNewOwner() : captured.lifecycle
       phase = 'runtime'
       const runtime = await preparePluginNodeRuntime({
         resourcesRoot: captured.resourcesRoot,
@@ -83,7 +78,7 @@ export function createPluginSupervisorLauncher(options: {
         root,
         workspaceRoots: captured.workspaceRoots,
         runtime: { directory: dirname(node), id: runtime.id },
-        lifecycle,
+        lifecycle: captured.lifecycle,
         sharedDataOwner: captured.sharedDataOwner,
       })
       const input = Buffer.from(JSON.stringify(config)),

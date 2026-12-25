@@ -3,56 +3,40 @@ import { setup, seams } from './plugin-production-fixtures'
 import { describe, expect, it, vi } from 'vitest'
 import type { PluginCard } from '../src/shared/plugin-settings'
 import { repoListFor } from './plugin-repo-list-fixtures'
-import { PLUGIN_LIST_URL, PLUGIN_LIST_V2_URL } from '../src/main/plugins/catalogue/download'
+import { PLUGIN_LIST_URL } from '../src/main/plugins/catalogue/download'
 
 describe.skipIf(process.platform === 'win32')('first Settings startup catalogue reuse', () => {
   async function modern() {
     const f = await setup()
-    const v1 = repoListFor(f.pkg.release)
-    const v2 = { ...v1, format: 2, entries: v1.entries.map((e) => ({ ...e, legacy: true })) }
+    const list = repoListFor(f.pkg.release)
+    const v2 = { ...list, format: 2, entries: list.entries.map((e) => ({ ...e, legacy: true })) }
     f.fetch.mockImplementation(async (url) => {
-      expect([PLUGIN_LIST_URL, PLUGIN_LIST_V2_URL]).toContain(String(url))
-      return new Response(JSON.stringify(String(url) === PLUGIN_LIST_URL ? v1 : v2))
+      expect(String(url)).toBe(PLUGIN_LIST_URL)
+      return new Response(JSON.stringify(v2))
     })
     Object.assign(f.peer, { mutationStatus: () => null })
-    Object.assign(f.supervisor, { supports: (feature: string) => feature === 'contributions-v1' })
-    f.supervisor.ready.mockImplementation(async () => {
-      // Exercise the same app-owned new-owner fetch as the detached launcher.
-      const launch = seams.launch.mock.calls.at(-1)![0] as {
-        lifecycleForNewOwner(): Promise<unknown>
-      }
-      await launch.lifecycleForNewOwner()
-      return true
-    })
     f.peer.refreshCatalogue.mockImplementation(async () => {
-      // The real owner refresh independently fetches v2 and v1 (bootstrap.ts).
+      // The real owner refresh fetches the list itself (bootstrap.ts).
       const { loadRepoPluginList } = await import('../src/main/plugins/catalogue/repo-list')
-      for (const sourceVersion of [2, 1] as const)
-        await loadRepoPluginList({ ...f.options, sourceVersion })
+      await loadRepoPluginList(f.options)
     })
     return f
   }
-  it('does three fetches, not six, from startup through the first Settings list', async () => {
+  it('fetches the list once from startup through the first Settings list', async () => {
     const f = await modern()
     const captured = await captureLog()
     f.controller.start(f.options)
     await f.controller.ready!()
-    expect(f.fetch).toHaveBeenCalledTimes(3)
+    expect(f.fetch).toHaveBeenCalledTimes(1)
     expect(await f.controller.catalogue(true)).toMatchObject([{ state: 'Available' }])
-    expect(f.fetch).toHaveBeenCalledTimes(3)
+    expect(f.fetch).toHaveBeenCalledTimes(1)
     expect(f.peer.refreshCatalogue).not.toHaveBeenCalled()
     await vi.waitFor(async () =>
       expect(await captured.text()).toContain('controller-admission end'),
     )
     const log = await captured.text()
     await captured.close()
-    for (const phase of [
-      'catalogue start',
-      'catalogue end',
-      'catalogue-new-owner start',
-      'catalogue-new-owner end',
-      'controller-admission end',
-    ])
+    for (const phase of ['catalogue start', 'catalogue end', 'controller-admission end'])
       expect(log).toContain(phase)
   })
   it.each([30_000, 30_001, -1])(
@@ -64,7 +48,7 @@ describe.skipIf(process.platform === 'win32')('first Settings startup catalogue 
       await f.controller.ready!()
       clock.mockReturnValue(age)
       await f.controller.catalogue(true)
-      expect(f.fetch).toHaveBeenCalledTimes(6)
+      expect(f.fetch).toHaveBeenCalledTimes(3)
       expect(f.peer.refreshCatalogue).toHaveBeenCalledOnce()
     },
   )
@@ -75,7 +59,7 @@ describe.skipIf(process.platform === 'win32')('first Settings startup catalogue 
     await f.controller.ready!()
     clock.mockReturnValue(29_999)
     await Promise.all([f.controller.catalogue(true), f.controller.catalogue(true)])
-    expect(f.fetch).toHaveBeenCalledTimes(3)
+    expect(f.fetch).toHaveBeenCalledTimes(1)
     expect(f.peer.catalogue).toHaveBeenCalledTimes(2) // Startup and one shared Settings read.
   })
   it('counts slow startup time against freshness instead of restarting the clock at admission', async () => {
@@ -89,7 +73,7 @@ describe.skipIf(process.platform === 'win32')('first Settings startup catalogue 
     f.controller.start(f.options)
     await f.controller.ready!()
     await f.controller.catalogue(true)
-    expect(f.fetch).toHaveBeenCalledTimes(6)
+    expect(f.fetch).toHaveBeenCalledTimes(3)
   })
   it('refetches when the first owner read outlasts startup freshness', async () => {
     const f = await modern()
@@ -109,7 +93,7 @@ describe.skipIf(process.platform === 'win32')('first Settings startup catalogue 
       return cards
     })
     expect(await f.controller.catalogue(true)).toMatchObject([{ state: 'Available' }])
-    expect(f.fetch).toHaveBeenCalledTimes(6)
+    expect(f.fetch).toHaveBeenCalledTimes(3)
     expect(f.peer.refreshCatalogue).toHaveBeenCalledOnce()
   })
   it('does not reuse unverified startup bytes', async () => {
@@ -129,7 +113,7 @@ describe.skipIf(process.platform === 'win32')('first Settings startup catalogue 
       f.controller.start(f.options)
       await f.controller.ready!()
       await f.controller.catalogue(true)
-      expect(f.fetch).toHaveBeenCalledTimes(6)
+      expect(f.fetch).toHaveBeenCalledTimes(3)
       expect(f.peer.refreshCatalogue).toHaveBeenCalledOnce()
     },
   )
@@ -149,18 +133,18 @@ describe.skipIf(process.platform === 'win32')('first Settings startup catalogue 
     await f.controller.catalogue(true)
     f.fetch.mockClear()
     await f.controller.catalogue(true)
-    expect(f.fetch).toHaveBeenCalledTimes(3)
+    expect(f.fetch).toHaveBeenCalledTimes(2)
     expect(f.peer.refreshCatalogue).toHaveBeenCalledOnce()
   })
   it('invalidates reuse after a failed correlated-owner read', async () => {
     const f = await modern()
     f.controller.start(f.options)
     await f.controller.ready!()
-    expect(f.fetch).toHaveBeenCalledTimes(3)
+    expect(f.fetch).toHaveBeenCalledTimes(1)
     f.peer.catalogue.mockRejectedValueOnce(new Error('fictional read failure'))
     expect(await f.controller.catalogue()).toMatchObject([{ state: 'Unavailable' }])
     expect(await f.controller.catalogue(true)).toMatchObject([{ state: 'Available' }])
-    expect(f.fetch).toHaveBeenCalledTimes(6)
+    expect(f.fetch).toHaveBeenCalledTimes(3)
     expect(f.peer.refreshCatalogue).toHaveBeenCalledOnce()
   })
   it('waits for unfinished startup verification before first Settings result', async () => {
@@ -182,7 +166,7 @@ describe.skipIf(process.platform === 'win32')('first Settings startup catalogue 
     release()
     expect(await list).toMatchObject([{ state: 'Available' }])
     expect(before).toBe(false)
-    expect(f.fetch).toHaveBeenCalledTimes(3)
+    expect(f.fetch).toHaveBeenCalledTimes(1)
     expect(f.peer.refreshCatalogue).not.toHaveBeenCalled()
   })
   it('Try again refreshes successor instead of joining a held old-peer list', async () => {
@@ -247,7 +231,7 @@ describe.skipIf(process.platform === 'win32')('first Settings startup catalogue 
       status = null
     })
     await f.controller.catalogue(true)
-    expect(f.fetch).toHaveBeenCalledTimes(6)
+    expect(f.fetch).toHaveBeenCalledTimes(3)
     expect(f.peer.refreshCatalogue).toHaveBeenCalledOnce()
     expect(status).toBe(null)
   })
@@ -276,7 +260,7 @@ describe.skipIf(process.platform === 'win32')('first Settings startup catalogue 
       const result = await f.controller.catalogue(true)
       expect(result).toMatchObject([{ mutationBlocked: 'source-mismatch' }])
       expect(f.controller.refreshFailed!()).toBe(true)
-      expect(f.fetch).toHaveBeenCalledTimes(4)
+      expect(f.fetch).toHaveBeenCalledTimes(2)
       expect(f.peer.refreshCatalogue).toHaveBeenCalledTimes(failure === 'fetch' ? 0 : 1)
       expect(f.peer.install).not.toHaveBeenCalled()
     },

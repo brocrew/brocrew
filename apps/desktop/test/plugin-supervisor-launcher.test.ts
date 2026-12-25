@@ -189,24 +189,15 @@ describe.skipIf(process.platform === 'win32')('immutable supervisor launcher ref
   })
   it('retains the original failed start through the public refusal', async () => {
     const options = await workspaceOptions()
-    const original = new Error('fictional runtime verification failure')
     const launch = createPluginSupervisorLauncher({
       root: options.root,
       workspaceRoots: [options.workspaceRoot],
       resourcesRoot: join(root, 'absent-app'),
-      lifecycleForNewOwner: async () => {
-        throw original
-      },
     })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-    let settled = false
-    const result = PluginWorkspaceLease.attach({ ...options, launch }).catch((error: unknown) => {
-      settled = true
-      return error
-    })
-    await vi.advanceTimersByTimeAsync(10)
-    expect(settled).toBe(true)
-    expect(await result).toMatchObject({ code: 'unavailable', cause: { cause: original } })
+    const refused = await PluginWorkspaceLease.attach({ ...options, launch }).catch(
+      (error: unknown) => error,
+    )
+    expect(refused).toMatchObject({ code: 'unavailable', cause: { reason: 'runtime' } })
     expect(program.start).not.toHaveBeenCalled()
   })
   it('refuses a global root inside a workspace before writing or starting anything', async () => {

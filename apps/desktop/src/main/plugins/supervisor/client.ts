@@ -853,9 +853,6 @@ export class PluginSupervisorAttachment {
         return null
       })
   }
-  supports(feature: string): boolean {
-    return this.holdsLease() && Boolean(this.lease?.features.includes(feature))
-  }
   /** A replaced lease is abandoned without a release. */
   recover(): Promise<boolean> {
     this.recovering ??= (async () => {

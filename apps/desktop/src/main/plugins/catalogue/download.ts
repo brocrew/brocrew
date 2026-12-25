@@ -25,8 +25,7 @@ export function pluginDownloadFailure(error: unknown) {
     : ('policy-refused' as const)
 }
 export const PLUGIN_LIST_URL =
-  'https://raw.githubusercontent.com/brocrew/brocrew/main/plugins/catalogue.json'
-export const PLUGIN_LIST_V2_URL = PLUGIN_LIST_URL.replace('catalogue.json', 'catalogue-v2.json')
+  'https://raw.githubusercontent.com/brocrew/brocrew/main/plugins/catalogue-v2.json'
 const invalid = (): never => {
   throw new PluginDownloadError('integrity')
 }

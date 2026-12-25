@@ -644,10 +644,8 @@ it('explains an uninstalled unavailable offer and retries without installing it'
   expect(m.q('plugin-start-error').textContent).toContain(
     "BroCrew couldn't prepare its bundled plugin runtime.",
   )
-  expect(m.q('plugin-start-diagnostic').textContent).toContain(
-    'Exit code 17. Error: fictional <bridge> could not bind',
-  )
-  expect(m.q('plugin-start-diagnostic').querySelector('bridge')).toBeNull()
+  // The program's own words stay in the log.
+  expect(m.q('plugin-start-error').textContent).not.toMatch(/Exit code|bridge/)
   expect(m.all('plugin-install')).toHaveLength(0)
   m.q('plugin-retry').click()
   await vi.waitFor(() => expect(m.q('plugin-state').textContent).toBe('Available'))

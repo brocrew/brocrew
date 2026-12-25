@@ -23,7 +23,7 @@ export async function networkProof(root: string, appVersion: string) {
     bytes: number
     sha256: string
   }[] = []
-  let request = 'v1'
+  let request = 'list'
   // Passive observation only. Return the SAME response/body, without following a redirect here.
   globalThis.fetch = async (input, init) => {
     const response = await native(input, init)
@@ -47,24 +47,20 @@ export async function networkProof(root: string, appVersion: string) {
     const listRoot = path.join(root, 'network-root')
     fs.mkdirSync(listRoot, { mode: 0o700 })
     const options = { root: listRoot, target, appVersion }
-    const v1 = await loadRepoPluginList({ ...options, sourceVersion: 1 })
-    request = 'v2'
-    const v2 = await loadRepoPluginList({ ...options, sourceVersion: 2 })
     // The public list as published today is the one under test; its own digests are the pins.
-    const v1sha = pluginSha256(v1.rawBytes),
-      v2sha = pluginSha256(v2.rawBytes)
+    const list = await loadRepoPluginList(options)
     const admitted = createRepoAwarePluginVerifier({
       target,
-    }).verifyCatalogue(v2.bytes)
+    }).verifyCatalogue(list.bytes)
     // The list must carry exactly this target's fixed plugin set, before anything is downloaded.
     const setFailure = pluginSetFailure(
       target.os,
       target.cpu,
-      v2.releases.map((release) => release.id),
+      list.releases.map((release) => release.id),
     )
     if (setFailure) throw new Error(setFailure)
     const expected: Record<string, unknown> = {}
-    for (const release of v2.releases) {
+    for (const release of list.releases) {
       request = release.id
       const a = release.archive
       const bytes = await downloadPluginBytes({
@@ -97,8 +93,7 @@ export async function networkProof(root: string, appVersion: string) {
     fs.writeFileSync(
       path.join(root, 'network.json'),
       JSON.stringify({
-        v1: v1sha,
-        v2: v2sha,
+        list: list.sha256,
         archives: archives.length,
         archiveMeasurements: archives,
         hops,
