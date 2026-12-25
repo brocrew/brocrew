@@ -1,6 +1,8 @@
+import { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { describe, expect, it, vi } from 'vitest'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { deferredRelease } from './helpers/test-timing'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 import { aWakeUpWorld } from './lib/wake-up-world'
@@ -255,3 +257,73 @@ it.each(['codex', 'claude'] as const)(
     }
   },
 )
+
+// The reason left for the server and the link broke before the answer: it may have arrived, so it
+// does not go a second time, neither by itself nor with the next words.
+it.each([
+  ['sent straight in', 'codex'],
+  ['sent straight in', 'claude'],
+  ['waited out a pause', 'codex'],
+  ['waited out a pause', 'claude'],
+] as const)('a reason that may have arrived goes only once: %s, %s', async (how, provider) => {
+  const made = fixture('normal', [], undefined, provider)
+  const { store } = made.world
+  const app = made.host()
+  const sink = new RecordingSink('webContents:1')
+  const command = (one: object) => executeRuntimeCommand(app, sink, one)
+  const [arrived, mayGoOn] = [deferredRelease(), deferredRelease()]
+  try {
+    const sessionId = await create(app, sink, made.connection.id, undefined, provider)
+    const turns = () => store.events(sessionId).filter(({ event }) => event.type === 'turn').length
+    await command({ kind: 'send', sessionId, text: 'Look outside.' })
+    await vi.waitFor(() => expect(turns()).toBe(1))
+    const answer = await agentToolsFor(app, sessionId)
+      .tools.find((one) => one.name === 'schedule_work')!
+      .call({
+        kind: 'reminder',
+        to: 'this-conversation',
+        every_hours: 2,
+        title: 'Team check',
+        text: 'Ask how the team is doing.',
+      })
+    // Every handle: the conversation is met again on a new one.
+    const send = FakeSessionHandle.prototype.send
+    const sent = vi
+      .spyOn(FakeSessionHandle.prototype, 'send')
+      .mockImplementationOnce(async function (this: FakeSessionHandle, ...args) {
+        arrived.release()
+        await mayGoOn.promise
+        return send.apply(this, args)
+      })
+    const withTheReason = () =>
+      sent.mock.calls.filter((call) => String(call[0]).includes('Reason: No longer needed.'))
+    if (how === 'waited out a pause') await command({ kind: 'pause', act: 'pause' })
+    await command({
+      kind: 'cancelScheduledWork',
+      id: (answer.structured as { id: string }).id,
+      reason: 'No longer needed.',
+    })
+    if (how === 'waited out a pause') void command({ kind: 'pause', act: 'resume' })
+    await arrived.promise
+    made.loseTheLinkUnnoticed()
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+    mayGoOn.release()
+
+    made.nextLink()
+    await app.checkServerStatus(sessionId, sink)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const before = turns()
+    await command({ kind: 'send', sessionId, text: 'Anything new?' })
+    await vi.waitFor(() => expect(turns()).toBeGreaterThan(before))
+
+    expect(withTheReason()).toHaveLength(1)
+    expect(store.messagesWaitingIn(sessionId)).toEqual([])
+  } finally {
+    mayGoOn.release()
+    vi.restoreAllMocks()
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    made.close()
+    await made.world.cleanUp()
+  }
+})
