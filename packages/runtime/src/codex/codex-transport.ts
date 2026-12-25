@@ -4,7 +4,6 @@ import { AsyncQueue } from '../internal/async-queue'
 import { agentGitHubEnv, buildChildEnv } from '../internal/child-env'
 import {
   endTree,
-  finishesWithin,
   isRunning,
   OBSERVER_READ_LIMIT_MS,
   readTable,
@@ -101,8 +100,8 @@ const DEFAULTS = {
 /** How long table reads must keep failing before quiesced may settle on PID probes. */
 const WINDOWS_TABLE_FAILURE_RELEASE_MS = 120_000
 
-/** Remembered cap; past it, PID-probe release turns off. */
-const KNOWN_MOST = 4096
+/** The budget of the second try, behind the close. */
+const LATE_END_MS = 30_000
 
 /** On Windows a console program has no stop signal, so stdin ending is the whole graceful stop. */
 export function gracefulStopMs(
@@ -134,13 +133,10 @@ export class SpawnCodexTransport implements CodexTransport {
   private readonly startedAt = fileTimeOf(Date.now())
   private endedAt: bigint | null = null
   /**
-   * Windows tree processes earlier readings found, kept after they exit so their children are
-   * found.
+   * What the readings since the stop found, kept after it exits so its children are found. Nothing
+   * is read before: a window that a command opened for the person would count as the app-server's.
    */
   private readonly known = new Map<string, KnownRow>()
-  /** The reading taken while the app-server runs, and whether another is owed when it is done. */
-  private sampling: Promise<void> | null = null
-  private sampleOwed = false
   private readonly queue = new AsyncQueue<CodexIncoming>()
   private readonly pending = new Map<
     number,
@@ -155,7 +151,6 @@ export class SpawnCodexTransport implements CodexTransport {
   private closing: Promise<void> | null = null
   private reaping: Promise<void> | null = null
   private windowsStopReading: Promise<void> | null = null
-  private knownHistoryComplete = true
   readonly exited: Promise<void>
   readonly quiesced: Promise<void>
   private markQuiesced!: () => void
@@ -238,7 +233,6 @@ export class SpawnCodexTransport implements CodexTransport {
         params: message['params'],
       })
     } else if (hasMethod) {
-      if (message['method'] === 'item/started') this.lookAtTheTree()
       this.queue.push({
         kind: 'notification',
         method: message['method'] as string,
@@ -257,46 +251,9 @@ export class SpawnCodexTransport implements CodexTransport {
     }
   }
 
-  /**
-   * On Windows, reads the process table after item/started (one read at a time) and remembers the
-   * tree, so a program a short-lived launcher left running can be ended. A launcher no reading saw
-   * leaves it unfound.
-   */
-  private lookAtTheTree(): void {
-    if (process.platform !== 'win32' || this.dead || this.child.pid === undefined) return
-    if (this.sampling !== null) {
-      this.sampleOwed = true
-      return
-    }
-    const pid = this.child.pid
-    this.sampling = (async () => {
-      do {
-        this.sampleOwed = false
-        const reading = await this.opts.processTable(null)
-        if (reading !== null) {
-          const leader = { pid, startedAt: this.startedAt, endedAt: this.endedAt }
-          this.remember(treeOf(reading.rows, leader, [...this.known.values()]), reading.at)
-        }
-      } while (this.sampleOwed && !this.dead)
-    })()
-      .catch(() => {})
-      .finally(() => {
-        this.sampling = null
-      })
-  }
-
   private remember(rows: readonly TableRow[], at: bigint): void {
-    for (const row of rows) {
-      const key = `${String(row.pid)}:${String(row.created)}`
-      if (!this.known.has(key) && this.known.size >= KNOWN_MOST) {
-        const oldest = this.known.keys().next().value
-        if (oldest !== undefined) {
-          this.knownHistoryComplete = false
-          this.known.delete(oldest)
-        }
-      }
-      this.known.set(key, { ...row, seenAt: at })
-    }
+    for (const row of rows)
+      this.known.set(`${String(row.pid)}:${String(row.created)}`, { ...row, seenAt: at })
   }
 
   private onStderr(chunk: string): void {
@@ -413,9 +370,19 @@ export class SpawnCodexTransport implements CodexTransport {
   private reapGroup(): Promise<void> {
     return (this.reaping ??= this.doReapGroup().then((quiet) => {
       if (quiet) this.markQuiesced()
-      else if (process.platform === 'win32') void this.observeWindowsTreeExit()
+      else if (process.platform === 'win32') void this.finishWindowsTree()
       else void this.observeGroupExit()
     }))
+  }
+
+  /**
+   * The first reading of the process table can take longer than a close may wait: what the next one
+   * finds is ended behind the close.
+   */
+  private async finishWindowsTree(): Promise<void> {
+    await this.windowsStopReading
+    if (await this.reapWindowsTree(LATE_END_MS)) this.markQuiesced()
+    else await this.observeWindowsTreeExit()
   }
 
   /** Observe late cleanup without extending close or sending any more termination requests. */
@@ -431,10 +398,6 @@ export class SpawnCodexTransport implements CodexTransport {
       })
       let unavailable = true
       try {
-        // Wait for a live sampling read so table reads do not overlap; it has no limit of its own.
-        if (!(await finishesWithin(this.sampling, OBSERVER_READ_LIMIT_MS)))
-          throw new Error('the background process-table read has not finished')
-        await this.windowsStopReading
         const endedAt = this.endedAt
         if (endedAt !== null) {
           const reading = await this.opts.processTable(OBSERVER_READ_LIMIT_MS, 'late')
@@ -478,7 +441,6 @@ export class SpawnCodexTransport implements CodexTransport {
 
   /** Number-only probes can hold a reused PID, but never signal or adopt it. */
   private rememberedWindowsPidsAreGone(leader: number): boolean {
-    if (!this.knownHistoryComplete) return false
     for (const pid of new Set([leader, ...[...this.known.values()].map((row) => row.pid)])) {
       try {
         process.kill(pid, 0)
@@ -531,7 +493,7 @@ export class SpawnCodexTransport implements CodexTransport {
    * Windows has no process group: endTree tries to end the tree by number and creation time
    * within the budget, and may return with processes still alive.
    */
-  private async reapWindowsTree(): Promise<boolean> {
+  private async reapWindowsTree(budgetMs = this.opts.stopBudgetMs): Promise<boolean> {
     const pid = this.child.pid
     if (pid === undefined) return true // nothing was ever spawned, so nothing is running
     return endTree({
@@ -561,7 +523,7 @@ export class SpawnCodexTransport implements CodexTransport {
         }),
       graceMs: gracefulStopMs('win32', this.opts),
       killGraceMs: this.opts.killGraceMs,
-      budgetMs: this.opts.stopBudgetMs,
+      budgetMs,
       warn: (line) => console.warn(line),
     })
   }

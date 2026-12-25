@@ -16,7 +16,7 @@ import {
   type CodexIncoming,
   type SpawnCodexOptions,
 } from '../src/codex/codex-transport'
-import { readTable, type TableReading } from '../src/codex/windows-tree'
+import { readTable } from '../src/codex/windows-tree'
 import { createSpawnTransportFactory } from '../src/codex/codex-runtime'
 
 /**
@@ -684,60 +684,37 @@ describe('240 · the teardown waits for the group, not for the leader', () => {
     )
   }, 30_000)
 
-  /** The process table, read as the transport reads it, counting the readings that came back. */
-  function countedTable(): {
-    processTable: (ms: number | null) => Promise<TableReading | null>
-    readings: () => number
-    goSlow: () => void
-  } {
-    let readings = 0
-    let slow = false
-    return {
-      processTable: async (ms) => {
-        if (slow) {
-          await new Promise((resolve) => setTimeout(resolve, ms ?? 15_000))
-          return null
-        }
-        const reading = await readTable(ms)
-        if (reading !== null) readings += 1
-        return reading
-      },
-      readings: () => readings,
-      goSlow: () => {
-        slow = true
-      },
-    }
-  }
-
-  it('🔴 on Windows, a program a launcher left running is ended after the launcher has exited', async (ctx) => {
+  it('🔴 on Windows, what a finished command left open is left alone: a window for the person', async (ctx) => {
     ctx.skip(process.platform !== 'win32', 'the tree teardown is Windows’ own')
-    const table = countedTable()
-    const { t, log, descendant } = await tree('launcher', 'stubborn', 'leaves', table)
-    // A reading while the launcher runs, taken when the leader says it started an item.
-    await waitUntil(() => table.readings() > 0, 'a reading of the table', 20_000)
+    const { t, log, descendant } = await tree('launcher', 'stubborn')
     const launcher = Number(readFileSync(`${log}.launcher`, 'utf8').trim())
     writeFileSync(`${log}.launcher-may-go`, '')
     await waitUntil(() => !isAlive(launcher), 'the launcher to exit', 10_000)
 
     await t.close()
 
-    expect(isAlive(descendant!), 'the program the launcher left survived close()').toBe(false)
+    expect(isAlive(descendant!), 'the program the launcher left was closed').toBe(true)
+    process.kill(descendant!)
   }, 60_000)
 
-  it('🔴 on Windows, a table that does not answer at the stop still ends what was found before, within the budget', async (ctx) => {
+  it('🔴 on Windows, a table that does not answer at the stop: the command is ended behind the close', async (ctx) => {
     ctx.skip(process.platform !== 'win32', 'the tree teardown is Windows’ own')
-    const table = countedTable()
-    const { t, descendant } = await tree('escaped', 'stubborn', 'leaves', table)
-    await waitUntil(() => table.readings() > 0, 'a reading of the table', 20_000)
-    table.goSlow()
+    let readings = 0
+    const { t, descendant } = await tree('escaped', 'stubborn', 'leaves', {
+      processTable: async (ms) => {
+        if (++readings > 1) return readTable(ms)
+        await new Promise((resolve) => setTimeout(resolve, ms ?? 15_000))
+        return null
+      },
+    })
 
     const started = Date.now()
     await t.close()
     const elapsed = Date.now() - started
 
-    expect(isAlive(descendant!), 'a descendant found before survived close()').toBe(false)
     // The host waits 5 s for a closing conversation; the default stop budget is 4.5 s.
     expect(elapsed, 'the stop ran past the host’s wait').toBeLessThan(5000)
+    await waitUntil(() => !isAlive(descendant!), 'the command to be ended', 30_000)
   }, 60_000)
 
   /**
