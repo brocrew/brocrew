@@ -144,6 +144,25 @@ describe('a path main found becomes a control', () => {
 })
 
 describe('asking main', () => {
+  it('🔴 a file made after its approval was asked opens from the answer that names it', async () => {
+    const missing = ['lists/shopping.txt']
+    const main = installMain({ missing })
+    const { view, add } = await transcript([
+      { ...permission('req_1'), detail: 'printf Milk > lists/shopping.txt' } as never,
+    ])
+    expect(main.asks[0]!.texts).toContain('lists/shopping.txt')
+    expect(controlFor(view, 'lists/shopping.txt')).toBeUndefined()
+
+    missing.length = 0
+    await add(said('The list is in lists/shopping.txt.'))
+    view.q('assistant-message').querySelector<HTMLElement>('[data-cy="message-path"]')!.click()
+    expect(main.opens).toEqual([{ sessionId: 'sess_1', text: 'lists/shopping.txt' }])
+
+    // Found once, it is not asked about again.
+    await add(said('Milk is in lists/shopping.txt.'))
+    expect(main.asks).toHaveLength(2)
+  })
+
   it('asks once per message with the sessionId, and not again when the message redraws', async () => {
     const main = installMain()
     const { view, add } = await transcript([

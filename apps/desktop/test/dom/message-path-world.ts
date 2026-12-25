@@ -43,6 +43,7 @@ interface FakeMain {
 
 export function installMain(
   options: {
+    /** Read at each ask, so a test can make the file later. */
     missing?: readonly string[]
     existing?: readonly string[]
     opened?: OpenMessagePathResult
@@ -53,7 +54,6 @@ export function installMain(
   } = {},
 ): FakeMain {
   const main: FakeMain = { asks: [], opens: [], reveals: [] }
-  const missing = new Set(options.missing ?? [])
   const existing = options.existing ? new Set(options.existing) : null
   ;(window as unknown as { api?: unknown }).api = {
     runtime: {
@@ -61,7 +61,7 @@ export function installMain(
         main.asks.push(ask)
         await options.held
         return ask.texts.map((text) =>
-          missing.has(text) || (existing !== null && !existing.has(text))
+          options.missing?.includes(text) || (existing !== null && !existing.has(text))
             ? { text, found: false }
             : found(text, options.resolved?.[text] ? { absolute: options.resolved[text] } : {}),
         )

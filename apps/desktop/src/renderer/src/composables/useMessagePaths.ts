@@ -26,7 +26,10 @@ export interface PathsHere {
   readonly words: PathWords
   /** Main's answer for a text, or undefined while it has not answered. Reactive. */
   known(text: string): MessagePath | undefined
-  /** Asks main about the texts it has not been asked about yet, in one call. */
+  /**
+   * Asks main about the texts it has not found yet, in one call. One that was not there is asked
+   * about again by each message that names it later: an approval names a file before it is made.
+   */
   ask(texts: readonly string[]): void
   /**
    * Opens the path a text names, or shows it where main will not open it or the window may not.
@@ -66,8 +69,8 @@ function fileManagerHere(): string {
 }
 
 /**
- * One pane's paths: asked once per text and conversation, kept for as long as the pane lives, and
- * never asked again on a timer.
+ * One pane's paths: once found, kept per text and conversation for as long as the pane lives. None
+ * is asked about on a timer.
  *
  * @param calls the window's calls, or null while it may not ask; every path is then plain text.
  *   Without an open call the main control shows too.
@@ -102,11 +105,14 @@ export function useMessagePaths(
       ask(texts) {
         const fresh = [...new Set(texts)]
           .filter((text) => text !== '' && text.length <= MAX_MESSAGE_PATH_LENGTH)
-          .filter((text) => !answers.has(keyOf(session, text)) && !asking.has(keyOf(session, text)))
+          .filter(
+            (text) =>
+              !answers.get(keyOf(session, text))?.found && !asking.has(keyOf(session, text)),
+          )
           .slice(0, MAX_MESSAGE_PATHS)
         if (fresh.length === 0) return
         for (const text of fresh) asking.add(keyOf(session, text))
-        // A refused or failed call leaves those texts plain, and they are not asked again.
+        // A refused or failed call leaves those texts plain.
         here.resolve({ sessionId: session, texts: fresh }).then(
           (said) => settle(fresh, said),
           () => settle(fresh, []),
