@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { machineLoginHeld } from '../src/main/connections/claude/subscription'
 import { HIDDEN_LAUNCH_SWITCH } from '../src/main/launch-presentation'
 import { keepATestStartFromTheKeychain, MOCK_KEYCHAIN_SWITCH } from '../src/main/test-start'
 
@@ -15,7 +16,10 @@ let root: string
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'a-test-start-'))
 })
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(root, { recursive: true, force: true })
+})
 
 const startedWith = (...switches: string[]) => ({
   getPath: () => join(root, 'data'),
@@ -57,6 +61,18 @@ describe.skipIf(process.platform === 'win32')('a test start on a Mac', () => {
     const env: NodeJS.ProcessEnv = path === undefined ? {} : { PATH: path }
     keepATestStartFromTheKeychain(startedWith(HIDDEN_LAUNCH_SWITCH), env, 'darwin')
     expect(asked(env).status).toBe(44)
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('whether a sign-in is there at all', () => {
+  it.each([
+    [0, true],
+    [44, false],
+  ])('is answered by the same program: exit %i, held %s', (exit, held) => {
+    writeFileSync(join(root, 'security'), `#!/bin/sh\nexit ${String(exit)}\n`)
+    chmodSync(join(root, 'security'), 0o755)
+    vi.stubEnv('PATH', `${root}${delimiter}${FINDERS_PATH}`)
+    expect(machineLoginHeld('darwin')).toBe(held)
   })
 })
 
