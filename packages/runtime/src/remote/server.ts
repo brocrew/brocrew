@@ -5,7 +5,7 @@ import {
   type RemoteOperation,
 } from '@brobot2/shared/remote-link'
 import type { AgentToolAnswer, AgentToolset, HostedToolCheck } from '../agent-tools'
-import type { RuntimeEvent } from '../events'
+import type { BackgroundWorkEvent, RuntimeEvent } from '../events'
 import type {
   AgentRuntime,
   ProviderRuntimeContext,
@@ -79,6 +79,12 @@ interface Session {
   untaken: Map<number, { event: RuntimeEvent; on: RemoteLink | undefined; at: number }>
   /** When each call still running began here: the app can hear of its end much later. */
   begun: Map<string, number>
+  /** The newest list of what its provider runs in the background, and which of it has not ended. */
+  behind?: { said: BackgroundWorkEvent; running: Set<string> }
+  /** The last of it ended during the turn under way. */
+  endedInItsTurn?: boolean
+  /** Runs while it is kept for the look at what ended ({@link keepForItsLook}). */
+  itsLook?: ReturnType<typeof setTimeout>
   bridge: { current?: ToolLink }
   offered: RemoteTools | undefined
   /** What its provider asked and still waits on, by request id. */
@@ -148,8 +154,14 @@ function detach(session: Session): void {
 /**
  * Those events for an app on a new link that took all up to `received`, and how long ago each
  * happened. An older app does not say how far it got, and is given what was told on no link.
+ * `still` comes after them, as it is now.
  */
-function handOver(session: Session, link: RemoteLink, received: number | undefined) {
+function handOver(
+  session: Session,
+  link: RemoteLink,
+  received: number | undefined,
+  still: readonly RuntimeEvent[] = [],
+) {
   const now = performance.now()
   const missed = [...session.untaken]
     .filter(
@@ -157,7 +169,10 @@ function handOver(session: Session, link: RemoteLink, received: number | undefin
     )
     .map(([, one]) => one)
   session.untaken.clear()
-  return { events: missed.map(({ event }) => event), ago: missed.map(({ at }) => now - at) }
+  return {
+    events: [...missed.map(({ event }) => event), ...still],
+    ago: [...missed.map(({ at }) => now - at), ...still.map(() => 0)],
+  }
 }
 
 function isWorking(session: Session): boolean {
@@ -166,9 +181,44 @@ function isWorking(session: Session): boolean {
   return session.awaitingEnding || (status !== 'idle' && status !== 'ended' && status !== 'errored')
 }
 
+/** Follows what the provider runs in the background; says whether the last of it just ended. */
+function theLastBehindEnded(session: Session, event: RuntimeEvent): boolean {
+  if (event.type !== 'background_work') return false
+  const before = session.behind?.running.size ?? 0
+  if (event.running !== undefined)
+    session.behind = { said: event, running: new Set(event.running.map(({ id }) => id)) }
+  if (event.ended !== undefined) session.behind?.running.delete(event.ended.id)
+  return before > 0 && session.behind?.running.size === 0
+}
+
+/** What still runs in the background, for an app that opened since and has heard of none of it. */
+function whatStillRuns({ behind }: Session, received: number | undefined): RuntimeEvent[] {
+  if (received || !behind?.running.size) return []
+  const running = behind.said.running?.filter(({ id }) => behind.running.has(id))
+  return [{ ...behind.said, running }]
+}
+
+/**
+ * How long a provider is kept once the last thing it ran in the background has ended: as long as
+ * the app keeps an idle one. Claude looks at what ended in a turn of its own, which shows here only
+ * with its first words.
+ */
+const FOR_ITS_LOOK_MS = 5 * 60_000
+
+function keepForItsLook(session: Session, release: () => void): void {
+  clearTimeout(session.itsLook)
+  session.itsLook = setTimeout(() => {
+    session.itsLook = undefined
+    release()
+  }, FOR_ITS_LOOK_MS)
+  session.itsLook.unref()
+}
+
+/** Ends a provider no app is connected to once it is in no turn and runs nothing in the background. */
 function releaseIfIdle(session: Session, onTheAppsMachine: boolean): void {
   const handle = session.handle
   if (!handle || session.bridge.current || isWorking(session)) return
+  if ((session.behind?.running.size || session.itsLook) && handle.status() === 'idle') return
   session.released = { ...sessionState(handle, onTheAppsMachine), methods: [], status: 'ended' }
   session.handle = undefined
   void handle.close().catch((error: unknown) => {
@@ -278,6 +328,7 @@ export function turnOperations(deps: {
   const statusOf = (key: string) =>
     launching.has(key) ? { status: 'working' as const } : turnStatus(sessions.get(key))
   return {
+    // Turns only: what runs in the background does not keep this program from being replaced.
     running: () => launching.size + [...sessions.values()].filter(isWorking).length,
     bind(link: RemoteLink): void {
       // Listening from here on either kind of host, so a call that gives routes keeps its place.
@@ -345,8 +396,16 @@ export function turnOperations(deps: {
                   ?.ask(`event:${key}`, { state: stateOf(handle), event, n: told })
                   .then(() => started.untaken.delete(told))
                   .catch(() => {})
-                if (event.type === 'turn' || event.type === 'status')
-                  releaseIfIdle(started, onTheAppsMachine)
+                const release = () => releaseIfIdle(started, onTheAppsMachine)
+                // On the app's machine what runs in the background ends with the app.
+                if (!onTheAppsMachine && theLastBehindEnded(started, event)) {
+                  started.endedInItsTurn = isWorking(started)
+                  keepForItsLook(started, release)
+                } else if (event.type === 'turn' && started.endedInItsTurn) {
+                  started.endedInItsTurn = false
+                  keepForItsLook(started, release)
+                }
+                if (event.type === 'turn' || event.type === 'status') release()
               }
               tell({ ended: true })
             } catch (error) {
@@ -544,7 +603,7 @@ export function turnOperations(deps: {
           ...turnStatus(session),
           state: stateOf(session.handle),
           open: [...session.approvals.values()],
-          ...handOver(session, link, received),
+          ...handOver(session, link, received, whatStillRuns(session, received)),
         }
       })
       operation('turn.wait', (raw) => {
