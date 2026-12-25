@@ -59,7 +59,6 @@ try {
   const feed = join(installDir, 'resources', 'app-update.yml')
   if (!existsSync(feed)) writeFileSync(feed, 'provider: github\nowner: brocrew\nrepo: brocrew\n')
   summary.installedBefore = entries[0].DisplayVersion
-  powershell(`New-NetFirewallRule -DisplayName 'permission check' -Direction Outbound -Action Block -Program '${exe}' | Out-Null`)
   standIn = await startControlledTransport({ folder: results, initial: release, closed: true })
   const data = 'C:\\Users\\tester\\AppData\\Roaming\\@brobot2\\desktop'
   const flags = [`--user-data-dir=${data}`, `--remote-debugging-port=${String(PORT)}`, `--proxy-server=${standIn.address}`, `--ignore-certificate-errors-spki-list=${standIn.spki}`]
