@@ -383,3 +383,22 @@ for (const state of ['usable', 'unknown'] as const) {
     expect(row.classList.contains('ready')).toBe(state === 'usable')
   })
 }
+
+it('shows every choice of Add connection in a window too low for them', async () => {
+  const { m } = card(async () => rows('claude'))
+  await settle()
+  const add = m.q('connection-add')
+  // The window ends below the first choice, which needs no scrolling to take the focus.
+  m.host.style.overflow = 'auto'
+  m.host.style.height = `${String(add.getBoundingClientRect().bottom - m.host.getBoundingClientRect().top + 50)}px`
+  add.click()
+  await settle()
+  const edge = m.host.getBoundingClientRect().bottom
+  const choices = [...m.host.querySelectorAll('[role="menuitem"]')]
+  expect(choices.length).toBeGreaterThan(1)
+  for (const choice of choices) {
+    expect(choice.getBoundingClientRect().bottom, choice.textContent ?? '').toBeLessThanOrEqual(
+      edge,
+    )
+  }
+})

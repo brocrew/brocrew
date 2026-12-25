@@ -267,7 +267,16 @@ const menuItems = (): HTMLButtonElement[] => [
   ...(menuRoot.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ??
     []),
 ]
-watch(menuOpen, (open) => open && menuItems()[0]?.focus(), { flush: 'post' })
+watch(
+  menuOpen,
+  (open) => {
+    if (!open) return
+    menuItems()[0]?.focus()
+    // Focus brings only the first choice into view; low in a small window the rest stay hidden.
+    menuRoot.value?.querySelector('[role="menu"]')?.scrollIntoView({ block: 'nearest' })
+  },
+  { flush: 'post' },
+)
 function menuLeft(event: FocusEvent): void {
   const to = event.relatedTarget
   if (to instanceof Node && !menuRoot.value?.contains(to)) menuOpen.value = false
