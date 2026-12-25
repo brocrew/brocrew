@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
+import { OFFERED_PROVIDERS, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import { providerDefinitions } from '../providers/index'
 
 import {
@@ -26,9 +26,9 @@ export function userProviderHomePath(provider: Provider, env = process.env): str
   return providerDefinitions[provider].discovery.userHome(env, homedir)
 }
 
-/** Only the homes whose path exists. */
+/** Only of providers this build offers, and only the homes whose path exists. */
 export function userProviderHomes(env = process.env): UserProviderHome[] {
-  return SUPPORTED_PROVIDERS.map((provider) => ({
+  return OFFERED_PROVIDERS.map((provider) => ({
     provider,
     path: userProviderHomePath(provider, env),
   })).filter((home) => existsSync(home.path))
