@@ -292,6 +292,9 @@ export interface SessionHandle {
   /** Identify the sign-in copy used at launch only when the provider keeps per-profile copies. */
   signInCopyAtLaunch?(): unknown
 
+  /** Whether the login now is the launch's own, renewed by this app: so certainly the same account. */
+  signInRenewedHere?(): Promise<boolean>
+
   /** The launch account's tag, read at launch, or null. */
   signInTag?(): string | null
 

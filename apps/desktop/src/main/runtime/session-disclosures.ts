@@ -91,6 +91,23 @@ export function aRefusedLoginStoppedText(
   )
 }
 
+/** What an agent reads once its turn was refused on a login renewed since: its words are not sent again. */
+export function aTurnARefusedLoginCutText(
+  wasFor: WhatAFailedTurnWasFor,
+  now: number,
+  provider: Provider,
+): string {
+  const stopped =
+    wasFor.stillRunning.length === 0
+      ? ''
+      : ` Your background work stopped with it: ${wasFor.stillRunning.join('; ')}.`
+  return (
+    `Your turn was cut off at ${clockTimeFrom(wasFor.at, now)}, when ${PROVIDER_NAME[provider]}’s ` +
+    `sign-in changed.${stopped} Check what already happened and whether the last message is ` +
+    'answered, then continue.'
+  )
+}
+
 /** Passed to the single-flight `finalize`: the first ending to arrive wins. */
 export type SessionEnding = 'closed' | 'close-timeout' | 'stream-ended' | 'stream-failed'
 

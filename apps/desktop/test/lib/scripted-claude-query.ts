@@ -43,8 +43,11 @@ export class ClaudeQueryDouble extends BufferedClaudeQuery {
   interrupts = 0
   /** Every mode the adapter asked the SDK for — so "we told the provider" is checkable. */
   readonly modes: string[] = []
-  /** ⚑ F080: it reads what the adapter sends, and each `result` names the message it answers. */
-  readonly cli = new TheCliAnswersInOrder()
+  /**
+   * ⚑ F080: it reads what the adapter sends, says that it took it, and each `result` names the
+   * message it answers.
+   */
+  readonly cli = new TheCliAnswersInOrder((frame) => this.emit(frame))
 
   async interrupt(): Promise<void> {
     this.interrupts += 1

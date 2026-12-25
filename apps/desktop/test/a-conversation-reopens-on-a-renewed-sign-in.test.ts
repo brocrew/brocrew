@@ -1,5 +1,5 @@
 import { RecordingSink } from './lib/host-fixture'
-import { ClaudeQueryDouble } from './lib/scripted-claude-query'
+import { ClaudeQueryDouble, sdkInit } from './lib/scripted-claude-query'
 import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync } from 'node:fs'
@@ -27,6 +27,10 @@ import type { ResumedSession, RuntimeBridge, RuntimeEventMessage } from '../src/
 import { everythingOverTheWire } from './lib/the-wire'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { emptyStateReads } from './lib/listing-of'
+import { newConversationGive } from './lib/give-fixture'
+import type { ToolName } from '../src/main/runtime/agent-tools'
+import { callAs } from './helpers/call-tool'
+import { pauseKeptIn } from '../src/main/update-settings'
 
 // Real host, ledger and Claude adapter over scripted SDK frames and a synthetic machine login.
 
@@ -88,6 +92,19 @@ class Window {
 }
 
 const frame = (value: Record<string, unknown>): SDKMessage => value as unknown as SDKMessage
+/** Claude Code's word that its login was refused, as the last of the turn. */
+const refused = () =>
+  frame({
+    type: 'assistant',
+    message: {
+      role: 'assistant',
+      model: '<synthetic>',
+      content: [{ type: 'text', text: REVOKED }],
+    },
+    error: 'authentication_failed',
+  })
+/** What an agent reads once its cut-off turn goes on. */
+const GOES_ON = expect.stringMatching(/^Your turn was cut off at .*then continue\.$/)
 const REVOKED = 'Failed to authenticate. API Error: 401 OAuth access token has been revoked.'
 
 describe('D-004 · R101 — a login renewed elsewhere reopens the conversation it killed', () => {
@@ -143,6 +160,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       },
       providerHomePath: (which) => join(dir, 'homes', which),
       resolveCwd: () => join(dir, 'cwd'),
+      pause: pauseKeptIn(dir),
       newSessionId: () => (nextId++ === 0 ? 'sess_d004' : `fictional-session-${nextId}`),
       ...(renewForThisHost === undefined
         ? {}
@@ -212,6 +230,12 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   const eventsOf = (sessionId: string): TranscriptEvent[] =>
     ledger.events(sessionId).map((entry) => entry.event)
 
+  const inputsOf = (sessionId: string, text: string): TranscriptEvent[] =>
+    eventsOf(sessionId).filter((event) => event.type === 'user_turn' && event.text === text)
+
+  const endedTurns = (sessionId: string, state: string): TranscriptEvent[] =>
+    eventsOf(sessionId).filter((event) => event.type === 'turn' && event.state === state)
+
   const holdsTheRecordedHandover = (one: SessionRecord): boolean =>
     one.meta !== null && 'handover' in one.meta && one.meta.handover === 'recorded'
 
@@ -226,6 +250,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   async function killedMidTurn(
     renew: () => void,
     how: 'revoked' | 'the-stream-ended' = 'revoked',
+    earlier: readonly SDKMessage[] = [],
   ): Promise<{
     host: RuntimeHost
     window: Window
@@ -242,6 +267,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     announced.add('provider-A')
     const its = launches.at(-1)
     its?.fq.emit(frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd }))
+    for (const one of earlier) its?.fq.emit(one)
     its?.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
     await waitFor(
       () => eventsOf(sessionId).some((event) => event.type === 'turn'),
@@ -253,18 +279,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     // (`assertSignInCurrent`, the sign-in bar) — a different path, and not this card's.
     renew()
     if (how === 'the-stream-ended') its?.fq.end()
-    else
-      its?.fq.emit(
-        frame({
-          type: 'assistant',
-          message: {
-            role: 'assistant',
-            model: '<synthetic>',
-            content: [{ type: 'text', text: REVOKED }],
-          },
-          error: 'authentication_failed',
-        }),
-      )
+    else its?.fq.emit(refused())
     await waitFor(
       () =>
         eventsOf(sessionId).some((event) => event.type === 'status' && event.state === 'errored'),
@@ -337,26 +352,20 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         first.options.env?.['CLAUDE_CONFIG_DIR'],
       )
       expect(retry.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-token-renewed')
-      retry.fq.emit(
-        frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd: join(dir, 'cwd') }),
-      )
+      retry.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
       await waitFor(() => retry.fq.sent.length === 1, 'the app-authored continuation')
       expect(retry.fq.sent).toEqual([
         expect.objectContaining({
-          message: { role: 'user', content: 'Continue answering the last message.' },
+          message: { role: 'user', content: GOES_ON },
         }),
       ])
       await decided(host, sessionId)
       expect(runs()).toBe(1)
-      expect(
-        eventsOf(sessionId).filter(
-          (event) => event.type === 'user_turn' && event.text === 'run the long job',
-        ),
-      ).toHaveLength(1)
+      expect(inputsOf(sessionId, 'run the long job')).toHaveLength(1)
       expect(eventsOf(sessionId)).toContainEqual(
         expect.objectContaining({
           type: 'user_turn',
-          text: 'Continue answering the last message.',
+          text: GOES_ON,
           attribution: 'app_authored',
           appNotice: 'a-turn-continued-after-sign-in',
         }),
@@ -365,13 +374,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         first.fq.sent.filter((message) => JSON.stringify(message).includes('run the long job')),
       ).toHaveLength(1)
       machineLogin = 'fictional-token-moved-again'
-      retry.fq.emit(
-        frame({
-          type: 'assistant',
-          message: { role: 'assistant', content: [{ type: 'text', text: REVOKED }] },
-          error: 'authentication_failed',
-        }),
-      )
+      retry.fq.emit(refused())
       await waitFor(
         () =>
           eventsOf(sessionId).filter((event) => event.type === 'turn' && event.loginRefused)
@@ -402,63 +405,38 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     const runs = rejectedRenewer()
     const { host, window, sessionId } = await killedMidTurn(() => {})
     await waitFor(() => launches.length === 2, 'the first recovery')
-    launches[1]!.fq.emit(
-      frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd: join(dir, 'cwd') }),
-    )
+    launches[1]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
     await waitFor(() => launches[1]!.fq.sent.length === 1, 'the first continuation')
     launches[1]!.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
-    await waitFor(
-      () =>
-        eventsOf(sessionId).filter((event) => event.type === 'turn' && event.state === 'completed')
-          .length === 2,
-      'the continued turn to complete',
-    )
+    await waitFor(() => endedTurns(sessionId, 'completed').length === 2, 'the second turn')
     await decided(host, sessionId)
     await host.send(sessionId, 'fictional later request', window.sink)
-    launches[1]!.fq.emit(
-      frame({
-        type: 'assistant',
-        message: {
-          role: 'assistant',
-          model: '<synthetic>',
-          content: [{ type: 'text', text: REVOKED }],
-        },
-        error: 'authentication_failed',
-      }),
-    )
+    launches[1]!.fq.emit(refused())
     await waitFor(() => launches.length === 3, 'the independent request recovery')
-    launches[2]!.fq.emit(
-      frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd: join(dir, 'cwd') }),
-    )
+    launches[2]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
     await waitFor(() => launches[2]!.fq.sent.length === 1, 'the independent continuation')
     await decided(host, sessionId)
     expect(runs()).toBe(2)
     expect(launches[2]!.options.resume).toBe('provider-A')
     expect(launches[2]!.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-token-renewed-2')
-    expect(
-      eventsOf(sessionId).filter(
-        (event) => event.type === 'user_turn' && event.text === 'fictional later request',
-      ),
-    ).toHaveLength(1)
+    expect(inputsOf(sessionId, 'fictional later request')).toHaveLength(1)
   })
 
-  it('a usable token already advanced by another login permits one continuation without another helper call', async () => {
+  it('a token replaced elsewhere, maybe by another account, reopens and leaves going on to a person', async () => {
     const runs = rejectedRenewer()
     const { host, sessionId } = await killedMidTurn(() => {
       machineLogin = 'fictional-moved-elsewhere'
     })
     await waitFor(() => launches.length === 2, 'the resume on the advanced token')
-    launches[1]!.fq.emit(
-      frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd: join(dir, 'cwd') }),
-    )
-    await waitFor(() => launches[1]!.fq.sent.length === 1, 'the continuation')
+    launches[1]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
     await decided(host, sessionId)
+    expect(launches[1]!.fq.sent).toEqual([])
     expect(launches[1]!.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-moved-elsewhere')
     expect(runs()).toBe(0)
   })
 
   it.each(['assistant', 'tool'] as const)(
-    'does not repeat a turn that already produced %s progress',
+    'does not repeat a turn that already produced %s progress, but has it look first',
     async (progress) => {
       const runs = rejectedRenewer()
       const { host, sessionId } = await killedMidTurn(() => {
@@ -476,16 +454,90 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         )
       })
       await waitFor(() => launches.length === 2, 'the reopened child')
+      launches[1]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
+      await waitFor(() => launches[1]!.fq.sent.length === 1, 'what it is told')
       await decided(host, sessionId)
       expect(runs()).toBe(1)
-      expect(launches[1]!.fq.sent).toHaveLength(0)
-      expect(
-        eventsOf(sessionId).filter(
-          (event) => event.type === 'user_turn' && event.attribution === 'app_authored',
-        ),
-      ).toHaveLength(0)
+      const told = eventsOf(sessionId).flatMap((event) =>
+        event.type === 'user_turn' && event.attribution === 'app_authored' ? [event.text] : [],
+      )
+      expect(told).toEqual([GOES_ON])
     },
   )
+
+  it.each([
+    ['work left open', true],
+    ['work closed', false],
+    ['work taken back', false],
+    ['a message about work it does not hold', true],
+    ['a question about work it does not hold', true],
+    ['a follow-up on work it answered', true],
+  ])(
+    'a turn cut off while everything is paused, on %s, goes on after Resume: %s',
+    async (what, goesOn) => {
+      rejectedRenewer()
+      const host = buildHost()
+      const { sink } = new Window(host)
+      const { sessionId: giver } = await host.createSession(launch(), sink)
+      const does = (who: string, tool: ToolName, args: object) =>
+        callAs(host, who, tool, { ...args })
+      const { connectionId, model } = launch()
+      const work = newConversationGive('brobot', 'Count the spoons', 'Count them twice.')
+      const given = await does(giver, 'give_work', { ...work, connectionId, model })
+      const piece = given['label']
+      const elsewhere = what.endsWith('does not hold')
+      const agent = elsewhere
+        ? (await host.createSession(launch(), sink)).sessionId
+        : String(given['agent'])
+      const cut = launches.at(-1)!
+      if (what.startsWith('a message'))
+        await does(giver, 'message_agent', { agent, piece, text: '?' })
+      if (what.startsWith('a question'))
+        await does(giver, 'ask_question', { who_answers: 'an-agent', agent, piece, question: '?' })
+      await waitFor(() => cut.fq.sent.length === 1, 'the words to arrive')
+      announced.add('provider-A')
+      cut.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
+      if (what.startsWith('a follow-up')) {
+        await does(agent, 'reply_to_parent', { piece, outcome: 'done', summary: 'Twelve.' })
+        cut.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
+        await waitFor(() => endedTurns(agent, 'completed').length === 1, 'the answered turn')
+        await does(giver, 'message_agent', { agent, piece, text: 'And the forks?' })
+        await waitFor(() => cut.fq.sent.length === 2, 'the follow-up')
+      }
+      const drives = ledger.newestOfType?.(agent, 'user_turn')?.event
+      expect(drives).toMatchObject(
+        what.startsWith('work') ? { piece: given['piece'] } : { drives: given['piece'] },
+      )
+      await host.pause('pause', sink)
+      cut.fq.emit(refused())
+      await waitFor(() => launches.at(-1) !== cut, 'the reopening')
+      const { fq } = launches.at(-1)!
+      fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
+      await decided(host, agent)
+      if (what === 'work closed') await does(giver, 'update_work', { piece, close: true })
+      if (what === 'work taken back') await does(giver, 'withdraw_task', { piece })
+      expect(fq.sent).toEqual([])
+      await host.pause('resume', sink)
+      if (goesOn) await waitFor(() => fq.sent.length > 0, 'the turn going on')
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      expect(fq.sent).toHaveLength(goesOn ? 1 : 0)
+    },
+  )
+
+  it('a turn that did nothing hears of the background work that stopped with it', async () => {
+    rejectedRenewer()
+    const build = { task_id: 'one', task_type: 'local_bash', description: 'a fictional build' }
+    const { host, sessionId } = await killedMidTurn(() => {}, 'revoked', [
+      frame({ type: 'system', subtype: 'background_tasks_changed', tasks: [build] }),
+    ])
+    await waitFor(() => launches.length === 2, 'the reopened child')
+    launches[1]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
+    await waitFor(() => launches[1]!.fq.sent.length === 1, 'what it is told')
+    await decided(host, sessionId)
+    expect(JSON.stringify(launches[1]!.fq.sent)).toContain(
+      'Your background work stopped with it: a fictional build.',
+    )
+  })
 
   it('two conversations rejected together share one renewal and each keeps its exact resumed session', async () => {
     renewAfterRejection = true
@@ -521,9 +573,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     announced.add('provider-A')
     announced.add('provider-B')
     for (const [at, id] of ['provider-A', 'provider-B'].entries()) {
-      launches[at]!.fq.emit(
-        frame({ type: 'system', subtype: 'init', session_id: id, cwd: join(dir, 'cwd') }),
-      )
+      launches[at]!.fq.emit(sdkInit(id, join(dir, 'cwd')))
       launches[at]!.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
     }
     await waitFor(
@@ -536,17 +586,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     await host.send(sessionId, 'fictional failed first request', window.sink)
     await host.send(second, 'fictional failed second request', window.sink)
     for (const at of [0, 1]) {
-      launches[at]!.fq.emit(
-        frame({
-          type: 'assistant',
-          message: {
-            role: 'assistant',
-            model: '<synthetic>',
-            content: [{ type: 'text', text: REVOKED }],
-          },
-          error: 'authentication_failed',
-        }),
-      )
+      launches[at]!.fq.emit(refused())
     }
     await waitFor(() => runs === 1, 'the pending helper')
     try {
@@ -583,7 +623,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       expect(launch.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-singleflight-token')
       expect(launch.fq.sent).toEqual([
         expect.objectContaining({
-          message: { role: 'user', content: 'Continue answering the last message.' },
+          message: { role: 'user', content: GOES_ON },
         }),
       ])
     }
@@ -611,9 +651,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     }
     await decided(host, sessionId)
     expect(launches).toHaveLength(2)
-    launches[1]!.fq.emit(
-      frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd: join(dir, 'cwd') }),
-    )
+    launches[1]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
     await waitFor(() => launches[1]!.fq.sent.length === 1, 'the newer request')
     expect(JSON.stringify(launches[1]!.fq.sent)).toContain('newer human request')
     expect(JSON.stringify(launches[1]!.fq.sent)).not.toContain('Continue answering')
@@ -734,19 +772,9 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       expect(launches[1]!.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe(
         'test-current-machine-login',
       )
-      expect(
-        eventsOf(sessionId).filter(
-          (event) => event.type === 'user_turn' && event.text === 'continue on this Mac',
-        ),
-      ).toHaveLength(1)
+      expect(inputsOf(sessionId, 'continue on this Mac')).toHaveLength(1)
       launches[1]!.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
-      await waitFor(
-        () =>
-          eventsOf(sessionId).filter(
-            (event) => event.type === 'turn' && event.state === 'completed',
-          ).length === 2,
-        'the continued turn to finish',
-      )
+      await waitFor(() => endedTurns(sessionId, 'completed').length === 2, 'the second turn')
       expect(launches).toHaveLength(2)
     },
   )
@@ -886,20 +914,8 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     const checking = host.checkProviderAuth('claude', 'brobot', true)
     await waitFor(() => started, 'the manual probe to begin')
     await host.send(sessionId, 'another fake turn', window.sink)
-    launches[1]!.fq.emit(
-      frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd: join(dir, 'cwd') }),
-    )
-    launches[1]!.fq.emit(
-      frame({
-        type: 'assistant',
-        message: {
-          role: 'assistant',
-          model: '<synthetic>',
-          content: [{ type: 'text', text: REVOKED }],
-        },
-        error: 'authentication_failed',
-      }),
-    )
+    launches[1]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
+    launches[1]!.fq.emit(refused())
     await waitFor(
       () =>
         eventsOf(sessionId).filter((event) => event.type === 'error' && event.cause === 'auth')
@@ -934,9 +950,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     const resumed = launches[1]!
     expect(resumed.options.resume).toBe('provider-A')
     expect(resumed.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe(machineLogin)
-    resumed.fq.emit(
-      frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd: join(dir, 'cwd') }),
-    )
+    resumed.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
     await waitFor(
       () => resumed.fq.sent.length === 1,
       'the human message to reach the resumed conversation',
@@ -949,18 +963,9 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       }),
     ])
     resumed.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
-    await waitFor(
-      () =>
-        eventsOf(sessionId).filter((event) => event.type === 'turn' && event.state === 'completed')
-          .length === 2,
-      'the recovered turn to complete',
-    )
+    await waitFor(() => endedTurns(sessionId, 'completed').length === 2, 'the second turn')
     expect(eventsOf(sessionId).slice(0, beforeSignIn.length)).toEqual(beforeSignIn)
-    expect(
-      eventsOf(sessionId).filter(
-        (event) => event.type === 'user_turn' && event.text === 'continue after signing in',
-      ),
-    ).toHaveLength(1)
+    expect(inputsOf(sessionId, 'continue after signing in')).toHaveLength(1)
     expect(launches).toHaveLength(2)
     expect(deciding.size).toBe(0)
   })
@@ -1050,13 +1055,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
           }),
         ])
         resumed.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
-        await waitFor(
-          () =>
-            eventsOf(sessionId).filter(
-              (event) => event.type === 'turn' && event.state === 'completed',
-            ).length === 2,
-          'the turn after the race to finish',
-        )
+        await waitFor(() => endedTurns(sessionId, 'completed').length === 2, 'the second turn')
         expect(launches).toHaveLength(2)
         expect(deciding.size).toBe(0)
       } finally {

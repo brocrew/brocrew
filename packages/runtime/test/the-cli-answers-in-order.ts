@@ -1,6 +1,17 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 
 /**
+ * What Claude Code 2.1.290 says of a message once it has read it and before its model has answered,
+ * measured in the built app with a login that was refused.
+ */
+const saidOfAMessageTaken = (uuid: string): SDKMessage[] =>
+  [
+    { type: 'command_lifecycle', command_uuid: uuid, state: 'queued' },
+    { type: 'command_lifecycle', command_uuid: uuid, state: 'started' },
+    { type: 'system', subtype: 'status', status: 'requesting' },
+  ] as unknown as SDKMessage[]
+
+/**
  * 🔴 **F080 — what a Claude CLI double owes the adapter: a `result` names the message it answers.**
  *
  * ⚑ Measured on CLI 2.1.287 (`probe:claude-provider-burst`): every `result` that answers a message
@@ -16,12 +27,17 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 export class TheCliAnswersInOrder {
   private readonly unanswered: string[] = []
 
+  /** `takes`: given what the CLI says of each message it reads, before the model has answered. */
+  constructor(private readonly takes: (frame: SDKMessage) => void = () => {}) {}
+
   /** Read the prompt the adapter writes to, as the CLI does. */
   listen(prompt: AsyncIterable<unknown>): void {
     void (async () => {
       for await (const message of prompt) {
         const uuid = (message as { uuid?: unknown }).uuid
-        if (typeof uuid === 'string') this.unanswered.push(uuid)
+        if (typeof uuid !== 'string') continue
+        this.unanswered.push(uuid)
+        saidOfAMessageTaken(uuid).forEach(this.takes)
       }
     })().catch(() => {})
   }
