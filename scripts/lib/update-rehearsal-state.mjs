@@ -1,5 +1,29 @@
 import { STATE_RULES } from './upgrade-path.mjs'
 
+/**
+ * The files beside the database that a recovery copy carries, in `recovery/state-files.ts`' order:
+ * a test holds the two lists equal.
+ */
+export const STATE_FILES = [
+  'skills',
+  'skills-off',
+  'skills-conversion.json',
+  'transcript-retention.json',
+  'active-theme.json',
+  'dock-label.json',
+  'drafts.json',
+  'archived.json',
+  'sign-in-changes.json',
+  'provider-usage.json',
+  'schedule-attempts.json',
+  'profile-execution.json',
+  'pause.json',
+  'logging.json',
+  'workspace.json',
+  'update-settings.json',
+  'workspaces.json',
+]
+
 const RETENTION = 'transcript-retention.json'
 
 /** Keep state bytes exact, except the retention file the new version sets to keep every transcript. */

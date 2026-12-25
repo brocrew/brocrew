@@ -31,11 +31,6 @@ import { buildLineage, isLineagePrefix } from '../src/main/recovery/database-fac
 import { howTheDatabaseFits } from '../src/main/db/newer-database'
 import { readStateEntry, skillTreeStateDigest } from '../../../scripts/lib/skill-tree-state.mjs'
 import { stateFileNames, verifyCheckpoint, stateKept } from '../../../scripts/lib/upgrade-path.mjs'
-import {
-  dataOf,
-  copyHoldsTheData,
-  verifyCheckpoint as rehearsalCheckpoint,
-} from '../../../scripts/lib/update-rehearsal-data.mjs'
 import { legacySkillBody, writeLegacySkill } from './lib/legacy-skill-rows'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -381,12 +376,6 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
       }),
     ).not.toThrow()
     expect(stateKept(state, state, names).lost).toEqual([])
-    const rehearsal = dataOf(root)
-    const copy = { dir: saved.folder, id: saved.manifest.id }
-    expect(rehearsal.summary.state.skills).toEqual(skillTreeStateDigest(files.skills))
-    expect(rehearsalCheckpoint(copy).problems).toEqual([])
-    expect(copyHoldsTheData(copy, rehearsal)).toEqual([])
-
     const listed = await listCheckpoints(root)
     expect(JSON.stringify(listed)).toContain(saved.manifest.id)
   })

@@ -282,7 +282,7 @@ try {
         `--proxy-server=${standIn.address}`,
         `--ignore-certificate-errors-spki-list=${standIn.spki}`,
       ],
-      { stdio: ['ignore', fd, fd], env: theAppsEnvironment({ kind: 'generic' }) },
+      { stdio: ['ignore', fd, fd], env: theAppsEnvironment() },
     )
     closeSync(fd)
     return { child, cdp: await attach(PORT) }

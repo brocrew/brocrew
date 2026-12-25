@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { describe, expect, it, test } from 'vitest'
 import {
   aScriptedModel,
-  closeExpectedLaunchSetup,
   devToolsCalls,
   connectDevTools,
   openTheUpdatesMenu,
@@ -45,74 +44,6 @@ test('opens Updates with the version button and leaves an already open menu alon
   assert.equal(clicks, 1)
 })
 
-function aWindow({
-  label = 'Set up Claude',
-  provider = 'claude',
-  closeButton = true,
-  remember = true,
-} = {}) {
-  let open = true
-  let closeCount = 0
-  let dismissed = null
-  const setup = { getAttribute: () => provider }
-  const dialog = {
-    getClientRects: () => (open ? [{}] : []),
-    getAttribute: () => label,
-    querySelector: () => setup,
-  }
-  const document = {
-    querySelectorAll: () => (open ? [dialog] : []),
-    querySelector: () =>
-      open && closeButton
-        ? {
-            click: () => {
-              closeCount += 1
-              open = false
-              if (remember) dismissed = 'true'
-            },
-          }
-        : null,
-  }
-  const localStorage = { getItem: () => dismissed }
-  return {
-    cdp: {
-      evaluate: (body) =>
-        new AsyncFunction('document', 'localStorage', body)(document, localStorage),
-    },
-    state: () => ({ open, closeCount, dismissed }),
-  }
-}
-
-test('the first-start Claude setup is observed, closed, and remembered before other clicks', async () => {
-  const page = aWindow()
-  assert.deepEqual(await closeExpectedLaunchSetup(page.cdp, { wait: 0 }), {
-    expected: 'Set up Claude',
-    provider: 'claude',
-    closed: true,
-    remembered: true,
-  })
-  assert.deepEqual(page.state(), { open: false, closeCount: 1, dismissed: 'true' })
-})
-
-test('a different provider dialog is not silently dismissed as the expected setup', async () => {
-  const page = aWindow({ label: 'Set up Codex', provider: 'codex' })
-  await assert.rejects(closeExpectedLaunchSetup(page.cdp, { wait: 0 }), /expected Set up Claude/)
-  assert.equal(page.state().closeCount, 0)
-  assert.equal(page.state().open, true)
-})
-
-test('a setup with no Close button does not let the rehearsal continue', async () => {
-  const page = aWindow({ closeButton: false })
-  await assert.rejects(closeExpectedLaunchSetup(page.cdp, { wait: 0 }), /no Close setup button/)
-  assert.equal(page.state().open, true)
-})
-
-test('a setup dismissal must be remembered for the next launch', async () => {
-  const page = aWindow({ remember: false })
-  await assert.rejects(closeExpectedLaunchSetup(page.cdp, { wait: 0 }), /remember the choice/)
-  assert.equal(page.state().closeCount, 1)
-})
-
 function keyWindow(result) {
   return {
     evaluate: (body) =>
@@ -130,13 +61,10 @@ function keyWindow(result) {
   }
 }
 
-test('the shared fictional key setup records only a successful usable status', async () => {
-  const recorded = []
+test('the shared fictional key setup keeps only a successful usable status', async () => {
   const facts = await saveRehearsalCodexKey(
     keyWindow({ provider: 'codex', set: true, inUse: true, unexpected: 'discard-this-field' }),
-    { record: (one) => recorded.push(one) },
   )
-  assert.deepEqual(recorded, [facts])
   assert.equal(facts.set, true)
   assert.equal(facts.inUse, true)
   assert.equal(facts.refused, false)
@@ -151,13 +79,11 @@ test('a resolved key refusal or unreadable save cannot proceed to a fixture turn
     { provider: 'claude', set: true, inUse: true },
     new Error('discard-thrown-detail'),
   ]) {
-    const recorded = []
-    await assert.rejects(
-      saveRehearsalCodexKey(keyWindow(status), { record: (one) => recorded.push(one) }),
-      /not saved and usable/,
-    )
-    assert.equal(recorded.length, 1)
-    assert.equal(JSON.stringify(recorded).includes('discard-'), false)
+    await assert.rejects(saveRehearsalCodexKey(keyWindow(status)), (error) => {
+      assert.match(error.message, /not saved and usable/)
+      assert.equal(error.message.includes('discard-'), false)
+      return true
+    })
   }
 })
 
@@ -210,7 +136,7 @@ test('the shared model still holds and releases the Windows refusal turn', async
 })
 
 /**
- * The rehearsal's DevTools calls, held on a socket made here: each call is answered, refused or
+ * The checks' DevTools calls, held on a socket made here: each call is answered, refused or
  * failed in bounded time, so a window that stops answering ends the lane with its method named.
  */
 
@@ -275,7 +201,7 @@ describe('devToolsCalls', () => {
   })
 })
 
-describe('shared rehearsal pointer and connection guards', () => {
+describe('shared pointer and connection guards', () => {
   it('refuses a non-loopback DevTools endpoint before opening any connection', async () => {
     await expect(connectDevTools('ws://example.invalid/page')).rejects.toThrow('loopback')
   })

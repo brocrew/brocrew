@@ -6,7 +6,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -21,19 +20,13 @@ import {
   assertOwnedProcess,
   dataPreserved,
   diskImageFrom,
-  downloadedImagePath,
   hash,
-  mountedImageOf,
   nativeTranscriptsPresent,
   packageOfAsar,
   packagedRegistryFile,
   recoveryOrder,
-  registryPreserved,
   statePreserved,
   startLocalModelTurn,
-  MAC_KEYCHAIN_REFUSAL,
-  isMacKeychainRefusal,
-  withMacKeychainRecovery,
   localModelTurnFacts,
   stateBytes,
   stateSummary,
@@ -55,13 +48,6 @@ const runner = {
 }
 test('only the named hosted arm64 Mac runner is eligible', () => {
   assert.doesNotThrow(() => assertHostedMac(runner, 'darwin', 'arm64'))
-  assert.doesNotThrow(() =>
-    assertHostedMac(
-      { ...runner, GITHUB_REPOSITORY: 'brocrew/brobot-update-rehearsal' },
-      'darwin',
-      'arm64',
-    ),
-  )
   for (const env of [
     {},
     { ...runner, RUNNER_ENVIRONMENT: 'self-hosted' },
@@ -92,47 +78,6 @@ for (const [title, content] of [
   ['two disk images', feed() + `  - url: other.dmg\n    sha512: ${digest}\n    size: 123\n`],
 ])
   test(`refuses ${title}`, () => assert.throws(() => diskImageFrom(content, '0.0.99')))
-
-test('mount evidence names the actual downloaded image rather than another volume', () => {
-  const image = '/Users/runner/Downloads/BroCrew.dmg'
-  const own = {
-    'image-path': image,
-    'system-entities': [{ 'mount-point': '/Volumes/BroCrew 0.0.99' }],
-  }
-  assert.equal(mountedImageOf({ images: [] }, image), null)
-  assert.equal(
-    mountedImageOf({ images: [{ ...own, 'image-path': '/tmp/other.dmg' }] }, image),
-    null,
-  )
-  assert.deepEqual(mountedImageOf({ images: [own] }, image), {
-    image,
-    mount: '/Volumes/BroCrew 0.0.99',
-  })
-  assert.throws(() => mountedImageOf({ images: [own, own] }, image))
-  assert.equal(mountedImageOf({ images: [{ ...own, 'system-entities': [] }] }, image), null)
-  for (const entities of [
-    [{ 'mount-point': '/Volumes/First' }, { 'mount-point': '/Volumes/Second' }],
-    [{ 'mount-point': '/tmp/BroCrew' }],
-  ])
-    assert.throws(() =>
-      mountedImageOf({ images: [{ ...own, 'system-entities': entities }] }, image),
-    )
-})
-
-test('checks the actual opened download path, including collision-safe numbered names', () => {
-  const downloads = resolve('fictional-downloads')
-  const ready = { kind: 'ready', how: 'opened', path: join(downloads, 'BroCrew (1).dmg') }
-  assert.equal(downloadedImagePath(ready, downloads), ready.path)
-  for (const state of [
-    { ...ready, kind: 'available' },
-    { ...ready, how: 'restart' },
-    { ...ready, path: null },
-    { ...ready, path: join(downloads, 'nested', 'BroCrew.dmg') },
-    { ...ready, path: join(downloads, '..', 'BroCrew.dmg') },
-    { ...ready, path: join(downloads, 'BroCrew.zip') },
-  ])
-    assert.throws(() => downloadedImagePath(state, downloads))
-})
 
 test('never signals a reused PID, changed command, hidden launch or unrelated app', () => {
   const app = '/Applications/BroCrew.app'
@@ -211,46 +156,6 @@ test('preserves full payloads with explicit startup metadata allowance', () => {
   const missing = structuredClone(before)
   missing.events = []
   assert.throws(() => dataPreserved(before, missing, { allowAppended: true }))
-})
-
-test('compares complete usage-table rows and reports actual empty or nonempty counts', () => {
-  const before = {
-    ...baseline(),
-    provider_usage_reading: [
-      {
-        provider: 'codex',
-        window: 'five-hour',
-        position: 0,
-        used_percent: 12,
-        resets_at: null,
-        at: 42,
-        account: null,
-      },
-    ],
-    provider_usage_window_seen: [
-      { provider: 'codex', window: 'five-hour', position: 0, first: 40, last: 42 },
-    ],
-    provider_usage_read_on: [{ provider: 'codex', tag: 'fictional-account' }],
-  }
-  const tables = ['provider_usage_reading', 'provider_usage_window_seen', 'provider_usage_read_on']
-  const counts = dataPreserved(before, structuredClone(before), { usage: true })
-  for (const table of tables) {
-    assert.deepEqual(counts[table], { before: 1, after: 1, preserved: 1 })
-    for (const mutate of [
-      (after) => after[table].pop(),
-      (after) => after[table].push({ ...after[table][0] }),
-      (after) => (after[table][0].provider = 'claude'),
-      (after) => delete after[table],
-    ]) {
-      const after = structuredClone(before)
-      mutate(after)
-      assert.throws(() => dataPreserved(before, after, { usage: true }), new RegExp(table))
-    }
-  }
-  const empty = { ...baseline(), ...Object.fromEntries(tables.map((table) => [table, []])) }
-  const emptyCounts = dataPreserved(empty, structuredClone(empty), { usage: true })
-  for (const table of tables)
-    assert.deepEqual(emptyCounts[table], { before: 0, after: 0, preserved: 0 })
 })
 
 test('keeps both present and absent workspace state files', () => {
@@ -433,52 +338,12 @@ test('reads the registry a normal packaged launch writes on a fresh Mac', () => 
     const userData = join(dataRoot, 'desktop')
     const appRegistry = workspaceListFile({ appData, userData, hidden: false, packaged: true })
     rememberWorkspace(appRegistry, userData, 10)
-    const rehearsalRegistry = packagedRegistryFile(dataRoot)
-    assert.equal(rehearsalRegistry, appRegistry)
+    const upgradeRegistry = packagedRegistryFile(dataRoot)
+    assert.equal(upgradeRegistry, appRegistry)
+    assert.equal(existsSync(upgradeRegistry), true)
     assert.equal(existsSync(join(dataRoot, 'workspaces.json')), false)
-    const before = JSON.parse(readFileSync(rehearsalRegistry, 'utf8'))
-    rememberWorkspace(appRegistry, userData, 11)
-    registryPreserved(before, JSON.parse(readFileSync(rehearsalRegistry, 'utf8')), userData)
   } finally {
     rmSync(appData, { recursive: true, force: true })
-  }
-})
-
-test('keeps normal-launch registry rows and unknown fields allowing only the current opening time', () => {
-  const before = {
-    version: 1,
-    workspaces: [
-      { path: '/current', lastOpenedAt: 10 },
-      { path: '/fictional-other', lastOpenedAt: 2, extra: { text: 'café ☕' } },
-    ],
-  }
-  const after = structuredClone(before)
-  after.workspaces[0].lastOpenedAt = 11
-  after.workspaces.reverse()
-  assert.doesNotThrow(() => registryPreserved(before, after, '/current'))
-  for (const mutate of [
-    (b) => {
-      b.workspaces.pop()
-    },
-    (b) => {
-      b.workspaces[1].extra.text = 'changed'
-    },
-    (b) => {
-      b.workspaces[1].lastOpenedAt++
-    },
-    (b) => {
-      b.workspaces[0].lastOpenedAt = 9
-    },
-    (b) => {
-      b.version = 2
-    },
-    (b) => {
-      b.workspaces.push(b.workspaces[0])
-    },
-  ]) {
-    const damaged = structuredClone(before)
-    mutate(damaged)
-    assert.throws(() => registryPreserved(before, damaged, '/current'))
   }
 })
 
@@ -584,7 +449,7 @@ test('the package an app archive carries is read as @electron/asar writes it', a
     const app = join(root, 'app')
     mkdirSync(join(app, 'out'), { recursive: true })
     writeFileSync(join(app, 'out', 'main.js'), 'console.log("café")\n'.repeat(500))
-    const manifest = { name: '@brobot2/desktop', version: '0.0.99', rehearsalMarker: 'b-café' }
+    const manifest = { name: '@brobot2/desktop', version: '0.0.99', description: 'b-café' }
     writeFileSync(join(app, 'package.json'), JSON.stringify(manifest))
     // @electron/asar 3.4 resolves with its write stream once it has ended it, before the last
     // bytes are written; the archive is read once they are.
@@ -770,151 +635,15 @@ test('turn timeout facts keep session and failure states while discarding messag
   )
 })
 
-const keychainFailure = (said = MAC_KEYCHAIN_REFUSAL) =>
-  Object.assign(new Error('fixture refusal'), { refusal: { said } })
-const unreadableKey = { providerMatches: true, set: true, inUse: false, unreadable: true }
-
-test('only the exact plain Mac Keychain refusal qualifies, including its fixed IPC envelope', () => {
-  assert.equal(isMacKeychainRefusal(keychainFailure()), true)
-  assert.equal(
-    isMacKeychainRefusal(
-      keychainFailure(
-        `Error invoking remote method 'runtime:command': Error: ${MAC_KEYCHAIN_REFUSAL}`,
-      ),
-    ),
-    true,
-  )
-  for (const said of [
-    MAC_KEYCHAIN_REFUSAL.replace('Codex', 'Claude'),
-    MAC_KEYCHAIN_REFUSAL.replace(
-      'macOS may be waiting for permission to read its saved key. ',
-      'It was saved with a Keychain entry this version of BroCrew doesn’t have. ',
-    ),
-    MAC_KEYCHAIN_REFUSAL.replace('can’t', "can't"),
-    MAC_KEYCHAIN_REFUSAL + ' Extra words.',
-    'Prefix: ' + MAC_KEYCHAIN_REFUSAL,
-    'The key was refused for another reason.',
-    undefined,
-  ])
-    assert.equal(isMacKeychainRefusal({ refusal: { said } }), false)
-  assert.equal(isMacKeychainRefusal(new Error(MAC_KEYCHAIN_REFUSAL)), false)
-})
-
-function keyRecoveryFixture({
-  platform = 'darwin',
-  error = keychainFailure(),
-  status = unreadableKey,
-  traffic = false,
-  retryError,
-  saveError,
-} = {}) {
-  const trace = [],
-    limits = []
-  let attempts = 0,
-    posts = 0
-  const options = {
-    platform,
-    attempt: async () => {
-      trace.push('attempt')
-      attempts++
-      if (attempts === 1) {
-        if (traffic) posts++
-        if (error) throw error
-      }
-      if (attempts === 2 && retryError) throw retryError
-      return 'fixture-response'
-    },
-    keyStatus: async () => {
-      trace.push('status')
-      return status
-    },
-    posts: () => posts,
-    stop: async () => {
-      trace.push('stop')
-    },
-    forgetEntry: async () => {
-      trace.push('forget-entry')
-    },
-    start: async () => {
-      trace.push('start')
-    },
-    save: async () => {
-      trace.push('save')
-      if (saveError) throw saveError
-    },
-    recordLimit: (said) => {
-      limits.push(said)
-      trace.push('limit')
-    },
-  }
-  return { options, trace, limits, attempts: () => attempts }
-}
-
-test('a verified Mac refusal records the exact limit and retries after a fresh entry and saved key', async () => {
-  const fixture = keyRecoveryFixture()
-  assert.equal(await withMacKeychainRecovery(fixture.options), 'fixture-response')
-  assert.deepEqual(fixture.trace, [
-    'attempt',
-    'status',
-    'limit',
-    'stop',
-    'forget-entry',
-    'start',
-    'save',
-    'attempt',
-  ])
-  assert.deepEqual(fixture.limits, [MAC_KEYCHAIN_REFUSAL])
-  assert.equal(fixture.attempts(), 2)
-})
-
-test('other refusals, Windows, usable keys and model traffic never trigger recovery', async () => {
-  for (const changes of [
-    { error: keychainFailure('Another refusal') },
-    { platform: 'win32' },
-    { status: { ...unreadableKey, inUse: true } },
-    { status: { ...unreadableKey, set: false } },
-    { status: { ...unreadableKey, unreadable: false } },
-    { status: { ...unreadableKey, providerMatches: false } },
-    { traffic: true },
-  ]) {
-    const fixture = keyRecoveryFixture(changes)
-    await assert.rejects(withMacKeychainRecovery(fixture.options))
-    assert.deepEqual(fixture.limits, [])
-    assert.equal(fixture.trace.includes('forget-entry'), false)
-    assert.equal(fixture.attempts(), 1)
-  }
-})
-
-test('a failed fresh save or failed retry still fails, without a second recovery', async () => {
-  for (const changes of [
-    { retryError: keychainFailure() },
-    { retryError: keychainFailure('A different retry refusal') },
-    { saveError: new Error('fictional fresh save refused') },
-  ]) {
-    const fixture = keyRecoveryFixture(changes)
-    await assert.rejects(withMacKeychainRecovery(fixture.options))
-    assert.equal(fixture.trace.filter((one) => one === 'forget-entry').length, 1)
-    assert.equal(fixture.limits.length, 1)
-    assert.equal(fixture.attempts(), changes.saveError ? 1 : 2)
-  }
-})
-
-test('a normal fixture turn does not touch the sealing entry or claim a limit', async () => {
-  const fixture = keyRecoveryFixture({ error: null })
-  assert.equal(await withMacKeychainRecovery(fixture.options), 'fixture-response')
-  assert.deepEqual(fixture.trace, ['attempt'])
-  assert.deepEqual(fixture.limits, [])
-})
-
-test('the Mac create path keeps answered and thrown app refusals structured for narrow recovery', async () => {
+test('answered and thrown app refusals stay structured, and no message is sent', async () => {
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
   for (const rejected of [false, true]) {
     let sent = false
     const runtime = {
       createSession: async (input) => {
         assert.equal(input.answerARefusal, true)
-        if (rejected) throw new Error(MAC_KEYCHAIN_REFUSAL)
-        return { refused: { reason: 'sign-in', said: MAC_KEYCHAIN_REFUSAL } }
+        if (rejected) throw new Error('fictional refusal')
+        return { refused: { reason: 'sign-in', said: 'fictional refusal' } }
       },
       send: async () => {
         sent = true
@@ -923,44 +652,32 @@ test('the Mac create path keeps answered and thrown app refusals structured for 
     const cdp = { evaluate: (body) => new AsyncFunction('window', body)({ api: { runtime } }) }
     await assert.rejects(
       startLocalModelTurn(cdp, 'fictional turn', { answerARefusal: true }),
-      (error) => isMacKeychainRefusal(error),
+      (error) => error.refusal.said === 'fictional refusal',
     )
     assert.equal(sent, false)
   }
 })
 
-test('after a refused resume, the same conversation is resumed and sent once after recovery', async () => {
+test('a refused resume sends nothing and keeps the app’s words', async () => {
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
-  let available = false,
-    sends = 0,
-    resumes = 0
+  let sent = false
   const runtime = {
     createSession: async () => {
       throw new Error('must resume the existing conversation')
     },
-    resume: async ({ sessionId }) => {
-      assert.equal(sessionId, 'fictional-existing-session')
-      resumes++
-      if (!available)
-        throw new Error(
-          `Error invoking remote method 'runtime:command': Error: ${MAC_KEYCHAIN_REFUSAL}`,
-        )
+    resume: async () => {
+      throw new Error('fictional resume refusal')
     },
-    send: async ({ sessionId }) => {
-      assert.equal(sessionId, 'fictional-existing-session')
-      sends++
+    send: async () => {
+      sent = true
     },
   }
   const cdp = { evaluate: (body) => new AsyncFunction('window', body)({ api: { runtime } }) }
-  const fixture = keyRecoveryFixture()
-  fixture.options.attempt = () =>
-    startLocalModelTurn(cdp, 'fictional resumed turn', { sessionId: 'fictional-existing-session' })
-  fixture.options.save = async () => {
-    available = true
-  }
-  assert.equal(await withMacKeychainRecovery(fixture.options), 'fictional-existing-session')
-  assert.equal(resumes, 2)
-  assert.equal(sends, 1)
+  await assert.rejects(
+    startLocalModelTurn(cdp, 'fictional resumed turn', { sessionId: 'fictional-existing-session' }),
+    (error) => error.refusal.said === 'fictional resume refusal',
+  )
+  assert.equal(sent, false)
 })
 
 test('requires the exact checkpoint reason and a valid date for either migration path', () => {

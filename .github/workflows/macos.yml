@@ -6,8 +6,9 @@ on:
     tags: ['mac-beta-*', 'beta-*']
   workflow_dispatch:
     inputs:
+      # GitHub refuses a dispatch that names an undeclared input, and the signing preview sends this one.
       guided_update_rehearsal:
-        description: Rehearse the guided update privately instead of the ordinary Mac build
+        description: Unused
         type: boolean
         default: false
       package_version:
@@ -62,7 +63,6 @@ jobs:
         env:
           PACKAGE_VERSION: ${{ inputs.package_version }}
           ACCEPTED_SOURCE_SHA: ${{ inputs.accepted_source_sha }}
-          GUIDED_UPDATE_REHEARSAL: ${{ inputs.guided_update_rehearsal }}
         run: |
           node <<'NODE'
           const { execFileSync } = require('node:child_process')
@@ -71,7 +71,7 @@ jobs:
           const match = /^refs\/tags\/v(\d+\.\d+\.\d+)-mac-signing-check\.([1-9]\d*)$/.exec(env.GITHUB_REF || '')
           if (env.GITHUB_REPOSITORY !== 'brocrew/brocrew' || env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
               env.GITHUB_REF_TYPE !== 'tag' || !match || env.PACKAGE_VERSION !== match[1] ||
-              env.GUIDED_UPDATE_REHEARSAL === 'true' || !/^[a-f0-9]{40}$/.test(env.ACCEPTED_SOURCE_SHA || '') ||
+              !/^[a-f0-9]{40}$/.test(env.ACCEPTED_SOURCE_SHA || '') ||
               env.ACCEPTED_SOURCE_SHA !== env.GITHUB_SHA ||
               execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== env.ACCEPTED_SOURCE_SHA)
             throw new Error('Signed validation requires its reviewed source, matching version and reserved tag')
@@ -120,10 +120,10 @@ jobs:
   macos:
     name: Build the Mac app (dmg, Apple silicon, signed ad hoc)
     needs: flags
-    if: >-
+    if: &mac-build-asked >-
       inputs.signed_release_validation != true &&
       (
-        (github.event_name == 'workflow_dispatch' && inputs.guided_update_rehearsal != true) ||
+        github.event_name == 'workflow_dispatch' ||
         startsWith(github.ref, 'refs/tags/mac-beta-') ||
         startsWith(github.ref, 'refs/tags/beta-') ||
         needs.flags.outputs.mac == 'true'
@@ -219,34 +219,10 @@ jobs:
           fi
           gh release upload "$GITHUB_REF_NAME" "$IMAGE" --repo "$GITHUB_REPOSITORY" --clobber
 
-  guided-update-rehearsal:
-    name: Opt-in guided update rehearsal
-    if: >-
-      inputs.signed_release_validation != true &&
-      (
-        github.event_name == 'workflow_dispatch' && inputs.guided_update_rehearsal == true
-      )
-    uses: ./.github/workflows/mac-update-test.yml
-    secrets:
-      MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
-      MAC_CERT_P12_PASSWORD: ${{ secrets.MAC_CERT_P12_PASSWORD }}
-      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-    permissions:
-      contents: read
-
   recovery-real-entry:
     name: Recovery real-entry check (macOS)
     needs: flags
-    if: >-
-      inputs.signed_release_validation != true &&
-      (
-        github.event_name == 'workflow_dispatch' ||
-        startsWith(github.ref, 'refs/tags/mac-beta-') ||
-        startsWith(github.ref, 'refs/tags/beta-') ||
-        needs.flags.outputs.mac == 'true'
-      )
+    if: *mac-build-asked
     uses: ./.github/workflows/recovery-real-entry.yml
     with:
       runner: ${{ vars.MAC_RUNNER || 'macos-15' }}

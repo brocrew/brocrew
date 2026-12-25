@@ -198,7 +198,7 @@ describe('signed validation without a paid Windows build', () => {
       ref_type: 'tag',
       ref: 'refs/tags/v0.2.12-mac-signing-check.1',
     }
-    const inputs = { signed_release_validation: true, guided_update_rehearsal: false }
+    const inputs = { signed_release_validation: true }
     const needs = {
       flags: {
         outputs: { mac: 'false', signing_version: '0.2.12', signing_source: 'a'.repeat(40) },
@@ -243,7 +243,6 @@ describe('signed validation without a paid Windows build', () => {
       GITHUB_SHA: sha,
       ACCEPTED_SOURCE_SHA: sha,
       PACKAGE_VERSION: '0.2.12',
-      GUIDED_UPDATE_REHEARSAL: 'false',
     }
     const cases = [
       {},
@@ -260,7 +259,6 @@ describe('signed validation without a paid Windows build', () => {
       { ACCEPTED_SOURCE_SHA: '' },
       { ACCEPTED_SOURCE_SHA: 'f'.repeat(40) },
       { GITHUB_SHA: 'f'.repeat(40) },
-      { GUIDED_UPDATE_REHEARSAL: 'true' },
     ]
     for (const [index, changes] of cases.entries()) {
       const output = join(dir, `output-${index}`)

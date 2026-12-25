@@ -7,12 +7,6 @@ import { recordedLineage, requireEvidence } from './upgrade-path.mjs'
 import { liveProviderSessions } from './upgrade-session-preservation.mjs'
 import { retainedFixtureTables } from './upgrade-retention.mjs'
 
-export const USAGE_TABLES = [
-  'provider_usage_reading',
-  'provider_usage_window_seen',
-  'provider_usage_read_on',
-]
-
 function rowsKept(before, after, table, ignored = []) {
   const withoutIgnored = (row) =>
     Object.fromEntries(Object.entries(row).filter(([key]) => !ignored.includes(key)))
@@ -29,13 +23,7 @@ function rowsKept(before, after, table, ignored = []) {
 export function dataPreserved(
   before,
   after,
-  {
-    allowAppended = false,
-    usage = false,
-    candidateLineage,
-    retentionVersion = '',
-    providerSessionEvidence,
-  } = {},
+  { allowAppended = false, candidateLineage, retentionVersion = '', providerSessionEvidence } = {},
 ) {
   const live =
     candidateLineage &&
@@ -93,16 +81,8 @@ export function dataPreserved(
       'Unexpected new events rows before any resume.',
     )
   }
-  if (usage)
-    for (const table of USAGE_TABLES)
-      requireEvidence(
-        Array.isArray(before[table]) &&
-          Array.isArray(after[table]) &&
-          isDeepStrictEqual(before[table], after[table]),
-        `${table} rows changed or are missing.`,
-      )
   return Object.fromEntries(
-    ['provider_session', 'events', ...(usage ? USAGE_TABLES : [])].map((name) => [
+    ['provider_session', 'events'].map((name) => [
       name,
       {
         before: before[name].length,

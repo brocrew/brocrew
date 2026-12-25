@@ -91,7 +91,7 @@ try {
         `--ignore-certificate-errors-spki-list=${transport.spki}`,
       ],
     }),
-    { env: theAppsEnvironment({ kind: 'generic', url: transport.address }) },
+    { env: theAppsEnvironment() },
   )
   const { cdp } = await observeMacWindow({
     app,
@@ -101,7 +101,6 @@ try {
     expected: {
       version,
       source: values['candidate-source'],
-      clean: true,
       data,
       isDefault: false,
       conversations: 0,
@@ -110,7 +109,7 @@ try {
     processInfo,
     connect: (url) => connectDevTools(url, { answerWithin: 60_000, connectWithin: 30_000 }),
     attempts: [],
-    verifyBundle: () => checkedMacBundle(app, version, undefined, run),
+    verifyBundle: () => checkedMacBundle(app, version, run),
     onChild: (child) => {
       running = child
     },

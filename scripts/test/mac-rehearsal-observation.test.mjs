@@ -76,7 +76,6 @@ function observedLaunch() {
   const expected = {
     version: '0.2.12',
     source: 'a'.repeat(40),
-    clean: true,
     data: path,
     isDefault: false,
     conversations: 2,
@@ -266,63 +265,60 @@ it('waits within the existing closer budget for every installed process to exit'
   }
 })
 
-describe('entrypoint native-prefix bindings', () => {
-  for (const entrypoint of ['mac-update-test.mjs', 'mac-signed-upgrade.mjs'])
-    it(`${entrypoint} passes its actual workspace to every native-byte check`, async () => {
-      const source = ts.createSourceFile(
-        entrypoint,
-        readFileSync(new URL(`../${entrypoint}`, import.meta.url), 'utf8'),
-        ts.ScriptTarget.Latest,
-        true,
-        ts.ScriptKind.JS,
-      )
-      const calls = []
-      const visit = (node) => {
-        if (
-          ts.isCallExpression(node) &&
-          ts.isIdentifier(node.expression) &&
-          node.expression.text === 'checkNativePrefixes'
-        )
-          calls.push(node.getText(source))
-        ts.forEachChild(node, visit)
-      }
-      visit(source)
-      expect(calls).toHaveLength(2)
-      const data = folder(),
-        sessions = join(data, 'sessions')
-      mkdirSync(sessions)
-      const file = join(sessions, 'actual-prefix.jsonl')
-      writeFileSync(file, 'original native bytes\n')
-      const before = await nativeFiles(sessions, data)
-      const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
-      const execute = (call) =>
-        new AsyncFunction(
-          'checkNativePrefixes',
-          'data',
-          'nativeBeforeButtons',
-          'natives',
-          'workspace',
-          'baseline',
-          `await ${call}`,
-        )(
-          checkNativePrefixes,
-          data,
-          before,
-          before,
-          { nativeBeforeButtons: before },
-          { natives: before },
-        )
-      writeFileSync(file, 'original native bytes\ncontinued\n')
-      for (const call of calls) await expect(execute(call)).resolves.toBeUndefined()
-      writeFileSync(file, 'changed native bytes\n')
-      for (const call of calls) await expect(execute(call)).rejects.toThrow('lost original bytes')
-    })
+it('the signed upgrade passes its actual workspace to every native-byte check', async () => {
+  const source = ts.createSourceFile(
+    'mac-signed-upgrade.mjs',
+    readFileSync(new URL('../mac-signed-upgrade.mjs', import.meta.url), 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.JS,
+  )
+  const calls = []
+  const visit = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'checkNativePrefixes'
+    )
+      calls.push(node.getText(source))
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  expect(calls).toHaveLength(2)
+  const data = folder(),
+    sessions = join(data, 'sessions')
+  mkdirSync(sessions)
+  const file = join(sessions, 'actual-prefix.jsonl')
+  writeFileSync(file, 'original native bytes\n')
+  const before = await nativeFiles(sessions, data)
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
+  const execute = (call) =>
+    new AsyncFunction(
+      'checkNativePrefixes',
+      'data',
+      'nativeBeforeButtons',
+      'natives',
+      'workspace',
+      'baseline',
+      `await ${call}`,
+    )(
+      checkNativePrefixes,
+      data,
+      before,
+      before,
+      { nativeBeforeButtons: before },
+      { natives: before },
+    )
+  writeFileSync(file, 'original native bytes\ncontinued\n')
+  for (const call of calls) await expect(execute(call)).resolves.toBeUndefined()
+  writeFileSync(file, 'changed native bytes\n')
+  for (const call of calls) await expect(execute(call)).rejects.toThrow('lost original bytes')
 })
 
-async function keepsFailureEvidence(harness) {
+it('keeps error bodies and model receipts when either diagnostic is unavailable', async () => {
   const source = ts.createSourceFile(
-    harness,
-    readFileSync(new URL(`../${harness}`, import.meta.url), 'utf8'),
+    'mac-signed-upgrade.mjs',
+    readFileSync(new URL('../mac-signed-upgrade.mjs', import.meta.url), 'utf8'),
     ts.ScriptTarget.Latest,
     true,
     ts.ScriptKind.JS,
@@ -386,7 +382,7 @@ async function keepsFailureEvidence(harness) {
     )
     const exit = {}
     const capture = vi.fn()
-    const evidence = harness === 'mac-signed-upgrade.mjs' ? '/evidence/Default' : '/evidence'
+    const evidence = '/evidence/Default'
     await run(
       original,
       summary,
@@ -423,16 +419,11 @@ async function keepsFailureEvidence(harness) {
       expect(files.get(join(evidence, 'a-history-failure.json'))).toEqual({
         stage: 'a',
         sessionId: 'fictional-session',
-        ...(harness === 'mac-signed-upgrade.mjs' ? { turn } : {}),
+        turn,
         history,
       })
   }
-}
-
-it.each(['mac-signed-upgrade.mjs', 'mac-update-test.mjs'])(
-  'keeps error bodies and model receipts for %s when either diagnostic is unavailable',
-  keepsFailureEvidence,
-)
+})
 
 it('uses Updates and its native Download/restart preparation from offered or checking state', async () => {
   const source = ts.createSourceFile(
