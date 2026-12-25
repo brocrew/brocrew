@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -401,7 +401,7 @@ try {
       }
       await end()
     }
-    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit' || PART === 'handover') {
+    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit' || PART === 'handover' || PART === 'stuck') {
       // night: agents work on a server for hours while this computer sleeps, wakes for a moment, and BroCrew is quit once. press: a night's amount in minutes, and the link breaks while it is handed over.
       const SCALE = Number(process.env.SCALE || 1), { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19), rest = (s) => new Promise((r) => setTimeout(r, s * 1000)), minutes = (m) => rest(m * 60 * SCALE)
       const read = (sql, ...args) => { const db = new DatabaseSync(join(root, 'data/brobot2.sqlite'), { readOnly: true }); try { db.exec('pragma busy_timeout=4000'); return db.prepare(sql).all(...args) } finally { db.close() } }
@@ -457,6 +457,21 @@ try {
         for (const n of all) await work(n, { min: 100000, gap: 1.5, words: 60, kb: 3, big: 20 }); await go('W-1'); await quit(); const t = Date.now(); let gone = false
         while (!gone && Date.now() - t < Number(process.env.ROUNDS || 150) * 60000) { await rest(60); sizes(`closed for ${Math.round((Date.now() - t) / 60000)} min`); gone = !/restarts 0(\+0)* /.test(sh('sizes', hung)) }
         log('IT GAVE WAY', gone, 'after', ((Date.now() - t) / 60000).toFixed(1), 'min', '| JOURNAL', sh('journal', hung)); await rest(60); sizes('after that'); const did = real(); log('STEPS DONE THERE', crew.map((n) => `${n} ${did[n].steps.length - 1} last ${clock(did[n].steps.at(-1))}`).join(' | ')); await back('after that'); await rest(20); check('after that'); await rail(); for (const n of all) await look('after that', n); await cards('after that'); await say('W-1', 'MORNING 1: what did you do?'); await wait(20000); await look('asked after that', 'W-1'); await end()
+      }
+      if (PART === 'stuck') {
+        // The conversation left open is the one a lot arrives in. What does the page do meanwhile?
+        for (const n of ['W-1', 'W-2', 'W-3', 'W-4']) await work(n, { min: 100000, gap: 0.4, words: 200, kb: 3, big: 20 }); await rest(20); sizes('working')
+        for (const s of (process.env.ROUNDS || '300').split(',').map(Number)) {
+          await go('W-1'); await rest(3); await quit(); await rest(s); sizes(`closed for ${s}s`); await back(`after ${s}s`)
+          const cdp = await page.context().newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 2000 }); await cdp.send('Profiler.start'); const began = Date.now(), done = feel(), all_ = caughtUp(`after ${s}s`, 600)
+          const free = async (limit) => { const t = Date.now(); let ok = 0; while (Date.now() - t < limit * 1000) { const a = Date.now(); await Promise.race([page.evaluate(() => 1).catch(() => 0), rest(20)]); if (Date.now() - a < 200) { if (++ok > 15) return ((Date.now() - t) / 1000).toFixed(0) + ' s' } else ok = 0; await rest(0.3) } return `not in ${limit} s` }
+          const top = (profile, when) => { const by = new Map(), hits = new Map(), kids = new Map(profile.nodes.map((n) => [n.id, n])), dt = profile.timeDeltas; profile.samples.forEach((id, i) => hits.set(id, (hits.get(id) ?? 0) + (dt[i] ?? 0) / 1000)); const parent = new Map(); for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id); const name = (n) => `${n.callFrame.functionName || '(anonymous)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`; const whole = new Map()
+            for (const [id, ms] of hits) { const n = kids.get(id); by.set(name(n), (by.get(name(n)) ?? 0) + ms); const seen = new Set(); for (let at = id; at !== undefined; at = parent.get(at)) { const k = name(kids.get(at)); if (!seen.has(k)) { seen.add(k); whole.set(k, (whole.get(k) ?? 0) + ms) } } }
+            const list = (m) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 34).map(([k, v]) => `${Math.round(v)}ms ${k}`).join(' | '); log('PROFILE SELF', when, list(by)); log('PROFILE WHOLE', when, list(whole)) }
+          await rest(40); const first = await Promise.race([cdp.send('Profiler.stop'), rest(900)]); log('RECORDING ENDED', ((Date.now() - began) / 1000).toFixed(0) + ' s after opening'); if (first?.profile) { top(first.profile, `after ${s}s`); (await import('node:fs')).writeFileSync(`shots/stuck-${s}.cpuprofile`, JSON.stringify(first.profile)) }
+          log('THE PAGE ANSWERS AGAIN', await free(900)); await Promise.race([all_, rest(60)]); done(); log('PAGE', JSON.stringify(await page.evaluate(() => ({ nodes: document.querySelectorAll('*').length, transcript: document.querySelector('[data-cy=transcript]')?.querySelectorAll('*').length, rows: document.querySelector('[data-cy=transcript]')?.children.length })).catch((e) => String(e).slice(0, 80)))); sizes(`open after ${s}s`); check(`after ${s}s`)
+        }
+        await quit(); await end()
       }
       if (PART === 'press') {
         // Four agents make about as many events in minutes as in a night of hours.

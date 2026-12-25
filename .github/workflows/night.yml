@@ -5,7 +5,7 @@ jobs:
   walk:
     runs-on: ubuntu-24.04
     timeout-minutes: 358
-    strategy: { fail-fast: false, matrix: { include: [{ provider: claude, part: press, scale: 1, rounds: '60,300,900', sha: 55053825b677608cd2d62e5fa1ae1a5d0cc5b12f }, { provider: codex, part: press, scale: 1, rounds: '60,300,900', sha: 55053825b677608cd2d62e5fa1ae1a5d0cc5b12f }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ provider: codex, part: stuck, scale: 1, rounds: '300', sha: 55053825b677608cd2d62e5fa1ae1a5d0cc5b12f }, { provider: codex, part: stuck, scale: 2, rounds: '300', sha: 3ff63c046b8f42e565fbb758aedde04d57c638c5 }] } }
     env: { KIND: every, PROVIDER: '${{ matrix.provider }}', PART: '${{ matrix.part }}', QUEUE: '0', SCALE: '${{ matrix.scale }}', ROUNDS: '${{ matrix.rounds }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
     steps:
       - uses: actions/checkout@v7
@@ -24,7 +24,7 @@ jobs:
           sudo mkdir -p /etc/claude-code; sudo cp measure/managed-settings.json /etc/claude-code/; sudo mkdir -p /etc/codex; printf 'openai_base_url = "http://127.0.0.1:8765/v1"\n' | sudo tee /etc/codex/config.toml > /dev/null; echo '127.0.0.1 api.anthropic.com api.openai.com chatgpt.com' | sudo tee -a /etc/hosts > /dev/null
           nohup node measure/mock.mjs 8765 "$PWD/local-turns.log" > /dev/null 2>&1 &
           export ELECTRON="$PWD/apps/desktop/node_modules/electron/dist/electron"; ls "$ELECTRON" || node apps/desktop/node_modules/electron/install.js
-          timeout 20700 xvfb-run -a -s "-screen 0 1280x900x24" node apps/desktop/smoke/walk.mjs 2>&1 | cut -c1-2200 | tee shots/walk.log; echo LOCAL TURNS; grep turn local-turns.log | cut -c1-300
+          timeout 20700 xvfb-run -a -s "-screen 0 1280x900x24" node apps/desktop/smoke/walk.mjs 2>&1 | cut -c1-6000 | tee shots/walk.log; echo LOCAL TURNS; grep turn local-turns.log | cut -c1-300
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'night-${{ matrix.provider }}-${{ matrix.part }}-${{ matrix.scale }}', path: shots, retention-days: 5 }
