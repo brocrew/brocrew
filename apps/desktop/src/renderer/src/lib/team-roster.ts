@@ -195,6 +195,15 @@ function atWorkNow(one: ConversationAtWork, readAt: number, state?: AgentState):
 function toldOf(one: ConversationAtWork, state?: AgentState): SessionFacetInput {
   // whatAPlateCanDraw drops this status while nothing has arrived from the stream.
   const plate = whatAPlateCanDraw(one, one.status)
+  if (state?.is === 'disconnected')
+    return {
+      phase: null,
+      status: 'idle',
+      activity: null,
+      streaming: false,
+      liveness: null,
+      disconnected: true,
+    }
   // The host's state adds what the stream cannot say. doing stays the stream's:
   // sessionDoing does not read held.doing.
   const held: Omit<AgentFacets, 'doing'> = state === undefined ? {} : facetsOfState(state)
@@ -246,6 +255,7 @@ export interface DirectoryRow {
   readonly word: string | null
   readonly detail: string | undefined
   readonly says: string | null
+  readonly server?: string
   readonly hint: string
 }
 
@@ -262,6 +272,8 @@ export interface TheirConversation {
   readonly place: string | null
   /** held overrides inAnotherWindow: a conversation this window holds is not open elsewhere. */
   readonly says: string | null
+  /** The server it runs on, by its connection's name; absent on this computer. */
+  readonly server?: string
   readonly action: string
 }
 
@@ -288,6 +300,7 @@ export function theirConversations(
         namingPiece: row.named,
         place: row.place,
         says: elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,
+        ...(row.server === undefined ? {} : { server: row.server }),
         action: OPEN_THE_CONVERSATION,
       }
     })

@@ -76,6 +76,8 @@ export interface ListedConversation extends ProviderBlockFacts, ConversationCard
    * message sent from this window is refused, and the words say to switch windows.
    */
   readonly inAnotherWindow: boolean
+  /** The server it runs on, by its connection's name; absent on this computer. */
+  readonly server?: string
   /** When its record last moved — the list is newest first. */
   readonly updatedAt: number
 }
@@ -120,6 +122,7 @@ export function conversationList(input: ConversationListInput): ListedConversati
       ...(row.namingTaskStatus === undefined ? {} : { namingTaskStatus: row.namingTaskStatus }),
       ...(row.called ? { called: row.called } : {}),
       inAnotherWindow: row.running === 'in-a-window',
+      ...(row.server === undefined ? {} : { server: row.server }),
       updatedAt: row.updatedAt,
     })
   }

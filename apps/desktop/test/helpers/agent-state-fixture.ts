@@ -19,6 +19,7 @@ export const FACET_AXES = {
   doing: [...DOINGS, undefined],
   being: [...BEINGS, undefined],
   needing: [...NEEDINGS, undefined],
+  disconnected: [true, undefined],
   detached: [true, undefined],
   scheduled: [true, undefined],
   waiting: [...CONVERSATION_WAITS, undefined],
@@ -28,7 +29,7 @@ export const FACET_AXES = {
   owes: [['Ada (the owner of W1.2 · The pages)'], undefined],
 } as const satisfies { [K in keyof AgentFacets]-?: readonly (AgentFacets[K] | undefined)[] }
 
-/** Every DOING × BEING × NEEDING × DETACHED × SCHEDULED × WAITING × WORK × OWES, absent cases included. */
+/** Every DOING × BEING × NEEDING × DETACHED × SCHEDULED × WAITING × WORK × OWES × DISCONNECTED, absent cases included. */
 export const ALL: AgentFacets[] = []
 for (const doing of FACET_AXES.doing) {
   for (const being of FACET_AXES.being) {
@@ -51,18 +52,20 @@ for (const doing of FACET_AXES.doing) {
         for (const scheduled of FACET_AXES.scheduled)
           for (const waiting of FACET_AXES.waiting)
             for (const work of FACET_AXES.work)
-              for (const owes of FACET_AXES.owes) {
-                ALL.push({
-                  ...(doing ? { doing } : {}),
-                  ...(being ? { being } : {}),
-                  ...(needing ? { needing } : {}),
-                  ...(detached ? { detached } : {}),
-                  ...(scheduled ? { scheduled } : {}),
-                  ...(waiting ? { waiting } : {}),
-                  ...(work ? { work } : {}),
-                  ...(owes ? { owes } : {}),
-                })
-              }
+              for (const owes of FACET_AXES.owes)
+                for (const disconnected of FACET_AXES.disconnected) {
+                  ALL.push({
+                    ...(disconnected ? { disconnected } : {}),
+                    ...(doing ? { doing } : {}),
+                    ...(being ? { being } : {}),
+                    ...(needing ? { needing } : {}),
+                    ...(detached ? { detached } : {}),
+                    ...(scheduled ? { scheduled } : {}),
+                    ...(waiting ? { waiting } : {}),
+                    ...(work ? { work } : {}),
+                    ...(owes ? { owes } : {}),
+                  })
+                }
     }
   }
 }

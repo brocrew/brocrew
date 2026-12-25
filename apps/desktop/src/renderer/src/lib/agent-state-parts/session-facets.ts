@@ -15,6 +15,7 @@ export interface SessionFacetInput {
   streaming: boolean
   liveness: LivenessState | null
   needing?: Needing
+  disconnected?: boolean
   /**
    * Compute with `somethingRunning`: a level can carry rows it could not list
    * (`dropped`), so `running.length` alone undercounts.
@@ -174,6 +175,7 @@ export function sessionFacets(input: SessionFacetInput): AgentFacets {
     doing: sessionDoing(input),
     ...(being ? { being } : {}),
     ...(input.needing ? { needing: input.needing } : {}),
+    ...(input.disconnected ? { disconnected: true } : {}),
     ...(input.detached ? { detached: true } : {}),
     ...(input.scheduled ? { scheduled: true } : {}),
     ...(input.waiting ? { waiting: input.waiting } : {}),

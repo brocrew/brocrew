@@ -11,7 +11,7 @@ import {
 } from '../src/renderer/src/lib/agent-state'
 
 describe('the standing vocabulary, and whether anything falls outside it', () => {
-  it('TEN standings, ten words, ten tones — and no member without one', () => {
+  it('ELEVEN standings, eleven words, eleven tones — and no member without one', () => {
     expect([...STANDINGS]).toEqual([
       'unknown',
       'idle',
@@ -21,6 +21,7 @@ describe('the standing vocabulary, and whether anything falls outside it', () =>
       'elsewhere',
       'stalled',
       'answered',
+      'disconnected',
       'working',
       'waiting',
     ])
@@ -91,6 +92,8 @@ describe('the standing vocabulary, and whether anything falls outside it', () =>
                     seen.add(standing)
                   }
 
+    // A lost link to its server hides what the agent does there, so it is swept by itself.
+    for (const doing of doings) seen.add(standingOf({ doing, disconnected: true }))
     expect([...seen].sort()).toEqual([...STANDINGS].sort())
   })
 

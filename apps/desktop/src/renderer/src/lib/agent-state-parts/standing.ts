@@ -21,6 +21,7 @@ export const STANDINGS = [
   'elsewhere',
   'stalled',
   'answered',
+  'disconnected',
   'working',
   'waiting',
 ] as const
@@ -43,6 +44,8 @@ export function standingOf(facets: AgentFacets): Standing {
   // After needs-you, `unknown` (the host has said nothing) outranks every other fact.
   if (facets.doing === undefined || facets.doing === 'unknown') return 'unknown'
   switch (arm) {
+    case 'disconnected':
+      return 'disconnected'
     case 'active':
       return 'working'
     case 'waiting-on-an-answer':
@@ -67,6 +70,7 @@ export function standingOf(facets: AgentFacets): Standing {
 function armFactsOf(facets: AgentFacets): AgentStateArmFacts {
   return {
     needsYou: summonsAttention(facets.needing) || waitSummonsAPerson(facets.waiting),
+    disconnected: facets.disconnected === true,
     active: facets.doing !== undefined && facets.doing !== 'idle' && facets.doing !== 'unknown',
     waitingOnAWorker: facets.waiting === 'waiting-on-a-worker',
     waitingOnAnAnswer: facets.waiting === 'waiting-on-an-answer',
@@ -137,7 +141,8 @@ export function plateWord(facets: AgentFacets, state?: AgentState): string {
     standing === 'scheduled' ||
     standing === 'elsewhere' ||
     standing === 'stalled' ||
-    standing === 'answered'
+    standing === 'answered' ||
+    standing === 'disconnected'
     ? standingWord(facets, state)
     : standing === 'working' && facets.doing === 'working'
       ? standingWord(facets, state)
@@ -158,6 +163,7 @@ export const STANDING_LABEL: Record<Standing, string> = {
   owes: 'Owes another agent an answer',
   stalled: capitalise(WORK_STATE_WORD.stalled),
   answered: capitalise(WORK_STATE_WORD.answered),
+  disconnected: capitalise(agentStateWords({ is: 'disconnected' })),
   working: capitalise(agentStateWords({ is: 'active' })),
   waiting: capitalise(NEEDS_YOU),
 }
@@ -171,6 +177,7 @@ export const STANDING_TONE: Record<Standing, string> = {
   owes: '',
   stalled: '',
   answered: '',
+  disconnected: '',
   background: 'live',
   working: 'live',
   waiting: 'waiting',

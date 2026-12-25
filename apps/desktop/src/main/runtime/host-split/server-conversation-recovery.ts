@@ -416,6 +416,12 @@ export class ServerConversationRecovery {
     return this.checking.has(sessionId)
   }
 
+  /** Its server was asked since the app was opened, and gave no answer. */
+  isOutOfReach(sessionId: string): boolean {
+    const said = this.asked.get(sessionId)
+    return said !== undefined && said.checking !== true
+  }
+
   whatItsServerSaid(sessionId: string): Pick<SessionLiveness, 'checking' | 'detail'> {
     return this.asked.get(sessionId) ?? {}
   }

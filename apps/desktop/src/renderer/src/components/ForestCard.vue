@@ -99,7 +99,8 @@ const shown = computed(() =>
           head: 'plain',
           title: props.node.row.name,
           status: {
-            profile: props.node.row.identity,
+            profile: props.node.row.server ? null : props.node.row.identity,
+            server: props.node.row.server,
             word: props.node.row.says,
             elsewhere: props.node.row.conversationRow?.whereSays ?? null,
           },

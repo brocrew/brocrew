@@ -41,6 +41,8 @@ export interface ConversationRowView {
   readonly status: {
     readonly profile?: string | null
     readonly provider?: Provider | null
+    /** The server it runs on, drawn in place of the provider. */
+    readonly server?: string | null
     readonly word?: string | null
     readonly detail?: string
     readonly standing?: Standing
@@ -57,6 +59,8 @@ export interface ConversationRowView {
   readonly address?: string | null
   /** The provider, said on the identity line. */
   readonly addressProvider?: Provider | null
+  /** The server it runs on, drawn in place of that provider. */
+  readonly addressServer?: string | null
   readonly namedByYou?: boolean
   readonly pieces?: readonly {
     readonly key: string

@@ -62,6 +62,8 @@ interface ListedSessionFacts extends ConversationCardFacts {
   sessionId: string
   /** Recorded launch binding only; older or unavailable bindings remain unknown. */
   readonly connectionId?: string | null
+  /** The server it runs on, by its connection's name; absent on this computer. */
+  readonly server?: string
   provider: Provider
   cwd: string
   status: SessionStatus

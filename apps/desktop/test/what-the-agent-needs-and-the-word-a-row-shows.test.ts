@@ -289,27 +289,29 @@ describe('the one-word answer, and that it cannot contradict the plate (099)', (
                 // caught it again: `stalled` and `answered` are reached only through it.
                 for (const work of FACET_AXES.work)
                   // ⛔ **And the EIGHTH** (F036) — `owes` is reached only through it.
-                  for (const owes of FACET_AXES.owes) {
-                    const facets = {
-                      doing,
-                      being,
-                      needing,
-                      detached,
-                      scheduled,
-                      waiting,
-                      work,
-                      ...(owes ? { owes } : {}),
+                  for (const owes of FACET_AXES.owes)
+                    for (const disconnected of FACET_AXES.disconnected) {
+                      const facets = {
+                        ...(disconnected ? { disconnected } : {}),
+                        doing,
+                        being,
+                        needing,
+                        detached,
+                        scheduled,
+                        waiting,
+                        work,
+                        ...(owes ? { owes } : {}),
+                      }
+                      const standing = standingOf(facets)
+                      expect(
+                        STANDINGS,
+                        `${doing}/${being}/${needing}/${detached}/${scheduled}/${waiting}/${work?.state}/${owes?.[0]}`,
+                      ).toContain(standing)
+                      expect(STANDING_LABEL[standing]).toBeTruthy()
+                      expect(STANDING_TONE).toHaveProperty(standing)
+                      expect(standingWord(facets)).toBeTruthy()
+                      seen.add(standing)
                     }
-                    const standing = standingOf(facets)
-                    expect(
-                      STANDINGS,
-                      `${doing}/${being}/${needing}/${detached}/${scheduled}/${waiting}/${work?.state}/${owes?.[0]}`,
-                    ).toContain(standing)
-                    expect(STANDING_LABEL[standing]).toBeTruthy()
-                    expect(STANDING_TONE).toHaveProperty(standing)
-                    expect(standingWord(facets)).toBeTruthy()
-                    seen.add(standing)
-                  }
     // Non-vacuity: the sweep exercised the whole vocabulary rather than collapsing to one answer.
     expect(seen.size).toBe(STANDINGS.length)
   })

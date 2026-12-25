@@ -288,6 +288,7 @@ export function useRailRows(
         place: placeOf(record),
         // ⛔ **The one fact that tells two rows apart** (211 §3), read off the record.
         opening: record.opening,
+        ...(host?.server === undefined ? {} : { server: host.server }),
         elsewhere: false,
       },
     }

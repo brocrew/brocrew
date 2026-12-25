@@ -507,7 +507,7 @@ describe('every state the sweep holds renders (acceptance 2)', () => {
       checked++
     }
     // ⛔ Non-vacuity, as a literal (268 §3): the loop ran over the whole product, not an empty one.
-    expect(checked).toBe(24_576)
+    expect(checked).toBe(49_152)
   })
 
   it('and at every named size', async () => {

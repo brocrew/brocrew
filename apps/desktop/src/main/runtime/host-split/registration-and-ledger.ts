@@ -141,6 +141,8 @@ export class RegistrationAndLedger {
     this.host.providerFailedWith().delete(id)
     const wakeUp = this.host.wakeUps().get(id)
     const woken = wakeUp?.level ?? null
+    /** Whether the link to its server is lost, as the lists were last told. */
+    let away = false
     const session: HostedSession = {
       ...(options.handedOnTheServer === undefined
         ? {}
@@ -257,6 +259,11 @@ export class RegistrationAndLedger {
       inputsNotYetTaken: 0,
       liveness: new LivenessTracker(() => {
         this.host.livenessChanged()
+        const isAway = session.liveness.current.state === 'disconnected'
+        if (isAway !== away) {
+          away = isAway
+          this.host.stateMayHaveMoved(id)
+        }
         if (session.sink.alive) {
           session.sink.sendLiveness({ sessionId: id, liveness: livenessFor(session) })
         }

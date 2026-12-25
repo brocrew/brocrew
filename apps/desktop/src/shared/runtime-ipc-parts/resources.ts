@@ -340,6 +340,8 @@ export type MessagePath =
       readonly kind: 'file' | 'folder'
       /** Whether a press opens it: only a file whose type is on main's document allowlist. */
       readonly opens: boolean
+      /** It is on a server: a press brings a copy, which is kept with the conversation's files. */
+      readonly onServer?: true
     }
 
 /** One path a message wrote, for a press: the conversation it is read from, and the text. */
@@ -350,11 +352,13 @@ export interface MessagePathTarget {
 
 /**
  * What a press on a path did: opened a document in its default app, or showed the path in the file
- * manager. `gone` is nothing at it now; `no-path` is text that names no path; `failed` is the
- * computer refusing to open it.
+ * manager, or kept a copy of a server's file. `gone` is nothing at it now; `no-path` is text that names no path; `failed` is the
+ * computer refusing to open it, or why the copy failed.
  */
 export type OpenMessagePathResult =
-  { ok: true; did: 'opened' | 'shown' } | { ok: false; reason: 'gone' | 'no-path' | 'failed' }
+  | { ok: true; did: 'opened' | 'shown' }
+  | { ok: true; did: 'kept'; resourceId: string }
+  | { ok: false; reason: 'gone' | 'no-path' | 'failed'; why?: string }
 
 /**
  * 🔴 **733 · one config file of this session's home, read now** — the Info panel's Open.

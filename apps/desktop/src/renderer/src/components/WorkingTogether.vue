@@ -289,7 +289,7 @@ const piecesByConversation = computed(() => {
 function asTheRailSays(
   conversation: string,
   own: AgentFacets,
-): { facets: AgentFacets; word?: string; detail?: string } {
+): { facets: AgentFacets; word?: string; detail?: string; server?: string } {
   const rail = cast.railSays.value
   if (rail === null) return { facets: own }
   return rail.get(conversation) ?? { facets: {} }
@@ -491,7 +491,10 @@ function chipWord(card: CastCard): string | undefined {
                         : []),
                     ],
                     status: {
-                      profile: card.identity,
+                      profile: asTheRailSays(card.conversation, card.facets).server
+                        ? null
+                        : card.identity,
+                      server: asTheRailSays(card.conversation, card.facets).server,
                       word: chipWord(card) || null,
                       detail: asTheRailSays(card.conversation, card.facets).detail ?? undefined,
                     },

@@ -222,7 +222,9 @@ const panelToggleName = computed(() =>
             {{ props.agentName }} ·
           </span>
           <MarkdownWords
-            v-if="!unstarted"
+            v-if="
+              !unstarted && !(standing === 'disconnected' && liveness?.state === 'disconnected')
+            "
             compact
             class="standing-word"
             :class="statusTone"

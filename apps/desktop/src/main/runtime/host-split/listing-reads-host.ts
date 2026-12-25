@@ -23,7 +23,7 @@ export interface ListingReadsHost {
   oneStateWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf<StateWork>
   oneWaitReadPerAnswer: PerAnswerReads['oneWaitReadPerAnswer']
   windowRoutingReads(): WindowRoutingReads
-  deps(): Pick<RuntimeHostDeps, 'store' | 'mainThreadWork'>
+  deps(): Pick<RuntimeHostDeps, 'door' | 'store' | 'mainThreadWork'>
   /** How many conversations another took the place of. */
   replacedCount(): number
   stateSaid(): Pick<

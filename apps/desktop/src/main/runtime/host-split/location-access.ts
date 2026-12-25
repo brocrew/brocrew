@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import type { Provider } from '@brobot2/shared'
 import type { SessionHandle } from '@brobot2/runtime'
 import type {
@@ -11,6 +12,7 @@ import type {
   SessionPathTarget,
 } from '../../../shared/runtime-ipc'
 import type { ResumableSession, SessionStore } from '../../db/session-store'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { readConfigFile } from '../../config-file'
 import {
   THIS_COMPUTER,
@@ -20,6 +22,8 @@ import {
   type MessagePathPlace,
 } from '../../message-paths'
 import { realPathOf } from '../../read-text-file'
+import type { ServerFiles } from '../../remote-server/named-files'
+import type { PreparedSendFiles } from '../send-overflow'
 
 interface LiveLocation {
   readonly provider: Provider
@@ -29,7 +33,8 @@ interface LiveLocation {
 }
 
 interface LocationDependencies {
-  readonly store: Pick<SessionStore, 'find'>
+  readonly store: Pick<SessionStore, 'find' | 'connectionOf'>
+  filesOnServer?(connectionId: string, cwd: string): ServerFiles | null
   readProviderConfig(provider: Provider, providerHome: string): ProviderConfigInfo
   openPath?(path: string): Promise<string>
   revealPath?(path: string): void
@@ -45,11 +50,56 @@ export class LocationAccess {
       row: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider' | 'sessionId'>,
     ) => string | null,
     /**
-     * Whether a conversation's folders are on a server. Those are not this Mac's to look at, show
-     * or open: a path of theirs asked of this disk would answer about a different machine's.
+     * Whether a conversation's folders are on a server. Those are not this Mac's to look at or
+     * show: a path of theirs asked of this disk would answer about a different machine's.
      */
     private readonly runsOnAServer: (sessionId: string) => boolean,
+    /** Keeps files with a conversation's work, where those its agent hands over are kept. */
+    private readonly keep: (
+      sessionId: string,
+      paths: readonly string[],
+    ) => Promise<PreparedSendFiles>,
   ) {}
+
+  /** The files of the server a conversation runs on. */
+  private filesThere(sessionId: string): ServerFiles | null {
+    const connection = this.deps.store.connectionOf(sessionId)
+    const cwd = this.liveSession(sessionId)?.cwd ?? this.deps.store.find(sessionId)?.cwd
+    if (connection == null || !cwd) return null
+    return this.deps.filesOnServer?.(connection, cwd) ?? null
+  }
+
+  /** What each text names on the conversation's server. Throws while it can't be reached. */
+  private async namedThere(sessionId: string, texts: readonly string[]): Promise<MessagePath[]> {
+    const found = (await this.filesThere(sessionId)?.named(texts)) ?? []
+    return texts.map((text, at): MessagePath => {
+      const absolute = found[at] ?? null
+      if (absolute === null) return { text, found: false }
+      const name = posix.basename(absolute)
+      return { text, found: true, absolute, name, kind: 'file', opens: false, onServer: true }
+    })
+  }
+
+  /** Brings a file from the conversation's server and keeps it with the conversation's files. */
+  private async copyFromServer(sessionId: string, text: string): Promise<OpenMessagePathResult> {
+    try {
+      const files = this.filesThere(sessionId)
+      const [there] = (await files?.named([text])) ?? []
+      if (files === null || there == null) return { ok: false, reason: 'gone' }
+      const copy = await files.bring(there)
+      try {
+        const kept = await this.keep(sessionId, [copy.path])
+        const [file] = kept.ok ? kept.files : []
+        return file !== undefined && 'resource' in file
+          ? { ok: true, did: 'kept', resourceId: file.resource }
+          : { ok: false, reason: 'failed' }
+      } finally {
+        copy.release()
+      }
+    } catch (error) {
+      return { ok: false, reason: 'failed', why: errorMessage(error) }
+    }
+  }
 
   revealPath(sessionId: string, target: SessionPathTarget): RevealResult {
     if (this.runsOnAServer(sessionId)) return { ok: false, reason: 'no-path' }
@@ -87,7 +137,7 @@ export class LocationAccess {
   /** What each path-like text in one message names now ({@link resolveMessagePaths}). */
   resolveMessagePaths(ask: MessagePathAsk): Promise<MessagePath[]> {
     if (ask.sessionId !== null && this.runsOnAServer(ask.sessionId)) {
-      return Promise.resolve(ask.texts.map((text) => ({ text, found: false as const })))
+      return this.namedThere(ask.sessionId, ask.texts)
     }
     return resolveMessagePaths(
       ask.texts,
@@ -100,7 +150,7 @@ export class LocationAccess {
   /** A press on a message's path: opened if it is a document on the allowlist, else shown. */
   openMessagePath(target: MessagePathTarget): Promise<OpenMessagePathResult> {
     if (target.sessionId !== null && this.runsOnAServer(target.sessionId)) {
-      return Promise.resolve({ ok: false, reason: 'no-path' })
+      return this.copyFromServer(target.sessionId, target.text)
     }
     return openMessagePath(
       target.text,

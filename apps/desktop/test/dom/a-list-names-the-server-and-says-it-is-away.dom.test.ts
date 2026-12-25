@@ -1,0 +1,140 @@
+import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import SideRail from '../../src/renderer/src/components/SideRail.vue'
+import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
+import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
+import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
+import { conversationList } from '../../src/renderer/src/lib/conversation-list'
+import { resolveTheme, type Theme } from '../../src/shared/themes/theme'
+import type { ResumableSessionInfo } from '../../src/shared/runtime-ipc'
+import CREW_NIGHT from '../../resources/themes/crew-night/theme.json'
+import { inertDesktop } from '../lib/inert-window-api'
+import { listingOf } from '../lib/listing-of'
+import { shippedDefined } from '../themes/fixtures'
+import { conv, forestDrawn, viewOf } from './forest-fixture'
+import { mount, unmountAll } from './harness'
+import { identities, store, workerRows } from './parallel-workers-fixture'
+
+const SERVER = 'Build server Frankfurt am Main'
+
+beforeEach(() => applyTheme(resolveTheme(CREW_NIGHT as Theme, shippedDefined())))
+afterEach(() => {
+  unmountAll()
+  applyTheme(null)
+  Reflect.deleteProperty(window, 'api')
+})
+
+const row = (sessionId: string, over: Partial<ResumableSessionInfo>): ResumableSessionInfo => ({
+  ...workerRows(1)[0]!,
+  sessionId,
+  provider: 'claude',
+  profileId: 'brobot',
+  worker: undefined,
+  state: { is: 'active' },
+  running: 'unwatched',
+  named: { label: 'W5', title: 'Why does the checkout page take so long?' },
+  cwd: '/srv/shop',
+  ...over,
+})
+const AWAY = { server: SERVER, state: { is: 'disconnected' } } as const
+
+/** Whether nothing that clips it, up to its line, cuts `part`. */
+function whole(part: HTMLElement): boolean {
+  const { left, right, width } = part.getBoundingClientRect()
+  const line = part.closest('small')!
+  for (let box = part.parentElement!; ; box = box.parentElement!) {
+    const clips = getComputedStyle(box).overflowX !== 'visible'
+    const edge = box.getBoundingClientRect()
+    if (clips && (left < edge.left - 1 || right > edge.right + 1)) return false
+    if (box === line) return width > 0
+  }
+}
+
+it('names the server in the list, says it is disconnected, and never cuts that word', async () => {
+  const rows = [
+    row('there', AWAY),
+    row('here', { state: { is: 'idle' } }),
+    row('worker', { ...AWAY, profileId: 'designer' }),
+    row('named', {
+      ...AWAY,
+      profileId: 'designer',
+      called: {
+        conversation: 'named',
+        address: 'W5.1',
+        title: 'Draw the new checkout',
+        profileFallback: false,
+        author: null,
+      },
+    }),
+  ]
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      ...inertDesktop,
+      runtime: {
+        providerCatalogue: async () => PROVIDER_DESCRIPTORS,
+        listResumable: async () => rows,
+        listUnresumable: async () => [],
+        listConversations: listingOf(
+          async () => rows,
+          async () => [],
+        ),
+      },
+    },
+  })
+  // The shipped rail width.
+  const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
+  await expect.poll(() => m.all('open-session-there').length).toBe(1)
+  for (const id of ['there', 'worker', 'named']) {
+    const shown = m.q(`open-session-${id}`)
+    const word = [...shown.querySelectorAll<HTMLElement>('small span')].find(
+      (one) => one.childElementCount === 0 && one.textContent === 'disconnected',
+    )
+    expect(shown.textContent).toContain(SERVER)
+    expect(word, `${id} does not say disconnected`).toBeDefined()
+    expect(whole(word!)).toBe(true)
+  }
+  const here = m.q('open-session-here')
+  await vi.waitFor(() => expect(here.textContent).toContain('Claude · idle'))
+  expect(here.textContent).not.toContain(SERVER)
+})
+
+it('names it on a card of the graph, whose agent rests', async () => {
+  const said = {
+    facets: { doing: 'idle', disconnected: true },
+    word: 'disconnected',
+    server: SERVER,
+  } as const
+  const view = viewOf([conv('there', null)], null, new Map([['there', said]]))
+  const m = mount(TeamForest, { view })
+  await forestDrawn()
+  await forestDrawn()
+  const card = m.q('forest-row-there')
+  expect(card.textContent).toContain(SERVER)
+  expect(m.q('forest-says').textContent).toBe('disconnected')
+  expect(card.querySelector('[aria-label*="disconnected"]')).not.toBeNull()
+  // The name and the state have a line each, with no dot between them.
+  const top = (one: string) => card.querySelector(one)!.getBoundingClientRect().top
+  expect(top('.rail-standing-word')).toBeGreaterThan(top('.rail-standing-server') + 5)
+  expect(card.querySelector<HTMLElement>('.rail-standing-separator')!.offsetWidth).toBe(0)
+})
+
+it('names it beside each conversation on the Team page', async () => {
+  const rows = [row('there', { ...AWAY, profileId: 'recipe-worker' })]
+  const m = mount(
+    TeamWorkspace,
+    {
+      agents: identities(1),
+      store,
+      beingDone: null,
+      conversations: conversationList({
+        resumable: rows,
+        unresumable: [],
+        identities: identities().identities,
+      }),
+    },
+    { width: 760, height: 1200 },
+  )
+  await expect.poll(() => m.all('team-conversation-there').length).toBe(1)
+  expect(m.q('team-conversation-there').textContent).toContain(`${SERVER} · disconnected`)
+})

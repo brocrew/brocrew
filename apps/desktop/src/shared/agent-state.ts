@@ -159,6 +159,7 @@ export function providerIsYetToStart(
 
 export function agentStateArm(facts: AgentStateArmFacts): AgentStateName {
   if (facts.needsYou) return 'needs-you'
+  if (facts.disconnected === true) return 'disconnected'
   if (facts.active) return 'active'
   if (facts.waitingOnAnAnswer) return 'waiting-on-an-answer'
   if (facts.owesAnAnswer === true) return 'owes-an-answer'
@@ -180,6 +181,7 @@ export function agentStateOf(facts: AgentStateFacts, now: number): AgentState {
   const hasBackgroundWork = somethingRunning(facts.background)
   const arm = agentStateArm({
     needsYou: facts.needsYou,
+    disconnected: facts.disconnected === true,
     active: facts.active,
     waitingOnAnAnswer: from !== null,
     owesAnAnswer: owedFirst !== undefined,
@@ -215,6 +217,7 @@ export function agentStateOf(facts: AgentStateFacts, now: number): AgentState {
       ...(firstStopped === undefined ? {} : { stopped: [firstStopped, ...moreStopped] }),
     }
   }
+  if (arm === 'disconnected') return facts.active ? { is: arm, working: true } : { is: arm }
   if (arm === 'active' && facts.starting === true) return { is: arm, starting: true }
   if (arm === 'active' && facts.waitingForAPick !== undefined)
     return { is: arm, waitingForAPick: facts.waitingForAPick }
@@ -242,6 +245,8 @@ export function agentStateWords(state: AgentState): string {
   switch (state.is) {
     case 'needs-you':
       return 'needs you'
+    case 'disconnected':
+      return 'disconnected'
     case 'active':
       return state.waitingForAPick === undefined ? 'active' : waitingForAPick(state.waitingForAPick)
     case 'waiting-on-an-answer':

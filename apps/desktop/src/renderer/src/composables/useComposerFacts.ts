@@ -31,7 +31,8 @@ export function useComposerFacts(
     () =>
       props.record.phase === 'recorded' &&
       agentState.value !== undefined &&
-      isWorking(agentState.value),
+      (isWorking(agentState.value) ||
+        (agentState.value.is === 'disconnected' && agentState.value.working === true)),
   )
   const aTurnOnItsPage = computed(() =>
     ['working', 'waiting_permission'].includes(control.value.status),

@@ -189,7 +189,7 @@ it.each<{ held: boolean; owner: string; helper?: true }>([
           return { header, composer }
         })!
         expect(record.meta?.liveness.state).toBe('disconnected')
-        expect.soft(facts.header.statusLabel.value).toBe('Active')
+        expect.soft(facts.header.statusLabel.value).toBe('Disconnected')
         expect.soft(facts.composer.composerState.value).toBe('busy')
         expect(facts.composer.canTakeAMessage.value).toBe(false)
         f.nextLink()

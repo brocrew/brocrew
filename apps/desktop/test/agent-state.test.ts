@@ -74,6 +74,7 @@ describe('the three vocabularies', () => {
     //
     // ⚑ **D-006 · and `× 3` is the SEVENTH** — stalled, answered, or absent.
     // ⚑ **F036 · and `× 2` is the EIGHTH** — an asker, or absent.
+    // And `× 2` for a lost link to its server, or absent.
     expect(ALL).toHaveLength(
       (DOINGS.length + 1) *
         (BEINGS.length + 1) *
@@ -82,9 +83,10 @@ describe('the three vocabularies', () => {
         2 *
         (CONVERSATION_WAITS.length + 1) *
         3 *
+        2 *
         2,
     )
-    expect(ALL).toHaveLength(24_576)
+    expect(ALL).toHaveLength(49_152)
     // The two that are named in the design and must NOT be a face on this component. `queued` is a
     // state of a MESSAGE and 077 owns it; `interrupted` is a turn's end_reason and a transcript
     // mark. Both were asked about explicitly, so both are pinned as absent — with the positive
@@ -190,8 +192,8 @@ describe('the priority dot — the ONE thing a below-floor mark can say', () => 
     // ⚑ **645 · × 4 is the sixth facet**, the three waits a conversation can be in, plus its
     // absence.
     // ⚑ **D-006 · × 3 is the seventh**: stalled, answered, or absent.
-    // ⚑ **F036 · × 2 is the eighth**: an asker, or absent.
-    expect(needy.length).toBe(8 * 8 * 3 * 2 * 2 * 4 * 3 * 2)
+    // ⚑ **F036 · × 2 is the eighth**: an asker, or absent. And × 2 for a lost link, or absent.
+    expect(needy.length).toBe(8 * 8 * 3 * 2 * 2 * 4 * 3 * 2 * 2)
     for (const facets of needy) {
       expect(priorityDotToken(facets)).toBe(NEEDING_TOKEN[facets.needing!])
     }
@@ -326,6 +328,7 @@ describe('the accessible name (081 §7)', () => {
         !blocking &&
         facets.waiting === undefined &&
         facets.owes === undefined &&
+        !facets.disconnected &&
         !facets.detached &&
         !facets.scheduled
       const said =
@@ -338,6 +341,10 @@ describe('the accessible name (081 §7)', () => {
         (saysTheWork ? 1 : 0) +
         (facets.needing ? 1 : 0)
       expect(name.split(', '), JSON.stringify(facets)).toHaveLength(said)
+      // A lost link stands where the doing is said, which isn't known then.
+      expect(name.startsWith('claude — disconnected'), JSON.stringify(facets)).toBe(
+        facets.disconnected === true,
+      )
       // …and the phrase itself, so the count above cannot be satisfied by the wrong clause.
       expect(name.includes('work scheduled'), JSON.stringify(facets)).toBe(
         facets.scheduled === true,
@@ -400,8 +407,8 @@ describe('the accessible name (081 §7)', () => {
     // all. ⛔ **The literal is the point**, as it is for the `needy` count above — a bound computed
     // from the axes it is checking fails the day the cross-product stops being built properly.
     // ⚑ 8 doings × 8 beings × 4 needings × 2 × 2 × the THREE waits a conversation can be in × 3
-    // works (D-006) × 2 owes (F036).
-    expect(moved).toBe(8 * 8 * 4 * 2 * 2 * 3 * 3 * 2)
+    // works (D-006) × 2 owes (F036) × 2 for a lost link.
+    expect(moved).toBe(8 * 8 * 4 * 2 * 2 * 3 * 3 * 2 * 2)
   })
 
   it('🔴 D-006 · and ignores the work it holds, over every state there is', () => {
@@ -417,8 +424,9 @@ describe('the accessible name (081 §7)', () => {
       )
       moved++
     }
-    // ⚑ 8 doings × 8 beings × 4 needings × 2 × 2 × 4 waits × the TWO works × 2 owes (F036).
-    expect(moved).toBe(8 * 8 * 4 * 2 * 2 * 4 * 2 * 2)
+    // ⚑ 8 doings × 8 beings × 4 needings × 2 × 2 × 4 waits × the TWO works × 2 owes (F036) × 2 for
+    // a lost link.
+    expect(moved).toBe(8 * 8 * 4 * 2 * 2 * 4 * 2 * 2 * 2)
   })
 
   it('a label renames and never re-hues (the StateBadge rule)', () => {

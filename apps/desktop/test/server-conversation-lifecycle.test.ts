@@ -61,6 +61,15 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
     expect(await executeRuntimeCommand(app, sink, { kind: 'look', sessionId })).toMatchObject({
       liveness: { state: 'disconnected' },
     })
+    // The lists name its server and say the same, unless it waits for a person.
+    const listed = () =>
+      [...app.resumableSessions(), ...app.unresumableSessions()].find(
+        (one) => one.sessionId === sessionId,
+      )
+    expect(listed()).toMatchObject({
+      server: connection.name,
+      state: how === 'approval' ? { is: 'needs-you' } : { is: 'disconnected', working: true },
+    })
     if (how === 'drop') {
       expect(
         await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true }),
@@ -89,6 +98,7 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
     if (how === 'quit') expect(checked).toMatchObject({ liveness: { state: 'ended' } })
     if (how === 'drop') {
       expect(checked).toMatchObject({ liveness: { state: 'live' } })
+      expect(listed()).toMatchObject({ server: connection.name, state: { is: 'active' } })
       expect(turns.running()).toBe(1)
       const confirm = deferredRelease()
       const interrupt = handle.interrupt.bind(handle)

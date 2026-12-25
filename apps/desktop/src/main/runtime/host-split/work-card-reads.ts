@@ -59,6 +59,7 @@ interface WorkCardReadsHost {
   contextSizeOf(conversation: string): AgentCard['context']
   instructionAsksCounted(): CountedRows<InstructionAskWaiting>
   isAskedOfItsServer(sessionId: string): boolean
+  isOutOfReach(sessionId: string): boolean
   itsQueue(conversation: string): { readonly queued?: number | null }
   leftOnTheirServers(): readonly string[]
   ledgerAsKept(read: (id: string) => ItsLedger): (id: string) => ItsLedger
@@ -191,7 +192,7 @@ export class WorkCardReads {
     // Its place is held while its server is asked about it: that alone doesn't say it works.
     const onlyAsked = !going && slot?.session === null && this.host.isAskedOfItsServer(sessionId)
     const notMetAgain = slot === undefined || onlyAsked
-    // One that began by itself, as when a command it left running ended, has no open turn.
+    // One that compacts what it was told works without an open turn.
     const lastHeard =
       notMetAgain && this.host.leftOnTheirServers().includes(sessionId)
         ? this.deps.store.newestOfType?.(sessionId, 'status')?.event
@@ -227,6 +228,12 @@ export class WorkCardReads {
     return agentStateOf(
       {
         needsYou: owed.needsYou,
+        // Its link was lost while it ran, or it wasn't met again since the app was opened. An idle
+        // one says so once its server gave no answer, not while it is first asked.
+        disconnected:
+          detachedTurn ||
+          (notMetAgain && this.host.isOutOfReach(sessionId)) ||
+          session?.liveness.current.state === 'disconnected',
         active,
         ...(status === 'waiting_permission' ? { parkedOnACard: true } : {}),
         ...(starting ? { starting } : {}),

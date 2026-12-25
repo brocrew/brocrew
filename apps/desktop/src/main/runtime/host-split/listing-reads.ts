@@ -10,6 +10,7 @@ import type {
   CommandTail,
   ToolAnswer,
 } from '../../../shared/runtime-ipc'
+import { onAServer } from '@brobot2/shared'
 import { onItsWayOut } from './session-slot'
 import type { Catalogue } from '../../db/session-store'
 import { readWorkflowOutput } from '../../workflow-output'
@@ -30,7 +31,14 @@ export class ListingReads {
       sessionId: string,
     ) => Pick<
       ResumableSessionInfo,
-      'named' | 'waitingOnPurpose' | 'namingTaskStatus' | 'startedHereCount' | 'called'
+      | 'named'
+      | 'waitingOnPurpose'
+      | 'namingTaskStatus'
+      | 'startedHereCount'
+      | 'called'
+      | 'connectionId'
+      | 'server'
+      | 'running'
     >
   } {
     const reads = this.host.cardReads()
@@ -42,6 +50,13 @@ export class ListingReads {
     const counts = new Map(
       this.host.windowRoutingReads().startedHereCounts() ??
         this.host.deps().store.startedHereCounts(),
+    )
+    const { door, store } = this.host.deps()
+    const servers = new Map(
+      door
+        .recorded()
+        .filter(onAServer)
+        .map((one) => [one.id, one.name]),
     )
     // A stall line names the work done and how often (the conversations), and what grows its cost.
     const timing = this.host.deps().mainThreadWork
@@ -60,7 +75,12 @@ export class ListingReads {
       },
       itsWork: (sessionId) => {
         const startedHereCount = counts.get(sessionId)
+        const connectionId = store.connectionOf(sessionId)
+        const server = servers.get(connectionId ?? '')
         return {
+          connectionId,
+          running: this.runningStateOf(sessionId),
+          ...(server === undefined ? {} : { server }),
           ...this.host.whatTheListSaysOfItsWork(sessionId, waiting),
           ...(startedHereCount === undefined ? {} : { startedHereCount }),
         }
@@ -91,8 +111,6 @@ export class ListingReads {
     const shown = rows.filter(({ sessionId }) => !this.host.archived().has(sessionId))
     return shown.map((row) => ({
       ...row,
-      connectionId: this.host.deps().store.connectionOf(row.sessionId),
-      running: this.runningStateOf(row.sessionId),
       ...this.host.workerFields(row.sessionId),
       state: stateOf(row.sessionId),
       ...this.host.providerBlockDisclosure(row.sessionId, row.provider),
