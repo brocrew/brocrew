@@ -30,7 +30,7 @@ import type {
 } from '../../../shared/conversation-title'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type { WorkGivenOutReading } from './work-given-out'
-import type { DraftHanding } from './drafts'
+import type { DraftHanding, FirstMessage } from './drafts'
 import type { DrawerTab } from './drawer'
 import type { SessionRecord } from './session-record'
 import type { ResourceDrawer, ResourceReader, ResourceRevealer } from './opening-a-document'
@@ -100,6 +100,8 @@ export interface ConversationPaneProps {
   /** Unsent text in this conversation; the screen owns it, keyed by id. */
   draft: string
   awaitingSend?: boolean
+  /** What a start page sent here, until the provider has taken it. */
+  firstMessage?: FirstMessage | undefined
   submit?: (text: string, intent: SendIntent, attachments: HandedPath[]) => Promise<void>
   /** A press in conversation `sessionId` still waiting for a file when its composer closed. */
   sendAway?: (sessionId: string, intent: SendIntent) => void

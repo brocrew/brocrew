@@ -380,6 +380,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
               >
             </template>
             <template v-else-if="providerHold">{{ providerHold.word }}</template>
+            <template v-else-if="item.sending">Sending…</template>
             <!-- ⚑ **D-017 · R3** — held in a conversation drawn from its ledger: it goes first. -->
             <template v-else-if="item.outcome === null && withTheNextMessage">{{
               item.appNotice === 'a-scheduled-reminder'

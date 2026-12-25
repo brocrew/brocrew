@@ -88,10 +88,7 @@ const runtime = (): ClientScreenApi => client.screen
 const desktop = (): ClientDesktopApi => client.desktop
 const resolveMessageLink = createMessageLinkResolver(client.sessions)
 const store = useSessionStore()
-/**
- * Overlays sit on top of the current surface rather than being a `place`, so closing
- * one leaves that surface as it was.
- */
+/** Overlays sit on top of the current surface, not a `place`: closing one leaves it as it was. */
 const overlays = useOverlays()
 const openProfile = (profileSlug: string, section: ProfileSection) =>
   overlays.open({ kind: 'agentProfile', profileSlug, section })
@@ -825,6 +822,7 @@ onUnmounted(() => {
             :draft="drafts.read(draftKeyForActive)"
             :handing="drafts.paths.handing(draftKeyForActive)"
             :awaiting-send="drafts.awaitingSend(draftKeyForActive)"
+            :first-message="drafts.firstMessage(draftKeyForActive)"
             :cwd="active?.meta?.cwd ?? ''"
             :held="heldHere"
             :launching="store.isLaunching(active.sessionId)"

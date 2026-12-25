@@ -326,6 +326,46 @@ withBrowser.each([
   30_000,
 )
 
+withBrowser(
+  'a new conversation shows its first message at once, and the New page takes the next one',
+  async () => {
+    await withAPhone({ ...aStart(), send: async () => {} }, async (phone, access) => {
+      await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+      await phone.getByRole('button', { name: 'New', exact: true }).click()
+      const page = phone.locator('[data-screen="new"]')
+      await page.locator('textarea').fill(WORDS)
+      const held = holdTheNext(phone, 'send')
+      await page.locator('[data-cy="send-prompt"]').click()
+      const onItsWay = await held
+      const said = phone.locator('[data-cy="transcript"]').getByText(WORDS, { exact: true })
+      const sending = phone.locator('[data-cy="queued-state"]')
+      await said.waitFor()
+      expect(await sending.innerText()).toBe('Sending…')
+
+      access.publish({
+        kind: 'event',
+        message: {
+          sessionId: NEW,
+          ordinal: 0,
+          at: 1_800_000_000_000,
+          event: { type: 'user_turn', text: WORDS },
+        },
+      })
+      await sending.waitFor({ state: 'detached' })
+      expect(await said.count()).toBe(1)
+
+      await phone.getByRole('button', { name: /Back/ }).click()
+      await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+      await phone.getByRole('button', { name: 'New', exact: true }).click()
+      expect(await page.locator('textarea').inputValue()).toBe('')
+      await page.locator('textarea').fill('And the pots.')
+      await expect.poll(() => page.locator('[data-cy="send-prompt"]').isEnabled()).toBe(true)
+      await onItsWay.continue()
+    })
+  },
+  30_000,
+)
+
 const SINCE = 'And the pots.'
 withBrowser.each([
   ['arrived', 'nothing typed since', '', 0],

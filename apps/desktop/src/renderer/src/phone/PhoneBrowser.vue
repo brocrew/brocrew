@@ -23,7 +23,7 @@ import {
   watchEffect,
 } from 'vue'
 import { PHONE_CLIENT, phoneClient, type PhoneMessageOnItsWay } from '../client-provider/phone'
-import type { SavedDraft, SavedDrafts } from '../../../shared/saved-drafts'
+import type { SavedDrafts } from '../../../shared/saved-drafts'
 import NewConversation from '../components/NewConversation.vue'
 import SessionHeader from '../components/SessionHeader.vue'
 import { LAUNCHER_FACETS } from '../lib/new-conversation-props'
@@ -66,7 +66,6 @@ import {
   createDraftBook,
   draftSlot,
   joiningTheBox,
-  puttingItBack,
   sendPastTheBox,
   takenOutOfTheBox,
 } from '../lib/drafts'
@@ -169,8 +168,6 @@ const agentStore = createAgentStore(wire.client.agents as ClientAgentApi)
 const identities = agentStore.identities
 const starting = ref(false)
 const newDraft = draftSlot(null)
-/** The conversation the New page's words are on their way to, once it has opened. */
-const opening = ref<string | null>(null)
 /**
  * What is typed and not sent, kept by this tab for when the phone's browser loads the page again.
  * The tab's own storage is not shared with another workspace's page or another tab.
@@ -184,27 +181,11 @@ bringBackTheWords(sessionStorage.getItem(KEPT_WORDS))
 watch(
   () =>
     JSON.stringify({
-      drafts: wordsToKeep(),
+      drafts: draftsToSave(typed).drafts,
       messages: wire.messagesOnTheirWay(),
     } satisfies KeptWords),
   (words) => sessionStorage.setItem(KEPT_WORDS, words),
 )
-function wordsToKeep(): SavedDraft[] {
-  const kept = draftsToSave(typed).drafts
-  const first = kept.find((draft) => draft.slot === newDraft)
-  if (opening.value === null || first === undefined) return kept
-  // The first message belongs to the conversation it opened, above what was typed there since.
-  const slot = draftSlot(opening.value)
-  const since = kept.find((draft) => draft.slot === slot)
-  return [
-    ...kept.filter((draft) => draft !== first && draft !== since),
-    {
-      slot,
-      text: puttingItBack(first.text, since?.text ?? ''),
-      attached: [...first.attached, ...(since?.attached ?? [])],
-    },
-  ]
-}
 function bringBackTheWords(words: string | null): void {
   if (words === null) return
   const kept = JSON.parse(words) as KeptWords
@@ -264,13 +245,14 @@ async function start(
   starting.value = true
   let went = null as SessionSnapshot | null
   try {
-    await drafts.send(newDraft, async () => {
-      return startConversation(store, input, text, attachments, {
+    await drafts.sendFromPage(newDraft, async (opened) => {
+      const accepted = await startConversation(store, input, text, attachments, {
         door: 'front-door',
         approvalChosen: identities.value?.defaultApprovalModeChosen,
         saveApproval: (mode) => agentStore.setApprovalDefault(mode),
         opened(id) {
-          opening.value = id
+          opened(id)
+          starting.value = false
           went = store.get(id)
           selected.value = id
           if (conversationStore.value !== store) void conversationStore.value?.look(id)
@@ -284,16 +266,16 @@ async function start(
           drafts.paths.handing(draftSlot(id)).stage(paths)
         },
       })
+      // The phone linked again meanwhile: what this store has to say, the fresh one says.
+      const now = conversationStore.value
+      if (now === null || now === store) return accepted
+      const said = went === null ? store.launchError.value : went.error
+      if (said === null) return accepted
+      if (went === null) now.noteLaunchFailure(said)
+      else saidLate.set(went.sessionId, said)
+      return accepted
     })
-    // The phone linked again meanwhile: what this store has to say, the fresh one says.
-    const now = conversationStore.value
-    if (now === null || now === store) return
-    const said = went === null ? store.launchError.value : went.error
-    if (said === null) return
-    if (went === null) now.noteLaunchFailure(said)
-    else saidLate.set(went.sessionId, said)
   } finally {
-    opening.value = null
     starting.value = false
   }
 }
@@ -783,6 +765,7 @@ onUnmounted(() => {
           :draft="drafts.read(draftKey)"
           :handing="drafts.paths.handing(draftKey)"
           :awaiting-send="connected && drafts.awaitingSend(draftKey)"
+          :first-message="drafts.firstMessage(draftKey)"
           :cwd="active.meta.cwd"
           :launching="conversationStore.isLaunching(active.sessionId)"
           :first-model-picker="firstChoice.picker.value"
