@@ -73,6 +73,7 @@ export function fixture(
   let beforeStatusReply: (() => Promise<void>) | undefined
   let nextInputDropped: (() => void) | undefined
   let losesWhatItTook = false
+  const meetings: { keepsCalls?: boolean }[] = []
   let hangsAtPrepare = false
   let isFolderGone = false
   let nextWriteFails: true | string | undefined
@@ -118,6 +119,7 @@ export function fixture(
         return handle(operation, run)
       return handle(operation, async (args, link) => {
         const result = await run(args, link)
+        if (operation === 'turn.reconnect') meetings.push(args as (typeof meetings)[number])
         if (operation === 'turn.reconnect') await beforeReconnectReply?.()
         else if (operation === 'turn.status') await beforeStatusReply?.()
         else if ((args as { method?: string }).method === 'close') await beforeCloseReply?.()
@@ -219,6 +221,8 @@ export function fixture(
       beforeCloseReply = wait
     },
     pluginsLetGo,
+    /** What the app asked for each time it met the conversation again. */
+    meetings,
     /** The app's word that it took what was handed over never arrives. */
     loseWhatItTook: () => {
       losesWhatItTook = true

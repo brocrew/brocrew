@@ -10,7 +10,7 @@ import type { AgentToolset } from '../src/agent-tools'
 import type { RuntimeEvent } from '../src/events'
 import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import { ClaudeRuntime } from '../src/claude/claude-runtime'
-import { createRemoteRuntime } from '../src/remote/runtime'
+import { createRemoteRuntime, isToldAgain, wasStored } from '../src/remote/runtime'
 import { turnOperations } from '../src/remote/server'
 import type { AroundToolCall } from '../src/remote/tools'
 import type { ForwardedServer } from '../src/remote/forward'
@@ -494,6 +494,79 @@ it.each(HOSTS)(
     expect(await atOnce(answer)).toBe('still pending')
     release()
     expect(await answer).toEqual({ content: [{ type: 'text', text: 'finished' }] })
+  },
+)
+
+it.each(HOSTS)(
+  'a call being answered goes on while an event finds no room, however often it is told again %s',
+  async (_where, local) => {
+    const { app, host } = links()
+    const fake = new FakeRuntime('codex')
+    const start = vi.spyOn(fake, 'start')
+    turnOperations({ runtimeFor: () => fake, onTheAppsMachine: local }).bind(host)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const call = vi.fn(async () => {
+      await held
+      return { text: 'finished' }
+    })
+    const tools = toolset(call)
+    const runtime = createRemoteRuntime('codex', app, { onTheAppsMachine: local })
+    let handle = await runtime.start({
+      cwd: '/tmp/x',
+      providerHome: '/tmp/x/home',
+      agentTools: tools,
+    })
+    const client = new Client({ name: 'fictional-codex', version: '1' })
+    ends.push(async () => {
+      release()
+      await client.close()
+      await handle.close()
+      app.close()
+      host.close()
+    })
+    const address = await start.mock.calls[0]![0].agentTools!.atHost!()
+    await client.connect(new StreamableHTTPClientTransport(new URL(address)))
+    const answer = client.callTool({ name: 'echo', arguments: {} })
+    await vi.waitFor(() => expect(call).toHaveBeenCalledOnce())
+    const there = await start.mock.results[0]!.value
+    // A running turn, so that its host keeps the conversation.
+    there.holdNextTurn()
+    await handle.send('Work.')
+    there['push']({ type: 'assistant_message', text: 'no room for this' })
+    let unwritten: RuntimeEvent | undefined
+    for await (const event of handle.events()) {
+      if (event.type === 'assistant_message') {
+        unwritten = event
+        break
+      }
+      wasStored(event)
+    }
+    const releases = vi.fn()
+    for (let look = 0; look < 2; look += 1) {
+      expect(isToldAgain(unwritten!)).toBe(true)
+      // Asked first, as the app does, so the refusal is there before what follows.
+      expect((await runtime.checkStatus(handle.serverSessionKey)).status).toBe('working')
+      const reaches = { servers: async () => [], release: releases }
+      const again = await runtime.reconnect(
+        handle.serverSessionKey,
+        tools,
+        '/tmp/x',
+        reaches,
+        handle,
+      )
+      expect(again.events).toMatchObject([{ text: 'no room for this' }])
+      unwritten = again.events![0]
+      handle = again.session!
+      expect(releases).toHaveBeenCalledTimes(look + 1)
+    }
+    wasStored(unwritten!)
+    expect(await atOnce(answer)).toBe('still pending')
+    release()
+    const finished = { content: [{ type: 'text', text: 'finished' }] }
+    expect(await answer).toEqual(finished)
+    expect(call).toHaveBeenCalledOnce()
+    expect(await client.callTool({ name: 'echo', arguments: {} })).toEqual(finished)
   },
 )
 
