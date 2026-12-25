@@ -251,7 +251,11 @@ function fixture(
       providerUsage: usage,
       decisionsForAPerson: async () => walk(),
       readLimitsDisplay: async () => ({ is: 'unavailable', databaseEpoch: 1, signInEpoch: 1 }),
-      readWorkspace: async () => ({ readAt: 1, needsYou: { counted: 'in-full', count: 0 } }),
+      readWorkspace: async () => ({
+        readAt: 1,
+        needsYou: { counted: 'in-full', count: 0 },
+        waitingByConversation: {},
+      }),
       whatEachConversationIsWaitingOn: async () => ({
         readAt: 1,
         conversations: [],

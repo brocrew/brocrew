@@ -4,6 +4,8 @@ import {
   ATTENTION_PREFERENCE_WRITE_CHANNEL,
   WAITING_COUNT_CHANNEL,
   WAITING_COUNT_READ_CHANNEL,
+  type WaitingByConversation,
+  type WaitingCountReading,
 } from '../shared/attention-signals'
 import { AttentionSignals, type AttentionSignalEffects } from './attention-signals'
 import { attentionOverlay } from './attention-overlay'
@@ -17,15 +19,19 @@ import {
 
 export interface AttentionDriver {
   /** How much waits on the person changed: the badge, the bounce and every window follow. */
-  counted(count: number, unread: number): void
+  counted(count: number, unread: number, byConversation: WaitingByConversation): void
   /** The number last counted, or `null` before the first count. */
   current(): number | null
 }
 
 let driver: AttentionDriver | null = null
 
-export function attentionCounted(count: number, unread: number): void {
-  driver?.counted(count, unread)
+export function attentionCounted(
+  count: number,
+  unread: number,
+  byConversation: WaitingByConversation,
+): void {
+  driver?.counted(count, unread, byConversation)
 }
 
 /**
@@ -82,15 +88,15 @@ function driveAttentionSignals(preference: {
   const attention = new AttentionSignals(effects)
   // Read once and kept: the choice changes only through the write below.
   let on = preference.read()
-  let count: number | null = null
+  let waiting: WaitingCountReading | null = null
   app.on('browser-window-created', (_event, window) => {
     window.on('focus', () => attention.focused())
     // A window opened later gets the Windows overlay the earlier ones have.
     window.once('ready-to-show', () => {
-      if (count !== null && process.platform === 'win32') effects.overlay(on ? count : 0)
+      if (waiting !== null && process.platform === 'win32') effects.overlay(on ? waiting.count : 0)
     })
   })
-  ipcMain.handle(WAITING_COUNT_READ_CHANNEL, () => count)
+  ipcMain.handle(WAITING_COUNT_READ_CHANNEL, () => waiting)
   ipcMain.handle(ATTENTION_PREFERENCE_READ_CHANNEL, () => on)
   ipcMain.handle(ATTENTION_PREFERENCE_WRITE_CHANNEL, (_event, signals: unknown) => {
     if (typeof signals !== 'boolean') throw new Error('Invalid attention preference.')
@@ -100,11 +106,12 @@ function driveAttentionSignals(preference: {
     return signals
   })
   return {
-    counted(next, unread) {
-      count = next
-      attention.counted(next, on, unread)
-      for (const window of windows()) window.webContents.send(WAITING_COUNT_CHANNEL, next)
+    counted(count, unread, byConversation) {
+      waiting = { count, byConversation }
+      attention.counted(count, on, unread)
+      for (const window of windows())
+        window.webContents.send(WAITING_COUNT_CHANNEL, count, byConversation)
     },
-    current: () => count,
+    current: () => waiting?.count ?? null,
   }
 }

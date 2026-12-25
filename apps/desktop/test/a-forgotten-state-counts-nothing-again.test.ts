@@ -39,9 +39,9 @@ it('asks for a forgotten state again without counting what waits on the person a
   await waitFor(() => said(0), 'its first state')
   host.tellTheWaitingCount()
   const counted = vi.spyOn(
-    (host as unknown as { listingsAndWindowReads: { waitingOnAPerson(): number } })
+    (host as unknown as { listingsAndWindowReads: { readWaitingCount(): unknown } })
       .listingsAndWindowReads,
-    'waitingOnAPerson',
+    'readWaitingCount',
   )
 
   expect(await host.listConversations()).not.toHaveProperty('refused')

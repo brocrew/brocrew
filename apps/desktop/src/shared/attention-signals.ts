@@ -6,6 +6,20 @@
 export const WAITING_COUNT_CHANNEL = 'app:waiting-count'
 export const WAITING_COUNT_READ_CHANNEL = 'app:waiting-count-read'
 
+export type WaitingByConversation = Readonly<Record<string, number>>
+
+export interface WaitingCountReading {
+  readonly count: number
+  readonly byConversation: WaitingByConversation
+}
+
+export interface WaitingCountBridge {
+  read(): Promise<WaitingCountReading | null>
+  onWaitingCount(
+    listener: (count: number, byConversation: WaitingByConversation) => void,
+  ): () => void
+}
+
 /** Whether the person wants the Dock, taskbar and badge to say when something needs them. */
 export const ATTENTION_PREFERENCE_READ_CHANNEL = 'app:attention-preference-read'
 export const ATTENTION_PREFERENCE_WRITE_CHANNEL = 'app:attention-preference-write'

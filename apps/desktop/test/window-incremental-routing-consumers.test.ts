@@ -84,7 +84,7 @@ it('publishes the same states and Dock count through consecutive routing snapsho
       statesMoved: (message) => pushed.push(message),
     })
     async function observe() {
-      const count = await host['listingsAndWindowReads'].waitingOnAPersonForTheDock(undefined)
+      const { count } = await host['listingsAndWindowReads'].waitingOnAPersonForTheDock(undefined)
       const unread = host['waitingRowsUnread']
       for (const id of [replacement, personAsker, openAsker]) host['stateMayHaveMoved'](id)
       await vi.runAllTimersAsync()
