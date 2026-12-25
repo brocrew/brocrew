@@ -254,7 +254,8 @@ const PROBE = `(() => {
   return { items, typeable, anyInput, updating: /Updating/i.test(text), body: text.slice(0, 90).replace(/\\s+/g, ' '), cy: [...new Set([...document.querySelectorAll('[data-cy]')].map((e) => e.getAttribute('data-cy').replace(/sess_[\\w-]+|fictional-[\\w-]+/g, '*')))].slice(0, 30) }
 })()`
 const OPEN_FIRST = `(() => {
-  const one = [...document.querySelectorAll('[data-cy^="open-session-"]')].find((e) => !/^open-session-tools/.test(e.getAttribute('data-cy')))
+  const named = document.querySelector('[data-cy="open-session-fictional-scale-1"]')
+  const one = named ?? [...document.querySelectorAll('[data-cy^="open-session-"]')].find((e) => !/^open-session-tools/.test(e.getAttribute('data-cy')))
   if (!one) return false
   one.click()
   return true
