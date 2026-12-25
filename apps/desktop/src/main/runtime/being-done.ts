@@ -1,5 +1,6 @@
 import type { RuntimeEvent } from '@brobot2/runtime'
 import type { SessionStatus } from '@brobot2/shared'
+import { runningCallWords } from '@brobot2/shared/tool-naming'
 import {
   NOTHING_HAS_ARRIVED,
   NOTHING_RIGHT_NOW,
@@ -16,8 +17,10 @@ export class BeingDoneTracker {
   private told: WhatThisAppWasTold = NOTHING_HAS_ARRIVED
   private streaming = false
   private at: number
-  /** This conversation's own calls without a result yet, by call id, oldest first. */
+  /** This conversation's own calls without a result yet, by call id, oldest first, as a person reads them. */
   private readonly openCalls = new Map<string, string>()
+  /** How its provider names this app's own tools, once it has said so. */
+  private tools: Extract<RuntimeEvent, { type: 'tool_inventory' }> | null = null
   /**
    * The last status seen: the turn boundary in observe, and reported by current. Starts idle
    * because no turn is driven yet; whatAPlateCanDraw withholds it while nothing has arrived.
@@ -52,10 +55,16 @@ export class BeingDoneTracker {
       case 'tool_call':
         // A sub-agent's call belongs to its card, not this conversation.
         if (event.parentToolCallId === undefined) {
-          told = { said: 'an-activity', phase: 'tool', detail: event.name }
+          const called = this.tools?.declared
+            ? runningCallWords(this.tools.naming, this.tools.declared.server, event.name)
+            : event.name
+          told = { said: 'an-activity', phase: 'tool', detail: called }
           streaming = false
-          this.openCalls.set(event.id, event.name)
+          this.openCalls.set(event.id, called)
         }
+        break
+      case 'tool_inventory':
+        this.tools = event
         break
       case 'tool_result':
         // ⚑ A settled call is no longer what the turn is doing: the newest open call, or nothing.

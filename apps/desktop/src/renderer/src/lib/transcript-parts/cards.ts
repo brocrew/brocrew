@@ -7,6 +7,7 @@ import type {
   SubAgentToolRow,
 } from '../transcript-tool-contracts'
 import type { TranscriptState } from '../transcript-state-contracts'
+import { runningCall } from '../tool-inventory'
 import { nextId, itemById } from './items'
 
 /**
@@ -322,7 +323,7 @@ export function reclaimChildRows(state: TranscriptState, card: SubAgentCard): vo
     })
     for (const child of item.subAgents ?? [])
       state.subAgentHomes[child.agentId] = `card:${card.agentId}`
-    card.lastTool = item.name
+    card.lastTool = runningCall(state.tools.set, item.name)
     reclaimed.push(item.callId)
   }
   // The summary may already be set when the card arrives late. echoedAnswers stops this

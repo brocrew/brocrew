@@ -1,4 +1,5 @@
 import { MAYBE_CARRIED_OUT, NOT_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
+import { toolWords } from '@brobot2/shared/tool-naming'
 import { hasDirectRefusalOpening } from '../../../shared/tool-outcome'
 import { TOOL_OUTCOMES_DONE, toolOutcome } from './tool-outcome'
 import type { ToolItem, Undone } from './transcript-tool-contracts'
@@ -66,7 +67,7 @@ export function callWords(item: ToolItem): string {
   if (item.undone !== undefined) return item.undone.says
   if (item.own === undefined) return item.name
   const done = TOOL_OUTCOMES_DONE.includes(toolOutcome(item)) ? WHAT_IT_DOES[item.own] : undefined
-  return done?.join(' ') ?? item.own.replaceAll('_', ' ')
+  return done?.join(' ') ?? toolWords(item.own)
 }
 
 /** {@link callWords}, for a row that begins with them. */
