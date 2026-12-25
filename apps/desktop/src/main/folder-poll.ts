@@ -1,5 +1,7 @@
-import { readdir, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { plainPromises } from '@brobot2/runtime/plain-files'
+
+const { lstat, readdir } = plainPromises
 
 /** How often a watched folder is looked at. */
 const FOLDER_POLL_MS = 1000

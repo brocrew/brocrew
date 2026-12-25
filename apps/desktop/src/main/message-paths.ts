@@ -1,4 +1,3 @@
-import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import {
@@ -8,6 +7,7 @@ import {
   type RevealResult,
 } from '../shared/runtime-ipc'
 import { afterTheHome } from '../shared/home-spelling'
+import { plainPromises } from '@brobot2/runtime/plain-files'
 
 /**
  * Paths written in a message, drawn as links. The renderer sends the text as written; main
@@ -27,7 +27,7 @@ export interface MessagePathPlace {
 export const THIS_COMPUTER: MessagePathPlace = {
   home: homedir(),
   platform: process.platform,
-  fs: { lstat: (at) => lstat(at), realpath: (at) => realpath(at) },
+  fs: plainPromises,
 }
 
 /**
