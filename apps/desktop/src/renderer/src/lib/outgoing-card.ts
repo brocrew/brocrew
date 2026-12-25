@@ -19,7 +19,11 @@ import { pieceSays } from './relayed-turn'
 import { TO_WORD } from './from-outside'
 import { asAHeading, undoneBy, undoneWord } from './own-call'
 import { pieceNumbersOf } from '../../../shared/piece-called'
-import type { HeldMessageFate } from '../../../shared/held-messages'
+import {
+  heldMessageState,
+  type HeldMessageFate,
+  type HeldMessageState,
+} from '../../../shared/held-messages'
 import type { WorkEdge } from '../../../shared/who-called-whom'
 
 /**
@@ -232,6 +236,7 @@ export function outgoingCard(
     }
   }
   const sent = words.sent
+  const heldReason = typeof became === 'object' ? withoutHandles(became.reason) : null
   // Older rows carry no text; fall back to the call's arguments.
   const recorded = sent?.text ?? null
   const excerpt = recorded === null ? argumentExcerpt(item.summary, 'text') : null
@@ -257,8 +262,8 @@ export function outgoingCard(
     // The host's flag, not a length check.
     bodyIsCut: recorded === null ? excerpt?.cut === true : sent?.clipped === true,
     wholeBrief: null,
-    // A held message's answer says it is waiting, whatever became of it since.
-    receipt: sent?.delivery === 'queued' ? null : receipt,
+    // Use the receiver's reason in place of the held tool's original answer.
+    receipt: sent?.delivery === 'queued' ? heldReason : receipt,
     where: sent === null ? null : workIsWith({ owner: sent.toConversation }, held),
     resources: [],
     inputsOn: null,
@@ -309,7 +314,7 @@ export function readItWholeIn(recipient: string): string {
 export const OPEN_BRIEF_MISSED = 'Couldn’t reach that brief.'
 
 /** A held message's row; it says nothing where the receiver's rows can't tell. */
-const HELD_MESSAGE_STATE: Readonly<Record<HeldMessageFate, OutgoingState>> = {
+const HELD_MESSAGE_STATE: Readonly<Record<HeldMessageState, OutgoingState>> = {
   waiting: 'held',
   sent: 'sent',
   'not-sent': 'not-done',
@@ -338,8 +343,10 @@ function stateOf(
     (words.taken !== null || tookOnSaid(item.result.summary) !== null)
   )
     return 'taken-on'
-  if (words.tool === 'message_agent' && words.sent?.delivery === 'queued')
-    return became === undefined ? 'answered' : HELD_MESSAGE_STATE[became]
+  if (words.tool === 'message_agent' && words.sent?.delivery === 'queued') {
+    const state = heldMessageState(became)
+    return state === undefined ? 'answered' : HELD_MESSAGE_STATE[state]
+  }
   if (words.tool === 'message_agent' && words.sent?.delivery === 'sent') return 'sent'
   if (words.tool === 'reply_to_parent' && words.reply !== null) {
     if (words.reply.undelivered !== undefined) return 'not-delivered'

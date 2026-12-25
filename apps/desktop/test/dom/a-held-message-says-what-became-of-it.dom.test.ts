@@ -41,11 +41,12 @@ const held = (more: object = { messageId: 'msg_1' }): TranscriptEvent[] => [
   } as TranscriptEvent,
 ]
 
-it.each<[HeldMessageFate, string]>([
+it.each<[HeldMessageFate, string, string?]>([
   ['sent', 'sent'],
   ['not-sent', 'not sent'],
+  [{ state: 'not-sent', reason: 'cancelled' }, 'not sent', 'cancelled'],
   ['maybe-sent', 'maybe sent'],
-])('a row on screen that says held turns to what became of it: %s', async (fate, word) => {
+])('a row on screen that says held turns to what became of it: %s', async (fate, word, reason) => {
   for (const width of [1180, 390]) {
     let now: HeldMessageFate = 'waiting'
     const messages = createHeldMessages(async (asked) => asked.map(() => now))
@@ -61,6 +62,7 @@ it.each<[HeldMessageFate, string]>([
     m.q('exchange-toggle').click()
     await nextTick()
     expect(m.q('outgoing').textContent).not.toContain('goes out when it is free')
+    if (reason !== undefined) expect(m.q('outgoing-receipt').textContent?.trim()).toBe(reason)
     unmountAll()
   }
 })

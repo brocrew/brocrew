@@ -648,7 +648,11 @@ async function takeItBack(piece: string): Promise<void> {
     </p>
     <!-- A receipt cut at the row's bound may have lost what to do next: the whole answer is one
          press away while the conversation holds it, and the card says so when it no longer does. -->
-    <p v-if="receiptIsCut(card.receipt, item.told)" class="cut" data-cy="outgoing-receipt-cut">
+    <p
+      v-if="!(heldMessage && card.receipt) && receiptIsCut(card.receipt, item.told)"
+      class="cut"
+      data-cy="outgoing-receipt-cut"
+    >
       <button
         v-if="props.canReadAnswer"
         class="press"
