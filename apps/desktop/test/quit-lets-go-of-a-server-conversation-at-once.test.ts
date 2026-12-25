@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { FakeProcessExit, FakeRuntime } from '@brobot2/runtime/testing'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 
@@ -83,3 +84,32 @@ it('a quit writes no failure into any of the conversations that share a server',
     await made.world.cleanUp()
   }
 })
+
+it.each(['idle', 'working'] as const)(
+  'a conversation (%s) closed as its link is lost ends in the window, and shows no failure',
+  async (state) => {
+    const made = fixture(state === 'working' ? 'drop' : 'normal')
+    const app = made.host()
+    const sink = new RecordingSink('fictional-window')
+    const id = await create(app, sink, made.connection.id)
+    if (state === 'working') {
+      await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'A turn.' })
+      await vi.waitFor(() => expect(made.world.store.theOpenTurn(id)).not.toBeNull())
+    }
+    try {
+      const closed = executeRuntimeCommand(app, sink, { kind: 'close', sessionId: id })
+      made.client.close()
+      await closed
+      expect(made.world.store.events(id).filter(({ event }) => event.type === 'error')).toEqual([])
+      expect(made.world.store.recordedOne(id)?.status).toBe('ended')
+      const said = createTranscript()
+      for (const { event } of sink.messages) applyEvent(said, event)
+      expect(said).toMatchObject({ ended: true, activity: null })
+    } finally {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      made.close()
+      await made.world.cleanUp()
+    }
+  },
+)

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { turnsTheAppCutIn } from '../src/main/turns-the-app-cut-file'
+import { transcriptEventForDisplay } from '../src/main/error-presentation'
+import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { incidentSays } from '../src/renderer/src/lib/work-waits'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
@@ -120,6 +122,27 @@ describe.each(['codex', 'claude'] as const)('a turn its server’s restart ended
       for (let check = 0; check < 3; check += 1) await app().checkServerStatus(id, sink)
       expect(await listed()).toHaveLength(1)
     }),
+  )
+
+  it.each(['the app was open', 'the app was closed'] as const)(
+    'says in one line what happened and what to do, while %s',
+    async (how) =>
+      onAServer(async ({ made, begin, restart }) => {
+        const { id } = await begin('Look around.')
+        await restart(how)
+        const transcript = createTranscript()
+        for (const { event } of made.world.store.events(id))
+          applyEvent(transcript, transcriptEventForDisplay(event, provider))
+        const lines = transcript.items.filter(
+          (one) => one.kind === 'notice' && one.level !== 'info',
+        )
+        const name = provider === 'claude' ? 'Claude' : 'Codex'
+        expect(lines).toEqual([
+          expect.objectContaining({
+            text: `${name} stopped unexpectedly. Send a message to carry on.`,
+          }),
+        ])
+      }),
   )
 
   it('is never gone on with by the app itself, not after it starts again either', async () =>

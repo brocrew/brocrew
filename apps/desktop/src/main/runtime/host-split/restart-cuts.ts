@@ -467,7 +467,8 @@ export class RestartCuts {
 
   /**
    * A turn whose program on its server is gone, so a person is shown it until the conversation goes
-   * on. Kept as ended, never pending: the app does not go on with it.
+   * on, and the conversation says so in one line. Kept as ended, never pending: the app does not go
+   * on with it.
    */
   keepWhatItsServerCut(conversation: string, turn: OpenTurn): void {
     try {
@@ -490,6 +491,13 @@ export class RestartCuts {
       }
       const kept = this.host.cutsKept()
       this.keepTheCuts({ ...kept, cuts: { ...kept.cuts, [conversation]: record } })
+      this.host.writeIntoItsLedger(conversation, {
+        type: 'error',
+        message: 'Its server no longer has this turn, so it ended without an answer.',
+        fatal: true,
+        wordOf: 'this-app',
+        programStopped: {},
+      })
     } catch (error) {
       console.warn(
         `runtime host could not keep ${conversation}'s turn its server lost: ${errorMessage(error)}`,
