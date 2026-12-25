@@ -2,7 +2,7 @@ import { mergeRun } from '../native-run'
 import type { WorkflowRunCard, SubAgentToolRow } from '../transcript-tool-contracts'
 import { mergeWorkflowAgents, mergeWorkflowPhases } from '../workflow'
 import { drawsAsACard } from '../draws-as-a-card'
-import { ownToolOf } from '../tool-inventory'
+import { ownToolOf, runningCall } from '../tool-inventory'
 import { undoneBy, undoneSays } from '../own-call'
 import { messageCall, messageResult } from '../message-receipts'
 import { nextId, itemById } from './items'
@@ -55,7 +55,7 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
       if (dispatch !== undefined) card.parentToolCallId = dispatch
       if (event.kind) card.kind = event.kind
       if (event.title) card.title = event.title
-      if (event.lastTool) card.lastTool = event.lastTool
+      if (event.lastTool) card.lastTool = runningCall(state.tools.set, event.lastTool)
       if (event.usage) card.usage = mergeUsage(card.usage, event.usage)
       if (event.summary) {
         card.summary = event.summary
@@ -94,7 +94,7 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
           summary: event.summary,
           ...(event.run === undefined ? {} : { run: { ...event.run } }),
         })
-        owner.lastTool = event.name
+        owner.lastTool = runningCall(state.tools.set, event.name)
         // Indexed so a replay can tell this call was already applied (transcript.ts).
         // A card dispatched by this call may already be waiting for it.
         state.cardTools[event.id] = owner.agentId
@@ -103,7 +103,7 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
       }
       closeStreaming(state)
       // Derive activity from the call instead of emitting a duplicate event per adapter.
-      state.activity = { phase: 'tool', detail: event.name }
+      state.activity = { phase: 'tool', detail: runningCall(state.tools.set, event.name) }
       const id = nextId(state, 'tool')
       const own = ownToolOf(state.tools.set, event.name)
       state.items.push({
@@ -191,7 +191,10 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
           const open = [...state.items]
             .reverse()
             .find((one) => one.kind === 'tool' && toolOutcome(one) === 'running')
-          state.activity = open?.kind === 'tool' ? { phase: 'tool', detail: open.name } : null
+          state.activity =
+            open?.kind === 'tool'
+              ? { phase: 'tool', detail: runningCall(state.tools.set, open.name) }
+              : null
         }
         // The call's own row says that it wasn't done, with the reason when opened.
         const told = tellItsRefusal(state, item.name, event.summary, true, (rail, line) => {
@@ -247,7 +250,12 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
       if (event.droppedAgents !== undefined && event.droppedAgents > 0)
         run.droppedAgents = event.droppedAgents
       run.phases = [...mergeWorkflowPhases(run.phases, event.phases)]
-      run.agents = [...mergeWorkflowAgents(run.agents, event.agents)]
+      const agents = event.agents?.map((agent) =>
+        agent.lastTool === undefined
+          ? agent
+          : { ...agent, lastTool: runningCall(state.tools.set, agent.lastTool) },
+      )
+      run.agents = [...mergeWorkflowAgents(run.agents, agents)]
       // A non-terminal frame after stopOpenToolCalls marked the run unfinished means it is still
       // alive.
       if (event.outcome === undefined && run.unfinished === true) {

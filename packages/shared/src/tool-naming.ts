@@ -22,3 +22,12 @@ export function splitQualified(
   if (tool === '') return null
   return { server: body.slice(0, at), tool }
 }
+
+/** A tool of this app's own by its name alone, for a person: "update work". */
+export const toolWords = (tool: string): string => tool.replaceAll('_', ' ')
+
+/** What a running call is called beside its agent: one of `server`'s in words, any other by its name. */
+export function runningCallWords(naming: ToolNaming, server: string, name: string): string {
+  const split = splitQualified(naming, name)
+  return split?.server === server ? toolWords(split.tool) : name
+}

@@ -465,6 +465,29 @@ describe('what each agent is doing', () => {
       expect([...ACTIVITY_PHASES].sort()).toEqual([...published].sort())
     })
 
+    it('one of BroCrew’s own tools is named in words while it runs, any other by its name', () => {
+      const tracker = new BeingDoneTracker(0)
+      const running = (id: string, name: string) => {
+        tracker.observe({ type: 'tool_call', id, name, summary: '{}' }, 1)
+        return tracker.current.told
+      }
+      const said = (detail: string) => ({ said: 'an-activity', phase: 'tool', detail })
+      tracker.observe(
+        {
+          type: 'tool_inventory',
+          naming: { prefix: 'mcp__', separator: '__' },
+          declared: { server: 'brobot', tools: [] },
+          published: null,
+          source: 'init',
+        },
+        1,
+      )
+      expect(running('a', 'mcp__brobot__update_work')).toEqual(said('update work'))
+      expect(running('b', 'mcp__other__update_work')).toEqual(said('mcp__other__update_work'))
+      tracker.observe({ type: 'tool_result', id: 'b', summary: 'ok', ok: true }, 2)
+      expect(tracker.current.told).toEqual(said('update work'))
+    })
+
     it('the tracker starts silent, and the first event of any kind ends that', () => {
       const tracker = new BeingDoneTracker(1_000)
       expect(tracker.current).toEqual({

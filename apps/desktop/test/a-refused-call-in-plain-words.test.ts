@@ -174,6 +174,20 @@ describe('a call that was carried out', () => {
     expect(lineOf(...done('a', 'fly_kites')).head).toBe('Fly kites')
   })
 
+  it('is named in words beside its agent while it runs', () => {
+    const state = createTranscript()
+    for (const event of [TOOLS, call('a', 'update_work')]) applyEvent(state, event)
+    expect(state.activity).toEqual({ phase: 'tool', detail: 'update work' })
+    const agent = {
+      agentId: 'w',
+      label: 'Baker',
+      state: 'running',
+      lastTool: 'mcp__brobot__list_tasks',
+    }
+    applyEvent(state, ev({ type: 'workflow_run', taskId: 't', phases: [], agents: [agent] }))
+    expect(state.workflows['t']?.agents[0]?.lastTool).toBe('list tasks')
+  })
+
   it('says that it is done only once it is', () => {
     const [running] = items(call('a', 'update_work'))
     expect(callHeading(running as ToolItem)).toBe('Update work')
