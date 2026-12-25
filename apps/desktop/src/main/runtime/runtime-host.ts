@@ -3188,6 +3188,8 @@ export class RuntimeHost implements LiveHost {
     startComingAfterTheRestart: () => this.startComingAfterTheRestart,
     aTurnRunsIn: (session) => this.stopAsks.aTurnRunsIn(session),
     ensureRunning: (sessionId, window) => this.deliveryAndWindow.ensureRunning(sessionId, window),
+    tellOnceItsServerIsBack: (id) => this.serverConversations.tellOnceItsServerIsBack(id),
+    itIsToldNow: (id) => this.serverConversations.owedWord.delete(id),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
     itIsArchived: (sessionId) =>
       this.archived.has(sessionId) || this.settingAside.get(sessionId) === 'archive',
@@ -7209,10 +7211,8 @@ export class RuntimeHost implements LiveHost {
       this.heldQueue.putBackWhatWaitedForThisStart(...args),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
     wakeForItsWords: (id, stillGoes) =>
-      this.reconciliationNotices.wakeReconciliationRecipient(
-        id,
-        () => this.hasRunnableMessagesWaitingIn(id) && stillGoes(),
-      ),
+      this.reconciliationNotices.wakeReconciliationRecipient(id, stillGoes),
+    tellAboutWorkItGaveOut: (session) => this.stallNotices.tellAboutWorkItGaveOut(session),
     endWhatItsServerEnded: (...args): Promise<void> =>
       this.startupAfterRestart.endWhatItsServerEnded(...args),
     slot: (id) => this.slots.get(id),

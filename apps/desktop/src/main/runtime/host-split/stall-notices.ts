@@ -10,6 +10,7 @@ import type {
 import { howItsWorkIsDrawn } from '../state-publication-inputs'
 import type { HostedSession } from './hosted-session'
 import { type RuntimeEvent, capabilitiesFor } from '@brobot2/runtime'
+import { aServerNotReached, mayHaveArrived } from '@brobot2/runtime/remote'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
 import {
   aStallItsGiverCanBeToldOf,
@@ -51,6 +52,8 @@ interface StallNoticesHost {
   repairingStartup(): boolean
   aTurnRunsIn(session: HostedSession): boolean
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
+  tellOnceItsServerIsBack(sessionId: string): void
+  itIsToldNow(sessionId: string): void
   keptStopped(sessionId: string): boolean
   /** Archived, or being archived: not deleted, and not only its files. */
   itIsArchived(sessionId: string): boolean
@@ -373,6 +376,7 @@ export class StallNotices {
    * that the parent is TOLD, which is HO-018 §2.1's whole amendment.
    */
   tellAboutWorkItGaveOut(session: HostedSession): void {
+    this.host.itIsToldNow(session.id)
     try {
       // 🔴 **603 · composed, for {@link tellWhoeverGaveTheWork}'s reason** — a parent coming up
       // must not be handed a notice about a child that is waiting on IT.
@@ -433,6 +437,8 @@ export class StallNotices {
     }
     const what = toldOf(piece.piece, piece.stalledBecause)
     if (parent.toldAboutStall.has(what)) return
+    if (parent.liveness.current.state === 'disconnected')
+      return this.host.tellOnceItsServerIsBack(parent.id)
     parent.toldAboutStall.add(what)
     const cause = piece.stalledBecause
     parent.telling = parent.telling.then(() => this.tellOneParent(parent, piece, cause))
@@ -506,6 +512,7 @@ export class StallNotices {
     if (this.deps.store.workReportedTo(giver).has(toldOf(piece.piece, piece.stalledBecause))) return
     if (piece.stalledBecause === 'server_removed') this.startedForARemovedServer.add(piece.piece)
     this.host.ensureRunning(giver, null).catch((error: unknown) => {
+      if (aServerNotReached(error) !== null) this.host.tellOnceItsServerIsBack(giver)
       console.warn(
         `runtime host could not start ${giver} to tell it about ${piece.piece}: ${errorMessage(error)}`,
       )
@@ -564,6 +571,10 @@ export class StallNotices {
         ...(held.outcome === 'queued' ? { messageId: held.messageId } : {}),
       })
     } catch (error) {
+      if (aServerNotReached(error) !== null && !mayHaveArrived(error)) {
+        parent.toldAboutStall.delete(toldOf(piece.piece, cause))
+        this.host.tellOnceItsServerIsBack(parent.id)
+      }
       console.warn(
         `runtime host could not tell ${parent.id} that ${piece.piece} is undriven: ${errorMessage(
           error,

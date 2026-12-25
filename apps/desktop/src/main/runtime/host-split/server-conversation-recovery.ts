@@ -80,10 +80,11 @@ interface ConversationHost {
   /** Whether words that would start it wait in this conversation. */
   hasRunnableMessagesWaitingIn(id: string): boolean
   /**
-   * Starts it for the words it holds, one conversation at a time as after a restart, if
+   * Starts it for the words it holds or is owed, one conversation at a time as after a restart, if
    * `stillGoes` says so when its turn comes. Not one a person stopped, archived or deleted.
    */
   wakeForItsWords(id: string, stillGoes: () => boolean): Promise<unknown>
+  tellAboutWorkItGaveOut: StallNotices['tellAboutWorkItGaveOut']
   endWhatItsServerEnded: StartupAfterRestart['endWhatItsServerEnded']
 }
 
@@ -99,6 +100,8 @@ export class ServerConversationRecovery {
    * this run: after a quit their words wait for the next message, as they do on this Mac.
    */
   private readonly waitingForTheirServer = new Set<string>()
+  /** Those that could not be told that work they gave stopped, because their server was away. */
+  readonly owedWord = new Set<string>()
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
   /**
@@ -146,7 +149,8 @@ export class ServerConversationRecovery {
       (id) => this.checking.has(id) || this.needsStatus(id),
     )
     for (const id of this.waitingForTheirServer)
-      if (!this.host.hasRunnableMessagesWaitingIn(id)) this.waitingForTheirServer.delete(id)
+      if (!this.owedWord.has(id) && !this.host.hasRunnableMessagesWaitingIn(id))
+        this.waitingForTheirServer.delete(id)
     return [
       ...new Set([
         ...this.afterRestart,
@@ -178,6 +182,12 @@ export class ServerConversationRecovery {
     this.refreshRetry()
   }
 
+  /** It is told of work that stopped as it is met again, or by its start if it has ended. */
+  tellOnceItsServerIsBack(sessionId: string): void {
+    this.owedWord.add(sessionId)
+    this.startOnceItsServerIsBack(sessionId)
+  }
+
   /** One still running on its server is met again first, and starts for its words once it stops. */
   private async startIfItsServerIsBack(sessionId: string): Promise<void> {
     if (this.host.slot(sessionId) || this.needsStatus(sessionId) || this.host.paused()) return
@@ -191,10 +201,17 @@ export class ServerConversationRecovery {
         await this.deps.door.serverFor?.(row.provider, connectionId)?.runtime.checkStatus(sessionId)
     }
     // Tried once now that its server answers, as on this Mac. Losing it again asks again.
-    await this.host.wakeForItsWords(
-      sessionId,
-      () => !this.host.paused() && this.waitingForTheirServer.delete(sessionId),
-    )
+    let mayStart = false
+    await this.host.wakeForItsWords(sessionId, () => {
+      mayStart = true
+      return (
+        (this.owedWord.has(sessionId) || this.host.hasRunnableMessagesWaitingIn(sessionId)) &&
+        !this.host.paused() &&
+        this.waitingForTheirServer.delete(sessionId)
+      )
+    })
+    // It still waits if everything is paused, or its server is away again.
+    if (!mayStart || !this.waitingForTheirServer.has(sessionId)) this.owedWord.delete(sessionId)
   }
 
   refreshRetry(): void {
@@ -655,6 +672,7 @@ export class ServerConversationRecovery {
           (live && somethingRunnableIsHeld(session))
         )
           this.host.flushQueued(session)
+        if (this.owedWord.has(sessionId)) this.host.tellAboutWorkItGaveOut(session)
       }
       return look(true)
     } finally {
