@@ -1,0 +1,34 @@
+name: Whose child is a window a command opens
+on: { push: { branches: [scratch-what-ends] } }
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          # No BroCrew here: how Windows itself records who started a window, for each way of opening one.
+          $d = "$env:RUNNER_TEMP\d"; New-Item -ItemType Directory -Force $d | Out-Null; Set-Location $d
+          $pad = 'C:\Program Files\Windows NT\Accessories\wordpad.exe'; $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'; $code = (Get-Command code -ErrorAction SilentlyContinue).Source; "code: $code"
+          1..9 | ForEach-Object { '{\rtf1 Words.}' | Set-Content "doc$_.rtf"; "<title>page$_</title>words" | Set-Content "page$_.html"; 'Words.' | Set-Content "note$_.txt" }
+          $ways = [ordered]@{
+            'the program itself'                = "& '$pad' doc1.rtf"
+            'Start-Process with the program'    = "Start-Process '$pad' doc2.rtf"
+            'Start-Process with the file'       = "Start-Process '$d\doc3.rtf'"
+            'Invoke-Item with the file'         = "Invoke-Item doc4.rtf"
+            'cmd start with the program'        = "cmd /c start `"`" `"$pad`" doc5.rtf"
+            'cmd start with the file'           = "cmd /c start `"`" doc6.rtf"
+            'explorer with the file'            = "explorer.exe '$d\doc7.rtf'"
+            'a browser, none open before'       = "Start-Process '$edge' '--no-first-run $d\page1.html'"
+          }
+          foreach ($way in $ways.Keys) {
+            $before = @(Get-CimInstance Win32_Process | ForEach-Object ProcessId)
+            $shell = [int](pwsh -NoProfile -Command "`$PID; $($ways[$way])" | Select-Object -First 1); Start-Sleep 4
+            Get-CimInstance Win32_Process | Where-Object { $before -notcontains $_.ProcessId -and $_.Name -match 'wordpad|msedge.exe|explorer|cmd' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object {
+              $parent = Get-Process -Id $_.ParentProcessId -ErrorAction SilentlyContinue
+              "{0,-34} {1} {2} started by {3}" -f $way, $_.Name, $_.ProcessId, $(if ($_.ParentProcessId -eq $shell) { "THE COMMAND'S SHELL" } elseif ($parent) { "$($parent.Name) $($_.ParentProcessId)" } else { "one that is gone ($($_.ParentProcessId)), not the shell ($shell)" }) }
+          }
+          '--- a person now opens a second page in the browser the command had started'
+          $count = { @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' }).Count }
+          "browsers before: $(& $count)"; explorer.exe "$d\page2.html"; Start-Sleep 6; "browsers after: $(& $count)"; Get-Process msedge | Where-Object MainWindowTitle | ForEach-Object { "window of $($_.Id): $($_.MainWindowTitle)" }
