@@ -4,7 +4,11 @@ import type { Provider } from '@brobot2/shared'
 import { AGENT_HOST_ANSWER_LIMIT_MS, NO_ANSWER_IN_TIME } from '@brobot2/shared/remote-server'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { withDeadline } from '@brobot2/runtime'
-import type { ResumedSession, SessionLiveness } from '../../../shared/runtime-ipc'
+import {
+  PROVIDER_NAME,
+  type ResumedSession,
+  type SessionLiveness,
+} from '../../../shared/runtime-ipc'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { AGENT_TOOL_SERVER, agentCallerId } from '../agent-tools'
@@ -20,6 +24,7 @@ import {
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { RestartCuts } from './restart-cuts'
 import type { SessionEnding } from '../session-disclosures'
+import { stoppedUnexpectedly } from '../session-unavailable'
 import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import { tellTheHandle } from './tell-the-handle'
 import type { Launching } from './launching'
@@ -453,9 +458,8 @@ export class ServerConversationRecovery {
             type: 'turn',
             state: 'failed',
             wordOf: 'this-app',
-            providerFailure: {
-              message: 'The agent host no longer has this turn, so it ended without an answer.',
-            },
+            // Told to whoever gave the work.
+            providerFailure: { message: stoppedUnexpectedly(PROVIDER_NAME[row.provider]) },
           } as const
           if (live) this.host.deliver(live, ending)
           else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())
