@@ -51,7 +51,7 @@ describe('a card is waiting on you, and you are allowed to stop the turn instead
     const { m, interrupts } = pane()
     // Positive first: this only means something if the pane really is frozen. A `busy` pane would
     // render the same button for the ordinary reason and this test would be about nothing.
-    expect(m.q('composer-hint').textContent).toContain("A message won't answer it")
+    expect(m.q('composer-hint').textContent).toContain('Esc stops the agent.')
     m.q('interrupt-session').click()
     expect(interrupts()).toBe(1)
   })

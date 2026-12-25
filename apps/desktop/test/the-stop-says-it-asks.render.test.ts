@@ -73,8 +73,7 @@ const BUSY_TITLE = 'Stop — the turn is asked to stop (Esc)'
 const FROZEN_TITLE = 'Stop instead of answering — the turn is asked to stop (Esc)'
 const BUSY_FOOT =
   'Codex is working — type to queue a message. Esc is Stop: the turn is asked to stop.'
-const FROZEN_FOOT =
-  "Answer the request above to continue. A message won't answer it, but Esc is Stop: the turn is asked to stop."
+const FROZEN_FOOT = 'Esc stops the agent.'
 const ASKS_NOW_PENDING_AUTO = 'Asks before acting. Auto starts with your next message.'
 const AUTO_NOW_PENDING_ASK =
   'Runs without asking. It can reach all your files. Ask starts with your next message.'
@@ -210,27 +209,17 @@ describe('§2 · `frozen`: the Stop instead of answering, in R43’s words', () 
     expect(count(html, 'interrupt-session')).toBe(1)
     expect(titlesOf(html, 'interrupt-session')).toEqual([FROZEN_TITLE])
     expect(footOf(html)).toBe(FROZEN_FOOT)
-    expect(footMarkupOf(html)).toContain(
-      `<strong>Esc</strong> is Stop: ${THE_TURN_IS_ASKED_TO_STOP}`,
-    )
-    // ⚑ The half `094` wrote and five suites pin is untouched: a message still will not answer it.
-    expect(
-      footOf(html).startsWith("Answer the request above to continue. A message won't answer it"),
-    ).toBe(true)
+    expect(footMarkupOf(html)).toContain('<strong>Esc</strong> stops the agent.')
     const { A_STOP_ASKS_THE_TURN } = await since737()
     expect(titlesOf(html, 'interrupt-session')).toEqual([
       `Stop instead of answering — ${A_STOP_ASKS_THE_TURN} (Esc)`,
     ])
-    expect(footOf(html)).toBe(
-      `Answer the request above to continue. A message won't answer it, but Esc is Stop: ${A_STOP_ASKS_THE_TURN}.`,
-    )
   })
 
   it('⚑ THE CONTROL — `frozen` and NOT interruptible: no Stop, and the foot has no Esc clause at all', async () => {
     const html = await composer({ state: 'frozen', interruptible: false })
     expect(count(html, 'interrupt-session')).toBe(0)
-    expect(footOf(html)).toBe("Answer the request above to continue. A message won't answer it.")
-    expect(footOf(html)).not.toContain('Esc')
+    expect(footOf(html)).toBe('')
   })
 })
 
@@ -295,15 +284,14 @@ describe('§4 · no word of the Stop claims the press ends the turn', () => {
     ]
   }
 
-  it('🔴 the search over all seven finds no old claim — and each of the Stop’s five says the ask', async () => {
+  it('🔴 the search over all seven finds no old claim — and the Stop’s titles say the ask', async () => {
     const words = await everyStopWord()
     // ⚑ The premise: seven real sentences, so the search below is over something.
     expect(words).toHaveLength(7)
-    for (const one of words) expect(one.length).toBeGreaterThan(20)
+    for (const one of words) expect(one.length).toBeGreaterThan(15)
     expect(oldClaimsIn(words.join('\n'))).toEqual([])
-    // ⚑ …beside the positive the same words satisfy — the Stop's own five (the drawer's two say
-    // nothing a press does, 737 review).
-    for (const one of words.slice(0, 5)) expect(one, one).toContain(ASKED_TO_STOP)
+    // The Stop's own words say the ask; the frozen foot names its answer, "Stop the agent".
+    for (const one of words.slice(0, 4)) expect(one, one).toContain(ASKED_TO_STOP)
   })
 
   it('⚑ THE CONTROL (rule 12) — the same search over a planted string of TWO old claims finds exactly two', () => {

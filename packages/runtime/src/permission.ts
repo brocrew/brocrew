@@ -94,6 +94,8 @@ const permissionGrantsSchema = z.object({
   allow_always: z.array(grantRuleSchema).optional(),
   /** Where `allow_always` is kept: Claude's project local settings, Codex's provider home. */
   alwaysFile: z.string().optional(),
+  /** Whom that file reaches: whoever works in this folder, or this agent wherever it works. */
+  alwaysFor: z.enum(['this-folder', 'this-agent']).optional(),
 })
 export type PermissionGrants = z.infer<typeof permissionGrantsSchema>
 
@@ -102,7 +104,10 @@ export type PermissionGrants = z.infer<typeof permissionGrantsSchema>
  * payload.
  */
 export const permissionScopeSchema = z.object({
+  /** The folder this runs in, as the provider says it. */
   cwd: z.string().optional(),
+  /** The conversation's folder, where the provider names none: a shell may have moved since. */
+  agentFolder: z.string().optional(),
   /**
    * Entries are either access-labelled (`read `, `write `, `restrict ` for a sandbox deny) or bare
    * best-effort hints. Targets may be `glob:` or `special:` labels, so render them as text, not

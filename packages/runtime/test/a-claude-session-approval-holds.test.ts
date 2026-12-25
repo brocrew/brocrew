@@ -621,6 +621,7 @@ describe('session approvals actually hold (031)', () => {
       allow_all_for_session: [{ kind: 'tool', tool: 'Bash' }],
       allow_always: [{ kind: 'tool', tool: 'Bash', content: 'make build *' }],
       alwaysFile: resolve('/tmp/x', '.claude/settings.local.json'),
+      alwaysFor: 'this-folder',
     })
     await handle.respondPermission('tu_1', { outcome: 'allow_always' })
     const rule = { toolName: 'Bash', ruleContent: 'make build *' }

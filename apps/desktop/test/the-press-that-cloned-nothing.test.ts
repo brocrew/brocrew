@@ -522,7 +522,7 @@ describe('§3 · a rejected answer is drawn as a rejection, not as a settlement'
     const queue = rowsFromTheRealQueue(live)
     // ⛔ **The whole of criterion 17's clearing clause, from the other end.** A row whose answer
     // bounced is a row that can be answered — `noAnswerHere` is null and the words are on it.
-    expect(queue.answersFor(REQUEST).map((one) => one.label)).toEqual(['Allow', 'Deny'])
+    expect(queue.answersFor(REQUEST).map((one) => one.label)).toEqual(['Approve', 'Deny'])
     expect(live[0]?.refused).toBe(ANSWER_NEVER_LEFT_THIS_WINDOW)
   })
 
@@ -578,7 +578,7 @@ describe('§3a · the press reports itself in flight, and nothing reports it don
     const before = rowsFromTheRealQueue(
       attentionQueue(store.live.value, () => 'waiting: permission'),
     )
-    expect(before.answersFor(REQUEST).map((one) => one.label)).toEqual(['Allow', 'Deny'])
+    expect(before.answersFor(REQUEST).map((one) => one.label)).toEqual(['Approve', 'Deny'])
     expect(before.noAnswerFor(REQUEST)).toBeNull()
 
     // ⛔ **Not awaited** — the wire is holding the answer, so every assertion below lands in the

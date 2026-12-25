@@ -46,6 +46,7 @@ import {
   claudeScope,
   cliRowOf,
   ELICITATION_ID_PREFIX,
+  ASKS_OF_TOOL,
   FILE_TOOLS,
   keptByTheCli,
   planDocument,
@@ -284,6 +285,7 @@ export class ClaudeRequests {
     }
 
     const kind = FILE_TOOLS.has(toolName) ? 'file' : 'command'
+    const asks = ASKS_OF_TOOL.get(toolName)
 
     const reservation = this.permissions.reserve(id, options.signal)
     if (!reservation.accepted) {
@@ -301,12 +303,14 @@ export class ClaudeRequests {
         this.session.inventory.isThisAppsTool(toolName),
       row,
       this.settings.alwaysRulesFile,
+      this.settings.answersFile === null ? 'this-folder' : 'this-agent',
     )
     this.offeredDecisions.set(id, new Set(scope.availableDecisions))
     this.session.emit({
       type: 'permission_request',
       id,
       kind,
+      ...(asks === undefined ? {} : { asks }),
       action: toolName,
 
       ...marks,

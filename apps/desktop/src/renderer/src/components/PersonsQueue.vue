@@ -639,7 +639,7 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
             :provider="row.cardProvider ?? null"
             :queue-sent="row.noAnswerHere === 'answer-sent'"
             :queue-outcomes="permissionOutcomes(row.answers)"
-            compact
+            bare
             @decide="(_, decision) => settlePermission(row, decision)"
           >
             <template #door>

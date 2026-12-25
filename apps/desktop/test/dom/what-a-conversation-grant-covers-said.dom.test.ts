@@ -1,5 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
+import { nextTick } from 'vue'
 import { ALLOW_FOR_THIS_CONVERSATION } from '../../src/renderer/src/lib/permission-offer'
 import { whatThisAnswerDoes } from '../../src/renderer/src/lib/user-input-offer'
 
@@ -8,38 +9,9 @@ import { assertDrawn } from './drawn'
 import { META, visible, windowCleanup, type Mounted } from './harness'
 
 /**
- * # 🔴 739 · Draw 3, DRAWN — the conversation grant says what its rule covers (`726` F-14, R94)
- *
- * ⚑ **The finding, verbatim** (`726` §9, F-14): *"On a read outside the folder, the grant is the
- * CLI's own suggestion: a DIRECTORY rule, measured. The card says *"this, and the same thing
- * again"*. It is the provider's own semantics (R92), but the words understate it"*. ⚑ **R94**
- * (`739` §1): *"a grant is the CLI's own suggested rule for the ask, and the card's words say what
- * the rule covers."*
- *
- * | § | surface | 🔴 subject | ⚑ control, one fact over |
- * |---|---|---|---|
- * | 1 | a Claude conversation at 972 px, frozen on a read outside the folder | the line under *Allow for this conversation* names the folder in the CLI's words, and the `conversation grant` row says it — both drawn whole | the same card with no `grants` (a row before `736`): `main`'s line, drawn whole, and no `conversation grant` row |
- * | 2 | Home at 972 px | the effect under *Allow for this conversation* names the folder, and the scope line says it — both drawn whole | the same card with no `grants`: `main`'s line |
- *
- * ⚑ **Mounted through `ConversationPane`** over a record every row reached by `acceptEvent` — the one
- * door — so the card travels the hops the app uses (`record.transcript` → `TranscriptView` →
- * `PermissionCard`) and is never handed to the card by the test. ⚑ At the width a conversation is
- * drawn at beside the rail (1180 − 208 = 972 px), in a window that wide, and left mounted until the
- * test ends (the lead photographs these mounts). ⚑ Home's row is the real projection
- * (`attentionQueue`) over the same kind of record, mounted as wide.
- *
- * ⚑ **The card is `739`'s render suite's literal**, which that suite's §0 pins to the card the REAL
- * `ClaudeRuntime` publishes for a read outside the folder with the CLI's own suggestion
- * (`Read(//elsewhere/**)`): a browser cannot run the adapter, so a literal that drifted from it goes
- * red there. ⚑ The expected lines are typed out here, once each — an oracle computed from the thing
- * it checks is not an oracle.
- *
- * ⚠️ **What `main` (5f406f2f) draws instead, measured**: under the conversation grant on the card
- * and on Home, *"the agent may do this, and what the provider’s own rule for it covers, for this
- * conversation"*; and the disclosure *"for this conversation, its grant covers:
- * Read(//elsewhere/**)"*. ⚑ No export `main` lacks is imported here, so every control runs there.
- * The SSR half, with the person's queue and the rule's words, is
- * `test/what-a-conversation-grant-covers-said.render.test.ts`.
+ * The conversation's grant says which rule it installs, in plain words under its button and as the
+ * provider writes it under Details, in the conversation and on Waiting on you. The card is the
+ * render suite's literal, which its §0 pins to the one the real Claude adapter publishes.
  */
 
 afterEach(windowCleanup())
@@ -47,11 +19,11 @@ afterEach(windowCleanup())
 /* ------------------------------------------------------------------ the words, verbatim ONCE */
 
 /** ⚑ `main`'s line under the conversation grant — kept where no rule is carried. */
-const MAINS_LINE = 'allows this and what the provider’s rule covers for this conversation'
+const MAINS_LINE = 'In this conversation: what the provider’s rule covers.'
 /** ⚑ The CLI's own row for a read outside the folder (`736` §1), with the rule kept beside it. */
 const READ_SAID = 'reading from /elsewhere (Read(//elsewhere/**))'
 /** ⚑ The line under the conversation grant where the card names its rule. */
-const THE_LINE = `allows this now and, for this conversation, what the provider’s rule covers: ${READ_SAID}`
+const THE_LINE = 'In this conversation: reading from /elsewhere.'
 /** ⚑ The card's and Home's disclosure. */
 const DISCLOSED = `for this conversation, its grant covers: ${READ_SAID}`
 
@@ -97,6 +69,11 @@ const wordOf = (button: HTMLElement): HTMLElement => {
   return strong!
 }
 
+async function openDetails(m: Mounted): Promise<void> {
+  m.q('permission-details').querySelector('summary')!.click()
+  await nextTick()
+}
+
 /** ⚑ Home's line under its conversation grant — the one button whose word is its word. */
 function homesGrantLine(m: Mounted): HTMLElement {
   const buttons = [
@@ -138,6 +115,7 @@ describe('§1 · a Claude conversation at 972 px, frozen on a read outside the f
     // ⚑ The join: the card's line is the line Home's projection says for the same request.
     expect(text(line)).toBe(homeSays(READ_OUTSIDE))
 
+    await openDetails(m)
     const covers = m.q('permission-grant-covers')
     // ⛔ `main`: *"for this conversation, its grant covers: Read(//elsewhere/**)"*.
     expect.soft(text(covers)).toBe(DISCLOSED)
@@ -170,6 +148,7 @@ describe('§2 · Home at 972 px — the same request’s row', () => {
     expect(visible(line)).toBe(true)
     assertDrawn(line, 'Home’s line under the conversation grant', m.host)
 
+    await openDetails(m)
     const said = m.all('permission-grant-covers')
     expect(said, 'Home says what the grant covers once').toHaveLength(1)
     // ⛔ `main`: *"for this conversation, its grant covers: Read(//elsewhere/**)"*.

@@ -33,7 +33,7 @@ import {
 } from '../src/renderer/src/lib/persons-queue'
 import { whatThisAnswerDoes } from '../src/renderer/src/lib/user-input-offer'
 import type { AttentionRequest } from '../src/renderer/src/lib/attention'
-import type { PermissionDecision, RuntimeBridge } from '../src/shared/runtime-ipc'
+import type { RuntimeBridge } from '../src/shared/runtime-ipc'
 import type { ChannelRefusal } from '@brobot2/runtime'
 import {
   askedOfTheParent,
@@ -1176,9 +1176,6 @@ describe('what a person needs to answer it', () => {
   })
 
   it('🔴 each answer says its own IMMEDIATE effect, and nothing says what the model does next', () => {
-    expect(
-      whatThisAnswerDoes({ kind: 'permission', label: 'Allow', decision: { outcome: 'allow' } }),
-    ).toBe('the agent may do this once')
     expect(whatThisAnswerDoes({ kind: 'reject', label: 'Reject' })).toContain('declines')
     expect(
       whatThisAnswerDoes({ kind: 'approve', label: 'Approve', consent: 'access-for-this-turn' }),
@@ -1186,52 +1183,16 @@ describe('what a person needs to answer it', () => {
     expect(
       whatThisAnswerDoes({ kind: 'answer', label: 'Yes', questionId: 'q', option: 'Yes' }),
     ).toContain('“Yes”')
-    // ⛔ **Every permission outcome, pinned** — `299 §1`'s hazard is the one this is about: the
-    // three `allow` shapes differ only in how WIDE they are, and a sentence that described the
-    // narrow one under the wholesale button is the defect that dispatch found on a live surface.
-    const effectOf = (outcome: PermissionDecision['outcome']): string =>
-      whatThisAnswerDoes({ kind: 'permission', label: outcome, decision: { outcome } })
-    expect(effectOf('allow')).toBe('the agent may do this once')
-    // ⚑ 736 · R94 — the CLI's own rule for the ask, no longer *"the same thing again"*.
-    expect(effectOf('allow_for_session')).toBe(
-      'allows this and what the provider’s rule covers for this conversation',
-    )
-    expect(effectOf('allow_all_for_session')).toBe(
-      'the agent may do anything of this kind for this conversation',
-    )
-    // ⚑ 736 · R95 — the outcome that outlives the conversation, pinned with the rest. 🔴 739 ·
-    // re-aimed — `736`'s placeholder became the line for a decision that carries no `keeps` (one
-    // that does names the rule and the file, `always-allow-on-every-surface.render.test.ts`).
-    expect(effectOf('allow_always')).toBe(
-      'allows this and saves the provider’s rule beyond this conversation',
-    )
-    expect(effectOf('deny')).toBe('the agent is refused this one thing')
-    // ⚑ **478 · the scope.** *"the request is cancelled"* read like a politer `deny`, and both
-    // adapters interrupt the whole turn before they answer at all.
-    // ⚠️ **492 · the CLAIM, after the act became real on the third door.** *is interrupted* said the
-    // turn was over; the press sends the ask, and `interrupt_agent` performs the same act and has
-    // always said `asked`. ⛔ Still one literal here and not `ASKED_TO_STOP`: an oracle computed
-    // from the thing it checks is not an oracle.
-    expect(effectOf('cancel')).toBe('the whole turn is asked to stop, and this request is refused')
-    // ⛔ **`430`'s narrowing, held by the words themselves**: not one effect sentence promises a
-    // downstream outcome, and the gap is stated once rather than implied by omission.
-    for (const outcome of [
-      'allow',
-      'allow_for_session',
-      'allow_all_for_session',
-      'allow_always',
-      'deny',
-      'cancel',
-    ] as const) {
-      const said = whatThisAnswerDoes({
+    // A permission's line is the card's own (`what-a-card-says-a-press-does.test.ts`).
+    const does = 'This once.'
+    expect(
+      whatThisAnswerDoes({
         kind: 'permission',
-        label: outcome,
-        decision: { outcome },
-      })
-      for (const promise of ['will ', 'then ', 'finishes', 'succeeds', 'completes']) {
-        expect(said, `${outcome} promised something downstream`).not.toContain(promise)
-      }
-    }
+        label: 'Approve',
+        decision: { outcome: 'allow' },
+        does,
+      }),
+    ).toBe(does)
   })
 })
 

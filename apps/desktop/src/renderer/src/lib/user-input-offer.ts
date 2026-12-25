@@ -1,6 +1,4 @@
-import { ASKED_TO_STOP } from '../../../shared/how-work-stopped'
 import type { PermissionDecision, UserInputQuestion } from '../../../shared/runtime-ipc'
-import { mcpToolGrantDoes, type KeptGrant } from './permission-offer'
 import type { UserInputRequestEvent } from './transcript'
 
 /**
@@ -34,20 +32,8 @@ export type AttentionDecision =
       kind: 'permission'
       label: string
       decision: PermissionDecision
-      /**
-       * Set with `cancel` on a card raised with `cancelStopsNothing`: Cancel stops no turn.
-       * This and the fields below are display only; `answerFor` sends just the outcome.
-       */
-      stopsNothing?: true
-      server?: ServersAsk
-      /** The card's conversation-grant rule in words (`conversationGrantCovers`). */
-      covers?: string
-      /** What `allow_always` keeps, and where (`keptGrantOf`). */
-      keeps?: KeptGrant
-      /** The card's warning for this wide grant (`wideGrantWarning`). */
-      warns?: string
-      /** The tool and server this grant covers (`mcpToolGrantDoes`). */
-      mcpToolCall?: { readonly server: string; readonly tool: string }
+      /** The card's line under this answer (`whatAPressDoes`); display only. */
+      does?: string
     }
   | { kind: 'answer'; label: string; questionId: string; option: string; server?: ServersAsk }
   /**
@@ -166,53 +152,7 @@ export function whatThisAnswerDoes(decision: AttentionDecision): string {
     const who = decision.server === undefined ? 'the agent' : decision.server.name
     return `${who} is given “${decision.option}” as the answer`
   }
-  if (decision.server !== undefined) {
-    const says = whatAServersCardAnswerDoes(decision.decision.outcome, decision.server)
-    if (says !== null) return says
-  }
-  if (decision.decision.outcome === 'cancel' && decision.stopsNothing === true) {
-    return CANCEL_STOPS_NOTHING
-  }
-  if (decision.decision.outcome === 'allow_for_session' && decision.covers !== undefined) {
-    return `allows this now and, for this conversation, what the provider’s rule covers: ${decision.covers}`
-  }
-  if (decision.decision.outcome === 'allow_always' && decision.keeps !== undefined) {
-    return whatAlwaysAllowKeeps(decision.keeps)
-  }
-  if (decision.decision.outcome === 'allow_all_for_session' && decision.mcpToolCall !== undefined) {
-    return mcpToolGrantDoes(decision.mcpToolCall)
-  }
-  return PERMISSION_EFFECTS[decision.decision.outcome]
-}
-
-/** What is kept and where, not what a later conversation does with it. */
-function whatAlwaysAllowKeeps(keeps: KeptGrant): string {
-  // Rule before file: the path is long, and the rule is what a person weighs.
-  const what = keeps.rules === null ? '' : `: ${keeps.rules}`
-  const where = keeps.file === null ? '' : `, in ${keeps.file}`
-  const also =
-    keeps.alsoForThisConversation === null
-      ? ''
-      : `; for this conversation it also covers: ${keeps.alsoForThisConversation}`
-  return `${PERMISSION_EFFECTS.allow_always}${what}${where}${also}`
-}
-
-/**
- * For a card raised with `cancelStopsNothing`. Uses ASKED_TO_STOP so the negation
- * matches the sentence it negates.
- */
-export const CANCEL_STOPS_NOTHING = `cancels the request; the turn is not ${ASKED_TO_STOP}`
-
-/** MCP's accept and decline, said of the server. Null otherwise, so Cancel keeps its line. */
-function whatAServersCardAnswerDoes(
-  outcome: PermissionDecision['outcome'],
-  server: ServersAsk,
-): string | null {
-  if (outcome === 'allow' && server.opensALink === true)
-    return `${server.name} is told you opened its link`
-  if (outcome === 'allow') return `${server.name} is told yes`
-  if (outcome === 'deny') return `${server.name} is told no`
-  return null
+  return decision.does ?? ''
 }
 
 /**
@@ -220,18 +160,6 @@ function whatAServersCardAnswerDoes(
  * No count here: it changes while the card is open.
  */
 export const ANSWER_SENDS_THE_FORM = 'the agent is given the answers you filled in here'
-
-/** A Record, so a new outcome fails to build until it has a sentence. */
-const PERMISSION_EFFECTS: Readonly<Record<PermissionDecision['outcome'], string>> = {
-  allow: 'the agent may do this once',
-  allow_for_session: 'allows this and what the provider’s rule covers for this conversation',
-  allow_all_for_session: 'the agent may do anything of this kind for this conversation',
-  allow_always: 'allows this and saves the provider’s rule beyond this conversation',
-  deny: 'the agent is refused this one thing',
-  // Unlike deny, cancel asks the whole turn to stop. Cards raised with
-  // `cancelStopsNothing` show CANCEL_STOPS_NOTHING instead.
-  cancel: `the whole turn is ${ASKED_TO_STOP}, and this request is refused`,
-}
 
 const CONSENT_EFFECTS: Readonly<Record<ConsentAsked, string>> = {
   'access-for-this-turn': 'Allowed for this turn only',

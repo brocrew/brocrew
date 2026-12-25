@@ -28,7 +28,11 @@ async function always(cwd: string, agentFolder?: string) {
   await fake.handle.close()
   fake.fq.end()
   await fake.consumer
-  return { told: told.updatedPermissions?.map((one) => one.destination), file: grants?.alwaysFile }
+  return {
+    told: told.updatedPermissions?.map((one) => one.destination),
+    file: grants?.alwaysFile,
+    reaches: grants?.alwaysFor,
+  }
 }
 const allowedAt = async (cwd: string, agentFolder?: string): Promise<unknown> => {
   mkdirSync(cwd, { recursive: true })
@@ -42,7 +46,11 @@ const allowedAt = async (cwd: string, agentFolder?: string): Promise<unknown> =>
 
 it('keeps it once for the agent, says where, and reads it in its next folder but not in a named one', async () => {
   const first = join(profile, 'W52')
-  expect(await always(first, profile)).toEqual({ told: ['session'], file })
+  expect(await always(first, profile)).toEqual({
+    told: ['session'],
+    file,
+    reaches: 'this-agent',
+  })
   expect(readdirSync(first), 'nothing is left in the folder itself').not.toContain('.claude')
   expect(await allowedAt(join(profile, 'W53'), profile)).toEqual(['Bash(make build *)'])
   expect(await allowedAt(join(profile, 'work', 'project'))).toBeUndefined()
@@ -75,5 +83,6 @@ it('leaves keeping it to Claude Code in a folder somebody named', async () => {
   expect(await always(project)).toEqual({
     told: ['localSettings', 'session'],
     file: join(project, '.claude', 'settings.local.json'),
+    reaches: 'this-folder',
   })
 })

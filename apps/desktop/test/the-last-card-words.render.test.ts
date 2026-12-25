@@ -27,21 +27,20 @@ import {
 } from './helpers/permission-surfaces.render.fixture'
 
 /**
- * # 🔴 743 · The last card words — `739` F-1 (ruled), F-7 and F-8
+ * # 🔴 743 · The last card words — `739` F-1 (ruled) and F-7
  *
  * ⚑ **The ruling, pasted whole** (`739` F-1): *"a surface that offers the
  * choices offers ALL of them. Where Always allow is a one-click answer (Home, the person's queue),
  * Allow for this conversation is too. Neither is card-only while the other is not."*
  * ⚑ **F-7**: *"a settled card's `persistence` row shows what WAS granted (Allowed once → once), never
- * the offer's summary (always)."* ⚑ **F-8**: *"the wholesale warning's 'for the rest of this
- * session' says 'for this conversation', matching its button."*
+ * the offer's summary (always)."*
  *
  * | § | 🔴 subject | ⚑ control, one fact over |
  * |---|---|---|
- * | 1 | Home's row for a Claude `make build` card (it offers *Always allow* AND the wholesale grant): the grant is a one-click answer, LAST (never the second button, 299 §1), under the card's own warning and with the card's own line; pressed, it sends the wholesale grant | a card that offers no wholesale grant draws none and no warning |
- * | 2 | the person's queue: the same button, warning and line, copied off Home's row | the same control |
+ * | 1 | Home's row for a Claude `make build` card (it offers *Always allow* AND the wholesale grant): the grant is a one-click answer, apart from the others, with the card's own line; pressed, it sends the wholesale grant | a card that offers no wholesale grant draws none |
+ * | 2 | the person's queue: the same button and line, copied off Home's row | the same control |
  * | 3 | the settled card's `persistence` row: what the answer granted — `once` · `session` · `session` · `always` · `nothing granted` | the pending card still draws the offer's summary, `always` |
- * | 4 | the wholesale warning says *for this conversation*, as its button does | the button's words, unchanged since `739` |
+ * | 4 | why a grant is withheld, and the wholesale grant's reach under its word | the same card unmarked |
  *
  * ⚑ **The card is `claude-runtime.test.ts`' own `make build` offer** (740 · R99): `allow`,
  * `allow_for_session`, `allow_all_for_session`, `allow_always`, `deny`, `cancel`, `persistence:
@@ -168,15 +167,6 @@ const textsOf = (markup: string, cy: string): string[] =>
     ...shown(markup).matchAll(new RegExp(`data-cy="${escapeRegExp(cy)}"[^>]*>([\\s\\S]*?)</`, 'g')),
   ].map((one) => decode(one[1]!.trim()).replace(/\s+/g, ' '))
 
-/** ⚑ The card's warning over the wholesale grant, whole — its reach is set in bold (058). */
-const warningOn = (markup: string): string[] =>
-  [...shown(markup).matchAll(/data-cy="permission-wide-warning"[^>]*>([\s\S]*?)<\/p>/g)].map(
-    (one) =>
-      decode(one[1]!.replace(/<[^>]+>/g, ''))
-        .replace(/\s+/g, ' ')
-        .trim(),
-  )
-
 /** ⚑ The text a person can read, tags removed and whitespace folded. */
 const words = (markup: string): string =>
   decode(shown(markup).replace(/<[^>]+>/g, ' '))
@@ -184,74 +174,67 @@ const words = (markup: string): string =>
     .trim()
 
 /** ⚑ Each button in a markup slice: its word, the warning in it (if any) and the line under it. */
-async function theCardsOwn(): Promise<{ warning: string; does: string; label: string }> {
+async function theCardsOwn(): Promise<{ does: string; label: string }> {
   const html = await card(cardItem(makeBuild()))
-  const [warning] = warningOn(html)
   const [does] = textsOf(html, 'permission-does-allow_all_for_session')
   const button = /data-cy="permission-allow_all_for_session"[^>]*>([\s\S]*?)<\/button>/.exec(
     shown(html),
   )?.[1]
   const label = decode(/<strong[^>]*>([\s\S]*?)<\/strong>/.exec(button ?? '')?.[1]?.trim() ?? '')
-  if (!warning || !does || !label) throw new Error('the card drew no wholesale grant')
-  return { warning, does, label }
+  if (!does || !label) throw new Error('the card drew no wholesale grant')
+  return { does, label }
 }
-
-/** ⚑ F-8's words — the sentence the card, Home and the queue each draw over the wholesale grant. */
-const THE_WARNING = '⚠ Allows any Bash command for this conversation, without asking again.'
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // §1 · Home
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('§1 · `739` F-1, ruled — Home offers the conversation’s grant where it offers *Always allow*', () => {
-  it('🔴 the wholesale grant is a one-click answer on Home: last, under the card’s warning, with the card’s line — and it sends the wholesale grant', async () => {
+  it('🔴 the wholesale grant is a one-click answer on Home: apart, after all others, with the card’s line — and it sends the wholesale grant', async () => {
     const row = homeRow(makeBuild())
-    // ⛔ What `main` draws: *Allow* · *Allow for this conversation* · *Always allow* · *Deny* ·
-    // *Cancel*, and *"Allow every Bash call for this conversation is not offered here — …"*.
     expect(row.decisions.map((one) => one.label)).toEqual([
-      'Allow',
+      'Approve',
       'Allow for this conversation',
       'Always allow',
       'Deny',
-      'Cancel',
-      'Allow every Bash call for this conversation',
+      'Stop the agent',
+      '⚠ Allow all for this conversation',
     ])
     // ⚑ 299 §1 still holds: the second button is the conversation's NARROW grant, never this one.
     expect(answerFor(row.decisions[1]!)).toEqual({ permission: { outcome: 'allow_for_session' } })
-    const wide = row.decisions.at(-1)!
+    const wide = row.decisions[5]!
     expect(answerFor(wide)).toEqual({ permission: { outcome: 'allow_all_for_session' } })
-    // ⚑ The card's own words — its button, its warning and the line under it — read off the card.
+    // ⚑ The card's own words — its button and the line under it — read off the card.
     const own = await theCardsOwn()
     expect(wide.label).toBe(own.label)
     expect(whatThisAnswerDoes(wide)).toBe(own.does)
     const html = await render(AttentionQueue, { requests: [row], now: AT + 60_000 })
     const buttons = permissionAnswers(html)
     expect(buttons.map((one) => one.outcome)).toEqual([
-      ...MAKE_BUILD_OFFER.filter((one) => one !== 'allow_all_for_session'),
+      'allow',
+      'allow_for_session',
+      'allow_always',
+      'deny',
+      'cancel',
       'allow_all_for_session',
     ])
-    expect(buttons.at(-1)).toMatchObject({ word: own.label, warns: own.warning, says: own.does })
-    expect(own.warning).toBe(THE_WARNING)
-    // ⚑ …and the warning is drawn once, inside that button — on no other.
-    expect(buttons.filter((answer) => answer.warns !== null)).toHaveLength(1)
-    expect(buttons.slice(0, -1).map((one) => one.warns)).toEqual([null, null, null, null, null])
+    expect(buttons[5]).toMatchObject({ word: own.label, says: own.does })
     // ⛔ The sentence that said it was not offered here is gone with the reason for it.
     expect(words(html)).not.toContain('is not offered here')
   })
 
-  it('⚑ THE CONTROL — a card that offers no wholesale grant draws none on Home, and no warning', async () => {
+  it('⚑ THE CONTROL — a card that offers no wholesale grant draws none on Home', async () => {
     const row = homeRow(makeBuild(NO_WIDE))
     expect(row.decisions.map((one) => one.label)).toEqual([
-      'Allow',
+      'Approve',
       'Allow for this conversation',
       'Always allow',
       'Deny',
-      'Cancel',
+      'Stop the agent',
     ])
     const html = await render(AttentionQueue, { requests: [row], now: AT + 60_000 })
     expect(permissionAnswers(html).map((one) => one.outcome)).toEqual(NO_WIDE)
-    expect(html).not.toContain('permission-wide-warning')
-    expect(words(html)).not.toContain('Allows any')
+    expect(words(html)).not.toContain('Allow all')
   })
 })
 
@@ -266,28 +249,29 @@ describe('§2 · `739` F-1, ruled — the person’s queue offers it too, copied
 
   const supply = (request: AttentionRequest) => queueRowOver(request, aDecisionOnlyAPersonCanSettle)
 
-  it('🔴 the queue’s row offers the wholesale grant last, under the card’s warning, with the card’s line', async () => {
+  it('🔴 the queue’s row offers the wholesale grant with the card’s line', async () => {
     const live = homeRow(makeBuild())
     const row = supply(live)
     const html = await render(PersonsQueue, {})
     const buttons = permissionAnswers(html)
-    expect(buttons.map((one) => one.outcome)).toEqual([...NO_WIDE, 'allow_all_for_session'])
     const own = await theCardsOwn()
-    expect(buttons.at(-1)).toMatchObject({ word: own.label, warns: own.warning, says: own.does })
-    expect(buttons.filter((answer) => answer.warns !== null)).toHaveLength(1)
+    expect(buttons[5]).toMatchObject({
+      outcome: 'allow_all_for_session',
+      word: own.label,
+      says: own.does,
+    })
     // ⚑ Copied off the live row, never composed here: the same decision, the same payload.
-    expect(row.answers.at(-1)).toEqual(live.decisions.at(-1))
-    expect(answerFor(row.answers.at(-1)!)).toEqual({
+    expect(row.answers).toEqual(live.decisions)
+    expect(answerFor(row.answers[5]!)).toEqual({
       permission: { outcome: 'allow_all_for_session' },
     })
   })
 
-  it('⚑ THE CONTROL — the queue’s row for a card with no wholesale grant draws none, and no warning', async () => {
+  it('⚑ THE CONTROL — the queue’s row for a card with no wholesale grant draws none', async () => {
     const live = homeRow(makeBuild(NO_WIDE))
     supply(live)
     const html = await render(PersonsQueue, {})
     expect(permissionAnswers(html).map((one) => one.outcome)).toEqual(NO_WIDE)
-    expect(html).not.toContain('permission-wide-warning')
   })
 })
 
@@ -357,19 +341,10 @@ describe('§3 · `739` F-7 — a settled card’s `persistence` says what the an
 })
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-// §4 · the wholesale warning's span
+// §4 · what a grant for the conversation says of its span
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('§4 · `739` F-8 — the wholesale warning says *for this conversation*, as its button does', () => {
-  it('🔴 the card’s warning over the wholesale grant says *for this conversation*', async () => {
-    const html = await card(cardItem(makeBuild()))
-    // ⛔ What `main` draws: *⚠ Allows any Bash command for the rest of this session — …*.
-    expect(warningOn(html)).toEqual([THE_WARNING])
-    // ⚑ Its reach in bold, as it was (058).
-    expect(shown(html)).toMatch(/<strong[^>]*>any Bash command<\/strong>/)
-    expect(words(html)).not.toContain('rest of this session')
-  })
-
+describe('§4 · `739` F-8 — a grant for the conversation says so', () => {
   it('🔴 a marked card’s sentence for the grants it withholds says *for the rest of this conversation*', async () => {
     // ⚑ The provider's mark (695 · R36a): no standing grant is offered, and the card says why.
     const marked = {
@@ -390,7 +365,9 @@ describe('§4 · `739` F-8 — the wholesale warning says *for this conversation
 
   it('⚑ THE CONTROL — its button already said *for this conversation* (since `739`)', async () => {
     const own = await theCardsOwn()
-    expect(own.label).toBe('Allow every Bash call for this conversation')
-    expect(own.does).toBe('the agent may do anything of this kind for this conversation')
+    expect(own.label).toBe('⚠ Allow all for this conversation')
+    expect(own.does).toBe(
+      'In this conversation: nearly any command. After a longer pause it asks again.',
+    )
   })
 })

@@ -1,4 +1,6 @@
+import { resolve } from 'node:path'
 import { boundPermissionDetail, type RuntimeEvent } from '../events'
+import type { PermissionAsks } from '../events-requests'
 import {
   persistenceOf,
   publishedOffer,
@@ -34,6 +36,7 @@ export function permissionCard(
     type: 'permission_request',
     id,
     kind: call['kind'] === 'edit' ? 'file' : 'command',
+    ...asksOf(call, input, mcp !== undefined),
     action: mcp === undefined ? name : qualifyWith(OPENCODE_TOOL_NAMING, mcp.server, mcp.tool),
     ...boundPermissionDetail(detailOf(call, input)),
     ...(readOptionalString(call, 'title') && { summary: readString(call, 'title') }),
@@ -44,10 +47,13 @@ export function permissionCard(
           name: key,
           value: typeof value === 'string' ? value : JSON.stringify(value),
         })),
+        ...(isRecord(call['rawInput']) ? { listsTheWholeCall: true as const } : {}),
       },
     }),
+    // OpenCode stops its loop at a rejected permission; Claude Code and Codex tell the model and go on.
+    denyEndsTheTurn: true,
     scope: {
-      cwd,
+      cwd: resolve(cwd, readString(input, 'workdir')),
       paths,
       networkHosts: [],
       persistence: persistenceOf(offered),
@@ -56,6 +62,25 @@ export function permissionCard(
       underDisclosed: false,
       approvalMode: 'ask',
     },
+  }
+}
+
+/** What the call surely does, by the kind ACP gives it and the argument that proves it. */
+function asksOf(
+  call: Record<string, unknown>,
+  input: Record<string, unknown>,
+  ofAServer: boolean,
+): { asks?: PermissionAsks } {
+  if (ofAServer) return {}
+  switch (call['kind']) {
+    case 'edit':
+      return { asks: 'change-files' }
+    case 'execute':
+      return readOptionalString(input, 'command') === undefined ? {} : { asks: 'run-a-command' }
+    case 'fetch':
+      return readOptionalString(input, 'url') === undefined ? {} : { asks: 'read-a-web-page' }
+    default:
+      return {}
   }
 }
 

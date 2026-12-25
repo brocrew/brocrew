@@ -469,7 +469,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
 
   // 🔴 743 · re-aimed — `739` F-1: *"a surface that offers the choices offers ALL of
   // them … Neither is card-only while the other is not."* It pinned the grant card-only.
-  it('🔴 the wholesale allow_all choice is on the person’s row too — after the row, under its warning', async () => {
+  it('🔴 the wholesale allow_all choice is on the person’s row too, saying its reach', async () => {
     const { session } = await open('claude')
     await execute({ kind: 'send', sessionId: session.sessionId, text: 'run an opaque command' })
     await waitUntilPublished(session.sessionId, 'permission_request')
@@ -478,14 +478,12 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
     expect(published.scope.availableDecisions).toContain('allow_all_for_session')
 
     const request = attentionFor(session, published.id)
-    const words = ['Allow', 'Deny', 'Cancel', 'Allow every Bash call for this conversation']
+    const words = ['Approve', 'Deny', 'Stop the agent', '⚠ Allow all for this conversation']
     expect(request.decisions.map((decision) => decision.label)).toEqual(words)
-    expect(request.decisions.at(-1)).toEqual(
-      expect.objectContaining({
-        decision: { outcome: 'allow_all_for_session' },
-        warns: expect.stringContaining('Allows any Bash command for this conversation'),
-      }),
-    )
+    expect(request.decisions[3]).toMatchObject({
+      decision: { outcome: 'allow_all_for_session' },
+      does: 'In this conversation: nearly any command. After a longer pause it asks again.',
+    })
 
     const throughQueue = createPersonsQueue()
     const world = personsQueueWorld({
@@ -572,7 +570,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
       async ({ outcome }) => {
         const { session, request, answered } = await raiseIt()
         // ⛔ **The refusals are the whole row, and the sentence says why.**
-        expect(request.decisions.map((one) => one.label)).toEqual(['Deny', 'Cancel'])
+        expect(request.decisions.map((one) => one.label)).toEqual(['Deny', 'Stop the agent'])
         expect(request.noPositive).toBe(noPositiveSays('could-not-describe-the-grant'))
 
         const decision = request.decisions.find(
@@ -612,7 +610,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
         const published = eventsOf(session.sessionId, 'permission_request')[0]
         if (published === undefined) throw new Error('no card')
         // ⚑ The card's own two lines: its `offered` computed, and its `decide()`.
-        const row = permissionOffer(published.scope.availableDecisions, published.action).row
+        const row = permissionOffer(published.scope.availableDecisions).row
         expect(row).toEqual(['deny', 'cancel'])
         const carried = structuredClone({
           kind: 'respondPermission' as const,

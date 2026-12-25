@@ -8,11 +8,10 @@ import type { PermissionOutcome } from '@brobot2/runtime'
 import { toWireEvent } from '../src/main/runtime/event-wire'
 import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
 import { answerFor } from '../src/renderer/src/lib/attention'
-import { type KeptGrant } from '../src/renderer/src/lib/permission-offer'
 import * as since739 from '../src/renderer/src/lib/permission-offer'
 import { usePersonsQueue } from '../src/renderer/src/lib/persons-queue'
 import { acceptEvent, createSessionRecord } from '../src/renderer/src/lib/session-record'
-import { CANCEL_STOPS_NOTHING, whatThisAnswerDoes } from '../src/renderer/src/lib/user-input-offer'
+import { whatThisAnswerDoes } from '../src/renderer/src/lib/user-input-offer'
 import { asTheWireWouldCarry } from './lib/the-wire'
 import {
   captureTheCards,
@@ -43,16 +42,12 @@ import {
   wordOn,
   buttonsOf,
   classesOf,
-  plain,
   decisionFor,
-  THE_KEPT_LINE,
-  keptLine,
   mcpLine,
   mcpKept,
   RM_ALSO,
   RM_ELSEWHERE_GRANTS,
   NOT_KEPT_740,
-  keptLineBy,
 } from './always-allow.render.fixture'
 
 /**
@@ -99,6 +94,7 @@ describe('§0 · what main’s host sends — the premise every section below st
     expect(sent.scope.grants).toEqual({
       allow_always: [{ kind: 'command-prefix', prefix: PREFIX }],
       alwaysFile: join(home, 'rules', 'default.rules'),
+      alwaysFor: 'this-agent',
     })
     expect(sent.scope.amendments).toEqual([{ kind: 'exec', detail: PREFIX.join(' ') }])
     // ⚑ One fact over: no amendment offered — a plain accept, and no grant to keep.
@@ -113,6 +109,7 @@ describe('§0 · what main’s host sends — the premise every section below st
     expect(sent.scope.grants).toEqual({
       allow_always: [{ kind: 'command-prefix', prefix: PREFIX }],
       alwaysFile: join(home, 'rules', 'default.rules'),
+      alwaysFor: 'this-agent',
     })
     expect(sent.scope.amendments).toEqual([{ kind: 'exec', detail: PREFIX.join(' ') }])
     const approved = captured.acceptOrKeepApproved
@@ -133,7 +130,7 @@ describe('§0 · what main’s host sends — the premise every section below st
     // ⚑ `740` (on `main` since 5f406f2f) — the host says a failed keep as one, in its own words.
     expect(ack?.outcome === 'refused' ? ack.reason : null).toBe(NOT_KEPT_740)
     expect(messages.some((message) => message.event.type === 'user_decision')).toBe(false)
-    // ⚑ One fact over: *Allow once* on the same card is taken and recorded.
+    // ⚑ One fact over: *Approve* on the same card is taken and recorded.
     expect(captured.pressedOnce.ack).toEqual({ outcome: 'taken' })
     expect(
       captured.pressedOnce.messages.filter((message) => message.event.type === 'user_decision'),
@@ -146,26 +143,23 @@ describe('§0 · what main’s host sends — the premise every section below st
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('§1 · the card draws *Always allow*, and says what it keeps and where', () => {
-  it('🔴 Codex’s MCP card: *Always allow* in the row, its line naming the rule AND the file verbatim, and the `kept grant` row', async () => {
+  it('🔴 Codex’s MCP card: *Always allow* in the row, its line naming the rule, and the file in the `kept grant` row', async () => {
     const one = captured.asks
     const html = await card(cardItem(one))
     const file = keptFileOf(one)
-    // ⛔ What `main` draws: *Allow once* · *Deny* · *Cancel request*, and no *Always allow*.
+    // ⛔ What `main` draws: *Approve* · *Deny* · *Cancel request*, and no *Always allow*.
     expect(buttonsOf(html)).toEqual([
       'allow',
+      'allow_all_for_session',
       'allow_always',
       'deny',
       'cancel',
-      'allow_all_for_session',
     ])
     // ⚑ Once verbatim — R95's word — and by the constant every surface says.
     expect(wordOn(html, 'allow_always')).toBe('Always allow')
     expect(wordOn(html, 'allow_always')).toBe(since739.ALWAYS_ALLOW)
-    // ⚑ The line under it: the rule and the file, as the wire names them.
-    const [line] = textsOf(html, 'permission-does-allow_always')
-    expect(line).toBe(mcpLine(file))
-    expect(line).toContain(file)
-    expect(line).toBe(keptLineBy(since739.keptGrantOf(one.card.scope)!))
+    expect(textsOf(html, 'permission-does-allow_always')).toEqual([mcpLine()])
+    expect(textsOf(html, 'permission-taken-back')).toEqual(['Remove it in Settings → Providers.'])
     // ⚑ …and the disclosure row, from the function Home reads too.
     expect(textsOf(html, 'permission-always-keeps')).toEqual([mcpKept(file)])
     expect(textsOf(html, 'permission-always-keeps')).toEqual([
@@ -174,20 +168,19 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     // ⚑ The offer's own persistence: every button it summarises is drawn now.
     expect(textsOf(html, 'permission-persistence')).toEqual(['always'])
     // ⚑ …on a card that still says its other words.
-    expect(wordOn(html, 'allow')).toBe('Allow once')
+    expect(wordOn(html, 'allow')).toBe('Approve')
   })
 
   it('⚑ THE CONTROL — the card Codex offered no `always`: no *Always allow*, no `kept grant` row, and its other lines as they were', async () => {
     const html = await card(cardItem(captured.asksNoAlways))
-    expect(buttonsOf(html)).toEqual(['allow', 'deny', 'cancel', 'allow_all_for_session'])
+    expect(buttonsOf(html)).toEqual(['allow', 'allow_all_for_session', 'deny', 'cancel'])
     expect(wordOn(html, 'allow_always')).toBeUndefined()
     expect(count(html, 'permission-always-keeps')).toBe(0)
     expect(words(html)).not.toContain('beyond this conversation')
     // ⚑ The lines it does draw, each the one every surface says.
-    expect(textsOf(html, 'permission-does-allow')).toEqual([whatThisAnswerDoes(plain('allow'))])
-    expect(textsOf(html, 'permission-does-allow')).toEqual(['the agent may do this once'])
-    expect(textsOf(html, 'permission-does-deny')).toEqual([whatThisAnswerDoes(plain('deny'))])
-    expect(textsOf(html, 'permission-does-cancel')).toEqual([CANCEL_STOPS_NOTHING])
+    expect(textsOf(html, 'permission-does-allow')).toEqual(['This once.'])
+    expect(textsOf(html, 'permission-does-deny')).toEqual(['Not this time.'])
+    expect(textsOf(html, 'permission-does-cancel')).toEqual(['The agent goes on.'])
     expect(textsOf(html, 'permission-persistence')).toEqual(['session'])
   })
 
@@ -200,12 +193,7 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     expect(wordOn(html, 'allow_always')).toBe('Always allow')
     const [line] = textsOf(html, 'permission-does-allow_always')
     expect(line).toBe(
-      `${keptLine('Bash(rm -f zz736.txt)', '/tmp/x/home/settings.json')}; for this conversation it also covers: ${RM_ALSO}`,
-    )
-    expect(line).toBe(
-      keptLineBy(
-        since739.keptGrantOf({ availableDecisions: RM_OFFER, grants: RM_GRANTS, cwd: '/tmp/x' })!,
-      ),
+      `From now on: the command rm -f zz736.txt. In this conversation also: ${RM_ALSO}.`,
     )
     expect(textsOf(html, 'permission-always-keeps')).toEqual([
       `beyond this conversation, its grant keeps: Bash(rm -f zz736.txt) — in /tmp/x/home/settings.json; for this conversation it also covers: ${RM_ALSO}`,
@@ -235,16 +223,7 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     // ⛔ What `main` draws: no *Always allow*, no line.
     const [line] = textsOf(html, 'permission-does-allow_always')
     expect(line).toBe(
-      `${keptLine('Bash(rm -f zz736.txt)', '/tmp/x/home/settings.json')}; for this conversation it also covers: working in /tmp/y; ${RM_ALSO}`,
-    )
-    expect(line).toBe(
-      keptLineBy(
-        since739.keptGrantOf({
-          availableDecisions: RM_OFFER,
-          grants: RM_ELSEWHERE_GRANTS,
-          cwd: '/tmp/x',
-        })!,
-      ),
+      `From now on: the command rm -f zz736.txt. In this conversation also: working in /tmp/y; ${RM_ALSO}.`,
     )
   })
 
@@ -259,7 +238,7 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     )
     // ⛔ What `main` draws: no line to print it in.
     expect(textsOf(html, 'permission-does-allow_always')).toEqual([
-      keptLine(MAKE_BUILD_SAID, FILE_740),
+      'From now on: commands starting with make build.',
     ])
     expect(textsOf(html, 'permission-always-keeps')).toEqual([
       `beyond this conversation, its grant keeps: ${MAKE_BUILD_SAID} — in ${FILE_740}`,
@@ -273,8 +252,8 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
       ),
       { provider: 'claude' },
     )
-    expect(textsOf(moved, 'permission-does-allow_always')).toEqual([
-      keptLine(MAKE_BUILD_SAID, elsewhere),
+    expect(textsOf(moved, 'permission-always-keeps')).toEqual([
+      `beyond this conversation, its grant keeps: ${MAKE_BUILD_SAID} — in ${elsewhere}`,
     ])
     expect(words(moved)).not.toContain(FILE_740)
     // ⛔ Never `736`'s provider-home file typed into a word.
@@ -288,10 +267,8 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     })
     // ⛔ What `main` draws: no *Always allow*.
     expect(wordOn(html, 'allow_always')).toBe('Always allow')
-    // ⚑ Once verbatim — and it IS the line a decision that omits `keeps` says (a double that lags).
-    expect(textsOf(html, 'permission-does-allow_always')).toEqual([THE_KEPT_LINE])
     expect(textsOf(html, 'permission-does-allow_always')).toEqual([
-      whatThisAnswerDoes(plain('allow_always')),
+      'From now on: what the provider’s rule covers.',
     ])
     // ⚠️ Absent is not "nothing" (`permission.ts`): the row says the request did not name them.
     expect(textsOf(html, 'permission-always-keeps')).toEqual([
@@ -312,9 +289,8 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     const nameless = withNoToolName(one.card)
     const html = await card(wiredItem('codex', nameless))
     // ⛔ What `main` draws: no *Always allow*, no line.
-    expect(textsOf(html, 'permission-does-allow_always')).toEqual([
-      keptLine(`every call to this tool on ${SERVER}`, file),
-    ])
+    const line = (who: string) => `From now on for ${who}: every call to this tool on ${SERVER}.`
+    expect(textsOf(html, 'permission-does-allow_always')).toEqual([line('this agent')])
     expect(textsOf(html, 'permission-always-keeps')).toEqual([
       `beyond this conversation, its grant keeps: every call to this tool on ${SERVER} — in ${file}`,
     ])
@@ -332,9 +308,7 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     expect(row.scope).toContain(
       `beyond this conversation, its grant keeps: every call to this tool on ${SERVER} — in ${file}`,
     )
-    expect(whatThisAnswerDoes(decisionFor(row, 'allow_always')!)).toBe(
-      keptLine(`every call to this tool on ${SERVER}`, file),
-    )
+    expect(whatThisAnswerDoes(decisionFor(row, 'allow_always')!)).toBe(line(row.who!))
     // ⛔ No gap anywhere a person reads: *"every  call"*, *"on on"*, or an empty tool before *on*.
     for (const said of [words(html), row.scope.join('\n')]) {
       expect(said).not.toMatch(/ {2}|every call on| on on /)
@@ -343,10 +317,9 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
 
   it('⚑ THE CONTROL — the same card with its tool named says the tool, and *this tool* nowhere', async () => {
     const html = await card(cardItem(captured.asks))
-    // ⚑ The sentence both trees draw that names the tool — the wholesale grant's warning (`730`).
-    expect(textsOf(html, 'permission-wide-warning')[0]).toContain(
-      `every call to ${TOOL} on ${SERVER}`,
-    )
+    expect(textsOf(html, 'permission-does-allow_all_for_session')).toEqual([
+      `In this conversation: every ${TOOL} call on ${SERVER}.`,
+    ])
     expect(words(html)).not.toContain('this tool')
   })
 
@@ -359,7 +332,7 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     expect(buttonsOf(html)).toEqual(['allow_always', 'deny', 'cancel'])
     expect(wordOn(html, 'allow_always')).toBe('Always allow')
     expect(textsOf(html, 'permission-does-allow_always')).toEqual([
-      keptLine(`commands starting with ${PREFIX.join(' ')}`, file),
+      'From now on for this agent, this command, and any that starts with the whole of it.',
     ])
     expect(textsOf(html, 'permission-always-keeps')).toEqual([
       `beyond this conversation, its grant keeps: commands starting with ${PREFIX.join(' ')} — in ${file}`,
@@ -378,20 +351,6 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     expect(count(html, 'permission-always-keeps')).toBe(0)
     expect(count(html, 'permission-cannot-allow')).toBe(0)
     expect(words(html)).toContain(`proposed, not applied here exec: ${PREFIX.join(' ')}`)
-  })
-
-  it('⚑ `keeps` is read beside *Always allow* only — handed to another outcome it moves nothing', () => {
-    const keeps: KeptGrant = {
-      rules: 'Bash(make build)',
-      file: FILE_740,
-      alsoForThisConversation: null,
-    }
-    for (const outcome of ['allow', 'allow_for_session', 'deny', 'cancel'] as const) {
-      expect(whatThisAnswerDoes({ ...plain(outcome), keeps }), outcome).toBe(
-        whatThisAnswerDoes(plain(outcome)),
-      )
-    }
-    expect(whatThisAnswerDoes({ ...plain('allow'), keeps })).toBe('the agent may do this once')
   })
 
   /**
@@ -414,9 +373,9 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     }
   })
 
-  it('⚑ THE CONTROL — the plain answer on the same request IS the filled `approve`: the MCP card’s *Allow once*, and the command with no amendment’s *Approve*', async () => {
+  it('⚑ THE CONTROL — the plain answer on the same request IS the filled `approve`: the MCP card’s *Approve*, and the command with no amendment’s *Approve*', async () => {
     const mcp = await card(cardItem(captured.asks))
-    expect(wordOn(mcp, 'allow')).toBe('Allow once')
+    expect(wordOn(mcp, 'allow')).toBe('Approve')
     expect(classesOf(mcp, 'allow')).toContain('approve')
     expect(classesOf(mcp, 'allow')).not.toContain('approve-quiet')
     // ⚑ One fact over from the always-only card: the same command, offered a plain accept.
@@ -434,56 +393,51 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('§2 · Home’s row offers *Always allow*, with the card’s own line', () => {
-  // 🔴 743 · re-aimed — since `739` F-1 was ruled, the conversation's grant (*Allow for this
-  // conversation*) follows the row on this surface too, so every list below ends with it.
-  it('🔴 the MCP row offers *Allow once* · *Always allow* · *Deny* · *Cancel*, the line under *Always allow* is the card’s, and its scope says what is kept', async () => {
+  it('🔴 the MCP row offers *Approve* · *Always allow* · *Deny* · *Cancel*, the line under *Always allow* is the card’s, and its scope says what is kept', async () => {
     const one = captured.asks
     const row = homeRow(recordOf(one))
-    // ⛔ What `main` draws: *Allow once* · *Deny* · *Cancel*.
+    // ⛔ What `main` draws: *Approve* · *Deny* · *Cancel*.
     expect(row.decisions.map((each) => each.label)).toEqual([
-      'Allow once',
+      'Approve',
+      'Allow for this conversation',
       'Always allow',
       'Deny',
-      'Cancel',
-      'Allow for this conversation',
+      'Cancel request',
     ])
     const always = decisionFor(row, 'allow_always')
     expect(always, 'the row offers no Always allow').toBeDefined()
     expect(always!.label).toBe(since739.ALWAYS_ALLOW)
-    // ⚑ The card's small IS Home's sentence — one function, handed the same `keeps`.
-    const cardHtml = await card(cardItem(one))
-    expect(whatThisAnswerDoes(always!)).toBe(textsOf(cardHtml, 'permission-does-allow_always')[0])
-    expect(whatThisAnswerDoes(always!)).toBe(mcpLine(keptFileOf(one)))
+    expect(whatThisAnswerDoes(always!)).toBe(mcpLine(row.who!))
     // ⚑ …and the kept line in the row's scope, the card's `kept grant` row's words.
     expect(row.scope).toContain(mcpKept(keptFileOf(one)))
     const html = await renderHome(row)
     expect(permissionAnswers(html).map((one) => one.word)).toEqual([
-      'Allow once',
+      'Approve',
+      'Allow for this conversation',
       'Always allow',
       'Deny',
       'Cancel request',
-      'Allow for this conversation',
     ])
-    expect(permissionAnswers(html).map((one) => one.says)[1]).toBe(mcpLine(keptFileOf(one)))
+    expect(permissionAnswers(html).map((one) => one.says)[2]).toBe(mcpLine(row.who!))
     expect(words(html)).toContain(mcpKept(keptFileOf(one)))
   })
 
-  it('⚑ THE CONTROL — the row for the card Codex offered no `always` keeps *Allow once* · *Deny* · *Cancel*, and no kept line', async () => {
+  it('⚑ THE CONTROL — the row for the card Codex offered no `always` keeps *Approve* · *Deny* · *Cancel*, and no kept line', async () => {
     const row = homeRow(recordOf(captured.asksNoAlways))
     expect(row.decisions.map((each) => each.label)).toEqual([
-      'Allow once',
-      'Deny',
-      'Cancel',
+      'Approve',
       'Allow for this conversation',
+      'Deny',
+      'Cancel request',
     ])
     expect(decisionFor(row, 'allow_always')).toBeUndefined()
     expect(row.scope.join('\n')).not.toContain('beyond this conversation')
     const html = await renderHome(row)
     expect(permissionAnswers(html).map((one) => one.word)).toEqual([
-      'Allow once',
+      'Approve',
+      'Allow for this conversation',
       'Deny',
       'Cancel request',
-      'Allow for this conversation',
     ])
   })
 
@@ -492,9 +446,13 @@ describe('§2 · Home’s row offers *Always allow*, with the card’s own line'
     const row = homeRow(recordOf(one))
     // ⛔ What `main` draws: *Deny* · *Cancel*, under *"… BroBot does not offer that choice yet."*
     expect(row.noPositive).toBeNull()
-    expect(row.decisions.map((each) => each.label)).toEqual(['Always allow', 'Deny', 'Cancel'])
+    expect(row.decisions.map((each) => each.label)).toEqual([
+      'Always allow',
+      'Deny',
+      'Stop the agent',
+    ])
     expect(whatThisAnswerDoes(decisionFor(row, 'allow_always')!)).toBe(
-      keptLine(`commands starting with ${PREFIX.join(' ')}`, keptFileOf(one)),
+      `From now on for ${row.who!}, this command, and any that starts with the whole of it.`,
     )
     expect(row.scope).toContain(
       `Only “Always allow” saves the rule shown above. Proposed exec rule: ${PREFIX.join(' ')}`,
@@ -504,13 +462,13 @@ describe('§2 · Home’s row offers *Always allow*, with the card’s own line'
     expect(permissionAnswers(html).map((one) => one.word)).toEqual([
       'Always allow',
       'Deny',
-      'Cancel turn',
+      'Stop the agent',
     ])
   })
 
   it('⚑ THE CONTROL — the same command with no amendment offered keeps *Allow* and its proposal *not applied by any answer here*', () => {
     const row = homeRow(recordOf(captured.noAmendment))
-    expect(row.decisions.map((each) => each.label)).toEqual(['Allow', 'Deny', 'Cancel'])
+    expect(row.decisions.map((each) => each.label)).toEqual(['Approve', 'Deny', 'Stop the agent'])
     expect(row.scope).toContain(
       `proposed for future exec, not applied by any answer here: ${PREFIX.join(' ')}`,
     )
@@ -528,10 +486,10 @@ describe('§2 · Home’s row offers *Always allow*, with the card’s own line'
     expect(asTheWireWouldCarry('739 · Always allow from Home', answer)).toEqual({
       permission: { outcome: 'allow_always' },
     })
-    expect(JSON.stringify(answer)).not.toContain('keeps')
+    expect(JSON.stringify(answer)).not.toContain('From now on')
   })
 
-  it('⚑ THE CONTROL — *Allow once* from the same row sends its own plain outcome', () => {
+  it('⚑ THE CONTROL — *Approve* from the same row sends its own plain outcome', () => {
     const row = homeRow(recordOf(captured.asks))
     const once = decisionFor(row, 'allow')
     expect(once).toBeDefined()
@@ -547,8 +505,6 @@ describe('§2 · Home’s row offers *Always allow*, with the card’s own line'
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('§3 · the person’s queue offers *Always allow* with the same line', () => {
-  // 🔴 743 · re-aimed — since `739` F-1 was ruled, the conversation's grant (*Allow for this
-  // conversation*) follows the row on this surface too, so every list below ends with it.
   afterEach(() => {
     usePersonsQueue().forget()
   })
@@ -559,17 +515,17 @@ describe('§3 · the person’s queue offers *Always allow* with the same line',
     const row = supplyPermissionQueue([live], AT).find((each) => each.key === live.key)
     expect(row, 'the person’s queue drew no row').toBeDefined()
     const answers = permissionAnswers(await render(PersonsQueue, {}))
-    // ⛔ What `main` draws: *Allow once* · *Deny* · *Cancel* — the request's own two first, then the
+    // ⛔ What `main` draws: *Approve* · *Deny* · *Cancel* — the request's own two first, then the
     // broader choices under more options, in the card's order.
     expect(answers.map((each) => each.word)).toEqual([
-      'Allow once',
+      'Approve',
+      'Allow for this conversation',
       'Always allow',
       'Deny',
       'Cancel request',
-      'Allow for this conversation',
     ])
     expect(answers.find((each) => each.word === 'Always allow')?.says).toBe(
-      mcpLine(keptFileOf(one)),
+      mcpLine(row!.chain[0]!.name),
     )
   })
 
@@ -578,11 +534,11 @@ describe('§3 · the person’s queue offers *Always allow* with the same line',
     supplyPermissionQueue([live], AT)
     const answers = permissionAnswers(await render(PersonsQueue, {}))
     expect(answers.map((each) => each.word)).toEqual([
-      'Allow once',
+      'Approve',
+      'Allow for this conversation',
       'Deny',
       'Cancel request',
-      'Allow for this conversation',
     ])
-    expect(answers[0]?.says).toBe(whatThisAnswerDoes(plain('allow')))
+    expect(answers[0]?.says).toBe('This once.')
   })
 })

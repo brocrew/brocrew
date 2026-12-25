@@ -209,7 +209,7 @@ describe('§3 · a way to allow that the provider offered is DRAWN, so nothing s
   // never *"did not record why"* — holds now because the choice is in the row: there IS a way to
   // allow, so no cannot-allow sentence at all.
   it('🔴 an always-only offer puts *Always allow* in the row and says no cannot-allow sentence — never *"did not record why"*', async () => {
-    const offer = permissionOffer(publishedOffer(['allow_always']), 'Bash')
+    const offer = permissionOffer(publishedOffer(['allow_always']))
     expect(offer.row).toEqual(['allow_always', 'deny', 'cancel'])
     expect(noWayToAllow(undefined, offer)).toBeNull()
     const html = await renderCard(permissionEvent(ALWAYS_ONLY, 'always'))

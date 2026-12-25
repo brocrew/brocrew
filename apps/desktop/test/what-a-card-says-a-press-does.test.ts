@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ALWAYS_HONOURED, PLAN_CONSENTS, permissionOutcomeSchema } from '@brobot2/runtime'
-import { permissionDecisionFor, permissionOffer } from '../src/renderer/src/lib/permission-offer'
-import type { UserInputRequestEvent } from '../src/renderer/src/lib/transcript'
+import { permissionOffer } from '../src/renderer/src/lib/permission-offer'
+import { answerLabel, whatAPressDoes } from '../src/renderer/src/lib/permission-words'
+import type {
+  PermissionRequestEvent,
+  UserInputRequestEvent,
+} from '../src/renderer/src/lib/transcript'
 import {
   ANSWER_SENDS_THE_FORM,
   userInputOffer,
@@ -72,21 +76,128 @@ describe('the sentence a card draws is the sentence the queue draws', () => {
   })
 })
 
-describe('every permission control a card can draw has its own sentence', () => {
-  it('every permission outcome says something, and no two say the same thing', () => {
-    const OUTCOMES = permissionOutcomeSchema.options
-    expect(OUTCOMES.length).toBeGreaterThan(1)
-    const said = OUTCOMES.map((outcome) =>
-      whatThisAnswerDoes({
-        kind: 'permission',
-        label: outcome,
-        decision: permissionDecisionFor(outcome),
-      }),
+describe('the line under a permission’s answer', () => {
+  const request = (over: Partial<PermissionRequestEvent> = {}): PermissionRequestEvent => ({
+    type: 'permission_request',
+    id: 'req_1',
+    kind: 'command',
+    action: 'Bash',
+    detail: 'git commit',
+    ...over,
+    scope: {
+      cwd: '/work',
+      paths: [],
+      networkHosts: [],
+      persistence: 'always',
+      amendments: [],
+      availableDecisions: permissionOutcomeSchema.options,
+      underDisclosed: false,
+      ...over.scope,
+    },
+  })
+  const granting = (grants: PermissionRequestEvent['scope']['grants']) =>
+    request({ scope: { ...request().scope, grants } })
+
+  it('says something else for each answer; stopping says it all in its label', () => {
+    const said = permissionOutcomeSchema.options.map((outcome) =>
+      whatAPressDoes(outcome, request()),
     )
-    said.forEach((says, index) =>
-      expect(says.trim(), `nothing is said about ${OUTCOMES[index]}`).not.toBe(''),
+    expect(new Set(said).size).toBe(said.length)
+    expect(said.filter((says) => says === null)).toHaveLength(1)
+    expect(whatAPressDoes('cancel', request())).toBeNull()
+    expect(answerLabel('cancel', request())).toBe('Stop the agent')
+  })
+
+  it('never says the agent stops where it goes on', () => {
+    const goesOn = request({ cancelStopsNothing: true })
+    expect(answerLabel('cancel', goesOn)).toBe('Cancel request')
+    expect(whatAPressDoes('cancel', goesOn)).toBe('The agent goes on.')
+    expect(whatAPressDoes('deny', goesOn)).toBe('Not this time.')
+  })
+
+  it('says of an answer for the conversation that it ends with a pause, where that was tried', () => {
+    const here = request({
+      scope: { grants: { allow_for_session: [{ kind: 'directory', path: '/b' }] } } as never,
+    })
+    const says = (provider: 'claude' | 'codex' | null) =>
+      whatAPressDoes('allow_for_session', here, null, provider)
+    expect(says('claude')).toBe(
+      'In this conversation: working in /b. After a longer pause it asks again.',
     )
-    expect(new Set(said).size).toBe(OUTCOMES.length)
+    expect(says('codex')).toBe('In this conversation: working in /b.')
+    expect(says(null)).toBe('In this conversation: working in /b.')
+  })
+
+  it('says that the agent stops at Deny where its provider ends the turn', () => {
+    expect(whatAPressDoes('deny', request({ denyEndsTheTurn: true }))).toBe(
+      'Not this time, and the agent stops.',
+    )
+  })
+
+  it.each([
+    [
+      'a command by its start, without the folders of its program',
+      {
+        allow_always: [{ kind: 'command-prefix', prefix: ['C:\\Git\\bin\\git.exe', 'commit'] }],
+        alwaysFor: 'this-agent',
+      },
+      'From now on for Ada, commands starting with git.exe commit.',
+    ],
+    [
+      'a long start in full',
+      { allow_always: [{ kind: 'command-prefix', prefix: ['git', 'push', 'x'.repeat(80)] }] },
+      `From now on, commands starting with git push ${'x'.repeat(80)}.`,
+    ],
+    [
+      'the command above it, where the rule is all of it',
+      { allow_always: [{ kind: 'command-prefix', prefix: ['/bin/bash', '-lc', 'git commit'] }] },
+      'From now on, this command, and any that starts with the whole of it.',
+      `/bin/bash -lc "git commit"`,
+    ],
+    [
+      'a rule for this folder, and what else it opens in this conversation',
+      {
+        allow_always: [{ kind: 'tool', tool: 'Bash', content: 'npm run test:*' }],
+        allow_for_session: [
+          { kind: 'mode', mode: 'acceptEdits' },
+          { kind: 'directory', path: '/work' },
+        ],
+        alwaysFor: 'this-folder',
+      },
+      'From now on in this folder: commands starting with npm run test. In this conversation also: edits in its working folders, without asking.',
+    ],
+    [
+      'nothing more where only its own folder is added',
+      {
+        allow_always: [{ kind: 'tool', tool: 'Bash', content: 'ls -la' }],
+        allow_for_session: [{ kind: 'directory', path: '/work/' }],
+        alwaysFor: 'this-folder',
+      },
+      'From now on in this folder: the command ls -la.',
+    ],
+    [
+      'a tool, for the agent by name',
+      {
+        allow_always: [{ kind: 'tool', server: 'mail', tool: 'send' }],
+        alwaysFor: 'this-agent',
+      },
+      'From now on for Ada: every send call on mail.',
+    ],
+    [
+      'the pages of one site',
+      {
+        allow_always: [{ kind: 'tool', tool: 'WebFetch', content: 'domain:example.com' }],
+        alwaysFor: 'this-folder',
+      },
+      'From now on in this folder: reading web pages on example.com.',
+    ],
+    ['a rule nobody named', undefined, 'From now on: what the provider’s rule covers.'],
+  ] as const)('Always allow says %s', (_, grants, says, detail: string = 'git commit') => {
+    const asked = {
+      ...granting(grants as PermissionRequestEvent['scope']['grants']),
+      detail,
+    }
+    expect(whatAPressDoes('allow_always', asked, 'Ada')).toBe(says)
   })
 })
 
@@ -94,15 +205,15 @@ describe('the Codex agent-tool card offers Cancel', () => {
   const AGENT_TOOL_OFFER = ['allow', ...ALWAYS_HONOURED] as const
 
   it('Cancel is in the row a surface draws for that card, and no session-wide grant', () => {
-    const { row, wide } = permissionOffer(AGENT_TOOL_OFFER, 'spawn_agent')
+    const { row } = permissionOffer(AGENT_TOOL_OFFER)
     expect(row).toContain('cancel')
     expect(row).toContain('deny')
     expect(row).toContain('allow')
     expect(row).not.toContain('allow_for_session')
-    expect(wide).toBeNull()
+    expect(row).not.toContain('allow_all_for_session')
   })
 
   it('a set without cancel draws no Cancel', () => {
-    expect(permissionOffer(['allow', 'deny'], 'spawn_agent').row).not.toContain('cancel')
+    expect(permissionOffer(['allow', 'deny']).row).not.toContain('cancel')
   })
 })

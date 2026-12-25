@@ -6,7 +6,7 @@ import { mount, unmountAll } from './harness'
 
 afterEach(unmountAll)
 
-const letter = JSON.stringify({ to: 'Ines', text: 'The oven opens at seven. '.repeat(200) })
+const letter = JSON.stringify({ to: 'Ines', text: 'The oven opens at seven. '.repeat(400) })
 
 const item: PermissionItem & { at: number } = {
   kind: 'permission',
@@ -37,30 +37,25 @@ it.each([
   ['in the conversation', false, 900],
   ['under Waiting on you', true, 900],
   ['on a phone', true, 360],
-])(
-  'a long request %s wraps, scrolls down to its end and leaves the answers in view',
-  (_, compact, width) => {
-    const page = defineComponent({
-      setup: () => () =>
-        h('div', { style: `width: ${String(width)}px` }, h(PermissionCard, { item, compact })),
-    })
-    const view = mount(page, {}, { width, height: 700 })
-    const block = view.q('permission-detail')
-    expect(block.textContent).toBe(letter)
-    expect(block.scrollWidth).toBeLessThanOrEqual(block.clientWidth + 1)
-    expect(block.scrollHeight).toBeGreaterThan(block.clientHeight)
-    block.scrollTop = block.scrollHeight
-    expect(block.scrollTop + block.clientHeight).toBeGreaterThanOrEqual(block.scrollHeight - 1)
-    if (compact) expect(block.clientHeight).toBeLessThan(140)
-    const allow = view.q('permission-allow').getBoundingClientRect()
-    expect(allow.top - block.getBoundingClientRect().bottom).toBeLessThan(200)
-  },
-)
+])('a long request %s wraps, and opened it scrolls down to its end', async (_, bare, width) => {
+  const page = defineComponent({
+    setup: () => () =>
+      h('div', { style: `width: ${String(width)}px` }, h(PermissionCard, { item, bare })),
+  })
+  const view = mount(page, {}, { width, height: 700 })
+  const block = view.q('permission-detail')
+  expect(block.textContent).toBe(letter)
+  expect(block.scrollWidth).toBeLessThanOrEqual(block.clientWidth + 1)
+  await expect.poll(() => view.all('cut-text-more')).toHaveLength(1)
+  view.q('cut-text-more').click()
+  await expect.poll(() => view.all('cut-text-more')).toEqual([])
+  block.scrollTop = block.scrollHeight
+  expect(block.scrollTop + block.clientHeight).toBeGreaterThanOrEqual(block.scrollHeight - 1)
+})
 
 it('under Waiting on you nothing is cut at the corners, where the card has no frame', () => {
   const page = defineComponent({
-    setup: () => () =>
-      h('div', { style: 'width: 400px' }, h(PermissionCard, { item, compact: true })),
+    setup: () => () => h('div', { style: 'width: 400px' }, h(PermissionCard, { item, bare: true })),
   })
   const view = mount(page, {}, { width: 400, height: 700 })
   const card = view.q('permission-card')

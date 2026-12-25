@@ -149,11 +149,11 @@ const CRITERION_20 = {
     // 🔴 **480 · all four narrow outcomes, in the source-derived offer order.** This rehearsal
     // pins the words its synthetic row renders.
     effects: [
-      'the agent may do this once',
-      // ⚑ 736 · R94 — the CLI's own rule for the ask, no longer *"the same thing again"*.
-      'allows this and what the provider’s rule covers for this conversation',
-      'the agent is refused this one thing',
-      'the whole turn is asked to stop, and this request is refused',
+      'This once.',
+      'In this conversation: what the provider’s rule covers.',
+      'Not this time.',
+      // Its label says it all: Stop the agent.
+      '',
     ],
   },
 } as const satisfies Readonly<

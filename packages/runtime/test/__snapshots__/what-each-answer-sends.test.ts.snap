@@ -1,0 +1,747 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Claude Code > a command 1`] = `
+{
+  "allow": {
+    "behavior": "allow",
+  },
+  "allow_all_for_session": {
+    "behavior": "allow",
+    "decisionClassification": "user_permanent",
+    "updatedPermissions": [
+      {
+        "behavior": "allow",
+        "destination": "session",
+        "rules": [
+          {
+            "toolName": "Bash",
+          },
+        ],
+        "type": "addRules",
+      },
+    ],
+  },
+  "allow_always": {
+    "kept": {
+      ".claude/settings.local.json": "{
+  "permissions": {
+    "allow": [
+      "Bash(make build *)"
+    ]
+  }
+}
+",
+    },
+    "told": {
+      "behavior": "allow",
+      "decisionClassification": "user_permanent",
+      "updatedPermissions": [
+        {
+          "behavior": "allow",
+          "destination": "session",
+          "rules": [
+            {
+              "ruleContent": "make build *",
+              "toolName": "Bash",
+            },
+          ],
+          "type": "addRules",
+        },
+      ],
+    },
+  },
+  "allow_for_session": {
+    "behavior": "allow",
+    "decisionClassification": "user_permanent",
+    "updatedPermissions": [
+      {
+        "behavior": "allow",
+        "destination": "session",
+        "rules": [
+          {
+            "ruleContent": "make build *",
+            "toolName": "Bash",
+          },
+        ],
+        "type": "addRules",
+      },
+    ],
+  },
+  "cancel": {
+    "behavior": "deny",
+    "interrupt": true,
+    "message": "cancelled by user",
+  },
+  "deny": {
+    "behavior": "deny",
+    "message": "denied by user",
+  },
+  "offered": [
+    "allow",
+    "allow_for_session",
+    "allow_all_for_session",
+    "allow_always",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`Claude Code > a command in a folder somebody named 1`] = `
+{
+  "allow": {
+    "behavior": "allow",
+  },
+  "allow_all_for_session": {
+    "behavior": "allow",
+    "decisionClassification": "user_permanent",
+    "updatedPermissions": [
+      {
+        "behavior": "allow",
+        "destination": "session",
+        "rules": [
+          {
+            "toolName": "Bash",
+          },
+        ],
+        "type": "addRules",
+      },
+    ],
+  },
+  "allow_always": {
+    "behavior": "allow",
+    "decisionClassification": "user_permanent",
+    "updatedPermissions": [
+      {
+        "behavior": "allow",
+        "destination": "localSettings",
+        "rules": [
+          {
+            "ruleContent": "make build *",
+            "toolName": "Bash",
+          },
+        ],
+        "type": "addRules",
+      },
+      {
+        "behavior": "allow",
+        "destination": "session",
+        "rules": [
+          {
+            "ruleContent": "make build *",
+            "toolName": "Bash",
+          },
+        ],
+        "type": "addRules",
+      },
+    ],
+  },
+  "allow_for_session": {
+    "behavior": "allow",
+    "decisionClassification": "user_permanent",
+    "updatedPermissions": [
+      {
+        "behavior": "allow",
+        "destination": "session",
+        "rules": [
+          {
+            "ruleContent": "make build *",
+            "toolName": "Bash",
+          },
+        ],
+        "type": "addRules",
+      },
+    ],
+  },
+  "cancel": {
+    "behavior": "deny",
+    "interrupt": true,
+    "message": "cancelled by user",
+  },
+  "deny": {
+    "behavior": "deny",
+    "message": "denied by user",
+  },
+  "offered": [
+    "allow",
+    "allow_for_session",
+    "allow_all_for_session",
+    "allow_always",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`Claude Code > a file elsewhere 1`] = `
+{
+  "allow": {
+    "behavior": "allow",
+  },
+  "allow_all_for_session": "refused",
+  "allow_always": "refused",
+  "allow_for_session": {
+    "behavior": "allow",
+    "decisionClassification": "user_permanent",
+    "updatedPermissions": [
+      {
+        "behavior": "allow",
+        "destination": "session",
+        "rules": [
+          {
+            "ruleContent": "//elsewhere/**",
+            "toolName": "Read",
+          },
+        ],
+        "type": "addRules",
+      },
+    ],
+  },
+  "cancel": {
+    "behavior": "deny",
+    "interrupt": true,
+    "message": "cancelled by user",
+  },
+  "deny": {
+    "behavior": "deny",
+    "message": "denied by user",
+  },
+  "offered": [
+    "allow",
+    "allow_for_session",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`Claude Code > a new file 1`] = `
+{
+  "allow": {
+    "behavior": "allow",
+  },
+  "allow_all_for_session": "refused",
+  "allow_always": "refused",
+  "allow_for_session": {
+    "behavior": "allow",
+    "decisionClassification": "user_permanent",
+    "updatedPermissions": [
+      {
+        "destination": "session",
+        "mode": "acceptEdits",
+        "type": "setMode",
+      },
+    ],
+  },
+  "cancel": {
+    "behavior": "deny",
+    "interrupt": true,
+    "message": "cancelled by user",
+  },
+  "deny": {
+    "behavior": "deny",
+    "message": "denied by user",
+  },
+  "offered": [
+    "allow",
+    "allow_for_session",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`Claude Code > a server’s tool 1`] = `
+{
+  "allow": {
+    "behavior": "allow",
+  },
+  "allow_all_for_session": {
+    "behavior": "allow",
+    "decisionClassification": "user_permanent",
+    "updatedPermissions": [
+      {
+        "behavior": "allow",
+        "destination": "session",
+        "rules": [
+          {
+            "toolName": "mcp__mail__send",
+          },
+        ],
+        "type": "addRules",
+      },
+    ],
+  },
+  "allow_always": "refused",
+  "allow_for_session": "refused",
+  "cancel": {
+    "behavior": "deny",
+    "interrupt": true,
+    "message": "cancelled by user",
+  },
+  "deny": {
+    "behavior": "deny",
+    "message": "denied by user",
+  },
+  "offered": [
+    "allow",
+    "allow_all_for_session",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`Claude Code > a web page 1`] = `
+{
+  "allow": {
+    "behavior": "allow",
+  },
+  "allow_all_for_session": {
+    "behavior": "allow",
+    "decisionClassification": "user_permanent",
+    "updatedPermissions": [
+      {
+        "behavior": "allow",
+        "destination": "session",
+        "rules": [
+          {
+            "toolName": "WebFetch",
+          },
+        ],
+        "type": "addRules",
+      },
+    ],
+  },
+  "allow_always": "refused",
+  "allow_for_session": "refused",
+  "cancel": {
+    "behavior": "deny",
+    "interrupt": true,
+    "message": "cancelled by user",
+  },
+  "deny": {
+    "behavior": "deny",
+    "message": "denied by user",
+  },
+  "offered": [
+    "allow",
+    "allow_all_for_session",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`Codex > a change of files 1`] = `
+{
+  "allow": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "accept",
+      },
+    },
+    "stops": [],
+  },
+  "allow_all_for_session": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "decline",
+      },
+    },
+    "stops": [],
+  },
+  "allow_always": "refused",
+  "allow_for_session": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "acceptForSession",
+      },
+    },
+    "stops": [],
+  },
+  "cancel": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "cancel",
+      },
+    },
+    "stops": [],
+  },
+  "deny": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "decline",
+      },
+    },
+    "stops": [],
+  },
+  "offered": [
+    "allow",
+    "allow_for_session",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`Codex > a command 1`] = `
+{
+  "allow": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "accept",
+      },
+    },
+    "stops": [],
+  },
+  "allow_all_for_session": "refused",
+  "allow_always": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": {
+          "acceptWithExecpolicyAmendment": {
+            "execpolicy_amendment": [
+              "git",
+              "commit",
+            ],
+          },
+        },
+      },
+    },
+    "stops": [],
+  },
+  "allow_for_session": "refused",
+  "cancel": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "cancel",
+      },
+    },
+    "stops": [],
+  },
+  "deny": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "decline",
+      },
+    },
+    "stops": [],
+  },
+  "offered": [
+    "allow",
+    "allow_always",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`Codex > a command, for the session too 1`] = `
+{
+  "allow": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "accept",
+      },
+    },
+    "stops": [],
+  },
+  "allow_all_for_session": "refused",
+  "allow_always": "refused",
+  "allow_for_session": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "acceptForSession",
+      },
+    },
+    "stops": [],
+  },
+  "cancel": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "cancel",
+      },
+    },
+    "stops": [],
+  },
+  "deny": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "decision": "decline",
+      },
+    },
+    "stops": [],
+  },
+  "offered": [
+    "allow",
+    "allow_for_session",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`Codex > a server’s tool 1`] = `
+{
+  "allow": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "_meta": null,
+        "action": "accept",
+        "content": {},
+      },
+    },
+    "stops": [],
+  },
+  "allow_all_for_session": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "_meta": {
+          "persist": "session",
+        },
+        "action": "accept",
+        "content": {},
+      },
+    },
+    "stops": [],
+  },
+  "allow_always": {
+    "kept": {
+      "brobot-kept-tool-approvals.json": "{
+  "always": [
+    {
+      "server": "mail",
+      "url": "http://127.0.0.1:7723/mcp",
+      "tool": "send"
+    }
+  ]
+}
+",
+    },
+    "told": {
+      "answer": {
+        "id": 7,
+        "result": {
+          "_meta": {
+            "persist": "always",
+          },
+          "action": "accept",
+          "content": {},
+        },
+      },
+      "stops": [],
+    },
+  },
+  "allow_for_session": "refused",
+  "cancel": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "_meta": null,
+        "action": "cancel",
+        "content": null,
+      },
+    },
+    "stops": [],
+  },
+  "deny": {
+    "answer": {
+      "id": 7,
+      "result": {
+        "_meta": null,
+        "action": "decline",
+        "content": null,
+      },
+    },
+    "stops": [],
+  },
+  "offered": [
+    "allow",
+    "allow_all_for_session",
+    "allow_always",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`OpenCode > a change of files 1`] = `
+{
+  "allow": {
+    "alsoTold": [],
+    "answer": {
+      "id": 7,
+      "result": {
+        "outcome": {
+          "optionId": "once",
+          "outcome": "selected",
+        },
+      },
+    },
+  },
+  "allow_all_for_session": "refused",
+  "allow_always": "refused",
+  "allow_for_session": "refused",
+  "cancel": {
+    "alsoTold": [
+      {
+        "method": "session/cancel",
+        "params": {
+          "sessionId": "ses_1",
+        },
+      },
+    ],
+    "answer": {
+      "id": 7,
+      "result": {
+        "outcome": {
+          "outcome": "cancelled",
+        },
+      },
+    },
+  },
+  "deny": {
+    "alsoTold": [],
+    "answer": {
+      "id": 7,
+      "result": {
+        "outcome": {
+          "optionId": "reject",
+          "outcome": "selected",
+        },
+      },
+    },
+  },
+  "offered": [
+    "allow",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`OpenCode > a command 1`] = `
+{
+  "allow": {
+    "alsoTold": [],
+    "answer": {
+      "id": 7,
+      "result": {
+        "outcome": {
+          "optionId": "once",
+          "outcome": "selected",
+        },
+      },
+    },
+  },
+  "allow_all_for_session": "refused",
+  "allow_always": "refused",
+  "allow_for_session": "refused",
+  "cancel": {
+    "alsoTold": [
+      {
+        "method": "session/cancel",
+        "params": {
+          "sessionId": "ses_1",
+        },
+      },
+    ],
+    "answer": {
+      "id": 7,
+      "result": {
+        "outcome": {
+          "outcome": "cancelled",
+        },
+      },
+    },
+  },
+  "deny": {
+    "alsoTold": [],
+    "answer": {
+      "id": 7,
+      "result": {
+        "outcome": {
+          "optionId": "reject",
+          "outcome": "selected",
+        },
+      },
+    },
+  },
+  "offered": [
+    "allow",
+    "deny",
+    "cancel",
+  ],
+}
+`;
+
+exports[`OpenCode > a server’s tool 1`] = `
+{
+  "allow": {
+    "alsoTold": [],
+    "answer": {
+      "id": 7,
+      "result": {
+        "outcome": {
+          "optionId": "once",
+          "outcome": "selected",
+        },
+      },
+    },
+  },
+  "allow_all_for_session": "refused",
+  "allow_always": "refused",
+  "allow_for_session": "refused",
+  "cancel": {
+    "alsoTold": [
+      {
+        "method": "session/cancel",
+        "params": {
+          "sessionId": "ses_1",
+        },
+      },
+    ],
+    "answer": {
+      "id": 7,
+      "result": {
+        "outcome": {
+          "outcome": "cancelled",
+        },
+      },
+    },
+  },
+  "deny": {
+    "alsoTold": [],
+    "answer": {
+      "id": 7,
+      "result": {
+        "outcome": {
+          "optionId": "reject",
+          "outcome": "selected",
+        },
+      },
+    },
+  },
+  "offered": [
+    "allow",
+    "deny",
+    "cancel",
+  ],
+}
+`;

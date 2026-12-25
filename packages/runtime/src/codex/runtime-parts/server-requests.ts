@@ -420,7 +420,7 @@ function aToolApprovalsGrants(
           allow_always: [rule],
           ...(providerHome === undefined
             ? {}
-            : { alwaysFile: keptToolApprovalsFile(providerHome) }),
+            : { alwaysFile: keptToolApprovalsFile(providerHome), alwaysFor: 'this-agent' }),
         }
       : {}),
   }

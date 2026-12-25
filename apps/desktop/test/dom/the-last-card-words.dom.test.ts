@@ -26,14 +26,13 @@ import { mount, visible, windowCleanup, type Mounted } from './harness'
  * ⚑ **The ruling** (`739` F-1): *"a surface that offers the choices offers
  * ALL of them. Where Always allow is a one-click answer (Home, the person's queue), Allow for this
  * conversation is too. Neither is card-only while the other is not."* ⚑ **F-7**: a settled card's
- * `persistence` row shows what WAS granted. ⚑ **F-8**: the wholesale warning says *for this
- * conversation*, matching its button.
+ * `persistence` row shows what WAS granted.
  *
  * | § | surface | 🔴 subject | ⚑ control, one fact over |
  * |---|---|---|---|
- * | 1 | Home's row, at the pane's width (972 px) | the wholesale grant is the LAST button, its warning drawn whole inside it between its word and its line | a card with no wholesale grant: five buttons, no warning |
+ * | 1 | Home's row, at the pane's width (972 px) | the wholesale grant stands apart, below every other answer, its reach drawn whole under its word | a card with no wholesale grant: five buttons |
  * | 2 | the settled card, its body open | answered *Approve*, `persistence` reads `once`, drawn | the same card pending reads `always` |
- * | 3 | the pending card | the warning over the wholesale grant says *for this conversation*, drawn whole | its button, which already said so |
+ * | 3 | the pending card | the wholesale grant wears its sign, and not the expected answer's fill | *Approve*, which has that fill |
  *
  * ⚑ **The card is `claude-runtime.test.ts`' `make build` offer** (740 · R99) — the render twin's
  * (`the-last-card-words.render.test.ts`), which carries the queue's half and the payloads.
@@ -125,6 +124,9 @@ async function home(row: AttentionRequest): Promise<Mounted> {
   const m = mount(AttentionQueue, { requests: [row], now: AT + 60_000 }, { width: PANE_W })
   await nextTick()
   await drawnReady()
+  // In a list the wider answers wait behind one press.
+  m.q('permission-more-answers').click()
+  await nextTick()
   return m
 }
 
@@ -147,14 +149,12 @@ async function aCard(item: PermissionItem): Promise<Mounted> {
 
 const text = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 
-const THE_WARNING = '⚠ Allows any Bash command for this conversation, without asking again.'
-
 describe('Home uses the conversation permission card', () => {
   const actions = (m: Mounted): HTMLElement[] => [
     ...m.host.querySelectorAll<HTMLElement>('[data-permission-decision]'),
   ]
 
-  it('draws the wholesale grant last, with its scope and effect', async () => {
+  it('draws the wholesale grant apart, below everything else, saying its reach', async () => {
     const row = homeRow(makeBuild())
     const m = await home(row)
     expect(actions(m).map((one) => text(one.querySelector('strong')!))).toEqual([
@@ -162,49 +162,36 @@ describe('Home uses the conversation permission card', () => {
       'Allow for this conversation',
       'Always allow',
       'Deny',
-      'Cancel turn',
-      'Allow every Bash call for this conversation',
+      'Stop the agent',
+      '⚠ Allow all for this conversation',
     ])
-    const wide = actions(m).at(-1)!
-    const warning = m.q('permission-wide-warning')
-    expect(wide.getAttribute('aria-describedby')).toBe(warning.id)
-    expect(warning.nextElementSibling).toBe(wide)
-    expect(text(warning)).toBe(THE_WARNING)
     const effect = m.q('permission-does-allow_all_for_session')
-    expect(text(effect)).toBe('the agent may do anything of this kind for this conversation')
-    for (const el of [wide, warning]) {
-      expect(visible(el)).toBe(true)
-      assertDrawn(el, 'the conversation’s wholesale grant on Home', m.host)
-    }
-    const ink = (el: Element): string => getComputedStyle(el).color
-    expect(ink(warning)).toBe(ink(m.q('permission-under-disclosed')))
-    expect(ink(warning)).not.toBe(ink(effect))
-    expect(m.all('permission-wide-warning')).toHaveLength(1)
-    expect(text(m.host)).not.toContain('is not offered here')
-    expect(answerFor(row.decisions.at(-1)!)).toEqual({
+    expect(text(effect)).toBe(
+      'In this conversation: nearly any command. After a longer pause it asks again.',
+    )
+    expect(visible(effect)).toBe(true)
+    assertDrawn(effect, 'the reach of the conversation’s wholesale grant on Home', m.host)
+    const below = (one: string, other: string): number =>
+      m.q(one).getBoundingClientRect().top - m.q(other).getBoundingClientRect().bottom
+    const between = below('permission-cancel', 'permission-allow_always')
+    expect(between).toBeGreaterThanOrEqual(0)
+    expect(below('permission-allow_all_for_session', 'permission-cancel')).toBeGreaterThan(
+      between + 8,
+    )
+    expect(answerFor(row.decisions[5]!)).toEqual({
       permission: { outcome: 'allow_all_for_session' },
     })
   })
 
-  it('dims the grant and its warning while the answer is on its way', async () => {
-    const m = await home({ ...homeRow(makeBuild()), sent: true })
-    const wide = actions(m).at(-1)! as HTMLButtonElement
-    expect(wide.disabled).toBe(true)
-    const warning = m.q('permission-wide-warning')
-    expect(getComputedStyle(warning).opacity).toBe(getComputedStyle(wide).opacity)
-    expect(Number(getComputedStyle(warning).opacity)).toBeLessThan(1)
-  })
-
-  it('omits the wholesale grant and its warning when the request does not offer it', async () => {
+  it('omits the wholesale grant when the request does not offer it', async () => {
     const m = await home(homeRow(makeBuild(NO_WIDE)))
     expect(actions(m).map((one) => text(one.querySelector('strong')!))).toEqual([
       'Approve',
       'Allow for this conversation',
       'Always allow',
       'Deny',
-      'Cancel turn',
+      'Stop the agent',
     ])
-    expect(m.all('permission-wide-warning')).toEqual([])
   })
 })
 
@@ -230,20 +217,13 @@ describe('§2 · `739` F-7 — the settled card’s `persistence` is what the an
   })
 })
 
-describe('§3 · `739` F-8 — the wholesale warning says *for this conversation*', () => {
-  it('🔴 the pending card’s warning over the wholesale grant — drawn whole', async () => {
+describe('§3 · the pending card', () => {
+  it('sets the wholesale grant apart by its sign and its words, never as the expected answer', async () => {
     const m = await aCard(cardItem(makeBuild()))
-    const warning = m.q('permission-wide-warning')
-    // ⛔ What `main` draws: *… for the rest of this session — not just this one. …*.
-    expect(text(warning)).toBe(THE_WARNING)
-    expect(visible(warning)).toBe(true)
-    assertDrawn(warning, 'the wholesale warning', m.host)
-  })
-
-  it('⚑ THE CONTROL — its button already said *for this conversation*', async () => {
-    const m = await aCard(cardItem(makeBuild()))
-    expect(text(m.q('permission-allow_all_for_session').querySelector('strong')!)).toBe(
-      'Allow every Bash call for this conversation',
-    )
+    const wide = m.q('permission-allow_all_for_session')
+    expect(text(wide.querySelector('strong')!)).toBe('⚠ Allow all for this conversation')
+    const fill = (el: Element): string => getComputedStyle(el).backgroundColor
+    expect(fill(wide)).not.toBe(fill(m.q('permission-allow')))
+    expect(wide.classList.contains('approve')).toBe(false)
   })
 })

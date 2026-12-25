@@ -453,7 +453,7 @@ describe('the person’s queue says what the provider’s marks say', () => {
 
     const markedButtons = buttonsOf(markedMarkup)
     // The request's own answers first, in the card's order; Cancel is under more options.
-    expect(markedButtons.map((one) => one.label)).toEqual(['Deny', 'Cancel turn', 'Approve'])
+    expect(markedButtons.map((one) => one.label)).toEqual(['Deny', 'Stop the agent', 'Approve'])
     expect(markedButtons.filter((one) => one.deny)).toEqual([])
 
     // Same render: the unmarked row draws no marks, and its refusals are dimmed.
@@ -463,7 +463,7 @@ describe('the person’s queue says what the provider’s marks say', () => {
     expect(plainButtons).toEqual([
       { label: 'Approve', deny: false },
       { label: 'Deny', deny: true },
-      { label: 'Cancel turn', deny: true },
+      { label: 'Stop the agent', deny: true },
     ])
   })
 })

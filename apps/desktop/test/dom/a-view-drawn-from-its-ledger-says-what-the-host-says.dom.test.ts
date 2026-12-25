@@ -245,7 +245,7 @@ describe('the composer of a view drawn from its ledger', () => {
     await typeInto(m, WORDS)
     expect(isDisabled(m.q('send-prompt'))).toBe(false)
     expect(m.all('interrupt-session')).toHaveLength(0)
-    expect(words(m.q('composer-hint'))).not.toContain('Answer the request above')
+    expect(words(m.q('composer-hint'))).not.toContain('Esc stops the agent.')
     m.q('send-prompt').click()
     await settle()
     expect(seen.sent).toHaveLength(1)
@@ -260,7 +260,7 @@ describe('the composer of a view drawn from its ledger', () => {
     // the way to send is not.
     expect(visible(control.m.q('interrupt-session'))).toBe(true)
     expect(control.m.all('send-prompt')).toHaveLength(0)
-    expect(words(control.m.q('composer-hint'))).toContain('Answer the request above to continue')
+    expect(words(control.m.q('composer-hint'))).toContain('Esc stops the agent.')
     expect(control.seen.sent).toHaveLength(0)
   })
 

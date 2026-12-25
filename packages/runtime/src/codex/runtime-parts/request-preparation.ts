@@ -58,13 +58,14 @@ export function prepareApprovalRequest(
   params: unknown,
   patches: PatchTargets,
   providerHome: string,
+  agentFolder: string,
   permissions: RequestBroker<PermissionDecision>,
   requestStates: Map<string, RequestState>,
   approvals: ApprovalModeSwitch,
   emit: (event: RuntimeEvent) => void,
 ) {
   const targets = kind === 'file' ? patches.for(params) : []
-  const details = approvalDetails(kind, params, targets, providerHome)
+  const details = approvalDetails(kind, params, targets, providerHome, agentFolder)
   const { allowed, alwaysAnswer } = details
   const reservation = permissions.reserve(requestKey(id))
   if (!reservation.accepted) {

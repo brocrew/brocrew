@@ -324,6 +324,7 @@ describe('723 · a press that stops nothing says so, and R80’s card reaches th
       server: 'brobot723',
       tool: 'note_it',
       parameters: [{ name: 'note', value: 'one' }],
+      listsTheWholeCall: true,
     })
     // ⚑ 736 · R95 — Codex offered `always`, so the card offers *Always allow* too…
     expect(card?.scope.availableDecisions).toEqual([
@@ -340,6 +341,7 @@ describe('723 · a press that stops nothing says so, and R80’s card reaches th
       allow_all_for_session: [{ kind: 'tool', tool: 'note_it', server: 'brobot723', listedAs }],
       allow_always: [{ kind: 'tool', tool: 'note_it', server: 'brobot723', listedAs }],
       alwaysFile: join(server.home, 'brobot-kept-tool-approvals.json'),
+      alwaysFor: 'this-agent',
     })
     await host.respondPermission(id, 'number:60', { outcome: 'allow_all_for_session' }, window)
     expect(server.responses).toEqual([

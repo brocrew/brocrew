@@ -332,6 +332,8 @@ function candidates(
     if (!el) continue
     const style = getComputedStyle(el)
     if (style.visibility !== 'visible' || see(style.color).a === 0) continue
+    // A closed <details> keeps its text's boxes and draws none of it.
+    if (!el.checkVisibility()) continue
     const opacity = drawnOpacity(el)
     if (opacity === 0) continue
     const rects = inkRects(node as Text)

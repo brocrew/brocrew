@@ -21,7 +21,6 @@ import { toWireEvent } from '../src/main/runtime/event-wire'
 import AttentionQueue from '../src/renderer/src/components/AttentionQueue.vue'
 import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
-import { permissionDecisionFor } from '../src/renderer/src/lib/permission-offer'
 import {
   acceptEvent,
   createSessionRecord,
@@ -32,7 +31,6 @@ import {
   createTranscript,
   type PermissionItem,
 } from '../src/renderer/src/lib/transcript'
-import { type AttentionDecision } from '../src/renderer/src/lib/user-input-offer'
 import { type CreatedSession, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import {
   aHostOverScriptedCodex,
@@ -267,7 +265,11 @@ export function composedToolCard(
     ...(approval.offersAlways
       ? // ⚑ The file's name typed, not imported: a double that imported it would not load on
         // `main`, and §0's flips would be RED by a missing module rather than by what they assert.
-        { allow_always: [rule], alwaysFile: join(home, 'brobot-kept-tool-approvals.json') }
+        {
+          allow_always: [rule],
+          alwaysFile: join(home, 'brobot-kept-tool-approvals.json'),
+          alwaysFor: 'this-agent' as const,
+        }
       : {}),
   }
   return {
@@ -282,7 +284,7 @@ export function composedToolCard(
       server: approval.serverName,
       tool,
       parameters: [...approval.parameters],
-      ...(approval.parametersOmitted > 0 ? { parametersOmitted: approval.parametersOmitted } : {}),
+      ...(approval.listsTheWholeCall ? { listsTheWholeCall: true as const } : {}),
     },
     scope: {
       paths: [],
@@ -385,11 +387,11 @@ export const words = (markup: string): string =>
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** ⚑ Every text a `data-cy` element holds, decoded, in document order — the element's own text only. */
+/** ⚑ Every text a `data-cy` element holds, decoded, in document order, up to the first tag that closes. */
 export const textsOf = (markup: string, cy: string): string[] =>
   [
     ...shown(markup).matchAll(new RegExp(`data-cy="${escapeRegExp(cy)}"[^>]*>([\\s\\S]*?)</`, 'g')),
-  ].map((one) => decode(one[1]!.trim()).replace(/\s+/g, ' '))
+  ].map((one) => decode(one[1]!.replace(/<[^>]+>/g, '').trim()).replace(/\s+/g, ' '))
 
 /** ⚑ Where an element starts in the markup, or `-1`. */
 export const at = (markup: string, cy: string): number => shown(markup).indexOf(`data-cy="${cy}"`)
@@ -423,22 +425,9 @@ export const withoutR95 = (markup: string): string =>
     .replace(/<button[^>]*data-cy="permission-allow_always"[\s\S]*?<\/button>/g, '')
     .replace(/<dd[^>]*data-cy="permission-persistence"[^>]*>[\s\S]*?<\/dd>/g, '')
 
-/** ⚑ The kind chip in the card's frozen header. */
-export const kindOf = (markup: string): string | undefined =>
-  /class="kind"[^>]*>([^<]*)</.exec(shown(markup))?.[1]?.trim()
-
-/** ⚑ A decision exactly as the card's own `saysOf` hands it over, for an unmarked outcome. */
-export const plain = (
-  outcome: PermissionOutcome,
-): Extract<AttentionDecision, { kind: 'permission' }> => ({
-  kind: 'permission',
-  label: outcome,
-  decision: permissionDecisionFor(outcome),
-})
-
 /** ⚑ R81's words, pinned once as the ruling fixed them (`the request is cancelled; the turn is not asked to stop`). */
 // ⚑ 736 · R97 — *"the request is cancelled and the turn runs on"*, and R81's negation kept.
-export const R81_WORDS = 'cancels the request; the turn is not asked to stop'
+export const R81_WORDS = 'The agent goes on.'
 
 /** ⚑ The row Home draws for the conversation, off the real projection. */
 export function homeRow(record: SessionRecord): AttentionRequest {
