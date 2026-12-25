@@ -121,6 +121,30 @@ describe.each(['codex', 'claude'] as const)(
       await vi.waitFor(nothingRunsThere)
     })
 
+    it.each(['before', 'after'])(
+      'a background task ends while its server is still being asked, Resume %s the answer: nothing starts by itself',
+      async (resumed) => {
+        const answer = deferredRelease()
+        made.holdStatusReply(() => answer.promise)
+        await press()
+        const { keepsNotice } = made.start.mock.calls[1]![0]
+        expect(await keepsNotice!('The pots are watered.')).toBe(true)
+        if (resumed === 'before') await command({ kind: 'pause', act: 'resume' })
+        answer.release()
+        await vi.waitFor(nothingRunsThere)
+        await command({ kind: 'pause', act: 'resume' })
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        expect(send).not.toHaveBeenCalled()
+        expect(made.world.store.messagesWaitingIn(atRest)).toHaveLength(1)
+
+        await command({ kind: 'startAndSend', sessionId: atRest, text: 'And the lawn?' })
+        await vi.waitFor(() =>
+          expect(send.mock.calls.join()).toMatch(/The pots are watered\.[^]*And the lawn\?/),
+        )
+        expect(made.world.store.messagesWaitingIn(atRest)).toEqual([])
+      },
+    )
+
     it('one that answers is closed at once, while another is still being asked', async () => {
       const answer = deferredRelease()
       let asked = 0

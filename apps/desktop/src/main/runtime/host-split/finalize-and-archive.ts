@@ -57,6 +57,7 @@ interface FinalizeAndArchiveHost {
   forgetItsWakeUp(conversation: string): void
   handOnWhatItHeld(session: HostedSession): void
   hasRunnableMessagesWaitingIn(sessionId: string): boolean
+  startsATurn(sessionId: string, held: readonly QueuedMessage[]): boolean
   moveTheListing(): void
   moveThePersons(): void
   now(): number
@@ -235,7 +236,7 @@ export class FinalizeAndArchive {
       if (this.keptStopped(sessionId)) return
       // Only words that drive a turn start it; notices and a new brief wait for its next input.
       if (
-        this.host.heldAtAStop().get(sessionId)?.some(isRunnableHeldMessage) !== true &&
+        !this.host.startsATurn(sessionId, this.host.heldAtAStop().get(sessionId) ?? []) &&
         !this.host.hasRunnableMessagesWaitingIn(sessionId)
       )
         return

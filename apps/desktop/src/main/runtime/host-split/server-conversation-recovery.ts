@@ -152,7 +152,7 @@ export class ServerConversationRecovery {
    * A close is the last thing asked of it: its program started before, and no words have reached
    * it since. Those that wait go to its next program.
    */
-  private wasClosedSinceItsWords(sessionId: string): boolean {
+  wasClosedSinceItsWords(sessionId: string): boolean {
     const newest = this.deps.store.newestOfType
     const from = Math.max(
       newest?.(sessionId, 'launched')?.ordinal ?? 0,

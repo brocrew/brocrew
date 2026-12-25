@@ -164,6 +164,7 @@ interface QueuedDeliveriesHost {
   heldQueue(): Pick<
     HeldQueue,
     | 'theTurnItTakes'
+    | 'startsATurn'
     | 'readyToGo'
     | 'holdsQueued'
     | 'aCallersWordsGoNow'
@@ -243,7 +244,8 @@ export class QueuedDeliveries {
     this.host.dropObsoleteReconciliationNotices(session)
     this.host.letGoOfAContinuationNotForThisLife(session)
     const refused = session.refusedUnsent
-    if (!session.mailbox.some((one) => isRunnableHeldMessage(one) && !refused?.has(one.id))) return
+    const free = session.mailbox.filter((one) => !refused?.has(one.id))
+    if (!this.host.heldQueue().startsATurn(session.id, free)) return
     if (this.host.cutHoldsTheFirstBatch(session.id) && !session.mailbox.some(aPersonsOwn)) return
     const atItsLimit = this.host.itWaitsForItsLimit(session, false)
     // The host is deliberately putting a turn on this session right now, so the queue waits its

@@ -13,6 +13,7 @@ import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { pauseKeptIn } from '../src/main/update-settings'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 
 /**
  * The person's Pause, Stop now and Emergency stop. While paused, a running turn finishes, no new
@@ -372,6 +373,62 @@ describe('the person’s pause holds every turn', () => {
 
       expect(handles.size).toBe(started)
       expect(waiting(id)).toEqual([])
+    })
+
+    /** Kept after Stop now, and still there after Resume. */
+    const keptAfterAStop = async (host: RuntimeHost): Promise<string> => {
+      const id = await aRunningTurn(host)
+      await host.pause('stopTurns', window)
+      await waitFor(() => turnEndings(id).includes('interrupted'), 'the turn interrupted')
+      expect(await offers!('the beds are watered')).toBe(true)
+      await host.pause('resume', window)
+      await settle()
+      expect(turnsOf(id)).toEqual(['the running turn'])
+      expect(waiting(id)).toEqual([kept('the beds are watered')])
+      return id
+    }
+
+    it('starts nothing after a stop, and goes with the next words, whoever wrote them', async () => {
+      const host = buildHost()
+      const id = await keptAfterAStop(host)
+      await host.queueMessage(id, 'and the lawn?', THE_APP_ITSELF)
+      await waitFor(() => waiting(id).length === 0, 'both sent')
+      const sent = turnsOf(id).slice(1).join('\n')
+      expect(sent.indexOf('the beds are watered')).toBeGreaterThan(-1)
+      expect(sent.indexOf('the beds are watered')).toBeLessThan(sent.indexOf('and the lawn?'))
+    })
+
+    it('goes at Resume when the agent was stopped earlier and has worked for another since', async () => {
+      const host = buildHost()
+      const another = { ownerId: agentCallerId(await aFinishedTurn(host)) }
+      const id = await aRunningTurn(host)
+      await host.interrupt(id, window)
+      await waitFor(() => turnEndings(id).includes('interrupted'), 'the turn interrupted')
+      const before = openCard(id)
+      await host.queueMessage(id, 'words from another agent', another)
+      await waitFor(() => openCard(id) !== null && openCard(id) !== before, 'it works again')
+      await host.respondPermission(id, openCard(id)!, { outcome: 'allow' }, window)
+      await waitFor(() => turnEndings(id).includes('completed'), 'that turn finished')
+
+      await host.pause('pause', window)
+      await offers!('the beds are watered')
+      await host.pause('resume', window)
+      await waitFor(() => turnsOf(id).length === 3, 'the notice sent')
+      expect(turnsOf(id)[2]).toContain('the beds are watered')
+    })
+
+    it('left waiting, it holds up neither a compaction nor the end of an idle program', async () => {
+      const host = buildHost()
+      const id = await keptAfterAStop(host)
+      const { heldQueue, workCardReads } = host as unknown as {
+        heldQueue: { idleEnoughToStop(id: string): boolean }
+        workCardReads: { nothingIsOnItsWayTo(id: string): boolean }
+      }
+      expect(heldQueue.idleEnoughToStop(id)).toBe(true)
+      expect(workCardReads.nothingIsOnItsWayTo(id)).toBe(true)
+      await host.compactForAPerson(id)
+      await waitFor(() => compactions === 1, 'compacted')
+      expect(waiting(id)).toEqual([kept('the beds are watered')])
     })
 
     it('is still there after a restart, and goes before the next message', async () => {

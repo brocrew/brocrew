@@ -26,12 +26,7 @@ import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
 import { type NotContinuedBecause } from '../../turns-the-app-cut-file'
 import { TOLD_ABOUT_A_SERVER_REQUEST } from './server-requests'
 import { aPersonsOwn } from './whose-words'
-import {
-  ITS_PIECE_HAD_ENDED,
-  isANoticeForItsNextInput,
-  isRunnableHeldMessage,
-  somethingRunnableIsHeld,
-} from './deliveries'
+import { ITS_PIECE_HAD_ENDED, isANoticeForItsNextInput, isRunnableHeldMessage } from './deliveries'
 import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { LaunchRegistry } from '../launch-registry'
@@ -45,6 +40,8 @@ interface HeldQueueHost {
   paused(): boolean
   /** Emergency stop is still to close it on its server: words go to its next program. */
   isToBeClosedThere(sessionId: string): boolean
+  /** Whether a close is the last thing asked of it, with no words since. */
+  wasClosedSinceItsWords(sessionId: string): boolean
   anEarlierPressIsUnsettled(conversation: string, pressed: PressStamp): boolean
   aContinuationLetGo(conversation: string, noticeId: string, why: NotContinuedBecause): void
   aServiceBrief(session: HostedSession, queued: QueuedMessage): boolean
@@ -213,7 +210,7 @@ export class HeldQueue {
       !somethingRunning(session.background) &&
       !scheduleHeld(session.scheduled) &&
       session.handle.status() === 'idle' &&
-      !somethingRunnableIsHeld(session) &&
+      !this.startsATurn(session.id, session.mailbox) &&
       !this.host.somethingIsOnItsWayTo(session) &&
       session.inputsNotYetTaken === 0 &&
       session.holdingQueue === 0 &&
@@ -255,7 +252,8 @@ export class HeldQueue {
       session.explicitCompaction === undefined &&
       session.compactionWhenIdle === undefined &&
       session.mailbox.every(
-        (message) => message.retryAfterUsageRefusal !== undefined || isRunnableHeldMessage(message),
+        (message) =>
+          message.retryAfterUsageRefusal !== undefined || this.startsATurn(session.id, [message]),
       )
     )
   }
@@ -314,6 +312,29 @@ export class HeldQueue {
       fatal: false,
       wordOf: 'this-app',
     })
+  }
+
+  /**
+   * Whether held words start a turn. The notice of a background task that ended in a pause starts
+   * none for a conversation a person stopped or closed and no words have reached since: it waits
+   * for the next input.
+   */
+  startsATurn(
+    sessionId: string,
+    held: readonly Parameters<typeof isRunnableHeldMessage>[0][],
+  ): boolean {
+    const runnable = held.filter(isRunnableHeldMessage)
+    const others = runnable.some(
+      ({ authorship }) => authorship.appNotice !== 'background-work-that-ended-in-a-pause',
+    )
+    if (others || runnable.length === 0) return others
+    const { store } = this.deps
+    const stop = store.lastAskToStop(sessionId)
+    const words = store.newestOfType?.(sessionId, 'user_turn')
+    return !(
+      (stop?.by === 'a-person' && (words?.at ?? -1) <= stop.at) ||
+      this.host.wasClosedSinceItsWords(sessionId)
+    )
   }
 
   goesAlone(session: HostedSession, text: string, from: TurnOrigin | null): boolean {

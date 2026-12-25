@@ -34,7 +34,6 @@ import {
   ScheduleEvidence,
   type ScheduleEvidenceRow,
 } from '../schedule-evidence'
-import { isRunnableHeldMessage, somethingRunnableIsHeld } from './deliveries'
 import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
 import { SCHEDULES_HELD, type WakeUp } from './wakes-and-restarts'
 import {
@@ -52,6 +51,10 @@ type ServiceStartsDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store' | 'w
 
 /** What ServiceStarts reaches in RuntimeHost, each read only when called. */
 interface ServiceStartsHost {
+  startsATurn(
+    sessionId: string,
+    held: readonly QueuedMessage[] | ReturnType<SessionStore['messagesWaitingIn']>,
+  ): boolean
   queuedAhead(piece: string, owner: string): number | null
   whenItsActivePieceStalled(service: string): number | null
   aCutToContinue(conversation: string): boolean
@@ -157,7 +160,7 @@ export class ServiceStarts {
       const kind = this.host.theServiceOf(service)
       if (kind === null || kind === 'unknown') return
       if (this.host.theQueueOf(service)?.blocking.length !== 1) return
-      if (!this.deps.store.messagesWaitingIn(service).some(isRunnableHeldMessage)) return
+      if (!this.host.startsATurn(service, this.deps.store.messagesWaitingIn(service))) return
     } catch (error) {
       console.warn(`runtime host could not read what waits for ${service}: ${errorMessage(error)}`)
       return
@@ -299,7 +302,7 @@ export class ServiceStarts {
       !this.host.itStoppedUnder(session) &&
       session.flushing === null &&
       session.handle.status() === 'idle' &&
-      !somethingRunnableIsHeld(session) &&
+      !this.host.startsATurn(session.id, session.mailbox) &&
       session.holdingQueue === 0 &&
       !this.host.arrivals().has(session.id) &&
       !this.host.somethingIsOnItsWayTo(session) &&

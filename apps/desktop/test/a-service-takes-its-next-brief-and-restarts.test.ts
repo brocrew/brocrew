@@ -110,6 +110,27 @@ describe('a service takes one piece at a time', () => {
       )
     })
 
+    it('…and a notice left waiting by a person’s stop does not keep the next brief from it', async () => {
+      const { host, one, two } = await aSecondBriefAfterTheFirst({ when: nothing })
+      const { store } = world
+      const stop = { type: 'work_interrupted', by: 'a-person' } as const
+      store.append(one.owner, store.nextOrdinal(one.owner), stop, world.clock++)
+      const { ledgerWrites } = host as unknown as {
+        ledgerWrites: { keepsNotice(id: string, words: string, now: object): Promise<boolean> }
+      }
+      const words = 'The pots are watered.'
+      expect(await ledgerWrites.keepsNotice(one.owner, words, { paused: true })).toBe(true)
+      await call(host, one.owner, 'reply_to_parent', {
+        piece: one.label,
+        outcome: 'done',
+        summary: 'Booked.',
+      })
+      await handedOver(one.owner, two.piece)
+      await vi.waitFor(() => {
+        expect(sentToTheService().join()).toMatch(/The pots are watered\.[^]*the second brief/)
+      })
+    })
+
     it('starts nothing when a stopped service can’t record the brief it would take', async () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')

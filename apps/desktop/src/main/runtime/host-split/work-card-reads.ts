@@ -1,3 +1,4 @@
+import type { HeldQueue } from './held-queue'
 import type { AgentCard, PieceOnTheCard, StoppedOnAPerson } from '../agent-directory'
 import type { PerAnswerReads } from './per-answer-reads'
 import type { AgentState } from '../../../shared/agent-state-contracts'
@@ -16,7 +17,6 @@ import type {
   StateWork,
 } from '../../../shared/task-contracts'
 import {
-  isRunnableHeldMessage,
   NO_PIECE_STOPPED,
   somethingRunnableIsHeld,
   type OwedBy,
@@ -47,6 +47,7 @@ import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 
 /** What WorkCardReads reaches in RuntimeHost, each read only when called. */
 interface WorkCardReadsHost {
+  startsATurn: HeldQueue['startsATurn']
   arrivals(): ReadonlyMap<string, Promise<void>>
   heldAtAStop(): ReadonlyMap<string, QueuedMessage[]>
   owesTheAnswersOf(): Map<string, readonly string[]>
@@ -402,18 +403,20 @@ export class WorkCardReads {
 
   nothingIsOnItsWayTo(holder: string, answer?: RowsUnread): boolean {
     if (this.host.startsInFlight().has(holder) || this.host.arrivals().has(holder)) return false
-    if (this.host.heldAtAStop().get(holder)?.some(isRunnableHeldMessage) === true) return false
+    if (this.host.startsATurn(holder, this.host.heldAtAStop().get(holder) ?? [])) return false
     const slot = this.host.slots().get(holder)
     if (slot !== undefined) {
       const session = slot.session
       if (session === null) return false
-      return session.handle.status() !== 'working' && !somethingRunnableIsHeld(session)
+      return (
+        session.handle.status() !== 'working' && !this.host.startsATurn(holder, session.mailbox)
+      )
     }
     const own = rowsUnreadOnce()
     const unread = answer === undefined ? own : notedInBoth(own, answer)
     try {
       const waiting = this.deps.store.messagesWaitingIn(holder, unread)
-      return !waiting.some(isRunnableHeldMessage) && own.count === 0 && own.ledgersSkipped === 0
+      return !this.host.startsATurn(holder, waiting) && own.count === 0 && own.ledgersSkipped === 0
     } catch (error) {
       skipTheLedger(holder, error, unread.in(holder))
       return false
