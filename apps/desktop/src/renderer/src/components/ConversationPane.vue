@@ -396,6 +396,8 @@ const fromPane: PanelFromThePane = {
     return compaction.value
   },
 }
+/** This computer's file manager can't show a folder that is on a server. */
+const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevealPath))
 </script>
 
 <template>
@@ -764,7 +766,7 @@ const fromPane: PanelFromThePane = {
         @navigate="focus"
         @compact-now="(intent) => emit('compactNow', intent)"
         @open-asset="overlays.openImage"
-        :on-reveal-path="props.onRevealPath"
+        :on-reveal-path="revealPath"
         :on-read-config-file="props.onReadConfigFile"
         @refresh-config="emit('refreshConfig')"
         @open-inputs="overlays.inputsFor = props.record.sessionId"
@@ -889,7 +891,7 @@ const fromPane: PanelFromThePane = {
         :instructions="overlays.inputsOpen.instructions"
         :relaunched="props.record.liveFrom !== null"
         :on-read-instruction="props.onReadInstruction"
-        :on-reveal-path="props.onRevealPath"
+        :on-reveal-path="revealPath"
         @close="overlays.inputsFor = null"
       />
     </OverlayHost>

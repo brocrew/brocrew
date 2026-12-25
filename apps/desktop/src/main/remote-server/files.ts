@@ -93,6 +93,9 @@ function runSftp(
 const whyNot = (result: { stdout: string; stderr: string }): string =>
   lastLineOf(result.stderr || result.stdout)
 
+/** What sftp says of a folder named as a file, in newer versions and in older ones. */
+const IT_IS_A_FOLDER = /not a regular file|non-regular file/
+
 /**
  * Files between this Mac and one server conversation, copied with the system `sftp` over the same
  * ssh settings. A copy is whole or no path is given: a put names its server path only after sftp
@@ -159,9 +162,13 @@ export function serverFiles(
       if (result.code !== 0) throw new Error(whyNot(result))
     } catch (error) {
       release()
-      throw new Error(`Could not copy ${remote} from the server: ${(error as Error).message}`, {
-        cause: error,
-      })
+      const why = (error as Error).message
+      throw new Error(
+        IT_IS_A_FOLDER.test(why)
+          ? `${remote} is a folder, and only single files can be copied from a server. Pack it into one file, such as a .zip, and name that.`
+          : `Could not copy ${remote} from the server: ${why}`,
+        { cause: error },
+      )
     }
     return { path, release }
   }
@@ -355,9 +362,10 @@ export function handedOnTheServer(
   const copies = new Map<string, string>()
   return {
     async copy(handed) {
-      const folder = handed.find((one) => one.kind === 'directory')
-      if (folder !== undefined) {
-        throw new Error(`A folder cannot be copied to a server yet: ${basename(folder.path)}`)
+      if (handed.some((one) => one.kind === 'directory')) {
+        throw new Error(
+          "A folder can't be sent to a server. Send it as a .zip file, or name a folder that is already there.",
+        )
       }
       for (const one of handed) copies.set(one.path, await files.put(one.path))
     },

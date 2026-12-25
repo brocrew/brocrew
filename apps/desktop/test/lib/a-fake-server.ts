@@ -49,6 +49,7 @@ for (const raw of lines) {
       fs.copyFileSync(a, onServer(b))
     } else if (verb === 'get') {
       if (!fs.existsSync(onServer(a))) fail('File "' + a + '" not found.')
+      if (fs.statSync(onServer(a)).isDirectory()) fail('download ' + a + ': not a regular file')
       if (flag('dies')) half(onServer(a), b)
       fs.copyFileSync(onServer(a), b)
     } else fail('unknown command ' + verb)

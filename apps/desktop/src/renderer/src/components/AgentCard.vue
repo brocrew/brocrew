@@ -452,9 +452,9 @@ const fileManager = fileManagerHere()
           </button>
           <span class="workspace-tools">
             <button
+              v-if="props.agent?.mayOpenFolder.value"
               type="button"
               class="workspace-control"
-              :disabled="!props.agent?.mayOpenFolder.value"
               :title="showName(workspace.name, fileManager)"
               :aria-label="showName(workspace.name, fileManager)"
               data-cy="card-workspace-open"
