@@ -32,7 +32,12 @@ it.each(['session close', 'CLI exit', ...(ON_WINDOWS ? [] : ['ignored SIGTERM'])
           const stubborn = spawn('sh', ['-c', 'trap "" TERM; exec tail -f /dev/null'], { stdio: 'ignore' })
           console.log(stubborn.pid)
         } else
-          spawn(process.execPath, ['-e', ${JSON.stringify(COMMAND)}], { stdio: ['ignore', 'inherit', 'ignore'] })
+          spawn(process.execPath, ['-e', ${JSON.stringify(COMMAND)}], {
+            stdio: ['ignore', 'inherit', 'ignore'],
+            // On Windows Node ends its children with itself unless they are detached; Claude leaves some.
+            detached: ${ON_WINDOWS},
+            windowsHide: true,
+          })
         process.stdin.resume()
         process.stdin.on('end', () => process.exit(0))
       `,
