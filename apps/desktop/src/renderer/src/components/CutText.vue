@@ -4,30 +4,35 @@ import type { PathsInAMessage } from '../composables/useMessagePaths'
 import PathsInText from './PathsInText.vue'
 
 /**
- * A command or a long text as far as it has room, and below it how many lines are missing. Opened,
- * all of it stands there, and it is never shorter than before: a second press on the same place
+ * A command or a long text as far as it has room: its start, how many lines are missing, and its
+ * end, since what a command does last can be what matters. Opened, all of it stands there, and it is never shorter than before: a second press on the same place
  * meets the text, not what stands below it.
  */
 const props = defineProps<{
   text: string
   found?: PathsInAMessage | null
-  /** The most it may take while closed, as a CSS length. */
-  room?: string
+  /** How many lines it may show while closed. */
+  lines?: number
 }>()
 
 const emit = defineEmits<{ opened: [] }>()
 
 const frame = useTemplateRef<HTMLElement>('frame')
 const box = useTemplateRef<HTMLElement>('box')
-const missing = ref(0)
+/** How many of its lines stand at the start and at the end, and how many are missing between. */
+const cut = ref<{ start: number; end: number; missing: number } | null>(null)
 const opened = ref<string | null>(null)
+const tall = (lines: number): string => `calc(${String(lines)} * 1.45em)`
 
 function measure(): void {
   const el = box.value
   if (el === null || opened.value !== null) return
   const line = parseFloat(getComputedStyle(el).lineHeight)
   // A line cut in half counts too; a pixel of rounding does not.
-  missing.value = Math.max(0, Math.ceil((el.scrollHeight - el.clientHeight - 1) / line))
+  const all = Math.ceil((el.scrollHeight - 1) / line)
+  const shown = props.lines ?? Math.floor((window.innerHeight * 0.4) / line)
+  const end = Math.min(3, shown >> 1)
+  cut.value = all > shown ? { start: shown - end, end, missing: all - shown } : null
 }
 
 function open(): void {
@@ -50,6 +55,7 @@ watch(
   },
   { immediate: true, flush: 'post' },
 )
+watch(() => props.lines, measure, { flush: 'post' })
 onBeforeUnmount(() => stop())
 
 defineExpose({ box })
@@ -60,21 +66,30 @@ defineExpose({ box })
     <div
       ref="box"
       class="text"
-      :style="{ maxHeight: opened === null ? props.room : 'none' }"
+      :style="{ maxHeight: opened !== null ? 'none' : cut ? tall(cut.start) : undefined }"
       data-cy="permission-detail"
     >
       <div><PathsInText :text="props.text" :found="props.found" /></div>
     </div>
     <button
-      v-if="missing > 0 && opened === null"
+      v-if="cut && opened === null"
       type="button"
       class="more"
       data-cy="cut-text-more"
       @click="open"
     >
       <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
-      Show {{ missing.toLocaleString() }} more {{ missing === 1 ? 'line' : 'lines' }}
+      Show {{ cut.missing.toLocaleString() }} more {{ cut.missing === 1 ? 'line' : 'lines' }}
     </button>
+    <!-- The same text at the same width, seen from its end. -->
+    <div
+      v-if="cut && opened === null"
+      class="text end"
+      :style="{ height: tall(cut.end) }"
+      data-cy="cut-text-end"
+    >
+      <div><PathsInText :text="props.text" :found="props.found" /></div>
+    </div>
   </div>
 </template>
 
@@ -96,6 +111,13 @@ defineExpose({ box })
   font: var(--type-caption) / 1.45 var(--font-mono);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+/* Its last lines at the bottom, and what stands above them out of view. */
+.text.end {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
 .more {

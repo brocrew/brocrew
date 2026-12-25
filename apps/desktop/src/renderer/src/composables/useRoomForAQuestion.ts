@@ -2,17 +2,17 @@ import { nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 
 /** Space kept free above and below the question. */
 const AROUND = 48
-/** The line that says how much of the text is missing. */
-const SHOW_MORE = 24
-/** The fewest lines of a text worth showing. */
+/** What a cut text takes beside its lines: the line that says how much is missing, and margins. */
+const BESIDE = 58
+/** The fewest lines of a text worth showing: its first and its last. */
 const FEWEST = 2
 /** How much of the window's height one question of a list may take. */
 const A_LISTS_SHARE = 0.6
 
 /**
  * Fits a waiting question into the conversation's page. Where the whole doesn't fit, `short` lets
- * the wider answers wait behind one press; where even that is too much, `room` limits the text to
- * the lines there is place for. `fitted` hears each time it is done. In a list, where questions
+ * the wider answers wait behind one press; where even that is too much, `lines` limits the text to
+ * those there is place for. `fitted` hears each time it is done. In a list, where questions
  * stand below each other, it starts short.
  */
 export function useRoomForAQuestion(
@@ -20,15 +20,14 @@ export function useRoomForAQuestion(
   text: () => HTMLElement | null | undefined,
   inAList: () => boolean,
   fitted: () => void,
-): { short: Ref<boolean>; room: Ref<string | undefined> } {
+): { short: Ref<boolean>; lines: Ref<number | undefined> } {
   const short = ref(inAList())
-  const room = ref<string>()
+  const lines = ref<number>()
   let stop = (): void => {}
 
-  /** The height that holds as many whole lines of the text as `px` has place for. */
-  function wholeLines(box: HTMLElement, px: number): string {
-    const line = parseFloat(getComputedStyle(box).lineHeight)
-    return `${String(Math.max(FEWEST, Math.floor(px / line)) * line)}px`
+  /** As many whole lines of the text as `px` has place for. */
+  function wholeLines(box: HTMLElement, px: number): number {
+    return Math.max(FEWEST, Math.floor(px / parseFloat(getComputedStyle(box).lineHeight)))
   }
 
   async function fit(el: HTMLElement, page: HTMLElement | null): Promise<void> {
@@ -36,13 +35,14 @@ export function useRoomForAQuestion(
       el.offsetHeight + AROUND - (page?.clientHeight ?? window.innerHeight * A_LISTS_SHARE)
     const reads = page?.scrollTop
     short.value = page === null
-    room.value = undefined
+    lines.value = undefined
     await nextTick()
     if (over() > 0) {
       short.value = true
       await nextTick()
       const box = text()
-      if (over() > 0 && box) room.value = wholeLines(box, box.offsetHeight - over() - SHOW_MORE)
+      if (over() > 0 && box)
+        lines.value = wholeLines(box, box.parentElement!.offsetHeight - over() - BESIDE)
       await nextTick()
     }
     // Measured whole, the question can be shorter for a moment, which moves a reader below it up.
@@ -80,5 +80,5 @@ export function useRoomForAQuestion(
     { immediate: true, flush: 'post' },
   )
   onBeforeUnmount(() => stop())
-  return { short, room }
+  return { short, lines }
 }

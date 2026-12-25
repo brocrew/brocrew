@@ -177,7 +177,7 @@ const folder = computed(() => {
 
 const card = useTemplateRef<HTMLElement>('card')
 const cutText = useTemplateRef<InstanceType<typeof CutText>>('cutText')
-const { short, room } = useRoomForAQuestion(
+const { short, lines } = useRoomForAQuestion(
   card,
   () => cutText.value?.box,
   () => props.bare,
@@ -489,7 +489,7 @@ function decide(outcome: PermissionOutcome): void {
         ref="cutText"
         :text="disclosed.text"
         :found="paths"
-        :room="room"
+        :lines="lines"
         @click="paths.clicked"
         @opened="emit('readsOn')"
       />
