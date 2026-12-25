@@ -216,3 +216,22 @@ describe('in a low window the row above the page leaves its room to the question
     expect(visible(phone.m.q('shelf-attention'))).toBe(true)
   })
 })
+
+it.each([320, 390])('the widest answer stays inside its question at %i px', async (width) => {
+  const { m, asks } = await page(width, 640, true)
+  const tool = 'mcp__plugin-chrome__create_browser_profile'
+  await asks({
+    ...claudes,
+    action: tool,
+    scope: {
+      ...claudes.scope,
+      grants: { allow_all_for_session: [{ kind: 'tool', tool }] },
+      availableDecisions: ['allow', 'allow_all_for_session', 'deny', 'cancel'],
+    },
+  } as unknown as Asked)
+  const card = m.q('permission-card').getBoundingClientRect()
+  const widest = m.q('permission-allow_all_for_session')
+  expect(widest.textContent).toContain('for this conversation')
+  for (const part of [widest, widest.querySelector('strong')!])
+    expect(part.getBoundingClientRect().right).toBeLessThanOrEqual(card.right)
+})
