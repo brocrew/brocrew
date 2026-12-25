@@ -5,6 +5,24 @@ import { join } from 'node:path'
 import { digest, packageOfAsar, requireEvidence, waitFor } from './mac-update-test.mjs'
 import { nativeRestartRecorded } from '../mac-signed-upgrade-contract.mjs'
 
+/** The app copied out of its disk image into place, as a person's drag does. */
+export async function installFromDiskImage(image, app, { run, plist }) {
+  const attached = await plist('/usr/bin/hdiutil', [
+    'attach',
+    image,
+    '-readonly',
+    '-nobrowse',
+    '-plist',
+  ])
+  const mounted = attached['system-entities'].find((one) => one['mount-point'])?.['mount-point']
+  requireEvidence(mounted, 'The disk image did not mount.')
+  try {
+    await run('/usr/bin/ditto', ['--rsrc', '--extattr', join(mounted, 'BroCrew.app'), app])
+  } finally {
+    await run('/usr/bin/hdiutil', ['detach', mounted])
+  }
+}
+
 /**
  * Press Check for updates so that the press is what finds the candidate: the app's own look, soon
  * after a start, is left to find nothing new first, and only then is the candidate offered.

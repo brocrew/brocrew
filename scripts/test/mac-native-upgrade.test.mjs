@@ -11,6 +11,7 @@ import {
   waitForNativeMacDownload,
   requestNativeMacRestart,
   pressCheckForTheCandidate,
+  installFromDiskImage,
 } from '../lib/mac-native-upgrade.mjs'
 import { requireEvidence } from '../lib/mac-update-test.mjs'
 import { nativeWorkspaceFromRegistry, nativeWorkspaceStartup } from '../mac-native-workspace.mjs'
@@ -298,4 +299,86 @@ it('offers the candidate only after the app has looked by itself, then presses t
     async (_cdp, selector) => done.push(selector),
   )
   expect(done).toEqual(['read', 'read', 'read', 'offer', '[data-cy=updates-check]'])
+})
+
+it('copies the app out of a disk image and detaches it, also when the copy fails', async () => {
+  for (const fails of [false, true]) {
+    const plist = vi.fn(async () => ({ 'system-entities': [{}, { 'mount-point': '/mounted' }] }))
+    const run = vi.fn(async (program) => {
+      if (fails && program === '/usr/bin/ditto') throw new Error('the copy failed')
+    })
+    const copied = installFromDiskImage('/built.dmg', '/Applications/BroCrew.app', { run, plist })
+    if (fails) await expect(copied).rejects.toThrow('the copy failed')
+    else await copied
+    expect(run.mock.calls).toEqual([
+      [
+        '/usr/bin/ditto',
+        ['--rsrc', '--extattr', join('/mounted', 'BroCrew.app'), '/Applications/BroCrew.app'],
+      ],
+      ['/usr/bin/hdiutil', ['detach', '/mounted']],
+    ])
+  }
+})
+
+// A release runs the signed Mac upgrade and nothing else on a Mac, so the check has to be its end.
+it('ends a passed signed upgrade with the new build updating itself', () => {
+  const source = ts.createSourceFile(
+    'mac-signed-upgrade.mjs',
+    readFileSync(new URL('../mac-signed-upgrade.mjs', import.meta.url), 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.JS,
+  )
+  const last = source.statements.at(-1)
+  expect(last.getText(source)).toContain('mac-update-itself.mjs')
+  const end = new Function(
+    'summary',
+    'values',
+    'spawnSync',
+    'process',
+    'candidate',
+    'evidenceRoot',
+    'join',
+    'here',
+    last.getText(source).replaceAll('import.meta.dirname', 'here'),
+  )
+  // A release has no markers, also when its tag sits on the same commit as the published one; only
+  // the made-up builds of a rehearsal carry them.
+  for (const [success, sameCode, marker, status, runs, exitCode] of [
+    [true, false, undefined, 0, 1, undefined],
+    [true, true, undefined, 0, 1, undefined],
+    [true, false, undefined, 1, 1, 1],
+    [true, false, undefined, null, 1, 1],
+    [false, false, undefined, 0, 0, undefined],
+    [true, true, 'mac-b-abc', 0, 0, undefined],
+  ]) {
+    const spawnSync = vi.fn(() => ({ status }))
+    const fake = { execPath: '/node' }
+    end(
+      { success, sameCode },
+      { 'marker-b': marker },
+      spawnSync,
+      fake,
+      { directory: '/candidate', source: 'abc' },
+      '/evidence',
+      join,
+      '/scripts',
+    )
+    expect(spawnSync).toHaveBeenCalledTimes(runs)
+    expect(fake.exitCode).toBe(exitCode)
+    if (runs === 1)
+      expect(spawnSync.mock.calls[0]).toEqual([
+        '/node',
+        [
+          join('/scripts', 'mac-update-itself.mjs'),
+          '--candidate',
+          '/candidate',
+          '--candidate-source',
+          'abc',
+          '--evidence',
+          join('/evidence', 'update-itself'),
+        ],
+        { stdio: 'inherit', timeout: 900_000 },
+      ])
+  }
 })

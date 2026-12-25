@@ -47,6 +47,7 @@
         "scripts/lib/tests-run-in-a-fictional-home.mjs",
         "scripts/lifecycle-runner.mjs",
         "scripts/look-capture.mjs",
+        "scripts/mac-update-itself.mjs",
         "scripts/mac-update-test.mjs",
         "scripts/macos-packaged-check.mjs",
         "scripts/nav-order-probe.mjs",

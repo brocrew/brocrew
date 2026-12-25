@@ -32,6 +32,7 @@ A release is one run of `.github/workflows/release.yml`, started by a version ta
    - the Windows test installs the published version, makes data, installs this build over it, and checks the data, the recovery copy and the conversations.
 
    - a second Windows job, on the signed files and from both the default and another workspace, updates inside the app: the published version finds this build at a stand-in feed, and Check for updates, Download and Restart to update are pressed in its window. It fails unless the new version comes back by itself with the data.
+   - then, on both systems, the new version is offered its own files under the next version number by the stand-in, and must replace itself and come back by itself. This shows that it can update later.
 
    It does not cover installed plugins or upgrades from older releases.
 4. When everything passes, the run makes a draft release with exactly these eight files and the notes from `scripts/beta-release.mjs`:
