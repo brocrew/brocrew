@@ -283,9 +283,18 @@ const knownEmpty = computed<Readonly<Record<Pill, boolean>>>((before) => {
   return found
 })
 
+/**
+ * More waits than the lists hold: the main process counts at once, and the lists are read a little
+ * later. No list says it is empty until they agree.
+ */
+const moreToCome = computed(() => {
+  const { total, live, onlyYou } = attention.value
+  return total > live + onlyYou
+})
+
 /** Whether what a list holds is still to be read: before the first read, or never known empty. */
 const stillReading = (pill: Pill): boolean =>
-  loading.value || (behind(pill) && !knownEmpty.value[pill])
+  loading.value || moreToCome.value || (behind(pill) && !knownEmpty.value[pill])
 
 /** The lists on screen: the open one, or every one in the stack. */
 const onScreen = computed(() => (props.stack ? PILLS.map((pill) => pill.id) : [shown.value]))
@@ -295,7 +304,7 @@ const nothingYet = computed(
     onScreen.value.every((one) => aged.value[one].length === 0),
 )
 const none = computed(() => {
-  if (!onScreen.value.every((one) => knownEmpty.value[one])) return null
+  if (moreToCome.value || !onScreen.value.every((one) => knownEmpty.value[one])) return null
   return props.stack ? 'Nothing needs you.' : PILLS.find((pill) => pill.id === shown.value)?.none
 })
 const noticed = computed(
