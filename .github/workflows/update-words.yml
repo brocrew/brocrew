@@ -15,11 +15,10 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { label: before, run: '51744829292', kind: per-user }
-          - { label: before, run: '51744829292', kind: all-users }
-          - { label: after, run: '51744832943', kind: per-user }
-          - { label: after, run: '51744832943', kind: all-users }
-          - { label: after-drafts, run: '51744832943', kind: per-user, lock: '--lock' }
+          - { label: before-a, run: '51744829292', kind: all-users }
+          - { label: before-b, run: '51744829292', kind: all-users }
+          - { label: after-a, run: '51744832943', kind: all-users }
+          - { label: after-b, run: '51744832943', kind: all-users }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,7 +48,7 @@ jobs:
       - name: Walk
         timeout-minutes: 20
         shell: pwsh
-        run: node walk/words.mjs --installer C:\uw\in.exe --kind ${{ matrix.kind }} --label ${{ matrix.label }} ${{ matrix.lock }} --evidence C:\uw\out
+        run: node walk/words.mjs --installer C:\uw\in.exe --kind ${{ matrix.kind }} --label ${{ matrix.label }} --evidence C:\uw\out
       - name: Keep what was seen
         if: always()
         uses: actions/upload-artifact@v4

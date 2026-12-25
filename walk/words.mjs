@@ -105,19 +105,25 @@ try {
   }
   summary.said = [...seen.entries()].map(([text, at]) => ({ text, after_ms: at - pressedAt }))
   // after it closed: does BroCrew come back by itself, or does an installer show?
+  const baseline = new Set(rowsOf(powershell(`Get-Process | Select-Object -ExpandProperty ProcessName | Sort-Object -Unique | ConvertTo-Json -Compress`)).map(String))
+  const whoami = powershell('whoami /groups | Select-String "Mandatory Label" | ForEach-Object { $_.Line.Trim() }')
+  say(`integrity: ${String(whoami).trim()}`)
   const seenRunning = []
-  for (const waitS of [15, 45, 90, 180]) {
-    const until_ = pressedAt + waitS * 1000
-    await sleep(Math.max(0, until_ - Date.now()))
-    const rows = running()
-    seenRunning.push({ at_s: waitS, running: rows.map((r) => r.Name) })
-    say(`at ${String(waitS)} s: ${JSON.stringify(rows.map((r) => r.Name))}`)
-    try { pictureOfTheScreen(join(results, `3-screen-${String(waitS)}s.png`)) } catch (error) { say(`no picture: ${String(error)}`) }
+  const newNames = new Set()
+  const shotsAt = new Set([8, 20, 45, 90, 150])
+  for (let t = 2; t <= 180; t += 2) {
+    await sleep(Math.max(0, pressedAt + t * 1000 - Date.now()))
+    const names = rowsOf(powershell(`Get-Process | Select-Object -ExpandProperty ProcessName | Sort-Object -Unique | ConvertTo-Json -Compress`)).map(String)
+    for (const name of names) if (!baseline.has(name) && !newNames.has(name)) { newNames.add(name); say(`at ${String(t)} s a new program name: ${name}`) }
+    const mine = rowsOf(powershell(`Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'BroCrew*' } | Select-Object -ExpandProperty Name | ConvertTo-Json -Compress`)).map(String)
+    if (t % 10 === 0 || t <= 20) { seenRunning.push({ at_s: t, running: mine, version: apps()[0]?.DisplayVersion ?? null }); say(`at ${String(t)} s: ${JSON.stringify(mine)} installed ${String(apps()[0]?.DisplayVersion)}`) }
+    if ([...shotsAt].some((x) => t >= x && t < x + 2)) try { pictureOfTheScreen(join(results, `3-screen-${String(t)}s.png`)) } catch (error) { say(`no picture: ${String(error)}`) }
   }
+  summary.newNames = [...newNames]
   summary.running = seenRunning
   if (holder !== null) holder.kill()
   const last = seenRunning.at(-1).running
-  summary.cameBackByItself = last.some((name) => /^BroCrew\.exe$/i.test(name)) && !last.some((name) => /Setup/i.test(name))
+  summary.cameBackByItself = last.some((name) => /^BroCrew\.exe$/i.test(name))
   summary.installerStillShown = last.some((name) => /Setup/i.test(name))
   exitCode = 0
 } catch (error) {
