@@ -150,13 +150,18 @@ it.each([680, 844])('keeps room to type while running at 390 × %i', async (heig
 it.each([
   [{ state: 'starting' }, 'Ada is starting this conversation'],
   [{ state: 'busy', awaitingSend: true }, 'Sending…'],
-  [{ state: 'frozen' }, 'Answer the request above to continue'],
   [{ state: 'busy', draft: 'Try another way' }, 'Not sent yet'],
 ])('keeps the send feedback for %j', (props, words) => {
   const view = composer(props)
   expect(view.q('composer-hint').textContent).toContain(words)
   if (props.state === 'starting') expect(visible(view.q('cancel-launch'))).toBe(true)
   if ('draft' in props) expect(visible(view.q('queue-prompt'))).toBe(true)
+})
+
+it('says to answer above while a question waits', () => {
+  expect(composer({ state: 'frozen' }).q('prompt-input').getAttribute('placeholder')).toBe(
+    'Answer above to go on.',
+  )
 })
 
 it('keeps the pending Stop message and one queue instruction', () => {

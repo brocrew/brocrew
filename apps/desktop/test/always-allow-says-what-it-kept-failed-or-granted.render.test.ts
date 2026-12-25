@@ -3,7 +3,6 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { PermissionOutcome } from '@brobot2/runtime'
 import { toWireEvent } from '../src/main/runtime/event-wire'
-import * as since739 from '../src/renderer/src/lib/permission-offer'
 import {
   acceptEvent,
   createSessionRecord,
@@ -75,11 +74,11 @@ describe('§4 · `736` F-6 — a keep that failed is said on the row it was pres
     // ⛔ What `main` draws: the buttons back, and nothing said.
     expect(textsOf(html, 'permission-refused')).toEqual([reason])
     expect(permissionAnswers(html).map((one) => one.word)).toEqual([
-      'Allow once',
+      'Approve',
+      'Allow for this conversation',
       'Always allow',
       'Deny',
       'Cancel request',
-      'Allow for this conversation',
     ])
   })
 
@@ -93,7 +92,7 @@ describe('§4 · `736` F-6 — a keep that failed is said on the row it was pres
     expect(row.refused).toBeNull()
     const html = await renderHome(row)
     expect(count(html, 'permission-refused')).toBe(0)
-    expect(permissionAnswers(html).map((one) => one.word)[0]).toBe('Allow once')
+    expect(permissionAnswers(html).map((one) => one.word)[0]).toBe('Approve')
   })
 })
 
@@ -102,15 +101,11 @@ describe('§4 · `736` F-6 — a keep that failed is said on the row it was pres
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('§5 · `737` F-5 — what a settled card says was granted, and for how long', () => {
-  it('🔴 Codex’s MCP card answered *Allow once* reads back *Allowed once* — never *Approved*', async () => {
+  it('Codex’s MCP card answered with Approve reads back Approved', async () => {
     const item = cardItem(captured.pressedOnce)
-    // ⚑ The premise, off main's own host: the press was recorded as `allow`.
+    // The premise, off main's own host: the press was recorded as `allow`.
     expect(item.outcome).toBe('allow')
-    const html = await card(item)
-    // ⛔ What `main` draws: *Approved*, a word no button on this card says.
-    expect(textsOf(html, 'permission-verdict')).not.toEqual(['Approved'])
-    expect(textsOf(html, 'permission-verdict')).toEqual(['Allowed once'])
-    expect(textsOf(html, 'permission-verdict')).toEqual([since739.ALLOWED_ONCE])
+    expect(textsOf(await card(item), 'permission-verdict')).toEqual(['Approved'])
   })
 
   it('⚑ THE CONTROL — the plain card reads *Approved*, a server’s card *Allowed*, and an *Always allow* its own verdict', async () => {
@@ -301,20 +296,18 @@ describe('§7 · a card offering the wholesale grant AND *Always allow* says *Al
   const makeBuild = (...more: TranscriptEvent[]): PermissionItem =>
     wiredItem('claude', claudeCard('make build', MAKE_BUILD_OFFER, MAKE_BUILD_GRANTS), ...more)
 
-  it('🔴 the card: ONE button says *Always* — *Always allow* — and the wholesale grant reads *Allow every Bash call for this conversation*', async () => {
+  it('🔴 the card: ONE button says *Always* — *Always allow* — and the wholesale grant ends with the conversation', async () => {
     const html = await card(makeBuild(), { provider: 'claude' })
-    // ⚑ The premise: both grants are drawn, the wholesale one apart.
+    // ⚑ The premise: both grants are drawn.
     expect(buttonsOf(html)).toContain('allow_always')
     expect(buttonsOf(html)).toContain('allow_all_for_session')
     // ⛔ What `main` draws: *Always allow Bash this session*, and no *Always allow* in the row.
     expect(alwaysWordsOn(html)).toEqual(['Always allow'])
     expect(wordOn(html, 'allow_always')).toBe('Always allow')
-    expect(wordOn(html, 'allow_all_for_session')).toBe(
-      'Allow every Bash call for this conversation',
-    )
+    expect(wordOn(html, 'allow_all_for_session')).toBe('⚠ Allow all for this conversation')
   })
 
-  it('🔴 pressed, the wholesale grant reads back *Allowed every Bash call for this conversation* — never *always*', async () => {
+  it('🔴 pressed, the wholesale grant reads back what it covers — never *always*', async () => {
     const decided: TranscriptEvent = {
       type: 'user_decision',
       requestId: 'req_1',
@@ -324,7 +317,7 @@ describe('§7 · a card offering the wholesale grant AND *Always allow* says *Al
     const html = await card(makeBuild(decided), { provider: 'claude' })
     // ⛔ What `main` draws: *Always allowed this session*.
     expect(textsOf(html, 'permission-verdict')).toEqual([
-      'Allowed every Bash call for this conversation',
+      'Allowed for this conversation: nearly any command',
     ])
     expect(textsOf(html, 'permission-verdict')[0]).not.toMatch(/always/i)
   })
@@ -348,14 +341,11 @@ describe('§7 · a card offering the wholesale grant AND *Always allow* says *Al
     expect(row.decisions.map((one) => one.label).filter((label) => /always/i.test(label))).toEqual([
       'Always allow',
     ])
-    // 🔴 743 · re-aimed — since `739` F-1 was ruled the wholesale grant is on the row (it pinned the
-    // sentence saying where it was), in the card's words, and neither its word nor its warning says
-    // *always*.
-    const wide = row.decisions.at(-1)!
-    expect(wide.label).toBe('Allow every Bash call for this conversation')
-    expect(wide.kind === 'permission' ? wide.warns : null).toMatch(
-      /^⚠ Allows any Bash command for this conversation, without asking again\.$/,
-    )
+    const wide = row.decisions[5]!
+    expect(wide).toMatchObject({
+      label: '⚠ Allow all for this conversation',
+      does: 'In this conversation: nearly any command. After a longer pause it asks again.',
+    })
     expect(JSON.stringify(wide)).not.toMatch(/always/i)
   })
 })

@@ -228,7 +228,7 @@ describe('234 §2 · closing outranks the frozen card as well', () => {
     expect(hint(view), 'the composer still pointed at a card the close has settled').toBe(
       CLOSING_BLOCK,
     )
-    expect(hint(view)).not.toMatch(/answer the request/i)
+    expect(hint(view)).not.toMatch(/stops the agent/)
     // ⛔ **And the PAINT follows the sentence** (found in review). `tokens.css` reserves this amber
     // for "an in-flight run is frozen on YOU"; wearing it over a sentence that says the opposite is
     // the composer disagreeing with itself in two registers at once.
@@ -243,7 +243,7 @@ describe('234 §2 · closing outranks the frozen card as well', () => {
     // The only difference between these two mounts is one word of `phase`. Without this, the
     // assertion above is satisfied by a pane that has stopped saying anything about a card.
     const { view } = open(frozen(false))
-    expect(hint(view)).toMatch(/answer the request/i)
+    expect(hint(view)).toMatch(/stops the agent/)
     expect(hint(view)).not.toBe(CLOSING_BLOCK)
     // ⚑ …and it really does wear the amber here, or the assertion above passes over a composer
     // that has simply stopped using the class.
@@ -346,7 +346,7 @@ describe('219 · the reason is withheld where the STATE has the better sentence'
     // from 147's side; this is the half that is about the withholding being deliberate.
     const { view } = open(frozen(true))
     await nextTick()
-    expect(hint(view)).toContain("A message won't answer it")
+    expect(hint(view)).toContain('Esc stops the agent.')
     expect(hint(view)).not.toBe(SIGN_IN_SUPERSEDED_BLOCK)
     // The bar is still there — the standing condition is still true, and its remedy still reachable.
     expect(visible(view.q('sign-in-superseded'))).toBe(true)

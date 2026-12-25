@@ -200,6 +200,14 @@ afterEach(() => {
   unmountAll()
 })
 
+/** In a list the wider answers wait behind one press. */
+async function openMoreAnswers(host: HTMLElement): Promise<void> {
+  await nextTick()
+  for (const more of host.querySelectorAll<HTMLElement>('[data-cy="permission-more-answers"]'))
+    more.click()
+  await nextTick()
+}
+
 /** Every answer button on one row, with the word and the consequence a person reads off it. */
 function answers(host: HTMLElement, sessionId: string) {
   const row = host.querySelector(`[data-cy="attention-request-${sessionId}"]`)
@@ -216,7 +224,7 @@ function drawnAnswers(row: Element) {
   ].map((button) => {
     const frame = button.closest<HTMLElement>('.option') ?? button
     const label = button.matches('.label') ? button : button.querySelector('strong, .label')
-    const line = frame.querySelector<HTMLElement>('small')!
+    const line = frame.querySelector<HTMLElement>('small')
     return {
       word: label?.textContent?.trim() ?? '',
       effect: line?.innerText.trim() ?? '',
@@ -269,16 +277,10 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
     // the branch, and each still carries the effect line `481` put on every answer.
     expect(answers(view.host, 'sess_empty').map((answer) => answer.word)).toEqual([
       'Deny',
-      'Cancel turn',
+      'Stop the agent',
     ])
-    for (const answer of answers(view.host, 'sess_empty')) {
-      expect(answer.effect.length).toBeGreaterThan(0)
-    }
-    // ⛔ **The instruction that pointed at a button that is not there is gone**, and the
-    // disclosure it was part of stays.
     const underDisclosed = view.q('permission-under-disclosed').innerText
     expect(underDisclosed).toContain('Approval covers more than shown')
-    expect(underDisclosed).not.toContain('Open it before you allow it')
     // ⚑ **And the row says why it cannot be allowed, in the card's own words.**
     expect(view.q('permission-cannot-allow').innerText).toBe(
       noPositiveSays('could-not-describe-the-grant'),
@@ -288,46 +290,10 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
     expect(open.innerText.trim()).toBe('Open')
   })
 
-  /**
-   * ⚑ **The control, one fact over** (`a-comparison-tested-where-both-sides-agree`): the very same
-   * row with a positive on it keeps the instruction and says nothing about being unallowable, so
-   * neither negative above is satisfied by a component that draws nothing.
-   */
-  it('⚑ …and an ordinary under-disclosed card keeps the instruction and no such line (487)', async () => {
-    const request = queueOf(
-      conversation('sess_ok', {
-        type: 'permission_request',
-        id: 'ok-1',
-        kind: 'command',
-        action: 'Bash',
-        detail: 'setup',
-        scope: {
-          cwd: '/work',
-          paths: [],
-          networkHosts: [],
-          persistence: 'once',
-          amendments: [],
-          availableDecisions: publishedOffer(['allow']),
-          underDisclosed: true,
-        },
-      } as TranscriptEvent),
-    )
-    view = mount(AttentionQueue, { requests: request, now: NOW }, { width: 760, height: 600 })
-    await nextTick()
-
-    expect(answers(view.host, 'sess_ok').map((answer) => answer.word)).toEqual([
-      'Approve',
-      'Deny',
-      'Cancel turn',
-    ])
-    expect(view.q('permission-under-disclosed').innerText).toContain('Open it before you allow it')
-    expect(view.host.querySelector('[data-cy="permission-cannot-allow"]')).toBeNull()
-  })
-
   it('🔴 draws one effect line per answer, on every kind of row, from whatThisAnswerDoes', async () => {
     const requests = everyKind()
     view = mount(AttentionQueue, { requests, now: NOW }, { width: 760, height: 1400 })
-    await nextTick()
+    await openMoreAnswers(view.host)
 
     // ⛔ **The positive control for every absence below** — all six rows really painted, so an
     // empty walk cannot pass this file.
@@ -341,23 +307,15 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
       // ⛔ **One line per button and not one per row**: a surface that drew the first answer's
       // consequence under all of them would satisfy a `toContain` and mislead every press but one.
       expect(drawn, request.sessionId).toHaveLength(request.decisions.length)
-      expect(drawn.map((answer) => answer.word)).toEqual(
-        request.decisions.map((decision) => {
-          if (decision.kind !== 'permission') return decision.label
-          if (decision.decision.outcome === 'allow') return 'Approve'
-          if (decision.decision.outcome === 'cancel') return 'Cancel turn'
-          return decision.label
-        }),
-      )
+      expect(drawn.map((answer) => answer.word)).toEqual(request.decisions.map((one) => one.label))
       expect(drawn.map((answer) => answer.effect)).toEqual(
         request.decisions.map(whatThisAnswerDoes),
       )
       for (const answer of drawn) {
-        // ⚠️ **Painted, not merely present.** `visible` is the harness's own three-part check, and
-        // the length assertion is `467`'s: an effect line that renders as blank space reads as *no
-        // consequence*, which is the one thing this dispatch may not ship.
+        // Painted; and only stopping the agent says it all in its label.
         expect(visible(answer.el), `${request.sessionId} ${answer.word}`).toBe(true)
-        expect(answer.effect.length, `${request.sessionId} ${answer.word}`).toBeGreaterThan(0)
+        if (answer.word !== 'Stop the agent')
+          expect(answer.effect.length, `${request.sessionId} ${answer.word}`).toBeGreaterThan(0)
       }
     }
   })
@@ -452,10 +410,6 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
     expect(everyEffect).not.toContain('the request is approved with no answer')
     // ⚑ **And the paired positive, so the two lines above are not passing over an empty surface**.
     expect(approve.effect).toBe('approves without an answer. BroCrew can’t tell what else happens.')
-    // ⚑ The paired positive: the sentence that REPLACED the first one is on the row.
-    expect(answers(view.host, 'sess_perm').map((answer) => answer.effect)).toContain(
-      whatThisAnswerDoes({ kind: 'permission', label: 'Cancel', decision: { outcome: 'cancel' } }),
-    )
   })
 
   it('⛔ an answer already on its way takes the words with the buttons (207 M2)', async () => {
@@ -480,30 +434,8 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
     const opacity = (answer: { el: HTMLElement }): number =>
       Number(getComputedStyle(answer.el).opacity)
     expect(opacity(dead[0]!)).toBeLessThan(opacity(live[0]!))
-    const effectColor = (answer: { line: HTMLElement }): string =>
-      getComputedStyle(answer.line).color
-    expect(effectColor(dead[0]!)).not.toBe(effectColor(live[0]!))
     // ⚑ And the row still says why, rather than showing words over controls that do nothing.
     expect(view.q('attention-sent').innerText).toContain('answer sent')
-  })
-
-  it('⚠️ a refusal is quieter in its WORD and not in what it does', async () => {
-    // ⛔ **`isRefusal` has always dimmed the refusing control** — a refusal is never the loud
-    // button — and until this round the control was only a word, so dimming it and dimming the
-    // whole button were the same thing. ⚑ They are not any more: a consequence drawn fainter than
-    // its neighbours reads as a smaller consequence, and *the whole turn is asked to stop* is the
-    // largest one this surface states.
-    const requests = everyKind()
-    view = mount(AttentionQueue, { requests, now: NOW }, { width: 760, height: 1400 })
-    await nextTick()
-
-    const drawn = answers(view.host, 'sess_perm')
-    const allow = drawn.find((answer) => answer.word === 'Approve')!
-    const cancel = drawn.find((answer) => answer.word === 'Cancel turn')!
-    const paint = (answer: { frame: HTMLElement }, selector: string): string =>
-      getComputedStyle(answer.frame.querySelector(selector)!).color
-    expect(paint(cancel, 'strong, .label')).not.toBe(paint(allow, 'strong, .label'))
-    expect(paint(cancel, 'small')).toBe(paint(allow, 'small'))
   })
 
   it('⛔ every KIND the union has, and every consent inside the third, is drawn and differs', async () => {
@@ -522,7 +454,6 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
       const drawn = answers(view.host, sessionId)
       for (const entry of of) {
         expect(drawn[entry.index]!.effect, kind).toBe(whatThisAnswerDoes(entry.decision))
-        expect(drawn[entry.index]!.effect.trim().length, kind).toBeGreaterThan(0)
       }
     }
 
@@ -545,7 +476,7 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
     for (const width of [900, 760, 640, 520]) {
       const requests = everyKind()
       const mounted = mount(AttentionQueue, { requests, now: NOW }, { width, height: 1600 })
-      await nextTick()
+      await openMoreAnswers(mounted.host)
       // 🔴 **The containment that actually holds the claim, and the first draft of this test had
       // the wrong one.** ⛔ Measured: a `<small>` told not to wrap does not spill out of its
       // button — the BUTTON grows to fit it and walks off the panel, so *the line is inside the
@@ -568,6 +499,7 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
       for (const request of requests) {
         for (const answer of answers(mounted.host, request.sessionId)) {
           const line = answer.line
+          if (line === null) continue
           const box = answer.frame.getBoundingClientRect()
           const rect = line.getBoundingClientRect()
           expect(rect.height, `${width}px ${request.sessionId}`).toBeGreaterThan(0)
@@ -585,28 +517,22 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
     }
   })
 
-  it('⛔ the answers are STACKED, because a sentence per control cannot be a row of them', async () => {
-    // ⚠️ **`031`'s rule, reached from the other side.** Side by side, four sentence-bearing
-    // controls give each sentence a column narrow enough to wrap into a block, and a person
-    // scanning for a word reads four blocks instead of four words — *a paragraph nobody reads is
-    // worse than nothing*. ⛔ The layout is therefore part of the repair rather than styling, so
-    // it is asserted rather than left to the next person to undo by accident.
-    const requests = everyKind()
-    view = mount(AttentionQueue, { requests, now: NOW }, { width: 900, height: 1600 })
-    await nextTick()
-
-    const boxes = answers(view.host, 'sess_perm').map((answer) =>
-      answer.frame.getBoundingClientRect(),
+  it('Approve and Deny stand beside each other, and each wider answer has a line of its own', async () => {
+    view = mount(AttentionQueue, { requests: everyKind(), now: NOW }, { width: 900, height: 1600 })
+    await openMoreAnswers(view.host)
+    const box = Object.fromEntries(
+      answers(view.host, 'sess_perm').map((answer) => [
+        answer.word,
+        answer.frame.getBoundingClientRect(),
+      ]),
     )
-    expect(boxes.length).toBeGreaterThan(2)
-    for (const [index, box] of boxes.entries()) {
-      if (index === 0) continue
-      const above = boxes[index - 1]!
-      expect(box.top, `answer ${index}`).toBeGreaterThanOrEqual(above.bottom - 0.5)
-      expect(box.left, `answer ${index}`).toBeCloseTo(above.left, 1)
+    const [approve, deny] = [box['Approve']!, box['Deny']!]
+    expect(deny.top).toBe(approve.top)
+    expect(deny.left).toBeGreaterThanOrEqual(approve.right)
+    const wider = [box['Allow for this conversation']!, box['Stop the agent']!]
+    for (const [index, one] of wider.entries()) {
+      expect(one.top).toBeGreaterThanOrEqual((index === 0 ? deny : wider[index - 1]!).bottom)
+      expect(one.width).toBeCloseTo(deny.right - approve.left, 0)
     }
-    // ⚑ **And the control that makes the two lines above about stacking rather than about a
-    // collapsed row**: every one of them was painted with real width.
-    for (const box of boxes) expect(box.width).toBeGreaterThan(40)
   })
 })

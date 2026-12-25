@@ -11,23 +11,18 @@ import type {
 } from '../../../shared/runtime-ipc'
 
 import {
-  ALLOW,
-  I_OPENED_IT,
-  ALLOW_FOR_THIS_CONVERSATION,
-  ALLOW_ONCE,
   inTheAgentsWords,
   noWayToAllow,
   permissionDecisionFor,
   permissionOffer,
   whatTheMarksSay,
-  wideGrantWarning,
   conversationGrantSaid,
-  conversationGrantCovers,
   keptGrantOf,
   keptGrantSaid,
   ALWAYS_ALLOW,
   type PermissionOffer,
 } from './permission-offer'
+import { answerLabel, whatAPressDoes } from './permission-words'
 import { NEEDING_WORD } from './agent-state'
 import { whereItWorks, type SessionRecord } from './session-record'
 import {
@@ -40,12 +35,7 @@ import {
   type TranscriptItem,
   type TranscriptState,
 } from './transcript'
-import {
-  serversAskOf,
-  userInputOffer,
-  type AttentionDecision,
-  type AttentionLimit,
-} from './user-input-offer'
+import { userInputOffer, type AttentionDecision, type AttentionLimit } from './user-input-offer'
 
 function markFields(
   said: ReturnType<typeof whatTheMarksSay>,
@@ -139,16 +129,6 @@ export interface AttentionRequest {
   refused: string | null
 }
 
-/** Keyed by PermissionDecision['outcome'], so a new outcome does not compile without a label. */
-const OUTCOME_LABEL: Record<PermissionDecision['outcome'], string> = {
-  allow: ALLOW,
-  allow_for_session: ALLOW_FOR_THIS_CONVERSATION,
-  allow_all_for_session: 'Allow all for this conversation',
-  allow_always: ALWAYS_ALLOW,
-  deny: 'Deny',
-  cancel: 'Cancel',
-}
-
 /**
  * The payload a click sends; the session id comes off the row, not the active conversation.
  * Every arm builds a fresh value: queue decisions can be reactive Proxies, which Electron
@@ -194,6 +174,8 @@ export function permissionShortcutFor(
     (decision) => decision.kind === 'permission' && decision.decision.outcome === outcome,
   )
 }
+
+type PermissionAnswer = Extract<AttentionDecision, { kind: 'permission' }>
 
 /** Tie order by kind, as a Record so a new kind does not compile until it is ranked. */
 const URGENCY_OF_KIND: Readonly<Record<AttentionRequest['kind'], number>> = {
@@ -261,25 +243,15 @@ export function attentionQueue<Conversation extends ConversationWithCards>(
       if (item.kind === 'permission') {
         const scope = item.request.scope
         // The same call PermissionCard makes, so the row offers what the card offers.
-        const offer = permissionOffer(scope.availableDecisions, item.request.action, item.request)
-        const server = serversAskOf(item.request)
-        // Carried on the decision for display; answerFor sends only the outcome.
-        const covers = conversationGrantCovers(scope)
-        const keeps = keptGrantOf(scope)
-        // The wide grant is offered here too, after the row, under the card's warning.
-        const call = item.request.mcpToolCall
-        const wide: AttentionDecision | null =
-          offer.wide === null
-            ? null
-            : {
-                kind: 'permission',
-                label: offer.wide.label,
-                decision: permissionDecisionFor(offer.wide.outcome),
-                warns: wideGrantWarning(item.request.action, item.request),
-                ...(call === undefined
-                  ? {}
-                  : { mcpToolCall: { server: call.server, tool: call.tool } }),
-              }
+        const offer = permissionOffer(scope.availableDecisions, item.request)
+        const answer = (outcome: PermissionOutcome): PermissionAnswer => ({
+          kind: 'permission',
+          label: answerLabel(outcome, item.request),
+          // Only the plain outcome; edits to what runs (updatedInput, a deny message) belong on
+          // the card.
+          decision: permissionDecisionFor(outcome),
+          does: whatAPressDoes(outcome, item.request, common.who, common.provider) ?? undefined,
+        })
         queue.push({
           ...common,
           kind: 'permission',
@@ -288,25 +260,7 @@ export function attentionQueue<Conversation extends ConversationWithCards>(
           actionLines: actionScopeLines(item.request.detail, scope).length,
           underDisclosed: scope.underDisclosed,
           detailOmitted: item.request.detailOmitted ?? null,
-          decisions: offer.row.map((outcome) => ({
-            kind: 'permission' as const,
-            label:
-              outcome === 'allow' && server?.opensALink === true
-                ? I_OPENED_IT
-                : outcome === 'allow' && item.request.mcpToolCall !== undefined
-                  ? ALLOW_ONCE
-                  : OUTCOME_LABEL[outcome],
-            // Only the plain outcome; edits to what runs (updatedInput, a deny message) belong on
-            // the card.
-            decision: permissionDecisionFor(outcome),
-            // A Cancel that stops no turn; display only, since answerFor sends the outcome alone.
-            ...(outcome === 'cancel' && item.request.cancelStopsNothing === true
-              ? { stopsNothing: true as const }
-              : {}),
-            ...(server === undefined ? {} : { server }),
-            ...(outcome === 'allow_for_session' && covers !== null ? { covers } : {}),
-            ...(outcome === 'allow_always' && keeps !== null ? { keeps } : {}),
-          })),
+          decisions: offer.row.map(answer),
           limit: null,
           noPositive: noWayToAllow(scope.noPositiveBecause, offer)?.says ?? null,
           ...markFields(whatTheMarksSay(item.request, offer, common.provider), offer),
@@ -314,7 +268,6 @@ export function attentionQueue<Conversation extends ConversationWithCards>(
             ? { agentSays: inTheAgentsWords(common.who, item.request.agentReason) }
             : {}),
         })
-        if (wide !== null) queue.at(-1)?.decisions.push(wide)
         continue
       }
       const questions = item.request.questions

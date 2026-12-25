@@ -74,22 +74,21 @@ function buttons(html: string): { outcome: string; classes: string[] }[] {
 
 describe('695 · R36b — the offer’s order and its default', () => {
   it('a `defaultToNo` ask leads with its refusals and names refusal as the default', () => {
-    const offer = permissionOffer(DISCLOSED, 'Bash', { defaultToNo: true })
+    const offer = permissionOffer(DISCLOSED, { defaultToNo: true })
     expect(offer.row).toEqual(['deny', 'cancel', 'allow', 'allow_for_session'])
     expect(offer.primary).toBe('refuses')
   })
 
   it('control — unmarked, today’s order and today’s default', () => {
-    const offer = permissionOffer(DISCLOSED, 'Bash')
+    const offer = permissionOffer(DISCLOSED)
     expect(offer.row).toEqual(['allow', 'allow_for_session', 'deny', 'cancel'])
     expect(offer.primary).toBe('allows')
   })
 
   it('nothing is added or dropped — only the order moves', () => {
-    const marked = permissionOffer(DISCLOSED, 'Bash', { defaultToNo: true })
-    const plain = permissionOffer(DISCLOSED, 'Bash')
+    const marked = permissionOffer(DISCLOSED, { defaultToNo: true })
+    const plain = permissionOffer(DISCLOSED)
     expect([...marked.row].sort()).toEqual([...plain.row].sort())
-    expect(marked.wide).toEqual(plain.wide)
   })
 })
 

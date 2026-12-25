@@ -235,31 +235,29 @@ describe('§1 · the vocabulary, and what each member says', () => {
     // dispatch's own review). The two fields are independent on the wire — nothing cross-checks
     // them — so a word arriving beside a live Approve must not print *"no way to allow this"*
     // over it, which is the same false sentence 487 exists to remove, pointing the other way.
-    expect(
-      noWayToAllow('none-was-offered', permissionOffer(publishedOffer(['allow']), 'Bash')),
-    ).toBeNull()
+    expect(noWayToAllow('none-was-offered', permissionOffer(publishedOffer(['allow'])))).toBeNull()
     expect(
       noWayToAllow(
         'could-not-describe-the-grant',
-        permissionOffer(publishedOffer(['allow_all_for_session']), 'Bash'),
+        permissionOffer(publishedOffer(['allow_all_for_session'])),
       ),
     ).toBeNull()
 
     // ⚑ …and where there really is no positive, the word is what it says.
-    expect(noWayToAllow('could-not-describe-the-grant', permissionOffer([], 'Bash'))).toEqual({
+    expect(noWayToAllow('could-not-describe-the-grant', permissionOffer([]))).toEqual({
       why: 'could-not-describe-the-grant',
       says: noPositiveSays('could-not-describe-the-grant'),
     })
   })
 
   it('a request that carries no reason word draws no sentence', () => {
-    expect(noWayToAllow(undefined, permissionOffer(['deny', 'cancel'], 'Bash'))).toBeNull()
-    expect(noWayToAllow(undefined, permissionOffer([], 'Bash'))).toBeNull()
+    expect(noWayToAllow(undefined, permissionOffer(['deny', 'cancel']))).toBeNull()
+    expect(noWayToAllow(undefined, permissionOffer([]))).toBeNull()
     // ⚑ The control: anything that can be allowed answers null, including the wholesale grant,
     // which is not in the row and is still a way to allow.
-    expect(noWayToAllow(undefined, permissionOffer(publishedOffer(['allow']), 'Bash'))).toBeNull()
+    expect(noWayToAllow(undefined, permissionOffer(publishedOffer(['allow'])))).toBeNull()
     expect(
-      noWayToAllow(undefined, permissionOffer(publishedOffer(['allow_all_for_session']), 'Bash')),
+      noWayToAllow(undefined, permissionOffer(publishedOffer(['allow_all_for_session']))),
     ).toBeNull()
   })
 
@@ -304,28 +302,6 @@ describe('§2 · one sentence, on all three surfaces', () => {
       expect(personsRowFor(request).noPositive).toBe(said)
     },
   )
-
-  it('⛔ and Home stops telling a person to open it before they allow it', () => {
-    // 🔴 **`483`'s own comment on that line**: it points through a door that still cannot do what
-    // it names. ⚠️ The disclosure it belongs to stays — the request really is broader than shown.
-    const withheld = rowFor(publishedOffer([]), 'could-not-describe-the-grant')
-    expect(withheld.underDisclosed).toBe(true)
-    return renderHome([withheld]).then((home) => {
-      expect(home).toContain('Approval covers more than shown')
-      expect(home).not.toContain('Open it before you allow it')
-    })
-  })
-
-  it('⚑ …and it still says it on a card that CAN be allowed', async () => {
-    // ⛔ The control for the negative above, one fact over
-    // (`a-comparison-tested-where-both-sides-agree`).
-    const ordinary = rowFor(publishedOffer(['allow']))
-    expect(ordinary.noPositive).toBeNull()
-    const home = await renderHome([ordinary])
-    expect(home).toContain('Open it before you allow it')
-    expect(home).not.toContain('data-cy="permission-cannot-allow"')
-    expect(personsRowFor(ordinary).noPositive).toBeNull()
-  })
 })
 
 describe('§3 · an event this window did not produce', () => {

@@ -155,7 +155,7 @@ describe('§1 · the press is answered in ONE tick, and this is where that is me
     // ⚑ **The control, and it is the same call one fact over** (standing rule 3). Before the press
     // the row offers exactly what the card offers.
     const before = theRow(records())
-    expect(before.row.answers.map((one) => one.label)).toEqual(['Allow', 'Deny'])
+    expect(before.row.answers.map((one) => one.label)).toEqual(['Approve', 'Deny'])
     expect(before.row.noAnswerHere).toBeNull()
 
     // ⛔ **Not awaited.** The promise this returns is held open by the fake; every assertion below
@@ -290,7 +290,7 @@ describe('§3 · answeredFromHere keys what this window SENT, and nothing else',
     // arm where it is not. ⛔ A set that decided what a person may press would be the
     // dismissed-list `persons-queue.ts` forbids by name; this one decides nothing.
     const { row } = theRow(records())
-    expect(row.answers.map((one) => one.label)).toEqual(['Allow', 'Deny'])
+    expect(row.answers.map((one) => one.label)).toEqual(['Approve', 'Deny'])
     expect(row.noAnswerHere).toBeNull()
   })
 
@@ -345,7 +345,7 @@ describe('§4 · a refusal the host left open comes back with its reason', () =>
     const { row } = theRow(records())
     // ⛔ **Answerable again** — `noteAnswer` puts the request back on the table, which is 064's
     // half of 146's fix and is why the buttons return.
-    expect(row.answers.map((one) => one.label)).toEqual(['Allow', 'Deny'])
+    expect(row.answers.map((one) => one.label)).toEqual(['Approve', 'Deny'])
     expect(row.noAnswerHere).toBeNull()
     // 🔴 **And it no longer returns in silence.** Before 468 this was `null` and the host's
     // sentence reached the card alone.

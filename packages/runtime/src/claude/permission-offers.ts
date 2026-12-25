@@ -12,10 +12,21 @@ import {
 } from '../permission'
 import { isWithin } from '../internal/confinement'
 import { realResolve } from '../internal/real-path'
-import { MAX_PERMISSION_DETAIL_CHARS } from '../events-requests'
+import { MAX_PERMISSION_DETAIL_CHARS, type PermissionAsks } from '../events-requests'
 import { isRecord, readOptionalString } from '../wire-values'
 
 export const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
+
+export const ASKS_OF_TOOL: ReadonlyMap<string, PermissionAsks> = new Map([
+  ['Bash', 'run-a-command'],
+  ['PowerShell', 'run-a-command'],
+  ['Read', 'read-a-file'],
+  ['Write', 'write-a-file'],
+  ['Edit', 'change-files'],
+  ['MultiEdit', 'change-files'],
+  ['NotebookEdit', 'change-files'],
+  ['WebFetch', 'read-a-web-page'],
+])
 
 const PATH_COMPLETE_TOOLS = new Set([...FILE_TOOLS, 'Read', 'NotebookRead'])
 
@@ -91,6 +102,8 @@ export function claudeScope(
   suggestions: readonly PermissionUpdate[] = [],
 
   alwaysFile?: string,
+
+  alwaysFor: PermissionGrants['alwaysFor'] = 'this-folder',
 ): PermissionScope {
   const uniquePaths = disclosedPaths(input)
   const networkHosts: string[] = []
@@ -102,9 +115,9 @@ export function claudeScope(
 
   const fullyDisclosed = PATH_COMPLETE_TOOLS.has(toolName) && uniquePaths.length > 0
   const decisions = claudeDecisionsFor(fullyDisclosed, grantsWithheld, toolName, suggestions)
-  const grants = claudeGrantsOf(decisions, toolName, suggestions, alwaysFile)
+  const grants = claudeGrantsOf(decisions, toolName, suggestions, alwaysFile, alwaysFor)
   return {
-    cwd: SHELL_TOOLS.has(toolName) ? undefined : cwd,
+    ...(SHELL_TOOLS.has(toolName) ? { agentFolder: cwd } : { cwd }),
     paths: uniquePaths,
     networkHosts,
 
@@ -296,6 +309,7 @@ function claudeGrantsOf(
   toolName: string,
   suggestions: readonly PermissionUpdate[],
   alwaysFile: string | undefined,
+  alwaysFor: PermissionGrants['alwaysFor'],
 ): PermissionGrants | null {
   const grants: PermissionGrants = {}
   if (decisions.includes('allow_for_session')) {
@@ -306,7 +320,10 @@ function claudeGrantsOf(
   }
   if (decisions.includes('allow_always')) {
     grants.allow_always = grantRulesOf(suggestions.filter(keptByTheCli))
-    if (alwaysFile !== undefined) grants.alwaysFile = alwaysFile
+    if (alwaysFile !== undefined) {
+      grants.alwaysFile = alwaysFile
+      grants.alwaysFor = alwaysFor
+    }
   }
   return Object.keys(grants).length === 0 ? null : grants
 }

@@ -84,6 +84,9 @@ export function aFrozenCardWorld(
     const m = mount(AttentionQueue, { requests: [row], now: ASKED_AT + 40_000 }, { width: PANE_W })
     await nextTick()
     await drawnReady()
+    // In a list the wider answers wait behind one press.
+    m.host.querySelector<HTMLElement>('[data-cy="permission-more-answers"]')?.click()
+    await nextTick()
     return m
   }
 

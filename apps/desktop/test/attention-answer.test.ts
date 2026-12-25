@@ -123,7 +123,7 @@ describe('answering from the overview', () => {
     // ⛔ The SECOND row — the one an `activeId` handler would have got wrong.
     const row = queue.find((request) => request.sessionId === second.sessionId)
     expect(row).toBeDefined()
-    const allow = row?.decisions.find((decision) => decision.label === 'Allow')
+    const allow = row?.decisions.find((decision) => decision.label === 'Approve')
     expect(allow).toBeDefined()
     const answer = answerFor(allow!)
     expect(answer).toEqual({ permission: { outcome: 'allow' } })
@@ -170,9 +170,8 @@ describe('answering from the overview', () => {
    * `executeRuntimeCommand` — exactly as it was before. The only thing that changed is the fixture
    * literal.
    */
-  // 🔴 743 · re-aimed — `739` F-1, ruled: the wholesale grant is a one-click answer here too, AFTER
-  // the row and under its own warning; ⚑ what this test is about (299 §1) holds — never the second.
-  it('🔴 the second button on an opaque card is Deny, and the wholesale grant comes after the row', async () => {
+  // The wholesale grant stands apart, after all the others.
+  it('🔴 the wholesale grant on an opaque card says its reach, and Deny refuses only this call', async () => {
     const made = await host.createSession({ provider: 'claude', cwd: dir }, owner)
     await ask(owner, { kind: 'send', sessionId: made.sessionId, text: 'run something' })
     await waitFor(
@@ -203,32 +202,28 @@ describe('answering from the overview', () => {
     // ⛔ **What IS drawn, and in what order** — asserting only the absence would pass over an empty
     // row just as happily (196's rule).
     expect(row!.decisions.map((decision) => decision.label)).toEqual([
-      'Allow',
+      'Approve',
       'Deny',
-      'Cancel',
-      'Allow every Bash call for this conversation',
+      'Stop the agent',
+      '⚠ Allow all for this conversation',
     ])
-    expect(row!.decisions.map((decision) => decision.label)).not.toContain(
-      'Allow all for this conversation',
-    )
 
     // ⛔ …and it is OFFERED rather than silently dropped (058's relief for the tool with the worst
-    // approval fatigue), last, under the card's own warning — and it sends the wholesale grant.
-    const wide = row!.decisions.at(-1)!
-    expect(wide.kind === 'permission' ? wide.warns : null).toBe(
-      '⚠ Allows any Bash command for this conversation, without asking again.',
-    )
+    // approval fatigue), saying what it covers — and it sends the wholesale grant.
+    const wide = row!.decisions[3]!
+    expect(wide).toMatchObject({
+      does: 'In this conversation: nearly any command. After a longer pause it asks again.',
+    })
     expect(answerFor(wide)).toEqual({ permission: { outcome: 'allow_all_for_session' } })
 
-    // 🔴 **The gesture itself.** Index 1 — the slot a Write card gives to "Allow for this
-    // conversation" — now sends a refusal, and the wire payload is what proves it.
-    const second = answerFor(row!.decisions[1]!)
-    expect(second).toEqual({ permission: { outcome: 'deny' } })
+    // 🔴 **The gesture itself**: Deny sends a refusal, and the wire payload is what proves it.
+    const denied = answerFor(row!.decisions[1]!)
+    expect(denied).toEqual({ permission: { outcome: 'deny' } })
     await ask(owner, {
       kind: 'respondPermission',
       sessionId: row!.sessionId,
       requestId: row!.requestId,
-      decision: (second as { permission: never }).permission,
+      decision: (denied as { permission: never }).permission,
     })
 
     // …and the conversation is still asking on the next turn, which is what a NARROW answer means.

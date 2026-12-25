@@ -18,6 +18,8 @@ const props = defineProps<{
   facets: AgentFacets
   /** The question itself is on this page, below the shelf. */
   overTheQuestion?: boolean
+  /** A permission's own card is on this page, and says it in its title. */
+  overThePermission?: boolean
 }>()
 
 /**
@@ -26,6 +28,7 @@ const props = defineProps<{
  */
 const attention = computed<string | null>(() => {
   const needing = props.facets.needing
+  if (needing === 'permission' && props.overThePermission) return null
   return needing !== undefined && summonsAttention(needing) ? NEEDING_WORD[needing] : null
 })
 </script>
@@ -77,9 +80,9 @@ const attention = computed<string | null>(() => {
   gap: var(--space-4);
 }
 
-/* In a low window the row pushed the command, or Deny, out of view. The header and the tab say it
-   too, so the question gets the room. Without the row, the command, Approve and Deny fit from
-   about 590px. */
+/* In a low window the row pushed the answers out of view. The header and the tab say it too, so the
+   question gets the room. A permission's
+   card says it at every height. */
 @media (max-height: 670px) {
   .session-shelf.over-the-question {
     padding: 0;

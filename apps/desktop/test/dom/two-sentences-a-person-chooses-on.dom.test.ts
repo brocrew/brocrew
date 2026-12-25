@@ -112,7 +112,7 @@ function effectLines(host: HTMLElement): { text: string; el: HTMLElement }[] {
 }
 
 describe('478 · the effect line is on the control, inside it, and readable', () => {
-  it('🔴 a permission row draws every answer’s own effect, Cancel’s included', async () => {
+  it('🔴 a permission row draws every answer’s own effect', async () => {
     await page.viewport(1180, 808)
     const event = permission('req_p')
     supply([
@@ -125,25 +125,22 @@ describe('478 · the effect line is on the control, inside it, and readable', ()
     await nextTick()
 
     const lines = effectLines(view.host)
-    // ⛔ **Read from the production function, never spelled here** — a third copy of the copy is
-    // the `214` §3 defect this dispatch is a descendant of.
-    expect(lines.map((line) => line.text)).toEqual([
-      whatThisAnswerDoes({ kind: 'permission', label: 'Allow', decision: { outcome: 'allow' } }),
-      whatThisAnswerDoes({ kind: 'permission', label: 'Deny', decision: { outcome: 'deny' } }),
-      whatThisAnswerDoes({ kind: 'permission', label: 'Cancel', decision: { outcome: 'cancel' } }),
-    ])
+    // Stopping the agent says it all in its label.
+    expect(lines.map((line) => line.text)).toEqual(['This once.', 'Not this time.'])
     for (const line of lines) expect(visible(line.el)).toBe(true)
   })
 
   it('⛔ …and the longest of them is not clipped by the button it lives in', async () => {
-    // ⚠️ **The measurement this file exists for.** `478` made the Cancel line three times its old
-    // length, and a `<small>` that overflows its button is a sentence a person cannot finish.
     await page.viewport(1180, 808)
     const event = permission('req_p')
     supply([
       permissionOnQueue('sess_worker-7', {
         ...event,
-        scope: { ...event.scope, availableDecisions: ['cancel', 'allow'] },
+        scope: {
+          ...event.scope,
+          availableDecisions: ['allow_always', 'deny'],
+          grants: { allow_always: [{ kind: 'tool', tool: 'Bash', content: 'x'.repeat(200) }] },
+        },
       }),
     ])
     view = mount(PersonsQueue, {}, { width: 1180, height: 808 })
@@ -151,9 +148,7 @@ describe('478 · the effect line is on the control, inside it, and readable', ()
 
     const lines = effectLines(view.host)
     const longest = lines.reduce((a, b) => (a.text.length >= b.text.length ? a : b))
-    expect(longest.text).toBe(
-      whatThisAnswerDoes({ kind: 'permission', label: 'Cancel', decision: { outcome: 'cancel' } }),
-    )
+    expect(longest.text).toBe(`From now on: the command ${'x'.repeat(200)}.`)
     const button = longest.el.closest('button')
     if (!button) throw new Error('the effect line is not inside a button')
     const line = longest.el.getBoundingClientRect()
@@ -161,10 +156,6 @@ describe('478 · the effect line is on the control, inside it, and readable', ()
     // ⚑ Inside, on both axes, with the tolerance a sub-pixel layout needs and no more.
     expect(line.right).toBeLessThanOrEqual(box.right + 0.5)
     expect(line.bottom).toBeLessThanOrEqual(box.bottom + 0.5)
-    // ⛔ **And it is laid out rather than collapsed** — a zero-height box is inside every other box
-    // there is, so the two rects above would pass over a line nobody can read. ⚠️ **Not an
-    // assertion that it WRAPPED**: at this width the sentence fits on one line, and a comment
-    // claiming two would be the class of false sentence this whole dispatch is about.
     expect(line.height).toBeGreaterThan(0)
     // ⛔ **The overflow check proper** — this is what `white-space: nowrap` or a narrowed button
     // would trip, and it is the reason the longer sentence is safe on this control.

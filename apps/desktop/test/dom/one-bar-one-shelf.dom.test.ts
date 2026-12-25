@@ -213,10 +213,13 @@ describe('§2 · the usage cells, and each one answers for itself', () => {
 /* -------------------------------------------------------------- §3 · NOW, and what may summon you */
 
 describe('§3 · NOW is separate from pending human attention (389 §3)', () => {
-  it('🔴 a permission gets its OWN row, and no activity string is in it', async () => {
+  it('🔴 a permission gets its OWN row on another tab, and no activity string is in it', async () => {
     await page.viewport(1200, 808)
-    // `paneProps` opens with a pending permission — the state the whole rule is about.
+    // `paneProps` opens with a pending permission; in the conversation its card says it.
     const m = pane()
+    await nextTick()
+    expect(m.all('shelf-attention')).toHaveLength(0)
+    m.q('main-tab-files').click()
     await nextTick()
 
     const attention = m.q('shelf-attention')

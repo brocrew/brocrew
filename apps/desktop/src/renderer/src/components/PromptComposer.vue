@@ -532,7 +532,7 @@ defineExpose({
         :disabled="!canType"
         :placeholder="
           state === 'frozen'
-            ? 'The agent is frozen — answer above to continue…'
+            ? 'Answer above to go on.'
             : state === 'starting'
               ? // Not `${who} is working` — nothing is working yet. The message that was typed here
                 // is already in flight; the foot says so, and offers the way out.
@@ -716,10 +716,7 @@ defineExpose({
         >
         <!-- The frozen hint names answering and, when available, Stop. -->
         <template v-else-if="state === 'frozen'">
-          Answer the request above to continue. A message won't answer it<template
-            v-if="canInterrupt && !touch"
-            >, but <strong>Esc</strong> is Stop: {{ A_STOP_ASKS_THE_TURN }}</template
-          >.
+          <template v-if="canInterrupt && !touch"><strong>Esc</strong> stops the agent.</template>
         </template>
         <!-- Words typed during a turn stay in the box until Queue or Stop and send; the keys and
              what each press does are in the buttons' titles. -->

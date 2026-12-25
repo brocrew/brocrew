@@ -847,7 +847,7 @@ describe('§5 · 700 §5 GAP 1 — the person’s queue draws the marks, and doe
     // row's more options after them.
     expect(answers.map((a) => words(a.querySelector('strong')))).toEqual([
       'Deny',
-      'Cancel turn',
+      'Stop the agent',
       'Approve',
     ])
     const first = answers[0] as HTMLElement
@@ -872,14 +872,11 @@ describe('§5 · 700 §5 GAP 1 — the person’s queue draws the marks, and doe
     const text = ink(probe(row, '--text'))
     expect(same(muted, text)).toBe(false)
     for (const line of lines) expect(same(ink(line), muted)).toBe(true)
-    // ⛔ …and no refusal is dimmed: Deny's word is drawn as Allow's is.
+    // …and no refusal is dimmed.
     expect(
       answers.filter((a) => a.classList.contains('deny') && !a.classList.contains('refuse-first')),
     ).toHaveLength(0)
-    const deny = ink(first.querySelector('strong') as HTMLElement)
-    const allow = ink(m.q('permission-allow').querySelector('strong')!)
-    expect(same(deny, allow), `Deny ${show(deny)} vs Allow ${show(allow)}`).toBe(true)
-    expect(same(allow, text)).toBe(true)
+    expect(same(ink(first.querySelector('strong') as HTMLElement), muted)).toBe(false)
   })
 
   it('⛔ the control: an unmarked ask draws no mark and DIMS its refusals', async () => {

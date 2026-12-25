@@ -279,6 +279,7 @@ export class CodexRequestLifecycle {
       params,
       this.context.patches,
       this.context.providerHome,
+      this.context.cwd,
       this.permissions,
       this.requestStates,
       this.context.approvals,

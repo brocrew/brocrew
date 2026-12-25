@@ -325,11 +325,6 @@
   margin-left: auto;
 }
 
-.persons-queue.floating :deep(.permission-actions) {
-  flex-direction: column;
-  align-items: stretch;
-}
-
 /* ⛔ **A column in the corner and not a row of buttons**: `.overlay-corner` is 200px wide, and
    side-by-side controls there are unreadable ones. */
 .persons-queue.floating .pq-actions {

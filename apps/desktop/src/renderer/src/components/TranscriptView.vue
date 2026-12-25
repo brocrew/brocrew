@@ -181,6 +181,7 @@ const {
   release: releaseFollow,
   resume: resumeFollow,
   restElsewhere,
+  fitted,
   movedByItsSize,
   grew,
   endInView,
@@ -353,6 +354,7 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
   <section
     ref="el"
     class="stream"
+    :class="{ 'rests-at-a-question': waitingQuestion !== null && endInView }"
     :data-touch="props.touch || undefined"
     data-cy="transcript"
     @scroll="onScroll"
@@ -571,6 +573,8 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
             (id, decision) => (onAnswer(id), $emit('decide', id, decision, row.item.ordinal))
           "
           @take-it-over="$emit('takeItOver')"
+          @fitted="row.item.id === waitingQuestion && fitted()"
+          @reads-on="releaseFollow()"
         />
         <QuestionCard
           compact
@@ -729,6 +733,12 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
   overflow-wrap: anywhere;
   scrollbar-color: var(--scrollbar-thumb) transparent;
   scrollbar-width: thin;
+}
+
+/* The question fits itself to the page, which can leave the page a little short. The browser would
+   make up for that when something new comes, and move the answers under a press. */
+.stream.rests-at-a-question {
+  overflow-anchor: none;
 }
 
 .entry {

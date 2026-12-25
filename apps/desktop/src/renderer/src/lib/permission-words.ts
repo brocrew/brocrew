@@ -1,0 +1,153 @@
+import {
+  addsNothing,
+  ALLOW,
+  ALLOW_FOR_THIS_CONVERSATION,
+  ALWAYS_ALLOW,
+  CANCEL_REQUEST,
+  grantRulesInPlainWords,
+  I_OPENED_IT,
+  THE_AGENT,
+} from './permission-offer'
+import { heldApproval } from './held-provider-names'
+import { serversAskOf } from './user-input-offer'
+import type { Provider } from '../../../shared/runtime-ipc'
+import type { PermissionOutcome, PermissionRequestEvent } from './transcript'
+
+/**
+ * The words of a permission question, on every surface and for every provider. A provider names
+ * only the kind of action, in `asks`; where it cannot, the question keeps the provider's own words.
+ */
+const WANTS: Readonly<Record<NonNullable<PermissionRequestEvent['asks']>, string>> = {
+  'run-a-command': 'run a command',
+  'read-a-file': 'read a file',
+  'write-a-file': 'write a file',
+  'change-files': 'change files',
+  'read-a-web-page': 'read a web page',
+}
+
+/** "BroBot wants to run a command", or null where nothing sure can be said. */
+export function whatTheAgentWants(
+  request: PermissionRequestEvent,
+  who: string | null,
+): string | null {
+  // A server's own question isn't something the agent wants.
+  if (request.mcpServerAsks !== undefined) return null
+  const agent = who ?? THE_AGENT
+  if (request.mcpToolCall !== undefined)
+    return `${agent} wants to use a tool of ${request.mcpToolCall.server}`
+  return request.asks === undefined ? null : `${agent} wants to ${WANTS[request.asks]}`
+}
+
+const LABELS: Readonly<Record<PermissionOutcome, string>> = {
+  allow: 'Approve',
+  allow_for_session: ALLOW_FOR_THIS_CONVERSATION,
+  allow_all_for_session: '⚠ Allow all for this conversation',
+  allow_always: ALWAYS_ALLOW,
+  deny: 'Deny',
+  cancel: 'Stop the agent',
+}
+
+export function answerLabel(outcome: PermissionOutcome, request: PermissionRequestEvent): string {
+  const server = serversAskOf(request)
+  if (outcome === 'allow' && server !== undefined)
+    return server.opensALink === true ? I_OPENED_IT : ALLOW
+  if (outcome === 'cancel' && request.cancelStopsNothing === true) return CANCEL_REQUEST
+  if (outcome === 'allow_all_for_session' && request.mcpToolCall !== undefined)
+    return ALLOW_FOR_THIS_CONVERSATION
+  return LABELS[outcome]
+}
+
+/** The program that keeps such an answer stops when the agent is idle for a while. */
+const ENDS_WITH_A_PAUSE = 'After a longer pause it asks again.'
+
+/** The whole tool the question is about, which it names itself. */
+export function whatTheWidestCovers({
+  mcpToolCall,
+  action,
+  scope,
+}: PermissionRequestEvent): string {
+  const whole = mcpToolCall
+    ? { tool: mcpToolCall.tool, server: mcpToolCall.server }
+    : { tool: action }
+  const rules = scope.grants?.allow_all_for_session ?? [{ kind: 'tool' as const, ...whole }]
+  return grantRulesInPlainWords(rules).join('; ')
+}
+
+/** The one line under an answer, or null where its label says it all. */
+export function whatAPressDoes(
+  outcome: PermissionOutcome,
+  request: PermissionRequestEvent,
+  who: string | null = null,
+  provider: Provider | null = null,
+): string | null {
+  const { scope } = request
+  const server = serversAskOf(request)
+  const told = server === undefined ? null : `${server.name} is told `
+  switch (outcome) {
+    case 'allow':
+      if (told !== null)
+        return `${told}${server?.opensALink === true ? 'you opened its link' : 'yes'}.`
+      return 'This once.'
+    case 'deny':
+      if (told !== null) return `${told}no.`
+      return request.denyEndsTheTurn === true
+        ? 'Not this time, and the agent stops.'
+        : 'Not this time.'
+    case 'cancel':
+      return request.cancelStopsNothing === true ? 'The agent goes on.' : null
+    case 'allow_for_session': {
+      const rules = grantRulesInPlainWords(scope.grants?.allow_for_session ?? [], scope.cwd)
+      const said = heldApproval(provider)
+      const reach =
+        rules.join('; ') ||
+        (said?.conversationGrantOnFiles === 'the-same-files' ? sameFiles(request) : UNNAMED)
+      const covers = `In this conversation: ${reach}.`
+      return said?.conversationGrantEndsWithAPause ? `${covers} ${ENDS_WITH_A_PAUSE}` : covers
+    }
+    case 'allow_all_for_session': {
+      const covers = `In this conversation: ${whatTheWidestCovers(request)}.`
+      return request.mcpToolCall === undefined ? `${covers} ${ENDS_WITH_A_PAUSE}` : covers
+    }
+    case 'allow_always':
+      return fromNowOn(request, who)
+  }
+}
+
+const UNNAMED = 'what the provider’s rule covers'
+
+/** A question that asks for a whole folder besides is about more than its files. */
+function sameFiles({ kind, scope }: PermissionRequestEvent): string {
+  if (kind !== 'file' || scope.grantRoot !== undefined) return UNNAMED
+  const which = ['the same files', 'this file'][scope.paths.length] ?? 'these files'
+  return `changing and deleting ${which}`
+}
+
+/** Whether a rule's start is all of the command above it; only the shell's quoting may differ. */
+function isAll(prefix: readonly string[], command: string): boolean {
+  const bare = (text: string) => text.replace(/["'\\\s]/g, '')
+  return bare(prefix.join('')) === bare(command)
+}
+
+/** What Always allow lets through from now on; the file it is kept in stands under Details. */
+function fromNowOn({ scope, detail }: PermissionRequestEvent, who: string | null): string {
+  const { grants, cwd } = scope
+  const rules = grants?.allow_always ?? []
+  const kept = grantRulesInPlainWords(rules, cwd)
+  // On Claude it also installs what the conversation's own grant would.
+  const here = (grants?.allow_for_session ?? []).filter((rule) => !addsNothing(rule, cwd))
+  const more = grantRulesInPlainWords(here, cwd).filter((rule) => !kept.includes(rule))
+  const also = more.length === 0 ? '' : ` In this conversation also: ${more.join('; ')}.`
+  const reach = kept.join('; ') || UNNAMED
+  const forWhom = {
+    'this-folder': ' in this folder',
+    'this-agent': ` for ${who ?? 'this agent'}`,
+    unsaid: '',
+  }[grants?.alwaysFor ?? 'unsaid']
+  if (rules.length > 0 && rules.every((rule) => rule.kind === 'command-prefix')) {
+    const whole = rules.some((rule) => rule.kind === 'command-prefix' && isAll(rule.prefix, detail))
+    return `From now on${forWhom}, ${whole ? 'this command, and any that starts with the whole of it' : reach}.${also}`
+  }
+  return `From now on${forWhom}: ${reach}.${also}`
+}
+
+export const TAKEN_BACK_IN_SETTINGS = 'Remove it in Settings → Providers.'

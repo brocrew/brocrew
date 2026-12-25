@@ -106,7 +106,8 @@
     },
     "approval": {
       "autoNote": "⚠ approvals: Auto — nothing is asked",
-      "grantReach": "reads"
+      "grantReach": "reads",
+      "conversationGrantEndsWithAPause": true
     },
     "limitClearsOnSignInChange": true,
     "limitLines": {
@@ -251,7 +252,9 @@
     },
     "approval": {
       "autoNote": "⚠ approvals: Auto — nothing is asked · sandbox OFF",
-      "grantReach": "writes"
+      "grantReach": "writes",
+      "conversationGrantEndsWithAPause": true,
+      "conversationGrantOnFiles": "the-same-files"
     },
     "limitClearsOnSignInChange": false,
     "limitLines": {

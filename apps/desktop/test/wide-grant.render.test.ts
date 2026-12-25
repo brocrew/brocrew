@@ -22,10 +22,9 @@ import { applyEvent } from '../src/renderer/src/lib/transcript'
  * thing 031 measured. The entire difference between that defect and this feature is that the user
  * asked for it in words that said what it was.
  *
- * ⚠️ **So the label and the separation are the safety property, not styling**, and that is what
- * this file exists to hold. The dispatch's rule is that the wide grant "must not be reachable by
- * the same click that grants a narrow scope", and must be "visibly distinct" and "never the
- * default, never pre-selected".
+ * ⚠️ **So the words are the safety property, not styling**, and that is what this file exists to
+ * hold: the grant carries a warning sign, says its reach under its label, is never the default and
+ * never wears the expected answer's style.
  */
 
 const card = (
@@ -51,6 +50,7 @@ const card = (
         persistence: 'session',
         amendments: [],
         availableDecisions,
+        grants: { allow_all_for_session: [{ kind: 'tool', tool: 'Bash' }] },
         noPositiveBecause,
         underDisclosed: true,
       },
@@ -65,53 +65,37 @@ const render = (props: Record<string, unknown>): Promise<string> =>
 const OPAQUE: PermissionOutcome[] = ['allow', 'allow_all_for_session', 'deny', 'cancel']
 const DISCLOSED: PermissionOutcome[] = ['allow', 'allow_for_session', 'deny', 'cancel']
 
-describe('the wholesale grant is offered apart, and says what it covers (058)', () => {
+describe('the wholesale grant says what it covers (058)', () => {
   it('names the TOOL and says it covers any command, not this one', async () => {
     const html = await render(card(OPAQUE))
-    expect(html).toContain('data-cy="permission-allow_all_for_session"')
-    // The tool comes from the request, not from a name written in the component — the same rule
-    // the rest of the renderer follows. A hardcoded "Bash" would be the view deciding.
-    // 🔴 **739 review · re-aimed** — it said *"Always allow Bash this session"*. Since R95 *Always
-    // allow* names the grant that OUTLIVES the conversation (`allow_always`, drawn since `739`, on
-    // the same card as this one where both are offered), and this grant ends with it — so it says
-    // so, in words that start with no *Always* (review findings 6, 12, 30).
-    expect(html).toContain('Allow every Bash call for this conversation')
-    expect(html).not.toContain('Always allow Bash')
-    // The scope, in front of the button rather than behind a tooltip. "any … command" and "not just
-    // this one" are the two things a user has to understand before pressing it, and 031's whole
-    // finding is that they are not obvious from a button that says "for session".
-    expect(html).toContain('data-cy="permission-wide-warning"')
-    // The scoped-style attribute rides on every element, so the match allows for it rather than
-    // pinning a bare tag — this asserts the SENTENCE, not Vue's SSR output format.
-    expect(html).toMatch(/<strong[^>]*>any Bash command<\/strong>/)
-    // 🔴 743 · re-aimed — `739` F-8: *for this conversation*, its button's words (it said *for the rest
-    // of this session*), in the parts Home and the person's queue draw whole.
-    expect(html).toMatch(/any Bash command<\/strong> for this conversation, without asking again\./)
-    expect(html).not.toContain('rest of this session')
-    expect(html).toContain('without asking again')
+    // The tool comes from the request, not from a name written in the component, and nothing here
+    // says *always*: this grant ends with the conversation.
+    expect(
+      permissionAnswers(html).find((one) => one.outcome === 'allow_all_for_session'),
+    ).toMatchObject({
+      word: '⚠ Allow all for this conversation',
+      says: 'In this conversation: nearly any command. After a longer pause it asks again.',
+    })
+    expect(permissionAnswers(html).map((one) => one.word)).not.toContain('Always allow')
   })
 
-  it('is NOT in the button row — so no click aimed at the row can land on it', async () => {
-    // The dispatch's rule, held structurally. The backend already makes the two grants mutually
-    // exclusive, so this is belt and braces — but it is the half a user actually experiences, and
-    // the half that a later change to `ORDER` could quietly undo.
+  it('stands apart, after every other answer', async () => {
     const html = await render(card(OPAQUE))
-    const actions = /<div class="permission-actions"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? ''
-    expect(actions, 'the row must not contain the wide grant').not.toContain(
-      'permission-allow_all_for_session',
-    )
-    expect(actions, 'the ordinary decisions are still in the row').toContain('permission-allow')
-    expect(html).toContain('class="wide-grant"')
+    expect(permissionAnswers(html).map((one) => one.outcome)).toEqual([
+      'allow',
+      'deny',
+      'cancel',
+      'allow_all_for_session',
+    ])
+    expect(permissionAnswers(html).at(-1)!.attributes).toMatch(/class="[^"]*\bapart\b/)
   })
 
   it('is not styled as the expected answer — outlined, never the filled primary', async () => {
-    // `approve` is the filled amber the ordinary approvals carry, because they are the expected
-    // answer to the question. This one must not read as the expected answer to anything.
     const html = await render(card(OPAQUE))
-    const button =
-      /<button[^>]*data-cy="permission-allow_all_for_session"[^>]*>/.exec(html)?.[0] ?? ''
-    expect(button).toContain('btn wide')
-    expect(button, 'the wide grant must not wear the primary approve style').not.toContain(
+    const button = permissionAnswers(html).find((one) => one.outcome === 'allow_all_for_session')
+    const classes = /class="([^"]*)"/.exec(button!.attributes)![1]!.split(' ')
+    expect(classes).toContain('approve-quiet')
+    expect(classes, 'the wide grant must not wear the primary approve style').not.toContain(
       'approve',
     )
   })
@@ -122,8 +106,6 @@ describe('the wholesale grant is offered apart, and says what it covers (058)', 
     const html = await render(card(DISCLOSED))
     expect(html).toContain('data-cy="permission-allow_for_session"')
     expect(html).not.toContain('permission-allow_all_for_session')
-    expect(html).not.toContain('class="wide-grant"')
-    expect(html).not.toContain('data-cy="permission-wide-warning"')
   })
 
   it('reads back as what it GRANTED once answered, not as an ordinary session approval', async () => {
@@ -134,13 +116,13 @@ describe('the wholesale grant is offered apart, and says what it covers (058)', 
     // 🔴 **739 review · re-aimed** — it read back *"Always allowed this session"*; the point (058:
     // never the narrow grant's *Allowed for this conversation*) is kept, in the grant's own words now, and
     // without the *always* that since R95 means kept beyond the conversation.
-    expect(html).toContain('Allowed every Bash call for this conversation')
+    expect(html).toContain('Allowed for this conversation: nearly any command')
     expect(html).not.toContain('Always allowed')
     expect(html).not.toContain('>Allowed for this conversation<')
     // Still an approval by colour: it is one, and dressing it as a refusal would be its own lie.
     expect(html).toContain('data-outcome="approved"')
-    // An answered card offers nothing — the warning and the button belong to the question.
-    expect(html).not.toContain('data-cy="permission-wide-warning"')
+    // An answered card offers nothing — the button belongs to the question.
+    expect(permissionAnswers(html)).toEqual([])
   })
 
   /**
@@ -201,7 +183,8 @@ describe('the wholesale grant is offered apart, and says what it covers (058)', 
     for (const outcome of Object.keys(everyOutcome)) {
       expect(empty).not.toContain(`data-cy="permission-${outcome}"`)
     }
-    const actions = /<div class="permission-actions"[^>]*>([\s\S]*?)<\/div>/.exec(empty)?.[1] ?? ''
+    const actions =
+      /<div class="[^"]*permission-actions"[^>]*>([\s\S]*?)<\/div>/.exec(empty)?.[1] ?? ''
     expect(actions).not.toContain('<button')
     expect(empty).not.toContain('class="wide-grant"')
     // ⛔ **The control, in BOTH readings** (`482`'s own rule): a card that CAN be allowed draws
@@ -241,6 +224,7 @@ function permissionEvent(
       persistence: 'session',
       amendments: [],
       availableDecisions,
+      grants: { allow_all_for_session: [{ kind: 'tool', tool: action }] },
       underDisclosed: availableDecisions.includes('allow_all_for_session'),
     },
   } as TranscriptEvent
@@ -271,57 +255,25 @@ const renderOverview = (requests: AttentionRequest[]): Promise<string> =>
   )
 
 describe('the overview draws the same rule (299 §1)', () => {
-  // 🔴 743 · re-aimed — `739` F-1, ruled: the grant is a one-click answer here too, AFTER the row,
-  // under its own warning. ⚑ 299 §1 still holds: it is never the SECOND button.
-  it('🔴 the button row is Allow · Deny · Cancel, in that order, and the grant comes after them', async () => {
+  it('🔴 the answers are the card’s own, in the card’s order and words', async () => {
     const row = overviewRow(OPAQUE)
-    // ⛔ **What IS drawn, and in what order.** The negative below is the finding; on its own it
-    // would pass just as happily over a row with no buttons at all.
-    expect(row.decisions.map((decision) => decision.label)).toEqual([
-      'Allow',
-      'Deny',
-      'Cancel',
-      'Allow every Bash call for this conversation',
-    ])
-    expect(row.decisions.map((decision) => decision.label)).not.toContain(
-      'Allow all for this conversation',
-    )
-
-    const html = await renderOverview([row])
-    const buttons = permissionAnswers(html)
-    expect(buttons.map((one) => one.outcome)).toEqual([
-      'allow',
-      'deny',
-      'cancel',
-      'allow_all_for_session',
-    ])
-    expect(buttons.map((one) => one.word)).toEqual([
-      'Approve',
-      'Deny',
-      'Cancel turn',
-      'Allow every Bash call for this conversation',
-    ])
-  })
-
-  // 🔴 743 · re-aimed — it pinned the sentence saying where the grant was (*"… Open it"*); since
-  // `739` F-1 was ruled the grant is here, under the card's own warning (058, 106).
-  it('⛔ …and offers the grant under the card’s own warning, because dropping it silently is 106 from the other side', async () => {
-    const html = await renderOverview([overviewRow(OPAQUE)])
-    expect(html).toContain('data-cy="permission-wide-warning"')
-    // The card's own words for the same grant — one grant, three surfaces, one name.
-    expect(html).toContain('Allow every Bash call for this conversation')
-    expect(permissionAnswers(html).at(-1)?.warns).toContain(
-      '⚠ Allows any Bash command for this conversation, without asking again.',
-    )
-    expect(html).not.toContain('Open it to grant that')
+    const words = ['Approve', 'Deny', 'Stop the agent', '⚠ Allow all for this conversation']
+    expect(row.decisions.map((decision) => decision.label)).toEqual(words)
+    const drawn = permissionAnswers(await renderOverview([row]))
+    expect(drawn.map((one) => one.word)).toEqual(words)
+    expect(drawn[3]).toMatchObject({
+      outcome: 'allow_all_for_session',
+      says: 'In this conversation: nearly any command. After a longer pause it asks again.',
+    })
   })
 
   it('names the TOOL from the request, never a word written in the renderer', async () => {
     const row = overviewRow(OPAQUE, 'WebFetch')
-    // 🔴 743 · re-aimed — the grant's button and its warning, on the row (`739` F-1, ruled).
-    const wide = row.decisions.at(-1)
-    expect(wide?.label).toBe('Allow every WebFetch call for this conversation')
-    expect(wide?.kind === 'permission' ? wide.warns : null).toContain('any WebFetch command')
+    const wide = row.decisions[3]!
+    expect(wide).toMatchObject({
+      label: '⚠ Allow all for this conversation',
+      does: 'In this conversation: reading any page on the web. After a longer pause it asks again.',
+    })
     expect(JSON.stringify(wide)).not.toContain('Bash')
   })
 
@@ -329,16 +281,14 @@ describe('the overview draws the same rule (299 §1)', () => {
     const row = overviewRow(DISCLOSED)
     // Positive first: the narrow grant IS a peer button here, and it is the second one.
     expect(row.decisions.map((decision) => decision.label)).toEqual([
-      'Allow',
+      'Approve',
       'Allow for this conversation',
       'Deny',
-      'Cancel',
+      'Stop the agent',
     ])
-    // 🔴 743 · re-aimed — no wholesale grant, so no warning (it pinned the sentence's absence).
-    expect(row.decisions.filter((one) => one.kind === 'permission' && one.warns)).toEqual([])
     const html = await renderOverview([row])
     expect(html).toContain('Allow for this conversation')
-    expect(html).not.toContain('permission-wide-warning')
+    expect(html).not.toContain('Allow all')
   })
 
   it('⚠️ the row order is OURS, not the provider’s — a reshuffled offer draws the same row', async () => {
@@ -346,12 +296,11 @@ describe('the overview draws the same rule (299 §1)', () => {
     // adapter listed first" is not a fact about what a reader should press first, and the second
     // button meaning one thing on one card and another on the next is the whole finding.
     const row = overviewRow(['cancel', 'deny', 'allow_all_for_session', 'allow'])
-    // 🔴 743 · re-aimed — the wholesale grant after the row (`739` F-1, ruled).
     expect(row.decisions.map((decision) => decision.label)).toEqual([
-      'Allow',
+      'Approve',
       'Deny',
-      'Cancel',
-      'Allow every Bash call for this conversation',
+      'Stop the agent',
+      '⚠ Allow all for this conversation',
     ])
   })
 })

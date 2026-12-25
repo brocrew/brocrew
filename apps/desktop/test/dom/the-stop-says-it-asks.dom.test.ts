@@ -67,8 +67,7 @@ const BUSY_TITLE = 'Stop — the turn is asked to stop (Esc)'
 const FROZEN_TITLE = 'Stop instead of answering — the turn is asked to stop (Esc)'
 const BUSY_FOOT_TAIL =
   'is working — type to queue a message. Esc is Stop: the turn is asked to stop.'
-const FROZEN_FOOT =
-  "Answer the request above to continue. A message won't answer it, but Esc is Stop: the turn is asked to stop."
+const FROZEN_FOOT = 'Esc stops the agent.'
 
 /** ⚑ Who the pane says is working — `agentName` over the meta's profile, as the pane asks it. */
 const WHO = agentName(CODEX_META.profileId, null)

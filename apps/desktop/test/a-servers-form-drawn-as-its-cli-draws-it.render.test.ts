@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { type PermissionOutcome, type RuntimeEvent } from '@brobot2/runtime'
+import { type RuntimeEvent } from '@brobot2/runtime'
 import {
   codexElicitation,
   externalMcpElicitationPrompt,
@@ -24,11 +24,6 @@ import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
 import TranscriptView from '../src/renderer/src/components/TranscriptView.vue'
 import { type AttentionRequest } from '../src/renderer/src/lib/attention'
-import {
-  ALLOW_ONCE,
-  MCP_TOOL_KIND,
-  permissionDecisionFor,
-} from '../src/renderer/src/lib/permission-offer'
 import * as since737 from '../src/renderer/src/lib/permission-offer'
 import { usePersonsQueue } from '../src/renderer/src/lib/persons-queue'
 import {
@@ -41,11 +36,6 @@ import {
   createTranscript,
   type PermissionItem,
 } from '../src/renderer/src/lib/transcript'
-import {
-  CANCEL_STOPS_NOTHING,
-  whatThisAnswerDoes,
-  type AttentionDecision,
-} from '../src/renderer/src/lib/user-input-offer'
 import { type CreatedSession, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import {
   aHostOverScriptedCodex,
@@ -323,20 +313,10 @@ const buttonsOf = (markup: string): string[] =>
 const chipsOf = (markup: string): string[] =>
   [...shown(markup).matchAll(/class="kind"[^>]*>([^<]*)</g)].map((one) => decode(one[1]!.trim()))
 
-/** ⚑ A decision for one outcome, as a surface hands `whatThisAnswerDoes` one. */
-const decisionOn = (
-  outcome: PermissionOutcome,
-  more: { server?: { name: string }; stopsNothing?: true } = {},
-): Extract<AttentionDecision, { kind: 'permission' }> => ({
-  kind: 'permission',
-  label: outcome,
-  decision: permissionDecisionFor(outcome),
-  ...more,
-})
-
 /** ⚑ The lines under a server's Allow and Deny, verbatim ONCE (`728`'s person-facing words). */
-const TOLD_YES = `${SERVER} is told yes`
-const TOLD_NO = `${SERVER} is told no`
+const TOLD_YES = `${SERVER} is told yes.`
+const TOLD_NO = `${SERVER} is told no.`
+const GOES_ON = 'The agent goes on.'
 
 /* ------------------------------------------------------------------ Home and the person's queue */
 
@@ -415,10 +395,7 @@ describe('§1 · the conversation’s card — the server asking, in the CLI’s
     // ⚑ The lines under the buttons are the SERVER's (`728`) — from the one function every surface reads.
     expect(textsOf(html, 'permission-does-allow')).toEqual([TOLD_YES])
     expect(textsOf(html, 'permission-does-deny')).toEqual([TOLD_NO])
-    expect(textsOf(html, 'permission-does-allow')).toEqual([
-      whatThisAnswerDoes(decisionOn('allow', { server: { name: SERVER } })),
-    ])
-    expect(textsOf(html, 'permission-does-cancel')).toEqual([CANCEL_STOPS_NOTHING])
+    expect(textsOf(html, 'permission-does-cancel')).toEqual([GOES_ON])
     // ⚑ The server's own words are on the card it heads.
     expect(words(html)).toContain(`${SERVER} says: ${SAYS}`)
   })
@@ -433,9 +410,7 @@ describe('§1 · the conversation’s card — the server asking, in the CLI’s
     expect(textsOf(html, 'permission-does-allow')).toEqual([TOLD_YES])
     // ⚑ not this draw's words — `736`'s (R97), read so a change to them is seen here
     expect(wordOn(html, 'cancel')).toBe('Cancel request')
-    expect(textsOf(html, 'permission-does-cancel')).toEqual([
-      whatThisAnswerDoes(decisionOn('cancel', { stopsNothing: true })),
-    ])
+    expect(textsOf(html, 'permission-does-cancel')).toEqual([GOES_ON])
   })
 
   it('🔴 the url form is the server’s card too — *MCP server* — and its Allow is *I opened it*', async () => {
@@ -447,7 +422,7 @@ describe('§1 · the conversation’s card — the server asking, in the CLI’s
     expect(buttonsOf(html)).toEqual(['allow', 'deny', 'cancel'])
     expect(wordOn(html, 'allow')).toBe('I opened it')
     expect(textsOf(html, 'permission-does-allow')).toEqual([
-      `${SERVER} is told you opened its link`,
+      `${SERVER} is told you opened its link.`,
     ])
     expect(textsOf(html, 'permission-cannot-allow')).toHaveLength(0)
     expect(textsOf(html, 'permission-does-deny')).toEqual([TOLD_NO])
@@ -466,33 +441,23 @@ describe('§1 · the conversation’s card — the server asking, in the CLI’s
     expect(wordOn(html, 'allow')).toBe(since737.ALLOW)
   })
 
-  it('⚑ THE CONTROL — a double that lags the wire (the zero-field card WITHOUT `mcpServerAsks`, as a row before `728`) keeps *command*, *Approve* and the agent’s lines', async () => {
+  it('⚑ THE CONTROL — a double that lags the wire (the zero-field card WITHOUT `mcpServerAsks`, as a row before `728`) keeps *Approve* and the agent’s lines', async () => {
     const html = await card(wiredItem(without(captured.zeroNoTurn.card, 'mcpServerAsks')))
-    expect(chipsOf(html)).toEqual(['command'])
+    expect(chipsOf(html)).toEqual([])
     expect(buttonsOf(html)).toEqual(['allow', 'deny', 'cancel'])
     expect(wordOn(html, 'allow')).toBe('Approve')
-    expect(textsOf(html, 'permission-does-allow')).toEqual([
-      whatThisAnswerDoes(decisionOn('allow')),
-    ])
-    expect(textsOf(html, 'permission-does-deny')).toEqual([whatThisAnswerDoes(decisionOn('deny'))])
+    expect(textsOf(html, 'permission-does-allow')).toEqual(['This once.'])
+    expect(textsOf(html, 'permission-does-deny')).toEqual(['Not this time.'])
     expect(words(html)).not.toContain(TOLD_YES)
   })
 
-  it('⚑ THE CONTROL — Codex’s own MCP tool card keeps R80’s *MCP tool* and *Allow once*', async () => {
-    const html = await card(cardItem(captured.codexAsks))
-    expect(chipsOf(html)).toEqual(['MCP tool'])
-    expect(chipsOf(html)).toEqual([MCP_TOOL_KIND])
-    expect(wordOn(html, 'allow')).toBe('Allow once')
-    expect(wordOn(html, 'allow')).toBe(ALLOW_ONCE)
-    // ⚠️ Codex's own question says *"the github MCP server"* in prose — the chip is what is read here.
-    expect(chipsOf(html)).not.toContain('MCP server')
-  })
-
-  it('⚑ THE CONTROL — a plain command card (the same request without `mcpToolCall`) keeps *command* and *Approve*', async () => {
-    const html = await card(wiredItem(without(captured.codexAsks.card, 'mcpToolCall')))
-    expect(chipsOf(html)).toEqual(['command'])
-    expect(wordOn(html, 'allow')).toBe('Approve')
-    expect(wordOn(html, 'deny')).toBe('Deny')
+  it('neither Codex’s own MCP tool card nor a plain card is the server’s: no chip, and *Approve*', async () => {
+    for (const one of [captured.codexAsks.card, without(captured.codexAsks.card, 'mcpToolCall')]) {
+      const html = await card(wiredItem(one))
+      expect(chipsOf(html)).toEqual([])
+      expect(wordOn(html, 'allow')).toBe('Approve')
+      expect(wordOn(html, 'deny')).toBe('Deny')
+    }
   })
 
   it('🔴 737 review · answered *Allow*, the server’s card reads back *Allowed* — the word its button said; the plain card still reads *Approved*', async () => {
@@ -530,18 +495,14 @@ describe('§1 · the conversation’s card — the server asking, in the CLI’s
 describe('§2 · Home — the row already said the CLI’s answers', () => {
   it('⚑ Home’s row for the zero-field form offers *Allow* · *Deny* · *Cancel*, each with the server’s line', async () => {
     const row = homeRow(recordOf(captured.zeroNoTurn))
-    expect(row.decisions.map((one) => one.label)).toEqual(['Allow', 'Deny', 'Cancel'])
+    expect(row.decisions.map((one) => one.label)).toEqual(['Allow', 'Deny', 'Cancel request'])
     const html = await renderHome(row)
     expect(permissionAnswers(html).map((one) => one.word)).toEqual([
       'Allow',
       'Deny',
       'Cancel request',
     ])
-    expect(permissionAnswers(html).map((one) => one.says)).toEqual([
-      TOLD_YES,
-      TOLD_NO,
-      CANCEL_STOPS_NOTHING,
-    ])
+    expect(permissionAnswers(html).map((one) => one.says)).toEqual([TOLD_YES, TOLD_NO, GOES_ON])
     // ⚑ The server's own words are on the row a person answers from.
     expect(words(html)).toContain(`${SERVER} says: ${SAYS}`)
   })
@@ -553,11 +514,7 @@ describe('§2 · Home — the row already said the CLI’s answers', () => {
       'Deny',
       'Cancel request',
     ])
-    expect(permissionAnswers(named).map((one) => one.says)).toEqual([
-      TOLD_YES,
-      TOLD_NO,
-      whatThisAnswerDoes(decisionOn('cancel', { stopsNothing: true })),
-    ])
+    expect(permissionAnswers(named).map((one) => one.says)).toEqual([TOLD_YES, TOLD_NO, GOES_ON])
     const url = await renderHome(homeRow(recordOf(captured.urlNoTurn)))
     expect(permissionAnswers(url).map((one) => one.word)).toEqual([
       'I opened it',
@@ -580,12 +537,12 @@ describe('§3 · the person’s queue — a spawned child’s server form, answe
   it('⚑ the row copies the live row: *Allow* · *Deny* · *Cancel* with the server’s lines, under the vocabulary’s own sentence for a server’s request', async () => {
     const live = homeRow(recordOf(captured.zeroNoTurn))
     const row = queueOver(live, captured.zeroNoTurn.card)
-    expect(row.answers.map((one) => one.label)).toEqual(['Allow', 'Deny', 'Cancel'])
+    expect(row.answers.map((one) => one.label)).toEqual(['Allow', 'Deny', 'Cancel request'])
     const html = await render(PersonsQueue, {})
     expect(answersOn(html)).toEqual([
       { word: 'Allow', says: TOLD_YES },
       { word: 'Deny', says: TOLD_NO },
-      { word: 'Cancel request', says: CANCEL_STOPS_NOTHING },
+      { word: 'Cancel request', says: GOES_ON },
     ])
     // ⚑ Verbatim once — `728`'s member of the vocabulary, which the host draws as the row's `says`.
     expect(textsOf(html, `persons-queue-says-${live.key}`)).toEqual([

@@ -488,6 +488,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
       v-if="props.record.meta"
       :facets="agentFacets"
       :over-the-question="!props.touch && main?.tab === 'conversation'"
+      :over-the-permission="props.touch || (main?.tab ?? 'conversation') === 'conversation'"
     />
 
     <div

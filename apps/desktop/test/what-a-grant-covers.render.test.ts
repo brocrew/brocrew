@@ -48,12 +48,11 @@ const RM_OFFER: PermissionOutcome[] = [
 /** A Codex command card whose only accept is its *don't ask again …* (R95's `allow_always`). */
 const ALWAYS_ONLY: PermissionOutcome[] = ['allow_always', 'deny', 'cancel']
 
-// 🔴 **739 review · re-aimed** — *accept edits* said *"every file edit"*; measured (`736`'s loopback)
-// was the next edit in the conversation's folder run unasked and one outside it asked, so it says
-// the edits in the folders it works in (review findings 1 and 13).
+// Tried with Claude Code 2.1.337: the next change in the conversation's folder, and in any other it
+// was given, runs unasked, and so do `rm` and `mv` there; one outside is asked about.
 const RM_SAID =
-  'for this conversation, its grant covers: Bash(rm -f zz736.txt); working in /tmp/y; edits in ' +
-  'its working folders, without asking'
+  'for this conversation, its grant covers: Bash(rm -f zz736.txt); working in /tmp/y; changing and ' +
+  'deleting any file in its folders'
 
 function permissionEvent(
   availableDecisions: PermissionOutcome[],
@@ -209,7 +208,7 @@ describe('§3 · a way to allow that the provider offered is DRAWN, so nothing s
   // never *"did not record why"* — holds now because the choice is in the row: there IS a way to
   // allow, so no cannot-allow sentence at all.
   it('🔴 an always-only offer puts *Always allow* in the row and says no cannot-allow sentence — never *"did not record why"*', async () => {
-    const offer = permissionOffer(publishedOffer(['allow_always']), 'Bash')
+    const offer = permissionOffer(publishedOffer(['allow_always']))
     expect(offer.row).toEqual(['allow_always', 'deny', 'cancel'])
     expect(noWayToAllow(undefined, offer)).toBeNull()
     const html = await renderCard(permissionEvent(ALWAYS_ONLY, 'always'))

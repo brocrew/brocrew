@@ -21,7 +21,7 @@ export function overTheWire(handed: readonly HandedPath[]): HandedPath[] {
  * 🔴 **What a card says when the answer never left this window** (473, from `469` F2).
  *
  * ⛔ **Here rather than inline, because it is a sentence a person reads** — `169` §2's rule, the
- * same one that puts `OPEN_REQUEST_MISSED` in `attention.ts` and `wideGrantWarning` in
+ * same one that puts `OPEN_REQUEST_MISSED` in `attention.ts` and `noPositiveSays` in
  * `permission-offer.ts`. A test holds these words; a template literal buried in a closure is a
  * sentence nothing can pin.
  *

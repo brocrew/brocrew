@@ -348,7 +348,7 @@ describe('the attention queue', () => {
       )
 
       expect(queue[0]?.decisions.map((decision) => decision.label)).toEqual([
-        'Allow',
+        'Approve',
         'Allow for this conversation',
         'Deny',
       ])
@@ -356,8 +356,9 @@ describe('the attention queue', () => {
       // defect 071 exists to prevent. The plain outcome, or the card.
       expect(queue[0]?.decisions[0]).toEqual({
         kind: 'permission',
-        label: 'Allow',
+        label: 'Approve',
         decision: { outcome: 'allow' },
+        does: 'This once.',
       })
     })
 

@@ -423,8 +423,8 @@ describe('§10 · the answers are reachable in the corner, and they change nothi
     // thing that gets the click. A button that renders and is covered is `390` with the subject
     // changed again.
     for (const button of buttons) expect(reachable(button)).toBe(true)
-    expect(buttons[0]!.querySelector('small')?.textContent).toContain('the agent may do this once')
-    expect(buttons[1]!.querySelector('small')?.textContent).toContain('refused this one thing')
+    expect(buttons[0]!.querySelector('small')?.textContent).toBe('This once.')
+    expect(buttons[1]!.querySelector('small')?.textContent).toBe('Not this time.')
   })
 
   it('🔴 pressing one settles THAT row with THAT decision — and does not travel or close', async () => {

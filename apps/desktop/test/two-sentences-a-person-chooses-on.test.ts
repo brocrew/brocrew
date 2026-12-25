@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { TheCliAnswersInOrder } from '../../../packages/runtime/test/the-cli-answers-in-order'
 import { ClaudeRuntime, type ClaudeSessionHandle, type ClaudeQuery } from '@brobot2/runtime/claude'
 import { CodexRuntime, type CodexIncoming, type CodexTransport } from '@brobot2/runtime/codex'
-import { type PermissionOutcome, type RuntimeEvent } from '@brobot2/runtime'
+import { type RuntimeEvent } from '@brobot2/runtime'
 import { CODEX_PROTOCOL_VERSION } from '../../../packages/runtime/src/codex/protocol-version'
 import {
   completedTurn,
@@ -13,10 +13,8 @@ import {
   turnStartResponse,
 } from '../../../packages/runtime/test/fixtures/codex-protocol'
 import { answerFor } from '../src/renderer/src/lib/attention'
-import { permissionOffer } from '../src/renderer/src/lib/permission-offer'
 import type { UserInputRequestEvent } from '../src/renderer/src/lib/transcript'
 import {
-  CANCEL_STOPS_NOTHING,
   consentAsked,
   userInputOffer,
   whatThisAnswerDoes,
@@ -268,19 +266,7 @@ describe('§1 · what a zero-question card is a consent TO, and it is the reques
   })
 })
 
-const CANCEL_SAYS = whatThisAnswerDoes({
-  kind: 'permission',
-  label: 'Cancel',
-  decision: { outcome: 'cancel' },
-})
-
-describe('§2 · Cancel interrupts the whole turn, and the sentence now says so', () => {
-  it('the sentence makes exactly two claims, and each is a clause a test below performs', () => {
-    expect(CANCEL_SAYS).toContain('the whole turn is asked to stop')
-    expect(CANCEL_SAYS).toContain('this request is refused')
-    expect(CANCEL_SAYS).not.toContain('is interrupted')
-  })
-
+describe('§2 · Stop the agent interrupts the whole turn', () => {
   it('Claude: the request is refused AND the turn ends interrupted', async () => {
     const seam = await claudeInATurn()
     const decision = seam.canUse('Bash', { command: 'rm -rf /' }, toolOpts('tu_cancel'))
@@ -392,37 +378,6 @@ describe('§2 · Cancel interrupts the whole turn, and the sentence now says so'
     await seam.handle.close()
     seam.query.end()
     await seam.consumer
-  })
-
-  it('every permission request kind whose Cancel asks its turn to stop gets the same sentence, and it is true of all of them', () => {
-    const offered: PermissionOutcome[] = ['allow', 'allow_for_session', 'deny', 'cancel']
-    const row = permissionOffer(offered, 'Bash').row
-    const cancels = row.filter((outcome) => outcome === 'cancel')
-    expect(cancels).toEqual(['cancel'])
-    for (const label of ['Cancel', 'Cancel turn']) {
-      expect(
-        whatThisAnswerDoes({ kind: 'permission', label, decision: { outcome: 'cancel' } }),
-      ).toBe(CANCEL_SAYS)
-    }
-    expect(permissionOffer(['allow', 'deny'], 'spawn_agent').row).toEqual(['allow', 'deny'])
-    for (const label of ['Cancel', 'Cancel request']) {
-      expect(
-        whatThisAnswerDoes({
-          kind: 'permission',
-          label,
-          decision: { outcome: 'cancel' },
-          stopsNothing: true,
-        }),
-      ).toBe(CANCEL_STOPS_NOTHING)
-    }
-    expect(
-      whatThisAnswerDoes({
-        kind: 'permission',
-        label: 'Deny',
-        decision: { outcome: 'deny' },
-        stopsNothing: true,
-      }),
-    ).toBe(whatThisAnswerDoes({ kind: 'permission', label: 'Deny', decision: { outcome: 'deny' } }))
   })
 })
 

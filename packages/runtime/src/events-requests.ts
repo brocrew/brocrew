@@ -43,10 +43,24 @@ const mcpServerAsks = z
   })
   .optional()
 
+/**
+ * What an approval surely lets the agent do, named by the adapter. The surfaces have the words. A
+ * command stays a command, whatever it reads or changes. Absent: the adapter cannot tell.
+ */
+const PERMISSION_ASKS = [
+  'run-a-command',
+  'read-a-file',
+  'write-a-file',
+  'change-files',
+  'read-a-web-page',
+] as const
+export type PermissionAsks = (typeof PERMISSION_ASKS)[number]
+
 export const permissionRequestSchema = z.object({
   type: z.literal('permission_request'),
   id: z.string(),
   kind: z.enum(['command', 'file']),
+  asks: z.enum(PERMISSION_ASKS).optional(),
   action: z.string(),
   detail: z.string(),
   /**
@@ -89,18 +103,21 @@ export const permissionRequestSchema = z.object({
   agentReason: z.string().optional(),
   /**
    * Set on a Codex approval for an external MCP server's tool. `parameters` is cleaned for
-   * display; {@link detail} is the whole call. `parametersOmitted` counts parameters not listed.
+   * display; {@link detail} is the whole call.
+   * `listsTheWholeCall`: every parameter of the call is listed, with its value.
    */
   mcpToolCall: z
     .object({
       server: z.string(),
       tool: z.string(),
       parameters: z.array(z.object({ name: z.string(), value: z.string() })),
-      parametersOmitted: z.number().int().positive().optional(),
+      listsTheWholeCall: z.literal(true).optional(),
     })
     .optional(),
   /** Cancel on this card refuses the request without stopping the turn. Present only as `true`. */
   cancelStopsNothing: z.literal(true).optional(),
+  /** The provider ends the turn when this request is denied. Present only as `true`. */
+  denyEndsTheTurn: z.literal(true).optional(),
   mcpServerAsks,
 })
 
