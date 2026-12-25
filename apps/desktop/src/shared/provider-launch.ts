@@ -23,6 +23,10 @@ export interface ProviderLaunchChoices {
   /** The sign-in answer readiness was judged on; the window keeps it for every surface. */
   readonly auth: AuthState
   readonly connections?: readonly OfferedConnection[]
+  /** A server is still waiting for its first answer, so it is not offered yet. */
+  readonly settingUpServer?: boolean
+  /** No model picked yet, even on another provider or a removed connection. */
+  readonly beforeFirstPick?: boolean
   /** Choices for an existing conversation on the connection this reading names. */
   readonly conversationConnections?: readonly OfferedConnection[]
   readonly defaultConnectionId?: string

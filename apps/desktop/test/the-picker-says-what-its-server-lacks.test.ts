@@ -6,7 +6,7 @@ import { modelPickerSection } from '../src/renderer/src/lib/model-picker-section
 const EMPTY = 'Ollama has no models yet. Download one, then press Check again.'
 
 /** The picker's words for an OpenCode connection whose list did not load. */
-function field(auth: AuthState, more: Partial<OfferedConnection> = {}) {
+function field(auth: AuthState, more: Partial<OfferedConnection> = {}, settingUpServer = false) {
   const connection: OfferedConnection = {
     id: 'oven',
     provider: 'opencode',
@@ -28,10 +28,21 @@ function field(auth: AuthState, more: Partial<OfferedConnection> = {}) {
   }
   const lists = {
     held: () => ({ state: 'answered' as const, list, connections: [connection] }),
-    choices: () => null,
+    choices: () => ({ settingUpServer }),
   }
-  const asked = [undefined, null, null, 'OpenCode', 'oven', 'oven'] as const
-  return modelPickerSection(lists as never, 'opencode', ...asked).field
+  const ready = more.authMethod === 'api-key' ? false : null
+  const asked = [undefined, ready, null, 'OpenCode', 'oven', 'oven'] as const
+  const kinds = { signsIn: () => false }
+  const section = modelPickerSection(
+    lists as never,
+    'opencode',
+    ...asked,
+    undefined,
+    undefined,
+    [],
+    kinds,
+  )
+  return section.field
 }
 
 it.each<[string, AuthState, Partial<OfferedConnection>, string]>([
@@ -62,4 +73,17 @@ it('keeps its own words for a list that fails on a server that answers', () => {
   const said = field({ state: 'usable', login: 'none', expiresAt: null })
   expect(said).toMatchObject({ message: "Couldn't load OpenCode's models. Try again." })
   expect(said.retryWords).toBeUndefined()
+})
+
+it('keeps the problem and retry on the chosen connection while another server sets up', () => {
+  const cannotConnect = { state: 'unknown', reason: EMPTY, server: 'cannot-connect' } as const
+  expect(field(cannotConnect, {}, true)).toMatchObject({
+    message: EMPTY,
+    retry: true,
+    retryWords: 'Check again',
+  })
+  const failed = { state: 'unknown', reason: 'Key check failed.' } as const
+  const key = { authMethod: 'api-key' } as const
+  expect(field(failed, key, true)).toEqual(field(failed, key))
+  expect(field(failed, key, true).retry).toBe(true)
 })

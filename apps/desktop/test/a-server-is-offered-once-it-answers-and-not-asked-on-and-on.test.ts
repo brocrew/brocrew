@@ -14,6 +14,7 @@ import type { ProvidersChangedMessage } from '../src/shared/runtime-ipc'
 import { aDoor, aDoorOverServers, aSignInRecord } from './helpers/a-door'
 import { RuntimeHost } from './helpers/test-host'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { modelPickerSection } from '../src/renderer/src/lib/model-picker-section'
 import { createModelLists } from './lib/model-lists-fixture'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
@@ -129,9 +130,29 @@ describe.each(['claude', 'codex'] as const)(
       void lists.read(provider, undefined, { connectionId: server.id })
       await lists.read(provider)
       expect(offered()).not.toContain(server.id)
+      const kinds = { signsIn: () => true }
+      const field = () =>
+        modelPickerSection(
+          lists,
+          provider,
+          undefined,
+          false,
+          null,
+          provider,
+          mine.id,
+          undefined,
+          undefined,
+          undefined,
+          [],
+          kinds,
+        ).field
+      expect(field()).toMatchObject({ message: 'Setting up on the server…', tone: 'note' })
+      expect(field().retry).not.toBe(true)
       isSetUp = true
       setUpEnds()
       await expect.poll(offered).toContain(server.id)
+      expect(field().message).not.toBe('Setting up on the server…')
+      expect(lists.choices(provider)?.beforeFirstPick).toBe(true)
       await expect
         .poll(() => lists.choices(provider, undefined, server.id)?.list.models.map(({ id }) => id))
         .toEqual(['fictional-model'])

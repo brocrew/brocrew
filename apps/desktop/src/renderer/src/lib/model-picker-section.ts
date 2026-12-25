@@ -1,9 +1,14 @@
-import type { ProviderConnection } from '@brobot2/shared'
+import { onAServer, type ProviderConnection } from '@brobot2/shared'
 import type { Provider, ProviderProgram } from '../../../shared/runtime-ipc'
 import type { ModelList, ReportedModel } from '../../../shared/model-choice-contracts'
 import type { OfferedConnection } from '../../../shared/provider-launch'
 import { sameModel, theEffortToPick, theListedRow } from '../../../shared/model-choice'
-import { statusSaid, unreachedSaid } from './connection-kinds'
+import {
+  type ConnectionKinds,
+  SETTING_UP_SERVER,
+  statusSaid,
+  unreachedSaid,
+} from './connection-kinds'
 import { modelField } from './model-field'
 import {
   inTheListsSpelling,
@@ -15,6 +20,8 @@ import {
   type PickedModel,
 } from './model-lists'
 
+export const CHOOSE_CONNECTION = 'Choose a connection.'
+
 export interface ModelPickerProps {
   providers: readonly Provider[]
   /** Fresh-conversation and default editors may choose a connection; model-only hosts do not. */
@@ -25,6 +32,8 @@ export interface ModelPickerProps {
   /** Stored read route, including conversations with no selected model. */
   connectionId?: string
   connectionProvider?: Provider
+  /** Only the tab to open, never a choice of connection or model. */
+  firstProvider?: Provider
   readiness?: Readonly<Partial<Record<Provider, boolean | null>>> | null
   programs?: Readonly<Partial<Record<Provider, ProviderProgram>>> | null
   setUp?: (provider: Provider) => void
@@ -57,6 +66,7 @@ export const modelPickerDefaults = {
   connectionName: undefined,
   connectionId: undefined,
   connectionProvider: undefined,
+  firstProvider: undefined,
   readiness: null,
   programs: null,
   setUp: undefined,
@@ -86,6 +96,8 @@ export function modelPickerSection(
   /** Where a connection stands, in its kind's words. */
   said: (connection: OfferedConnection) => string = (row) => statusSaid(undefined, row.auth),
   recordedMeanwhile: readonly ProviderConnection[] = [],
+  /** Supplied only when the picker offers a choice of connections. */
+  choosing?: Pick<ConnectionKinds, 'signsIn'>,
 ) {
   const held = lists.held(provider, profileId, readConnectionId)
   const list = held?.state === 'answered' ? held.list : null
@@ -129,7 +141,7 @@ export function modelPickerSection(
     held?.state === 'unread' || (held?.state === 'answered' && !held.refreshing)
       ? held.why
       : undefined
-  const field = modelField({
+  let field = modelField({
     catalogue:
       failure !== undefined
         ? { ok: false, reason: 'refused', detail: failure }
@@ -145,6 +157,22 @@ export function modelPickerSection(
   const current = startsOn?.provider === provider ? startsOn.model : null
   const chosen = connections.find((row) => row.id === selectedConnectionId)
   const ofItsServer = chosen === undefined ? null : unreachedSaid(chosen)
+  const needsConnection =
+    choosing !== undefined &&
+    selectedConnectionId === undefined &&
+    connections.some((row) => row.auth?.state === 'usable')
+  if (needsConnection)
+    field = { state: 'asking', choices: null, message: CHOOSE_CONNECTION, tone: 'note' }
+  else if (
+    recordedConnectionId === undefined &&
+    chosen !== undefined &&
+    !onAServer(chosen) &&
+    choosing?.signsIn(provider, chosen.id) &&
+    field.state === 'refused' &&
+    ready !== true &&
+    lists.choices(provider, profileId, readConnectionId)?.settingUpServer
+  )
+    field = { state: 'asking', choices: null, message: SETTING_UP_SERVER, tone: 'note' }
   return {
     provider,
     ready,

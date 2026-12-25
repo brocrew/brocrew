@@ -313,7 +313,7 @@ export class AgentKnowledgeAndSettings {
       readonly answers: string
       readonly auth: AuthState
     },
-  ): Promise<OfferedConnection[]> {
+  ): Promise<{ connections: OfferedConnection[]; settingUpServer?: boolean }> {
     const recorded = new Set([judged.connectionId])
     // A read for one connection never waits on another's server check, which can be a setup of
     // minutes: a server is offered as it last answered, and one that never has, once it does.
@@ -373,12 +373,15 @@ export class AgentKnowledgeAndSettings {
         ? []
         : [{ ...gone, kind: this.deps.door.kindOf(gone), auth: REMOVED }]
     })
-    return [
-      ...offered.filter(
-        ({ id, auth }) => recorded.has(id) || Boolean(ownOf.get(id)) || !noSignInHere(auth),
-      ),
-      ...removed,
-    ]
+    return {
+      connections: [
+        ...offered.filter(
+          ({ id, auth }) => recorded.has(id) || Boolean(ownOf.get(id)) || !noSignInHere(auth),
+        ),
+        ...removed,
+      ],
+      ...(declared.length < all.length && { settingUpServer: true }),
+    }
   }
 
   /** What each model server last answered, by connection. */
@@ -427,7 +430,7 @@ export class AgentKnowledgeAndSettings {
       lastPicked: null,
       startsOn: null,
     }
-    const connections = await this.setUpConnections(provider, profileId, {
+    const { connections } = await this.setUpConnections(provider, profileId, {
       connectionId,
       answers: connectionId,
       auth: REMOVED,
@@ -446,12 +449,15 @@ export class AgentKnowledgeAndSettings {
    * from it and no older pick takes its place. A connection that exists but cannot be used now
    * stays the pick, and the read of it says where it stands, as it does for any named connection.
    */
-  private lastPick(only?: Provider): ThePick | 'deleted' | undefined {
+  private lastPick(
+    only?: Provider,
+    keys = this.deps.store.pickedKeys(),
+  ): ThePick | 'deleted' | undefined {
     // The provider asked about goes first, so a connection is read as that provider's if it is.
     const providers = [...new Set([only, ...SUPPORTED_PROVIDERS])].filter(
       (provider) => provider !== undefined,
     )
-    for (const key of this.deps.store.pickedKeys()) {
+    for (const key of keys) {
       // The provider's own key holds picks from before connections kept their own.
       if ((SUPPORTED_PROVIDERS as readonly string[]).includes(key)) continue
       const owned = providers.flatMap((provider) => {
@@ -502,7 +508,8 @@ export class AgentKnowledgeAndSettings {
         conversationConnections: [],
       }
     }
-    const pick = this.lastPick(provider)
+    const keys = this.deps.store.pickedKeys()
+    const pick = this.lastPick(provider, keys)
     const named = connectionId ?? this.pickedInsteadOfTheDefault(provider, pick)
     const removed = named === undefined ? undefined : this.deps.door.removed(provider, named)
     if (removed !== undefined) return this.choicesOnARemovedConnection(provider, profileId, removed)
@@ -527,15 +534,16 @@ export class AgentKnowledgeAndSettings {
             defaultModelToSend: null,
           }
         : launchChoicesFor(list, auth)
-    const connections = await this.setUpConnections(provider, profileId, {
+    const offered = await this.setUpConnections(provider, profileId, {
       ...(selected === undefined ? {} : { connectionId: selected }),
       answers: route.id,
       auth,
     })
     return {
       ...choices,
-      connections,
-      conversationConnections: this.choicesForConversation(route, connections),
+      ...offered,
+      ...(keys.length === 0 && { beforeFirstPick: true }),
+      conversationConnections: this.choicesForConversation(route, offered.connections),
       defaultConnectionId: route.id,
     }
   }

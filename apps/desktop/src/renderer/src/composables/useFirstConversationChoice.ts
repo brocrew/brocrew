@@ -1,6 +1,6 @@
 import { computed, reactive, watch, type Ref } from 'vue'
 import type { ConversationStartChoice } from '../../../shared/runtime-ipc'
-import type { ModelPickerProps } from '../lib/model-picker-section'
+import { CHOOSE_CONNECTION, type ModelPickerProps } from '../lib/model-picker-section'
 import { ifUsable, theFormStartsOn, type ModelLists, type PickedModel } from '../lib/model-lists'
 import type { SessionRecord } from '../lib/session-record'
 
@@ -60,7 +60,7 @@ export function useFirstConversationChoice(
       empty: 'Choose a model',
       takeWords: 'Use this model',
       take: async (pick) => {
-        if (pick.connectionId === undefined) return 'Choose a connection.'
+        if (pick.connectionId === undefined) return CHOOSE_CONNECTION
         picks.set(meta.sessionId, pick)
         return null
       },

@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useClientProviders } from '../client-provider/injection'
-import { serverNotReached } from '../lib/connection-kinds'
+import { serverNotReached, SETTING_UP_SERVER } from '../lib/connection-kinds'
 import type { ProviderAccess } from '../lib/provider-access'
 import { readableError } from '../lib/session-record'
 import CopyButton from './CopyButton.vue'
@@ -35,7 +35,7 @@ const settingUp = computed(() => onServer.value && checking.value && auth.value 
 /** The last check's answer; none while a new check runs, so an old error isn't shown as current. */
 const answer = computed(() => (checking.value ? null : auth.value))
 const line = computed(() => {
-  if (settingUp.value) return 'Setting up on the server…'
+  if (settingUp.value) return SETTING_UP_SERVER
   const said = answer.value
   // Ready needs no line: the status label says it.
   if (said?.state === 'usable') return null

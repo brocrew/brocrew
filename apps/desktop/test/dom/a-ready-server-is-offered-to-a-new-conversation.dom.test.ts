@@ -183,3 +183,51 @@ it('starts on a server whose check answered after Providers was left', async () 
   screen.q('new-provider-setup').click()
   await saysReadyThenStartsThere(screen)
 })
+
+it.each([
+  [true, 'claude'],
+  [false, 'codex'],
+  // Only the provider picked on was refreshed. The other list still predates that pick.
+  ['deleted', 'codex'],
+] as const)('opens on the usable provider only before the first pick (%s)', async (first, tab) => {
+  const box = { ...record, id: 'claude:box', provider: 'claude' as const }
+  const local = {
+    id: 'codex:sign-in',
+    provider: 'codex',
+    name: 'Subscription',
+    kind: 'codex-subscription',
+    authMethod: 'sign-in',
+    credentialSource: 'provider-sign-in',
+    enabled: true,
+    auth: { state: 'stale', reason: 'This fictional sign-in expired.' },
+  } as const
+  window.api.runtime.providerLaunchChoices = async ({ provider, connectionId }) => ({
+    ...launchChoicesOn(
+      provider,
+      connectionId ?? `${provider}:sign-in`,
+      provider === local.provider ? local.auth : signedOut,
+      provider === box.provider
+        ? [{ ...box, kind: 'claude-server', auth: ready }]
+        : provider === local.provider
+          ? [local]
+          : [],
+    ),
+    beforeFirstPick: first === true || (first === 'deleted' && provider === local.provider),
+  })
+  const screen = mount(RuntimeScreen, {}, { width: 1200, height: 900 })
+  await expect.poll(() => screen.all('model-picker-face').length).toBe(1)
+  screen.q('model-picker-face').click()
+  const checked = (provider: string) =>
+    (screen.q(`model-picker-choose-${provider}`) as HTMLInputElement).checked
+  await expect.poll(() => checked(tab)).toBe(true)
+  if (first === true) {
+    await expect
+      .poll(() => screen.q('model-picker-said').textContent)
+      .toContain('Choose a connection.')
+    const selected = screen.host.querySelector('[data-cy="model-picker-connection"] input:checked')
+    expect(selected).toBeNull()
+  }
+  const other = tab === 'claude' ? 'codex' : 'claude'
+  screen.q(`model-picker-choose-${other}`).click()
+  await expect.poll(() => checked(other)).toBe(true)
+})

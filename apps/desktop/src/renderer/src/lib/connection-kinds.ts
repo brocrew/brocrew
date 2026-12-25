@@ -6,6 +6,8 @@ import type { AttentionWords, ConnectionKindView } from '../../../shared/connect
 import type { OfferedConnection } from '../../../shared/provider-launch'
 import type { AuthState } from '../../../shared/runtime-ipc'
 
+export const SETTING_UP_SERVER = 'Setting up on the server…'
+
 /** Whether a kind is set up by a key a person types. */
 export const takesAKey = (kind: ConnectionKindView): boolean =>
   kind.fields.some((field) => field.secret)
