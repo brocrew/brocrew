@@ -61,7 +61,17 @@ export const UNDRIVEN_SENTENCES: Readonly<Record<TaskStallCause, string>> = {
     'its turn failed because its provider refused the sign-in or API key its conversation was started with.',
   billing_refused:
     'its turn failed because its provider would not bill the account it runs on; a person has to add credit to that account.',
+  // Said as its agent may still run there: a server out of reach when it was removed was not stopped.
+  server_removed:
+    'the server it was on was removed; nothing more comes from it unless that server is added again.',
 }
+
+/**
+ * What a giver is told once of a piece: that its server was removed, and apart from that that it
+ * stopped. So neither uses up the other.
+ */
+export const toldOf = (piece: string, cause: TaskStallCause | null): string =>
+  cause === 'server_removed' ? `${piece} ${cause}` : piece
 
 /**
  * ⚑ **The same sentence without its full stop, for a line that is already a list item** (400).
@@ -102,6 +112,7 @@ export const AN_ASK_RIDES_ON: Readonly<Record<TaskStallCause, boolean>> = {
   // ⚑ **F076** — a turn's ending too.
   login_refused: true,
   billing_refused: true,
+  server_removed: false,
 }
 
 /**
@@ -144,6 +155,8 @@ export const ITS_OWNER_RUNNING_AGAIN_DRIVES_IT: Readonly<Record<TaskStallCause, 
   // ⚑ **F076** — its next turn, on the current login, drives it again.
   login_refused: true,
   billing_refused: true,
+  // Nothing there is started again while its server is gone.
+  server_removed: false,
 }
 
 /**
@@ -169,6 +182,7 @@ export const A_TURN_THAT_ANSWERED_A_PERSON_ENDS_ON: Readonly<Record<TaskStallCau
   app_restarted: false,
   message_never_sent: false,
   could_not_be_reopened: false,
+  server_removed: false,
 }
 
 /**
@@ -186,6 +200,7 @@ export const A_WAIT_ON_PURPOSE_OUTLASTS: Readonly<Record<TaskStallCause, boolean
   provider_limited: false,
   login_refused: false,
   billing_refused: false,
+  server_removed: false,
 }
 
 /**

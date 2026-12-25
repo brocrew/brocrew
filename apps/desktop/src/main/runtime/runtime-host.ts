@@ -5634,6 +5634,7 @@ export class RuntimeHost implements LiveHost {
     readsAnOlderLogin: (session) => this.readsAnOlderLogin(session),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     stopNowIfIdle: (conversation, why) => this.conversationIdle.stopNow(conversation, why),
+    tellOfARemovedServer: (id) => this.stallNotices.tellOfARemovedServer(id),
   })
   /**
    * Sign-ins a provider refused, by provider and the login refused: one per provider where its
@@ -7221,6 +7222,7 @@ export class RuntimeHost implements LiveHost {
       this.publishOurs(session, { type: 'request_interrupted', requestId }),
     keepWhatItsServerCut: (...args) => this.restartCuts.keepWhatItsServerCut(...args),
     reconcileWork: (holders) => this.reconciliation.reconcileWork(holders),
+    tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     sendTheStopStillOwed: (...args) => this.stopAsks.sendTheStopStillOwed(...args),
     finalize: (session, ending) => this.teardown.finalize(session, ending),
     flushQueued: (session) => this.flushQueued(session),

@@ -158,6 +158,16 @@ export function composeWhatEachPieceIsWaitingOn<
   return pieces.map((piece) => {
     if (!TASK_IS_OPEN[piece.state]) return piece
     const outstanding = outstandingFor(piece.owner)
+    // Before every wait: no answer, decision or result can reach it there.
+    if (outstanding.itsServerWasRemoved === true) {
+      return {
+        ...piece,
+        state: 'stalled',
+        stalledBecause: 'server_removed',
+        stalledAt: null,
+        stalledBy: null,
+      }
+    }
     // ⛔ **THIS row's question and THIS row's children** — see {@link whichWait}, which holds the
     // precedence for both readers.
     const wait = whichWait(

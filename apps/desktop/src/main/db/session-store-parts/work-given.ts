@@ -116,6 +116,7 @@ type WorkGivenMethods = Pick<
   | 'forestListing'
   | 'forestNodesOf'
   | 'workReportedTo'
+  | 'holdersOfGivenWorkOn'
   | 'legacyOrdinaryStallWasReported'
   | 'workGivenOutBy'
   | 'workThisOneGaveOut'
@@ -305,6 +306,14 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
   const digestRead = createDigestWindowRead(db, activeGeneration, digestThroughOrdinal)
   const countConversationsHeldByNoAgent = db.prepare(
     `SELECT count(*) AS n FROM provider_session WHERE agent_identity_id IS NULL`,
+  )
+  const selectHoldersOnARemovedServer = db.prepare(
+    `SELECT DISTINCT w.owner_session_id AS id
+       FROM provider_connection c
+       JOIN provider_session s ON s.connection_id = c.id
+       JOIN work w ON w.owner_session_id = s.id
+      WHERE c.id = ? AND c.ssh_host IS NOT NULL AND c.enabled = 0
+        AND w.given_by_session_id IS NOT NULL`,
   )
   const selectLegacyStallCut = db.prepare(
     'SELECT generation, through_ordinal FROM work_legacy_stall_cut WHERE session_id = ?',
@@ -655,6 +664,11 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     workReportedTo(sessionId) {
       return countedOrKept(undefined, sessionId, (noteSkip) =>
         stallsToldToSession(sessionId, noteSkip),
+      )
+    },
+    holdersOfGivenWorkOn(connectionId) {
+      return (selectHoldersOnARemovedServer.all(connectionId) as { id: string }[]).map(
+        ({ id }) => id,
       )
     },
     legacyOrdinaryStallWasReported(owner, piece, giver) {

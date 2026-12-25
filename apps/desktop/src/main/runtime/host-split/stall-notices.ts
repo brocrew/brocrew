@@ -14,6 +14,7 @@ import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocab
 import {
   aStallItsGiverCanBeToldOf,
   ITS_OWNER_RUNNING_AGAIN_DRIVES_IT,
+  toldOf,
 } from '../../../shared/stalled-work'
 import { aPersonsOwn } from './whose-words'
 import type { StateLedger, WorkOutOf } from '../work-records'
@@ -95,6 +96,7 @@ type StallNoticesDeps = {
     | 'piecesOwnedBy'
     | 'whatTheQuitClosed'
     | 'workReportedTo'
+    | 'holdersOfGivenWorkOn'
     | 'workByLabel'
     | 'lastExchange'
     | 'transcript'
@@ -105,6 +107,9 @@ type StallNoticesDeps = {
 
 /** Telling a giver its work stalled or moved, and the windows when a piece a conversation holds moved. */
 export class StallNotices {
+  /** Pieces whose giver was started to hear that their server was removed, in this run. */
+  private readonly startedForARemovedServer = new Set<string>()
+
   constructor(
     private readonly readDeps: () => StallNoticesDeps,
     private readonly host: StallNoticesHost,
@@ -206,6 +211,15 @@ export class StallNotices {
       console.warn(
         `runtime host could not report undriven work in ${holder}: ${errorMessage(error)}`,
       )
+    }
+  }
+
+  /** Its givers hear at once that a server was removed, those of a closed conversation too. */
+  async tellOfARemovedServer(connectionId: string): Promise<void> {
+    for (const holder of this.deps.store.holdersOfGivenWorkOn(connectionId)) {
+      this.tellWhoeverGaveTheWork(holder)
+      // A server can have held a lot of work: other things go on between two of its conversations.
+      await new Promise((next) => setImmediate(next))
     }
   }
 
@@ -417,8 +431,9 @@ export class StallNotices {
       if (slot === undefined) this.startTheGiverFor(piece)
       return
     }
-    if (parent.toldAboutStall.has(piece.piece)) return
-    parent.toldAboutStall.add(piece.piece)
+    const what = toldOf(piece.piece, piece.stalledBecause)
+    if (parent.toldAboutStall.has(what)) return
+    parent.toldAboutStall.add(what)
     const cause = piece.stalledBecause
     parent.telling = parent.telling.then(() => this.tellOneParent(parent, piece, cause))
   }
@@ -479,13 +494,17 @@ export class StallNotices {
     piece: PieceAConversationGave & { readonly stalledBecause: TaskStallCause },
   ): void {
     if (this.host.launches().closed || piece.stalledBecause === 'app_restarted') return
-    if (piece.stalledAt === null || piece.stalledAt < this.host.upSince()) return
+    if (piece.stalledBecause === 'server_removed') {
+      // Asked again at every check of its server: a giver that cannot start is tried once.
+      if (this.startedForARemovedServer.has(piece.piece)) return
+    } else if (piece.stalledAt === null || piece.stalledAt < this.host.upSince()) return
     if (this.host.repairingStartup()) return
     const giver = this.host.theOneInItsPlace(piece.giver)
     if (this.host.startable(giver) === null) return
     // An archived giver is told when something brings it back.
     if (this.host.keptStopped(giver)) return
-    if (this.deps.store.workReportedTo(giver).has(piece.piece)) return
+    if (this.deps.store.workReportedTo(giver).has(toldOf(piece.piece, piece.stalledBecause))) return
+    if (piece.stalledBecause === 'server_removed') this.startedForARemovedServer.add(piece.piece)
     this.host.ensureRunning(giver, null).catch((error: unknown) => {
       console.warn(
         `runtime host could not start ${giver} to tell it about ${piece.piece}: ${errorMessage(error)}`,

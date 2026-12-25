@@ -1,4 +1,5 @@
 import { aPressStamp, heldOrder } from '../../../shared/mailbox'
+import { toldOf } from '../../../shared/stalled-work'
 import { capabilitiesFor, isAvailable, SUPPORTED_PROVIDERS } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
@@ -106,6 +107,10 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   const selectProviderOf = db.prepare(
     `SELECT s.provider AS provider, c.ssh_host AS server FROM provider_session s
        LEFT JOIN provider_connection c ON c.id = s.connection_id WHERE s.id = ?`,
+  )
+  const selectOnARemovedServer = db.prepare(
+    `SELECT 1 FROM provider_session s JOIN provider_connection c ON c.id = s.connection_id
+      WHERE s.id = ? AND c.ssh_host IS NOT NULL AND c.enabled = 0`,
   )
   const selectFirstPieceGiven = db.prepare(
     `SELECT min(ordinal) AS ordinal FROM events
@@ -858,7 +863,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       const event = entry.event
       if (event.type !== 'work_stall_told') continue
       if (event.messageId !== undefined && abandoned.has(event.messageId)) continue
-      told.add(event.piece)
+      told.add(toldOf(event.piece, event.how === 'pushed' ? event.cause : null))
     }
     return told
   }
@@ -889,6 +894,10 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       .sort((left, right) => left.givenAt - right.givenAt || (left.piece < right.piece ? -1 : 1))
   }
 
+  function itsServerWasRemoved(sessionId: string): boolean {
+    return selectOnARemovedServer.get(sessionId) !== undefined
+  }
+
   function whatThisConversationIsWaitingOn(
     sessionId: string,
     unread?: RowsUnread,
@@ -908,6 +917,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           : work.givenBy(sessionId, unread)
         ).map((piece) => piece.parent),
       ),
+      itsServerWasRemoved: itsServerWasRemoved(sessionId),
     }
   }
 
@@ -941,6 +951,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     piecesThatDrove,
     piecesGivenBySession,
     oneWaitReadPerHolder,
+    itsServerWasRemoved,
   }
 }
 

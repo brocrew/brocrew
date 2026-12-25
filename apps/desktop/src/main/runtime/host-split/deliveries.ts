@@ -5,7 +5,7 @@ import type {
   WorkRecoveryEvent,
   WorkReconciliationEvent,
 } from '../../../shared/reconciliation-contracts'
-import { type Provider } from '@brobot2/shared'
+import { type Provider, ProviderConnectionUnavailable } from '@brobot2/shared'
 import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import {
   AStartThatDidNotHappen,
@@ -14,6 +14,7 @@ import {
   unavailableOf,
   type Unavailable,
 } from '../session-unavailable'
+import { ITS_SERVER_WAS_REMOVED } from '../host-connections'
 import { goesWhenItsServerIsBack } from '../send-receipt'
 import { type QueueOutcome } from '../../../shared/runtime-ipc'
 import type {
@@ -286,6 +287,9 @@ function whyItWasNotDelivered(error: unknown): string {
   }
   if (cause instanceof FolderNotThere) {
     return 'This conversation did not start: its folder isn’t on the server.'
+  }
+  if (cause instanceof ProviderConnectionUnavailable && cause.message === ITS_SERVER_WAS_REMOVED) {
+    return `This conversation did not start. ${ITS_SERVER_WAS_REMOVED}`
   }
   const unwoken = aWakeThatDidNotHappen(cause)
   if (unwoken?.rail === 'that-server-cannot-be-reached') {

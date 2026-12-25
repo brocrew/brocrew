@@ -167,6 +167,11 @@ export const TASK_STALL_CAUSES = [
    * The provider would not bill the account. Unlike a usage limit no reset ends it: a person has to pay.
    */
   'billing_refused',
+  /**
+   * Its server was removed. Not in the ledger: read for as long as it is so
+   * ({@link composeWhatEachPieceIsWaitingOn}).
+   */
+  'server_removed',
 ] as const
 
 /**
