@@ -39,6 +39,8 @@ export class WindowsChildTree {
   private readonly known = new Map<string, KnownRow>()
   private endedAt: bigint | null = null
   private readonly exited: Promise<void>
+  /** The stop's own reading, which the next one waits for. */
+  private stopReading: Promise<unknown> | null = null
   private readonly processTable: NonNullable<WindowsChildTreeOptions['processTable']>
 
   /** `startedAt` is a FILETIME read just before the spawn: the tree is matched by creation time. */
@@ -74,7 +76,11 @@ export class WindowsChildTree {
       },
       known: () => [...this.known.values()],
       remember: (rows, at) => this.remember(rows, at),
-      read: (ms) => this.processTable(ms),
+      read: (ms) => {
+        const reading = this.processTable(ms)
+        this.stopReading = reading.catch(() => null)
+        return reading
+      },
       startEnder,
       isRunning,
       now: () => Date.now(),
@@ -95,6 +101,7 @@ export class WindowsChildTree {
    * take longer than a close may wait: then what the next one finds is ended behind the close.
    */
   async finish(): Promise<void> {
+    await this.stopReading
     if (!(await this.end(LATE_END_MS))) await this.observeItsEnd()
   }
 
