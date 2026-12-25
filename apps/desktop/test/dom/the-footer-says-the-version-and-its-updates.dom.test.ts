@@ -315,7 +315,7 @@ describe('B2 · the menu, state by state', () => {
       { installerShows: true },
     )
     expect(text(m.q('updates-state'))).toBe(
-      'BroCrew restarts to update to 0.2.0 once nothing is running. It closes and an installer opens. Allow it, then press Run BroCrew on its last page. Cancel',
+      'BroCrew restarts to update to 0.2.0 once nothing is running. It closes and an installer opens. Allow it, then press Finish at the end. Cancel',
     )
   })
 

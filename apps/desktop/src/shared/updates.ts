@@ -41,7 +41,7 @@ const COMES_BACK_BY_ITSELF = 'It closes and opens again by itself. This can take
 
 /** The same, where the installer shows: nobody should wait for BroCrew to open by itself. */
 const AN_INSTALLER_SHOWS =
-  'It closes and an installer opens. Allow it, then press Run BroCrew on its last page.'
+  'It closes and an installer opens. Allow it, then press Finish at the end.'
 
 export const afterTheUpdateSays = (how: AfterTheUpdate): string =>
   how === 'an-installer-shows' ? AN_INSTALLER_SHOWS : COMES_BACK_BY_ITSELF

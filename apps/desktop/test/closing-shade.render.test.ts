@@ -66,7 +66,7 @@ describe('the closing shade', () => {
     const html = await render('an-installer-shows')
     expect(html).toContain('BroCrew is updating')
     expect(html).toContain(
-      'It closes and an installer opens. Allow it, then press Run BroCrew on its last page.',
+      'It closes and an installer opens. Allow it, then press Finish at the end.',
     )
     expect(html).not.toContain('by itself')
   })
