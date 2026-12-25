@@ -282,6 +282,15 @@ function lateSentence(filledAHole: boolean, short: number): string {
 }
 
 export function acceptEvent(record: SessionRecord, message: RuntimeEventMessage): void {
+  if (message.ordinal < record.nextOrdinal) {
+    // A handover can replay a saved row before its live copy reaches the window. An older
+    // ordinal alone could be a real late arrival, so check the rows the window still holds.
+    const sameRow = (entry: RuntimeEventMessage) =>
+      entry.ordinal === message.ordinal &&
+      entry.at === message.at &&
+      entry.event.type === message.event.type
+    if (record.window.entries.some(sameRow) || record.tail?.entries.some(sameRow)) return
+  }
   if (message.ordinal !== record.nextOrdinal) {
     // ⚠️ On the CONTROL projection, not the reading one (064, found by review). A gap is a fact
     // about the STREAM, and the two are the same object for every ordinary moment — but when they

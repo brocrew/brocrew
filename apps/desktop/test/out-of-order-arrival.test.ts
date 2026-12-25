@@ -111,6 +111,22 @@ const notices = (record: ReturnType<typeof createSessionRecord>): string[] =>
   record.control.items.flatMap((item) => (item.kind === 'notice' ? [item.text] : []))
 
 describe('320 · an arrival that is out of order', () => {
+  it('ignores a replay of a row already drawn from the reopened page', () => {
+    const record = waitingFor181()
+    const drawn = record.transcript.items.map((item) => item.ordinal)
+    const entries = record.window.entries.map((entry) => entry.ordinal)
+    expect(drawn).toContain(178)
+
+    acceptEvent(record, chatter(178))
+
+    expect({
+      notices: notices(record),
+      drawn: record.transcript.items.map((item) => item.ordinal),
+      entries: record.window.entries.map((entry) => entry.ordinal),
+      nextOrdinal: record.nextOrdinal,
+    }).toEqual({ notices: [], drawn, entries, nextOrdinal: 181 })
+  })
+
   it('folds the late event rather than dropping it, so the transcript is whole', () => {
     // ⚑ **The first of the PM's two questions, and the answer is the good one.** The live path has
     // no `ordinal < nextOrdinal` skip — that skip lives in `foldHeldEvents`, which is the buffered
