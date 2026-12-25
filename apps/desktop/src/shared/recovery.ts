@@ -36,6 +36,12 @@ export type StartupVerdict =
       readonly detail?: string
     }
 
+/**
+ * Said of a workspace that no 0.2.18 or later build has opened. This build leaves it as it is, and
+ * the start-up window knows the sentence to say what to do.
+ */
+export const OPEN_IN_0_2_18_FIRST = 'Open this workspace in BroCrew 0.2.18 first.'
+
 /** A checked copy this build can open. */
 export interface OfferedCheckpoint {
   readonly id: string

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AppDatabase } from '../../../db/connection'
 import { inTheSchema } from '../../../db/statements'
+import { OPEN_IN_0_2_18_FIRST } from '../../../../shared/recovery'
 
 /** The JSON files builds before 0.2.18 kept beside the database; 0.2.18 moved each into it. */
 export const SIDE_FILES_BEFORE_0_2_18 = [
@@ -13,8 +14,6 @@ export const SIDE_FILES_BEFORE_0_2_18 = [
   'drafts.json',
   'profile-execution.json',
 ] as const
-
-export const OPEN_IN_0_2_18_FIRST = 'Open this workspace in BroCrew 0.2.18 first.'
 
 /**
  * Stops a start, before any migration, on a workspace no 0.2.18 or later build has opened: its
