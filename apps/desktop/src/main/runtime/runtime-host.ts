@@ -2135,9 +2135,10 @@ export class RuntimeHost implements LiveHost {
       try {
         await this.queueMessage(conversation, words, THE_APP_ITSELF, [], 'notice', facts)
       } catch (error) {
-        // Kept already: it goes when its start is tried again.
-        if (error instanceof AStartAfterItsWordsWereKept) return
-        if (aServerNotReached(error) === null || mayHaveArrived(error)) throw error
+        // Kept already: it goes when its start is tried again. What may have arrived is not said
+        // twice.
+        if (error instanceof AStartAfterItsWordsWereKept || mayHaveArrived(error)) return
+        if (aServerNotReached(error) === null) throw error
         // Held, it goes by itself once the server is met again.
         await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
       }

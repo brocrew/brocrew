@@ -492,9 +492,12 @@ export class QueuedDeliveries {
           }
           this.host.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure, why)
           // What arrived would be done twice if it went again once the server is back. Its giver is
-          // told, and a person reads it on the row; no other sender would hear that it ended.
+          // told, and a person reads it on the row; no other sender would hear that it ended. A
+          // person's reason for cancelling a schedule is read on the row too.
           const itsSenderHears =
-            aPersonsOwn(queued) || (queued.piece !== undefined && queued.rebrief !== true)
+            aPersonsOwn(queued) ||
+            queued.authorship.appNotice === 'a-schedule-cancelled-with-a-reason' ||
+            (queued.piece !== undefined && queued.rebrief !== true)
           if (mayHaveArrived(error) && itsSenderHears)
             heldQueue.endItUnsent(session, queued, { reason: 'handover' })
         }
