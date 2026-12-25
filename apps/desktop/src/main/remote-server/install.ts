@@ -1,5 +1,6 @@
 import { NOT_THIS_LINUX, serverStepFailed, WHILE_IT_MOVES } from '@brobot2/runtime'
 import {
+  AGENT_HOST_ROOT,
   lastLineOf,
   nodeFolder,
   agentHostFolder,
@@ -39,7 +40,11 @@ export class SetupFailed extends Error {
   }
 }
 
-const GET_NODE = `set -eu
+/** Where a connection's download of Node is made, so that its removal can end that one alone. */
+const DOWNLOAD = '.download.'
+
+/** Downloads Node, which all of an account's connections then use, unless it is there. */
+const getNode = (connection: string): string => `set -eu
 dest="${nodeFolder('$HOME', NODE_VERSION)}"
 if [ ! -x "$dest/bin/node" ]; then
   case "$(uname -m)" in
@@ -48,7 +53,7 @@ if [ ! -x "$dest/bin/node" ]; then
     *) uname -sm >&2; exit ${DOES_NOT_RUN} ;;
   esac
   mkdir -p "$(dirname "$dest")"
-  tmp=$(mktemp -d "$(dirname "$dest")/.download.XXXXXX")
+  tmp=$(mktemp -d "$(dirname "$dest")/${DOWNLOAD}${connection}.XXXXXX")
   # A try that fails, as on a full disk, leaves nothing behind.
   trap "rm -rf \\"$tmp\\"" EXIT
   curl -fsSL ${WHILE_IT_MOVES} -o "$tmp/node.tgz" "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-$arch.tar.gz" || {
@@ -175,7 +180,7 @@ export async function installAgentHost(
       )
   }
   const put = putAgentHost(connection, options.startWait ?? 10, program.length)
-  done(await run(GET_NODE))
+  done(await run(getNode(connection)))
   const ran = await run(put, program)
   if (ran.code !== WAS_REMOVED) return done(ran)
   // Only a connection the app has is set up, and a removal ends its setups: this one was added again.
@@ -186,13 +191,14 @@ export async function installAgentHost(
 /**
  * Stops and disables this connection's own service and removes its unit, leaving every other
  * service alone. The folder keeps a mark, so a setup of it still running on the server undoes
- * itself.
+ * itself. A download of Node runs on after its ssh is gone, so this connection's is ended.
  */
 function removeItsService(connection: string): string {
   const service = serviceName(connection)
   return `set -u
 dir="${agentHostFolder('$HOME', connection)}"
 mkdir -p "$dir" && : > "$dir/removed"
+pkill -f "$HOME/${AGENT_HOST_ROOT}/node/${DOWNLOAD.replaceAll('.', '[.]')}${connection}[.]"
 systemctl --user disable --now ${service} 2>/dev/null
 rm -f "$HOME/.config/systemd/user/${service}.service"
 systemctl --user daemon-reload`

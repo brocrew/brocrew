@@ -914,6 +914,27 @@ exit 6
       expect(readdirSync(join(home, '.brocrew/node'))).toEqual([])
     })
 
+    it('ends a download the removed connection began, and no other', async () => {
+      rmSync(join(home, '.brocrew'), { recursive: true })
+      // The download goes on for as long as its half-written file is there.
+      writeFileSync(
+        join(server, 'bin', 'curl'),
+        `#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\n: > "$2"\nwhile [ -f "$2" ]; do sleep 0.02; done\nexit 6\n`,
+      )
+      chmodSync(join(server, 'bin', 'curl'), 0o755)
+      const downloads = () => readdirSync(join(home, '.brocrew/node')).sort()
+      const removed = checkAgentHost(TARGET, program, options())
+      const other = checkAgentHost({ ...TARGET, connection: 'c2' }, program, options())
+      await vi.waitFor(() => expect(downloads()).toHaveLength(2), { timeout: 10_000 })
+
+      await removeAgentHost(TARGET.host, CONNECTION, options().ssh)
+      expect((await removed).state).toBe('cannot-connect')
+      expect(downloads()).toEqual([expect.stringContaining('.download.c2.')])
+
+      rmSync(join(home, '.brocrew/node', downloads()[0]!, 'node.tgz'))
+      await other
+    })
+
     it("never touches the account's Codex folder", async () => {
       say('linger', 'yes')
       mkdirSync(join(home, '.codex'))
