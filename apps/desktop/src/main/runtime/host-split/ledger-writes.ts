@@ -1,3 +1,4 @@
+import { A_BACKGROUND_TASK_ENDED } from '../../../shared/app-notice'
 import { TURN_ATTRIBUTION_KEYS, theMessagesOf } from '../../../shared/runtime-ipc'
 import { sessionDisclosures, type HeldGrant } from '../session-disclosures'
 import { livenessFor, type HostedSession, type WordsForTheNextStart } from './hosted-session'
@@ -291,6 +292,29 @@ export class LedgerWrites {
       return
     }
     this.holdForTheNextStart(sessionId, session, text, facts, kind, kept, id, left)
+  }
+
+  /**
+   * While everything is paused, a provider's own notice that background work ended waits with the
+   * messages of its conversation. A conversation being closed keeps none: what its close ended is
+   * nothing to start it again for.
+   */
+  keepsNotice(
+    sessionId: string,
+    notice: string,
+    everything: { readonly paused: boolean },
+  ): Promise<boolean> {
+    return new Promise((answer) => {
+      const slot = this.host.slots().get(sessionId)
+      if (!everything.paused || slot === undefined || onItsWayOut(slot)) return answer(false)
+      this.holdUntilItStarts(
+        sessionId,
+        `${A_BACKGROUND_TASK_ENDED}\n\n${notice}`,
+        { appNotice: 'background-work-that-ended-in-a-pause' },
+        'notice',
+        (where) => answer(where !== 'nowhere'),
+      )
+    })
   }
 
   /**

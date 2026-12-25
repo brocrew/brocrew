@@ -983,8 +983,7 @@ export class RuntimeHost implements LiveHost {
         this.ledgerWrites.showTheWindowsLookingAt(sessionId, message),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
       emitOurs: (session, message) => this.emitOurs(session, message),
-      holdUntilItStarts: (sessionId, text, facts, kind, kept) =>
-        this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept),
+      holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
       keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
       runsNow: (sessionId) => this.runsNow(sessionId),
       ensureRunning: (sessionId, window) => this.deliveryAndWindow.ensureRunning(sessionId, window),
@@ -4063,6 +4062,7 @@ export class RuntimeHost implements LiveHost {
     instructionContext: (...args) => this.launchInstructionFacts.instructionContext(...args),
     theSelectedModel: (...args) => this.agentBookAndModels.theSelectedModel(...args),
     agentToolsForSession: (...args) => this.agentToolsForSession(...args),
+    keepsNotice: (...asked) => this.ledgerWrites.keepsNotice(...asked, this.everythingPaused),
     awaitLaunch: (...args) => this.launching.awaitLaunch(...args),
     runtimeWithPlugins: (...args) => this.runtimeWithPlugins(...args),
     addressOf: (...args) => this.addressOf(...args),
@@ -7017,8 +7017,7 @@ export class RuntimeHost implements LiveHost {
         this.deliveryAndWindow.afterWhatArrivedFirst(sessionId, deliver),
       sendAs: (...args) => this.sendBlock.sendAs(...args),
       queueAs: (...args) => this.queuedDeliveries.queueAs(...args),
-      recordedHandover: (sessionId, sink) =>
-        this.windowLooksAndClaims.recordedHandover(sessionId, sink),
+      recordedHandover: (...args) => this.windowLooksAndClaims.recordedHandover(...args),
       attachHeldSession: (sessionId, sink, how) =>
         this.reopenAndAttach.attachHeldSession(sessionId, sink, how),
       aPersonsWindowTakesIt: (sessionId, window) =>
@@ -7103,6 +7102,7 @@ export class RuntimeHost implements LiveHost {
       theSelectedModel: (...args) => this.agentBookAndModels.theSelectedModel(...args),
       sessionLives: () => this.sessionLives,
       agentToolsForSession: (...args) => this.agentToolsForSession(...args),
+      keepsNotice: (...asked) => this.ledgerWrites.keepsNotice(...asked, this.everythingPaused),
       whyNotOurs: (...args) => this.launching.whyNotOurs(...args),
       awaitLaunch: (...args) => this.launching.awaitLaunch(...args),
       readThreadLeads: (...args) => this.conversationInspection.readThreadLeads(...args),

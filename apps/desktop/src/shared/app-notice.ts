@@ -96,6 +96,8 @@ export const APP_NOTICES = [
   // 🔴 Restarting the app, or its server out of reach, stopped background work this conversation
   // was running, and this app started it again to tell it what stopped.
   'background-work-a-restart-stopped',
+  // Background work this conversation started ended while everything was paused.
+  'background-work-that-ended-in-a-pause',
   // 🔴 **F076** — Claude refused the login this conversation was started with while a turn of its own
   // was running, so that turn could not run; this app reopened it on the login this computer holds now and
   // says what the turn was for.
@@ -141,6 +143,9 @@ export const THE_APP_IS_THE_AUTHOR = 'This app'
  * left when both of those go.
  */
 export const APP_NOTICE_MARK = 'reporting what happened'
+
+/** The first line of a kept notice that background work ended; the provider's own words follow it. */
+export const A_BACKGROUND_TASK_ENDED = 'A background task has ended.'
 
 /** The mark a scheduled reminder carries instead, since it reports nothing that happened. */
 const SCHEDULED_REMINDER_MARK = 'Scheduled reminder'
@@ -222,6 +227,8 @@ export const NOTICE_MEANS: Readonly<Record<AppNotice, string>> = {
     'This app put these words here because background work this conversation was running stopped, ' +
     'as the app restarted or while its server was out of reach. You did not write them, and they ' +
     'were not sent on anybody’s behalf.',
+  'background-work-that-ended-in-a-pause':
+    'This app kept its provider’s own notice while everything was paused. You did not write it.',
   'a-turn-a-refused-login-stopped':
     'This app put these words here because its provider refused the login this conversation was ' +
     'started with while a turn of it was running, and this app reopened it on the current login. ' +

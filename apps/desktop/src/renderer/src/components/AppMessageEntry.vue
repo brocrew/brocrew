@@ -6,7 +6,11 @@ import OutsideCard from './OutsideCard.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
-import { noticeMark, THE_APP_IS_THE_AUTHOR } from '../../../shared/app-notice'
+import {
+  A_BACKGROUND_TASK_ENDED,
+  noticeMark,
+  THE_APP_IS_THE_AUTHOR,
+} from '../../../shared/app-notice'
 import { GO_AHEAD_AUTHORSHIP, GO_AHEAD_SENDER } from '../lib/plan-mode'
 import type { AppNoticeItem, ContinuationItem, TranscriptItem } from '../lib/transcript'
 
@@ -20,6 +24,12 @@ const goAhead = computed(() => props.item.kind === 'continuation')
 const rowHook = computed(() => (goAhead.value ? 'continuation' : 'app-notice'))
 const mark = computed(() =>
   props.item.kind === 'appNotice' ? noticeMark(props.item.notice) : 'sent for you',
+)
+/** The folded line. A notice kept in a pause carries the provider's own words, for the agent. */
+const folded = computed(() =>
+  props.item.kind === 'appNotice' && props.item.notice === 'background-work-that-ended-in-a-pause'
+    ? A_BACKGROUND_TASK_ENDED
+    : props.item.text,
 )
 /**
  * The go-ahead is BroBot's own row. An app notice folds to one line in the card answers and work
@@ -37,7 +47,7 @@ const wrapper = computed(() =>
             shifted: false,
             exchange: {
               heading: `${THE_APP_IS_THE_AUTHOR} · ${mark.value}`,
-              text: props.item.text,
+              text: folded.value,
               at: props.item.at,
             },
           },

@@ -63,6 +63,7 @@ export const launchCallbacks = [
   'startPhases',
   'beforeSkillDiscovery',
   'observeManagedPlugins',
+  'keepsNotice',
   'onSessionCreated',
 ] as const satisfies readonly (keyof StartOptions)[]
 

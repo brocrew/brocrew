@@ -88,6 +88,11 @@ export interface ProviderRuntimeContext {
   externalMcp?: ExternalMcpReach
   managedPluginMcp?: readonly ManagedPluginMcpServer[]
   observeManagedPlugins?: ManagedPluginObserver
+  /**
+   * Offers the app a notice the provider wrote itself and would start a turn for. True once the app
+   * has recorded it, to send it later: the provider then starts nothing.
+   */
+  keepsNotice?: (notice: string) => Promise<boolean>
   /** Extra work folders replace the prior grant list and must be supplied again on resume. */
   workFolders?: readonly string[]
 }

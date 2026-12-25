@@ -71,6 +71,7 @@ import type { ToolPermissionOptions } from './permission-offers'
 import { errorMessage } from '../wire-values'
 import { USER_INPUT_TOOLS, WHY_THIS_GUARD_ASKS } from './claude-requests'
 import { claudeEffort, flagSettingsFor, permissionModeFor } from './claude-session-settings'
+import { ownNoticeHooks } from './own-notices'
 
 export { ClaudeSessionHandle, type ClaudeQuery }
 
@@ -569,6 +570,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.startedByAgent,
       opts.scratchFolder,
       ownFolderBeside(opts.cwd, opts.agentFolder),
+      opts.keepsNotice,
     )
     handle.noteSharedSkills(opts.sharedSkillsRoot)
 
@@ -777,6 +779,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.startedByAgent,
         options.scratchFolder,
         ownFolderBeside(ref.cwd, options.agentFolder),
+        options.keepsNotice,
       )
       handle.noteSharedSkills(options.sharedSkillsRoot)
 
@@ -842,6 +845,7 @@ export class ClaudeRuntime implements AgentRuntime {
     startedByAgent?: boolean,
     scratchFolder?: string,
     ownFolder: readonly string[] = [],
+    keepsNotice?: ProviderRuntimeContext['keepsNotice'],
   ): Omit<Options, 'settings'> & { settings: Settings } {
     handle.noteSharedSkills(sharedSkillsRoot)
 
@@ -903,6 +907,7 @@ export class ClaudeRuntime implements AgentRuntime {
         // The guard decides; the receipt hook beside it only notes what it is handed.
         PreToolUse: [...guardHooks.PreToolUse, ...receiptHooks.PreToolUse],
         PostToolUse: receiptHooks.PostToolUse,
+        ...(keepsNotice && { UserPromptSubmit: ownNoticeHooks(keepsNotice) }),
         Stop: scheduleReaderHooks(
           (crons) => handle.noteSessionCrons(crons, 'hook/Stop'),
           (level) => handle.noteReportedEffort(level),
