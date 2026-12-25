@@ -45,15 +45,18 @@ A release is one run of `.github/workflows/release.yml`, started by a version ta
    | `latest-mac.yml` | |
 
 5. The release's required reviewer opens the draft, reads its files and notes, and approves the `release` deployment in Actions. The release then becomes public and latest.
+6. Right after publishing, update from the previous public version inside the app, on Windows and on a Mac: download the update, then press the button a person presses ("Restart to update" on Windows, "Update now" on a Mac). The check fails unless the new version comes back by itself with the data. The tests in step 3 serve this run's files themselves, so they do not show that GitHub and brocrew.app serve them. `updates.restartNow()` works only on a Mac; on Windows the button calls `updates.restartWhenQuiet()`.
 
 If a job fails, nothing is public. Use "Re-run failed jobs" for a flaky step: re-running a build re-runs the upgrade test and the draft after it. A source fix needs a new version tag. Re-running the draft replaces an earlier draft of the same version; a version that is already published is never replaced.
 
 **When the builds signed but a test harness was at fault.** A rerun can't help here, because it uses the workflow and scripts frozen at the tag's commit, so a harness fixed on main is never picked up. Instead:
 
 1. Land the harness fix on main.
-2. Run the upgrade path on main over the original signed files. Dispatch `upgrade-path.yml` with `original_run_id`, both artifact IDs, the candidate and predecessor SHAs, and the release version, and wait for it to pass.
+2. Run the upgrade path on main over the original signed files. Dispatch `upgrade-path.yml` with `original_run_id`, both artifact IDs, the candidate and predecessor SHAs, and the release version, and wait for it to pass. Leave `mac_only` off, so both systems run, and give the newest artifacts of the original run: the recovery check asks only for a green run on that commit, and takes the newest attempt's files.
 3. Push `vX.Y.Z-mac-signing-check.recovery` on the main commit that upgrade run passed on. That tag starts nothing by itself.
 4. Dispatch `release.yml` on that tag with `original_run` and `upgrade_run`.
+
+If main's test scripts no longer fit the released app (they ask for something it doesn't have), use the released commit plus only the harness fix, on its own branch, for steps 2 and 3.
 
 The run checks that the original run is for the release tag's commit and still has its release files (from whichever attempt uploaded them), and that the upgrade run passed on the commit the recovery tag points at. It then drafts and publishes those original files behind the same `release` approval. Nothing is rebuilt, re-signed or retagged.
 
