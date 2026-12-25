@@ -25,10 +25,6 @@ export class SpawnCodexTransport extends SpawnStdioTransport {
     this.sqliteHome = options.env['CODEX_SQLITE_HOME'] ?? options.env['CODEX_HOME'] ?? ''
   }
 
-  protected override notified(method: string): void {
-    if (method === 'item/started') this.lookAtTheTree()
-  }
-
   protected override closedMessage(): string {
     return 'codex transport closed'
   }

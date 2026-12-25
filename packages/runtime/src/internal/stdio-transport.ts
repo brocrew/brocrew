@@ -3,7 +3,6 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { AsyncQueue } from './async-queue'
 import {
   endTree,
-  finishesWithin,
   isRunning,
   OBSERVER_READ_LIMIT_MS,
   readTable,
@@ -113,9 +112,6 @@ const DEFAULTS = {
 /** How long table reads must keep failing before quiesced may settle on PID probes. */
 const WINDOWS_TABLE_FAILURE_RELEASE_MS = 120_000
 
-/** Remembered cap; past it, PID-probe release turns off. */
-const KNOWN_MOST = 4096
-
 /** On Windows a console program has no stop signal, so stdin ending is the whole graceful stop. */
 export function gracefulStopMs(
   platform: NodeJS.Platform,
@@ -146,13 +142,11 @@ export class SpawnStdioTransport implements StdioTransport {
   private readonly startedAt = fileTimeOf(Date.now())
   private endedAt: bigint | null = null
   /**
-   * Windows tree processes earlier readings found, kept after they exit so their children are
-   * found.
+   * What the readings since the stop found, kept after it exits so its children are found. Nothing
+   * is read before: a window that a command opened for the person would count as the program's.
+   * Codex runs each command in a job object, which Windows ends with Codex.
    */
   private readonly known = new Map<string, KnownRow>()
-  /** The reading taken while the app-server runs, and whether another is owed when it is done. */
-  private sampling: Promise<void> | null = null
-  private sampleOwed = false
   private readonly queue = new AsyncQueue<StdioIncoming>()
   private readonly pending = new Map<
     number,
@@ -167,7 +161,6 @@ export class SpawnStdioTransport implements StdioTransport {
   private closing: Promise<void> | null = null
   private reaping: Promise<void> | null = null
   private windowsStopReading: Promise<void> | null = null
-  private knownHistoryComplete = true
   readonly exited: Promise<void>
   readonly quiesced: Promise<void>
   private markQuiesced!: () => void
@@ -251,7 +244,6 @@ export class SpawnStdioTransport implements StdioTransport {
         params: message['params'],
       })
     } else if (hasMethod) {
-      this.notified(message['method'] as string)
       this.queue.push({
         kind: 'notification',
         method: message['method'] as string,
@@ -270,51 +262,9 @@ export class SpawnStdioTransport implements StdioTransport {
     }
   }
 
-  /** Told each notification as it arrives, for a provider that reads something into its name. */
-  protected notified(method: string): void {
-    void method
-  }
-
-  /**
-   * On Windows, reads the process table when asked (one read at a time) and remembers the
-   * tree, so a program a short-lived launcher left running can be ended. A launcher no reading saw
-   * leaves it unfound.
-   */
-  protected lookAtTheTree(): void {
-    if (process.platform !== 'win32' || this.dead || this.child.pid === undefined) return
-    if (this.sampling !== null) {
-      this.sampleOwed = true
-      return
-    }
-    const pid = this.child.pid
-    this.sampling = (async () => {
-      do {
-        this.sampleOwed = false
-        const reading = await this.opts.processTable(null)
-        if (reading !== null) {
-          const leader = { pid, startedAt: this.startedAt, endedAt: this.endedAt }
-          this.remember(treeOf(reading.rows, leader, [...this.known.values()]), reading.at)
-        }
-      } while (this.sampleOwed && !this.dead)
-    })()
-      .catch(() => {})
-      .finally(() => {
-        this.sampling = null
-      })
-  }
-
   private remember(rows: readonly TableRow[], at: bigint): void {
-    for (const row of rows) {
-      const key = `${String(row.pid)}:${String(row.created)}`
-      if (!this.known.has(key) && this.known.size >= KNOWN_MOST) {
-        const oldest = this.known.keys().next().value
-        if (oldest !== undefined) {
-          this.knownHistoryComplete = false
-          this.known.delete(oldest)
-        }
-      }
-      this.known.set(key, { ...row, seenAt: at })
-    }
+    for (const row of rows)
+      this.known.set(`${String(row.pid)}:${String(row.created)}`, { ...row, seenAt: at })
   }
 
   private onStderr(chunk: string): void {
@@ -446,9 +396,6 @@ export class SpawnStdioTransport implements StdioTransport {
       })
       let unavailable = true
       try {
-        // Wait for a live sampling read so table reads do not overlap; it has no limit of its own.
-        if (!(await finishesWithin(this.sampling, OBSERVER_READ_LIMIT_MS)))
-          throw new Error('the background process-table read has not finished')
         await this.windowsStopReading
         const endedAt = this.endedAt
         if (endedAt !== null) {
@@ -493,7 +440,6 @@ export class SpawnStdioTransport implements StdioTransport {
 
   /** Number-only probes can hold a reused PID, but never signal or adopt it. */
   private rememberedWindowsPidsAreGone(leader: number): boolean {
-    if (!this.knownHistoryComplete) return false
     for (const pid of new Set([leader, ...[...this.known.values()].map((row) => row.pid)])) {
       try {
         process.kill(pid, 0)
