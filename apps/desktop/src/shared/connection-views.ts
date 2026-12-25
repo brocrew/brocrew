@@ -70,7 +70,7 @@ export interface ConnectionKindView {
   readonly actions: readonly ConnectionAction[]
   /** A line under the form that adds one. */
   readonly note?: string
-  /** A link its add form offers beside the note. */
+  /** A link to help: beside the note in its add form, and on a server's row beside its command. */
   readonly help?: { readonly label: string; readonly url: string }
   /** Its own status words. "Ready", "Couldn't check" and "Not checked" are every kind's. */
   readonly attention: AttentionWords

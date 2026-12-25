@@ -568,6 +568,7 @@ function status(row: ConnectionView): string {
               v-if="checkedAlone(row)"
               :connection="row"
               :actions="kindOf(row)?.actions ?? []"
+              :help="kindOf(row)?.help"
               :access="servers.of(row.id)"
               half="said"
             />
