@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import {
-  COMES_BACK_BY_ITSELF,
+  afterTheUpdateSays,
+  type AfterTheUpdate,
   type UpdateRestartWorkspace,
   type UpdateState,
   type WhatARestartWouldStopIn,
@@ -27,6 +28,10 @@ const refused = ref<string | null>(null)
 const busy = ref(false)
 /** Updating now was confirmed, and the window is still here: other workspaces close first. */
 const updatingNow = ref(false)
+/** How BroCrew comes back once it has updated, as this install does it. */
+const afterTheUpdate = computed<AfterTheUpdate>(() =>
+  snapshot.value?.installerShows ? 'an-installer-shows' : 'it-opens-by-itself',
+)
 const confirmWorkspaces = ref<readonly UpdateRestartWorkspace[] | null>(null)
 
 async function beginRestart(): Promise<void> {
@@ -218,7 +223,7 @@ onMounted(async () => {
           <p class="aside">
             {{
               updatingNow
-                ? COMES_BACK_BY_ITSELF
+                ? afterTheUpdateSays(afterTheUpdate)
                 : snapshot?.updateNow
                   ? 'Saves drafts, stops agents, restarts workspaces.'
                   : 'Waits until agents stop.'
@@ -230,7 +235,7 @@ onMounted(async () => {
           <p class="said" data-cy="updates-said">
             BroCrew restarts to update to {{ state.version }} once nothing is running.
           </p>
-          <p class="aside" data-cy="updates-comes-back">{{ COMES_BACK_BY_ITSELF }}</p>
+          <p class="aside" data-cy="updates-comes-back">{{ afterTheUpdateSays(afterTheUpdate) }}</p>
           <ul v-if="state.stops.conversations.length > 0" class="stops" data-cy="updates-stops">
             <li v-for="one in state.stops.conversations" :key="one.conversation">
               {{ stopsSays(one) }}

@@ -533,11 +533,12 @@ it('closes to update only once the person chose it and there is room', async () 
   await ask(UPDATES_CHANNELS.checkNow)
   await ask(UPDATES_CHANNELS.download)
 
-  let atTheQuit: boolean | null = null
+  let atTheQuit: ReturnType<NonNullable<typeof updates>['closingToUpdate']> | null = null
   fake.onQuit = () => (atTheQuit = updates!.closingToUpdate())
+  expect((await ask<UpdatesSnapshot>(UPDATES_CHANNELS.read)).installerShows).toBeUndefined()
   await ask(UPDATES_CHANNELS.restartWhenQuiet)
   await vi.waitFor(() => expect(fake.quits).toBe(1))
-  expect(atTheQuit).toBe(true)
+  expect(atTheQuit).toBe('it-opens-by-itself')
 })
 
 it('Update all names this workspace by the name it was given after it started', async () => {
@@ -584,8 +585,13 @@ it('shows the Windows installer, told all users, for the default workspace in Pr
     start(true, true, true)
     await ask(UPDATES_CHANNELS.checkNow)
     await ask(UPDATES_CHANNELS.download)
+    // The window is told before it presses: nobody waits for BroCrew to open by itself.
+    expect((await ask<UpdatesSnapshot>(UPDATES_CHANNELS.read)).installerShows).toBe(true)
+    let atTheQuit: ReturnType<NonNullable<typeof updates>['closingToUpdate']> | null = null
+    fake.onQuit = () => (atTheQuit = updates!.closingToUpdate())
     await ask(UPDATES_CHANNELS.restartWhenQuiet)
     await vi.waitFor(() => expect(fake.quits).toBe(1))
+    expect(atTheQuit).toBe('an-installer-shows')
     expect(fake.shownInstallers).toEqual([['--updated', '--force-run', '/allusers']])
     expect(fake.windowsInstalls).toEqual([])
   } finally {

@@ -3,6 +3,7 @@ import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import ClosingShade from '../src/renderer/src/components/ClosingShade.vue'
 import { watchClosing } from '../src/renderer/src/App.vue'
+import type { AfterTheUpdate } from '../src/shared/updates'
 
 /**
  * 🔴 **What a person sees between ⌘Q and the app being gone** (271 §2, from `270` finding 1).
@@ -19,16 +20,16 @@ import { watchClosing } from '../src/renderer/src/App.vue'
  * one alone passes over the other's defect (083's whole argument).
  */
 
-const render = (updating = false): Promise<string> =>
+const render = (updating: AfterTheUpdate | false = false): Promise<string> =>
   renderToString(createSSRApp({ render: () => h(ClosingShade, { updating }) }))
 
 /** A `window.api` with only the piece under test on it. Restored by `afterEach`. */
 function bridge(onClosing?: unknown) {
-  const state = { fired: [] as ((toUpdate: boolean) => void)[], offs: 0 }
+  const state = { fired: [] as ((toUpdate: AfterTheUpdate | false) => void)[], offs: 0 }
   const api =
     onClosing === undefined
       ? {
-          onClosing: (listener: (toUpdate: boolean) => void) => {
+          onClosing: (listener: (toUpdate: AfterTheUpdate | false) => void) => {
             state.fired.push(listener)
             return () => {
               state.offs += 1
@@ -55,10 +56,19 @@ describe('the closing shade', () => {
   })
 
   it('says the app is updating and comes back by itself, when it closes for an update', async () => {
-    const html = await render(true)
+    const html = await render('it-opens-by-itself')
     expect(html).toContain('BroCrew is updating')
     expect(html).toContain('It closes and opens again by itself. This can take a minute or two.')
     expect(html).not.toContain('BroCrew is closing')
+  })
+
+  it('does not say it opens by itself where an installer shows', async () => {
+    const html = await render('an-installer-shows')
+    expect(html).toContain('BroCrew is updating')
+    expect(html).toContain(
+      'It closes and an installer opens. Allow it, then press Run BroCrew on its last page.',
+    )
+    expect(html).not.toContain('by itself')
   })
 
   it('offers no way to dismiss it, because a quit that has begun cannot be cancelled', async () => {
@@ -87,7 +97,7 @@ describe('subscribing to the announcement', () => {
   it('sets the flag when main says the app is closing', () => {
     const state = bridge()
     let closing = false
-    let toUpdate = false
+    let toUpdate: AfterTheUpdate | false = false
     watchClosing((update) => {
       closing = true
       toUpdate = update
@@ -95,9 +105,9 @@ describe('subscribing to the announcement', () => {
 
     expect(closing, 'the flag was set before anything was announced').toBe(false)
     expect(state.fired).toHaveLength(1)
-    state.fired[0]!(true)
+    state.fired[0]!('an-installer-shows')
     expect(closing).toBe(true)
-    expect(toUpdate).toBe(true)
+    expect(toUpdate).toBe('an-installer-shows')
   })
 
   it('unsubscribes when the app unmounts', () => {
