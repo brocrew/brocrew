@@ -76,7 +76,12 @@ import { aPersonsStopStands } from './reconciliation-notices'
 import type { PersonsQuestions } from '../persons-questions'
 import { pendingCardsIn } from './pending-cards'
 import { personsCoverage } from '../persons-coverage'
-import { WaitingCount, theWorkListsPieces, waitingTotal } from '../waiting-count'
+import {
+  WaitingCount,
+  theWorkListsPieces,
+  waitingTotal,
+  type CountedWaiting,
+} from '../waiting-count'
 
 /** An incidents reading, with what it is exact at. */
 interface StampedIncidents {
@@ -140,7 +145,6 @@ interface ListingsAndWindowReadsHost {
     readonly complete: boolean
   }
   whatToCallTheConversation(conversation: string): string
-  waitingOnAPerson(): number
   windowReads(): Pick<WindowReadCache, 'withSlot' | 'sample' | 'overtaken' | 'overtakenFrom'>
   windowRoutingReads(): Pick<WindowRoutingReads, 'queue'>
   workRunningElsewhere(): ReturnType<typeof workRunningElsewhere>
@@ -170,8 +174,8 @@ export class ListingsAndWindowReads {
   private unreadWaitingRows = 0
   private readonly waitingCount = new WaitingCount(
     () => this.waitingOnAPersonForTheDock(this.host.initialReconciliation()),
-    (count, unread) => this.deps.waitingCountMoved?.(count, unread),
-    () => this.unreadWaitingRows,
+    ({ count, unread, byConversation }) =>
+      this.deps.waitingCountMoved?.(count, unread, byConversation),
   )
 
   constructor(
@@ -196,22 +200,42 @@ export class ListingsAndWindowReads {
   }
 
   waitingOnAPerson(): number {
+    return this.readWaitingCount().count
+  }
+
+  private readWaitingCount(): CountedWaiting {
     const reading = this.host.forAPerson(
       'waitingOnAPerson',
       () => {
         // The window's own reading of the same moment: one composition serves both.
-        const queue = this.host.workspaceReads().readWorkspace().needsYou
+        const { needsYou: queue, waitingByConversation } = this.host
+          .workspaceReads()
+          .readWorkspace()
         const incidents = this.readWorkIncidentsForAPerson()
-        const others = [this.stalledWorkForAPerson(), this.stoppedWorkForAPerson()]
-        const work = theWorkListsPieces(incidents, ...others)
+        const stalled = this.stalledWorkForAPerson()
+        const stopped = this.stoppedWorkForAPerson()
+        const work = theWorkListsPieces<StalledWork | StoppedWorkForAPerson>(
+          incidents,
+          stalled,
+          stopped,
+        )
+        const unrouted = this.conversationsWithCardsNothingRouted()
+        const byConversation = new Map(Object.entries(waitingByConversation))
+        for (const id of [
+          ...incidents.rows.map((row) => row.holder),
+          ...work.undriven.map((row) => ('holder' in row ? row.holder : row.owner)),
+          ...unrouted,
+        ]) {
+          byConversation.set(id, (byConversation.get(id) ?? 0) + 1)
+        }
         const count = waitingTotal({
           queue: queue.counted === 'not-at-all' ? 0 : queue.count,
           incidents: incidents.rows.length,
-          undriven: work.undriven,
+          undriven: work.undriven.length,
           providers: this.host
             .identityUseNow(this.deps.store.agentIdentities())
             .filter((use) => use.runsOn.from === 'its-conversations-differ').length,
-          unrouted: this.cardsNothingRouted(),
+          unrouted: unrouted.length,
         })
         // A walk that skipped a whole record is short with no row to count: it counts as one.
         const unread =
@@ -219,21 +243,22 @@ export class ListingsAndWindowReads {
           this.instructionAsksCounted().rowsUnread +
           this.mcpServerRequestsCounted().rowsUnread +
           work.unread
-        return { count, unread }
+        return { count, unread, byConversation: Object.fromEntries(byConversation) }
       },
       // A short answer is composed again at the next ask.
       (answer) => answer.unread === 0,
     )
     this.unreadWaitingRows = reading.unread
-    return reading.count
+    return reading
   }
 
   /** A conversation parked on a card its provider holds, with no open routed request behind it. */
-  private cardsNothingRouted(): number {
-    let parked = 0
+  private conversationsWithCardsNothingRouted(): string[] {
+    const parked: string[] = []
     for (const [id, slot] of this.host.slots()) {
       if (onItsWayOut(slot) || slot.session?.handle.status() !== 'waiting_permission') continue
-      if (!this.deps.store.routedRequestsOf(id).some((one) => REQUEST_IS_OPEN[one.state])) parked++
+      if (!this.deps.store.routedRequestsOf(id).some((one) => REQUEST_IS_OPEN[one.state]))
+        parked.push(id)
     }
     return parked
   }
@@ -374,10 +399,12 @@ export class ListingsAndWindowReads {
     })
   }
 
-  waitingOnAPersonForTheDock(initial: Promise<void> | undefined): number | Promise<number> {
-    if (this.deps.windowReader === undefined) return this.host.waitingOnAPerson()
+  waitingOnAPersonForTheDock(
+    initial: Promise<void> | undefined,
+  ): CountedWaiting | Promise<CountedWaiting> {
+    if (this.deps.windowReader === undefined) return this.readWaitingCount()
     return (initial ?? Promise.resolve()).then(() =>
-      this.host.incidentsForWindow(() => this.host.waitingOnAPerson()),
+      this.host.incidentsForWindow(() => this.readWaitingCount()),
     )
   }
 

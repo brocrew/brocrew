@@ -1,3 +1,4 @@
+import type { WaitingCountBridge } from './attention-signals'
 import type { ClientComposerApi } from './client-composer-api'
 import type { ClientSessionApi } from './client-session-api'
 import type { ClientProviderApi } from './client-provider-api'
@@ -24,10 +25,7 @@ export interface ClientDesktopApi {
   readonly updates: UpdatesBridge
   getAppInfo(): Promise<AppInfo>
   onNavigate(listener: (direction: 'back' | 'forward') => void): () => void
-  readonly waitingCount: {
-    read(): Promise<number | null>
-    onWaitingCount(listener: (count: number) => void): () => void
-  }
+  readonly waitingCount: WaitingCountBridge
   readonly attentionPreference: {
     read(): Promise<boolean>
     write(signals: boolean): Promise<boolean>

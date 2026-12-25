@@ -1,3 +1,4 @@
+import type { WaitingByConversation } from '../shared/attention-signals'
 import { toolRepliesFolder } from './runtime/tool-families/long-replies'
 import { makeTempFolder, tempFolder } from './temp-files/folder'
 import { keepTheWallsReadAhead } from './provider-walls-ahead'
@@ -134,7 +135,7 @@ export interface RuntimeHostWiring {
   pluginRoot?: () => string | null
   windowChangeNotices: ReturnType<typeof changeNotices>
   phoneNotices?: Pick<ReturnType<typeof desktopPhoneAccess>, 'providersMoved' | 'statesMoved'>
-  waitingCountMoved: (count: number, unread: number) => void
+  waitingCountMoved: (count: number, unread: number, byConversation: WaitingByConversation) => void
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
   soleAtThisLaunch: () => boolean

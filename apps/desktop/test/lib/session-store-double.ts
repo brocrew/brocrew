@@ -247,6 +247,7 @@ function fakeBridge() {
       return {
         open: { counted: 'in-full' as const, count: 0 },
         needsYou: { counted: 'in-full' as const, count: 0 },
+        waitingByConversation: {},
         readAt: 1_700_000_000_000,
       }
     },

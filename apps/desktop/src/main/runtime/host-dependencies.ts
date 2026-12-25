@@ -1,3 +1,4 @@
+import type { WaitingByConversation } from '../../shared/attention-signals'
 import type { WorkspacePluginAttachments } from '../plugins/attachments'
 import type {
   FilesLibraryWindows,
@@ -296,7 +297,7 @@ export interface RuntimeHostDeps {
   /** Where the person's pause is kept across restarts. Absent: kept nowhere, off at every start. */
   pause?: PauseKept
   /** Tells the composition root how much waits on a person (count, unread). */
-  waitingCountMoved?: (count: number, unread: number) => void
+  waitingCountMoved?: (count: number, unread: number, byConversation: WaitingByConversation) => void
   /**
    * Tells every window the states that moved and the files kept; `moved` may be empty
    * when only files changed. Absent: no state is published.

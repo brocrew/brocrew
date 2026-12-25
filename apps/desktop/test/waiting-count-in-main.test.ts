@@ -1,3 +1,4 @@
+import type { WaitingByConversation } from '../src/shared/attention-signals'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -32,6 +33,7 @@ describe('how much waits on a person, counted in main', () => {
   let host: RuntimeHost
   let clock: number
   let told: number[]
+  let toldConversations: WaitingByConversation[]
   /** The Dock's signs, fed as the composition root feeds them. */
   let bounce: ReturnType<typeof vi.fn>
   let signals: AttentionSignals
@@ -46,6 +48,7 @@ describe('how much waits on a person, counted in main', () => {
     applyMigrations(db, migrationsDir)
     clock = NOW
     told = []
+    toldConversations = []
     bounce = vi.fn(() => 7)
     signalClock = 0
     signals = new AttentionSignals(
@@ -77,8 +80,9 @@ describe('how much waits on a person, counted in main', () => {
         authNote: null,
         files: [],
       }),
-      waitingCountMoved: (count, unread) => {
+      waitingCountMoved: (count, unread, byConversation) => {
         told.push(count)
+        toldConversations.push(byConversation)
         signals.counted(count, true, unread)
       },
     })
@@ -159,11 +163,35 @@ describe('how much waits on a person, counted in main', () => {
     expect(told).toHaveLength(heard)
   })
 
+  it('tells the new conversation count even when the total did not change', async () => {
+    const pm = conversation('sess_pm', 'project-manager')
+    const worker = conversation('sess_worker', 'worker')
+    aDecisionOnlyAPersonCanMake(pm, 'req_first')
+    host.tellTheWaitingCount()
+    expect(toldConversations.at(-1)).toEqual({ [pm]: 1 })
+
+    answered(pm, 'req_first')
+    aDecisionOnlyAPersonCanMake(worker, 'req_second')
+    await aTurnOfTheLoop()
+    expect(told).toEqual([1, 1])
+    expect(toldConversations.at(-1)).toEqual({ [worker]: 1 })
+
+    aDecisionOnlyAPersonCanMake(worker, 'req_third')
+    await aTurnOfTheLoop()
+    expect(toldConversations.at(-1)).toEqual({ [worker]: 2 })
+    append(worker, { type: 'request_resolved', id: 'req_second' })
+    await aTurnOfTheLoop()
+    expect(toldConversations.at(-1)).toEqual({ [worker]: 1 })
+  })
+
   it.each([
     ['an instruction ask', 'instructionAsksNow'],
     ['an MCP server request', 'mcpServerRequestsNow'],
   ])('counts %s once', (_name, method) => {
-    privately(method).mockReturnValue([{}] as never)
+    const rows = [{ conversation: 'sess_asking' }]
+    privately(method).mockReturnValue(
+      method === 'instructionAsksNow' ? rows : { ...store.mcpServerRequestsWaiting(), rows },
+    )
     expect(host.waitingOnAPerson()).toBe(1)
   })
 
@@ -367,7 +395,7 @@ describe('how much waits on a person, counted in main', () => {
 
   it('reads nothing before its first tell, and the first tell reads what moved before it', async () => {
     const pm = conversation('sess_pm', 'project-manager')
-    const read = vi.spyOn(host, 'waitingOnAPerson')
+    const read = inPart('listingsAndWindowReads', 'readWaitingCount')
     aQuestionAPersonNowOwes(pm, 'req_early')
     await aTurnOfTheLoop()
     expect(read).not.toHaveBeenCalled()
