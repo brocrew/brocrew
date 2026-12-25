@@ -65,6 +65,8 @@ export const OPENS_IN_ITS_APP: ReadonlySet<string> = new Set([
 
 const WINDOWS_DRIVE_ROOT = /^[A-Za-z]:[\\/]/
 const ANY_EXECUTE_BIT = 0o111
+/** A name with no folder in it, which stands for a file of the working folder. */
+const ON_ITS_OWN = /^(?!~)[^/\\]+$/
 
 /**
  * The path the text names, or null: an absolute path, one written from the home (`~`), or
@@ -107,12 +109,23 @@ interface WhatIsThere {
   readonly opens: boolean
 }
 
-async function whatIsAt(absolute: string, place: MessagePathPlace): Promise<WhatIsThere | null> {
+/** What is at the path a text names; a name on its own is nothing where a link leads it outside. */
+async function whatIsAt(
+  text: string,
+  workingFolder: string | null,
+  absolute: string,
+  place: MessagePathPlace,
+): Promise<WhatIsThere | null> {
+  const paths = place.platform === 'win32' ? path.win32 : path.posix
   let real: string
   let info: { isFile(): boolean; isDirectory(): boolean; mode: number }
   try {
     real = await place.fs.realpath(absolute)
     info = await place.fs.lstat(real)
+    if (workingFolder !== null && ON_ITS_OWN.test(text.trim())) {
+      const from = paths.relative(await place.fs.realpath(workingFolder), real)
+      if (from.split(paths.sep)[0] === '..' || paths.isAbsolute(from)) return null
+    }
   } catch {
     return null
   }
@@ -121,7 +134,6 @@ async function whatIsAt(absolute: string, place: MessagePathPlace): Promise<What
   // Judge the link's target, not its name: a link named like a document may point at a
   // program. A folder (an app bundle included) is never opened, and outside Windows neither
   // is a file with any execute bit.
-  const paths = place.platform === 'win32' ? path.win32 : path.posix
   const type = paths.extname(real).slice(1).toLowerCase()
   const runnable = place.platform !== 'win32' && (info.mode & ANY_EXECUTE_BIT) !== 0
   return { kind, real, opens: kind === 'file' && !runnable && OPENS_IN_ITS_APP.has(type) }
@@ -136,7 +148,7 @@ export async function resolveMessagePaths(
   return Promise.all(
     texts.map(async (text): Promise<MessagePath> => {
       const absolute = messagePathOf(text, workingFolder, place)
-      const there = absolute === null ? null : await whatIsAt(absolute, place)
+      const there = absolute === null ? null : await whatIsAt(text, workingFolder, absolute, place)
       if (absolute === null || there === null) return { text, found: false }
       const paths = place.platform === 'win32' ? path.win32 : path.posix
       return {
@@ -160,7 +172,7 @@ export async function openMessagePath(
 ): Promise<OpenMessagePathResult> {
   const absolute = messagePathOf(text, workingFolder, place)
   if (absolute === null) return { ok: false, reason: 'no-path' }
-  const there = await whatIsAt(absolute, place)
+  const there = await whatIsAt(text, workingFolder, absolute, place)
   if (there === null) return { ok: false, reason: 'gone' }
   if (there.opens && doors.open !== undefined) {
     // What was judged is what is opened: the path with its links followed.
@@ -181,7 +193,8 @@ export async function revealMessagePath(
 ): Promise<RevealResult> {
   const absolute = messagePathOf(text, workingFolder, place)
   if (absolute === null) return { ok: false, reason: 'no-path' }
-  if ((await whatIsAt(absolute, place)) === null) return { ok: false, reason: 'gone' }
+  if ((await whatIsAt(text, workingFolder, absolute, place)) === null)
+    return { ok: false, reason: 'gone' }
   reveal?.(absolute)
   return { ok: true, path: absolute }
 }

@@ -14,38 +14,14 @@ import {
   type TranscriptState,
 } from '../../src/renderer/src/lib/transcript'
 import type { ProviderCapabilityMap } from '../../src/shared/runtime-ipc'
-import { CAPABILITY_FIXTURE, CLAUDE_REWIND_REASON } from '../provider-capability-fixture'
+import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { drawerProps, mount, unmountAll, visible, type Mounted } from './harness'
 import { drawnReady, describeClip, notDrawn, titleRecovers } from './drawn'
 import { ROLE_ORDER } from '../lib/text-role-order'
 
 /**
- * 🔴 **541 · what a rewind would do to your files, at the width the drawer opens at.**
- *
- * ⛔ **`525` measured this tab and ordered the work**: *"its paths are already correctly prominent,
- * but the **416-character rewind disclosure** is assigned **8/8.5 px** prose roles."* ⚑ `526` and
- * `529` had already built the answer for three other tabs — a roster of ROLES, a bridge of custom
- * properties, and a per-element test that asks the ENGINE what a thing came out at — so this file
- * is that instrument pointed at the fourth.
- *
- * ## ⚠️ Two questions, and only one of them is a size
- *
- * 1. 🔴 **Is the disclosure at a reading size?** On `main` it is **8 px** — `--text-5xs`, *micro
- *    chips* — for 416 characters saying that a rewind **writes to your files**. `HO-050` §1.2
- *    rules that a rewind is a PRESS and §2 keeps its disclosure beside it; `514` F1 is why the
- *    size decides whether it was given at all.
- * 2. ⛔ **Is it DRAWN?** `531` measured that an assertion can pass over a string the browser
- *    clipped and `530` found a value that had never fitted its column — so every claim below about
- *    what a person reads goes through `drawn.ts`'s ink sensor and not through `toContain`.
- *
- * ⚑ **The second question is the one that changed the answer.** The sensor found the file NAME cut
- * by 85.59 px at the shipped `--drawer-w` with nothing to recover it — a defect a size histogram
- * cannot see, on the half of `525`'s sentence that said the paths were already right.
- *
- * ⚠️ **And it was the only such text in a sweep of all seven tabs, which is a claim with a shape.**
- * `541` mounted each tab in turn at `--drawer-w` with ONE populated fixture and swept every visible
- * carrier; ⛔ a state those fixtures do not reach is outside it, so *"the only one"* means *the only
- * one that sweep could see* and not *the only one there is*.
+ * Every text on the Changes tab is drawn at its role's size, and none is cut without a way to read
+ * it, at every width the drawer opens at. The browser is asked what each came out at.
  */
 
 /* ------------------------------------------------------------------ the corpus */
@@ -465,29 +441,7 @@ describe('541 §2 · each element reads at its role’s token', () => {
 
 /* ------------------------------------------------------------------ §3 the ink */
 
-describe('541 §3 · the disclosure is DRAWN, at every width the drawer opens at', () => {
-  it.each(WIDTHS)('🔴 what a rewind would do to your files, at %i px', async (width) => {
-    const m = await changesAt(width)
-    const why = m.q('changes-revert-why')
-
-    // ⚑ The premise: the whole foot is the adapter's own reason.
-    expect(words(why)).toBe(CLAUDE_REWIND_REASON)
-
-    // 🔴 **The claim, and it is about ink.** Nothing of this sentence is cut, at any shipped
-    // width, by a box a person cannot scroll — `notDrawn` is `cutsOf` plus *never drawn at all*,
-    // which is the hole `531`'s own repair walked into.
-    expect(
-      notDrawn(why, m.host).map(describeClip),
-      'part of the rewind disclosure is on screen nowhere',
-    ).toEqual([])
-
-    // ⛔ **…and it is drawn at a READING size.** On `main` this is `--text-5xs` — 8 px, *micro
-    // chips* — which is what `525` measured and what `HO-050` §1.2 and `514` F1 are about.
-    expect(px(why), 'the rewind disclosure is not at the reading size').toBe(
-      tokenPx(ROLE_SIZE.prose, why),
-    )
-  })
-
+describe('541 §3 · every text is DRAWN, at every width the drawer opens at', () => {
   /**
    * 🔴 **The half a size histogram cannot see.** `531`'s sensor over every carrier on this tab:
    * a person either reads the whole string, or the pointer recovers it.
@@ -500,7 +454,6 @@ describe('541 §3 · the disclosure is DRAWN, at every width the drawer opens at
     const m = await changesAt(width)
     const panel = m.q('session-changes')
     expect(panel.querySelectorAll('button.row')).toHaveLength(FILES.length)
-    expect(words(m.q('changes-revert-why'))).toContain(CLAUDE_REWIND_REASON)
 
     // This clipping measurement depends on the Mac font; the rows and disclosure stay checked everywhere.
     if (/mac/i.test(navigator.platform)) {
@@ -601,16 +554,15 @@ describe('541 §3 · the disclosure is DRAWN, at every width the drawer opens at
 
 describe('541 §4 · what the tab reads when there is nothing in it', () => {
   /**
-   * On a clean base, the empty tab still explains what belongs there, what will populate it,
-   * and what the deferred press would do. Read all three at a usable text size so silence
-   * cannot make the feature appear gone.
+   * On a clean base, the empty tab still says what belongs there and what it leaves out, at a
+   * usable text size.
    */
-  it('⛔ it says what it is, what would fill it, and what a rewind would do', async () => {
+  it('⛔ it says what it is and what it leaves out', async () => {
     const m = await changesAt(DRAWER_W_MIN, blank())
     const panel = m.q('session-changes')
     const empty = m.q('changes-empty')
 
-    expect(words(m.q('changes-empty'))).toContain('No file changes in this conversation')
+    expect(words(m.q('changes-empty'))).toContain('No edits yet.')
     expect(m.all('changes-files'), 'an empty tab drew a count').toHaveLength(0)
 
     const reading = tokenPx(ROLE_SIZE.prose, panel)
@@ -619,10 +571,6 @@ describe('541 §4 · what the tab reads when there is nothing in it', () => {
       expect(px(el), `the empty state's ${hook} is not at the reading size`).toBe(reading)
       expect(notDrawn(el, m.host).map(describeClip), `the empty state's ${hook} is cut`).toEqual([])
     }
-
-    // ⚑ The deferred foot is drawn on an empty tab too.
-    expect(px(m.q('changes-revert-why'))).toBe(reading)
-    expect(notDrawn(m.q('changes-revert-why'), m.host).map(describeClip)).toEqual([])
 
     // ⛔ …and every text on the empty tab is in the roster too, or the completeness walk only ever
     // answered for a populated one.
@@ -655,7 +603,7 @@ describe('541 §4 · what the tab reads when there is nothing in it', () => {
     expect(m.all('changes-empty'), 'the whole conversation drew as empty').toHaveLength(0)
     m.q('changes-scope-turn').click()
     await nextTick()
-    expect(words(m.q('changes-empty'))).toContain('No file changes in this turn')
+    expect(words(m.q('changes-empty'))).toContain('No edits in this turn.')
     expect(px(m.q('changes-empty').querySelector<HTMLElement>('.says')!)).toBe(
       tokenPx(ROLE_SIZE.prose, m.q('session-changes')),
     )

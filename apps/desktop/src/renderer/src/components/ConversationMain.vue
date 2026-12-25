@@ -13,7 +13,7 @@ import { moveHorizontalTab } from '../lib/tab-stops'
 import TeamForest from './TeamForest.vue'
 import ForestWindows from './ForestWindows.vue'
 import type { ForestCounts, ForestWindow } from '../../../shared/the-whole-forest'
-import FilesLibrary from './FilesLibrary.vue'
+import FilesLibrary, { type ConversationFolder } from './FilesLibrary.vue'
 import { useFilesLibrary } from '../composables/useFilesLibrary'
 import { useMainTab, type MainTab } from '../composables/useMainTab'
 
@@ -31,6 +31,8 @@ const props = defineProps<{
   files?: FilesRead | null
   /** ⚑ `true` where a reader can open a file, so the Files tab's lines are presses. */
   canOpenDocument?: boolean
+  /** This conversation's folder, where this computer can show it. */
+  folder?: ConversationFolder | null
   /** How many cards the Waiting on you tab holds; absent, the tab shows no count. */
   waitingCount?: number
 }>()
@@ -189,7 +191,11 @@ const fileCount = computed(() => library?.count.value ?? null)
       class="main-files"
       data-cy="conversation-files"
     >
-      <FilesLibrary :can-open="props.canOpenDocument ?? false" :active="tab === 'files'" />
+      <FilesLibrary
+        :can-open="props.canOpenDocument ?? false"
+        :active="tab === 'files'"
+        :folder="props.folder"
+      />
     </div>
     <div
       v-show="tab === 'waiting'"

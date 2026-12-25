@@ -501,6 +501,7 @@ const fileManager = fileManagerHere()
           class="said-text"
           data-cy="card-latest-words"
           :text="latest.text"
+          own-words
           :session-id="props.conversation"
         />
         <span v-if="latestAgo" class="said-ago" data-cy="card-latest-ago">{{ latestAgo }}</span>

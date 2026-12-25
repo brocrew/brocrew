@@ -213,6 +213,74 @@ describe('the candidates a message names', () => {
   })
 })
 
+describe('a file named without its folder, in the words of the conversation’s own agent', () => {
+  const own = (markdown: string): string[] => pathsNamedIn(renderChatMarkdown(markdown), true)
+  const HERE = [
+    'shopping.txt',
+    'lists/a.txt',
+    'notes.md',
+    'README.md',
+    'docs/README.md',
+    'site.old',
+  ]
+  const marked = (markdown: string, over: Partial<MessagePath> = {}): string => {
+    const known = (text: string): MessagePath =>
+      HERE.includes(text) ? FOUND(text, over) : { text, found: false }
+    return markPathsIn(renderChatMarkdown(markdown), known, MAC, undefined, true)
+  }
+
+  it('is asked about in prose and in inline code, after every path', () => {
+    expect(own('The list is in shopping.txt.')).toEqual(['shopping.txt'])
+    expect(own('The list is in `shopping.txt`, see docs/plan.md')).toEqual([
+      'docs/plan.md',
+      'shopping.txt',
+    ])
+    expect(own('I made lists/a.txt and shopping.txt')).toContain('shopping.txt')
+    expect(marked('The list is in shopping.txt.')).toContain('data-message-path="shopping.txt"')
+  })
+
+  it('🔴 leaves the words as they were written, once', () => {
+    const words = (html: string): string => html.replace(/<[^>]*>/g, '')
+    for (const text of [
+      'The list is in shopping.txt.',
+      'I made lists/a.txt and shopping.txt, then `notes.md`. Nothing in README.md changed.',
+    ])
+      expect(words(marked(text))).toBe(words(renderChatMarkdown(text)))
+  })
+
+  it('is left alone where the same message names such a file somewhere else', () => {
+    const both = 'I changed docs/README.md. README.md lists the parts.'
+    expect(own(both)).toContain('docs/README.md')
+    expect(own(both)).not.toContain('README.md')
+    expect(marked(both)).not.toContain('data-message-path="README.md"')
+    expect(marked(both)).toContain('data-message-path="docs/README.md"')
+  })
+
+  it('is not taken from the end of a path with spaces', () => {
+    expect(own('See docs/My report.md')).not.toContain('report.md')
+  })
+
+  it('is a file, never a folder, and nothing without an extension', () => {
+    expect(marked('Look at site.old', { kind: 'folder' })).not.toContain('data-message-path')
+    expect(own('The list is ready, version 1.2, for Majid')).toEqual([])
+    expect(own('```\ncat shopping.txt\n```')).toEqual([])
+    expect(own('[the list](https://example.com/shopping.txt)')).toEqual([])
+  })
+
+  it('stays plain for a conversation on a server, whose links stay as they were', () => {
+    const there = { onServer: true as const, opens: false }
+    expect(marked('The list is in shopping.txt.', there)).not.toContain('data-message-path')
+    expect(marked('[the list](shopping.txt)', there)).toContain('data-message-path="shopping.txt"')
+  })
+
+  it('takes none of the room of the paths', () => {
+    const names = Array.from({ length: 60 }, (_, index) => `part${index}.ts`).join(' ')
+    const asked = own(`${names} and docs/plan.md`)
+    expect(asked[0]).toBe('docs/plan.md')
+    expect(asked).toHaveLength(50)
+  })
+})
+
 describe('marking what main found', () => {
   const html = renderChatMarkdown('Read projects/x/report.md and gone/missing.md.')
 

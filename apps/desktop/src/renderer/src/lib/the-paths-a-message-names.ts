@@ -42,16 +42,28 @@ const FROM_HERE = /^\.\.?\/[^/]/
 /** A last segment with an extension (`report.md`, `.env`). */
 const A_FILE_NAME = /(?:^|\/)[^/]*\.[A-Za-z][A-Za-z0-9_-]*$/
 const A_FOLDER_NAME = /[^/]\/$/
+/** A file named without any folder (`shopping.txt`), read only where the caller allows it. */
+const A_BARE_NAME = /^[^/\\:*?]+\.[A-Za-z][A-Za-z0-9_-]*$/
 
 /** Splits a run into the path as written and whatever follows it that is not part of it. */
 export function pathIn(run: string): { path: string; tail: string } | null {
+  const path = withoutItsTail(run)
+  if (path.length < 2 || path.length > MAX_MESSAGE_PATH_LENGTH) return null
+  if (!isAPath(path)) return null
+  return { path, tail: run.slice(path.length) }
+}
+
+function withoutItsTail(run: string): string {
   let path = run
   for (let tail = A_TAIL.exec(path); tail !== null && tail.index > 0; tail = A_TAIL.exec(path)) {
     path = path.slice(0, tail.index)
   }
-  if (path.length < 2 || path.length > MAX_MESSAGE_PATH_LENGTH) return null
-  if (!isAPath(path)) return null
-  return { path, tail: run.slice(path.length) }
+  return path
+}
+
+function bareNameIn(word: string): string | null {
+  const name = withoutItsTail(word)
+  return name.length <= MAX_MESSAGE_PATH_LENGTH && A_BARE_NAME.test(name) ? name : null
 }
 
 function isAPath(text: string): boolean {
@@ -71,21 +83,36 @@ interface PathCandidate {
   start: number
   path: string
   preferred: boolean
+  bare?: true
 }
 
 interface PathBudget {
   starts: number
+  /** How many bare file names are read too; none unless the caller allows them. */
+  bare: number
 }
+const budgetOf = (bare: boolean): PathBudget => ({
+  starts: MAX_MESSAGE_PATHS,
+  bare: bare ? MAX_MESSAGE_PATHS : 0,
+})
 
 /** Up to eight prefixes per path start, keeping file and folder endings over others. */
 function candidatesIn(run: string, budget: PathBudget): PathCandidate[] {
   if (budget.starts === 0) return []
   const words = /[^ ]+/g
   const candidates: PathCandidate[] = []
+  let covered = 0
   for (let hit = words.exec(run); hit !== null && budget.starts > 0; hit = words.exec(run)) {
     const word = hit[0]
     if (word.length > MAX_MESSAGE_PATH_LENGTH + 16) continue
-    if (pathIn(word) === null && (!word.includes('/') || pathIn(`${word}/x.md`) === null)) continue
+    if (pathIn(word) === null && (!word.includes('/') || pathIn(`${word}/x.md`) === null)) {
+      // Inside a path with spaces it is that path's end, not a file of this folder.
+      const name = budget.bare > 0 && hit.index >= covered ? bareNameIn(word) : null
+      if (name === null) continue
+      budget.bare -= 1
+      candidates.push({ start: hit.index, path: name, preferred: false, bare: true })
+      continue
+    }
     budget.starts -= 1
     const start = hit.index
     const prefixes: PathCandidate[] = []
@@ -120,6 +147,8 @@ function candidatesIn(run: string, budget: PathBudget): PathCandidate[] {
       }
     }
     const fileEnd = firstComplete?.path.length ?? 0
+    const reach = fileEnd || Math.max(0, ...prefixes.map((one) => one.path.length))
+    covered = Math.max(covered, start + reach)
     candidates.push(...prefixes.filter((one) => one.path.length >= fileEnd))
   }
   return candidates
@@ -158,11 +187,12 @@ function placedIn(run: string, budget: PathBudget, writtenBudget: PathBudget): P
 }
 
 /** Local link destinations and file/folder endings come ahead of other prefixes. */
-export function pathsNamedIn(rendered: string): string[] {
-  const budget = { starts: MAX_MESSAGE_PATHS }
-  const writtenBudget = { starts: MAX_MESSAGE_PATHS }
+export function pathsNamedIn(rendered: string, bareNames = false): string[] {
+  const budget = budgetOf(bareNames)
+  const writtenBudget = budgetOf(false)
   const preferred = new Set<string>()
   const other = new Set<string>()
+  const bare = new Set<string>()
   const links = localLinksIn(rendered)
   // A local link is asked about by its destination; a network share is not asked about.
   for (const link of links) {
@@ -175,13 +205,16 @@ export function pathsNamedIn(rendered: string): string[] {
     boundary: NOTHING,
     mark: (run) => {
       for (const found of placedIn(run, budget, writtenBudget)) {
-        const named = found.preferred ? preferred : other
+        const named = found.bare ? bare : found.preferred ? preferred : other
         if (named.size < MAX_MESSAGE_PATHS) named.add(found.path)
       }
       return run
     },
   })
-  return [...new Set([...preferred, ...other])].slice(0, MAX_MESSAGE_PATHS)
+  const paths = [...new Set([...preferred, ...other])]
+  // Beside a path that ends in the same name, a bare one may mean that file.
+  const elsewhere = new Set(paths.map((path) => path.slice(path.search(/[^/\\]*$/))))
+  return [...paths, ...[...bare].filter((name) => !elsewhere.has(name))].slice(0, MAX_MESSAGE_PATHS)
 }
 
 /** What the markup says about where a path is shown, and whether a press may open it. */
@@ -297,20 +330,24 @@ function withRemovedBackslashes(shown: string, written: string): string {
 /**
  * Marks the paths main found in one message's rendered HTML. `known` is main's answer
  * for a text, undefined until it answers; `written` is the same message from
- * renderChatMarkdownAsWritten, so a drive path is looked up as written.
+ * renderChatMarkdownAsWritten, so a drive path is looked up as written. With `bareNames`, a file of
+ * the working folder named without a folder is marked too.
  */
 export function markPathsIn(
   rendered: string,
   known: (text: string) => MessagePath | undefined,
   words: PathWords,
   written?: string,
+  bareNames = false,
 ): string {
-  const budget = { starts: MAX_MESSAGE_PATHS }
-  const writtenBudget = { starts: MAX_MESSAGE_PATHS }
+  const budget = budgetOf(bareNames)
+  const writtenBudget = budgetOf(false)
   const read = written === undefined ? rendered : withRemovedBackslashes(rendered, written)
   const shownAs = read === rendered ? (text: string): string => text : asShown
   const links = localLinksIn(read)
   const html = localSlotsIn(read, links)
+  // Read before the walk below: both use the same patterns, which keep their place.
+  const bare = new Set(bareNames ? pathsNamedIn(read, true) : [])
   const marked = markNamesIn(html, {
     pattern: A_RUN,
     boundary: NOTHING,
@@ -324,6 +361,12 @@ export function markPathsIn(
         if (candidate.start < end) continue
         const answer = known(candidate.path)
         if (!answer?.found) continue
+        // A name on its own is a file of this computer's folder, never a server's.
+        if (
+          candidate.bare &&
+          (answer.onServer || answer.kind !== 'file' || !bare.has(candidate.path))
+        )
+          continue
         const shown = shownAs(run.slice(candidate.start, candidate.end))
         out += run.slice(end, candidate.start) + pathMarkup(answer, words, shown)
         end = candidate.end

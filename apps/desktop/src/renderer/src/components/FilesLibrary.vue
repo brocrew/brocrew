@@ -1,3 +1,12 @@
+<script lang="ts">
+/** The folder the conversation on screen works in, and how to show it. */
+export interface ConversationFolder {
+  readonly name: string
+  /** Resolves to what to say when it could not be shown. */
+  show(): Promise<string | null>
+}
+</script>
+
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { fullTime } from '../lib/clock'
@@ -8,6 +17,7 @@ import {
 } from '../composables/useFilesLibrary'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
 import { useModalDepth } from './OverlayHost.vue'
+import { fileManagerWord, showName } from '../lib/message-paths'
 import CardEmpty from './CardEmpty.vue'
 import FilesTaskPicker from './FilesTaskPicker.vue'
 import FileRows from './FileRows.vue'
@@ -15,7 +25,12 @@ import LoadingCards from './LoadingCards.vue'
 import SearchBox from './SearchBox.vue'
 
 const props = withDefaults(
-  defineProps<{ controller?: FilesLibraryController; canOpen?: boolean; active?: boolean }>(),
+  defineProps<{
+    controller?: FilesLibraryController
+    canOpen?: boolean
+    active?: boolean
+    folder?: ConversationFolder | null
+  }>(),
   { canOpen: true, active: true },
 )
 const library = props.controller ?? useFilesLibrary()
@@ -24,6 +39,18 @@ const paths = useClientMessagePaths(
   () => null,
   () => props.canOpen,
 )
+const fileManager = fileManagerWord(navigator.platform)
+const folderSaid = ref<string | null>(null)
+watch(
+  () => props.folder?.name,
+  () => (folderSaid.value = null),
+)
+async function showFolder(): Promise<void> {
+  folderSaid.value = null
+  const shown = props.folder
+  const said = (await shown?.show()) ?? null
+  if (shown?.name === props.folder?.name) folderSaid.value = said
+}
 const picker = ref(false),
   scroller = ref<HTMLElement | null>(null)
 const modalDepth = useModalDepth()
@@ -306,8 +333,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         >
           <CardEmpty
             icon="#i-file"
-            :says="library.page.value.scopeKeeps === 0 ? 'No files yet.' : 'No files match.'"
+            :says="
+              library.page.value.scopeKeeps === 0 ? 'No files handed over yet.' : 'No files match.'
+            "
           />
+          <template v-if="folder && library.page.value.scopeKeeps === 0 && currentScope !== 'task'">
+            <button type="button" class="to-the-folder" data-cy="files-folder" @click="showFolder">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg>
+              {{ showName(folder.name, fileManager) }}
+            </button>
+            <p v-if="folderSaid" role="status" data-cy="files-folder-said">{{ folderSaid }}</p>
+          </template>
           <button
             v-if="library.page.value.scopeKeeps > 0"
             type="button"
@@ -493,6 +529,15 @@ button:hover:not(:disabled) {
   text-align: center;
   color: var(--muted);
   font-size: var(--type-body);
+}
+.to-the-folder {
+  margin-top: var(--space-5);
+  font-size: var(--type-small);
+}
+.to-the-folder .icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
 }
 .load-more {
   padding: 12px;

@@ -153,6 +153,7 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
         <MarkdownWords
           data-cy="assistant-markdown"
           :text="item.text"
+          own-words
           :streaming="item.streaming"
           :paths="props.paths"
           :documents="props.documents"

@@ -13,6 +13,8 @@ const props = defineProps<{
   paths?: PathsHere | null
   sessionId?: string
   documents?: readonly string[]
+  /** The words of this conversation's own agent, who may name a file of its folder by name alone. */
+  ownWords?: boolean
 }>()
 const emit = defineEmits<{ openDocument: [resourceId: string] }>()
 const here = useClientMessagePaths(
@@ -27,7 +29,11 @@ const written = computed(() => {
   if (!props.text.includes('\\')) return html.value
   return renderChatMarkdownAsWritten(props.text, props.lead).trimEnd()
 })
-const marked = usePathsIn(pathsHere, () => [written.value])
+const marked = usePathsIn(
+  pathsHere,
+  () => [written.value],
+  () => props.ownWords === true,
+)
 const rendered = computed(() =>
   props.streaming
     ? html.value

@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import type { CreatedSession, RevealResult } from '../../src/shared/runtime-ipc'
@@ -26,9 +26,7 @@ it('a folder message about one conversation is not shown on the next one', async
   )
 
   view.host.querySelector<HTMLButtonElement>('[data-cy="card-workspace-open"]')!.click()
-  await nextTick()
-  await nextTick()
-  expect(view.host.textContent).toContain('That folder is no longer there.')
+  await vi.waitFor(() => expect(view.host.textContent).toContain('That folder is no longer there.'))
 
   // The person selects another conversation; the drawer is reused in place.
   session.value = { ...META, sessionId: 'sess_2', cwd: '/work/other' }

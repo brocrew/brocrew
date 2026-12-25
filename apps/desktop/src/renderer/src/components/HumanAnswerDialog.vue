@@ -39,6 +39,7 @@ const titleId = useId()
         <MarkdownWords
           data-cy="human-answer-final"
           :text="answer.final?.text ?? ''"
+          own-words
           :session-id="sessionId"
           :documents="documents"
           @open-document="(resourceId) => $emit('openDocument', resourceId)"

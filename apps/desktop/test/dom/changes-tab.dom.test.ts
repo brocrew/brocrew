@@ -345,12 +345,7 @@ describe('the tokens 092 named, resolved where they actually sit', () => {
       Number.parseInt(raw.slice(5, 7), 16),
       1,
     ]
-    const surfaces = [
-      m.q('session-changes'),
-      m.q('changes-files'),
-      m.q('changes-revert'),
-      m.q('changes-stat'),
-    ]
+    const surfaces = [m.q('session-changes'), m.q('changes-files'), m.q('changes-stat')]
     for (const el of surfaces) {
       expect(
         channelGap(paintedBackground(el), amber),
@@ -433,7 +428,8 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
     const m = pane([])
     await nextTick()
     const empty = m.q('changes-empty')
-    expect(empty.textContent).toContain('No file changes in this conversation')
+    expect(empty.textContent).toContain('No edits yet.')
+    expect(empty.textContent).toContain('Commands’ changes aren’t listed.')
     expect(empty.textContent, '081: never a zero').not.toMatch(/\b0\b/)
     expect(getComputedStyle(empty).borderStyle).toBe('dashed')
     // …and the summary header is not drawn at all, so there is no `0 files` line either.
@@ -564,28 +560,6 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
   })
 })
 
-describe('the deferred revert foot', () => {
-  it('is present, disabled, and states a reason that is true', async () => {
-    // ⚠️ Acceptance §8. The whole foot is the capability's reason, never prose in the template.
-    const m = pane(TWO, {
-      capabilities: {
-        claude: {
-          rewind: {
-            state: 'unwired',
-            reason: 'A made-up reason from the capability.',
-          },
-        },
-      },
-    })
-    await nextTick()
-    const button = m.q('changes-revert') as HTMLButtonElement
-    expect(button.disabled).toBe(true)
-    expect(button.textContent).toContain('Revert these changes')
-    const why = m.q('changes-revert-why').textContent ?? ''
-    expect(why.trim()).toBe('A made-up reason from the capability.')
-  })
-})
-
 describe('what review found on screen, kept red-until-fixed', () => {
   it('switching scope CLOSES the diff instead of hiding and reviving it', async () => {
     // ⚠️ `expanded` held a path, and a path that left the scope simply stopped rendering: the diff
@@ -691,7 +665,7 @@ describe('what review found on screen, kept red-until-fixed', () => {
     await nextTick()
     expect(m.all('changes-under-disclosed'), 'not a lone faceless row').toHaveLength(0)
     expect(m.q('changes-empty').textContent, 'the turn says it is empty, and why').toContain(
-      'No file changes in this turn',
+      'No edits in this turn.',
     )
     m.unmount()
   })

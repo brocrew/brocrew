@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { CapabilityStatus } from '../../../shared/runtime-ipc'
 import { ROLE_PROPERTIES } from '../lib/text-roles'
 import { changeSet, diffBody, isNetUnchanged, scoped, totals, type ChangeRow } from '../lib/changes'
 import { basenameOf } from '../lib/paths'
@@ -14,8 +13,6 @@ import DiffBody from './DiffBody.vue'
  */
 const props = defineProps<{
   state: TranscriptState
-  /** Supplies the revert note; the revert button is disabled regardless. */
-  capability: CapabilityStatus | null
 }>()
 
 const scope = ref<'turn' | 'conversation'>('conversation')
@@ -117,12 +114,6 @@ const banner = computed(() => {
   return { text: '', level: 'quiet' as const }
 })
 
-const why = computed(() => {
-  const capability = props.capability
-  if (!capability) return 'Reverting changes isn’t available in BroCrew.'
-  return capability.state === 'available' ? (capability.note ?? '') : capability.reason
-})
-
 const bars = computed(() => {
   const out = new Map<string, number>()
   for (const row of rows.value) {
@@ -185,9 +176,8 @@ const bars = computed(() => {
     <CardEmpty
       v-if="blank"
       icon="#i-diff"
-      :says="
-        scope === 'turn' ? 'No file changes in this turn' : 'No file changes in this conversation'
-      "
+      :says="scope === 'turn' ? 'No edits in this turn.' : 'No edits yet.'"
+      hint="Commands’ changes aren’t listed."
       data-cy="changes-empty"
     />
 
@@ -262,14 +252,6 @@ const bars = computed(() => {
           {{ undisclosedLine }}; file names not reported.
         </p>
       </div>
-    </div>
-
-    <div class="defer">
-      <button class="act" type="button" disabled data-cy="changes-revert">
-        <svg class="icon"><use href="#i-revert" /></svg>
-        Revert these changes…
-      </button>
-      <p class="why" data-cy="changes-revert-why">{{ why }}</p>
     </div>
   </section>
 </template>
@@ -584,39 +566,5 @@ const bars = computed(() => {
 
 .body {
   padding: var(--space-3) var(--space-4) var(--space-4) 36px;
-}
-
-.defer {
-  padding: var(--space-6) var(--space-7) var(--space-8);
-  border-top: var(--border-width) solid var(--line);
-  margin-top: auto;
-}
-
-.act {
-  display: flex;
-  width: 100%;
-  height: 30px;
-  align-items: center;
-  justify-content: center;
-  border: var(--border-width) dashed var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--wash-1);
-  color: var(--faint);
-  cursor: not-allowed;
-  font-size: var(--role-label);
-  font-weight: var(--fw-semibold);
-  gap: var(--space-4);
-}
-
-.act .icon {
-  width: 13px;
-  height: 13px;
-}
-
-.why {
-  margin: var(--space-4) 0 0;
-  color: var(--faint);
-  font-size: var(--role-prose);
-  line-height: 1.55;
 }
 </style>
