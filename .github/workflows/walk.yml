@@ -1,0 +1,35 @@
+name: Plugins at a start that goes wrong (offline)
+on: { push: { branches: ['scratch/plugins-stay-offline'] } }
+permissions: { contents: read, actions: read }
+env: { MODE: offline, BROCREW_RELEASE_BUILD: '0', MAY_BLOCK: '1', NEW_VERSION: '0.1.43', OFFLINE_TOO: 'no' }
+jobs:
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 75
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - name: The app from this source
+        run: |
+          pnpm install --frozen-lockfile 2>&1 | tail -1
+          pnpm --filter @brobot2/desktop package:mac-beta --dir -c.extraMetadata.version=0.2.99 --publish never 2>&1 | tail -2
+          npm install --no-save --prefix walk playwright-core@1.56.1 | tail -1
+          ditto apps/desktop/dist/mac-arm64/BroCrew.app /Applications/BroCrew.app; echo "APP_EXE=/Applications/BroCrew.app/Contents/MacOS/BroCrew" >> "$GITHUB_ENV"
+      - name: Today's list, and the same list with the Chrome of before
+        run: |
+          cd "$RUNNER_TEMP"; mkdir -p out; B=https://raw.githubusercontent.com/brocrew/brocrew; curl -sSf -o old-v1.json $B/main/plugins/catalogue.json; curl -sSf -o new-v2.json $B/main/plugins/catalogue-v2.json; curl -sSf -o was.json $B/13a52759d/plugins/catalogue-v2.json
+          node -e "const f=require('fs'),n=JSON.parse(f.readFileSync('new-v2.json')),w=JSON.parse(f.readFileSync('was.json')),c=(l)=>l.entries.findIndex((p)=>p.id==='chrome');console.log('LIST chrome',w.entries[c(w)].version,'->',n.entries[c(n)].version);n.entries[c(n)]=w.entries[c(w)];f.writeFileSync('old-v2.json',JSON.stringify(n,null,2)+'\n')"
+          for V in MOCK_LOG=turns.log OUT=out NEW_LIST_FLAG=new-list NODE_EXTRA_CA_CERTS=c.pem; do echo "${V%%=*}=$RUNNER_TEMP/${V#*=}" >> "$GITHUB_ENV"; done
+          H=raw.githubusercontent.com; openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$H" -addext "subjectAltName=DNS:$H" -keyout k.pem -out c.pem 2>/dev/null
+          sudo mkdir -p /etc/codex; echo 'openai_base_url = "http://127.0.0.1:8765/v1"' | sudo tee /etc/codex/config.toml
+      - run: |
+          node walk/mock.mjs 8765 "$MOCK_LOG" & sleep 2; node walk/offline-walk.mjs
+      - if: always()
+        run: cp "$HOME/Library/Application Support/@brobot2/desktop/logs/"*.log "$RUNNER_TEMP/out/" 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'plugins-stay-offline', path: '${{ runner.temp }}/out' }
