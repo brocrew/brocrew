@@ -28,6 +28,7 @@ import type { SessionSlot } from './session-slot'
 import { externalMcpContext } from './server-requests'
 import type { StartupAfterRestart } from './startup-after-restart'
 import { NO_SURFACE } from './unclaimed-sessions'
+import { refusedForItsSignIn } from './why-its-messages-wait'
 import { agentCalling } from '../../plugins/agent-calling'
 
 interface ConversationHost {
@@ -87,6 +88,8 @@ export class ServerConversationRecovery {
    * this run: after a quit their words wait for the next message, as they do on this Mac.
    */
   private readonly waitingForTheirServer = new Set<string>()
+  /** Those whose start was refused as nobody is signed in there: a check that says ready starts them. */
+  private readonly waitingForTheirSignIn = new Set<string>()
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
   /**
@@ -150,8 +153,24 @@ export class ServerConversationRecovery {
 
   /** A server that could not be reached is waited for. Any other refusal ends the wait. */
   aStartFailed(sessionId: string, error: unknown): void {
+    if (refusedForItsSignIn(error)) this.waitingForTheirSignIn.add(sessionId)
+    else this.waitingForTheirSignIn.delete(sessionId)
     if (aServerNotReached(error) === null) this.waitingForTheirServer.delete(sessionId)
     else this.startOnceItsServerIsBack(sessionId)
+  }
+
+  /** A check found this server ready: what waited for a sign-in there is tried once. */
+  itsServerIsReady(connectionId: string): void {
+    try {
+      for (const id of [...this.waitingForTheirSignIn])
+        if (!this.host.slot(id) && this.deps.store.connectionOf(id) === connectionId)
+          void this.host.wakeForItsWords(
+            id,
+            () => !this.host.paused() && this.waitingForTheirSignIn.delete(id),
+          )
+    } catch (error) {
+      console.warn(`Could not start what waited for ${connectionId}: ${errorMessage(error)}`)
+    }
   }
 
   /** Its server could not be reached to start it for the words it holds: each check asks again. */

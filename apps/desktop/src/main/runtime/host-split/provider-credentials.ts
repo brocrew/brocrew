@@ -70,6 +70,8 @@ interface ProviderCredentialsHost {
   forgetTheUsageOfALogin(provider: Provider, changedKey?: string): void
   publishProviderLimitFactsSoon(): void
   letTheWakeUpsWaitingForItsKeyGo(connectionId: string): void
+  /** Starts the conversations whose waiting words needed a sign-in on this server. */
+  itsServerIsReady(connectionId: string): void
   connectionFor(provider: Provider, connectionId: string): ProviderConnection
   logAuthDiagnostic(verb: string, provider: Provider, error: unknown): Record<never, never>
   readsAnOlderLogin(session: HostedSession): boolean
@@ -559,7 +561,12 @@ export class ProviderCredentials {
     const connection = this.deps.door.chosen(provider, connectionId)
     // Where Connections itself knows how it stands, as for a saved key, the program is not asked.
     const own = this.deps.door.ownStanding(connection.id)
-    if (own) return own.then((standing) => standing.auth)
+    if (own)
+      return own.then(({ auth }) => {
+        if (auth.state === 'usable' && onAServer(connection))
+          this.host.itsServerIsReady(connection.id)
+        return auth
+      })
     if (!probe) return this.runProviderAuthCheck(provider, profileId, false, connection)
     const revision = this.deps.door.keys.revision(provider, connection.id)
     const key = JSON.stringify([provider, profileId, connection.id, revision])

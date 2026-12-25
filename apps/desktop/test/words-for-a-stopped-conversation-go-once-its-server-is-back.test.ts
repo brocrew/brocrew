@@ -1,4 +1,4 @@
-import { AuthUnavailableError } from '@brobot2/runtime'
+import { AuthUnavailableError, type AuthState } from '@brobot2/runtime'
 import { FakeProcessExit, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { afterEach, expect, it, vi } from 'vitest'
 import { transcriptMessageForDisplay } from '../src/main/error-presentation'
@@ -20,6 +20,7 @@ const SAYS_IT_STARTS =
 
 const GO_ONCE_BACK = 'Server away. Sends when it’s back.'
 const GO_WITH_THE_NEXT = 'Couldn’t start. Write to try again.'
+const SIGN_IN_THERE = 'Sign in on its server, then check again.'
 
 /** The lines a window that opens the conversation now shows about it, the app opened then. */
 function linesShown(f: OutOfReach, openedAt = 0, id = f.id): string[] {
@@ -103,7 +104,10 @@ const aPersonStopsIt: NonNullable<Parameters<typeof besideAHelper>[0]> = async (
   return ''
 }
 
-const turnsWith = (f: OutOfReach, words: string) =>
+const userTurns = (made: OutOfReach['made'], id: string) =>
+  made.world.store.events(id).filter(({ event }) => event.type === 'user_turn')
+
+const turnsWith = (f: Pick<OutOfReach, 'turns'>, words: string) =>
   f.turns().filter(({ event }) => event.type === 'user_turn' && event.text.includes(words)).length
 
 /** What reaches the stopped conversation while its server is away, and what its sender is told. */
@@ -298,10 +302,7 @@ it.each([false, true])(
 
 it.each([
   [new Error('The fictional folder is gone.'), GO_WITH_THE_NEXT],
-  [
-    new AuthUnavailableError('codex', 'This fictional profile has no sign-in.'),
-    'Sign in on its server, then write.',
-  ],
+  [new AuthUnavailableError('codex', 'This fictional profile has no sign-in.'), SIGN_IN_THERE],
 ])(
   'a start refused once its server is back is not tried again: %s',
   async (refusal, says) => {
@@ -322,6 +323,163 @@ it.each([
       expect(refused.text).toContain('to try starting it again')
     } finally {
       await f.done()
+    }
+  },
+  30_000,
+)
+
+const signedOut = () =>
+  new AuthUnavailableError('codex', 'This fictional profile has no sign-in on its server.')
+
+/** Its server is back with nobody signed in, so the first start for what waits is refused. */
+async function backSignedOut(f: OutOfReach & Beside): Promise<void> {
+  await callAs(f.app, f.helper, 'message_agent', { agent: f.id, text: 'The words.' })
+  f.made.resume.mockRejectedValueOnce(signedOut())
+  f.made.nextLink()
+  await f.app.recheckDisconnectedServers()
+  await vi.waitFor(() => expect(linesShown(f).at(-1)).toMatch(/^Sign in on its server/))
+  expect(f.made.resume).toHaveBeenCalledOnce()
+}
+
+/** What the person's Check again asks, answered by the server as given. */
+async function checkAgain(f: OutOfReach, answer: AuthState): Promise<void> {
+  vi.spyOn(f.made.door, 'ownStanding').mockReturnValue(
+    Promise.resolve({ offered: answer.state === 'usable', auth: answer }),
+  )
+  expect(await f.app.checkProviderAuth('codex', 'brobot', true, f.made.connection.id)).toEqual(
+    answer,
+  )
+}
+
+const READY = { state: 'usable', login: 'account', expiresAt: null } as const
+const STILL_OUT = {
+  state: 'absent',
+  reason: 'Not signed in on the server.',
+  server: 'not-signed-in',
+} as const
+
+it('words that waited as nobody was signed in on the server go once a check finds it ready', async () => {
+  const f = await besideAHelper()
+  try {
+    await backSignedOut(f)
+    await checkAgain(f, STILL_OUT)
+    await f.app.recheckDisconnectedServers()
+    expect(f.made.resume).toHaveBeenCalledOnce()
+
+    await checkAgain(f, READY)
+    await vi.waitFor(() => expect(turnsWith(f, 'The words.')).toBe(1))
+    expect(f.made.world.store.messagesWaitingIn(f.id)).toEqual([])
+    await checkAgain(f, READY)
+    await f.app.recheckDisconnectedServers()
+    expect(turnsWith(f, 'The words.')).toBe(1)
+    expect(f.made.resume).toHaveBeenCalledTimes(2)
+  } finally {
+    await f.done()
+  }
+}, 30_000)
+
+it('words that waited for a sign-in on the server stay while everything is paused', async () => {
+  const f = await besideAHelper()
+  try {
+    await backSignedOut(f)
+    await f.app.pause('pause', f.sink)
+    await checkAgain(f, READY)
+    expect(f.made.resume).toHaveBeenCalledOnce()
+    await f.app.pause('resume', f.sink)
+    await checkAgain(f, READY)
+    await vi.waitFor(() => expect(turnsWith(f, 'The words.')).toBe(1))
+  } finally {
+    await f.done()
+  }
+}, 30_000)
+
+it('a start refused again although the server read ready waits for the next check', async () => {
+  const f = await besideAHelper()
+  try {
+    await backSignedOut(f)
+    f.made.resume.mockRejectedValueOnce(signedOut())
+    await checkAgain(f, READY)
+    await vi.waitFor(() => expect(f.made.resume).toHaveBeenCalledTimes(2))
+    for (let check = 0; check < 3; check += 1) await f.app.recheckDisconnectedServers()
+    expect(f.made.resume).toHaveBeenCalledTimes(2)
+    // Said once: a second row would have the open page ask the server again, and so on.
+    expect(linesShown(f)).toEqual([GO_ONCE_BACK, SIGN_IN_THERE])
+    await checkAgain(f, READY)
+    await vi.waitFor(() => expect(turnsWith(f, 'The words.')).toBe(1))
+  } finally {
+    await f.done()
+  }
+}, 30_000)
+
+it.each(['archived it', 'deleted it'] as const)(
+  'words that waited for a sign-in on the server do not start a conversation when the person %s',
+  async (act) => {
+    const f = await besideAHelper()
+    try {
+      await backSignedOut(f)
+      if (act === 'archived it') await f.app.archiveConversation(f.id)
+      else await f.app.deleteConversation(f.id, ['records'], f.sink)
+      await checkAgain(f, READY)
+      await f.app.recheckDisconnectedServers()
+      expect(f.made.resume).toHaveBeenCalledOnce()
+    } finally {
+      await f.done()
+    }
+  },
+  30_000,
+)
+
+// The row shows the box that says how to sign in there; opened later, it promises nothing.
+it('the line about the missing sign-in brings up the way to sign in on the server', async () => {
+  const f = await besideAHelper()
+  try {
+    await backSignedOut(f)
+    const shown = createTranscript()
+    for (const row of f.made.world.store.events(f.id))
+      applyEvent(shown, transcriptMessageForDisplay(row, 'codex', 0).event)
+    expect(shown.items.at(-1)).toMatchObject({ text: SIGN_IN_THERE, signInRefused: true })
+    expect(linesShown(f, Date.now() + 1).at(-1)).toBe('Sign in on its server, then write.')
+  } finally {
+    await f.done()
+  }
+}, 30_000)
+
+// A program keeps the sign-in it was started on, so it would go on being refused on a new one.
+it.each([
+  ['was refused', true],
+  ['was answered', false],
+] as const)(
+  'a conversation on a server that %s starts afresh for the next message: %s',
+  async (how, afresh) => {
+    const made = fixture('normal')
+    const app = made.host(false, { closeDrainTimeoutMs: 200, startGapMs: 10 })
+    const sink = new RecordingSink('webContents:1')
+    const lastTurn = () => made.world.store.newestOfType?.(id, 'turn')?.event
+    let id = ''
+    try {
+      id = await create(app, sink, made.connection.id)
+      const handle = (await made.start.mock.results[0]!.value) as FakeSessionHandle
+      const send = (text: string) =>
+        executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text })
+      if (afresh) await handle.runTurnRefusedOnItsLogin('Before.')
+      else await send('Before.')
+      await vi.waitFor(() =>
+        expect(lastTurn()).toMatchObject({ state: afresh ? 'failed' : 'completed' }),
+      )
+      await vi.waitFor(() => expect(app.sessionIds).toEqual(afresh ? [] : [id]))
+
+      await send('After.')
+      await vi.waitFor(() =>
+        expect(turnsWith({ turns: () => userTurns(made, id) }, 'After.')).toBe(1),
+      )
+      await vi.waitFor(() => expect(lastTurn()).toMatchObject({ state: 'completed' }))
+      expect(made.resume).toHaveBeenCalledTimes(afresh ? 1 : 0)
+      expect(app.sessionIds).toEqual([id])
+    } finally {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      made.close()
+      await made.world.cleanUp()
     }
   },
   30_000,
