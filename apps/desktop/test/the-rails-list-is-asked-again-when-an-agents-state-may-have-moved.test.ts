@@ -134,9 +134,9 @@ describe('D-019 · the rail learns what an agent is doing from the push, not by 
   it('a waits reading keeps itself and asks nothing of the rail; a refused one keeps the last', () => {
     // The whole body: the reading is asked, and stored only when it is one — `null` is *we did
     // not look*, and blanking on it would put every row back on its live facets.
-    const fn = functionOf('async function readWhatIsWaiting(): Promise<void> {')
+    const fn = functionOf('async function readWhatIsWaitingOnce(): Promise<void> {')
     expect(fn).toMatch(
-      /^async function readWhatIsWaiting\(\): Promise<void> \{\s*const reading = await store\.whatEachConversationIsWaitingOn\(\)\s*if \(reading !== null\) conversationWaits\.value = reading\s*$/,
+      /^async function readWhatIsWaitingOnce\(\): Promise<void> \{\s*const reading = await store\.whatEachConversationIsWaitingOn\(\)\s*if \(reading !== null\) conversationWaits\.value = reading\s*$/,
     )
     // …and nothing is kept to compare the next reading with.
     expect(SCREEN.code).not.toMatch(/\bwaitsSeen\b/)
