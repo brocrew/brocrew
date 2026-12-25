@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -400,6 +400,26 @@ try {
         log('REMOVE', await removeIt()); await wait(1200); await shot('closed-remove'); log('SAYS', (await words('body')).match(/Remove this[^?]*\?[^.]*\./)?.[0]); log('CONFIRM', await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter((e) => e.offsetParent && /^Remove/.test(e.innerText.trim())).at(-1); b?.click(); return b?.innerText })); await wait(15000); log('AFTER REMOVING', still(), 'memory', sh('mem', hung)); await row('removed', 'R-1')
       }
       await end()
+    }
+    if (PART === 'times') {
+      // Which times stand beside what an agent on a server did while BroCrew was closed (0), its link gone (1), or this computer asleep (2, minutes in SLEEP).
+      const Q = process.env.QUEUE, { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19)
+      const book = (name) => { const db = new DatabaseSync(join(root, 'data/brobot2.sqlite'), { readOnly: true }); try { const last = db.prepare('select max(generation) g from events where session_id=?').get(conv[name]).g; let before = 0
+        for (const { ordinal, created_at, type, payload } of db.prepare('select ordinal,created_at,type,payload from events where session_id=? and generation=? order by ordinal').all(conv[name], last)) { const e = JSON.parse(payload); if (!/^(user_turn|assistant_message|tool_call|tool_result|turn|status|error|launched|background_work|session)$/.test(type)) continue
+          log('ROW', name, ordinal, clock(created_at), created_at < before ? 'BEFORE THE ONE ABOVE' : '', created_at > Date.now() + 500 ? 'IN THE FUTURE' : '', type, e.state ?? '', String(e.text ?? e.message ?? e.output ?? JSON.stringify(e.input ?? '')).replace(/\s+/g, ' ').slice(0, 70), e.durationMs === undefined ? '' : `took ${Math.round(e.durationMs / 1000)}s`); before = created_at }
+        const row = db.prepare('select updated_at from provider_session where id=?').get(conv[name]); log('LAST ACTIVE', name, clock(row.updated_at)) } finally { db.close() } }
+      const seen = async (when, name) => { await go(name); await wait(1500); await page.evaluate(() => document.querySelectorAll('[data-cy=tool-entry] button').forEach((b) => b.getAttribute('aria-expanded') === 'false' && b.click())); await wait(500)
+        log('PAGE', when, name, 'now', clock(Date.now()), '|', (await words('main')).slice(0, 140), '…', (await words('[data-cy=transcript]')).slice(-900)); log('MARKED', name, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=transcript] [data-at], [data-cy=transcript] .time')].map((e) => `${e.dataset.at ?? e.innerText}`)))); await shot(`times-${when.replace(/ /g, '-')}-${name}`) }
+      const there = () => sh('clock', hung).split('\n').forEach((l) => log('REAL', l)), rest = (s) => new Promise((r) => setTimeout(r, s * 1000))
+      await begin('N-1', H, 'N-1: hello.', 'choose-auto'); await wait(6000); await begin('S-1', H, 'S-1: hello.', 'choose-auto'); await wait(6000)
+      await say('N-1', 'STEPS sleep 40; echo one NEXT sleep 45; echo two THEN go.'); await say('S-1', 'Think about it, a slow 80 one.'); await wait(4000); await rail(); log('LEAVES AT', clock(Date.now()))
+      if (Q === '0') { const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); await rest(260); there(); mark = Date.now(); log('OPENS AT', clock(mark)); ({ app, page } = await open()); await wait(15000) }
+      if (Q === '1') { sh('hit', 'network', hung); await rest(75); await rail(); await rest(185); sh('heal', 'network', hung); log('BACK AT', clock(Date.now())); there(); log('MET AGAIN', await until(async () => { await go('N-1'); return /BOTH STEPS|Answer \d+\.[^]*Answer \d+\./.test((await words('[data-cy=transcript]')).split('STEPS')[1] ?? '') }, 120)); await wait(5000) }
+      if (Q === '2') { const tree = () => { const all = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)), mine = [app.process().pid]; for (const one of mine) mine.push(...all.filter(([, up]) => up === one).map(([pid]) => pid)); return mine }
+        const asleep = tree(); for (const pid of asleep) process.kill(pid, 'SIGSTOP'); sh('hit', 'network', hung); log('ASLEEP', asleep.length, 'programs'); await rest(260); there(); sh('heal', 'network', hung); await rest(2); for (const pid of asleep) try { process.kill(pid, 'SIGCONT') } catch {} ; log('WAKES AT', clock(Date.now())); await wait(100000) }
+      for (const n of ['H-1', 'N-1', 'S-1']) { await seen('back', n); book(n) }
+      await rail(); await say('N-1', 'One more after that.'); await wait(8000); await seen('one more', 'N-1'); book('N-1'); await rail()
+      await again('to read it from the record'); await wait(12000); for (const n of ['N-1', 'S-1']) { await seen('read again', n); book(n) } await rail(); there(); await end()
     }
     if (PART === 'detached') {
       // A long command that an agent starts detached on the server: does it outlive a quit, and an update of the server's program?

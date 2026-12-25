@@ -51,6 +51,7 @@ door) # shut: the server refuses every new ssh connection and ends the old ones;
 version) D exec -u walk $2 bash -c 'for f in /home/walk/.brocrew/c/*/server.mjs; do sha256sum "$f" | cut -c1-12; done; systemctl --user show -p ActiveEnterTimestamp $(systemctl --user list-units --plain --no-legend "brocrew*" 2>/dev/null | cut -d" " -f1) 2>/dev/null >/dev/null' 2>/dev/null | sort | paste -sd, ;;
 answers) D exec $2 bash -c 'grep -E "answered|holding|caller left" /run/user/1001/turns.log | tail -2 | paste -sd"|"' ;;
 turns) D exec $2 bash -c 'grep -E "person messages" /run/user/1001/turns.log | cut -c12-900' ;;
+clock) D exec $2 bash -c 'grep -E "person messages|runs |answered|holding" /run/user/1001/turns.log | cut -c12-19,24-190' ;;
 timers) D exec $2 bash -c 'grep -E "calls Cron|timer went off" /run/user/1001/turns.log | cut -c12-420' ;;
 looks) D exec $2 bash -c 'grep -E "person messages" /run/user/1001/turns.log | cut -c12-420' ;;
 replies) D exec $2 bash -c 'grep -E "calls |REPLIED" /run/user/1001/turns.log | cut -c12-700' ;;
