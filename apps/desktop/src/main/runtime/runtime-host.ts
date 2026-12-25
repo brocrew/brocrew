@@ -5925,6 +5925,8 @@ export class RuntimeHost implements LiveHost {
       startOnceItsServerIsBack: (sessionId) =>
         this.serverConversations.startOnceItsServerIsBack(sessionId),
       close: (sessionId, by) => this.close(sessionId, by),
+      closesOnceItsServerIsBack: (sessionId): Promise<boolean> | false =>
+        this.serverConversations.closesOnceItsServerIsBack(sessionId),
       copyHomeWhenIdle: (provider, key) =>
         this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, key),
       ensureRunning: (sessionId, window) => this.deliveryAndWindow.ensureRunning(sessionId, window),

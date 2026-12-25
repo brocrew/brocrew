@@ -52,6 +52,8 @@ interface FinalizeAndArchiveHost {
   startOnceItsServerIsBack(sessionId: string): void
   aServiceMayTakeItsNext(conversation: string): void
   close(sessionId: string, by: Caller): Promise<void>
+  /** Whether its server gives no answer now, and closes it once it is back; `false` for one here. */
+  closesOnceItsServerIsBack(sessionId: string): Promise<boolean> | false
   copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   forgetItsWakeUp(conversation: string): void
@@ -522,19 +524,20 @@ export class FinalizeAndArchive {
     }
   }
 
+  /** An archived one whose server is away is closed there as soon as its server is met again. */
   async stopTheTree(tree: readonly string[]): Promise<void> {
-    const stops = tree.map((conversation) => {
-      this.host.forgetItsWakeUp(conversation)
-      let stop: Promise<void>
-      try {
-        stop = this.host.close(conversation, THE_APP_ITSELF)
-      } catch (error) {
-        stop = Promise.reject(error instanceof Error ? error : new Error(String(error)))
-      }
-      return stop.catch((error: unknown) => {
-        console.warn(`runtime host could not stop ${conversation}: ${errorMessage(error)}`)
-      })
-    })
-    await Promise.all(stops)
+    await Promise.all(
+      tree.map(async (conversation) => {
+        this.host.forgetItsWakeUp(conversation)
+        try {
+          const later =
+            this.host.settingAside().get(conversation) === 'archive' &&
+            this.host.closesOnceItsServerIsBack(conversation)
+          if (later === false || !(await later)) await this.host.close(conversation, THE_APP_ITSELF)
+        } catch (error) {
+          console.warn(`runtime host could not stop ${conversation}: ${errorMessage(error)}`)
+        }
+      }),
+    )
   }
 }
