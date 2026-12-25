@@ -103,7 +103,10 @@ const pairs = computed(() =>
 <template>
   <div class="diff-paper" data-cy="diff-body" :data-view="view" :style="ROLE_PROPERTIES">
     <div class="diff-bar">
-      <span class="lbl" :title="filename">{{ filename }}</span>
+      <!-- `rtl` cuts it at its start; the `bdi` keeps the path's own order. -->
+      <span class="cut-at-start" :title="filename"
+        ><bdi class="lbl" dir="ltr">{{ filename }}</bdi></span
+      >
       <SegmentedControl v-model="view" class="views" tone="paper" size="tight" :options="VIEWS" />
     </div>
     <div class="diff-scroll">
@@ -171,15 +174,19 @@ const pairs = computed(() =>
   gap: var(--space-4);
 }
 
-.lbl {
+.cut-at-start {
   min-width: 0;
   overflow: hidden;
-  color: var(--paper-ink2);
   direction: rtl;
-  font: var(--fw-semibold) var(--type-caption) / 1 var(--font-mono);
+  line-height: 1;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.lbl {
+  color: var(--paper-ink2);
+  font: var(--fw-semibold) var(--type-caption) / 1 var(--font-mono);
 }
 
 .views {
@@ -240,11 +247,13 @@ const pairs = computed(() =>
   user-select: none;
 }
 
+/* A long line wraps, as a file's raw text does, so it can be read to its end in a narrow panel. */
 .lc {
-  overflow: hidden;
+  min-width: 0;
   padding-right: var(--space-5);
   color: var(--paper-ink);
-  white-space: pre;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .dl.hunk {
