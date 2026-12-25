@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import type { PauseAct } from '../../src/shared/runtime-ipc'
 import PauseControls from '../../src/renderer/src/components/PauseControls.vue'
+import { deferredRelease } from '../helpers/test-timing'
 import { mount, unmountAll } from './harness'
 
 afterEach(() => {
@@ -10,11 +11,12 @@ afterEach(() => {
 })
 
 /** The controls over a main that keeps the pause and records every press it is sent. */
-async function controls(paused = false) {
+async function controls(paused = false, stopped = Promise.resolve()) {
   let kept = paused
   const pause = vi.fn(async (what: PauseAct) => {
     if (what === 'pause' || what === 'stopTurns' || what === 'endProcesses') kept = true
     if (what === 'resume') kept = false
+    if (what === 'stopTurns' || what === 'endProcesses') await stopped
     return kept
   })
   ;(window as unknown as { api: unknown }).api = { runtime: { pause } }
@@ -58,6 +60,21 @@ it('Emergency stop acts only on its second press', async () => {
   await press('emergency-stop')
   await vi.waitFor(() => expect(sent()).toEqual(['endProcesses']))
 })
+
+it.each(['stop-now', 'emergency-stop'])(
+  '%s says that it stops until every agent has stopped, and then that all is paused',
+  async (cy) => {
+    const stopped = deferredRelease()
+    const { m, sent, press } = await controls(false, stopped.promise)
+    await press(cy)
+    await press(cy)
+    expect(sent()).toHaveLength(1)
+    expect(m.q('pause').textContent?.trim()).toBe('Stopping…')
+    expect(m.q('pause').getAttribute('aria-pressed')).toBe('true')
+    stopped.release()
+    await vi.waitFor(() => expect(m.q('pause').textContent?.trim()).toBe('Paused'))
+  },
+)
 
 it('a press on another stop arms that one instead, and leaving Pause disarms it', async () => {
   const { m, sent, press } = await controls()
