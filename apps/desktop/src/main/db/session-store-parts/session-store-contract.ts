@@ -151,6 +151,8 @@ export interface SessionStore
   create(record: NewSessionRecord): void
   /** The recorded connection, or null; no default is chosen here. */
   connectionOf(sessionId: string): string | null
+  /** The server its recorded connection is on was removed, and not added again. */
+  itsServerWasRemoved(sessionId: string): boolean
   /**
    * Those with a `launched` row since `onTheKey.since` followed by a completed turn get
    * `onTheKey.connectionId`, the rest `connectionId`. Throws unless each connection belongs to this
@@ -667,6 +669,8 @@ export interface SessionStore
   workThisOneGaveOut(sessionId: string): LedgerWalk<WorkEdge>
   workThisOneWasGiven(sessionId: string): LedgerWalk<WorkEdge>
   workReportedTo(sessionId: string): ReadonlySet<string>
+  /** The conversations on a removed server that were given work, whatever became of it. */
+  holdersOfGivenWorkOn(connectionId: string): readonly string[]
   /**
    * Stall at or before the owner's legacy stall cut and told to the giver's replacement chain;
    * false on any unread row.

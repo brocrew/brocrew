@@ -17,5 +17,8 @@ export const WORK_STATE_WORD: Readonly<Record<TaskState, string>> = {
 }
 
 export function workStateWord(state: TaskState, cause: TaskStallCause | null): string {
-  return state === 'stalled' && cause === 'turn_ended' ? 'no wait set' : WORK_STATE_WORD[state]
+  if (state !== 'stalled') return WORK_STATE_WORD[state]
+  if (cause === 'turn_ended') return 'no wait set'
+  // Its agent may still be at it there, where this app no longer hears it.
+  return cause === 'server_removed' ? 'cut off' : WORK_STATE_WORD.stalled
 }

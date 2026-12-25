@@ -417,6 +417,8 @@ describe('494 · the act this app knows the author of', () => {
         // Not about who stopped a turn either: the provider would not bill the account the turn ran
         // on, which its `turn` row says, so a cancel's word is still `turn_interrupted`.
         'billing_refused',
+        // Nor this: no row writes it, it is read for as long as its server is removed.
+        'server_removed',
       ])
       expect(UNDRIVEN_SENTENCES.turn_interrupted).toBe('it was stopped.')
       const fold = codeOnly(sourceOf(sharedRoot, 'tasks.ts'))

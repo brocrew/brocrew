@@ -271,6 +271,8 @@ export interface WhatAConversationIsWaitingOn {
   readonly aPerson: boolean
   /** Pieces with an open piece given under them, read from what this conversation gave. */
   readonly childrenOpen: ReadonlySet<string>
+  /** The server it runs on was removed, and not added again. */
+  readonly itsServerWasRemoved?: boolean
 }
 
 /**

@@ -48,6 +48,7 @@ interface WorkReadSources {
     | 'instructionAsksWaitingIn'
     | 'replyQuestionWithoutARequest'
     | 'piecesOwnedBy'
+    | 'itsServerWasRemoved'
     | 'questionsRoutedTo'
     | 'lastEndedTurn'
     | 'lastAskToStop'
@@ -781,6 +782,7 @@ export class WorkReads {
         aPerson: aPersonOwesAnAnswerIn(routings),
         // Open child pieces belong to the work each conversation gave, not its owned work.
         childrenOpen: new Set(workOut(id).map((one) => one.parent)),
+        itsServerWasRemoved: this.sources.currentStore().itsServerWasRemoved(id),
       }
     }
     // With a tally, a read that throws is skipped and reads as NOTHING_IT_WAITS_ON.

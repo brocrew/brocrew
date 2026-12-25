@@ -28,6 +28,7 @@ import type { LaunchRegistry } from '../launch-registry'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
 import { externalMcpContext } from './server-requests'
+import type { StallNotices } from './stall-notices'
 import type { StartupAfterRestart } from './startup-after-restart'
 import { NO_SURFACE } from './unclaimed-sessions'
 import { agentCalling } from '../../plugins/agent-calling'
@@ -48,6 +49,7 @@ interface ConversationHost {
   interruptRequest(session: HostedSession, requestId: string): void
   keepWhatItsServerCut: RestartCuts['keepWhatItsServerCut']
   reconcileWork(holders: ReadonlySet<string>): void
+  tellWhoeverGaveTheWork: StallNotices['tellWhoeverGaveTheWork']
   sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
   flushQueued(session: HostedSession): void
@@ -652,6 +654,7 @@ export class ServerConversationRecovery {
         if (live) delete live.itsServerSaid
         else this.host.recordChanged(sessionId)
       } else if (!live && !this.host.quitting()) this.sayWhyNot(sessionId, failure)
+      if (failure === ITS_SERVER_WAS_REMOVED) this.host.tellWhoeverGaveTheWork(sessionId)
       this.refreshRetry()
     }
   }

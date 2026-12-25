@@ -4,7 +4,7 @@ import { callNewConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import { ProviderDouble } from './lib/provider-double'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { TASK_OUTCOMES, TASK_STALL_CAUSES } from '../src/shared/task-contracts'
+import { TASK_OUTCOMES } from '../src/shared/task-contracts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -61,6 +61,7 @@ import {
   neutralHostDeps,
   fixtureLaunches,
 } from './lib/host-fixture'
+import { CAUSES_A_LEDGER_WRITES } from './lib/causes-a-ledger-writes'
 
 /**
  * 🔴 **463 · a night's backlog, rehearsed from the readers** (HO-024's second exit half).
@@ -409,7 +410,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     }
 
     // Every non-terminal way work becomes stalled, plus the second terminal piece state.
-    for (const [index, cause] of TASK_STALL_CAUSES.entries()) {
+    for (const [index, cause] of CAUSES_A_LEDGER_WRITES.entries()) {
       const id = `sess_stall_${cause}`
       const piece = `work_stall_${cause}`
       // ⚑ A provider that wakes its conversation when background work ends, for the cause that
@@ -892,7 +893,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     expect(digest.lines.filter((line) => line.kind === 'worker-reported')).toHaveLength(
       TASK_OUTCOMES.length,
     )
-    for (const cause of TASK_STALL_CAUSES) {
+    for (const cause of CAUSES_A_LEDGER_WRITES) {
       expect(store.piecesOwnedBy(`sess_stall_${cause}`)).toEqual([
         expect.objectContaining({ state: 'stalled', stalledBecause: cause }),
       ])
@@ -924,7 +925,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     // and never the task-fold's conclusion about it — and `UNDRIVEN_SENTENCES.message_never_sent`
     // asserts a cause two of `abandoned`'s three shapes do not have. See 475's findings.
     const drawnWords = JSON.stringify({ lines: digest.lines, gaps: digest.gaps })
-    for (const cause of TASK_STALL_CAUSES) {
+    for (const cause of CAUSES_A_LEDGER_WRITES) {
       expect(drawnWords).not.toContain(cause)
       expect(drawnWords).not.toContain(UNDRIVEN_SENTENCES[cause])
     }
@@ -1218,7 +1219,7 @@ describe("463 · a night's backlog, rehearsed", () => {
         question: 'Which refusal permanence and which task-ending cause applied?',
         sessions: [
           'sess_refusals',
-          ...TASK_STALL_CAUSES.map((cause) => `sess_stall_${cause}`),
+          ...CAUSES_A_LEDGER_WRITES.map((cause) => `sess_stall_${cause}`),
           'sess_withdrawn',
         ],
       },

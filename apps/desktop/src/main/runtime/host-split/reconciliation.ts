@@ -9,6 +9,7 @@ import type {
 } from '../../database/index'
 import { ReconciliationNotices } from './reconciliation-notices'
 import { describeConversation } from '../../../shared/conversation-address'
+import { toldOf } from '../../../shared/stalled-work'
 import type { ProviderFailureEvidence } from '../../db/session-store'
 import type { StateLedger, WorkOutOf } from '../work-records'
 import { WorkReconciler, type CircleStands, type ReconciliationPiece } from '../work-reconciliation'
@@ -319,7 +320,9 @@ export class Reconciliation {
             work.givenBy !== null &&
             (folded.stalledBecause === 'turn_ended'
               ? this.deps.store.legacyOrdinaryStallWasReported(owner, work.piece, work.givenBy)
-              : this.deps.store.workReportedTo(work.givenBy).has(work.piece))
+              : this.deps.store
+                  .workReportedTo(work.givenBy)
+                  .has(toldOf(work.piece, folded.stalledBecause)))
           ) {
             rows.push(one)
             continue

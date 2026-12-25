@@ -10,7 +10,7 @@ import { theMessagesOf } from '../../../shared/runtime-ipc'
 import type { WorkGivenEvent } from '../../../shared/task-contracts'
 import { endedUnanswered } from '../../../shared/persons-questions-read'
 import { AN_ANSWER_HELD_THEN_LOST } from '../../../shared/human-answer-contracts'
-import { aStallItsGiverCanBeToldOf } from '../../../shared/stalled-work'
+import { aStallItsGiverCanBeToldOf, toldOf } from '../../../shared/stalled-work'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
 import type { WhatItsSenderLost } from '../../../shared/held-words-lost'
 import {
@@ -564,7 +564,8 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
             ).filter(
               (piece) =>
                 aStallItsGiverCanBeToldOf(piece) &&
-                toldAbout(piece.giver).has(piece.piece) === alreadyTold,
+                toldAbout(piece.giver).has(toldOf(piece.piece, piece.stalledBecause)) ===
+                  alreadyTold,
             ),
       unread,
     )

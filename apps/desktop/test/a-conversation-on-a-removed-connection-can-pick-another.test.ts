@@ -6,6 +6,7 @@ import {
   removeProviderConnection,
 } from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { RuntimeHost } from './helpers/test-host'
 import type { AServiceWorld } from './helpers/a-service-world'
 import { aFernCodexWorld, closeAfterEach } from './helpers/a-fern-codex-world'
@@ -149,4 +150,18 @@ it.each([
   const answer = await host.send(sessionId, 'Is the oven still warm?', world.window)
   expect(answer?.kept.why).toBe(why)
   expect(world.store.connectionOf(sessionId)).toBe(added.id)
+})
+
+it('tells an agent that writes to it that the server was removed', async () => {
+  const { sessionId, restart } = await fixture('a server')
+  await restart()
+  const helper = await host.createSession(
+    { provider: 'codex', profileId: 'fern', connectionId: 'codex:sign-in' },
+    world.window,
+  )
+
+  const said = await agentToolsFor(host, helper.sessionId)
+    .tools.find((one) => one.name === 'message_agent')!
+    .call({ agent: sessionId, text: 'Is the oven still warm?' })
+  expect(said.text).toContain('This conversation did not start. This server was removed.')
 })

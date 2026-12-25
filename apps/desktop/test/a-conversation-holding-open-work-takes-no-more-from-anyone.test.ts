@@ -486,6 +486,7 @@ describe('F146 · what a parked piece reads as', () => {
       'provider_limited',
       'login_refused',
       'billing_refused',
+      'server_removed',
     ]
     expect([...outlasted, ...neverHidden].sort()).toEqual([...TASK_STALL_CAUSES].sort())
     for (const cause of TASK_STALL_CAUSES) {

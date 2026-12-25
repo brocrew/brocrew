@@ -162,13 +162,13 @@ describe('D-005 · a turn starting on the owner drives the work it already holds
   // ⚑ **D-017 · R10**: `could_not_be_reopened` is final, since nothing runs the old conversation
   // again (a replacement took its place). ⛔ **D-016c** removed the stop's own cause: a stop moves
   // no piece, so the turn's cause stands and its owner running again drives it.
-  it('⚑ the record is closed: every stall cause is decided, and the two that are not driven say so', () => {
+  it('⚑ the record is closed: every stall cause is decided, and the three that are not driven say so', () => {
     expect(Object.keys(ITS_OWNER_RUNNING_AGAIN_DRIVES_IT).sort()).toEqual(
       [...TASK_STALL_CAUSES].sort(),
     )
     expect(
       TASK_STALL_CAUSES.filter((cause) => !ITS_OWNER_RUNNING_AGAIN_DRIVES_IT[cause]).sort(),
-    ).toEqual(['could_not_be_reopened', 'message_never_sent'])
+    ).toEqual(['could_not_be_reopened', 'message_never_sent', 'server_removed'])
   })
 })
 

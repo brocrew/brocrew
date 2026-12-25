@@ -73,7 +73,7 @@ type FromAgentIdentities = Pick<
 
 type FromPieceFolds = Pick<
   ReturnType<typeof createPieceFoldsPart>,
-  'oneWaitReadPerHolder' | 'piecesOfSession' | 'turnBlockPiecesOfSession'
+  'itsServerWasRemoved' | 'oneWaitReadPerHolder' | 'piecesOfSession' | 'turnBlockPiecesOfSession'
 >
 
 type FromWorkSettling = Pick<
@@ -127,6 +127,7 @@ type WorkReadsMethods = Pick<
   | 'piecesOwnedBy'
   | 'workAnAskerShows'
   | 'piecesWithTheirWaits'
+  | 'itsServerWasRemoved'
   | 'turnBlockPiecesOwnedBy'
   | 'openPiecesOf'
   | 'recentConversationsGivenFrom'
@@ -142,6 +143,7 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
     activeGeneration,
     chainUp,
     firstPersonOpening,
+    itsServerWasRemoved,
     namedByAPiece,
     namesRead,
     newestLineAbout,
@@ -748,6 +750,8 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
       const pieces = piecesOfSession(asker, unread?.in(asker))
       return { open: openWorkOf(pieces), named: piece === null ? null : workNamed(pieces, piece) }
     },
+
+    itsServerWasRemoved,
 
     piecesWithTheirWaits(owner, unread, pieces = piecesOfSession(owner, unread.in(owner))) {
       return composeWhatEachPieceIsWaitingOn(pieces, oneWaitReadPerHolder(unread))

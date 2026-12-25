@@ -81,6 +81,7 @@ interface ProviderCredentialsHost {
   readsAnOlderLogin(session: HostedSession): boolean
   publishStateIfChanged(session: HostedSession): void
   stopNowIfIdle(conversation: string, why: string): boolean
+  tellOfARemovedServer(connectionId: string): Promise<void>
 }
 
 type ProviderCredentialsDeps = Pick<
@@ -257,6 +258,9 @@ export class ProviderCredentials {
     this.theKeyChanged(input.provider, input.connectionId)
     this.theConnectionWasRemoved(input.connectionId)
     this.host.providersMoved({ what: 'connections', provider: input.provider })
+    void this.host.tellOfARemovedServer(input.connectionId).catch((error: unknown) => {
+      console.warn(`Could not tell who gave work to a removed server: ${errorMessage(error)}`)
+    })
   }
 
   async updateConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection> {

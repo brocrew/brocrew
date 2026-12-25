@@ -731,6 +731,7 @@ describe('484 · state a supervisor can trust', () => {
         'login_refused',
         // Its turn failed because its provider would not bill the account it ran on.
         'billing_refused',
+        'server_removed',
       ])
       // 🔴 **Which of them an ask to stop can ride beside, as a closed record** — so a sixth cause
       // cannot be added without somebody deciding. ⛔ **`484` said ONE** (`turn_interrupted`, the
@@ -744,12 +745,11 @@ describe('484 · state a supervisor can trust', () => {
         message_never_sent: false,
         could_not_be_reopened: false,
         background_stopped: false,
-        // ⚑ **F074** — a turn's ending too: its provider refused it for the usage limit.
+        // Turns' endings too: their provider refused them.
         provider_limited: true,
-        // ⚑ **F076** — a turn's ending too: its provider refused it on a login this Mac moved on from.
         login_refused: true,
-        // A turn's ending too: its provider would not bill the account it ran on.
         billing_refused: true,
+        server_removed: false,
       }
       expect(AN_ASK_RIDES_ON).toEqual(AN_ASK_CAN_RIDE)
       expect(TASK_STALL_CAUSES.filter((cause) => AN_ASK_RIDES_ON[cause])).toEqual([
