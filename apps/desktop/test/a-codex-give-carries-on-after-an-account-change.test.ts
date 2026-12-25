@@ -238,6 +238,7 @@ describe('a Codex give refused after its profile changed account carries on once
         housekeeping('mcpServer/startupStatus/updated'),
         housekeeping('userMessage', 'echo'),
         housekeeping('userMessage', 'echo'),
+        housekeeping('thread/readState/changed'),
         ...Array.from({ length: 10 }, (): RuntimeEvent => ({
           type: 'error',
           message: 'Fictional transient failure.',
@@ -252,6 +253,9 @@ describe('a Codex give refused after its profile changed account carries on once
         running: [],
       }
       const afterReopen: readonly RuntimeEvent[] = [
+        housekeeping('plugin/launch'),
+        housekeeping('plugin/attachment'),
+        { type: 'error', message: 'configWarning: A fictional setting is unknown.', fatal: false },
         housekeeping('remoteControl/status/changed'),
         housekeeping('account/updated'),
         housekeeping('skills/changed'),
@@ -376,7 +380,7 @@ describe('a Codex give refused after its profile changed account carries on once
       })
 
       const notHousekeeping: readonly { name: string; event: RuntimeEvent }[] = [
-        { name: 'an unrelated lifecycle label', event: housekeeping('thread/reverted') },
+        { name: 'a conversation that lost turns', event: housekeeping('thread/reverted') },
         {
           name: 'tool progress classified as activity',
           event: housekeeping('command/exec/outputDelta', 'activity'),
@@ -433,7 +437,7 @@ describe('a Codex give refused after its profile changed account carries on once
 
       const notStartup: readonly { name: string; event: RuntimeEvent; malformedRunning?: true }[] =
         [
-          { name: 'an unrelated lifecycle label', event: housekeeping('thread/reverted') },
+          { name: 'a conversation that lost turns', event: housekeeping('thread/reverted') },
           { name: 'a new input echo after the ending', event: housekeeping('userMessage', 'echo') },
           {
             name: 'tool progress classified as activity',

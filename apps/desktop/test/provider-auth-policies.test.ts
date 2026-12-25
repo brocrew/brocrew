@@ -119,31 +119,32 @@ describe('provider authentication policy facts', () => {
     expect(policies().claude.copy.carriesAcceptedAfterAccountChange).toBe(false)
   })
 
-  it('recognizes only the existing native housekeeping notices', () => {
-    const refused = [
+  it('takes what Codex and a start say of themselves for housekeeping, whatever its name', () => {
+    const own = policies().codex.protocol
+    for (const label of [
       'thread/status/changed',
+      'thread/readState/changed',
       'mcpServer/startupStatus/updated',
       'account/rateLimits/read',
-    ]
-    const reopened = [
-      ...refused,
-      'remoteControl/status/changed',
       'account/updated',
-      'skills/changed',
-      'thread/goal/cleared',
-    ]
-    const own = policies().codex.protocol
-    for (const label of reopened) {
+      'plugin/launch',
+      'plugin/attachment',
+      'future/notice',
+    ]) {
       const event = { type: 'unknown', provider: 'codex' as const, category: 'lifecycle', label }
-      expect(own.refusedGive(event), label).toBe(refused.includes(label))
+      expect(own.refusedGive(event), label).toBe(true)
       expect(own.reopenedGive(event), label).toBe(true)
       expect(policies().claude.protocol.refusedGive(event)).toBe(false)
       expect(policies().claude.protocol.reopenedGive(event)).toBe(false)
       for (const changed of [
-        { ...event, label: 'future/notice' },
+        { ...event, label: 'thread/reverted' },
+        { ...event, label: 'sleep' },
+        { ...event, label: 'thread/goal/updated' },
+        { ...event, label: undefined },
         { ...event, provider: 'claude' as const },
         { ...event, type: 'error' },
-        { ...event, category: 'other' },
+        { ...event, category: 'activity' },
+        { ...event, category: 'unrecognized' },
         { ...event, passing: true },
         { ...event, degradedFrom: 'fictional' },
       ]) {
