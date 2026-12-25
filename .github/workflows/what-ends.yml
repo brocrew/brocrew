@@ -1,0 +1,52 @@
+name: The two programs alone in a terminal
+on: { push: { branches: [scratch-what-ends] } }
+permissions: { contents: read }
+jobs:
+  alone:
+    name: ordinary-user-${{ matrix.who }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: { who: [claude, codex] }
+    runs-on: windows-2022
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, sparse-checkout: apps/desktop/measure/multi-server-walk }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - shell: bash
+        run: |
+          mkdir -p /c/walk/pty /c/walk/npm /c/walk/out /c/walk/tmp /c/walk/bin; cp apps/desktop/measure/multi-server-walk/*.mjs /c/walk/; cp apps/desktop/measure/multi-server-walk/mock.mjs /c/walk/ 2>/dev/null || true
+          cp "$(cygpath -u "$(node -p process.execPath)")" /c/walk/bin/node.exe
+          npm install -g --prefix 'C:\walk\npm' @openai/codex@0.177.3 --silent; cd /c/walk/pty; npm init -y >/dev/null; npm install --silent node-pty@1.1.0 @xterm/headless@6.0.0
+      - shell: pwsh
+        run: |
+          & ([scriptblock]::Create((Invoke-RestMethod https://claude.ai/install.ps1))) 2.1.358
+          Copy-Item "$env:USERPROFILE\.local\bin\claude.exe" C:\walk\bin\claude.exe
+          Add-Content C:\Windows\System32\drivers\etc\hosts "`r`n127.0.0.1 api.anthropic.com claude.ai platform.claude.com api.openai.com chatgpt.com auth.openai.com"
+          @"
+          @echo off
+          set PATH=C:\walk\bin;C:\walk\npm;C:\Program Files\Git\cmd;C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0
+          set OUT=C:\walk\out
+          set KIT=C:\walk\pty
+          set MODEL_LOG=C:\walk\out\model.log
+          set ROUNDS=1
+          set WAYS=rest-quit rest-close busy-quit busy-leave busy-close busy-kill
+          cd /d C:\walk
+          whoami /groups | findstr /i "Label Administrators" > C:\walk\out\who.txt
+          type nul > C:\walk\out\model.log
+          start /b node mock.mjs 8765 C:\walk\out\model.log
+          node alone.mjs ${{ matrix.who }} > C:\walk\out\said.txt 2>&1
+          echo %ERRORLEVEL% > C:\walk\out\done.txt
+          "@ | Out-File -Encoding ascii C:\walk\run.cmd
+          icacls C:\walk /grant '*S-1-5-32-545:(OI)(CI)F' /T /Q | Out-Null
+          $made = ConvertTo-SecureString ('W4lk-' + [guid]::NewGuid()) -AsPlainText -Force
+          New-LocalUser -Name walker -Password $made | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member walker -ErrorAction SilentlyContinue
+          $p = Start-Process cmd.exe -ArgumentList '/c C:\walk\run.cmd' -Credential (New-Object pscredential 'walker', $made) -LoadUserProfile -WorkingDirectory C:\walk -PassThru
+          $until = (Get-Date).AddMinutes(65); while (-not (Test-Path C:\walk\out\done.txt) -and (Get-Date) -lt $until -and -not $p.HasExited) { Start-Sleep 5 }; Start-Sleep 2
+          Get-Content C:\walk\out\who.txt; Get-Content C:\walk\out\said.txt -Encoding utf8
+          if (-not (Test-Path C:\walk\out\done.txt)) { exit 1 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'ordinary-user-${{ matrix.who }}', path: 'C:\walk\out', retention-days: 5 }
