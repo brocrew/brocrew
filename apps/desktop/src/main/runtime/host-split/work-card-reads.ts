@@ -58,7 +58,9 @@ interface WorkCardReadsHost {
   windowRoutingReads(): WindowRoutingReads
   contextSizeOf(conversation: string): AgentCard['context']
   instructionAsksCounted(): CountedRows<InstructionAskWaiting>
+  isAskedOfItsServer(sessionId: string): boolean
   itsQueue(conversation: string): { readonly queued?: number | null }
+  leftOnTheirServers(): readonly string[]
   ledgerAsKept(read: (id: string) => ItsLedger): (id: string) => ItsLedger
   now(): number
   oneLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => ItsLedger
@@ -186,10 +188,19 @@ export class WorkCardReads {
     const status = session?.handle.status() ?? null
     const replying = session?.beingDone.current.streaming === true
     const starting = aStartAPersonMayStop(slot, this.host.startsInFlight().has(sessionId))
+    // Its place is held while its server is asked about it: that alone doesn't say it works.
+    const onlyAsked = !going && slot?.session === null && this.host.isAskedOfItsServer(sessionId)
+    const notMetAgain = slot === undefined || onlyAsked
+    // One that began by itself, as when a command it left running ended, has no open turn.
+    const lastHeard =
+      notMetAgain && this.host.leftOnTheirServers().includes(sessionId)
+        ? this.deps.store.newestOfType?.(sessionId, 'status')?.event
+        : undefined
     const detachedTurn =
-      slot === undefined &&
-      this.deps.store.theOpenTurn(sessionId) !== null &&
-      recordedServerLaunch(this.deps.store, sessionId) !== undefined
+      (lastHeard?.type === 'status' && lastHeard.state === 'working') ||
+      (notMetAgain &&
+        this.deps.store.theOpenTurn(sessionId) !== null &&
+        recordedServerLaunch(this.deps.store, sessionId) !== undefined)
     const waitingForAPick =
       session !== null && somethingRunnableIsHeld(session) ? whatHeldWordsWaitFor(session) : null
     const active =
@@ -197,7 +208,9 @@ export class WorkCardReads {
       waitingForAPick !== null ||
       this.host.startsInFlight().has(sessionId) ||
       this.host.arrivals().has(sessionId) ||
-      (slot !== undefined && !going && (slot.session === null || status === 'working' || replying))
+      (slot !== undefined &&
+        !going &&
+        ((slot.session === null && !onlyAsked) || status === 'working' || replying))
     const answererIds =
       active || owed.owedQuestions.length === 0 ? [] : this.host.theIdsItStandsFor(sessionId)
     let stalledQuestion: string | undefined
