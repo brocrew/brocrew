@@ -26,7 +26,7 @@ const textOf = (item) =>
 /** The person's words in a message: its text, without reminders, and before BroCrew's footer. */
 const personSaid = (text) => {
   const said = text.split('\n\n—\nThis app adds')[0].trim().split('\n\n')
-  return said.find((one) => /slow \d/.test(one)) ?? said.at(-1)
+  return said.find((one) => /slow \d|BACKGROUND .+ THEN/.test(one)) ?? said.at(-1)
 }
 
 /**
@@ -95,7 +95,7 @@ async function answerClaude(req, res, body) {
   // "STEPS <one> NEXT <two> THEN": two commands in one turn, with words of the agent's own between them.
   const steps = /STEPS (.+?) NEXT (.+?) THEN/.exec(last), since = parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /STEPS .+? THEN/.test(p.text ?? '')) + 1).filter((p) => p.type === 'tool_result').length
   // "BACKGROUND <command> THEN": left running in the background; its ending wakes Claude, which then begins a turn by itself.
-  const behind = /BACKGROUND (.+?) THEN/.exec(last), after = behind ? parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /BACKGROUND .+? THEN/.test(p.text ?? '')) + 1) : []
+  const behind = /JOB \{/.test(last) ? null : /BACKGROUND (.+?) THEN/.exec(last), after = behind ? parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /BACKGROUND .+? THEN/.test(p.text ?? '')) + 1) : []
   const run = steps ? steps[since + 1] : behind ? behind[1] : /RUN (.+?) THEN/.exec(last)?.[1]
   // one command for each time it was asked to run one
   const alreadyRan = steps ? since >= 2 : behind ? after.some((p) => p.type === 'tool_result') : parts.filter((p) => p.type === 'tool_result').length >= mine.filter((m) => /RUN .+? THEN/.test(m)).length
@@ -143,6 +143,21 @@ async function answerClaude(req, res, body) {
     }
   }
   const job = asked.stream ? jobOf(last) : undefined; let ended
+  // "TIMER <minutes> THEN": Claude's own timer, once, in so many minutes. "REPLY WHEN DONE": looks at what ended and hands the piece back.
+  const timer = /TIMER (\d+) THEN/.exec(last), madeTimer = JSON.stringify(parts).includes('CronCreate'), piece = /piece (W[\d.]*\d)/.exec(body)?.[1]
+  const replies = after.filter((p) => p.type === 'tool_result').slice(1).map((p) => JSON.stringify(p.content))
+  const own = timer && !madeTimer ? ['CronCreate', (() => { const d = new Date(Date.now() + Number(timer[1]) * 60000); return { cron: `${d.getMinutes()} ${d.getHours()} ${d.getDate()} ${d.getMonth() + 1} *`, prompt: 'The timer went off.', recurring: false } })()] : /REPLY WHEN DONE/.test(last) && woken && replies.length === 0 ? ['mcp__brobot__reply_to_parent', { piece, outcome: 'done', summary: 'The made-up job is through.' }] : undefined
+  if (own && asked.stream) {
+    note(`claude turn ${n}: calls ${own[0]} ${JSON.stringify(own[1])}; offered: ${(asked.tools ?? []).some((t) => t.name === own[0])}`)
+    const say = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    say({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })
+    say({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: `toolu_${n}_${Date.now()}`, name: own[0], input: {} } })
+    say({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(own[1]) } })
+    say({ type: 'content_block_stop', index: 0 }); say({ type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 10 } }); say({ type: 'message_stop' }); res.end()
+    return
+  }
+  if (/REPLY WHEN DONE/.test(last) && replies.length) { ended = `REPLIED, AND WAS TOLD: ${replies.at(-1).slice(0, 300)}`; note(`claude turn ${n}: ${ended}`) }
   if (job) {
     const got = parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /JOB \{/.test(p.text ?? '')) + 1).filter((p) => p.type === 'tool_result').map((p) => (typeof p.content === 'string' ? p.content : JSON.stringify(p.content)))
     const next = nextOf(job, got); ended = next.say; if (got.length) note(`job ${job.find}: told: ${got.at(-1).slice(0, 420)}`)

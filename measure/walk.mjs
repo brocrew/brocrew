@@ -351,6 +351,23 @@ try {
       const head = async () => (await words('main')).slice(0, 200)
       const row = async (when, name) => { await go(name); await wait(1200); const t = await words('[data-cy=transcript]'); log('ROW', when, name, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-cy=tool-entry]')].map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 130)))), '| list', await page.evaluate((id) => (document.querySelector(`[data-cy="open-session-${id}"]`)?.closest('li') ?? document.querySelector(`[data-cy="open-session-${id}"]`))?.innerText.replace(/\s+/g, ' '), conv[name]), '| head', (await head()).slice(0, 130), '| end', t.slice(-260)); await shot(`closed-${when.replace(/ /g, '-')}-${name}`) }
       const start = async (name, text) => { await begin(name, H, `${name}: hello.`, 'choose-auto'); await wait(5000); await say(name, text); log('LEFT', name, await until(async () => /LEFT IT RUNNING|Tool answer/.test(await words('main')) && !/Active/.test(await head()), 60)) }
+      if (Q === '3') {
+        // Claude's own timer goes off while BroCrew is closed; and an agent that was given work wants to hand it back then.
+        const turnsWith = (w) => sh('turns', hung).split('\n').filter((l) => l.lastIndexOf(w) > l.length - w.length - 12).length
+        await begin('T-1', H, 'T-1: hello.', 'choose-auto'); await wait(5000); await say('T-1', 'TIMER 3 THEN go.'); await wait(6000); await say('T-1', never); await wait(5000); await row('timer set', 'T-1')
+        await begin('W-1', H, 'W-1: hello.', 'choose-auto'); await wait(4000); await begin('G-1', H, 'G-1: hello.', 'choose-auto'); await wait(4000)
+        const to = await page.evaluate((id) => { const s = document.querySelector(`[data-cy="open-session-${id}"]`); return (s?.closest('li') ?? s)?.innerText.match(/W\d+(\.\d+)*/)?.[0] ?? null }, conv['W-1'])
+        await say('G-1', `JOB ${JSON.stringify({ tool: 'give_work', args: { profile: 'brobot', to, title: 'A made-up job', brief: `BACKGROUND sleep 70; echo W-1-done | tee -a ${RAN} THEN REPLY WHEN DONE.`, definition_of_done: 'It is through.' }, check: { tool: 'list_tasks', args: {} }, find: 'A made-up job', after: 0 })} THEN go.`)
+        log('WORKING THERE', to, still(), await until(async () => { await go('W-1'); return /LEFT IT RUNNING/.test(await words('[data-cy=transcript]')) }, 60)); await row('given', 'W-1'); await quit(); await new Promise((r) => setTimeout(r, 190000)); log('190s CLOSED', still(), 'ran', sh('ran', hung).replace(/\n/g, ' '), 'timer turns', turnsWith('The timer went off.')); log('JOBS', sh('jobs', hung).split('\n').slice(-8).join(' // ')); log('REPLY', sh('replies', hung))
+        await back(); for (const n of ['T-1', 'W-1', 'G-1']) await row('opened again', n); await wait(100000); log('TIMER TURNS', turnsWith('The timer went off.')); for (const n of ['T-1', 'W-1', 'G-1']) await row('two minutes later', n); await press('[data-cy=rail-waiting]'); await wait(1500); log('WAITING', (await words('main')).slice(0, 700)); await end()
+      }
+      if (Q === '4') {
+        // On this computer: a command left in the background, and BroCrew crashes; then an ordinary quit.
+        const mine = () => { try { return execFileSync('pgrep', ['-fxc', 'sleep 2999'], { encoding: 'utf8' }).trim() } catch { return '0' } }
+        await begin('L-1', LOCAL, 'L-1: hello.', 'choose-auto'); await wait(5000); await say('L-1', 'BACKGROUND sleep 2999 THEN go.'); log('LEFT HERE', await until(async () => mine() !== '0', 40), mine()); await wait(4000)
+        app.process().kill('SIGKILL'); await new Promise((r) => setTimeout(r, 5000)); log('5s AFTER A CRASH', mine()); await new Promise((r) => setTimeout(r, 40000)); log('45s AFTER A CRASH', mine()); mark = Date.now(); ({ app, page } = await open()); await wait(20000); log('OPENED AGAIN', mine()); await row('after the crash', 'L-1')
+        const before = mine(); await begin('L-2', LOCAL, 'L-2: hello.', 'choose-auto'); await wait(5000); await say('L-2', 'BACKGROUND sleep 2999 THEN go.'); await wait(6000); log('LEFT HERE', before, mine()); await quit(); await new Promise((r) => setTimeout(r, 4000)); log('AFTER A QUIT', mine()); ({ app, page } = await open()); await end()
+      }
       await start('E-1', leaves('E-1', 110)); await start('N-1', never); if (Q !== '2') await start('N-2', never); await row('before', 'N-1')
       log('RUNNING THERE', still(), 'memory', sh('mem', hung)); await quit(); await new Promise((r) => setTimeout(r, 20000)); log('20s CLOSED', still(), 'memory', sh('mem', hung), 'ran', sh('ran', hung).replace(/\n/g, ' '))
       if (Q !== '2') {
