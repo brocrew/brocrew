@@ -566,6 +566,7 @@ describe('shared skills at a Codex turn boundary', () => {
         builtInSkills: { root: join(home, 'built-in-skills'), skills: [] },
         sharedSkillsRoot: join(home, 'shared-skills'),
         tempFolder: join(home, 'tmp'),
+        agentFolder: join(home, 'agent'),
         ...(withPlugin
           ? {
               managedPluginMcp: [
@@ -611,13 +612,13 @@ describe('shared skills at a Codex turn boundary', () => {
       expect(
         transport.requests.slice(first).find((one) => one.method === 'skills/list')?.params,
       ).toEqual({ cwds: [home], forceReload: true })
-      // In Ask it writes throwaway files without asking, from its first turn on.
+      // In Ask it writes throwaway files and its own older ones without asking, from its first turn on.
       expect(
         transport.requests.slice(first).find((one) => one.method === 'turn/start')?.params,
       ).toMatchObject({
         sandboxPolicy: {
           type: 'workspaceWrite',
-          writableRoots: expect.arrayContaining([context.tempFolder]),
+          writableRoots: expect.arrayContaining([context.tempFolder, context.agentFolder]),
         },
       })
       await expect(handle.send('A concurrent turn.')).rejects.toThrow()

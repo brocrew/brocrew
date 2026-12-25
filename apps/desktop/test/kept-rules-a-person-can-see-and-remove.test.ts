@@ -14,7 +14,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { keepToolApproval } from '../../../packages/runtime/src/codex/kept-tool-approvals'
-import { readKeptRules, removeKeptRule, type WhereRulesAreKept } from '../src/main/kept-rules'
+import {
+  agentsOwnRuleFolders,
+  projectRuleFiles,
+  readKeptRules,
+  removeKeptRule,
+  type WhereRulesAreKept,
+} from '../src/main/kept-rules'
 
 /**
  * What an *Always allow* kept beyond its conversation is listed where each provider keeps it, and a
@@ -90,6 +96,26 @@ afterEach(() => {
 })
 
 describe('the list', () => {
+  it('holds what an agent keeps for all its conversations, also when none is recorded', () => {
+    const file = join(root, 'homes', '.claude', 'settings.local.json')
+    mkdirSync(join(root, 'homes', '.claude'))
+    writeFileSync(file, JSON.stringify({ permissions: { allow: ['Bash(npm run *)'] } }))
+    const folders = agentsOwnRuleFolders('claude', where.homes)
+    expect(folders).toEqual([join(root, 'homes')])
+    expect(agentsOwnRuleFolders('codex', where.homes)).toEqual([])
+    const found = {
+      ...where,
+      projectFiles: { ...where.projectFiles, claude: projectRuleFiles('claude', folders) },
+    }
+    const kept = 'Bash(npm run *)'
+    const [listed] = readKeptRules(found).claude.filter((one) => one.rules[0]?.kept === kept)
+    expect(listed).toBeDefined()
+    expect(removeKeptRule(found, { provider: 'claude', file: listed!.file, kept })).toEqual({
+      removed: true,
+    })
+    expect(readFileSync(file, 'utf8')).not.toContain('npm run')
+  })
+
   it('lists each provider’s allow rules, file by file, in the terms a card says them', () => {
     const kept = readKeptRules(where)
     expect(kept.claude).toEqual([
