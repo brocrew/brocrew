@@ -162,15 +162,10 @@ export const DROPPED_TEXT: readonly SurfaceText[] = [
  *
  * ⚑ **What the roles decided, in one line each:**
  *
- * - **The five explanations are `prose`** — the head note, the two *we were told and did not keep*
- *   sentences, the under-disclosed note, and **the rewind disclosure**, which is this tab's
- *   416-character longest string and was set at 8 px. 🔴 **That last one is why this dispatch
- *   exists**: `HO-050` §1.2 rules that a rewind is a PRESS and §2's exception keeps the sentence
- *   describing it beside it, so the one thing this tab says about writing to a person's files was
- *   a caveat at the bottom of the scale — `514` F1's defect measured rather than argued.
+ * - **The explanations are `prose`** — the head note, the two *we were told and did not keep*
+ *   sentences and the under-disclosed note.
  * - **A file's NAME is `label`** — it is what the eye scans this list for, and it did not move.
- *   ⚑ So are the two controls: the scope switch and the (disabled) revert press, which
- *   `tokens.css` calls *"DEFAULT UI label & button text"* in the token's own comment.
+ *   ⚑ So is the scope switch, which `tokens.css` calls *"DEFAULT UI label & button text"* in the token's own comment.
  * - **A number, and the letter that stands for a status, are `value`** — the head's totals, each
  *   row's `+`/`−` counts and the `A`/`M`/`D`/`R`/`W`/`?` glyph. ⚠️ They are what the provider
  *   SAID, short and mono, which is the role's own sentence; 9 px is §9's floor for text that is
@@ -231,6 +226,11 @@ export const CHANGES_TEXT: readonly SurfaceText[] = [
     what: 'what the tab says when there is nothing — the sentence a clean base reads',
   },
   {
+    selector: '[data-cy="changes-empty"] .hint',
+    role: 'meta',
+    what: 'what the tab leaves out, under that sentence',
+  },
+  {
     selector: '.st',
     role: 'value',
     what: 'the letter that IS the status — A/M/D/R/W, or ? for one we were not told',
@@ -264,16 +264,6 @@ export const CHANGES_TEXT: readonly SurfaceText[] = [
     selector: '[data-cy="changes-under-disclosed-note"]',
     role: 'prose',
     what: '092 §3: a change we know happened and were not told the files of',
-  },
-  {
-    selector: '[data-cy="changes-revert"]',
-    role: 'label',
-    what: 'the press itself, deferred and disabled — still a control, still named like one',
-  },
-  {
-    selector: '[data-cy="changes-revert-why"]',
-    role: 'prose',
-    what: 'why the revert press is disabled, in one line',
   },
   {
     selector: '[data-cy="diff-banner"]',

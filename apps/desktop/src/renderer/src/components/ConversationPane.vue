@@ -41,6 +41,8 @@ import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
 import PromptComposer from './PromptComposer.vue'
 import ModelPicker from './ModelPicker.vue'
 import { DROP_TO_ATTACH } from '../composables/useComposerHanding'
+import { basenameOf } from '../lib/paths'
+import { showItsFolder } from '../lib/show-its-folder'
 import ConversationMain from './ConversationMain.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
@@ -355,6 +357,13 @@ onUnmounted(() => {
 })
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
+/** The folder it works in, for the Files tab: none on a server, whose folders are not here to show. */
+const itsFolder = computed(() => {
+  const cwd = props.record.meta?.cwd
+  const reveal = props.onRevealPath
+  if (!cwd || !reveal || fromPane.onServer) return null
+  return { name: basenameOf(cwd) || cwd, show: () => showItsFolder(reveal) }
+})
 /** Getters, so the changing fields stay reactive. */
 const fromPane: PanelFromThePane = {
   canOpenInputs: true,
@@ -505,6 +514,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         @refresh-forest="emit('refreshForest')"
         :files="treeFiles"
         :can-open-document="mayOpenADocument"
+        :folder="itsFolder"
         :waiting-count="props.waitingCount"
         @select="
           (conversation) => {

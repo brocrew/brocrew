@@ -295,15 +295,9 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         :identities="props.identities"
       />
 
-      <!-- What the agent did to the working tree (096). `state` is the control projection for the
-           same reason the Context popup takes it: this is a statement about the session as it is, not
-           about where the reader has scrolled. `capability` supplies the deferred foot's reason and
-           never enables it — see `SessionChanges.vue`. -->
-      <SessionChanges
-        v-else-if="props.tab === 'changes'"
-        :state="props.state"
-        :capability="props.capabilities?.[props.session.provider]?.rewind ?? null"
-      />
+      <!-- The files the agent edited, from the control projection: it is about the session as it is,
+           not about where the reader has scrolled. -->
+      <SessionChanges v-else-if="props.tab === 'changes'" :state="props.state" />
 
       <SessionInfo
         v-else

@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import FilesLibrary from '../../src/renderer/src/components/FilesLibrary.vue'
+import FilesLibrary, {
+  type ConversationFolder,
+} from '../../src/renderer/src/components/FilesLibrary.vue'
 import FilesLibraryPreview from '../../src/renderer/src/components/FilesLibraryPreview.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
@@ -28,7 +30,7 @@ afterEach(() => {
   readLocalTimeFrom(() => null)
   screenFacts().update({ treeFiles: null, cardFiles: null })
 })
-function stage(dense = false, over?: LibraryApi) {
+function stage(dense = false, over?: LibraryApi, folder?: ConversationFolder) {
   const fixture = filesLibraryReplies(dense)
   const selected = ref('brobot'),
     titles = ref<Record<string, string>>({ brobot: 'CODEX interim', promo: 'Promotion' }),
@@ -63,7 +65,7 @@ function stage(dense = false, over?: LibraryApi) {
           { style: 'display:flex;flex:1;min-width:0;min-height:0;background:var(--panel)' },
           [
             h(IconSprite),
-            h(FilesLibrary, { controller: library }),
+            h(FilesLibrary, { controller: library, folder }),
             h(FilesLibraryPreview, { library, workspace: workspace.value, read: readResource }),
           ],
         )
@@ -82,9 +84,15 @@ function stage(dense = false, over?: LibraryApi) {
   }
 }
 const text = (element: Element) => element.textContent?.replace(/\s+/g, ' ').trim() ?? ''
-async function ready(dense = false, width = 1180, height = 880, over?: LibraryApi) {
+async function ready(
+  dense = false,
+  width = 1180,
+  height = 880,
+  over?: LibraryApi,
+  folder?: ConversationFolder,
+) {
   await page.viewport(width, height)
-  const s = stage(dense, over),
+  const s = stage(dense, over, folder),
     m = mount(s.component, {}, { width, height })
   await vi.waitFor(() => expect(m.all('files-count')).toHaveLength(1))
   await drawnReady()
@@ -215,8 +223,36 @@ it('stages task picker choices and depth, supports empty roots and cancels witho
   await nextTick()
   m.q('files-task-use').click()
   await vi.waitFor(() => expect(m.all('files-empty')).toHaveLength(1))
-  expect(text(m.q('files-empty'))).toContain('No files yet.')
+  expect(text(m.q('files-empty'))).toContain('No files handed over yet.')
   expect(s.library.state.scope).toMatchObject({ type: 'task', id: 't21', includeSubtasks: false })
+})
+
+it('🔴 with nothing handed over, Files leads to the conversation’s folder', async () => {
+  const empty: LibraryApi = async (request) => {
+    const answer = await filesLibraryReplies(false).read(request)
+    return answer.type === 'files'
+      ? { ...answer, files: [], totalFiles: 0, totalKeeps: 0, scopeKeeps: 0, next: null }
+      : answer
+  }
+  const said = 'That folder is no longer there.'
+  const show = vi.fn<() => Promise<string | null>>(async () => null)
+  const { s, m } = await ready(false, 1180, 880, empty, { name: 'W1', show })
+  expect(text(m.q('files-empty'))).toContain('No files handed over yet.')
+  const button = m.q('files-folder')
+  expect(text(button)).toMatch(/^Show W1 in /)
+  assertDrawn(button, 'the button that shows the folder')
+  button.click()
+  await nextTick()
+  expect(show).toHaveBeenCalledTimes(1)
+  expect(m.all('files-folder-said')).toHaveLength(0)
+  show.mockResolvedValue(said)
+  button.click()
+  await vi.waitFor(() => expect(text(m.q('files-folder-said'))).toBe(said))
+  // A task's files are not about this conversation's folder.
+  s.library.task({ id: 't21', label: 'W1.1', title: 'Fictional task' } as never)
+  await vi.waitFor(() => expect(s.library.state.scope.type).toBe('task'))
+  await vi.waitFor(() => expect(m.all('files-empty')).toHaveLength(1))
+  expect(m.all('files-folder')).toHaveLength(0)
 })
 
 it('filters with complete facets/counts and resets query/kind/role/sort/view/depth without changing the rail', async () => {

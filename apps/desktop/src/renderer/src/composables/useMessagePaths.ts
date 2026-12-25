@@ -222,15 +222,21 @@ export function copyPressed(event: MouseEvent): Promise<string | null> | null {
  *
  * @param htmls the message's rendered HTML pieces, read as written when they are markdown, or an
  *   empty list while it is still streaming.
+ * @param bareNames whether a file name without a folder counts: only in the words of the
+ *   conversation's own agent, as another's `report.md` lies in another folder.
  */
 export function usePathsIn(
   paths: () => PathsHere | null | undefined,
   htmls: () => readonly string[],
+  bareNames: () => boolean = () => false,
 ): PathsInAMessage {
   const failure = ref<string | null>(null)
   const texts = computed(() => {
     if (!paths()) return []
-    return [...new Set(htmls().flatMap(pathsNamedIn))].slice(0, MAX_MESSAGE_PATHS)
+    return [...new Set(htmls().flatMap((html) => pathsNamedIn(html, bareNames())))].slice(
+      0,
+      MAX_MESSAGE_PATHS,
+    )
   })
 
   watch(
@@ -243,7 +249,7 @@ export function usePathsIn(
 
   const mark = (html: string, written?: string): string => {
     const here = paths()
-    return here ? markPathsIn(html, here.known, here.words, written) : html
+    return here ? markPathsIn(html, here.known, here.words, written, bareNames()) : html
   }
 
   return {

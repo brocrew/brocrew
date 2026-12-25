@@ -1,3 +1,4 @@
+import { showItsFolder } from '../lib/show-its-folder'
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 
@@ -74,11 +75,6 @@ export interface AgentPanelActs {
 
 const FILE_TILES = 4
 
-const REVEAL_SAYS: Readonly<Record<string, string>> = {
-  'no-path': 'This conversation has not said where it works yet.',
-  gone: 'That folder is no longer there.',
-}
-
 export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
   const cast = useWhoCalledWhom()
   const minute = useMinuteClock()
@@ -132,13 +128,8 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     folderSaid.value = null
     if (!mayOpenFolder.value || sources.revealPath === undefined) return
     const mine = (revealed += 1)
-    try {
-      const said = await sources.revealPath({ of: 'cwd' })
-      if (!said.ok && mine === revealed)
-        folderSaid.value = REVEAL_SAYS[said.reason] ?? 'That folder could not be shown.'
-    } catch {
-      if (mine === revealed) folderSaid.value = 'That folder could not be shown.'
-    }
+    const said = await showItsFolder(sources.revealPath)
+    if (mine === revealed) folderSaid.value = said
   }
 
   return {

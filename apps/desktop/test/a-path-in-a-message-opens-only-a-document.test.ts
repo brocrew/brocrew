@@ -291,6 +291,29 @@ describe('what a press does', () => {
     })
   })
 
+  it('a name on its own is a file of the folder: a link there that leads out of it names nothing', async () => {
+    file(join(root, 'elsewhere', 'shopping.txt'))
+    symlinkSync(join(root, 'elsewhere', 'shopping.txt'), join(work, 'shopping.txt'))
+    expect(
+      (await resolveMessagePaths(['shopping.txt'], work, place, { mayOpen: true }))[0],
+    ).toEqual({
+      text: 'shopping.txt',
+      found: false,
+    })
+    expect(await press('shopping.txt', work)).toEqual({
+      did: { ok: false, reason: 'gone' },
+      opened: [],
+      shown: [],
+    })
+    // A link that stays in the folder is that file, and a written path goes wherever it leads.
+    const kept = file(join(work, 'reports', 'latest.txt'))
+    symlinkSync(kept, join(work, 'latest.txt'))
+    expect((await press('latest.txt', work)).opened).toEqual([kept])
+    expect((await press('./shopping.txt', work)).opened).toEqual([
+      join(root, 'elsewhere', 'shopping.txt'),
+    ])
+  })
+
   // Windows does not use POSIX execute bits to decide whether a document can run.
   it.skipIf(process.platform === 'win32')(
     'a document someone may run is only shown: the app that opens it can be set on the file',

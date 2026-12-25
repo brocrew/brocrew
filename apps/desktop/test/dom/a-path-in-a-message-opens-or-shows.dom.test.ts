@@ -163,6 +163,25 @@ describe('asking main', () => {
     expect(main.asks).toHaveLength(2)
   })
 
+  it('🔴 a file named without its folder opens from the agent’s own words, not from others’', async () => {
+    const main = installMain()
+    const { view } = await transcript([
+      typed('Is it in report.md?'),
+      {
+        type: 'user_turn',
+        attribution: 'app_authored',
+        relayedFrom: 'bakery-reviewer',
+        text: 'I wrote report.md in my own folder.',
+      } as never,
+      said('The list is in shopping.txt.'),
+    ])
+    expect(main.asks.flatMap((ask) => ask.texts)).toEqual(['shopping.txt'])
+    controlFor(view, 'shopping.txt')!.click()
+    expect(main.opens).toEqual([{ sessionId: 'sess_1', text: 'shopping.txt' }])
+    expect(textFor(view, 'shopping.txt')!.title).toBe(`${HERE}/shopping.txt`)
+    expect(view.q('assistant-markdown').innerText.match(/The list is in/g)).toHaveLength(1)
+  })
+
   it('asks once per message with the sessionId, and not again when the message redraws', async () => {
     const main = installMain()
     const { view, add } = await transcript([
@@ -708,11 +727,12 @@ describe('a link to a file on this computer offers the same controls as a path i
     ])
   })
 
-  it('does not turn basename words in ordinary prose into file candidates', async () => {
-    const main = installMain()
+  it('leaves a name in ordinary prose plain unless such a file is in the folder', async () => {
+    const main = installMain({ existing: [] })
     const { view } = await transcript([said('Read report.md and x.')])
-    expect(main.asks).toEqual([])
+    expect(main.asks.map((ask) => ask.texts)).toEqual([['report.md']])
     expect(controls(view)).toHaveLength(0)
+    expect(view.q('assistant-markdown').innerText.trim()).toBe('Read report.md and x.')
   })
 
   it('never turns a known path in the link label into a second target', async () => {
