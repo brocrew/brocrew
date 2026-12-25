@@ -25,6 +25,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   scheduledWork: () => ({
     add: () => {},
     list: () => [],
+    find: () => undefined,
     hourlyToResume: () => [],
     resumeHourly: () => {},
     upcoming: () => [],
