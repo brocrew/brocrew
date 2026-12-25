@@ -5,7 +5,7 @@ import { writeAtomicallySync } from '../../shared/atomic-file.js'
 /** What one Google scope lets agents do. The person may tick some and not others at Google. */
 export const CAPS = ['gmail-read', 'gmail-drafts', 'drive-read', 'drive-save'] as const
 export type Cap = (typeof CAPS)[number]
-/** What the person linked. The refresh token never leaves the plugin's private folder. */
+/** What the person linked. The refresh token is kept as plain text in accounts.json and sent only to Google. */
 export interface Account {
   email: string
   refreshToken: string

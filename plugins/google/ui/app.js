@@ -159,7 +159,7 @@ function draw(next) {
     $('help').textContent =
       working.length === 0
         ? 'Link a Google account. Agents then use its Gmail drafts and Drive.'
-        : 'Agents can use all of them. Gmail: read, search and drafts, never send. Drive: search, read, save.'
+        : 'Agents can use all of them. Gmail: read, search and drafts; no tool for sending. Drive: search, read, save.'
     $('list').replaceChildren(...working.map(row))
     $('attention').replaceChildren(...attention.map(row))
     $('attention-section').hidden = attention.length === 0

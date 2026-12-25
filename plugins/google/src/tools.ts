@@ -283,7 +283,7 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
       {
         name: 'gmail_create_draft',
         description:
-          'Make a draft. Nothing is sent: there is no sending. The person sends it from Gmail.',
+          'Make a draft. Nothing is sent: there is no tool for sending. The person sends it from Gmail.',
         props: draftProps,
         required: ['to', 'subject', 'body'],
         files: ['attachments'],
