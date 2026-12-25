@@ -87,6 +87,7 @@ async function nightStep(spec, results, speak, run, finish) {
   speak(`${spec.who} says ${n}. `)
   const words = spec.words ?? 40, each = ((spec.gap ?? 20) * 1000) / words, beat = Math.max(1, Math.ceil(20 / Math.max(each, 0.01)))
   for (let i = 0; i < words; i++) { speak(`word${i} of a made-up thought, `); if (i % beat === beat - 1) await rest(each * beat) }
+  if (spec.names) speak(`Next comes notes/plan-${n % 7}.md. `)
   const kb = spec.big && n % spec.big === 0 ? 25 : (spec.kb ?? 3)
   run(`echo "STEP ${n} of ${spec.who}"; head -c ${Math.round(kb * 750)} /dev/urandom | base64 -w 100`)
 }

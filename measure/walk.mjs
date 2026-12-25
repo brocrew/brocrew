@@ -119,10 +119,10 @@ try {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
     const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|detached|waits|calls|stops/.test(process.env.PART ?? '')
-    if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.')
+    if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
-    if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
-    if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
+    if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
+    if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto') }
     await begin('H-1', H, 'Kept words 1.')
     for (let i = 2; i <= (UPDATE ? 2 : 9); i++) { await say('H-1', `Kept words ${i}.`); await until(async () => (await words('main')).split(/Answer \d+\./).length > i, 30) }
     await see('H-1', 'before', true)
@@ -426,7 +426,7 @@ try {
       const look = async (when, n) => { const t = Date.now(); await go(n); const shown = await until(async () => (await page.locator('[data-cy=transcript]').innerText({ timeout: 4000 })).length > 200, 60); log('LOOK', when, n, 'shown', shown, 'whole', Date.now() - t + 'ms', '| head', (await words('main').catch(() => 'no main')).slice(0, 130), '| end', (await words('[data-cy=transcript]').catch(() => 'nothing')).slice(-160)); await shot(`night-${when.replace(/ /g, '-')}-${n}`) }
       const use = async (when) => { const t = Date.now(), before = (await (async () => { await go('L-1'); return words('[data-cy=transcript]') })().catch(() => '')).split(/Answer \d+\./).length; await say('L-1', `Good day, ${when}.`); log('WRITING HERE', when, 'answer after', await until(async () => (await words('[data-cy=transcript]')).split(/Answer \d+\./).length > before, 120), 'whole', ((Date.now() - t) / 1000).toFixed(1) + 's') }
       const cards = async (when) => { await press('[data-cy=rail-waiting]'); await wait(1500); log('WAITING ON YOU', when, (await words('main').catch(() => '')).slice(0, 420)); await shot(`night-${when.replace(/ /g, '-')}-waiting`) }
-      await begin('L-1', LOCAL, 'L-1: hello.'); sizes('start')
+      await begin('L-1', LOCAL, 'L-1: hello.', 'choose-auto'); sizes('start')
       const kinds = (when) => log('KINDS', when, JSON.stringify(read('select type, count(*) c, sum(length(payload)) b from events group by type order by c desc').slice(0, 8).map((k) => `${k.type} ${k.c} ${Math.round(k.b / 1024)}KB`)))
       const all = ['W-1', 'W-2', 'W-3', 'W-4'], done_ = () => { const did = real(); return crew.every((n) => (did[n]?.other ?? []).some((l) => /DONE/.test(l))) }
       if (PART === 'calm') {
@@ -461,8 +461,8 @@ try {
       if (PART === 'workday') {
         // An ordinary day on this computer: one long conversation, open, and four more agents at work. How often is every message searched, and what does it cost?
         const night = (who, spec) => `NIGHT ${JSON.stringify({ who, kb: 1, big: 50, ...spec })} THEN go.`
-        await say('L-1', night('L-1', { gap: 0.2, words: 60, min: 5 })); for (const n of ['L-2', 'L-3', 'L-4', 'L-5']) { await begin(n, LOCAL, `${n}: hello.`, 'choose-auto'); await wait(3000); await say(n, night(n, { gap: 5, words: 60, min: 60 })); await wait(1500) }
-        await rest(270); await go('L-1'); await until(async () => /NIGHT DONE/.test(await words('[data-cy=transcript]')), 120); await say('L-1', night('L-1b', { gap: 5, words: 60, min: 60 })); await rest(15)
+        await say('L-1', night('L-1', { gap: 0.2, words: 60, min: 5, names: true })); for (const n of ['L-2', 'L-3', 'L-4', 'L-5']) { await begin(n, LOCAL, `${n}: hello.`, 'choose-auto'); await wait(3000); await say(n, night(n, { gap: 5, words: 60, min: 60 })); await wait(1500) }
+        await rest(270); await go('L-1'); await until(async () => /NIGHT DONE/.test(await words('[data-cy=transcript]')), 120); await say('L-1', night('L-1b', { gap: 5, words: 60, min: 60, names: true })); await rest(15)
         const shown = await page.evaluate(() => ({ rows: document.querySelector('[data-cy=transcript]')?.children.length, words: document.querySelectorAll('.markdown-words').length })); log('SHOWN', JSON.stringify(shown))
         const cdp = await page.context().newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); const done = feel(), before = events(); await cdp.send('Profiler.start'); await rest(60); const { profile } = await cdp.send('Profiler.stop'); done(); log('A MINUTE', 'events saved', events() - before)
         { const at = new Map(profile.nodes.map((n) => [n.id, n])), up = new Map(), ms = new Map(); for (const n of profile.nodes) for (const c of n.children ?? []) up.set(c, n.id); profile.samples.forEach((id, i) => { const seen = new Set(); for (let k = id; k !== undefined; k = up.get(k)) { const f = at.get(k).callFrame.functionName || '(anonymous)'; if (!seen.has(f)) { seen.add(f); ms.set(f, (ms.get(f) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000) } } })
