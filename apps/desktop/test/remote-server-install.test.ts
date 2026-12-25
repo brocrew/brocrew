@@ -925,7 +925,10 @@ exit 6
       const downloads = () => readdirSync(join(home, '.brocrew/node')).sort()
       const removed = checkAgentHost(TARGET, program, options())
       const other = checkAgentHost({ ...TARGET, connection: 'c2' }, program, options())
-      await vi.waitFor(() => expect(downloads()).toHaveLength(2), { timeout: 10_000 })
+      // Both are writing: curl runs, not only its folder is there.
+      const writing = () =>
+        downloads().filter((one) => existsSync(join(home, '.brocrew/node', one, 'node.tgz')))
+      await vi.waitFor(() => expect(writing()).toHaveLength(2), { timeout: 10_000 })
 
       await removeAgentHost(TARGET.host, CONNECTION, options().ssh)
       expect((await removed).state).toBe('cannot-connect')
