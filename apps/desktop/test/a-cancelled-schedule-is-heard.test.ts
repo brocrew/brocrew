@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { create, fixture } from './lib/a-server-conversation'
+import { RecordingSink } from './lib/host-fixture'
 import { aWakeUpWorld } from './lib/wake-up-world'
 import { settle, waitFor } from './scheduled-jobs-provider-fixture'
 
@@ -44,28 +46,42 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
         event.type === 'user_turn' && event.text.startsWith('I cancelled') ? [event.text] : [],
       )
 
-  it('with a reason, tells its maker and the one it was for at once, as the person', async () => {
+  it('with a reason, tells the one it was for at once, as the person, and its maker without waking it', async () => {
     const maker = await world.opens('maker')
     const other = await world.opens('other')
     const id = await scheduled(maker, other)
+    const before = turns(maker)
 
     expect(await byAPerson(id, '  We talk every day now.  ')).toBe(true)
-    await waitFor(
-      () => saidTo(maker).length > 0 && saidTo(other).length > 0,
-      'both conversations to take it',
-    )
+    await waitFor(() => saidTo(other).length > 0, 'the one it was for to take it')
+    await settle()
 
-    expect(saidTo(maker)).toEqual([
-      expect.stringMatching(
-        /^I cancelled your reminder “Team check” for .+ \(every 2 hours\)\.\n\nWe talk every day now\.$/,
-      ),
-    ])
     expect(saidTo(other)).toEqual([
       expect.stringMatching(
         /^I cancelled the reminder “Team check” that .+ made for you \(every 2 hours\)\.\n\nWe talk every day now\.$/,
       ),
     ])
-    expect([...heard(maker), ...heard(other)]).toEqual([])
+    expect(heard(other)).toEqual([])
+    expect(saidTo(maker)).toEqual([])
+    expect(turns(maker)).toBe(before)
+    expect(heard(maker)).toEqual([
+      expect.stringMatching(
+        /^A person cancelled your reminder “Team check” for .+ \(every 2 hours\)\. Reason: We talk every day now\.$/,
+      ),
+    ])
+  })
+
+  it('with a reason, tells a maker that scheduled it for itself at once', async () => {
+    const maker = await world.opens('maker')
+    const id = await scheduled(maker, 'this-conversation')
+
+    expect(await byAPerson(id, 'We talk every day now.')).toBe(true)
+    await waitFor(() => saidTo(maker).length > 0, 'the maker to take it')
+
+    expect(saidTo(maker)).toEqual([
+      'I cancelled your reminder “Team check” (every 2 hours).\n\nWe talk every day now.',
+    ])
+    expect(heard(maker)).toEqual([])
   })
 
   it('with a reason, does not wake an archived conversation: it is held there instead', async () => {
@@ -144,3 +160,53 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
     expect(heard(maker)).toEqual([])
   })
 })
+
+it.each(['codex', 'claude'] as const)(
+  'a reason given while the server is away goes in as the person’s words once it is back: %s',
+  async (provider) => {
+    const made = fixture('normal', [], undefined, provider)
+    const { store } = made.world
+    const app = made.host()
+    const sink = new RecordingSink('webContents:1')
+    try {
+      const sessionId = await create(app, sink, made.connection.id, undefined, provider)
+      const handle = await made.start.mock.results[0]!.value
+      await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Look outside.' })
+      await vi.waitFor(() =>
+        expect(store.events(sessionId).some(({ event }) => event.type === 'turn')).toBe(true),
+      )
+      const tools = agentToolsFor(app, sessionId).tools
+      const answer = await tools
+        .find((one) => one.name === 'schedule_work')!
+        .call({
+          kind: 'reminder',
+          to: 'this-conversation',
+          every_hours: 2,
+          title: 'Team check',
+          text: 'Ask how the team is doing.',
+        })
+      made.loseTheLinkUnnoticed()
+      await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+      const sent = vi.spyOn(handle, 'send')
+
+      await executeRuntimeCommand(app, sink, {
+        kind: 'cancelScheduledWork',
+        id: (answer.structured as { id: string }).id,
+        reason: 'No longer needed.',
+      })
+      await vi.waitFor(() => expect(store.messagesWaitingIn(sessionId)).toHaveLength(1))
+      expect(sent).not.toHaveBeenCalled()
+
+      made.nextLink()
+      await app.checkServerStatus(sessionId, sink)
+      await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
+      expect(sent.mock.calls[0]![0]).toContain('No longer needed.')
+      expect(store.messagesWaitingIn(sessionId)).toEqual([])
+    } finally {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      made.close()
+      await made.world.cleanUp()
+    }
+  },
+)
