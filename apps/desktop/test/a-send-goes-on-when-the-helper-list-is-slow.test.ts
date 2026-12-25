@@ -57,6 +57,7 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
       'the words to reach the provider',
     )
     const words = world.sent.find((one) => one.words.includes('Go on without the list'))!.words
+    process.stderr.write('SENT-BEGIN\n' + words + '\nSENT-END\n')
     // The agent is told less, and nothing false: the helpers give way to the pointer, and it is not
     // told that nobody waits on it.
     expect(whatThisAppAdded(words)).toContain('list_tasks shows the work you gave.')
