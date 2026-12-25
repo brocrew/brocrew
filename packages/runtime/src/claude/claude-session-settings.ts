@@ -93,9 +93,19 @@ export class ClaudeSessionSettings {
 
   private keptRules: KeptRuleLists = {}
 
-  launchFlagSettings(providerHome: string, kept: KeptRuleLists): Settings {
-    this.keptRules = kept
-    return flagSettingsFor(providerHome, kept, this.withSharedSkills(this.folders.effective))
+  /** A change of work folders sends all rules again, the `reading` ones among them. */
+  launchFlagSettings(
+    providerHome: string,
+    kept: KeptRuleLists,
+    reading: readonly string[],
+  ): Settings {
+    this.keptRules =
+      reading.length === 0 ? kept : { ...kept, allow: [...(kept.allow ?? []), ...reading] }
+    return flagSettingsFor(
+      providerHome,
+      this.keptRules,
+      this.withSharedSkills(this.folders.effective),
+    )
   }
 
   private ruleFile: string | null = null
