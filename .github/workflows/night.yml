@@ -5,7 +5,7 @@ jobs:
   walk:
     runs-on: ubuntu-24.04
     timeout-minutes: 358
-    strategy: { fail-fast: false, matrix: { include: [{ provider: claude, part: night, scale: 0.06, rounds: '0', sha: 499bdf7a01e1ffe54055fa28e73287b38b21efa1 }, { provider: codex, part: night, scale: 0.06, rounds: '0', sha: 499bdf7a01e1ffe54055fa28e73287b38b21efa1 }, { provider: claude, part: press, scale: 1, rounds: '60', sha: 499bdf7a01e1ffe54055fa28e73287b38b21efa1 }, { provider: codex, part: press, scale: 1, rounds: '60', sha: 499bdf7a01e1ffe54055fa28e73287b38b21efa1 }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ provider: claude, part: night, scale: 1, rounds: '0', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: codex, part: night, scale: 1, rounds: '0', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: claude, part: press, scale: 1, rounds: '60,300,900', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: codex, part: press, scale: 1, rounds: '60,300,900', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: claude, part: night, scale: 0.06, rounds: '0', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }, { provider: codex, part: night, scale: 0.06, rounds: '0', sha: 7fd6796497e2e691578b78eff337c99403fb48c0 }] } }
     env: { KIND: every, PROVIDER: '${{ matrix.provider }}', PART: '${{ matrix.part }}', QUEUE: '0', SCALE: '${{ matrix.scale }}', ROUNDS: '${{ matrix.rounds }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
     steps:
       - uses: actions/checkout@v7
