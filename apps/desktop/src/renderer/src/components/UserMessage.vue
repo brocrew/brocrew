@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, inject } from 'vue'
 import MovedFrom from './MovedFrom.vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
@@ -10,6 +11,7 @@ import { escaped } from '../lib/named-in-a-reply'
 import PathFailure from './PathFailure.vue'
 import PersonWords from './PersonWords.vue'
 import AttachmentChips from './AttachmentChips.vue'
+import { SENT_PICTURE_URL } from '../lib/sent-pictures'
 
 const props = defineProps<{
   item: UserItem & Pick<TranscriptItem, 'at' | 'ordinal'>
@@ -20,6 +22,13 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ openConversation: [sessionId: string] }>()
+const sentPictureUrl = inject(SENT_PICTURE_URL, null)
+const pictureUrl = computed(() => {
+  const { ordinal } = props.item
+  return sentPictureUrl === null || ordinal === undefined
+    ? undefined
+    : (at: number) => sentPictureUrl(ordinal, at)
+})
 const paths = usePathsIn(
   () => props.paths,
   () => [escaped(props.item.text)],
@@ -66,6 +75,7 @@ const paths = usePathsIn(
       <AttachmentChips
         v-if="item.attachments?.length"
         :attachments="item.attachments"
+        :picture-url="pictureUrl"
         :paths="props.paths"
       />
       <ModelGotSwitch
