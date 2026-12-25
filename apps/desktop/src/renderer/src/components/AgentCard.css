@@ -118,7 +118,8 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   background: var(--accent-mix-5);
-  grid-template-columns: 1fr 1fr;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
 }
 
 :deep(.workspace-control) {
@@ -136,13 +137,8 @@
   border-left: var(--border-width) solid var(--line);
 }
 
-:deep(.workspace-control:hover:not(:disabled)) {
+:deep(.workspace-control:hover) {
   background: var(--accent-mix-12);
-}
-
-:deep(.workspace-control:disabled) {
-  color: var(--faint);
-  cursor: default;
 }
 
 :deep(.workspace-control .icon) {

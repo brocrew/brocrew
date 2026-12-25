@@ -216,7 +216,9 @@ const agent = useAgentPanel({
   cast: () => props.cast ?? null,
   identities: () => props.identities ?? null,
   files: () => props.files ?? null,
-  revealPath: props.onRevealPath,
+  get revealPath() {
+    return props.onRevealPath
+  },
   openConversation: (conversation) => emit('openConversation', conversation),
   openDocument: (resourceId) => emit('openDocument', resourceId),
   navigate: (itemId) => emit('navigate', itemId),
