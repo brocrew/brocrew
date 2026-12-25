@@ -19,7 +19,7 @@ BroCrew saves the key and then asks the provider for its model list. For Claude,
 New conversations start on the key. Existing conversations stay on the connection they have. If you replace its key, they use the new one from your next message.
 
 **About the check:**
-- It runs when you save a key, and when you press **Check again** on its connection.
+- It runs when you save a key, and when you press **Check again**.
 - A key restricted to fewer permissions may be refused that one request. The check says so; agents may still run on it.
 - The answer never contains the key.
 
