@@ -17,8 +17,8 @@ import {
 /** How long table reads must keep failing before a tree counts as gone by PID probes. */
 const TABLE_FAILURE_RELEASE_MS = 120_000
 
-/** Remembered cap; past it, PID-probe release turns off. */
-const KNOWN_MOST = 4096
+/** The budget of the second try, behind the close. */
+const LATE_END_MS = 30_000
 
 export interface WindowsChildTreeOptions {
   /** What the leader has to exit on its own: a console program has no stop signal. */
@@ -33,16 +33,12 @@ export interface WindowsChildTreeOptions {
 /** A provider's program on Windows, which has no process groups, with everything it started. */
 export class WindowsChildTree {
   /**
-   * Processes earlier readings found, kept after they exit so their children are found.
+   * What the readings since the stop found, kept after it exits so its children are found. Nothing
+   * is read before: a window that a command opened for the person would count as the program's.
    */
   private readonly known = new Map<string, KnownRow>()
-  private knownHistoryComplete = true
   private endedAt: bigint | null = null
   private readonly exited: Promise<void>
-  /** The reading taken while the program runs, and whether another is owed when it is done. */
-  private sampling: Promise<void> | null = null
-  private sampleOwed = false
-  private stopReading: Promise<void> | null = null
   private readonly processTable: NonNullable<WindowsChildTreeOptions['processTable']>
 
   /** `startedAt` is a FILETIME read just before the spawn: the tree is matched by creation time. */
@@ -62,33 +58,6 @@ export class WindowsChildTree {
   }
 
   /**
-   * Reads the process table (one read at a time) and remembers the tree, so a program a
-   * short-lived launcher left running can be ended. A launcher no reading saw leaves it unfound.
-   */
-  look(): void {
-    const pid = this.child.pid
-    if (pid === undefined || this.endedAt !== null) return
-    if (this.sampling !== null) {
-      this.sampleOwed = true
-      return
-    }
-    this.sampling = (async () => {
-      do {
-        this.sampleOwed = false
-        const reading = await this.processTable(null)
-        if (reading !== null) {
-          const leader = { pid, startedAt: this.startedAt, endedAt: this.endedAt }
-          this.remember(treeOf(reading.rows, leader, [...this.known.values()]), reading.at)
-        }
-      } while (this.sampleOwed && this.endedAt === null)
-    })()
-      .catch(() => {})
-      .finally(() => {
-        this.sampling = null
-      })
-  }
-
-  /**
    * Tries to end the tree by number and creation time within the budget, and says whether all of
    * it is gone. It may return with processes still alive.
    */
@@ -105,14 +74,7 @@ export class WindowsChildTree {
       },
       known: () => [...this.known.values()],
       remember: (rows, at) => this.remember(rows, at),
-      read: (ms) => {
-        const reading = this.processTable(ms)
-        this.stopReading = reading.then(
-          () => undefined,
-          () => undefined,
-        )
-        return reading
-      },
+      read: (ms) => this.processTable(ms),
       startEnder,
       isRunning,
       now: () => Date.now(),
@@ -129,10 +91,18 @@ export class WindowsChildTree {
   }
 
   /**
+   * After an {@link end} that did not see all of it gone. The first reading of the process table can
+   * take longer than a close may wait: then what the next one finds is ended behind the close.
+   */
+  async finish(): Promise<void> {
+    if (!(await this.end(LATE_END_MS))) await this.observeItsEnd()
+  }
+
+  /**
    * Settles once the tree is seen empty, or once table reads keep failing and every remembered PID
    * is gone. It neither extends a close nor sends any more termination requests.
    */
-  async observeItsEnd(): Promise<void> {
+  private async observeItsEnd(): Promise<void> {
     const pid = this.child.pid
     if (pid === undefined) return
     let pauseMs = 1000
@@ -144,10 +114,6 @@ export class WindowsChildTree {
       })
       let unavailable = true
       try {
-        // Wait for a live sampling read so table reads do not overlap; it has no limit of its own.
-        if (!(await finishesWithin(this.sampling, OBSERVER_READ_LIMIT_MS)))
-          throw new Error('the background process-table read has not finished')
-        await this.stopReading
         const endedAt = this.endedAt
         if (endedAt !== null) {
           const reading = await this.processTable(OBSERVER_READ_LIMIT_MS, 'late')
@@ -187,7 +153,6 @@ export class WindowsChildTree {
 
   /** Number-only probes can hold a reused PID, but never signal or adopt it. */
   private rememberedPidsAreGone(leader: number): boolean {
-    if (!this.knownHistoryComplete) return false
     for (const pid of new Set([leader, ...[...this.known.values()].map((row) => row.pid)])) {
       try {
         process.kill(pid, 0)
@@ -200,16 +165,7 @@ export class WindowsChildTree {
   }
 
   private remember(rows: readonly TableRow[], at: bigint): void {
-    for (const row of rows) {
-      const key = `${String(row.pid)}:${String(row.created)}`
-      if (!this.known.has(key) && this.known.size >= KNOWN_MOST) {
-        const oldest = this.known.keys().next().value
-        if (oldest !== undefined) {
-          this.knownHistoryComplete = false
-          this.known.delete(oldest)
-        }
-      }
-      this.known.set(key, { ...row, seenAt: at })
-    }
+    for (const row of rows)
+      this.known.set(`${String(row.pid)}:${String(row.created)}`, { ...row, seenAt: at })
   }
 }

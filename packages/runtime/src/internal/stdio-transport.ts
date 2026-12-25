@@ -228,7 +228,6 @@ export class SpawnStdioTransport implements StdioTransport {
         params: message['params'],
       })
     } else if (hasMethod) {
-      this.notified(message['method'] as string)
       this.queue.push({
         kind: 'notification',
         method: message['method'] as string,
@@ -245,16 +244,6 @@ export class SpawnStdioTransport implements StdioTransport {
         } else waiter.resolve(message['result'])
       }
     }
-  }
-
-  /** Told each notification as it arrives, for a provider that reads something into its name. */
-  protected notified(method: string): void {
-    void method
-  }
-
-  /** On Windows, looks at what runs below the server now ({@link WindowsChildTree.look}). */
-  protected lookAtTheTree(): void {
-    if (!this.dead) this.windowsTree?.look()
   }
 
   private onStderr(chunk: string): void {
@@ -367,7 +356,7 @@ export class SpawnStdioTransport implements StdioTransport {
   private reapGroup(): Promise<void> {
     return (this.reaping ??= this.doReapGroup().then((quiet) => {
       if (quiet) this.markQuiesced()
-      else if (this.windowsTree) void this.windowsTree.observeItsEnd().then(this.markQuiesced)
+      else if (this.windowsTree) void this.windowsTree.finish().then(this.markQuiesced)
       else void this.observeGroupExit()
     }))
   }
