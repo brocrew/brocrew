@@ -198,6 +198,13 @@
   font-weight: var(--fw-normal);
 }
 
+/* Which conversation asks, as a question's card says it. */
+.pq-of {
+  margin-left: var(--space-3);
+  color: var(--muted);
+  font-weight: var(--fw-bold);
+}
+
 .pq-hop + .pq-hop::before {
   margin-right: var(--space-2);
   color: var(--faint);

@@ -8,6 +8,8 @@ import { routedLedgerWalk as walk } from '../helpers/routed-ledger-walk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
+import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import type { ListedConversation } from '../../src/renderer/src/lib/conversation-list'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
 import * as persons from '../../src/renderer/src/lib/persons-queue'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
@@ -238,6 +240,23 @@ describe('§1 · the person’s queue — two parents’ Bobs, both parked', () 
     // ⚑ rule 5 — the module's words for these rows.
     expect(text(older)).toBe(theModuleSays(OLDER))
     expect(text(newer)).toBe(theModuleSays(NEWER))
+  })
+
+  it('each row says which conversation asks, and then needs no line about the other', async () => {
+    const [newer, older] = TWO_BOBS()
+    // The number the list shows, not that of a later piece the conversation holds now.
+    supply([newer!, { ...older!, work: [{ label: 'W9.2' }] }])
+    railFacts().update({
+      listedConversations: [
+        { sessionId: GRACES_BOB, called: { address: 'W4.1' } },
+        { sessionId: ADAS_BOB, called: { address: 'W7' } },
+      ] as unknown as readonly ListedConversation[],
+    })
+    const m = await home()
+    expect(text(m.q(`persons-queue-of-${OLDER}`))).toBe('W4.1')
+    expect(text(m.q(`persons-queue-of-${NEWER}`))).toBe('W7')
+    expect(namesakeLines(m, 'persons-queue')).toEqual([])
+    railFacts().clear()
   })
 
   it('⚑ THE CONTROL — a Bob and an Ada: two rows, two names, no line', async () => {
