@@ -79,7 +79,7 @@ try {
     if (record15.has(t)) try { pictureOfTheScreen(join(results, `screen-${String(t)}s.png`)) } catch {}
   }
   summary.newNames = [...seenNew]
-  summary.events = rowsOf(powershell(`$s = (Get-Date).AddSeconds(-170); Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2,3; StartTime=$s} -ErrorAction SilentlyContinue | Select-Object -First 8 ProviderName,Id,@{n='M';e={($_.Message -replace '\\s+',' ').Substring(0,[Math]::Min(160,$_.Message.Length))}} | ConvertTo-Json -Compress`))
+  try { summary.events = rowsOf(powershell(`$s = (Get-Date).AddSeconds(-170); Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2,3; StartTime=$s} -ErrorAction SilentlyContinue | Select-Object -First 8 ProviderName,Id | ConvertTo-Json -Compress; exit 0`)) } catch (error) { summary.events = String(error).slice(0, 200) }
   summary.installedAfter = apps()[0]?.DisplayVersion ?? null
   summary.fileVersion = String(powershell(`(Get-Item '${exe}').VersionInfo.FileVersion`)).trim()
   summary.installerStillShown = (summary.samples['120s']?.running ?? []).some((n) => /Setup/i.test(n))
