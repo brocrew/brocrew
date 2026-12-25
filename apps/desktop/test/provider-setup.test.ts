@@ -104,6 +104,18 @@ describe('trusted native completion notifications', () => {
 })
 
 describe('fixed official setup commands, with no real execution', () => {
+  it.each([
+    ['darwin', '/fictional/tools/official-cli auth login', 'Terminal'],
+    ['win32', "& '/fictional/tools/official-cli' auth login", 'PowerShell'],
+  ] as const)('says on %s how to sign in without the browser, only while it waits', (...given) => {
+    const [platform, command, shell] = given
+    const f = fixture(platform, true)
+    expect(f.service.state().withoutBrowser).toBeUndefined()
+    f.service.signIn()
+    expect(f.states.at(-1)?.withoutBrowser).toEqual({ command, shell })
+    f.service.cancel()
+    expect(f.states.at(-1)?.withoutBrowser).toBeUndefined()
+  })
   it.each(['darwin', 'linux'] as const)(
     'uses the documented installer on %s with pipeline failure handling',
     (platform) => {

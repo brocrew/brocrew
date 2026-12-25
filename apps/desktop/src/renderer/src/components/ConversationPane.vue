@@ -630,7 +630,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         </div>
         <ProviderSetupProgress
           v-if="signInRefused && signInTarget === props.record.sessionId"
-          :progress="signInSetup.state.value?.progress ?? ''"
+          :state="signInSetup.state.value"
           :error="signInSetup.error.value"
         />
         <button
