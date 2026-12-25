@@ -2,6 +2,7 @@ import { useClientApi } from '../client-provider/injection'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import { computed, ref, shallowReactive, watch, type ComputedRef, type Ref } from 'vue'
 import { copyText } from '../lib/copy-text'
+import { keptIfSame } from '../lib/kept-if-same'
 import {
   MAX_MESSAGE_PATH_LENGTH,
   MAX_MESSAGE_PATHS,
@@ -97,19 +98,25 @@ export function useMessagePaths(
   const asking = new Set<string>()
   const fileManager = fileManagerHere()
   const keyOf = (session: string | null, text: string): string => `${session ?? ''}\n${text}`
+  // A conversation's state is replaced with every word of how it stands. Only a different answer
+  // counts: a new object here has every message on the screen searched for paths again.
+  const itsServerIsAway = computed(() => onServer.away?.() === true)
+  const itsId = computed(sessionId)
 
   return computed(() => {
     const here = calls()
     if (here === null) return null
-    const session = sessionId()
-    const away = onServer.away?.() === true
+    const session = itsId.value
+    const away = itsServerIsAway.value
     const words: PathWords = { canOpen: here.open !== null, fileManager }
     const known = (text: string): MessagePath | undefined => answers.get(keyOf(session, text))
 
     const settle = (texts: readonly string[], said: readonly MessagePath[]): void => {
       texts.forEach((text, index) => {
-        answers.set(keyOf(session, text), answerFor(text, said[index]))
-        asking.delete(keyOf(session, text))
+        const key = keyOf(session, text)
+        // Still not there says nothing new, and must not have every message that names it searched.
+        answers.set(key, keptIfSame(answers.get(key), answerFor(text, said[index])))
+        asking.delete(key)
       })
     }
 
