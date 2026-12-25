@@ -27,6 +27,11 @@ export interface ProviderSetup {
   readonly signInCommand: string
   /** Guidance for completing the interactive sign-in after the command opens. */
   readonly signInInstructions?: string
+  /**
+   * Signs in from {@link shell} by itself, for a person whose browser does not open for the sign-in
+   * the app started.
+   */
+  readonly signInWithoutBrowser?: string
   /** The computer the steps are for, as a person names it. */
   readonly platform: SetupPlatform
   /** The app a person opens to run the commands, which they are written for. */
