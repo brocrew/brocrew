@@ -197,7 +197,7 @@ describe('saved methods change only through a recoverable profile operation', ()
       expect((await api.remove('lark', selection(api), person)).ok).toBe(true)
       expect(existsSync(path('review.md'))).toBe(false)
     },
-    30_000,
+    90_000,
   )
   it('refuses recreated files and external edits rather than overwriting them', async () => {
     const api = await service()

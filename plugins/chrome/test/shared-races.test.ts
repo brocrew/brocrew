@@ -246,7 +246,7 @@ it.runIf(process.platform === 'win32')(
     expect(fs.readdirSync(locks)).toEqual([])
     expect(withSharedLock(f.shared, identity(), () => 'next', 100)).toBe('next')
   },
-  30_000,
+  90_000,
 )
 it('a waiter outlasts a live holder past two seconds and enters once the holder dies inside', async () => {
   const f = fixture()

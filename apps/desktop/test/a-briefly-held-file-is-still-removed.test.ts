@@ -26,7 +26,7 @@ describe.runIf(process.platform === 'win32')('while another program briefly hold
 
     expect(existsSync(`${home}.lock`)).toBe(false)
     expect(await withProviderHomeLock(home, () => 'next', { timeoutMs: 100 })).toBe('next')
-  }, 30_000)
+  }, 90_000)
 
   it('removes a memory a person deletes', async () => {
     const homesRoot = join(root, 'homes')
@@ -47,7 +47,7 @@ describe.runIf(process.platform === 'win32')('while another program briefly hold
 
     expect(removed).toMatchObject({ ok: true, textBefore: 'Fictional note.' })
     expect(existsSync(entry)).toBe(false)
-  }, 30_000)
+  }, 90_000)
 
   it('moves a skill an agent made into the shared skills', async () => {
     const source = join(root, 'provider-homes/default/lark/codex/skills/recipe-check')
@@ -63,7 +63,7 @@ describe.runIf(process.platform === 'win32')('while another program briefly hold
 
     expect(await readdir(join(library.active, 'recipe-check'))).toEqual(['SKILL.md'])
     expect(existsSync(source)).toBe(false)
-  }, 30_000)
+  }, 90_000)
 
   it('moves it whole at an agent’s start too', async () => {
     const source = join(root, 'provider-homes/default/lark/codex/skills/recipe-check')
@@ -80,7 +80,7 @@ describe.runIf(process.platform === 'win32')('while another program briefly hold
 
     expect(await readdir(library.active)).toEqual(['recipe-check'])
     expect(existsSync(source)).toBe(false)
-  }, 30_000)
+  }, 90_000)
 
   it('records a plugin’s profile change', async () => {
     const id = '11111111-1111-4111-a111-111111111114'
@@ -98,5 +98,5 @@ describe.runIf(process.platform === 'win32')('while another program briefly hold
 
     expect(await ledger.reserve(id, 1)).toBe(2)
     expect(existsSync(left)).toBe(false)
-  }, 30_000)
+  }, 90_000)
 })

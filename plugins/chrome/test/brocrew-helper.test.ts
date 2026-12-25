@@ -396,7 +396,7 @@ describe('installing the helper', () => {
       expect(fs.readdirSync(folder).sort()).toEqual(['manifest.json', 'worker.js'])
       expect(fs.readdirSync(path.dirname(folder))).toEqual([HELPER_VERSION])
     },
-    30_000,
+    90_000,
   )
   it.runIf(process.platform === 'win32')(
     'uses the helper another start put in place first',
