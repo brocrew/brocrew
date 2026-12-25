@@ -56,3 +56,21 @@ it.each([
     expect(allow.top - block.getBoundingClientRect().bottom).toBeLessThan(200)
   },
 )
+
+it('under Waiting on you nothing is cut at the corners, where the card has no frame', () => {
+  const page = defineComponent({
+    setup: () => () =>
+      h('div', { style: 'width: 400px' }, h(PermissionCard, { item, compact: true })),
+  })
+  const view = mount(page, {}, { width: 400, height: 700 })
+  const card = view.q('permission-card')
+  const { left, right, top, bottom } = card.getBoundingClientRect()
+  // A point the rounding cuts away belongs to what is behind the card.
+  for (const x of [left + 1, right - 1]) {
+    for (const y of [top + 1, bottom - 1]) {
+      expect(card.contains(document.elementFromPoint(x, y)), `${String(x)}, ${String(y)}`).toBe(
+        true,
+      )
+    }
+  }
+})

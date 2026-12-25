@@ -341,6 +341,7 @@
   margin: 0;
   max-width: none;
   border: 0;
+  border-radius: 0; /* No frame or padding here: rounding would cut the text at the corners. */
   background: transparent;
   box-shadow: none;
 }
