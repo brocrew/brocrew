@@ -15,6 +15,7 @@ it('the production worker returns activity through its validated message protoco
   const db = openDatabase(join(directory, 'fictional.sqlite'))
   const root = dirname(fileURLToPath(import.meta.url))
   let reader: WindowWorkerReader | undefined
+  const timed = new Map<string, Record<string, unknown>>()
   try {
     applyMigrations(db, join(root, '../src/main/db/migrations'))
     const store = createSessionStore(db)
@@ -55,7 +56,9 @@ it('the production worker returns activity through its validated message protoco
     reader = new WindowWorkerReader(
       new Worker(join(directory, 'files-worker.cjs'), {
         workerData: { file: join(directory, 'fictional.sqlite') },
+        env: { ...process.env, BROCREW_WINDOW_READ_TIMING: '1' },
       }),
+      (phase, facts) => timed.set(phase, facts),
     )
     const answer = await reader.read({ kind: 'activity', from: 100, to: 200 })
     expect(answer).toMatchObject({
@@ -73,6 +76,11 @@ it('the production worker returns activity through its validated message protoco
       ],
     })
     expect(JSON.stringify(answer)).not.toContain('Private')
+    // The reader's own processor time for this read (1484).
+    expect(timed.get('end')).toMatchObject({
+      cpuUserUs: expect.any(Number),
+      cpuSystemUs: expect.any(Number),
+    })
   } finally {
     await reader?.close()
     db.close()

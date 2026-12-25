@@ -187,6 +187,8 @@ export function createAppWindows({ hidden, themes, host, phone }: AppWindowReade
     createWindow,
     receivePageReports,
     startWatching,
+    quietFor: (ms: number) =>
+      whatTheAppWasDoing.quietBetween(performance.now() - ms, performance.now()),
     isSetupWindow: (contents: WebContents) => appSetupWindows.has(contents),
     isStorageWindow: (contents: WebContents) => storageAppWindows.has(contents),
   }

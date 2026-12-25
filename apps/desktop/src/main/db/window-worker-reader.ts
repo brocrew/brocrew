@@ -1,6 +1,7 @@
 import type { ReaderWorker } from './reader-worker-lifetime'
 import {
   takesAFoldToken,
+  threadCpuUsed,
   wholeFoldsMade,
   windowReadQuery,
   windowReadResult,
@@ -273,10 +274,14 @@ export class WindowWorkerReader implements WindowStoreReader {
       if (pending.timing.phase !== (phase === 'start' ? 'posted' : 'start')) return
       pending.timing.phase = phase
       const whole = phase === 'end' ? wholeFoldsMade.safeParse(message.whole) : undefined
+      const cpu = phase === 'end' ? threadCpuUsed.safeParse(message.cpu) : undefined
       this.reportTiming(phase, {
         id,
         kind: pending.kind,
         atUs,
+        ...(cpu?.success === true
+          ? { cpuUserUs: cpu.data.user, cpuSystemUs: cpu.data.system }
+          : {}),
         ...(whole?.success === true
           ? {
               whole: {

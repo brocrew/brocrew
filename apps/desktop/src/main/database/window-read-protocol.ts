@@ -713,3 +713,6 @@ export const wholeFoldsMade = z
   })
   .strict()
 export type WholeFoldsMade = z.infer<typeof wholeFoldsMade>
+
+/** The reader thread's own processor time for one read, in microseconds, on its debug end mark. */
+export const threadCpuUsed = z.object({ user: z.number(), system: z.number() }).strict()

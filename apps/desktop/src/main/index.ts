@@ -299,6 +299,7 @@ const pluginRootNow = (): string | null =>
 function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
   return composeRuntimeHost(database, {
     firstWindowLoad: appWindows.firstWindowLoad,
+    quietFor: appWindows.quietFor,
     firstListAccepted,
     mainThreadWork,
     pluginController,
