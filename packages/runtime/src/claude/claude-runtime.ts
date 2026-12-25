@@ -30,6 +30,7 @@ import {
   type ApprovalMode,
   isAutoApprove,
   type ModelChoice,
+  ownFolderBeside,
   phasesOf,
   type ProviderRuntimeContext,
   type ReasoningEffort,
@@ -567,6 +568,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.managedPluginMcp,
       opts.startedByAgent,
       opts.scratchFolder,
+      ownFolderBeside(opts.cwd, opts.agentFolder),
     )
     handle.noteSharedSkills(opts.sharedSkillsRoot)
 
@@ -774,6 +776,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.managedPluginMcp,
         options.startedByAgent,
         options.scratchFolder,
+        ownFolderBeside(ref.cwd, options.agentFolder),
       )
       handle.noteSharedSkills(options.sharedSkillsRoot)
 
@@ -838,6 +841,7 @@ export class ClaudeRuntime implements AgentRuntime {
     managedPluginMcp?: readonly ManagedPluginMcpServer[],
     startedByAgent?: boolean,
     scratchFolder?: string,
+    ownFolder: readonly string[] = [],
   ): Omit<Options, 'settings'> & { settings: Settings } {
     handle.noteSharedSkills(sharedSkillsRoot)
 
@@ -891,9 +895,9 @@ export class ClaudeRuntime implements AgentRuntime {
       // Card 483: read_document names a kept file by its path, and card 484 a long reply's file, so
       // the agent may read those folders without asking, as `--add-dir` grants; a work-folder change
       // does not reset them.
-      ...(this.readableFolders.length === 0
+      ...(this.readableFolders.length + ownFolder.length === 0
         ? {}
-        : { additionalDirectories: [...this.readableFolders] }),
+        : { additionalDirectories: [...this.readableFolders, ...ownFolder] }),
 
       hooks: {
         // The guard decides; the receipt hook beside it only notes what it is handed.

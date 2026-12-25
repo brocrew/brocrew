@@ -114,9 +114,10 @@ export function askBaselineOf(
 
 export function workRootsFor(
   approvalMode: ApprovalMode | undefined,
-  folders: readonly string[],
+  folders: readonly (string | undefined)[],
 ): readonly string[] {
-  return approvalProfileFor({ approvalMode }).sandbox === 'workspace-write' ? folders : []
+  if (approvalProfileFor({ approvalMode }).sandbox !== 'workspace-write') return []
+  return [...new Set(folders.filter((folder) => folder !== undefined))]
 }
 
 export const CODEX_PLAN_TOOL_CONFIG = { 'tools.update_plan.enabled': true } as const

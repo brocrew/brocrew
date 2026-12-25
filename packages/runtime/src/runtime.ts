@@ -67,7 +67,8 @@ export interface ProviderRuntimeContext {
   scratchFolder?: string
   /**
    * The agent's own folder, when `cwd` is one the app chose for its conversations: answers to stop
-   * asking and instructions kept there count in `cwd` too. Absent when somebody named `cwd`.
+   * asking and instructions kept there count in `cwd` too, and its files are as open to the agent
+   * as those in `cwd` ({@link ownFolderBeside}). Absent when somebody named `cwd`.
    */
   agentFolder?: string
   /** Hide retained native originals before a provider reads its skill catalogue. */
@@ -89,6 +90,11 @@ export interface ProviderRuntimeContext {
   observeManagedPlugins?: ManagedPluginObserver
   /** Extra work folders replace the prior grant list and must be supplied again on resume. */
   workFolders?: readonly string[]
+}
+
+/** The agent's own folder, when `cwd` is another one. */
+export function ownFolderBeside(cwd: string, agentFolder: string | undefined): readonly string[] {
+  return agentFolder === undefined || agentFolder === cwd ? [] : [agentFolder]
 }
 
 /** A provider-defined effort name; not validated here. */

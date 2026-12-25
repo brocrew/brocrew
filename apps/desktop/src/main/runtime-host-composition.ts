@@ -20,7 +20,7 @@ import { changeNotices } from './runtime/change-notices'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { app, BrowserWindow, shell } from 'electron'
-import { onAServer, providerRecord, SUPPORTED_PROVIDERS } from '@brobot2/shared'
+import { onAServer, providerRecord, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import { withDeadline } from '@brobot2/runtime'
 import { PROVIDERS_CHANGED_CHANNEL, RUNTIME_STATES_CHANNEL } from '../shared/runtime-ipc'
 import type { desktopPhoneAccess } from './phone/desktop-phone-access'
@@ -100,7 +100,13 @@ import { scheduleAttemptsIn } from './schedule-attempts-file'
 import { readProfileExecution, writeProfileExecution } from './profile-execution-file'
 import { turnsTheAppCutIn } from './turns-the-app-cut-file'
 import { providerAccountsFile, readKeptAccounts, writeKeptAccounts } from './provider-accounts-file'
-import { readKeptRules, removeKeptRule, ruleFoldersOf, type WhereRulesAreKept } from './kept-rules'
+import {
+  agentsOwnRuleFolders,
+  readKeptRules,
+  removeKeptRule,
+  ruleFoldersOf,
+  type WhereRulesAreKept,
+} from './kept-rules'
 import { serverRules } from './remote-server/kept-rules'
 import { startSettingsLocator } from './providers'
 import { locateOffTheMainThread, settingsLocations } from './settings-locations'
@@ -222,10 +228,12 @@ export async function composeRuntimeHost(
   void firstListAccepted.then(() => {
     keepTheWallsReadAhead(readTheWallsAhead, (heard) => committed.listen(() => heard()))
   })
+  const agentsRuleFolders = (provider: Provider) =>
+    agentsOwnRuleFolders(provider, listProviderHomes(userData))
   /** The folders to look in for kept rules, on this computer or on one connection's server. */
   const ruleFolders = (connectionId?: string): string[] => {
     const onServers = new Map<string, boolean>()
-    return ruleFoldersOf(
+    const recorded = ruleFoldersOf(
       store.recorded(),
       ({ sessionId, provider }) => {
         const id = store.connectionOf(sessionId)
@@ -240,6 +248,9 @@ export async function composeRuntimeHost(
       },
       connectionId,
     )
+    return connectionId === undefined
+      ? [...new Set([...recorded, ...SUPPORTED_PROVIDERS.flatMap(agentsRuleFolders)])]
+      : recorded
   }
   const rulesOnServer = (connectionId: string) => {
     const connection = SUPPORTED_PROVIDERS.flatMap((provider) =>
@@ -264,7 +275,10 @@ export async function composeRuntimeHost(
     const records = store.recorded()
     return {
       projectFiles: providerRecord((provider) =>
-        locations.known(providerKnowledge[provider].keptRules.projectFolders(records)),
+        locations.known([
+          ...providerKnowledge[provider].keptRules.projectFolders(records),
+          ...agentsRuleFolders(provider),
+        ]),
       ),
       homes: listProviderHomes(userData).map((home) => ({
         provider: home.provider,

@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { resolve, sep } from 'node:path'
+import { dirname, resolve, sep } from 'node:path'
 import { providerRecord, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import type { KeptRuleRemoved, KeptRules, KeptRulesFile } from '../shared/runtime-ipc'
 import { providerDefinitions, providerKnowledge } from './providers/provider-table'
@@ -33,6 +33,16 @@ export interface WhereRulesAreKept {
   readonly homes: readonly { readonly provider: Provider; readonly path: string }[]
   /** The person's own provider folders: rules in them are listed but not removed here. */
   readonly personsOwn: readonly string[]
+}
+
+/** The agents' own folders, where what one keeps counts in every folder BroCrew chose for it. */
+export function agentsOwnRuleFolders(
+  provider: Provider,
+  homes: WhereRulesAreKept['homes'],
+): string[] {
+  return providerKnowledge[provider].keptRules.projectFolders(
+    homes.map((home) => ({ provider: home.provider, cwd: dirname(home.path) })),
+  )
 }
 
 /** The files these project folders keep their rules in, found now: that may run git. */
