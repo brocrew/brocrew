@@ -66,22 +66,22 @@
     {
       "id": "google",
       "name": "Google",
-      "description": "Lets agents use Gmail drafts and Google Drive in the accounts you link.",
-      "version": "0.1.1",
+      "description": "Lets agents read your Gmail and Google Drive, make drafts and save new files, in the accounts you link.",
+      "version": "0.1.2",
       "authors": [
         "brocrew"
       ],
       "minAppVersion": "0.2.20",
-      "sourceCommit": "e50c6c6358d2c96639e3ec0e7b2c484e6ce4f938",
+      "sourceCommit": "c4f40934e4b1bfe2b74f8d1ce67d48632885eb38",
       "targets": [
         {
           "os": "darwin",
           "cpu": "arm64",
-          "url": "https://github.com/brocrew/brocrew-plugin-google/releases/download/v0.1.1/google-darwin-arm64.tar.gz",
-          "sha256": "7481c6d192fa259506e5336ad2f2379a632e5a17776005133f0780a3b0ba9845",
-          "bytes": 677800,
+          "url": "https://github.com/brocrew/brocrew-plugin-google/releases/download/v0.1.2/google-darwin-arm64.tar.gz",
+          "sha256": "46b208ee88009e9adb16b5709c4ac19854b621a52e6457d4f21ec1ecaff07f93",
+          "bytes": 678494,
           "compression": "tar.gz",
-          "manifestSha256": "2cc6c5b5bba50c26f18426d1a5dcfb158f52efb95d2e32f7063c66fa56b5b177"
+          "manifestSha256": "a3c18b3b34a984d58e3c58f6c02351df371eb489e030d6bf13d872f0f5692d67"
         }
       ]
     },
