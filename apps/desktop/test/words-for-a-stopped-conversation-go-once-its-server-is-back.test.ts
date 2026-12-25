@@ -104,7 +104,10 @@ const aPersonStopsIt: NonNullable<Parameters<typeof besideAHelper>[0]> = async (
   return ''
 }
 
-const turnsWith = (f: OutOfReach, words: string) =>
+const userTurns = (made: OutOfReach['made'], id: string) =>
+  made.world.store.events(id).filter(({ event }) => event.type === 'user_turn')
+
+const turnsWith = (f: Pick<OutOfReach, 'turns'>, words: string) =>
   f.turns().filter(({ event }) => event.type === 'user_turn' && event.text.includes(words)).length
 
 /** What reaches the stopped conversation while its server is away, and what its sender is told. */
@@ -428,6 +431,42 @@ it.each(['taken back', 'answered with the next message'] as const)(
   30_000,
 )
 
+it('a start refused again although the server read ready waits for the next check', async () => {
+  const f = await besideAHelper()
+  try {
+    await backSignedOut(f)
+    f.made.resume.mockRejectedValueOnce(signedOut())
+    await checkAgain(f, READY)
+    await vi.waitFor(() => expect(f.made.resume).toHaveBeenCalledTimes(2))
+    for (let check = 0; check < 3; check += 1) await f.app.recheckDisconnectedServers()
+    expect(f.made.resume).toHaveBeenCalledTimes(2)
+    // Said once: a second row would have the open page ask the server again, and so on.
+    expect(linesShown(f)).toEqual([GO_ONCE_BACK, SIGN_IN_THERE])
+    await checkAgain(f, READY)
+    await vi.waitFor(() => expect(turnsWith(f, 'The words.')).toBe(1))
+  } finally {
+    await f.done()
+  }
+}, 30_000)
+
+it.each(['archived it', 'deleted it'] as const)(
+  'words that waited for a sign-in on the server do not start a conversation when the person %s',
+  async (act) => {
+    const f = await besideAHelper()
+    try {
+      await backSignedOut(f)
+      if (act === 'archived it') await f.app.archiveConversation(f.id)
+      else await f.app.deleteConversation(f.id, ['records'], f.sink)
+      await checkAgain(f, READY)
+      await f.app.recheckDisconnectedServers()
+      expect(f.made.resume).toHaveBeenCalledOnce()
+    } finally {
+      await f.done()
+    }
+  },
+  30_000,
+)
+
 // The row shows the box that says how to sign in there; opened later, it promises nothing.
 it('the line about the missing sign-in brings up the way to sign in on the server', async () => {
   const f = await besideAHelper()
@@ -442,6 +481,47 @@ it('the line about the missing sign-in brings up the way to sign in on the serve
     await f.done()
   }
 }, 30_000)
+
+// A program keeps the sign-in it was started on, so it would go on being refused on a new one.
+it.each([
+  ['was refused', true],
+  ['was answered', false],
+] as const)(
+  'a conversation on a server that %s starts afresh for the next message: %s',
+  async (how, afresh) => {
+    const made = fixture('normal')
+    const app = made.host(false, { closeDrainTimeoutMs: 200, startGapMs: 10 })
+    const sink = new RecordingSink('webContents:1')
+    const lastTurn = () => made.world.store.newestOfType?.(id, 'turn')?.event
+    let id = ''
+    try {
+      id = await create(app, sink, made.connection.id)
+      const handle = (await made.start.mock.results[0]!.value) as FakeSessionHandle
+      const send = (text: string) =>
+        executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text })
+      if (afresh) await handle.runTurnRefusedOnItsLogin('Before.')
+      else await send('Before.')
+      await vi.waitFor(() =>
+        expect(lastTurn()).toMatchObject({ state: afresh ? 'failed' : 'completed' }),
+      )
+      await vi.waitFor(() => expect(app.sessionIds).toEqual(afresh ? [] : [id]))
+
+      await send('After.')
+      await vi.waitFor(() =>
+        expect(turnsWith({ turns: () => userTurns(made, id) }, 'After.')).toBe(1),
+      )
+      await vi.waitFor(() => expect(lastTurn()).toMatchObject({ state: 'completed' }))
+      expect(made.resume).toHaveBeenCalledTimes(afresh ? 1 : 0)
+      expect(app.sessionIds).toEqual([id])
+    } finally {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      made.close()
+      await made.world.cleanUp()
+    }
+  },
+  30_000,
+)
 
 // Work for a conversation that never ran starts it by the same check, with the same limits.
 it.each(['arrives once by itself', 'is tried once when that start is refused'] as const)(
