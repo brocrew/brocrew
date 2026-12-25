@@ -67,6 +67,7 @@ async function propose(payload, attempt, failure = UNAVAILABLE) {
       if (createName.value === attempt.name) createName.value = ''
     }
     await refresh()
+    return true
   } catch (error) {
     if (!attempt) return say(failure, 'warn')
     if (createAttempt !== attempt || createName.value !== attempt.name) return
@@ -76,6 +77,32 @@ async function propose(payload, attempt, failure = UNAVAILABLE) {
       : 'Couldn’t confirm profile creation. Try again.'
     say(attempt.message, 'warn')
   }
+}
+const isKey = (name) => /^[a-z0-9-]{1,32}$/.test(name)
+// The short name agents use, made from the person's own words and free among the profiles.
+function keyFor(label) {
+  const plain = label
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^(local-|-)+/, '')
+    .slice(0, 28)
+    .replace(/-$/, '')
+  const base = plain || 'profile'
+  const taken = new Set(lastSnapshot.profiles.map((p) => p.name))
+  let key = base
+  for (let n = 2; taken.has(key); n++) key = `${base}-${n}`
+  return key
+}
+async function createProfile(attempt) {
+  const label = attempt.name.trim()
+  if (isKey(label)) return propose({ action: 'create-profile', profile: label }, attempt)
+  attempt.message = renameRefusal(lastSnapshot.profiles, '', label)
+  if (attempt.message) return say(attempt.message, 'warn')
+  const profile = keyFor(label)
+  if (await propose({ action: 'create-profile', profile }, attempt))
+    await propose({ action: 'rename-profile', profile, newName: label })
 }
 // The app takes one change from this page at a time, so one Open waits at once.
 function clearOpenFeedback() {
@@ -361,7 +388,7 @@ function draw(snapshot) {
   profiles.replaceChildren()
   clearing = false
   for (const profile of snapshot.profiles.slice(0, 128)) {
-    if (!/^[a-z0-9-]{1,32}$/.test(profile.name)) continue
+    if (!isKey(profile.name)) continue
     const row = document.createElement('article')
     row.dataset.profile = profile.name
     if (!profile.enabled) row.dataset.off = 'true'
@@ -607,7 +634,7 @@ document.querySelector('#create').addEventListener('submit', (event) => {
   clearCreateAttempt()
   const attempt = { name: createName.value, message: '' }
   createAttempt = attempt
-  void propose({ action: 'create-profile', profile: attempt.name }, attempt)
+  void createProfile(attempt)
 })
 const timer = setInterval(() => {
   if (!closed && !composing && !hasPending()) void refresh()

@@ -339,6 +339,52 @@ it.each([
   },
 )
 
+it.each([
+  ['My shop', 'my-shop'],
+  ['Work', 'work-2'],
+  ['Crème brûlée & tea', 'creme-brulee-tea'],
+  ['Local news', 'news'],
+  ['Работа', 'profile'],
+  ['A name that is far longer than thirty-two letters', 'a-name-that-is-far-longer-th'],
+])('takes the name %j as a person types it, and gives agents %s', async (typed, key) => {
+  const view = screen()
+  const before = { name: 'work', displayName: 'Garden', enabled: true, open: false }
+  view.reply({ configRevision: 1, profiles: [before], tabs: [] })
+  await settle()
+  const input = view.nodes.get('#name')!
+  input.value = ` ${typed} `
+  view.nodes.get('#create')!.listeners.get('submit')!({ preventDefault() {} })
+  const create = view.packets.at(-1)!
+  expect(create.payload).toEqual({ action: 'create-profile', profile: key })
+  view.reply({}, undefined, create)
+  await settle()
+  expect(input.value).toBe('')
+  const made = { name: key, enabled: true, open: false }
+  view.reply(
+    { configRevision: 2, profiles: [before, made], tabs: [] },
+    undefined,
+    view.packets.at(-1),
+  )
+  await settle()
+  const rename = view.packets.at(-1)!
+  expect(rename.payload).toEqual({ action: 'rename-profile', profile: key, newName: typed })
+  expect(rename.configRevision).toBe(2)
+  view.events.get('pagehide')!({})
+})
+
+it.each([
+  ['  ', 'Profile name must be 1–60 characters.'],
+  ['FERN', 'Another profile already uses that name.'],
+])('says at once why %j is no name for a profile', async (typed, message) => {
+  const { view } = await profileView()
+  const sent = view.packets.length
+  view.nodes.get('#name')!.value = typed
+  view.nodes.get('#create')!.listeners.get('submit')!({ preventDefault() {} })
+  expect(view.nodes.get('#status')!.textContent).toBe(message)
+  expect(view.packets).toHaveLength(sent)
+  view.events.get('pagehide')!({})
+})
+
 type Drawn = {
   textContent: string
   className?: string
