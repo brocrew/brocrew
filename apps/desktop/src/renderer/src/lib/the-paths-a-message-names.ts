@@ -18,7 +18,15 @@ import type { FoundMessagePath } from './message-paths'
  * answers found: true. The walk is named-in-a-reply.ts's: <pre>, <a>, <button> are left.
  */
 
-/** markdown-it has already turned &, <, > and " into entities, which the walk steps around. */
+/**
+ * Stands for `&amp;` while paths are looked for. The walk steps around entities, and unlike <, >
+ * and ", an ampersand is common in a folder's name ("Smith & Sons").
+ */
+const AMPERSAND = '\uFDD1'
+const withAmpersandsHeld = (html: string): string => html.replaceAll('&amp;', AMPERSAND)
+const withAmpersandsBack = (html: string): string => html.replaceAll(AMPERSAND, '&amp;')
+
+/** markdown-it has already turned <, > and " into entities, which the walk steps around. */
 const A_SHOWN_RUN = /[^\t\r\n<>"'`()[\]{}|]+/g
 /** The walk's run: a shown run, joined over any character whose backslash an escape removed. */
 const A_RUN = /(?:[^\t\r\n<>"'`()[\]{}|\uFDD0]|\uFDD0[^\s<>])+/g
@@ -97,8 +105,9 @@ const budgetOf = (bare: boolean): PathBudget => ({
 })
 
 /** Up to eight prefixes per path start, keeping file and folder endings over others. */
-function candidatesIn(run: string, budget: PathBudget): PathCandidate[] {
+function candidatesIn(shown: string, budget: PathBudget): PathCandidate[] {
   if (budget.starts === 0) return []
+  const run = shown.replaceAll(AMPERSAND, '&')
   const words = /[^ ]+/g
   const candidates: PathCandidate[] = []
   let covered = 0
@@ -193,13 +202,14 @@ export function pathsNamedIn(rendered: string, bareNames = false): string[] {
   const preferred = new Set<string>()
   const other = new Set<string>()
   const bare = new Set<string>()
-  const links = localLinksIn(rendered)
+  const held = withAmpersandsHeld(rendered)
+  const links = localLinksIn(held)
   // A local link is asked about by its destination; a network share is not asked about.
   for (const link of links) {
     if (preferred.size < MAX_MESSAGE_PATHS && !isNetworkPath(link.path)) preferred.add(link.path)
   }
   // Each local link becomes an empty <a> slot, which the walk skips.
-  const html = localSlotsIn(rendered, links)
+  const html = localSlotsIn(held, links)
   markNamesIn(html, {
     pattern: A_RUN,
     boundary: NOTHING,
@@ -342,8 +352,9 @@ export function markPathsIn(
 ): string {
   const budget = budgetOf(bareNames)
   const writtenBudget = budgetOf(false)
-  const read = written === undefined ? rendered : withRemovedBackslashes(rendered, written)
-  const shownAs = read === rendered ? (text: string): string => text : asShown
+  const whole = written === undefined ? rendered : withRemovedBackslashes(rendered, written)
+  const shownAs = whole === rendered ? (text: string): string => text : asShown
+  const read = withAmpersandsHeld(whole)
   const links = localLinksIn(read)
   const html = localSlotsIn(read, links)
   // Read before the walk below: both use the same patterns, which keep their place.
@@ -374,7 +385,7 @@ export function markPathsIn(
       return out + run.slice(end)
     },
   })
-  return shownAs(markLocalLinksIn(markWebLinksIn(marked), links, known, words))
+  return withAmpersandsBack(shownAs(markLocalLinksIn(markWebLinksIn(marked), links, known, words)))
 }
 
 /** The attributes a web link's Copy and Open controls carry the address on. */
