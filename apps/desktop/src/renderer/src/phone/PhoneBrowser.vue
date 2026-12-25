@@ -61,7 +61,7 @@ import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
 import type { SessionSnapshot } from '../lib/session-store-contract'
-import { readableError } from '../lib/session-record'
+import { drawnWhileNothingRanIt, readableError } from '../lib/session-record'
 import {
   createDraftBook,
   draftSlot,
@@ -593,13 +593,15 @@ function connect(): void {
       previouslyConnected = true
       retry = 0
       const showing = selected.value
-      // One the phone held is taken back, as his tap took it: a new window lets go of it.
-      const held = showing !== null && conversationStore.value?.isLive(showing) === true
+      // One the phone held is taken back, as his tap took it: a new window lets go of it. So is one
+      // drawn while nothing ran it, which may have started while the phone was away.
+      const shown = showing === null ? null : (conversationStore.value?.get(showing) ?? null)
+      const takes = shown !== null && (shown.phase === 'open' || drawnWhileNothingRanIt(shown))
       conversationStore.value?.dispose()
       const freshStore = createSessionStore(sessions as ClientSessionApi)
       conversationStore.value = freshStore
       if (showing !== null)
-        void freshStore.look(showing, held ? 'press' : 'again').then((restored) => {
+        void freshStore.look(showing, takes ? 'press' : 'again').then((restored) => {
           if (socket === next && selected.value === showing) selected.value = restored
         })
       void refresh()

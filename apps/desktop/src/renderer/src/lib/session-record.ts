@@ -143,6 +143,17 @@ export function turnsTakenWithoutThisWindow(record: SessionRecord): TakenWithout
   return record.liveFrom === null ? 'by-no-window' : null
 }
 
+/** Whether this record was drawn from its ledger while nothing ran it, and no life is known since. */
+export function drawnWhileNothingRanIt(record: SessionRecord): boolean {
+  return (
+    record.phase === 'recorded' &&
+    record.meta !== null &&
+    'handover' in record.meta &&
+    record.meta.handover === 'recorded' &&
+    record.liveFrom !== null
+  )
+}
+
 export function createSessionRecord(sessionId: string): SessionRecord {
   // ONE state, held twice. A fresh session is at its own tail by definition, so the reading
   // projection and the control projection start out as the same object — which is the ordinary

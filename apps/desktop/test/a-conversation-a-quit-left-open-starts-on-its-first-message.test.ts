@@ -464,7 +464,7 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
    * started, running with no window, is taken for this window by the send and the words go —
    * ⛔ without a second start.
    */
-  it('🔴 (e) its PARENT’s message starts it first — then the person’s send takes it and the words go, with no second start', async () => {
+  it('🔴 (e) its PARENT’s message starts it first — the window that shows it holds it; handed back, the person’s send takes it and the words go, with no second start', async () => {
     // ⚑ `692`'s shape: a person's lead, and a child it started, both stopped by the quit. ⚑ D-016 ·
     // it starts the child by giving it a piece, whose brief is the child's first turn.
     const kid = 'kept-kid'
@@ -507,10 +507,14 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
       text: 'are you still there',
     })
     expect(said, JSON.stringify(said)).toMatchObject({ outcome: 'ok' })
+    // ⚑ It is on screen here, so this window holds it at once.
+    await waitFor(() => store.isLive(child), 'the window that shows it to hold it')
+    expect(await listed(child)).toBe('in-a-window')
+    // ⚑ The premise for the send: handed back, it runs with no window.
+    await store.release(child)
     expect(await listed(child)).toBe('unwatched')
     await letItSettle()
     const afterItStarted = launched.length
-    // ⚑ The premise: this window still draws it from its ledger.
     expect(store.get(child)?.phase).toBe('recorded')
 
     const wordsBeforeClaim = ledger.events(child).filter(({ event }) => event.type === 'user_turn')

@@ -323,6 +323,23 @@ describe('D-017b · a message from a conversation’s view goes where the host r
     return { id, atRelaunch }
   }
 
+  /**
+   * The conversation on screen starts with no window, as a wake or an agent's message starts it, and
+   * the person hands it back: a recorded view of one that runs with no window.
+   */
+  const startsAndIsHandedBack = async (
+    store: ReturnType<typeof openWindow>,
+    id: string,
+  ): Promise<void> => {
+    await host.resumeSession(id, null)
+    await waitFor(() => store.isLive(id), 'the window that shows it to hold it')
+    await store.release(id)
+    await waitFor(() => {
+      const meta = store.get(id)?.meta
+      return meta != null && 'handover' in meta && meta.handover === 'recorded'
+    }, 'the view to be drawn from its ledger')
+  }
+
   /** What the message came to, when it was not sent. */
   const refusedOf = (
     came: FirstMessageCameTo | null,
@@ -442,9 +459,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
       const { id } = await leftOpenByTheQuit()
       const store = openWindow()
       expect(await store.look(id)).toBe(id)
-      // Something starts it with no window, as a wake or an agent's message does, while this window
-      // still shows it as recorded.
-      await host.resumeSession(id, null)
+      await startsAndIsHandedBack(store, id)
       await thisAppsReopenDidNotHelp(id)
       expect(store.get(id)?.phase, 'the premise: a recorded view').toBe('recorded')
 
@@ -464,7 +479,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
         const { id } = await leftOpenByTheQuit({ provider })
         const store = openWindow()
         expect(await store.look(id)).toBe(id)
-        await host.resumeSession(id, null)
+        await startsAndIsHandedBack(store, id)
         expect(store.get(id)?.phase, 'the premise: a recorded view').toBe('recorded')
         const beforeClaim = launches.length
         const wordsBeforeClaim = turnsOf(id)
@@ -537,7 +552,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
       })
       stops.push(() => store.dispose())
       expect(await store.look(id)).toBe(id)
-      await host.resumeSession(id, null)
+      await startsAndIsHandedBack(store, id)
       const beforeClaim = launches.length
       const wordsBeforeClaim = turnsOf(id)
       expect(await store.claim(id)).toBe(true)
@@ -794,8 +809,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
       const id = await aConversationTheQuitStopped()
       const store = openWindow()
       expect(await store.look(id)).toBe(id)
-      // Something starts it with no window, as a delivery does, while this window shows it.
-      await host.resumeSession(id, null)
+      await startsAndIsHandedBack(store, id)
 
       const came = await store.startAndSend(id, 'status sister?', [])
 
@@ -809,7 +823,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
       const id = await aConversationTheQuitStopped()
       const store = openWindow()
       expect(await store.look(id)).toBe(id)
-      await host.resumeSession(id, null)
+      await startsAndIsHandedBack(store, id)
 
       await host.send(id, 'a reply from its helper', THE_APP_ITSELF)
 
@@ -820,7 +834,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
 
     /**
      * The view is left while it is read again: its window's looks again are held until `readOn`, and
-     * the start of a conversation it draws from its ledger is what makes it read again.
+     * handing the conversation back is what makes it read again.
      */
     const leftWhileReadAgain = async () => {
       const id = await aConversationTheQuitStopped()
@@ -838,6 +852,8 @@ describe('D-017b · a message from a conversation’s view goes where the host r
       stops.push(() => store.dispose())
       expect(await store.look(id)).toBe(id)
       await host.resumeSession(id, null)
+      await waitFor(() => store.isLive(id), 'the window that shows it to hold it')
+      await store.release(id)
       await waitFor(() => held.length > 0, 'the view to read it again')
       store.forget(id)
       expect(store.get(id), 'kept while it is read again').not.toBeNull()
