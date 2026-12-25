@@ -152,6 +152,7 @@ describe('shared skills at a Claude turn boundary', () => {
         builtInSkills,
         sharedSkillsRoot: join(home, 'skills'),
         scratchFolder: join(home, 'tmp', 'W52'),
+        agentFolder: join(home, 'agent'),
         approvalMode: 'ask' as const,
       }
       const handle =
@@ -172,7 +173,11 @@ describe('shared skills at a Claude turn boundary', () => {
       ).toContain(context.sharedSkillsRoot)
       // Cards 483 and 484: in Ask, each readable folder is added at launch, apart from the work folders.
       expect(handle.approval.effective).toBe('ask')
-      expect(options?.additionalDirectories).toEqual([join(home, 'kept'), join(home, 'replies')])
+      expect(options?.additionalDirectories).toEqual([
+        join(home, 'kept'),
+        join(home, 'replies'),
+        context.agentFolder,
+      ])
       fq.emit({
         ...init('sess_shared', home),
         plugins: [{ name: 'brobot', path: builtInSkills.root }],

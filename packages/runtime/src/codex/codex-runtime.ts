@@ -521,10 +521,10 @@ export class CodexSessionHandle implements SessionHandle {
     folders: readonly string[],
   ): readonly string[] {
     const roots = workRootsFor(approvalMode, [
-      ...new Set([
-        ...folders,
-        ...[this.sharedSkillsRoot, this.tempFolder].filter((one) => one !== undefined),
-      ]),
+      ...folders,
+      this.sharedSkillsRoot,
+      this.tempFolder,
+      this.agentFolder === this.cwd ? undefined : this.agentFolder,
     ])
     for (const root of roots) this.workFoldersSent.add(root)
     return roots
