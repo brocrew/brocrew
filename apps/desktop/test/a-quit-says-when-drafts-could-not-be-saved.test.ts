@@ -35,7 +35,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-async function aQuitWhoseDraftsFail(code: string) {
+async function aQuitWhoseDraftsFail(code: string, updating = false) {
   let failing = true
   const kept: unknown[] = []
   const drafts = createAppDrafts()
@@ -55,7 +55,7 @@ async function aQuitWhoseDraftsFail(code: string) {
     stopArchiveWork: () => {},
     closeAllSessions: async () => {},
     keepUnsentDrafts: drafts.theLastDraftSaves,
-    quitGivenUp: (error) => void drafts.askAboutUnsavedDrafts(error, quit),
+    quitGivenUp: (error) => void drafts.askAboutUnsavedDrafts(error, quit, updating),
     drainArchiveWork: async () => {},
     closeDatabase: () => {},
     quit: () => closed.resolve(),
@@ -104,6 +104,14 @@ it('closes without the drafts when the person says so', async () => {
   await app.closed
   expect(electron.shown).toHaveLength(1)
   expect(app.kept).toEqual([])
+})
+
+it('says the second choice updates, when the quit is for an update', async () => {
+  const app = await aQuitWhoseDraftsFail('SQLITE_BUSY', true)
+  electron.answers.push(() => 1)
+  app.quit()
+  await app.closed
+  expect(electron.shown[0]).toMatchObject({ buttons: ['Try again', 'Update without saving'] })
 })
 
 it('names a full disk only when the save failed for that', async () => {
