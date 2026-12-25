@@ -1,0 +1,53 @@
+name: Plugins at a start that goes wrong (after)
+on: { push: { branches: ['scratch/plugins-stay-after'] } }
+permissions: { contents: read, actions: read }
+env: { MODE: after, BROCREW_RELEASE_BUILD: '0', MAY_BLOCK: '1', NEW_VERSION: '0.1.43', OFFLINE_TOO: 'no' }
+jobs:
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 75
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - name: The app from this source
+        run: |
+          pnpm install --frozen-lockfile 2>&1 | tail -1
+          pnpm --filter @brobot2/desktop package:mac-beta --dir -c.extraMetadata.version=0.2.99 --publish never 2>&1 | tail -2
+          npm install --no-save --prefix walk playwright-core@1.56.1 | tail -1
+          ditto apps/desktop/dist/mac-arm64/BroCrew.app /Applications/BroCrew.app; echo "APP_EXE=/Applications/BroCrew.app/Contents/MacOS/BroCrew" >> "$GITHUB_ENV"
+      - if: env.MODE != 'before'
+        uses: actions/download-artifact@v5
+        with: { name: brobot-macos, run-id: 51632073572, github-token: '${{ github.token }}', path: '${{ runner.temp }}/b289' }
+      - if: env.MODE != 'before'
+        name: The two versions to go back to
+        run: |
+          cd "$RUNNER_TEMP"; find b289 -maxdepth 3 | head; mkdir -p /Applications/v289 /Applications/v282
+          curl -sSfL --retry 3 -o b282.dmg https://github.com/brocrew/brocrew/releases/download/v0.2.82/BroCrew-0.2.82-arm64.dmg
+          take() { case "$1" in *.dmg) hdiutil attach -nobrowse "$1" > /dev/null; V=$(ls -d /Volumes/BroCrew* | head -1); ditto "$V/BroCrew.app" "$2/BroCrew.app"; hdiutil detach "$V" > /dev/null;; *.zip) ditto -x -k "$1" "$2";; *) ditto "$1" "$2/BroCrew.app";; esac; }
+          F=$(find b289 -name '*.dmg' | head -1); [ -n "$F" ] || F=$(find b289 -name '*.zip' | head -1); [ -n "$F" ] || F=$(find b289 -name 'BroCrew.app' -maxdepth 4 | head -1); take "$F" /Applications/v289; take b282.dmg /Applications/v282
+          for V in 289 282; do E=/Applications/v$V/BroCrew.app/Contents/MacOS/BroCrew; ls "$E"; defaults read /Applications/v$V/BroCrew.app/Contents/Info CFBundleShortVersionString; echo "APP_0$V=$E" >> "$GITHUB_ENV"; done
+      - name: Today's list, and the same list with the Chrome of before
+        run: |
+          cd "$RUNNER_TEMP"; mkdir -p out; B=https://raw.githubusercontent.com/brocrew/brocrew; curl -sSf -o old-v1.json $B/main/plugins/catalogue.json; curl -sSf -o new-v2.json $B/main/plugins/catalogue-v2.json; curl -sSf -o was.json $B/13a52759d/plugins/catalogue-v2.json
+          node -e "const f=require('fs'),n=JSON.parse(f.readFileSync('new-v2.json')),w=JSON.parse(f.readFileSync('was.json')),c=(l)=>l.entries.findIndex((p)=>p.id==='chrome');console.log('LIST chrome',w.entries[c(w)].version,'->',n.entries[c(n)].version);n.entries[c(n)]=w.entries[c(w)];f.writeFileSync('old-v2.json',JSON.stringify(n,null,2)+'\n')"
+          for V in MOCK_LOG=turns.log OUT=out NEW_LIST_FLAG=new-list NODE_EXTRA_CA_CERTS=c.pem; do echo "${V%%=*}=$RUNNER_TEMP/${V#*=}" >> "$GITHUB_ENV"; done
+          H=raw.githubusercontent.com; openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$H" -addext "subjectAltName=DNS:$H" -keyout k.pem -out c.pem 2>/dev/null
+          sudo mkdir -p /etc/codex; echo 'openai_base_url = "http://127.0.0.1:8765/v1"' | sudo tee /etc/codex/config.toml
+      - run: |
+          N=$(command -v node); sudo "$N" walk/lists.mjs "$RUNNER_TEMP" "$NEW_LIST_FLAG" & node walk/mock.mjs 8765 "$MOCK_LOG" & sleep 2; node walk/walk.mjs
+      - name: The new app and an older one at the same time, with fresh data
+        if: always() && env.MODE != 'before'
+        run: |
+          mkdir -p "$RUNNER_TEMP/out/logs-1"; cp "$HOME/Library/Application Support/@brobot2/desktop/logs/"*.log "$RUNNER_TEMP/out/logs-1/" || true
+          sudo sh -c 'grep -v github /etc/hosts > /tmp/h; cat /tmp/h > /etc/hosts; dscacheutil -flushcache'; mv "$HOME/Library/Application Support/@brobot2" "$RUNNER_TEMP/first-walk"
+          (echo > /dev/tcp/127.0.0.1/8765) 2>/dev/null || { node walk/mock.mjs 8765 "$MOCK_LOG" & sleep 2; }
+          OUT="$RUNNER_TEMP/out/side" node walk/side-walk.mjs
+      - if: always()
+        run: cp "$HOME/Library/Application Support/@brobot2/desktop/logs/"*.log "$RUNNER_TEMP/out/" 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'plugins-stay-after', path: '${{ runner.temp }}/out' }
