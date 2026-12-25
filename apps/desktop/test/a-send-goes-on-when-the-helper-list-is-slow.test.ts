@@ -39,8 +39,7 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
       close: () => reads.windowReader!.close(),
     },
   })
-  // A giver with a helper holding open work: once the giver's own list is read, the helper's would
-  // be asked for next.
+  // A giver with a helper holding open work.
   const giver = await world.aPersonOpens(host, 'giver')
   acceptedGive(await world.gives(host, giver, 'helper'))
   await pollUntil(
@@ -68,7 +67,7 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
     expect(whatThisAppAdded(words)).toContain('list_tasks shows the work you gave.')
     expect(words).not.toContain(TURN_BLOCK_WORDS.helpersHeading)
     expect(words).not.toContain(TURN_BLOCK_WORDS.nobody)
-    // The held read ends after the limit: the helper's list, which would be asked for next, is not.
+    // The held read ends after the limit: nothing more is asked, and no second round begins.
     release()
     await new Promise((resolve) => setTimeout(resolve, 200))
     expect(asked).toEqual([[giver]])

@@ -125,6 +125,8 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('pieces-given'),
       givers: conversationIds.min(1),
+      /** Also what the holders of that open work gave, so one read answers both. */
+      andTheirHolders: z.literal(true).optional(),
       reuse: foldReuse.optional(),
     })
     .strict(),

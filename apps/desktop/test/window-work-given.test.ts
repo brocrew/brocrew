@@ -566,7 +566,7 @@ it('prepares footer facts through the worker, with no given work folded on main'
   expect(foldedOnMain).not.toHaveBeenCalled()
 }, 60_000)
 
-it('asks for the open work of everybody it needs in two reads, however many helpers there are', async () => {
+it('asks for all the open work a footer needs in one read, however many helpers there are', async () => {
   const f = fixture()
   const helpers = Array.from({ length: 12 }, (_, at) => `helper-${String(at).padStart(2, '0')}`)
   for (const [at, helper] of helpers.entries()) {
@@ -603,16 +603,55 @@ it('asks for the open work of everybody it needs in two reads, however many help
     { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
     null,
   )
-  expect(asked.map((query) => (query.kind === 'pieces-given' ? query.givers : query.kind))).toEqual(
-    [['giver'], ['holder', ...helpers]],
-  )
-  expect(asked.every((query) => 'reuse' in query && query.reuse !== undefined)).toBe(true)
+  expect(asked).toEqual([
+    { kind: 'pieces-given', givers: ['giver'], andTheirHolders: true, reuse: expect.anything() },
+  ])
   expect(facts.helpersIncomplete).toBe(false)
   expect(facts.helpers.map((row) => row.piece)).toEqual([
     'given',
     ...helpers.map((helper) => `open-${helper}`),
   ])
-  expect(opened.mock.calls.some(([owner]) => owner.startsWith('done-'))).toBe(false)
+  // Main opens the holders of its open work and nobody below or behind them.
+  expect([...new Set(opened.mock.calls.map(([owner]) => owner))].sort()).toEqual(
+    ['giver', 'holder', ...helpers].sort(),
+  )
+
+  // A holder that took another's place: what that one gave is asked for as well, all in one more read.
+  give(f, 'given-before', 1, 'Given before the change of place', 'done-0', 'helper-00-own')
+  const standsFor = host['deliveryAndWindow'].theIdsItStandsFor.bind(host['deliveryAndWindow'])
+  vi.spyOn(host['deliveryAndWindow'], 'theIdsItStandsFor').mockImplementation((id) =>
+    id === 'helper-00' ? ['helper-00', 'helper-00-own'] : standsFor(id),
+  )
+  asked.length = 0
+  const again = await host['prepareTurnBlock'](
+    { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
+    null,
+  )
+  expect(asked.map((query) => (query.kind === 'pieces-given' ? query.givers : query.kind))).toEqual(
+    [['giver'], ['helper-00-own']],
+  )
+  expect(again.facts.helpers).toEqual(facts.helpers.map((row) => expect.objectContaining({ piece: row.piece })))
+  expect(again.facts.helpersIncomplete).toBe(false)
+})
+
+it('says a footer is incomplete when a row of a ledger it gave work to cannot be read', async () => {
+  const f = fixture()
+  const engine = new WindowReadEngine(f.file)
+  const { host } = hostWith(f, {
+    read: async (query) => engine.read(query),
+    close: async () => engine.close(),
+  })
+  const session = { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0]
+  expect((await host['prepareTurnBlock'](session, null)).facts.helpersIncomplete).toBe(false)
+  f.db
+    .prepare(
+      `INSERT INTO events (id,session_id,generation,ordinal,type,payload,created_at)
+     VALUES ('bad','holder',0,?,'work_given','{',4)`,
+    )
+    .run(f.store.nextOrdinal('holder'))
+  f.store.checkCommitted()
+  const { facts } = await host['prepareTurnBlock'](session, null)
+  expect(facts).toMatchObject({ helpersIncomplete: true, nobodyWaiting: false })
 })
 
 it('discards the whole prepared footer after two moving snapshots', async () => {

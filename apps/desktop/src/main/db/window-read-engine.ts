@@ -740,11 +740,17 @@ export class WindowReadEngine {
         // work only, without briefs, as the start notice reads it.
         result = {
           kind: 'pieces-given',
-          pieces: counted((unread) =>
-            query.givers.flatMap((giver) =>
-              store.piecesGivenBy(giver, unread, 'open').map(withoutBrief),
-            ),
-          ),
+          pieces: counted((unread) => {
+            const openOf = (givers: readonly string[]) =>
+              givers.flatMap((giver) =>
+                store.piecesGivenBy(giver, unread, 'open').map(withoutBrief),
+              )
+            const open = openOf(query.givers)
+            if (query.andTheirHolders !== true) return open
+            const holders = new Set(open.map((piece) => piece.owner))
+            for (const giver of query.givers) holders.delete(giver)
+            return [...open, ...openOf([...holders])]
+          }),
         }
       } else if (query.kind === 'board-given') {
         // Each giver's fold reads every ledger it gave to: here, and only what the board can show

@@ -33,9 +33,14 @@ export function footerCandidateReads(
         if (query.kind !== 'pieces-given') throw new WindowReadUnavailable()
         return {
           kind: 'pieces-given',
-          pieces: counted((unread) =>
-            query.givers.flatMap((giver) => store.piecesGivenBy(giver, unread, 'open')),
-          ),
+          pieces: counted((unread) => {
+            const openOf = (givers: readonly string[]) =>
+              givers.flatMap((giver) => store.piecesGivenBy(giver, unread, 'open'))
+            const open = openOf(query.givers)
+            const holders = new Set(query.andTheirHolders ? open.map((piece) => piece.owner) : [])
+            for (const giver of query.givers) holders.delete(giver)
+            return [...open, ...openOf([...holders])]
+          }),
         }
       },
       close: async () => {},
