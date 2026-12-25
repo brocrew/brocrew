@@ -739,6 +739,8 @@ export function createRemoteRuntime(
     }
     let attached = false
     try {
+      // The ages count from about now; a long answer can be on its way for minutes.
+      const asked = Date.now()
       const { state, released, ago, ...status } = await link.ask<
         RemoteTurnStatus & {
           state?: RemoteSessionState
@@ -747,8 +749,7 @@ export function createRemoteRuntime(
           ago?: readonly number[]
         }
       >('turn.reconnect', { key, keepsRequests: true, received: prior?.received ?? 0 })
-      const now = Date.now()
-      ago?.forEach((ms, index) => happened.set(status.events![index]!, Math.round(now - ms)))
+      ago?.forEach((ms, index) => happened.set(status.events![index]!, Math.round(asked - ms)))
       if (released !== undefined) {
         session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
         prior?.dispose?.()
