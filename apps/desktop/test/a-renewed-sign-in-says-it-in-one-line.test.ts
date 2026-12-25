@@ -218,9 +218,7 @@ describe('the rows of a sign-in this app renewed fold into its one line', () => 
       changed,
       ev({ ...CARRIES_ON, carriedOnAfterAccountChange: true }),
     )
-    expect(rowsSaid(state)).toContain('Codex sign-in changed. The agent is carrying on.')
-    expect(rowsSaid(state).join(' ')).not.toContain('send again')
-    expect(rowsSaid(state).join(' ')).not.toContain('sign-in renewed.')
+    expect(rowsSaid(state)).toEqual(['Codex sign-in changed. The agent is carrying on.'])
     expect(turns(state)).toBe(1)
   })
 
@@ -228,6 +226,9 @@ describe('the rows of a sign-in this app renewed fold into its one line', () => 
     const changed = ev({ type: 'reopened', because: 'the-sign-in-was-renewed' })
     const state = folded(STARTED, ASKED, REFUSED, FAILED, changed, CARRIES_ON)
     expect(rowsSaid(state)).toContain(REOPENED_ON_A_RENEWED_SIGN_IN)
+    const refusal = rowsSaid(folded(STARTED, ASKED, REFUSED))[0]
+    expect(refusal).toContain('sign-in')
+    expect(rowsSaid(state)).toContain(refusal)
     expect(rowsSaid(state).join(' ')).not.toContain('The agent is carrying on.')
   })
 
@@ -246,8 +247,7 @@ describe('the rows of a sign-in this app renewed fold into its one line', () => 
       changed,
       ev({ ...CARRIES_ON, carriedOnAfterAccountChange: true }),
     )
-    expect(rowsSaid(state)).toContain('Claude sign-in changed. The agent is carrying on.')
-    expect(rowsSaid(state).join(' ')).not.toContain('send again')
+    expect(rowsSaid(state)).toEqual(['Claude sign-in changed. The agent is carrying on.'])
   })
 
   it('🔴 renewed, and the agent carried on: one line, nothing to do', () => {
