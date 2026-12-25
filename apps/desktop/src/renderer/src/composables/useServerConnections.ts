@@ -4,6 +4,9 @@ import type { useClientProviders } from '../client-provider/injection'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
 import { signInFact } from './useProfileSignIn'
 
+/** Removed here: a read of one since then has said it is gone, which is not so once added again. */
+const removed = new Set<string>()
+
 /** The own reading of each connection checked on its own, such as a server, asked when listed. */
 export function useServerConnections(
   client: ReturnType<typeof useClientProviders>,
@@ -35,6 +38,8 @@ export function useServerConnections(
         )
         return own
       })!
+      // Forgotten before the check, which is then the newer answer.
+      if (removed.delete(connectionId)) access.auth.value = null
       void access.check()
       kept = { access, scope }
       held.set(connectionId, kept)
@@ -43,12 +48,11 @@ export function useServerConnections(
   }
   /** A connection no longer listed keeps nothing, so added again it is checked afresh. */
   function keepOnly(listed: readonly { readonly id: string }[]): void {
-    for (const [id, { access, scope }] of held) {
+    for (const [id, { scope }] of held) {
       if (listed.some((one) => one.id === id)) continue
       scope.stop()
-      // Newer than a check still out, whose late answer is then not taken.
-      access.auth.value = null
       held.delete(id)
+      removed.add(id)
     }
   }
   onBeforeUnmount(() => held.forEach(({ scope }) => scope.stop()))

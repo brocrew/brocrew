@@ -1,7 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import type { ConnectionView } from '../../src/shared/connection-views'
-import type { AuthState } from '../../src/shared/runtime-ipc'
+import { DEFAULT_PROFILE_ID, type AuthState } from '../../src/shared/runtime-ipc'
+import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
+import { signInFact } from '../../src/renderer/src/composables/useProfileSignIn'
+import { observe, ticketFor } from '../../src/renderer/src/lib/sign-in-gesture'
 import { connectionKindFixtures, serverKindFixture } from '../../look/fixtures/connection-reads'
 import { providersBridge } from '../../look/fixtures/providers'
 import { connectionsCardCleanUp, mountConnections, settle } from './connections-card.fixture'
@@ -190,6 +193,16 @@ it('a server removed while it is set up is set up afresh when added again', asyn
   inPane('server-remove-confirm')!.click()
   await settle()
   expect(inPane('connection-status')).toBeNull()
+  // A read of the removed connection, as of its model list, writes what it was answered.
+  const fact = signInFact(
+    { provider: 'codex', profileId: DEFAULT_PROFILE_ID, connectionId: server.id },
+    desktopProviderApi,
+  )
+  observe(fact, ticketFor(fact), {
+    state: 'unknown',
+    server: 'cannot-connect',
+    reason: 'This connection was removed.',
+  })
 
   there = true
   listChanged()
