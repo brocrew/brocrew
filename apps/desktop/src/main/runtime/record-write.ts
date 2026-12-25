@@ -8,3 +8,12 @@ export class RecordWriteFailed extends Error {
     this.name = 'RecordWriteFailed'
   }
 }
+
+/** Whether there was no room or no way to write just then, so that the same write can go in later. */
+export function canBeWrittenLater({ cause }: RecordWriteFailed): boolean {
+  const code = (cause as { code?: unknown } | null)?.code
+  return (
+    typeof code === 'string' &&
+    /^SQLITE_(FULL|IOERR|BUSY|LOCKED|READONLY|CANTOPEN|NOMEM)/.test(code)
+  )
+}

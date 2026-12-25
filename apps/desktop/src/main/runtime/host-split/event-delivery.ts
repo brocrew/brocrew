@@ -13,13 +13,14 @@ import type { CompactionRequest } from '../compact-conversation'
 import { CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import { toWireEvent } from '../event-wire'
 import { promptUpdatesFor } from '../kept-prompt-start'
-import { RecordWriteFailed } from '../record-write'
+import { canBeWrittenLater, RecordWriteFailed } from '../record-write'
 import { receiptStamp } from '../schedule-evidence'
 import type { SessionEnding, WhatAFailedTurnWasFor } from '../session-disclosures'
 import { couldNotStart, stoppedUnexpectedly } from '../session-unavailable'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import {
   happenedAt,
+  isToldAgain,
   RemoteSessionDisconnected,
   rowOfEvent,
   wasStored,
@@ -174,6 +175,8 @@ export class EventDelivery {
           if (pending !== undefined) await pending
         }
       }
+      // It is over there, but not all it said is in the record yet: it is met again for the rest.
+      disconnected = session.liveness.current.state === 'disconnected'
     } catch (error) {
       if (
         error instanceof RemoteSessionDisconnected &&
@@ -185,6 +188,9 @@ export class EventDelivery {
         console.warn(
           `server conversation ${session.id} lost its link to the server, shown as Disconnected until it is met again: ${errorMessage(error)}`,
         )
+        // Its server is there: what is wrong is said beside it.
+        if (error.cause instanceof RecordWriteFailed)
+          session.itsServerSaid = { detail: error.message }
         session.liveness.disconnect()
         this.host.stateMayHaveMoved(session.id)
         return
@@ -211,6 +217,13 @@ export class EventDelivery {
     try {
       this.deliverEvent(session, given, errors)
       if (given.type === 'turn') this.host.confirmedTurn(session)
+    } catch (error) {
+      // Its server tells it again, so what comes after it is not written before it.
+      if (error instanceof RecordWriteFailed && canBeWrittenLater(error) && isToldAgain(given)) {
+        errors.length = 0
+        throw new RemoteSessionDisconnected(error)
+      }
+      throw error
     } finally {
       this.host.setDeliveryFailures(previous)
       if (previous?.session === session) previous.errors.push(...errors)
@@ -471,15 +484,18 @@ export class EventDelivery {
     }
     session.workAncestry.remember({ event: wire, ordinal, at })
     if (wire.type === 'conversation_reset') session.workAncestryAfter = ordinal
-    keepGoing(() => {
-      const row = rowOfEvent(event)
+    const row = rowOfEvent(event)
+    try {
       this.host.record(session, () =>
         this.deps.store.append(session.id, ordinal, wire, at, ...(row === undefined ? [] : [row])),
       )
       wasStored(event)
       this.host.rememberLedgerOrdinal(session, ordinal)
       this.host.aScheduleRowWasKept(session.id, ordinal, wire, at)
-    }, undefined)
+    } catch (error) {
+      if (!(error instanceof RecordWriteFailed)) throw error
+      if (row !== undefined && canBeWrittenLater(error)) throw error
+    }
     if (cutByALimit !== null && event.type === 'turn' && event.limit !== undefined) {
       this.host.keepWhatALimitCut(session, cutByALimit, event.limit)
     }

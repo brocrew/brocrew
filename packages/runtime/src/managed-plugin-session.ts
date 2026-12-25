@@ -9,6 +9,7 @@ import { managedPluginHttpServers, sameManagedRoute } from './managed-plugin-mcp
 import { AsyncQueue } from './internal/async-queue'
 import { ManagedPluginOwnership } from './managed-plugin-ownership'
 import { RejectedSessionLaunch } from './rejected-session-launch'
+import type { RemoteCalls } from './remote/runtime'
 import { RemoteSessionDisconnected } from './remote/errors'
 import {
   ManagedPluginFailure,
@@ -294,6 +295,8 @@ export function withManagedPluginAttachments(
         settings.planModeEnded = value === false
       } else settings[field] = value
     }
+    let lettingGo: Promise<unknown> | undefined
+    const letGoOfPlugins = () => (lettingGo ??= bounded(source.close()).catch(() => undefined))
     function listen(handle: SessionHandle) {
       const current = ++generation
       void (async () => {
@@ -319,9 +322,11 @@ export function withManagedPluginAttachments(
         } catch (error) {
           // The provider's normalized events own its error reporting. A lost link to its host is
           // not the provider's: it passes on, so the conversation reads as disconnected. Whoever
-          // meets the conversation again brings its plugins anew, so these are let go here.
+          // meets the conversation again brings its plugins anew, so these are let go here; where
+          // the link still holds, with the calls its agent makes there.
           if (current === generation && error instanceof RemoteSessionDisconnected) {
-            void bounded(source.close()).catch(() => undefined)
+            const { letsGoWithItsCalls } = handle as Partial<RemoteCalls>
+            if (letsGoWithItsCalls?.call(handle, letGoOfPlugins) !== true) void letGoOfPlugins()
             events.fail(error)
           }
         } finally {
@@ -624,7 +629,7 @@ export function withManagedPluginAttachments(
                 await ownership.closeAll(...args)
               } finally {
                 ownership.seal()
-                await bounded(source.close()).catch(() => undefined)
+                await letGoOfPlugins()
                 events.close()
               }
             })())

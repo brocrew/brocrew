@@ -45,6 +45,13 @@ export class AsyncQueue<T> implements AsyncIterable<T> {
     for (const waiter of this.waiters.splice(0)) waiter.reject(error)
   }
 
+  /** It fails now, and what still waits in it is not given out any more. */
+  abandon(error: unknown): void {
+    this.buffer.length = 0
+    this.ended = false
+    this.fail(error)
+  }
+
   /** The normal end: iteration finishes once the buffer drains. */
   close(): void {
     if (this.ended) return
