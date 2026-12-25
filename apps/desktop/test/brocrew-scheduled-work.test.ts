@@ -541,8 +541,18 @@ describe('BroCrew scheduled work', () => {
         .ledger(target)
         .filter((event) => event.type === 'user_turn' && event.sent?.includes(title))
     await waitFor(() => reminderTurns().length > 0, 'the queued reminder to reach the provider')
-    expect(world.store.messagesWaitingIn(target)).toHaveLength(0)
+    await waitFor(
+      () => world.store.messagesWaitingIn(target).length === 0,
+      'the new message to follow the reminder',
+    )
     expect(reminderTurns()).toHaveLength(1)
+    const went = world
+      .ledger(target)
+      .flatMap((event) => (event.type === 'user_turn' ? [event.sent ?? event.text] : []))
+      .filter((words) => words.includes(title) || words.includes('Continue with the figures.'))
+    expect(went).toHaveLength(2)
+    expect(went[0]).toContain(title)
+    expect(went[1]).toContain('Continue with the figures.')
     expect(notices).toEqual(['Scheduled delivery queued. Choose a connection and model.'])
   })
 
