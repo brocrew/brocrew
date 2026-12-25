@@ -192,6 +192,33 @@ describe.each(['codex', 'claude'] as const)(
       interrupt.mockRestore()
     })
 
+    it.each([false, true])(
+      'Stop now under it takes it back and stops the turn once the server is back, the server being asked: %s',
+      async (beingAsked) => {
+        const interrupt = vi.spyOn(FakeSessionHandle.prototype, 'interrupt')
+        const answer = deferredRelease()
+        try {
+          if (beingAsked) {
+            made.holdStatusReply(() => answer.promise)
+            made.nextLink()
+          }
+          const checked = beingAsked ? app.checkServerStatus(sessionId, sink) : undefined
+          const messageId = waiting()[0]!.messageId
+          await command({ kind: 'takeBackAndStop', sessionId, messageId })
+          expect(waiting()).toEqual([])
+          expect(made.world.store.lastAskToStop(sessionId)).toMatchObject({ by: 'a-person' })
+          expect(interrupt).not.toHaveBeenCalled()
+          answer.release()
+          await (checked ?? serverIsBack())
+          await vi.waitFor(() => expect(interrupt).toHaveBeenCalledOnce())
+          expect(send).not.toHaveBeenCalled()
+        } finally {
+          answer.release()
+          interrupt.mockRestore()
+        }
+      },
+    )
+
     it.each(['stopTurns', 'endProcesses'] as const)(
       '%s stops the turn once the server is back, and what waits goes in after Resume',
       async (act) => {
