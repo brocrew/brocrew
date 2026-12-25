@@ -39,30 +39,37 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
   const turns = (conversation: string) =>
     world.ledger(conversation).filter((event) => event.type === 'turn').length
 
-  const saidTo = (conversation: string): string[] =>
+  /** Told now: a turn of its own that this app starts, for a cancellation with a reason. */
+  const toldAtOnce = (conversation: string) =>
     world
       .ledger(conversation)
       .flatMap((event) =>
-        event.type === 'user_turn' && event.text.startsWith('I cancelled') ? [event.text] : [],
+        event.type === 'user_turn' && event.appNotice === 'a-schedule-cancelled-with-a-reason'
+          ? [{ text: event.text, attribution: event.attribution }]
+          : [],
       )
+  const fromTheApp = (text: RegExp) => ({
+    text: expect.stringMatching(text),
+    attribution: 'app_authored',
+  })
 
-  it('with a reason, tells the one it was for at once, as the person, and its maker without waking it', async () => {
+  it('with a reason, the app tells the one it was for at once and its maker without waking it', async () => {
     const maker = await world.opens('maker')
     const other = await world.opens('other')
     const id = await scheduled(maker, other)
     const before = turns(maker)
 
     expect(await byAPerson(id, '  We talk every day now.  ')).toBe(true)
-    await waitFor(() => saidTo(other).length > 0, 'the one it was for to take it')
+    await waitFor(() => toldAtOnce(other).length > 0, 'the one it was for to take it')
     await settle()
 
-    expect(saidTo(other)).toEqual([
-      expect.stringMatching(
-        /^I cancelled the reminder “Team check” that .+ made for you \(every 2 hours\)\.\n\nWe talk every day now\.$/,
+    expect(toldAtOnce(other)).toEqual([
+      fromTheApp(
+        /^A person cancelled the reminder “Team check” that .+ made for you \(every 2 hours\)\. Reason: We talk every day now\.$/,
       ),
     ])
     expect(heard(other)).toEqual([])
-    expect(saidTo(maker)).toEqual([])
+    expect(toldAtOnce(maker)).toEqual([])
     expect(turns(maker)).toBe(before)
     expect(heard(maker)).toEqual([
       expect.stringMatching(
@@ -76,10 +83,12 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
     const id = await scheduled(maker, 'this-conversation')
 
     expect(await byAPerson(id, 'We talk every day now.')).toBe(true)
-    await waitFor(() => saidTo(maker).length > 0, 'the maker to take it')
+    await waitFor(() => toldAtOnce(maker).length > 0, 'the maker to take it')
 
-    expect(saidTo(maker)).toEqual([
-      'I cancelled your reminder “Team check” (every 2 hours).\n\nWe talk every day now.',
+    expect(toldAtOnce(maker)).toEqual([
+      fromTheApp(
+        /^A person cancelled your reminder “Team check” \(every 2 hours\)\. Reason: We talk every day now\.$/,
+      ),
     ])
     expect(heard(maker)).toEqual([])
   })
@@ -95,7 +104,7 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
     await settle()
 
     expect(turns(other)).toBe(before)
-    expect(saidTo(other)).toEqual([])
+    expect(toldAtOnce(other)).toEqual([])
     expect(heard(other)).toEqual([expect.stringMatching(/made for you .+ Reason: Not needed\.$/)])
   })
 
@@ -134,7 +143,24 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
     expect(heard(maker)).toHaveLength(1)
   })
 
-  it('tells the one it was for when its maker cancels it, and tells the maker nothing', async () => {
+  it('when its maker cancels it with a reason, tells the one it was for at once, naming who', async () => {
+    const maker = await world.opens('maker')
+    const other = await world.opens('other')
+    const id = await scheduled(maker, other)
+
+    await tool(maker, 'cancel_schedule').call({ id, reason: 'I check it myself now.' })
+    await waitFor(() => toldAtOnce(other).length > 0, 'the one it was for to take it')
+    await settle()
+
+    expect(toldAtOnce(other)).toEqual([
+      fromTheApp(
+        /^(?!A person).+ cancelled the reminder “Team check” that it made for you \(every 2 hours\)\. Reason: I check it myself now\.$/,
+      ),
+    ])
+    expect([...toldAtOnce(maker), ...heard(maker)]).toEqual([])
+  })
+
+  it('when its maker cancels it without one, the one it was for reads it with its next input', async () => {
     const maker = await world.opens('maker')
     const other = await world.opens('other')
     const id = await scheduled(maker, other)
@@ -142,6 +168,7 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
     await tool(maker, 'cancel_schedule').call({ id })
     await settle()
 
+    expect(toldAtOnce(other)).toEqual([])
     expect(heard(maker)).toEqual([])
     expect(heard(other)).toEqual([
       expect.stringMatching(
@@ -154,15 +181,32 @@ describe('a cancelled schedule is heard by the conversations that relied on it',
     const maker = await world.opens('maker')
     const id = await scheduled(maker, 'this-conversation')
 
-    await tool(maker, 'cancel_schedule').call({ id })
+    await tool(maker, 'cancel_schedule').call({ id, reason: 'Done.' })
     await settle()
 
-    expect(heard(maker)).toEqual([])
+    expect([...toldAtOnce(maker), ...heard(maker)]).toEqual([])
+  })
+
+  it('shows the person, where it was made, that an agent cancelled a reminder meant for them', async () => {
+    const maker = await world.opens('maker')
+    const id = await scheduled(maker, 'a-person')
+    const before = turns(maker)
+
+    await tool(maker, 'cancel_schedule').call({ id, reason: 'The meeting moved.' })
+    await settle()
+
+    expect(turns(maker)).toBe(before)
+    expect(toldAtOnce(maker)).toEqual([])
+    expect(heard(maker)).toEqual([
+      expect.stringMatching(
+        /^.+ cancelled the reminder “Team check” meant for the person \(every 2 hours\)\. Reason: The meeting moved\.$/,
+      ),
+    ])
   })
 })
 
 it.each(['codex', 'claude'] as const)(
-  'a reason given while the server is away goes in as the person’s words once it is back: %s',
+  'a reason given while the server is away reaches its agent once that is back: %s',
   async (provider) => {
     const made = fixture('normal', [], undefined, provider)
     const { store } = made.world
@@ -200,7 +244,8 @@ it.each(['codex', 'claude'] as const)(
       made.nextLink()
       await app.checkServerStatus(sessionId, sink)
       await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
-      expect(sent.mock.calls[0]![0]).toContain('No longer needed.')
+      expect(sent.mock.calls[0]![0]).toContain('A person cancelled your reminder “Team check”')
+      expect(sent.mock.calls[0]![0]).toContain('Reason: No longer needed.')
       expect(store.messagesWaitingIn(sessionId)).toEqual([])
     } finally {
       await app.recordOpenForQuit()

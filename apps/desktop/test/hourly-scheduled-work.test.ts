@@ -89,7 +89,7 @@ describe('one schedule repeats every N hours', () => {
           ),
       ).toHaveLength(2)
     }
-    expect(world.host.cancelScheduledWork(row.id, world.window)).toBe(true)
+    expect(world.host.cancelScheduledWork(row.id)).toBe(true)
     world.clock += 4 * HOUR
     check()
     expect(read()[0]?.lastDelivery?.dueAt).toBe(start + 8 * HOUR)
