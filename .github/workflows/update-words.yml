@@ -1,0 +1,60 @@
+# Scratch (never merged): what the window says after "Restart to update", for two builds and two kinds of install.
+name: Update words walk (Windows)
+on:
+  push:
+    tags: ['update-words-walk-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  walk:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - { label: before, run: '51744829292', kind: per-user }
+          - { label: before, run: '51744829292', kind: all-users }
+          - { label: after, run: '51744832943', kind: per-user }
+          - { label: after, run: '51744832943', kind: all-users }
+          - { label: after-drafts, run: '51744832943', kind: per-user, lock: '--lock' }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: src
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: The build
+        uses: actions/download-artifact@v4
+        with:
+          name: brobot2-windows
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+          path: C:\uw\artifact
+      - name: What came in
+        shell: bash
+        run: |
+          set -euo pipefail
+          find /c/uw/artifact -maxdepth 2 | head -20
+          cp "$(find /c/uw/artifact -name '*.exe' | head -1)" /c/uw/in.exe
+          sha256sum /c/uw/in.exe
+      - name: Walk
+        timeout-minutes: 20
+        shell: pwsh
+        run: node walk/words.mjs --installer C:\uw\in.exe --kind ${{ matrix.kind }} --label ${{ matrix.label }} ${{ matrix.lock }} --evidence C:\uw\out
+      - name: Keep what was seen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: words-${{ matrix.label }}-${{ matrix.kind }}
+          path: C:\uw\out
+          if-no-files-found: warn
+          retention-days: 7
