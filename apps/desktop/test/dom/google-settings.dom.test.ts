@@ -141,7 +141,7 @@ it('shows each linked account and what it allows, with the button to add another
   )
   expect(p.text('#connect')).toBe('Add another account')
   expect(p.doc.querySelector<HTMLElement>('#attention-section')!.hidden).toBe(true)
-  expect(p.text('#help')).toContain('never send')
+  expect(p.text('#help')).toContain('no tool for sending')
   expect(p.doc.documentElement.scrollWidth).toBeLessThanOrEqual(p.doc.documentElement.clientWidth)
 })
 
