@@ -155,7 +155,10 @@ it('a server removed while it is set up is set up afresh when added again', asyn
   providersBridge()
   const server = { ...SERVER, id: 'codex:fictional-server-removed-mid-set-up' }
   let there = true
-  let listChanged = () => {}
+  const listeners = new Set<(message: { what: string; provider: string }) => void>()
+  const listChanged = () => {
+    for (const heard of listeners) heard({ what: 'connections', provider: 'codex' })
+  }
   const answers: ((said: AuthState) => void)[] = []
   const checks = vi.fn((input: { connectionId?: string }) =>
     input.connectionId === server.id
@@ -171,8 +174,8 @@ it('a server removed while it is set up is set up afresh when added again', asyn
       listChanged()
     },
     onProvidersChanged: (heard: (message: { what: string; provider: string }) => void) => {
-      listChanged = () => heard({ what: 'connections', provider: 'codex' })
-      return () => {}
+      listeners.add(heard)
+      return () => listeners.delete(heard)
     },
   })
   const m = mountConnections('codex')
