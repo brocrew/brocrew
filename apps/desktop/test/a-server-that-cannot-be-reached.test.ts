@@ -96,7 +96,7 @@ it('a message that has to start a conversation again on a server that is down is
     })
     expect(kept.text).toContain(SAID_NOT_STARTED)
     expect(kept.text).toContain(
-      "BroCrew tries once to start it when the server is back, and delivers this then. If that fails, or BroCrew restarts first, this is kept and goes with the next message to W2, so don't send it again.",
+      "BroCrew starts it and delivers this once the server can be reached. If that fails, or BroCrew restarts first, this is kept and goes at the latest with the next message to W2, so don't send it again.",
     )
   }))
 
@@ -123,7 +123,7 @@ it('a give that starts a new conversation on a server that is down says why, and
     expect(given.text).toContain(SAID_NOT_STARTED)
     expect(given.text).toContain(DENIED)
     expect(given.text).toContain(
-      "BroCrew tries once to start it when the server is back. If that fails, or BroCrew restarts first, the next message to this address starts it, so don't give it again.",
+      "BroCrew starts it once the server can be reached. If that fails, or BroCrew restarts first, the next message to this address starts it, so don't give it again.",
     )
 
     // Back up, and before the app's own check a message to that address starts it: it takes the
