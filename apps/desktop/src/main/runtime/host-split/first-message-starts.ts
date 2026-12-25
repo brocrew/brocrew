@@ -36,6 +36,8 @@ import type { AgentMessageKind } from '../../../shared/work-report-contracts'
 import type { ReopenedEvent } from '../../../shared/conversation-events'
 import type { SessionStore } from '../../db/session-store'
 import type { ReopenAndAttach } from './reopen-and-attach'
+import type { QueuedDeliveries } from './queued-deliveries'
+import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS } from './whose-words'
 
 /** What FirstMessageStarts reaches in RuntimeHost, each read only when called. */
 interface FirstMessageStartsHost {
@@ -61,6 +63,7 @@ interface FirstMessageStartsHost {
         }
     ) & { readonly onAStop?: 'start-it-again' },
   ): Promise<WordsKeptForItsStart | void>
+  queueAs: QueuedDeliveries['queueAs']
   recordedHandover(sessionId: string, sink: RuntimeEventSink): ResumedSession
   attachHeldSession: ReopenAndAttach['attachHeldSession']
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
@@ -155,10 +158,7 @@ export class FirstMessageStarts {
         if (slot?.session != null && !onItsWayOut(slot) && !mayControl(slot, sink)) {
           const session = slot.session
           try {
-            await this.host.sendAs(at, text, sink, attachments, {
-              facts: {},
-              ifItLosesTheRace: 'hold-it',
-            })
+            await this.sendBehindWhatWaits(at, text, sink, attachments)
             return { sent: this.host.recordedHandover(at, sink) }
           } catch (error) {
             const current = this.host.slots().get(at)
@@ -203,6 +203,33 @@ export class FirstMessageStarts {
     }
   }
 
+  /** What waits here was written first and is only now being prepared, so this message goes after it. */
+  private async sendBehindWhatWaits(
+    sessionId: string,
+    text: string,
+    sink: RuntimeEventSink,
+    attachments: readonly HandedPath[],
+  ): Promise<void> {
+    const session = this.host.slots().get(sessionId)?.session ?? null
+    if (session === null || !somethingRunnableIsHeld(session)) {
+      await this.host.sendAs(sessionId, text, sink, attachments, {
+        facts: {},
+        ifItLosesTheRace: 'hold-it',
+      })
+      return
+    }
+    await this.host.queueAs(
+      sessionId,
+      text,
+      sink,
+      attachments,
+      'work',
+      {},
+      WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
+      'after-a-lost-race',
+    )
+  }
+
   private async sendTheFirstMessage(
     sessionId: string,
     text: string,
@@ -218,10 +245,7 @@ export class FirstMessageStarts {
   ): Promise<FirstMessageAnswer> {
     const started = this.host.slots().get(sessionId)
     try {
-      await this.host.sendAs(sessionId, text, sink, attachments, {
-        facts: {},
-        ifItLosesTheRace: 'hold-it',
-      })
+      await this.sendBehindWhatWaits(sessionId, text, sink, attachments)
     } catch (error) {
       if (resumed.handover !== 'attached') {
         await this.undoAStartNoMessageReached(sessionId, started)
