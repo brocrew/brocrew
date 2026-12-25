@@ -690,12 +690,11 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const render = async () => {
         const pages: number[] = []
         const ownersRead = new Map<string, number>()
-        const candidatesBefore = store.turnBlockCandidates
+        const givenBefore = store.piecesGivenBy
         const piecesBefore = store.turnBlockPiecesOwnedBy
-        store.turnBlockCandidates = (giver, limit, after) => {
-          expect(limit).toBeLessThanOrEqual(257)
-          const rows = candidatesBefore(giver, limit, after)
-          if (giver === pm && limit > 0) pages.push(rows?.length ?? 0)
+        store.piecesGivenBy = (giver, unread, only) => {
+          const rows = givenBefore(giver, unread, only)
+          if (giver === pm && only === 'open') pages.push(rows.length)
           return rows
         }
         store.turnBlockPiecesOwnedBy = (owner, unread) => {
@@ -706,7 +705,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         try {
           facts = await reader.prepareTurnBlock(session, null).then((read) => read.facts)
         } finally {
-          store.turnBlockCandidates = candidatesBefore
+          store.piecesGivenBy = givenBefore
           store.turnBlockPiecesOwnedBy = piecesBefore
         }
         expect(pages).toEqual([open.length])
@@ -730,10 +729,8 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           extra: changed.extra,
         })
       }
-      const firstPage = store.turnBlockCandidates(pm, 257)
-      expect(firstPage).toHaveLength(open.length)
-      expect(firstPage?.slice(0, open.length).map((row) => row.piece)).toEqual(
-        open.map((row) => row.piece).reverse(),
+      expect(store.piecesGivenBy(pm, undefined, 'open').map((row) => row.piece)).toEqual(
+        open.map((row) => row.piece),
       )
       const recentlyChanged = open[2]!
       const ordinary = open.filter((row) => row !== recentlyChanged)
@@ -1091,9 +1088,15 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const { pm, worker, pmTools } = await aWorkerHoldingWork()
       const question = await asks(pmTools, store.rootOf(pm)!.piece, QUESTION_ONE)
       const facts = host as unknown as TurnFactsReader
-      const before = store.turnBlockCandidates
-      store.turnBlockCandidates = () =>
-        Array.from({ length: 257 }, (_, i) => ({ piece: `fiction-${i}`, owner: worker }))
+      const template = store.piecesOwnedBy(worker)[0]!
+      const before = store.piecesGivenBy
+      store.piecesGivenBy = () =>
+        Array.from({ length: 257 }, (_, i) => ({
+          ...template,
+          piece: `fiction-${i}`,
+          owner: worker,
+          giver: pm,
+        }))
       try {
         const overflow = await facts.prepareTurnBlock({ id: pm }, null).then((read) => read.facts)
         expect(overflow.helpers).toEqual([])
@@ -1102,7 +1105,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         expect(overflow.personWait).toBeNull()
         expect(overflow.questions?.map((row) => row.id)).toContain(question)
       } finally {
-        store.turnBlockCandidates = before
+        store.piecesGivenBy = before
       }
       db.prepare(
         'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at) VALUES(?,?,0,?,?,?,?)',
@@ -1116,18 +1119,21 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const { pm, worker } = await aWorkerHoldingWork()
       const template = store.piecesOwnedBy(worker)[0]!
       const candidates = Array.from({ length: 33 }, (_, i) => ({
+        ...template,
         piece: `fiction-piece-${i}`,
         owner: `fiction-owner-${i}`,
+        giver: pm,
+        givenAt: 1_000 - i,
       }))
-      const candidatesBefore = store.turnBlockCandidates
+      const givenBefore = store.piecesGivenBy
       const piecesBefore = store.turnBlockPiecesOwnedBy
       const touched: string[] = []
-      store.turnBlockCandidates = (giver, limit) => (giver === pm ? candidates.slice(0, limit) : [])
+      store.piecesGivenBy = (giver) => (giver === pm ? candidates : [])
       store.turnBlockPiecesOwnedBy = (owner, unread) => {
         const candidate = candidates.find((row) => row.owner === owner)
         if (candidate === undefined) return piecesBefore(owner, unread)
         touched.push(owner)
-        return [{ ...template, piece: candidate.piece, owner, giver: pm }]
+        return [candidate]
       }
       try {
         const facts = await (host as unknown as TurnFactsReader)
@@ -1138,7 +1144,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         expect(facts.helpersIncomplete).toBe(true)
         expect(facts.nobodyWaiting).toBe(false)
       } finally {
-        store.turnBlockCandidates = candidatesBefore
+        store.piecesGivenBy = givenBefore
         store.turnBlockPiecesOwnedBy = piecesBefore
       }
     })
@@ -1511,7 +1517,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         prepareTurnBlock(session: { id: string }, piece: string | null): Promise<unknown>
       }
       const factsBefore = reader.prepareTurnBlock
-      const candidatesBefore = store.turnBlockCandidates
+      const givenBefore = store.piecesGivenBy
       const piecesBefore = store.turnBlockPiecesOwnedBy
       const routedBefore = store.routedRequestsOf
       const raisedBefore = store.questionsRaisedIn
@@ -1528,12 +1534,9 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       store.turnBlockPiecesOwnedBy = watch(piecesBefore)
       store.routedRequestsOf = watch(routedBefore)
       store.questionsRaisedIn = watch(raisedBefore)
-      store.turnBlockCandidates = (giver, limit) => {
-        const rows = candidatesBefore(giver, limit)
-        if (reading) {
-          expect(limit).toBeLessThanOrEqual(257)
-          candidateCount += rows?.length ?? 0
-        }
+      store.piecesGivenBy = (giver, unread, only) => {
+        const rows = givenBefore(giver, unread, only)
+        if (reading && only === 'open') candidateCount += rows.length
         return rows
       }
       reader.prepareTurnBlock = async (...args) => {
@@ -1557,7 +1560,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         expect(owners).toContain(worker)
       } finally {
         reader.prepareTurnBlock = factsBefore
-        store.turnBlockCandidates = candidatesBefore
+        store.piecesGivenBy = givenBefore
         store.turnBlockPiecesOwnedBy = piecesBefore
         store.routedRequestsOf = routedBefore
         store.questionsRaisedIn = raisedBefore

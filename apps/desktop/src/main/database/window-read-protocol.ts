@@ -1,4 +1,3 @@
-import { TURN_HELPER_PAGE } from '../../shared/turn-helper-bounds'
 import { z } from 'zod'
 import { transcriptTarget } from '../../shared/transcript-target'
 import { MAX_DIGEST_SPAN_MS } from '../../shared/digest'
@@ -126,6 +125,8 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('pieces-given'),
       givers: conversationIds.min(1),
+      /** Also what the holders of that open work gave, so one read answers both. */
+      andTheirHolders: z.literal(true).optional(),
       reuse: foldReuse.optional(),
     })
     .strict(),
@@ -137,13 +138,6 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       limit: z.number().int().nonnegative().safe(),
       kept: conversationIds,
       reuse: foldReuse.optional(),
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal('turn-block-candidates'),
-      sessionId: conversationId,
-      after: z.string().nullable(),
     })
     .strict(),
   z.object({ kind: z.literal('schedule-evidence'), sessionId: conversationId }).strict(),
@@ -265,10 +259,6 @@ interface WindowBoardGiven {
     readonly rows: ReturnType<SessionStore['piecesGivenBy']>
     readonly rest: Readonly<Record<string, number>>
   }>
-}
-interface WindowTurnBlockCandidates {
-  readonly kind: 'turn-block-candidates'
-  readonly rows: ReturnType<SessionStore['turnBlockCandidates']>
 }
 /** The rows a conversation's scheduling evidence is built from, read where main does not wait. */
 interface WindowScheduleEvidence {
@@ -436,7 +426,6 @@ export type WindowReadResult =
   | WindowWorkGivenEdges
   | WindowPiecesGiven
   | WindowBoardGiven
-  | WindowTurnBlockCandidates
   | WindowScheduleEvidence
   | WindowLinkState
 
@@ -664,14 +653,6 @@ export const windowReadResult = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('work-given-edges'), work: walk, deps: readDeps }).strict(),
   z.object({ kind: z.literal('pieces-given'), pieces: z.unknown() }).strict(),
   z.object({ kind: z.literal('board-given'), given: z.unknown() }).strict(),
-  z
-    .object({
-      kind: z.literal('turn-block-candidates'),
-      rows: z
-        .array(z.object({ piece: z.string(), owner: z.string() }).strict())
-        .max(TURN_HELPER_PAGE),
-    })
-    .strict(),
   z
     .object({
       kind: z.literal('schedule-evidence'),

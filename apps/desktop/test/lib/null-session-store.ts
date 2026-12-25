@@ -81,7 +81,6 @@ export const NULL_SESSION_STORE: SessionStore = {
   memoryAmendment: () => null,
   instructionAsksWaiting: () => [],
   instructionAskersAmong: () => [],
-  turnBlockCandidates: () => [],
   instructionAsksWaitingIn: () => null,
   replyQuestionWithoutARequest: () => null,
   settleInstructionAsk: () => false,

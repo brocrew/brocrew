@@ -1,4 +1,3 @@
-import { TURN_HELPER_PAGE } from '../../shared/turn-helper-bounds'
 import { openWorkerReader, type AppDatabase, type AppStatement } from './connection'
 import { preparingWith, registeringOnce, statementWith } from './statements'
 import { findTargetPosition } from './target-history'
@@ -741,11 +740,17 @@ export class WindowReadEngine {
         // work only, without briefs, as the start notice reads it.
         result = {
           kind: 'pieces-given',
-          pieces: counted((unread) =>
-            query.givers.flatMap((giver) =>
-              store.piecesGivenBy(giver, unread, 'open').map(withoutBrief),
-            ),
-          ),
+          pieces: counted((unread) => {
+            const openOf = (givers: readonly string[]) =>
+              givers.flatMap((giver) =>
+                store.piecesGivenBy(giver, unread, 'open').map(withoutBrief),
+              )
+            const open = openOf(query.givers)
+            if (query.andTheirHolders !== true) return open
+            const holders = new Set(open.map((piece) => piece.owner))
+            for (const giver of query.givers) holders.delete(giver)
+            return [...open, ...openOf([...holders])]
+          }),
         }
       } else if (query.kind === 'board-given') {
         // Each giver's fold reads every ledger it gave to: here, and only what the board can show
@@ -772,11 +777,6 @@ export class WindowReadEngine {
               ),
             }
           }),
-        }
-      } else if (query.kind === 'turn-block-candidates') {
-        result = {
-          kind: 'turn-block-candidates',
-          rows: store.turnBlockCandidates(query.sessionId, TURN_HELPER_PAGE, query.after),
         }
       } else if (query.kind === 'schedule-evidence') {
         result = { kind: 'schedule-evidence', ...store.scheduleEvidenceRows(query.sessionId) }

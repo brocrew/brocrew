@@ -135,12 +135,6 @@ export interface SessionStore
   scheduledWork(): ScheduledWorkStore
   starredLibraryIds(): ReadonlySet<string>
   setStarredLibraryId(libraryId: string, starred: boolean, previousId?: string): boolean
-  /** Candidate pages exclude readable endings after the latest give in each owner's active ledger. */
-  turnBlockCandidates(
-    giver: string,
-    limit: number,
-    after?: string | null,
-  ): readonly { readonly piece: string; readonly owner: string }[]
   instructionAsksWaitingIn(
     conversation: string,
     unread: RowsUnread,

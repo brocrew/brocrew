@@ -1,7 +1,6 @@
 import type {
   InstructionProposedEvent,
   InstructionSettledEvent,
-  TranscriptEvent,
 } from '../../../shared/conversation-events'
 import { aConversationTitle, titleFromOpeningMessage } from '../../../shared/conversation-title'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
@@ -26,7 +25,7 @@ import { agentIdentityRowId } from '../../../shared/identity'
 import { closePastWorkSearch, pastWorkSource, searchPastWork } from '../past-work-search'
 import { profileIsKnown } from '../profile-is-known'
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
-import { aStoredObject, boundStoredEvent, noteUnreadRow } from '../stored-event-codec'
+import { aStoredObject, noteUnreadRow } from '../stored-event-codec'
 import type { SessionStore } from './session-store-contract'
 import type {
   ClosedTurnRow,
@@ -117,7 +116,6 @@ type WorkReadsMethods = Pick<
   | 'childrenOf'
   | 'countChildrenAfter'
   | 'pieceOfItsChainHeldBy'
-  | 'turnBlockCandidates'
   | 'instructionAsksWaitingIn'
   | 'replyQuestionWithoutARequest'
   | 'searchPastWork'
@@ -168,74 +166,6 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
   const selectLastClosedTurn = db.prepare(
     `SELECT id, opened_at, closed_at FROM turn WHERE session_id = ? AND generation = ? AND closed_at IS NOT NULL
       ORDER BY ordinal DESC LIMIT 1`,
-  )
-  // Use the fold's decoder: JSON.parse takes the last duplicate field, SQLite JSON paths the first.
-  db.function('turn_piece_event', { deterministic: true }, (payload: unknown) => {
-    try {
-      const event = boundStoredEvent(JSON.parse(payload as string) as TranscriptEvent)
-      if (event.type === 'work_given')
-        return JSON.stringify([event.type, event.piece, event.messageId ?? null, null])
-      if (
-        event.type === 'work_replied' ||
-        event.type === 'work_closed' ||
-        event.type === 'work_taken_back'
-      )
-        return JSON.stringify([event.type, event.piece, null, null])
-      if (event.type === 'message_unqueued')
-        return JSON.stringify([event.type, null, event.messageId ?? null, event.reason])
-      return null
-    } catch {
-      return null
-    }
-  })
-  // Exclude endings before LIMIT. SQLite's single MAX also selects the message from that give.
-  // Cast grouped keys to retain text affinity for the temporary joins.
-  const selectTurnBlockCandidates = db.prepare(
-    `WITH owners AS MATERIALIZED (
-       SELECT DISTINCT owner_session_id AS owner FROM work WHERE given_by_session_id = @giver
-     ), owner_events AS MATERIALIZED (
-       SELECT e.session_id AS owner, e.ordinal,
-              turn_piece_event(e.payload) AS fields
-         FROM owners o JOIN events e INDEXED BY events_kind_owner_idx ON e.session_id = o.owner
-        WHERE e.generation = COALESCE(
-          (SELECT active FROM derived_generation WHERE session_id = o.owner), 0)
-          AND e.type IN ('work_given', 'work_replied', 'work_closed', 'work_taken_back', 'message_unqueued')
-          AND (e.type <> 'message_unqueued' OR e.payload LIKE '%cancelled%')
-     ), piece_events AS MATERIALIZED (
-       SELECT owner, ordinal, json_extract(fields, '$[0]') AS kind,
-              CASE WHEN json_type(fields, '$[1]') = 'text'
-                THEN CAST(json_extract(fields, '$[1]') AS TEXT) END AS piece,
-              CASE WHEN json_type(fields, '$[2]') = 'text'
-                THEN CAST(json_extract(fields, '$[2]') AS TEXT) END AS message,
-              json_extract(fields, '$[3]') AS reason
-         FROM owner_events
-     ), gives AS MATERIALIZED (
-       SELECT owner, CAST(piece AS TEXT) AS piece, CAST(message AS TEXT) AS message, MAX(ordinal) AS ordinal
-         FROM piece_events
-        WHERE kind = 'work_given' AND piece IS NOT NULL
-        GROUP BY owner, piece
-     ), endings AS MATERIALIZED (
-       SELECT owner, CAST(piece AS TEXT) AS piece, MAX(ordinal) AS ordinal
-         FROM piece_events
-        WHERE kind IN ('work_replied', 'work_closed', 'work_taken_back') AND piece IS NOT NULL
-        GROUP BY owner, piece
-     ), cancellations AS MATERIALIZED (
-       SELECT owner, CAST(message AS TEXT) AS message, MAX(ordinal) AS ordinal
-         FROM piece_events
-        WHERE kind = 'message_unqueued' AND reason = 'cancelled' AND message IS NOT NULL
-        GROUP BY owner, message
-     ), ended AS MATERIALIZED (
-       SELECT g.owner, g.piece FROM gives g
-         LEFT JOIN endings e ON e.owner = g.owner AND e.piece = g.piece
-         LEFT JOIN cancellations c ON c.owner = g.owner AND c.message = g.message
-        WHERE e.ordinal > g.ordinal OR c.ordinal > g.ordinal
-     )
-     SELECT w.id AS piece, w.owner_session_id AS owner FROM work w
-       LEFT JOIN ended e ON e.owner = w.owner_session_id AND e.piece = w.id
-      WHERE w.given_by_session_id = @giver AND e.piece IS NULL
-        AND (@after IS NULL OR (w.created_at, w.id) <
-          (SELECT created_at, id FROM work WHERE id = @after))
-      ORDER BY w.created_at DESC, w.id DESC LIMIT @limit`,
   )
   const selectTurnBlockInstructions = db.prepare(
     `SELECT session_id AS conversation, created_at AS at, ordinal, json_valid(payload) AS readable, payload
@@ -691,13 +621,6 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
         )
         return null
       }
-    },
-
-    turnBlockCandidates(giver, limit, after = null) {
-      return selectTurnBlockCandidates.all({ giver, limit, after }) as {
-        piece: string
-        owner: string
-      }[]
     },
 
     instructionAsksWaitingIn(conversation, unread) {

@@ -22,7 +22,7 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
   world.anAgent('giver', 'normal')
   world.anAgent('helper', 'normal')
   const reads = footerCandidateReads(world.store, world.db)
-  const asked: string[] = []
+  const asked: (readonly string[])[] = []
   let holding = false
   let release!: () => void
   const held = new Promise<void>((resolve) => (release = resolve))
@@ -30,8 +30,8 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
     ...reads,
     windowReader: {
       async read(query, signal) {
-        if (holding && query.kind === 'turn-block-candidates') {
-          asked.push(query.sessionId)
+        if (holding && query.kind === 'pieces-given') {
+          asked.push(query.givers)
           await held
         }
         return reads.windowReader!.read(query, signal)
@@ -39,8 +39,7 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
       close: () => reads.windowReader!.close(),
     },
   })
-  // A giver with a helper holding open work: once the giver's own list is read, the helper's would
-  // be asked for next.
+  // A giver with a helper holding open work.
   const giver = await world.aPersonOpens(host, 'giver')
   acceptedGive(await world.gives(host, giver, 'helper'))
   await pollUntil(
@@ -68,10 +67,10 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
     expect(whatThisAppAdded(words)).toContain('list_tasks shows the work you gave.')
     expect(words).not.toContain(TURN_BLOCK_WORDS.helpersHeading)
     expect(words).not.toContain(TURN_BLOCK_WORDS.nobody)
-    // The held read ends after the limit: the helper's list, which would be asked for next, is not.
+    // The held read ends after the limit: nothing more is asked, and no second round begins.
     release()
     await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(asked).toEqual([giver])
+    expect(asked).toEqual([[giver]])
     expect(
       warned.mock.calls.filter((call) =>
         String(call[0]).startsWith(`turn block limit passed for ${giver} after 1 reads`),

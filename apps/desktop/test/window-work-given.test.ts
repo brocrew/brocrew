@@ -1,11 +1,13 @@
 import { EventEmitter } from 'node:events'
 import { Worker } from 'node:worker_threads'
 import { afterEach, expect, it, vi } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { openDatabase, type AppDatabase, type AppStatement } from '../src/main/db/connection'
+import { statementWith } from '../src/main/db/statements'
 import { createSessionStore } from '../src/main/db/session-store'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import {
+  type WindowReadQuery,
   type WindowReadResult,
   type WindowStoreReader,
 } from '../src/main/database/window-read-protocol'
@@ -19,7 +21,7 @@ import { startAWindowReader } from './helpers/start-a-window-reader'
 import { RecordingSink } from './lib/host-fixture'
 import { withoutBrief } from './helpers/window-incident-cases'
 import { answerOn } from './helpers/call-tool'
-import { waitFor } from './helpers/test-timing'
+import { deferredRelease, waitFor } from './helpers/test-timing'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 
 const cleanup: (() => void | Promise<void>)[] = []
@@ -42,27 +44,29 @@ function give(
   piece: string,
   number: number,
   title: string,
+  owner = 'holder',
+  giver = 'giver',
 ) {
-  const root = f.store.ensurePersonalRoot('giver', 1)
+  const root = f.store.ensurePersonalRoot(giver, 1)
   f.store.recordGive(
     {
       piece,
       parent: root.piece,
       number,
-      owner: 'holder',
-      givenBy: 'giver',
+      owner,
+      givenBy: giver,
       title,
       brief: 'Report the result',
       folder: null,
       inputs: [],
     },
-    f.store.nextOrdinal('holder'),
+    f.store.nextOrdinal(owner),
     {
       type: 'work_given',
       piece,
       label: `${root.label}.${String(number)}`,
       parent: root.piece,
-      givenBy: 'giver',
+      givenBy: giver,
       title,
       brief: 'Report the result',
     },
@@ -81,6 +85,25 @@ function hostWith(f: ReturnType<typeof fixture>, reader?: WindowStoreReader) {
   })
   cleanup.push(() => host.closeAll())
   return { host, mainFold }
+}
+
+/**
+ * While `fails` says so, only `owner`'s own piece fold fails in this reader; a read goes on and says
+ * that it skipped the ledger. Put in place before the first read: the reader keeps its statements.
+ */
+function theFoldOf(engine: WindowReadEngine, owner: string, fails: () => boolean) {
+  const connection = (engine as unknown as { db: AppDatabase }).db
+  const prepare = connection.prepare.bind(connection) as (sql: string) => AppStatement
+  vi.spyOn(connection, 'prepare').mockImplementation(((sql: string) => {
+    const statement = prepare(sql)
+    if (!sql.startsWith('SELECT min(ordinal) AS ordinal FROM events')) return statement
+    return statementWith(statement, {
+      get: (session: string, generation: number) => {
+        if (session === owner && fails()) throw new Error('fictional database read error')
+        return statement.get(session, generation)
+      },
+    })
+  }) as AppDatabase['prepare'])
 }
 
 const query = { kind: 'work-given', sessionId: 'giver' } as const
@@ -546,38 +569,12 @@ it('answers the relationship read from the second snapshot when a writer moves d
   })
 })
 
-it('reads bounded footer candidate pages through the real worker without retained folds', async () => {
-  const f = fixture()
-  const reader = await startAWindowReader(f.file, f.directory, 'footer-candidates.cjs')
-  cleanup.push(() => reader.close())
-  for (const after of [null, 'given', 'missing']) {
-    expect(await reader.read({ kind: 'turn-block-candidates', sessionId: 'giver', after })).toEqual(
-      { kind: 'turn-block-candidates', rows: f.store.turnBlockCandidates('giver', 257, after) },
-    )
-  }
-  f.store.append(
-    'holder',
-    f.store.nextOrdinal('holder'),
-    {
-      type: 'work_replied',
-      piece: 'given',
-      outcome: 'done',
-      summary: 'Done',
-      resources: [],
-    },
-    3,
-  )
-  expect(
-    await reader.read({ kind: 'turn-block-candidates', sessionId: 'giver', after: null }),
-  ).toEqual({ kind: 'turn-block-candidates', rows: [] })
-})
-
-it('prepares footer facts through the worker with zero main candidate calls', async () => {
+it('prepares footer facts through the worker, with no given work folded on main', async () => {
   const f = fixture()
   const reader = await startAWindowReader(f.file, f.directory, 'footer-facts.cjs')
   const { host } = hostWith(f, reader)
-  const mainCandidates = vi.spyOn(f.store, 'turnBlockCandidates').mockImplementation(() => {
-    throw new Error('Footer candidates ran on main')
+  const foldedOnMain = vi.spyOn(f.store, 'piecesGivenBy').mockImplementation(() => {
+    throw new Error('Given work was folded on main')
   })
   const prepared = await host['prepareTurnBlock'](
     { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
@@ -586,8 +583,187 @@ it('prepares footer facts through the worker with zero main candidate calls', as
   expect(prepared.unmoved()).toBe(true)
   expect(prepared.facts.helpers.map((row) => row.piece)).toEqual(['given'])
   expect(prepared.facts.helpersIncomplete).toBe(false)
-  expect(mainCandidates).not.toHaveBeenCalled()
+  expect(foldedOnMain).not.toHaveBeenCalled()
 }, 60_000)
+
+it('asks for all the open work a footer needs in one read, however many helpers there are', async () => {
+  const f = fixture()
+  const helpers = Array.from({ length: 12 }, (_, at) => `helper-${String(at).padStart(2, '0')}`)
+  for (const [at, helper] of helpers.entries()) {
+    f.owner(helper)
+    give(f, `open-${helper}`, 2 + at, 'Open work', helper)
+    f.owner(`${helper}-own`)
+    give(f, `deep-${helper}`, 1, 'Work a helper gave', `${helper}-own`, helper)
+  }
+  // Forty pieces that ended long ago are no reason to open their holders.
+  for (let at = 0; at < 40; at++) {
+    f.owner(`done-${at}`)
+    give(f, `ended-${at}`, 100 + at, 'Ended work', `done-${at}`)
+    f.store.append(
+      `done-${at}`,
+      f.store.nextOrdinal(`done-${at}`),
+      { type: 'work_replied', piece: `ended-${at}`, outcome: 'done', summary: '', resources: [] },
+      200,
+    )
+  }
+  const engine = new WindowReadEngine(f.file)
+  const asked: WindowReadQuery[] = []
+  const { host } = hostWith(f, {
+    read: async (query) => {
+      asked.push(query)
+      return engine.read(query)
+    },
+    close: async () => engine.close(),
+  })
+  // The folds this read keeps are used again by the ones that follow.
+  await host['windowReads'].query({ kind: 'routes' }, () => null)
+  const opened = vi.spyOn(f.store, 'turnBlockPiecesOwnedBy')
+  asked.length = 0
+  const { facts } = await host['prepareTurnBlock'](
+    { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
+    null,
+  )
+  expect(asked).toEqual([
+    { kind: 'pieces-given', givers: ['giver'], andTheirHolders: true, reuse: expect.anything() },
+  ])
+  expect(facts.helpersIncomplete).toBe(false)
+  expect(facts.helpers.map((row) => row.piece)).toEqual([
+    'given',
+    ...helpers.map((helper) => `open-${helper}`),
+  ])
+  // Main opens the holders of its open work and nobody below or behind them.
+  expect([...new Set(opened.mock.calls.map(([owner]) => owner))].sort()).toEqual(
+    ['giver', 'holder', ...helpers].sort(),
+  )
+
+  // A holder that took another's place: what that one gave is asked for as well, all in one more read.
+  give(f, 'given-before', 1, 'Given before the change of place', 'done-0', 'helper-00-own')
+  const standsFor = host['deliveryAndWindow'].theIdsItStandsFor.bind(host['deliveryAndWindow'])
+  vi.spyOn(host['deliveryAndWindow'], 'theIdsItStandsFor').mockImplementation((id) =>
+    id === 'helper-00' ? ['helper-00', 'helper-00-own'] : standsFor(id),
+  )
+  asked.length = 0
+  const again = await host['prepareTurnBlock'](
+    { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
+    null,
+  )
+  expect(asked.map((query) => (query.kind === 'pieces-given' ? query.givers : query.kind))).toEqual(
+    [['giver'], ['helper-00-own']],
+  )
+  expect(again.facts.helpers).toEqual(
+    facts.helpers.map((row) => expect.objectContaining({ piece: row.piece })),
+  )
+  expect(again.facts.helpersIncomplete).toBe(false)
+})
+
+it.each([1, 2])(
+  'stops preparing the footer when batch %s answers after the deadline',
+  async (late) => {
+    const f = fixture()
+    f.owner('previous')
+    f.owner('broken')
+    give(f, 'other', 2, 'Other work', 'broken')
+    const engine = new WindowReadEngine(f.file)
+    theFoldOf(engine, 'broken', () => true)
+    const held = deferredRelease()
+    const asked: (readonly string[])[] = []
+    const { host } = hostWith(f, {
+      read: async (query) => {
+        const answer = engine.read(query)
+        if (query.kind === 'pieces-given') {
+          asked.push(query.givers)
+          if (asked.length === late) await held.promise
+        }
+        return answer
+      },
+      close: async () => engine.close(),
+    })
+    const standsFor = host['deliveryAndWindow'].theIdsItStandsFor.bind(host['deliveryAndWindow'])
+    vi.spyOn(host['deliveryAndWindow'], 'theIdsItStandsFor').mockImplementation((id) =>
+      id === 'holder' ? ['holder', 'previous'] : standsFor(id),
+    )
+    const routed = vi.spyOn(f.store, 'routedRequestsOf')
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const { facts } = await host['prepareTurnBlock'](
+        { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
+        null,
+      )
+      expect(facts).toMatchObject({ helpers: [], helpersIncomplete: true })
+    } finally {
+      // The host's own first look at all work opened ledgers during the wait; only later ones count.
+      routed.mockClear()
+      held.release()
+    }
+    // Let the late reply reach the host before checking for extra work and warnings.
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(asked).toEqual(late === 1 ? [['giver']] : [['giver'], ['previous']])
+    const warnings = warned.mock.calls.map(([line]) => String(line))
+    const deadline = warnings.filter((line) =>
+      line.startsWith(`turn block limit passed for giver after ${late} reads`),
+    )
+    expect(deadline).toHaveLength(1)
+    expect([
+      ...new Set(warnings.filter((line) => line.includes('could not be read and was skipped'))),
+    ]).toEqual([
+      'session ledger: broken could not be read and was skipped (fictional database read error)',
+    ])
+    expect(routed.mock.calls.map(([id]) => id)).not.toContain('holder')
+  },
+)
+
+it.each([
+  ['its own helper', 'holder'],
+  ["its helper's helper", 'below'],
+  ['a helper that ended long ago', 'done'],
+])(
+  'says a footer is incomplete when the whole ledger of %s cannot be read',
+  async (_who, broken) => {
+    const f = fixture()
+    for (const id of ['below', 'done']) f.owner(id)
+    give(f, 'deep', 1, 'Work a helper gave', 'below', 'holder')
+    give(f, 'ended', 2, 'Ended work', 'done')
+    f.store.append(
+      'done',
+      f.store.nextOrdinal('done'),
+      { type: 'work_replied', piece: 'ended', outcome: 'done', summary: '', resources: [] },
+      3,
+    )
+    const engine = new WindowReadEngine(f.file)
+    let failing = false
+    theFoldOf(engine, broken, () => failing)
+    const { host } = hostWith(f, {
+      read: async (query) => engine.read(query),
+      close: async () => engine.close(),
+    })
+    const footer = async () =>
+      (
+        await host['prepareTurnBlock'](
+          { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
+          null,
+        )
+      ).facts
+    expect(await footer()).toMatchObject({ helpersIncomplete: false })
+
+    // One unread row in a ledger that ended long ago does not mark the footer for good.
+    f.db
+      .prepare(
+        `INSERT INTO events (id,session_id,generation,ordinal,type,payload,created_at)
+     VALUES ('bad','done',0,?,'work_replied','{',4)`,
+      )
+      .run(f.store.nextOrdinal('done'))
+    f.store.checkCommitted()
+    expect(await footer()).toMatchObject({ helpersIncomplete: false })
+
+    failing = true
+    const read = engine.read({ kind: 'pieces-given', givers: ['giver'], andTheirHolders: true })
+    expect(read.kind === 'pieces-given' && read.pieces.skipped).toContainEqual([
+      broken,
+      ['the-whole-ledger'],
+    ])
+    expect(await footer()).toMatchObject({ helpersIncomplete: true, nobodyWaiting: false })
+  },
+)
 
 it('discards the whole prepared footer after two moving snapshots', async () => {
   const f = fixture()
@@ -597,7 +773,7 @@ it('discards the whole prepared footer after two moving snapshots', async () => 
   const { host } = hostWith(f, {
     read: async (query) => {
       const answer = engine.read(query)
-      if (moving && query.kind === 'turn-block-candidates' && query.sessionId === 'giver') {
+      if (moving && query.kind === 'pieces-given' && query.givers.includes('giver')) {
         f.store.append(
           'holder',
           f.store.nextOrdinal('holder'),

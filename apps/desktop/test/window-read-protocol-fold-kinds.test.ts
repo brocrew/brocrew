@@ -26,7 +26,6 @@ const askedOnly = [
 ] as const
 const noToken = [
   ['reconciliation-owners', {}],
-  ['turn-block-candidates', { sessionId: 'fictional', after: null }],
   ['schedule-evidence', { sessionId: 'fictional' }],
   ['activity', { from: 0, to: 1 }],
   ['forest-nodes', { conversations: ['fictional'], drawn: [], hidden: [] }],
