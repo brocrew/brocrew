@@ -6,8 +6,20 @@ import { watchClaudeChild } from '../src/claude/claude-child'
 import { ClaudeSessionHandle } from '../src/claude'
 import { AsyncQueue } from '../src/internal/async-queue'
 
-it.skipIf(process.platform === 'win32').each(['session close', 'CLI exit', 'ignored SIGTERM'])(
-  'ends a Claude command child after %s',
+const ON_WINDOWS = process.platform === 'win32'
+const RUNS_ON = 'setInterval(() => {}, 1000)'
+/** A command that started another: it prints both numbers and runs on. */
+const COMMAND = `
+  const other = require('node:child_process').spawn(process.execPath, ['-e', '${RUNS_ON}'], {
+    stdio: 'ignore',
+  })
+  console.log(process.pid + ' ' + other.pid)
+  ${RUNS_ON}
+`
+
+// Windows has no signal a program could ignore.
+it.each(['session close', 'CLI exit', ...(ON_WINDOWS ? [] : ['ignored SIGTERM'])])(
+  'ends a Claude command and what it started after %s',
   async (ending) => {
     const witness = watchClaudeChild()
     const child = witness.spawn({
@@ -16,10 +28,11 @@ it.skipIf(process.platform === 'win32').each(['session close', 'CLI exit', 'igno
         '-e',
         `
         const { spawn } = require('node:child_process')
-        const tail = ${JSON.stringify(ending)} === 'ignored SIGTERM'
-          ? spawn('sh', ['-c', 'trap "" TERM; exec tail -f /dev/null'], { stdio: 'ignore' })
-          : spawn('/usr/bin/tail', ['-f', '/dev/null'], { stdio: 'ignore' })
-        console.log(tail.pid)
+        if (${JSON.stringify(ending)} === 'ignored SIGTERM') {
+          const stubborn = spawn('sh', ['-c', 'trap "" TERM; exec tail -f /dev/null'], { stdio: 'ignore' })
+          console.log(stubborn.pid)
+        } else
+          spawn(process.execPath, ['-e', ${JSON.stringify(COMMAND)}], { stdio: ['ignore', 'inherit', 'ignore'] })
         process.stdin.resume()
         process.stdin.on('end', () => process.exit(0))
       `,
@@ -28,14 +41,13 @@ it.skipIf(process.platform === 'win32').each(['session close', 'CLI exit', 'igno
       env: { ...process.env },
       signal: new AbortController().signal,
     }) as unknown as ChildProcess
-    let tail: number | undefined
-    const unrelated = spawn('/usr/bin/tail', ['-f', '/dev/null'], { stdio: 'ignore' })
+    let started: number[] = []
+    const unrelated = spawn(process.execPath, ['-e', RUNS_ON], { stdio: 'ignore' })
     const unrelatedExit = once(unrelated, 'exit')
     try {
       const [chunk] = await once(child.stdout!, 'data')
-      tail = Number(String(chunk).trim())
-      expect(tail).toBeGreaterThan(0)
-      expect(alive(tail)).toBe(true)
+      started = String(chunk).trim().split(' ').map(Number)
+      expect(started.map(alive)).toEqual(started.map(() => true))
       if (ending === 'CLI exit') {
         const exited = once(child, 'exit')
         child.stdin!.end()
@@ -52,13 +64,14 @@ it.skipIf(process.platform === 'win32').each(['session close', 'CLI exit', 'igno
       )
       await handle.close()
       await handle.awaitProcessExit()
-      await vi.waitFor(() => expect(alive(tail!)).toBe(false), { timeout: 3000 })
+      await vi.waitFor(() => expect(started.filter(alive)).toEqual([]), { timeout: 3000 })
       expect(alive(unrelated.pid!)).toBe(true)
     } finally {
-      if (tail !== undefined && alive(tail)) process.kill(tail, 'SIGKILL')
+      for (const pid of started) if (alive(pid)) process.kill(pid, 'SIGKILL')
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
       unrelated.kill('SIGTERM')
       await unrelatedExit
     }
   },
+  60_000,
 )

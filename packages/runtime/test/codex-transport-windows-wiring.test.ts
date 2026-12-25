@@ -340,7 +340,7 @@ it('a leader that never reports exit stays unproved at the stop deadline even wi
   expect(exited).toBe(false)
   expect(quiet).toBe(false)
   expect(console.warn).toHaveBeenCalledExactlyOnceWith(
-    'codex app-server 4811: may still be running after 2000ms: 4811 (the app-server itself) alive',
+    'codex app-server 4811: may still be running after 2000ms: 4811 (the program itself) alive',
   )
 })
 

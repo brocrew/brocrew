@@ -1,19 +1,8 @@
 import { fileTimeOf } from '@brobot2/shared/windows-process-identity'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { AsyncQueue } from './async-queue'
-import {
-  endTree,
-  finishesWithin,
-  isRunning,
-  OBSERVER_READ_LIMIT_MS,
-  readTable,
-  startEnder,
-  treeOf,
-  type KnownRow,
-  type ReadLane,
-  type TableReading,
-  type TableRow,
-} from './windows-tree'
+import { WindowsChildTree } from './windows-child-tree'
+import { readTable, type ReadLane, type TableReading } from './windows-tree'
 import { whatItPrinted } from './what-it-printed'
 import { isRecord } from '../wire-values'
 
@@ -110,12 +99,6 @@ const DEFAULTS = {
   stopBudgetMs: 4500,
 }
 
-/** How long table reads must keep failing before quiesced may settle on PID probes. */
-const WINDOWS_TABLE_FAILURE_RELEASE_MS = 120_000
-
-/** Remembered cap; past it, PID-probe release turns off. */
-const KNOWN_MOST = 4096
-
 /** On Windows a console program has no stop signal, so stdin ending is the whole graceful stop. */
 export function gracefulStopMs(
   platform: NodeJS.Platform,
@@ -142,17 +125,6 @@ export class SpawnStdioTransport implements StdioTransport {
     return this.dead ? undefined : this.child.pid
   }
   private dead = false
-  /** As FILETIMEs, so the Windows tree is matched by creation time. */
-  private readonly startedAt = fileTimeOf(Date.now())
-  private endedAt: bigint | null = null
-  /**
-   * Windows tree processes earlier readings found, kept after they exit so their children are
-   * found.
-   */
-  private readonly known = new Map<string, KnownRow>()
-  /** The reading taken while the app-server runs, and whether another is owed when it is done. */
-  private sampling: Promise<void> | null = null
-  private sampleOwed = false
   private readonly queue = new AsyncQueue<StdioIncoming>()
   private readonly pending = new Map<
     number,
@@ -166,8 +138,7 @@ export class SpawnStdioTransport implements StdioTransport {
   readonly closedSignal = this.terminal.signal
   private closing: Promise<void> | null = null
   private reaping: Promise<void> | null = null
-  private windowsStopReading: Promise<void> | null = null
-  private knownHistoryComplete = true
+  private readonly windowsTree: WindowsChildTree | undefined
   readonly exited: Promise<void>
   readonly quiesced: Promise<void>
   private markQuiesced!: () => void
@@ -193,15 +164,21 @@ export class SpawnStdioTransport implements StdioTransport {
       this.markExited = resolve
     })
     this.quiesced = Promise.all([this.exited, groupQuiet]).then(() => undefined)
+    const startedAt = fileTimeOf(Date.now())
     // `detached` makes the child lead its own process group, so teardown can signal descendants.
     this.child = spawn(command, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
       cwd: options.cwd,
-      // Not on Windows: a detached child gets no console there, and reapWindowsTree ends the tree.
+      // Not on Windows: a detached child gets no console there, and WindowsChildTree ends the tree.
       detached: process.platform !== 'win32',
       env: options.env,
       windowsHide: true,
     })
+    if (process.platform === 'win32')
+      this.windowsTree = new WindowsChildTree(this.name, this.child, startedAt, {
+        ...this.opts,
+        graceMs: gracefulStopMs('win32', this.opts),
+      })
     // Listen before touching streams: on EMFILE/ENFILE, spawn returns without stdio and emits
     // 'error' a tick later, which would otherwise be uncaught.
     this.child.on('exit', () => this.onExit())
@@ -275,46 +252,9 @@ export class SpawnStdioTransport implements StdioTransport {
     void method
   }
 
-  /**
-   * On Windows, reads the process table when asked (one read at a time) and remembers the
-   * tree, so a program a short-lived launcher left running can be ended. A launcher no reading saw
-   * leaves it unfound.
-   */
+  /** On Windows, looks at what runs below the server now ({@link WindowsChildTree.look}). */
   protected lookAtTheTree(): void {
-    if (process.platform !== 'win32' || this.dead || this.child.pid === undefined) return
-    if (this.sampling !== null) {
-      this.sampleOwed = true
-      return
-    }
-    const pid = this.child.pid
-    this.sampling = (async () => {
-      do {
-        this.sampleOwed = false
-        const reading = await this.opts.processTable(null)
-        if (reading !== null) {
-          const leader = { pid, startedAt: this.startedAt, endedAt: this.endedAt }
-          this.remember(treeOf(reading.rows, leader, [...this.known.values()]), reading.at)
-        }
-      } while (this.sampleOwed && !this.dead)
-    })()
-      .catch(() => {})
-      .finally(() => {
-        this.sampling = null
-      })
-  }
-
-  private remember(rows: readonly TableRow[], at: bigint): void {
-    for (const row of rows) {
-      const key = `${String(row.pid)}:${String(row.created)}`
-      if (!this.known.has(key) && this.known.size >= KNOWN_MOST) {
-        const oldest = this.known.keys().next().value
-        if (oldest !== undefined) {
-          this.knownHistoryComplete = false
-          this.known.delete(oldest)
-        }
-      }
-      this.known.set(key, { ...row, seenAt: at })
-    }
+    if (!this.dead) this.windowsTree?.look()
   }
 
   private onStderr(chunk: string): void {
@@ -340,7 +280,6 @@ export class SpawnStdioTransport implements StdioTransport {
     // Before markExited and terminate: their listeners may read pid, which must already be
     // undefined.
     this.dead = true
-    this.endedAt = fileTimeOf(Date.now())
     this.markExited()
     void this.reapGroup()
     void this.stdoutDone.then(() =>
@@ -428,81 +367,9 @@ export class SpawnStdioTransport implements StdioTransport {
   private reapGroup(): Promise<void> {
     return (this.reaping ??= this.doReapGroup().then((quiet) => {
       if (quiet) this.markQuiesced()
-      else if (process.platform === 'win32') void this.observeWindowsTreeExit()
+      else if (this.windowsTree) void this.windowsTree.observeItsEnd().then(this.markQuiesced)
       else void this.observeGroupExit()
     }))
-  }
-
-  /** Observe late cleanup without extending close or sending any more termination requests. */
-  private async observeWindowsTreeExit(): Promise<void> {
-    const pid = this.child.pid
-    if (pid === undefined) return
-    let pauseMs = 1000
-    let failedSince: number | null = null
-    for (;;) {
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, pauseMs)
-        timer.unref?.()
-      })
-      let unavailable = true
-      try {
-        // Wait for a live sampling read so table reads do not overlap; it has no limit of its own.
-        if (!(await finishesWithin(this.sampling, OBSERVER_READ_LIMIT_MS)))
-          throw new Error('the background process-table read has not finished')
-        await this.windowsStopReading
-        const endedAt = this.endedAt
-        if (endedAt !== null) {
-          const reading = await this.opts.processTable(OBSERVER_READ_LIMIT_MS, 'late')
-          if (reading !== null && reading.at >= endedAt) {
-            unavailable = false
-            const known = [...this.known.values()]
-            const identities = new Set([pid, ...known.map((row) => row.pid)])
-            const unknown = reading.rows.some(
-              (row) => row.created <= 0n && (identities.has(row.pid) || identities.has(row.ppid)),
-            )
-            const tree = treeOf(reading.rows, { pid, startedAt: this.startedAt, endedAt }, known)
-            this.remember(tree, reading.at)
-            if (!unknown && tree.length === 0) {
-              this.markQuiesced()
-              return
-            }
-          }
-        }
-      } catch {
-        // Retry failed queries; they do not establish which descendants remain.
-      }
-      if (!unavailable) failedSince = null
-      else if (this.endedAt !== null) {
-        failedSince ??= performance.now()
-        if (
-          performance.now() - failedSince >= WINDOWS_TABLE_FAILURE_RELEASE_MS &&
-          this.rememberedWindowsPidsAreGone(pid)
-        ) {
-          console.warn(
-            `${this.name} ${String(pid)}: releasing the transcript after persistent process-table ` +
-              'failures; the leader exited and all remembered PIDs are gone, but unobserved ' +
-              'descendants may still be running and writing the transcript',
-          )
-          this.markQuiesced()
-          return
-        }
-      }
-      pauseMs = Math.min(pauseMs * 2, 30_000)
-    }
-  }
-
-  /** Number-only probes can hold a reused PID, but never signal or adopt it. */
-  private rememberedWindowsPidsAreGone(leader: number): boolean {
-    if (!this.knownHistoryComplete) return false
-    for (const pid of new Set([leader, ...[...this.known.values()].map((row) => row.pid)])) {
-      try {
-        process.kill(pid, 0)
-        return false
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') return false
-      }
-    }
-    return true
   }
 
   /**
@@ -516,7 +383,7 @@ export class SpawnStdioTransport implements StdioTransport {
     } catch {
       // stdin may be missing.
     }
-    if (process.platform === 'win32') return this.reapWindowsTree()
+    if (this.windowsTree) return this.windowsTree.end()
     // A descendant can outlive the leader, so the group is signalled even after the leader exits.
     await this.awaitExit(gracefulStopMs(process.platform, this.opts))
     this.killGroup('SIGTERM')
@@ -540,46 +407,6 @@ export class SpawnStdioTransport implements StdioTransport {
       })
     }
     this.markQuiesced()
-  }
-
-  /**
-   * Windows has no process group: endTree tries to end the tree by number and creation time
-   * within the budget, and may return with processes still alive.
-   */
-  private async reapWindowsTree(): Promise<boolean> {
-    const pid = this.child.pid
-    if (pid === undefined) return true // nothing was ever spawned, so nothing is running
-    return endTree({
-      name: this.name,
-      leader: { pid, startedAt: this.startedAt },
-      leaderEndedAt: () => this.endedAt,
-      awaitLeader: (ms) => this.awaitExit(ms),
-      endLeader: () => {
-        this.child.kill()
-      },
-      known: () => [...this.known.values()],
-      remember: (rows, at) => this.remember(rows, at),
-      read: (ms) => {
-        const reading = this.opts.processTable(ms)
-        this.windowsStopReading = reading.then(
-          () => undefined,
-          () => undefined,
-        )
-        return reading
-      },
-      startEnder,
-      isRunning,
-      now: () => Date.now(),
-      sleep: (ms) =>
-        new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, ms)
-          if (typeof timer.unref === 'function') timer.unref()
-        }),
-      graceMs: gracefulStopMs('win32', this.opts),
-      killGraceMs: this.opts.killGraceMs,
-      budgetMs: this.opts.stopBudgetMs,
-      warn: (line) => console.warn(line),
-    })
   }
 
   /**

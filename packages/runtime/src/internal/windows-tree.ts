@@ -436,7 +436,7 @@ export async function endTree(t: TreeEnding): Promise<boolean> {
         'the processes found before were ended; what it started since may still be running',
     )
   }
-  if (!leaderGone) still.unshift(`${String(leaderPid)} (the app-server itself) alive`)
+  if (!leaderGone) still.unshift(`${String(leaderPid)} (the program itself) alive`)
   if (still.length > 0) {
     t.warn(
       `${t.name} ${String(leaderPid)}: may still be running after ${String(t.budgetMs)}ms: ` +

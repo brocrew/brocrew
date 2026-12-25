@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
+import { WindowsChildTree } from '../internal/windows-child-tree'
 
 const GRACE_MS = 2000
 const POLL_MS = 25
@@ -9,7 +10,7 @@ export interface ClaudeProcessGroup {
   identify(sessionId: string | undefined): void
 }
 
-// Only children spawned as private group leaders may enter this registry.
+// Only children spawned as private group leaders, or on Windows with their tree, may enter it.
 export const claudeProcessGroups = new WeakMap<ChildProcess, ClaudeProcessGroup>()
 
 export function ownClaudeProcessGroup(child: ChildProcess): ClaudeProcessGroup {
@@ -126,6 +127,39 @@ export function ownClaudeProcessGroup(child: ChildProcess): ClaudeProcessGroup {
         }
         await reapOnce()
       })()),
+  }
+  claudeProcessGroups.set(child, group)
+  return group
+}
+
+/** Windows has no process groups: what Claude started is found and ended as Codex's is. */
+export function ownClaudeProcessTree(child: ChildProcess, startedAt: bigint): ClaudeProcessGroup {
+  const tree = new WindowsChildTree('Claude', child, startedAt, {
+    graceMs: GRACE_MS,
+    killGraceMs: GRACE_MS,
+    stopBudgetMs: 4500,
+  })
+  let ending: Promise<void> | undefined
+  let markQuiet!: () => void
+  const quiesced = new Promise<void>((resolve) => {
+    markQuiet = resolve
+  })
+  const endOnce = (): Promise<void> =>
+    (ending ??= tree.end().then((quiet) => {
+      if (quiet) markQuiet()
+      else void tree.observeItsEnd().then(markQuiet)
+    }))
+  child.once('exit', () => void endOnce())
+  child.once('error', () => {
+    if (child.pid === undefined) markQuiet()
+  })
+  const group = {
+    identify: (): void => {},
+    quiesced,
+    close: (): Promise<void> => {
+      child.stdin?.end()
+      return endOnce()
+    },
   }
   claudeProcessGroups.set(child, group)
   return group

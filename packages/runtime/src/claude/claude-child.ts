@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import type { SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
+import { fileTimeOf } from '@brobot2/shared/windows-process-identity'
 import { withTimeout } from '../internal/bounded'
 import { whatItPrinted } from '../internal/what-it-printed'
 import {
   claudeProcessGroups,
   ownClaudeProcessGroup,
+  ownClaudeProcessTree,
   type ClaudeProcessGroup,
 } from './process-group'
 
@@ -43,7 +45,7 @@ export interface ClaudeChildWitness {
    * timer. Already settled when nothing was spawned.
    */
   readonly exited: Promise<void>
-  /** The CLI's exit, and its process group's when it has one. */
+  /** The CLI's exit, and that of its process group or tree when it has one. */
   readonly quiesced: Promise<void>
   close(): Promise<void>
   /** At most the newest STDERR_TAIL_BYTES characters. */
@@ -70,9 +72,10 @@ const STDERR_TAIL_BYTES = 4096
 /** What actually starts the process — injectable so a test can watch one that never exits. */
 export type SpawnChild = (options: SpawnOptions) => ChildProcess
 
-/** The SDK's own stdio and windowsHide, plus a private process group off Windows. */
+/** The SDK's own stdio and windowsHide, plus a private process group, or its tree on Windows. */
 export function spawnClaudeChild(options: SpawnOptions): ChildProcess {
   const { command, args, cwd, env, signal } = options
+  const startedAt = fileTimeOf(Date.now())
   const child = spawn(command, args, {
     cwd,
     env,
@@ -81,7 +84,8 @@ export function spawnClaudeChild(options: SpawnOptions): ChildProcess {
     windowsHide: true,
     detached: process.platform !== 'win32',
   })
-  if (process.platform !== 'win32') ownClaudeProcessGroup(child)
+  if (process.platform === 'win32') ownClaudeProcessTree(child, startedAt)
+  else ownClaudeProcessGroup(child)
   return child
 }
 
