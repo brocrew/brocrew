@@ -1,0 +1,31 @@
+name: What the other stops end on a server
+on: { push: { branches: [scratch-what-ends] } }
+permissions: { contents: read }
+env: { BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
+jobs:
+  walk:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - { name: server-claude, sha: 58540f55b32e2c58b7a4d9765348eab766b713d9, who: claude, other: '', cases: 'archive one-stop/quit stop-now/quit pause/linkcut pause/quit' }
+          - { name: server-codex, sha: 58540f55b32e2c58b7a4d9765348eab766b713d9, who: codex, other: '', cases: 'archive one-stop/quit stop-now/quit pause/linkcut pause/quit' }
+    env: { WALK_MODE: ends, WALK_PROVIDERS: '${{ matrix.who }}', CASES: '${{ matrix.cases }}', OTHER: '${{ matrix.other }}' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - run: K=apps/desktop/measure/multi-server-walk; cp -r $K "$RUNNER_TEMP/kit"; git checkout -q ${{ matrix.sha }}; mkdir -p $K; cp -r "$RUNNER_TEMP/kit/." $K/; git log -1 --format=%h
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0; which xvfb-run || (sudo apt-get update -qq; sudo apt-get install -y -qq xvfb)
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brobot2/desktop run build
+      - run: mkdir -p "$RUNNER_TEMP/multi-server-evidence"; bash apps/desktop/measure/multi-server-walk/runner.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: '${{ matrix.name }}', path: '${{ runner.temp }}/multi-server-evidence', retention-days: 5 }
