@@ -47,6 +47,8 @@ import type {
 /** How long a send waits for the list of helpers in the turn block before it goes without it. */
 const TURN_BLOCK_WAIT_MS = 2_000
 const PAST = Symbol('the limit passed')
+/** Ends a preparation whose send has gone on without it. It says nothing of any ledger. */
+class TurnBlockLimitPassed extends Error {}
 
 interface WorkReadSources {
   readonly currentStore: () => Pick<
@@ -472,13 +474,13 @@ export class WorkReads {
           conversation,
           currentPiece,
           async (givers, andTheirHolders) => {
-            if (past) throw new Error('turn block limit passed')
             reads += 1
             const read = await cache.readAtStamp({
               kind: 'pieces-given',
               givers,
               ...(andTheirHolders === true ? { andTheirHolders } : {}),
             })
+            if (past) throw new TurnBlockLimitPassed()
             if (read === undefined) throw new Error('turn helper reader unavailable')
             if (read.result.kind !== 'pieces-given')
               throw new Error('unexpected turn helper answer')
@@ -642,7 +644,10 @@ export class WorkReads {
         .flatMap((id) => [...this.sources.idsForTurnRead(id)])
         .filter((id) => !openGiven.has(id))
       // If that read fails, the holder it was for is found unread below.
-      if (others.length > 0) await readOpenWork([...new Set(others)]).catch(() => {})
+      if (others.length > 0)
+        await readOpenWork([...new Set(others)]).catch((error: unknown) => {
+          if (error instanceof TurnBlockLimitPassed) throw error
+        })
       for (const id of helpersToRead) {
         try {
           ledger(id)
@@ -750,7 +755,8 @@ export class WorkReads {
         openHeldCount,
       }
     } catch (error) {
-      console.warn(`turn block facts unavailable for ${conversation}: ${errorMessage(error)}`)
+      if (!(error instanceof TurnBlockLimitPassed))
+        console.warn(`turn block facts unavailable for ${conversation}: ${errorMessage(error)}`)
       return {
         helpers: [...helperRows.values()],
         waiting: local.facts.waiting,

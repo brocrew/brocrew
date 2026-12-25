@@ -21,7 +21,7 @@ import { startAWindowReader } from './helpers/start-a-window-reader'
 import { RecordingSink } from './lib/host-fixture'
 import { withoutBrief } from './helpers/window-incident-cases'
 import { answerOn } from './helpers/call-tool'
-import { waitFor } from './helpers/test-timing'
+import { deferredRelease, waitFor } from './helpers/test-timing'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 
 const cleanup: (() => void | Promise<void>)[] = []
@@ -636,6 +636,71 @@ it('asks for all the open work a footer needs in one read, however many helpers 
   )
   expect(again.facts.helpersIncomplete).toBe(false)
 })
+
+it.each([1, 2])(
+  'stops preparing the footer when batch %s answers after the deadline',
+  async (late) => {
+    const f = fixture()
+    f.owner('previous')
+    f.owner('broken')
+    give(f, 'other', 2, 'Other work', 'broken')
+    const engine = new WindowReadEngine(f.file)
+    const connection = (engine as unknown as { db: AppDatabase }).db
+    const prepare = connection.prepare.bind(connection) as (sql: string) => AppStatement
+    vi.spyOn(connection, 'prepare').mockImplementation(((sql: string) => {
+      const statement = prepare(sql)
+      if (!sql.startsWith('SELECT min(ordinal) AS ordinal FROM events')) return statement
+      return statementWith(statement, {
+        get: (owner: string, generation: number) => {
+          if (owner === 'broken') throw new Error('fictional database read error')
+          return statement.get(owner, generation)
+        },
+      })
+    }) as AppDatabase['prepare'])
+    const held = deferredRelease()
+    const asked: (readonly string[])[] = []
+    const { host } = hostWith(f, {
+      read: async (query) => {
+        const answer = engine.read(query)
+        if (query.kind === 'pieces-given') {
+          asked.push(query.givers)
+          if (asked.length === late) await held.promise
+        }
+        return answer
+      },
+      close: async () => engine.close(),
+    })
+    const standsFor = host['deliveryAndWindow'].theIdsItStandsFor.bind(host['deliveryAndWindow'])
+    vi.spyOn(host['deliveryAndWindow'], 'theIdsItStandsFor').mockImplementation((id) =>
+      id === 'holder' ? ['holder', 'previous'] : standsFor(id),
+    )
+    const routed = vi.spyOn(f.store, 'routedRequestsOf')
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const { facts } = await host['prepareTurnBlock'](
+        { id: 'giver' } as Parameters<(typeof host)['prepareTurnBlock']>[0],
+        null,
+      )
+      expect(facts).toMatchObject({ helpers: [], helpersIncomplete: true })
+    } finally {
+      held.release()
+    }
+    // Let the late reply reach the host before checking for extra work and warnings.
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(asked).toEqual(late === 1 ? [['giver']] : [['giver'], ['previous']])
+    const warnings = warned.mock.calls.map(([line]) => String(line))
+    const deadline = warnings.filter((line) =>
+      line.startsWith(`turn block limit passed for giver after ${late} reads`),
+    )
+    expect(deadline).toHaveLength(1)
+    expect([
+      ...new Set(warnings.filter((line) => line.includes('could not be read and was skipped'))),
+    ]).toEqual([
+      'session ledger: broken could not be read and was skipped (fictional database read error)',
+    ])
+    expect(routed.mock.calls.map(([id]) => id)).not.toContain('holder')
+  },
+)
 
 it.each([
   ['its own helper', 'holder'],
