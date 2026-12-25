@@ -280,10 +280,11 @@ export class WindowReadEngine {
   private readonly readings = new Map<string, OwnerReadings>()
 
   /**
-   * Every statement the reads compile, by its SQL, for as long as the connection is open (card 1648).
-   * Each read makes a store of its own, some 250 statements. A dropped statement keeps its native
-   * memory, which V8 does not see, until this thread is back at its event loop, and reads that
-   * follow each other without a pause put that off: over a gigabyte piled up in half a minute.
+   * Every statement the reads compile, by its SQL, for as long as the connection is open (cards 1648
+   * and 1713). Each read makes a store of its own, which would compile about 230 of them again: a
+   * quarter of this thread's time. No SQL here is put together from ids or counts, so a longer
+   * history keeps no more statements. SQLite itself compiles a kept one again when another connection
+   * has changed the schema.
    */
   private readonly statements = new Map<string, AppStatement>()
   /** What each read's store is made on. */

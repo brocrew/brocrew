@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -7,6 +8,7 @@ import type { WindowReadQuery } from '../src/main/database/window-read-protocol'
 import { openDatabase, type AppDatabase, type AppStatement } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
+import { WORKER_KEEPS_ITS_HINT } from '../src/main/db/optional-indexes'
 import { registeringOnce } from '../src/main/db/statements'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { adoptOwnerWithChild } from './helpers/adopt-owner-with-child'
@@ -148,11 +150,72 @@ it('gives a use its own statement while the kept one is being read', () => {
   expect(statementOf(engine, sql)).toBe(kept)
 })
 
-it('registers an SQL function of one name once', () => {
-  const registered = vi.fn()
-  const db = registeringOnce({ function: registered } as unknown as AppDatabase)
-  db.function('one', () => 1)
-  db.function('one', () => 1)
-  db.function('two', { deterministic: true }, () => 2)
-  expect(registered.mock.calls.map(([name]) => name as string)).toEqual(['one', 'two'])
+it('registers an SQL function of one name once, and asks the newest one', () => {
+  const db = new Database(':memory:')
+  cleanup.push(() => db.close())
+  const native = vi.spyOn(db, 'function')
+  const once = registeringOnce(db)
+  const ask = db.prepare.bind(db)
+  once.function('one', { deterministic: true }, (value: unknown) => `first ${String(value)}`)
+  const kept = ask('SELECT one(?) AS said')
+  expect(kept.get('a')).toEqual({ said: 'first a' })
+  once.function('one', { deterministic: true }, (value: unknown) => `second ${String(value)}`)
+  once.function('two', () => 2)
+  expect(kept.get('a')).toEqual({ said: 'second a' })
+  expect(ask('SELECT two() AS said').get()).toEqual({ said: 2 })
+  expect(() => ask('SELECT one() AS said')).toThrow(/wrong number of arguments/)
+  expect(native.mock.calls.map(([name]) => name as string)).toEqual(['one', 'two'])
+})
+
+it('keeps no more statements when there is more to read', () => {
+  const w = world()
+  const engine = w.reader()
+  const kept = (): number =>
+    (engine as unknown as { statements: ReadonlyMap<string, AppStatement> }).statements.size
+  const readAll = (ids: readonly string[]): void => {
+    const pieces = ids.map((id) => `${id}-child`)
+    for (const query of [
+      ...EVERY_READ,
+      { kind: 'reconciliation-owners' },
+      { kind: 'reconciliation-folds', holders: ids },
+      { kind: 'pieces-given', givers: ids },
+      { kind: 'board-given', givers: ids, listing: 'all', limit: 5, kept: pieces },
+      { kind: 'open-requests', requests: pieces },
+      { kind: 'publication', kept: pieces.map((piece) => ({ piece, resources: [piece] })) },
+      ...ids.flatMap((id) => [
+        { kind: 'work-given', sessionId: id },
+        { kind: 'work-given-edges', sessionId: id },
+        { kind: 'turn-block-candidates', sessionId: id, after: null },
+        { kind: 'schedule-evidence', sessionId: id },
+        { kind: 'link-state', nameNeeded: true, sessionId: id, represented: ids },
+        { kind: 'files', sessionId: id, givers: ids },
+      ]),
+    ] as WindowReadQuery[])
+      engine.read(query)
+  }
+  readAll(['alpha', 'beta'])
+  const before = kept()
+  expect(before).toBeGreaterThan(100)
+  const more = Array.from({ length: 12 }, (_, at) => `more-${at}`)
+  for (const id of more) adoptOwnerWithChild(w.store, id, w.folder, id)
+  for (let round = 0; round < 3; round++) readAll(['alpha', 'beta', ...more])
+  expect(kept()).toBe(before)
+})
+
+it('uses an index that was not there yet when it first read', () => {
+  const w = world()
+  const indexes = w.db
+    .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")
+    .all() as { name: string; sql: string }[]
+  for (const { name } of indexes) w.db.exec(`DROP INDEX "${name}"`)
+  const engine = w.reader()
+  for (const query of EVERY_READ) engine.read(query)
+  const hinted = (): string[] =>
+    [
+      ...(engine as unknown as { statements: ReadonlyMap<string, AppStatement> }).statements.keys(),
+    ].filter((sql) => sql.startsWith(WORKER_KEEPS_ITS_HINT) && sql.includes('INDEXED BY'))
+  expect(hinted()).toEqual([])
+  for (const { sql } of indexes) w.db.exec(sql)
+  for (const query of EVERY_READ) engine.read(query)
+  expect(hinted().length).toBeGreaterThan(0)
 })
