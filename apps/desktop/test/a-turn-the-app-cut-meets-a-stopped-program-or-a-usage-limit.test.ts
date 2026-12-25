@@ -468,6 +468,96 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(continuations(a)).toEqual([])
     })
 
+    /** How often it says that a person has to write. */
+    const saysItWaitsForWords = (id: string): number =>
+      ledger(id).filter(
+        (one) =>
+          one.type === 'error' && one.presentation?.message === 'Send a message to carry on.',
+      ).length
+
+    it.each([
+      ['Close', 'still runs', () => now.host.close(handedTo, window)],
+      ['Close', 'was stopped for being idle', () => now.host.close(handedTo, window)],
+      ['Stop now', 'still runs', () => now.host.pause('stopTurns', window)],
+      ['Stop now', 'was stopped for being idle', () => now.host.pause('stopTurns', window)],
+      ['Emergency stop', 'still runs', () => now.host.pause('endProcesses', window)],
+      [
+        'Emergency stop',
+        'was stopped for being idle',
+        () => now.host.pause('endProcesses', window),
+      ],
+    ] as const)(
+      '⛔ a person who presses %s while its program %s: nothing goes on at the reset, and it says so',
+      async (_, program, press) => {
+        const a = (handedTo = await aTurnRunsIn(limited))
+        const resetsAt = itsTurnMeetsTheLimit(a, anHour)
+        await settle()
+        if (program !== 'still runs') await now.host.close(a, THE_APP_ITSELF)
+        await press()
+        await now.host.pause('resume', window)
+        setClock(resetsAt + 1_000)
+        await new Promise((resolve) => setTimeout(resolve, 4 * LIMIT_LOOK + 4 * LIMIT_GAP + 400))
+        await settle()
+        expect(continuations(a)).toEqual([])
+        expect(stateOf(a)).toEqual({ ended: 'stopped' })
+        expect(now.store.lastAskToStop(a)).toMatchObject({ by: 'a-person' })
+        expect(saysItWaitsForWords(a)).toBe(1)
+        const before = ledger(a).filter((one) => one.type === 'user_turn').length
+        const sent = await now.host.startAndSend(a, 'go on, please', window)
+        expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
+        await waitFor(
+          () => ledger(a).filter((one) => one.type === 'user_turn').length === before + 1,
+          'the new words to go in',
+        )
+      },
+    )
+
+    it.each(['stopTurns', 'endProcesses'] as const)(
+      '⛔ %s once its continuation is only held by a pause: it does not go after Resume',
+      async (act) => {
+        const a = await aTurnRunsIn(limited)
+        const resetsAt = itsTurnMeetsTheLimit(a, anHour)
+        await settle()
+        await now.host.pause('pause', window)
+        setClock(resetsAt + 1_000)
+        await waitFor(() => stateOf(a) === 'queued', 'its words to be held')
+        await now.host.pause(act, window)
+        await now.host.pause('resume', window)
+        await settle()
+        expect(continuations(a)).toEqual([])
+        expect(stateOf(a)).toEqual({ ended: 'stopped' })
+        expect(now.store.messagesWaitingIn(a)).toEqual([])
+        expect(saysItWaitsForWords(a)).toBe(1)
+      },
+    )
+
+    it.each(['still runs', 'was stopped for being idle'] as const)(
+      'a pause while its program %s only holds it: it goes on at the reset once resumed',
+      async (program) => {
+        const a = await aTurnRunsIn(limited)
+        const resetsAt = itsTurnMeetsTheLimit(a, anHour)
+        await settle()
+        if (program !== 'still runs') await now.host.close(a, THE_APP_ITSELF)
+        await now.host.pause('pause', window)
+        await now.host.pause('resume', window)
+        setClock(resetsAt + 1_000)
+        await waitFor(() => stateOf(a) === 'sent', 'the continuation to be sent')
+        expect(continuations(a)).toHaveLength(1)
+        expect(saysItWaitsForWords(a)).toBe(0)
+      },
+    )
+
+    it('Stop now where a person wrote on after the limit says nothing of a wait', async () => {
+      const a = await aTurnRunsIn(limited)
+      itsTurnMeetsTheLimit(a, anHour)
+      await settle()
+      await now.host.send(a, 'try something else', window)
+      await settle()
+      await now.host.pause('stopTurns', window)
+      expect(stateOf(a)).toEqual({ ended: 'stopped' })
+      expect(saysItWaitsForWords(a)).toBe(0)
+    })
+
     it.each([
       ['with no reset', null, {}, 'no-reset'],
       [
