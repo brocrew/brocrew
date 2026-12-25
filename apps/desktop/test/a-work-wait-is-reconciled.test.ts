@@ -588,38 +588,83 @@ describe('a work wait is reconciled without a window', () => {
     },
   )
 
+  /** The cut the app keeps of this turn, ended or not, as a new life reads it. */
+  const keepACut = (owner: string, turn: string, state: CutRecord['state']): void => {
+    const cut: CutRecord = {
+      turn,
+      generation: store.theActiveGeneration(owner),
+      kind: 'program',
+      cutAt: clock,
+      at: clock,
+      provider: 'claude',
+      profile: DEFAULT_PROFILE_ID,
+      expected: null,
+      noticeId: 'fictional-cut-notice',
+      aPersonStartedIt: false,
+      state,
+    }
+    turnsTheAppCutIn(db).write({ ...NO_CUTS_KEPT, cuts: { [owner]: cut } })
+  }
+
   it.each([
-    ['start-failed', 'recovery-failed'],
-    ['account-not-known', 'recovery-declined'],
+    ['start-failed', false, 'recovery-failed', 'program'],
+    ['account-not-known', false, 'recovery-declined', 'program'],
+    // The app lets held words go itself, as at a quit: somebody still has to look.
+    ['stopped', false, 'recovery-declined', 'program'],
+    ['stopped', true, 'stopped', undefined],
   ] as const)(
-    'a saved recovery ending %s is listed, without a second recovery wake',
-    async (ended, kind) => {
+    'a saved recovery ending %s, after a person’s stop: %s, is listed as %s, without a second recovery wake',
+    async (ended, aPersonStopped, listed, because) => {
       const { owner, work } = await create()
       record(owner, { type: 'user_turn', text: 'Fictional cut work', drives: work.piece })
       const turn = store.theNewestTurn(owner)!
+      if (aPersonStopped) record(owner, { type: 'work_interrupted', by: 'a-person' })
       await host.closeAll()
-      const cut: CutRecord = {
-        turn,
-        generation: store.theActiveGeneration(owner),
-        kind: 'program',
-        cutAt: clock,
-        at: clock,
-        provider: 'claude',
-        profile: DEFAULT_PROFILE_ID,
-        expected: null,
-        noticeId: 'fictional-cut-notice',
-        aPersonStartedIt: false,
-        state: { ended },
-      }
-      turnsTheAppCutIn(db).write({ ...NO_CUTS_KEPT, cuts: { [owner]: cut } })
+      keepACut(owner, turn, { ended })
       setHost(build())
       await cycle()
-      expect(host.workIncidentsForAPerson().rows).toMatchObject([
-        { piece: work.piece, kind, recovery: { because: 'program', resumesAt: null } },
-      ])
+      const rows = host.workIncidentsForAPerson().rows
+      expect(rows).toMatchObject([{ piece: work.piece, kind: listed }])
+      expect(rows.map((one) => one.recovery?.because)).toEqual([because])
       expect(notices(owner)).toHaveLength(0)
       await cycle()
       expect(receipts(owner, work.piece).filter((one) => one.step === 'person')).toHaveLength(1)
     },
   )
+
+  it.each([
+    ['nothing has reached it since', false, null],
+    // As at a quit during a pause, after it went on for an agent: that line is not the person’s.
+    ['words have reached it since', true, { kind: 'recovery-declined' }],
+  ] as const)('a cut of work an agent gave, after a person’s stop, where %s', async (_, ...row) => {
+    const [wordsSince, recovery] = row
+    setKeepTurnsOpen(true)
+    const { owner } = await create()
+    const given = (
+      await giveToNewWorker(owner, {
+        profile: 'fictional-stopped-worker',
+        title: 'Fictional stopped work',
+        brief: 'Check the result.',
+        definition_of_done: 'A checked result.',
+      })
+    ).structured as { agent: string; piece: string }
+    await waitFor(() => store.theOpenTurn(given.agent) !== null, 'the worker turn')
+    record(given.agent, { type: 'work_interrupted', by: 'a-person' })
+    // Another agent's words: a person's own would end the stop for every reader.
+    if (wordsSince)
+      record(given.agent, {
+        type: 'user_turn',
+        text: 'And this too',
+        drives: given.piece,
+        attribution: 'app_authored',
+        relayedFrom: owner,
+      })
+    const turn = store.theNewestTurn(given.agent)!
+    await host.closeAll()
+    keepACut(given.agent, turn, { ended: 'stopped' })
+    setHost(build())
+    // `null` is read and found to be no recovery: `undefined` would say it was never asked.
+    const found = pendingRecoveryOf(host, given.piece)
+    expect(found).toEqual(recovery === null ? null : expect.objectContaining(recovery))
+  })
 })
