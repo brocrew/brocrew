@@ -103,7 +103,7 @@ export class ServerConversationRecovery {
   private readonly waitingForTheirServer = new Set<string>()
   /** Those that could not be told that work they gave stopped, because their server was away. */
   readonly owedWord = new Set<string>()
-  /** Emergency stop found no answer from their server: each is closed there once it is met again. */
+  /** Ended by a person while their server was away: each is closed there once it is met again. */
   private readonly toClose = new Set<string>()
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
@@ -190,9 +190,9 @@ export class ServerConversationRecovery {
   }
 
   /**
-   * Emergency stop asks this before it closes one. A lost link is noticed only after a while, so
-   * its server is asked now. One that answers late, on the same link, has it closed then. One that
-   * runs here is told apart at once, and waits for nothing.
+   * Emergency stop and Archive ask this before they close one. A lost link is noticed only after a
+   * while, so its server is asked now. One that answers late, on the same link, has it closed then.
+   * One that runs here is told apart at once, and waits for nothing.
    */
   closesOnceItsServerIsBack(sessionId: string): Promise<boolean> | false {
     const slot = this.host.slot(sessionId)
