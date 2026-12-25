@@ -57,7 +57,7 @@ export interface AgentSchedules {
   cancel(id: string): boolean
 }
 
-export interface ScheduledWorkId {
+interface ScheduledWorkId {
   readonly id: string
 }
 
