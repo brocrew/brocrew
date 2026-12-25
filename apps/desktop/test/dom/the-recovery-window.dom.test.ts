@@ -75,7 +75,9 @@ describe('a workspace from before 0.2.18', () => {
     expect(view.host.textContent).toContain(
       'Install BroCrew 0.2.18, open it once, then update again.',
     )
-    expect(view.host.textContent).toContain('Nothing was changed.')
+    expect(view.host.textContent).toContain(
+      'Your conversations stay; API keys have to be added again.',
+    )
     expect(view.host.textContent).not.toContain('something else failed')
     expect(view.q('recovery-link').getAttribute('href')).toBe(
       'https://github.com/brocrew/brocrew/releases/tag/v0.2.18',
