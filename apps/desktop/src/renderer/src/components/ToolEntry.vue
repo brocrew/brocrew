@@ -15,7 +15,7 @@ import { ANSWER_NOT_HELD } from '../lib/tool-answer'
 import { TOOL_OUTCOME_WORD, didNotPlainlySucceed, toolOutcome, toolTook } from '../lib/tool-outcome'
 import type { ToolItem, TranscriptItem } from '../lib/transcript'
 import { whatItWasTold } from '../lib/outgoing-card'
-import { asAHeading } from '../lib/undone-call'
+import { callHeading } from '../lib/own-call'
 import PathFailure from './PathFailure.vue'
 import PrintedText from './PrintedText.vue'
 import SubAgentEntry from './SubAgentEntry.vue'
@@ -211,7 +211,7 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
       <svg class="icon"><use href="#i-terminal" /></svg>
       <!-- Label memory activity explicitly because ellipsis can hide the informative end of a long path. Put the relative filename first and retain the full path on `title`, in selectable body text and on the event. Derive the store from `system/init.memory_paths.auto`. Keep the tool's own `Write`/`Edit`/`Read` name first: it says what happened, while the badge says where. -->
       <span class="tool-summary">
-        <strong>{{ item.undone === undefined ? item.name : asAHeading(item.undone.says) }}</strong>
+        <strong>{{ callHeading(item) }}</strong>
         <!-- ⚠️ **Truthiness, and deliberately** (found reviewing this diff). `target` never produces
              an empty relative path — the store directory itself is refused there — but the ledger's
              bound is a `.max()` and a REPLAYED row from a build whose rules differed reaches this
@@ -286,6 +286,10 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
     <!-- Opened: what the call was asked, its live output, and what it answered, as sent. The
          `answer` slot is where the whole-answer panel puts the complete answer instead. -->
     <div class="tool-open">
+      <template v-if="item.own !== undefined">
+        <p class="cap">what was called</p>
+        <pre class="text" data-cy="tool-called">{{ item.name }}</pre>
+      </template>
       <p class="cap">what it was asked</p>
       <pre class="text" data-cy="tool-input">{{ item.run?.input ?? item.summary }}</pre>
       <RunInput :progress="item.run?.progress" :result="item.run?.result" />

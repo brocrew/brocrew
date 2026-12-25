@@ -1,8 +1,9 @@
 import { MAYBE_CARRIED_OUT, NOT_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
 import { hasDirectRefusalOpening } from '../../../shared/tool-outcome'
+import { TOOL_OUTCOMES_DONE, toolOutcome } from './tool-outcome'
 import type { ToolItem, Undone } from './transcript-tool-contracts'
 
-/** What each of this app's tools does, as `[what, done]`: "agent", "created". */
+/** What each of this app's tools does, as `[what, done]`: "agent", "created". One without reads by its name. */
 const WHAT_IT_DOES: Readonly<Record<string, readonly [what: string, done: string]>> = {
   list_agents: ['conversations', 'listed'],
   get_agent_status: ['status', 'read'],
@@ -55,6 +56,22 @@ export const undoneSays = (tool: string, undone: Undone): string =>
   `${(WHAT_IT_DOES[tool] ?? ANY_CALL)[0]} ${undoneWord(tool, undone)}`
 
 export const asAHeading = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
+
+/**
+ * What a row says of a call: "work updated" of one of this app's own that was carried out, and
+ * "update work" while it runs, when it failed, or when the tool has no words yet. Any other tool
+ * keeps its name.
+ */
+export function callWords(item: ToolItem): string {
+  if (item.undone !== undefined) return item.undone.says
+  if (item.own === undefined) return item.name
+  const done = TOOL_OUTCOMES_DONE.includes(toolOutcome(item)) ? WHAT_IT_DOES[item.own] : undefined
+  return done?.join(' ') ?? item.own.replaceAll('_', ' ')
+}
+
+/** {@link callWords}, for a row that begins with them. */
+export const callHeading = (item: ToolItem): string =>
+  item.own === undefined ? callWords(item) : asAHeading(callWords(item))
 
 /**
  * What an answer of one of this app's tools says of a call that did nothing: refused, never

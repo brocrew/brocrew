@@ -4,7 +4,7 @@ import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { brobotToolInventory, mount, paneProps, record, unmountAll } from './harness'
 
-/** What a person reads of a call BroCrew refused: closed, and opened. */
+/** What a person reads of a call to one of BroCrew's own tools: closed, and opened. */
 
 afterEach(() => unmountAll())
 
@@ -54,3 +54,26 @@ it.each([
     }
   },
 )
+
+it('a call that was carried out says what it did, and opened what was called', async () => {
+  const events = [
+    brobotToolInventory('update_work'),
+    {
+      type: 'tool_call',
+      id: 'c1',
+      name: 'mcp__brobot__update_work',
+      summary: '{"status":"On it."}',
+    },
+    { type: 'tool_result', id: 'c1', summary: 'Done.', ok: true },
+  ] as TranscriptEvent[]
+  const m = mount(ConversationPane, paneProps({ record: record(events) }), {
+    width: 390,
+    height: 800,
+  })
+  await nextTick()
+  expect(m.q('tool-run-head').textContent?.trim()).toBe('Work updated')
+  expect(m.q('transcript').textContent).not.toContain('mcp__')
+  m.q('tool-run-toggle').click()
+  await nextTick()
+  expect(m.q('tool-called').textContent).toBe('mcp__brobot__update_work')
+})

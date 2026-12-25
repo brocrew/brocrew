@@ -16,7 +16,7 @@ import { askedToStopSays, stopUnansweredSays } from '../stop-unanswered'
 import type { AskedToStop, StopUnanswered } from '../stop-unanswered'
 import { copyInventory } from '../tool-inventory'
 import { nextId, itemById } from './items'
-import { asAHeading, undoneSays } from '../undone-call'
+import { asAHeading, undoneSays } from '../own-call'
 import { awaitItsReceipt, endLimitWarnings, notice, ofWindow, remedyClause } from './notices'
 import {
   closeStreaming,

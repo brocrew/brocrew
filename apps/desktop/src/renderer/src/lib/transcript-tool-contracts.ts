@@ -39,6 +39,8 @@ export interface ToolItem {
   /** The provider's tool-use id — the correlation between a call and its result. */
   callId: string
   name: string
+  /** Of a call to one of this app's own tools: the tool's name without its server. */
+  own?: string
   displayName?: string
   summary: string
   /**

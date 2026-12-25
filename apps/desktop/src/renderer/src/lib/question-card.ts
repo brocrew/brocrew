@@ -32,7 +32,7 @@ import {
   withoutHandles,
 } from './outgoing-card'
 import { THIS_CONVERSATION_FIRST } from './from-outside'
-import { undoneBy, undoneWord } from './undone-call'
+import { undoneBy, undoneWord } from './own-call'
 import type { QueueQuestionContext } from './question-queue-contracts'
 import { sinceWords } from './queue-time'
 import { legacyQuestionFiles } from './legacy-question-files'

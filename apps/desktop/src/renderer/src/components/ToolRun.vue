@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PathsHere } from '../composables/useMessagePaths'
 import { computed, ref, watch } from 'vue'
+import { callWords } from '../lib/own-call'
 import { didNotPlainlySucceed } from '../lib/tool-outcome'
 import { runLine, type RunCall, type RunMember, type RunThought } from '../lib/tool-runs'
 import ThinkingEntry from './ThinkingEntry.vue'
@@ -163,7 +164,7 @@ function moveTab(event: KeyboardEvent, index: number): void {
           @click="tab = index"
           @keydown="moveTab($event, index)"
         >
-          {{ member.kind === 'tool' ? (member.undone?.says ?? member.name) : 'thought' }}
+          {{ member.kind === 'tool' ? callWords(member) : 'thought' }}
         </button>
       </div>
 

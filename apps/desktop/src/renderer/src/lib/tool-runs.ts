@@ -1,6 +1,6 @@
 import type { ThinkingItem, ToolItem, TranscriptItem } from './transcript'
 import { drawsAsACard } from './draws-as-a-card'
-import { asAHeading, undoneWord } from './undone-call'
+import { callHeading, callWords, undoneWord } from './own-call'
 import {
   TOOL_OUTCOME_WORD,
   didNotPlainlySucceed,
@@ -103,7 +103,7 @@ export const NAMES_SPELLED = 3
  * success.
  */
 export interface RunLine {
-  /** ⚑ The name when there is one call, the count when there are several or none. */
+  /** ⚑ What the call did or its name when there is one, the count when there are several or none. */
   head: string
   /** The names tallied, or the one call's duration when nothing is amiss. */
   detail: string
@@ -135,7 +135,7 @@ export function runLine(members: readonly RunMember[]): RunLine {
   const memory = calls.some((call) => call.memoryPath !== undefined)
   if (one !== undefined) {
     return {
-      head: one.undone === undefined ? one.name : asAHeading(one.undone.says),
+      head: callHeading(one),
       detail: amiss.length > 0 || one.undone !== undefined ? '' : (toolTook(one, one.at) ?? ''),
       thoughts: counted > 0 ? thoughts : '',
       amiss,
@@ -146,7 +146,7 @@ export function runLine(members: readonly RunMember[]): RunLine {
   return {
     head: `${calls.length} tool calls`,
     detail: tally(
-      calls.filter((call) => call.undone === undefined).map((call) => call.name),
+      calls.filter((call) => call.undone === undefined).map(callWords),
       NAMES_SPELLED,
       timesOver,
     ).join(', '),
