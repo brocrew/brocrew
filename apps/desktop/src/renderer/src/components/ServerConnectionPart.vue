@@ -2,12 +2,13 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useClientProviders } from '../client-provider/injection'
+import { useFocusKept } from '../composables/useFocusKept'
 import { serverNotReached, SETTING_UP_SERVER } from '../lib/connection-kinds'
 import type { ProviderAccess } from '../lib/provider-access'
 import { readableError } from '../lib/session-record'
+import CheckAgainButton from './CheckAgainButton.vue'
 import CopyButton from './CopyButton.vue'
 import ErrorDetails from './ErrorDetails.vue'
-import ServerCheckButton from './ServerCheckButton.vue'
 
 /**
  * The actions of a connection checked on its own, such as a server's: the line and command its
@@ -60,6 +61,10 @@ const command = computed(() => {
 
 /** What the server said is drawn above the models; Check again goes with it, so it is in view. */
 const saysSomething = computed(() => Boolean(line.value || failed.value || command.value))
+
+const checkAgain = ref<InstanceType<typeof CheckAgainButton> | null>(null)
+// The answer can move the button to the other half, which then gives it focus.
+useFocusKept(() => checking.value, { afterwards: () => checkAgain.value?.$el ?? null })
 
 const confirming = ref(false)
 const question = ref<HTMLElement | null>(null)
@@ -127,8 +132,10 @@ async function remove(): Promise<void> {
         >
           {{ props.help.label }}
         </a>
-        <ServerCheckButton
+        <CheckAgainButton
           v-if="!settingUp && offers('check')"
+          ref="checkAgain"
+          data-cy="server-check"
           :checking="checking"
           @check="props.access.check(true)"
         />
@@ -164,8 +171,10 @@ async function remove(): Promise<void> {
         </button>
       </div>
       <div v-else class="actions">
-        <ServerCheckButton
+        <CheckAgainButton
           v-if="offers('check') && !saysSomething"
+          ref="checkAgain"
+          data-cy="server-check"
           :checking="checking"
           @check="props.access.check(true)"
         />

@@ -293,6 +293,39 @@ it('Check again asks the host about that server, as a press', async () => {
   )
 })
 
+const away = { state: 'unknown', server: 'disconnected', reason: 'Disconnected.' } as const
+const ready = { state: 'usable', login: 'account', expiresAt: null } as const
+it.each([
+  { from: 'said', to: 'said', before: away, after: away },
+  { from: 'said', to: 'the actions', before: away, after: ready },
+  { from: 'the actions', to: 'said', before: ready, after: away },
+])('the keyboard stays on Check again, from $from to $to', async ({ before, after }) => {
+  let now: AuthState = before
+  let answered = Promise.resolve()
+  let answer: () => void = () => {}
+  const { m, pane, inPane } = serverPage(() => answered.then(() => now))
+  await settle()
+  m.all('connection-row')[1]!.click()
+  await settle()
+  const inView = () =>
+    [...pane().querySelectorAll<HTMLButtonElement>('[data-cy=server-check]')].filter((one) =>
+      one.checkVisibility(),
+    )
+  expect(inView()).toHaveLength(1)
+  now = after
+  answered = new Promise((resolve) => (answer = resolve))
+  const pressed = inView()[0]!
+  pressed.focus()
+  expect(document.activeElement).toBe(pressed)
+  pressed.click()
+  // Switched off, the button loses focus with the next frame.
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.body))
+  answer()
+  await settle()
+  expect(said(inPane('connection-status'))).toBe(after === ready ? 'Ready' : "Couldn't check")
+  expect(inView()).toEqual([document.activeElement])
+})
+
 it('a disconnected server recovers when Check again finds it', async () => {
   let linkUp = false
   const { inPane } = serverPage(async () =>
