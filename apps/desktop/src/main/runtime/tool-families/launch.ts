@@ -11,6 +11,7 @@ import {
   CREATED_UNDER_ITS_PROFILE_NAME,
   ITS_RULES_ARE_SAVED,
   createdAndNamed,
+  createdWithTheName,
 } from '../agent-tool-answer-words'
 import { type Caller } from '../conversation-caller'
 import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
@@ -19,6 +20,7 @@ import {
   type NewAgent,
   PATH_SEGMENT_RULE,
   isPathSegment,
+  AGENT_DISPLAY_NAME_CHARS,
 } from '../../../shared/runtime-ipc'
 import { OWN_INSTRUCTIONS_CHARS } from '../../../shared/own-instructions'
 import { PIECE_TITLE_CHARS } from '../../../shared/piece-called'
@@ -30,6 +32,7 @@ import { answer, itsLabelIsNotUsed, refusalAnswer, sendAnswer } from './answers'
 import { carryRailRefusal, refusalSaid, refuseTool, type PublishedRefusal } from './refusals'
 import { z } from 'zod'
 import { LONG_TEXT_SAID } from '../../../shared/text-budgets'
+import { agentDisplayName } from '../ipc-input'
 
 interface CreateAgentArguments {
   /** The name. Folded, globally unique, and refused if it is taken in any spelling. */
@@ -38,6 +41,8 @@ interface CreateAgentArguments {
   readonly provider?: Provider
   /** Absent writes no rules; '' writes an empty first version. */
   readonly rules?: string
+  /** The human name the person asked for. Absent or blank: this app picks one. */
+  readonly display_name?: string
   /** Absent means normal. A service has one conversation its callers share. */
   readonly kind?: 'normal' | 'service'
   readonly connectionId?: string
@@ -52,6 +57,8 @@ const CREATE_PROVIDER_ARGUMENT = 'provider' satisfies keyof CreateAgentArguments
 const CREATE_RULES_ARGUMENT = 'rules' satisfies keyof CreateAgentArguments
 
 const CREATE_KIND_ARGUMENT = 'kind' satisfies keyof CreateAgentArguments
+
+const CREATE_DISPLAY_NAME_ARGUMENT = 'display_name' satisfies keyof CreateAgentArguments
 
 /** The advertised input satisfies this type, so both name the same keys. */
 interface GiveWorkArguments {
@@ -258,7 +265,7 @@ export function createCreateAgentTool(
     name: 'create_agent',
 
     description:
-      "Profiles are distinct, continuing roles, not one task, provider variant, or work slice. Before creating one, check list_profiles. If an existing profile fits, reuse it with give_work. A one-off probe or work slice belongs with an existing profile. Create a profile only for distinct recurring expertise no existing profile covers. This is guidance, not a guarantee. Bring a new agent into existence with a name and optionally its standing rules. A normal agent's conversations are started by give_work. A service's one shared conversation is recorded here on the connection and model you name. This call starts no provider and sends no work. Give the job in a task with give_work, naming the connection and model of each new conversation: an agent keeps no default model. Rules are what this agent is in every conversation it runs. This app gives the new agent its human name and tells you what it chose. Returns the agent that now exists, or a refusal naming what prevented creation.",
+      "Profiles are distinct, continuing roles, not one task, provider variant, or work slice. Before creating one, check list_profiles. If an existing profile fits, reuse it with give_work. A one-off probe or work slice belongs with an existing profile. Create a profile only for distinct recurring expertise no existing profile covers. This is guidance, not a guarantee. Bring a new agent into existence with a name and optionally its standing rules. A normal agent's conversations are started by give_work. A service's one shared conversation is recorded here on the connection and model you name. This call starts no provider and sends no work. Give the job in a task with give_work, naming the connection and model of each new conversation: an agent keeps no default model. Rules are what this agent is in every conversation it runs. If the person asked for a name, pass it as display_name; otherwise this app picks one and tells you which. Returns the agent that now exists, or a refusal naming what prevented creation.",
     /** The satisfies below keeps these inputs and CreateAgentArguments the same set. */
     handlerOwnsMissingInput: true,
     input: {
@@ -283,6 +290,10 @@ export function createCreateAgentTool(
             'You write these here, as you create it. After that, you — from any conversation of your profile — and the person can change them; others can propose changes. ' +
             'Leave it out if you have none; an agent created without rules is the ordinary case and works exactly as it always has.',
         )
+        .optional(),
+      display_name: z
+        .string()
+        .describe('The human name the person asked for. Leave it out and this app picks one.')
         .optional(),
       kind: documentedToolEnum(
         TOOL_INPUT_ENUMS['create_agent:kind'],
@@ -317,6 +328,15 @@ export function createCreateAgentTool(
           `${CREATE_RULES_ARGUMENT} must be a string of at most ${String(OWN_INSTRUCTIONS_CHARS)} characters, or left out`,
         )
       }
+      // The same rule renaming has: one schema, so what a rename allows holds here too.
+      const displayName = args[CREATE_DISPLAY_NAME_ARGUMENT]
+      const nameChecked = displayName === undefined ? null : agentDisplayName.safeParse(displayName)
+      if (nameChecked !== null && !nameChecked.success) {
+        problems.push(
+          `${CREATE_DISPLAY_NAME_ARGUMENT} must be a string of at most ${String(AGENT_DISPLAY_NAME_CHARS)} characters, or left out`,
+        )
+      }
+      const chosenName = nameChecked?.success === true ? nameChecked.data.trim() : ''
       const kind = args[CREATE_KIND_ARGUMENT]
       if (kind !== undefined && kind !== 'normal' && kind !== 'service') {
         problems.push(`${CREATE_KIND_ARGUMENT} must be one of normal, service, or left out`)
@@ -332,8 +352,8 @@ export function createCreateAgentTool(
       }
       const said: NewAgent = {
         slug: slug as string,
-        // Agents never choose the name; the app assigns one when this is null.
-        displayName: null,
+        // Null when none was asked for: this app then picks one.
+        displayName: chosenName === '' ? null : chosenName,
         provider: provider === undefined ? null : (provider as Provider),
         ...(kind === 'service' ? { asAService: true as const } : {}),
         ...(typeof connectionId === 'string' ? { connectionId } : {}),
@@ -373,7 +393,7 @@ export function createCreateAgentTool(
           rules: wrote === null ? 'none-given' : 'written',
           ...(conversation === undefined ? {} : { conversation }),
         },
-        `${named === null ? CREATED_UNDER_ITS_PROFILE_NAME : createdAndNamed(named)}${conversation === undefined ? '' : ` Its shared conversation is recorded at ${conversation}.`} It is not running and has been sent nothing.${wrote === null ? '' : ` ${ITS_RULES_ARE_SAVED}`}`,
+        `${named === null ? CREATED_UNDER_ITS_PROFILE_NAME : chosenName === '' ? createdAndNamed(named) : createdWithTheName(named)}${conversation === undefined ? '' : ` Its shared conversation is recorded at ${conversation}.`} It is not running and has been sent nothing.${wrote === null ? '' : ` ${ITS_RULES_ARE_SAVED}`}`,
       )
     },
   }

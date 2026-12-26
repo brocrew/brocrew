@@ -30,6 +30,10 @@ export function createdAndNamed(name: string): string {
   return `Created; this app named it ${name}.`
 }
 
+export function createdWithTheName(name: string): string {
+  return `Created; it goes by ${name}.`
+}
+
 export const CREATED_UNDER_ITS_PROFILE_NAME = 'Created; it goes by its profile name.'
 
 export const ITS_RULES_ARE_SAVED = 'Its rules are saved.'

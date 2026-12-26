@@ -58,8 +58,8 @@ export interface AgentIdentity {
    * GENERATED name rather than a table's** — see `human-names.ts`. ⛔ Every identity this app brings
    * into being is handed a first name, drawn at random, that nothing in the roster already answers to,
    * without anybody being asked what to call it (`HO-078` §5: *"The app assigns. No decision, no
-   * round trip."*). ⚠️ **An agent no longer supplies one at all** — `create_agent` advertises no
-   * such field — **and a person still may**, at `NewAgent`, where a typed name beats the generator.
+   * round trip."*). ⚑ **1546 · An agent may pass the name a person asked for** — `create_agent` takes an
+   * optional `display_name` — **and a person may type one** at `NewAgent`; either beats the generator.
    *
    * ⛔ **Nothing draws `displayName ?? slug`**, and the line that said the rail did has been wrong
    * since `449`: every surface that names an identity asks {@link agentName}, which is
