@@ -15,6 +15,7 @@ import type { useProviderSetup } from './useProviderSetup'
 export function useProviderCardSetup(
   props: {
     readonly setupRequested?: boolean
+    readonly setupForSignIn?: boolean
     readonly provider: Provider
     readonly capabilities: ProviderCapabilityMap | null
     readonly version: ProviderVersion | null
@@ -33,6 +34,8 @@ export function useProviderCardSetup(
 ) {
   const { signInAuth, authBusy, nativeSetup, nativeSignIn, signIn, signInHere, checkAgain } = card
   const settingUp = ref(false)
+  /** Opened for a sign-in the person was missing, not to add a connection. */
+  const forSignIn = ref(false)
   const setupExternal = ref(false)
   const setupCheckFailure = ref<string | null>(null)
   const setupStep = ref<1 | 2>(1)
@@ -64,7 +67,8 @@ export function useProviderCardSetup(
       signIn.value.state === 'available' ||
       (props.capabilities?.[props.provider]?.signIn.state === 'absent' && Boolean(props.setup)),
   )
-  function beginSetup(): void {
+  function beginSetup(signIn = false): void {
+    forSignIn.value = signIn
     setupStep.value = 1
     setupExternal.value = false
     setupCheckFailure.value = null
@@ -79,7 +83,7 @@ export function useProviderCardSetup(
     () => props.setupRequested,
     (requested) => {
       if (!requested) return
-      beginSetup()
+      beginSetup(props.setupForSignIn)
     },
     { immediate: true },
   )
@@ -121,6 +125,7 @@ export function useProviderCardSetup(
   }
   return {
     settingUp,
+    forSignIn,
     setupExternal,
     setupCheckFailure,
     setupStep,

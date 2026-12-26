@@ -33,6 +33,7 @@ export type SettingsTab =
 const props = withDefaults(
   defineProps<{
     setupProvider?: Provider | null
+    setupForSignIn?: boolean
     tab?: SettingsTab
     capabilities: ProviderCapabilityMap | null
     warnings: ProviderLimitsView | null
@@ -189,6 +190,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
     >
       <ProvidersScreen
         :setup-provider="props.setupProvider"
+        :setup-for-sign-in="props.setupForSignIn"
         :capabilities="props.capabilities"
         :warnings="props.warnings"
         :clock="props.clock"
