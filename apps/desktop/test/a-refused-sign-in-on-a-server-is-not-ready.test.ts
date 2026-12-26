@@ -169,17 +169,19 @@ unixIt(
 )
 
 unixIt('readiness checks the replacement if the sign-in changes while it waits', async () => {
-  const began = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<boolean>()
+  let begin!: () => void
+  let release!: (on: boolean) => void
+  const began = new Promise<void>((resolve) => (begin = resolve))
+  const lingering = new Promise<boolean>((resolve) => (release = resolve))
   const { says, conversation } = await server(() => {
-    began.resolve()
-    return release.promise
+    begin()
+    return lingering
   })
   const one = await conversation()
   await one.isRefused()
   const answer = says()
-  await began.promise
+  await began
   saved = 'the second sign-in'
-  release.resolve(true)
+  release(true)
   expect(await answer).toBe('Signed in.')
 })
