@@ -60,6 +60,7 @@ import {
   type KeptLaunchSettings,
   type KeptRuleLists,
 } from './persisted-rules'
+import { readingRules } from './reading-rules'
 import { SCHEDULING_TOOLS } from './scheduling-calls'
 import { CLAUDE_DEFAULT_BY_NAME } from './default-by-name'
 import {
@@ -441,6 +442,14 @@ function recordedCwdIn(path: string, sessionId: string): string | null | undefin
   }
 }
 
+/** The folders beside `cwd` an agent works in: its own, and the one for everybody's throwaway files. */
+function openFolders(
+  cwd: string,
+  { agentFolder, tempFolder }: Pick<ProviderRuntimeContext, 'agentFolder' | 'tempFolder'>,
+): readonly string[] {
+  return [...(tempFolder === undefined ? [] : [tempFolder]), ...ownFolderBeside(cwd, agentFolder)]
+}
+
 export class ClaudeRuntime implements AgentRuntime {
   readonly provider = 'claude' as const
   private readonly queryFactory: QueryFactory
@@ -569,7 +578,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.managedPluginMcp,
       opts.startedByAgent,
       opts.scratchFolder,
-      ownFolderBeside(opts.cwd, opts.agentFolder),
+      openFolders(opts.cwd, opts),
       opts.keepsNotice,
     )
     handle.noteSharedSkills(opts.sharedSkillsRoot)
@@ -778,7 +787,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.managedPluginMcp,
         options.startedByAgent,
         options.scratchFolder,
-        ownFolderBeside(ref.cwd, options.agentFolder),
+        openFolders(ref.cwd, options),
         options.keepsNotice,
       )
       handle.noteSharedSkills(options.sharedSkillsRoot)
@@ -844,7 +853,7 @@ export class ClaudeRuntime implements AgentRuntime {
     managedPluginMcp?: readonly ManagedPluginMcpServer[],
     startedByAgent?: boolean,
     scratchFolder?: string,
-    ownFolder: readonly string[] = [],
+    openToo: readonly string[] = [],
     keepsNotice?: ProviderRuntimeContext['keepsNotice'],
   ): Omit<Options, 'settings'> & { settings: Settings } {
     handle.noteSharedSkills(sharedSkillsRoot)
@@ -896,12 +905,8 @@ export class ClaudeRuntime implements AgentRuntime {
 
       settingSources: [],
       ...(builtInSkills ? claudeBuiltInSkillOptions(builtInSkills, sharedSkillsRoot) : {}),
-      // Card 483: read_document names a kept file by its path, and card 484 a long reply's file, so
-      // the agent may read those folders without asking, as `--add-dir` grants; a work-folder change
-      // does not reset them.
-      ...(this.readableFolders.length + ownFolder.length === 0
-        ? {}
-        : { additionalDirectories: [...this.readableFolders, ...ownFolder] }),
+      // A work-folder change does not reset them.
+      ...(openToo.length === 0 ? {} : { additionalDirectories: [...openToo] }),
 
       hooks: {
         // The guard decides; the receipt hook beside it only notes what it is handed.
@@ -918,7 +923,13 @@ export class ClaudeRuntime implements AgentRuntime {
       strictMcpConfig: true,
 
       settings: {
-        ...handle.launchFlagSettings(providerHome, kept.permissions),
+        // read_document names a kept file by its path, and a long reply its file (cards 483, 484):
+        // the agent reads those without asking.
+        ...handle.launchFlagSettings(
+          providerHome,
+          kept.permissions,
+          readingRules(this.readableFolders),
+        ),
         ...managedTranscriptSettings(providerHome, this.managedProviderHomesRoot),
         ...(hooks !== undefined && isManagedClaudeHome(providerHome, this.managedProviderHomesRoot)
           ? { hooks }
