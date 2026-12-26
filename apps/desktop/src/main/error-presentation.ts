@@ -107,6 +107,10 @@ const withDetails = (details: string | undefined): Pick<Display, 'details'> =>
 /** Said where a turn ended and nothing goes on by itself. */
 export const SEND_A_MESSAGE_TO_CARRY_ON = 'Send a message to carry on.'
 
+/** Said where BroCrew closed over a question to the person, and the agent doesn't ask it again. */
+export const CLOSED_BEFORE_YOU_ANSWERED =
+  'BroCrew was closed before you answered. Send a message to go on.'
+
 /** Resolve display outcomes only; diagnostics, session status and provider lifecycle stay intact. */
 export function errorForDisplay(event: TranscriptEvent, name?: string): TranscriptEvent {
   if (event.type !== 'error') return event

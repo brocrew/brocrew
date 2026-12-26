@@ -539,11 +539,11 @@ export class CutTurnContinuations {
     }
   }
 
-  aPersonEndedItsWait(conversation: string): void {
+  aPersonEndedItsWait(conversation: string, everyTurn = false): void {
     const record = this.host.cutsKept().cuts[conversation]
     if (record === undefined || isFinal(record.state)) return
-    if (record.kind !== 'program' && record.kind !== 'limit') return
-    // Newer words went in after its limit: it no longer waits to go on, and there is nothing to say.
+    if (!everyTurn && record.kind !== 'program' && record.kind !== 'limit') return
+    // Newer words went in after its cut: it no longer waits to go on, and there is nothing to say.
     const itWaits =
       record.kind === 'program' || this.deps.store.theNewestTurn(conversation) === record.turn
     // Written as any stop is, so whoever gave the work hears whose it was.
@@ -551,7 +551,7 @@ export class CutTurnContinuations {
       this.host.writeIntoItsLedger(conversation, { type: 'work_interrupted', by: 'a-person' })
     this.notContinued(conversation, 'stopped')
     // A program's own line is written with its cut's end.
-    if (itWaits && record.kind === 'limit') this.saySendAMessageToCarryOn(conversation)
+    if (itWaits && record.kind !== 'program') this.saySendAMessageToCarryOn(conversation)
     // It may have started again already and only hold its words, as while everything is paused.
     const session = this.host.slots().get(conversation)?.session
     if (!session) return
@@ -576,10 +576,10 @@ export class CutTurnContinuations {
     })
   }
 
-  /** A person stopped every turn: one whose program died or whose limit ended it stays stopped too. */
+  /** A person stopped every turn: one that was cut and waits to go on stays stopped too. */
   aPersonStoppedEveryTurn(): void {
     for (const conversation of Object.keys(this.host.cutsKept().cuts))
-      this.aPersonEndedItsWait(conversation)
+      this.aPersonEndedItsWait(conversation, true)
   }
 
   /** The limits' cuts of `provider` this run still continues, a person's own first, then newest. */

@@ -371,6 +371,14 @@ export function theStopEnded(named: string, count: number): string {
 /** How much of a question's own words the line about its ending says back, in code points. */
 const A_STOPPED_QUESTIONS_WORDS = 80
 
+/** The app answers an open question itself as it closes, and its provider reads that as a no. */
+export const NOBODY_ANSWERED = {
+  permission:
+    'The app closed while you were waiting for a permission. Nobody said no; ask again if you still need it.',
+  answer:
+    'The app closed while you were waiting for an answer. Nobody said no; ask again if you still need it. Don’t repeat what you asked with ask_question.',
+}
+
 /** A question of a conversation's own that a stop of its turn ended: its id and what it asked. */
 export interface AQuestionAStopEnded {
   readonly id: string

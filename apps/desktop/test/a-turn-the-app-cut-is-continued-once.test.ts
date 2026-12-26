@@ -5,6 +5,7 @@ import {
 } from './helpers/cut-account-cases'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
+import { callAs } from './helpers/a-service-world'
 import { aTurnTheAppCutText } from '../src/main/runtime/host-split/wakes-and-restarts'
 import { turnsTheAppCutIn } from '../src/main/turns-the-app-cut-file'
 import {
@@ -22,6 +23,7 @@ import {
   clock,
   window,
   tick,
+  setClock,
   starts,
   ledger,
   continuations,
@@ -38,7 +40,7 @@ import {
 /**
  * **A turn this app's quit, or a crash, cut is continued once, on the account it ran on, at the
  * next launch** — and never twice, never on another account, never after newer work, never for a
- * turn a person stopped or that waited on a person.
+ * turn a person stopped or that waited on a person at a crash.
  *
  * ⚑ Each life of the app is a host with its own connection over one data folder, as
  * `scheduled-jobs-across-a-crash.test.ts` makes them: a crashed life is never closed, and the next
@@ -65,6 +67,186 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     expect(askedFor(now, conversation)).toBe(0)
     expect(continuations(conversation)).toEqual([])
     expect(stateOf(conversation)).toEqual({ ended: 'overtaken' })
+  })
+
+  describe('a quit over a question to the person', () => {
+    const LINE = 'BroCrew was closed before you answered. Send a message to go on.'
+    const NOBODY = 'Nobody said no; ask again if you still need it.'
+    /** What the agent was handed after the app was opened again. */
+    const told = (id: string): string =>
+      ledger(id)
+        .flatMap((one) => (one.type === 'user_turn' ? [one.sent ?? one.text] : []))
+        .slice(1)
+        .join('\n')
+    const questionIn = (id: string) => {
+      const row = ledger(id).find((one) => one.type === 'permission_request')
+      if (row?.type !== 'permission_request') throw new Error('no question')
+      return row
+    }
+    const saysSo = (id: string): number =>
+      ledger(id).filter((one) => one.type === 'error' && one.message === LINE).length
+    /** A turn that waits for the person's yes when the app is closed. */
+    const closedOverAQuestion = async (
+      provider: 'claude' | 'codex',
+      before?: (id: string) => Promise<unknown>,
+    ): Promise<string> => {
+      starts(CUT - 60_000, { provider })
+      const { sessionId } = await now.host.createSession(
+        { provider, profileId: 'agent-a', approvalMode: 'ask', cwd: root },
+        window,
+      )
+      await now.host.send(sessionId, 'needs a yes', window)
+      await waitFor(
+        () => ledger(sessionId).some((one) => one.type === 'permission_request'),
+        'the question',
+      )
+      setClock(CUT)
+      await before?.(sessionId)
+      await now.host.closeAll()
+      return sessionId
+    }
+
+    it.each(['claude', 'codex'] as const)(
+      'opened again within an hour, the agent goes on and hears that nobody answered: %s',
+      async (provider) => {
+        const id = await closedOverAQuestion(provider)
+        starts(SOON, { provider })
+        await waitFor(() => continuations(id).length === 1, 'the continuation')
+        await settle()
+        expect(told(id).split(NOBODY)).toHaveLength(2)
+        expect(ledger(id).some((one) => one.type === 'user_decision')).toBe(false)
+        expect(saysSo(id)).toBe(0)
+      },
+    )
+
+    it.each([
+      ['claude', TOO_LATE],
+      ['codex', TOO_LATE],
+      ['claude', CUT + 14 * 24 * 60 * 60_000],
+    ] as const)('opened later, one line says what to do, once: %s, %d', async (provider, at) => {
+      const id = await closedOverAQuestion(provider)
+      starts(at, { provider })
+      await waitFor(() => saysSo(id) === 1, 'the line')
+      await now.host.closeAll()
+      starts(at + 60_000, { provider })
+      await settle()
+      expect(saysSo(id)).toBe(1)
+      expect(continuations(id)).toEqual([])
+
+      await now.host.startAndSend(id, 'go on', window)
+      await waitFor(() => told(id).includes('go on'), 'the words to go in')
+      expect(told(id)).toContain(NOBODY)
+    })
+
+    it.each([SOON, TOO_LATE])(
+      '⛔ a Deny pressed just before is a real no: opened at %d',
+      async (at) => {
+        const id = await closedOverAQuestion('claude', async (one) => {
+          const card = questionIn(one)
+          await now.host.respondPermission(one, card.id, { outcome: 'deny' }, window)
+        })
+        starts(at)
+        await settle()
+        expect(saysSo(id)).toBe(0)
+        await now.host.startAndSend(id, 'go on', window)
+        await waitFor(() => told(id).includes('go on'), 'the words to go in')
+        expect(told(id)).not.toContain('Nobody said no')
+      },
+    )
+
+    it('⛔ a Deny its provider has not taken yet is a real no as well', async () => {
+      const id = await closedOverAQuestion('claude', async (one) => {
+        const card = questionIn(one)
+        handles.at(-1)!.respondPermission = () => new Promise(() => {})
+        void now.host.respondPermission(one, card.id, { outcome: 'deny' }, window)
+      })
+      starts(SOON)
+      await waitFor(() => continuations(id).length === 1, 'the continuation')
+      await settle()
+      expect(told(id)).not.toContain('Nobody said no')
+    })
+
+    it('opened later with a message waiting, its row says what happens, not the line', async () => {
+      const id = await closedOverAQuestion('claude', (one) =>
+        now.host.queueMessage(one, 'Water the beds', window),
+      )
+      starts(TOO_LATE)
+      await waitFor(() => typeof stateOf(id) === 'object', 'the cut to end')
+      await settle()
+      expect(saysSo(id)).toBe(0)
+      await now.host.startAndSend(id, 'go on', window)
+      await waitFor(() => told(id).includes('Water the beds'), 'what waited to go in')
+      expect(told(id).split(NOBODY)).toHaveLength(2)
+    })
+
+    it('a question its provider asked, beside one of its own: only the first is asked again', async () => {
+      const id = await aTurnRunsIn()
+      void handles.at(-1)!.simulateUserInput('Which bread?', ['Rye', 'Wheat'])
+      await waitFor(
+        () => ledger(id).some((one) => one.type === 'user_input_request'),
+        'the question',
+      )
+      const own = { who_answers: 'a-person', question: 'Which bed first?' }
+      await callAs(now.host, id, 'ask_question', own)
+      await now.host.closeAll()
+      starts(SOON)
+      await waitFor(() => continuations(id).length === 1, 'the continuation')
+      await settle()
+      expect(told(id)).toContain('waiting for an answer. Nobody said no; ask again')
+      expect(told(id)).toContain('Don’t repeat what you asked with ask_question.')
+    })
+
+    it('⛔ a question of its own that stays open under Waiting on you is not called unanswered', async () => {
+      const id = await aTurnRunsIn()
+      const own = { who_answers: 'a-person', question: 'Which bed first?' }
+      await callAs(now.host, id, 'ask_question', own)
+      await now.host.closeAll()
+      starts(SOON)
+      await waitFor(() => continuations(id).length === 1, 'the continuation')
+      await settle()
+      expect(told(id)).not.toContain('The app closed while')
+      expect(saysSo(id)).toBe(0)
+    })
+
+    it.each([
+      ['stopTurns', 'over a question'],
+      ['endProcesses', 'over a question'],
+      ['stopTurns', 'at work'],
+    ] as const)('⛔ %s before it goes on, closed %s: it stays stopped', async (act, how) => {
+      const id = how === 'at work' ? await aTurnRunsIn() : await closedOverAQuestion('claude')
+      if (how === 'at work') await now.host.closeAll()
+      starts(SOON)
+      await now.host.pause('pause', window)
+      await now.host.pause(act, window)
+      await now.host.pause('resume', window)
+      await settle()
+      expect(stateOf(id)).toEqual({ ended: 'stopped' })
+      expect(continuations(id)).toEqual([])
+      expect(saysSo(id)).toBe(0)
+      expect(ledger(id)).toContainEqual(
+        expect.objectContaining({ message: 'Send a message to carry on.' }),
+      )
+    })
+
+    it('⛔ says and does nothing where the person stopped the agent before', async () => {
+      const id = await closedOverAQuestion('claude', (one) => now.host.interrupt(one, window))
+      starts(SOON)
+      await settle()
+      await now.host.closeAll()
+      starts(TOO_LATE)
+      await settle()
+      expect(continuations(id)).toEqual([])
+      expect(saysSo(id)).toBe(0)
+    })
+
+    it('a running turn that asked nothing gets no such line later', async () => {
+      const id = await aTurnRunsIn()
+      await now.host.closeAll()
+      starts(TOO_LATE)
+      await waitFor(() => typeof stateOf(id) === 'object', 'the cut to end')
+      await settle()
+      expect(saysSo(id)).toBe(0)
+    })
   })
 
   describe('a quit that cut a running turn', () => {

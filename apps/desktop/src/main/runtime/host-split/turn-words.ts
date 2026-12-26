@@ -45,6 +45,7 @@ import {
   type WhereTheSenderStands,
   type TurnOrigin,
   provenanceOf,
+  NOBODY_ANSWERED,
 } from '../turn-origin'
 import { theStoppedWork } from '../reply-rails'
 import type { ThePieceATurnCarries } from '../message-records'
@@ -375,6 +376,10 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     notices: readonly QueuedMessage[],
   ): string {
     let words = this.withWhatItsLastStopEnded(session, said)
+    if (session.askedAtTheClose) {
+      session.askedAtTheCloseSaid = true
+      words = `${NOBODY_ANSWERED[session.askedAtTheClose]}\n\n${words}`
+    }
     if (notices.length > 0) words = `${notices.map((one) => one.text).join('\n\n')}\n\n${words}`
     const stop = session.explicitStopNotice
     if (stop !== null) {
@@ -409,6 +414,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     if (event.state !== 'failed' || event.wordOf !== 'this-app') {
       session.stopEndedUntold.splice(0, session.stopEndedSaid)
       session.questionsAStopEndedUntold.splice(0, session.questionsAStopEndedSaid)
+      if (session.askedAtTheCloseSaid) session.askedAtTheClose = null
       if (session.explicitStopSaid === session.explicitStopNotice) session.explicitStopNotice = null
     }
     session.explicitStopSaid = null
@@ -420,6 +426,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     }
     session.stopEndedSaid = 0
     session.questionsAStopEndedSaid = 0
+    session.askedAtTheCloseSaid = false
     session.stopEndedUntold.push(...ended)
     for (const waiting of session.whenATurnEnds.splice(0)) waiting(ended)
   }

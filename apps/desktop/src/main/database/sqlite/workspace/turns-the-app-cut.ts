@@ -76,6 +76,8 @@ export interface CutRecord {
   readonly noticeId: string
   /** Whether a person's words started the cut turn: such conversations are woken first. */
   readonly aPersonStartedIt: boolean
+  /** A quit's: what its provider still waited for, when nobody had answered. */
+  readonly asked?: 'permission' | 'answer'
   readonly state: CutState
   /** When this record last changed, epoch ms. */
   readonly at: number

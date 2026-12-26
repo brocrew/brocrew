@@ -176,6 +176,8 @@ export class ProviderAnswers {
     if (cardOrdinal !== undefined && session.openCards.get(requestId)?.ordinal !== cardOrdinal) {
       return Promise.resolve({ outcome: 'refused', reason: NO_LONGER_WAITING, stillOpen: false })
     }
+    const card = session.openCards.get(requestId)
+    if (card) card.answered = true
     let answering: Promise<void>
     try {
       answering = answer()
@@ -199,6 +201,7 @@ export class ProviderAnswers {
           },
           (error: unknown) => {
             clearTimeout(bound)
+            if (card) card.answered = false
             // The first one is what its server may have taken: later ones met a link already lost.
             if (answerRefusalOf(error) === null && !session.answersWithoutWord.has(requestId))
               session.answersWithoutWord.set(requestId, taken)

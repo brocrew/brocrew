@@ -1,6 +1,7 @@
 import type { LaunchRegistry } from '../launch-registry'
 import { CutTurnContinuations } from './cut-turn-continuations'
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import { CLOSED_BEFORE_YOU_ANSWERED } from '../../error-presentation'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type RuntimeEventSink } from '../conversation-caller'
 import { type Provider } from '@brobot2/shared'
@@ -19,7 +20,7 @@ import {
   type KeptCuts,
   type NotContinuedBecause,
 } from '../../turns-the-app-cut-file'
-import { type Startable } from './deliveries'
+import { isRunnableHeldMessage, type Startable } from './deliveries'
 import { type HostedSession } from './hosted-session'
 import type { LedgerWrites } from './ledger-writes'
 import {
@@ -130,14 +131,46 @@ export class RestartCuts {
     return true
   }
 
-  /** A conversation said that it carries on by itself after its program stopped, and now does not. */
+  /** What nobody had answered in it when the app closed, while no turn has come since. */
+  askedAtTheClose(conversation: string): HostedSession['askedAtTheClose'] {
+    const cut = this.host.cutsKept().cuts[conversation]
+    return cut?.asked !== undefined && this.deps.store.theNewestTurn(conversation) === cut.turn
+      ? cut.asked
+      : null
+  }
+
+  /** Whether to say that the app was closed over a question: not where something goes on there. */
+  private wasClosedBeforeTheyAnswered(conversation: string, state: CutState): boolean {
+    return (
+      typeof state !== 'string' &&
+      state.ended !== 'stopped' &&
+      state.ended !== 'kept-stopped' &&
+      state.ended !== 'elsewhere' &&
+      this.askedAtTheClose(conversation) !== null &&
+      !this.deps.store.messagesWaitingIn(conversation).some(isRunnableHeldMessage)
+    )
+  }
+
+  /**
+   * A conversation said that it carries on by itself after its program stopped, and now does not; or
+   * the app was closed before the person answered it, and nothing goes on there.
+   */
   private sayWhichNoLongerGoOn(before: KeptCuts['cuts'], now: KeptCuts['cuts']): void {
     for (const [conversation, was] of Object.entries(before)) {
       const is = now[conversation]
       // Deleted with its conversation.
-      if (was.kind !== 'program' || isFinal(was.state) || is === undefined) continue
+      if (isFinal(was.state) || is === undefined) continue
       if (is.noticeId === was.noticeId && typeof is.state === 'string') continue
       try {
+        if (this.wasClosedBeforeTheyAnswered(conversation, is.state))
+          this.host.writeIntoItsLedger(conversation, {
+            type: 'error',
+            message: CLOSED_BEFORE_YOU_ANSWERED,
+            presentation: { message: CLOSED_BEFORE_YOU_ANSWERED },
+            fatal: false,
+            wordOf: 'this-app',
+          })
+        if (was.kind !== 'program') continue
         this.host.writeIntoItsLedger(conversation, {
           type: 'error',
           message: 'BroCrew does not start its program again.',
@@ -214,9 +247,14 @@ export class RestartCuts {
       const cuts: Record<string, CutRecord> = { ...this.host.cutsKept().cuts }
       let found = false
       for (const session of closing) {
-        if (session.handle.status() !== 'working' || session.stopStillAsked !== null) continue
+        // One waiting for an answer is cut too: the close takes its question away.
+        const status = session.handle.status()
+        if (status !== 'working' && status !== 'waiting_permission') continue
+        if (session.stopStillAsked !== null) continue
         const turn = this.deps.store.theOpenTurn(session.id)
-        if (turn === null || turn.blocked) continue
+        if (turn === null) continue
+        const open = [...session.openCards.values()].filter(({ answered }) => answered !== true)
+        const aPermission = open.some(({ asked }) => asked.type === 'permission_request')
         const asItStands = this.deps.store.howATurnEnded(session.id, turn.id)
         cuts[session.id] = {
           turn: turn.id,
@@ -229,6 +267,7 @@ export class RestartCuts {
           expected: theAccountItReadAs(this.host.identityKnown().get(session)),
           noticeId: newNoticeId(),
           aPersonStartedIt: session.aPersonsWordsOpenedIt,
+          ...(open.length === 0 ? {} : { asked: aPermission ? 'permission' : 'answer' }),
           state: 'pending',
           at: now,
         }

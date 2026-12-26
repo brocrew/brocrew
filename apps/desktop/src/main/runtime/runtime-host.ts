@@ -1074,8 +1074,7 @@ export class RuntimeHost implements LiveHost {
       giveToService: (...args) => this.serviceConversations.giveToService(...args),
       whenItsActivePieceStalled: (service) => this.serviceStarts.whenItsActivePieceStalled(service),
       queuedAhead: (piece, owner) => this.serviceStarts.queuedAhead(piece, owner),
-      stallsIn: (conversation, giver, stalledWhenRecorded) =>
-        this.giveWorkDoors.stallsIn(conversation, giver, stalledWhenRecorded),
+      stallsIn: (...args) => this.giveWorkDoors.stallsIn(...args),
       whatAGrantReaches: (conversation) => this.whatAGrantReaches(conversation),
       whatItRunsOnNow: (conversation, judged, how, from, named) =>
         this.givenWork.whatItRunsOnNow(conversation, judged, how, from, named),
@@ -7323,6 +7322,7 @@ export class RuntimeHost implements LiveHost {
       now: () => this.now(),
       close: (sessionId, by) => this.close(sessionId, by),
       emit: (session, message) => this.emit(session, message),
+      askedAtTheClose: (id) => this.restartCuts.askedAtTheClose(id),
       explicitNoticeFromItsLastTurn: (id) => this.explicitNoticeFromItsLastTurn(id),
       finalize: (session, ending) => this.teardown.finalize(session, ending),
       forgetItsWakeUp: (conversation) => this.forgetItsWakeUp(conversation),
