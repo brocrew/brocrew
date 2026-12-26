@@ -13,6 +13,8 @@ export function storageBridge(
   return Object.freeze({
     freeSpace: () =>
       ipc.invoke(STORAGE_CHANNELS.freeSpace) as ReturnType<StorageBridge['freeSpace']>,
+    nearlyFull: () =>
+      ipc.invoke(STORAGE_CHANNELS.nearlyFull) as ReturnType<StorageBridge['nearlyFull']>,
     measure: () => ipc.invoke(STORAGE_CHANNELS.measure) as ReturnType<StorageBridge['measure']>,
     children: (location: StorageLocation) =>
       ipc.invoke(STORAGE_CHANNELS.children, location) as ReturnType<StorageBridge['children']>,

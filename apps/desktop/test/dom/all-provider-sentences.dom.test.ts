@@ -31,6 +31,7 @@ it('the palette and Storage replace pending words with their selected client’s
     providerCatalogue,
     storage: {
       freeSpace: async () => 0,
+      nearlyFull: async () => false,
       measure: async () => ({
         totalBytes: 1,
         freeBytes: 0,

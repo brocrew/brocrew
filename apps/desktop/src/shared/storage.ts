@@ -121,6 +121,8 @@ export type UnsavedReply =
   | { readonly ok: false; readonly error: StorageError }
 export interface StorageBridge {
   freeSpace(): Promise<number | null>
+  /** Whether the disk BroCrew saves to has too little room left. */
+  nearlyFull(): Promise<boolean>
   measure(): Promise<StorageOverview>
   children(location: StorageLocation): Promise<StorageDirectory>
   reveal(location?: StorageLocation): Promise<StorageAction>
@@ -139,6 +141,7 @@ export interface StorageBridge {
 }
 export const STORAGE_CHANNELS = {
   freeSpace: 'storage:free-space',
+  nearlyFull: 'storage:nearly-full',
   measure: 'storage:measure',
   children: 'storage:children',
   reveal: 'storage:reveal',

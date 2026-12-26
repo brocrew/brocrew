@@ -47,6 +47,7 @@ function setup(
 ) {
   const bridge = {
     freeSpace: vi.fn(async () => overview.freeBytes),
+    nearlyFull: async () => false,
     measure: vi.fn(async () => overview),
     children: vi.fn(async () => directory),
     reveal: vi.fn(async () => ({ ok: true as const })),
