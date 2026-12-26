@@ -15,11 +15,14 @@ const unixIt = it.skipIf(process.platform === 'win32')
 
 let folder: string
 let saved: string | null
+/** Whether the program there still says that somebody is signed in. */
+let signedIn: boolean
 const closing: (() => void)[] = []
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'rsi-'))
   saved = 'the first sign-in'
+  signedIn = true
 })
 afterEach(() => {
   for (const close of closing.splice(0)) close()
@@ -37,7 +40,9 @@ async function server() {
         readiness: async (refused): Promise<ServerState> =>
           refused
             ? { state: 'not-signed-in', reason: 'Refused.', command: 'fictional login' }
-            : { state: 'ready', reason: 'Signed in.' },
+            : signedIn
+              ? { state: 'ready', reason: 'Signed in.' }
+              : { state: 'not-signed-in', reason: 'Nobody is.', command: 'fictional login' },
         savedSignIn: () => saved,
         models: async () => [],
         runtime: () => codex,
@@ -51,11 +56,10 @@ async function server() {
   closing.push(() => socket.destroy())
   const link = new RemoteLink(socket, socket)
   const app = createRemoteRuntime('codex', link)
+  const asked = async () => (await link.ask('readiness', { provider: 'codex' })) as ServerState
   return {
-    standing: async () => {
-      const said = (await link.ask('readiness', { provider: 'codex' })) as ServerState
-      return said.state
-    },
+    standing: async () => (await asked()).state,
+    says: async () => (await asked()).reason,
     /** A conversation, and what its provider makes of its turns. */
     async conversation() {
       const start = vi.spyOn(codex, 'start')
@@ -76,6 +80,19 @@ async function server() {
         works: async () => {
           await handle.send('Say hello.')
           await until((event) => event.type === 'turn' && event.state === 'completed')
+        },
+        /** Its line in the conversation; with words of its own where nobody was signed in. */
+        saysSo: async (nobodySignedIn = false) => {
+          there['push']({
+            type: 'error',
+            message: nobodySignedIn ? 'Not logged in' : 'Fictional 401',
+            fatal: false,
+            cause: 'auth',
+            ...(nobodySignedIn
+              ? { presentation: { message: 'Nobody is signed in there.', level: 'error' } }
+              : {}),
+          })
+          await until((event) => event.type === 'error')
         },
         isRefused: async () => {
           await there.runTurnRefusedOnItsLogin()
@@ -116,4 +133,26 @@ unixIt('a refusal is held only against a sign-in in a file, where a new one show
   const { standing, conversation } = await server()
   await (await conversation()).isRefused()
   expect(await standing()).toBe('ready')
+})
+
+unixIt('a refused sign-in its program then dropped reads as its conversations say', async () => {
+  const REFUSED = 'The sign-in on this server was refused. Sign in again.'
+  const { says, conversation } = await server()
+  const one = await conversation()
+  // Claude drops what it saved once its renewal is refused, before its turn has ended.
+  saved = 'nothing any more'
+  signedIn = false
+  expect(await says()).toBe('Nobody is.')
+  await one.saysSo()
+  await one.isRefused()
+  expect(await says()).toBe(REFUSED)
+  await (await conversation()).saysSo(true)
+  expect(await says()).toBe('Nobody is.')
+  await one.saysSo()
+  expect(await says()).toBe(REFUSED)
+  signedIn = true
+  expect(await says()).toBe('Signed in.')
+  await (await conversation()).works()
+  signedIn = false
+  expect(await says()).toBe('Nobody is.')
 })
