@@ -58,6 +58,11 @@ describe('core-supplied error display outcomes', () => {
     expect(goesOn.presentation?.message).toBe(
       `${name} stopped unexpectedly. It carries on by itself.`,
     )
+    // Whether it stopped or had finished is not known.
+    const lost = projected({ ...event, programStopped: { lostThere: true } }, owner)
+    expect(lost.presentation?.message).toBe(
+      'Some steps may be missing here, and the work may already be done. Ask the agent what it did.',
+    )
   })
 
   it('folds the provider’s last words away once it stopped trying, and not before', () => {

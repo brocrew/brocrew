@@ -1,3 +1,4 @@
+import { ResumeError } from '@brobot2/runtime'
 import type { StartOptions } from '@brobot2/runtime'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +17,8 @@ import { fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
  * the app never goes on with one by itself.
  */
 
-const SAYS = /was not picked back up after its program stopped\. Look to see where it stands\.$/
+const SAYS =
+  /with .+: some steps may be missing in the conversation\. The work may already be done: ask the agent what it did\.$/
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -100,22 +102,26 @@ describe.each(['codex', 'claude'] as const)('a turn its server’s restart ended
     }
   }
 
-  it.each([
+  const AT_WORK_OR_WAITING = [
     ['at work', 'the app was open'],
     ['at work', 'the app was closed'],
     ['waiting for a permission', 'the app was open'],
     ['waiting for a permission', 'the app was closed'],
-  ] as const)('is listed once for an agent %s while %s', async (doing, how) =>
+  ] as const
+
+  async function asks(handle: FakeSessionHandle, sink: RecordingSink): Promise<void> {
+    void handle.simulatePermission('one', {
+      action: 'Fictional command',
+      detail: 'touch fictional.txt',
+      availableDecisions: ['allow', 'deny', 'cancel'],
+    })
+    await vi.waitFor(() => expect(sink.find('permission_request')).toBeDefined())
+  }
+
+  it.each(AT_WORK_OR_WAITING)('is listed once for an agent %s while %s', async (doing, how) =>
     onAServer(async ({ app, sink, begin, restart, listed }) => {
       const { id, handle } = await begin('Look around.')
-      if (doing === 'waiting for a permission') {
-        void handle.simulatePermission('one', {
-          action: 'Fictional command',
-          detail: 'touch fictional.txt',
-          availableDecisions: ['allow', 'deny', 'cancel'],
-        })
-        await vi.waitFor(() => expect(sink.find('permission_request')).toBeDefined())
-      }
+      if (doing === 'waiting for a permission') await asks(handle, sink)
       expect(await listed()).toEqual([])
       await restart(how)
       await vi.waitFor(async () =>
@@ -126,11 +132,12 @@ describe.each(['codex', 'claude'] as const)('a turn its server’s restart ended
     }),
   )
 
-  it.each(['the app was open', 'the app was closed'] as const)(
-    'says in one line what happened and what to do, while %s',
-    async (how) =>
-      onAServer(async ({ made, begin, restart }) => {
-        const { id } = await begin('Look around.')
+  it.each(AT_WORK_OR_WAITING)(
+    'says in one line what may be missing and what to do, for an agent %s while %s',
+    async (doing, how) =>
+      onAServer(async ({ made, sink, begin, restart }) => {
+        const { id, handle } = await begin('Look around.')
+        if (doing === 'waiting for a permission') await asks(handle, sink)
         await restart(how)
         const transcript = createTranscript()
         for (const { event } of made.world.store.events(id))
@@ -138,10 +145,9 @@ describe.each(['codex', 'claude'] as const)('a turn its server’s restart ended
         const lines = transcript.items.filter(
           (one) => one.kind === 'notice' && one.level !== 'info',
         )
-        const name = provider === 'claude' ? 'Claude' : 'Codex'
         expect(lines).toEqual([
           expect.objectContaining({
-            text: `${name} stopped unexpectedly. Send a message to carry on.`,
+            text: 'Some steps may be missing here, and the work may already be done. Ask the agent what it did.',
           }),
         ])
       }),
@@ -159,6 +165,61 @@ describe.each(['codex', 'claude'] as const)('a turn its server’s restart ended
       expect(turns).toHaveLength(1)
       expect(await listed()).toEqual([{ holder: id, says: expect.stringMatching(SAYS) }])
     }))
+
+  it.each([
+    ['its server was set up anew', 'it can be taken back'],
+    ['its session file on this computer is gone', 'it can be taken back'],
+    ['its server was set up anew', 'it cannot be taken back'],
+  ] as const)(
+    'says to start a new conversation when %s, and leaves the words in the box: %s',
+    async (gone, takenBack) =>
+      onAServer(async ({ app, sink, made, begin, restart, openAgain }) => {
+        const isHere = gone === 'its session file on this computer is gone'
+        const id = isHere
+          ? await create(app(), sink, `${provider}:sign-in`, {}, provider)
+          : (await begin('Look around.')).id
+        if (isHere) {
+          await executeRuntimeCommand(app(), sink, { kind: 'send', sessionId: id, text: 'Look.' })
+          await vi.waitFor(() => expect(made.world.store.theOpenTurn(id)).not.toBeNull())
+          await executeRuntimeCommand(app(), sink, { kind: 'interrupt', sessionId: id })
+          await vi.waitFor(() => expect(made.world.store.theOpenTurn(id)).toBeNull())
+          await openAgain()
+        } else await restart('the app was open')
+        if (takenBack === 'it cannot be taken back')
+          vi.spyOn(app(), 'cancelQueuedMessage').mockRejectedValue(new Error('fictional: too late'))
+        made.resume.mockImplementation(async (ref) => {
+          throw new ResumeError(ref, 'fictional: no such session', { noSuchSession: true })
+        })
+        const words = { sessionId: id, text: 'Where were you?' }
+        const waiting = () => made.world.store.messagesWaitingIn(id)
+        if (takenBack === 'it cannot be taken back') {
+          await expect(
+            executeRuntimeCommand(app(), sink, { kind: 'send', ...words }),
+          ).rejects.toThrow('start a new conversation')
+          expect(app().cancelQueuedMessage).toHaveBeenCalledOnce()
+          return
+        }
+        // Pressed in a window that shows it as ended: not sent, so its words stay in the box.
+        expect(
+          await executeRuntimeCommand(app(), sink, {
+            kind: 'startAndSend',
+            launchKey: 'one',
+            ...words,
+          }),
+        ).toMatchObject({ notSent: { said: expect.stringContaining('start a new conversation') } })
+        expect(waiting()).toEqual([])
+        // Pressed in one that does not know that yet: refused, which leaves them there too.
+        await expect(
+          executeRuntimeCommand(app(), sink, { kind: 'send', ...words }),
+        ).rejects.toThrow('start a new conversation')
+        expect(waiting()).toEqual([])
+        const lines = made.world.store
+          .events(id)
+          .flatMap(({ event }) => (event.type === 'error' ? [event.presentation?.message] : []))
+        expect(lines).toContain('This can’t go on here. Start a new conversation.')
+        expect(lines).not.toContain('Couldn’t start. Write to try again.')
+      }),
+  )
 
   it('is no longer listed once the conversation goes on', async () =>
     onAServer(async ({ app, sink, made, begin, restart, listed }) => {
@@ -250,9 +311,9 @@ describe.each(['codex', 'claude'] as const)('a turn its server’s restart ended
         await vi.waitFor(() => expect(told()).toHaveLength(1))
         const says = stopped
           ? 'is not being worked on: it was stopped, by a person'
-          : 'unexpectedly'
+          : 'may have finished, but its server no longer has its last turn'
         expect(told()[0]).toContain(says)
-        if (stopped) expect(told()[0]).not.toContain('unexpectedly')
+        if (stopped) expect(told()[0]).not.toContain('may have finished')
         await app().recheckDisconnectedServers()
         expect(told()).toHaveLength(1)
       }),
