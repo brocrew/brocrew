@@ -27,6 +27,9 @@ import { aPersonsStopStands } from './reconciliation-notices'
 import type { LedgerWrites } from './ledger-writes'
 import type { WakeUpArming } from './wake-up-arming'
 
+/** How long after the last quit a message that waited then still goes by itself. */
+const A_WAITING_MESSAGE_GOES_WITHIN_MS = 7 * 24 * 60 * 60_000
+
 type StartupAfterRestartDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store'>
 
 /** What StartupAfterRestart reaches in RuntimeHost, each read only when called. */
@@ -92,6 +95,34 @@ export class StartupAfterRestart {
 
   private get deps(): StartupAfterRestartDeps {
     return this.readDeps()
+  }
+
+  /** The conversations open when the app was last closed, at most a week before this launch. */
+  private openAtTheLastQuit: ReadonlySet<string> = new Set()
+
+  /** Every conversation a quit closed and nothing has started since, whichever quit it was. */
+  readWhatTheQuitsClosed(): readonly string[] {
+    const notBefore = this.host.now()() - A_WAITING_MESSAGE_GOES_WITHIN_MS
+    this.openAtTheLastQuit = new Set(this.deps.store.whatTheNewestQuitClosed(notBefore))
+    return this.deps.store.whatTheQuitClosed()
+  }
+
+  /**
+   * Where a message still waits since the last quit, because nothing has started there yet. The next
+   * quit records these as open too, so their messages go at the launch after it.
+   */
+  whereAMessageIsStillDue(): readonly string[] {
+    try {
+      const notStarted = new Set(this.deps.store.whatTheQuitClosed())
+      return [...this.openAtTheLastQuit].filter(
+        (conversation) =>
+          notStarted.has(conversation) &&
+          this.deps.store.messagesWaitingIn(conversation).some(isRunnableHeldMessage),
+      )
+    } catch (error) {
+      console.warn(`runtime host could not read where a message is due: ${errorMessage(error)}`)
+      return []
+    }
   }
 
   async finishTheDeferredStartup(): Promise<void> {
@@ -361,7 +392,7 @@ export class StartupAfterRestart {
 
   /**
    * Starts, one after another, each conversation a quit closed while words that start a turn waited in
-   * it, however long ago that was.
+   * it.
    */
   wakeForBriefsTheQuitLeft(quitClosed: readonly string[], running: ReadonlySet<string>): void {
     for (const conversation of quitClosed) {
@@ -382,18 +413,21 @@ export class StartupAfterRestart {
   }
 
   /**
-   * Whether given work, or what a person or another agent wrote, waits in it. Not where a person
+   * Whether given work waits in it, or, where it was open at the last quit, what a person or another
+   * agent wrote: a message an earlier quit left stays until somebody writes there. Not where a person
    * stopped it. This app's own notices start nobody: they go with the next message.
    */
   hasABriefToWakeFor(conversation: string): boolean {
     if (this.host.keptStopped(conversation) || this.host.aCutToContinue(conversation)) return false
     const runnable = this.deps.store.messagesWaitingIn(conversation).filter(isRunnableHeldMessage)
     if (runnable.length === 0 || this.host.aPersonEndedItSinceItsWords(conversation)) return false
+    const messagesGo = this.openAtTheLastQuit.has(conversation)
     const waiting = runnable.filter(
       ({ kind, piece, authorship: { appNotice, work } }) =>
         (kind === 'work' && piece !== undefined) ||
-        (appNotice === undefined && work?.state !== 'stalled') ||
-        appNotice === 'an-answer-to-a-question',
+        (messagesGo &&
+          ((appNotice === undefined && work?.state !== 'stalled') ||
+            appNotice === 'an-answer-to-a-question')),
     )
     if (waiting.length === 0 || this.host.startable(conversation) === null) return false
     const service = this.host.theServiceOf(conversation)

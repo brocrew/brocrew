@@ -10,6 +10,7 @@ interface QuitRecordHost {
   keepThePendingPicks(): void
   keepTheTurnsTheQuitCuts(sessions: readonly HostedSession[]): void
   closedByTheQuit(conversations: readonly string[], at: number): Promise<void>
+  whereAMessageIsStillDue(): readonly string[]
   keepTheUsage(): void
   closeAdmission(): void
   rejectWindowWaiters(): void
@@ -88,7 +89,7 @@ export class QuitRecord {
    * is sent before anything else of the quit, and the quit waits for it before it ends.
    */
   private async recordWhatTheQuitClosed(closing: readonly HostedSession[]): Promise<void> {
-    const closed = closing.map((session) => session.id)
+    const closed = [...closing.map(({ id }) => id), ...this.host.whereAMessageIsStillDue()]
     if (closed.length === 0) return
     try {
       await this.host.closedByTheQuit(closed, this.host.now())

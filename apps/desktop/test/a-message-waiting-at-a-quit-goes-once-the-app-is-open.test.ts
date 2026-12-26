@@ -6,10 +6,12 @@ import { aServiceWorld, callAs } from './helpers/a-service-world'
 import { THE_APP_ITSELF, type RuntimeHost } from './helpers/test-host'
 
 const WAITED = 'Water the beds'
-const TWO_WEEKS = 14 * 24 * 60 * 60_000
+const A_NIGHT = 12 * 60 * 60_000
+const SIX_DAYS = 12 * A_NIGHT
 const settle = () => new Promise((resolve) => setTimeout(resolve, 300))
 
-const worlds: ReturnType<typeof aServiceWorld>[] = []
+type World = ReturnType<typeof aServiceWorld>
+const worlds: World[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
   for (const world of worlds.splice(0)) await world.cleanUp()
@@ -36,14 +38,14 @@ async function atWork(provider: Provider = 'claude', conversations = 1) {
     await works(id, 'Look at the garden')
     ids.push(id)
   }
-  /** Closes the app and opens it again two weeks later. */
-  const closedAndOpened = async (): Promise<RuntimeHost> => {
+  /** Closes the app and opens it again six days later. */
+  const closedAndOpened = async (startGapMs = 30, away = SIX_DAYS): Promise<RuntimeHost> => {
     const closing = host.closeAll()
     letGo()
     await closing
     world.turnsWait = null
-    world.clock += TWO_WEEKS
-    return world.aHost({ startGapMs: 30 })
+    world.clock += away
+    return world.aHost({ startGapMs })
   }
   const waiting = (id: string) => world.store.messagesWaitingIn(id).map(({ text }) => text)
   const times = () => world.sent.filter(({ words }) => words.includes(WAITED)).length
@@ -146,6 +148,77 @@ describe('a message that waited when the app was closed', () => {
     await host.queueMessage(id, WAITED, neighbour)
     await closedAndOpened()
     await expect.poll(times).toBe(1)
+  })
+
+  describe('left by an earlier quit', () => {
+    /** Two conversations a quit closed with words waiting, the first of them by an earlier one. */
+    async function anOldOneAndANewOne(
+      waits: (world: World, host: RuntimeHost, id: string) => unknown,
+    ) {
+      const { world, host, ids, letGo, waiting, times } = await atWork('claude', 2)
+      for (const id of ids) await waits(world, host, id)
+      const closing = host.closeAll()
+      letGo()
+      await closing
+      world.turnsWait = null
+      // An app that starts nobody for it was opened and closed again, with only the second one open.
+      world.clock += A_NIGHT
+      world.store.closedByTheQuit([ids[1]!], world.clock)
+      world.clock += A_NIGHT
+      return { world, old: ids[0]!, recent: ids[1]!, waiting, times }
+    }
+    const byAPerson = (world: World, host: RuntimeHost, id: string) =>
+      host.queueMessage(id, WAITED, world.window)
+    const byAnAgent = (_world: World, host: RuntimeHost, id: string) =>
+      host.queueMessage(id, WAITED, { ownerId: agentCallerId('a-neighbour') })
+
+    it.each([
+      ['a person’s message', byAPerson],
+      ['another agent’s message', byAnAgent],
+    ])('%s stays until somebody writes there', async (_what, waits) => {
+      const { world, old, recent, waiting, times } = await anOldOneAndANewOne(waits)
+      const opened = world.aHost({ startGapMs: 30 })
+      await expect.poll(times).toBe(1)
+      await settle()
+      expect(times()).toBe(1)
+      expect(waiting(recent)).toEqual([])
+      expect(waiting(old)).toEqual([WAITED])
+
+      // It stays at the launches after that one too, and goes with the next message.
+      await opened.closeAll()
+      world.clock += A_NIGHT
+      const again = world.aHost({ startGapMs: 30 })
+      await settle()
+      expect(times()).toBe(1)
+      await again.startAndSend(old, 'And the pots', world.window)
+      await expect.poll(times).toBe(2)
+    })
+  })
+
+  it('stays when the app was closed for more than a week, also at the launches after', async () => {
+    const { world, host, id, closedAndOpened, waiting, times } = await atWork()
+    await host.queueMessage(id, WAITED, world.window)
+    const opened = await closedAndOpened(30, 16 * A_NIGHT)
+    await settle()
+    await opened.closeAll()
+    world.clock += A_NIGHT
+    world.aHost({ startGapMs: 30 })
+    await settle()
+    expect(times()).toBe(0)
+    expect(waiting(id)).toEqual([WAITED])
+  })
+
+  it('goes at the next launch when the app was closed again before its turn', async () => {
+    const { world, host, ids, closedAndOpened, waiting, times } = await atWork('claude', 2)
+    for (const id of ids) await host.queueMessage(id, WAITED, world.window)
+    const opened = await closedAndOpened(5_000)
+    await expect.poll(times).toBe(1)
+    await opened.closeAll()
+    expect(ids.flatMap(waiting)).toEqual([WAITED])
+    world.clock += A_NIGHT
+    world.aHost({ startGapMs: 30 })
+    await expect.poll(times).toBe(2)
+    expect(ids.flatMap(waiting)).toEqual([])
   })
 
   it('waits its turn: several conversations start one after another', async () => {
