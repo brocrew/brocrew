@@ -177,6 +177,7 @@ function handOver(
     events: missed.map(([, { event }]) => event),
     ago: missed.map(([, { at }]) => now - at),
     numbers: missed.map(([n]) => n),
+    clock: Date.now(),
   }
 }
 
@@ -369,6 +370,7 @@ export function turnOperations(deps: {
                     event,
                     n: told,
                     life: started.life,
+                    clock: Date.now(),
                   })
                   .then(
                     () => started.untaken.delete(told),

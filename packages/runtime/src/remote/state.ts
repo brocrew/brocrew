@@ -123,6 +123,8 @@ export interface RemoteEvent {
   n?: number
   /** Which start of its program numbers it. An older host does not say. */
   life?: string
+  /** When it happened, by its host's clock, right or wrong. An older host does not say. */
+  clock?: number
   accepted?: string
   ended?: true
   error?: string
