@@ -13,11 +13,8 @@ import { RemoteCallError } from '@brobot2/shared/remote-link'
 import { AGENT_HOST_ANSWER_LIMIT_MS, NO_ANSWER_IN_TIME } from '@brobot2/shared/remote-server'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { withDeadline } from '@brobot2/runtime'
-import {
-  PROVIDER_NAME,
-  type ResumedSession,
-  type SessionLiveness,
-} from '../../../shared/runtime-ipc'
+import { type ResumedSession, type SessionLiveness } from '../../../shared/runtime-ipc'
+import { ITS_SERVER_LOST_ITS_TURN } from '../../../shared/work-reconciliation'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { AGENT_TOOL_SERVER, agentCallerId } from '../agent-tools'
@@ -33,7 +30,6 @@ import {
 import type { LeftOnAServer, RuntimeHostDeps } from '../host-dependencies'
 import type { RestartCuts } from './restart-cuts'
 import type { SessionEnding } from '../session-disclosures'
-import { stoppedUnexpectedly } from '../session-unavailable'
 import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import { tellTheHandle } from './tell-the-handle'
 import type { Launching } from './launching'
@@ -635,7 +631,7 @@ export class ServerConversationRecovery {
                 type: 'turn',
                 state: 'failed',
                 wordOf: 'this-app',
-                providerFailure: { message: stoppedUnexpectedly(PROVIDER_NAME[row.provider]) },
+                providerFailure: { message: ITS_SERVER_LOST_ITS_TURN },
               } as const)
           if (live) this.host.deliver(live, ending)
           else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())

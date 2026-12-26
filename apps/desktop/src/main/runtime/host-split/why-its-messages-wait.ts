@@ -5,6 +5,7 @@ import { unavailableOn } from '../session-unavailable'
 import { aLaunchThatDidNotStart } from '../tool-families/launch-failures'
 
 const COULD_NOT_START = 'Couldn’t start. Write to try again.'
+const CANNOT_GO_ON = 'This can’t go on here. Start a new conversation.'
 
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
 
@@ -18,6 +19,7 @@ export function whyItsMessagesWait(
   it: { readonly onAServer: boolean; readonly startsByItself: boolean },
 ): ErrorEvent | null {
   if (unavailableOn(error) === 'nothing-names-a-model') return null
+  const isGone = unavailableOn(error) === 'its-session-is-gone'
   const signIn = aLaunchThatDidNotStart(error)?.what
   const words =
     aServerNotReached(error) !== null && it.startsByItself
@@ -27,7 +29,7 @@ export function whyItsMessagesWait(
         }
       : it.onAServer && (signIn === 'sign-in' || signIn === 'no-sign-in-to-copy')
         ? { message: 'Sign in on its server, then write.' }
-        : { message: COULD_NOT_START }
+        : { message: isGone ? CANNOT_GO_ON : COULD_NOT_START }
   return {
     type: 'error',
     message: errorMessage(error),

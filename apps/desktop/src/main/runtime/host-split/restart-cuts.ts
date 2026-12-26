@@ -6,6 +6,7 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 import { type RuntimeEventSink } from '../conversation-caller'
 import { type Provider } from '@brobot2/shared'
 import { type RuntimeEventMessage } from '../../../shared/runtime-ipc'
+import { ITS_SERVER_LOST_ITS_TURN } from '../../../shared/work-reconciliation'
 import { type ArchivedConversations } from '../../archived-file'
 import type { LeftRunning, OpenTurn } from '../../db/session-store'
 import type { LedgerWalk } from '../../../shared/question-contracts'
@@ -532,10 +533,10 @@ export class RestartCuts {
       this.keepTheCuts({ ...kept, cuts: { ...kept.cuts, [conversation]: record } })
       this.host.writeIntoItsLedger(conversation, {
         type: 'error',
-        message: 'Its server no longer has this turn, so it ended without an answer.',
+        message: `${ITS_SERVER_LOST_ITS_TURN} It ended here without an answer.`,
         fatal: true,
         wordOf: 'this-app',
-        programStopped: {},
+        programStopped: { lostThere: true },
       })
     } catch (error) {
       console.warn(

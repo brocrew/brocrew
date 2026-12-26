@@ -209,6 +209,8 @@ export const errorEventSchema = z.object({
     .object({
       /** The app starts it again by itself, for the turn this cut. */
       startsAgain: z.literal(true).optional(),
+      /** Its server no longer knows the turn: whether it had finished by then is not known. */
+      lostThere: z.literal(true).optional(),
     })
     .optional(),
   /** The provider did not answer the request and is tried again: one line that counts up. */
