@@ -4,7 +4,9 @@ import { useSignInOfConversation, type ProfileSignIn } from './useProfileSignIn'
 import { useClientApi } from '../client-provider/injection'
 import { useProviderNames } from './useProviderNames'
 import { useProviderSetup } from './useProviderSetup'
+import { useServerSignIn } from './useServerSignIn'
 import { profileItRunsAs, type SessionRecord } from '../lib/session-record'
+import type { NoticeItem } from '../lib/transcript'
 import { reopeningHeldBy, reopeningSays } from '../lib/reopening'
 
 /**
@@ -42,14 +44,25 @@ export function useConversationSignIn(
       ? useSignInOfConversation(meta, profileId, signInClient)
       : null
   })
-  const signInRefused = computed(() => {
+  /** The newest such notice since the person's last message. */
+  function noticeSince(is: (notice: NoticeItem) => boolean): string | null {
     for (let index = transcript.value.items.length - 1; index >= 0; index--) {
       const item = transcript.value.items[index]
       if (item?.kind === 'user') return null
-      if (item?.kind === 'notice' && item.signIn?.state === 'refused') return item.id
+      if (item?.kind === 'notice' && is(item)) return item.id
     }
     return null
-  })
+  }
+  /** A refusal whose notice carries its own sign-in button. */
+  const signInRefused = computed(() => noticeSince((item) => item.signIn?.state === 'refused'))
+  /** One whose notice only says it: the panel under it offers the sign-in. */
+  const signInRefusedInWords = computed(() => noticeSince((item) => item.signInRefused === true))
+  const serverSignIn = useServerSignIn(
+    () => props.record,
+    () => signInRefusedInWords.value,
+    signInClient,
+    props.desktopActions !== false,
+  )
   const signInTarget = ref<string | null>(null)
   const signInRenewedFor = ref<string | null>(null)
   const signInSetup = useProviderSetup(
@@ -148,6 +161,7 @@ export function useConversationSignIn(
     providerName,
     profileSignIn,
     signInRefused,
+    serverSignIn,
     signInTarget,
     signInRenewedFor,
     signInSetup,
