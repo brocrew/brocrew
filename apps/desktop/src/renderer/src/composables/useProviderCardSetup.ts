@@ -27,6 +27,7 @@ export function useProviderCardSetup(
     readonly authBusy: ProviderAccess['authBusy']
     readonly nativeSetup: ReturnType<typeof useProviderSetup>
     readonly nativeSignIn: Readonly<Ref<boolean>>
+    readonly signingIn: Readonly<Ref<boolean>>
     readonly signIn: Readonly<Ref<CapabilityStatus>>
     readonly signInHere: () => Promise<boolean>
     readonly checkAgain: () => Promise<void>
@@ -100,17 +101,16 @@ export function useProviderCardSetup(
   )
   async function setupSignIn(): Promise<void> {
     if (setupBusy.value || !canSetUpSignIn.value) return
-    if (nativeSignIn.value) {
-      await nativeSetup.signIn(() => {
-        if (setupReady.value) settingUp.value = false
-      })
-    } else if (signIn.value.state === 'available') {
-      if ((await signInHere()) && setupReady.value) settingUp.value = false
+    if (nativeSignIn.value) await nativeSetup.signIn(finishSignIn)
+    else if (signIn.value.state === 'available') {
+      if (await signInHere()) finishSignIn()
     } else setupExternal.value = true
   }
-  function closeSetup(): void {
-    if (setupBusy.value) return
+  function finishSignIn(): void {
     settingUp.value = false
+  }
+  function closeSetup(): void {
+    if (!setupBusy.value || card.signingIn.value) settingUp.value = false
   }
   async function checkSetup(): Promise<void> {
     if (!mayCheck()) return

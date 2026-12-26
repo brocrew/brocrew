@@ -227,6 +227,25 @@ describe('setup feedback follows the latest facts', () => {
     expect(failed.m.q('provider-inline-setup').textContent).not.toContain('Do not show success')
   })
 
+  it('can dismiss the sheet while the browser sign-in is still pending', async () => {
+    const out = card('codex')
+    const { promise, resolve } =
+      Promise.withResolvers<Awaited<ReturnType<RuntimeBridge['signInProvider']>>>()
+    out.runtime.signInProvider.mockReturnValueOnce(promise)
+    await settled()
+    await begin(out.m)
+    out.m.q('setup-sign-in').click()
+    await settled()
+    out.m.q('close-overlay').click()
+    await settled()
+    expect(out.m.all('provider-inline-setup')).toHaveLength(0)
+    expect(out.runtime.cancelProviderSignIn).not.toHaveBeenCalled()
+
+    out.auth.value = USABLE
+    resolve({ success: true, state: USABLE })
+    await vi.waitFor(() => expect(words(out.m.q('connection-status'))).toBe('Ready'))
+  })
+
   it('shows no failure after a sign-in the person cancelled', async () => {
     const out = card('codex')
     out.runtime.signInProvider.mockResolvedValueOnce({

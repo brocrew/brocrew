@@ -424,6 +424,7 @@ const {
   authBusy,
   nativeSetup,
   nativeSignIn,
+  signingIn,
   signIn,
   signInHere,
   checkAgain: aPersonChecksAgain,
@@ -709,7 +710,10 @@ defineExpose({ beginSetup })
         </template>
         <template #unlisted>
           <ProviderLimitLines v-if="!programMissing" v-bind="limitLines" />
-          <button v-if="signingIn" type="button" @click="cancelSignIn">Cancel sign-in</button>
+          <template v-if="signingIn">
+            <p class="line" role="status">Sign-in in progress.</p>
+            <button type="button" @click="cancelSignIn">Cancel sign-in</button>
+          </template>
         </template>
       </ProviderConnections>
     </div>
@@ -723,7 +727,10 @@ defineExpose({ beginSetup })
         </template>
         <template #body>
           <section class="inline-setup" data-cy="provider-inline-setup">
-            <div class="setup-heading">
+            <p v-if="signingIn" class="line" role="status">
+              You can close this window and follow the sign-in in Settings → Providers.
+            </p>
+            <div v-else class="setup-heading">
               <button
                 type="button"
                 class="bb-button bb-button--quiet"
