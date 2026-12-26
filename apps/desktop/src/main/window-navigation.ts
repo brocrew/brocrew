@@ -234,15 +234,15 @@ export function installSessionRelease(
   contents: WebContents,
   release: () => void,
   /**
-   * For a crashed page, and a window closed on a Mac: lets the running conversations go on for the
-   * window that comes back.
+   * For a crashed page and a closed window: lets the running conversations go on, for the window
+   * that comes back or for the quit that follows.
    */
   letGo: () => void = release,
-  platform: NodeJS.Platform = process.platform,
 ): void {
   contents.on('did-navigate', release)
   contents.on('render-process-gone', letGo)
   // A Mac app stays open with no window and a Dock click opens a new one, so closing it does not
-  // stop its turns. Elsewhere closing the last window quits.
-  contents.on('destroyed', platform === 'darwin' ? letGo : release)
+  // stop its turns. Elsewhere closing the last window quits: the quit records what is still open
+  // and closes it, so nothing may be closed before it.
+  contents.on('destroyed', letGo)
 }
