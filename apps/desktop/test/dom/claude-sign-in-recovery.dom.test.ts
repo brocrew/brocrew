@@ -177,13 +177,11 @@ describe('Claude sign-in recovery where the error is read', () => {
     await settled()
     expect(m.q('what-the-notice-says').innerText).toBe('Claude sign-in expired.')
     expect(m.all('claude-sign-in-action')).toHaveLength(0)
-    // The panel cannot sign in to Claude itself, so there and on the agent's card it leads to Providers.
-    for (const place of ['pane-sign-in', 'card-sign-in']) {
-      expect(m.all(place)).toHaveLength(1)
-      expect(m.q(place).innerText).not.toContain('Sign-in unavailable.')
-      m.q(place).querySelector<HTMLElement>('[data-cy="sign-in-open-providers"]')!.click()
-    }
-    expect(opened.mock.calls).toEqual([['claude'], ['claude']])
+    // The panel cannot sign in to Claude itself, so it leads to Providers; the agent's card has none.
+    expect(m.all('sign-in-panel')).toHaveLength(1)
+    expect(m.q('pane-sign-in').innerText).not.toContain('Sign-in unavailable.')
+    m.q('sign-in-open-providers').click()
+    expect(opened.mock.calls).toEqual([['claude']])
   })
 
   it('⛔ while a command runs its button is only briefly away, and no panel steps in', async () => {

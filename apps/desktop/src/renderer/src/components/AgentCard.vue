@@ -34,8 +34,6 @@ export interface FromThePane {
   readonly compaction?: CompactionFacts | null | undefined
   /** ⚑ **F093** · `true` where "What this agent receives" can open — absent draws no button. */
   readonly canOpenInputs?: boolean | undefined
-  /** Leads to the provider's sign-in in Settings, where the sign-in panel has none of its own. */
-  readonly openProviders?: (() => void) | undefined
   /** `false` while the conversation is still opening: what Jobs holds is not yet read, not zero. */
   readonly jobsRead?: boolean | undefined
 }
@@ -99,8 +97,6 @@ import ConversationTasks from './ConversationTasks.vue'
 import { useConversationTaskPage } from '../composables/useConversationTaskPage'
 import ConversationTitleHistory from './ConversationTitleHistory.vue'
 import CardCompactDoor from './CardCompactDoor.vue'
-import SignInPanel from './SignInPanel.vue'
-import type { ProfileSignIn } from '../composables/useProfileSignIn'
 import type { CapabilityStatus } from '../../../shared/runtime-ipc'
 import type { Fact } from '../lib/agent-panel'
 
@@ -172,10 +168,6 @@ const props = defineProps<{
    * conversation's send facts. ⛔ Absent draws no door.
    */
   compactCapability?: CapabilityStatus | null
-  /** Its profile's sign-in, drawn here when it has expired or is missing, with its gestures. */
-  profileSignIn?: ProfileSignIn | null
-  signInCapability?: CapabilityStatus | null
-  reprovisionCapability?: CapabilityStatus | null
 }>()
 
 const emit = defineEmits<{
@@ -321,16 +313,6 @@ function showLatest(): void {
 /**
  * Use the Context popup's `state.meter` reading: a percentage when the window size is known, window size not reported otherwise, and an em dash before any reading. The figure opens the popup even before a reading arrives; missing usage is not zero.
  */
-const PENDING_CAPABILITY = {
-  state: 'absent',
-  reason: 'Still asking this provider what it can do.',
-  checkedAgainst: 'the capability fetch has not returned yet',
-} as const
-const signInNeeded = computed(() => {
-  const state = props.profileSignIn?.auth?.state
-  return state === 'stale' || state === 'absent'
-})
-
 const context = computed(() => {
   const reading = props.state.meter.reading
   if (reading.kind === 'unknown')
@@ -602,26 +584,6 @@ const fileManager = fileManagerHere()
         {{ CHANGES_APPLY_NEXT }}
         <span v-for="line in pending" :key="line.cy" :data-cy="line.cy">{{ ' ' + line.text }}</span>
       </p>
-    </div>
-    <!-- Its profile's sign-in, when it has expired or is missing: renewed here, without a restart. -->
-    <div v-if="signInNeeded && props.profileSignIn" class="card-sign-in" data-cy="card-sign-in">
-      <SignInPanel
-        :state="props.profileSignIn.auth"
-        :sign-in="props.signInCapability ?? PENDING_CAPABILITY"
-        :reprovision="props.reprovisionCapability ?? PENDING_CAPABILITY"
-        :busy="props.profileSignIn.busy"
-        :notice="props.profileSignIn.notice"
-        :notice-summary="props.profileSignIn.noticeSummary"
-        :offer-providers="
-          props.fromPane?.openProviders !== undefined &&
-          (props.signInCapability?.state ?? 'available') !== 'available'
-        "
-        @open-providers="props.fromPane?.openProviders?.()"
-        @check="props.profileSignIn.checkAgain()"
-        @reprovision="props.profileSignIn.copyMachineSignIn()"
-        @sign-in="props.profileSignIn.signIn()"
-        @cancel-sign-in="props.profileSignIn.cancel()"
-      />
     </div>
     <!-- 🔴 **F093 (C1 a) · the one addition to v3** — the door to everything it is given. -->
     <button

@@ -211,11 +211,6 @@
   }
 }
 
-.card-sign-in {
-  flex: 0 0 auto;
-  margin: 0 var(--space-6) var(--space-4);
-}
-
 .inputs-door {
   /* Aligned with the panel's content, not centred like a heading. */
   align-self: flex-start;
