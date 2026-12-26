@@ -89,6 +89,7 @@ export class PluginLifecycleController {
   private readonly blocks = new Map<string, symbol>()
   private readonly runs = new Map<string, Running>()
   private readonly pluginWork = new PluginWorkQueue(() => this.shutdown.draining && pending())
+  private readonly automaticUpdates = new PluginWorkQueue(() => this.shutdown.draining && pending())
   readonly toolHosts = new ToolHostWork(
     this.runs,
     this.pluginWork,
@@ -367,67 +368,66 @@ export class PluginLifecycleController {
         (one) => one.live && one.sink.workspaceId === sink.workspaceId,
       )
     if (!z.uuid().safeParse(sink.workspaceId).success || attached()) return refuse()
-    await Promise.all(
-      this.options.state
-        .readWorkspaceAdmission()
-        .installations.map(({ pluginId }) =>
-          this.updateWhileStopped(pluginId).catch((error) =>
-            console.warn(`[plugins] ${pluginId}: kept the installed release`, error),
-          ),
-        ),
-    )
-    if (attached()) return refuse()
     const handle = Object.freeze({}) as LifecycleWorkspace
     const workspace: Workspace = { sink, installs: new Map(), live: true }
     this.workspaces.set(handle, workspace)
     try {
-      // The committed installations leave out a plugin with a pending operation.
+      const ids = this.options.state
+        .readWorkspaceAdmission()
+        .installations.map(({ pluginId }) => pluginId)
+      // A plugin with a newer release joins once its update has had its turn; nothing waits for it.
+      const newer = ids.filter((id) => this.newerRelease(id))
+      for (const id of newer)
+        void this.updateWhileStopped(id)
+          .catch((error) => console.warn(`[plugins] ${id}: kept the installed release`, error))
+          // At a quit it must not even queue: the drain's last check would find it.
+          .then(() => (this.shutdown.draining ? undefined : this.startIn(workspace, id)))
+          .catch(() => undefined)
       await Promise.all(
-        this.options.state.readWorkspaceAdmission().installations.map((installed) =>
-          this.withPlugin(installed.pluginId, async () => {
-            const moved = () =>
-              this.blocks.has(installed.pluginId) ||
-              this.current(installed.pluginId)?.incarnation !== installed.incarnation
-            if (moved()) return
-            workspace.installs.set(installed.pluginId, installed.installId)
-            let stage = 'vault-load'
-            try {
-              const checked = await this.vault.load(this.preparation.descriptor(installed))
-              if (moved()) return
-              stage = 'start'
-              await this.ensureRunning(installed, checked)
-              this.startFailures.delete(installed.pluginId)
-              this.startDiagnostics.delete(installed.pluginId)
-            } catch (error) {
-              // The plugin card gets `stage: code`; the full error goes to the log.
-              const code = idSchema.safeParse((error as { code?: unknown } | null)?.code)
-              const cause = code.success ? code.data : 'unknown'
-              this.startFailures.set(installed.pluginId, `${stage}: ${cause}`)
-              this.startDiagnostics.set(
-                installed.pluginId,
-                pluginStartupDiagnostic(error) ??
-                  this.runs.get(installed.pluginId)?.run.startupDiagnostic?.() ??
-                  this.startDiagnostics.get(installed.pluginId) ?? {
-                    exitCode: null,
-                    signal: null,
-                    stderr: pluginStartupStderr(pluginFailureCause(error)),
-                  },
-              )
-              console.error(
-                `[plugins] attach could not start ${installed.pluginId} (${stage})`,
-                error,
-              )
-            }
-          }),
-        ),
+        ids.filter((id) => !newer.includes(id)).map((id) => this.startIn(workspace, id)),
       )
-      this.views.agentScopeChanged()
       return handle
     } catch {
       workspace.live = false
       this.workspaces.delete(handle)
       return refuse()
     }
+  }
+  private startIn(workspace: Workspace, id: string): Promise<void> {
+    return this.withPlugin(id, async () => {
+      // A plugin with a pending operation has no committed installation.
+      const installed = this.current(id)
+      const moved = () =>
+        this.blocks.has(id) || this.current(id)?.incarnation !== installed?.incarnation
+      if (!installed || !workspace.live || moved()) return
+      workspace.installs.set(id, installed.installId)
+      let stage = 'vault-load'
+      try {
+        const checked = await this.vault.load(this.preparation.descriptor(installed))
+        if (moved()) return
+        stage = 'start'
+        await this.ensureRunning(installed, checked)
+        this.startFailures.delete(id)
+        this.startDiagnostics.delete(id)
+      } catch (error) {
+        // The plugin card gets `stage: code`; the full error goes to the log.
+        const code = idSchema.safeParse((error as { code?: unknown } | null)?.code)
+        const cause = code.success ? code.data : 'unknown'
+        this.startFailures.set(id, `${stage}: ${cause}`)
+        this.startDiagnostics.set(
+          id,
+          pluginStartupDiagnostic(error) ??
+            this.runs.get(id)?.run.startupDiagnostic?.() ??
+            this.startDiagnostics.get(id) ?? {
+              exitCode: null,
+              signal: null,
+              stderr: pluginStartupStderr(pluginFailureCause(error)),
+            },
+        )
+        console.error(`[plugins] attach could not start ${id} (${stage})`, error)
+      }
+      this.views.agentScopeChanged()
+    })
   }
   async detach(handle: LifecycleWorkspace): Promise<void> {
     const workspace = this.workspace(handle)
@@ -459,6 +459,8 @@ export class PluginLifecycleController {
       return prior.run
     }
     pluginNodePolicy(checked)
+    // Nothing starts without an app. Counted as an attempt, it could never be proven stopped.
+    if (this.options.hasAppLease?.() === false) return refuse()
     this.attempted.add(install.pluginId)
     const run = await this.options.runtime.start({
       package: checked,
@@ -679,51 +681,42 @@ export class PluginLifecycleController {
    * the background, even while the plugin runs, so the first stopped start can install it.
    */
   private async updateWhileStopped(id: string): Promise<void> {
-    const stopped = () => !this.runs.has(id) && !this.attempted.has(id)
-    if (
-      this.blocks.has(id) ||
-      this.cleanup.has(id) ||
-      !this.preparation.requiresPreparedMutations() ||
-      this.options.state.inspect().pending
-    )
-      return
-    const before = this.current(id),
-      catalogue = this.preparation.catalogue(),
-      release = catalogue.entries.find((one) => one.id === id)
-    if (
-      !before ||
-      !release ||
-      release.legacy ||
-      this.reviewNeeded.has(release.archive.sha256) ||
-      !newerVersion(release.version, before.release.version) ||
-      !this.preparation.runsHere(release)
-    )
-      return
-    const inVault = await this.vault.load(release, catalogue).catch(() => null)
-    if (!inVault) return this.stageInBackground(release)
-    if (!stopped()) return
-    const installed = releaseDisclosure(await this.vault.load(this.preparation.descriptor(before)))
-    const preflight = await this.preparation.mutationPackage(id)
-    const changes = disclosureChanges(releaseDisclosure(preflight.checked), installed)
+    const found = this.newerRelease(id)
+    if (!found) return
+    const { before, release } = found,
+      digest = release.archive.sha256
+    const next = await this.vault.load(release, this.preparation.catalogue()).catch(() => null)
+    if (!next) return this.stageInBackground(release)
+    const installed = await this.vault.load(this.preparation.descriptor(before))
+    const changes = disclosureChanges(releaseDisclosure(next), releaseDisclosure(installed))
     if (changes.authors || changes.permissions) {
-      this.reviewNeeded.add(release.archive.sha256)
+      this.reviewNeeded.add(digest)
       return
     }
-    if (!stopped()) return
-    const digest = this.preparation.mutationCatalogueDigest()
-    const prepared = this.preparation.prepared(
-      'update',
-      id,
-      release.archive.sha256,
-      digest,
-      before.installId,
-    )
-    await this.updateMutation(null, id, prepared, randomUUID(), undefined, preflight)
-    logInfo('plugins', 'automatic update', {
-      plugin: id,
-      from: before.release.version,
-      to: release.version,
+    // In turn, also across openings: each update outdates the proof of one prepared beside it.
+    await this.automaticUpdates.run('turn', async () => {
+      // What waited for the last update goes first: a list read again replaces the one checked here.
+      await this.options.state.withExclusive(async () => {})
+      const preflight = await this.preparation.mutationPackage(id)
+      if (this.runs.has(id) || this.attempted.has(id) || this.options.hasAppLease?.() === false)
+        return
+      if (this.newerRelease(id)?.release.archive.sha256 !== digest) return
+      if (this.options.state.readWorkspaceAdmission().pending) return
+      const listed = this.preparation.mutationCatalogueDigest()
+      const prepared = this.preparation.prepared('update', id, digest, listed, before.installId)
+      await this.updateMutation(null, id, prepared, randomUUID(), undefined, preflight)
+      logInfo('plugins', 'automatic update', {
+        plugin: id,
+        from: before.release.version,
+        to: release.version,
+      })
     })
+  }
+  /** The listed release that may replace this plugin's installed one without the person. */
+  private newerRelease(id: string) {
+    if (this.blocks.has(id) || this.cleanup.has(id)) return
+    const found = this.preparation.newerRelease(id)
+    return found && !this.reviewNeeded.has(found.release.archive.sha256) ? found : undefined
   }
   /** One fetch per digest at a time. */
   private stageInBackground(release: Readonly<PluginRelease>): void {

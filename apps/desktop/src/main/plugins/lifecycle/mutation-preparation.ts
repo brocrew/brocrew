@@ -236,11 +236,11 @@ export class MutationPreparation {
     }
     if (!prepared || typeof prepared !== 'object') throw new PluginSupervisorError('policy-refused')
     this.requireMutationSource(prepared.catalogueDigest)
-    const state = this.options.state.inspect()
+    const { sequence } = this.options.state.readWorkspaceAdmission()
     if (
       prepared.action !== action ||
       prepared.pluginId !== id ||
-      prepared.sequence !== state.sequence ||
+      prepared.sequence !== sequence ||
       prepared.catalogueRevision !== this.catalogueRevision ||
       prepared.installId !== (this.peers.current(id)?.installId ?? null) ||
       prepared.releaseDigest !== this.catalogue().entries.find((e) => e.id === id)?.archive.sha256
@@ -285,7 +285,7 @@ export class MutationPreparation {
     catalogueDigest: string,
     installId: string | null,
   ): PreparedPluginMutation {
-    const sequence = this.options.state.inspect().sequence
+    const { sequence } = this.options.state.readWorkspaceAdmission()
     const { catalogueRevision } = this
     return Object.freeze({
       action,
@@ -296,6 +296,14 @@ export class MutationPreparation {
       catalogueRevision,
       installId,
     })
+  }
+  /** The installed plugin and its newer listed release, if there is one for this computer. */
+  newerRelease(id: string) {
+    if (!this.requiresPreparedMutations()) return
+    const before = this.peers.current(id),
+      release = this.catalogue().entries.find((one) => one.id === id)
+    if (!before || !release || release.legacy || !this.runsHere(release)) return
+    if (newerVersion(release.version, before.release.version)) return { before, release }
   }
   runsHere(release: Readonly<PluginRelease>): boolean {
     const { os, cpu } = this.options.target
