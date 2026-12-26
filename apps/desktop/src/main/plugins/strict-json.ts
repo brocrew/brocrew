@@ -2,7 +2,7 @@ import { refusePlugin } from './verification-error'
 
 const unpairedSurrogate = /[\uD800-\uDFFF]/u
 
-/** Parse metadata with the same size limits before handing it to a schema. */
+/** Bound input bytes before parsing, then check the resulting value before schema validation. */
 export function strictPluginJson(bytes: Uint8Array, maximumBytes: number): unknown {
   if (bytes.byteLength > maximumBytes) refusePlugin('limit')
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) refusePlugin('invalid')

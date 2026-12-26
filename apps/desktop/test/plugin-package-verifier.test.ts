@@ -42,6 +42,8 @@ describe('strict plugin metadata', () => {
 
   it('uses the last value of a repeated JSON key', () => {
     expect(json('{"id":1,"id":2}')).toEqual({ id: 2 })
+    const discarded = '['.repeat(66) + '0' + ']'.repeat(66)
+    expect(json(`{"id":${discarded},"id":2}`)).toEqual({ id: 2 })
   })
 
   it.each(['{"a":1,}', '[1,]', '{"a":01}', '{"a":1e999}', 'true false', '"\\ud800"', '"\\udc00"'])(

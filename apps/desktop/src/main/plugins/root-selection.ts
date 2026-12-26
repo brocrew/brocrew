@@ -4,15 +4,7 @@ import {
   selectsDefaultPlugins,
   type PluginStorageLayout,
 } from './root-layout'
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readSync,
-  realpathSync,
-} from 'node:fs'
+import { closeSync, constants, lstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { isInside } from '@brobot2/shared/paths'
@@ -50,10 +42,8 @@ function readRootSelectionBytes(path: string, limit: number): Buffer | undefined
   )
     refuse()
   if (identity(realPath(dirname(path))) !== identity(dirname(path))) refuse()
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0))
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
-    const opened = fstatSync(fd, { bigint: true })
-    if (!opened.isFile() || opened.size > BigInt(limit)) refuse()
     const bytes = Buffer.alloc(limit + 1)
     let size = 0
     while (size < bytes.length) {
