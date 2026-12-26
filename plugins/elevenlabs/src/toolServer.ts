@@ -3,6 +3,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { argsValidator } from '../../shared/argument-validation.js'
 import type { CallReceipts } from '../../shared/call-receipts.js'
 import { callerAgent, type CallerAgent } from '../../shared/conversation-messages.js'
+import { progressReporter, type ProgressExtra } from '../../shared/progress.js'
 import { numberArgError, stringArgError } from '../../shared/scalar-arguments.js'
 import { stringProperty } from '../../shared/schema-property.js'
 import { dispatchTool, toolServerCore, type ToolDefinition } from '../../shared/tool-dispatch.js'
@@ -33,29 +34,8 @@ const content = (text: string, isError?: true) => ({
 
 /** BroCrew gives up on a call that says nothing for a minute; a message may wait longer than that. */
 const PROGRESS_MS = 15_000
-interface CallExtra {
-  signal: AbortSignal
-  sendNotification(notification: {
-    method: 'notifications/progress'
-    params: { progressToken: string | number; progress: number }
-  }): Promise<void>
-}
-async function saying<T>(
-  token: string | number | undefined,
-  extra: CallExtra,
-  every: number,
-  work: () => Promise<T>,
-) {
-  if (token === undefined) return work()
-  let progress = 0
-  const timer = setInterval(() => {
-    void extra
-      .sendNotification({
-        method: 'notifications/progress',
-        params: { progressToken: token, progress: ++progress },
-      })
-      .catch(() => {})
-  }, every)
+async function saying<T>(report: () => void, every: number, work: () => Promise<T>) {
+  const timer = setInterval(report, every)
   try {
     return await work()
   } finally {
@@ -109,41 +89,44 @@ export function createToolServer(
       definition: {
         name: 'speak',
         description:
-          'Make speech with your chosen ElevenLabs voice and play it on the person’s computer. Messages play one at a time, and the call lasts as long as yours takes to sound, after any ahead of it: write what the person should read before you call. The answer comes when it has finished playing, or says why it did not, so do not call again to check or repeat it. Say it was played only when the answer says so.',
+          'Make speech with your chosen ElevenLabs voice and play it on the person’s computer. Messages play one at a time, and the call lasts as long as yours takes to sound, after any ahead of it: write what the person should read before you call. The answer comes when it has finished playing, or says why it did not, so do not call again to check or repeat it. A call that is cut off (the person stopped you, or BroCrew closed) was not played to the end. Say it was played only when the answer says so.',
         inputSchema: schema('text', 'The text to speak.'),
       },
       run: (agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
         speech.speak(agent, args.text as string, signal),
     },
   ]
-  const core = toolServerCore(tools, receipts, (params, own, extra: CallExtra) =>
-    dispatchTool(tools, params.name, params.arguments, async (tool, args) => {
-      const caller = callerAgent(params._meta)
-      if (!caller)
-        return content(
-          'The app did not identify the calling agent. Open the tool from an agent conversation on a compatible app.',
-          true,
-        )
-      const agent = { ...caller, name: caller.name || caller.slug }
-      try {
-        store.remember(agent)
-        const invalid = validate(tool.definition.inputSchema, args)
-        if (invalid.length) return content(invalid.join('\n'), true)
-        const token = (params._meta as { progressToken?: string | number } | undefined)
-          ?.progressToken
-        const result = await saying<unknown>(token, extra, progressMs, async () =>
-          tool.run(agent, args, own),
-        )
-        return content(JSON.stringify(result))
-      } catch (error) {
-        return content(
-          error instanceof SpeechError
-            ? [error.message, error.next].filter(Boolean).join(' ')
-            : 'ElevenLabs speech is unavailable. Try again.',
-          true,
-        )
-      }
-    }),
+  const core = toolServerCore(
+    tools,
+    receipts,
+    (params, own, extra: ProgressExtra & { signal: AbortSignal }) =>
+      dispatchTool(tools, params.name, params.arguments, async (tool, args) => {
+        const caller = callerAgent(params._meta)
+        if (!caller)
+          return content(
+            'The app did not identify the calling agent. Open the tool from an agent conversation on a compatible app.',
+            true,
+          )
+        const agent = { ...caller, name: caller.name || caller.slug }
+        try {
+          store.remember(agent)
+          const invalid = validate(tool.definition.inputSchema, args)
+          if (invalid.length) return content(invalid.join('\n'), true)
+          const result = await saying<unknown>(
+            progressReporter(params, extra),
+            progressMs,
+            async () => tool.run(agent, args, own),
+          )
+          return content(JSON.stringify(result))
+        } catch (error) {
+          return content(
+            error instanceof SpeechError
+              ? [error.message, error.next].filter(Boolean).join(' ')
+              : 'ElevenLabs speech is unavailable. Try again.',
+            true,
+          )
+        }
+      }),
   )
   const server = new Server({ name: 'elevenlabs', version }, { capabilities: core.capabilities })
   server.setRequestHandler(ListToolsRequestSchema, core.listTools)

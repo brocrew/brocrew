@@ -6,7 +6,7 @@ An agent calls `list_voices` and chooses a free voice with `choose_voice`. The p
 
 `speak` sends the text to ElevenLabs and answers when the message has been played to its end on the computer, or says why it was not: ElevenLabs refused, the computer’s player failed or did not finish in time, the call was stopped, or the plugin was stopped. So an agent can tell the person what really happened without asking again. Calls are played one at a time in arrival order, even when synthesis finishes out of order, and a call behind others waits for them. Stopping a call drops its message. “Played” means the computer’s player finished without an error; it cannot tell whether anyone heard it. Speech uses ElevenLabs credits.
 
-The optional spoken intro uses your computer’s built-in voice before each message. Use `{agent-name}` and `{agent-slug}` in its template. If the plugin can tell that the built-in speech command is missing when the call arrives, the reply says the intro was skipped. Playback and intro failures after the reply are logged. An intro failure still allows the message to play.
+The optional spoken intro uses your computer’s built-in voice before each message. Use `{agent-name}` and `{agent-slug}` in its template. If the built-in voice is missing or fails, the message is still played and the answer says the intro was not.
 
 The package requires BroCrew’s `caller-identity-v1` and `contributions-v1` host features. Both macOS arm64 and Windows x64 packages can be built from the same source. Native Windows MP3 playback, the built-in voices, and live ElevenLabs have yet to be tested.
 

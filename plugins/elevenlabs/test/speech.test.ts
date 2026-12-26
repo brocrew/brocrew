@@ -338,6 +338,8 @@ it('13. reserves before synthesis and does not split an intro from its message',
     const other = await f.client()
     const first = f.call('speak', { text: 'first' })
     await vi.waitFor(() => expect(f.provider.syntheses).toHaveLength(1))
+    let firstAnswered = false
+    void first.then(() => (firstAnswered = true))
     let answered = false
     const second = f.call('speak', { text: 'second' }, B, 'other', other).then((reply) => {
       answered = true
@@ -348,7 +350,7 @@ it('13. reserves before synthesis and does not split an intro from its message',
     release()
     await vi.waitFor(() => expect(events).toEqual(['Intro lark', 'fake-mp3:first']))
     // Neither is answered while its message has yet to finish.
-    expect(answered).toBe(false)
+    expect([firstAnswered, answered]).toEqual([false, false])
     finishFirst.resolve()
     expect((await first).waited).toBeUndefined()
     expect(await second).toMatchObject({
@@ -453,6 +455,21 @@ it('gives up on a player that never finishes, says so, and plays the next messag
   held.end()
   expect((await next).playback).toBe(PLAYED)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'ends a real player that ignores being asked to stop, so the queue moves on',
+  async () => {
+    const stubborn = join(temporary(), 'stubborn-player')
+    await writeFile(stubborn, "#!/bin/sh\ntrap '' TERM\nexec sleep 60\n", { mode: 0o700 })
+    const f = await boot({
+      player: systemPlayer({ platform: 'darwin', macPlay: stubborn }),
+      spareMs: 200,
+    })
+    await f.call('choose_voice', choose('voice-a'))
+    for (const text of ['first', 'second'])
+      expect(await f.refuse('speak', { text })).toContain('did not finish in time')
+  },
+)
 
 it('stops the sound of a call the person stopped, and never plays one stopped while waiting', async () => {
   const held = heldPlayer()

@@ -59,10 +59,11 @@ export function playQueue(
       }
     }
     if (stop.aborted) throw new SpeechError(`Not played: ${why()}`)
-    // Whole milliseconds: a timeout takes nothing else.
-    const limit = AbortSignal.timeout(spareMs + Math.ceil((audio.length / BYTES_PER_SECOND) * 1000))
+    let limit: AbortSignal | undefined
     try {
       await writeFile(file, audio, { mode: 0o600 })
+      // Whole milliseconds: a timeout takes nothing else.
+      limit = AbortSignal.timeout(spareMs + Math.ceil((audio.length / BYTES_PER_SECOND) * 1000))
       await player.play(file, AbortSignal.any([stop, limit]))
       // A player that was told to stop may still end without an error.
       stop.throwIfAborted()
@@ -72,7 +73,7 @@ export function playQueue(
       if (stop.aborted) throw new SpeechError(`Not played to the end: ${why()}`)
       logger.warn('Speech playback failed.')
       throw new SpeechError(
-        limit.aborted
+        limit?.aborted
           ? 'Not played to the end: the computer’s audio player did not finish in time. ElevenLabs made the speech.'
           : 'Not played: the computer’s audio player failed. ElevenLabs made the speech.',
         'The person can check the sound on their computer.',
