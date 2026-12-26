@@ -74,12 +74,28 @@ it('launches through the host with the server Claude config and relays its messa
 })
 
 it.each([
-  { keySource: 'none', says: 'Failed to authenticate. OAuth token has been revoked.', own: false },
-  { keySource: 'none', says: 'Not logged in · Please run /login', own: true },
-  { keySource: 'ANTHROPIC_API_KEY', says: 'Invalid API key · Fix external API key', own: true },
+  {
+    keySource: 'none',
+    says: 'Failed to authenticate. OAuth token has been revoked.',
+    shown: undefined,
+  },
+  {
+    keySource: 'none',
+    says: 'Not logged in · Please run /login',
+    shown: {
+      message: "Claude isn't signed in on this server. Settings → Providers shows how to sign in.",
+      level: 'error',
+      repeat: 'same-message-once',
+    },
+  },
+  {
+    keySource: 'ANTHROPIC_API_KEY',
+    says: 'Invalid API key · Fix external API key',
+    shown: { message: 'Invalid API key · Fix external API key', providersWords: true },
+  },
 ])(
-  'keeps Claude’s own words only where no account was refused: $keySource, $says',
-  async ({ keySource, says, own }) => {
+  'words a refused request by what was refused: $keySource, $says',
+  async ({ keySource, says, shown }) => {
     const { root, profile, fake, options, runtime } = server()
     const handle = await runtime.start({ cwd: root, providerHome: profile })
     const events: RuntimeEvent[] = []
@@ -98,9 +114,7 @@ it.each([
       await consumed
       const refused = events.find((event) => event.type === 'error')
       expect(refused).toMatchObject({ message: says, cause: 'auth_stale' })
-      expect(refused?.type === 'error' && refused.presentation).toEqual(
-        own ? { message: says, providersWords: true } : undefined,
-      )
+      expect(refused?.type === 'error' && refused.presentation).toEqual(shown)
     } finally {
       fake.end()
       await handle.close()
