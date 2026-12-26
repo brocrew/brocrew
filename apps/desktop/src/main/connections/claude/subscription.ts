@@ -131,13 +131,15 @@ export async function checkClaudeLogin(seams: ClaudeSignInSeams): Promise<AuthSt
   try {
     let login = await defaultKeychainReaderForALaunch('rejects')
     // An expired access token is renewed here as a launch renews it, so a login Claude Code
-    // can renew reads as ready and only one it could not renew asks for a sign-in.
+    // can renew reads as ready. One it could not renew just now may renew later: not checked.
     if (seams.renewLogin !== undefined && claudeLoginNeedsRenewal(login, Date.now())) {
       const renewal = await seams.renewLogin()
       if (renewal === 'not-renewed' || renewal === 'not-installed') {
         const platform = seams.platform ?? process.platform
         const reason = claudeLoginNotRenewed(renewal, platform, claudeCommandFor(seams)())
-        return { state: 'absent', reason, why: 'expired' }
+        return renewal === 'not-renewed'
+          ? { state: 'unknown', reason }
+          : { state: 'absent', reason, why: 'expired' }
       }
       login = await defaultKeychainReaderForALaunch('rejects')
     }

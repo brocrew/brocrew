@@ -37,7 +37,7 @@ import {
 const NOW = Date.now()
 const HOUR = 60 * 60 * 1000
 /** How long a login a run could not renew waits before it is tried again. */
-const RETRY_WAIT = 5 * 60 * 1000
+const RETRY_WAIT = 15 * 1000
 
 let home: string
 beforeEach(() => {
@@ -206,6 +206,13 @@ describe.skipIf(process.platform === 'win32')('a stand-in Claude Code, run for r
     writeFileSync(join(config, '.credentials.json'), login('fake-access-token-next', NOW - 1))
     expect(await renew()).toBe('not-renewed')
     expect(readFileSync(join(home, 'runs'), 'utf8').trim().split('\n')).toHaveLength(2)
+  })
+
+  it('it empties the login, as Claude Code does when its provider refused it: none is left to renew', async () => {
+    standIn(`printf '{}' > "$CLAUDE_CONFIG_DIR/.credentials.json"\nexit 1`)
+    const renew = renewer()
+    expect(await renew()).toBe('not-needed')
+    expect(await renew()).toBe('not-needed')
   })
 
   it('🔴 it hangs: stopped at the time limit, not renewed', async () => {
@@ -448,18 +455,19 @@ describe('one renewal at a time', () => {
 })
 
 describe('what a start says when it could not renew', () => {
-  it('Windows names PowerShell, a Mac a terminal; both say to log in again if asked', () => {
-    expect(claudeLoginNotRenewed('not-renewed', 'win32')).toContain(
-      "Couldn't renew Claude sign-in. To renew it, open PowerShell and run `claude`, log in again",
-    )
-    expect(claudeLoginNotRenewed('not-renewed', 'darwin')).toContain(
-      'run `claude` in a terminal, log in again',
-    )
+  it('to try again, on every computer: the network may just not have been back', () => {
+    const words =
+      "Couldn't renew Claude sign-in. Check your network and try again, or open Providers."
+    expect(claudeLoginNotRenewed('not-renewed', 'win32')).toBe(words)
+    expect(claudeLoginNotRenewed('not-renewed', 'darwin')).toBe(words)
   })
 
   it('no Claude Code found: it says so, and to install it', () => {
     const words = claudeLoginNotRenewed('not-installed', 'win32')
     expect(words).toContain("Claude Code wasn't found")
-    expect(words).toContain('Install it, then open PowerShell and run `claude`')
+    expect(words).toContain('Install it, then open PowerShell and run `claude`, log in again')
+    expect(claudeLoginNotRenewed('not-installed', 'darwin')).toContain(
+      'run `claude` in a terminal, log in again',
+    )
   })
 })

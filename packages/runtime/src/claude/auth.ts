@@ -295,7 +295,8 @@ export function claudeLoginState(
   const facts = claudeLoginFacts(raw, now)
   if (facts === null) {
     const why = claudeLoginAbsence(raw, now, platform, env, home)
-    return { state: 'absent', reason: claudeAbsenceSaid(why, platform, command()), why }
+    const reason = claudeAbsenceSaid(why, platform, command())
+    return why === 'unreadable' ? { state: 'unknown', reason } : { state: 'absent', reason, why }
   }
   return {
     state: 'usable',
@@ -380,13 +381,16 @@ export function whyNoClaudeLogin({
   return claudeAbsenceSaid(claudeLoginAbsence(raw, now, platform, env, home), platform, command())
 }
 
+/** Beside an absence: a login file that is there but could not be read just now. */
+type ClaudeLoginMissing = LoginAbsence | 'unreadable'
+
 function claudeLoginAbsence(
   raw: string | null,
   now: number,
   platform: NodeJS.Platform,
   env: NodeJS.ProcessEnv,
   home: string,
-): LoginAbsence {
+): ClaudeLoginMissing {
   if (platform === 'win32') {
     // A file that is there but gave nothing, or nothing whole (locked, too large, mid-write), is
     // not a person who never signed in.
@@ -418,13 +422,13 @@ export function claudeLoginNotRenewed(
   /** How the person runs Claude Code here ({@link claudeCommandIn}). */
   command = 'claude',
 ): string {
+  if (why === 'not-renewed')
+    return "Couldn't renew Claude sign-in. Check your network and try again, or open Providers."
   const run =
     platform === 'win32'
       ? `open PowerShell and run \`${command}\``
       : `run \`${command}\` in a terminal`
-  return why === 'not-installed'
-    ? `Couldn't renew Claude sign-in: Claude Code wasn't found. Install it, then ${run}, log in again if it asks, or open Providers.`
-    : `Couldn't renew Claude sign-in. To renew it, ${run}, log in again if it asks, or open Providers.`
+  return `Couldn't renew Claude sign-in: Claude Code wasn't found. Install it, then ${run}, log in again if it asks, or open Providers.`
 }
 
 function parsesAsJson(text: string): boolean {
@@ -437,7 +441,11 @@ function parsesAsJson(text: string): boolean {
 }
 
 /** Outside Windows, one sentence covers every absence. */
-function claudeAbsenceSaid(why: LoginAbsence, platform: NodeJS.Platform, command: string): string {
+function claudeAbsenceSaid(
+  why: ClaudeLoginMissing,
+  platform: NodeJS.Platform,
+  command: string,
+): string {
   const run = `\`${command}\``
   // The command stays named: a new shell may not find `claude`. The API-key route is Providers.
   if (platform !== 'win32') {
