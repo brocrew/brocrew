@@ -7,6 +7,7 @@ import { nextTick } from 'vue'
 // with them `node:fs`, which Vite externalises for the browser — so importing from the barrel takes
 // this whole file down at load. These four import nothing but zod and each other.
 import {
+  beyondTheCard,
   codexElicitation,
   codexToolApproval,
   codexToolApprovalDetail,
@@ -126,7 +127,7 @@ function codexToolCard(): PermissionRequest {
       persistence: persistenceOf(offer),
       amendments: [],
       availableDecisions: offer,
-      underDisclosed: true,
+      ...beyondTheCard(claimed),
       approvalMode: 'ask',
     },
   }
@@ -264,6 +265,21 @@ beforeAll(answerTheCatalogue)
 const THE_GRANT = `In this conversation: every ${TOOL} call on ${SERVER}.`
 
 describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the transcript’s measure', () => {
+  it('says that a yes covers more only where it does, and then what', async () => {
+    const card = codexToolCard()
+    const line = async (scope: Partial<PermissionRequest['scope']>) => {
+      const m = await aCard({ ...card, scope: { ...card.scope, ...scope } })
+      const said = m.all('permission-under-disclosed').map(text)
+      m.unmount()
+      return said
+    }
+    expect(await line({})).toEqual([])
+    expect(await line({ underDisclosed: true })).toEqual(['Approval covers more than shown.'])
+    expect(await line({ underDisclosed: true, uploadsFilesTo: 'OpenAI' })).toEqual([
+      'If you approve, files named here may be uploaded to OpenAI.',
+    ])
+  })
+
   it('who wants what, the tool and every parameter are drawn whole; the long one wraps and is never cut', async () => {
     const m = await aCard(codexToolCard())
     expect(text(m.q('permission-wants'))).toBe(`The agent wants to use a tool of ${SERVER}`)

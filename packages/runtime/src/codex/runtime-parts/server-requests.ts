@@ -4,7 +4,12 @@ import { AnswerRefused } from '../../answer-refused'
 import { isRecord, readString, readOptionalString } from '../../wire-values'
 import { toolApprovalCall } from './tool-approval-details'
 
-import { codexToolApprovalDetail, codexToolGrant, type ClaimedToolApproval } from '../external-mcp'
+import {
+  beyondTheCard,
+  codexToolApprovalDetail,
+  codexToolGrant,
+  type ClaimedToolApproval,
+} from '../external-mcp'
 import { keptToolApprovalsFile } from '../kept-tool-approvals'
 
 import { boundPermissionDetail, type RuntimeEvent } from '../../events'
@@ -399,7 +404,7 @@ export function aToolApprovalCard(
       grants: aToolApprovalsGrants(approval, tool, offer, providerHome),
       amendments: [],
       availableDecisions: offer,
-      underDisclosed: true,
+      ...beyondTheCard(approval),
       approvalMode,
     },
   }
