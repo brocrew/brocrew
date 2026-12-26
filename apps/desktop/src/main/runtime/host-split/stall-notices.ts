@@ -110,6 +110,8 @@ type StallNoticesDeps = {
 
 /** Telling a giver its work stalled or moved, and the windows when a piece a conversation holds moved. */
 export class StallNotices {
+  /** Who held given work on a server a person removed in this run: only that starts a giver. */
+  private readonly aPersonRemovedItsServer = new Set<string>()
   /** Pieces whose giver was started to hear that their server was removed, in this run. */
   private readonly startedForARemovedServer = new Set<string>()
   /** Since when a conversation's server told this app only now what happened there. */
@@ -224,6 +226,7 @@ export class StallNotices {
   /** Its givers hear at once that a server was removed, those of a closed conversation too. */
   async tellOfARemovedServer(connectionId: string): Promise<void> {
     for (const holder of this.deps.store.holdersOfGivenWorkOn(connectionId)) {
+      this.aPersonRemovedItsServer.add(holder)
       this.tellWhoeverGaveTheWork(holder)
       // A server can have held a lot of work: other things go on between two of its conversations.
       await new Promise((next) => setImmediate(next))
@@ -505,7 +508,9 @@ export class StallNotices {
   ): void {
     if (this.host.launches().closed || piece.stalledBecause === 'app_restarted') return
     if (piece.stalledBecause === 'server_removed') {
-      // Asked again at every check of its server: a giver that cannot start is tried once.
+      // Asked again at every check of its server, also of one removed long ago: only its removal
+      // starts a giver, and one that cannot start is tried once.
+      if (!this.aPersonRemovedItsServer.has(piece.owner)) return
       if (this.startedForARemovedServer.has(piece.piece)) return
     } else {
       // What stopped before this app was up is news all the same when its server says it only now.
