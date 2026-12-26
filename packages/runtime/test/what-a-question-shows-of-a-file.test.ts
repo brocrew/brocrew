@@ -13,7 +13,7 @@ import { askedEditOf } from '../src/claude/asked-edit'
 import { withPlacesLookedAt } from '../src/codex/patch-places'
 import { PatchTargets } from '../src/codex/patch-targets'
 import { runtimeEventSchema } from '../src/events'
-import { addedOrReplaced, eachAddedOrReplaced } from '../src/whether-a-file-is-there'
+import { eachAddedOrReplaced } from '../src/whether-a-file-is-there'
 import { firstOfType, has, init, startFake, toolOpts } from './fake-claude-query'
 
 /**
@@ -98,6 +98,10 @@ describe('the lines', () => {
 })
 
 describe('whether the file is there', () => {
+  const addedOrReplaced = async (
+    ...[path, look]: [string, Parameters<typeof eachAddedOrReplaced>[1]?]
+  ) => (await eachAddedOrReplaced([path], look))[0]
+
   it('is said only where it was seen', async () => {
     expect(await addedOrReplaced(there())).toBe('replaced')
     expect(await addedOrReplaced(join(folder, 'new.md'))).toBe('added')
@@ -122,16 +126,24 @@ describe('whether the file is there', () => {
     vi.useFakeTimers()
     try {
       const looks: string[] = []
-      const never = (path: string) => {
+      let answer = (): void => {}
+      const look = (path: string) => {
         looks.push(path)
         return path === '/w/here'
           ? Promise.resolve({ isFile: () => true })
-          : new Promise<never>(() => {})
+          : new Promise<{ isFile(): boolean }>(
+              (resolve) => (answer = () => resolve({ isFile: () => true })),
+            )
       }
-      const looked = eachAddedOrReplaced(['/w/here', '/away/1', '/away/2', '/away/3'], never)
+      const looked = eachAddedOrReplaced(['/w/here', '/away/1', '/away/2', '/away/3'], look)
       await vi.advanceTimersByTimeAsync(1000)
       expect(await looked).toEqual(['replaced', 'touched', 'touched', 'touched'])
       expect(looks).toEqual(['/w/here', '/away/1'])
+      // Answered after all, it starts no other look.
+      answer()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(looks).toHaveLength(2)
+      expect(await looked).toEqual(['replaced', 'touched', 'touched', 'touched'])
     } finally {
       vi.useRealTimers()
     }

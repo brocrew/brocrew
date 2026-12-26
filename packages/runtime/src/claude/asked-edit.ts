@@ -5,7 +5,7 @@ import {
   withinTheLimit,
   type AskedFileChange,
 } from '../asked-file-changes'
-import { addedOrReplaced } from '../whether-a-file-is-there'
+import { eachAddedOrReplaced } from '../whether-a-file-is-there'
 import { readOptionalString } from '../wire-values'
 
 /** The file one of Claude's own tools wants to change and its lines; undefined for any other call. */
@@ -16,10 +16,10 @@ export async function askedEditOf(
 ): Promise<AskedFileChange[] | undefined> {
   const path = readOptionalString(input, 'file_path')
   if (path === undefined) return undefined
-  const whole = async (content: string): Promise<AskedFileChange[]> =>
-    withinTheLimit([
-      { path, status: await addedOrReplaced(resolve(cwd, path)), lines: asAddedLines(content) },
-    ])
+  const whole = async (content: string): Promise<AskedFileChange[]> => {
+    const [status = 'touched'] = await eachAddedOrReplaced([resolve(cwd, path)])
+    return withinTheLimit([{ path, status, lines: asAddedLines(content) }])
+  }
   if (toolName === 'Write') {
     const content = input['content']
     return typeof content === 'string' ? whole(content) : undefined
