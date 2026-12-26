@@ -16,6 +16,9 @@ const savedRows = async (f: Awaited<ReturnType<typeof boot>>) =>
       voiceId,
     }),
   )
+const PLAYED = 'Played to the end on the person’s computer.'
+const PLAYER_FAILED =
+  'Not played: the computer’s audio player failed. ElevenLabs made the speech. The person can check the sound on their computer.'
 const intro = (template = '{agent-name} the {agent-slug} is talking') => ({
   action: 'save-intro',
   enabled: true,
@@ -146,7 +149,7 @@ it('8. reports the voice used, synthesis and playback separately', async () => {
   expect(await f.call('speak', { text: 'Test' })).toEqual({
     voiceId: 'voice-a',
     made: 'Speech made by ElevenLabs.',
-    playback: 'Playing now.',
+    playback: PLAYED,
   })
 })
 
@@ -335,14 +338,25 @@ it('13. reserves before synthesis and does not split an intro from its message',
     const other = await f.client()
     const first = f.call('speak', { text: 'first' })
     await vi.waitFor(() => expect(f.provider.syntheses).toHaveLength(1))
-    expect((await f.call('speak', { text: 'second' }, B, 'other', other)).playback).toBe(
-      'Waiting behind 1 message.',
-    )
+    let firstAnswered = false
+    void first.then(() => (firstAnswered = true))
+    let answered = false
+    const second = f.call('speak', { text: 'second' }, B, 'other', other).then((reply) => {
+      answered = true
+      return reply
+    })
+    await vi.waitFor(() => expect(f.provider.syntheses).toHaveLength(2))
     expect(events).toEqual([])
     release()
-    expect((await first).playback).toBe('Playing now.')
     await vi.waitFor(() => expect(events).toEqual(['Intro lark', 'fake-mp3:first']))
+    // Neither is answered while its message has yet to finish.
+    expect([firstAnswered, answered]).toEqual([false, false])
     finishFirst.resolve()
+    expect((await first).waited).toBeUndefined()
+    expect(await second).toMatchObject({
+      playback: PLAYED,
+      waited: 'It waited behind 1 message first.',
+    })
     await vi.waitFor(() =>
       expect(events).toEqual(['Intro lark', 'fake-mp3:first', 'Intro wren', 'fake-mp3:second']),
     )
@@ -352,11 +366,9 @@ it('13. reserves before synthesis and does not split an intro from its message',
   }
 })
 
-it('14. reports an absent intro and logs a failure after replying while the message still plays', async () => {
+it('14. says in its answer that the intro was not played, and why, and still plays the message', async () => {
   const play = vi.fn(async () => {})
-  const failIntro = Promise.withResolvers<void>()
   const builtIn = vi.fn(async () => {
-    await failIntro.promise
     throw new Error(KEY)
   })
   const available = vi.fn(() => false)
@@ -366,32 +378,21 @@ it('14. reports an absent intro and logs a failure after replying while the mess
   expect(await f.call('speak', { text: 'One' })).toEqual({
     voiceId: 'voice-a',
     made: 'Speech made by ElevenLabs.',
-    playback: 'Playing now.',
+    playback: PLAYED,
     intro: 'Intro not played. The built-in speech command is unavailable.',
   })
-  await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1))
   expect(builtIn).not.toHaveBeenCalled()
   available.mockReturnValue(true)
-  try {
-    const reply = await f.call('speak', { text: 'Two' })
-    await vi.waitFor(() => expect(builtIn).toHaveBeenCalledTimes(1))
-    expect(reply).toEqual({
-      voiceId: 'voice-a',
-      made: 'Speech made by ElevenLabs.',
-      playback: expect.stringMatching(/^(Playing now|Waiting behind 1 message)\.$/),
-    })
-    expect(play).toHaveBeenCalledTimes(1)
-    expect(f.logs.join()).not.toContain('Built-in intro failed.')
-    failIntro.resolve()
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2))
-    expect(f.logs.map((line) => JSON.parse(line).msg)).toEqual(['Built-in intro failed.'])
-    expect(f.logs.join()).not.toContain(KEY)
-  } finally {
-    failIntro.resolve()
-  }
+  expect(await f.call('speak', { text: 'Two' })).toMatchObject({
+    playback: PLAYED,
+    intro: 'Intro not played. The built-in voice failed.',
+  })
+  expect(play).toHaveBeenCalledTimes(2)
+  expect(f.logs.map((line) => JSON.parse(line).msg)).toEqual(['Built-in intro failed.'])
+  expect(f.logs.join()).not.toContain(KEY)
 })
 
-it('advances after a failed synthesis and after a failed player', async () => {
+it('advances after a failed synthesis, and says when the computer could not play', async () => {
   const play = vi.fn(async () => {})
   play.mockRejectedValueOnce(new Error('fictional player failed'))
   const f = await boot({ player: { introAvailable: () => true, intro: async () => {}, play } })
@@ -402,17 +403,133 @@ it('advances after a failed synthesis and after a failed player', async () => {
   try {
     const failed = f.refuse('speak', { text: 'first' })
     await vi.waitFor(() => expect(f.provider.syntheses).toHaveLength(1))
-    expect((await f.call('speak', { text: 'second' }, B)).playback).toBe(
-      'Waiting behind 1 message.',
-    )
+    const second = f.refuse('speak', { text: 'second' }, B)
+    await vi.waitFor(() => expect(f.provider.syntheses).toHaveLength(2))
     release()
     expect(await failed).toContain('This voice is unavailable')
-    await vi.waitFor(() => expect(f.logs.join()).toContain('Speech playback failed.'))
-    await f.call('speak', { text: 'third' }, B)
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2))
+    expect(await second).toBe(PLAYER_FAILED)
+    expect((await f.call('speak', { text: 'third' }, B)).playback).toBe(PLAYED)
+    expect(play).toHaveBeenCalledTimes(2)
   } finally {
     release()
   }
+})
+
+/** A player that plays until it is told to stop, or until the test lets it end. */
+function heldPlayer() {
+  const played: string[] = []
+  const stopped: string[] = []
+  let finish = () => {}
+  return {
+    played,
+    stopped,
+    end: () => finish(),
+    player: {
+      introAvailable: () => true,
+      intro: async () => {},
+      async play(file: string, signal: AbortSignal) {
+        const audio = await readFile(file, 'utf8')
+        played.push(audio)
+        await new Promise<void>((resolve, reject) => {
+          finish = resolve
+          signal.addEventListener('abort', () => {
+            stopped.push(audio)
+            reject(new Error('stopped'))
+          })
+        })
+      },
+    },
+  }
+}
+
+it('gives up on a player that never finishes, says so, and plays the next message', async () => {
+  const held = heldPlayer()
+  const f = await boot({ player: held.player, spareMs: 100 })
+  await f.call('choose_voice', choose('voice-a'))
+  expect(await f.refuse('speak', { text: 'stuck' })).toBe(
+    'Not played to the end: the computer’s audio player did not finish in time. ElevenLabs made the speech. The person can check the sound on their computer.',
+  )
+  expect(held.stopped).toEqual(['fake-mp3:stuck'])
+  const next = f.call('speak', { text: 'next' })
+  await vi.waitFor(() => expect(held.played).toHaveLength(2))
+  held.end()
+  expect((await next).playback).toBe(PLAYED)
+})
+
+it.skipIf(process.platform === 'win32')(
+  'ends a real player that ignores being asked to stop, so the queue moves on',
+  async () => {
+    const stubborn = join(temporary(), 'stubborn-player')
+    await writeFile(stubborn, "#!/bin/sh\ntrap '' TERM\nexec sleep 60\n", { mode: 0o700 })
+    const f = await boot({
+      player: systemPlayer({ platform: 'darwin', macPlay: stubborn }),
+      spareMs: 200,
+    })
+    await f.call('choose_voice', choose('voice-a'))
+    for (const text of ['first', 'second'])
+      expect(await f.refuse('speak', { text })).toContain('did not finish in time')
+  },
+)
+
+it('stops the sound of a call the person stopped, and never plays one stopped while waiting', async () => {
+  const held = heldPlayer()
+  const f = await boot({ player: held.player })
+  await f.call('choose_voice', choose('voice-a'))
+  await f.call('choose_voice', choose('voice-b'), B)
+  const playing = new AbortController()
+  const waiting = new AbortController()
+  const call = (text: string, signal: AbortSignal, voiceOf = A) =>
+    f.primary
+      .callTool({ name: 'speak', arguments: { text }, _meta: f.meta(voiceOf) }, undefined, {
+        signal,
+      })
+      .catch(() => 'stopped')
+  const first = call('first', playing.signal)
+  await vi.waitFor(() => expect(held.played).toHaveLength(1))
+  const second = call('second', waiting.signal, B)
+  const third = f.call('speak', { text: 'third' })
+  await vi.waitFor(() => expect(f.provider.syntheses).toHaveLength(3))
+  waiting.abort()
+  await second
+  playing.abort()
+  await first
+  await vi.waitFor(() => expect(held.stopped).toEqual(['fake-mp3:first']))
+  await vi.waitFor(() => expect(held.played).toEqual(['fake-mp3:first', 'fake-mp3:third']))
+  held.end()
+  expect((await third).playback).toBe(PLAYED)
+})
+
+it('tells the calls still waiting that nothing more will be played when the plugin stops', async () => {
+  const held = heldPlayer()
+  const f = await boot({ player: held.player })
+  await f.call('choose_voice', choose('voice-a'))
+  await f.call('choose_voice', choose('voice-b'), B)
+  const first = f.refuse('speak', { text: 'first' })
+  await vi.waitFor(() => expect(held.played).toHaveLength(1))
+  const second = f.refuse('speak', { text: 'second' }, B)
+  await vi.waitFor(() => expect(f.provider.syntheses).toHaveLength(2))
+  await f.shutDown()
+  const why =
+    'the ElevenLabs plugin was stopped (BroCrew closed, or the plugin was restarted, updated or turned off).'
+  expect(await first).toBe(`Not played to the end: ${why}`)
+  expect(await second).toBe(`Not played: ${why}`)
+  expect(held.played).toEqual(['fake-mp3:first'])
+})
+
+it('keeps a waiting call alive by saying it is still there', async () => {
+  const held = heldPlayer()
+  const f = await boot({ player: held.player, progressMs: 100 })
+  await f.call('choose_voice', choose('voice-a'))
+  let heard = 0
+  // Shorter than the wait, as BroCrew's own minute is for a long queue.
+  const reply = f.primary.callTool(
+    { name: 'speak', arguments: { text: 'long' }, _meta: f.meta(A) },
+    undefined,
+    { timeout: 500, resetTimeoutOnProgress: true, onprogress: () => heard++ },
+  )
+  await vi.waitFor(() => expect(heard).toBeGreaterThan(8), { timeout: 4000 })
+  held.end()
+  expect(JSON.stringify(await reply)).toContain(PLAYED)
 })
 
 it.each([

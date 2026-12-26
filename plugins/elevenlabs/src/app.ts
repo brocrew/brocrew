@@ -23,15 +23,20 @@ export async function startElevenLabs(
     player = systemPlayer(),
     logger = createLogger('elevenlabs'),
     openBrowser = openInBrowser,
+    spareMs,
+    progressMs,
   }: {
     baseUrl?: string
     player?: ReturnType<typeof systemPlayer>
     logger?: ReturnType<typeof createLogger>
     openBrowser?: (url: string) => Promise<void>
+    /** Shortened by tests only. */
+    spareMs?: number
+    progressMs?: number
   } = {},
 ) {
   const store = voiceStore(home)
-  const playback = playQueue(home, player, logger)
+  const playback = playQueue(home, player, logger, spareMs)
   const speech = speechService(store, elevenLabs(baseUrl), playback, player)
   const receipts = new CallReceipts()
   const http = await startMcpHttp({
@@ -44,13 +49,18 @@ export async function startElevenLabs(
     isInitializeRequest,
     createTransport: (options) => new StreamableHTTPServerTransport(options),
     connect(transport) {
-      return createToolServer(manifest.version, speech, store, receipts).connect(transport)
+      return createToolServer(manifest.version, speech, store, receipts, progressMs).connect(
+        transport,
+      )
     },
   })
   return {
     httpServer: http.httpServer,
     close: async () => {
-      await Promise.all([playback.close(), http.close()])
+      // Playback first: a call still waiting for its message is told that it was not played.
+      await playback.close()
+      await new Promise((resolve) => setImmediate(resolve))
+      await http.close()
     },
   }
 }
