@@ -130,6 +130,10 @@ export class BackgroundTasks extends ClaudeToolRuns {
     return taskId !== undefined && this.live.has(taskId) ? taskId : undefined
   }
 
+  taskIdFor(toolUseId: string): string | undefined {
+    return this.taskOf.get(toolUseId)
+  }
+
   /** The tool call a task belongs to, if we were ever told. */
   toolFor(taskId: string): string | undefined {
     return this.toolOf.get(taskId)

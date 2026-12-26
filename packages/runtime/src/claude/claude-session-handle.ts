@@ -933,11 +933,13 @@ export class ClaudeSessionHandle implements SessionHandle {
     return true
   }
 
-  close(reason?: 'app-quit'): Promise<void> {
-    return (this.closing ??= this.doClose(reason === 'app-quit' && process.platform === 'win32'))
+  close(reason?: Parameters<SessionHandle['close']>[0]): Promise<void> {
+    const stopCommands =
+      process.platform === 'win32' && (reason === 'app-quit' || reason === 'conversation-close')
+    return (this.closing ??= this.doClose(stopCommands))
   }
 
-  private async doClose(stopBackgroundCommands: boolean): Promise<void> {
+  private async doClose(stopCommands: boolean): Promise<void> {
     if (!this.machine.beginClose()) {
       await this.detachQueryAwaitingExit()
       this.input.close()
@@ -949,15 +951,23 @@ export class ClaudeSessionHandle implements SessionHandle {
 
     const hadTurn = this.machine.hasProviderWork
     const query = this.query
-    const stopTask = stopBackgroundCommands ? query?.stopTask?.bind(query) : undefined
-    // Windows has no Claude process group to reap after the CLI exits. Give its own
-    // Stop requests the same deadline as the foreground interrupt, while the query is live.
-    const stops = stopTask
-      ? this.backgroundTasks
+    const stops: Promise<void>[] = []
+    const stopTask = stopCommands ? query?.stopTask?.bind(query) : undefined
+    if (stopTask) {
+      const ids = new Set(
+        this.backgroundTasks
           .snapshot()
           .filter(({ run }) => run?.kind === 'command')
-          .map(async ({ id }) => stopTask(id))
-      : []
+          .map(({ id }) => id),
+      )
+      // Claude can report a foreground task after it has already started. Until then the
+      // interrupt below is the only request that can reach that command.
+      for (const toolId of this.commandsWaitedOn) {
+        const taskId = this.backgroundTasks.taskIdFor(toolId)
+        if (taskId !== undefined) ids.add(taskId)
+      }
+      stops.push(...Array.from(ids, async (id) => stopTask(id)))
+    }
     if (hadTurn) {
       this.machine.requestInterrupt()
       if (query) stops.push(Promise.resolve(query.interrupt()).then(() => undefined))
