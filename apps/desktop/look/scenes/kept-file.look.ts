@@ -5,7 +5,8 @@ import type { ResourceDrawing, ResourceReading } from '../../src/shared/runtime-
 import { boxOf, crop, scene } from '../capture'
 import { wearTheme } from '../fixtures/themes'
 
-const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="680" viewBox="0 0 920 680"><rect width="920" height="680" fill="#135c69"/><circle cx="460" cy="340" r="210" fill="#f6bd60"/></svg>'
+const picture =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="680" viewBox="0 0 920 680"><rect width="920" height="680" fill="#135c69"/><circle cx="460" cy="340" r="210" fill="#f6bd60"/></svg>'
 const pdfPage = '0.08 0.36 0.41 rg 0 0 400 300 re f\n'
 const objects = [
   '<< /Type /Catalog /Pages 2 0 R >>',
@@ -22,9 +23,26 @@ for (const [index, object] of objects.entries()) {
 pdf += `xref\n0 ${offsets.length}\n${offsets.join('')}trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`
 
 const files = [
-  { form: 'markdown', name: 'notes.md', content: '# Field notes\n\nA clear morning by the harbour.', marker: 'canonical-document-name' },
-  { form: 'image', name: 'chart.svg', content: picture, marker: 'kept-file-picture', drawnAs: 'image/svg+xml' },
-  { form: 'pdf', name: 'chart.pdf', content: pdf, marker: 'kept-file-pdf', drawnAs: 'application/pdf' },
+  {
+    form: 'markdown',
+    name: 'notes.md',
+    content: '# Field notes\n\nA clear morning by the harbour.',
+    marker: 'canonical-document-name',
+  },
+  {
+    form: 'image',
+    name: 'chart.svg',
+    content: picture,
+    marker: 'kept-file-picture',
+    drawnAs: 'image/svg+xml',
+  },
+  {
+    form: 'pdf',
+    name: 'chart.pdf',
+    content: pdf,
+    marker: 'kept-file-pdf',
+    drawnAs: 'application/pdf',
+  },
   { form: 'file', name: 'archive.bin', content: 'Archive', marker: 'canonical-document-not-drawn' },
 ] as const
 
@@ -55,8 +73,14 @@ scene('kept-file', async (stage) => {
     }
   }
   const view = stage.mount(
-    defineComponent(() => () =>
-      h(CanonicalDocumentOverlay, { ref: overlay, read, draw, reveal: async () => ({ ok: true }) }),
+    defineComponent(
+      () => () =>
+        h(CanonicalDocumentOverlay, {
+          ref: overlay,
+          read,
+          draw,
+          reveal: async () => ({ ok: true }),
+        }),
     ),
     {},
   )

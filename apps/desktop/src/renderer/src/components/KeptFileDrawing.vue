@@ -89,20 +89,24 @@ const fileManager = fileManagerHere()
   place-items: center;
 }
 
+.drawing.fit-container {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
 .drawing.pdf {
   padding: 0;
 }
 
 .picture {
   max-width: 100%;
-  max-height: 72vh;
+  max-height: var(--kept-picture-max-height, 100%);
   object-fit: contain;
 }
 
 /* The viewer's own toolbar scrolls and zooms inside; the frame takes the panel's room. */
 .pdf-frame {
-  width: min(900px, 92vw);
-  height: 76vh;
+  width: var(--kept-pdf-width, 100%);
+  height: var(--kept-pdf-height, 100%);
   border: 0;
 }
 
