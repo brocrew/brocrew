@@ -7,6 +7,7 @@ import { StreamableHTTPClientTransport } from '../../../apps/desktop/node_module
 import { managedPluginHttpServers } from '../../../packages/runtime/src/managed-plugin-mcp.ts'
 import { deriveProviderHome } from '../../../apps/desktop/src/main/connections/homes.ts'
 import { fixtureTitle, fixtureText } from './fake-browser.mjs'
+import { listProfilesPrompt } from '../plugin-v2/contract.mjs'
 import { providerErrors } from './provider-state.mjs'
 
 function refused(category) {
@@ -93,6 +94,24 @@ export function scriptedHandle(handle, options, directory, connect = brokerClien
           : has(closePrompt)
             ? 'close'
             : null
+    if (has(listProfilesPrompt)) {
+      const client = await connect(options.managedPluginMcp)
+      try {
+        const result = await client.callTool(
+          { name: 'list_browser_profiles', arguments: {} },
+          undefined,
+          { timeout: 20000 },
+        )
+        if (result.isError) throw refused('tool')
+        const profiles = JSON.parse(result.content.find((part) => part.type === 'text')?.text ?? '')
+        const profile = profiles.find((one) => one.name === 'fern' && one.enabled === true)
+        if (!profile) throw new Error('Expected the profile created in Chrome Settings')
+        await send(`Chrome lists enabled profile: ${profile.name}`, origin)
+      } finally {
+        await client.close()
+      }
+      return
+    }
     if (action === null) return send(text, origin)
     save()
     let client

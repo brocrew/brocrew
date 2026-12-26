@@ -1,13 +1,17 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
+import { press as pressView, waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
 import {
+  enabledProfile,
   openPlugins,
   pluginPage,
   pressInPlugins as press,
+  switchOnProfile,
   waitFor,
 } from '../plugin-packaged/cdp.mjs'
-import { demand, readFile } from './contract.mjs'
+import { createProviderTurn } from '../plugin-packaged/browser-journey.mjs'
+import { demand, listProfilesPrompt, readFile } from './contract.mjs'
 import { JOURNEY_PLUGINS } from './expected-plugins.mjs'
 import { startApp, requestQuit, finishQuitCleanly, samples } from './processes.mjs'
 import { quitAppAndProveServiceStops, closeAfterFailure } from './service-contract.mjs'
@@ -51,6 +55,60 @@ async function visibleReview(run, id, expected) {
   demand(shown.bdi[0] === expected.version && shown.bdi[1] === expected.authors.join(', '))
   assertAccessLabels(shown.resources, expected.permissions.resources)
 }
+async function finishInstall(run, id) {
+  // Wait for the UI handler. A list request here would invalidate its accepted consent.
+  await waitFor(
+    () => run.cdp.evaluate(`return !!document.querySelector('[data-cy="plugin-configuration"]')`),
+    240000,
+  )
+  await press(run.cdp, '[data-cy="plugin-close"]')
+  await waitFor(
+    () =>
+      run.cdp.evaluate(`
+      const c = document.querySelector('[data-plugin="${id}"]');
+      return !!c?.querySelector('[data-cy="plugin-configure"]') &&
+        c.querySelector('[data-cy="plugin-state"]')?.textContent === 'Running';`),
+    240000,
+  )
+}
+
+async function uninstall(run, id) {
+  await press(run.cdp, selector(id, 'plugin-uninstall'))
+  await press(run.cdp, '[data-cy="plugin-uninstall-confirm"]')
+  await state(run, id, false)
+}
+
+async function createProfile(page) {
+  await pressView(page, '#name')
+  await page.send('Input.insertText', { text: 'fern' })
+  await pressView(page, '#create button')
+  await switchOnProfile(page)
+  await enabledProfile(page)
+}
+
+export function requireChromeData(pinned) {
+  for (const [file, bytes] of pinned)
+    demand(readFile(file).equals(bytes), 'Chrome profile or download data changed')
+}
+
+function pinChromeData(global) {
+  const home = path.join(global, 'host', 'data', 'chrome')
+  const profile = path.join(home, 'profiles', 'fern', 'retained-marker.txt')
+  const download = path.join(home, 'downloads', 'retained-download.txt')
+  fs.writeFileSync(profile, 'review-owned profile data\n', { flag: 'wx', mode: 0o600 })
+  fs.writeFileSync(download, 'review-owned download data\n', { flag: 'wx', mode: 0o600 })
+  return [profile, download, path.join(home, 'profiles.json')].map((file) => [file, readFile(file)])
+}
+
+async function readProfilesAsAgent(run, workspace) {
+  const agent = await createProviderTurn(run, workspace)
+  try {
+    await agent.turn(listProfilesPrompt, 'Chrome lists enabled profile: fern')
+  } finally {
+    await agent.close()
+  }
+}
+
 async function pluginWitness(run) {
   const observed = await run.cdp
     .evaluate(
@@ -84,7 +142,7 @@ async function pluginWitness(run) {
     .catch(() => ({ unavailable: true }))
   console.error('Plugins list witness:', JSON.stringify(listed))
 }
-async function configure(run, id) {
+async function configure(run, id, observe) {
   await press(run.cdp, selector(id, 'plugin-configure'))
   const page = await pluginPage(run.port)
   try {
@@ -105,6 +163,7 @@ async function configure(run, id) {
           ),
         60000,
       )
+    await observe?.(page)
   } catch (error) {
     const observed = await page
       .evaluate(
@@ -178,23 +237,7 @@ export async function journey(options, summary) {
       await visibleReview(run, id, expected[id])
       await press(run.cdp, selector(id, 'plugin-review-confirm'))
       p.confirmed = true
-      // A list request itself invalidates consent. Wait passively for the UI handler to finish
-      // before polling the normal list API, or the test would revoke its own accepted review.
-      // A new install opens the plugin's own page by itself; Done returns to the list.
-      await waitFor(
-        () =>
-          run.cdp.evaluate(`return !!document.querySelector('[data-cy="plugin-configuration"]')`),
-        240000,
-      )
-      await press(run.cdp, '[data-cy="plugin-close"]')
-      await waitFor(
-        () =>
-          run.cdp.evaluate(`
-    const c=document.querySelector('[data-plugin="${id}"]');
-    return !!c&&!!c.querySelector('[data-cy="plugin-configure"]')&&
-      c.querySelector('[data-cy="plugin-state"]')?.textContent==='Running';`),
-        240000,
-      )
+      await finishInstall(run, id)
       const c = await state(run, id, true)
       demand(c.installedVersion === expected[id].version)
       p.running = true
@@ -204,6 +247,34 @@ export async function journey(options, summary) {
         p.bridgeObserved = true
       }
     }
+    await configure(run, 'chrome', createProfile)
+    const chromeData = pinChromeData(global)
+    await readProfilesAsAgent(run, service.workspace)
+    const chrome = summary.plugins.chrome
+    chrome.agentToolAnswered = true
+
+    const ownerRecord = path.join(global, 'supervisor', 'owner.json')
+    const serviceEpoch = () => JSON.parse(readFile(ownerRecord)).epoch
+    const epoch = serviceEpoch()
+    demand(typeof epoch === 'string' && epoch.length > 0)
+    const otherWorkspace = path.join(root, 'second-workspace')
+    const second = await startApp({ ...options, workspace: otherWorkspace })
+    try {
+      await waitForLaunchProviders(second.cdp)
+      await openPlugins(second.cdp)
+      await state(second, 'chrome', true)
+      await readProfilesAsAgent(second, otherWorkspace)
+      demand(
+        run.child.exitCode === null && run.child.signalCode === null && serviceEpoch() === epoch,
+      )
+    } finally {
+      await requestQuit(second)
+      await finishQuitCleanly(second)
+    }
+    await state(run, 'chrome', true)
+    demand(serviceEpoch() === epoch)
+    chrome.concurrentWorkspaces = true
+
     // Quit stops the idle service and the next launch starts one again; wait for the app only.
     await requestQuit(run)
     await finishQuitCleanly(run)
@@ -212,12 +283,24 @@ export async function journey(options, summary) {
     await openPlugins(run.cdp)
     for (const id of JOURNEY_PLUGINS) await state(run, id, true)
     for (const id of JOURNEY_PLUGINS) {
-      await configure(run, id)
+      await configure(run, id, id === 'chrome' ? enabledProfile : undefined)
+      if (id === 'chrome') {
+        requireChromeData(chromeData)
+        chrome.restartRetained = true
+      }
       summary.plugins[id].configured = true
-      await press(run.cdp, selector(id, 'plugin-uninstall'))
-      await press(run.cdp, '[data-cy="plugin-uninstall-confirm"]')
-      await waitFor(async () => !(await cards(run)).find((c) => c.id === id)?.installed, 90000)
+      await uninstall(run, id)
       summary.plugins[id].removed = true
+      if (id === 'chrome') {
+        requireChromeData(chromeData)
+        await visibleReview(run, id, expected[id])
+        await press(run.cdp, selector(id, 'plugin-review-confirm'))
+        await finishInstall(run, id)
+        await configure(run, id, enabledProfile)
+        requireChromeData(chromeData)
+        chrome.reinstallRetained = true
+        await uninstall(run, id)
+      }
     }
     summary.service = await quitAppAndProveServiceStops(service, run)
     quitDone = true

@@ -15,7 +15,7 @@ import {
   onlyTheThree,
 } from './processes.mjs'
 import { serviceHeldByApp, serviceStopsAfterQuit, closeAfterFailure } from './service-contract.mjs'
-import { assertAccessLabels } from './journey.mjs'
+import { assertAccessLabels, requireChromeData } from './journey.mjs'
 import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
 import { pressInPlugins } from '../plugin-packaged/cdp.mjs'
 import { stageSource } from './staging.mjs'
@@ -482,7 +482,16 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
       goneBoundMs: 60000,
     },
     measurement: { platform: 'darwin', arch: 'arm64' },
-    plugins: { chrome: { ...p }, whatsapp: { ...p } },
+    plugins: {
+      chrome: {
+        ...p,
+        agentToolAnswered: true,
+        concurrentWorkspaces: true,
+        restartRetained: true,
+        reinstallRetained: true,
+      },
+      whatsapp: { ...p },
+    },
     unmodifiedNetwork: networkFixture(),
   }
   assert.doesNotThrow(() => receipt(s))
@@ -498,6 +507,9 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
   assert.throws(() => verifyOperation('b'.repeat(40), summary), /Source SHA mismatch/)
   for (const changed of [
     { ...s, packageSha256: null },
+    ...['agentToolAnswered', 'concurrentWorkspaces', 'restartRetained', 'reinstallRetained'].map(
+      (key) => ({ ...s, plugins: { ...s.plugins, chrome: { ...s.plugins.chrome, [key]: false } } }),
+    ),
     { ...s, cleanup: { directClosed: true, twoEmptySamples: false } },
     { ...s, service: undefined },
     { ...s, service: { ...s.service, heldWhileRunning: false } },
@@ -977,4 +989,21 @@ test('a protected list of this user, SYSTEM and Administrators reads as private,
   assert.equal(onlyTheThree(`D:PAI(A;OICI;FA;;;${user})(A;OICI;FR;;;BU)`, user), false)
   assert.equal(onlyTheThree(`D:PAI(A;OICI;FA;;;${user})(D;OICI;FA;;;WD)`, user), true)
   assert.equal(onlyTheThree('D:PAI', user), false)
+})
+
+test('retention fails if a Chrome download changes or disappears', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-review-retention-'))
+  try {
+    const file = path.join(root, 'download.txt')
+    const expected = Buffer.from('retained download')
+    fs.writeFileSync(file, expected)
+    const pinned = [[file, expected]]
+    assert.doesNotThrow(() => requireChromeData(pinned))
+    fs.writeFileSync(file, 'changed download')
+    assert.throws(() => requireChromeData(pinned), /Chrome profile or download data changed/)
+    fs.unlinkSync(file)
+    assert.throws(() => requireChromeData(pinned))
+  } finally {
+    fs.rmSync(root, { recursive: true })
+  }
 })
