@@ -188,9 +188,17 @@ it('ends the refreshing state after a failure and leaves the last list usable', 
   p.doc.dispatchEvent(new Event('finish-refresh'))
   await vi.waitFor(() => expect(p.refresh.disabled).toBe(false))
   expect(p.refresh.textContent).toBe('Refresh')
-  expect(p.doc.querySelector('#status')!.textContent).toBe('Plugin unavailable. Try again.')
+  const failed = p.doc.querySelector('#refresh-failed')!
+  expect(failed.textContent).toBe("Couldn't refresh. This list may be old.")
   p.search('atlas')
   expect(p.names()).toEqual(['ATLAS Team'])
+  // The page reads its state again every 1.5 seconds; the message stays until the next try.
+  const reads = () => p.fixture.requests.filter((r) => r.method === 'read').length
+  const before = reads()
+  await vi.waitFor(() => expect(reads()).toBeGreaterThan(before + 1), { timeout: 6000 })
+  expect(failed.textContent).toBe("Couldn't refresh. This list may be old.")
+  p.refresh.click()
+  expect(failed.textContent).toBe('')
 })
 
 it('keeps reading and the robot prefix above a short list with its controls outside the scroll', async () => {

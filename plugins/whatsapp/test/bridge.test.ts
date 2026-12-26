@@ -52,7 +52,7 @@ process.stdin.on('data', (chunk) => {
       return
     }
     if (req.url === '/groups') {
-      if (fs.existsSync(path.join(cfg.dataDir, 'fake-groups-fail'))) { res.statusCode = 503; res.end('{}'); return }
+      if (fs.existsSync(path.join(cfg.dataDir, 'fake-groups-fail'))) { fs.appendFileSync(path.join(cfg.dataDir, 'fake-refused'), 'x'); res.statusCode = 503; res.end('{"error":"whatsapp_429"}'); return }
       let body = ''
       req.on('data', (chunk) => body += chunk)
       req.on('end', () => {
@@ -233,6 +233,22 @@ describe('the bridge program', () => {
     fs.writeFileSync(path.join(config.bridgeData, 'fake-groups-fail'), '')
     await expect(bridge.refreshGroups()).rejects.toThrow()
     expect(bridge.groups()).toEqual([{ jid: '120363000000000001@g.us', name: 'ATLAS Team' }])
+  })
+
+  it('asks no more often after WhatsApp refused, and logs the reason once', async () => {
+    const warn = vi.spyOn(silentLogger, 'warn')
+    const { bridge, config } = setup()
+    await until(() => bridge.status().state === 'unlinked')
+    fs.writeFileSync(path.join(config.bridgeData, 'fake-groups-fail'), '')
+    fs.writeFileSync(path.join(config.bridgeData, 'fake-linked'), '')
+    await until(() => warn.mock.calls.length > 0)
+    // Ten more looks at the bridge, 50 ms apart.
+    await delay(500)
+    expect(fs.readFileSync(path.join(config.bridgeData, 'fake-refused'), 'utf8')).toBe('x')
+    await expect(bridge.refreshGroups()).rejects.toThrow()
+    expect(fs.readFileSync(path.join(config.bridgeData, 'fake-refused'), 'utf8')).toBe('xx')
+    expect(warn.mock.calls).toEqual([['groups not read', { reason: 'whatsapp_429' }]])
+    warn.mockRestore()
   })
 
   it('runs an executable copy, with its folders and a fresh token on standard input only', async () => {

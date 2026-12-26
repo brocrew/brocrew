@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -317,6 +318,18 @@ func (s *session) groupsFor(ctx context.Context, refresh bool) ([]groupView, err
 	}
 	s.mu.Unlock()
 	return groups, nil
+}
+
+// groupsFailure says why WhatsApp gave no groups, for the log: a reason without names or numbers.
+func groupsFailure(err error) string {
+	var refused *whatsmeow.IQError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.As(err, &refused):
+		return fmt.Sprintf("whatsapp_%d", refused.Code)
+	}
+	return "unavailable"
 }
 
 // cleanName keeps a name on one line, bounded.

@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
+
+	"go.mau.fi/whatsmeow"
 )
 
 func TestGroupRefreshBypassesCache(t *testing.T) {
@@ -15,5 +18,17 @@ func TestGroupRefreshBypassesCache(t *testing.T) {
 	// With no linked client, a forced read must fail rather than return the cache.
 	if _, err := s.groupsFor(context.Background(), true); err == nil {
 		t.Fatal("refresh returned cached groups")
+	}
+}
+
+func TestGroupsFailureNamesTheReasonOnly(t *testing.T) {
+	for want, err := range map[string]error{
+		"timeout":      fmt.Errorf("asking: %w", context.DeadlineExceeded),
+		"whatsapp_429": fmt.Errorf("asking: %w", whatsmeow.ErrIQRateOverLimit),
+		"unavailable":  errBusyState,
+	} {
+		if got := groupsFailure(err); got != want {
+			t.Errorf("%v gives %q, want %q", err, got, want)
+		}
 	}
 }
