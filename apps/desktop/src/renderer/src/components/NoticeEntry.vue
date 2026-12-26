@@ -70,7 +70,9 @@ const said = computed(() =>
   props.item.signIn?.state === 'refused'
     ? expired.value
       ? (props.item.signIn.captions?.expired ?? props.item.text)
-      : "Couldn't continue with the old sign-in."
+      : props.item.signIn.reopening === true
+        ? "Couldn't continue with the old sign-in. BroCrew is reopening the conversation."
+        : "Couldn't continue with the old sign-in."
     : props.item.lostReply === undefined
       ? stopOrAsked.value
       : lostReplySentence(props.item.lostReply, props.identities ?? null),

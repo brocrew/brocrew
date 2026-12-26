@@ -225,6 +225,11 @@ export function transcriptEventForDisplay(
 }
 
 function whileThisAppIsOpen(event: TranscriptEvent, at: number, openedAt: number): TranscriptEvent {
+  // An earlier start's reopening, or its turn kept for Resume, ended with that start.
+  if (event.type === 'work_recovery' && at < openedAt) {
+    const { type, turn, pieces, since, phase } = event
+    return { type, turn, pieces, since, phase: phase === 'pending' ? 'declined' : phase }
+  }
   const promise = event.type === 'error' && at >= openedAt && event.presentation?.whileOpen
   return typeof promise === 'string' && event.type === 'error'
     ? { ...event, presentation: { ...event.presentation, message: promise } }
