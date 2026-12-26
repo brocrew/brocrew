@@ -89,7 +89,7 @@ export function createToolServer(
       definition: {
         name: 'speak',
         description:
-          'Make speech with your chosen ElevenLabs voice and play it on the person’s computer. Messages play one at a time, and the call lasts as long as yours takes to sound, after any ahead of it: write what the person should read before you call. The answer comes when it has finished playing, or says why it did not, so do not call again to check or repeat it. A call that is cut off (the person stopped you, or BroCrew closed) was not played to the end. Say it was played only when the answer says so.',
+          'Make speech with your chosen ElevenLabs voice and play it on the person’s computer. Messages play one at a time, and the call lasts as long as yours takes to sound, after any ahead of it: write what the person should read before you call. The answer comes when it has finished playing, or says why it did not, so do not call again to check or repeat it. If a call is cut off (the person stopped you, or BroCrew closed), nothing confirms that it was heard: say so and carry on without speaking it again unless asked. Say it was played only when the answer says so.',
         inputSchema: schema('text', 'The text to speak.'),
       },
       run: (agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
