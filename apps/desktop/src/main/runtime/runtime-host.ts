@@ -914,8 +914,7 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
     publicationEpoch: () => this.publicationEpoch,
     publicationSeq: () => this.publicationSeq,
-    keepWindowFoldCheckpoint: (madeBy, rows, seenAt) =>
-      this.windowCheckpoint.keep(madeBy, rows, seenAt),
+    keepWindowFoldCheckpoint: (...args) => this.windowCheckpoint.keep(...args),
     invalidateListing: () => {
       this.listingKept = undefined
     },
@@ -1336,7 +1335,7 @@ export class RuntimeHost implements LiveHost {
     )
     let orphans = 0
     let stranded = 0
-    const quitClosed = this.deps.store.whatTheQuitClosed()
+    const quitClosed = this.startupAfterRestart.readWhatTheQuitsClosed()
     const stillOpen = new Set([...elsewhere, ...quitClosed])
     const listening = this.deps.statesMoved !== undefined
     let quitBackground: readonly string[] | null = null
@@ -7401,6 +7400,7 @@ export class RuntimeHost implements LiveHost {
     keepThePendingPicks: () => this.sessionSettings.keepThePendingPicks(),
     keepTheTurnsTheQuitCuts: (sessions) => this.restartCuts.keepTheTurnsTheQuitCuts(sessions),
     closedByTheQuit: (conversations, at) => this.sessionLives.closedByTheQuit(conversations, at),
+    whereAMessageIsStillDue: () => this.startupAfterRestart.whereAMessageIsStillDue(),
     keepTheUsage: () => this.usageReadings.keepTheUsage(),
     closeAdmission: () => this.launches.closeAdmission(),
     rejectWindowWaiters: () => this.windowReads.rejectWaiters(),
