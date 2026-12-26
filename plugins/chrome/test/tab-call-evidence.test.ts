@@ -47,7 +47,7 @@ it('a window lookup that does not answer fails within the timeout with nothing s
       ),
   )
   expect(await failure('click', { tabId, ref: 'e1', timeoutMs: 200 })).toBe(
-    `tab ${tabId} was not ready within 1 s (the page did not answer); nothing was sent. If it stays like this, go to another address with navigate, or open another tab`,
+    `tab ${tabId} was not ready within 1 s (the page did not answer); nothing was sent. If it stays like this, leave the page with navigate or close its tab; the same site can need about 10 seconds before it opens again`,
   )
   expect(locator.calls).toEqual([])
   expect(page.mouseCalls).toEqual([])

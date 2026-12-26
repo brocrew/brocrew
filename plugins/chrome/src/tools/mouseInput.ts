@@ -1,5 +1,6 @@
 import type { Page } from 'playwright-core'
 import { untilAbort } from '../browser/waitForBrowser.js'
+import { WAY_OUT } from './common.js'
 import { ToolError } from './schema.js'
 
 interface Input {
@@ -49,7 +50,7 @@ export async function sendInput(
         caller?.aborted
           ? 'cancelled while the page was taking the input'
           : `the page did not take the input within ${Math.ceil(timeoutMs / 1000)} s`
-      }; completion unknown, it may still arrive. If the page stays like this, go to another address with navigate, or open another tab`,
+      }; completion unknown, it may still arrive. ${WAY_OUT}`,
     )
   }
 }
