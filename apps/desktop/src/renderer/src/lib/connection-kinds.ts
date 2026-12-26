@@ -22,6 +22,14 @@ export const takesAKeyAlone = (kind: ConnectionKindView): boolean =>
  */
 export const runsOnSignIn = (kind: ConnectionKindView): boolean => kind.actions.includes('sign-in')
 
+/** The mark a kind's controls carry. */
+export const kindMark = (kind: ConnectionKindView): string =>
+  runsOnSignIn(kind) ? 'sign-in' : takesAKey(kind) ? 'api-key' : kind.id
+
+/** What a kind's first-run tile says. */
+export const kindSays = (kind: ConnectionKindView): string | null =>
+  runsOnSignIn(kind) ? 'Sign in with your account.' : takesAKeyAlone(kind) ? 'Paste a key.' : null
+
 /** Where a connection stands, in the words its Providers row and every picker show. */
 export function statusSaid(
   /** Its kind's own words; `undefined` until the kinds are read. */

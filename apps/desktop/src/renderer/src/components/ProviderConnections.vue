@@ -16,7 +16,7 @@ import ConnectionEditor from './ConnectionEditor.vue'
 import { onAServer, type Provider, type ProviderConnection } from '@brobot2/shared'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
-import { runsOnSignIn, statusSaid, takesAKey, takesAKeyAlone } from '../lib/connection-kinds'
+import { kindMark, kindSays, runsOnSignIn, statusSaid, takesAKey } from '../lib/connection-kinds'
 import { localFormat } from '../../../shared/local-time'
 import type { ApiKeyStatus, AuthState, ProviderProgramNow } from '../../../shared/runtime-ipc'
 import LoadingCards from './LoadingCards.vue'
@@ -256,11 +256,6 @@ const addable = computed(() =>
       takesAKey(kind) || (!moved.value && !rows.value.some((row) => row.id === kind.connectionId)),
   ),
 )
-/** The marks a kind's controls carry, and what its first-run tile says. */
-const kindMark = (kind: ConnectionKindView) =>
-  runsOnSignIn(kind) ? 'sign-in' : takesAKey(kind) ? 'api-key' : kind.id
-const kindSays = (kind: ConnectionKindView) =>
-  runsOnSignIn(kind) ? 'Sign in with your account.' : takesAKeyAlone(kind) ? 'Paste a key.' : null
 const keyKind = computed(() => kinds.value.find(takesAKey))
 const menuOpen = ref(false)
 const menuRoot = ref<HTMLElement | null>(null)
