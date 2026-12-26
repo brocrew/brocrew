@@ -109,7 +109,7 @@ export function createToolServer(
       definition: {
         name: 'speak',
         description:
-          'Make speech with your chosen ElevenLabs voice and play it on the person’s computer. Messages play one at a time. The answer comes when yours has finished playing, or says why it was not played, so do not call again to check. Say it was played only when the answer says so.',
+          'Make speech with your chosen ElevenLabs voice and play it on the person’s computer. Messages play one at a time, and the call lasts as long as yours takes to sound, after any ahead of it: write what the person should read before you call. The answer comes when it has finished playing, or says why it did not, so do not call again to check or repeat it. Say it was played only when the answer says so.',
         inputSchema: schema('text', 'The text to speak.'),
       },
       run: (agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
