@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pluginRoot = path.join(repository, 'plugins')
@@ -80,9 +80,7 @@ async function check(plugin, scratch, commit) {
     // Chrome's archive and version-agreement tests require a fresh built package.
     if (id === 'chrome') {
       try {
-        const { buildChromePackage } = await import(
-          pathToFileURL(path.join(folder, 'build.mjs')).href
-        )
+        const { buildChromePackage } = await import('../plugins/chrome/build.mjs')
         const artifact = path.join(scratch, id)
         await buildChromePackage(artifact, commit)
         testEnv.BROCREW_CHROME_TEST_ARTIFACT = artifact

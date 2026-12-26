@@ -3,7 +3,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
-import { preparePackagedGateHome } from '../gates/plugin-v2/provider-fixture.mjs'
+import {
+  PackagedGateRuntime,
+  preparePackagedGateHome,
+} from '../gates/plugin-v2/provider-fixture.mjs'
+import { listProfilesPrompt } from '../gates/plugin-v2/contract.mjs'
 import { createProviderTurn } from '../gates/plugin-v2/provider-turn.mjs'
 import { project } from '../gates/plugin-v2/projection.mjs'
 import { projectReload } from '../gates/plugin-v2/reload-projection.mjs'
@@ -86,6 +90,15 @@ it.skipIf(process.platform === 'win32')(
     expect(fs.readdirSync(outside)).toEqual([])
   },
 )
+
+it('does not invent a Chrome tool response when the packaged agent has no tool route', async () => {
+  const folder = scratch()
+  const runtime = new PackagedGateRuntime('claude')
+  const handle = await runtime.start({ cwd: folder, providerHome: path.join(folder, 'home') })
+  await expect(handle.send(listProfilesPrompt)).rejects.toMatchObject({
+    providerCategory: 'route-absent',
+  })
+})
 
 it('rejects changed or missing Chrome data', () => {
   const file = path.join(scratch(), 'download.txt')
