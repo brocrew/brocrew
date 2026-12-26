@@ -1,6 +1,5 @@
 import { writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { setTimeout } from 'node:timers/promises'
 import type { Logger } from '../../shared/logger.js'
 import { SpeechError } from './elevenlabs.js'
 import type { systemPlayer } from './player.js'
@@ -29,11 +28,6 @@ const CALL_STOPPED = 'the call was stopped.'
 const BYTES_PER_SECOND = 16_000
 /** The time a system player or voice may take to start and end, beside the sound itself. */
 const SPARE_MS = 30_000
-/**
- * After a stopped message, the next one waits this long: when BroCrew quits, the calls are cut off
- * one after another, and a message about to be dropped must not start.
- */
-const AFTER_STOP_MS = 1000
 /** Slower than any built-in voice reads. */
 const INTRO_MS_PER_CHARACTER = 200
 
@@ -96,10 +90,6 @@ export function playQueue(
     pending.shift()
     playing = play(slot, message)
       .then(slot.done, slot.failed)
-      .then(async () => {
-        if (slot.stopped.aborted)
-          await setTimeout(AFTER_STOP_MS, undefined, { signal }).catch(() => {})
-      })
       .finally(() => {
         playing = undefined
         advance()
