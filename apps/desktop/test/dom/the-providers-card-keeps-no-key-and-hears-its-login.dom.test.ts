@@ -41,6 +41,7 @@ import {
 
 afterEach(unmountAll)
 
+/* ================================================================ §1 · the key field */
 describe('§1 · 25cca325 · the API key field — a refused key stays in its field to retry, and nowhere else', () => {
   const FAKE = 'sk-ant-fake not a key'
 
@@ -129,6 +130,8 @@ describe('§1 · 25cca325 · the API key field — a refused key stays in its fi
       "Saved key can't be read. Save it again or choose a sign-in connection for a new conversation.",
     )
     expect(line.classList.contains('warn')).toBe(true)
+    expect(m.q('provider-key-wrong').contains(line)).toBe(true)
+    expect(m.q('provider-key-wrong').contains(m.q('provider-key-replace'))).toBe(true)
   })
 
   it('🔴 Check key says it is checking while it is out, then the host’s reason', async () => {
@@ -150,10 +153,11 @@ describe('§1 · 25cca325 · the API key field — a refused key stays in its fi
     door.answer({ ok: false, reason: 'Anthropic did not accept this key.' })
     await settled()
     expect(runtime.checkApiKey).toHaveBeenCalledTimes(1)
-    expect(text(button)).toBe('Check again')
+    expect(text(m.q('provider-key-check'))).toBe('Check again')
     expect(text(m.q('provider-key-said'))).toBe('Key check failed. Try again.')
     expect(
-      m.host.querySelector('[data-cy="provider-key"] [data-cy="error-details-text"]')?.textContent,
+      m.host.querySelector('[data-cy="provider-key-wrong"] [data-cy="error-details-text"]')
+        ?.textContent,
     ).toBe('Anthropic did not accept this key.')
     expect(m.q('provider-key-said').classList.contains('warn')).toBe(true)
   })
@@ -169,7 +173,7 @@ describe('§1 · 25cca325 · the API key field — a refused key stays in its fi
     m.q('provider-key-check').click()
     await settled()
     expect(text(m.q('provider-key-said'))).toBe('Key refused. Replace it.')
-    expect(m.host.querySelector('[data-cy="provider-key"]')?.textContent).toContain(reason)
+    expect(m.q('provider-key-wrong').textContent).toContain(reason)
   })
 
   it('says once that a checked key cannot pay, and not to try again', async () => {
