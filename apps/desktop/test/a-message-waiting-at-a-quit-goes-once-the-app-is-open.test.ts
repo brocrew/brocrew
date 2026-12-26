@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
+import { installSessionRelease } from '../src/main/window-navigation'
 import { aServiceWorld, callAs } from './helpers/a-service-world'
 import { THE_APP_ITSELF, type RuntimeHost } from './helpers/test-host'
 
@@ -71,6 +72,22 @@ describe('a message that waited when the app was closed', () => {
     await settle()
     expect(times()).toBe(1)
     expect(waiting(id)).toEqual([])
+  })
+
+  it('goes by itself when closing the last window ended the app', async () => {
+    const { world, host, id, closedAndOpened, times } = await atWork()
+    await host.queueMessage(id, WAITED, world.window)
+    // The window closes first, and the app quits because of it.
+    const { ownerId } = world.window
+    const closing = new Map<string, () => void>()
+    installSessionRelease(
+      { on: (event: string, then: () => void) => closing.set(event, then) } as never,
+      () => void host.closeSessionsForOwner(ownerId),
+      () => void host.closeSessionsForOwner(ownerId, 'it-comes-back'),
+    )
+    closing.get('destroyed')!()
+    await closedAndOpened()
+    await expect.poll(times).toBe(1)
   })
 
   it('goes by itself when another agent wrote it', async () => {

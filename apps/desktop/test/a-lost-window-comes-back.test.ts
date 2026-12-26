@@ -47,27 +47,20 @@ describe("the person's ordinary open brings back a window whose page ended", () 
     expect(opened).toEqual(['new window'])
   })
 
-  it("lets a crashed page and a closed Mac window go, and ends what a navigation or another platform's close started", () => {
-    for (const [platform, onClose] of [
-      ['darwin', 'lets go'],
-      ['win32', 'ends'],
-      ['linux', 'ends'],
-    ] as const) {
-      const handlers = new Map<string, () => void>()
-      const contents = {
-        on: (event: string, handler: () => void) => void handlers.set(event, handler),
-      } as unknown as WebContents
-      const calls: string[] = []
-      installSessionRelease(
-        contents,
-        () => void calls.push('ends'),
-        () => void calls.push('lets go'),
-        platform,
-      )
-      for (const event of SESSION_RELEASE_EVENTS) handlers.get(event)!()
-      expect(SESSION_RELEASE_EVENTS).toEqual(['did-navigate', 'render-process-gone', 'destroyed'])
-      expect(calls, platform).toEqual(['ends', 'lets go', onClose])
-    }
+  it('lets a crashed page and a closed window go, and ends what a navigation started', () => {
+    const handlers = new Map<string, () => void>()
+    const contents = {
+      on: (event: string, handler: () => void) => void handlers.set(event, handler),
+    } as unknown as WebContents
+    const calls: string[] = []
+    installSessionRelease(
+      contents,
+      () => void calls.push('ends'),
+      () => void calls.push('lets go'),
+    )
+    for (const event of SESSION_RELEASE_EVENTS) handlers.get(event)!()
+    expect(SESSION_RELEASE_EVENTS).toEqual(['did-navigate', 'render-process-gone', 'destroyed'])
+    expect(calls).toEqual(['ends', 'lets go', 'lets go'])
   })
 })
 
