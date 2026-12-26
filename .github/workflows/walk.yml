@@ -1,0 +1,59 @@
+name: Speech outcome in the app
+on: { push: { branches: ['scratch/speech-outcome-walk'] } }
+permissions: { contents: read, actions: read }
+env: { BROCREW_RELEASE_BUILD: '0', BUILD_RUN: '' }
+jobs:
+  walk:
+    name: ${{ matrix.os }} ${{ matrix.sound }}
+    strategy: { fail-fast: false, matrix: { include: [{ os: macos-15, sound: builtin }, { os: windows-2022, sound: none }, { os: windows-2022, sound: virtual }] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - if: env.BUILD_RUN == ''
+        run: |
+          pnpm install --frozen-lockfile ${{ runner.os == 'Windows' && '--config.package-import-method=copy' || '' }} 2>&1 | tail -1
+          pnpm --filter @brobot2/desktop ${{ runner.os == 'Windows' && 'package:win' || 'package:mac-beta' }} --dir -c.extraMetadata.version=0.2.99 --publish never 2>&1 | tail -2
+          cd apps/desktop/dist; tar -cf "$RUNNER_TEMP/app.tar" $([ "$RUNNER_OS" = Windows ] && echo win-unpacked || echo mac-arm64)
+      - if: env.BUILD_RUN == ''
+        uses: actions/upload-artifact@v4
+        with: { name: 'app-${{ matrix.os }}-${{ matrix.sound }}', path: '${{ runner.temp }}/app.tar', retention-days: 2 }
+      - if: env.BUILD_RUN != ''
+        uses: actions/download-artifact@v4
+        with: { name: 'app-${{ matrix.os }}-${{ matrix.sound }}', path: '${{ runner.temp }}', run-id: '${{ env.BUILD_RUN }}', github-token: '${{ github.token }}' }
+      - name: The plugin of this commit, pointed at the made-up ElevenLabs, and a list that offers it
+        run: |
+          sed -i.bak "s#https://api.elevenlabs.io#http://127.0.0.1:8777#" plugins/elevenlabs/src/elevenlabs.ts && rm plugins/elevenlabs/src/elevenlabs.ts.bak; git diff --stat
+          (cd plugins/elevenlabs && npm ci 2>&1 | tail -1)
+          node scripts/build-plugin-release.mjs elevenlabs "$RUNNER_TEMP/release" | tail -2
+          cp plugins/catalogue-v2.json "$RUNNER_TEMP/old-v2.json"; cp plugins/catalogue.json "$RUNNER_TEMP/old-v1.json"; cd "$RUNNER_TEMP"
+          node -e "const f=require('fs'),l=JSON.parse(f.readFileSync('old-v2.json')),e=JSON.parse(f.readFileSync('release/plugin-list-entry.json')),i=l.entries.findIndex((p)=>p.id==='elevenlabs');l.entries[i]=e;f.writeFileSync('new-v2.json',JSON.stringify(l,null,2));console.log('offers',e.version,e.sourceCommit)"
+      - name: The app, this machine's made-up addresses
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/app" "$RUNNER_TEMP/list" "$RUNNER_TEMP/anthropic"; tar -xf "$RUNNER_TEMP/app.tar" -C "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP"; export MSYS_NO_PATHCONV=1
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=raw.githubusercontent.com" -addext "subjectAltName=DNS:raw.githubusercontent.com,DNS:github.com" -keyout list/k.pem -out list/c.pem 2>/dev/null
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=api.anthropic.com" -addext "subjectAltName=DNS:api.anthropic.com" -keyout anthropic/k.pem -out anthropic/c.pem 2>/dev/null
+          cat list/c.pem anthropic/c.pem > both.pem
+          if [ "$RUNNER_OS" = macOS ]; then sudo mkdir -p /etc/codex; echo 'openai_base_url = "http://127.0.0.1:8765/v1"' | sudo tee /etc/codex/config.toml; sudo ifconfig lo0 alias 127.0.0.2 up; echo '127.0.0.2 raw.githubusercontent.com github.com' | sudo tee -a /etc/hosts; sudo dscacheutil -flushcache
+          else mkdir -p /c/ProgramData/OpenAI/Codex; echo 'openai_base_url = "http://127.0.0.1:8765/v1"' > /c/ProgramData/OpenAI/Codex/config.toml; printf '\r\n127.0.0.2 raw.githubusercontent.com github.com\r\n' >> /c/Windows/System32/drivers/etc/hosts; ipconfig //flushdns > /dev/null; fi
+          node -e "const p=require('path');const d=process.env.RUNNER_TEMP;console.log('APP_EXE='+p.join(d,'app',process.platform==='win32'?'win-unpacked/BroCrew.exe':'mac-arm64/BroCrew.app/Contents/MacOS/BroCrew'));console.log('OUT='+p.join(d,'out'));console.log('NODE_EXTRA_CA_CERTS='+p.join(d,'both.pem'))" >> "$GITHUB_ENV"
+      - run: npm install --no-save --prefix walk playwright-core@1.56.1 | tail -1
+      # A virtual sound card, on this throwaway machine only, stands for a normal PC with sound.
+      - if: matrix.sound == 'virtual'
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type 'using System.Runtime.InteropServices; public class M { [DllImport("winmm.dll")] public static extern uint waveOutGetNumDevs(); }'; "SOUND DEVICES $([M]::waveOutGetNumDevs()); Windows Audio $((Get-Service Audiosrv).Status)" | Tee-Object "$env:OUT/sound.txt"
+      - run: |
+          N=$(command -v node); SU=$([ "$RUNNER_OS" = macOS ] && echo "sudo OUT=$OUT" || true)
+          $SU "$N" walk/standin.mjs list "$RUNNER_TEMP" & $SU "$N" walk/standin.mjs models "$RUNNER_TEMP" & sleep 2; node walk/walk.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'result-${{ matrix.os }}-${{ matrix.sound }}', path: '${{ runner.temp }}/out' }
