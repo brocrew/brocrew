@@ -726,9 +726,11 @@ export class SendBlock {
         theMessagesOf(event).map((one) => one.text),
       )
       if (sent !== undefined && session.pendingTurnBlock?.words === sent) {
-        session.turnBlockSnapshot = session.pendingTurnBlock.next
-        if (session.turnBlockSnapshot.promptUpdates !== undefined)
-          event.promptUpdates = session.turnBlockSnapshot.promptUpdates
+        const { next } = session.pendingTurnBlock
+        // Saved only when it changed: `promptUpdatesFor` looks further back past a turn without it.
+        if (next.promptUpdates !== session.turnBlockSnapshot.promptUpdates)
+          event.promptUpdates = next.promptUpdates
+        session.turnBlockSnapshot = next
         session.pendingTurnBlock = null
       }
       if (sent !== undefined && event.sent === undefined) {
