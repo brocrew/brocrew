@@ -10,6 +10,7 @@ import {
   SIGN_IN_HERE,
   signInProblem,
 } from '../lib/credential-words'
+import { SIGNED_IN } from '../lib/sign-in-gesture'
 import CheckAgainButton from './CheckAgainButton.vue'
 import ErrorDetails from './ErrorDetails.vue'
 
@@ -96,6 +97,12 @@ const heading = computed(() => {
 })
 
 const reason = computed(() => signInProblem(props.state))
+
+/**
+ * The panel stands only while a sign-in is not usable, so words saying one worked are left from
+ * before, whoever has learned since that it no longer does.
+ */
+const said = computed(() => (props.noticeSummary === SIGNED_IN ? null : props.notice))
 
 const canSignIn = computed(() => props.signIn.state === 'available')
 const canReprovision = computed(() => props.reprovision.state === 'available')
@@ -201,10 +208,10 @@ const idle = computed(() => props.busy === 'idle')
     </p>
 
     <ErrorDetails v-if="details" :detail="details" />
-    <p v-if="notice" class="sign-in-notice" data-cy="sign-in-notice">
-      {{ noticeSummary ?? notice }}
+    <p v-if="said" class="sign-in-notice" data-cy="sign-in-notice">
+      {{ noticeSummary ?? said }}
     </p>
-    <ErrorDetails v-if="notice && noticeSummary && noticeSummary !== notice" :detail="notice" />
+    <ErrorDetails v-if="said && noticeSummary && noticeSummary !== said" :detail="said" />
   </section>
 </template>
 

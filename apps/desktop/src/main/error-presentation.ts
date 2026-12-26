@@ -47,7 +47,7 @@ const REFUSED_ON_A_SERVER =
   'The sign-in on this server was refused. Settings → Providers shows how to sign in again.'
 
 function refusedSignInNotice(name = 'The provider'): string {
-  return `${name} refused this sign-in. Sign in again in Settings → Providers.`
+  return `${name} refused this sign-in. Sign in again, then send a message to carry on.`
 }
 
 export function replacedSignInNotice(name: string): string {
