@@ -44,17 +44,12 @@ describe('strict plugin metadata', () => {
     expect(json('{"id":1,"id":2}')).toEqual({ id: 2 })
   })
 
-  it.each([
-    '{"a":1,}',
-    '[1,]',
-    '{"a":01}',
-    '{"a":1e999}',
-    'true false',
-    '"\\ud800"',
-    '"\\udc00"',
-  ])('refuses ambiguous or invalid metadata: %s', (text) => {
-    expect(() => json(text)).toThrow(PluginVerificationError)
-  })
+  it.each(['{"a":1,}', '[1,]', '{"a":01}', '{"a":1e999}', 'true false', '"\\ud800"', '"\\udc00"'])(
+    'refuses ambiguous or invalid metadata: %s',
+    (text) => {
+      expect(() => json(text)).toThrow(PluginVerificationError)
+    },
+  )
 
   it('refuses invalid UTF-8 and a byte-order mark', () => {
     for (const bytes of [Buffer.from([0xc0, 0xaf]), Buffer.from('\ufeff{}')]) {
