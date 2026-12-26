@@ -20,7 +20,10 @@ import type {
   ReconciliationReceipt,
   WorkReconciliationEvent,
 } from '../../../shared/reconciliation-contracts'
-import { providerFailureDiagnosis } from '../../../shared/work-reconciliation'
+import {
+  ITS_SERVER_LOST_ITS_TURN,
+  providerFailureDiagnosis,
+} from '../../../shared/work-reconciliation'
 import { randomUUID } from 'node:crypto'
 import { type Provider } from '@brobot2/shared'
 import { agentName } from '../../../shared/runtime-ipc'
@@ -861,6 +864,12 @@ export class Reconciliation {
       )
   }
 
+  /** How its newest turn ended says whether it was its server that no longer had it. */
+  private itsServerLostItsTurn(conversation: string): boolean {
+    const ended = this.deps.store.newestOfType?.(conversation, 'turn')?.event
+    return ended?.type === 'turn' && ended.providerFailure?.message === ITS_SERVER_LOST_ITS_TURN
+  }
+
   /** Recovery reads the wake's own receipt and the work its cut turn actually drove. */
   recoveryForPiece(
     work: WorkRow,
@@ -909,7 +918,9 @@ export class Reconciliation {
             cut.kind === 'limit'
               ? 'usage-limit'
               : cut.kind === 'program'
-                ? 'program'
+                ? this.itsServerLostItsTurn(work.owner)
+                  ? 'server-restart'
+                  : 'program'
                 : 'app-restart',
           resumesAt:
             cut.kind !== 'limit'

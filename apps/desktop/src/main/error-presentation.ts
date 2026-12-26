@@ -148,11 +148,13 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
     })
   if (observed.programStopped !== undefined)
     return presented(observed, {
-      message: `${stoppedUnexpectedly(name)} ${
-        observed.programStopped.startsAgain
-          ? 'It carries on by itself.'
-          : SEND_A_MESSAGE_TO_CARRY_ON
-      }`,
+      message: observed.programStopped.lostThere
+        ? 'Some steps may be missing here, and the work may already be done. Ask the agent what it did.'
+        : `${stoppedUnexpectedly(name)} ${
+            observed.programStopped.startsAgain
+              ? 'It carries on by itself.'
+              : SEND_A_MESSAGE_TO_CARRY_ON
+          }`,
       ...withDetails(whatItPrinted(observed.message)),
       level: 'error',
       terminal: true,

@@ -4390,6 +4390,7 @@ export class RuntimeHost implements LiveHost {
   private makeSendBlock(): SendBlock {
     const readHost = (): RuntimeHost => this
     return new SendBlock({
+      cancelQueuedMessage: (...args) => this.cancelQueuedMessage(...args),
       takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
       aPersonsWindowTakesIt: (...args) => this.deliveryAndWindow.aPersonsWindowTakesIt(...args),
       sendAs: (...args) => this.sendBlock.sendAs(...args),

@@ -107,6 +107,9 @@ export function holderReconciliationReceipt(
   }
 }
 
+/** Why a turn on a server ended here: it may have finished there, with nobody to tell it. */
+export const ITS_SERVER_LOST_ITS_TURN = 'Its server no longer has its last turn.'
+
 export function providerFailureDiagnosis(
   conversation: string,
   cause: string,
@@ -123,6 +126,8 @@ export function providerFailureDiagnosis(
         : `\nUsage limit reached; ${reset === null ? 'reset time not supplied' : `resets at ${reset}`}.`
     return `${conversation} ended because the provider blocked the message: ${cause}${usage}`
   }
+  if (cause === ITS_SERVER_LOST_ITS_TURN)
+    return `${conversation} may have finished, but its server no longer has its last turn, so its answer is missing. Ask it what it did before you give the work again.`
   const reason = cause.replace(/[.]$/, '')
   return `${conversation} couldn't run: ${reason}.` + (includeRecoveryAdvice ? ` ${nextStep}` : '')
 }

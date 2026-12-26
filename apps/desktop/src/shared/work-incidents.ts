@@ -43,7 +43,7 @@ export interface WorkIncident {
   /** What to call the giver: its agent's name; `null` for work a person gave. */
   readonly giverName: string | null
   readonly recovery?: {
-    readonly because: 'usage-limit' | 'sign-in' | 'program' | 'app-restart'
+    readonly because: 'usage-limit' | 'sign-in' | 'program' | 'server-restart' | 'app-restart'
     readonly resumesAt: number | null
   }
   readonly kind: WorkIncidentKind
