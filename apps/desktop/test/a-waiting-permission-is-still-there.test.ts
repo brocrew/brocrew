@@ -5,6 +5,7 @@ import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
+import { ITS_SERVER_LOST_ITS_TURN } from '../src/shared/work-reconciliation'
 
 /**
  * An agent on a server waits for a person's answer while this app is closed or its link is lost.
@@ -374,7 +375,7 @@ describe.each(['codex', 'claude'] as const)('a waiting permission: %s', (provide
       }),
   )
 
-  it('says why the agent stopped when its server started again', async () =>
+  it('says that its server lost the turn when it started again', async () =>
     atWork(async ({ handle, id, made, sink, quit, back, cards, rows }) => {
       void handle.simulatePermission('one', OFFER)
       await asked(sink(), 'one')
@@ -386,7 +387,7 @@ describe.each(['codex', 'claude'] as const)('a waiting permission: %s', (provide
       expect(rows('turn')).toMatchObject([
         {
           state: 'failed',
-          providerFailure: { message: expect.stringContaining('stopped unexpectedly') },
+          providerFailure: { message: ITS_SERVER_LOST_ITS_TURN },
         },
       ])
     }))
