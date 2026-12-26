@@ -1,6 +1,6 @@
 import { aLaunchThatDidNotStart } from '../src/main/runtime/agent-tools'
 import { describe, expect, it } from 'vitest'
-import { AuthUnavailableError } from '@brobot2/runtime'
+import { AuthUnavailableError, StartRefused } from '@brobot2/runtime'
 import { NoCodexSignInOnThisComputerError } from '@brobot2/runtime/codex'
 import { ClaudeUnavailableError } from '@brobot2/runtime/claude'
 import { providerAuthPolicies } from '../src/main/providers/index'
@@ -16,6 +16,9 @@ function classifier(
   if (read === undefined) throw new Error('The provider launch classifier is absent')
   return read
 }
+
+const refusedStart = (more: { readonly byItsConnection?: true }) =>
+  new StartRefused('opencode', 'fictional request', 'Fictional words.', { cause: null, ...more })
 
 describe('provider-owned native launch facts', () => {
   it('classifies only the native program failure for Claude', () => {
@@ -40,6 +43,12 @@ describe('provider-owned native launch facts', () => {
     [new AuthUnavailableError('claude', 'fictional unavailable login'), 'sign-in'],
     [new ClaudeUnavailableError('fictional unavailable program'), 'program'],
     [new CodexUnavailableError('fictional unavailable program'), 'program'],
+    [refusedStart({ byItsConnection: true }), 'connection'],
+    [
+      new Error('fictional reopening', { cause: refusedStart({ byItsConnection: true }) }),
+      'connection',
+    ],
+    [refusedStart({}), null],
     [new Error('NoCodexSignInOnThisComputerError: fictional prose only'), null],
   ])('keeps the existing shared refusal answer %#', (error, expected) => {
     expect(whyALaunchWasRefused(error)).toBe(expected)

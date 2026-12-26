@@ -160,18 +160,24 @@ it.each([
 })
 
 it.each([
-  { key: 'still can’t be used', standing: { state: 'absent', reason: 'Fictional.' }, said: 1 },
-  { key: 'can be used by now', standing: usable, said: 0 },
-] as const)('coming back to a refusal on a saved key that $key', async ({ standing, said }) => {
-  const { view, check } = await conversation('codex', standing, {
-    error: 'The selected API key is unavailable',
-    refusedAs: 'sign-in',
-    onAKey: true,
-  })
-  expect(check).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'codex:api-key' }))
-  expect(view.all('session-error')).toHaveLength(said)
-  expect(view.all('sign-in-panel')).toHaveLength(0)
-})
+  { refusedAs: 'sign-in', found: 'refused', standing: { state: 'absent', reason: 'No.' }, said: 1 },
+  { refusedAs: 'sign-in', found: 'usable', standing: usable, said: 0 },
+  // An Ollama, say, that is still off, or running by now.
+  { refusedAs: 'connection', found: 'out of reach', standing: outOfReach, said: 1 },
+  { refusedAs: 'connection', found: 'usable', standing: usable, said: 0 },
+] as const)(
+  'coming back to a message its own connection refused ($refusedAs), now $found',
+  async ({ refusedAs, standing, said }) => {
+    const { view, check } = await conversation('codex', standing, {
+      error: 'The fictional connection can’t be used.',
+      refusedAs,
+      onAKey: true,
+    })
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'codex:api-key' }))
+    expect(view.all('session-error')).toHaveLength(said)
+    expect(view.all('sign-in-panel')).toHaveLength(0)
+  },
+)
 
 it('a server that can’t be reached any more says so, and the way on stays', async () => {
   const { view, check } = await conversation('codex', signedOut, {

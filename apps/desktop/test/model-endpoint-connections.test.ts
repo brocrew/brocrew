@@ -2,14 +2,17 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { AgentRuntime } from '@brobot2/runtime'
+import { type AgentRuntime, startRefusalOf } from '@brobot2/runtime'
+import { OpencodeRuntime } from '@brobot2/runtime/opencode'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   createConnections,
   opencodeAuth,
   opencodeConnectionInputs,
   opencodeConnectionLaunch,
+  ownStandingOf,
 } from '../src/main/connections'
+import { KeyRefusals } from '../src/main/connections/key-refusals'
 import { registeredKinds } from '../src/main/connections/kinds'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { API_KEYS_FILE, ApiKeys } from '../src/main/connections/secrets'
@@ -261,6 +264,31 @@ it.each([
   server.mockResolvedValue(new Response('', { status: 500 }))
   expect(await looks()).not.toHaveProperty('server')
 })
+
+it.each([
+  { kindId: localKind, key: undefined, checked: 'unknown', byItsConnection: true },
+  { kindId: keyKind, key: 'fictional-key', checked: 'usable', byItsConnection: false },
+])(
+  'a start that $kindId refuses is its connection’s only where a check sees the same',
+  async ({ kindId, key, checked, byItsConnection }) => {
+    const { face, apiKeys, resolve } = await connections()
+    const { id } = await added(face, kindId, 'Fictional', {
+      baseUrl: localUrl,
+      ...(key && { key }),
+    })
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockRejectedValue(new Error('refused')))
+    const auth = opencodeAuth({ homeOf: () => 'fictional-profile-folder' } as never)
+    const own = await ownStandingOf(resolve(id), apiKeys, new KeyRefusals())
+    const standing = own?.auth ?? (await auth.check('fern', undefined, resolve(id)))
+    expect(standing.state).toBe(checked)
+
+    const start = { baseUrl: localUrl, ...(key && { apiKey: key }) }
+    const refused = await new OpencodeRuntime('/fictional/opencode', start)
+      .listModels({ providerHome: 'fictional-profile-folder' })
+      .catch((error: unknown) => error)
+    expect(startRefusalOf(refused)?.byItsConnection).toBe(byItsConnection)
+  },
+)
 
 it.each([
   ['192.0.2.7:11434', 'http://192.0.2.7:11434/v1'],

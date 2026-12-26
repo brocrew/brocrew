@@ -1,6 +1,7 @@
 import {
   AuthUnavailableError,
   folderAPersonMustFixOf,
+  startRefusalOf,
   spawnNoWaitClearsOf,
   transientSetupFailureOf,
 } from '@brobot2/runtime'
@@ -30,6 +31,7 @@ export function whyALaunchWasRefused(error: unknown): LaunchRefusal | null {
   if (native.includes('profile')) return 'launch'
   if (error instanceof AuthUnavailableError) return 'sign-in'
   if (native.includes('program')) return 'program'
+  if (startRefusalOf(error)?.byItsConnection) return 'connection'
   const reason = unavailableOn(error)
   if (reason === 'machine-ran-short') return 'machine'
   if (reason === 'its-folder-could-not-be-made') return 'folder'

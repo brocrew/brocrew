@@ -162,5 +162,7 @@ export async function endpointModels(
   throw new StartRefused('opencode', 'for the model list', said, {
     cause,
     isOurWords: true,
+    // A check of a connection with a key looks at the key alone.
+    byItsConnection: start.apiKey === undefined,
   })
 }

@@ -68,6 +68,7 @@ function kindOf(error: unknown): Record<string, unknown> {
       said: error.said,
       requiredToolsTimedOut: error.requiredToolsTimedOut,
       isOurWords: error.isOurWords,
+      byItsConnection: error.byItsConnection,
     }
   if (error instanceof StartFailed)
     return { kind: 'start-failed', printed: error.printed, programEnded: error.programEnded }
@@ -184,6 +185,7 @@ function typed(
         cause: cause ?? error,
         requiredToolsTimedOut: details['requiredToolsTimedOut'] === true,
         isOurWords: details['isOurWords'] === true,
+        byItsConnection: details['byItsConnection'] === true,
       })
       // On the app's machine a refusal reads as the provider's own: what was asked, every line.
       if (onTheAppsMachine) refused.message = error.message

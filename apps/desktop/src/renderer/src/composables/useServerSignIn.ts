@@ -38,10 +38,11 @@ export function useServerSignIn(
   })
   /** Whether the connections, and so which one answers, are not known yet. */
   const unread = computed(() => connections.value.length === 0)
-  /** The error of a message refused for want of a sign-in; no other error is about the server's. */
-  const refusedMessage = computed(() =>
-    record().errorRefusedAs === 'sign-in' ? record().error : null,
-  )
+  /** The error of a message its sign-in or connection refused; a check says nothing of any other. */
+  const refusedMessage = computed(() => {
+    const { error, errorRefusedAs: as } = record()
+    return as === 'sign-in' || as === 'connection' ? error : null
+  })
   const access = shallowRef<ProviderAccess | null>(null)
   // One watch opens it and asks, so nothing known from before is shown as if it had just been said.
   watch(
