@@ -1,0 +1,64 @@
+name: temporary plugin move
+on:
+  push:
+    branches: ['tmp/plugin-move']
+permissions:
+  contents: read
+env:
+  SOURCE: f934b7458d0bed46a20ffef1233d2c3a285bed85
+  VERSION: 0.2.91
+jobs:
+  move:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        id: app
+        with:
+          path: built.tgz
+          key: built-${{ env.SOURCE }}-${{ env.VERSION }}
+      - uses: ./.github/actions/setup-desktop
+        if: steps.app.outputs.cache-hit != 'true'
+      - name: package without a signing identity
+        if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          pnpm --filter @brobot2/desktop package:mac-beta "-c.extraMetadata.version=$VERSION" --publish never > package.log 2>&1 || { tail -40 package.log; exit 1; }
+          tar -czf built.tgz -C apps/desktop/dist/mac-arm64 BroCrew.app
+      - uses: actions/cache/save@v4
+        if: steps.app.outputs.cache-hit != 'true'
+        with:
+          path: built.tgz
+          key: built-${{ env.SOURCE }}-${{ env.VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: unpack
+        run: |
+          mkdir -p /Users/runner/l out
+          tar -xzf built.tgz -C /Users/runner/l
+          codesign --verify --deep /Users/runner/l/BroCrew.app && echo "signature ok (no identity)"
+          shasum -a 256 /Users/runner/l/BroCrew.app/Contents/Resources/app.asar | tee out/asar.sha256
+          npx --yes @electron/asar@3 extract /Users/runner/l/BroCrew.app/Contents/Resources/app.asar "$RUNNER_TEMP/asar"
+          (cd "$RUNNER_TEMP/asar" && find . -type f -not -path './node_modules/*' -exec shasum -a 256 {} + | sort -k2) > out/asar-files.txt
+          wc -l < out/asar-files.txt
+      - name: move
+        run: node harness/t/move.mjs
+      - name: seal
+        if: always()
+        run: |
+          tar -czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -in out.tgz -outform DER -out out.tgz.cms harness/cert.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sealed
+          path: out.tgz.cms
+          retention-days: 3
