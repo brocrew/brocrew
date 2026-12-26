@@ -5,6 +5,7 @@ import {
   signInFact,
   useProfileSignIn,
 } from '../../src/renderer/src/composables/useProfileSignIn'
+import { useClientProviders } from '../../src/renderer/src/client-provider/injection'
 import { providersBridge } from '../../look/fixtures/providers'
 import { DEFAULT_PROFILE_ID, type AuthState } from '../../src/shared/runtime-ipc'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
@@ -17,13 +18,13 @@ async function boxAfterSigningIn(learnedElsewhere: AuthState) {
   providersBridge()
   window.api.runtime.signInProvider = async () => ({ success: true, state: USABLE })
   window.api.runtime.checkProviderAuth = async () => USABLE
-  const own = useProfileSignIn('codex', DEFAULT_PROFILE_ID, window.api.runtime)
+  const api = useClientProviders()
+  const own = useProfileSignIn('codex', DEFAULT_PROFILE_ID, api)
   await own.signIn()
   await expect.poll(() => own.busy).toBe('idle')
   expect(own.noticeSummary).toBe('Signed in.')
 
-  signInFact({ provider: 'codex', profileId: DEFAULT_PROFILE_ID }, window.api.runtime).auth =
-    learnedElsewhere
+  signInFact({ provider: 'codex', profileId: DEFAULT_PROFILE_ID }, api).auth = learnedElsewhere
   return mount(SignInPanel, {
     displayName: 'Codex',
     state: own.auth,
