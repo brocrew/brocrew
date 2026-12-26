@@ -1,0 +1,30 @@
+name: Compact stop walk
+on: { push: { branches: [scratch-compact-stop] } }
+permissions: { contents: read }
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { include: [{ name: kept-claude, provider: claude, cases: 'compact', sha: dfa4abaf2d36d901c4d06e10dd08a449054a50b5, change: 'no' }, { name: kept-codex, provider: codex, cases: 'compact', sha: dfa4abaf2d36d901c4d06e10dd08a449054a50b5, change: 'no' }] } }
+    env: { KIND: every, PROVIDER: '${{ matrix.provider }}', PART: again, QUEUE: '0', CASES: '${{ matrix.cases }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - run: |
+          cp -r measure /tmp/measure; git fetch -q origin ${{ matrix.sha }}; git checkout -q ${{ matrix.sha }}; mkdir -p measure; cp /tmp/measure/* measure/; chmod +x measure/servers.sh
+          if [ '${{ matrix.change }}' != no ]; then git apply measure/${{ matrix.change }}.diff; git diff --stat | tail -1; fi
+          set -o pipefail; measure/servers.sh up > servers.log 2>&1 & up=$!
+          pnpm install --frozen-lockfile 2>&1 | tail -2; pnpm run build 2>&1 | tail -2; if ! wait $up; then cat servers.log; exit 1; fi; tail -5 servers.log
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 > /dev/null || true
+          cp measure/walk.mjs apps/desktop/smoke/walk.mjs; mkdir -p shots
+          sudo mkdir -p /etc/claude-code; sudo cp measure/managed-settings.json /etc/claude-code/; echo '127.0.0.1 api.anthropic.com api.openai.com chatgpt.com' | sudo tee -a /etc/hosts > /dev/null
+          nohup node measure/mock.mjs 8765 "$PWD/local-turns.log" > /dev/null 2>&1 &
+          export ELECTRON="$PWD/apps/desktop/node_modules/electron/dist/electron"; ls "$ELECTRON" || node apps/desktop/node_modules/electron/install.js
+          timeout 1900 xvfb-run -a -s "-screen 0 1280x900x24" node apps/desktop/smoke/walk.mjs 2>&1 | cut -c1-2600 | tee shots/walk.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: '${{ matrix.name }}', path: shots, retention-days: 5 }

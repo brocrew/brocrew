@@ -1,0 +1,336 @@
+// A stand-in model for Codex and Claude Code on a throwaway walk server: a test aid, not product code.
+// Codex reaches it as OpenAI's Responses API (/v1/responses); Claude Code as Anthropic's Messages
+// API (/v1/messages, streamed or not, and /v1/messages/count_tokens).
+// It answers every turn with the person messages it was sent, so a walk can see what history arrived.
+// A message containing "slow" is answered only after 120 s, so a turn can be cut mid-way.
+// A message "CALL <brobot tool> <json args>" makes it call that BroCrew tool through Codex's exec
+// tool; the turn then ends with the tool's answer quoted word for word.
+// usage: node mock.mjs <port> <log file>
+import { createServer } from 'node:http'
+import { createServer as createSafeServer } from 'node:https'
+import { gunzipSync, zstdDecompressSync } from 'node:zlib'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+
+const [port, logFile] = process.argv.slice(2)
+let turns = 0
+let toolsLogged = false
+let pending
+/** "slow 300" holds the answer 300 s; plain "slow" 120 s. */
+const held = (text) => Number(/slow (\d+)/i.exec(text)?.[1] ?? 120)
+const note = (line) => appendFileSync(logFile, `${new Date().toISOString()} ${line}\n`)
+
+const textOf = (item) =>
+  (Array.isArray(item.content) ? item.content : [])
+    .map((part) => part.text ?? '')
+    .join('')
+    .trim()
+
+/** The person's words in a message: its text, without reminders, and before BroCrew's footer. */
+const personSaid = (text) => {
+  const said = text.split('\n\n—\nThis app adds')[0].trim().split('\n\n')
+  return said.find((one) => /slow \d/.test(one)) ?? said.at(-1)
+}
+
+/**
+ * "JOB {tool, args, check: {tool, args}, find, after} THEN": makes the call after some seconds and then does
+ * what it is told: cut off = check first, and repeat only what isn't there; not carried out = once more in a minute.
+ */
+const jobOf = (text) => { const m = /JOB (\{.*\}) THEN/s.exec(text ?? ''); return m ? JSON.parse(m[1]) : undefined }
+const nextOf = (job, results) => {
+  let doing = 'call', tries = 0, checks = 0, pause = job.after ?? 0; const did = []
+  for (const r of results) {
+    const cell = /Script running with cell ID (\w+)/.exec(r)?.[1]
+    if (cell) { if (r === results.at(-1)) return { doing: 'wait', cell, pause: 0 }; continue }
+    const cut = /may or may not have been carried out/.test(r), away = /was not carried out/.test(r), old = /call was interrupted/.test(r)
+    if (doing === 'call') tries++; else checks++
+    did.push(`${doing}: ${cut ? 'CUT OFF' : away ? 'NOT CARRIED OUT' : old ? 'INTERRUPTED' : 'an answer'}`)
+    if (doing === 'check') {
+      if (cut || away || old) { if (checks > 6) return { say: `COULD NOT CHECK. [${did.join(', ')}]` }; pause = 45; continue }
+      if (r.includes(job.find)) return { say: `IT WAS THERE ALREADY, NOT REPEATED. [${did.join(', ')}]` }
+      doing = 'call'; pause = 0; continue
+    }
+    if (cut || old) { doing = 'check'; pause = 45; continue }
+    if (away) { if (tries >= 2) return { say: `LEFT UNDONE, BROCREW IS AWAY. [${did.join(', ')}]` }; pause = 60; continue }
+    return { say: `DONE. [${did.join(', ')}] ${r.slice(0, 200)}` }
+  }
+  return { doing, pause }
+}
+const QUESTION = (n) => ({ who_answers: 'a-person', question: `Which flour, try ${n}?`, options: ['Rye', 'Wheat'] })
+// Made-up conversations for pictures: what the person says, what the agent answers, and how it gets there.
+const STORY = {
+  'Why does the checkout page take so long?': { reply: 'The product list is loaded twice on every visit. I wrote down what I found, with the times before and after, in reports/checkout.md.\n\nShall I fix it?' },
+  'Yes, fix it.': { as: 'slow 900', reply: 'Done.' },
+  'Run the long import test in the background.': { as: 'BACKGROUND sleep 3000 THEN', reply: "It runs in the background. I'll look at the result when it's done." },
+  'Write the release notes.': { reply: 'The release notes are in /tmp/walk-story/release-notes.md.' },
+  'Tidy up the old branches.': { reply: 'Done. 14 old branches are gone; main and the two open ones stay.' },
+}
+const HEARD = (body) => (body.match(/your background work there stopped|stopped your background work/g) ?? []).length
+const BETWEEN = 'BETWEEN THE STEPS: the first one is through.'
+
+/** Claude Code's Messages API: every turn answered with the person messages it was sent. */
+async function answerClaude(req, res, body) {
+  const asked = JSON.parse(body || '{}')
+  if (req.url.includes('/count_tokens')) {
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ input_tokens: 10 }))
+    return
+  }
+  const mine = (asked.messages ?? [])
+    .filter((message) => message.role === 'user')
+    .map((message) =>
+      typeof message.content === 'string'
+        ? [message.content]
+        : (message.content ?? []).filter((part) => part.type === 'text').map((part) => part.text),
+    )
+    .map((parts) => parts.map((text) => text.trim()).filter((text) => text !== '' && !text.startsWith('<')))
+    .filter((parts) => parts.length > 0)
+    .map((parts) => personSaid(parts.join('\n\n')))
+  turns += 1
+  const n = turns
+  const model = asked.model ?? 'stand-in'
+  note(`claude turn ${n} (${model}, ${asked.stream ? 'streamed' : 'whole'}): ${mine.length} person messages: ${JSON.stringify(mine)}`)
+  if (HEARD(body)) note(`claude turn ${n}: heard ${HEARD(body)} times what stopped; the last words: ${JSON.stringify(mine.at(-1)).slice(0, 220)}`)
+  const told = STORY[mine.at(-1)], last = told?.as ?? mine.at(-1) ?? ''
+  const id = `msg_standin_${n}_${Date.now()}`
+  const parts = (asked.messages ?? []).flatMap((m) => (Array.isArray(m.content) ? m.content.map((part) => ({ role: m.role, ...part })) : [{ role: m.role, type: 'text', text: m.content }]))
+  for (const p of parts.filter((one) => one.type === 'tool_result')) note(`claude turn ${n}: tool answered: ${JSON.stringify(p.content).slice(0, 300)}`)
+  const seen = `I also see ${parts.filter((p) => p.role === 'assistant' && p.type === 'text').length} answers of mine and ${parts.filter((p) => p.type === 'tool_result').length} command results.`
+  // "STEPS <one> NEXT <two> THEN": two commands in one turn, with words of the agent's own between them.
+  const steps = /STEPS (.+?) NEXT (.+?) THEN/.exec(last), since = parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /STEPS .+? THEN/.test(p.text ?? '')) + 1).filter((p) => p.type === 'tool_result').length
+  // "BACKGROUND <command> THEN": left running in the background; its ending wakes Claude, which then begins a turn by itself.
+  const behind = /BACKGROUND (.+?) THEN/.exec(last), after = behind ? parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /BACKGROUND .+? THEN/.test(p.text ?? '')) + 1) : []
+  const run = steps ? steps[since + 1] : behind ? behind[1] : /RUN (.+?) THEN/.exec(last)?.[1]
+  // one command for each time it was asked to run one
+  const alreadyRan = steps ? since >= 2 : behind ? after.some((p) => p.type === 'tool_result') : parts.filter((p) => p.type === 'tool_result').length >= mine.filter((m) => /RUN .+? THEN/.test(m)).length
+  if (run && !alreadyRan && asked.stream && /AFTER (\d+) seconds/.test(last)) await new Promise((done) => setTimeout(done, Number(/AFTER (\d+) seconds/.exec(last)[1]) * 1000))
+  if (run && asked.stream && !alreadyRan && (asked.tools ?? []).some((tool) => tool.name === 'Bash')) {
+    note(`claude turn ${n}: runs ${run}`)
+    const say = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    say({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })
+    const i = steps && since === 1 ? 1 : 0
+    if (i) { say({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); say({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: BETWEEN } }); say({ type: 'content_block_stop', index: 0 }) }
+    say({ type: 'content_block_start', index: i, content_block: { type: 'tool_use', id: `toolu_${n}_${Date.now()}`, name: 'Bash', input: {} } })
+    say({ type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ command: run, description: 'A made-up step', ...(behind ? { run_in_background: true } : {}) }) } })
+    say({ type: 'content_block_stop', index: i })
+    say({ type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 10 } })
+    say({ type: 'message_stop' })
+    res.end()
+    return
+  }
+  if (/slow/i.test(last) && asked.stream) {
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.write(`event: message_start\ndata: ${JSON.stringify({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })}\n\n`)
+    note(`claude turn ${n}: holding ${held(last)} s`); const whose = last.slice(0, 40); note(`BEGAN ${whose}`); res.on('close', () => note(`${res.writableEnded ? 'WHOLE' : 'LET GO'} ${whose}`))
+    await new Promise((done) => setTimeout(done, held(last) * 1000))
+    if (res.destroyed) {
+      note(`claude turn ${n}: the caller left before the answer`)
+      return
+    }
+  }
+  const knows = parts.filter((p) => p.type === 'tool_result' || (p.role === 'assistant' && p.type === 'text' && p.text === BETWEEN)).map((p) => (p.type === 'text' ? p.text : JSON.stringify(p.content))).join(' + ')
+  const woken = JSON.stringify(after).includes('task-notification') || (asked.messages ?? []).slice(-1).some((m) => JSON.stringify(m).includes('task-notification'))
+  if (woken && asked.stream && /wakes LONG/.test(last) && !res.headersSent) {
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.write(`event: message_start\ndata: ${JSON.stringify({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })}\n\n`)
+    for (const event of [{ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'My command has ended. I look at what it left, step by step. ' } }]) res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+    note('BEGAN BY ITSELF'); res.on('close', () => note(`${res.writableEnded ? 'WHOLE' : 'LET GO'} BY ITSELF`)); await new Promise((done) => setTimeout(done, 700000)); if (res.destroyed) return
+  }
+  const asks = /ASK AFTER (\d+) seconds/.exec(last)
+  if (asks && asked.stream) {
+    const got = parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /ASK AFTER/.test(p.text ?? '')) + 1).filter((p) => p.type === 'tool_result').map((p) => JSON.stringify(p.content))
+    if (got.length === 0 || (got.length < 3 && /interrupted/.test(got.at(-1)))) {
+      if (got.length === 0) await new Promise((done) => setTimeout(done, Number(asks[1]) * 1000))
+      note(`claude turn ${n}: asks, try ${got.length + 1}; read before: ${got.at(-1) ?? 'nothing'}`)
+      const say = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      say({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })
+      say({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: `toolu_${n}_${Date.now()}`, name: 'mcp__brobot__ask_question', input: {} } })
+      say({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(QUESTION(got.length + 1)) } })
+      say({ type: 'content_block_stop', index: 0 }); say({ type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 10 } }); say({ type: 'message_stop' }); res.end()
+      return
+    }
+  }
+  const job = asked.stream ? jobOf(last) : undefined; let ended
+  if (job) {
+    const got = parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /JOB \{/.test(p.text ?? '')) + 1).filter((p) => p.type === 'tool_result').map((p) => (typeof p.content === 'string' ? p.content : JSON.stringify(p.content)))
+    const next = nextOf(job, got); ended = next.say; if (got.length) note(`job ${job.find}: told: ${got.at(-1).slice(0, 420)}`)
+    if (!ended) {
+      const [tool, input] = next.doing === 'call' ? [job.tool, job.args] : [job.check.tool, job.check.args]
+      await new Promise((done) => setTimeout(done, next.pause * 1000)); note(`job ${job.find}: ${next.doing} ${tool}`)
+      const say = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      say({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })
+      say({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: `toolu_${n}_${Date.now()}`, name: `mcp__brobot__${tool}`, input: {} } })
+      say({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) } })
+      say({ type: 'content_block_stop', index: 0 }); say({ type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 10 } }); say({ type: 'message_stop' }); res.end()
+      return
+    }
+    note(`job ${job.find}: ENDS: ${ended}`)
+  }
+  const text = ended ? `Answer ${n}. ${ended}` : told ? told.reply : asks ? `Answer ${n}. ASKED.` : /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows}` : behind ? (woken ? `Answer ${n}. WOKEN BY MY OWN WORK.` : `Answer ${n}. LEFT IT RUNNING.`) : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. ${seen}`
+  if (!asked.stream) {
+    res.writeHead(200, { 'content-type': 'application/json' }).end(
+      JSON.stringify({ id, type: 'message', role: 'assistant', model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }),
+    )
+    note(`claude turn ${n}: answered`)
+    return
+  }
+  const send = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+  if (!res.headersSent) {
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    send({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })
+  }
+  send({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+  send({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })
+  send({ type: 'content_block_stop', index: 0 })
+  send({ type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 10 } })
+  send({ type: 'message_stop' })
+  res.end()
+  note(`claude turn ${n}: answered`)
+}
+
+const handler = (req, res) => {
+  const chunks = []
+  req.on('data', (chunk) => chunks.push(chunk))
+  req.on('end', async () => {
+    const raw = Buffer.concat(chunks), packed = req.headers['content-encoding']
+    const body = (raw.length && packed === 'zstd' ? zstdDecompressSync(raw) : raw.length && packed === 'gzip' ? gunzipSync(raw) : raw).toString()
+    // Every question to the model waits while the test says so, and it is written down who let go of it.
+    if (req.method === 'POST' && existsSync('/tmp/walk-hold') && !req.url.includes('count_tokens')) {
+      const kind = /summar|compact/i.test(body.slice(-6000)) || /compact/.test(req.url) ? 'a compaction' : 'another question', until = readFileSync('/tmp/walk-hold', 'utf8').trim()
+      note(`HELD ${until} ${kind} ${req.url.split('?')[0]}`); let gone = false; res.on('close', () => { if (!res.writableEnded) { gone = true; note(`LET GO ${until} ${kind}`) } })
+      while (existsSync('/tmp/walk-hold') && !gone) await new Promise((done) => setTimeout(done, 500))
+      if (gone) return
+    }
+    // A key this machine's provider no longer takes, while the test says so.
+    const theirs = `${req.headers.authorization} ${req.headers['x-api-key']}`, these = existsSync('/tmp/walk-refuse-these') ? readFileSync('/tmp/walk-refuse-these', 'utf8') : ''
+    if (req.url.includes('/oauth/token')) { note('a renewal is refused'); res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { code: 'refresh_token_invalidated', message: 'Your refresh token has been invalidated. Please try signing in again.' } })); return }
+    if ((these && new RegExp(these).test(theirs)) || (existsSync('/tmp/walk-refuse') && !/walk-second-key/.test(theirs))) {
+      note(`${req.method} ${req.url.split('?')[0]} -> 401`)
+      res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify(/responses/.test(req.url) ? /account-/.test(theirs) ? { error: { message: 'Your authentication token has been invalidated. Please try signing in again.', type: 'invalid_request_error', code: 'token_invalidated' } } : { error: { message: 'Incorrect API key provided: sk-ficti****-key. You can find your API key at https://platform.openai.com/account/api-keys.', type: 'invalid_request_error', param: null, code: 'invalid_api_key' } } : { type: 'error', error: { type: 'authentication_error', message: /account-/.test(theirs) ? 'Invalid authentication credentials' : 'invalid x-api-key' } }))
+      return
+    }
+    if (req.url.includes('/wham/accounts/check')) {
+      const id = String(req.headers['chatgpt-account-id'] ?? 'made-up-1')
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ accounts: [{ id, name: 'Made-up account', plan_type: 'pro', workspace_backend_origin: 'NO_CONSTRAINT', account_routing_override: 'NO_CONSTRAINT' }], account_ordering: [id], default_account_id: id }))
+      return
+    }
+    if (req.method === 'POST' && req.url.includes('/v1/messages')) {
+      await answerClaude(req, res, body)
+      return
+    }
+    if (req.method !== 'POST' || !req.url.endsWith('/responses')) {
+      note(`${req.method} ${req.url} -> 404`)
+      res.writeHead(404).end()
+      return
+    }
+    const asked = JSON.parse(body)
+    if (!toolsLogged) {
+      toolsLogged = true
+      appendFileSync(logFile + '.request.json', body)
+      note(`keys: ${Object.keys(asked).join(',')}`)
+      note(`tools: ${JSON.stringify((asked.tools ?? []).map((one) => `${one.type}:${one.name ?? one.namespace ?? '?'}${one.tools ? '[' + one.tools.map((x) => x.name).join(',') + ']' : ''}`))}`)
+    }
+    note(`input kinds: ${JSON.stringify((asked.input ?? []).slice(-4).map((item) => item.type + ':' + (item.role ?? item.name ?? '')))}`)
+    const mine = (asked.input ?? [])
+      .filter((item) => item.type === 'message' && item.role === 'user')
+      .map(textOf)
+      .filter((text) => text !== '' && !text.startsWith('<') && !text.startsWith('# AGENTS.md'))
+      // BroCrew wraps the person's words: keep the last paragraph before its own footer.
+      .map(personSaid)
+    turns += 1
+    const n = turns
+    if (HEARD(body)) note(`turn ${n}: heard ${HEARD(body)} times what stopped; the last words: ${JSON.stringify(mine.at(-1)).slice(0, 220)}`)
+    note(`turn ${n}: ${mine.length} person messages: ${JSON.stringify(mine)}`)
+    const last_item = (asked.input ?? []).at(-1)
+    if (last_item?.type === 'custom_tool_call_output' || last_item?.type === 'function_call_output') {
+      const out = last_item.output
+      const said = typeof out === 'string' ? out : JSON.stringify(out)
+      note(`turn ${n}: tool answered: ${said}`)
+      pending = `Tool answer: ${said}`
+    } else pending = undefined
+    const call = /^CALL (\w+) (\{.*\})$/s.exec(mine.at(-1) ?? '')
+    const send = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    const id = `resp_${n}_${Date.now()}`
+    send({ type: 'response.created', response: { id } })
+    const last = mine.at(-1) ?? ''
+    // "RUN! <command> THEN" asks to run it outside the sandbox, so a person is asked first.
+    const steps = /STEPS (.+?) NEXT (.+?) THEN/.exec(last), input = asked.input ?? [], results = (from) => input.slice(from).filter((i) => /_call_output$/.test(i.type)), since = results(input.findLastIndex((i) => i.type === 'message' && i.role === 'user' && /STEPS .+? THEN/.test(textOf(i))) + 1).length
+    const does = steps ? steps[since + 1] : /RUN!? (.+?) THEN/.exec(last)?.[1], outside = /RUN! /.test(last)
+    if (steps && since === 1) send({ type: 'response.output_item.done', item: { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text: BETWEEN }] } })
+    // Codex may put a message of its own after a result, so results are counted from the person's message on.
+    const ranOnce = !steps && results(input.findLastIndex((i) => i.type === 'message' && i.role === 'user' && /RUN!? .+? THEN/.test(textOf(i))) + 1).length > 0
+    const job = jobOf(last); let ended
+    if (job) {
+      const got = results(input.findLastIndex((i) => i.type === 'message' && i.role === 'user' && /JOB \{/.test(textOf(i))) + 1).map((i) => (typeof i.output === 'string' ? i.output : JSON.stringify(i.output)))
+      const next = nextOf(job, got); ended = next.say; if (got.length) note(`job ${job.find}: told: ${got.at(-1).slice(0, 420)}`)
+      if (!ended) {
+        const [tool, args] = next.doing === 'call' ? [job.tool, job.args] : [job.check.tool, job.check.args]
+        await new Promise((done) => setTimeout(done, next.pause * 1000)); note(`job ${job.find}: ${next.doing} ${next.doing === 'wait' ? next.cell : tool}`)
+        send({ type: 'response.output_item.done', item: next.doing === 'wait' ? { type: 'function_call', id: `fc_${n}`, call_id: `call_${n}`, name: 'wait', arguments: JSON.stringify({ cell_id: next.cell, yield_time_ms: 60000 }) } : { type: 'custom_tool_call', id: `ctc_${n}`, call_id: `call_${n}`, name: 'exec', input: `const r = await tools.mcp__brobot__${tool}(${JSON.stringify(args)});\ntext(typeof r === 'string' ? r : JSON.stringify(r))` } })
+        send({ type: 'response.completed', response: { id, usage: { input_tokens: 10, input_tokens_details: null, output_tokens: 10, output_tokens_details: null, total_tokens: 20 } } })
+        res.end()
+        return
+      }
+      note(`job ${job.find}: ENDS: ${ended}`)
+    }
+    const asks = /ASK AFTER (\d+) seconds/.exec(last)
+    if (asks) {
+      const got = results(input.findLastIndex((i) => i.type === 'message' && i.role === 'user' && /ASK AFTER/.test(textOf(i))) + 1).map((i) => JSON.stringify(i.output))
+      if (got.length === 0 || (got.length < 3 && /interrupted/.test(got.at(-1)))) {
+        if (got.length === 0) await new Promise((done) => setTimeout(done, Number(asks[1]) * 1000))
+        note(`turn ${n}: asks, try ${got.length + 1}; read before: ${got.at(-1) ?? 'nothing'}`)
+        send({ type: 'response.output_item.done', item: { type: 'custom_tool_call', id: `ctc_${n}`, call_id: `call_${n}`, name: 'exec', input: `const r = await tools.mcp__brobot__ask_question(${JSON.stringify(QUESTION(got.length + 1))});\ntext(typeof r === 'string' ? r : JSON.stringify(r))` } })
+        send({ type: 'response.completed', response: { id, usage: { input_tokens: 10, input_tokens_details: null, output_tokens: 10, output_tokens_details: null, total_tokens: 20 } } })
+        res.end()
+        return
+      }
+    }
+    if (does && (steps ? since < 2 : !ranOnce)) {
+      if (/AFTER (\d+) seconds/.test(last)) await new Promise((done) => setTimeout(done, Number(/AFTER (\d+) seconds/.exec(last)[1]) * 1000))
+      const said = /<cwd>(.*?)<\/cwd>/.exec(body)?.[1]
+      note(`turn ${n}: works in ${said}`)
+      note(`turn ${n}: runs ${does}`)
+      const source = `const names = Object.keys(tools).filter((one) => /exec|shell/.test(one));\nconst r = await (tools.exec_command ? tools.exec_command(${JSON.stringify({ cmd: does, ...(outside ? { sandbox_permissions: 'require_escalated', justification: 'A made-up step', prefix_rule: [does.split(' ')[0]] } : {}) })}) : tools.shell_command({ command: ${JSON.stringify(does)} }));\ntext(names.join(',') + ' ' + (typeof r === 'string' ? r : JSON.stringify(r)))`
+      send({ type: 'response.output_item.done', item: { type: 'custom_tool_call', id: `ctc_${n}`, call_id: `call_${n}`, name: 'exec', input: source } })
+      send({ type: 'response.completed', response: { id, usage: { input_tokens: 10, input_tokens_details: null, output_tokens: 10, output_tokens_details: null, total_tokens: 20 } } })
+      res.end()
+      return
+    }
+    if (call && pending === undefined) {
+      const source = `const r = await tools.mcp__brobot__${call[1]}(${call[2]});\ntext(typeof r === 'string' ? r : JSON.stringify(r))`
+      note(`turn ${n}: calling ${call[1]} ${call[2]}`)
+      send({ type: 'response.output_item.done', item: { type: 'custom_tool_call', id: `ctc_${n}`, call_id: `call_${n}`, name: 'exec', input: source } })
+      send({ type: 'response.completed', response: { id, usage: { input_tokens: 10, input_tokens_details: null, output_tokens: 10, output_tokens_details: null, total_tokens: 20 } } })
+      res.end()
+      return
+    }
+    if (/slow/i.test(last)) {
+      note(`turn ${n}: holding ${held(last)} s`); const whose = last.slice(0, 40); note(`BEGAN ${whose}`); res.on('close', () => note(`${res.writableEnded ? 'WHOLE' : 'LET GO'} ${whose}`))
+      await new Promise((done) => setTimeout(done, held(last) * 1000))
+      if (res.destroyed) {
+        note(`turn ${n}: the caller left before the answer`)
+        return
+      }
+    }
+    const knows = () => input.filter((i) => /_call_output$/.test(i.type) || (i.type === 'message' && i.role === 'assistant' && textOf(i).includes(BETWEEN))).map((i) => (i.type === 'message' ? BETWEEN : typeof i.output === 'string' ? i.output : JSON.stringify(i.output))).join(' + ')
+    const text = ended ? `Answer ${n}. ${ended}` : STORY[mine.at(-1)] ? STORY[mine.at(-1)].reply : asks ? `Answer ${n}. ASKED.` : /What did you do/.test(last) ? `Answer ${n}. I REMEMBER: ${knows()}` : steps ? `Answer ${n}. BOTH STEPS ARE DONE.` : pending ?? `Answer ${n}. I see ${mine.length} messages from you: ${mine.map((m) => `"${m}"`).join(', ')}. I also see ${(asked.input ?? []).filter((item) => item.type === 'message' && item.role === 'assistant').length} answers of mine.`
+    send({
+      type: 'response.output_item.done',
+      item: { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text }] },
+    })
+    send({
+      type: 'response.completed',
+      response: {
+        id,
+        usage: { input_tokens: 10, input_tokens_details: null, output_tokens: 10, output_tokens_details: null, total_tokens: 20 },
+      },
+    })
+    res.end()
+    note(`turn ${n}: answered`)
+  })
+}
+createServer(handler).listen(Number(port), '127.0.0.1', () => note(`listening on ${port}`))
+// A made-up ChatGPT account is asked for over https, two ports up, once there is a made-up certificate.
+if (existsSync('/tmp/walk-tls/leaf.pem')) createSafeServer({ cert: readFileSync('/tmp/walk-tls/leaf.pem'), key: readFileSync('/tmp/walk-tls/leaf.key') }, handler).listen(Number(port) + 2, '127.0.0.1')
