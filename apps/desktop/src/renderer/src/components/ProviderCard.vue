@@ -686,10 +686,7 @@ defineExpose({ beginSetup })
                 />
               </template>
               <p
-                v-if="
-                  ((nativeSignIn && authNoticeWarns) || signInAuth?.state === 'usable') &&
-                  authNotice
-                "
+                v-if="signInAuth?.state === 'usable' && authNotice"
                 class="line"
                 :class="{ warn: authNoticeWarns }"
                 data-cy="provider-auth-notice"
@@ -699,9 +696,7 @@ defineExpose({ beginSetup })
               </p>
               <ErrorDetails
                 v-if="
-                  ((nativeSignIn && authNoticeWarns) || signInAuth?.state === 'usable') &&
-                  authNotice &&
-                  authNoticeSummary !== authNotice
+                  signInAuth?.state === 'usable' && authNotice && authNoticeSummary !== authNotice
                 "
                 :detail="authNotice"
               />
@@ -728,13 +723,14 @@ defineExpose({ beginSetup })
             <button type="button" @click="cancelSignIn">Cancel sign-in</button>
           </template>
           <ProviderSetupProgress
-            v-else-if="nativeSetup.error.value"
+            v-else-if="!programMissing && nativeSignIn && nativeSetup.error.value"
             :state="nativeSetup.state.value"
             :error="nativeSetup.error.value"
           />
-          <p v-else-if="authNoticeWarns && authNotice" class="line warn" role="status">
-            {{ authNoticeSummary }}
-          </p>
+          <template v-else-if="authNoticeWarns && authNotice">
+            <p class="line warn" role="status">{{ authNoticeSummary }}</p>
+            <ErrorDetails v-if="authNoticeSummary !== authNotice" :detail="authNotice" />
+          </template>
         </template>
       </ProviderConnections>
     </div>

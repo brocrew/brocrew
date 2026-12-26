@@ -250,6 +250,7 @@ describe('setup feedback follows the latest facts', () => {
       } else {
         resolve({ success: false, state: ABSENT, detail: 'Fictional sign-in failed.' })
         await vi.waitFor(() => expect(words(out.m.host)).toContain("Couldn't sign in. Try again."))
+        expect(words(out.m.q('error-details-text'))).toContain('Fictional sign-in failed.')
       }
     },
   )

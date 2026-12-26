@@ -342,6 +342,7 @@ it('folds the installer error output under Details, beside a separate installati
   })
   await settle()
   expect(m.q('install-failure').querySelector('.line')!.textContent).toBe('Installation failed.')
+  expect(m.all('native-sign-in-error')).toHaveLength(0)
   expect((m.q('error-details') as HTMLDetailsElement).open).toBe(false)
   expect(m.q('error-details-text').textContent).toBe(
     'curl: (22) The fictional server returned error: 403',
