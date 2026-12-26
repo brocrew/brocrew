@@ -203,7 +203,10 @@ export class Teardown {
     slot.phase = 'closing'
     this.host.stateMayHaveMoved(sessionId)
     this.host.theWorldMoved('conversations')
-    return (slot.session.closing ??= this.tearDown(slot.session, archiving || aPersonIsAsking(by)))
+    return (slot.session.closing ??= this.tearDown(
+      slot.session,
+      archiving || by !== THE_APP_ITSELF,
+    ))
   }
 
   private async awaitArrival(slot: SessionSlot): Promise<void> {

@@ -7,22 +7,28 @@ describe('asking Claude to stop its commands at close', () => {
     {
       platform: 'win32',
       reason: 'app-quit',
-      named: true,
+      foreground: 'named',
       expected: ['stopTask:live', 'stopTask:foreground'],
     },
     {
       platform: 'win32',
       reason: 'conversation-close',
-      named: true,
+      foreground: 'named',
       expected: ['stopTask:live', 'stopTask:foreground'],
     },
-    { platform: 'win32', reason: 'conversation-close', named: false, expected: ['stopTask:live'] },
-    { platform: 'win32', reason: undefined, named: true, expected: [] },
-    { platform: 'darwin', reason: 'conversation-close', named: true, expected: [] },
-    { platform: 'darwin', reason: 'app-quit', named: true, expected: [] },
+    { platform: 'win32', reason: 'app-quit', foreground: 'idle', expected: ['stopTask:live'] },
+    {
+      platform: 'win32',
+      reason: 'conversation-close',
+      foreground: 'early',
+      expected: ['stopTask:live'],
+    },
+    { platform: 'win32', reason: undefined, foreground: 'named', expected: [] },
+    { platform: 'darwin', reason: 'conversation-close', foreground: 'named', expected: [] },
+    { platform: 'darwin', reason: 'app-quit', foreground: 'named', expected: [] },
   ] as const)(
-    'stops the named commands before $platform $reason teardown (foreground named: $named)',
-    async ({ platform, reason, named, expected }) => {
+    'stops the named commands before $platform $reason teardown (foreground: $foreground)',
+    async ({ platform, reason, foreground, expected }) => {
       const { fq, handle, events, consumer } = await startFake()
       fq.emit(init('sess_1', '/tmp/x'))
       fq.emit({
@@ -45,35 +51,37 @@ describe('asking Claude to stop its commands at close', () => {
       await vi.waitFor(
         has(events, (event) => event.type === 'background_work' && event.ended?.id === 'done'),
       )
-      await handle.send('go')
-      fq.emit({
-        type: 'assistant',
-        parent_tool_use_id: null,
-        message: {
-          content: [
-            {
-              type: 'tool_use',
-              id: 'toolu_foreground',
-              name: 'Bash',
-              input: { command: 'node wait.js' },
-            },
-          ],
-        },
-      })
-      if (named) {
+      if (foreground !== 'idle') {
+        await handle.send('go')
         fq.emit({
-          type: 'system',
-          subtype: 'task_started',
-          task_id: 'foreground',
-          tool_use_id: 'toolu_foreground',
-          task_type: 'local_bash',
-          is_backgrounded: false,
-          session_id: 'sess_1',
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: {
+            content: [
+              {
+                type: 'tool_use',
+                id: 'toolu_foreground',
+                name: 'Bash',
+                input: { command: 'node wait.js' },
+              },
+            ],
+          },
         })
+        if (foreground === 'named') {
+          fq.emit({
+            type: 'system',
+            subtype: 'task_started',
+            task_id: 'foreground',
+            tool_use_id: 'toolu_foreground',
+            task_type: 'local_bash',
+            is_backgrounded: false,
+            session_id: 'sess_1',
+          })
+        }
+        await vi.waitFor(
+          has(events, (event) => event.type === 'tool_call' && event.id === 'toolu_foreground'),
+        )
       }
-      await vi.waitFor(
-        has(events, (event) => event.type === 'tool_call' && event.id === 'toolu_foreground'),
-      )
       expect(fq.calls).toEqual([])
       const stop = fq.stopTask.bind(fq)
       const close = fq.close.bind(fq)
@@ -98,7 +106,7 @@ describe('asking Claude to stop its commands at close', () => {
       await consumer
       expect(fq.calls).toEqual(expected)
       expect(order).toEqual([...expected, 'close'])
-      expect(fq.interruptCount).toBe(1)
+      expect(fq.interruptCount).toBe(foreground === 'idle' ? 0 : 1)
     },
   )
 })
