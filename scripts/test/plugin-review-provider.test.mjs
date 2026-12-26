@@ -1,9 +1,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 import { preparePackagedGateHome } from '../gates/plugin-v2/provider-fixture.mjs'
 import { createProviderTurn } from '../gates/plugin-v2/provider-turn.mjs'
+import { project } from '../gates/plugin-v2/projection.mjs'
+import { projectReload } from '../gates/plugin-v2/reload-projection.mjs'
+import { requireChromeData } from '../gates/plugin-v2/journey.mjs'
 
 const scratchFolders = []
 function scratch() {
@@ -61,19 +65,66 @@ it('uses the window runtime door and requires the earned assistant response, wit
     }),
   ).rejects.toThrow('Gate deadline')
 })
-it('creates only an empty private managed home under owned scratch, without sign-in or renewal', () => {
-  const root = scratch(),
-    userData = path.join(root, 'workspace')
-  const home = preparePackagedGateHome(root, userData, 'claude', 'fern')
-  expect(home.startsWith(userData + path.sep)).toBe(true)
-  expect(fs.readdirSync(home)).toEqual([])
-  expect(fs.statSync(home).mode & 0o777).toBe(0o700)
-  expect(preparePackagedGateHome(root, userData, 'claude', 'fern')).toBe(home)
-  expect(fs.readdirSync(home)).toEqual([])
-  const outside = scratch()
-  expect(() => preparePackagedGateHome(root, outside, 'claude', 'fern')).toThrow()
-  expect(() => preparePackagedGateHome(root, userData, '../outside', 'fern')).toThrow()
-  fs.symlinkSync(outside, path.join(root, 'linked'))
-  expect(() => preparePackagedGateHome(root, path.join(root, 'linked'), 'claude', 'fern')).toThrow()
-  expect(fs.readdirSync(outside)).toEqual([])
+it.skipIf(process.platform === 'win32')(
+  'creates only an empty private managed home under owned scratch, without sign-in or renewal',
+  () => {
+    const root = scratch(),
+      userData = path.join(root, 'workspace')
+    const home = preparePackagedGateHome(root, userData, 'claude', 'fern')
+    expect(home.startsWith(userData + path.sep)).toBe(true)
+    expect(fs.readdirSync(home)).toEqual([])
+    expect(fs.statSync(home).mode & 0o777).toBe(0o700)
+    expect(preparePackagedGateHome(root, userData, 'claude', 'fern')).toBe(home)
+    expect(fs.readdirSync(home)).toEqual([])
+    const outside = scratch()
+    expect(() => preparePackagedGateHome(root, outside, 'claude', 'fern')).toThrow()
+    expect(() => preparePackagedGateHome(root, userData, '../outside', 'fern')).toThrow()
+    fs.symlinkSync(outside, path.join(root, 'linked'))
+    expect(() =>
+      preparePackagedGateHome(root, path.join(root, 'linked'), 'claude', 'fern'),
+    ).toThrow()
+    expect(fs.readdirSync(outside)).toEqual([])
+  },
+)
+
+it('rejects changed or missing Chrome data', () => {
+  const file = path.join(scratch(), 'download.txt')
+  const expected = Buffer.from('retained download')
+  fs.writeFileSync(file, expected)
+  const pinned = [[file, expected]]
+  expect(() => requireChromeData(pinned)).not.toThrow()
+  fs.writeFileSync(file, 'changed download')
+  expect(() => requireChromeData(pinned)).toThrow(/Chrome profile or download data changed/)
+  fs.unlinkSync(file)
+  expect(() => requireChromeData(pinned)).toThrow()
+})
+
+it('both hosted projections still apply to the app sources', () => {
+  const root = scratch()
+  const repo = path.join(root, 'repo')
+  const sources = [
+    'apps/desktop/src/main/index.ts',
+    'apps/desktop/src/main/app-window.ts',
+    'apps/desktop/src/main/runtime-host-composition.ts',
+    'apps/desktop/src/preload/index.ts',
+    'apps/desktop/electron.vite.config.ts',
+  ]
+  for (const source of sources) {
+    const target = path.join(repo, source)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.copyFileSync(fileURLToPath(new URL(`../../${source}`, import.meta.url)), target)
+  }
+  fs.mkdirSync(path.join(repo, 'scripts/gates'), { recursive: true })
+  const gate = new URL('../gates/plugin-v2/', import.meta.url)
+  const { modules } = JSON.parse(fs.readFileSync(new URL('reload-inputs.json', gate), 'utf8'))
+  const options = { root, appData: path.join(root, 'a'), browser: path.join(root, 'no-browser') }
+  project(repo, options).restore()
+  projectReload(repo, {
+    ...options,
+    token: 'a'.repeat(64),
+    modules: modules.map((entry) => ({
+      ...entry,
+      source: fileURLToPath(new URL(`reload-source/${entry.name}`, gate)),
+    })),
+  }).restore()
 })

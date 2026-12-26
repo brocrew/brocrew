@@ -15,7 +15,7 @@ import {
   onlyTheThree,
 } from './processes.mjs'
 import { serviceHeldByApp, serviceStopsAfterQuit, closeAfterFailure } from './service-contract.mjs'
-import { assertAccessLabels, requireChromeData } from './journey.mjs'
+import { assertAccessLabels } from './journey.mjs'
 import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
 import { pressInPlugins } from './cdp.mjs'
 import { stageSource } from './staging.mjs'
@@ -991,21 +991,4 @@ test('a protected list of this user, SYSTEM and Administrators reads as private,
   assert.equal(onlyTheThree(`D:PAI(A;OICI;FA;;;${user})(A;OICI;FR;;;BU)`, user), false)
   assert.equal(onlyTheThree(`D:PAI(A;OICI;FA;;;${user})(D;OICI;FA;;;WD)`, user), true)
   assert.equal(onlyTheThree('D:PAI', user), false)
-})
-
-test('retention fails if a Chrome download changes or disappears', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-review-retention-'))
-  try {
-    const file = path.join(root, 'download.txt')
-    const expected = Buffer.from('retained download')
-    fs.writeFileSync(file, expected)
-    const pinned = [[file, expected]]
-    assert.doesNotThrow(() => requireChromeData(pinned))
-    fs.writeFileSync(file, 'changed download')
-    assert.throws(() => requireChromeData(pinned), /Chrome profile or download data changed/)
-    fs.unlinkSync(file)
-    assert.throws(() => requireChromeData(pinned))
-  } finally {
-    fs.rmSync(root, { recursive: true })
-  }
 })
