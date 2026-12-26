@@ -19,21 +19,26 @@ const props = defineProps<{
   paths?: PathsHere | null
   presentation?: 'staged' | 'queued' | 'delivered'
   cwd?: string
+  /** Where the picture at a place is read, on a page that shows it and can't open a file. */
+  pictureUrl?: (at: number) => string
 }>()
 const emit = defineEmits<{ detach: [path: string] }>()
 const fallback = useClientMessagePaths(() => props.paths?.sessionId ?? null)
 const opener = computed(() => props.paths ?? fallback.value)
 const failedImages = reactive(new Set<string>())
+const arrived = reactive(new Set<string>())
 const failure = ref<string | null>(null)
 
 const entries = computed(() =>
-  props.attachments.map((value) => {
+  props.attachments.map((value, at) => {
     const path = typeof value === 'string' ? value : value.path
     const kind = typeof value === 'string' ? null : value.kind
     const pasted = kind === 'file' && isPastedImage(path)
     const name = pasted
       ? pastedImageLabel(typeof value === 'string' ? undefined : value.pasted)
       : pathTail(path) || path
+    const image = kind === 'file' && /\.(png|jpe?g|webp|gif)$/i.test(path)
+    const url = image ? props.pictureUrl?.(at) : undefined
     return {
       path,
       kind,
@@ -41,11 +46,15 @@ const entries = computed(() =>
       name,
       outsideCwd: typeof value !== 'string' && value.outsideCwd,
       missing: typeof value !== 'string' && value.missing === true,
-      image: kind === 'file' && /\.(png|jpe?g|webp|gif)$/i.test(path),
+      image,
+      shown: url === undefined || failedImages.has(url) ? null : url,
     }
   }),
 )
 type Entry = (typeof entries.value)[number]
+const chips = computed(() => entries.value.filter((entry) => entry.shown === null))
+/** A sent file opens where its page can open files. */
+const opens = computed(() => !props.presentation && !props.pictureUrl)
 
 const name = (handed: Entry): string =>
   props.presentation === 'delivered' ? handed.path : handed.name
@@ -80,31 +89,47 @@ async function open(handed: Entry): Promise<void> {
           : 'user-attachments'
     "
   >
-    <span v-if="presentation !== 'staged'" class="by">This app attached</span>
+    <template v-for="handed in entries" :key="handed.path">
+      <figure v-if="handed.shown" class="picture" data-cy="sent-picture">
+        <img
+          :src="handed.shown"
+          :class="{ arrived: arrived.has(handed.path) }"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          @load="arrived.add(handed.path)"
+          @error="failedImages.add(handed.shown)"
+        />
+        <figcaption>{{ handed.name }}</figcaption>
+      </figure>
+    </template>
+    <span v-if="presentation !== 'staged' && chips.length" class="by">This app attached</span>
     <ul
+      v-if="chips.length"
       class="chips"
       aria-label="Attachments"
       :data-cy="presentation === 'staged' ? 'composer-attachments' : undefined"
     >
       <li
-        v-for="handed in entries"
+        v-for="handed in chips"
         :key="handed.path"
         class="chip"
+        :class="{ named: pictureUrl }"
         data-cy="attachment-chip"
         :data-kind="handed.kind"
         :data-pasted="String(handed.pasted)"
       >
         <component
-          :is="presentation ? 'span' : 'button'"
-          :type="presentation ? undefined : 'button'"
+          :is="opens ? 'button' : 'span'"
+          :type="opens ? 'button' : undefined"
           class="open"
-          :data-cy="presentation ? undefined : 'attachment-open'"
+          :data-cy="opens ? 'attachment-open' : undefined"
           :title="tooltip(handed)"
-          :aria-label="presentation ? undefined : `Open ${name(handed)}`"
-          @click="!presentation && open(handed)"
+          :aria-label="opens ? `Open ${name(handed)}` : undefined"
+          @click="opens && open(handed)"
         >
           <img
-            v-if="!presentation && handed.image && !failedImages.has(handed.path)"
+            v-if="opens && handed.image && !failedImages.has(handed.path)"
             class="thumbnail"
             :src="assetUrl(handed.path)"
             alt=""
@@ -112,7 +137,7 @@ async function open(handed: Entry): Promise<void> {
             decoding="async"
             @error="failedImages.add(handed.path)"
           />
-          <svg v-else class="icon" aria-hidden="true">
+          <svg v-else-if="!pictureUrl" class="icon" aria-hidden="true">
             <use
               :href="
                 handed.kind === 'directory'
@@ -220,7 +245,7 @@ async function open(handed: Entry): Promise<void> {
   align-self: stretch;
   color: var(--muted);
 }
-.open:hover,
+button.open:hover,
 :deep(.copy:hover) {
   background: var(--accent-fill);
   color: var(--accent-text);
@@ -229,6 +254,41 @@ async function open(handed: Entry): Promise<void> {
 :deep(.copy:focus-visible) {
   outline: var(--focus-ring-width) solid var(--accent);
   outline-offset: calc(-1 * var(--focus-ring-width));
+}
+/* A page that can't open it shows only its name, as a picture's. */
+.chip.named {
+  border: 0;
+  background: transparent;
+}
+.chip.named .open {
+  padding: 0;
+  color: var(--muted);
+}
+.chip.named .filename {
+  max-width: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+/* Most have this height before they have come, so the words around them stay where they are; a wide
+   or a small one is lower once it is there. */
+.picture {
+  margin: 0 0 var(--space-4);
+}
+.picture img {
+  display: block;
+  max-width: 100%;
+  height: 200px;
+  border-radius: var(--radius);
+}
+.picture img.arrived {
+  height: auto;
+  max-height: 200px;
+}
+.picture figcaption {
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
 }
 .filename {
   min-width: 0;

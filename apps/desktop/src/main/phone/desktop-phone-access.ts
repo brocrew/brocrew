@@ -1,4 +1,4 @@
-import { app, dialog, type WebContents } from 'electron'
+import { app, dialog, nativeImage, type WebContents } from 'electron'
 import { existsSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
@@ -18,6 +18,7 @@ import { pastedImagesRoot, saveSentFileStream } from '../runtime/pasted-image'
 import type { RuntimeHost } from '../runtime/runtime-host'
 import { servePhone, type PhoneAccess } from './phone-access'
 import { phoneAccessSwitch } from './phone-access-switch'
+import { sentPictures } from './sent-picture'
 import { askingAs } from '../window-read-askers'
 
 export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
@@ -54,6 +55,10 @@ export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
       return undefined
     }
     const files = pastedImagesRoot(app.getPath('userData'))
+    // Linux has no thumbnails of its own.
+    const pictureAt = sentPictures(
+      process.platform === 'linux' ? null : nativeImage.createThumbnailFromPath,
+    )
     speakAs(owner)
     return servePhone({
       host: address.address,
@@ -67,6 +72,10 @@ export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
         ),
       localZone: theZoneReadNow,
       handFile: async (file, cwd) => [await saveSentFileStream(files, file, cwd)],
+      sentPicture: async (...place) => {
+        const path = host.attachedPath(...place)
+        return path === null ? null : pictureAt(path)
+      },
     })
   }
   return {

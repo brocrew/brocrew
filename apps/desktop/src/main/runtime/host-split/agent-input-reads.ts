@@ -29,7 +29,7 @@ import type { SnapshotAnswer } from '../../../shared/provider-snapshots'
 import type { SessionSlot } from './session-slot'
 import { type HostedSession, NO_INSTRUCTIONS } from './hosted-session'
 import { instructionsFor } from '../session-disclosures'
-import type { ProviderVersion } from '../../../shared/runtime-ipc'
+import { theMessagesOf, type ProviderVersion } from '../../../shared/runtime-ipc'
 import type { TurnAsSent } from '../../../shared/turn-as-sent'
 import type { ResumableSession, SessionStore } from '../../db/session-store'
 import type { LaunchInstructionFacts } from './launch-instruction-facts'
@@ -324,6 +324,16 @@ export class AgentInputReads {
       if (first === null) first = { model, answer }
     }
     return first
+  }
+
+  /**
+   * The path of one thing handed over with a message of this conversation: by its turn, the message
+   * among those of that turn, and its place in that message.
+   */
+  attachedPath(sessionId: string, ordinal: number, part: number, at: number): string | null {
+    const there = this.deps.store.eventsFrom(sessionId, ordinal, 1)[0]
+    if (there?.ordinal !== ordinal || there.event.type !== 'user_turn') return null
+    return theMessagesOf(there.event)[part]?.attachments?.[at]?.path ?? null
   }
 
   async whatTheModelGot(sessionId: string, ordinal: number): Promise<WhatTheModelGot> {
