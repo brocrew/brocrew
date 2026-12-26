@@ -132,12 +132,16 @@ const nativeSetup = useProviderSetup(
     await nextTick()
     if (!cardOpen) return
     await aPersonChecksAgain(false)
-    if (operation === 'signIn' && signInAuth.value?.state === 'usable')
+    if (operation !== 'signIn') return
+    if (confirmedSignIn.value) {
       noticeSays(
         nativeSetup.state.value?.completedSignInMessage ?? 'Signed in.',
         false,
         'Signed in.',
       )
+    } else if (signInAccess.unanswered.value === null) {
+      noticeSays(signInProblem(signInAuth.value) || "Couldn't check the sign-in.", true)
+    }
   },
 )
 const programMissing = computed(() => props.version?.program?.standing === 'missing')
@@ -176,6 +180,9 @@ const signInAccess = createProviderAccess(
   subscription,
 )
 const { auth: signInAuth, authBusy, asked, withGesture, check } = signInAccess
+const confirmedSignIn = computed(
+  () => signInAuth.value?.state === 'usable' && signInAccess.unanswered.value === null,
+)
 const signingIn = computed(() => authBusy.value === 'signing-in' || nativeSetup.signingIn.value)
 /** While the program waits for a browser, the person may sign in without it and check. */
 const waitsForTheBrowser = computed(() => nativeSetup.state.value?.withoutBrowser !== undefined)
@@ -425,6 +432,7 @@ const {
   nativeSetup,
   nativeSignIn,
   signingIn,
+  confirmedSignIn,
   signIn,
   signInHere,
   checkAgain: aPersonChecksAgain,
@@ -678,7 +686,10 @@ defineExpose({ beginSetup })
                 />
               </template>
               <p
-                v-if="signInAuth?.state === 'usable' && authNotice"
+                v-if="
+                  ((nativeSignIn && authNoticeWarns) || signInAuth?.state === 'usable') &&
+                  authNotice
+                "
                 class="line"
                 :class="{ warn: authNoticeWarns }"
                 data-cy="provider-auth-notice"
@@ -688,7 +699,9 @@ defineExpose({ beginSetup })
               </p>
               <ErrorDetails
                 v-if="
-                  signInAuth?.state === 'usable' && authNotice && authNoticeSummary !== authNotice
+                  ((nativeSignIn && authNoticeWarns) || signInAuth?.state === 'usable') &&
+                  authNotice &&
+                  authNoticeSummary !== authNotice
                 "
                 :detail="authNotice"
               />
@@ -714,6 +727,14 @@ defineExpose({ beginSetup })
             <p class="line" role="status">Sign-in in progress.</p>
             <button type="button" @click="cancelSignIn">Cancel sign-in</button>
           </template>
+          <ProviderSetupProgress
+            v-else-if="nativeSetup.error.value"
+            :state="nativeSetup.state.value"
+            :error="nativeSetup.error.value"
+          />
+          <p v-else-if="authNoticeWarns && authNotice" class="line warn" role="status">
+            {{ authNoticeSummary }}
+          </p>
         </template>
       </ProviderConnections>
     </div>

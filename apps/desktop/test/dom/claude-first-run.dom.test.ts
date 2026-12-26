@@ -508,6 +508,32 @@ it.each(['Close', 'Escape'])('can leave a running native sign-in with %s', async
   await vi.waitFor(() => expect(m.q('connection-status').textContent?.trim()).toBe('Ready'))
 })
 
+it('shows the failure in Settings if a first sign-in fails after the sheet closes', async () => {
+  const { m, props, publish } = fixture(true)
+  props.setupRequested = true
+  await settle()
+  m.q('setup-sign-in').click()
+  await settle()
+  m.q('close-overlay').click()
+  await settle()
+  publish({ phase: 'failed', error: 'login-failed', progress: 'The fictional sign-in failed.' })
+  await settle()
+  expect(m.all('provider-inline-setup')).toHaveLength(0)
+  expect(m.q('native-sign-in-error').textContent?.trim()).toBe('Sign-in failed. Try again.')
+})
+
+it('keeps the sheet open when the command succeeds but the sign-in does not work', async () => {
+  const { m, props, publish } = fixture(true)
+  props.setupRequested = true
+  await settle()
+  m.q('setup-sign-in').click()
+  await settle()
+  publish({ phase: 'signed-in', progress: 'Signed in.', exitCode: 0 })
+  await settle()
+  expect(m.q('provider-inline-setup').textContent).toContain('Not signed in.')
+  expect(m.q('provider-inline-setup').textContent).not.toContain('Signed in.')
+})
+
 it('keeps the sheet open on failure and lets the person cancel a retry', async () => {
   const { m, props, bridge, publish } = fixture(true)
   props.setupRequested = true
