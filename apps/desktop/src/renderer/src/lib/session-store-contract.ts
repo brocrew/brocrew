@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import type { TranscriptTarget } from '../../../shared/transcript-target'
 import type { PersonsQueueAnswer } from '../../../shared/persons-published'
 import type { MoveRequestAck } from '../../../shared/move-contracts'
@@ -141,14 +142,20 @@ export interface SessionStore {
   /**
    * Drops a recorded record and tells the host this window stopped looking; a live one is kept,
    * unless its conversation was archived or deleted: that can run on until its server is back.
-   * While a hand-over or command is out, the drop waits for it.
+   * While a hand-over or command is out, the drop waits for it. Why its last message did not go is
+   * kept for the next press, unless the person left nothing unsent there.
    */
-  forget(sessionId: string, archivedOrDeleted?: boolean): void
+  forget(sessionId: string, left?: 'nothing-unsent' | 'archived-or-deleted'): void
   /**
    * Holds a conversation just made here until the answer is called: one that ends before the page
    * turns to it would otherwise be let go, and the page would open on nothing.
    */
   keepUntilShown(sessionId: string): () => void
+  /**
+   * A provider's connections changed, so what refused a message may be put right: the kept reasons
+   * go, and the next send says any that still holds. A refused sign-in stays; its box asks again.
+   */
+  connectionsMoved(provider: Provider): void
   /** The screen shows this conversation again: a let-go still waiting for it is called off. */
   keep(sessionId: string): void
   /**

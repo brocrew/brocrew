@@ -11,6 +11,37 @@ import { fakeBridge, hello, reply } from './lib/session-store-double'
  */
 
 describe('the session store', () => {
+  it('says why a message did not go on every return, also once the conversation runs here', async () => {
+    const bridge = fakeBridge()
+    const store = createSessionStore(bridge)
+    const said = 'The fictional provider could not be started.'
+    bridge.startAndSend = async () => ({
+      notSent: { refusedBy: 'the-start', said, launch: 'launch', running: null },
+    })
+    const shown = () => store.get('sess_a')?.error
+    await store.look('sess_a')
+    await store.startAndSend('sess_a', 'Water the garden.', [])
+    expect(shown()).toBe(said)
+    store.forget('sess_a')
+    expect(store.get('sess_a')).toBeNull()
+
+    // Something else started it while the person was away, and this window runs it now.
+    bridge.__held.add('sess_a')
+    await store.attachOpen()
+    expect(store.isLive('sess_a')).toBe(true)
+    expect(shown()).toBe(said)
+
+    // A message that goes ends it, for a later return too.
+    await store.send('sess_a', 'Water the garden.')
+    store.forget('sess_a')
+    bridge.__held.delete('sess_a')
+    await store.close('sess_a')
+    store.forget('sess_a')
+    await store.look('sess_a')
+    expect(shown()).toBeNull()
+    store.dispose()
+  })
+
   it('⛔ …and a reopen that FAILS does not keep them in a buffer nobody reads (242 §3)', async () => {
     // ⚠️ **The other end of the hold.** `foldHeldEvents` runs on the successful path from inside
     // `adoptSession`; a refused reopen never reaches it, so without the failure branch these events

@@ -81,6 +81,7 @@ const EXPIRED: AuthAnswer = { state: 'stale', reason: 'The refresh token was rej
 /** ⚑ What main says for each word — `session-unavailable.ts`' sentences where one exists. */
 const SAID: Readonly<Record<LaunchRefusal, string>> = {
   'sign-in': 'Codex is not signed in on this profile.',
+  connection: 'Couldn’t reach Ollama. Open it, then send your message again.',
   program: 'Codex isn’t available on this machine, so this conversation did not open.',
   folder: 'This conversation did not open: BroBot2 could not make its folder.',
   machine:
@@ -488,6 +489,7 @@ describe('§3 · `theCheckCanSayMore` — main’s table read as it is written, 
     )
     expect(table).toEqual({
       'sign-in': true,
+      connection: false,
       program: false,
       folder: false,
       machine: false,

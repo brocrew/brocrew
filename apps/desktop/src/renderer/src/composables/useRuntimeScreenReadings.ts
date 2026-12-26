@@ -540,7 +540,8 @@ export function useRuntimeScreenReadings({
    * over or with a command out, and `keep` cancels that if it comes back.
    */
   watch(onScreenNow, (now, was) => {
-    if (was !== null) store.forget(was)
+    if (was !== null)
+      store.forget(was, draftedConversations().includes(was) ? undefined : 'nothing-unsent')
     if (now !== null) store.keep(now)
   })
   watch(conversationsHeld, (now, before) => {
@@ -708,6 +709,7 @@ export function useRuntimeScreenReadings({
         (message.what === 'connections' && !message.metadataOnly)
       )
         authChangedFor(DEFAULT_PROFILE_ID, message.provider)
+      if (message.what === 'connections') store.connectionsMoved(message.provider)
       // A last pick, a hand-added model or a new version: that provider's lists are read again.
       if (message.what === 'models') void modelLists.reread(message.provider)
     })

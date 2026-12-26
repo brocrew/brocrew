@@ -87,7 +87,7 @@ const rowsWithTheFirst = useRowsWithTheFirstMessage(props)
 const errorShown = computed(() => {
   const { error } = props.record
   const last = transcript.value.items.filter((item) => item.kind === 'notice').at(-1)
-  const saidElsewhere = last?.text === error || serverSignIn.replaced.value === error
+  const saidElsewhere = last?.text === error || refusalLeftToTheBox.value
   return error === DISCONNECTED_BLOCK || saidElsewhere ? null : error
 })
 
@@ -142,6 +142,7 @@ const {
   signInRefused,
   refusalHasItsButton,
   serverSignIn,
+  refusalLeftToTheBox,
   signInTarget,
   signInRenewedFor,
   signInSetup,
@@ -625,7 +626,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :detail="props.record.errorDetail"
         />
         <div
-          v-if="serverSignIn.signedOut.value && serverSignIn.server.value"
+          v-if="serverSignIn.saysWhy.value && serverSignIn.server.value"
           class="pane-sign-in"
           data-cy="pane-server-sign-in"
         >
@@ -634,6 +635,13 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             :actions="['check']"
             :access="serverSignIn.access.value!"
             half="said"
+          />
+          <ServerConnectionPart
+            v-if="serverSignIn.access.value!.authBusy.value === 'checking'"
+            :connection="serverSignIn.server.value"
+            :actions="['check']"
+            :access="serverSignIn.access.value!"
+            half="actions"
           />
         </div>
         <ProviderSetupProgress
