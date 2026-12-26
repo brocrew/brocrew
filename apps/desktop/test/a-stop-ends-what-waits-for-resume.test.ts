@@ -12,11 +12,15 @@ describe('a carry-on kept for Resume', () => {
     await pause.act('pause', THE_APP_ITSELF)
     expect(
       pause.keepsForResume(
+        'fictional-conversation',
+        () => true,
         () => said.push('ended'),
         () => said.push('started'),
       ),
     ).toBe(true)
+    expect(pause.hasCarryOnFor('fictional-conversation')).toBe(true)
     for (const press of presses) await pause.act(press, THE_APP_ITSELF)
+    expect(pause.hasCarryOnFor('fictional-conversation')).toBe(false)
     return said
   }
 

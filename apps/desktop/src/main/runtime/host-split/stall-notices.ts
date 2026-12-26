@@ -42,6 +42,7 @@ import type { SessionStore } from '../../db/session-store'
 /** What StallNotices reaches in RuntimeHost, each read only when called. */
 interface StallNoticesHost {
   aReopenIsBeingDecidedFor(): ReadonlyMap<string, number>
+  hasCarryOnFor(holder: string): boolean
   arrivals(): ReadonlyMap<string, Promise<void>>
   askAgainOnceItArrived(): Set<string>
   heldAsLastRead(): Map<string, ReadonlyMap<string, string>>
@@ -434,6 +435,7 @@ export class StallNotices {
       return
     if (this.host.startComingAfterTheRestart().has(piece.owner)) return
     if (this.host.aReopenIsBeingDecidedFor().has(piece.owner)) return
+    if (piece.stalledBecause === 'login_refused' && this.host.hasCarryOnFor(piece.owner)) return
     if (this.host.launches().closed && piece.stalledBecause === 'background_stopped') return
     if (this.aDeliveryIsAboutToDriveIt(piece)) return
     const slot = this.host.slots().get(this.host.theOneInItsPlace(piece.giver))

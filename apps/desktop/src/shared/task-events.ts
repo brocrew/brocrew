@@ -193,6 +193,8 @@ export interface WorkClosedEvent {
  */
 export interface WorkInterruptedEvent {
   type: 'work_interrupted'
+  /** When the stop ends a sign-in continuation, the pieces named in the cut turn's recovery. */
+  recoveryPieces?: readonly string[]
   /** The reason supplied with an explicit stop. */
   reason?: string
   /** About the caller, not the conversation; the app's own stops write no row at all. */

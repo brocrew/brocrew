@@ -88,6 +88,7 @@ interface SignInReopensHost {
     sessionId: string,
     decided: RefusedInputReference,
     refusedAt: number,
+    recoveryPieces: readonly string[],
     continuation?: { readonly text: string; readonly ref: SessionRef },
   ): Promise<'after-resume' | undefined>
   aReopenIsDecided(sessionId: string): void
@@ -234,6 +235,7 @@ export class SignInReopens {
               session.id,
               carryOn,
               wasFor?.at ?? this.host.now(),
+              recovery?.pieces ?? [],
               rejected && failedRef !== null && wasFor !== undefined
                 ? {
                     text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),

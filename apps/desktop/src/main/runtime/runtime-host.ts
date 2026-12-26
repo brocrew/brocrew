@@ -3194,6 +3194,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly stallNotices = new StallNotices(() => this.deps, {
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
+    hasCarryOnFor: (holder) => this.everythingPaused.hasCarryOnFor(holder),
     arrivals: () => this.arrivals,
     askAgainOnceItArrived: () => this.askAgainOnceItArrived,
     heldAsLastRead: () => this.heldAsLastRead,
@@ -7633,11 +7634,24 @@ export class RuntimeHost implements LiveHost {
     sessionId: string,
     decided: RefusedInputReference,
     refusedAt: number,
+    recoveryPieces: readonly string[],
     continuation?: { readonly text: string; readonly ref: SessionRef },
   ): Promise<'after-resume' | undefined> {
     const again = async (): Promise<void> => {
-      const ended = await this.carryOnAfterARepair(sessionId, decided, refusedAt, continuation)
-      if (ended !== 'after-resume') this.itNoLongerWaitsForResume(sessionId)
+      const deciding = this.aReopenIsBeingDecidedFor
+      deciding.set(sessionId, (deciding.get(sessionId) ?? 0) + 1)
+      try {
+        const ended = await this.carryOnAfterARepair(
+          sessionId,
+          decided,
+          refusedAt,
+          recoveryPieces,
+          continuation,
+        )
+        if (ended !== 'after-resume') this.itNoLongerWaitsForResume(sessionId)
+      } finally {
+        this.aReopenIsDecided(sessionId)
+      }
     }
     const itMay = (): HostedSession | null => {
       const slot = this.slots.get(sessionId)
@@ -7676,7 +7690,8 @@ export class RuntimeHost implements LiveHost {
     // A person's stop after the turn was refused ends it, whenever Resume comes, and says so unless
     // it would not have gone on any more.
     const ends = (): void => {
-      if (itMay() !== null) this.cutTurnContinuations.aPersonEndedItsCarryOn(sessionId)
+      if (itMay() !== null)
+        this.cutTurnContinuations.aPersonEndedItsCarryOn(sessionId, recoveryPieces)
       this.itNoLongerWaitsForResume(sessionId)
     }
     const stopped = (): boolean => {
@@ -7684,8 +7699,10 @@ export class RuntimeHost implements LiveHost {
       ends()
       return true
     }
+    const keepForResume = () =>
+      this.everythingPaused.keepsForResume(sessionId, () => itMay() !== null, ends, again)
     if (stopped()) return
-    if (this.everythingPaused.keepsForResume(ends, again)) return 'after-resume'
+    if (keepForResume()) return 'after-resume'
     const before = itMay()
     if (before === null) return
     try {
@@ -7696,7 +7713,7 @@ export class RuntimeHost implements LiveHost {
       return
     }
     if (stopped()) return
-    if (this.everythingPaused.keepsForResume(ends, again)) return 'after-resume'
+    if (keepForResume()) return 'after-resume'
     const session = itMay()
     if (session !== before) return
     const turn: UserTurnEvent = {

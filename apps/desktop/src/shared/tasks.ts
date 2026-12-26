@@ -797,6 +797,13 @@ export function derivePieces(
       continue
     }
     if (event.type === 'work_interrupted') {
+      if (event.recoveryPieces !== undefined) {
+        for (const piece of event.recoveryPieces) {
+          if (pieceRows.openRow(piece)?.stalledBecause === 'login_refused')
+            stall(piece, 'turn_interrupted', entry.at, { by: event.by, asker: null })
+        }
+        continue
+      }
       // Remembered for the turn ending that follows; that turn, not the ask, stalls the work.
       asked = { by: event.by, asker: event.by === 'an-agent' ? (event.agent ?? null) : null }
       continue

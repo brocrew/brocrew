@@ -570,7 +570,7 @@ describe('a Codex give refused after its profile changed account carries on once
         await host.pause('pause', watching)
         switchAndRefuse()
         await soon(() =>
-          expect(store.reconciliationRecovery(helper)).toMatchObject({
+          expect(store.newestOfType?.(helper, 'work_recovery')?.event).toMatchObject({
             phase: 'sent',
             waitsForResume: true,
           }),

@@ -560,8 +560,12 @@ export class CutTurnContinuations {
   }
 
   /** What goes on by itself after a sign-in change was kept for Resume: a person's stop ends it. */
-  aPersonEndedItsCarryOn(conversation: string): void {
-    this.host.writeIntoItsLedger(conversation, { type: 'work_interrupted', by: 'a-person' })
+  aPersonEndedItsCarryOn(conversation: string, recoveryPieces: readonly string[]): void {
+    this.host.writeIntoItsLedger(conversation, {
+      type: 'work_interrupted',
+      by: 'a-person',
+      recoveryPieces,
+    })
     this.saySendAMessageToCarryOn(conversation)
     this.host.tellWhoeverGaveTheWork(conversation)
   }
