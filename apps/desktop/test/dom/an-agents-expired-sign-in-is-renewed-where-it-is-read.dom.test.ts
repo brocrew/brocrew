@@ -265,7 +265,7 @@ describe('an agent’s expired sign-in, renewed where it is read', () => {
           presentation: {
             message: onAKey
               ? 'Key refused. Check its balance or switch connection.'
-              : 'Codex refused this sign-in. Sign in again in Settings → Providers.',
+              : 'Codex refused this sign-in. Sign in again, then send a message to carry on.',
             level: 'error',
             terminal: false,
             repeat: 'each',
@@ -288,7 +288,7 @@ describe('an agent’s expired sign-in, renewed where it is read', () => {
     const m = refused(false)
     await settled()
     expect(m.q('notice-error').innerText).toContain(
-      'Codex refused this sign-in. Sign in again in Settings → Providers.',
+      'Codex refused this sign-in. Sign in again, then send a message to carry on.',
     )
     expect(runtime.checkProviderAuth).toHaveBeenCalledExactlyOnceWith({
       provider: 'codex',

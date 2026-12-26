@@ -141,3 +141,17 @@ describe('a sign-in the person cancelled', () => {
     expect(profile.notice).toBe('No fictional browser.')
   })
 })
+
+describe('what a sign-in said', () => {
+  it('goes when a later check finds that the sign-in no longer works', async () => {
+    const { checks, signIns, profile } = twoSurfaces()
+    signIns.push(Promise.resolve({ success: true, state: USABLE }))
+    await profile.signIn()
+    expect(profile.noticeSummary).toBe('Signed in.')
+
+    checks.push(Promise.resolve(STALE))
+    await profile.check()
+    expect(profile.noticeSummary).toBeNull()
+    expect(profile.notice).toBeNull()
+  })
+})
