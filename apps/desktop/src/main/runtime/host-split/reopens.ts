@@ -4,7 +4,7 @@ import { SUPPORTED_PROVIDERS, ResumeError } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Provider } from '@brobot2/shared'
 import { PROVIDER_NAME, theMessagesOf } from '../../../shared/runtime-ipc'
-import { theDriveOfTheTurn } from '../../../shared/piece-fold'
+import { theDriveOfTheTurn, thePiecesTheTurnNames } from '../../../shared/piece-fold'
 import type { HostedSession } from './hosted-session'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 import { unavailableOf } from '../session-unavailable'
@@ -172,6 +172,26 @@ interface BringingBack {
   readonly saying: string
 }
 
+/**
+ * Whether a task of this conversation's own that the turn names was closed or taken back. Words can
+ * also name another conversation's task, or one this conversation has answered: those go on.
+ */
+function itsTaskWasEnded(
+  store: SessionStore,
+  sessionId: string,
+  named: readonly string[],
+): boolean {
+  return (
+    named.length > 0 &&
+    store
+      .piecesOwnedBy(sessionId)
+      .some(
+        ({ piece, state }) =>
+          named.includes(piece) && (state === 'closed' || state === 'withdrawn'),
+      )
+  )
+}
+
 export function whatACarryOnWouldAnswer(
   store: SessionStore,
   unrecorded: Pick<WeakSet<HostedSession>, 'has'>,
@@ -186,9 +206,12 @@ export function whatACarryOnWouldAnswer(
     // A presentation reader can discard unreadable subparts while retaining this key. Their
     // presence means the complete retained input cannot be proved to be a single give.
     if (onlyAGive && 'parts' in opened.event) return null
-    const first = opened.ordinal + 1
     const next = store.nextOrdinal(sessionId)
     if (life.ordinal > next) return null
+    // A give must be read whole; how a longer turn ended is found in its last rows.
+    const first = onlyAGive
+      ? opened.ordinal + 1
+      : Math.max(opened.ordinal + 1, next - THE_ROWS_A_REFUSED_TURN_IS_READ_IN)
     const expected = next - first
     if (expected < 1 || expected > THE_ROWS_A_REFUSED_TURN_IS_READ_IN) return null
     const since = store.eventsFrom(sessionId, first, THE_ROWS_A_REFUSED_TURN_IS_READ_IN)
@@ -198,6 +221,15 @@ export function whatACarryOnWouldAnswer(
     const ended = since.findIndex((row) => row.event.type === 'turn')
     const end = since[ended]?.event
     if (end?.type !== 'turn' || end.state !== 'failed' || end.loginRefused !== true) return null
+    const parts = theMessagesOf(opened.event)
+    const drives = theDriveOfTheTurn(parts)
+    if (!onlyAGive) {
+      // Told to look at what already happened first, so whatever the turn did does not matter.
+      return since.slice(ended + 1).some((row) => row.event.type === 'turn') ||
+        itsTaskWasEnded(store, sessionId, thePiecesTheTurnNames(parts))
+        ? null
+        : { opened: opened.ordinal, drives, piece: null }
+    }
     if (
       since
         .slice(0, ended)
@@ -205,7 +237,7 @@ export function whatACarryOnWouldAnswer(
           ({ event }) =>
             !A_TURN_THAT_DID_NOTHING_HOLDS.has(event.type) &&
             !aNoteCheckThatFoundNothing(event) &&
-            !(onlyAGive && aRefusedGiveOnlyHeardHousekeeping(event)),
+            !aRefusedGiveOnlyHeardHousekeeping(event),
         )
     ) {
       return null
@@ -217,13 +249,10 @@ export function whatACarryOnWouldAnswer(
           ({ event }) =>
             !WHAT_A_REOPEN_ADDS.has(event.type) &&
             !aNoteCheckThatFoundNothing(event) &&
-            !(onlyAGive && aGiveReopenOnlyHeardHousekeeping(event)),
+            !aGiveReopenOnlyHeardHousekeeping(event),
         )
     )
       return null
-    const parts = theMessagesOf(opened.event)
-    const drives = theDriveOfTheTurn(parts)
-    if (!onlyAGive) return { opened: opened.ordinal, drives, piece: null }
     // Only a give's first delivery qualifies after an account change. Notes, personal words,
     // mixed turns and replacement briefs must still be sent explicitly.
     const part = parts[0]

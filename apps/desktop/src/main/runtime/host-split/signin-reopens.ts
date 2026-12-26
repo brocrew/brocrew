@@ -1,16 +1,25 @@
 import type { HostedSession, WordsForTheNextStart } from './hosted-session'
 import type { WorkRecoveryEvent } from '../../../shared/reconciliation-contracts'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { aRefusedLoginStoppedText, thePickThatComesFirst } from '../session-disclosures'
+import {
+  aRefusedLoginStoppedText,
+  aTurnARefusedLoginCutText,
+  thePickThatComesFirst,
+} from '../session-disclosures'
 import { isRunnableHeldMessage, type IntoItsLedger, type WhereHeldWordsWait } from './deliveries'
 import { providerAuthPolicies } from '../../providers/index'
 import { ItsSignInMovedOn } from './sign-ins'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import { ITS_REOPEN_ON_THE_NEW_LOGIN_FAILED } from './wakes-and-restarts'
-import { type Caller, aPersonIsAsking, type RuntimeEventSink } from '../conversation-caller'
+import {
+  type Caller,
+  aPersonIsAsking,
+  THE_APP_ITSELF,
+  type RuntimeEventSink,
+} from '../conversation-caller'
 import type { WhatAReopenWaitsFor, RefusedInputReference } from './reopens'
-import { somethingRunning } from '../../../shared/agent-state'
-import type { Provider } from '@brobot2/shared'
+import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
+import { providerDescriptor, type Provider } from '@brobot2/shared'
 import type { ReopenQueue } from '../reopen-queue'
 import { TurnInProgress, type SessionRef } from '@brobot2/runtime'
 import type { AppNotice } from '../../../shared/app-notice'
@@ -20,6 +29,8 @@ import type { ResumedSession } from '../../../shared/runtime-ipc'
 import type { QueuedMessage } from '../queued-message'
 import type { LaunchRegistry } from '../launch-registry'
 import type { SessionStore } from '../../db/session-store'
+import type { RuntimeHostDeps } from '../host-dependencies'
+import { logInfo } from '../../logging/log'
 
 /** What SignInReopens reaches in RuntimeHost, each read only when called. */
 interface SignInReopensHost {
@@ -80,9 +91,10 @@ interface SignInReopensHost {
     continuation?: { readonly text: string; readonly ref: SessionRef },
   ): Promise<void>
   aReopenIsDecided(sessionId: string): void
+  close(sessionId: string, by: Caller): Promise<void>
 }
 
-type SignInReopensDeps = {
+type SignInReopensDeps = Pick<RuntimeHostDeps, 'door'> & {
   readonly store: Pick<SessionStore, 'findLive' | 'reconciliationDrivenByTurn' | 'theNewestTurn'>
 }
 
@@ -118,6 +130,7 @@ export class SignInReopens {
       console.warn(`runtime host could not record its sign-in recovery: ${errorMessage(error)}`)
     }
     let held = false
+    let renewedAt: number | null = null
     const carried = this.host.heldAtAStop().get(session.id)?.some(isRunnableHeldMessage) === true
     let attempted = false
     try {
@@ -146,6 +159,9 @@ export class SignInReopens {
         )
           return
         if ((await session.handle.checkSignIn?.()) !== true) return
+        // A login this app renewed, for whichever conversation, is the same account's; one replaced
+        // elsewhere may be another's, and then only a person has the work go on.
+        const sameAccount = rejected && (await session.handle.signInRenewedHere?.()) === true
         const refusedLogin = this.host.refusedLoginOfSession(session)
         if (
           rejected &&
@@ -160,6 +176,7 @@ export class SignInReopens {
           session.handle.signInTag?.() ?? null,
           session.id,
         )
+        renewedAt = this.host.now()
         if (!this.host.aReopenIsBeingDecidedFor().has(session.id)) return
         const wasFor = session.whatItsFailedTurnWasFor
         if (wasFor !== undefined && !wasFor.words) {
@@ -174,9 +191,9 @@ export class SignInReopens {
         }
         if (this.host.slots().has(session.id)) return
         if (this.host.keptStopped(session.id)) return
-        // A repaired copy can carry its refused words on. An account change can carry only an
-        // accepted give on; the thread retains its input. A carried-on turn is never retried.
-        const continuationText = rejected ? renewal?.rejectedTurnContinuation : undefined
+        // A turn refused on a login renewed since goes on once it has looked at what it did. An
+        // account change can carry only an accepted give on; the thread retains its input. A
+        // carried-on turn is never retried.
         const failedRef = session.handle.ref
         const recordedRef = this.deps.store.findLive(session.id)?.ref
         const sameFailedThread =
@@ -186,7 +203,7 @@ export class SignInReopens {
           recordedRef.cwd === failedRef.cwd &&
           recordedRef.rotation === failedRef.rotation
         const carryOn =
-          (!rejected || (continuationText !== undefined && sameFailedThread)) &&
+          (!rejected || (sameAccount && sameFailedThread)) &&
           session.itCarriedOnAfterARepair !== true &&
           wasFor?.words === true &&
           (rejected ||
@@ -215,11 +232,15 @@ export class SignInReopens {
             session.id,
             carryOn,
             wasFor?.at ?? this.host.now(),
-            continuationText !== undefined && failedRef !== null
-              ? { text: continuationText, ref: failedRef }
+            rejected && failedRef !== null && wasFor !== undefined
+              ? {
+                  text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),
+                  ref: failedRef,
+                }
               : undefined,
           )
       })
+      if (renewedAt !== null) this.theLoginWasRenewed(session.provider, renewedAt)
     } catch (error) {
       const raced = this.host.slots().get(session.id)
       if (raced !== undefined && raced.session === null && !onItsWayOut(raced)) {
@@ -273,6 +294,86 @@ export class SignInReopens {
         void starting.arrived.then(decided, decided)
       } else decided()
     }
+  }
+
+  /** Moves the idle conversations off the old login, away from whoever renewed it, which must not wait. */
+  theLoginWasRenewed(provider: Provider, since: number): void {
+    void this.reopenTheIdleOnTheNewLogin(provider, since).catch((error: unknown) =>
+      console.warn(`runtime host could not move its idle conversations: ${errorMessage(error)}`),
+    )
+  }
+
+  /**
+   * Card 1377: a Claude process keeps the token it started with, and a turn it starts itself (a
+   * scheduled wake-up, a finished background command) goes out on it with no gate to catch it. So
+   * once a renewal has moved the login, every other idle conversation that began before it and is
+   * still on the old one is reopened now, not at its next send. Every conversation that recovers
+   * from that renewal starts a round of this, so the time alone would reopen again what an earlier
+   * round moved. One with a turn, held words, background work, a scheduled job or “Allow for this
+   * conversation” approvals is left as it is: a reopen would end that work or those approvals, and
+   * it is recovered as before if its token fails first. The reopen says nothing in the conversation,
+   * since it costs the person nothing; one that fails is counted in the log line and warned of, and
+   * the conversation is then as an ended one is.
+   */
+  async reopenTheIdleOnTheNewLogin(provider: Provider, since: number): Promise<void> {
+    // Only where a login change reaches every life: elsewhere only the lives on that sign-in move.
+    if (providerDescriptor(provider).signIn.changeReaches !== 'every-life') return
+    const counts = { reopened: 0, left: 0, failed: 0 }
+    for (const { session } of [...this.host.slots().values()]) {
+      if (
+        session === null ||
+        session.provider !== provider ||
+        session.lifeSince >= since ||
+        !this.deps.door.reachedByTheProgramLogin(session.provider).has(session.connection.id)
+      )
+        continue
+      counts[await this.reopenIfIdleOnTheOldLogin(session)]++
+    }
+    logInfo(
+      'sign-in',
+      `the ${provider} login was renewed; ${counts.reopened} idle conversations reopened on it, ${counts.left} left as they were (busy, holding work or approvals, or not found on the old one)` +
+        (counts.failed === 0 ? '' : `, ${counts.failed} could not be reopened`),
+    )
+  }
+
+  private isIdleWithNothingPending(session: HostedSession): boolean {
+    return (
+      !this.host.launches().closed &&
+      !this.host.keptStopped(session.id) &&
+      this.host.slots().get(session.id)?.session === session &&
+      this.whatAReopenWaitsFor(session) === null &&
+      !scheduleHeld(session.scheduled) &&
+      session.grantedForTheConversation !== true
+    )
+  }
+
+  /** A reopen the person is told nothing of: it has no reason said, so the conversation draws no line. */
+  private async reopenIfIdleOnTheOldLogin(
+    session: HostedSession,
+  ): Promise<'reopened' | 'left' | 'failed'> {
+    let outcome: 'reopened' | 'left' = 'left'
+    try {
+      await this.host.signInReopens().run(async () => {
+        // Asked of an idle one only: a busy one is recovered on its own.
+        if (!this.isIdleWithNothingPending(session)) return
+        if ((await session.handle.checkSignIn?.()) !== true) return
+        if (!this.isIdleWithNothingPending(session)) return
+        const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
+        await this.host.timedReopen('runtime sign-in reopen close', () =>
+          this.host.close(session.id, THE_APP_ITSELF),
+        )
+        await this.host.timedReopen('runtime sign-in renewed resume', () =>
+          this.host.resumeSession(session.id, watching, null, undefined, 'not-read'),
+        )
+        outcome = 'reopened'
+      })
+    } catch (error) {
+      console.warn(
+        `runtime host could not reopen ${session.id} on the renewed login: ${errorMessage(error)}`,
+      )
+      return 'failed'
+    }
+    return outcome
   }
 
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean {

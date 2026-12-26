@@ -91,6 +91,23 @@ export function aRefusedLoginStoppedText(
   )
 }
 
+/** What an agent reads once its turn was refused on a login renewed since: its words are not sent again. */
+export function aTurnARefusedLoginCutText(
+  wasFor: WhatAFailedTurnWasFor,
+  now: number,
+  provider: Provider,
+): string {
+  const stopped =
+    wasFor.stillRunning.length === 0
+      ? ''
+      : ` Your background work stopped with it: ${wasFor.stillRunning.join('; ')}.`
+  return (
+    `Your turn was cut off at ${clockTimeFrom(wasFor.at, now)}, when ${PROVIDER_NAME[provider]}’s ` +
+    `sign-in changed.${stopped} Check what already happened and whether the last message is ` +
+    'answered, then continue.'
+  )
+}
+
 /** Passed to the single-flight `finalize`: the first ending to arrive wins. */
 export type SessionEnding = 'closed' | 'close-timeout' | 'stream-ended' | 'stream-failed'
 
@@ -180,6 +197,7 @@ export function sessionDisclosures(session: {
   thePickOnItsWay?: () => PickOnItsWay | null
   grants?: readonly HeldGrant[]
   recordedOn?: string
+  itsSignInMovedOn?: true
 }): {
   connectionId?: string
   agent: { label: string; value: string }[]
@@ -202,10 +220,13 @@ export function sessionDisclosures(session: {
     settings,
     queued: queuedDisclosure(session.mailbox, whatHeldWordsWaitFor(session)),
     ...session.currentProviderLimits?.(),
-    // The latched flag: `checkSignIn()` can need a Keychain read, too costly on every publish.
+    // The latched flag: `checkSignIn()` can need a Keychain read, too costly on every publish. Shown
+    // once this app has said so: a conversation it reopens by itself, unasked, shows nothing.
     ...(session.handle.signInSuperseded === undefined
       ? {}
-      : { signInSuperseded: session.handle.signInSuperseded }),
+      : {
+          signInSuperseded: session.handle.signInSuperseded && session.itsSignInMovedOn === true,
+        }),
     ...(session.handle.stopBackgroundWork === undefined ? {} : { canStopBackgroundWork: true }),
     // Per session, unlike the per-provider `commandOutput` capability: a recording has no
     // handle, so this stays absent even where the provider's capability is available.

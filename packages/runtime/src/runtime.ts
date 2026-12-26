@@ -293,9 +293,13 @@ export interface SessionHandle {
   readonly signInSuperseded?: boolean
 
   /** Check at a turn boundary because inspecting the machine login can require a Keychain read. */
-  checkSignIn?(): Promise<boolean>
+  /** 'ended': this program's login has ended and a renewal would cure it; not a replacement. */
+  checkSignIn?(): Promise<boolean | 'ended'>
   /** Identify the sign-in copy used at launch only when the provider keeps per-profile copies. */
   signInCopyAtLaunch?(): unknown
+
+  /** Whether the login now is the launch's own, renewed by this app: so certainly the same account. */
+  signInRenewedHere?(): Promise<boolean>
 
   /** The launch account's tag, read at launch, or null. */
   signInTag?(): string | null

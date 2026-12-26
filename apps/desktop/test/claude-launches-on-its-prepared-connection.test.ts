@@ -50,7 +50,13 @@ it('the agent host starts the program on the prepared key, and another connectio
   expect(args[3]).toBeTypeOf('function')
   // With a key, nothing works out why there is no login.
   expect(why).not.toHaveBeenCalled()
-  expect(args.slice(8)).toEqual(['/fictional/claude', '/fictional/homes', undefined, 'profile'])
+  expect(args.slice(8)).toEqual([
+    '/fictional/claude',
+    '/fictional/homes',
+    undefined,
+    'profile',
+    expect.any(Function),
+  ])
 })
 
 /** What the agent host built the program with, for a launch on the prepared login connection. */

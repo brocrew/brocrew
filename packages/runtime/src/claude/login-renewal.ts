@@ -300,6 +300,20 @@ export async function renewClaudeCodeLogin(
   return 'ran'
 }
 
+/** What each login this app renewed became. In memory only: after a restart nothing is known of it. */
+const renewedInto = new Map<string, string>()
+
+/** Whether renewals this app ran, and nothing else, led from a launch's login to the one now. */
+export async function onlyRenewedHere(
+  launched: string | null,
+  loginNow?: () => Promise<string | null>,
+): Promise<boolean> {
+  const now = (await loginNow?.()) ?? null
+  let login = launched === null || now === null ? undefined : renewedInto.get(launched)
+  while (login !== undefined && login !== now) login = renewedInto.get(login)
+  return login !== undefined
+}
+
 /**
  * Overlapping calls share one run; a 'rejected' call that got 'not-needed' from a shared run
  * asks again. Renewed means a current token other than the one before. A failed login is not
@@ -347,6 +361,10 @@ export function claudeLoginRenewer(
     if (seams.signal?.aborted) return 'not-renewed'
     if (renewedSince(before, after, Date.now())) {
       notRenewed = null
+      const next = tokenOf(after)!.token
+      renewedInto.set(token, next)
+      // The newest login leads nowhere yet, so following them always ends.
+      renewedInto.delete(next)
       return 'renewed'
     }
     console.warn('Claude Code ran without replacing the login BroCrew could not use.')
