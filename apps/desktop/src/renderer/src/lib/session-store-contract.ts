@@ -141,9 +141,10 @@ export interface SessionStore {
   /**
    * Drops a recorded record and tells the host this window stopped looking; a live one is kept,
    * unless its conversation was archived or deleted: that can run on until its server is back.
-   * While a hand-over or command is out, the drop waits for it.
+   * While a hand-over or command is out, the drop waits for it. Why its last message did not go is
+   * kept for the next press, unless the person left nothing unsent there.
    */
-  forget(sessionId: string, archivedOrDeleted?: boolean): void
+  forget(sessionId: string, left?: 'nothing-unsent' | 'archived-or-deleted'): void
   /**
    * Holds a conversation just made here until the answer is called: one that ends before the page
    * turns to it would otherwise be let go, and the page would open on nothing.
