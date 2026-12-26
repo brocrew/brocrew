@@ -48,19 +48,32 @@ const settles = async () => {
     await new Promise((resolve) => requestAnimationFrame(resolve))
 }
 
-/** The lines of the command below the edge of what is shown of it, counted from the drawn text. */
-function hiddenLines(m: Mounted): number {
-  const box = m.q('permission-detail')
-  const edge = box.getBoundingClientRect().bottom + 1
+/** The bottoms of the lines a text is drawn in, as far as `inside` takes them. */
+function linesOf(box: HTMLElement, inside: (bottom: number) => boolean): number {
   const lines = new Set<number>()
   const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
   for (let node = words.nextNode(); node; node = words.nextNode()) {
     const text = document.createRange()
     text.selectNodeContents(node)
     for (const { bottom, width } of text.getClientRects())
-      if (width > 0 && bottom > edge) lines.add(Math.round(bottom))
+      if (width > 0 && inside(bottom)) lines.add(Math.round(bottom))
   }
   return lines.size
+}
+
+/** The lines of the command below the edge of its start, without those its end shows. */
+function hiddenLines(m: Mounted): number {
+  const box = m.q('permission-detail')
+  const edge = box.getBoundingClientRect().bottom + 1
+  const below = linesOf(box, (bottom) => bottom > edge)
+  const end = m.all('cut-text-end')[0]
+  if (end === undefined) return below
+  const shown = end.getBoundingClientRect()
+  expect(
+    linesOf(end, (bottom) => bottom > shown.bottom + 1),
+    'the last line is cut',
+  ).toBe(0)
+  return below - linesOf(end, (bottom) => bottom > shown.top + 2)
 }
 
 function saysWhatIsHidden(m: Mounted, where: string): number {
@@ -72,9 +85,8 @@ function saysWhatIsHidden(m: Mounted, where: string): number {
   }
   expect(more, `${where}: ${String(hidden)} lines are hidden without a word`).toBeDefined()
   expect(visible(more!), where).toBe(true)
-  expect(more!.textContent!.trim(), where).toBe(
-    `Show ${String(hidden)} more ${hidden === 1 ? 'line' : 'lines'}`,
-  )
+  expect(more!.textContent!.trim(), where).toBe(`Show ${String(hidden)} more lines`)
+  expect(hidden, `${where}: hiding so few takes more room than showing them`).toBeGreaterThan(2)
   return hidden
 }
 
@@ -163,4 +175,24 @@ it.each([
   item.request.detail = Array.from({ length: 5 }, () => COMMAND).join('\n')
   await settles()
   isWhole('opened, and longer since')
+})
+
+// Around the edge: 3 and 4 lines where little fits, and a line or two more than 40% of the window.
+it.each([
+  { where: 'a conversation', draw: inAConversation },
+  { where: 'Waiting on you', draw: onWaitingOnYou },
+])('$where: a line is only hidden where that makes room', async ({ where, draw }) => {
+  const rec = reactive(record([asks('ls'), waits])) as ReturnType<typeof record>
+  const { m, size } = await draw(rec, false)
+  const item = rec.transcript.items.find((one) => one.kind === 'permission')!
+  for (const height of [300, 420, 900]) {
+    await size(900, height)
+    let cut = 0
+    for (let count = 1; count <= 28; count += 1) {
+      item.request.detail = Array.from({ length: count }, (_, n) => `echo ${String(n)}`).join('\n')
+      await settles()
+      if (saysWhatIsHidden(m, `${where}, ${String(count)} lines at ${String(height)}`) > 0) cut += 1
+    }
+    expect(cut, `${where}: nothing was cut at ${String(height)}`).toBeGreaterThan(0)
+  }
 })

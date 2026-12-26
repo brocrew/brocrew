@@ -300,13 +300,25 @@ describe('what the agent wants, in plain words', () => {
         expect(shows(m.q(part)), part).toBe(1)
       const text = m.q('permission-detail')
       const line = parseFloat(getComputedStyle(text).lineHeight)
-      const drawn = Math.round(text.clientHeight / line)
-      expect(drawn).toBeGreaterThanOrEqual(2)
+      const end = m.q('cut-text-end')
+      expect(shows(end)).toBe(1)
+      const drawn = Math.round((text.clientHeight + end.clientHeight) / line)
+      expect(text.clientHeight).toBeGreaterThanOrEqual(Math.floor(line))
+      expect(end.textContent.trimEnd().endsWith(`echo line ${String(LINES_OF_IT)}`)).toBe(true)
       expect(m.q('cut-text-more').textContent.trim()).toBe(
         `Show ${String(LINES_OF_IT - drawn)} more lines`,
       )
     },
   )
+
+  it('with the agent’s reason above it, the title still stands over a long command in a low window', async () => {
+    const { m, shows } = await inAWindow(574, false, {
+      ...longCommand,
+      agentReason: 'Outside the project.',
+    } as Asked)
+    for (const part of ['permission-top', 'permission-detail', 'cut-text-end', 'permission-allow'])
+      expect(shows(m.q(part)), part).toBe(1)
+  })
 
   it('a second press where the first one was never lands on an answer', async () => {
     for (const part of ['cut-text-more', 'permission-more-answers']) {
