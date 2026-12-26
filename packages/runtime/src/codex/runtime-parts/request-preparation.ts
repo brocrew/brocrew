@@ -2,7 +2,7 @@ import type { PermissionDecision, UserInputResponse } from '../../permission'
 import { duplicateAnswerKey, unanswerableOptionLabel } from '../../permission'
 import type { RequestBroker } from '../../internal/request-broker'
 import type { ApprovalModeSwitch } from '../../approval-mode'
-import type { PatchTargets } from '../patch-targets'
+import type { PatchTarget } from '../patch-targets'
 import type { RuntimeEvent } from '../../events'
 import { approvalDetails, approvalCard, userInputCard } from './request-cards'
 import {
@@ -56,7 +56,8 @@ export function prepareApprovalRequest(
   id: string | number,
   kind: 'command' | 'file',
   params: unknown,
-  patches: PatchTargets,
+  targets: readonly PatchTarget[],
+  fileChanges: readonly PatchTarget[],
   providerHome: string,
   agentFolder: string,
   permissions: RequestBroker<PermissionDecision>,
@@ -64,7 +65,6 @@ export function prepareApprovalRequest(
   approvals: ApprovalModeSwitch,
   emit: (event: RuntimeEvent) => void,
 ) {
-  const targets = kind === 'file' ? patches.for(params) : []
   const details = approvalDetails(kind, params, targets, providerHome, agentFolder)
   const { allowed, alwaysAnswer } = details
   const reservation = permissions.reserve(requestKey(id))
@@ -76,6 +76,6 @@ export function prepareApprovalRequest(
     claimed.allowed = allowed
     if (alwaysAnswer !== undefined) claimed.alwaysAnswer = alwaysAnswer
   }
-  emit(approvalCard(id, kind, approvals.effective, details))
+  emit(approvalCard(id, kind, approvals.effective, details, fileChanges))
   return reservation
 }

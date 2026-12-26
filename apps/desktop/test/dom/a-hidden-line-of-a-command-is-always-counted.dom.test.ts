@@ -196,3 +196,13 @@ it.each([
     expect(cut, `${where}: nothing was cut at ${String(height)}`).toBeGreaterThan(0)
   }
 })
+
+it('shows more of it once the window is taller, at the same width', async () => {
+  const long = Array.from({ length: 80 }, (_, n) => `echo ${String(n)}`).join('\n')
+  const rec = reactive(record([asks(long), waits])) as ReturnType<typeof record>
+  const { m, size } = await inAConversation(rec, false)
+  await size(900, 1000)
+  const before = saysWhatIsHidden(m, 'lower')
+  await size(900, 1400)
+  expect(saysWhatIsHidden(m, 'taller')).toBeLessThan(before - 5)
+})

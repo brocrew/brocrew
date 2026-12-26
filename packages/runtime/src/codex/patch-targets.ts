@@ -1,5 +1,10 @@
 import { keepNewest } from '../internal/keep-newest'
-import type { FileChange } from '../file-change'
+import {
+  asAddedLines,
+  changedLinesOnly,
+  withinTheLimit,
+  type AskedFileChange,
+} from '../asked-file-changes'
 import { isRecord, readString } from '../wire-values'
 
 /**
@@ -12,14 +17,7 @@ import { isRecord, readString } from '../wire-values'
  * turn; a frame without both a thread and a turn is not recorded. Paths are never invented: an item
  * nobody reported answers `[]` and the disclosure stays under-disclosed.
  */
-export interface PatchTarget {
-  /** The path as the provider reported it — absolute in every captured frame. Never invented. */
-  readonly path: string
-  /** What the patch does, using the Changes pane's vocabulary; `touched` when the kind is unreadable. */
-  readonly status: FileChange['status']
-  /** Where a renamed file came from (Codex's `move_path` case). Present only for `renamed`. */
-  readonly oldPath?: string
-}
+export type PatchTarget = AskedFileChange
 
 /**
  * The thread, turn and item as one key. Length-prefixing the first two makes it injective, since
@@ -47,14 +45,24 @@ function targetOf(change: unknown): PatchTarget | null {
   if (typeof path !== 'string' || !path) return null
   const kind = change['kind']
   const type = isRecord(kind) ? kind['type'] : undefined
-  if (type === 'add') return { path, status: 'added' }
+  const diff = change['diff']
+  // Codex sends an added file's text as it is.
+  if (type === 'add')
+    return {
+      path,
+      status: 'added',
+      ...(typeof diff === 'string' ? { lines: asAddedLines(diff) } : {}),
+    }
+  // A deleted file's text is read from the disk, not sent by the agent, so it isn't kept.
   if (type === 'delete') return { path, status: 'deleted' }
   if (type === 'update') {
     // `move_path` is where the file ends up, so it becomes the path and the old one `oldPath`, as in `parseUnifiedDiff`.
     const movePath = isRecord(kind) ? kind['move_path'] : undefined
+    const changed = typeof diff === 'string' ? changedLinesOnly(diff) : ''
+    const lines = changed === '' ? {} : { lines: changed }
     return typeof movePath === 'string' && movePath
-      ? { path: movePath, status: 'renamed', oldPath: path }
-      : { path, status: 'modified' }
+      ? { path: movePath, status: 'renamed', oldPath: path, ...lines }
+      : { path, status: 'modified', ...lines }
   }
   // An unrecognized (or absent) kind: the file is named, what happens to it is not claimed.
   return { path, status: 'touched' }
@@ -68,7 +76,7 @@ function targetsIn(changes: unknown): PatchTarget[] {
     const target = targetOf(change)
     if (target) targets.push(target)
   }
-  return targets
+  return withinTheLimit(targets)
 }
 
 /** The files each in-flight `fileChange` item says it will touch, keyed by thread, turn and item. */

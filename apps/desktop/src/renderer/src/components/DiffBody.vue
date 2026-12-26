@@ -26,6 +26,8 @@ const props = withDefaults(
     banner?: string
     /** Draw the banner in the alarming register rather than the quiet one. */
     bannerLevel?: 'quiet' | 'warn'
+    /** Its lines alone, for a frame that names the file and makes the room itself. */
+    linesOnly?: boolean
   }>(),
   { filename: 'diff', banner: '', bannerLevel: 'quiet' },
 )
@@ -46,7 +48,11 @@ interface Line {
   now: string
 }
 
-const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,\d+)? @@/
+
+/** Where in the file the lines below stand, for a reader who doesn't know diffs. */
+const placeOf = ([, old, removed, now]: RegExpExecArray): string =>
+  `Line ${removed === '0' ? now! : old!}`
 
 /**
  * Walk the diff into lines, counting the two line numbers as it goes.
@@ -65,9 +71,9 @@ const lines = computed<Line[]>(() => {
     const hunk = HUNK.exec(text)
     if (hunk) {
       old = Number(hunk[1])
-      now = Number(hunk[2])
+      now = Number(hunk[3])
       numbering = true
-      out.push({ kind: 'hunk', text, old: '', now: '' })
+      out.push({ kind: 'hunk', text: props.linesOnly ? placeOf(hunk) : text, old: '', now: '' })
       continue
     }
     if (text.startsWith('+')) {
@@ -101,8 +107,14 @@ const pairs = computed(() =>
 </script>
 
 <template>
-  <div class="diff-paper" data-cy="diff-body" :data-view="view" :style="ROLE_PROPERTIES">
-    <div class="diff-bar">
+  <div
+    class="diff-paper"
+    :class="{ 'lines-only': linesOnly }"
+    data-cy="diff-body"
+    :data-view="view"
+    :style="ROLE_PROPERTIES"
+  >
+    <div v-if="!linesOnly" class="diff-bar">
       <!-- `rtl` cuts it at its start; the `bdi` keeps the path's own order. -->
       <span class="cut-at-start" :title="filename"
         ><bdi class="lbl" dir="ltr">{{ filename }}</bdi></span
@@ -245,6 +257,27 @@ const pairs = computed(() =>
   color: var(--paper-muted);
   text-align: center;
   user-select: none;
+}
+
+/* As high as the lines around it, so a frame can count them. */
+.lines-only {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.lines-only .diff-scroll {
+  max-height: none;
+}
+
+/* An empty line without a number is a line too. */
+.lines-only .dl {
+  min-height: 1lh;
+  line-height: inherit;
+}
+
+.lines-only .dl.hunk {
+  border: 0;
 }
 
 /* A long line wraps, as a file's raw text does, so it can be read to its end in a narrow panel. */
