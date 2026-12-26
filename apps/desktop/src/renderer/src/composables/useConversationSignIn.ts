@@ -102,7 +102,13 @@ export function useConversationSignIn(
     await signInSetup.signIn()
   }
   watch(
-    () => [profileSignIn.value, props.record.error, signInRefused.value] as const,
+    () =>
+      [
+        profileSignIn.value,
+        props.record.error,
+        // Rows are numbered in each conversation, so the next one's refusal can have the same id.
+        signInRefused.value && `${props.record.sessionId} ${signInRefused.value}`,
+      ] as const,
     ([signIn, error, refused], before) => {
       if (refused !== before?.[2]) signInRenewedFor.value = null
       if (signIn === null || (error === null && !refused)) return
