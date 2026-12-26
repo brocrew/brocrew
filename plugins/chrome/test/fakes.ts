@@ -168,7 +168,17 @@ export class FakePage extends EventEmitter {
   emitNavigated() {
     this.emit('framenavigated', this.main)
   }
-  keyboard = { press: () => Promise.resolve() }
+  keyCalls: string[] = []
+  keyboard = {
+    down: (key: string) => {
+      this.keyCalls.push(`${key} down`)
+      return Promise.resolve()
+    },
+    up: (key: string) => {
+      this.keyCalls.push(`${key} up`)
+      return Promise.resolve()
+    },
+  }
   mouseCalls: Array<[string, ...unknown[]]> = []
   mouse = {
     move: (...a: unknown[]) => {

@@ -145,6 +145,9 @@ export function jsonValue(value: unknown): string {
 export function describeError(e: unknown): string {
   return (e instanceof Error ? e.message : String(e)).split('\nBrowser logs:', 1)[0]
 }
+/** Chrome keeps the process of a site that is stuck for some seconds after its last page is gone. */
+export const WAY_OUT =
+  'If it stays like this, leave the page with navigate or close its tab; the same site can need about 10 seconds before it opens again'
 /**
  * The wait before a tab action ends within the tool's own timeout or when the call is cancelled.
  * Nothing has been sent to the page at that point, so the agent can safely call again.
@@ -162,7 +165,7 @@ function readiness(deps: ToolDeps, timeoutMs: number) {
             waiting === 'tab'
               ? 'an earlier call on this tab is still running'
               : 'the page did not answer'
-          }); nothing was sent${waiting === 'tab' ? '' : '. If it stays like this, go to another address with navigate, or open another tab'}`,
+          }); nothing was sent${waiting === 'tab' ? '' : `. ${WAY_OUT}`}`,
     )
   return { signal, notReady }
 }
