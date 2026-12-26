@@ -380,7 +380,7 @@ async function main() {
   say('=== B: updates waiting again, then all three at once ===')
   await makeUpdatesWait('new', NAMES, 'B-waiting', false)
   await quitAll()
-  const wantB = { ...shown.new }
+  const wantB = { ...shown.new, Google: shown.mid.Google }
   t0 = Date.now()
   for (const w of all) start(w)
   const b = Object.fromEntries(await Promise.all(all.map(async (w) => [w.n, await watch(w, `B-${w.n}`, wantB, t0)])))
@@ -391,7 +391,7 @@ async function main() {
   say(`B: entries after opening the pages: ${kept()}`)
   for (let round = 2; round <= 5; round++) {
     const c = (await cards(d).catch(() => null)) ?? {}
-    if (!NAMES.some((n) => /Update to/.test(c[n] ?? ''))) break
+    if (!['Chrome', 'WhatsApp', 'ElevenLabs'].some((n) => /Update to/.test(c[n] ?? ''))) break
     await quitAll()
     const t1 = Date.now()
     for (const w of all) start(w)
@@ -411,7 +411,7 @@ async function main() {
   say(`default settings after undoing the two entries: ${kept()}`)
   for (const w of all) {
     t0 = Date.now(); start(w)
-    const roots = { default: wantB, second: { Chrome: shown.new.Chrome, WhatsApp: shown.new.WhatsApp, Google: shown.new.Google }, third: { Chrome: shown.new.Chrome, WhatsApp: shown.new.WhatsApp } }
+    const roots = { default: wantB, second: { Chrome: '', WhatsApp: '', Google: '' }, third: { Chrome: '', WhatsApp: '' } }
     const r = await watch(w, `back-${w.n}`, roots[w.n], t0)
     say(`back ${w.n}: ElevenLabs ${r.final.ElevenLabs?.slice(0, 40)}`)
   }

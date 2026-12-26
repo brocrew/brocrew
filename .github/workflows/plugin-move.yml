@@ -5,8 +5,8 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: f934b7458d0bed46a20ffef1233d2c3a285bed85
-  VERSION: 0.2.91
+  SOURCE: 43140892b952e723f7c0e840a1b246961b9bf48e
+  VERSION: 0.2.92
 jobs:
   move:
     runs-on: macos-26
