@@ -52,7 +52,8 @@ beforeAll(async () => {
   execFileSync(join(shared, 'runtimes', runtime.id, nodeName), ['--version'])
 })
 afterAll(async () => {
-  if (shared) await rm(shared, { recursive: true, force: true })
+  // Windows can hold a program for a moment after it ended.
+  if (shared) await rm(shared, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 })
 
 /** A lifecycle runtime start that runs the installed package's own server under the Node host. */
