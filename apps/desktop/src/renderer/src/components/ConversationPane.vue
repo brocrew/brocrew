@@ -28,13 +28,8 @@ import { A_COMMAND_HAS_NOT_ANSWERED } from '../lib/session-store'
 import ActivityPill from './ActivityPill.vue'
 import ImageViewer from './ImageViewer.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
-import WorkflowEntry from './WorkflowEntry.vue'
-import PlanEntry from './PlanEntry.vue'
-import ToolEntry from './ToolEntry.vue'
-import SheetShell from './SheetShell.vue'
 import ChildWorkViewer from './ChildWorkViewer.vue'
 import ToolAnswerViewer from './ToolAnswerViewer.vue'
-import RunInput from './RunInput.vue'
 import OverlayHost, { useModalDepth } from './OverlayHost.vue'
 import AgentInputPopup from './AgentInputPopup.vue'
 import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
@@ -44,6 +39,7 @@ import { DROP_TO_ATTACH } from '../composables/useComposerHanding'
 import { folderToShow } from '../lib/show-its-folder'
 import { useEscapeStopsTheTurn } from '../composables/useEscapeStopsTheTurn'
 import ConversationMain from './ConversationMain.vue'
+import ConversationRunPopup from './ConversationRunPopup.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
 import SignInPanel from './SignInPanel.vue'
@@ -154,6 +150,7 @@ const {
   signInChangedSays,
 } = useConversationSignIn(props, transcript, control, emit)
 
+const toolRowControls = useToolRowControls(props)
 const {
   canStopBackgroundWork,
   canWatchCommands,
@@ -164,7 +161,7 @@ const {
   tailFor,
   stoppingCall,
   onStopCommand,
-} = useToolRowControls(props)
+} = toolRowControls
 
 const {
   who,
@@ -847,74 +844,13 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
       />
     </OverlayHost>
 
-    <!-- Workflow documents use the same overlay chrome and Markdown and Raw views. -->
-    <OverlayHost
-      v-if="overlays.workflowFor || overlays.planFor || overlays.toolFor || overlays.backgroundFor"
-      :label="overlays.workflowFor ? 'Workflow' : overlays.planFor ? 'Checklist' : 'Run'"
-      @close="overlays.closePanelRun"
-    >
-      <SheetShell glyph="↳" style="--sheet-width: 780px" @close="overlays.closePanelRun">
-        <template #header
-          ><strong>{{
-            overlays.workflowFor ? 'Workflow' : overlays.planFor ? 'Checklist' : 'Run'
-          }}</strong></template
-        >
-        <template #body>
-          <RunInput
-            v-if="overlays.backgroundFor"
-            :pending-output="
-              !('outcome' in overlays.backgroundFor && overlays.backgroundFor.outcome) &&
-              !('unfinished' in overlays.backgroundFor && overlays.backgroundFor.unfinished) &&
-              overlays.runCopy.background.running.some(
-                (work) => work.id === overlays.backgroundFor?.id,
-              )
-            "
-            :text="overlays.backgroundFor.run?.input"
-            :progress="overlays.backgroundFor.run?.progress"
-            :result="overlays.backgroundFor.run?.result"
-          />
-          <PlanEntry v-if="overlays.planFor?.kind === 'plan'" :item="overlays.planFor" embedded />
-          <ToolEntry
-            v-if="overlays.toolFor?.kind === 'tool'"
-            :key="overlays.toolFor.callId"
-            :item="overlays.toolFor"
-            :paths="messagePaths"
-            opened
-            :tail="tailFor(overlays.toolFor.callId)"
-            :can-watch="canWatchCommands"
-            :output-capability="outputCapability"
-            :background-output-capability="backgroundOutputCapability"
-            :can-stop="canStopBackgroundWork"
-            :stopping="stoppingCall(overlays.toolFor.callId)"
-            :can-read-answer="overlays.canReadToolAnswer(overlays.toolFor.callId, overlays.runFrom)"
-            :can-open-child="!!props.onReadChildWork"
-            :can-open-output="!!props.onReadWorkflowOutput"
-            @open-child="overlays.openChildWork"
-            @open-output="overlays.openWorkflowOutput"
-            @watch="onWatchCommand"
-            @stop="onStopCommand"
-            @open-answer="
-              (callId, name) => {
-                const from = overlays.runFrom
-                overlays.closePanelRun()
-                void overlays.openToolAnswer(callId, name, from)
-              }
-            "
-          />
-          <WorkflowEntry
-            v-if="overlays.workflowFor"
-            embedded
-            :run="overlays.workflowFor"
-            :paths="messagePaths"
-            opened
-            :can-open-child="!!props.onReadChildWork"
-            :can-open-output="!!props.onReadWorkflowOutput"
-            @open-child="overlays.openChildWork"
-            @open-output="overlays.openWorkflowOutput"
-          />
-        </template>
-      </SheetShell>
-    </OverlayHost>
+    <ConversationRunPopup
+      :overlays="overlays"
+      :paths="messagePaths"
+      :tools="toolRowControls"
+      :can-open-child="!!props.onReadChildWork"
+      :can-open-output="!!props.onReadWorkflowOutput"
+    />
 
     <OverlayHost
       v-if="overlays.outputFor"
