@@ -200,8 +200,7 @@ export function registerAdminRoutes(
         case 'try-voice':
           if (!nonBlank(voiceId) || !nonBlank(text)) break
           try {
-            const { playback } = await speech.preview(voiceId, text, request.signal)
-            previewResult = playback
+            previewResult = await speech.preview(voiceId, text, request.signal)
           } catch (error) {
             previewResult =
               error instanceof SpeechError ? error.message : 'Could not try the voice.'

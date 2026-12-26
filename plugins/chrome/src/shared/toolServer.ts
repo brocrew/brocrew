@@ -1,4 +1,5 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
+import { progressReporter } from '../../../shared/progress.js'
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import {
   CallToolRequestSchema,
@@ -63,7 +64,7 @@ export function createToolServer({ name, version, tools, receipts, observe }: To
     ) => {
       const { name: toolName, arguments: args } = params
       let active = true
-      let progress = 0
+      const report = progressReporter(params, extra)
       const appCall = params._meta?.['brocrew/call']
       const trace = observe?.(
         tools.some((t) => t.definition.name === toolName) ? toolName : 'unknown-tool',
@@ -79,14 +80,7 @@ export function createToolServer({ name, version, tools, receipts, observe }: To
             trace,
             activity(stage) {
               trace?.stage(stage)
-              const progressToken = params._meta?.progressToken
-              if (active && !callSignal.aborted && progressToken !== undefined)
-                void extra
-                  .sendNotification({
-                    method: 'notifications/progress',
-                    params: { progressToken, progress: ++progress, message: stage },
-                  })
-                  .catch(() => undefined)
+              if (active && !callSignal.aborted) report(stage)
             },
           })
         } catch (error) {

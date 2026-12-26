@@ -38,6 +38,8 @@ function run(command: Command, childEnv: NodeJS.ProcessEnv, signal: AbortSignal)
       stdio: ['pipe', 'ignore', 'ignore'],
       windowsHide: true,
       signal,
+      // A player that is told to stop must stop, or the next message would wait for it for ever.
+      killSignal: 'SIGKILL',
     })
     let failed = false
     child.once('error', () => (failed = true))

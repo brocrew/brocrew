@@ -147,11 +147,15 @@ export async function boot({
   provider,
   player = { introAvailable: () => true, intro: async () => {}, play: async () => {} },
   withKey = true,
+  spareMs,
+  progressMs,
 }: {
   home?: string
   provider?: Awaited<ReturnType<typeof fakeProvider>>
   player?: ReturnType<typeof systemPlayer>
   withKey?: boolean
+  spareMs?: number
+  progressMs?: number
 } = {}) {
   provider ??= await fakeProvider()
   const logs: string[] = []
@@ -163,6 +167,8 @@ export async function boot({
       player,
       logger: createLogger('fixture', (line) => logs.push(line)),
       openBrowser: async (url) => void opened.push(url),
+      spareMs,
+      progressMs,
     },
   )
   const url = `http://127.0.0.1:${(app.httpServer.address() as AddressInfo).port}`
@@ -214,6 +220,15 @@ export async function boot({
       undefined,
       { timeout: 5000 },
     ) as Promise<{ isError?: boolean; content: Array<{ text: string }> }>
+  const meta = (agent: CallerAgent) => ({
+    [CONVERSATION_CONTEXT]: { workspace: 'fictional', conversation: 'first', label: 'Fictional' },
+    [CALLER_AGENT]: agent,
+  })
+  /** Stops the plugin while its callers stay connected. */
+  async function shutDown() {
+    open = false
+    await app.close()
+  }
   async function call(...args: Parameters<typeof raw>) {
     const result = await raw(...args)
     expect(result.isError, result.content[0].text).toBeFalsy()
@@ -239,5 +254,7 @@ export async function boot({
     call,
     refuse,
     stop,
+    meta,
+    shutDown,
   }
 }

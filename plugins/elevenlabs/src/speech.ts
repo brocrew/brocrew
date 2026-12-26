@@ -23,12 +23,12 @@ export function speechService(
   }
   const signalFor = (signal: AbortSignal) => AbortSignal.any([signal, queue.signal])
 
-  async function speak(
+  /** Makes the speech and puts it in line to be played. */
+  async function make(
     voiceId: string,
     text: string,
     signal: AbortSignal,
-    agent?: CallerAgent,
-    speed?: number,
+    { agent, speed, stopped }: { agent?: CallerAgent; speed?: number; stopped?: AbortSignal } = {},
   ) {
     const savedKey = key()
     const settings = store.intro()
@@ -40,29 +40,24 @@ export function speechService(
         : undefined
     const missingIntro = introduction !== undefined && !player.introAvailable()
     const requestSignal = signalFor(signal)
-    const ahead = await queue.enqueue(async () => {
+    const queued = await queue.enqueue(async () => {
       const audio = await api.make(savedKey, voiceId, text, requestSignal, speed)
       requestSignal.throwIfAborted()
       return { audio, intro: missingIntro ? undefined : introduction }
-    })
-    const playback =
-      ahead === 0
-        ? 'Playing now.'
-        : `Waiting behind ${ahead} ${ahead === 1 ? 'message' : 'messages'}.`
-    return {
-      voiceId,
-      made: 'Speech made by ElevenLabs.',
-      playback,
-      ...(missingIntro && {
-        intro: 'Intro not played. The built-in speech command is unavailable.',
-      }),
-    }
+    }, stopped)
+    return { ...queued, missingIntro }
   }
 
   return {
     check: (signal: AbortSignal) => api.check(key(), signalFor(signal)),
     balance: (signal: AbortSignal) => api.subscription(key(), signalFor(signal)),
-    preview: (voiceId: string, text: string, signal: AbortSignal) => speak(voiceId, text, signal),
+    /** The settings page's sample: it answers once the speech is in line, without waiting for it. */
+    async preview(voiceId: string, text: string, signal: AbortSignal) {
+      const { ahead } = await make(voiceId, text, signal)
+      return ahead === 0
+        ? 'Playing now.'
+        : `Waiting behind ${ahead} ${ahead === 1 ? 'message' : 'messages'}.`
+    },
     async list(agent: CallerAgent | undefined, search: string | undefined, signal: AbortSignal) {
       const voices = await api.voices(key(), signalFor(signal), search)
       return voices.map((voice) => {
@@ -117,7 +112,11 @@ export function speechService(
         ...(sharedWith > 0 && { sharedWithAgents: sharedWith }),
       }
     },
-    speak(agent: CallerAgent, text: string, signal: AbortSignal) {
+    /**
+     * Answers only when the message has been played to its end, or throws why it was not, so an
+     * agent can tell the person the truth without asking again. A stopped call drops the message.
+     */
+    async speak(agent: CallerAgent, text: string, signal: AbortSignal) {
       // Without a key no voice can be found either, so that is said first.
       key()
       const choice = store.choice(agent.slug)
@@ -125,7 +124,24 @@ export function speechService(
         throw new SpeechError(
           `You are ${agent.name} (${agent.slug}). No voice chosen yet. Call list_voices, pick a voice whose labels and description fit you (one no agent uses comes first), then call choose_voice with its id and, if you like, a speed.`,
         )
-      return speak(choice.voiceId, text, signal, agent, choice.speed)
+      const { ahead, outcome, missingIntro } = await make(choice.voiceId, text, signal, {
+        agent,
+        speed: choice.speed,
+        stopped: signal,
+      })
+      const { introFailed } = await outcome
+      return {
+        voiceId: choice.voiceId,
+        made: 'Speech made by ElevenLabs.',
+        playback: 'Played to the end on the person’s computer.',
+        ...(ahead > 0 && {
+          waited: `It waited behind ${ahead} ${ahead === 1 ? 'message' : 'messages'} first.`,
+        }),
+        ...(missingIntro && {
+          intro: 'Intro not played. The built-in speech command is unavailable.',
+        }),
+        ...(introFailed && { intro: 'Intro not played. The built-in voice failed.' }),
+      }
     },
   }
 }
