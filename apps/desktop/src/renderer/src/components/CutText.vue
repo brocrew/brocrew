@@ -5,8 +5,9 @@ import PathsInText from './PathsInText.vue'
 
 /**
  * A command or a long text as far as it has room: its start, how many lines are missing, and its
- * end, since what a command does last can be what matters. Opened, all of it stands there, and it is never shorter than before: a second press on the same place
- * meets the text, not what stands below it.
+ * end, since what a command does last can be what matters. Opened, all of it stands there, and it
+ * is never shorter than before: a second press on the same place meets the text, not what stands
+ * below it.
  */
 const props = defineProps<{
   text: string
@@ -15,12 +16,17 @@ const props = defineProps<{
   lines?: number
 }>()
 
+/** Saying that lines are missing takes more room than two lines do. */
+const WORTH_HIDING = 3
+
 const emit = defineEmits<{ opened: [] }>()
 
 const frame = useTemplateRef<HTMLElement>('frame')
 const box = useTemplateRef<HTMLElement>('box')
 /** How many of its lines stand at the start and at the end, and how many are missing between. */
 const cut = ref<{ start: number; end: number; missing: number } | null>(null)
+/** Measured, and all of it may stand there. */
+const whole = ref(false)
 const opened = ref<string | null>(null)
 const tall = (lines: number): string => `calc(${String(lines)} * 1.45em)`
 
@@ -32,7 +38,9 @@ function measure(): void {
   const all = Math.ceil((el.scrollHeight - 1) / line)
   const shown = props.lines ?? Math.floor((window.innerHeight * 0.4) / line)
   const end = Math.min(3, shown >> 1)
-  cut.value = all > shown ? { start: shown - end, end, missing: all - shown } : null
+  const missing = all - shown
+  whole.value = missing < WORTH_HIDING
+  cut.value = whole.value ? null : { start: shown - end, end, missing }
 }
 
 function open(): void {
@@ -66,7 +74,7 @@ defineExpose({ box })
     <div
       ref="box"
       class="text"
-      :style="{ maxHeight: opened !== null ? 'none' : cut ? tall(cut.start) : undefined }"
+      :style="{ maxHeight: opened !== null || whole ? 'none' : cut ? tall(cut.start) : undefined }"
       data-cy="permission-detail"
     >
       <div><PathsInText :text="props.text" :found="props.found" /></div>
@@ -79,7 +87,7 @@ defineExpose({ box })
       @click="open"
     >
       <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
-      Show {{ cut.missing.toLocaleString() }} more {{ cut.missing === 1 ? 'line' : 'lines' }}
+      Show {{ cut.missing.toLocaleString() }} more lines
     </button>
     <!-- The same text at the same width, seen from its end. -->
     <div

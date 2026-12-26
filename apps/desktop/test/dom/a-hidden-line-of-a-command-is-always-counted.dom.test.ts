@@ -85,9 +85,8 @@ function saysWhatIsHidden(m: Mounted, where: string): number {
   }
   expect(more, `${where}: ${String(hidden)} lines are hidden without a word`).toBeDefined()
   expect(visible(more!), where).toBe(true)
-  expect(more!.textContent!.trim(), where).toBe(
-    `Show ${String(hidden)} more ${hidden === 1 ? 'line' : 'lines'}`,
-  )
+  expect(more!.textContent!.trim(), where).toBe(`Show ${String(hidden)} more lines`)
+  expect(hidden, `${where}: hiding so few takes more room than showing them`).toBeGreaterThan(2)
   return hidden
 }
 
@@ -176,4 +175,24 @@ it.each([
   item.request.detail = Array.from({ length: 5 }, () => COMMAND).join('\n')
   await settles()
   isWhole('opened, and longer since')
+})
+
+// Around the edge: 3 and 4 lines where little fits, and a line or two more than 40% of the window.
+it.each([
+  { where: 'a conversation', draw: inAConversation },
+  { where: 'Waiting on you', draw: onWaitingOnYou },
+])('$where: a line is only hidden where that makes room', async ({ where, draw }) => {
+  const rec = reactive(record([asks('ls'), waits])) as ReturnType<typeof record>
+  const { m, size } = await draw(rec, false)
+  const item = rec.transcript.items.find((one) => one.kind === 'permission')!
+  for (const height of [300, 420, 900]) {
+    await size(900, height)
+    let cut = 0
+    for (let count = 1; count <= 28; count += 1) {
+      item.request.detail = Array.from({ length: count }, (_, n) => `echo ${String(n)}`).join('\n')
+      await settles()
+      if (saysWhatIsHidden(m, `${where}, ${String(count)} lines at ${String(height)}`) > 0) cut += 1
+    }
+    expect(cut, `${where}: nothing was cut at ${String(height)}`).toBeGreaterThan(0)
+  }
 })
