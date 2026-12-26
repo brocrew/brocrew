@@ -9,8 +9,8 @@ import {
   pressInPlugins as press,
   switchOnProfile,
   waitFor,
-} from '../plugin-packaged/cdp.mjs'
-import { createProviderTurn } from '../plugin-packaged/browser-journey.mjs'
+} from './cdp.mjs'
+import { createProviderTurn } from './provider-turn.mjs'
 import { demand, listProfilesPrompt, readFile } from './contract.mjs'
 import { JOURNEY_PLUGINS } from './expected-plugins.mjs'
 import { startApp, requestQuit, finishQuitCleanly, samples } from './processes.mjs'

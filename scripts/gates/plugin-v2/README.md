@@ -6,6 +6,8 @@ The checkout HEAD must match `GITHUB_SHA`. That tested source SHA travels in `ob
 
 The run reads the public plugin list (`catalogue-v2.json`) once over HTTPS, downloads every archive the list has for this platform, and verifies them against what the list says. The list must carry exactly the plugins fixed for the platform in `expected-plugins.mjs` (Mac: Chrome, ElevenLabs, Google and WhatsApp; Windows: Chrome, ElevenLabs and WhatsApp); a missing or unexpected plugin fails the run by name. The packaged app is driven through Chrome and WhatsApp on both. The versions, authors and permissions the Review must show come from that read. The packaged app then reads the same public list itself. In it, each plugin is reviewed, cancelled with nothing installed, refused with stale consent, confirmed, running, restarted, configured (WhatsApp's Configure page shows it not linked) and removed. Native details, the package's binding to the built bundles and process closure stay required. Child output goes unchanged to stderr, so staging stdout can carry its control directory.
 
+The Chrome review creates and enables a profile. It checks the profile and exact test data in its profile and download folders after restart, while the plugin is uninstalled and again after reinstall. A second live workspace joins the same service. Scripted agents in both workspaces call the installed Chrome package through their normal tool routes and return the enabled profile in their transcripts. The original workspace remains connected to the same service after the second quits.
+
 The Windows job also runs the controlled main-app reload journey; see `RELOAD-PREVIEW.md`.
 
 Validate a downloaded summary against the tested source SHA:

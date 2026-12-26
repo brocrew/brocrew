@@ -33,7 +33,6 @@
         "scripts/draft-survives-a-restart-probe.mjs",
         "scripts/drop-hazard-probe.mjs",
         "scripts/engine-check.mjs",
-        "scripts/gates/plugin-packaged/owner.mjs",
         "scripts/gates/plugin-v2/controls.test.mjs",
         "scripts/gates/plugin-v2/native-dependency.test.mjs",
         "scripts/gates/plugin-v2/owner.mjs",

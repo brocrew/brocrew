@@ -17,7 +17,7 @@ import {
 import { serviceHeldByApp, serviceStopsAfterQuit, closeAfterFailure } from './service-contract.mjs'
 import { assertAccessLabels, requireChromeData } from './journey.mjs'
 import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
-import { pressInPlugins } from '../plugin-packaged/cdp.mjs'
+import { pressInPlugins } from './cdp.mjs'
 import { stageSource } from './staging.mjs'
 import { esbuildInvocation, nativeEsbuildTarget } from './tool-entry.mjs'
 import { fileURLToPath } from 'node:url'

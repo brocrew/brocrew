@@ -1,7 +1,7 @@
 // Source-only composition; no module is imported or app launched by this file.
 import fs from 'node:fs'
 import path from 'node:path'
-import { projectBuild } from '../plugin-packaged/contract.mjs'
+import { projectBuild } from './project-build.mjs'
 import { demand, once, hash, readFile, below } from './contract.mjs'
 import { authorizeReloadRequest } from './reload-authorize.mjs'
 
@@ -38,21 +38,10 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
     originals.get(compositionPath) ?? null,
     appData,
     browser,
+    repo,
   )
   let entry = projected.entry
   let composition = projected.composition ?? entry
-  const provider = path.join(
-    path.dirname(appData),
-    'repo/scripts/gates/plugin-packaged/provider-fixture.mjs',
-  )
-  // projectBuild assumes a repo sibling; this dedicated clone binds its actual path explicitly.
-  composition = once(
-    composition,
-    JSON.stringify(provider),
-    JSON.stringify(
-      path.join(repo, 'scripts/gates/plugin-packaged/provider-fixture.mjs').replaceAll('\\', '/'),
-    ),
-  )
   const reloadRuntime = `(provider === 'claude' ? createReloadGateRuntime({ownedRoot:${JSON.stringify(root)}}) : (()=>{throw new Error('Reload gate is Claude only')})())`
   // A session's runtime comes from the provider's launch preparation, so that is where the
   // reload runtime goes in.
@@ -74,11 +63,6 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
       "import { RuntimeHost } from './runtime/runtime-host'",
       `${reloadImports}import { RuntimeHost } from './runtime/runtime-host'`,
     )
-  entry = once(
-    entry,
-    `            /* packaged-plugin-gate-only */ fixtureSource: ${JSON.stringify(path.join(appData, 'repo-fixture'))},\n`,
-    '',
-  )
   entry = once(
     entry,
     'let host: RuntimeHost | null = null',

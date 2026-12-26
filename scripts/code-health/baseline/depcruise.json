@@ -8,6 +8,5 @@
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../packages/runtime/src/internal/async-queue.ts",
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/main-app-controller.mjs|../../../apps/desktop/src/main/runtime/runtime-host.ts",
   "not-to-unresolvable|scripts/recovery-real-entry-check.mjs|electron",
-  "not-to-unresolvable|scripts/test/plugin-packaged-browser.test.mjs|playwright-core",
   "not-to-unresolvable|scripts/test/windows-signing.test.mjs|electron-updater/out/NsisUpdater.js"
 ]
