@@ -72,8 +72,17 @@ type ManagedPluginLaunchObservation = {
   readonly failureStage?: PluginFailureStage
   readonly discovery?: ManagedPluginDiscovery
 }
+type PermissionRequest = Extract<RuntimeEvent, { type: 'permission_request' }>
 export interface ManagedPluginAttachmentSource {
   observe?(event: ManagedPluginLaunchObservation): void
+  /**
+   * What the plugin says a question's tool does, for the question to say it in plain words.
+   * `undefined` for anything but a tool of these `servers`, and where the plugin says nothing.
+   */
+  wantsTo?(
+    asked: PermissionRequest,
+    servers: readonly ManagedPluginMcpServer[],
+  ): Promise<string | undefined>
   read(): Promise<ManagedPluginAttachment>
   close(): Promise<void>
 }
@@ -114,6 +123,52 @@ async function bounded<T>(
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', stop)
+  }
+}
+/**
+ * What a provider says, in its order. A question waits here for its plugin's words, and what comes
+ * after it waits behind it, so the provider itself is never held up.
+ */
+class SaidInOrder {
+  private held: { asked: PermissionRequest; behind: RuntimeEvent[]; wait: AbortController } | null =
+    null
+
+  constructor(
+    private readonly out: AsyncQueue<RuntimeEvent>,
+    private readonly wordsFor: (
+      asked: PermissionRequest,
+    ) => Promise<string | undefined> | undefined,
+  ) {}
+
+  say(event: RuntimeEvent): void {
+    if (this.held) {
+      this.held.behind.push(event)
+      return
+    }
+    const words = event.type === 'permission_request' ? this.wordsFor(event) : undefined
+    if (event.type !== 'permission_request' || !words) {
+      this.out.push(event)
+      return
+    }
+    const held = { asked: event, behind: [] as RuntimeEvent[], wait: new AbortController() }
+    this.held = held
+    void bounded(words, held.wait.signal)
+      .catch(() => undefined)
+      .then((wantsTo) => {
+        if (this.held !== held) return
+        this.held = null
+        this.out.push(wantsTo === undefined ? event : { ...event, wantsTo })
+        for (const one of held.behind) this.say(one)
+      })
+  }
+
+  /** Nothing waits any longer: the question goes on as it came, and all behind it. */
+  letGo(): void {
+    const { held } = this
+    if (!held) return
+    this.held = null
+    held.wait.abort()
+    for (const one of [held.asked, ...held.behind]) this.out.push(one)
   }
 }
 /** One attachment source per provider incarnation. No provider-home writes or person surface. */
@@ -295,6 +350,7 @@ export function withManagedPluginAttachments(
         settings.planModeEnded = value === false
       } else settings[field] = value
     }
+    const said = new SaidInOrder(events, (asked) => source.wantsTo?.(asked, attachment.servers))
     let lettingGo: Promise<unknown> | undefined
     const letGoOfPlugins = () => (lettingGo ??= bounded(source.close()).catch(() => undefined))
     function listen(handle: SessionHandle) {
@@ -317,7 +373,7 @@ export function withManagedPluginAttachments(
                 (event.type === 'status' && event.state === 'working')
               )
                 providerActive = true
-              events.push(event)
+              said.say(event)
             }
         } catch (error) {
           // The provider's normalized events own its error reporting. A lost link to its host is
@@ -327,10 +383,14 @@ export function withManagedPluginAttachments(
           if (current === generation && error instanceof RemoteSessionDisconnected) {
             const { letsGoWithItsCalls } = handle as Partial<RemoteCalls>
             if (letsGoWithItsCalls?.call(handle, letGoOfPlugins) !== true) void letGoOfPlugins()
+            said.letGo()
             events.fail(error)
           }
         } finally {
-          if (current === generation) events.close()
+          if (current === generation) {
+            said.letGo()
+            events.close()
+          }
         }
       })()
     }
@@ -495,7 +555,8 @@ export function withManagedPluginAttachments(
                         throw error
                       }
                     }
-                    // The old provider's end is not this conversation's end.
+                    // The old provider's end is not this conversation's end; what it said still counts.
+                    said.letGo()
                     generation++
                     await ownership
                       .retire(inner)
@@ -616,6 +677,7 @@ export function withManagedPluginAttachments(
         if (key === 'interrupt')
           return async (...args: Parameters<SessionHandle['interrupt']>) => {
             pending?.abort()
+            said.letGo()
             return inner.interrupt(...args)
           }
         if (key === 'close')
@@ -630,6 +692,7 @@ export function withManagedPluginAttachments(
               } finally {
                 ownership.seal()
                 await letGoOfPlugins()
+                said.letGo()
                 events.close()
               }
             })())

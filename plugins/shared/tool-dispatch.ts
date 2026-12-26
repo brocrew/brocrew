@@ -6,8 +6,18 @@ export class PublicToolError extends Error {}
  * to copy such a file over for an agent on another machine; no other reader.
  */
 export const FILE_FIELDS_META = 'brocrewFileFields'
-export const fileFieldsMeta = (fields?: readonly string[]) =>
-  fields?.length ? { _meta: { [FILE_FIELDS_META]: [...fields] } } : {}
+/**
+ * What a call of the tool does, in plain words that complete "BroBot wants to". BroCrew reads it from
+ * the tool list for the question it asks a person; without it, the question names the tool.
+ */
+export const WANTS_TO_META = 'brocrewWantsTo'
+/** What a tool's place in the list says to BroCrew alone, beside its name and arguments. */
+export const notesForTheApp = (wantsTo: string | undefined, files?: readonly string[]) => ({
+  _meta: {
+    ...(wantsTo === undefined ? {} : { [WANTS_TO_META]: wantsTo }),
+    ...(files?.length ? { [FILE_FIELDS_META]: [...files] } : {}),
+  },
+})
 export interface ToolDefinition {
   name: string
   description: string

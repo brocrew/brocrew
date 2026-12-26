@@ -5,10 +5,16 @@ import type { CallReceipts } from '../../shared/call-receipts.js'
 import { callerAgent, type CallerAgent } from '../../shared/conversation-messages.js'
 import { numberArgError, stringArgError } from '../../shared/scalar-arguments.js'
 import { stringProperty } from '../../shared/schema-property.js'
-import { dispatchTool, toolServerCore, type ToolDefinition } from '../../shared/tool-dispatch.js'
+import {
+  dispatchTool,
+  notesForTheApp,
+  toolServerCore,
+  type ToolDefinition,
+} from '../../shared/tool-dispatch.js'
 import { SpeechError } from './elevenlabs.js'
 import { SPEED, type speechService } from './speech.js'
 import type { voiceStore } from './state.js'
+import { WANTS_TO } from './wants-to.js'
 
 type Speech = ReturnType<typeof speechService>
 const schema = (
@@ -82,7 +88,10 @@ export function createToolServer(
       run: (agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
         speech.speak(agent, args.text as string, signal),
     },
-  ]
+  ].map((tool) => ({
+    ...tool,
+    definition: { ...tool.definition, ...notesForTheApp(WANTS_TO[tool.definition.name]) },
+  }))
   const core = toolServerCore(tools, receipts, (params, own) =>
     dispatchTool(tools, params.name, params.arguments, async (tool, args) => {
       const caller = callerAgent(params._meta)

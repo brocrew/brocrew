@@ -911,3 +911,88 @@ it.each([undefined, false] as const)(
     }
   },
 )
+
+const asked = { type: 'permission_request', id: 'one', action: 'fictional' } as RuntimeEvent
+const resolved = { type: 'request_resolved', id: 'one' } as RuntimeEvent
+/** A conversation whose plugin's words never come, with a question and its end behind it. */
+async function askedWithoutWords() {
+  const f = fixture()
+  f.source.wantsTo = vi.fn(() => new Promise<string>(() => {}))
+  const handle = await f.runtime.start(initial)
+  const got: RuntimeEvent[] = []
+  const heard = (async () => {
+    for await (const event of handle.events()) got.push(event)
+  })()
+  const provider = f.opened[0]!
+  provider.queue.push(asked)
+  provider.queue.push(resolved)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(got).toEqual([])
+  return { ...f, handle, provider, got, heard }
+}
+
+it('a question waits for its plugin’s words only so long, then goes on as it came, in its order', async () => {
+  vi.useFakeTimers()
+  const { handle, got, source } = await askedWithoutWords()
+  await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS - 2)
+  expect(got).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(got).toEqual([asked, resolved])
+  expect(source.wantsTo).toHaveBeenCalledExactlyOnceWith(asked, [route])
+  await handle.close()
+})
+
+it('questions wait one after the other, and nothing passes them', async () => {
+  const f = fixture()
+  const words = [deferred<string>(), deferred<string>()]
+  const second = { ...asked, id: 'two' } as RuntimeEvent
+  f.source.wantsTo = vi.fn(({ id }) => words[id === 'one' ? 0 : 1]!.promise)
+  const handle = await f.runtime.start(initial)
+  for (const event of [asked, second, resolved]) f.opened[0]!.queue.push(event)
+  const events = handle.events()[Symbol.asyncIterator]()
+  words[0]!.resolve('open a page')
+  expect((await events.next()).value).toEqual({ ...asked, wantsTo: 'open a page' })
+  words[1]!.resolve('close a page')
+  expect((await events.next()).value).toEqual({ ...second, wantsTo: 'close a page' })
+  expect((await events.next()).value).toEqual(resolved)
+  await handle.close()
+})
+
+const ending = { type: 'turn', state: 'interrupted' } as unknown as RuntimeEvent
+it('a Stop ends the wait at once, and the end of the turn follows', async () => {
+  vi.useFakeTimers()
+  const { handle, provider, got } = await askedWithoutWords()
+  vi.mocked(provider.handle.interrupt).mockImplementation(async () => provider.queue.push(ending))
+  await handle.interrupt()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(got).toEqual([asked, resolved, ending])
+  await handle.close()
+})
+
+it.each(['closed', 'ended by its provider'])(
+  'a conversation %s during the wait keeps the question and its own end',
+  async (how) => {
+    vi.useFakeTimers()
+    const { handle, provider, got, heard } = await askedWithoutWords()
+    provider.close.mockImplementation(async () => {
+      provider.queue.push(ending)
+      provider.queue.close()
+    })
+    if (how === 'closed') await handle.close()
+    else await provider.handle.close()
+    await heard
+    expect(got).toEqual([asked, resolved, ending])
+    await handle.close()
+  },
+)
+
+it('a provider replaced during the wait loses nothing it said', async () => {
+  vi.useFakeTimers()
+  const { handle, got, change, opened } = await askedWithoutWords()
+  change({ revision: 'next', servers: [{ ...route, capability: 'b'.repeat(64) }] })
+  await handle.send('the next message')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(opened).toHaveLength(2)
+  expect(got.slice(0, 2)).toEqual([asked, resolved])
+  await handle.close()
+})
