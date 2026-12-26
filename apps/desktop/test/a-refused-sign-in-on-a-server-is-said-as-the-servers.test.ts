@@ -42,7 +42,7 @@ async function shown(provider: 'claude' | 'codex', events: readonly RuntimeEvent
     for (const row of rows) applyEvent(state, transcriptMessageForDisplay(row, provider).event)
     return state.items
       .filter((item): item is NoticeItem => item.kind === 'notice')
-      .map(({ text }) => text)
+      .map(({ text, detail }) => (detail === undefined ? text : `${text} / Details: ${detail}`))
   } finally {
     await app.recordOpenForQuit()
     await app.closeAll()
@@ -71,3 +71,25 @@ it('claude: its own words where the agent host kept them, since no account was r
   }
   expect(await shown('claude', [said])).toEqual([message])
 })
+
+it.each(['auth', 'auth_stale'] as const)(
+  'claude, %s: a refused key says what to do on the server, with Claude’s words under Details',
+  async (cause) => {
+    const message = 'Fictional: Invalid API key · Fix external API key'
+    const said: RuntimeEvent = {
+      type: 'error',
+      message,
+      fatal: false,
+      cause,
+      presentation: {
+        message: 'Key refused. Replace it on the server.',
+        details: message,
+        level: 'error',
+        repeat: 'same-message-once',
+      },
+    }
+    expect(await shown('claude', [said, said])).toEqual([
+      `Key refused. Replace it on the server. / Details: ${message}`,
+    ])
+  },
+)

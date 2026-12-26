@@ -91,7 +91,17 @@ it.each([
   {
     keySource: 'ANTHROPIC_API_KEY',
     says: 'Invalid API key · Fix external API key',
-    shown: { message: 'Invalid API key · Fix external API key', providersWords: true },
+    shown: {
+      message: 'Key refused. Replace it on the server.',
+      details: 'Invalid API key · Fix external API key',
+      level: 'error',
+      repeat: 'same-message-once',
+    },
+  },
+  {
+    keySource: 'ANTHROPIC_API_KEY',
+    says: 'Fictional: your organization has been disabled.',
+    shown: { message: 'Fictional: your organization has been disabled.', providersWords: true },
   },
 ])(
   'words a refused request by what was refused: $keySource, $says',
