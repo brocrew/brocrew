@@ -1,26 +1,42 @@
-import { watch } from 'vue'
+import { nextTick, watch } from 'vue'
 
 /**
  * A button turned off while its own action runs drops focus. It gets focus back once the action is
- * over, unless focus has moved on. `meanwhile` names a control to hold focus until then.
+ * over, unless focus has moved on. `meanwhile` names a control to hold focus until then, and
+ * `afterwards` the one that takes it when the button is no longer in view by then.
  */
-export function useFocusKept(busy: () => boolean, meanwhile?: () => HTMLElement | null): void {
+export function useFocusKept(
+  busy: () => boolean,
+  {
+    meanwhile,
+    afterwards = () => null,
+  }: { meanwhile?: () => HTMLElement | null; afterwards?: () => HTMLElement | null } = {},
+): void {
   let pressed: HTMLButtonElement | null = null
-  // Before the redraw, while the button that was pressed still has focus.
-  watch(busy, (now) => {
-    if (now && document.activeElement instanceof HTMLButtonElement) pressed = document.activeElement
-  })
+  // At once: any redraw, another component's too, may turn the pressed button off.
+  watch(
+    busy,
+    (now) => {
+      if (now && document.activeElement instanceof HTMLButtonElement)
+        pressed = document.activeElement
+    },
+    { flush: 'sync' },
+  )
   watch(
     busy,
     (now) => {
       if (pressed === null) return
-      const dropped = document.activeElement === document.body
+      const dropped = () => document.activeElement === document.body
       if (now) {
-        if (dropped) meanwhile?.()?.focus()
+        if (dropped()) meanwhile?.()?.focus()
         return
       }
-      if (dropped && pressed.isConnected) pressed.focus()
+      const last = pressed
       pressed = null
+      // What `v-show` brings back can take focus only once the whole redraw is over.
+      void nextTick(() => {
+        if (dropped()) (last.checkVisibility() ? last : afterwards())?.focus()
+      })
     },
     { flush: 'post' },
   )
