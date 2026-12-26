@@ -6,6 +6,10 @@ export const TARGET_PLUGINS = Object.freeze({
   'win32/x64': Object.freeze(['chrome', 'elevenlabs', 'whatsapp']),
 })
 
+// What the network step calls its request for the public list. The step that notes the requests and
+// the one that checks the notes both read it here, so they cannot disagree.
+export const LIST_REQUEST = 'list'
+
 // The plugins the packaged app is driven through (review, install, configure, remove).
 export const JOURNEY_PLUGINS = Object.freeze(['chrome', 'whatsapp'])
 

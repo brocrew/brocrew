@@ -6,7 +6,7 @@ import { loadRepoPluginList } from '../../../apps/desktop/src/main/plugins/catal
 import { createRepoAwarePluginVerifier } from '../../../apps/desktop/src/main/plugins/package-verifier'
 import { pluginSha256 } from '../../../apps/desktop/src/main/plugins/package-digests'
 import { releaseDisclosure } from '../../../apps/desktop/src/main/plugins/mutation-disclosure'
-import { pluginSetFailure } from './expected-plugins.mjs'
+import { LIST_REQUEST, pluginSetFailure } from './expected-plugins.mjs'
 
 export async function networkProof(root: string, appVersion: string) {
   const target =
@@ -23,7 +23,7 @@ export async function networkProof(root: string, appVersion: string) {
     bytes: number
     sha256: string
   }[] = []
-  let request = 'list'
+  let request: string = LIST_REQUEST
   // Passive observation only. Return the SAME response/body, without following a redirect here.
   globalThis.fetch = async (input, init) => {
     const response = await native(input, init)

@@ -9,7 +9,7 @@ export const once = (text, before, after) => {
   return text.replace(before, after)
 }
 import { readOwnedFile } from './owned-files.mjs'
-import { JOURNEY_PLUGINS, pluginSetFailure } from './expected-plugins.mjs'
+import { JOURNEY_PLUGINS, LIST_REQUEST, pluginSetFailure } from './expected-plugins.mjs'
 export const readFile = (file, maximum = 16 * 1024 * 1024) => readOwnedFile(file, maximum)
 export function below(root, child) {
   const relative = path.relative(root, child)
@@ -61,7 +61,7 @@ export function networkReceipt(net) {
   const [os, cpu] = (target ?? '').split('/')
   const setFailure = pluginSetFailure(os, cpu, ids)
   if (setFailure) throw new Error(setFailure)
-  const requests = ['v1', 'v2', ...ids]
+  const requests = [LIST_REQUEST, ...ids]
   demand(Array.isArray(net.hops) && net.hops.length >= 4 && net.hops.length <= 32)
   for (const hop of net.hops) {
     demand(Object.keys(hop).sort().join(',') === 'host,request,status')
