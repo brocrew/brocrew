@@ -99,12 +99,13 @@ async function waitPage(w, ms = 90000) { const t = Date.now(); while (Date.now()
 // ---- Settings, as a person uses it
 const lib = `const w=(ms)=>new Promise(r=>setTimeout(r,ms)); const btn=(t,root=document)=>[...root.querySelectorAll("button")].find(x=>x.innerText.trim()===t||x.getAttribute("aria-label")===t); const panel=()=>document.querySelector("[role=tabpanel]"); const card=(n)=>{const h=[...panel().querySelectorAll("*")].find(e=>e.childElementCount===0&&e.textContent.trim()===n); let c=h; while(c && !c.querySelector("button")) c=c.parentElement; return c}; const flat=(e=document.body)=>e.innerText.split(String.fromCharCode(10)).filter(Boolean).join(" | ");`
 const run = (w, body, ms, pick) => js(w, `(async()=>{${lib} ${body}})()`, ms, pick)
-const openPlugins = (w) => run(w, `for(let i=0;i<100;i++){ if(/Search plugins/.test(panel()?.innerText??"")) return true; const tab=[...document.querySelectorAll("[role=tab]")].find(t=>t.innerText==="Plugins"); if(tab) tab.click(); else if(!btn("Settings")) btn("Expand the menu")?.click(); else btn("Settings").click(); await w(200)} return false`)
+const onPlugins = '!!document.querySelector("[role=tabpanel] input[placeholder=\\"Search plugins\\"]")'
+const openPlugins = (w) => run(w, `for(let i=0;i<100;i++){ if(${onPlugins}) return true; const tab=[...document.querySelectorAll("[role=tab]")].find(t=>t.innerText==="Plugins"); if(tab) tab.click(); else if(!btn("Settings")) btn("Expand the menu")?.click(); else btn("Settings").click(); await w(200)} return false`)
 const NAMES = ['Chrome', 'WhatsApp', 'Google', 'ElevenLabs']
 async function cards(w) {
-  const t = await js(w, 'document.querySelector("[role=tabpanel]")?.innerText ?? ""', 4000)
-  if (!/Search plugins/.test(t)) return null
-  const lines = t.split('\n').map((l) => l.trim()).filter(Boolean)
+  const t = await js(w, `${onPlugins} ? document.querySelector("[role=tabpanel]").innerText : ""`, 4000)
+  if (!t) return null
+  const lines = t.split('\n').map((l) => l.trim()).filter((l) => l && !/^Lets agents /.test(l))
   const out = {}
   for (let i = 0; i < lines.length; i++) if (NAMES.includes(lines[i])) {
     let j = i + 1; const rest = []
@@ -198,7 +199,7 @@ async function makeUpdatesWait(which, names, label, plain) {
     await sleep(1000)
   }
   await sleep(20000)
-  c = await cards(WS.default)
+  c = (await cards(WS.default)) ?? {}
   say(`${label}: updates waiting: ${names.map((n) => `${n}=${c[n]?.split(' / ').slice(0, 2).join(' ')}`).join('; ')}; new archive downloads ${downloads() - before}`)
   await shot(WS.default, label)
   return title
