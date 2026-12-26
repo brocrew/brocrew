@@ -45,8 +45,16 @@ export function useServerSignIn(
   })
   const access = shallowRef<ProviderAccess | null>(null)
   // One watch opens it and asks, so nothing known from before is shown as if it had just been said.
+  // A provider goes on trying after it has said a refusal, and the server holds the sign-in refused
+  // only once the turn has ended: it is asked again then.
   watch(
-    () => [answers.value?.id, refusedMessage.value ?? refused(), record().sessionId] as const,
+    () =>
+      [
+        answers.value?.id,
+        refusedMessage.value ?? refused(),
+        record().sessionId,
+        record().control.status === 'working',
+      ] as const,
     ([id, refusal], before) => {
       const of = answers.value
       if (id !== before?.[0])

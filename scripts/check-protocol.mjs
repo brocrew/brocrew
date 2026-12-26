@@ -11,8 +11,8 @@
  * install. It exits 0 with a SKIP notice when the bundled binary is unavailable (another
  * platform, optional deps skipped); a genuine drift is always a non-zero exit.
  *
- * It also asserts that the bundled program still holds the one sentence of Codex's the product
- * matches (`CODEX_SIGN_IN_REFUSED_AT_ROUTING`), so a change is found here.
+ * It also asserts that the bundled program still holds the sentences of Codex's the product
+ * matches, so a change is found here.
  *
  * The generation flags are load-bearing and verified byte-identical for 0.160.0:
  *   --experimental   emits the experimental surface we vendor (without it, 7 vendored types
@@ -25,10 +25,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {
-  theProgramStillSays,
-  theSentenceCodexRefusesASignInWith,
-} from './lib/a-sentence-codex-says.mjs'
+import { theProgramStillSays, theSentencesCodexIsKnownBy } from './lib/a-sentence-codex-says.mjs'
 import { protocolCodexBinary } from './lib/bundled-codex.mjs'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -50,18 +47,19 @@ if (probe.error || probe.status !== 0) {
 }
 const cliVersion = probe.stdout.trim()
 
-// Codex gives one refusal no type, so the product matches its sentence. A Codex that words it
+// Codex gives two refusals no type, so the product matches their sentences. A Codex that words one
 // differently would leave a refused sign-in unrecognised, so that is a failed update, said here.
-const sentence = theSentenceCodexRefusesASignInWith(
+const program = readFileSync(codex)
+for (const { name, sentence } of theSentencesCodexIsKnownBy(
   readFileSync(join(repoRoot, 'packages/runtime/src/codex/auth-probe.ts'), 'utf8'),
-)
-if (!theProgramStillSays(readFileSync(codex), sentence)) {
+)) {
+  if (theProgramStillSays(program, sentence)) continue
   console.error(
     `protocol:check FAILED — the bundled ${cliVersion} no longer holds the sentence BroBot ` +
       `recognises a refused sign-in by:\n  ${sentence}\n` +
-      'Read app-server/src/request_processors/account_processor/workspace_routing.rs at the new\n' +
-      'tag, and change CODEX_SIGN_IN_REFUSED_AT_ROUTING in packages/runtime/src/codex/auth-probe.ts\n' +
-      'to what Codex says now.',
+      'Read app-server/src/request_processors/account_processor/workspace_routing.rs and\n' +
+      `login/src/auth/manager.rs at the new tag, and change ${name} in\n` +
+      'packages/runtime/src/codex/auth-probe.ts to what Codex says now.',
   )
   process.exit(1)
 }

@@ -2,10 +2,48 @@ import type { ClaudeAuthTokenProviderAsync } from './auth'
 import type { ClaudeStart } from './start'
 import type { RuntimeEvent } from '../events'
 
-export function providerSignInWords(event: RuntimeEvent): RuntimeEvent {
-  return event.type === 'error' && (event.cause === 'auth' || event.cause === 'auth_stale')
-    ? { ...event, presentation: { message: event.message, providersWords: true } }
-    : event
+/** How Claude begins to say that nobody is signed in. */
+const NOBODY_SIGNED_IN = 'Not logged in'
+
+/** Said in their place: `/login`, which Claude goes on to advise, cannot be run from BroCrew. */
+const SIGN_IN_ON_THIS_SERVER =
+  "Claude isn't signed in on this server. Settings → Providers shows how to sign in."
+
+/** How Claude begins to say that the key it runs on is refused. */
+const KEY_NOT_TAKEN = 'Invalid API key'
+
+/** Said in their place: the key is one put on the server, outside BroCrew. */
+const SERVER_KEY_REFUSED = 'Key refused. Replace it on the server.'
+
+/**
+ * What a server says of a request refused where no account sign-in was: that nobody is signed in,
+ * or that its key is refused, or Claude's own words for anything else said where it runs on a key.
+ * The app words a refused sign-in, for every provider.
+ */
+export function providerSignInWords(event: RuntimeEvent, onItsOwnKey: boolean): RuntimeEvent {
+  if (event.type !== 'error' || (event.cause !== 'auth' && event.cause !== 'auth_stale'))
+    return event
+  if (event.message.startsWith(NOBODY_SIGNED_IN))
+    return {
+      ...event,
+      presentation: {
+        message: SIGN_IN_ON_THIS_SERVER,
+        level: 'error',
+        repeat: 'same-message-once',
+      },
+    }
+  if (!onItsOwnKey) return event
+  return {
+    ...event,
+    presentation: event.message.startsWith(KEY_NOT_TAKEN)
+      ? {
+          message: SERVER_KEY_REFUSED,
+          details: event.message,
+          level: 'error',
+          repeat: 'same-message-once',
+        }
+      : { message: event.message, providersWords: true },
+  }
 }
 
 export async function rejectedCredentialCause(

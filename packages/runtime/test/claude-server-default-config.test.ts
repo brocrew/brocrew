@@ -73,6 +73,65 @@ it('launches through the host with the server Claude config and relays its messa
   }
 })
 
+it.each([
+  {
+    keySource: 'none',
+    says: 'Failed to authenticate. OAuth token has been revoked.',
+    shown: undefined,
+  },
+  {
+    keySource: 'none',
+    says: 'Not logged in · Please run /login',
+    shown: {
+      message: "Claude isn't signed in on this server. Settings → Providers shows how to sign in.",
+      level: 'error',
+      repeat: 'same-message-once',
+    },
+  },
+  {
+    keySource: 'ANTHROPIC_API_KEY',
+    says: 'Invalid API key · Fix external API key',
+    shown: {
+      message: 'Key refused. Replace it on the server.',
+      details: 'Invalid API key · Fix external API key',
+      level: 'error',
+      repeat: 'same-message-once',
+    },
+  },
+  {
+    keySource: 'ANTHROPIC_API_KEY',
+    says: 'Fictional: your organization has been disabled.',
+    shown: { message: 'Fictional: your organization has been disabled.', providersWords: true },
+  },
+])(
+  'words a refused request by what was refused: $keySource, $says',
+  async ({ keySource, says, shown }) => {
+    const { root, profile, fake, options, runtime } = server()
+    const handle = await runtime.start({ cwd: root, providerHome: profile })
+    const events: RuntimeEvent[] = []
+    const consumed = collect(handle, events)
+    try {
+      fake.emit({ ...init(options[0]!.sessionId!, root), apiKeySource: keySource })
+      fake.emit({
+        type: 'assistant',
+        message: {
+          role: 'assistant',
+          model: '<synthetic>',
+          content: [{ type: 'text', text: says }],
+        },
+        error: 'authentication_failed',
+      })
+      await consumed
+      const refused = events.find((event) => event.type === 'error')
+      expect(refused).toMatchObject({ message: says, cause: 'auth_stale' })
+      expect(refused?.type === 'error' && refused.presentation).toEqual(shown)
+    } finally {
+      fake.end()
+      await handle.close()
+    }
+  },
+)
+
 it.each([false, true])(
   'resumes in Claude effective home (inherited config: %s)',
   async (inherited) => {

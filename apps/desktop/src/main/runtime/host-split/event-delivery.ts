@@ -114,6 +114,7 @@ interface EventDeliveryHost {
   takeTheLevels(session: HostedSession, event: RuntimeEvent): void
   takeTheUsage(session: HostedSession, event: ProviderUsageEvent): void
   takeWhatItsStopEnded(session: HostedSession, event: Extract<RuntimeEvent, { type: 'turn' }>): void
+  stopNowIfIdle(conversation: string, why: string): boolean
   tellItWhatCompactedIt(session: HostedSession, request: CompactionRequest): void
   tellWhoeverGaveTheWork(holder: string, happened?: number): void
   theOpenTurnOf(session: HostedSession): OpenTurn | null
@@ -441,7 +442,7 @@ export class EventDelivery {
     const at = happened ?? this.host.now()
     const wire = toWireEvent(
       session.provider,
-      ((event.type === 'error' && event.billingRefused === true) ||
+      ((event.type === 'error' && (event.billingRefused === true || event.cause !== undefined)) ||
         (event.type === 'turn' && event.refusedOver === 'version')) &&
         onAServer(session.connection)
         ? { ...event, onAServer: true }
@@ -589,6 +590,7 @@ export class EventDelivery {
       if (!endsOnlyProviderWork(event))
         keepGoing(() => this.host.settleUsageRefusableInput(session, event, at), undefined)
       if (event.state === 'completed') delete session.refusedUnsent
+      session.refusedOnItsServer = event.loginRefused === true && onAServer(session.connection)
       if (event.state === 'completed' || event.state === 'interrupted') {
         session.questionWakeDue = { at, completed: event.state === 'completed' }
       } else delete session.questionWakeDue
@@ -602,6 +604,9 @@ export class EventDelivery {
         if (wake !== undefined) this.host.wakeForOwedQuestions(session, wake)
         this.host.endItsOwnWordsAfterAStop(session)
         this.host.flushQueued(session)
+        // The next message starts it on the sign-in the server has by then.
+        if (session.refusedOnItsServer)
+          this.host.stopNowIfIdle(session.id, 'its server’s sign-in was refused')
       }
     }
     if (event.type === 'background_work') {

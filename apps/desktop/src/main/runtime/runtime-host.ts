@@ -5664,6 +5664,7 @@ export class RuntimeHost implements LiveHost {
       this.usageReadings.forgetTheUsageOfALogin(provider, changedKey),
     publishProviderLimitFactsSoon: () => this.providerLimitReads.publishProviderLimitFactsSoon(),
     letTheWakeUpsWaitingForItsKeyGo: (id) => this.letTheWakeUpsWaitingForItsKeyGo(id),
+    itsServerIsReady: (id) => this.serverConversations.itsServerIsReady(id),
     connectionFor: (provider, connectionId) => this.deps.door.chosen(provider, connectionId),
     logAuthDiagnostic: (verb, provider, error) =>
       this.teardown.logAuthDiagnostic(verb, provider, error),
@@ -8106,8 +8107,8 @@ export class RuntimeHost implements LiveHost {
     rememberLedgerOrdinal: (session, ordinal) =>
       this.registration.rememberLedgerOrdinal(session, ordinal),
     reopenForWhatWaits: (session) => this.reopenForWhatWaits(session),
-    retryAskRecording: (session, beforeAnotherRow) =>
-      this.askRecording.retryAskRecording(session, beforeAnotherRow),
+    stopNowIfIdle: (...args) => this.conversationIdle.stopNow(...args),
+    retryAskRecording: (...args) => this.askRecording.retryAskRecording(...args),
     routeRequest: (session, event, wire) =>
       this.questionDelivery.routeRequest(session, event, wire),
     sayWhatIsScheduled: (session, at, stated) => this.sayWhatIsScheduled(session, at, stated),
