@@ -215,31 +215,48 @@ it('does not dispatch later drag steps when the caller leaves during a held move
   expect(page.mouseCalls).toEqual([])
 })
 
-it('does not report a timed-out drag ended while its first move can still dispatch later steps', async () => {
+it('a drag whose first move hangs ends in time, and sends no later step once the move is through', async () => {
   const { h, page, tabId } = await setup()
-  const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
-  vi.spyOn(page.mouse, 'move').mockImplementationOnce(async () => {
-    entered.resolve()
-    await release.promise
-  })
+  vi.spyOn(page.mouse, 'move').mockImplementationOnce(() => release.promise)
   const mouse = createAgentChromeTools(h.deps).find((one) => one.definition.name === 'mouse')!
-  let settled = false
-  const pending = mouse
-    .execute({ tabId, action: 'drag', x: 1, y: 2, x2: 3, y2: 4, timeoutMs: 30 }, {})
-    .finally(() => {
-      settled = true
-    })
-  void pending.catch(() => {})
-  await entered.promise
-  try {
-    await new Promise((resolve) => setTimeout(resolve, 60))
-    expect(settled).toBe(false)
-  } finally {
-    release.resolve()
-  }
-  await expect(pending).rejects.toBeDefined()
+  await expect(
+    mouse.execute({ tabId, action: 'drag', x: 1, y: 2, x2: 3, y2: 4, timeoutMs: 30 }, {}),
+  ).rejects.toThrow('completion unknown')
+  release.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 20))
   expect(page.mouseCalls).toEqual([])
+})
+
+it('a drag that hangs with the button down lets go of it once the page goes on', async () => {
+  const { h, page, tabId } = await setup()
+  const release = Promise.withResolvers<void>()
+  vi.spyOn(page.mouse, 'down').mockImplementationOnce(() => release.promise)
+  const mouse = createAgentChromeTools(h.deps).find((one) => one.definition.name === 'mouse')!
+  await expect(
+    mouse.execute({ tabId, action: 'drag', x: 1, y: 2, x2: 3, y2: 4, timeoutMs: 30 }, {}),
+  ).rejects.toThrow('completion unknown')
+  release.resolve()
+  await vi.waitFor(() => expect(page.mouseCalls.map(([name]) => name)).toEqual(['move', 'up']))
+})
+
+it.each([
+  ['mouse', { action: 'click', x: 1, y: 2 }],
+  ['press_key', { key: 'Enter' }],
+  ['scroll', { dy: 100 }],
+])('%s on a page that never takes it ends in time, and the tab goes on', async (name, args) => {
+  const { h, page, tabId } = await setup()
+  const never = () => new Promise<never>(() => {})
+  vi.spyOn(page.mouse, 'click').mockImplementation(never)
+  vi.spyOn(page.mouse, 'wheel').mockImplementation(never)
+  vi.spyOn(page.keyboard, 'press').mockImplementation(never)
+  const tool = (one: string) =>
+    createAgentChromeTools(h.deps).find(({ definition }) => definition.name === one)!
+  await expect(tool(name).execute({ tabId, ...args, timeoutMs: 30 }, {})).rejects.toThrow(
+    'the page did not take the input within 1 s; completion unknown',
+  )
+  const next = await tool('evaluate').execute({ tabId, expression: '1', timeoutMs: 200 }, {})
+  expect(next.isError).not.toBe(true)
 })
 
 it('a click that fails after its checks passed says completion is unknown', async () => {

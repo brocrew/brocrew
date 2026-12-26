@@ -48,7 +48,7 @@ import {
 import type { ToolDef, ToolDeps } from './common.js'
 import { clickElement } from './clickInput.js'
 import { openTab } from './openTab.js'
-import { runMouseAction } from './mouseInput.js'
+import { runMouseAction, sendInput } from './mouseInput.js'
 import { buildFileToolDefs } from './fileTools.js'
 import { buildProfileToolDefs } from './profileTools.js'
 import { buildShowTabDefs } from './showTab.js'
@@ -541,10 +541,7 @@ export function buildToolDefs(): ToolDef[] {
               timeout: ms,
               signal: deps.signal,
             })
-          else {
-            deps.signal?.throwIfAborted()
-            await page.keyboard.press(a.key as string)
-          }
+          else await sendInput(() => page.keyboard.press(a.key as string), ms, deps.signal)
         })
         return withNotes({ ok: true }, notes)
       },
@@ -621,10 +618,8 @@ export function buildToolDefs(): ToolDef[] {
               timeout: ms,
               signal: deps.signal,
             })
-          if (a.dy !== undefined) {
-            deps.signal?.throwIfAborted()
-            await page.mouse.wheel(0, a.dy as number)
-          }
+          if (a.dy !== undefined)
+            await sendInput(() => page.mouse.wheel(0, a.dy as number), ms, deps.signal)
         })
         return withNotes({ ok: true }, notes)
       },
@@ -865,7 +860,11 @@ export function buildToolDefs(): ToolDef[] {
           throw new ToolError('button is only for click, double_click and drag')
         const button = (a.button as 'left' | 'right' | 'middle' | undefined) ?? 'left'
         const { notes } = await actOnTab(deps, a, ({ page }) =>
-          runMouseAction(page, action, x, y, x2, y2, button, timeoutOf(a), deps.signal),
+          sendInput(
+            (check) => runMouseAction(page, action, x, y, x2, y2, button, check),
+            timeoutOf(a),
+            deps.signal,
+          ),
         )
         return withNotes({ ok: true }, notes)
       },
