@@ -19,10 +19,15 @@ import { isSetUp, kindIdOf, kindViews, secretField, type RegisteredKind } from '
 import {
   addProviderConnection,
   addServerConnection,
+  givenHost,
   listProviderConnections,
   removeProviderConnection,
   updateProviderConnection,
 } from './records'
+import {
+  connectionIsRecorded,
+  removedServerHosts,
+} from '../database/sqlite/workspace/provider-connection-rows'
 import { whyNotAKey, type ApiKeys } from './secrets'
 
 /** The public face of the connections layer. */
@@ -52,6 +57,8 @@ interface Connections {
     },
   ): Promise<ConnectionView>
   remove(id: string, provider?: Provider): Promise<void>
+  /** Whether a conversation or an agent is on it. */
+  isRecorded(id: string): boolean
 }
 
 export {
@@ -88,7 +95,7 @@ export { weighedSignInCheck } from './sign-in-check'
 export type { ProviderAuthOps } from './auth-operations'
 export { claimedProgramLogin, type AdmittedSignIn, type ProgramLogin } from './sign-in-claims'
 export { ownStandingOf, type SavedKeys, type OwnStanding } from './saved-key-standing'
-export { aServerRuntime, type ServerLink } from './server-link'
+export { aServerRuntime, type ServerLink, type ServerLook } from './server-link'
 export { codexStartOnTheFolder } from './codex/subscription'
 export { codexSignInAsRead } from './codex/api-key'
 export { ProviderConnectionUnavailable }
@@ -211,7 +218,15 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
         )
         .map(view)
     },
-    kinds: (provider): readonly ConnectionKindView[] => kindViews(inputs.kinds, provider),
+    kinds: (provider): readonly ConnectionKindView[] => {
+      const suggestions = removedServerHosts(db, provider)
+      return kindViews(inputs.kinds, provider).map((kind) => ({
+        ...kind,
+        fields: kind.fields.map((field) =>
+          field.name === 'host' && suggestions.length > 0 ? { ...field, suggestions } : field,
+        ),
+      }))
+    },
     async add(input) {
       const { provider, name, kindId, fields } = input
       const registered = inputs.kinds.find(
@@ -234,11 +249,18 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
           ? undefined
           : registered.kind.modelUrl?.(change.fields.baseUrl)
       const endpointChanged = baseUrl !== undefined && baseUrl !== record.baseUrl
+      const typedHost = record.sshHost == null ? undefined : change.fields?.host
+      const sshHost = typedHost === undefined ? undefined : givenHost(typedHost)
       const key = change.fields && typedKey(registered, change.fields)
       // A key that is not one is said before the name is written.
       const notAKey = key ? whyNotAKey(key) : null
       if (notAKey !== null) throw new Error(notAKey)
-      if (change.name !== undefined || change.description !== undefined || endpointChanged) {
+      if (
+        change.name !== undefined ||
+        change.description !== undefined ||
+        endpointChanged ||
+        sshHost !== undefined
+      ) {
         record = updateProviderConnection(db, {
           provider: record.provider,
           connectionId: id,
@@ -246,6 +268,7 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
           description:
             change.description === undefined ? (record.description ?? null) : change.description,
           ...(baseUrl === undefined ? {} : { baseUrl }),
+          ...(sshHost === undefined ? {} : { sshHost }),
         })
       }
       if (endpointChanged) {
@@ -255,6 +278,7 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
       if (key) await saveKey(record, key)
       return view(record)
     },
+    isRecorded: (id) => connectionIsRecorded(db, id),
     async remove(id, provider) {
       await removeSaved(found(id, provider).provider, id)
       keys.refusals.forget(id)

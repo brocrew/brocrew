@@ -52,7 +52,7 @@ export function serverKindFixture(provider: Provider): ConnectionKindView {
     fields: [
       { name: 'host', label: 'Linux server', secret: false, placeholder: 'build-box or you@host' },
     ],
-    note: 'First run `ssh <server>` once in Terminal.',
+    note: 'Agents remember separately on each server. First run `ssh <server>` once in Terminal.',
     help: { label: 'Help', url: 'https://brocrew.app/help/remote-server' },
     signIn: false,
     actions: ['check', 'rename', 'remove'],

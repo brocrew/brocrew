@@ -169,6 +169,7 @@ export function fixture(
       | 'readSavedMethodsFor'
       | 'statesMoved'
       | 'turnsTheAppCut'
+      | 'providersMoved'
     > &
       Partial<Pick<RuntimeHostDeps, 'store'>> = {},
   ) =>
