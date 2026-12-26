@@ -45,6 +45,7 @@ async function draw(folders: readonly AgentOwnFolder[], over: Partial<StorageBri
   bridge = {
     ...emptyStorageOperations,
     freeSpace: async () => 3 * GiB,
+    nearlyFull: async () => false,
     measure: vi.fn(async () => ({
       totalBytes: 90 * GiB,
       freeBytes: 3 * GiB,

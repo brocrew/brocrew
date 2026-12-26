@@ -56,6 +56,7 @@ import { useSessionStore } from '../composables/useSessionStore'
 import { useSurface } from '../composables/useSurface'
 import AppTitleBar from './AppTitleBar.vue'
 import PausedStrip from './PausedStrip.vue'
+import DiskStrip from './DiskStrip.vue'
 import ConversationPane from './ConversationPane.vue'
 import MessageLinks from './MessageLinks.vue'
 import LinkedHistory from './LinkedHistory.vue'
@@ -627,6 +628,7 @@ onUnmounted(() => {
 
       <AppTitleBar :info="info" :error="infoError" />
       <PausedStrip />
+      <DiskStrip @open="openSettings('storage')" />
 
       <div class="shell" :data-rail="railFold.collapsed.value ? 'collapsed' : 'open'">
         <!-- ⛔ **`:agents` SURVIVES the AGENTS section that is gone** (570). `449` folds this roster
