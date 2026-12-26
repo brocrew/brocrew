@@ -318,6 +318,14 @@ describe('652 · a resume that needs no window', () => {
       if (handle?.checkSignIn === undefined) throw new Error('the woken handle has no latch')
 
       credentialGeneration++
+      // The app finds it moved where it always does, before a send, and refuses that send.
+      const { slots, turnGate } = host as unknown as {
+        slots: Map<string, { session: unknown }>
+        turnGate: { assertSignInCurrent(session: unknown, verb: 'send'): Promise<void> }
+      }
+      await expect(
+        turnGate.assertSignInCurrent(slots.get(worker)!.session, 'send'),
+      ).rejects.toThrow('sign-in it started with')
       expect(await handle.checkSignIn()).toBe(true)
 
       const claimed = host.claimSession(worker, window)
