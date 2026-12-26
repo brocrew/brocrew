@@ -235,9 +235,11 @@ async function setup() {
   const { default: d, second: s, third: t } = WS
   for (const w of all) fs.mkdirSync(w.dir, { recursive: true })
   fs.mkdirSync(H + '/Library/Keychains', { recursive: true }); fs.mkdirSync(H + '/Library/Preferences', { recursive: true })
-  const kc = H + '/Library/Keychains/login.keychain-db', k = { env: { HOME: H, PATH: env.PATH } }
-  sh('security', ['create-keychain', '-p', 'throwaway', kc], k); sh('security', ['set-keychain-settings', kc], k)
-  sh('security', ['list-keychains', '-d', 'user', '-s', kc], k); sh('security', ['default-keychain', '-d', 'user', '-s', kc], k); sh('security', ['unlock-keychain', '-p', 'throwaway', kc], k)
+  // A keychain of the lane's own for Chrome, so no dialog waits for anyone.
+  const kc = H + '/Library/Keychains/lane.keychain-db', k = { env: { HOME: H, PATH: env.PATH } }
+  for (const args of [['create-keychain', '-p', 'throwaway', kc], ['set-keychain-settings', kc], ['list-keychains', '-d', 'user', '-s', kc], ['default-keychain', '-d', 'user', '-s', kc], ['unlock-keychain', '-p', 'throwaway', kc]]) {
+    try { sh('security', args, k) } catch (e) { say(`lane keychain ${args[0]}: ${String(e.stderr).trim()}`) }
+  }
   fs.mkdirSync(BASE + '/desktop', { recursive: true })
   writeSettings(BASE + '/plugin-root-pins.json', { format: 1, selections: [{ workspace: s.dir, slot: s.slot }, { workspace: t.dir, slot: t.slot }] })
   for (const w of [s, t]) writeSettings(w.dir + '/plugin-root.json', { format: 1, slot: w.slot })
