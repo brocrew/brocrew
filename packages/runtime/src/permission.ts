@@ -132,6 +132,8 @@ export const permissionScopeSchema = z.object({
     .optional(),
   /** The adapter could not fully represent the request's scope, so the card is treated as broad. */
   underDisclosed: z.boolean(),
+  /** Whom a yes may also send the files a request names, where the adapter knows it. */
+  uploadsFilesTo: z.string().optional(),
   /** Absent means `ask`. */
   approvalMode: z.enum(['ask', 'auto']).optional(),
 })
