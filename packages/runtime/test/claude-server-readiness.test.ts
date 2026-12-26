@@ -47,6 +47,23 @@ unixIt(
   },
 )
 
+unixIt('stays ready on a key when the account signed in there was refused', async () => {
+  standIn('{"loggedIn": true, "authMethod": "api_key"}')
+  expect(await claudeServerReadiness({ env: environment() }, true)).toMatchObject({
+    state: 'ready',
+  })
+})
+
+unixIt('gives the sign-in command for an account sign-in that was refused', async () => {
+  standIn('{"loggedIn": true, "authMethod": "claude.ai"}')
+  expect(await claudeServerReadiness({ env: environment() }, true)).toEqual({
+    state: 'not-signed-in',
+    reason: 'The sign-in on this server was refused. Sign in again.',
+    command: `${join(folder, 'claude')} auth login`,
+    version: '2.1.200',
+  })
+})
+
 unixIt('quotes the sign-in command’s program path for the server’s shell', async () => {
   const spaced = join(folder, 'my tools')
   mkdirSync(spaced)

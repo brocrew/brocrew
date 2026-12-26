@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   CODEX_UNAUTHORIZED,
   codexAuthStateFrom,
@@ -8,6 +8,7 @@ import {
 } from '../src/codex'
 import { blocksLaunch, type AuthState } from '../src/index'
 import type { CodexIncoming, CodexTransport } from '../src/codex'
+import { CodexRequestRefused } from '../src/codex/codex-transport'
 
 /**
  * The credential classifier (098), pinned to the payloads the bundled 0.146.0 app-server actually
@@ -251,6 +252,22 @@ describe('probeCodexAuth — what it asks, and what it refuses to ask (098)', ()
       { method: 'getAuthStatus', params: { includeToken: false, refreshToken: false } },
       { method: 'account/read', params: { refreshToken: false } },
     ])
+  })
+
+  it.each([
+    [
+      'Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again.',
+      true,
+    ],
+    ['Your access token could not be refreshed: connection reset', undefined],
+  ])('notes when Codex says that only a new sign-in helps: %s', async (message, asksToSignIn) => {
+    const transport = new ProbeTransport({ getAuthStatus: STATUS_CHATGPT })
+    vi.spyOn(transport, 'request').mockRejectedValue(
+      new CodexRequestRefused('account/read', { code: -32603, message }),
+    )
+    const state = await probeCodexAuth(transport)
+    expect(state).toMatchObject({ state: 'unknown' })
+    expect('asksToSignIn' in state ? state.asksToSignIn : undefined).toBe(asksToSignIn)
   })
 
   it('a transport that throws is `unknown`, never a verdict about the credential', async () => {

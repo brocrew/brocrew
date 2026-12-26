@@ -16,6 +16,8 @@ import type { TranscriptEvent } from '../../../shared/conversation-events'
 
 /** Supply the same presentation for live events and older stored rows. */
 export function eventForDisplay(event: TranscriptEvent): TranscriptEvent {
+  // What follows is about this computer's sign-in, which is not the one on a server.
+  if (event.type === 'error' && event.onAServer === true && event.cause !== undefined) return event
   if (event.type === 'tool_inventory') return toolInventoryForDisplay(event)
   const observed = signInObservation(event)
   if (observed.type !== 'error') return observed

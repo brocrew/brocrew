@@ -1,8 +1,9 @@
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
-import { nextTick, type Component } from 'vue'
+import { nextTick, reactive, type Component } from 'vue'
 import type { ProviderConnection } from '@brobot2/shared'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
+import { applyEvent } from '../../src/renderer/src/lib/transcript'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { AuthState } from '../../src/shared/runtime-ipc'
 import type { LaunchRefusal } from '../../src/shared/runtime-ipc-parts/launch-vocabulary'
@@ -58,7 +59,7 @@ async function conversation(
   ;(window as unknown as { api: unknown }).api = {
     runtime: { checkProviderAuth: check, providerConnections: async () => [server, key] },
   }
-  const reading = record(of.events ?? [])
+  const reading = reactive(record(of.events ?? []))
   reading.meta = { ...META, provider, connectionId: runsOn.id, ref: { ...META.ref!, provider } }
   reading.error = of.error ?? null
   reading.errorRefusedAs = of.refusedAs ?? null
@@ -71,7 +72,7 @@ async function conversation(
     await settled()
     return view
   }
-  return { view: await open(), check, open }
+  return { view: await open(), check, open, reading }
 }
 
 const failedInItsTurn: TranscriptEvent[] = [
@@ -129,6 +130,19 @@ it.each([
     expect(view.all('session-error')).toHaveLength(0)
   },
 )
+
+it('a first refusal is said before its turn ends, and the server is asked again once it has', async () => {
+  const [sent, refused, over] = failedInItsTurn
+  const { view, check, reading } = await conversation('codex', usable, {
+    events: [sent!, { type: 'status', state: 'working' }, refused!],
+  })
+  expect(view.all('pane-server-sign-in')).toHaveLength(0)
+  check.mockResolvedValue(signedOut)
+  applyEvent(reading.control, over!)
+  applyEvent(reading.control, { type: 'status', state: 'idle' })
+  await settled()
+  expect(view.all('pane-server-sign-in')).toHaveLength(1)
+})
 
 const outOfReach: AuthState = { state: 'unknown', reason: 'Fictional: no answer.' }
 

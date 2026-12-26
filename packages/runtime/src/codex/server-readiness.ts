@@ -18,7 +18,13 @@ import {
 import type { AuthState } from '../auth-state'
 import type { AgentRuntime, ModelChoice } from '../runtime'
 import { withProviderHomeLock } from '../internal/provider-home'
-import { programNotOnTheServer, runServerStep, serverStepFailed } from '../internal/server-step'
+import {
+  programNotOnTheServer,
+  runServerStep,
+  savedFile,
+  serverStepFailed,
+  SIGN_IN_REFUSED_HERE,
+} from '../internal/server-step'
 import { probeCodexAuthInHome } from './codex-login'
 import { createSpawnTransportFactory } from './codex-runtime'
 import { CODEX_PROTOCOL_VERSION } from './protocol-version'
@@ -112,7 +118,10 @@ async function installCodex(
 }
 
 /** Gets the pinned Codex onto the server and says whether it can run a turn there. */
-export async function codexServerReadiness(seams: CodexServerSeams): Promise<ServerState> {
+export async function codexServerReadiness(
+  seams: CodexServerSeams,
+  refused = false,
+): Promise<ServerState> {
   const places = placesOf(seams)
   const { installed, home, binary } = places
   mkdirSync(home, { recursive: true })
@@ -131,14 +140,18 @@ export async function codexServerReadiness(seams: CodexServerSeams): Promise<Ser
       ? { state: 'needs-admin', reason: 'Ubuntu blocks the Codex sandbox.', command: SANDBOX_RULE }
       : serverStepFailed(sandbox.output, "Codex's sandbox doesn't work on this server.")
   }
-  const signedIn = await seams.signIn(binary, home)
-  if (signedIn.state === 'usable') return { state: 'ready', reason: 'Codex is signed in.' }
-  if (signedIn.state === 'unknown')
-    return serverStepFailed(signedIn.reason, "Couldn't check Codex's sign-in on the server.")
+  let ended = refused
+  if (!ended) {
+    const signedIn = await seams.signIn(binary, home)
+    if (signedIn.state === 'usable') return { state: 'ready', reason: 'Codex is signed in.' }
+    ended = signedIn.state === 'unknown' && signedIn.asksToSignIn === true
+    if (signedIn.state === 'unknown' && !ended)
+      return serverStepFailed(signedIn.reason, "Couldn't check Codex's sign-in on the server.")
+  }
   // Run in a terminal on the Mac, over `ssh -t`: the pinned program, in BroCrew's own sign-in folder.
   return {
     state: 'not-signed-in',
-    reason: 'Not signed in for BroCrew on the server.',
+    reason: ended ? SIGN_IN_REFUSED_HERE : 'Not signed in for BroCrew on the server.',
     command: `CODEX_HOME=${shellQuoted(home)} ${shellQuoted(binary)} login --device-auth`,
   }
 }
@@ -209,7 +222,8 @@ export function codexAgentHostProvider(
       ),
   }
   return {
-    readiness: () => codexServerReadiness(seams),
+    readiness: (refused: boolean) => codexServerReadiness(seams, refused),
+    savedSignIn: () => savedFile(join(placesOf(seams).home, 'auth.json')),
     runtime: (): AgentRuntime => {
       const { binary, home, installed } = placesOf(seams)
       if (!existsSync(installed)) throw programNotOnTheServer('codex', 'Codex')

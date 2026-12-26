@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { statSync } from 'node:fs'
 import type { Provider } from '@brobot2/shared'
 import { AGENT_HOST_STEP_LIMIT_MS, type ServerState } from '@brobot2/shared/remote-server'
 import { StartRefused } from '../runtime'
@@ -77,5 +78,18 @@ export function serverStepFailed(output: string, otherwise: string): ServerState
     state: 'cannot-connect',
     reason: CAUSES.find(([says]) => says.test(output))?.[1] ?? otherwise,
     ...(printed === undefined ? {} : { printed }),
+  }
+}
+
+/** What a server says of a saved sign-in its provider refused, above the command to sign in again. */
+export const SIGN_IN_REFUSED_HERE = 'The sign-in on this server was refused. Sign in again.'
+
+/** Tells one saved file from the next without reading it; null when none can be found. */
+export function savedFile(path: string): string | null {
+  try {
+    const { mtimeMs, size } = statSync(path)
+    return `${mtimeMs} ${size}`
+  } catch {
+    return null
   }
 }

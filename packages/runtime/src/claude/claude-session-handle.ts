@@ -176,6 +176,8 @@ export class ClaudeSessionHandle implements SessionHandle {
   private launchCredential: string | null = null
 
   private launchedOnAKey = false
+  /** Claude says at its start that it runs on a key it found itself, not on an account. */
+  private onItsOwnKey = false
 
   private _signInSuperseded = false
 
@@ -439,7 +441,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     if (this.terminated) return
     this.noteTheCommandsWaitedOn(event)
 
-    this.coalescer.feed(this.ownSignIn ? providerSignInWords(event) : event)
+    this.coalescer.feed(this.ownSignIn ? providerSignInWords(event, this.onItsOwnKey) : event)
   }
 
   noteSessionCrons(raw: unknown, source: string): void {
@@ -586,6 +588,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         }
 
         if (message.type === 'system' && message.subtype === 'init') {
+          this.onItsOwnKey = message.apiKeySource !== 'none'
           this.toolInventory.publish(message)
         }
         const candidate = claudeSessionRef(message, this.cwd, this.rotation)
