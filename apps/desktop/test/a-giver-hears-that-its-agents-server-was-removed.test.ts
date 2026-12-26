@@ -191,11 +191,24 @@ describe.each(['codex', 'claude'] as const)('work given on a server: %s', (provi
   it('starts a giver that was closed meanwhile, to tell it', () =>
     on(async (w) => {
       await w.closeTheGiver()
-      w.remove()
+      await w.removeInSettings()
       await w.check()
       await vi.waitFor(() => expect(w.told()).toHaveLength(1))
       await w.check()
       expect(w.told()).toHaveLength(1)
+    }))
+
+  it('starts nobody for a server removed earlier: the giver hears it once it runs again', () =>
+    on(async (w) => {
+      await w.closeTheGiver()
+      w.remove()
+      await w.restart()
+      await w.check()
+      await w.check()
+      expect(w.app['slots'].has(w.giver)).toBe(false)
+      expect(w.told()).toEqual([])
+      await w.openTheGiver()
+      await vi.waitFor(() => expect(w.told()).toHaveLength(1))
     }))
 
   it('still tells it once when a person stops the work after the server was added again', () =>
