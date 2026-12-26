@@ -55,6 +55,16 @@ export function useConversationSignIn(
   }
   /** A refusal whose notice carries its own sign-in button. */
   const signInRefused = computed(() => noticeSince((item) => item.signIn?.state === 'refused'))
+  /**
+   * Whether the refusal shown in the conversation has its own button; else the panel below offers it.
+   * While a command runs the button is only briefly away, so the panel does not step in for it.
+   */
+  const refusalHasItsButton = computed(
+    () =>
+      signInRefused.value !== null &&
+      (props.record.meta?.cannotTakeAMessage ?? null) === null &&
+      control.value.ended,
+  )
   /** One whose notice only says it: the panel under it offers the sign-in. */
   const signInRefusedInWords = computed(() => noticeSince((item) => item.signInRefused === true))
   const serverSignIn = useServerSignIn(
@@ -161,6 +171,7 @@ export function useConversationSignIn(
     providerName,
     profileSignIn,
     signInRefused,
+    refusalHasItsButton,
     serverSignIn,
     signInTarget,
     signInRenewedFor,
