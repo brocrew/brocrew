@@ -3,7 +3,7 @@ import { signInObservation } from '../../src/main/providers/claude/sign-in-obser
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
 import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
@@ -72,15 +72,8 @@ async function settled() {
     await new Promise((done) => setTimeout(done, 0))
   }
 }
-function scene(
-  extra: Record<string, unknown> = {},
-  refusal: TranscriptEvent = refused,
-  width = 1000,
-  content = events,
-  busy = false,
-) {
-  const r = record([])
-  r.busy = busy
+function conversation(sessionId?: string, refusal: TranscriptEvent = refused, content = events) {
+  const r = record([], sessionId)
   r.meta = {
     ...META,
     provider: 'claude',
@@ -91,6 +84,17 @@ function scene(
   for (const event of content)
     applyEvent(r.transcript, signInObservation(event === refused ? refusal : event))
   r.phase = 'recorded'
+  return r
+}
+function scene(
+  extra: Record<string, unknown> = {},
+  refusal: TranscriptEvent = refused,
+  width = 1000,
+  content = events,
+  busy = false,
+) {
+  const r = conversation(undefined, refusal, content)
+  r.busy = busy
   return mount(
     ConversationPane,
     paneProps({ record: r, capabilities: CAPABILITY_FIXTURE, ...extra }),
@@ -182,6 +186,45 @@ describe('Claude sign-in recovery where the error is read', () => {
     m.q('sign-in-open-providers').click()
     expect(opened.mock.calls).toEqual([['claude']])
   })
+
+  it.each([
+    { was: USABLE, is: STALE, says: 'Claude sign-in expired.', offers: 'Sign in again' },
+    {
+      was: STALE,
+      is: USABLE,
+      says: "Couldn't continue with the old sign-in.",
+      offers: 'Retry with current sign-in',
+    },
+  ])(
+    '🔴 going from one refused conversation to the next checks the sign-in again: $offers',
+    async ({ was, is, says, offers }) => {
+      const api = bridge(was)
+      const next = conversation('sess_2')
+      const shown = shallowRef(conversation('sess_1'))
+      // Both refusals are the same row of their conversation.
+      const rowOf = (r: typeof next) => r.transcript.items.find((one) => one.kind === 'notice')?.id
+      expect(rowOf(next)).toBe(rowOf(shown.value))
+      const m = mount(
+        defineComponent({
+          setup: () => () =>
+            h(
+              ConversationPane,
+              paneProps({ record: shown.value, capabilities: CAPABILITY_FIXTURE }),
+            ),
+        }),
+        {},
+      )
+      await settled()
+      expect(m.q('claude-sign-in-action').innerText).not.toBe(offers)
+
+      api.runtime.checkProviderAuth.mockResolvedValue(is)
+      shown.value = next
+      await settled()
+      expect(m.q('what-the-notice-says').innerText).toBe(says)
+      expect(m.q('claude-sign-in-action').innerText).toBe(offers)
+      expect(api.runtime.checkProviderAuth).toHaveBeenCalledTimes(2)
+    },
+  )
 
   it('⛔ while a command runs its button is only briefly away, and no panel steps in', async () => {
     bridge(STALE)
