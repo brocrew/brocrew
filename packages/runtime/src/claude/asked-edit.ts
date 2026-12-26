@@ -1,11 +1,11 @@
 import { resolve } from 'node:path'
 import {
-  addedOrReplaced,
   asAddedLines,
   asReplacedLines,
   withinTheLimit,
   type AskedFileChange,
 } from '../asked-file-changes'
+import { addedOrReplaced } from '../whether-a-file-is-there'
 import { readOptionalString } from '../wire-values'
 
 /** The file one of Claude's own tools wants to change and its lines; undefined for any other call. */

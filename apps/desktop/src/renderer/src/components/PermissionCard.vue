@@ -141,7 +141,9 @@ const oneFile = computed(() => (files.value.length === 1 ? files.value[0]! : nul
 const wholeFile = computed(() => {
   const { status, lines } = oneFile.value ?? {}
   if (status === undefined || !lines) return null
-  return ['added', 'replaced', 'touched'].includes(status) ? lines.replace(/^\+/gm, '') : null
+  if (!['added', 'replaced', 'touched'].includes(status)) return null
+  const unmarked = lines.split('\n').map((line) => line.slice(1))
+  return unmarked.join('\n')
 })
 const notShown = computed(() =>
   files.value.reduce(

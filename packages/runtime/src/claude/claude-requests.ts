@@ -156,6 +156,9 @@ export class ClaudeRequests {
 
   private readonly planGestures = new Map<string, boolean>()
 
+  /** The last time everything that waited was settled, as by a Stop. */
+  private settled: { readonly why: string } | null = null
+
   constructor(
     private readonly cwd: string,
     private readonly approvals: Pick<ApprovalModeSwitch, 'effective'>,
@@ -180,6 +183,8 @@ export class ClaudeRequests {
   }
 
   settle(permissionAnswer?: PermissionDecision): void {
+    const said = permissionAnswer?.outcome === 'deny' ? permissionAnswer.message : undefined
+    this.settled = { why: said ?? 'session closed' }
     this.permissions.settleAll(permissionAnswer === undefined ? undefined : () => permissionAnswer)
     this.userInputs.settleAll()
   }
@@ -287,8 +292,12 @@ export class ClaudeRequests {
 
     const kind = FILE_TOOLS.has(toolName) ? 'file' : 'command'
     const asks = ASKS_OF_TOOL.get(toolName)
+    const { settled } = this
     const fileChanges = kind === 'file' ? await askedEditOf(toolName, input, this.cwd) : undefined
     if (this.session.isShuttingDown()) return { behavior: 'deny', message: 'session closed' }
+    // A Stop came during the look: nobody is asked any more.
+    if (this.settled !== null && this.settled !== settled)
+      return { behavior: 'deny', message: this.settled.why }
 
     const reservation = this.permissions.reserve(id, options.signal)
     if (!reservation.accepted) {

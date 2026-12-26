@@ -122,16 +122,20 @@ it('several files stand each under its name, with what happens to it', async () 
     [
       { path: '/w/a', status: 'modified', lines: '@@ -2,1 +2,1 @@\n-a\n+b' },
       { path: '/w/c', status: 'deleted' },
-      { path: '/w/e', status: 'renamed', oldPath: '/w/d' },
+      { path: '/w/e', status: 'renamed', oldPath: '/w/d', takesItsPlace: true },
     ],
     'window',
   )
-  expect(text('permission-wants')).toBe('BroBot wants to change 3 files')
+  expect(text('permission-wants')).toBe('BroBot wants to change 2 files and delete one')
   expect(
     [...m.host.querySelectorAll('[data-cy="permission-file"] .name')].map((one) =>
       one.textContent?.trim(),
     ),
-  ).toEqual(['Change: /w/a', 'Delete: /w/c', 'Rename: /w/e (from /w/d)'])
+  ).toEqual([
+    'Delete: /w/c',
+    'Change: /w/a',
+    'Rename: /w/e (from /w/d), replaces the file that is there',
+  ])
 })
 
 it('a question without the lines, as an older one is, stays as it was', async () => {
@@ -169,4 +173,38 @@ it('changes that stand apart in the file are kept apart, each with its line', as
     'Line 51',
     '51 − gone',
   ])
+})
+
+it.each([
+  [['deleted', 'deleted'], 'delete 2 files'],
+  [['added', 'deleted'], 'make a new file and delete one'],
+  [['added', 'added', 'deleted', 'deleted', 'deleted'], 'make 2 new files and delete 3'],
+  [['renamed', 'modified'], 'change 2 files'],
+] as const)('%j are said in the title', async (all, wants) => {
+  const { text } = await asks(
+    all.map((status, at) => ({ path: `/w/${String(at)}`, status })),
+    'window',
+  )
+  expect(text('permission-wants')).toBe(`BroBot wants to ${wants}`)
+})
+
+it('a deletion is seen beside a long change, without a press', async () => {
+  const lines = Array.from({ length: 300 }, (_, at) => `+line ${String(at + 1)}`).join('\n')
+  const { m, text } = await asks(
+    [
+      { path: '/w/long', status: 'modified', lines },
+      { path: '/w/gone', status: 'deleted' },
+    ],
+    'window',
+  )
+  expect(text('cut-text-more')).toContain('more lines')
+  const name = m.host.querySelector('[data-cy="permission-detail"] .name')!
+  expect(name.textContent).toContain('Delete: /w/gone')
+  const box = m.q('permission-detail').getBoundingClientRect()
+  expect(name.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.bottom)
+})
+
+it('a plus sign after a line sign of another kind stays in the text', async () => {
+  const { text } = await asks([{ path: PATH, status: 'added', lines: '+a\u2028+b' }], 'window')
+  expect(text('permission-detail')).toContain('+b')
 })

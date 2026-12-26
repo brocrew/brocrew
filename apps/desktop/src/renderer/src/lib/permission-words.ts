@@ -55,16 +55,21 @@ function filesWanted(files: FileChanges): string | null {
   const [first] = files
   if (first === undefined) return null
   if (files.length === 1) return DOES_TO_A_FILE[first.status]
-  const one = files.every(({ status }) => status === first.status)
-  if (one && first.status === 'added') return `make ${String(files.length)} new files`
-  if (one && first.status === 'deleted') return `delete ${String(files.length)} files`
-  return `change ${String(files.length)} files`
+  // A deletion is always said here: among many lines, the file's own name can be out of view.
+  const stay = files.filter(({ status }) => status !== 'deleted')
+  const deleted = files.length - stay.length
+  if (stay.length === 0) return `delete ${String(deleted)} files`
+  if (deleted > 0) return `${filesWanted(stay)!} and delete ${deleted === 1 ? 'one' : deleted}`
+  return files.every(({ status }) => status === 'added')
+    ? `make ${String(files.length)} new files`
+    : `change ${String(files.length)} files`
 }
 
 /** What a file's lines don't say by themselves, or null. */
 export function saidOfAFile(file: FileChanges[number]): string | null {
   const isEmpty = file.lines === ''
   if (file.status === 'added' && isEmpty) return 'An empty file.'
+  if (file.takesItsPlace === true) return 'Replaces the file that is there.'
   if (file.status === 'replaced')
     return `Replaces the file that is there${isEmpty ? ' with an empty one' : ''}.`
   return file.everywhere === true ? 'Everywhere it stands in the file.' : null

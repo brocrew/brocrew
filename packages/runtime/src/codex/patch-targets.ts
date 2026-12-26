@@ -1,6 +1,5 @@
 import { keepNewest } from '../internal/keep-newest'
 import {
-  addedOrReplaced,
   asAddedLines,
   changedLinesOnly,
   withinTheLimit,
@@ -129,19 +128,6 @@ export class PatchTargets {
     if (key === null) return []
     return this.byItem.get(key) ?? []
   }
-}
-
-/** Codex says `add` for every file written whole, also where it takes another file's place. */
-export async function withAddsLookedAt(
-  targets: readonly PatchTarget[],
-): Promise<readonly PatchTarget[]> {
-  return Promise.all(
-    targets.map(async (target) =>
-      target.status === 'added'
-        ? { ...target, status: await addedOrReplaced(target.path) }
-        : target,
-    ),
-  )
 }
 
 /** One target as a line a person reads, status first: `added /tmp/x/written.txt`. */

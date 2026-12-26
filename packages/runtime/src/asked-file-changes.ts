@@ -1,5 +1,3 @@
-import { stat } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import { z } from 'zod'
 
 /** Bound on the lines one question carries, all its files together. */
@@ -14,6 +12,8 @@ export const askedFileChangeSchema = z.object({
   status: z.enum(['added', 'replaced', 'modified', 'deleted', 'renamed', 'touched']),
   /** Where a renamed file came from. Present only for `renamed`. */
   oldPath: z.string().optional(),
+  /** The renamed file takes the place of another. */
+  takesItsPlace: z.literal(true).optional(),
   /**
    * Diff lines, holding only what the agent sent: never lines read from the file beside them. Empty
    * for a file written empty; absent where they aren't known.
@@ -125,34 +125,4 @@ export function withinTheLimit(changes: readonly AskedFileChange[]): AskedFileCh
       ...(kept.length === lines.length ? {} : { linesOmitted: lines.length - kept.length }),
     }
   })
-}
-
-/** Longer than this, a look at a file on a drive that is away would hold the question back. */
-const A_LOOK_MS = 1000
-
-/**
- * Whether a file written whole is new or takes another's place. It only asks whether the file is
- * there and never opens it. `touched` where that can't be told: the look fails or takes too long, or
- * its folder isn't there either, as when a drive is away.
- */
-export async function addedOrReplaced(
-  path: string,
-  look: (path: string) => Promise<{ isFile(): boolean }> = stat,
-): Promise<'added' | 'replaced' | 'touched'> {
-  const looked = (async () => {
-    try {
-      return (await look(path)).isFile() ? 'replaced' : 'touched'
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return 'touched'
-    }
-    return look(dirname(path)).then(
-      () => 'added' as const,
-      () => 'touched' as const,
-    )
-  })()
-  let timer: NodeJS.Timeout | undefined
-  const late = new Promise<'touched'>((resolve) => {
-    timer = setTimeout(() => resolve('touched'), A_LOOK_MS)
-  })
-  return Promise.race([looked, late]).finally(() => clearTimeout(timer))
 }

@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
-  addedOrReplaced,
   asAddedLines,
   asReplacedLines,
   changedLinesOnly,
@@ -11,8 +10,10 @@ import {
   withinTheLimit,
 } from '../src/asked-file-changes'
 import { askedEditOf } from '../src/claude/asked-edit'
-import { PatchTargets, withAddsLookedAt } from '../src/codex/patch-targets'
+import { withPlacesLookedAt } from '../src/codex/patch-places'
+import { PatchTargets } from '../src/codex/patch-targets'
 import { runtimeEventSchema } from '../src/events'
+import { addedOrReplaced, eachAddedOrReplaced } from '../src/whether-a-file-is-there'
 import { firstOfType, has, init, startFake, toolOpts } from './fake-claude-query'
 
 /**
@@ -116,6 +117,25 @@ describe('whether the file is there', () => {
       vi.useRealTimers()
     }
   })
+
+  it('several files on such a drive are looked at one by one, a second for all', async () => {
+    vi.useFakeTimers()
+    try {
+      const looks: string[] = []
+      const never = (path: string) => {
+        looks.push(path)
+        return path === '/w/here'
+          ? Promise.resolve({ isFile: () => true })
+          : new Promise<never>(() => {})
+      }
+      const looked = eachAddedOrReplaced(['/w/here', '/away/1', '/away/2', '/away/3'], never)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(await looked).toEqual(['replaced', 'touched', 'touched', 'touched'])
+      expect(looks).toEqual(['/w/here', '/away/1'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('Claude', () => {
@@ -168,7 +188,7 @@ it('Codex: an added file may take another’s place, and a deleted one’s text 
       id: 'i',
       changes: [
         { path: there(), kind: { type: 'add' }, diff: 'new\n' },
-        { path: join(folder, 'new.md'), kind: { type: 'add' }, diff: 'x' },
+        { path: 'new.md', kind: { type: 'add' }, diff: 'x' },
         { path: '/w/gone', kind: { type: 'delete' }, diff: 'API_KEY=made-up-and-never-shown' },
         {
           path: '/w/from',
@@ -178,10 +198,22 @@ it('Codex: an added file may take another’s place, and a deleted one’s text 
       ],
     },
   })
-  expect(await withAddsLookedAt(targets.for({ ...ids, itemId: 'i' }))).toEqual([
+  expect(await withPlacesLookedAt(targets.for({ ...ids, itemId: 'i' }), folder)).toEqual([
     { path: there(), status: 'replaced', lines: '+new' },
-    { path: join(folder, 'new.md'), status: 'added', lines: '+x' },
+    { path: 'new.md', status: 'added', lines: '+x' },
     { path: '/w/gone', status: 'deleted' },
     { path: '/w/to', status: 'renamed', oldPath: '/w/from', lines: '@@ -2,1 +2,1 @@\n-a\n+b' },
+  ])
+})
+
+it('Codex: a rename says when another file stands there, and not for a new spelling', async () => {
+  const renamed = (path: string, oldPath: string) => ({ path, oldPath, status: 'renamed' as const })
+  const onto = renamed(there(), '/w/from')
+  const free = renamed(join(folder, 'free.md'), '/w/from')
+  const spelled = renamed(there(), there().toUpperCase())
+  expect(await withPlacesLookedAt([onto, free, spelled], folder)).toEqual([
+    { ...onto, takesItsPlace: true },
+    free,
+    spelled,
   ])
 })
