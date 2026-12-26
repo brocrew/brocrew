@@ -6,6 +6,7 @@ import type { ConversationWait, HeldWork } from '../../../shared/task-contracts'
 import type {
   AgentIdentity,
   PermissionDecision,
+  Provider,
   ProviderCapabilityMap,
   SetSessionSettingInput,
   UserInputResponse,
@@ -180,6 +181,7 @@ export interface ConversationPaneEmits {
   endPlanMode: [text?: string]
   /** Close and reopen this conversation on the current sign-in, as one event. */
   reopenSignIn: []
+  openProviders: [provider: Provider]
 
   toggleDrawer: []
   'update:drawerTab': [tab: DrawerTab]

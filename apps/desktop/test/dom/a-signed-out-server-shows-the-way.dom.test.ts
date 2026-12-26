@@ -1,0 +1,142 @@
+import { afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { nextTick, type Component } from 'vue'
+import type { ProviderConnection } from '@brobot2/shared'
+import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import type { AuthState } from '../../src/shared/runtime-ipc'
+import type { LaunchRefusal } from '../../src/shared/runtime-ipc-parts/launch-vocabulary'
+import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
+import { answerTheCatalogue } from './answered-catalogue'
+import { META, mount, paneProps, record, unmountAll } from './harness'
+
+type Provider = 'claude' | 'codex'
+const usable: AuthState = { state: 'usable', login: 'account', expiresAt: null }
+const signedOut: AuthState = {
+  state: 'absent',
+  reason: 'Not signed in on the server.',
+  server: 'not-signed-in',
+  command: 'ssh -t fir-box fictional login',
+}
+const COULD_NOT_START = 'This profile has no fictional sign-in yet.'
+
+const settled = async (): Promise<void> => {
+  for (let i = 0; i < 6; i += 1) {
+    await nextTick()
+    await new Promise((done) => setTimeout(done, 0))
+  }
+}
+
+beforeAll(async () => {
+  await answerTheCatalogue()
+})
+afterEach(() => {
+  unmountAll()
+  forgetProfileSignIns()
+})
+
+async function conversation(
+  provider: Provider,
+  standing: AuthState,
+  of: { events?: TranscriptEvent[]; error?: string; refusedAs?: LaunchRefusal },
+) {
+  const server: ProviderConnection = {
+    id: 'fir-box',
+    provider,
+    name: 'Fir box',
+    authMethod: 'sign-in',
+    credentialSource: 'provider-sign-in',
+    sshHost: 'fir-box',
+    enabled: true,
+  }
+  const check = vi.fn<(input: { connectionId?: string; probe?: true }) => Promise<AuthState>>(
+    async () => standing,
+  )
+  ;(window as unknown as { api: unknown }).api = {
+    runtime: { checkProviderAuth: check, providerConnections: async () => [server] },
+  }
+  const reading = record(of.events ?? [])
+  reading.meta = { ...META, provider, connectionId: server.id, ref: { ...META.ref!, provider } }
+  reading.error = of.error ?? null
+  reading.errorRefusedAs = of.refusedAs ?? null
+  const view = mount(
+    ConversationPane as Component,
+    paneProps({ record: reading, capabilities: CAPABILITY_FIXTURE }),
+    { width: 1200, height: 900 },
+  )
+  await settled()
+  return { view, check }
+}
+
+const failedInItsTurn: TranscriptEvent[] = [
+  { type: 'user_turn', text: 'Read the fictional menu.' },
+  {
+    type: 'error',
+    message: 'Fictional: not logged in.',
+    fatal: true,
+    cause: 'auth_stale',
+    presentation: { message: 'Fictional: not logged in.', providersWords: true },
+  },
+  { type: 'turn', state: 'failed', loginRefused: true, wordOf: 'this-app' },
+]
+
+it.each([
+  {
+    provider: 'codex' as const,
+    when: 'before its turn',
+    of: { error: COULD_NOT_START, refusedAs: 'sign-in' as const },
+  },
+  { provider: 'claude' as const, when: 'in its turn', of: { events: failedInItsTurn } },
+])(
+  'a $provider message refused $when, because its server is signed out, shows how to sign in there',
+  async ({ provider, of }) => {
+    const { view, check } = await conversation(provider, signedOut, of)
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'fir-box' }))
+    const box = view.q('pane-server-sign-in')
+    expect(box.querySelector('[data-cy="server-line"]')?.textContent).toBe(
+      'Not signed in on the server.',
+    )
+    expect(box.querySelector('[data-cy="server-command"]')?.textContent).toBe(
+      'ssh -t fir-box fictional login',
+    )
+    expect(box.querySelector('[data-cy="server-copy"]')).not.toBeNull()
+    expect(view.all('session-error')).toHaveLength(0)
+    expect(view.host.innerText).not.toContain('turn failed')
+    // This computer's sign-in can't help there.
+    expect(view.all('sign-in-panel')).toHaveLength(0)
+
+    let answer!: (standing: AuthState) => void
+    check.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    box.querySelector<HTMLElement>('[data-cy="server-check"]')!.click()
+    await settled()
+    // No empty box while it is asked again, and not the first refusal's words either.
+    expect(view.all('pane-server-sign-in')).toHaveLength(0)
+    expect(view.all('session-error')).toHaveLength(0)
+    answer(usable)
+    await settled()
+    expect(check).toHaveBeenLastCalledWith(
+      expect.objectContaining({ connectionId: 'fir-box', probe: true }),
+    )
+    expect(view.all('pane-server-sign-in')).toHaveLength(0)
+    expect(view.all('session-error')).toHaveLength(0)
+  },
+)
+
+it.each([
+  { server: 'signed-in', standing: usable },
+  { server: 'signed-out', standing: signedOut },
+])('another failure on a $server server keeps its own words', async ({ standing }) => {
+  const { view, check } = await conversation('codex', standing, {
+    error: 'The fictional disk is full.',
+  })
+  expect(check).not.toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'fir-box' }))
+  expect(view.all('pane-server-sign-in')).toHaveLength(0)
+  expect(view.q('session-error').textContent).toContain('The fictional disk is full.')
+})
+
+it('a later turn that fails for another reason still says so', async () => {
+  const { view } = await conversation('claude', signedOut, {
+    events: [...failedInItsTurn, { type: 'turn', state: 'failed' }],
+  })
+  expect(view.host.innerText.match(/turn failed/g)).toHaveLength(1)
+})

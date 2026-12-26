@@ -116,6 +116,19 @@ describe('SignInPanel — the two ways out, and the difference between them (098
     expect(claude).toContain('With no API key saved')
   })
 
+  it('beside the way to Providers it does not call the sign-in unavailable', async () => {
+    const claude = await render({
+      ...base,
+      state: ABSENT,
+      displayName: 'Claude',
+      signIn: CLAUDE_SIGN_IN,
+      reprovision: CLAUDE_COPY,
+      offerProviders: true,
+    })
+    expect(claude).toContain('data-cy="sign-in-open-providers"')
+    expect(claude).not.toContain('data-cy="sign-in-unavailable"')
+  })
+
   it('⚠️ never offers a remedy the host would refuse — the copy button is its own capability', async () => {
     // A review finding: the copy button used to render unconditionally, so a Claude user with an
     // expired machine login was shown "Copy my machine sign-in" — a gesture `providerAuthFromModules`
