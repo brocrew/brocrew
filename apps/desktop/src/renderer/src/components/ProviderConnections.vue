@@ -971,19 +971,22 @@ strong {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;
   }
+  .pane:has(> .side:not(.bare)) {
+    grid-template-rows: auto auto 1fr;
+    reading-flow: grid-rows;
+  }
+  .pane:has(> .side:not(.bare)) > .pane-actions {
+    grid-row: 2;
+  }
   .facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     min-height: 3.5em;
   }
   .side {
     height: calc(max(22em, 100vh - 70em) + 13em);
-    padding-left: 0;
-    padding-top: var(--space-5);
+    padding: var(--space-5) 0 0;
     border-left: 0;
     border-top: var(--border-width) solid var(--line);
-  }
-  .side.bare {
-    height: auto;
   }
   .side.bare .agents {
     height: max(22em, 100vh - 70em);
