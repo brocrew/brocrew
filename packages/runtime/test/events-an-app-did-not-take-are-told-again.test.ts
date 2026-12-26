@@ -120,10 +120,11 @@ async function running(older = false, onTheAppsMachine = false) {
     handle.holdNextTurn()
     await session.send('Work.')
     await aTick()
-    const push = async (text: string) => {
-      handle['push'](said(text))
+    const tell = async (event: RuntimeEvent) => {
+      handle['push'](event)
       await aTick()
     }
+    const push = (text: string) => tell(said(text))
     closing.push(() => void handle.close())
     /** When each of the words told so far happened, in minutes since `from`. */
     const minutesOf = (from: number, events: readonly RuntimeEvent[] = told) =>
@@ -131,7 +132,7 @@ async function running(older = false, onTheAppsMachine = false) {
         const at = happenedAt(event)
         return words([event])!.map((text) => [text, at === undefined ? at : (at - from) / 60_000])
       })
-    return { session, push, minutesOf }
+    return { session, push, tell, minutesOf }
   }
   return { first, peer, open, ...(await open()) }
 }
@@ -472,6 +473,40 @@ describe('nothing is lost while it is handed over', () => {
     takesAll(met)
     await aTick()
     expect(words((await meet(f, undefined, undefined, met.session)).events)).toEqual([])
+  })
+
+  describe('the words a message was streamed in', () => {
+    const word = (text: string): RuntimeEvent => ({ type: 'assistant_delta', text })
+    const child = { ...said('a child says'), parentToolCallId: 'call' } as RuntimeEvent
+    const turn: RuntimeEvent = { type: 'turn', state: 'interrupted' }
+    const all = (events: readonly RuntimeEvent[] | undefined) =>
+      events?.map((event) => ('text' in event ? event.text : event.type))
+
+    it.each([
+      ['go once it is there', [word('a'), word('b'), said('ab')], ['ab']],
+      ['stay while it is on its way', [said('ab'), word('c'), word('d')], ['ab', 'c', 'd']],
+      ['stay when it never came', [word('a'), turn, said('later')], ['a', 'turn', 'later']],
+      ['stay when only a child spoke', [word('a'), child], ['a', 'a child says']],
+      [
+        'go with a child in between',
+        [word('a'), child, said('a whole')],
+        ['a child says', 'a whole'],
+      ],
+    ] as const)('%s', async (_what, events, expected) => {
+      const f = await closedAt()
+      for (const event of events) await f.tell(event)
+      expect(all((await meet(f)).events)).toEqual(expected)
+    })
+
+    it('are followed by it when the link is lost in the middle', async () => {
+      const f = await running()
+      await f.tell(word('a'))
+      f.first.cut()
+      await f.tell(word('b'))
+      await f.push('ab')
+      const { events } = await meet(f, undefined, undefined, f.session)
+      expect(all(events)).toEqual(['ab'])
+    })
   })
 
   it('keeps what the app could not write, and all after it', async () => {
