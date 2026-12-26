@@ -30,7 +30,12 @@ import {
   serviceReceipt,
 } from './contract.mjs'
 import { project } from './projection.mjs'
-import { JOURNEY_PLUGINS, TARGET_PLUGINS, pluginSetFailure } from './expected-plugins.mjs'
+import {
+  JOURNEY_PLUGINS,
+  LIST_REQUEST,
+  TARGET_PLUGINS,
+  pluginSetFailure,
+} from './expected-plugins.mjs'
 import { verifyOperation } from './verify-operation.mjs'
 import { projectDiagnostics } from './diagnostics.mjs'
 
@@ -137,7 +142,7 @@ function networkFixture(os = 'darwin', ids = ['chrome', 'elevenlabs', 'google', 
       bytes: 1000 + i,
       sha256: String(i + 1).repeat(64),
     })),
-    hops: ['v1', 'v2', ...ids].map((request) => ({
+    hops: [LIST_REQUEST, ...ids].map((request) => ({
       request,
       host: 'raw.githubusercontent.com',
       status: 200,
@@ -204,6 +209,8 @@ test('the fixed plugin table names what is missing, unexpected or listed twice',
 test('the network proof checks the plugin set against the shared per-target table', () => {
   const source = fs.readFileSync(new URL('./network-entry.ts', import.meta.url), 'utf8')
   assert.match(source, /from '\.\/expected-plugins\.mjs'/)
+  // And its name for the list's request is the one the receipt expects.
+  assert.match(source, /let request: string = LIST_REQUEST\n/)
   assert.doesNotMatch(source, /chrome,whatsapp/)
 })
 
