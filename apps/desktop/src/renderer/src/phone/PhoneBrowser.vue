@@ -40,6 +40,7 @@ import MessageLinks from '../components/MessageLinks.vue'
 import { createMessageLinkResolver } from '../lib/runtime-message-links'
 import type { ResolvedMessageLink } from '../lib/message-links'
 import WaitingOnYou from '../components/WaitingOnYou.vue'
+import { couldNotCheck } from '../lib/taking-over'
 import { listedNowhereElse, waitingOnYouCards, type CardPress } from '../lib/attention'
 import { owedSummary } from '../lib/owed-here'
 import { screenFacts } from '../composables/useWhoCalledWhom'
@@ -451,6 +452,12 @@ async function sendAnswer(text: string, intent: SendIntent): Promise<void> {
   await sendPastTheBox(drafts, draftSlot(id), text, () => submitTo(store, id, text, intent, []))
 }
 
+async function checkStatus(sessionId: string): Promise<void> {
+  const store = conversationStore.value
+  if (store && (await store.look(sessionId, 'check-status')) === null)
+    say(couldNotCheck(store.lookError.value))
+}
+
 function stop(sessionId: string): Promise<void> {
   return pressIn(sessionId, async (store) => {
     if (store.isLaunching(sessionId)) await store.cancelLaunch(sessionId)
@@ -785,6 +792,7 @@ onUnmounted(() => {
           @send="sendAnswer"
           @update:draft="(text) => drafts.write(draftKey, text)"
           @interrupt="stop(active.sessionId)"
+          @check-status="checkStatus(active.sessionId)"
           @cancel-queued="(id) => takeBack(active!.sessionId, id, 'cancelQueuedMessage')"
           @stop-queued="(id) => takeBack(active!.sessionId, id, 'takeBackAndStop')"
           @open-conversation="(id) => open(id)"

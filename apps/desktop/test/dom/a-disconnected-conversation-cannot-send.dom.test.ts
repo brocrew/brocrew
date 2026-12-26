@@ -9,19 +9,23 @@ function open(
   state: 'live' | 'disconnected',
   error: string | null = null,
   events: readonly object[] = [],
+  props: object = {},
 ) {
   const r = record([{ type: 'status', state: 'idle' }, ...events] as never)
   r.error = error
   r.meta = { ...META, liveness: { ...META.liveness, state, since: 0 } }
   const sent: unknown[][] = []
+  const checks: string[] = []
   const Host = defineComponent({
     setup: () => () =>
       h(ConversationPane as Component, {
         ...paneProps({ record: r, draft: 'Fictional words to send.' }),
         onSend: (...args: unknown[]) => sent.push(args),
+        onCheckStatus: () => checks.push(r.sessionId),
+        ...props,
       }),
   })
-  return { view: mount(Host, {}, { width: 1200 }), sent }
+  return { view: mount(Host, {}, { width: 1200 }), sent, checks }
 }
 
 it('Send is dark while the link is down, and says why', () => {
@@ -31,6 +35,21 @@ it('Send is dark while the link is down, and says why', () => {
   expect(view.q('send-blocked').textContent).toContain('Check again before sending.')
   button.click()
   expect(sent).toEqual([])
+})
+
+it('has one Check again: in the header on a computer, beside the reason on a phone', () => {
+  const here = open('disconnected')
+  const named = (view: typeof here.view) =>
+    [...view.host.querySelectorAll('button')].filter(
+      (button) => button.textContent?.trim() === 'Check again',
+    )
+  expect(named(here.view)).toHaveLength(1)
+  expect(here.view.all('notice-fix')).toHaveLength(0)
+
+  const phone = open('disconnected', null, [], { desktopActions: false, touch: true })
+  expect(named(phone.view)).toEqual([phone.view.q('notice-fix')])
+  phone.view.q('notice-fix').click()
+  expect(phone.checks).toHaveLength(1)
 })
 
 it('the same conversation connected sends as before', () => {
