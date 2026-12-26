@@ -283,7 +283,10 @@ export class Teardown {
     return (session.stopping ??= this.doStopProvider(session, conversationClose))
   }
 
-  private async doStopProvider(session: HostedSession, conversationClose: boolean): Promise<boolean> {
+  private async doStopProvider(
+    session: HostedSession,
+    conversationClose: boolean,
+  ): Promise<boolean> {
     // An async wrapper, so an adapter that throws SYNCHRONOUSLY out of `close()` becomes a rejection
     // this can catch rather than an exception that escapes teardown entirely.
     const closing = (async () => {

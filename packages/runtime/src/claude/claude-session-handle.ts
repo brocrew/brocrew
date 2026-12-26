@@ -951,23 +951,11 @@ export class ClaudeSessionHandle implements SessionHandle {
 
     const hadTurn = this.machine.hasProviderWork
     const query = this.query
-    const stops: Promise<void>[] = []
     const stopTask = stopCommands ? query?.stopTask?.bind(query) : undefined
-    if (stopTask) {
-      const ids = new Set(
-        this.backgroundTasks
-          .snapshot()
-          .filter(({ run }) => run?.kind === 'command')
-          .map(({ id }) => id),
-      )
-      // Claude can report a foreground task after it has already started. Until then the
-      // interrupt below is the only request that can reach that command.
-      for (const toolId of this.commandsWaitedOn) {
-        const taskId = this.backgroundTasks.taskIdFor(toolId)
-        if (taskId !== undefined) ids.add(taskId)
-      }
-      stops.push(...Array.from(ids, async (id) => stopTask(id)))
-    }
+    // A very early foreground command has no task ID yet. It can only receive the interrupt.
+    const stops = stopTask
+      ? this.backgroundTasks.commandTaskIds(this.commandsWaitedOn).map(async (id) => stopTask(id))
+      : []
     if (hadTurn) {
       this.machine.requestInterrupt()
       if (query) stops.push(Promise.resolve(query.interrupt()).then(() => undefined))
