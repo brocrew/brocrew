@@ -5,6 +5,7 @@ import { withProviderHomeLock } from '../internal/provider-home'
 import {
   runServerStep,
   serverStepFailed,
+  NOT_SIGNED_IN_HERE,
   SIGN_IN_REFUSED_HERE,
   WHILE_IT_MOVES,
 } from '../internal/server-step'
@@ -135,7 +136,7 @@ export async function claudeServerReadiness(
   // Run in a terminal on the Mac, over `ssh -t`: the same program opens its own sign-in.
   return {
     state: 'not-signed-in',
-    reason: refusedNow ? SIGN_IN_REFUSED_HERE : 'Not signed in on the server.',
+    reason: refusedNow ? SIGN_IN_REFUSED_HERE : NOT_SIGNED_IN_HERE,
     command: `${shellQuoted(claudeOnPath(env) ?? 'claude')} auth login`,
     ...its,
   }

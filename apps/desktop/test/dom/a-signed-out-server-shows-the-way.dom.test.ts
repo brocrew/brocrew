@@ -16,7 +16,7 @@ type Provider = 'claude' | 'codex'
 const usable: AuthState = { state: 'usable', login: 'account', expiresAt: null }
 const signedOut: AuthState = {
   state: 'absent',
-  reason: 'Not signed in on the server.',
+  reason: 'Not signed in on this server.',
   server: 'not-signed-in',
   command: 'ssh -t fir-box fictional login',
 }
@@ -101,7 +101,7 @@ it.each([
     expect(check).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'fir-box' }))
     const box = view.q('pane-server-sign-in')
     expect(box.querySelector('[data-cy="server-line"]')?.textContent).toBe(
-      'Not signed in on the server.',
+      'Not signed in on this server.',
     )
     expect(box.querySelector('[data-cy="server-command"]')?.textContent).toBe(
       'ssh -t fir-box fictional login',
@@ -128,6 +128,33 @@ it.each([
     )
     expect(view.all('pane-server-sign-in')).toHaveLength(0)
     expect(view.all('session-error')).toHaveLength(0)
+  },
+)
+
+const serverRefusal: TranscriptEvent = {
+  type: 'error',
+  message: 'Fictional 401.',
+  fatal: true,
+  cause: 'auth',
+  onAServer: true,
+  presentation: {
+    message: 'The sign-in on this server was refused. Settings → Providers shows how to sign in.',
+  },
+}
+
+it.each([
+  { provider: 'claude' as const, reason: 'Not signed in on this server.' },
+  { provider: 'codex' as const, reason: 'The sign-in on this server was refused.' },
+])(
+  'a $provider server refusal gives one repair instruction when the sign-in command is available',
+  async ({ provider, reason }) => {
+    const { view } = await conversation(provider, { ...signedOut, reason }, {
+      events: [failedInItsTurn[0]!, serverRefusal, failedInItsTurn[2]!],
+    })
+    expect(view.all('server-command')).toHaveLength(1)
+    expect(view.all('server-line').map((line) => line.textContent?.trim())).toEqual([reason])
+    expect(view.host.innerText.split(reason)).toHaveLength(2)
+    expect(view.host.innerText).not.toContain('Settings → Providers')
   },
 )
 
@@ -163,10 +190,19 @@ it('the line for a message that waits for a sign-in there shows the way, and ask
   applyEvent(reading.control, waits)
   await settled()
   expect(check).toHaveBeenCalledTimes(asked)
-  expect(view.host.innerText.match(/then check again/g)).toHaveLength(1)
+  expect(view.host.innerText).not.toContain('then check again.')
+  expect(view.all('server-command')).toHaveLength(1)
 })
 
 const outOfReach: AuthState = { state: 'unknown', reason: 'Fictional: no answer.' }
+
+it('a refusal still shows how to proceed when the server cannot supply the command', async () => {
+  const { view } = await conversation('claude', outOfReach, {
+    events: [failedInItsTurn[0]!, serverRefusal, failedInItsTurn[2]!],
+  })
+  expect(view.all('server-command')).toHaveLength(0)
+  expect(view.host.innerText).toContain('Settings → Providers shows how to sign in.')
+})
 
 it('coming back, nothing is shown before the server has answered', async () => {
   const { view, check, open } = await conversation('codex', signedOut, {

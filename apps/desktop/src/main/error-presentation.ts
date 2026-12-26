@@ -3,7 +3,13 @@ import {
   KEY_REJECTED,
   KEY_WITHOUT_CREDIT,
 } from '../shared/api-key-error'
-import { errorPresentationSchema, whatItPrinted, type ErrorPresentation } from '@brobot2/runtime'
+import {
+  errorPresentationSchema,
+  PROVIDERS_SHOWS_HOW_TO_SIGN_IN,
+  SIGN_IN_REFUSED_HERE,
+  whatItPrinted,
+  type ErrorPresentation,
+} from '@brobot2/runtime'
 import { SUPPORTED_PROVIDERS, providerDescriptor, type Provider } from '@brobot2/shared'
 import type { TranscriptEvent } from '../shared/conversation-events'
 import type { ErrorFacts } from '../shared/error-facts'
@@ -43,10 +49,6 @@ export function billingNotice(name: string | undefined, onAServer = false): stri
         'started after that run on it.')
   )
 }
-
-/** The first sentence is the one its row in Settings and the box in the conversation say. */
-const REFUSED_ON_A_SERVER =
-  'The sign-in on this server was refused. Settings → Providers shows how to sign in again.'
 
 export function replacedSignInNotice(name: string): string {
   return (
@@ -126,7 +128,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
     (event.cause === 'auth' || event.cause === 'auth_stale')
   )
     return presented(event, {
-      message: REFUSED_ON_A_SERVER,
+      message: `${SIGN_IN_REFUSED_HERE} ${PROVIDERS_SHOWS_HOW_TO_SIGN_IN}`,
       level: 'error',
       terminal: event.fatal,
       repeat: 'same-message-once',

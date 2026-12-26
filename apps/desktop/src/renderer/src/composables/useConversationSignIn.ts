@@ -45,16 +45,18 @@ export function useConversationSignIn(
       : null
   })
   /** The newest such notice since the person's last message. */
-  function noticeSince(is: (notice: NoticeItem) => boolean): string | null {
+  function noticeSince(is: (notice: NoticeItem) => boolean): NoticeItem | null {
     for (let index = transcript.value.items.length - 1; index >= 0; index--) {
       const item = transcript.value.items[index]
       if (item?.kind === 'user') return null
-      if (item?.kind === 'notice' && is(item)) return item.id
+      if (item?.kind === 'notice' && is(item)) return item
     }
     return null
   }
   /** A refusal whose notice carries its own sign-in button. */
-  const signInRefused = computed(() => noticeSince((item) => item.signIn?.state === 'refused'))
+  const signInRefused = computed(
+    () => noticeSince((item) => item.signIn?.state === 'refused')?.id ?? null,
+  )
   /**
    * Whether the refusal shown in the conversation has its own button; else the panel below offers it.
    * While a command runs the button is only briefly away, so the panel does not step in for it.
@@ -69,10 +71,18 @@ export function useConversationSignIn(
   const signInRefusedInWords = computed(() => noticeSince((item) => item.signInRefused === true))
   const serverSignIn = useServerSignIn(
     () => props.record,
-    () => signInRefusedInWords.value,
+    () => signInRefusedInWords.value?.id ?? null,
     signInClient,
     props.desktopActions !== false,
   )
+  const serverNoticeReplacedByCommand = computed(() => {
+    const auth = serverSignIn.access.value?.auth.value
+    const notice = signInRefusedInWords.value
+    if (!serverSignIn.saysWhy.value || auth?.state !== 'absent' || auth.server !== 'not-signed-in')
+      return null
+    if (!auth.command) return null
+    return notice && !notice.providersWords && !notice.detail ? notice.id : null
+  })
   const signInTarget = ref<string | null>(null)
   const signInRenewedFor = ref<string | null>(null)
   const signInSetup = useProviderSetup(
@@ -213,6 +223,7 @@ export function useConversationSignIn(
     signInRefused,
     refusalHasItsButton,
     serverSignIn,
+    serverNoticeReplacedByCommand,
     refusalLeftToTheBox,
     signInTarget,
     signInRenewedFor,

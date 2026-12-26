@@ -151,7 +151,7 @@ export async function codexServerReadiness(
   // Run in a terminal on the Mac, over `ssh -t`: the pinned program, in BroCrew's own sign-in folder.
   return {
     state: 'not-signed-in',
-    reason: ended ? SIGN_IN_REFUSED_HERE : 'Not signed in for BroCrew on the server.',
+    reason: ended ? SIGN_IN_REFUSED_HERE : 'Not signed in for BroCrew on this server.',
     command: `CODEX_HOME=${shellQuoted(home)} ${shellQuoted(binary)} login --device-auth`,
   }
 }

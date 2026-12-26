@@ -164,7 +164,7 @@ it('is not signed in when Codex has no sign-in or its sign-in is stale', async (
     expect(answer).toEqual({
       state: 'not-signed-in',
       // BroCrew keeps its own Codex sign-in there, so an account already signed in to Codex learns why.
-      reason: 'Not signed in for BroCrew on the server.',
+      reason: 'Not signed in for BroCrew on this server.',
       // The pinned program (the ARM one here) in BroCrew's own sign-in folder, not plain `codex login`.
       command: `CODEX_HOME=${shellQuoted(join(root, 'codex-home'))} ${shellQuoted(join(root, ARM_BINARY))} login --device-auth`,
     })
@@ -177,7 +177,7 @@ it('gives the sign-in command for a sign-in Codex refused, whatever Codex says o
     signIn = said
     expect(await codexServerReadiness(seams(), true)).toEqual({
       state: 'not-signed-in',
-      reason: 'The sign-in on this server was refused. Sign in again.',
+      reason: 'The sign-in on this server was refused.',
       command: expect.stringContaining('login --device-auth') as string,
     })
   }
@@ -188,7 +188,7 @@ it('gives the command too when Codex itself says that only a new sign-in helps',
   signIn = { state: 'unknown', reason: 'No answer.', asksToSignIn: true }
   expect(await codexServerReadiness(seams())).toMatchObject({
     state: 'not-signed-in',
-    reason: 'The sign-in on this server was refused. Sign in again.',
+    reason: 'The sign-in on this server was refused.',
   })
 })
 

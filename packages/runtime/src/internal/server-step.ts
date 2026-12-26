@@ -82,7 +82,9 @@ export function serverStepFailed(output: string, otherwise: string): ServerState
 }
 
 /** What a server says of a saved sign-in its provider refused, above the command to sign in again. */
-export const SIGN_IN_REFUSED_HERE = 'The sign-in on this server was refused. Sign in again.'
+export const SIGN_IN_REFUSED_HERE = 'The sign-in on this server was refused.'
+export const NOT_SIGNED_IN_HERE = 'Not signed in on this server.'
+export const PROVIDERS_SHOWS_HOW_TO_SIGN_IN = 'Settings → Providers shows how to sign in.'
 
 /** Tells one saved file from the next without reading it; null when none can be found. */
 export function savedFile(path: string): string | null {

@@ -6,7 +6,7 @@ import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 
 const REFUSED_THERE =
-  'The sign-in on this server was refused. Settings → Providers shows how to sign in again.'
+  'The sign-in on this server was refused. Settings → Providers shows how to sign in.'
 
 const SAID = {
   codex: { message: 'Fictional: 401 Unauthorized', fatal: false, cause: 'auth' },
