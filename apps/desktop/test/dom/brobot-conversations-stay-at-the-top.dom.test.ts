@@ -370,7 +370,7 @@ for (const rosterMode of ['absent', 'partial'] as const) {
     await expect.poll(() => m.all(`rail-profile-${row.sessionId}`).length).toBe(1)
     const label = m.q(`rail-profile-${row.sessionId}`)
     expect(label.textContent).toBe('recipe-worker · W90.1')
-    expect(label.title).toBe('recipe-worker · W90.1')
+    expect(label.closest('small')!.title).toContain('recipe-worker · W90.1')
     expect(label.textContent).not.toContain(row.worker!.identity)
     expect(m.q('rail-address-recipe-1').textContent).toBe('W90.1')
   })
@@ -443,25 +443,55 @@ for (const width of [251.68, 266.2]) {
   })
 }
 
-it.each([252, 390])('joins the pooled worker status at %spx without empty parts', async (width) => {
-  const worker = {
-    ...workerRows(1)[0]!,
-    cwd: '/fictional/work',
-    state: { is: 'idle' as const },
-    running: 'not-running' as const,
-    status: 'idle' as const,
-    updatedAt: Date.now() - 10 * 60_000,
-  }
-  const m = await draw([worker])
-  m.host.style.width = `${width}px`
-  const line = m.q('rail-profile-recipe-1').closest('small')!
-  const words = line.textContent?.replace(/\s+/g, ' ').trim()
-  expect(words).toBe('Mira · idle · 10m ago · work')
-  const word = m.q('rail-state-word-recipe-1')
-  expect(word.clientWidth + 1).toBeGreaterThanOrEqual(word.scrollWidth)
-  const standing = word.querySelector('.rail-standing-word-text')!
-  const age = line.querySelector('time')!.parentElement!
-  expect(age.getBoundingClientRect().left - standing.getBoundingClientRect().right).toBeLessThan(2)
+it.each([252, 390])(
+  'says only who and what on a line at %spx, and when on its hover',
+  async (width) => {
+    const worker = {
+      ...workerRows(1)[0]!,
+      cwd: '/fictional/work',
+      state: { is: 'idle' as const },
+      running: 'not-running' as const,
+      status: 'idle' as const,
+      updatedAt: Date.now() - 10 * 60_000,
+    }
+    const m = await draw([worker])
+    m.host.style.width = `${width}px`
+    const line = m.q('rail-profile-recipe-1').closest('small')!
+    expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe('Mira · idle')
+    const hovered = m.q('rail-profile-recipe-1').closest<HTMLElement>('[title]')!
+    expect(hovered).toBe(line)
+    expect(line.title).toMatch(/idle · 10m ago · work$/)
+    const word = m.q('rail-state-word-recipe-1')
+    expect(word.clientWidth + 1).toBeGreaterThanOrEqual(word.scrollWidth)
+  },
+)
+
+it.each([
+  { from: 'Ada', profileId: 'mira' },
+  { from: 'Ada', profileId: 'operations-and-infrastructure-monitoring' },
+  { from: 'Overnight inventory reconciliation', profileId: 'mira' },
+  {
+    from: 'Overnight inventory reconciliation',
+    profileId: 'operations-and-infrastructure-monitoring',
+  },
+])('gives what $profileId is doing, waiting on $from, the room on its line', async (one) => {
+  const m = await draw([
+    {
+      ...person(1),
+      profileId: one.profileId,
+      state: { is: 'waiting-on-an-answer', from: one.from },
+    },
+  ])
+  await expect.poll(() => m.all('rail-profile-person-1').length).toBe(1)
+  const name = m.q('rail-profile-person-1')
+  const line = name.closest('small')!.getBoundingClientRect()
+  const word = m.q('rail-state-word-person-1')
+  const said = word.getBoundingClientRect()
+  expect(said.right).toBeLessThanOrEqual(line.right + 0.05)
+  expect(said.width).toBeGreaterThanOrEqual(Math.min(word.scrollWidth, line.width / 2) - 1)
+  // No room is left empty while either is cut.
+  if (word.scrollWidth > word.clientWidth + 1 || name.scrollWidth > name.clientWidth + 1)
+    expect(line.right - said.right).toBeLessThan(2)
 })
 
 it('does not add a separator for a missing worker status part', () => {

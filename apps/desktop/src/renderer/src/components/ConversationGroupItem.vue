@@ -30,6 +30,8 @@ const props = defineProps<{
   sectionKey: RailSectionKey
   rowIdPrefix: string
   onScreen: boolean
+  /** With a mouse, when and where are on the line's hover. */
+  brief: boolean
   collapsed: boolean
   agents?: AgentIdentities | null
   railMinute: number
@@ -100,6 +102,7 @@ const emit = defineEmits<{ select: [section: RailSectionKey, sessionId: string] 
         :id-prefix="rowIdPrefix"
         layout="contents"
         :worker="!!row.worker"
+        :brief="brief"
         :cy="cy"
       >
         <template #lead>

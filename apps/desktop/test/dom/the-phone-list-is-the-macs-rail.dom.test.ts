@@ -105,7 +105,11 @@ afterEach(() => {
   screenFacts().update({ forest: null })
 })
 
-/** Each section as drawn: its headings and count, then each row's id and words, in order. */
+/**
+ * Each section as drawn: its headings and count, then each row's id, words and hover, in order.
+ * When and where stand on the phone's line and only on the hover of the Mac's, so they are read
+ * from the hover on both.
+ */
 function drawn(root: Element) {
   const words = (element: Element | null | undefined) =>
     element?.textContent?.replace(/\s+/g, ' ').trim() ?? null
@@ -114,10 +118,16 @@ function drawn(root: Element) {
     other: words(section.querySelector('[data-cy="rail-other-conversations"]')),
     heading: words(section.querySelector('.section-name')),
     count: words(section.querySelector('.count')),
-    rows: [...section.querySelectorAll<HTMLElement>('[data-session-id]')].map((one) => [
-      one.dataset.sessionId,
-      words(one.querySelector('.conversation-row')),
-    ]),
+    rows: [...section.querySelectorAll<HTMLElement>('[data-session-id]')].map((one) => {
+      const row = one.querySelector('.conversation-row')!.cloneNode(true) as HTMLElement
+      for (const part of row.querySelectorAll('.rail-standing-age, .rail-standing-tail'))
+        part.remove()
+      return [
+        one.dataset.sessionId,
+        words(row),
+        row.querySelector<HTMLElement>('small[data-standing]')?.title,
+      ]
+    }),
   }))
 }
 
@@ -252,9 +262,9 @@ it('the phone does not say the Mac’s own window holds a row elsewhere', async 
   const held = listed.map((one) =>
     one.sessionId === 'latest' ? { ...one, running: 'in-a-window' as const } : one,
   )
-  // The listing says a window holds it: a Mac window that does not hold it says so.
+  // The listing says a window holds it: a Mac window that does not hold it says so on the hover.
   const elsewhere = (await theMacsRail(held)).flatMap((one) => one.rows)
-  expect(elsewhere.find(([id]) => id === 'latest')?.[1]).toContain(OPEN_IN_ANOTHER_WINDOW)
+  expect(elsewhere.find(([id]) => id === 'latest')?.[2]).toContain(OPEN_IN_ANOTHER_WINDOW)
   const holding = await thePhonesList(held)
   expect(holding.latest).not.toContain(OPEN_IN_ANOTHER_WINDOW)
   expect(holding.sections).toEqual((await thePhonesList(listed)).sections)
