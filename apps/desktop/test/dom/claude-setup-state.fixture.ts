@@ -7,7 +7,6 @@ export const IDLE_CLAUDE_SETUP: ProviderSetupState = {
   available: true,
   phase: 'idle',
   progress: '',
-  authUrl: null,
   error: null,
   details: null,
   exitCode: null,

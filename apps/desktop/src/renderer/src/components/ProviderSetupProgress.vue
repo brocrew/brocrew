@@ -1,21 +1,12 @@
 <script setup lang="ts">
 import ErrorDetails from './ErrorDetails.vue'
 
-defineProps<{ progress: string; authUrl: string | null; error: string | null }>()
+defineProps<{ progress: string; error: string | null }>()
 </script>
 
 <template>
   <div class="native-progress" data-cy="native-setup-progress">
     <p v-if="progress && !error" class="line" role="status" aria-live="polite">{{ progress }}</p>
-    <a
-      v-if="authUrl"
-      class="bb-button"
-      :href="authUrl"
-      target="_blank"
-      rel="noopener"
-      data-cy="native-sign-in-link"
-      >Open sign-in page</a
-    >
     <p v-if="error" class="line warn" role="alert" data-cy="native-sign-in-error">
       Sign-in failed. Try again.
     </p>
@@ -31,8 +22,5 @@ defineProps<{ progress: string; authUrl: string | null; error: string | null }>(
 }
 .native-progress .line {
   margin: 0;
-}
-.native-progress a {
-  justify-self: start;
 }
 </style>

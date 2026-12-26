@@ -105,7 +105,6 @@ function fixture(
       publish({
         phase: 'signing-in',
         progress: 'Finish signing in in your browser.',
-        authUrl: 'https://claude.ai/oauth/authorize?state=fictional-harbor',
       })
       return { ok: true as const }
     }),
@@ -388,15 +387,11 @@ it('uses CLI-owned browser sign-in and automatically retries a warming model cat
   await settle()
   expect(bridge.signIn).toHaveBeenCalledExactlyOnceWith('claude')
   expect(legacySignIn).not.toHaveBeenCalled()
-  expect(m.q('native-sign-in-link').getAttribute('href')).toBe(
-    'https://claude.ai/oauth/authorize?state=fictional-harbor',
-  )
   expect(cancelSignIns(m).length).toBeGreaterThan(0)
   signedIn()
   publish({
     phase: 'signed-in',
     progress: 'Signed in.',
-    authUrl: null,
     exitCode: 0,
     completedSignInMessage: 'The supplied native sign-in completed.',
   })
@@ -503,7 +498,7 @@ it('closes wizard-owned native sign-in only after completion and the readiness r
   expect(bridge.signIn).toHaveBeenCalledExactlyOnceWith('claude')
   expect(m.all('provider-inline-setup')).toHaveLength(1)
   signedIn()
-  publish({ phase: 'signed-in', progress: 'Signed in.', authUrl: null, exitCode: 0 })
+  publish({ phase: 'signed-in', progress: 'Signed in.', exitCode: 0 })
   await vi.waitFor(() => expect(m.all('provider-inline-setup')).toHaveLength(0))
   expect(m.q('connection-status').textContent?.trim()).toBe('Ready')
 })
@@ -561,7 +556,7 @@ it('does not close later explicit setup for a native sign-in started outside it'
   await settle()
   expect(m.all('provider-inline-setup')).toHaveLength(1)
   signedIn()
-  publish({ phase: 'signed-in', progress: 'Signed in.', authUrl: null, exitCode: 0 })
+  publish({ phase: 'signed-in', progress: 'Signed in.', exitCode: 0 })
   await vi.waitFor(() => expect((m.q('setup-check') as HTMLButtonElement).disabled).toBe(false))
   expect(m.all('provider-inline-setup')).toHaveLength(1)
 })
@@ -578,7 +573,7 @@ it.each(['failed', 'cancelled', 'admission-rejected'] as const)(
     await settle()
     if (outcome !== 'admission-rejected') publish({ phase: outcome })
     signedIn()
-    publish({ phase: 'signed-in', progress: 'Late sign-in.', authUrl: null, exitCode: 0 })
+    publish({ phase: 'signed-in', progress: 'Late sign-in.', exitCode: 0 })
     await settle()
     expect(readVersions).not.toHaveBeenCalled()
     expect(m.all('provider-inline-setup')).toHaveLength(1)

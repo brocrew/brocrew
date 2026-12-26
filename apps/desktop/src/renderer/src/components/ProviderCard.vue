@@ -611,7 +611,6 @@ defineExpose({ beginSetup })
                 <ProviderSetupProgress
                   v-if="nativeSignIn && nativeSetup.state.value?.phase !== 'idle'"
                   :progress="nativeSetup.state.value?.progress ?? ''"
-                  :auth-url="nativeSetup.state.value?.authUrl ?? null"
                   :error="nativeSetup.error.value"
                 />
               </template>
@@ -648,7 +647,6 @@ defineExpose({ beginSetup })
                   </div>
                   <ProviderSetupProgress
                     :progress="nativeSetup.state.value?.progress ?? ''"
-                    :auth-url="nativeSetup.state.value?.authUrl ?? null"
                     :error="nativeSetup.error.value"
                   />
                 </div>
@@ -804,7 +802,6 @@ defineExpose({ beginSetup })
             <ProviderSetupProgress
               v-if="nativeSignIn"
               :progress="withoutBrowser ? '' : (nativeSetup.state.value?.progress ?? '')"
-              :auth-url="nativeSetup.state.value?.authUrl ?? null"
               :error="nativeSetup.error.value"
             />
             <div class="actions">

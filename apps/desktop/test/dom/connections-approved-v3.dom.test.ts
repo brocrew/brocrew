@@ -51,7 +51,6 @@ async function drawer(
       supported: { install: false, signIn: true },
       phase: busy ? 'signing-in' : 'idle',
       progress: '',
-      authUrl: null,
       error: null,
       details: null,
       exitCode: null,
