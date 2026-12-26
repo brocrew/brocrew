@@ -6,8 +6,9 @@ import type {
   StringProperty,
   ToolSpec as SharedToolSpec,
 } from '../../shared/schema-property.js'
-import { PublicToolError, fileFieldsMeta } from '../../shared/tool-dispatch.js'
+import { PublicToolError, notesForTheApp } from '../../shared/tool-dispatch.js'
 import type { ToolDefinition } from '../../shared/tool-dispatch.js'
+import { WANTS_TO } from './wants-to.js'
 
 type StringProp = StringProperty & { enum?: readonly string[] }
 type ListProp = {
@@ -41,7 +42,7 @@ export function definitionOf(spec: ToolSpec): ToolDefinition {
       Object.fromEntries(Object.entries(spec.props).map(([k, p]) => [k, propertyOf(p)])),
       spec.required,
     ),
-    ...fileFieldsMeta(spec.files),
+    ...notesForTheApp(WANTS_TO[spec.name], spec.files),
   }
 }
 
