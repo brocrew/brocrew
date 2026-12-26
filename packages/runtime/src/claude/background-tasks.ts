@@ -130,6 +130,20 @@ export class BackgroundTasks extends ClaudeToolRuns {
     return taskId !== undefined && this.live.has(taskId) ? taskId : undefined
   }
 
+  /** Ask only for commands Claude still reports or has named for an unfinished foreground call. */
+  commandTaskIds(commandsWaitedOn: Iterable<string>): string[] {
+    const ids = new Set(
+      this.snapshot()
+        .filter(({ run }) => run?.kind === 'command')
+        .map(({ id }) => id),
+    )
+    for (const toolId of commandsWaitedOn) {
+      const taskId = this.taskOf.get(toolId)
+      if (taskId !== undefined) ids.add(taskId)
+    }
+    return [...ids]
+  }
+
   /** The tool call a task belongs to, if we were ever told. */
   toolFor(taskId: string): string | undefined {
     return this.toolOf.get(taskId)

@@ -5896,7 +5896,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   close(sessionId: string, by: Caller): Promise<void> {
-    return this.teardown.close(sessionId, by)
+    return this.teardown.close(sessionId, by, this.settingAside.get(sessionId) === 'archive')
   }
 
   /** How a conversation's life ends on its row, as awaited commands; the store is read when used. */

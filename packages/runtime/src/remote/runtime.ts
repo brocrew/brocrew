@@ -583,7 +583,7 @@ class RemoteSession implements RemoteSessionHandle {
         .catch((error) => this.queue.fail(error))
     }
   }
-  async close(reason?: 'app-quit' | 'sign-in-asked-after'): Promise<void> {
+  async close(reason?: Parameters<SessionHandle['close']>[0]): Promise<void> {
     if (this.released || this.closedThere) return
     if (reason === 'app-quit' && !this.onTheAppsMachine) {
       this.detachedForQuit = true
@@ -593,7 +593,9 @@ class RemoteSession implements RemoteSessionHandle {
       return
     }
     try {
-      await this.call('close', [reason])
+      await this.call('close', [
+        reason === 'conversation-close' && !this.onTheAppsMachine ? undefined : reason,
+      ])
       this.closedThere = !this.onTheAppsMachine
     } finally {
       this.dispose()

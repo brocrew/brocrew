@@ -937,11 +937,13 @@ export class ClaudeSessionHandle implements SessionHandle {
     return true
   }
 
-  close(reason?: 'app-quit'): Promise<void> {
-    return (this.closing ??= this.doClose(reason === 'app-quit' && process.platform === 'win32'))
+  close(reason?: Parameters<SessionHandle['close']>[0]): Promise<void> {
+    const stopCommands =
+      process.platform === 'win32' && (reason === 'app-quit' || reason === 'conversation-close')
+    return (this.closing ??= this.doClose(stopCommands))
   }
 
-  private async doClose(stopBackgroundCommands: boolean): Promise<void> {
+  private async doClose(stopCommands: boolean): Promise<void> {
     if (!this.machine.beginClose()) {
       await this.detachQueryAwaitingExit()
       this.input.close()
@@ -953,14 +955,10 @@ export class ClaudeSessionHandle implements SessionHandle {
 
     const hadTurn = this.machine.hasProviderWork
     const query = this.query
-    const stopTask = stopBackgroundCommands ? query?.stopTask?.bind(query) : undefined
-    // Windows has no Claude process group to reap after the CLI exits. Give its own
-    // Stop requests the same deadline as the foreground interrupt, while the query is live.
+    const stopTask = stopCommands ? query?.stopTask?.bind(query) : undefined
+    // A very early foreground command has no task ID yet. It can only receive the interrupt.
     const stops = stopTask
-      ? this.backgroundTasks
-          .snapshot()
-          .filter(({ run }) => run?.kind === 'command')
-          .map(async ({ id }) => stopTask(id))
+      ? this.backgroundTasks.commandTaskIds(this.commandsWaitedOn).map(async (id) => stopTask(id))
       : []
     if (hadTurn) {
       this.machine.requestInterrupt()

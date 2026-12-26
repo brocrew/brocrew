@@ -394,10 +394,10 @@ export interface SessionHandle {
   waitForAPerson(): () => void
 
   /**
-   * 'app-quit' lets an adapter do quit-only cleanup. 'sign-in-asked-after': the app still asks this
-   * handle its sign-in once closed, until it lets go.
+   * 'app-quit' or 'conversation-close' lets an adapter clean up work when its session is deliberately
+   * closed. 'sign-in-asked-after': the app still asks this handle its sign-in once closed.
    */
-  close(reason?: 'app-quit' | 'sign-in-asked-after'): Promise<void>
+  close(reason?: 'app-quit' | 'conversation-close' | 'sign-in-asked-after'): Promise<void>
 
   /** The app asks this closed handle nothing more; a host on its machine stops answering for it. */
   letGo?(): void

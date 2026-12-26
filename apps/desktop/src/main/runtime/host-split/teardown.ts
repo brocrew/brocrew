@@ -180,7 +180,7 @@ export class Teardown {
     })
   }
 
-  close(sessionId: string, by: Caller): Promise<void> {
+  close(sessionId: string, by: Caller, archiving: boolean): Promise<void> {
     const slot = this.host.slots().get(sessionId)
     if (!slot) {
       // Nothing runs, but the app may be about to start it again by itself.
@@ -203,7 +203,10 @@ export class Teardown {
     slot.phase = 'closing'
     this.host.stateMayHaveMoved(sessionId)
     this.host.theWorldMoved('conversations')
-    return (slot.session.closing ??= this.tearDown(slot.session))
+    return (slot.session.closing ??= this.tearDown(
+      slot.session,
+      archiving || by !== THE_APP_ITSELF,
+    ))
   }
 
   private async awaitArrival(slot: SessionSlot): Promise<void> {
@@ -263,8 +266,8 @@ export class Teardown {
     )
   }
 
-  private async tearDown(session: HostedSession): Promise<void> {
-    const stopped = await this.stopProvider(session)
+  private async tearDown(session: HostedSession, conversationClose: boolean): Promise<void> {
+    const stopped = await this.stopProvider(session, conversationClose)
     const drained = await this.host.settledWithin(session.pump, this.host.closeDrainTimeoutMs())
     if (!drained) {
       console.warn(
@@ -279,11 +282,14 @@ export class Teardown {
     await this.finalize(session, drained ? 'closed' : 'close-timeout')
   }
 
-  stopProvider(session: HostedSession): Promise<boolean> {
-    return (session.stopping ??= this.doStopProvider(session))
+  stopProvider(session: HostedSession, conversationClose = false): Promise<boolean> {
+    return (session.stopping ??= this.doStopProvider(session, conversationClose))
   }
 
-  private async doStopProvider(session: HostedSession): Promise<boolean> {
+  private async doStopProvider(
+    session: HostedSession,
+    conversationClose: boolean,
+  ): Promise<boolean> {
     // An async wrapper, so an adapter that throws SYNCHRONOUSLY out of `close()` becomes a rejection
     // this can catch rather than an exception that escapes teardown entirely.
     const closing = (async () => {
@@ -291,6 +297,7 @@ export class Teardown {
       // A sign-in refused mid-turn is asked again after the close, to decide its reopen.
       else if (session.diedOnAStaleSignIn === true)
         await session.handle.close('sign-in-asked-after')
+      else if (conversationClose) await session.handle.close('conversation-close')
       else await session.handle.close()
     })().catch((error: unknown) => {
       const home = this.host.homeLaunches().get(session.launch)
