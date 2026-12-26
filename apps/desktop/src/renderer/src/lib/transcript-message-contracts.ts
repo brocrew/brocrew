@@ -27,6 +27,8 @@ export interface UserItem {
   sent?: string
   /** Set when `sent` also carries other messages handed over in the same turn. */
   sentWithOthers?: true
+  /** Its place among the messages handed over in the same turn, where there were several. */
+  part?: number
   /**
    * Only 'provider_transcript' (a turn read from the provider's transcript, which
    * UserMessage.vue marks beside "You"). An app_authored turn never becomes a UserItem.

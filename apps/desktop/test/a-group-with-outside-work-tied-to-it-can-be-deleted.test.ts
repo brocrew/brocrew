@@ -325,7 +325,8 @@ describe('a group deleted while its outside giver is stopped', () => {
     expect(told.outcome).toBe('queued')
   }
 
-  it('takes back what the giver had not read about the piece across a relaunch, and the giver reads its close', async () => {
+  /** A group and its stopped giver after a relaunch, the notice about the giver's piece unread. */
+  const reopenedWithTheNoticeUnread = async () => {
     const { pm, helper, helperLabel, workerProfile } = await aGroup()
     const giver = await world.personOpens('outside-giver')
     const outside = await gives(giver, workerProfile, helperLabel, 'the index')
@@ -338,6 +339,18 @@ describe('a group deleted while its outside giver is stopped', () => {
     world.store = createSessionStore(world.db, world.tick)
     world.host = world.buildHost()
     expect(stillWaitingFor(giver)).toHaveLength(1)
+    return { pm, giver, outside }
+  }
+
+  it('leaves the giver stopped after a relaunch: the app’s own notice starts nobody', async () => {
+    const { giver } = await reopenedWithTheNoticeUnread()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(read(giver).filter(aboutIt)).toEqual([])
+    expect(stillWaitingFor(giver)).toHaveLength(1)
+  })
+
+  it('takes back what the giver had not read about the piece across a relaunch, and the giver reads its close', async () => {
+    const { pm, giver, outside } = await reopenedWithTheNoticeUnread()
 
     expect(whatDeletingSays(pm)).toBe('ok')
     await deletes(pm)

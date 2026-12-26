@@ -8,12 +8,15 @@ import { asClient, desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { mount, unmountAll } from './harness'
-import { deferred, settleTicks } from '../helpers/test-timing'
+import { deferred } from '../helpers/test-timing'
 
 const closing = vi.hoisted(() => ({ value: false }))
 vi.mock('../../src/renderer/src/lib/app-closing', () => ({ appClosing: closing }))
 
-const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
+const settle = async (): Promise<void> => {
+  await vi.advanceTimersByTimeAsync(0)
+  await nextTick()
+}
 const row = (sessionId: string): ResumableSessionInfo => ({
   sessionId,
   provider: 'codex',
@@ -53,9 +56,12 @@ const closedRow = (sessionId: string): UnresumableSessionInfo => ({
   updatedAt: 2,
 })
 beforeEach(() => {
-  // The rail also reads its list with every full minute. Standing at one keeps the next out of the
-  // reads counted here.
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T12:00:00.000Z') })
+  // The rail reads its list again a second after a failed read, and with every full minute. The
+  // clock and its timers move only when the test moves them, so every read counted here is known.
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout'],
+    now: new Date('2026-01-01T12:00:00.000Z'),
+  })
 })
 afterEach(() => {
   unmountAll()
@@ -167,7 +173,14 @@ it('the rail reads one selected snapshot concurrently with receiver and refresh/
   const failure = new Error('Fern list read failed')
   out.selected.listUnresumable.mockRejectedValue(failure)
   await out.refresh()
-  await vi.waitFor(() => expect(out.error()).toContain(failure.message), { timeout: 3_000 })
+  expect(out.getSessions.mock.calls.length).toBe(2)
+  // It asks again after one second and after two, and says so only then.
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(out.getSessions.mock.calls.length).toBe(3)
+  expect(out.m.all('conversations-error')).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(out.getSessions.mock.calls.length).toBe(4)
+  expect(out.error()).toContain(failure.message)
   expect(out.rows()).toBe(2)
   out.failGetter(new Error('Fern getter failed'))
   await out.refresh()

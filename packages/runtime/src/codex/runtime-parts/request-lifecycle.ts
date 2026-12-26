@@ -24,6 +24,7 @@ import {
   type McpCallsInFlight,
 } from '../external-mcp'
 import { codexToolAnswerParts } from '../normalize'
+import { withPlacesLookedAt } from '../patch-places'
 import type { PatchTargets } from '../patch-targets'
 import { handleAgentToolCall, type AgentCallContext } from './agent-tool-call'
 import { answerPermission, answerUserInput } from './permission-responses'
@@ -81,6 +82,8 @@ export class CodexRequestLifecycle {
   private maxRetiredNumericId = -1
   private messageTurn: CodexTurn | null = null
   private messageCalls = new MessageActCalls()
+  /** How often everything that waited was settled, as by a Stop. */
+  private settlings = 0
 
   constructor(private readonly context: CodexRequestContext) {}
 
@@ -273,11 +276,27 @@ export class CodexRequestLifecycle {
       this.respondToProvider(id, { decision: 'decline' })
       return
     }
+    const targets = kind === 'file' ? this.context.patches.for(params) : []
+    const { settlings } = this
+    const fileChanges =
+      targets.length === 0 ? targets : await withPlacesLookedAt(targets, this.context.cwd)
+    // Codex may have taken it back meanwhile.
+    if (this.phaseOf(id) !== 'claimed') return
+    // Or a Stop came, or the turn it belongs to ended: nobody is asked any more.
+    if (
+      this.context.isShuttingDown() ||
+      this.settlings !== settlings ||
+      this.serverRequestScopeProblem(params) !== null
+    ) {
+      this.respondToProvider(id, { decision: 'decline' })
+      return
+    }
     const reservation = prepareApprovalRequest(
       id,
       kind,
       params,
-      this.context.patches,
+      targets,
+      fileChanges,
       this.context.providerHome,
       this.context.cwd,
       this.permissions,
@@ -445,6 +464,7 @@ export class CodexRequestLifecycle {
   }
 
   settle(): void {
+    this.settlings += 1
     this.closeMessageCalls()
     this.permissions.settleAll()
     this.userInputs.settleAll()

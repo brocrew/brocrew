@@ -31,7 +31,9 @@ import {
 } from '../lib/permission-offer'
 import {
   answerLabel,
+  saidOfAFile,
   TAKEN_BACK_IN_SETTINGS,
+  webPageOf,
   whatAPressDoes,
   whatTheAgentWants,
   whatTheWidestCovers,
@@ -44,6 +46,7 @@ import type { PermissionItem, PermissionOutcome, TranscriptItem } from '../lib/t
 import { escaped } from '../lib/named-in-a-reply'
 import { usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 import { useRoomForAQuestion } from '../composables/useRoomForAQuestion'
+import AskedFileLines from './AskedFileLines.vue'
 import AnswerElsewhere from './AnswerElsewhere.vue'
 import CopyButton from './CopyButton.vue'
 import CutText from './CutText.vue'
@@ -128,6 +131,27 @@ const labelOf = (outcome: PermissionOutcome) => answerLabel(outcome, props.item.
 const saysOf = (outcome: PermissionOutcome) =>
   whatAPressDoes(outcome, props.item.request, props.ownAgent ?? null, props.provider ?? null)
 
+const webPage = computed(() => webPageOf(props.item.request))
+
+/** The files it wants to change, where the provider sent more than their names. */
+const files = computed(() => props.item.request.fileChanges ?? [])
+/** The one file the question is about; several stand by their lines. */
+const oneFile = computed(() => (files.value.length === 1 ? files.value[0]! : null))
+/** A file written whole is read as a text; any other change by its lines. */
+const wholeFile = computed(() => {
+  const { status, lines } = oneFile.value ?? {}
+  if (status === undefined || !lines) return null
+  if (!['added', 'replaced', 'touched'].includes(status)) return null
+  const unmarked = lines.split('\n').map((line) => line.slice(1))
+  return unmarked.join('\n')
+})
+const notShown = computed(() =>
+  files.value.reduce(
+    (sum, { linesOmitted = 0 }) => sum + linesOmitted,
+    props.item.request.detailOmitted ?? 0,
+  ),
+)
+
 /** Longer than this, or of several lines, a parameter is the question's text and not a row above it. */
 const A_SHORT_VALUE = 90
 /** The command, or the call as the provider sent it, with nothing in it unseen. */
@@ -143,6 +167,20 @@ const A_FEW_ROWS = 4
  */
 const disclosed = computed(() => {
   const { mcpToolCall } = props.item.request
+  if (webPage.value !== null)
+    return {
+      rows: [{ name: 'address', value: nothingUnseen(webPage.value.address) }],
+      text: nothingUnseen(webPage.value.question) || null,
+    }
+  if (oneFile.value !== null)
+    return {
+      rows: [
+        ...(oneFile.value.oldPath ? [{ name: 'from', value: oneFile.value.oldPath }] : []),
+        { name: 'file', value: oneFile.value.path },
+      ].map(({ name, value }) => ({ name, value: nothingUnseen(value) })),
+      text: wholeFile.value === null ? null : nothingUnseen(wholeFile.value),
+    }
+  if (files.value.length > 0) return { rows: [], text: null }
   if (mcpToolCall === undefined) return { rows: [], text: wholeCall.value }
   const { parameters, listsTheWholeCall } = mcpToolCall
   const isLong = ({ value }: { value: string }) =>
@@ -157,17 +195,19 @@ const disclosed = computed(() => {
     text: long[0] ? nothingUnseen(long[0].value) : null,
   }
 })
+/** The hosts a request names; an address says its own. */
+const hosts = computed(() => (webPage.value === null ? scope.value.networkHosts : []))
 /** The paths a request names that its text doesn't. */
 const otherPaths = computed(() =>
   scope.value.paths.filter((path) => !props.item.request.detail.includes(path)),
 )
 /**
  * The folder a command runs in, or where the provider doesn't say it, and for a file, the agent's
- * own. For a server's tool or a web page it is a detail.
+ * own. For a server's tool or a web page it is a detail, and files stand there with their paths.
  */
 const folder = computed(() => {
   const { asks, kind, mcpToolCall } = props.item.request
-  if (mcpToolCall !== undefined || asks === 'read-a-web-page') return null
+  if (mcpToolCall !== undefined || asks === 'read-a-web-page' || files.value.length > 0) return null
   const { cwd, agentFolder } = scope.value
   const runs = asks === undefined ? kind !== 'file' : asks === 'run-a-command'
   const itsOwn = agentFolder ?? (runs ? undefined : cwd)
@@ -177,7 +217,7 @@ const folder = computed(() => {
 
 const card = useTemplateRef<HTMLElement>('card')
 const cutText = useTemplateRef<InstanceType<typeof CutText>>('cutText')
-const { short, room } = useRoomForAQuestion(
+const { short, lines } = useRoomForAQuestion(
   card,
   () => cutText.value?.box,
   () => props.bare,
@@ -466,20 +506,32 @@ function decide(outcome: PermissionOutcome): void {
           data-cy="permission-copy-link"
         />
       </p>
-      <dl v-if="mcpCall" class="mcp-facts" data-cy="permission-mcp-call">
-        <template v-if="answered">
+      <dl
+        v-if="mcpCall || webPage || oneFile"
+        class="mcp-facts"
+        :data-cy="
+          mcpCall ? 'permission-mcp-call' : webPage ? 'permission-web-page' : 'permission-one-file'
+        "
+      >
+        <template v-if="mcpCall && answered">
           <dt>server</dt>
           <dd data-cy="permission-mcp-server">{{ mcpCall.server }}</dd>
         </template>
-        <template v-if="mcpCall.tool">
+        <template v-if="mcpCall?.tool">
           <dt>tool</dt>
           <dd data-cy="permission-mcp-tool">{{ mcpCall.tool }}</dd>
         </template>
         <template v-for="(parameter, index) in disclosed.rows" :key="index">
           <dt data-cy="permission-mcp-parameter-name">{{ parameter.name }}</dt>
-          <dd data-cy="permission-mcp-parameter-value">{{ parameter.value }}</dd>
+          <dd data-cy="permission-mcp-parameter-value" @click="paths.clicked">
+            <PathsInText v-if="oneFile" :text="parameter.value" :found="paths" />
+            <template v-else>{{ parameter.value }}</template>
+          </dd>
         </template>
       </dl>
+      <p v-if="oneFile && saidOfAFile(oneFile)" class="in-folder" data-cy="permission-file-says">
+        {{ saidOfAFile(oneFile) }}
+      </p>
       <!-- The whole of what approving allows (071): what doesn't fit is counted, never left unsaid. -->
       <p v-if="disclosed.name" class="text-name" data-cy="permission-text-name">
         {{ disclosed.name }}
@@ -489,22 +541,26 @@ function decide(outcome: PermissionOutcome): void {
         ref="cutText"
         :text="disclosed.text"
         :found="paths"
-        :room="room"
+        :lines="lines"
         @click="paths.clicked"
         @opened="emit('readsOn')"
       />
-      <p
-        v-if="item.request.detailOmitted"
-        class="detail-omitted"
-        data-cy="permission-detail-omitted"
+      <CutText
+        v-else-if="files.length > 1 || oneFile?.lines"
+        ref="cutText"
+        :lines="lines"
+        @opened="emit('readsOn')"
       >
-        ⚠️ {{ item.request.detailOmitted.toLocaleString() }} more characters not shown. Approving
-        allows the whole request.
+        <AskedFileLines :files="files" />
+      </CutText>
+      <p v-if="notShown > 0" class="detail-omitted" data-cy="permission-detail-omitted">
+        ⚠️ {{ notShown.toLocaleString() }} more characters not shown. Approving allows the whole
+        request.
       </p>
       <PathFailure :why="paths.failure.value" />
 
       <dl
-        v-if="otherPaths.length > 0 || scope.networkHosts.length > 0 || scope.grantRoot"
+        v-if="otherPaths.length > 0 || hosts.length > 0 || scope.grantRoot"
         class="scope"
         @click="paths.clicked"
       >
@@ -516,9 +572,9 @@ function decide(outcome: PermissionOutcome): void {
             </div>
           </dd>
         </template>
-        <template v-if="scope.networkHosts.length > 0">
+        <template v-if="hosts.length > 0">
           <dt>network</dt>
-          <dd>{{ scope.networkHosts.join(', ') }}</dd>
+          <dd>{{ hosts.join(', ') }}</dd>
         </template>
         <template v-if="scope.grantRoot">
           <dt>grant root</dt>
@@ -638,7 +694,7 @@ function decide(outcome: PermissionOutcome): void {
             <dt>folder</dt>
             <dd><PathsInText :text="scope.cwd" :found="paths" /></dd>
           </template>
-          <template v-if="mcpCall && disclosed.text !== wholeCall">
+          <template v-if="(mcpCall || webPage) && disclosed.text !== wholeCall">
             <dt>whole call</dt>
             <dd class="as-sent" data-cy="permission-whole-call" v-text="wholeCall" />
           </template>

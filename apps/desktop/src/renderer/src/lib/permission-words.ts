@@ -35,7 +35,62 @@ export function whatTheAgentWants(
   const agent = who ?? THE_AGENT
   if (request.mcpToolCall !== undefined)
     return `${agent} wants to use a tool of ${request.mcpToolCall.server}`
-  return request.asks === undefined ? null : `${agent} wants to ${WANTS[request.asks]}`
+  if (request.asks === undefined) return null
+  return `${agent} wants to ${filesWanted(request.fileChanges ?? []) ?? WANTS[request.asks]}`
+}
+
+type FileChanges = NonNullable<PermissionRequestEvent['fileChanges']>
+
+const DOES_TO_A_FILE: Readonly<Record<FileChanges[number]['status'], string>> = {
+  added: 'make a new file',
+  replaced: 'change a file',
+  modified: 'change a file',
+  deleted: 'delete a file',
+  renamed: 'rename a file',
+  touched: 'write a file',
+}
+
+/** What it wants to do to its files; null where the question names none. */
+function filesWanted(files: FileChanges): string | null {
+  const [first] = files
+  if (first === undefined) return null
+  if (files.length === 1) return DOES_TO_A_FILE[first.status]
+  // A deletion is always said here: among many lines, the file's own name can be out of view.
+  const stay = files.filter(({ status }) => status !== 'deleted')
+  const deleted = files.length - stay.length
+  if (stay.length === 0) return `delete ${String(deleted)} files`
+  if (deleted > 0) return `${filesWanted(stay)!} and delete ${deleted === 1 ? 'one' : deleted}`
+  return files.every(({ status }) => status === 'added')
+    ? `make ${String(files.length)} new files`
+    : `change ${String(files.length)} files`
+}
+
+/** What a file's lines don't say by themselves, or null. */
+export function saidOfAFile(file: FileChanges[number]): string | null {
+  const isEmpty = file.lines === ''
+  if (file.status === 'added' && isEmpty) return 'An empty file.'
+  if (file.takesItsPlace === true) return 'Replaces the file that is there.'
+  if (file.status === 'replaced')
+    return `Replaces the file that is there${isEmpty ? ' with an empty one' : ''}.`
+  return file.everywhere === true ? 'Everywhere it stands in the file.' : null
+}
+
+/** The address and what is asked of the page, where the call surely sends nothing else. */
+export function webPageOf(
+  request: PermissionRequestEvent,
+): { address: string; question: string } | null {
+  if (request.asks !== 'read-a-web-page' || request.detailOmitted !== undefined) return null
+  let call: unknown
+  try {
+    call = JSON.parse(request.detail)
+  } catch {
+    return null
+  }
+  if (typeof call !== 'object' || call === null || Object.keys(call).length !== 2) return null
+  const { url, prompt } = call as { url?: unknown; prompt?: unknown }
+  return typeof url === 'string' && typeof prompt === 'string'
+    ? { address: url, question: prompt }
+    : null
 }
 
 const LABELS: Readonly<Record<PermissionOutcome, string>> = {

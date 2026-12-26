@@ -361,6 +361,29 @@ describe('the Scheduled page', () => {
     })
   })
 
+  it('keeps the long conversation link and both buttons inside the confirmation', async () => {
+    const named =
+      'W1 · Quarterly shipment readiness and stock reconciliation for partner warehouses, deliveries and purchasing forecasts'
+    const scheduled = row({
+      id: 'long-name',
+      kind: 'work',
+      from: { ...BROBOT, named },
+      nextDueAt: at(1, 10),
+    })
+    const m = await page(stub([scheduled]))
+    rowButton(m, 'upcoming', 'long-name').click()
+    await settled()
+
+    const dialog = m.q('cancel-schedule')
+    const link = dialog.querySelector<HTMLButtonElement>('[data-cy="message-link"]')!
+    expect(link.textContent).toBe(named)
+    const right = dialog.getBoundingClientRect().right
+    expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(right)
+    expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth + 1)
+    for (const cy of ['cancel-schedule-keep', 'cancel-schedule-confirm'])
+      expect(m.q(cy).getBoundingClientRect().right).toBeLessThanOrEqual(right)
+  })
+
   it('the confirmation cancels, with the reason only when one is typed', async () => {
     const work = stub(ROWS)
     const m = await page(work)

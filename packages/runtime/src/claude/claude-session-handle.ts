@@ -241,8 +241,12 @@ export class ClaudeSessionHandle implements SessionHandle {
     })
   }
 
-  launchFlagSettings(providerHome: string, kept: KeptRuleLists): Settings {
-    return this.turnSettings.launchFlagSettings(providerHome, kept)
+  launchFlagSettings(
+    providerHome: string,
+    kept: KeptRuleLists,
+    reading: readonly string[],
+  ): Settings {
+    return this.turnSettings.launchFlagSettings(providerHome, kept, reading)
   }
 
   noteAlwaysRulesFile(agentFolder?: string): void {

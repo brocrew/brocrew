@@ -6844,6 +6844,10 @@ export class RuntimeHost implements LiveHost {
     return this.agentInputReads.whatTheModelGot(sessionId, ordinal)
   }
 
+  attachedPath(...place: Parameters<AgentInputReads['attachedPath']>): string | null {
+    return this.agentInputReads.attachedPath(...place)
+  }
+
   amendAgentMemory(command: MemoryAmendmentAsked, by: Caller): Promise<AgentMemoryAmended | null> {
     return this.agentKnowledge.amendAgentMemory(command, by)
   }

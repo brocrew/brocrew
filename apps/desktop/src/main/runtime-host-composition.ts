@@ -1,6 +1,6 @@
 import type { WaitingByConversation } from '../shared/attention-signals'
 import { toolRepliesFolder } from './runtime/tool-families/long-replies'
-import { makeTempFolder, tempFolder } from './temp-files/folder'
+import { makeTempFolder } from './temp-files/folder'
 import { keepTheWallsReadAhead } from './provider-walls-ahead'
 import { wholeOpenRequests, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { providerKnowledge } from './providers/index'
@@ -351,7 +351,7 @@ export async function composeRuntimeHost(
     platform: process.platform,
     arch: process.arch,
     managedRoot: providerHomesRoot(userData),
-    readableFolders: [resourcesRoot(userData), toolRepliesFolder(), tempFolder(userData)],
+    readableFolders: [resourcesRoot(userData), toolRepliesFolder()],
     signal: stopProviderServices.signal,
     commandLine: app.commandLine,
     keys: apiKeys,

@@ -1,3 +1,4 @@
+import { readingRules } from '../src/claude/reading-rules'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -151,6 +152,7 @@ describe('shared skills at a Claude turn boundary', () => {
         providerHome: home,
         builtInSkills,
         sharedSkillsRoot: join(home, 'skills'),
+        tempFolder: join(home, 'tmp'),
         scratchFolder: join(home, 'tmp', 'W52'),
         agentFolder: join(home, 'agent'),
         approvalMode: 'ask' as const,
@@ -171,13 +173,13 @@ describe('shared skills at a Claude turn boundary', () => {
         (options?.settings as { permissions?: { additionalDirectories?: string[] } })?.permissions
           ?.additionalDirectories,
       ).toContain(context.sharedSkillsRoot)
-      // Cards 483 and 484: in Ask, each readable folder is added at launch, apart from the work folders.
       expect(handle.approval.effective).toBe('ask')
-      expect(options?.additionalDirectories).toEqual([
-        join(home, 'kept'),
-        join(home, 'replies'),
-        context.agentFolder,
-      ])
+      // The folders it works in are open at launch; those it only reads get rules for reading.
+      expect(options?.additionalDirectories).toEqual([context.tempFolder, context.agentFolder])
+      const reading = readingRules([join(home, 'kept'), join(home, 'replies')])
+      expect(
+        (options?.settings as { permissions?: { allow?: string[] } })?.permissions?.allow,
+      ).toEqual(reading)
       fq.emit({
         ...init('sess_shared', home),
         plugins: [{ name: 'brobot', path: builtInSkills.root }],

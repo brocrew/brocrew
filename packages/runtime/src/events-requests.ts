@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { askedFileChangeSchema } from './asked-file-changes'
 import {
   permissionScopeSchema,
   PLAN_CONSENTS,
@@ -73,6 +74,8 @@ export const permissionRequestSchema = z.object({
    * {@link detail} stays whole.
    */
   shellCommand: z.string().optional(),
+  /** The files the agent wants to change, with their lines, where the provider sent them. */
+  fileChanges: z.array(askedFileChangeSchema).optional(),
   /** A label from the provider, shown beside the disclosure and never instead of it. */
   summary: z.string().optional(),
   /**

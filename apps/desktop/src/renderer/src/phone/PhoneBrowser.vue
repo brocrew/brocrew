@@ -40,6 +40,7 @@ import MessageLinks from '../components/MessageLinks.vue'
 import { createMessageLinkResolver } from '../lib/runtime-message-links'
 import type { ResolvedMessageLink } from '../lib/message-links'
 import WaitingOnYou from '../components/WaitingOnYou.vue'
+import { couldNotCheck } from '../lib/taking-over'
 import { listedNowhereElse, waitingOnYouCards, type CardPress } from '../lib/attention'
 import { owedSummary } from '../lib/owed-here'
 import { screenFacts } from '../composables/useWhoCalledWhom'
@@ -51,6 +52,7 @@ import { provideConversationStars } from '../composables/useConversationStars'
 import { libraryConversationTitle } from '../lib/conversation-row'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { applyReading } from '../lib/window-theme'
+import { SENT_PICTURE_URL } from '../lib/sent-pictures'
 import { usePersonsQueue, type PersonsQueueDoors } from '../lib/persons-queue'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import {
@@ -148,6 +150,7 @@ async function pressIn<T>(
   if (conversationStore.value !== store && said !== null) saidLate.set(sessionId, said)
   return result
 }
+provide(SENT_PICTURE_URL, (...place) => wire.sentPictureUrl(active.value!.sessionId, ...place))
 const savedTitles = followSavedTitles()
 const identityRevision = savedTitles.revision
 const selectedIdentityIds = computed(() => (selected.value ? [selected.value] : []))
@@ -449,6 +452,12 @@ async function sendAnswer(text: string, intent: SendIntent): Promise<void> {
   const id = selected.value
   if (!id || !store) return
   await sendPastTheBox(drafts, draftSlot(id), text, () => submitTo(store, id, text, intent, []))
+}
+
+async function checkStatus(sessionId: string): Promise<void> {
+  const store = conversationStore.value
+  if (store && (await store.look(sessionId, 'check-status')) === null)
+    say(couldNotCheck(store.lookError.value))
 }
 
 function stop(sessionId: string): Promise<void> {
@@ -785,6 +794,7 @@ onUnmounted(() => {
           @send="sendAnswer"
           @update:draft="(text) => drafts.write(draftKey, text)"
           @interrupt="stop(active.sessionId)"
+          @check-status="checkStatus(active.sessionId)"
           @cancel-queued="(id) => takeBack(active!.sessionId, id, 'cancelQueuedMessage')"
           @stop-queued="(id) => takeBack(active!.sessionId, id, 'takeBackAndStop')"
           @open-conversation="(id) => open(id)"
