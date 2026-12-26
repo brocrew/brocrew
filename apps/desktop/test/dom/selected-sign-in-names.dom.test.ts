@@ -200,9 +200,7 @@ it.each(['card', 'launcher', 'pane'] as const)(
           profileId: DEFAULT_PROFILE_ID,
           ...(kind === 'card'
             ? { connectionId: compatibilityConnectionId('claude', 'sign-in'), probe: true }
-            : kind === 'pane'
-              ? { probe: true }
-              : {}),
+            : {}),
         },
       ],
     ])

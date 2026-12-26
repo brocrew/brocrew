@@ -301,7 +301,7 @@ describe('what a person reads when there is nothing to run on', () => {
     write(theFile(), login({ expiresAt: NOW - 1 }))
     expect(check()).toEqual({ state: 'absent', why: 'expired', reason: said() })
     write(theFile(), '{ not json')
-    expect(check()).toEqual({ state: 'absent', why: 'unreadable', reason: said() })
+    expect(check()).toEqual({ state: 'unknown', reason: said() })
   })
 
   it('a Mac’s words read nothing, and send the person to Providers or a terminal', () => {
