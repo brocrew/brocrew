@@ -125,17 +125,18 @@ async function watch(w, label, want, t0, limit = 150000) {
   const window_ = at()
   await openPlugins(w)
   const done = {}, seen = [], last = {}
-  let tryAgain = false, shots = 0, over = null
+  let tryAgain = false, shots = 0, over = null, changed = Date.now()
   while (Date.now() - t0 < limit) {
     let c = null
     try { c = await cards(w) } catch {}
     if (!c) { try { await openPlugins(w) } catch {} await sleep(300); continue }
     for (const [name, text] of Object.entries(c)) {
-      if (last[name] !== text) { seen.push([at(), name, text]); last[name] = text }
+      if (last[name] !== text) { seen.push([at(), name, text]); last[name] = text; changed = Date.now() }
       if (/Try again/.test(text)) { tryAgain = true; if (shots++ < 3) await shot(w, `${label}-trouble-${shots}`) }
     }
     for (const [name, v] of Object.entries(want)) if (done[name] === undefined && c[name]?.startsWith(`Running · ${v}`)) done[name] = at()
     if (Object.keys(want).every((n) => done[n] !== undefined)) { over ??= Date.now(); if (Date.now() - over > 4000) break }
+    if (Object.keys(want).every((n) => c[n]?.startsWith('Running')) && Date.now() - changed > 30000) break
     await sleep(250)
   }
   const final = (await cards(w).catch(() => null)) ?? {}
@@ -227,9 +228,33 @@ async function hookSwitcher() {
   say(`switcher hook: ${out.result?.value ?? JSON.stringify(out).slice(0, 200)}`)
 }
 async function switchTo(w) {
-  const t = await run(WS.default, `const b=[...document.querySelectorAll("button")].find(x=>/choose a workspace/.test(x.getAttribute("aria-label")||"")); b.click(); await w(1500); const rows=[...document.querySelectorAll("button,[role=menuitem],[role=option],li")].filter(x=>x.offsetParent && x.innerText.includes(${JSON.stringify(path.basename(w.dir))})); const row=rows.at(-1); const titles=[...document.querySelectorAll("[title]")].map(e=>e.title).filter(t=>t.startsWith("/")); if(!row) return "NO ROW: "+flat().slice(0,600); row.click(); return "clicked "+flat(row)+" ; paths shown on hover: "+titles.join(" , ")`)
-  say(`switcher -> ${w.n}: ${t.slice(0, 400)}`)
-  return !t.startsWith('NO ROW')
+  const t = await run(WS.default, `const b=[...document.querySelectorAll("button")].find(x=>/choose a workspace/.test(x.getAttribute("aria-label")||"")); if(!document.querySelector('[data-cy="workspaces-list"]')) b.click(); await w(1500); const row=document.querySelector('[data-workspace-path=${JSON.stringify(w.dir)}]'); if(!row) return "NO ROW: "+flat().slice(0,400); if(row.getAttribute("aria-expanded")!=="true") row.click(); await w(800); const open=document.querySelector('[data-cy="workspace-open-selected"]'); if(!open) return "NO OPEN BUTTON: "+flat().slice(0,400); open.click(); await w(2000); return "row then Open; said: "+(document.querySelector('[data-cy="workspaces-said"]')?.innerText??"nothing")`)
+  say(`switcher -> ${w.n}: ${t.slice(0, 300)}`)
+  return !t.startsWith('NO ')
+}
+
+// Updates still offered after the first opening: press one in Default, then reopen for the rest.
+async function leftovers(label, want) {
+  const d = WS.default
+  await openPlugins(d)
+  const c = (await cards(d)) ?? {}
+  const left = Object.keys(want).filter((n) => /Update to/.test(c[n] ?? ''))
+  say(`${label}: updates still offered after the first opening: ${left.join(', ') || 'none'}`)
+  if (!left.length) return
+  const name = left[0]
+  const t = Date.now()
+  await run(d, `btn("Update to ${want[name]}",card(${JSON.stringify(name)})).click(); await w(2000); [...document.querySelectorAll("button")].find(b=>b.innerText.trim()==="Update" && b.offsetParent)?.click(); await w(1000); return 1`)
+  for (const w of Object.values(WS)) await watch(w, `${label}-pressed-${w.n}`, { [name]: want[name] }, t, 40000)
+  say(`${label}: pressed Update to for ${name} in default with all three open; services ${services().length}; entries: ${groupsLine()}`)
+  for (let round = 2; round <= 4; round++) {
+    const now = (await cards(d).catch(() => null)) ?? {}
+    if (!Object.keys(want).some((n) => /Update to/.test(now[n] ?? ''))) break
+    await quitAll()
+    const t1 = Date.now()
+    start(d, { plain: true })
+    await watch(d, `${label}-start${round}-default`, want, t1, 90000)
+    for (const w of [WS.second, WS.third]) { const t2 = Date.now(); start(w); await watch(w, `${label}-start${round}-${w.n}`, want, t2, 60000) }
+  }
 }
 
 async function setup() {
@@ -336,6 +361,7 @@ async function main() {
   say(`A: entries in Default WhatsApp settings: ${kept()}`)
   for (const w of all) await look(w, `A-${w.n}`)
   say(`A: entries after opening the pages: ${kept()}`)
+  await leftovers('A', want)
 
   say('=== Table: Chrome profiles on the shared setup, Google install ===')
   for (const [w, i] of [[s, 1], [t, 2]]) {
@@ -363,6 +389,15 @@ async function main() {
   say(`B: entries in Default WhatsApp settings: ${kept()}`)
   for (const w of all) await look(w, `B-${w.n}`)
   say(`B: entries after opening the pages: ${kept()}`)
+  for (let round = 2; round <= 5; round++) {
+    const c = (await cards(d).catch(() => null)) ?? {}
+    if (!NAMES.some((n) => /Update to/.test(c[n] ?? ''))) break
+    await quitAll()
+    const t1 = Date.now()
+    for (const w of all) start(w)
+    await Promise.all(all.map((w) => watch(w, `B-start${round}-${w.n}`, wantB, t1, 90000)))
+    say(`B start ${round}: plugin services running: ${services().length}; entries: ${kept()}`)
+  }
   await quitAll()
 
   say('=== Way back ===')
