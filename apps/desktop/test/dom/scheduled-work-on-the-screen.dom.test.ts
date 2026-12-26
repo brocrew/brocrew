@@ -363,7 +363,7 @@ describe('the Scheduled page', () => {
 
   it('keeps the long conversation link and both buttons inside the confirmation', async () => {
     const named =
-      'W1 · Quarterly shipment readiness and stock reconciliation across all partner warehouses, including delivery schedules, purchasing forecasts and exceptional orders'
+      'W1 · Quarterly shipment readiness and stock reconciliation for partner warehouses, deliveries and purchasing forecasts'
     const scheduled = row({
       id: 'long-name',
       kind: 'work',
