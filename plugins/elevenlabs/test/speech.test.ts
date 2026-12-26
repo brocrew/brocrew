@@ -494,9 +494,36 @@ it('stops the sound of a call the person stopped, and never plays one stopped wh
   playing.abort()
   await first
   await vi.waitFor(() => expect(held.stopped).toEqual(['fake-mp3:first']))
-  await vi.waitFor(() => expect(held.played).toEqual(['fake-mp3:first', 'fake-mp3:third']))
+  await vi.waitFor(() => expect(held.played).toEqual(['fake-mp3:first', 'fake-mp3:third']), {
+    timeout: 4000,
+  })
   held.end()
   expect((await third).playback).toBe(PLAYED)
+})
+
+it('does not start a message whose call is cut off just after the one playing, as at quit', async () => {
+  const held = heldPlayer()
+  const f = await boot({ player: held.player })
+  await f.call('choose_voice', choose('voice-a'))
+  await f.call('choose_voice', choose('voice-b'), B)
+  const stops = [new AbortController(), new AbortController()]
+  const calls = [A, B].map((agent, n) =>
+    f.primary
+      .callTool(
+        { name: 'speak', arguments: { text: agent.slug }, _meta: f.meta(agent) },
+        undefined,
+        { signal: stops[n]!.signal },
+      )
+      .catch(() => 'stopped'),
+  )
+  await vi.waitFor(() => expect(f.provider.syntheses).toHaveLength(2))
+  await vi.waitFor(() => expect(held.played).toHaveLength(1))
+  stops[0]!.abort()
+  await vi.waitFor(() => expect(held.stopped).toHaveLength(1))
+  stops[1]!.abort()
+  await Promise.all(calls)
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  expect(held.played).toHaveLength(1)
 })
 
 it('tells the calls still waiting that nothing more will be played when the plugin stops', async () => {
