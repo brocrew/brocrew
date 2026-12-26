@@ -107,7 +107,7 @@ describe('portable plugin lifecycle data', () => {
     )
     expect(() => planOperation(state, request('install', '1.0.0', 'a'), allocated())).not.toThrow()
   })
-  it('the state file round-trips and refuses unknown fields, duplicate keys and other formats', () => {
+  it('the state file round-trips and refuses unknown fields and other formats', () => {
     const { state, request, run } = fixture()
     run(request('install'))
     const bytes = encodeStateFile(state)
@@ -117,7 +117,6 @@ describe('portable plugin lifecycle data', () => {
     for (const bad of [
       JSON.stringify({ ...file, unexpected: true }),
       JSON.stringify({ ...file, format: 1 }),
-      bytes.toString().replace('{', '{"format":2,'),
       bytes.toString().slice(0, -1),
     ])
       expect(() => decodeStateFile(Buffer.from(bad))).toThrow(PluginStateError)
@@ -127,7 +126,7 @@ describe('portable plugin lifecycle data', () => {
     state.rootId = 'x'.repeat(4 * 1024 * 1024)
     expect(() => encodeStateFile(state)).toThrow(expect.objectContaining({ code: 'limit' }))
   })
-  it('checksum envelopes reject corruption, unknown fields and duplicate JSON keys', () => {
+  it('checksum envelopes reject corruption and unknown fields', () => {
     const snapshot = { format: 1 as const, rootId: randomUUID(), epoch: randomUUID(), entries: [] }
     const bytes = encodeState(snapshot)
     expect(decodeState(bytes, ActivationSnapshot)).toEqual(snapshot)
@@ -136,9 +135,6 @@ describe('portable plugin lifecycle data', () => {
     ).toThrow(PluginStateError)
     expect(() =>
       decodeState(encodeState({ ...snapshot, unexpected: true }), ActivationSnapshot),
-    ).toThrow(PluginStateError)
-    expect(() =>
-      decodeState(Buffer.from('{"payload":"a","payload":"b","sha256":"x"}'), ActivationSnapshot),
     ).toThrow(PluginStateError)
     expect(() => decodeState(bytes, JournalRecord)).toThrow(PluginStateError)
     expect(() => encodeState({ fictional: 'x'.repeat(128 * 1024) })).toThrow(

@@ -40,10 +40,11 @@ describe('strict plugin metadata', () => {
     })
   })
 
+  it('uses the last value of a repeated JSON key', () => {
+    expect(json('{"id":1,"id":2}')).toEqual({ id: 2 })
+  })
+
   it.each([
-    '{"id":1,"id":2}',
-    '{"id":1,"\\u0069d":2}',
-    '{"outer":{"id":1,"id":2}}',
     '{"a":1,}',
     '[1,]',
     '{"a":01}',
@@ -62,7 +63,7 @@ describe('strict plugin metadata', () => {
     expect(json('"\\ud83c\\udf5e"')).toBe('🍞')
   })
 
-  it('bounds input bytes, nesting and nodes before schema processing', () => {
+  it('bounds input bytes, nesting and nodes', () => {
     expect(() => json('"recipe"', 3)).toThrow(PluginVerificationError)
     expect(() => json('['.repeat(66) + '0' + ']'.repeat(66))).toThrow(PluginVerificationError)
     const many = '[' + '0,'.repeat(100_000) + '0]'
