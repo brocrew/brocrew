@@ -322,6 +322,7 @@ describe('how a person puts Claude Code’s login on this computer', () => {
       },
       signInCommand: 'claude',
       signInInstructions: 'Type /login in Claude Code, then come back.',
+      signInWithoutBrowser: 'claude auth login',
       platform: 'Windows',
       shell: 'PowerShell',
     })
@@ -336,6 +337,7 @@ describe('how a person puts Claude Code’s login on this computer', () => {
       },
       signInCommand: 'claude',
       signInInstructions: 'Type /login in Claude Code, then come back.',
+      signInWithoutBrowser: 'claude auth login',
       platform: 'macOS',
       shell: 'Terminal',
     })
