@@ -97,7 +97,7 @@ describe('§2 · the words', () => {
       expect(notes, tag).not.toContain('Providers in the left rail')
       expect(notes, tag).not.toContain('Already have BroBot or BroBot2')
       const install = notes.indexOf(
-        'To use Claude, install Claude Code first, from Anthropic: https://code.claude.com/docs/en/setup. Codex comes with BroCrew.',
+        'To use Claude, install Claude Code first, from Anthropic: https://code.claude.com/docs/en/setup. Or let BroCrew install it when you add your key. Codex comes with BroCrew.',
       )
       expect(install, tag).toBeGreaterThan(-1)
       expect(install, tag).toBeLessThan(notes.indexOf('To add your API keys:'))
