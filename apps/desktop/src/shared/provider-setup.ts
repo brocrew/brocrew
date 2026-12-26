@@ -32,6 +32,8 @@ export interface ProviderSetupState {
   readonly available: boolean
   /** Fixed progress text, never raw sign-in output. */
   readonly progress: string
+  /** While a sign-in waits for the browser: the command that signs in without it, and where to run it. */
+  readonly withoutBrowser?: { readonly command: string; readonly shell: string }
   readonly error: ProviderSetupError | null
   /** Bounded installer diagnostics on failure only; never sign-in output. */
   readonly details: string | null

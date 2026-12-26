@@ -1,3 +1,4 @@
+import { WAITS_FOR_THE_BROWSER } from './claude-setup-state.fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { settleTicks } from '../helpers/test-timing'
 import { page } from 'vitest/browser'
@@ -383,6 +384,70 @@ describe('Claude recovery on the real Providers page', () => {
         expect(m.q('provider-status').innerText).toContain('Sign-in no longer works.'),
       )
       expect(m.q('provider-status').innerText).not.toContain('completed')
+    },
+  )
+
+  it('where a sign-in ran out and the browser does not open, the command and Check again are the way on', async () => {
+    const api = fixture(REFUSED)
+    const m = await screen()
+    m.q('native-sign-in').click()
+    await settle()
+    api.setupIs(WAITS_FOR_THE_BROWSER)
+    await settle()
+    const place = m.q('provider-status')
+    expect(place.innerText).toContain(
+      "Browser didn't open? Run this in Terminal, then press Check again.",
+    )
+    expect(place.innerText).not.toContain('Waiting for Claude Code')
+    expect(m.q('setup-command').textContent).toBe('~/fictional/claude auth login')
+    expect(m.q('setup-copy').textContent?.trim()).toBe('Copy command')
+    const again = [...place.querySelectorAll('button')].find((b) => b.innerText === 'Check again')!
+    expect(again.disabled).toBe(false)
+
+    // Pressed too early, the sign-in under way goes on.
+    again.click()
+    await settle()
+    expect(api.providerSetup.cancel).not.toHaveBeenCalled()
+    expect(m.all('setup-command')).toHaveLength(1)
+
+    api.replyToProbe(READY)
+    again.click()
+    await vi.waitFor(() => expect(m.q('connection-status').innerText).toBe('Ready'))
+    // What still waited for the browser is ended, and nobody is told of a cancelled sign-in.
+    await vi.waitFor(() =>
+      expect(api.providerSetup.cancel).toHaveBeenCalledExactlyOnceWith('claude'),
+    )
+    api.setupIs({ ...SETUP, phase: 'cancelled', progress: 'Sign-in cancelled.' })
+    await settle()
+    expect(m.all('setup-command')).toHaveLength(0)
+    expect(m.q('provider-status').innerText).not.toContain('cancelled')
+  })
+
+  it.each([
+    ['finds the old one', READY],
+    [
+      'gets no answer',
+      { state: 'unknown', reason: 'The fictional check timed out.', timedOut: true } as const,
+    ],
+  ])(
+    'a check beside a sign-in that works, and that %s, leaves the new one under way',
+    async (_, answer) => {
+      const api = fixture()
+      api.replyToProbe(answer)
+      const m = await screen()
+      m.q('native-sign-in-again').click()
+      await settle()
+      api.setupIs(WAITS_FOR_THE_BROWSER)
+      await settle()
+      const place = m.q('provider-status')
+      expect(m.all('setup-command')).toHaveLength(0)
+      expect(place.innerText).toContain(WAITS_FOR_THE_BROWSER.progress)
+      const checks = api.check.mock.calls.length
+      ;[...place.querySelectorAll('button')].find((b) => b.innerText === 'Check again')!.click()
+      await vi.waitFor(() => expect(api.check.mock.calls.length).toBeGreaterThan(checks))
+      await settle()
+      expect(api.providerSetup.cancel).not.toHaveBeenCalled()
+      expect(place.innerText).toContain('Cancel sign-in')
     },
   )
 })

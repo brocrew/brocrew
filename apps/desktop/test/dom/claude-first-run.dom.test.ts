@@ -12,7 +12,7 @@ import type { ProviderVersion } from '../../src/shared/runtime-ipc'
 import type { AuthState } from '../../src/shared/runtime-ipc'
 import type { ProviderSetupBridge, ProviderSetupState } from '../../src/shared/provider-setup'
 import { mount, unmountAll } from './harness'
-import { IDLE_CLAUDE_SETUP } from './claude-setup-state.fixture'
+import { IDLE_CLAUDE_SETUP, WAITS_FOR_THE_BROWSER } from './claude-setup-state.fixture'
 import { readsAt } from './what-is-painted-under'
 
 const ABSENT: AuthState = { state: 'absent', why: 'no-login', reason: 'No fictional login.' }
@@ -109,7 +109,7 @@ function fixture(
       return { ok: true as const }
     }),
     cancel: vi.fn(async () => {
-      publish({ phase: 'cancelled', progress: 'Setup cancelled.' })
+      publish({ phase: 'cancelled', progress: 'Setup cancelled.', withoutBrowser: undefined })
       return { ok: true as const }
     }),
   } satisfies ProviderSetupBridge
@@ -156,7 +156,6 @@ function fixture(
             docs: 'https://code.claude.com/docs/en/setup',
           },
           signInCommand: 'fictional login',
-          signInWithoutBrowser: '~/fictional/claude auth login',
           platform: 'macOS' as const,
           shell: 'Terminal' as const,
         }
@@ -374,8 +373,7 @@ it('signs in with the browser once a program installed from outside is seen', as
   m.q('setup-sign-in').click()
   await settle()
   expect(bridge.signIn).toHaveBeenCalledExactlyOnceWith('claude')
-  // The browser's sign-in is under way: the command is only the way without it.
-  expect(m.q('setup-command').textContent).toBe('~/fictional/claude auth login')
+  expect(m.all('setup-command')).toHaveLength(0)
 })
 
 it('uses CLI-owned browser sign-in and automatically retries a warming model catalogue', async () => {
@@ -510,7 +508,7 @@ it('while the browser is waited for, a command signs in without it, and Check cl
   expect(m.all('setup-command')).toHaveLength(0)
   expect((m.q('setup-check') as HTMLButtonElement).disabled).toBe(true)
   bridge.signIn.mockImplementationOnce(async () => {
-    publish({ phase: 'signing-in', progress: 'Waiting for Claude Code to open your browser…' })
+    publish(WAITS_FOR_THE_BROWSER)
     return { ok: true as const }
   })
   m.q('setup-sign-in').click()
