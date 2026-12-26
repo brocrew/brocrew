@@ -17,7 +17,7 @@ import { eventTrimWriter, trimOldEvents } from '../src/main/db/event-retention'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
 import { deriveProviderHome } from '../src/main/connections/homes'
-import { RuntimeHost } from './helpers/giver-notice-host'
+import { giverStallNotices, RuntimeHost } from './helpers/giver-notice-host'
 import type { CodexSignIn } from '../src/main/providers/codex/types'
 import {
   applyEvent,
@@ -116,13 +116,17 @@ describe('a Codex give refused after its profile changed account carries on once
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     mkdirSync(ownHome(), { recursive: true, mode: 0o700 })
     writeFileSync(join(ownHome(), 'auth.json'), BROBOTS_OWN_BEFORE, { mode: 0o600 })
+    host = makeHost()
+  })
+
+  function makeHost(): RuntimeHost {
     let counter = 0
     const claude = { health: async () => ({ ok: true }) }
     const ops = providerAuthFromModules(
       providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex-is-run') }).access,
     )
     aSignIn = () => Promise.reject(new Error('no sign-in is staged'))
-    host = new RuntimeHost({
+    return new RuntimeHost({
       store: (store = createSessionStore(db)),
       pluginAttachments: {
         agent(occupied) {
@@ -152,7 +156,7 @@ describe('a Codex give refused after its profile changed account carries on once
         files: [],
       }),
     })
-  })
+  }
 
   afterEach(async () => {
     vi.restoreAllMocks()
@@ -562,12 +566,61 @@ describe('a Codex give refused after its profile changed account carries on once
         expect(codex.sent).toHaveLength(1)
       }
 
-      it('while the person has paused, the repaired turn waits and carries on at Resume', async () => {
-        const { helper } = await given()
+      async function waitsForResume(helper: string): Promise<void> {
         await host.pause('pause', watching)
         switchAndRefuse()
-        await soon(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)))
+        await soon(() =>
+          expect(store.reconciliationRecovery(helper)).toMatchObject({
+            phase: 'sent',
+            waitsForResume: true,
+          }),
+        )
+      }
+
+      it('while paused, carries on at Resume without telling the giver', async () => {
+        const { helper, giver } = await given()
+        await waitsForResume(helper)
+        await settled()
+        expect(giverStallNotices(store, giver)).toEqual([])
         await heldUntilResume(helper)
+        expect(giverStallNotices(store, giver)).toEqual([])
+      })
+
+      it.each(['stopTurns', 'endProcesses'] as const)(
+        '%s tells the giver a person stopped it, once',
+        async (act) => {
+          const { helper, giver } = await given()
+          await waitsForResume(helper)
+          await host.pause(act, watching)
+          await host.pause('resume', watching)
+          await soon(() =>
+            expect(giverStallNotices(store, giver)).toEqual([expect.stringContaining('a person')]),
+          )
+          expect(codex.carriedOn).toBe(0)
+        },
+      )
+
+      it('tells the giver after a restart leaves no continuation', async () => {
+        const { helper, giver } = await given()
+        await waitsForResume(helper)
+        await settled()
+        expect(giverStallNotices(store, giver)).toEqual([])
+        await host.closeAll()
+        host = makeHost()
+        await host.resumeSession(giver, watching)
+        await soon(() =>
+          expect(giverStallNotices(store, giver)).toEqual([expect.stringContaining('refused')]),
+        )
+        expect(codex.carriedOn).toBe(0)
+      })
+
+      it('tells the giver about a refusal on the same sign-in while paused', async () => {
+        const { giver } = await given()
+        await host.pause('pause', watching)
+        codex.refuseTheOpenTurn()
+        await soon(() =>
+          expect(giverStallNotices(store, giver)).toEqual([expect.stringContaining('refused')]),
+        )
       })
 
       it('a Pause pressed while the repaired turn checks its sign-in keeps it for Resume', async () => {
