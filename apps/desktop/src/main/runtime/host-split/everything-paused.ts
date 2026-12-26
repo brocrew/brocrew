@@ -47,7 +47,11 @@ interface EverythingPausedHost {
 export class EverythingPaused {
   private on: boolean | undefined
   /** The carry-ons after a sign-in change that would start by themselves, kept for Resume. */
-  private readonly forResume: { readonly ends: () => void; readonly start: () => unknown }[] = []
+  private readonly forResume: {
+    readonly ends: () => void
+    readonly start: () => unknown
+    readonly pieces: readonly string[]
+  }[] = []
   /** When a person last pressed Stop now or Emergency stop. */
   private lastStop = Number.NEGATIVE_INFINITY
 
@@ -64,9 +68,13 @@ export class EverythingPaused {
    * While paused, keeps a turn that would start by itself for Resume, and says so. A stop ends it
    * with `ends`.
    */
-  keepsForResume(ends: () => void, start: () => unknown): boolean {
-    if (this.paused) this.forResume.push({ ends, start })
+  keepsForResume(ends: () => void, start: () => unknown, pieces: readonly string[] = []): boolean {
+    if (this.paused) this.forResume.push({ ends, start, pieces })
     return this.paused
+  }
+
+  holdsForResume(piece: string): boolean {
+    return this.forResume.some((one) => one.pieces.includes(piece))
   }
 
   /** Whether a person pressed Stop now or Emergency stop since `at`, also if Resume came after. */
