@@ -7,8 +7,15 @@ export const IDLE_CLAUDE_SETUP: ProviderSetupState = {
   available: true,
   phase: 'idle',
   progress: '',
-  authUrl: null,
   error: null,
   details: null,
   exitCode: null,
+}
+
+/** Claude's program waits for a browser, and says how to sign in without it. */
+export const WAITS_FOR_THE_BROWSER: ProviderSetupState = {
+  ...IDLE_CLAUDE_SETUP,
+  phase: 'signing-in',
+  progress: 'Waiting for Claude Code to open your browser…',
+  withoutBrowser: { command: '~/fictional/claude auth login', shell: 'Terminal' },
 }

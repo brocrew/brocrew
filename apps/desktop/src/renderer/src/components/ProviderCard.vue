@@ -175,6 +175,11 @@ const signInAccess = createProviderAccess(
 )
 const { auth: signInAuth, authBusy, asked, withGesture, check } = signInAccess
 const signingIn = computed(() => authBusy.value === 'signing-in' || nativeSetup.signingIn.value)
+/** While the program waits for a browser, the person may sign in without it and check. */
+const waitsForTheBrowser = computed(() => nativeSetup.state.value?.withoutBrowser !== undefined)
+const mayCheckAgain = computed(
+  () => authBusy.value === 'idle' && (waitsForTheBrowser.value || !setupBusy.value),
+)
 const authNotice = ref<string | null>(null)
 const authNoticeSummary = ref<string | null>(null)
 /** Whether the notice above warns or refuses, rather than saying how a gesture is going. */
@@ -194,12 +199,17 @@ async function aPersonChecksAgain(publishChange = true): Promise<void> {
   const provider = props.provider
   const target = signInAccess
   const probe = publishChange && props.descriptor.signIn.manualProbe === true
+  const workedBefore = target.auth.value?.state === 'usable'
   // Not waited for: a program that hangs must not hold up what the sign-in answers.
   void checkProgram(subscription())
   await target.check(probe)
   const late = target.unanswered.value
   await access.readDefault()
   if (target.asked().connectionId !== access.asked().connectionId) await access.check()
+  // Signed in without the browser: the program that still waits for it is not needed. Where a
+  // sign-in worked before, that does not show whether the new one has come, so it goes on.
+  const worksNow = !workedBefore && target.auth.value?.state === 'usable'
+  if (publishChange && worksNow && nativeSetup.signingIn.value) await nativeSetup.cancel(false)
   if (late !== null) noticeSays(late, true, 'The check timed out. Check again.')
   // The last notice stays while a new check runs, so what is under it holds its place.
   else if (probe && provider === props.provider) {
@@ -400,6 +410,7 @@ const {
   setupStep,
   setupChecking,
   setupBusy,
+  canCheckSetup,
   canSetUpSignIn,
   beginSetup,
   setupSignIn,
@@ -413,6 +424,7 @@ const {
   signIn,
   signInHere,
   checkAgain: aPersonChecksAgain,
+  waitsForTheBrowser,
 })
 
 const controlsBusy = computed(
@@ -604,8 +616,7 @@ defineExpose({ beginSetup })
                 </div>
                 <ProviderSetupProgress
                   v-if="nativeSignIn && nativeSetup.state.value?.phase !== 'idle'"
-                  :progress="nativeSetup.state.value?.progress ?? ''"
-                  :auth-url="nativeSetup.state.value?.authUrl ?? null"
+                  :state="nativeSetup.state.value"
                   :error="nativeSetup.error.value"
                 />
               </template>
@@ -636,13 +647,13 @@ defineExpose({ beginSetup })
                     <CheckAgainButton
                       class="bb-button"
                       :checking="authBusy === 'checking'"
-                      :disabled="setupBusy"
+                      :disabled="!mayCheckAgain"
                       @check="aPersonChecksAgain()"
                     />
                   </div>
                   <ProviderSetupProgress
-                    :progress="nativeSetup.state.value?.progress ?? ''"
-                    :auth-url="nativeSetup.state.value?.authUrl ?? null"
+                    :state="nativeSetup.state.value"
+                    check="Check again"
                     :error="nativeSetup.error.value"
                   />
                 </div>
@@ -783,8 +794,8 @@ defineExpose({ beginSetup })
             </template>
             <ProviderSetupProgress
               v-if="nativeSignIn"
-              :progress="nativeSetup.state.value?.progress ?? ''"
-              :auth-url="nativeSetup.state.value?.authUrl ?? null"
+              :state="nativeSetup.state.value"
+              check="Check"
               :error="nativeSetup.error.value"
             />
             <div class="actions">
@@ -792,7 +803,7 @@ defineExpose({ beginSetup })
                 type="button"
                 class="bb-button bb-button--primary"
                 data-cy="setup-check"
-                :disabled="setupBusy || !(setupExternal || signInAuth?.state === 'usable')"
+                :disabled="!canCheckSetup"
                 @click="checkSetup"
               >
                 {{ setupChecking ? 'Checking…' : 'Check' }}

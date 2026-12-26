@@ -1,3 +1,4 @@
+import { WAITS_FOR_THE_BROWSER } from './claude-setup-state.fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { settleTicks } from '../helpers/test-timing'
 import { page } from 'vitest/browser'
@@ -33,7 +34,6 @@ const SETUP: ProviderSetupState = {
   available: true,
   phase: 'idle',
   progress: '',
-  authUrl: null,
   error: null,
   details: null,
   exitCode: null,
@@ -68,7 +68,6 @@ function fixture(initial: AuthState = READY) {
         ...SETUP,
         phase: 'signing-in',
         progress: 'Finish signing in in your browser.',
-        authUrl: 'https://claude.ai/oauth/authorize?response_type=code&state=fictional',
       }
       for (const listener of setupListeners) listener(setup)
       return { ok: true }
@@ -97,6 +96,10 @@ function fixture(initial: AuthState = READY) {
     },
     replyToProbe(next: AuthState) {
       probeReply = next
+    },
+    setupIs(next: ProviderSetupState) {
+      setup = next
+      for (const listener of setupListeners) listener(setup)
     },
     rejected() {
       auth = REFUSED
@@ -229,9 +232,7 @@ describe('Claude recovery on the real Providers page', () => {
     action.click()
     await settle()
     expect(api.providerSetup.signIn).toHaveBeenCalledExactlyOnceWith('claude')
-    expect(m.q('native-sign-in-link').getAttribute('href')).toContain(
-      'https://claude.ai/oauth/authorize',
-    )
+    expect(m.q('native-setup-progress').innerText).toBe('Finish signing in in your browser.')
   })
 
   it('a rejection notice replaces Ready and keeps the native recovery action enabled', async () => {
@@ -341,4 +342,112 @@ describe('Claude recovery on the real Providers page', () => {
     expect(m.q('connection-status').innerText).toBe('Ready')
     expect((m.q('native-sign-in-again') as HTMLButtonElement).disabled).toBe(false)
   })
+
+  it('a sign-in that was cancelled is told only where the person pressed Cancel', async () => {
+    const api = fixture(REFUSED)
+    const cancelled = { ...SETUP, phase: 'cancelled', progress: 'Sign-in cancelled.' } as const
+    api.setupIs(cancelled)
+    const m = await screen()
+    expect(m.q('provider-status').innerText).toContain('Sign-in no longer works.')
+    expect(m.q('provider-status').innerText).not.toContain('cancelled')
+
+    m.q('native-sign-in').click()
+    await settle()
+    const cancel = [...m.q('provider-status').querySelectorAll('button')].find(
+      (button) => button.innerText === 'Cancel sign-in',
+    )!
+    cancel.click()
+    api.setupIs(cancelled)
+    await settle()
+    expect(m.q('provider-status').innerText).toContain('Sign-in cancelled.')
+  })
+
+  it.each(['while the card is open', 'before it was opened'])(
+    'a sign-in completed %s is not told once Claude refuses it',
+    async (when) => {
+      const api = fixture()
+      const completed = {
+        ...SETUP,
+        phase: 'signed-in',
+        progress: 'The fictional sign-in completed.',
+      } as const
+      if (when === 'before it was opened') api.setupIs(completed)
+      const m = await screen()
+      if (when === 'while the card is open') {
+        m.q('native-sign-in-again').click()
+        await settle()
+        api.setupIs(completed)
+        await vi.waitFor(() => expect(m.q('provider-auth-notice').innerText).toBe('Signed in.'))
+      }
+      api.rejected()
+      await vi.waitFor(() =>
+        expect(m.q('provider-status').innerText).toContain('Sign-in no longer works.'),
+      )
+      expect(m.q('provider-status').innerText).not.toContain('completed')
+    },
+  )
+
+  it('where a sign-in ran out and the browser does not open, the command and Check again are the way on', async () => {
+    const api = fixture(REFUSED)
+    const m = await screen()
+    m.q('native-sign-in').click()
+    await settle()
+    api.setupIs(WAITS_FOR_THE_BROWSER)
+    await settle()
+    const place = m.q('provider-status')
+    expect(place.innerText).toContain(
+      "Browser didn't open? Run this in Terminal, then press Check again.",
+    )
+    expect(place.innerText).not.toContain('Waiting for Claude Code')
+    expect(m.q('setup-command').textContent).toBe('~/fictional/claude auth login')
+    expect(m.q('setup-copy').textContent?.trim()).toBe('Copy command')
+    const again = [...place.querySelectorAll('button')].find((b) => b.innerText === 'Check again')!
+    expect(again.disabled).toBe(false)
+
+    // Pressed too early, the sign-in under way goes on.
+    again.click()
+    await settle()
+    expect(api.providerSetup.cancel).not.toHaveBeenCalled()
+    expect(m.all('setup-command')).toHaveLength(1)
+
+    api.replyToProbe(READY)
+    again.click()
+    await vi.waitFor(() => expect(m.q('connection-status').innerText).toBe('Ready'))
+    // What still waited for the browser is ended, and nobody is told of a cancelled sign-in.
+    await vi.waitFor(() =>
+      expect(api.providerSetup.cancel).toHaveBeenCalledExactlyOnceWith('claude'),
+    )
+    api.setupIs({ ...SETUP, phase: 'cancelled', progress: 'Sign-in cancelled.' })
+    await settle()
+    expect(m.all('setup-command')).toHaveLength(0)
+    expect(m.q('provider-status').innerText).not.toContain('cancelled')
+  })
+
+  it.each([
+    ['finds the old one', READY],
+    [
+      'gets no answer',
+      { state: 'unknown', reason: 'The fictional check timed out.', timedOut: true } as const,
+    ],
+  ])(
+    'a check beside a sign-in that works, and that %s, leaves the new one under way',
+    async (_, answer) => {
+      const api = fixture()
+      api.replyToProbe(answer)
+      const m = await screen()
+      m.q('native-sign-in-again').click()
+      await settle()
+      api.setupIs(WAITS_FOR_THE_BROWSER)
+      await settle()
+      const place = m.q('provider-status')
+      expect(m.all('setup-command')).toHaveLength(0)
+      expect(place.innerText).toContain(WAITS_FOR_THE_BROWSER.progress)
+      const checks = api.check.mock.calls.length
+      ;[...place.querySelectorAll('button')].find((b) => b.innerText === 'Check again')!.click()
+      await vi.waitFor(() => expect(api.check.mock.calls.length).toBeGreaterThan(checks))
+      await settle()
+      expect(api.providerSetup.cancel).not.toHaveBeenCalled()
+      expect(place.innerText).toContain('Cancel sign-in')
+    },
+  )
 })

@@ -41,7 +41,6 @@ const SETUP: ProviderSetupState = {
   supported: { install: true, signIn: true },
   phase: 'idle',
   progress: '',
-  authUrl: null,
   error: null,
   details: null,
   exitCode: null,
@@ -193,7 +192,7 @@ describe('Claude sign-in recovery where the error is read', () => {
     expect(m.all('pane-sign-in')).toHaveLength(0)
   })
 
-  it('an invalid machine login offers the existing native sign-in and its browser link', async () => {
+  it('an invalid machine login offers the existing native sign-in', async () => {
     await page.viewport(1200, 800)
     const api = bridge(STALE)
     const m = scene()
@@ -215,12 +214,9 @@ describe('Claude sign-in recovery where the error is read', () => {
       ...SETUP,
       phase: 'signing-in',
       progress: 'Finish signing in in your browser.',
-      authUrl: 'https://claude.ai/oauth/authorize?code=fake',
     })
     await settled()
-    expect(m.q('native-sign-in-link').getAttribute('href')).toBe(
-      'https://claude.ai/oauth/authorize?code=fake',
-    )
+    expect(m.q('native-setup-progress').innerText).toBe('Finish signing in in your browser.')
     expect((m.q('claude-sign-in-action') as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -230,13 +226,12 @@ describe('Claude sign-in recovery where the error is read', () => {
       ...SETUP,
       phase: 'signing-in',
       progress: 'Finish signing in in your browser.',
-      authUrl: 'https://claude.ai/oauth/authorize?code=fake',
     }
     api.providerSetup.state.mockResolvedValue(SIGNING)
     const reopen = vi.fn()
     const m = scene({ onReopenSignIn: reopen })
     await settled()
-    expect(m.q('native-sign-in-link').getAttribute('href')).toBe(SIGNING.authUrl)
+    expect(m.q('native-setup-progress').innerText).toBe(SIGNING.progress)
     expect(m.host.innerText).toContain('Cancel sign-in')
     api.runtime.checkProviderAuth.mockResolvedValue(USABLE)
     api.changed({ ...SETUP, phase: 'signed-in', progress: 'Signed in.' })

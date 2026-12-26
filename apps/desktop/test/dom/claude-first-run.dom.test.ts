@@ -12,7 +12,7 @@ import type { ProviderVersion } from '../../src/shared/runtime-ipc'
 import type { AuthState } from '../../src/shared/runtime-ipc'
 import type { ProviderSetupBridge, ProviderSetupState } from '../../src/shared/provider-setup'
 import { mount, unmountAll } from './harness'
-import { IDLE_CLAUDE_SETUP } from './claude-setup-state.fixture'
+import { IDLE_CLAUDE_SETUP, WAITS_FOR_THE_BROWSER } from './claude-setup-state.fixture'
 import { readsAt } from './what-is-painted-under'
 
 const ABSENT: AuthState = { state: 'absent', why: 'no-login', reason: 'No fictional login.' }
@@ -105,12 +105,11 @@ function fixture(
       publish({
         phase: 'signing-in',
         progress: 'Finish signing in in your browser.',
-        authUrl: 'https://claude.ai/oauth/authorize?state=fictional-harbor',
       })
       return { ok: true as const }
     }),
     cancel: vi.fn(async () => {
-      publish({ phase: 'cancelled', progress: 'Setup cancelled.' })
+      publish({ phase: 'cancelled', progress: 'Setup cancelled.', withoutBrowser: undefined })
       return { ok: true as const }
     }),
   } satisfies ProviderSetupBridge
@@ -386,15 +385,11 @@ it('uses CLI-owned browser sign-in and automatically retries a warming model cat
   await settle()
   expect(bridge.signIn).toHaveBeenCalledExactlyOnceWith('claude')
   expect(legacySignIn).not.toHaveBeenCalled()
-  expect(m.q('native-sign-in-link').getAttribute('href')).toBe(
-    'https://claude.ai/oauth/authorize?state=fictional-harbor',
-  )
   expect(cancelSignIns(m).length).toBeGreaterThan(0)
   signedIn()
   publish({
     phase: 'signed-in',
     progress: 'Signed in.',
-    authUrl: null,
     exitCode: 0,
     completedSignInMessage: 'The supplied native sign-in completed.',
   })
@@ -501,9 +496,48 @@ it('closes wizard-owned native sign-in only after completion and the readiness r
   expect(bridge.signIn).toHaveBeenCalledExactlyOnceWith('claude')
   expect(m.all('provider-inline-setup')).toHaveLength(1)
   signedIn()
-  publish({ phase: 'signed-in', progress: 'Signed in.', authUrl: null, exitCode: 0 })
+  publish({ phase: 'signed-in', progress: 'Signed in.', exitCode: 0 })
   await vi.waitFor(() => expect(m.all('provider-inline-setup')).toHaveLength(0))
   expect(m.q('connection-status').textContent?.trim()).toBe('Ready')
+})
+
+it('while the browser is waited for, a command signs in without it, and Check closes the window', async () => {
+  const { m, props, bridge, publish, signedIn } = fixture(true)
+  props.setupRequested = true
+  await settle()
+  expect(m.all('setup-command')).toHaveLength(0)
+  expect((m.q('setup-check') as HTMLButtonElement).disabled).toBe(true)
+  bridge.signIn.mockImplementationOnce(async () => {
+    publish(WAITS_FOR_THE_BROWSER)
+    return { ok: true as const }
+  })
+  m.q('setup-sign-in').click()
+  await settle()
+  const window_ = m.q('provider-inline-setup')
+  expect(window_.textContent).toContain(
+    "Browser didn't open? Run this in Terminal, then press Check.",
+  )
+  expect(window_.textContent).not.toContain('Waiting for Claude Code')
+  expect(m.q('setup-command').textContent).toBe('~/fictional/claude auth login')
+  expect(m.q('setup-copy').textContent?.trim()).toBe('Copy command')
+  expect(m.all('setup-cancel-sign-in')).toHaveLength(1)
+
+  // Pressed too early: it says so, and the sign-in under way goes on.
+  m.q('setup-check').click()
+  await vi.waitFor(() => expect(window_.textContent).toContain('Not connected. Sign in.'))
+  expect(bridge.cancel).not.toHaveBeenCalled()
+  expect(m.all('setup-command')).toHaveLength(1)
+  expect((m.q('setup-check') as HTMLButtonElement).disabled).toBe(false)
+
+  signedIn()
+  m.q('setup-check').click()
+  await vi.waitFor(() => expect(m.all('provider-inline-setup')).toHaveLength(0))
+  // What still waited for the browser is ended.
+  expect(bridge.cancel).toHaveBeenCalledExactlyOnceWith('claude')
+  await vi.waitFor(() => expect(m.q('connection-status').textContent?.trim()).toBe('Ready'))
+  // Nobody pressed Cancel, so no cancelled sign-in is told beside the one that works.
+  await vi.waitFor(() => expect(m.all('native-sign-in-again')).toHaveLength(1))
+  expect(m.host.textContent).not.toMatch(/cancelled|Stopping/)
 })
 
 it('does not close later explicit setup for a native sign-in started outside it', async () => {
@@ -520,7 +554,7 @@ it('does not close later explicit setup for a native sign-in started outside it'
   await settle()
   expect(m.all('provider-inline-setup')).toHaveLength(1)
   signedIn()
-  publish({ phase: 'signed-in', progress: 'Signed in.', authUrl: null, exitCode: 0 })
+  publish({ phase: 'signed-in', progress: 'Signed in.', exitCode: 0 })
   await vi.waitFor(() => expect((m.q('setup-check') as HTMLButtonElement).disabled).toBe(false))
   expect(m.all('provider-inline-setup')).toHaveLength(1)
 })
@@ -537,7 +571,7 @@ it.each(['failed', 'cancelled', 'admission-rejected'] as const)(
     await settle()
     if (outcome !== 'admission-rejected') publish({ phase: outcome })
     signedIn()
-    publish({ phase: 'signed-in', progress: 'Late sign-in.', authUrl: null, exitCode: 0 })
+    publish({ phase: 'signed-in', progress: 'Late sign-in.', exitCode: 0 })
     await settle()
     expect(readVersions).not.toHaveBeenCalled()
     expect(m.all('provider-inline-setup')).toHaveLength(1)

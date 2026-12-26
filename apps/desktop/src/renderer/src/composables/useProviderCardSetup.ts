@@ -29,9 +29,12 @@ export function useProviderCardSetup(
     readonly signIn: Readonly<Ref<CapabilityStatus>>
     readonly signInHere: () => Promise<boolean>
     readonly checkAgain: () => Promise<void>
+    /** The person may sign in without the browser meanwhile. */
+    readonly waitsForTheBrowser: Readonly<Ref<boolean>>
   },
 ) {
   const { signInAuth, authBusy, nativeSetup, nativeSignIn, signIn, signInHere, checkAgain } = card
+  const { waitsForTheBrowser } = card
   const settingUp = ref(false)
   const setupExternal = ref(false)
   const setupCheckFailure = ref<string | null>(null)
@@ -57,6 +60,14 @@ export function useProviderCardSetup(
   })
   const setupBusy = computed(
     () => setupChecking.value || authBusy.value !== 'idle' || nativeSetup.busy.value,
+  )
+  /** A sign-in that waits for the browser does not hold up a check: the person may be signed in by now. */
+  const mayCheck = () =>
+    waitsForTheBrowser.value ? !setupChecking.value && authBusy.value === 'idle' : !setupBusy.value
+  const canCheckSetup = computed(
+    () =>
+      mayCheck() &&
+      (setupExternal.value || waitsForTheBrowser.value || signInAuth.value?.state === 'usable'),
   )
   const canSetUpSignIn = computed(
     () =>
@@ -98,7 +109,7 @@ export function useProviderCardSetup(
     settingUp.value = false
   }
   async function checkSetup(): Promise<void> {
-    if (setupBusy.value) return
+    if (!mayCheck()) return
     setupCheckFailure.value = null
     setupChecking.value = true
     setupStep.value = 2
@@ -126,6 +137,7 @@ export function useProviderCardSetup(
     setupStep,
     setupChecking,
     setupBusy,
+    canCheckSetup,
     canSetUpSignIn,
     beginSetup,
     setupSignIn,
