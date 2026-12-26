@@ -33,12 +33,19 @@ export function useProviderSetup(
   const signingIn = computed(
     () => admitting.value === 'signIn' || state.value?.phase === 'signing-in',
   )
+  /** One that ended leaves nothing to tell: how the sign-in stands now is read and said anew. */
+  const over = (was: ProviderSetupState): ProviderSetupState => ({
+    ...was,
+    phase: was.phase === 'cancelling' ? was.phase : 'idle',
+    progress: '',
+  })
   function accept(next: ProviderSetupState, event: boolean): void {
     if (!alive || next.provider !== provider()) return
-    const untold = /^cancel/.test(next.phase) && next.error === null && !cancelledHere
-    state.value = untold
-      ? { ...next, phase: next.phase === 'cancelled' ? 'idle' : next.phase, progress: '' }
-      : next
+    const untold =
+      next.phase === 'signed-in'
+        ? !event
+        : /^cancel/.test(next.phase) && next.error === null && !cancelledHere
+    state.value = untold ? over(next) : next
     if (event) events++
     if (next.phase === 'failed' || next.phase === 'cancelled') intent = null
     // A sign-in or install started before this page opened, here or in a closed window.
@@ -52,7 +59,9 @@ export function useProviderSetup(
     intent = null
     void completed(finished)
       .then(() => {
-        if (alive && ours === read) after?.()
+        if (!alive || ours !== read) return
+        after?.()
+        if (state.value?.phase === 'signed-in') state.value = over(state.value)
       })
       .catch((error: unknown) => {
         if (alive) failure.value = `Could not check setup again. ${readableError(error)}`
