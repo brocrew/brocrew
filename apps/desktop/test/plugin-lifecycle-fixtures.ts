@@ -163,7 +163,9 @@ export async function fixture(
 
 export async function cleanupLifecycleFixtures() {
   for (const store of stores.splice(0)) store.close()
-  for (const root of homes.splice(0)) await rm(root, { recursive: true, force: true })
+  // A release that's still being fetched in the background may write until its folder is gone.
+  for (const root of homes.splice(0))
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 }
 /** The state calls both the current and the journal-era stores share. */
 interface StateCalls {
