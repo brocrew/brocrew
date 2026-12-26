@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|lostthere|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
@@ -401,7 +401,7 @@ try {
       }
       await end()
     }
-    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit' || PART === 'handover' || PART === 'stuck' || PART === 'workday') {
+    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit' || PART === 'handover' || PART === 'stuck' || PART === 'workday' || PART === 'lostthere') {
       // night: agents work on a server for hours while this computer sleeps, wakes for a moment, and BroCrew is quit once. press: a night's amount in minutes, and the link breaks while it is handed over.
       const SCALE = Number(process.env.SCALE || 1), { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19), rest = (s) => new Promise((r) => setTimeout(r, s * 1000)), minutes = (m) => rest(m * 60 * SCALE)
       const read = (sql, ...args) => { const db = new DatabaseSync(join(root, 'data/brobot2.sqlite'), { readOnly: true }); try { db.exec('pragma busy_timeout=4000'); return db.prepare(sql).all(...args) } finally { db.close() } }
@@ -469,6 +469,17 @@ try {
           log('COST IN A MINUTE', ['(idle)', 'flushJobs', 'markPathsIn', 'pathsNamedIn', 'panelRuns', 'sessionPanel', 'renderChatMarkdown', '(garbage collector)'].map((f) => `${f} ${Math.round(ms.get(f) ?? 0)}ms`).join(' | ')) }
         await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false }); await rest(60); const { result } = await cdp.send('Profiler.takePreciseCoverage'); await cdp.send('Profiler.stopPreciseCoverage'); const count = {}; for (const script of result) for (const f of script.functions) if (['markPathsIn', 'pathsNamedIn', 'acceptLiveness', 'acceptEvent', 'useMessagePaths', 'resolve', 'resolveMessagePaths'].includes(f.functionName)) count[f.functionName] = (count[f.functionName] ?? 0) + f.ranges[0].count
         log('CALLS IN A MINUTE', JSON.stringify(count)); await shot('day'); await quit(); await end()
+      }
+      if (PART === 'lostthere') {
+        // BroCrew's program on the server restarts: one agent had finished by then, one was at work, and one was at work while BroCrew was open. What does each conversation say?
+        const steps = (n) => (real()[n]?.steps.length ?? 1) - 1, notices = () => page.evaluate(() => [...document.querySelectorAll('[data-cy=transcript] [data-cy*=notice], [data-cy=transcript] [data-cy*=error]')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()).filter((t, i, all) => t && all.indexOf(t) === i))
+        const said = async (when, n) => { await look(when, n); const all = await words('[data-cy=transcript]').catch(() => ''); log('SAYS', when, n, '| notices', JSON.stringify(await notices()), '| the line', all.split('Some steps may be missing here, and the work may already be done. Ask the agent what it did.').length - 1, '| stopped unexpectedly', /stopped unexpectedly/.test(all), '| steps shown', runs(n).filter((r) => r.type === 'tool_call').length, 'done there', steps(n)) }
+        await work('R-1', { gap: 2, words: 30, min: 1 }); await work('R-2', { gap: 2, words: 30, min: 100000 }); await rest(12); await go('L-1'); await quit()
+        log('R-1 FINISHED THERE', await until(async () => (real()['R-1']?.other ?? []).some((l) => /DONE/.test(l)), 150), 'steps', steps('R-1'), '| R-2 at step', steps('R-2')); await rest(8)
+        log('RESTARTS', sh('restart', hung)); await rest(12); await back('after the restart'); await rest(45); await rail()
+        for (const n of ['R-1', 'R-2']) await said('after the restart', n); await cards('after the restart')
+        for (const n of ['R-1', 'R-2']) { await go(n); await say(n, 'MORNING 1: what did you do?'); log('ANSWERS', n, await until(async () => /MORNING 1[^]*Answer|Answer[^]*MORNING 1/.test((await words('[data-cy=transcript]')).slice(-900)), 60)); await wait(5000); await said('asked', n) }
+        await work('R-3', { gap: 2, words: 30, min: 100000 }); await rest(15); await go('R-3'); log('RESTARTS', 'while open', sh('restart', hung)); await rest(75); await said('restarted while open', 'R-3'); await say('R-3', 'MORNING 1: what did you do?'); await wait(20000); await said('asked after that', 'R-3'); await end()
       }
       if (PART === 'stuck') {
         // The conversation left open is the one a lot arrives in. What does the page do meanwhile?
