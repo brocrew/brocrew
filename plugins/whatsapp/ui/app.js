@@ -11,6 +11,7 @@ const {
 let drawnCode = ''
 let drawnGroups = ''
 let groups = []
+let groupsUnknown = false
 let changes = Promise.resolve()
 let waiting = 0
 let changeFailed = false
@@ -101,7 +102,7 @@ function drawGroups() {
         a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
         a.jid.localeCompare(b.jid),
     )
-  const key = JSON.stringify(shown)
+  const key = JSON.stringify([shown, groupsUnknown])
   if (key === drawnGroups) return
   drawnGroups = key
   const list = $('groups')
@@ -135,14 +136,19 @@ function drawGroups() {
   if (groups.length === 0) {
     const empty = document.createElement('li')
     empty.className = 'empty'
-    empty.textContent = 'No groups yet.'
+    empty.textContent = groupsUnknown
+      ? "WhatsApp isn't giving the groups right now. Reading still works."
+      : 'No groups yet.'
     list.append(empty)
   }
 }
 function drawReading({ refreshing, groupsFailed }) {
   $('refresh-groups').disabled = refreshing
   $('refresh-groups').textContent = refreshing ? 'Refreshing…' : 'Refresh'
-  const failed = !refreshing && groupsFailed ? "Couldn't refresh. This list may be old." : ''
+  const failed =
+    !refreshing && groupsFailed && groups.length > 0
+      ? "Couldn't refresh. This list may be old."
+      : ''
   if ($('refresh-failed').textContent !== failed) $('refresh-failed').textContent = failed
 }
 const codeShown = () => $('code').offsetHeight > 0
@@ -165,6 +171,7 @@ function draw(snapshot) {
   drawSwitch('read', snapshot.read)
   drawSwitch('prefix', snapshot.prefix)
   groups = snapshot.groups.slice(0, 1024)
+  groupsUnknown = groups.length === 0 && snapshot.groupsFailed === true
   drawGroups()
   drawReading(snapshot)
   window.settingsLoadState.ready()

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -74,6 +75,24 @@ func (store *MessageStore) StoreChat(jid, name string, lastMessageTime time.Time
 		jid, name, stamp,
 	)
 	return err
+}
+
+// groups are those seen before, by name.
+func (store *MessageStore) groups() []groupView {
+	groups := []groupView{}
+	rows, err := store.db.Query(`SELECT jid, COALESCE(name, '') FROM chats WHERE jid LIKE '%@g.us' ORDER BY name LIMIT ?`, maxGroups)
+	if err != nil {
+		return groups
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var view groupView
+		if rows.Scan(&view.JID, &view.Name) == nil {
+			view.Name = cleanName(view.Name, strings.TrimSuffix(view.JID, "@g.us"))
+			groups = append(groups, view)
+		}
+	}
+	return groups
 }
 
 func (store *MessageStore) chatName(jid string) string {

@@ -40,6 +40,8 @@ type statusView struct {
 	QR      *qrView `json:"qr,omitempty"`
 }
 
+const maxGroups = 1024
+
 type groupView struct {
 	JID  string `json:"jid"`
 	Name string `json:"name"`
@@ -58,7 +60,11 @@ type session struct {
 	qr      *qrView
 	pairing context.CancelFunc
 	groups  []groupView
-	groupAt time.Time
+	// When WhatsApp was asked for the groups, when it is asked again, how long the last refusal made it, and its reason.
+	groupAsked  time.Time
+	groupNext   time.Time
+	groupWait   time.Duration
+	groupFailed string
 }
 
 func openSession(cfg config, unlinked func()) (*session, error) {
@@ -261,6 +267,12 @@ func (s *session) handleEvent(client *whatsmeow.Client, evt interface{}) {
 		s.storeIncoming(client, v)
 	case *events.HistorySync:
 		s.storeHistory(client, v)
+	case *events.JoinedGroup:
+		s.groupChanged(client, v.JID, v.GroupName.Name)
+	case *events.GroupInfo:
+		if v.Name != nil {
+			s.groupChanged(client, v.JID, v.Name.Name)
+		}
 	case *events.Connected:
 		s.mu.Lock()
 		if s.client == client {
@@ -278,7 +290,9 @@ func (s *session) handleEvent(client *whatsmeow.Client, evt interface{}) {
 		s.mu.Lock()
 		current := s.client == client
 		if current {
-			s.state, s.qr, s.groups = stateUnlinked, nil, nil
+			s.state, s.qr = stateUnlinked, nil
+			s.groups, s.groupFailed, s.groupWait = nil, "", 0
+			s.groupAsked, s.groupNext = time.Time{}, time.Time{}
 		}
 		s.mu.Unlock()
 		if current {
@@ -287,37 +301,77 @@ func (s *session) handleEvent(client *whatsmeow.Client, evt interface{}) {
 	}
 }
 
-// groupsFor caches the account's groups for 30 seconds unless the person asks to refresh.
-func (s *session) groupsFor(ctx context.Context, refresh bool) ([]groupView, error) {
+// groupsFor gives the account's groups, and why WhatsApp last gave none. WhatsApp refuses someone who asks often, so it
+// is asked at the start, when the person refreshes (once a minute at most), and once an hour; after a refusal, later
+// each time.
+func (s *session) groupsFor(ctx context.Context, refresh bool) ([]groupView, string, error) {
 	s.mu.Lock()
-	if !refresh && s.groups != nil && time.Since(s.groupAt) < 30*time.Second {
-		groups := append([]groupView(nil), s.groups...)
-		s.mu.Unlock()
-		return groups, nil
-	}
-	client := s.client
+	client, now := s.client, time.Now()
+	due := !now.Before(s.groupNext) || refresh && now.Sub(s.groupAsked) >= time.Minute
 	s.mu.Unlock()
-	if client == nil || !client.IsLoggedIn() {
-		return nil, errBusyState
+	if due {
+		if client == nil || !client.IsLoggedIn() {
+			return nil, "", errBusyState
+		}
+		s.mu.Lock()
+		s.groupAsked = now
+		s.mu.Unlock()
+		joined, err := client.GetJoinedGroups(ctx)
+		s.groupsAnswered(client, joined, err)
 	}
-	joined, err := client.GetJoinedGroups(ctx)
-	if err != nil {
-		return nil, err
+	s.mu.Lock()
+	groups, failed := append([]groupView(nil), s.groups...), s.groupFailed
+	s.mu.Unlock()
+	if len(groups) == 0 && failed != "" {
+		// Not read since this start: the groups seen before it.
+		groups = s.store.groups()
 	}
+	return groups, failed, nil
+}
+
+func (s *session) groupsAnswered(client *whatsmeow.Client, joined []*types.GroupInfo, err error) {
 	groups := make([]groupView, 0, len(joined))
 	for _, group := range joined {
-		if group == nil || group.JID.Server != types.GroupServer || len(groups) >= 1024 {
+		if group == nil || group.JID.Server != types.GroupServer || len(groups) >= maxGroups {
 			continue
 		}
 		groups = append(groups, groupView{JID: group.JID.String(), Name: cleanName(group.Name, group.JID.User)})
 		_ = s.store.StoreChat(group.JID.String(), cleanName(group.Name, ""), time.Time{})
 	}
 	s.mu.Lock()
-	if s.client == client {
-		s.groups, s.groupAt = groups, time.Now()
+	defer s.mu.Unlock()
+	if s.client != client {
+		return
 	}
-	s.mu.Unlock()
-	return groups, nil
+	if err != nil {
+		s.groupFailed, s.groupWait = groupsFailure(err), min(max(2*s.groupWait, time.Minute), time.Hour)
+		s.groupNext = time.Now().Add(s.groupWait)
+		return
+	}
+	s.groups, s.groupFailed, s.groupWait, s.groupNext = groups, "", 0, time.Now().Add(time.Hour)
+}
+
+// groupChanged takes a new group or a new name as WhatsApp tells of it, so nobody has to ask.
+func (s *session) groupChanged(client *whatsmeow.Client, jid types.JID, name string) {
+	if jid.Server != types.GroupServer || name == "" {
+		return
+	}
+	view := groupView{JID: jid.String(), Name: cleanName(name, jid.User)}
+	_ = s.store.StoreChat(view.JID, cleanName(name, ""), time.Time{})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.client != client || s.groups == nil {
+		return
+	}
+	for at := range s.groups {
+		if s.groups[at].JID == view.JID {
+			s.groups[at] = view
+			return
+		}
+	}
+	if len(s.groups) < maxGroups {
+		s.groups = append(s.groups, view)
+	}
 }
 
 // groupsFailure says why WhatsApp gave no groups, for the log: a reason without names or numbers.

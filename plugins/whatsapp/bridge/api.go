@@ -146,12 +146,12 @@ func newAPI(cfg config, s *session, unlinked func()) http.Handler {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
-		groups, err := s.groupsFor(ctx, query.Refresh)
+		groups, failed, err := s.groupsFor(ctx, query.Refresh)
 		if err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": groupsFailure(err)})
+			writeCode(w, "unavailable")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"groups": groups})
+		writeJSON(w, http.StatusOK, map[string]any{"groups": groups, "failed": failed})
 	})
 	post("/chats", listed("chats", s.store.listChats))
 	post("/messages", listed("messages", s.store.listMessages))

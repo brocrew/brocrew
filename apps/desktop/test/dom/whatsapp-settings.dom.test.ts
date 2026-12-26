@@ -254,6 +254,25 @@ it('keeps every switch pressed right after Refresh, though the page hears of eac
   expect([...seen]).toEqual(['Linked.'])
 })
 
+it('says that WhatsApp gives no groups, not that there are none, and shows them once it does', async () => {
+  const p = await settingsPage()
+  const kept = p.fixture.snapshot.groups
+  const shown = () => p.doc.querySelector('#groups')!.textContent
+  Object.assign(p.fixture.snapshot, { groups: [], groupsFailed: true })
+  await vi.waitFor(
+    () => expect(shown()).toBe("WhatsApp isn't giving the groups right now. Reading still works."),
+    { timeout: 4000 },
+  )
+  expect(p.doc.querySelector('#refresh-failed')!.textContent).toBe('')
+  Object.assign(p.fixture.snapshot, { groups: [], groupsFailed: false })
+  await vi.waitFor(() => expect(shown()).toBe('No groups yet.'), { timeout: 4000 })
+  Object.assign(p.fixture.snapshot, { groups: kept, groupsFailed: true })
+  await vi.waitFor(() => expect(p.names()).toHaveLength(4), { timeout: 4000 })
+  expect(p.doc.querySelector('#refresh-failed')!.textContent).toBe(
+    "Couldn't refresh. This list may be old.",
+  )
+})
+
 it('says that a change was refused until the next press, and shows the switch as it is', async () => {
   const p = await settingsPage()
   const reads = () => p.fixture.requests.filter((r) => r.method === 'read').length
