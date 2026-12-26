@@ -51,12 +51,28 @@ export function recordedServerLaunch(
   return latest?.type === 'launched' ? latest.onServer : undefined
 }
 
+/**
+ * The row since which an agent works with no turn open, as while it compacts, or null. Each time it
+ * works begins with a row of its own, so a stop recorded after this one is meant for this work.
+ */
+export function worksWithoutATurnSince(
+  store: Pick<SessionStore, 'theOpenTurn' | 'newestOfType'>,
+  sessionId: string,
+): number | null {
+  if (store.theOpenTurn(sessionId) !== null) return null
+  const heard = store.newestOfType?.(sessionId, 'status')
+  return heard?.event.type === 'status' && heard.event.state === 'working' ? heard.ordinal : null
+}
+
 export function serverStopIsPending(
-  store: Pick<SessionStore, 'theOpenTurn' | 'howATurnEnded'>,
+  store: Pick<SessionStore, 'theOpenTurn' | 'howATurnEnded' | 'newestOfType'>,
   sessionId: string,
 ): boolean {
   const turn = store.theOpenTurn(sessionId)
-  return turn !== null && store.howATurnEnded(sessionId, turn.id)?.stopAsked === true
+  if (turn !== null) return store.howATurnEnded(sessionId, turn.id)?.stopAsked === true
+  const since = worksWithoutATurnSince(store, sessionId)
+  const asked = store.newestOfType?.(sessionId, 'work_interrupted')?.ordinal
+  return since !== null && asked !== undefined && asked > since
 }
 
 export function whichServerStarted(
