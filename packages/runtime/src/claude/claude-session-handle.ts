@@ -52,6 +52,7 @@ import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
 import type { KeptRuleLists } from './persisted-rules'
 import { FileEdits } from './file-edits'
+import { onlyRenewedHere } from './login-renewal'
 import { ClaudeMemoryStore } from './memory-store'
 import { refusesTheModel } from './assistant-error'
 import { AnnouncedCli } from './provider-refusal'
@@ -826,6 +827,8 @@ export class ClaudeSessionHandle implements SessionHandle {
   noteLaunchedOnAKey(): void {
     this.launchedOnAKey = true
   }
+
+  signInRenewedHere = () => onlyRenewedHere(this.launchCredential, this.authTokenProviderAsync)
 
   signInTag(): string | null {
     return null

@@ -118,7 +118,6 @@ export function loginRenewal(seams: ClaudeLoginSeams): LoginRenewalOperations | 
     launchLabel: 'Claude sign-in renewal',
     renew: renewLogin,
     renewRejected: () => renewLogin('rejected'),
-    rejectedTurnContinuation: 'Continue answering the last message.',
     prepare: (prepare, renew) => prepareOnTheLogin(prepare, renew, claudeCommandFor(seams)),
   }
 }

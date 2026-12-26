@@ -57,19 +57,20 @@ async function fixture(
   })
   let afterFailure = false
   let moved = false
+  let renewedHere = false
   const checkSignIn = vi.fn(async () => moved)
   const order: string[] = []
   const renew = vi.fn<LoginRenewalOperations['renew']>(async () => {
     order.push('renew')
     if (!afterFailure) return 'not-needed'
-    moved = true
+    moved = renewedHere = true
     return 'renewed'
   })
   // The Claude login this machine holds; a renewal writes a new one.
   let login = 'fictional-login-before-renewal'
   const renewRejected = vi.fn<NonNullable<LoginRenewalOperations['renewRejected']>>(async () => {
     order.push('renewRejected')
-    moved = true
+    moved = renewedHere = true
     login = 'fictional-login-after-renewal'
     return 'renewed'
   })
@@ -132,7 +133,7 @@ async function fixture(
         closed.add(handle)
       }
     })
-    Object.assign(handle, { checkSignIn })
+    Object.assign(handle, { checkSignIn, signInRenewedHere: async () => renewedHere })
     const index = handles.length
     const send = handle.send.bind(handle)
     vi.spyOn(handle, 'send').mockImplementation(async (text, ...rest) => {
@@ -178,7 +179,6 @@ async function fixture(
               launchLabel: 'Fictional Claude renewal',
               renew,
               renewRejected,
-              rejectedTurnContinuation: 'Continue the fictional message.',
               prepare: prepareRenewal,
             }
           : undefined,

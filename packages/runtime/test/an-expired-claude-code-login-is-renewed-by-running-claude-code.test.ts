@@ -21,6 +21,7 @@ import {
   claudeLoginRenewer,
   claudeRenewalEnv,
   renewClaudeCodeLogin,
+  onlyRenewedHere,
   type ARunEnded,
   type RunAProgram,
 } from '../src/claude/login-renewal'
@@ -296,6 +297,39 @@ describe('a token rejected before its recorded expiry', () => {
     current = login('fictional-other-rejected', NOW + HOUR)
     expect(await renew('rejected')).toBe('renewed')
     expect(runs).toBe(2)
+  })
+
+  it('knows which login its own renewals led to, and no other', async () => {
+    let current = login('fictional-first', NOW + HOUR)
+    let next = 'fictional-second'
+    const renew = claudeLoginRenewer({
+      findProgram: () => '/fictional/cli',
+      readLogin: async () => current,
+      env: {},
+      run: async () => {
+        current = login(next, NOW + HOUR)
+        return ended(0)
+      },
+    })
+    const led = (from: string, to: string) => onlyRenewedHere(from, async () => to)
+    await renew('rejected')
+    next = 'fictional-third'
+    await renew('rejected')
+    expect(await led('fictional-first', 'fictional-second')).toBe(true)
+    expect(await led('fictional-first', 'fictional-third')).toBe(true)
+    // Signed in again elsewhere: a renewal of that one says nothing of the ones before it.
+    current = login('fictional-of-another', NOW + HOUR)
+    expect(await led('fictional-third', 'fictional-of-another')).toBe(false)
+    next = 'fictional-of-another-renewed'
+    await renew('rejected')
+    expect(await led('fictional-first', next)).toBe(false)
+    expect(await led('fictional-of-another', next)).toBe(true)
+    expect(await led('fictional-second', 'fictional-first')).toBe(false)
+    // Even if an old login came back, following them ends.
+    current = login('fictional-third', NOW + HOUR)
+    next = 'fictional-first'
+    await renew('rejected')
+    expect(await led('fictional-second', 'fictional-nowhere')).toBe(false)
   })
 
   it('upgrades a simultaneous expiry check and dedupes rejected-token requests', async () => {
