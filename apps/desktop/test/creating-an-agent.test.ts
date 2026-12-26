@@ -14,10 +14,14 @@ import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
 import { HUMAN_NAMES } from '../src/shared/human-names'
-import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import {
+  AGENT_DISPLAY_NAME_CHARS,
+  DEFAULT_PROFILE_ID,
+  type RuntimeEventMessage,
+} from '../src/shared/runtime-ipc'
 import { neutralHostDeps, numberedLaunches } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
-import { callOn } from './helpers/call-tool'
+import { callOn, textOf } from './helpers/call-tool'
 
 /**
  * ⚑ **584 · a LOCAL constant** (`HO-078` §1). ⛔ `PROJECT_MANAGER_PROFILE_ID` named the one other
@@ -283,6 +287,45 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       ).rejects.toThrow('There is already an agent called worker')
     })
 
+    it('1546 · a name the creator gives is the name, trimmed, and the answer does not claim the app chose it', async () => {
+      const tools = await anAgentThatMayCreate()
+      const said = await textOf(tools, 'create_agent', {
+        profile_slug: 'archivist',
+        display_name: '  Nadia ',
+      })
+      expect(identityRow('archivist')?.['display_name']).toBe('Nadia')
+      expect(said).toContain('Nadia')
+      expect(said).not.toContain('this app named it')
+    })
+
+    it('1546 · a blank name is no name: the app picks one, as for a person who left the box empty', async () => {
+      const tools = await anAgentThatMayCreate()
+      await callOn(tools, 'create_agent', { profile_slug: 'archivist', display_name: '   ' })
+      expect(identityRow('archivist')?.['display_name']).toBe(HUMAN_NAMES[0])
+    })
+
+    it('1546 · a name that another agent already has is given as it is, as renaming does', async () => {
+      const tools = await anAgentThatMayCreate()
+      await callOn(tools, 'create_agent', { profile_slug: 'first', display_name: 'Nadia' })
+      const second = await callOn(tools, 'create_agent', {
+        profile_slug: 'second',
+        display_name: 'Nadia',
+      })
+      expect(second['outcome'], JSON.stringify(second)).toBe('ok')
+      expect(identityRow('first')?.['display_name']).toBe('Nadia')
+      expect(identityRow('second')?.['display_name']).toBe('Nadia')
+    })
+
+    it('1546 · a name longer than renaming allows is refused, and nothing is made', async () => {
+      const tools = await anAgentThatMayCreate()
+      const refused = await callOn(tools, 'create_agent', {
+        profile_slug: 'archivist',
+        display_name: 'N'.repeat(AGENT_DISPLAY_NAME_CHARS + 1),
+      })
+      expect(refused['rail']).toBe('malformed-request')
+      expect(rows("SELECT slug FROM agent_identity WHERE slug = 'archivist'")).toEqual([])
+    })
+
     it('⛔ a name that is not a path segment is refused, listing every problem at once', async () => {
       const tools = await anAgentThatMayCreate()
       const refused = await callOn(tools, 'create_agent', {
@@ -316,14 +359,11 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       // name — the first of BroBot's own list nothing already answers to, with only BroBot's own
       // (deliberately nameless) row in the roster to fold against.
       expect(row?.['display_name']).toBe(HUMAN_NAMES[0])
-      // ⛔ **And the caller could not have asked for it**, which is what makes the line above this
-      // app's own choice rather than an echo of the call: `584` took `display_name` off
-      // `CreateAgentArguments` entirely — *"the app gives the new agent its human name … there is
-      // nothing to decide and nobody to ask"*. ⚠️ **Asked of the SCHEMA the model is handed**, so
-      // an argument quietly restored fails here instead of silently re-opening the question.
+      // ⚑ **And a caller that has a name in mind may give it** (card 1546): `display_name` is on the
+      // schema the model is handed, so an agent can name an agent as a person can at `NewAgent`.
       expect(
         Object.keys(tools.tools.find((one) => one.name === 'create_agent')?.input ?? {}),
-      ).not.toContain('display_name')
+      ).toContain('display_name')
     })
   })
 

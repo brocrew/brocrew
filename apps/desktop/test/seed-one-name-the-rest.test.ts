@@ -427,31 +427,31 @@ describe('584 · seed one identity, and generate the names', () => {
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
-  // §4 · the agent never chooses and never asks
+  // §4 · the agent passes a name only when a person asked for one, and never asks
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
   describe('§4 · what `create_agent` advertises, and what it answers', () => {
     /**
-     * 🔴 **The RAIL is the missing field, and the sentence is not** (standing rule 8.3: *a capture
+     * 🔴 **The RAIL is the optional field, and the sentence is not** (standing rule 8.3: *a capture
      * proves what the provider was given; nothing proves the model obeyed it*). ⛔ An instruction
-     * saying *do not ask what to call it* would be a sentence; a schema with no field for the
-     * answer is a door.
+     * saying *do not ask what to call it* would be a sentence; a schema whose one name field is
+     * optional, and which the app fills when it is left out, is a door: nobody has to be asked.
      *
-     * ⚠️ **`348`'s `z.looseObject` is why the TYPE had to go too**: an undocumented key is NOT
+     * ⚠️ **`348`'s `z.looseObject` is why the TYPE has to name it too**: an undocumented key is NOT
      * stripped, so a reader left behind would be a path a test could drive and no model was ever
      * told about.
      */
-    it('🔴 the tool advertises no name at all, and sends the door a null', async () => {
+    it('🔴 1546 · the tool advertises an optional name, and sends the door a null when none is given', async () => {
       await personOpens(DEFAULT_PROFILE_ID)
       const tool = toolsOfLastLaunch().tools.find((one) => one.name === 'create_agent')
       expect(tool, 'create_agent is not published').toBeDefined()
-      // ⚑ **618 · `rules` joined the shape** (`HO-078` §4) — standing rule 26: the FACT moved,
-      // and the claim this line makes is about `display_name`, which is still absent. ⛔ The
-      // equality is kept rather than loosened to a `not.toContain`, because a `toEqual` is what
-      // makes a FOURTH key somebody adds for another reason arrive as a decision.
+      // ⚑ **1546 · `display_name` joined the shape**: the person may ask for a name and an agent
+      // passes it on. The equality is kept rather than loosened, so a further key somebody adds
+      // for another reason arrives as a decision.
       // Service fields name the connection and model of its one conversation.
       expect(Object.keys(tool?.input ?? {}).sort()).toEqual([
         'connectionId',
+        'display_name',
         'effort',
         'kind',
         'model',
@@ -459,14 +459,19 @@ describe('584 · seed one identity, and generate the names', () => {
         'provider',
         'rules',
       ])
-      // ⛔ **Asserted at the DOOR as well as in the schema**, because the two could disagree only
-      // silently: an undocumented key reaches the handler under `looseObject`.
+      // ⚑ **Left out, the app still picks**, exactly as before.
       const made = await callOn(toolsOfLastLaunch(), 'create_agent', {
-        profile_slug: 'ignored-name',
-        display_name: 'What The Model Wanted',
+        profile_slug: 'unnamed-by-the-caller',
       })
       expect(made.outcome, JSON.stringify(made)).toBe('ok')
-      expect(nameColumn('ignored-name')).toBe(HUMAN_NAMES[0])
+      expect(nameColumn('unnamed-by-the-caller')).toBe(HUMAN_NAMES[0])
+      // ⚑ **Given, the given name stands**, and the pick is not spent on it.
+      const given = await callOn(toolsOfLastLaunch(), 'create_agent', {
+        profile_slug: 'named-by-the-caller',
+        display_name: 'What The Person Wanted',
+      })
+      expect(given.outcome, JSON.stringify(given)).toBe('ok')
+      expect(nameColumn('named-by-the-caller')).toBe('What The Person Wanted')
     })
 
     /**
@@ -484,7 +489,7 @@ describe('584 · seed one identity, and generate the names', () => {
       expect(said?.text).toContain(`this app named it ${HUMAN_NAMES[1]!}`)
       // ⚑ **And the description says so too**, so a model reads it before it has anything to ask
       // about rather than after.
-      expect(tool?.description).toContain('tells you what it chose')
+      expect(tool?.description).toContain('tells you which')
     })
 
     /** Past BroBot's own list, the caller is told the name it got all the same. */

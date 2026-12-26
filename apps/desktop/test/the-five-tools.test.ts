@@ -1157,36 +1157,25 @@ describe('347 · the five tools', () => {
         // the same name `profile` since D-016 — and it advertises no `agent`, because there is no
         // agent to name.
         //
-        // 🔴 **584 · `display_name` LEFT this shape, and the list is shorter because the app got
-        // more opinionated rather than less** (`HO-078` §5). ⛔ **Standing rule 26: the FACT moved
-        // and not a spelling** — *the app ASSIGNS a human name to every identity it mints, and the
-        // agent never chooses and never asks* — so a key that let a caller choose one is a key this
-        // door may not carry at all. ⚠️ **`CREATE_DISPLAY_NAME_ARGUMENT` is gone from
-        // `agent-tools.ts`**, the door always builds `displayName: null`, and the success answer
-        // tells the caller the name this app chose instead of taking one from it.
-        //
-        // ⚑ **Pinned as a NEGATIVE beside the `toEqual` as well**, exactly the way `agent` already
-        // is: the equality says what the list holds TODAY, and the negative says which key a ruling
-        // closed. ⛔ A fourth argument arriving for some other reason moves the equality with it,
-        // and these two names stay refused by a line that says whose ruling refused them.
+        // ⚑ **1546 · `display_name` is on this shape again**: the person may ask for a name, and an agent
+        // passes it on. Without one the app picks, as before. `agent` and `role` stay refused.
         if (names === 'an agent that does not exist yet') {
           // ⚑ **618 · `rules` is the fourth, and it arrived for `HO-078` §4** — the equality moved
-          // with it exactly as the paragraph above says a fourth argument would, and the two
-          // negatives below are untouched: a caller still may not name the agent or choose its
-          // display name.
+          // with it exactly as a fourth argument would move it, and the negatives below are untouched:
+          // a caller still may not name the agent by anything but its profile_slug.
           // Roles are absent; the negative below keeps that key out.
           // A service records its conversation's connection, model and optional effort at creation.
           expect(shape, tool.name).toEqual([
             'profile_slug',
             'provider',
             'rules',
+            'display_name',
             'kind',
             'connectionId',
             'model',
             'effort',
           ])
           expect(shape, tool.name).not.toContain('agent')
-          expect(shape, tool.name).not.toContain('display_name')
           expect(shape, tool.name).not.toContain('role')
         }
         if (names === 'a question it was sent') {
