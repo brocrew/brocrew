@@ -230,7 +230,7 @@ test('the hosted role takes a main push or a dispatch and refuses local or forei
   assert.throws(() => hosted({ ...env, GITHUB_EVENT_NAME: 'pull_request' }, 'win32', 'x64'))
   assert.throws(() => hosted(env, 'linux', 'x64'))
 })
-test('projection drops the fixture source and restores the app source exactly', () =>
+test('projection uses the staged provider, keeps the public source and restores the app source exactly', () =>
   scratch((root) => {
     for (const name of [
       'apps/desktop/src/main/index.ts',
@@ -251,6 +251,10 @@ test('projection drops the fixture source and restores the app source exactly', 
     const entry = fs.readFileSync(path.join(root, 'apps/desktop/src/main/index.ts'), 'utf8')
     assert.ok(!entry.includes('fixtureSource:'))
     assert.ok(!entry.includes('repo-fixture'))
+    const provider = path.join(root, 'scripts/gates/plugin-v2/provider-fixture.mjs')
+    assert.ok(
+      fs.readFileSync(composition, 'utf8').includes(JSON.stringify(provider.replaceAll('\\', '/'))),
+    )
     p.restore()
     assert.equal(
       fs.readFileSync(path.join(root, 'apps/desktop/src/main/index.ts'), 'utf8'),
@@ -646,14 +650,12 @@ test('the actual staging body checks out the tested source as the newest publish
     fs.rmSync(temp, { recursive: true, force: true })
   }
 })
-test('Windows paths use forward import slashes and valid literal PowerShell quotes', () => {
+test('Windows process observations use valid literal PowerShell quotes', () => {
   const script = sampleScript("C:\\Gate Root\\O'Brien", 777)
   assert.ok(script.includes('("$($_.ExecutablePath) $($_.CommandLine)")'))
   assert.ok(script.includes("'c:\\gate root\\o''brien'"))
   assert.ok(!script.includes('\\"'))
   assert.ok(script.includes('$_.ProcessId -ne 777'))
-  const source = fs.readFileSync(new URL('./projection.mjs', import.meta.url), 'utf8')
-  assert.ok(source.includes("provider.replaceAll('\\\\', '/')"))
 })
 test('false Read/Write flags and extra labels cannot be accepted', () => {
   const rows = [

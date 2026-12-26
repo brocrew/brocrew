@@ -22,7 +22,7 @@ export function projectBuild(entry, composition, appData, browser, repo) {
   composition = replace(
     composition,
     'door: withAgentLaunch(\n      doorOverModules(\n        providerAccess,',
-    `/* ${GATE_BUILD_MARKER} */ door: withAgentLaunch(\n      doorOverModules(\n        Object.fromEntries(Object.entries(providerAccess).map(([provider, one]) => [provider, { ...one, auth: { ...one.auth, renewal: undefined }, prepareLaunch: (profileId) => Promise.resolve({ home: preparePackagedGateHome(${JSON.stringify(path.dirname(appData))}, userData, provider, profileId), runtime: new PackagedGateRuntime(provider, ${JSON.stringify(path.dirname(appData))}) }) }])),`,
+    `/* ${GATE_BUILD_MARKER} */ door: withAgentLaunch(\n      doorOverModules(\n        Object.fromEntries(Object.entries(providerAccess).map(([provider, one]) => [provider, { ...one, auth: { ...one.auth, renewal: undefined }, prepareLaunch: (profileId) => Promise.resolve({ home: preparePackagedGateHome(${JSON.stringify(path.dirname(appData))}, userData, provider, profileId), runtime: new PackagedGateRuntime(provider) }) }])),`,
   )
   if (together) [entry, composition] = [composition, null]
   entry = replace(

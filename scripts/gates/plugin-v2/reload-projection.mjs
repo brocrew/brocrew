@@ -47,7 +47,7 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
   // reload runtime goes in.
   composition = once(
     composition,
-    `runtime: new PackagedGateRuntime(provider, ${JSON.stringify(path.dirname(appData))}) })`,
+    `runtime: new PackagedGateRuntime(provider) })`,
     `runtime: ${reloadRuntime} })`,
   )
   const reloadImports = `// ${RELOAD_MARKER}\nimport * as reloadGateFs from 'node:fs';\nimport {createReloadGateRuntime,bindReloadGateHost,reloadGateCommand} from ${JSON.stringify(path.join(destination, 'main-app-controller.mjs').replaceAll('\\', '/'))};\n`
