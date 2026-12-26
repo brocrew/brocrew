@@ -193,7 +193,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect(await picture.count()).toBe(0)
         await phone.unroute('**/sent/**')
         linkAgain()
-        await picture.waitFor()
+        // The one that is gone is asked for again too, and is a name once it has not come.
+        await expect.poll(() => picture.allInnerTexts(), { timeout: 8_000 }).toEqual(['bed.png'])
         expect(await chips.allInnerTexts()).toEqual(['notes.pdf', 'gone.png'])
 
         // Moved since: its name stands in its place the next time the conversation is opened.
