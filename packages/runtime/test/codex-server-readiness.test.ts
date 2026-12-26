@@ -175,7 +175,7 @@ it('gives the sign-in command for a sign-in Codex refused, whatever Codex says o
   await withTheProgram()
   for (const said of [SIGNED_IN, { state: 'unknown', reason: 'No answer.' }] as const) {
     signIn = said
-    expect(await codexServerReadiness(seams(), true)).toEqual({
+    expect(await codexServerReadiness(seams(), () => true)).toEqual({
       state: 'not-signed-in',
       reason: 'The sign-in on this server was refused.',
       command: expect.stringContaining('login --device-auth') as string,

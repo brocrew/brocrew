@@ -120,7 +120,7 @@ async function installCodex(
 /** Gets the pinned Codex onto the server and says whether it can run a turn there. */
 export async function codexServerReadiness(
   seams: CodexServerSeams,
-  refused = false,
+  refused: () => boolean = () => false,
 ): Promise<ServerState> {
   const places = placesOf(seams)
   const { installed, home, binary } = places
@@ -140,7 +140,7 @@ export async function codexServerReadiness(
       ? { state: 'needs-admin', reason: 'Ubuntu blocks the Codex sandbox.', command: SANDBOX_RULE }
       : serverStepFailed(sandbox.output, "Codex's sandbox doesn't work on this server.")
   }
-  let ended = refused
+  let ended = refused()
   if (!ended) {
     const signedIn = await seams.signIn(binary, home)
     if (signedIn.state === 'usable') return { state: 'ready', reason: 'Codex is signed in.' }
@@ -222,7 +222,7 @@ export function codexAgentHostProvider(
       ),
   }
   return {
-    readiness: (refused: boolean) => codexServerReadiness(seams, refused),
+    readiness: (refused: () => boolean) => codexServerReadiness(seams, refused),
     savedSignIn: () => savedFile(join(placesOf(seams).home, 'auth.json')),
     runtime: (): AgentRuntime => {
       const { binary, home, installed } = placesOf(seams)

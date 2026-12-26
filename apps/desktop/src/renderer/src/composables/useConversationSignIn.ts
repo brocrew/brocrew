@@ -76,7 +76,9 @@ export function useConversationSignIn(
     props.desktopActions !== false,
   )
   const serverNoticeToHide = computed(() => {
-    const auth = serverSignIn.access.value?.auth.value
+    const access = serverSignIn.access.value
+    if (access?.authBusy.value === 'checking') return null
+    const auth = access?.auth.value
     const notice = signInRefusedInWords.value
     if (!serverSignIn.saysWhy.value || auth?.state !== 'absent' || auth.server !== 'not-signed-in')
       return null

@@ -99,7 +99,7 @@ export async function runAgentHost(argv: readonly string[], deps: AgentHostDeps)
       agentHostReadiness(
         providerNamed(deps, args),
         deps,
-        deps.refusedSignIns?.holds((args as { provider: Provider }).provider),
+        () => deps.refusedSignIns?.holds((args as { provider: Provider }).provider) ?? false,
       ),
     models: (args) => providerNamed(deps, args).models(),
     ...(deps.agents ? { prepare: deps.agents.prepare } : {}),

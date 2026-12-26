@@ -30,7 +30,7 @@ afterEach(() => {
 })
 
 /** The agent host on its own socket, with a stand-in for Codex, and the app's end of a link to it. */
-async function server() {
+async function server(lingerOn: () => Promise<boolean> = async () => true) {
   const codex = new FakeRuntime('codex')
   const bundlePath = join(folder, 'server.mjs')
   writeFileSync(bundlePath, 'fictional')
@@ -38,7 +38,7 @@ async function server() {
     ...systemDeps({
       codex: {
         readiness: async (refused): Promise<ServerState> =>
-          refused
+          refused()
             ? {
                 state: 'not-signed-in',
                 reason: 'The sign-in on this server was refused.',
@@ -53,7 +53,7 @@ async function server() {
       },
     }),
     bundlePath,
-    lingerOn: async () => true,
+    lingerOn,
   })
   const socket = connect(join(folder, 'server.sock'))
   await new Promise((resolve) => socket.once('connect', resolve))
@@ -167,3 +167,19 @@ unixIt(
     expect(await says()).toBe('Nobody is.')
   },
 )
+
+unixIt('readiness checks the replacement if the sign-in changes while it waits', async () => {
+  const began = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<boolean>()
+  const { says, conversation } = await server(() => {
+    began.resolve()
+    return release.promise
+  })
+  const one = await conversation()
+  await one.isRefused()
+  const answer = says()
+  await began.promise
+  saved = 'the second sign-in'
+  release.resolve(true)
+  expect(await answer).toBe('Signed in.')
+})
