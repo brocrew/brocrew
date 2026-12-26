@@ -13,7 +13,7 @@ import { lstat } from 'node:fs/promises'
 import { PluginListError } from './catalogue/list-error'
 import type { PluginSettingsController } from './settings'
 import type { PluginInstructionSource, PluginInstructionEntry } from './instructions'
-import { loadRepoPluginList } from './catalogue/repo-list'
+import { loadRepoPluginList, savedRepoPluginList } from './catalogue/repo-list'
 import { devPluginSource, type DevPluginSource } from './catalogue/dev-source'
 import { pluginPersonCapability } from './catalogue/capability'
 import { connectPluginSettings } from './lifecycle/settings-client'
@@ -297,7 +297,9 @@ export function productionPluginController() {
                     (pendingPlugin === card.id ? ('operation-pending' as const) : undefined),
                 }
               : {}),
-            ...(card.installed === true && !release ? { updatesUnavailable: true as const } : {}),
+            ...(card.installed === true && !release && !catalogueEntries.saved
+              ? { updatesUnavailable: true as const }
+              : {}),
             ...(updateVersion && release?.version === updateVersion ? { updateVersion } : {}),
           }
         }
@@ -545,35 +547,46 @@ export function productionPluginController() {
           storage = new SupervisorStorage(options.root, [options.workspaceRoot], true)
           phase = 'catalogue'
           const devSource = await devPluginSource(options.devSource)
+          const source = {
+            root: options.root,
+            appVersion: options.appVersion,
+            fixtureSource: options.fixtureSource,
+            devSource,
+            target: options.target ?? thisMachine(),
+            signal: lifetime.signal,
+          }
           loadCatalogue = async () => {
-            const next = await loadRepoPluginList({
-              root: options.root,
-              appVersion: options.appVersion,
-              fixtureSource: options.fixtureSource,
-              devSource,
-              target: options.target ?? thisMachine(),
-              signal: lifetime.signal,
-            })
+            const next = await loadRepoPluginList(source)
             catalogueLoadedAt = performance.now()
             return next
           }
           if (!catalogueEntries || !options.supervisor.holdsLease()) {
+            const fetched = pluginStartupTrace.begin('catalogue')
             try {
-              const fetched = pluginStartupTrace.begin('catalogue')
               catalogueEntries = await loadCatalogue()
               fetched()
               listFailure = undefined
             } catch (error) {
-              failed('catalogue', error)
+              fetched(error)
               listFailure =
                 error instanceof PluginListError ? error : new PluginListError('fetch-error')
-              return false
+              const saved = await savedRepoPluginList(source).catch(() => undefined)
+              if (!saved) {
+                failed('catalogue', error)
+                return false
+              }
+              catalogueEntries = saved
             }
           }
           if (ended) return false
           names = Object.fromEntries(catalogueEntries.entries.map((one) => [one.id, one.name]))
+          const installed = catalogueEntries.saved ? (await observeSaved())?.installed : undefined
           entries = catalogueEntries.entries
-            .filter((entry) => catalogueEntries.releases.some((release) => release.id === entry.id))
+            .filter(
+              (entry) =>
+                installed?.includes(entry.id) ||
+                catalogueEntries.releases.some((release) => release.id === entry.id),
+            )
             .map((one) => ({
               id: one.id,
               name: one.name,
@@ -583,6 +596,7 @@ export function productionPluginController() {
               toolHealth: 'unavailable',
               service: null,
             }))
+          if (entries.length) listFailure = undefined
           if (!catalogueEntries.releases.length) {
             const existing = await lstat(join(options.root, 'state')).then(
               (stat) => stat.isDirectory(),
@@ -702,6 +716,7 @@ export function productionPluginController() {
                 return false
               }
               connected = connection
+              listFailure = undefined
               break
             } catch (error) {
               connectionError = error
@@ -728,9 +743,11 @@ export function productionPluginController() {
           acceptingBusy = undefined
           // A start that succeeded leaves no diagnostic from an earlier failed one.
           startupDiagnostic = undefined
+          let ticks = 0
           timer = setInterval(() => {
             if (!refresh)
-              refresh = update()
+              // After a start without a network, every twelfth look asks for the list as well.
+              refresh = (catalogueEntries.saved && ++ticks % 12 === 0 ? catalogue(true) : update())
                 .then(
                   () => undefined,
                   () => undefined,
