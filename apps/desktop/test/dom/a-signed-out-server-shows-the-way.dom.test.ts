@@ -144,6 +144,28 @@ it('a first refusal is said before its turn ends, and the server is asked again 
   expect(view.all('pane-server-sign-in')).toHaveLength(1)
 })
 
+it('the line for a message that waits for a sign-in there shows the way, and asks once', async () => {
+  const waits: TranscriptEvent = {
+    type: 'error',
+    message: COULD_NOT_START,
+    fatal: false,
+    cause: 'auth',
+    onAServer: true,
+    presentation: {
+      message: 'Sign in on its server, then check again.',
+      repeat: 'same-message-once',
+    },
+  }
+  const { view, check, reading } = await conversation('codex', signedOut, { events: [waits] })
+  expect(view.all('pane-server-sign-in')).toHaveLength(1)
+  // Refused once more after a check, it must not have the server asked again by itself.
+  const asked = check.mock.calls.length
+  applyEvent(reading.control, waits)
+  await settled()
+  expect(check).toHaveBeenCalledTimes(asked)
+  expect(view.host.innerText.match(/then check again/g)).toHaveLength(1)
+})
+
 const outOfReach: AuthState = { state: 'unknown', reason: 'Fictional: no answer.' }
 
 it('coming back, nothing is shown before the server has answered', async () => {

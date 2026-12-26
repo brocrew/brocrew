@@ -5664,6 +5664,7 @@ export class RuntimeHost implements LiveHost {
       this.usageReadings.forgetTheUsageOfALogin(provider, changedKey),
     publishProviderLimitFactsSoon: () => this.providerLimitReads.publishProviderLimitFactsSoon(),
     letTheWakeUpsWaitingForItsKeyGo: (id) => this.letTheWakeUpsWaitingForItsKeyGo(id),
+    itsServerIsReady: (id) => this.serverConversations.itsServerIsReady(id),
     connectionFor: (provider, connectionId) => this.deps.door.chosen(provider, connectionId),
     logAuthDiagnostic: (verb, provider, error) =>
       this.teardown.logAuthDiagnostic(verb, provider, error),
