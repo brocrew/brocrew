@@ -329,7 +329,12 @@ export class HeldQueue {
       ({ authorship }) => authorship.appNotice !== 'background-work-that-ended-in-a-pause',
     )
     if (others || runnable.length === 0) return others
-    return !(
+    return !this.aPersonEndedItSinceItsWords(sessionId)
+  }
+
+  /** Whether a person stopped or closed it, and no words of anybody have reached it since. */
+  aPersonEndedItSinceItsWords(sessionId: string): boolean {
+    return (
       noWordsSinceAPersonsStop(this.deps.store, sessionId) ||
       this.host.wasClosedSinceItsWords(sessionId)
     )

@@ -860,11 +860,11 @@ describe('373 · a parent that survives a restart', () => {
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
-  // §6 · 077 is untouched, and the rule that keeps it that way
+  // §6 · what waited at a restart goes by itself (card 1902)
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  describe('§6 · a resume restores who MAY act; it never re-performs an act', () => {
-    it('⛔ the held message is still not re-armed, while the commander is back', async () => {
+  describe('§6 · a restart gives back who MAY act, and what waited goes once', () => {
+    it('the held message goes by itself, once, and the commander is back', async () => {
       const { pm, worker } = await aPmAndItsWorker()
       // Park the child on a question so it is not idle, then hand it something to do next.
       // ⚑ **D-016** — the give's brief is the child's first turn, and in `ask` mode it parks on the
@@ -875,22 +875,21 @@ describe('373 · a parent that survives a restart', () => {
         'the card that makes it busy',
       )
       // ⚑ **Queued BY THE PARENT**, which is the only caller whose entitlement this dispatch
-      // touches — so the message being dropped and the entitlement coming back are two facts about
+      // touches — so the message that goes and the entitlement coming back are two facts about
       // the same relationship rather than two unrelated ones.
       const queued = await host.queueMessage(worker, 'and then tidy up', parent)
       expect(queued.outcome).toBe('queued')
 
       await restart()
-      const reopened = await host.resumeSession(worker, secondWindow)
-      // ⛔ **077's ruling, unchanged**: a resume must not send what a person wrote days ago.
-      // ⚑ **`[]` since `394` made the disclosure a mailbox** — the same ruling, in the shape a list
-      // says it in, and `toEqual` rather than a length check so `undefined` cannot satisfy it.
-      expect(reopened.queued).toEqual([])
-      // ⚑ **…and the entitlement is back in the same breath.** The two are different questions —
-      // one is an ACT nobody asked for again, the other is who MAY act — and this is the one line
-      // where both answers are visible at once.
-      expect(reopened.hasACommander).toBe(true)
-      expect(JSON.stringify(ledger(worker))).toContain('and then tidy up')
+      await waitFor(() => host.sessionIds.includes(worker), 'the start for what it held')
+      expect(host.claimSession(worker, secondWindow).hasACommander).toBe(true)
+      const handed = () =>
+        ledger(worker).filter(
+          (event) => event.type === 'user_turn' && event.text.includes('and then tidy up'),
+        ).length
+      await waitFor(() => handed() > 0, 'what waited to go')
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(handed()).toBe(1)
     })
   })
 

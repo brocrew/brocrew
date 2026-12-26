@@ -172,10 +172,10 @@ export function registerRestartDeliveryCases(world: RestartWorld): void {
     /**
      * ⚑ **D-017 · R3 — re-aimed: a HELD message survives the quit.** ⛔ This measured it given back
      * as text (`message_unqueued` · `abandoned`) by the quit's teardown. ⚑ A stop ends nothing now:
-     * the quit writes nothing for it, its `message_queued` row stays open, and the conversation's
-     * next start sends it.
+     * the quit writes nothing for it, its `message_queued` row stays open, and once the app is open
+     * again the conversation is started for it (card 1902).
      */
-    it('⚑ a HELD message survives the quit — nothing ends it, the conversation comes back open, and its next start sends it', async () => {
+    it('⚑ a HELD message survives the quit — nothing ends it, the conversation comes back open, and it goes by itself', async () => {
       const { sessionId } = await world.host.createSession(
         { provider: 'claude', profileId: 'holder', approvalMode: 'ask', cwd: world.root },
         world.window,
@@ -198,8 +198,7 @@ export function registerRestartDeliveryCases(world: RestartWorld): void {
       // ⚑ …and a conversation the quit found mid-turn is one the quit closed.
       expect(listed(sessionId)).toEqual({ running: 'not-running' })
 
-      // ⚑ **…and its next start sends them.**
-      await personPresses(sessionId)
+      // ⚑ **…and nobody has to press anything for them to go.**
       await waitFor(() => answered(sessionId, 'second, held'), 'the held words to be sent')
     })
 

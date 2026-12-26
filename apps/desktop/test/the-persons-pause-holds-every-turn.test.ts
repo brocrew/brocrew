@@ -308,6 +308,21 @@ describe('the person’s pause holds every turn', () => {
     expect(await third.pause('read', window)).toBe(false)
   })
 
+  it('what waited at a quit goes at Resume, not while the pause is still on', async () => {
+    const before = buildHost()
+    const id = await aFinishedTurn(before)
+    await before.pause('pause', window)
+    await before.send(id, 'words that waited', window)
+    await before.closeAll()
+
+    const after = buildHost()
+    await settle()
+    expect(turnsOf(id)).toEqual(['a first turn'])
+    expect(waiting(id)).toEqual(['words that waited'])
+    await after.pause('resume', window)
+    await waitFor(() => turnsOf(id).length === 2, 'what waited sent at Resume')
+  })
+
   describe('a provider’s own notice that background work ended', () => {
     const kept = (notice: string) => `A background task has ended.\n\n${notice}`
 

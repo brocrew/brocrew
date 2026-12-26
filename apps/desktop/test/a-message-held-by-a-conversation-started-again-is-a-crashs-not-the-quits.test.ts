@@ -125,8 +125,9 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
   it('🔴 quit, pressed, holding a new message, then a CRASH — the launch settles it as a crash’s, not as a quit’s', async () => {
     const sessionId = await holdingOne('holder', 'second, held')
     await quitAndRelaunch()
-    // ⚑ **The reopen** — a person presses the row. The quit's held message is the start's to send.
+    // ⚑ **The reopen** — the app starts it for the quit's held message, and a person opens it.
     const cardsBefore = parkedOnACard(sessionId)
+    await waitFor(() => host.sessionIds.includes(sessionId), 'the start for what it held')
     await host.resumeSession(sessionId, window)
     await waitFor(
       () =>
