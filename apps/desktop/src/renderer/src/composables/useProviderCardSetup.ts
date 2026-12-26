@@ -29,9 +29,12 @@ export function useProviderCardSetup(
     readonly signIn: Readonly<Ref<CapabilityStatus>>
     readonly signInHere: () => Promise<boolean>
     readonly checkAgain: () => Promise<void>
+    /** The command shown while the program waits for a browser; absent while it doesn't. */
+    readonly withoutBrowser: Readonly<Ref<string | undefined>>
   },
 ) {
   const { signInAuth, authBusy, nativeSetup, nativeSignIn, signIn, signInHere, checkAgain } = card
+  const { withoutBrowser } = card
   const settingUp = ref(false)
   const setupExternal = ref(false)
   const setupCheckFailure = ref<string | null>(null)
@@ -57,6 +60,18 @@ export function useProviderCardSetup(
   })
   const setupBusy = computed(
     () => setupChecking.value || authBusy.value !== 'idle' || nativeSetup.busy.value,
+  )
+  /** A sign-in that waits for the browser does not hold up a check: the person may be signed in by now. */
+  const mayCheck = () =>
+    withoutBrowser.value === undefined
+      ? !setupBusy.value
+      : !setupChecking.value && authBusy.value === 'idle'
+  const canCheckSetup = computed(
+    () =>
+      mayCheck() &&
+      (setupExternal.value ||
+        withoutBrowser.value !== undefined ||
+        signInAuth.value?.state === 'usable'),
   )
   const canSetUpSignIn = computed(
     () =>
@@ -98,14 +113,17 @@ export function useProviderCardSetup(
     settingUp.value = false
   }
   async function checkSetup(): Promise<void> {
-    if (setupBusy.value) return
+    if (!mayCheck()) return
     setupCheckFailure.value = null
     setupChecking.value = true
     setupStep.value = 2
     try {
       await checkAgain()
-      if (setupReady.value) settingUp.value = false
-      else {
+      if (setupReady.value) {
+        settingUp.value = false
+        // Signed in without the browser: the program that still waits for it is not needed.
+        if (nativeSetup.signingIn.value) await nativeSetup.cancel()
+      } else {
         const reading = signInAuth.value
         setupCheckFailure.value = checkRanOutOfTime(reading)
           ? 'The check timed out. Check again.'
@@ -126,6 +144,7 @@ export function useProviderCardSetup(
     setupStep,
     setupChecking,
     setupBusy,
+    canCheckSetup,
     canSetUpSignIn,
     beginSetup,
     setupSignIn,
