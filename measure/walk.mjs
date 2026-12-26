@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|lostthere|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|lostthere|asking|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
@@ -401,7 +401,7 @@ try {
       }
       await end()
     }
-    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit' || PART === 'handover' || PART === 'stuck' || PART === 'workday' || PART === 'lostthere') {
+    if (PART === 'night' || PART === 'press' || PART === 'calm' || PART === 'limit' || PART === 'handover' || PART === 'stuck' || PART === 'workday' || PART === 'lostthere' || PART === 'asking') {
       // night: agents work on a server for hours while this computer sleeps, wakes for a moment, and BroCrew is quit once. press: a night's amount in minutes, and the link breaks while it is handed over.
       const SCALE = Number(process.env.SCALE || 1), { DatabaseSync } = await import('node:sqlite'), clock = (t) => new Date(t).toISOString().slice(11, 19), rest = (s) => new Promise((r) => setTimeout(r, s * 1000)), minutes = (m) => rest(m * 60 * SCALE)
       const read = (sql, ...args) => { const db = new DatabaseSync(join(root, 'data/brobot2.sqlite'), { readOnly: true }); try { db.exec('pragma busy_timeout=4000'); return db.prepare(sql).all(...args) } finally { db.close() } }
@@ -469,6 +469,18 @@ try {
           log('COST IN A MINUTE', ['(idle)', 'flushJobs', 'markPathsIn', 'pathsNamedIn', 'panelRuns', 'sessionPanel', 'renderChatMarkdown', '(garbage collector)'].map((f) => `${f} ${Math.round(ms.get(f) ?? 0)}ms`).join(' | ')) }
         await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false }); await rest(60); const { result } = await cdp.send('Profiler.takePreciseCoverage'); await cdp.send('Profiler.stopPreciseCoverage'); const count = {}; for (const script of result) for (const f of script.functions) if (['markPathsIn', 'pathsNamedIn', 'acceptLiveness', 'acceptEvent', 'useMessagePaths', 'resolve', 'resolveMessagePaths'].includes(f.functionName)) count[f.functionName] = (count[f.functionName] ?? 0) + f.ranges[0].count
         log('CALLS IN A MINUTE', JSON.stringify(count)); await shot('day'); await quit(); await end()
+      }
+      if (PART === 'asking') {
+        // This computer falls asleep while its server's answer is on its way: BroCrew has just asked for what it missed, over a slow line. What times do the steps get?
+        const sent = () => Number(sh('sent', hung)), away = async () => /Disconnected\.|Checking…/.test(await main())
+        for (const n of ['W-1', 'W-2', 'W-3']) await work(n, { min: 100000, gap: 3, words: 30, kb: 3, big: 20 }); await rest(20); check('before')
+        for (const k of [1, 2]) {
+          await go('W-1'); sh('hit', 'network', hung); log('LINE GONE', k, clock(Date.now()), 'noticed', await until(away, 150)); await rest(100)
+          log('LINE', sh('rate', hung, '300kbit')); const was = sent(); sh('heal', 'network', hung); const met = await until(async () => sent() > was + 60000, 90)
+          const kept = behindBy().join('/'); await sleep(5 / SCALE, `${k}, while the answer is on its way`); log('ASKED', k, 'on its way', met, 'bytes', sent() - was, '| behind by steps', kept)
+          sh('rate', hung, 'off'); wake(`${k}`); await caughtUp(`after sleep ${k}`, 240); await rest(25); check(`after sleep ${k}`)
+        }
+        await end()
       }
       if (PART === 'lostthere') {
         // BroCrew's program on the server restarts: one agent had finished by then, one was at work, and one was at work while BroCrew was open. What does each conversation say?
