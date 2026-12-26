@@ -11,7 +11,6 @@ import type {
   ModelInfo,
   PermissionResult,
   SDKMessage,
-  SDKMessageOrigin,
   SDKUserMessage,
   Settings,
 } from '@anthropic-ai/claude-agent-sdk'
@@ -54,6 +53,7 @@ import type { KeptRuleLists } from './persisted-rules'
 import { FileEdits } from './file-edits'
 import { onlyRenewedHere } from './login-renewal'
 import { ClaudeMemoryStore } from './memory-store'
+import { claudeOriginOf } from './message-origin'
 import { refusesTheModel } from './assistant-error'
 import { AnnouncedCli } from './provider-refusal'
 import { ClaudeFinalAnswers } from './final-answers'
@@ -113,20 +113,6 @@ const STDERR_CLAUSE_BYTES = 500
 const STOPPED_INSTEAD_OF_ANSWERING: PermissionDecision = {
   outcome: 'deny',
   message: 'The person pressed Stop instead of answering this request.',
-}
-
-function claudeOriginOf(origin: TurnProvenance | undefined): SDKMessageOrigin | undefined {
-  if (origin === undefined) return undefined
-  switch (origin.kind) {
-    case 'person':
-      return { kind: 'human' }
-    case 'peer':
-      return {
-        kind: 'peer',
-        from: origin.from,
-        ...(origin.name === undefined ? {} : { name: origin.name }),
-      }
-  }
 }
 
 export class ClaudeSessionHandle implements SessionHandle {

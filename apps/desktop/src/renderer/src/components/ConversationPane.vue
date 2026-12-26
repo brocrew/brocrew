@@ -3,7 +3,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { SendIntent } from '../lib/session-store-contract'
 import { agentName } from '../../../shared/runtime-ipc'
 
-import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
+import { computed, nextTick, provide, reactive, ref } from 'vue'
 
 import { attachmentsNotRestored, joiningTheBox, withTheseToo } from '../lib/drafts'
 import { TAB_OF_THE_BAND } from '../lib/drawer'
@@ -41,8 +41,8 @@ import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
 import PromptComposer from './PromptComposer.vue'
 import ModelPicker from './ModelPicker.vue'
 import { DROP_TO_ATTACH } from '../composables/useComposerHanding'
-import { basenameOf } from '../lib/paths'
-import { showItsFolder } from '../lib/show-its-folder'
+import { folderToShow } from '../lib/show-its-folder'
+import { useEscapeStopsTheTurn } from '../composables/useEscapeStopsTheTurn'
 import ConversationMain from './ConversationMain.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
@@ -343,38 +343,19 @@ async function refreshChildWork(): Promise<void> {
 }
 
 const modalDepth = useModalDepth()
-
-function onKey(event: KeyboardEvent): void {
-  // Escape belongs to the open viewer, including one raised outside this pane.
-  if (
+useEscapeStopsTheTurn(
+  () => aTurnIsRunning(composerState.value) && interruptible.value,
+  () =>
     modalDepth.value > 0 ||
-    overlays.openFor ||
-    overlays.outputFor ||
-    overlays.childFor ||
-    overlays.answerFor
-  )
-    return
-  if (event.key !== 'Escape') return
-  if (!aTurnIsRunning(composerState.value)) return
-  // Keep the keyboard and button affordances on the same state.
-  if (!interruptible.value) return
-  event.preventDefault()
-  emit('interrupt')
-}
-
-onMounted(() => window.addEventListener('keydown', onKey))
-onUnmounted(() => {
-  window.removeEventListener('keydown', onKey)
-})
+    !!(overlays.openFor || overlays.outputFor || overlays.childFor || overlays.answerFor),
+  () => emit('interrupt'),
+)
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
 /** The folder it works in, for the Files tab: none on a server, whose folders are not here to show. */
-const itsFolder = computed(() => {
-  const cwd = props.record.meta?.cwd
-  const reveal = props.onRevealPath
-  if (!cwd || !reveal || fromPane.onServer) return null
-  return { name: basenameOf(cwd) || cwd, show: () => showItsFolder(reveal) }
-})
+const itsFolder = computed(() =>
+  fromPane.onServer ? null : folderToShow(props.record.meta?.cwd, props.onRevealPath),
+)
 /** Getters, so the changing fields stay reactive. */
 const fromPane: PanelFromThePane = {
   canOpenInputs: true,
