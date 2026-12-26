@@ -31,11 +31,44 @@ const content = (text: string, isError?: true) => ({
   isError,
 })
 
+/** BroCrew gives up on a call that says nothing for a minute; a message may wait longer than that. */
+const PROGRESS_MS = 15_000
+interface CallExtra {
+  signal: AbortSignal
+  sendNotification(notification: {
+    method: 'notifications/progress'
+    params: { progressToken: string | number; progress: number }
+  }): Promise<void>
+}
+async function saying<T>(
+  token: string | number | undefined,
+  extra: CallExtra,
+  every: number,
+  work: () => Promise<T>,
+) {
+  if (token === undefined) return work()
+  let progress = 0
+  const timer = setInterval(() => {
+    void extra
+      .sendNotification({
+        method: 'notifications/progress',
+        params: { progressToken: token, progress: ++progress },
+      })
+      .catch(() => {})
+  }, every)
+  try {
+    return await work()
+  } finally {
+    clearInterval(timer)
+  }
+}
+
 export function createToolServer(
   version: string,
   speech: Speech,
   store: ReturnType<typeof voiceStore>,
   receipts: CallReceipts,
+  progressMs = PROGRESS_MS,
 ) {
   const tools = [
     {
@@ -76,14 +109,14 @@ export function createToolServer(
       definition: {
         name: 'speak',
         description:
-          'Make speech with your chosen ElevenLabs voice and play it on the person’s computer.',
+          'Make speech with your chosen ElevenLabs voice and play it on the person’s computer. Messages play one at a time. The answer comes when yours has finished playing, or says why it was not played, so do not call again to check. Say it was played only when the answer says so.',
         inputSchema: schema('text', 'The text to speak.'),
       },
       run: (agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
         speech.speak(agent, args.text as string, signal),
     },
   ]
-  const core = toolServerCore(tools, receipts, (params, own) =>
+  const core = toolServerCore(tools, receipts, (params, own, extra: CallExtra) =>
     dispatchTool(tools, params.name, params.arguments, async (tool, args) => {
       const caller = callerAgent(params._meta)
       if (!caller)
@@ -96,7 +129,12 @@ export function createToolServer(
         store.remember(agent)
         const invalid = validate(tool.definition.inputSchema, args)
         if (invalid.length) return content(invalid.join('\n'), true)
-        return content(JSON.stringify(await tool.run(agent, args, own)))
+        const token = (params._meta as { progressToken?: string | number } | undefined)
+          ?.progressToken
+        const result = await saying<unknown>(token, extra, progressMs, async () =>
+          tool.run(agent, args, own),
+        )
+        return content(JSON.stringify(result))
       } catch (error) {
         return content(
           error instanceof SpeechError
