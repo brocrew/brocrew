@@ -48,7 +48,7 @@ export class EverythingPaused {
   private on: boolean | undefined
   /** The carry-ons after a sign-in change that would start by themselves, kept for Resume. */
   private readonly forResume: {
-    readonly conversation: string
+    readonly pieces: readonly string[]
     readonly canCarryOn: () => boolean
     readonly ends: () => void
     readonly start: () => unknown
@@ -70,17 +70,17 @@ export class EverythingPaused {
    * with `ends`.
    */
   keepsForResume(
-    conversation: string,
+    pieces: readonly string[],
     canCarryOn: () => boolean,
     ends: () => void,
     start: () => unknown,
   ): boolean {
-    if (this.paused) this.forResume.push({ conversation, canCarryOn, ends, start })
+    if (this.paused) this.forResume.push({ pieces, canCarryOn, ends, start })
     return this.paused
   }
 
-  hasCarryOnFor(conversation: string): boolean {
-    return this.forResume.some((one) => one.conversation === conversation && one.canCarryOn())
+  hasCarryOnFor(piece: string): boolean {
+    return this.forResume.some((one) => one.pieces.includes(piece) && one.canCarryOn())
   }
 
   /** Whether a person pressed Stop now or Emergency stop since `at`, also if Resume came after. */

@@ -3194,7 +3194,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly stallNotices = new StallNotices(() => this.deps, {
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
-    hasCarryOnFor: (holder) => this.everythingPaused.hasCarryOnFor(holder),
+    hasCarryOnFor: (piece) => this.everythingPaused.hasCarryOnFor(piece),
     arrivals: () => this.arrivals,
     askAgainOnceItArrived: () => this.askAgainOnceItArrived,
     heldAsLastRead: () => this.heldAsLastRead,
@@ -7701,7 +7701,7 @@ export class RuntimeHost implements LiveHost {
       return true
     }
     const keepForResume = () =>
-      this.everythingPaused.keepsForResume(sessionId, () => itMay() !== null, ends, again)
+      this.everythingPaused.keepsForResume(recoveryPieces, () => itMay() !== null, ends, again)
     if (stopped()) return
     if (keepForResume()) return 'after-resume'
     const before = itMay()
