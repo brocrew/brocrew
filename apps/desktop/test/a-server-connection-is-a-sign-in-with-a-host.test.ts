@@ -168,6 +168,35 @@ describe('adding a server', () => {
     expect(f.addServer(add).id).toBe(id)
   })
 
+  it('offers the addresses of removed servers of that provider in the form that adds one', async () => {
+    const f = await face()
+    const offered = () =>
+      f.kinds('codex').find((one) => one.id === 'codex-server')!.fields[0]!.suggestions
+    const first = f.addServer(add).id
+    expect(offered()).toBeUndefined()
+    const second = f.addServer({ ...add, name: 'Second', host: 'ana@other' }).id
+    await f.remove(first)
+    await f.remove(second)
+    expect(offered()).toEqual(['ana@other', 'build-box'])
+    f.addServer(add)
+    expect(offered()).toEqual(['ana@other'])
+  })
+
+  it('is saved under its new address, and found again there once removed', async () => {
+    const f = await face()
+    const { id } = f.addServer(add)
+    expect(await f.update(id, { fields: { host: ' new-box ' } })).toMatchObject({
+      id,
+      host: 'new-box',
+    })
+    await expect(f.update(id, { fields: { host: ' ' } })).rejects.toThrow(
+      'Give this server an SSH host.',
+    )
+    await f.remove(id)
+    expect(f.addServer({ ...add, name: 'Old address' }).id).not.toBe(id)
+    expect(f.addServer({ ...add, host: 'new-box' }).id).toBe(id)
+  })
+
   it('takes another user, another address or another provider for another server', async () => {
     const f = await face()
     const { id } = f.addServer({ ...add, host: 'ana@build-box' })
@@ -376,6 +405,137 @@ describe('the door over a server connection', () => {
       linkFailed: true,
     })
     expect((await d.ownStanding(server.id))?.auth).toMatchObject({ server: 'disconnected' })
+  })
+
+  describe('its address is changed', () => {
+    const NEVER = { worked: false }
+    /** The door over addresses that lead to these servers; one that is left out is out of reach. */
+    function moving(
+      servers: Record<string, { server?: string; worked: boolean }>,
+      { isRecorded = true, check }: { isRecorded?: boolean; check?: ServerLink['check'] } = {},
+    ) {
+      const records = [sign, server]
+      const stoppedOn: string[] = []
+      const link: ServerLink = {
+        ...aLink().link,
+        ...(check ? { check } : {}),
+        look: async ({ host }) => {
+          const found = servers[host]
+          if (!found) throw new Error('ssh: no route')
+          return { server: host, ...found }
+        },
+        remove: async ({ host }) => void stoppedOn.push(host),
+      }
+      const d = aDoorOverServers(
+        link,
+        records,
+        undefined,
+        {
+          update: async (id, { fields }) => {
+            records[1] = { ...server, sshHost: fields!.host! }
+            return { id } as never
+          },
+        },
+        undefined,
+        () => isRecorded,
+      )
+      /** What the change answers; `true` when it was made. */
+      const to = async (
+        host: string,
+        how: { anyway?: true; agentsWorking?: () => boolean } = {},
+      ) => {
+        const answer = await d.connections.update(server.id, { fields: { host }, ...how })
+        return 'notMoved' in answer ? answer.notMoved : true
+      }
+      return { d, to, stoppedOn, host: () => records[1]!.sshHost }
+    }
+    const working = { agentsWorking: () => true }
+
+    it('goes on as it is when the new address leads to the same server, whoever works there', async () => {
+      for (const worked of [true, false]) {
+        const same = { server: 'one', worked }
+        const { d, to, stoppedOn, host } = moving({ 'build-box': same, 'new-name': same })
+        await d.ownStanding(server.id)
+        expect(await to('new-name', working)).toBe(true)
+        expect(host()).toBe('new-name')
+        expect(stoppedOn).toEqual([])
+        expect(d.lastServerStanding(server.id)).toBeUndefined()
+      }
+    })
+
+    it('asks before it goes where none of its work is, and then stops what ran on the old one', async () => {
+      const { to, stoppedOn, host } = moving({ 'build-box': { worked: true }, 'other-box': NEVER })
+      expect(await to('other-box')).toBe('nothing-there')
+      expect(host()).toBe('build-box')
+      expect(stoppedOn).toEqual([])
+
+      expect(await to('other-box', { anyway: true })).toBe(true)
+      expect(host()).toBe('other-box')
+      expect(stoppedOn).toEqual(['build-box'])
+    })
+
+    it('goes back to where its work is without a question, and stops what ran on the one it leaves', async () => {
+      const { to, stoppedOn } = moving({ 'build-box': { worked: true }, back: { worked: true } })
+      expect(await to('back')).toBe(true)
+      expect(stoppedOn).toEqual(['build-box'])
+    })
+
+    it.each([
+      ['has none of its work', false],
+      ['has work of it too', true],
+    ])('waits for an agent on the old server when the other one %s', async (_other, worked) => {
+      const { to, stoppedOn, host } = moving({
+        'build-box': { worked: true },
+        'other-box': { worked },
+      })
+      expect(await to('other-box', working)).toBe('agents-working')
+      expect(await to('other-box', { ...working, anyway: true })).toBe('agents-working')
+      expect(host()).toBe('build-box')
+      expect(stoppedOn).toEqual([])
+    })
+
+    it('waits for an agent that began while the servers were asked', async () => {
+      let begun = false
+      const { to } = moving({ 'build-box': { worked: true }, 'other-box': NEVER })
+      const moved = to('other-box', { anyway: true, agentsWorking: () => begun })
+      begun = true
+      expect(await moved).toBe('agents-working')
+    })
+
+    it('does not wait for an agent on an old server that no longer answers, nor stops anything there', async () => {
+      const { to, stoppedOn, host } = moving({ 'other-box': NEVER })
+      expect(await to('other-box', working)).toBe('nothing-there')
+      expect(await to('other-box', { ...working, anyway: true })).toBe(true)
+      expect(host()).toBe('other-box')
+      expect(stoppedOn).toEqual([])
+    })
+
+    it('asks nothing for a server nobody has worked on', async () => {
+      const { to, host } = moving({ 'build-box': NEVER, 'right-box': NEVER }, { isRecorded: false })
+      expect(await to('right-box')).toBe(true)
+      expect(host()).toBe('right-box')
+    })
+
+    it('stays where it is when the new address cannot be reached', async () => {
+      const { d, host } = moving({ 'build-box': { worked: true } })
+      expect(
+        await d.connections.update(server.id, { fields: { host: 'gone-box' }, anyway: true }),
+      ).toEqual({ notMoved: 'not-reached', reason: 'ssh: no route' })
+      expect(host()).toBe('build-box')
+    })
+
+    it('does not keep what a check of the old address said after the change', async () => {
+      let answer!: (said: ServerState) => void
+      const { d, to } = moving(
+        { 'build-box': { worked: true }, 'other-box': NEVER },
+        { check: () => new Promise((resolve) => (answer = resolve)) },
+      )
+      const late = d.ownStanding(server.id)!
+      expect(await to('other-box', { anyway: true })).toBe(true)
+      answer(standing({ state: 'cannot-connect', reason: 'aborted' }))
+      await late
+      expect(d.lastServerStanding(server.id)).toBeUndefined()
+    })
   })
 
   it('cannot be asked where no link is built, and says so', async () => {

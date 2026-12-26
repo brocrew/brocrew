@@ -14,6 +14,7 @@ import {
   type Provider,
   type ProviderConnection,
   type ProviderDescriptor,
+  type ServerTarget,
   SUPPORTED_PROVIDERS,
   compatibilityConnectionId,
   onAServer,
@@ -45,6 +46,7 @@ import {
   aServerRuntime,
   type SavedKeys,
   type ServerLink,
+  type ServerLook,
   type OwnStanding,
   type ClaudeAuthSeams,
   type ClaudeConnectionDesktopSeams,
@@ -67,6 +69,7 @@ import {
   type ProviderAccesses,
   type ProviderConnectionOperations,
 } from '../connections'
+import type { ServerNotMoved } from '../../shared/provider-connection-edit'
 import { prepareStateHome } from './home'
 import { providerDefinitions } from './provider-table'
 import { createCodexModule, writeCodexSettings, type CodexRuntimeSeams } from './codex'
@@ -141,8 +144,18 @@ export type DoorOfTheHost = Pick<
 > & {
   readonly connections: Pick<
     HostDoor['connections'],
-    'list' | 'kinds' | 'add' | 'update' | 'remove' | 'addServer'
-  >
+    'list' | 'kinds' | 'add' | 'remove' | 'addServer'
+  > & {
+    /** A server's new address is asked first for what its agents keep there. */
+    update(
+      id: string,
+      change: Parameters<HostDoor['connections']['update']>[1] & {
+        readonly anyway?: true
+        /** Whether an agent is in a turn on it. */
+        readonly agentsWorking?: () => boolean
+      },
+    ): Promise<Awaited<ReturnType<HostDoor['connections']['update']>> | ServerNotMoved>
+  }
   /** No login is renewed without `owned`; with it, a renewal runs inside the caller's run. */
   launch(
     connectionId: string,
@@ -181,8 +194,10 @@ export function doorOverModules(
     update,
     remove,
     addServer,
+    isRecorded,
     keys: keyCommands,
-  }: DoorOfTheHost['connections'] & { readonly keys: ConnectionKeys },
+  }: DoorOfTheHost['connections'] &
+    Pick<ComposedConnections, 'isRecorded'> & { readonly keys: ConnectionKeys },
   removed: (provider: Provider, connectionId: string) => ProviderConnection | undefined,
   revision: (provider: Provider, connectionId: string) => number,
   keys: SavedKeys,
@@ -199,6 +214,31 @@ export function doorOverModules(
   // Removals still at work on their servers: one added again meanwhile is set up after its removal.
   // The removal itself does not wait for them, so the row goes at once.
   const removing = new Map<string, Promise<void>>()
+  const place = ({ connection, host }: Pick<ServerTarget, 'connection' | 'host'>) =>
+    JSON.stringify([connection, host])
+  const serverOf = (id: string): ServerTarget | undefined => {
+    const row = recorded().find((one) => one.id === id && one.sshHost != null)
+    return row && { host: row.sshHost!, connection: id, provider: row.provider }
+  }
+  /** What it last answered no longer holds: it is set up again, or somewhere else. */
+  const forgetServer = (id: string) => {
+    serverAnswers.delete(id)
+    reachedServers.delete(id)
+  }
+  /** Stops what the connection runs on a server it has left; only a later check there waits for it. */
+  const leaveServer = (of: ServerTarget): void => {
+    if (servers?.remove === undefined) return
+    removing.set(
+      place(of),
+      (removing.get(place(of)) ?? Promise.resolve())
+        .then(() => servers.remove!(of))
+        .catch((error: unknown) =>
+          console.warn(
+            `connection ${of.connection} has left ${of.host}, but its service there may still run: ${errorMessage(error)}`,
+          ),
+        ),
+    )
+  }
   const bound = (provider: Provider) => {
     const connections = access[provider].connections
     if (!connections) throw new Error('Provider connection services were not bound')
@@ -228,27 +268,39 @@ export function doorOverModules(
       },
       kinds,
       add,
-      update,
+      update: async (id, change) => {
+        const { anyway, agentsWorking, ...changed } = change
+        const before = serverOf(id)
+        const host = changed.fields?.host?.trim()
+        if (before === undefined || !host || host === before.host) return update(id, changed)
+        const old = servers?.look?.(before).catch(() => undefined)
+        let there: ServerLook | undefined
+        try {
+          there = await servers?.look?.({ ...before, host })
+        } catch (error) {
+          return { notMoved: 'not-reached', reason: errorMessage(error) }
+        }
+        const here = await old
+        const isAnother = here?.server !== there?.server
+        if (isAnother && isRecorded(id)) {
+          // No turn is cut off, but nobody waits for a server that no longer answers.
+          if (here !== undefined && agentsWorking?.()) return { notMoved: 'agents-working' }
+          if (!there?.worked && !anyway) return { notMoved: 'nothing-there' }
+        }
+        const view = await update(id, changed)
+        serverChecks.get(id)?.stop.abort()
+        forgetServer(id)
+        if (isAnother && here !== undefined) leaveServer(before)
+        return view
+      },
       remove: async (id, provider) => {
-        const onItsServer = recorded().find((one) => one.id === id && one.sshHost != null)
+        const left = serverOf(id)
         await remove(id, provider)
+        if (left === undefined) return
         // Only now is no further check of it begun, so none is left that could set it up again.
         serverChecks.get(id)?.stop.abort(new Error('This connection was removed.'))
-        // Added again, it is set up again: what it last answered no longer holds.
-        serverAnswers.delete(id)
-        reachedServers.delete(id)
-        if (onItsServer === undefined || servers?.remove === undefined) return
-        const of = { host: onItsServer.sshHost!, connection: id, provider: onItsServer.provider }
-        removing.set(
-          id,
-          (removing.get(id) ?? Promise.resolve())
-            .then(() => servers.remove!(of))
-            .catch((error: unknown) =>
-              console.warn(
-                `connection ${id} is removed, but its service on ${of.host} may still be there: ${errorMessage(error)}`,
-              ),
-            ),
-        )
+        forgetServer(id)
+        leaveServer(left)
       },
       addServer,
     },
@@ -275,7 +327,7 @@ export function doorOverModules(
         link: servers && {
           ...servers,
           check: async (of, signal) => {
-            await removing.get(connectionId)
+            await removing.get(place(of))
             return servers.check(of, signal)
           },
         },
@@ -289,7 +341,7 @@ export function doorOverModules(
       // Settled in the check's own first step, so a caller that awaited it next asks afresh.
       const settled = () => serverChecks.delete(connectionId)
       void standing.then((said) => {
-        // A check stopped by a removal has nothing to say of the server.
+        // One that was ended says nothing of the server.
         if (!stop.signal.aborted) serverAnswers.set(connectionId, said)
         settled()
       }, settled)

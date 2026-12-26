@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { checkAgentHost, agentHostModels, agentHostFrom } from './check'
 import { handedOnTheServer, serverFiles } from './files'
-import { removeAgentHost } from './install'
+import { lookAtServer, removeAgentHost } from './install'
 import type { TakingIn } from './older-program'
 import { aServerLostBy, createRemoteRuntime } from '@brobot2/runtime/remote'
 import type { WirePrepareRequest, WirePrepareAnswer } from '../prepare-agent'
@@ -66,6 +66,7 @@ export function agentHostLinkOver(
       handedOnTheServer(serverFiles({ host: of.host, connection: of.connection, cwd: '/' })),
     models: (of: Target, signal?: AbortSignal) => agentHostModels(of, { signal }),
     notReached: (host: string) => serverNotReached(host),
+    look: (of: Target) => lookAtServer(of.host, of.connection, {}),
     remove: (of: Target) => removeAgentHost(of.host, of.connection, {}),
   }
 }

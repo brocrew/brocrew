@@ -116,8 +116,12 @@ function close(): void {
               spellcheck="false"
               :data-cy="`connection-field-${field.name}`"
               :placeholder="field.placeholder"
+              :list="field.suggestions ? `${fieldId}-${at}-offered` : undefined"
               :disabled="busy"
             />
+            <datalist v-if="field.suggestions" :id="`${fieldId}-${at}-offered`">
+              <option v-for="one in field.suggestions" :key="one" :value="one" />
+            </datalist>
           </template>
           <p v-if="note" data-cy="connection-sheet-note">
             <template v-for="(part, at) in noteParts" :key="at">
