@@ -20,7 +20,11 @@ import { aPersonsOwn } from './whose-words'
 import { aStartAPersonMayStop, onItsWayOut, type SessionSlot } from './session-slot'
 import { admitInterrupt } from '../interrupt-rails'
 import { settledWithin } from './host-waits'
-import { recordedServerLaunch, serverStopIsPending } from '../host-connections'
+import {
+  recordedServerLaunch,
+  serverStopIsPending,
+  worksWithoutATurnSince,
+} from '../host-connections'
 import type { PieceEndings } from './piece-endings'
 import { RecordWriteFailed } from '../record-write'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
@@ -315,7 +319,8 @@ export class StopAsks {
     const ask = this.theAsk(by)
     if (
       ask !== null &&
-      this.deps.store.theOpenTurn(sessionId) !== null &&
+      (this.deps.store.theOpenTurn(sessionId) !== null ||
+        worksWithoutATurnSince(this.deps.store, sessionId) !== null) &&
       !serverStopIsPending(this.deps.store, sessionId)
     ) {
       // As a Stop writes in one that runs: it means every command the turn started.
@@ -365,11 +370,12 @@ export class StopAsks {
   sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void {
     if (!stillWorking || !session.serverStopRequested) return
     const store = this.deps.store
-    if (
-      store.lastAskToStop(session.id, undefined, 'work_interrupted')?.turn !==
-      'a-turn-that-is-running-now'
-    )
-      return
+    const isMeantForThis =
+      store.theOpenTurn(session.id) === null
+        ? serverStopIsPending(store, session.id)
+        : store.lastAskToStop(session.id, undefined, 'work_interrupted')?.turn ===
+          'a-turn-that-is-running-now'
+    if (!isMeantForThis) return
     const row = store.newestOfType?.(session.id, 'work_interrupted')
     if (row?.event.type !== 'work_interrupted') return
     const { by, agent, agentProfile, reason } = row.event

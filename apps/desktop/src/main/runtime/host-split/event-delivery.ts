@@ -216,7 +216,7 @@ export class EventDelivery {
     this.host.setDeliveryFailures({ session, errors })
     try {
       this.deliverEvent(session, given, errors)
-      if (given.type === 'turn') this.host.confirmedTurn(session)
+      if (given.type === 'turn' || given.type === 'status') this.host.confirmedTurn(session)
     } catch (error) {
       // Its server tells it again, so what comes after it is not written before it.
       if (error instanceof RecordWriteFailed && canBeWrittenLater(error) && isToldAgain(given)) {
