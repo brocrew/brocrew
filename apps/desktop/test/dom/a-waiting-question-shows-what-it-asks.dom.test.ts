@@ -278,6 +278,42 @@ describe('what the agent wants, in plain words', () => {
     expect(codex.m.all('permission-own-tool')).toHaveLength(0)
   })
 
+  const webPage = (call: Record<string, unknown>, more = {}) =>
+    ({
+      ...claudes,
+      action: 'WebFetch',
+      asks: 'read-a-web-page',
+      detail: JSON.stringify(call),
+      ...more,
+      scope: { ...claudes.scope, networkHosts: ['bakery.example'] },
+    }) as unknown as Asked
+  const url = 'https://bakery.example/orders'
+
+  it('a web page: its address by itself, and what the agent wants to know, with its line breaks', async () => {
+    const { m, shows } = await inAWindow(900, false, webPage({ url, prompt: 'Which?\n\n1. rye' }))
+    const page = m.q('permission-web-page')
+    expect(page.querySelector('dt')?.textContent).toBe('address')
+    expect(page.querySelector('dd')?.textContent?.trim()).toBe(url)
+    expect(shows(page)).toBe(1)
+    expect(m.q('permission-detail').textContent).toBe('Which?\n\n1. rye')
+    // The call as it was sent stands under Details; the host is in the address already.
+    expect(m.q('permission-whole-call').textContent).toBe(
+      `{"url":"${url}","prompt":"Which?\\n\n\\n\n1. rye"}`,
+    )
+    expect(m.host.textContent).not.toContain('network')
+  })
+
+  it.each([
+    ['sends something else too', webPage({ url, prompt: 'Which?', follow: true })],
+    ['is not shown whole', webPage({ url, prompt: 'Which?' }, { detailOmitted: 7 })],
+    ['has no address', webPage({ prompt: 'Which?', page: 1 })],
+  ])('a web page’s call that %s stays as it was sent', async (_, question) => {
+    const { m } = await inAWindow(900, false, question)
+    expect(m.all('permission-web-page')).toHaveLength(0)
+    expect(m.q('permission-detail').textContent).toBe(question.detail)
+    expect(m.host.textContent).toContain('bakery.example')
+  })
+
   it('a kind nobody named keeps the provider’s own words', async () => {
     const { m } = await inAWindow(900)
     expect(m.q('permission-wants').textContent).toBe('Frozen until you answer')
@@ -531,4 +567,45 @@ it('a phone whose keyboard closes over a waiting question shows what is asked', 
   await settles()
   expect(shows(m.q('permission-allow_all_for_session'))).toBe(1)
   expect(box.scrollHeight - box.scrollTop - box.clientHeight).toBeLessThanOrEqual(1)
+})
+
+/** Claude's about a file far too long to be shown whole. */
+const aVeryLongFile = {
+  ...claudes,
+  kind: 'file',
+  asks: 'write-a-file',
+  action: 'Write',
+  detail: '/Users/runner/made-up/project/long.md',
+  fileChanges: [
+    {
+      path: '/Users/runner/made-up/project/long.md',
+      status: 'replaced',
+      lines: Array.from({ length: 1700 }, (_, at) => `+Line ${String(at + 1)}`).join('\n'),
+      linesOmitted: 50_356,
+    },
+  ],
+} as unknown as Asked
+
+it.each([
+  // The room the conversation has in the app's lowest window, between its bars and its box.
+  { where: 'a low window', room: 303, touch: false, title: true },
+  // The file's path still stands above what would be approved.
+  { where: 'even less room', room: 265, touch: false, title: false },
+  { where: 'a phone', room: 400, touch: true, title: true },
+])('in $where a very long file shows what is asked', async ({ room, touch, title }) => {
+  const { m, box, shows } = await inAWindow(800, touch, aVeryLongFile)
+  m.host.style.height = `${String(m.host.clientHeight + room - box.clientHeight)}px`
+  await settles()
+  expect(box.clientHeight).toBe(room)
+  for (const part of [
+    ...(title ? ['permission-wants'] : []),
+    'permission-one-file',
+    'permission-file-says',
+    'permission-detail',
+    'cut-text-end',
+    'permission-detail-omitted',
+    'permission-allow',
+    'permission-deny',
+  ])
+    await expect.poll(() => shows(m.q(part)), { message: part }).toBe(1)
 })

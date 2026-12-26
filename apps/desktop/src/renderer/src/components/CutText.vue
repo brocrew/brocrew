@@ -10,7 +10,8 @@ import PathsInText from './PathsInText.vue'
  * below it.
  */
 const props = defineProps<{
-  text: string
+  /** Absent where the slot draws it. */
+  text?: string
   found?: PathsInAMessage | null
   /** How many lines it may show while closed. */
   lines?: number
@@ -59,7 +60,12 @@ watch(
     const sized = new ResizeObserver(measure)
     sized.observe(el)
     sized.observe(el.firstElementChild!)
-    stop = () => sized.disconnect()
+    // And the window: how much may show is a share of its height, which the box doesn't notice.
+    window.addEventListener('resize', measure)
+    stop = () => {
+      sized.disconnect()
+      window.removeEventListener('resize', measure)
+    }
   },
   { immediate: true, flush: 'post' },
 )
@@ -77,7 +83,9 @@ defineExpose({ box })
       :style="{ maxHeight: opened !== null || whole ? 'none' : cut ? tall(cut.start) : undefined }"
       data-cy="permission-detail"
     >
-      <div><PathsInText :text="props.text" :found="props.found" /></div>
+      <div>
+        <slot><PathsInText :text="props.text ?? ''" :found="props.found" /></slot>
+      </div>
     </div>
     <button
       v-if="cut && opened === null"
@@ -96,7 +104,9 @@ defineExpose({ box })
       :style="{ height: tall(cut.end) }"
       data-cy="cut-text-end"
     >
-      <div><PathsInText :text="props.text" :found="props.found" /></div>
+      <div>
+        <slot><PathsInText :text="props.text ?? ''" :found="props.found" /></slot>
+      </div>
     </div>
   </div>
 </template>

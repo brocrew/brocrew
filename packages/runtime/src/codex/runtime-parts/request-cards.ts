@@ -150,6 +150,7 @@ export function approvalCard(
   kind: 'command' | 'file',
   approvalMode: 'ask' | 'auto',
   details: ReturnType<typeof approvalDetails>,
+  fileChanges: readonly PatchTarget[],
 ): RuntimeEvent {
   const { action, asks, detail, summary, agentReason, policysWords, scope } = details
   const shellCommand = kind === 'command' ? commandInItsShell(detail) : undefined
@@ -160,6 +161,7 @@ export function approvalCard(
     ...(asks === undefined ? {} : { asks }),
     action,
     ...boundPermissionDetail(detail),
+    ...(fileChanges.length === 0 ? {} : { fileChanges: [...fileChanges] }),
     ...(shellCommand === undefined
       ? {}
       : { shellCommand: boundPermissionDetail(shellCommand).detail }),

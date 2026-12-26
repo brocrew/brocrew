@@ -24,7 +24,7 @@ import {
   type McpCallsInFlight,
 } from '../external-mcp'
 import { codexToolAnswerParts } from '../normalize'
-import type { PatchTargets } from '../patch-targets'
+import { withAddsLookedAt, type PatchTargets } from '../patch-targets'
 import { handleAgentToolCall, type AgentCallContext } from './agent-tool-call'
 import { answerPermission, answerUserInput } from './permission-responses'
 import { elicitationCard } from './request-cards'
@@ -273,11 +273,22 @@ export class CodexRequestLifecycle {
       this.respondToProvider(id, { decision: 'decline' })
       return
     }
+    const targets = kind === 'file' ? this.context.patches.for(params) : []
+    const fileChanges = targets.some(({ status }) => status === 'added')
+      ? await withAddsLookedAt(targets)
+      : targets
+    // Codex may have taken it back meanwhile.
+    if (this.phaseOf(id) !== 'claimed') return
+    if (this.context.isShuttingDown()) {
+      this.respondToProvider(id, { decision: 'decline' })
+      return
+    }
     const reservation = prepareApprovalRequest(
       id,
       kind,
       params,
-      this.context.patches,
+      targets,
+      fileChanges,
       this.context.providerHome,
       this.context.cwd,
       this.permissions,

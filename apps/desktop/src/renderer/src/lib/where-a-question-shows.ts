@@ -22,7 +22,7 @@ export function whereAQuestionShows(box: HTMLElement, item: string): number {
   if (!isLast && whole.top >= view.top && whole.bottom <= view.bottom) return box.scrollTop
   const zero = view.top - box.scrollTop
   const below = answer.getBoundingClientRect().bottom - zero
-  const tops = ['permission-top', 'permission-detail'].flatMap((part) => {
+  const tops = ['permission-top', 'permission-one-file', 'permission-detail'].flatMap((part) => {
     const shown = card.querySelector(`[data-cy="${part}"]`)
     return shown === null ? [] : [shown.getBoundingClientRect().top - zero - GAP]
   })

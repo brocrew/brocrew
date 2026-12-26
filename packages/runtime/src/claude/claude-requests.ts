@@ -32,6 +32,7 @@ import {
 } from '../permission'
 import { isAutoApprove } from '../runtime'
 import { wordsForACard } from '../words-on-a-card'
+import { askedEditOf } from './asked-edit'
 import type { ClaudeSessionSettings } from './claude-session-settings'
 import type { ClaudeToolInventory } from './claude-tool-inventory'
 import type { TodoPlan } from './todo-plan'
@@ -286,6 +287,8 @@ export class ClaudeRequests {
 
     const kind = FILE_TOOLS.has(toolName) ? 'file' : 'command'
     const asks = ASKS_OF_TOOL.get(toolName)
+    const fileChanges = kind === 'file' ? await askedEditOf(toolName, input, this.cwd) : undefined
+    if (this.session.isShuttingDown()) return { behavior: 'deny', message: 'session closed' }
 
     const reservation = this.permissions.reserve(id, options.signal)
     if (!reservation.accepted) {
@@ -318,6 +321,7 @@ export class ClaudeRequests {
       ...providerReasonOf(options, marks),
 
       ...boundPermissionDetail(summarizeForDetail(toolName, input)),
+      ...(fileChanges === undefined ? {} : { fileChanges }),
 
       ...(options.title !== undefined && options.title.length <= MAX_PERMISSION_DETAIL_CHARS
         ? { summary: options.title }
