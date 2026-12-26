@@ -21,7 +21,8 @@ import { aPersonsOwn } from './whose-words'
 import type { StateLedger, WorkOutOf } from '../work-records'
 import { undrivenWorkText, theAskNamed, workUndriven } from '../reply-rails'
 import { THE_APP_ITSELF, type RuntimeEventSink, type Caller } from '../conversation-caller'
-import type { SessionSlot } from './session-slot'
+import { onItsWayOut, type SessionSlot } from './session-slot'
+import type { LedgerWrites } from './ledger-writes'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { MailboxKind } from '../../../shared/conversation-events'
 import type { FactsAQueueCarries } from '../message-records'
@@ -69,7 +70,8 @@ interface StallNoticesHost {
   ): (id: string) => WhatAConversationIsWaitingOn
   oneStateLedgerReadPerAnswer(): (id: string) => StateLedger
   piecesCoveredByProviderFailureNotice(holder: string): ReadonlySet<string>
-  publishOurs(session: HostedSession, event: WorkStallTold): void
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
+  writeIntoItsLedger(sessionId: string, event: WorkStallTold): void
   queueMessage(
     sessionId: string,
     text: string,
@@ -540,51 +542,64 @@ export class StallNotices {
     cause: TaskStallCause,
   ): Promise<void> {
     try {
+      // 🔴 **614 · the ledger read, here and not inside the composer** (`HO-088` §5.2) —
+      // `reply-rails.ts` has no store and must not grow one.
+      //
+      // ⛔ **By {@link PieceRow.owner}**, the conversation the sentence is already about, and
+      // never by the slot map: a child this host is not running still has a ledger, and the two
+      // triggers reach this line from opposite ends of the edge — {@link tellWhoeverGaveTheWork}
+      // from the CHILD's own pump and {@link tellAboutWorkItGaveOut} from the PARENT registering.
+      //
+      // ⚠️ **One query per notice, and a notice is sent at most once per piece** —
+      // {@link HostedSession.toldAboutStall}, never by a child's turns. It is indexed on
+      // `events.turn_id` and narrowed by the same sub-select `lastEndedTurn` uses, so it costs what
+      // that read costs.
+      // ⚑ **624 · the NAME is read here too, beside the ledger read, and for its reason** —
+      // see {@link whatToCallTheConversation}. ⛔ `reply-rails.ts` has no store and must not
+      // grow one, which is the boundary `614` stated when it put the words read on this line.
+      const text = undrivenWorkText(
+        piece,
+        cause,
+        this.host.theExchangeShownWith(piece),
+        this.host.whatToCallTheConversation(piece.owner),
+        theAskNamed(
+          piece.stalledBy,
+          (conversation) => this.host.nameByItsWorkUnder(conversation, piece.piece),
+          parent.id,
+        ),
+        (who) => this.host.nameByItsWork(who.conversation),
+        this.mayReadTheTranscriptOf(piece.owner),
+        this.theRestartEnded(piece.owner, cause),
+        this.host.whatStillRunsIn(piece.owner),
+        this.host.slots().get(piece.owner)?.session?.lastStopEnded ?? [],
+      )
+      const facts = { report: workUndriven(piece, cause) }
+      const told = (messageId?: string): void =>
+        this.host.writeIntoItsLedger(parent.id, {
+          type: 'work_stall_told',
+          piece: piece.piece,
+          cause,
+          how: 'pushed',
+          ...(messageId === undefined ? {} : { messageId }),
+        })
+      const slot = this.host.slots().get(parent.id)
+      // An Emergency stop can close the giver as its notice is set to go. Record the held
+      // notice and its receipt before that giver can start again and request the same notice.
+      if (slot?.session !== parent || onItsWayOut(slot)) {
+        this.host.holdUntilItStarts(parent.id, text, facts, 'notice', (where, id) => {
+          if (where !== 'nowhere') told(id)
+        })
+        return
+      }
       const held = await this.host.queueMessage(
         parent.id,
-        // 🔴 **614 · the ledger read, here and not inside the composer** (`HO-088` §5.2) —
-        // `reply-rails.ts` has no store and must not grow one.
-        //
-        // ⛔ **By {@link PieceRow.owner}**, the conversation the sentence is already about, and
-        // never by the slot map: a child this host is not running still has a ledger, and the two
-        // triggers reach this line from opposite ends of the edge — {@link tellWhoeverGaveTheWork}
-        // from the CHILD's own pump and {@link tellAboutWorkItGaveOut} from the PARENT registering.
-        //
-        // ⚠️ **One query per notice, and a notice is sent at most once per piece** —
-        // {@link HostedSession.toldAboutStall}, never by a child's turns. It is indexed on
-        // `events.turn_id` and narrowed by the same sub-select `lastEndedTurn` uses, so it costs what
-        // that read costs.
-        // ⚑ **624 · the NAME is read here too, beside the ledger read, and for its reason** —
-        // see {@link whatToCallTheConversation}. ⛔ `reply-rails.ts` has no store and must not
-        // grow one, which is the boundary `614` stated when it put the words read on this line.
-        undrivenWorkText(
-          piece,
-          cause,
-          this.host.theExchangeShownWith(piece),
-          this.host.whatToCallTheConversation(piece.owner),
-          theAskNamed(
-            piece.stalledBy,
-            (conversation) => this.host.nameByItsWorkUnder(conversation, piece.piece),
-            parent.id,
-          ),
-          (who) => this.host.nameByItsWork(who.conversation),
-          this.mayReadTheTranscriptOf(piece.owner),
-          this.theRestartEnded(piece.owner, cause),
-          this.host.whatStillRunsIn(piece.owner),
-          this.host.slots().get(piece.owner)?.session?.lastStopEnded ?? [],
-        ),
+        text,
         THE_APP_ITSELF,
         [],
         'notice',
-        { report: workUndriven(piece, cause) },
+        facts,
       )
-      this.host.publishOurs(parent, {
-        type: 'work_stall_told',
-        piece: piece.piece,
-        cause,
-        how: 'pushed',
-        ...(held.outcome === 'queued' ? { messageId: held.messageId } : {}),
-      })
+      told(held.outcome === 'queued' ? held.messageId : undefined)
     } catch (error) {
       if (aServerNotReached(error) !== null && !mayHaveArrived(error)) {
         parent.toldAboutStall.delete(toldOf(piece.piece, cause))

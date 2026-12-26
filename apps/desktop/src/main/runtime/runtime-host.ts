@@ -3217,7 +3217,8 @@ export class RuntimeHost implements LiveHost {
     oneStateLedgerReadPerAnswer: () => this.perAnswerReads.oneStateLedgerReadPerAnswer(),
     piecesCoveredByProviderFailureNotice: (holder) =>
       this.reconciliation.piecesCoveredByProviderFailureNotice(holder),
-    publishOurs: (session, event) => this.publishOurs(session, event),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
+    writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
     queueMessage: (sessionId, text, by, attachments, kind, facts) =>
       this.queueMessage(sessionId, text, by, attachments, kind, facts),
     runsNow: (sessionId) => this.runsNow(sessionId),
