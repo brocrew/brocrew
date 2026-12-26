@@ -93,7 +93,11 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
   app.get('/v1/status', (_req, res) => send(res, 200, bridge.status()))
   app.get('/v1/settings', (req, res) => send(res, 200, view(workspaceOf(req))))
   app.get('/v1/configuration', (req, res) =>
-    send(res, 200, { status: bridge.status(), ...view(workspaceOf(req)) }),
+    send(res, 200, {
+      status: bridge.status(),
+      ...bridge.groupsReading(),
+      ...view(workspaceOf(req)),
+    }),
   )
   app.post('/v1/configuration', async (req, res) => {
     const { payload, configRevision } = req.body ?? {}
@@ -111,11 +115,17 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
   })
   command('refresh-groups', '/refresh-groups', async (body, res, workspace) => {
     if (!bodyOf(body, [])) return invalid(res)
+    const read = bridge.refreshGroups()
+    if (res.locals.configuration) {
+      // The app takes one change from the page at a time, so this one only begins the reading; the
+      // page follows it in what it reads.
+      read.catch(() => undefined)
+      return send(res, 200, {})
+    }
     try {
-      await bridge.refreshGroups()
+      await read
       send(res, 200, view(workspace))
-    } catch (error) {
-      if (res.locals.configuration) throw error
+    } catch {
       send(res, 503, { error: 'unavailable' })
     }
   })

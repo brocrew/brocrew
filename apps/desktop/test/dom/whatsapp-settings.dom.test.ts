@@ -24,7 +24,7 @@ async function settingsPage({
   frame.style.cssText = `width: 1200px; height: ${height}px; border: 0`
   const fixture = `
     window.fixture = {
-      requests: [], hold: true, fail: false, refresh: null,
+      requests: [], fail: false, refuse: false, readDelay: 0,
       snapshot: {
         configRevision: 0,
         status: ${JSON.stringify(status)},
@@ -42,16 +42,22 @@ async function settingsPage({
       const packet = event.data
       if (packet?.channel !== 'brocrew-plugin-ui:v1' || typeof packet.ok === 'boolean') return
       window.fixture.requests.push(packet)
+      // As the app does: a change made with an older revision is refused, and each one uses one up.
+      if (packet.method === 'proposeConfig' && !window.fixture.refuse) {
+        if (packet.configRevision !== window.fixture.snapshot.configRevision) return answer(packet, false)
+        window.fixture.snapshot.configRevision++
+      }
       if (packet.payload?.action === 'refresh-groups') {
-        window.fixture.refresh = packet
-        if (window.fixture.hold) return
-        answer(packet, !window.fixture.fail)
+        Object.assign(window.fixture.snapshot, { refreshing: true, groupsFailed: false })
+        answer(packet)
+      } else if (packet.method === 'proposeConfig' && window.fixture.refuse) {
+        answer(packet, false)
       } else if (packet.method === 'proposeConfig') {
         if (packet.payload.action === 'set-group-write') window.fixture.snapshot.groups.find((g) => g.jid === packet.payload.group).canWrite = packet.payload.enabled
         answer(packet)
-      } else answer(packet)
+      } else setTimeout(() => answer(packet), window.fixture.readDelay)
     })
-    document.addEventListener('finish-refresh', () => answer(window.fixture.refresh, !window.fixture.fail))
+    document.addEventListener('finish-refresh', () => Object.assign(window.fixture.snapshot, { refreshing: false, groupsFailed: window.fixture.fail }))
   `
   const source = html
     .replace('<link rel="stylesheet" href="base.css" />', `<style>${baseCss}</style>`)
@@ -85,6 +91,8 @@ async function settingsPage({
       fixture: {
         requests: Array<{ method: string; payload: { action?: string; enabled?: boolean } }>
         fail: boolean
+        refuse: boolean
+        readDelay: number
         snapshot: {
           status: LinkStatus
           groups: Array<{ jid: string; name: string; canWrite: boolean; watching?: string[] }>
@@ -161,7 +169,16 @@ it('refreshes through the bridge action without blocking the page, then keeps th
       ),
     ).toBe(true),
   )
-  expect(p.doc.querySelector<HTMLInputElement>('#groups input')!.disabled).toBe(false)
+  const write = p.doc.querySelector<HTMLInputElement>('#groups input')!
+  expect(write.disabled).toBe(false)
+  write.checked = false
+  write.dispatchEvent(new Event('change'))
+  await vi.waitFor(() => expect(p.fixture.snapshot.groups[3]!.canWrite).toBe(false))
+  expect(p.refresh.textContent).toBe('Refreshing…')
+  write.checked = true
+  p.doc.querySelector<HTMLInputElement>('#groups li:last-child input')!.checked = true
+  p.doc.querySelector('#groups li:last-child input')!.dispatchEvent(new Event('change'))
+  await vi.waitFor(() => expect(p.fixture.snapshot.groups[3]!.canWrite).toBe(true))
   p.refresh.click()
   expect(p.fixture.requests.filter((r) => r.payload?.action === 'refresh-groups')).toHaveLength(1)
   p.fixture.snapshot.groups.push({
@@ -170,7 +187,7 @@ it('refreshes through the bridge action without blocking the page, then keeps th
     canWrite: false,
   })
   p.doc.dispatchEvent(new Event('finish-refresh'))
-  await vi.waitFor(() => expect(p.refresh.textContent).toBe('Refresh'))
+  await vi.waitFor(() => expect(p.refresh.textContent).toBe('Refresh'), { timeout: 4000 })
   expect(p.refresh.disabled).toBe(false)
   expect(p.names()).toEqual(['amber Club', 'Birch Club', 'Cedar Club'])
   expect(
@@ -186,7 +203,7 @@ it('ends the refreshing state after a failure and leaves the last list usable', 
     expect(p.fixture.requests.some((r) => r.payload?.action === 'refresh-groups')).toBe(true),
   )
   p.doc.dispatchEvent(new Event('finish-refresh'))
-  await vi.waitFor(() => expect(p.refresh.disabled).toBe(false))
+  await vi.waitFor(() => expect(p.refresh.disabled).toBe(false), { timeout: 4000 })
   expect(p.refresh.textContent).toBe('Refresh')
   const failed = p.doc.querySelector('#refresh-failed')!
   expect(failed.textContent).toBe("Couldn't refresh. This list may be old.")
@@ -199,6 +216,64 @@ it('ends the refreshing state after a failure and leaves the last list usable', 
   expect(failed.textContent).toBe("Couldn't refresh. This list may be old.")
   p.refresh.click()
   expect(failed.textContent).toBe('')
+})
+
+it('keeps every switch pressed right after Refresh, though the page hears of each change only later', async () => {
+  const p = await settingsPage()
+  p.fixture.readDelay = 400
+  const inputs = () => [...p.doc.querySelectorAll<HTMLInputElement>('#groups input')]
+  p.refresh.click()
+  for (const [index, on] of [
+    [0, false],
+    [3, true],
+  ] as const) {
+    inputs()[index]!.checked = on
+    inputs()[index]!.dispatchEvent(new Event('change'))
+  }
+  // Nothing goes back on the way, not even for a moment.
+  const seen = new Set<string>()
+  const look = setInterval(() => seen.add(p.doc.querySelector('#status')!.textContent!), 20)
+  await vi.waitFor(
+    () =>
+      expect(p.fixture.snapshot.groups.map((one) => one.canWrite)).toEqual([
+        true,
+        true,
+        false,
+        false,
+      ]),
+    { timeout: 4000 },
+  )
+  await vi.waitFor(
+    () => expect(p.names()).toEqual(['Birch Club', 'Zulu Team', 'amber Club', 'ATLAS Team']),
+    {
+      timeout: 4000,
+    },
+  )
+  clearInterval(look)
+  expect(inputs().map((input) => input.checked)).toEqual([true, true, false, false])
+  expect([...seen]).toEqual(['Linked.'])
+})
+
+it('says that a change was refused until the next press, and shows the switch as it is', async () => {
+  const p = await settingsPage()
+  const reads = () => p.fixture.requests.filter((r) => r.method === 'read').length
+  const amber = () => p.doc.querySelector<HTMLInputElement>('#groups input')!
+  const press = (on: boolean) => {
+    amber().checked = on
+    amber().dispatchEvent(new Event('change'))
+  }
+  p.fixture.refuse = true
+  press(false)
+  const status = p.doc.querySelector('#status')!
+  await vi.waitFor(() => expect(status.textContent).toBe('Plugin unavailable. Try again.'))
+  expect(amber().checked).toBe(true)
+  const before = reads()
+  await vi.waitFor(() => expect(reads()).toBeGreaterThan(before), { timeout: 4000 })
+  expect(status.textContent).toBe('Plugin unavailable. Try again.')
+  p.fixture.refuse = false
+  press(false)
+  await vi.waitFor(() => expect(status.textContent).toBe('Linked.'))
+  expect(p.fixture.snapshot.groups[3]!.canWrite).toBe(false)
 })
 
 it('keeps reading and the robot prefix above a short list with its controls outside the scroll', async () => {
@@ -266,7 +341,7 @@ it('shows watching conversations on their existing group row and removes the lab
       ).toBe(true),
     )
     p.doc.dispatchEvent(new Event('finish-refresh'))
-    await vi.waitFor(() => expect(p.refresh.disabled).toBe(false))
+    await vi.waitFor(() => expect(p.refresh.disabled).toBe(false), { timeout: 4000 })
   }
   group.watching = ['Rowing assistant', 'Second conversation']
   p.search('zulu')

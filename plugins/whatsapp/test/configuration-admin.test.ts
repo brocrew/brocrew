@@ -71,6 +71,14 @@ it('serves package-owned settings and applies each phone and settings command', 
   expect(f.bridge.state).toBe('pairing')
   expect((await f.request('/settings')).body).toMatchObject({ read: true, prefix: false })
 })
+it('only begins a refresh, so the page can make another change while WhatsApp is asked', async () => {
+  const f = await boot()
+  vi.spyOn(f.bridge, 'refreshGroups').mockReturnValue(new Promise(() => {}))
+  expect((await f.apply({ action: 'refresh-groups' })).status).toBe(200)
+  const change = { action: 'set-group-write', group: ROWING.jid, enabled: true }
+  expect((await f.apply(change)).status).toBe(200)
+  expect(f.settings.get().writable).toEqual([ROWING.jid])
+})
 it('awaits generic unlink completion while the preceding-app route still accepts asynchronously', async () => {
   const f = await boot()
   let release!: () => void
@@ -106,12 +114,15 @@ it('rejects invalid package commands and retains actual failures without retries
   const refresh = vi
     .spyOn(f.bridge, 'refreshGroups')
     .mockRejectedValue(new Error('bridge disconnected'))
-  expect(await f.apply({ action: 'refresh-groups' })).toEqual({
-    status: 500,
-    body: { error: 'bridge disconnected' },
+  expect((await f.apply({ action: 'refresh-groups' })).status).toBe(200)
+  expect((await f.request('/refresh-groups', {})).status).toBe(503)
+  expect(refresh).toHaveBeenCalledTimes(2)
+  f.bridge.reading = { refreshing: false, groupsFailed: true }
+  expect((await f.request('/configuration')).body).toMatchObject({
+    status: { state: 'linked' },
+    refreshing: false,
+    groupsFailed: true,
   })
-  expect(refresh).toHaveBeenCalledOnce()
-  expect((await f.request('/configuration')).body).toMatchObject({ status: { state: 'linked' } })
   const write = vi.spyOn(f.settings, 'setRead').mockImplementation(() => {
     throw new Error('disk full')
   })
