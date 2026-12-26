@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync } from 'node:fs'
+import { closeSync, constants } from 'node:fs'
 import { lstat, mkdir, realpath, rename, rm, readdir } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -185,13 +185,6 @@ export async function removePrivateCode(
     throw new PluginHostError('paths')
   await directory(root)
   const parent = openDirectoryNotThroughALink(root)
-  const pin = fstatSync(parent, { bigint: true })
-  const checkParent = async () => {
-    const now = await lstat(root, { bigint: true })
-    if (now.dev !== pin.dev || now.ino !== pin.ino || now.isSymbolicLink())
-      throw new PluginHostError('paths')
-    await directory(root)
-  }
   const published = join(root, digestName)
   const retiredName = `.retired-${options.retirementId ?? digestName}-${digestName}`
   const retired = join(root, retiredName)
@@ -211,36 +204,24 @@ export async function removePrivateCode(
     }
   }
   try {
-    let final = await stat(published),
-      trash = await stat(retired)
+    const final = await stat(published)
+    let trash = await stat(retired)
     if (final && trash) throw new PluginHostError('paths')
     if (final) {
       await privateChild(root, digestName, false)
       await options.verifyPublished?.(published)
       await audit(published)
-      await checkParent()
-      const again = await stat(published)
-      if (!again || again.dev !== final.dev || again.ino !== final.ino || (await stat(retired)))
-        throw new PluginHostError('paths')
-      // One bounded move under the lifecycle writer fence. Published bytes stay intact until here.
+      // The lifecycle writer fence excludes a concurrent retirement.
       await retrying(() => rename(published, retired))
       trash = await stat(retired)
-      if (!trash || trash.dev !== final.dev || trash.ino !== final.ino)
-        throw new PluginHostError('paths')
       syncDirectory(parent) // Retirement is durable before recursive deletion may touch a file.
-      final = null
     }
     if (trash) {
       syncDirectory(parent) // A retry also persists a prior rename whose first fsync may have failed.
       await privateChild(root, retiredName, false)
       await audit(retired) // Partial retirement is expected; links/foreign/writable files still refuse.
-      await checkParent()
-      const again = await stat(retired)
-      if (!again || again.dev !== trash.dev || again.ino !== trash.ino)
-        throw new PluginHostError('paths')
       await retrying(() => rm(retired, { recursive: true }))
     }
-    await checkParent()
     syncDirectory(parent)
   } finally {
     closeSync(parent)
