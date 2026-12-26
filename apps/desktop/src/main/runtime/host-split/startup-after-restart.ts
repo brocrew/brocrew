@@ -390,9 +390,9 @@ export class StartupAfterRestart {
     const runnable = this.deps.store.messagesWaitingIn(conversation).filter(isRunnableHeldMessage)
     if (runnable.length === 0 || this.host.aPersonEndedItSinceItsWords(conversation)) return false
     const waiting = runnable.filter(
-      ({ kind, piece, authorship: { appNotice } }) =>
+      ({ kind, piece, authorship: { appNotice, work } }) =>
         (kind === 'work' && piece !== undefined) ||
-        appNotice === undefined ||
+        (appNotice === undefined && work?.state !== 'stalled') ||
         appNotice === 'an-answer-to-a-question',
     )
     if (waiting.length === 0 || this.host.startable(conversation) === null) return false
