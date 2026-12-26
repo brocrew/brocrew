@@ -542,6 +542,9 @@ it('while the browser is waited for, a command signs in without it, and Check cl
   // What still waited for the browser is ended.
   expect(bridge.cancel).toHaveBeenCalledExactlyOnceWith('claude')
   await vi.waitFor(() => expect(m.q('connection-status').textContent?.trim()).toBe('Ready'))
+  // Nobody pressed Cancel, so no cancelled sign-in is told beside the one that works.
+  await vi.waitFor(() => expect(m.all('native-sign-in-again')).toHaveLength(1))
+  expect(m.host.textContent).not.toMatch(/cancelled|Stopping/)
 })
 
 it('does not close later explicit setup for a native sign-in started outside it', async () => {
