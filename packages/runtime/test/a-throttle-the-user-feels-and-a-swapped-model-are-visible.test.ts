@@ -80,7 +80,7 @@ describe('safety buffering is a state, not housekeeping (188 §2, from 182 M5)',
 
 describe('a throttle the user is FEELING becomes visible; the heartbeat stays quiet (177 §1)', () => {
   /**
-   * ⛔ **The routine frame, captured live from this machine** (`pnpm run probe:throttle`, 16 Aug):
+   * ⛔ **The routine frame, captured from a live Codex session on 16 Aug**:
    * a `pro` plan, 74% of a 7-day window used, no credits, no wall reported. Every fixture below is
    * this object with ONE field changed, so what is being tested is the gate rather than a shape.
    */
@@ -346,8 +346,8 @@ describe('a throttle the user is FEELING becomes visible; the heartbeat stays qu
    * ⛔ **192 H1's five sequences, one test each** (201). The PM re-read `RateLimitWatch` line by line
    * after the verifier crashed and confirmed all five; each `it` below is named for the one it pins.
    *
-   * ⚠️ **Every fixture in here is the LIVE capture** — `pnpm run probe:ratelimit-baseline`, this
-   * machine, 21 Aug — with its reset times moved into the future so the expiry does not fire between
+   * ⚠️ **Every fixture in here comes from the live Codex capture on 21 Aug**,
+   * with its reset times moved into the future so the expiry does not fire between
    * frames. ⛔ **The two buckets are real**: `codex` and `codex_bengalfox` (*"GPT-5.3-Codex-Spark"*)
    * both came back from one `account/rateLimits/read`, which is why the multi-bucket half of this is
    * a defect rather than a hypothetical.
