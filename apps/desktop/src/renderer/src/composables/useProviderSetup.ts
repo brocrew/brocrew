@@ -20,6 +20,8 @@ export function useProviderSetup(
   let alive = true
   let read = 0
   let events = 0
+  /** Whether a person here pressed Cancel. An end nobody asked for, or from earlier, isn't told. */
+  let cancelledHere = false
   let intent: { operation: Operation; completed?: () => void } | null = null
 
   const busy = computed(
@@ -33,7 +35,10 @@ export function useProviderSetup(
   )
   function accept(next: ProviderSetupState, event: boolean): void {
     if (!alive || next.provider !== provider()) return
-    state.value = next
+    const untold = /^cancel/.test(next.phase) && next.error === null && !cancelledHere
+    state.value = untold
+      ? { ...next, phase: next.phase === 'cancelled' ? 'idle' : next.phase, progress: '' }
+      : next
     if (event) events++
     if (next.phase === 'failed' || next.phase === 'cancelled') intent = null
     // A sign-in or install started before this page opened, here or in a closed window.
@@ -93,8 +98,9 @@ export function useProviderSetup(
       if (alive && ours === read) admitting.value = null
     }
   }
-  async function cancel(): Promise<void> {
+  async function cancel(byThePerson = true): Promise<void> {
     intent = null
+    cancelledHere = byThePerson
     try {
       await api.setup.cancel(provider())
     } catch (error) {
