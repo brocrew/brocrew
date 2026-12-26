@@ -39,7 +39,7 @@ const words = computed(() => scheduledRowWords(props.entry ?? props.asked, 'upco
       <div class="cancel-body">
         <p class="named">{{ words.title }}</p>
         <p class="bb-muted">
-          <MarkdownWords class="from-to" compact :text="words.fromTo" /> · {{ words.meta
+          <MarkdownWords class="from-to" :text="words.fromTo" /> · {{ words.meta
           }}{{ words.after }}
         </p>
         <template v-if="going">
@@ -95,7 +95,9 @@ const words = computed(() => scheduledRowWords(props.entry ?? props.asked, 'upco
   overflow-wrap: anywhere;
 }
 
-.from-to {
+.from-to,
+.from-to :deep(.md-chat),
+.from-to :deep(.md-chat p) {
   display: inline;
 }
 
