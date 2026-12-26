@@ -375,12 +375,11 @@ describe('the Scheduled page', () => {
     await settled()
 
     const dialog = m.q('cancel-schedule')
-    const link = dialog.querySelector('a')!
+    const link = dialog.querySelector<HTMLButtonElement>('[data-cy="message-link"]')!
     expect(link.textContent).toBe(named)
     const right = dialog.getBoundingClientRect().right
-    const linkLines = [...link.getClientRects()]
-    expect(linkLines.length).toBeGreaterThan(1)
-    for (const line of linkLines) expect(line.right).toBeLessThanOrEqual(right)
+    expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(right)
+    expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth + 1)
     for (const cy of ['cancel-schedule-keep', 'cancel-schedule-confirm'])
       expect(m.q(cy).getBoundingClientRect().right).toBeLessThanOrEqual(right)
   })
