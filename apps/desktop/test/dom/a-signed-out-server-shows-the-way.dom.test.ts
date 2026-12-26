@@ -160,13 +160,13 @@ it.each([
     expect(view.host.innerText.split(reason)).toHaveLength(2)
     expect(view.host.innerText).not.toContain('Settings → Providers')
 
-    const next = Promise.withResolvers<AuthState>()
-    check.mockReturnValueOnce(next.promise)
+    let finishCheck!: (standing: AuthState) => void
+    check.mockImplementationOnce(() => new Promise((resolve) => (finishCheck = resolve)))
     view.q('server-check').click()
     await settled()
     expect(view.all('server-command')).toHaveLength(0)
     expect(view.host.innerText).toContain('Settings → Providers shows how to sign in.')
-    next.resolve({ ...signedOut, reason })
+    finishCheck({ ...signedOut, reason })
     await settled()
     expect(view.all('server-command')).toHaveLength(1)
     expect(view.host.innerText).not.toContain('Settings → Providers')
