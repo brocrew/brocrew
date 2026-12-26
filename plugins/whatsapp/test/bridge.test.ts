@@ -52,7 +52,7 @@ process.stdin.on('data', (chunk) => {
       return
     }
     if (req.url === '/groups') {
-      if (fs.existsSync(path.join(cfg.dataDir, 'fake-groups-fail'))) { fs.appendFileSync(path.join(cfg.dataDir, 'fake-refused'), 'x'); res.statusCode = 503; res.end('{"error":"whatsapp_429"}'); return }
+      if (fs.existsSync(path.join(cfg.dataDir, 'fake-groups-fail'))) { fs.appendFileSync(path.join(cfg.dataDir, 'fake-refused'), 'x'); const seen = path.join(cfg.dataDir, 'fake-seen-before'); res.end(JSON.stringify({ groups: fs.existsSync(seen) ? [{ jid: '120363000000000002@g.us', name: 'Birch Club' }] : [], failed: 'whatsapp_429' })); return }
       let body = ''
       req.on('data', (chunk) => body += chunk)
       req.on('end', () => {
@@ -271,6 +271,18 @@ describe('the bridge program', () => {
     expect(bridge.groups()).toEqual([])
   })
 
+  it('has the groups seen before a restart while WhatsApp refuses, and says they may be old', async () => {
+    const { bridge, config } = setup()
+    const mark = (name: string) => path.join(config.bridgeData, name)
+    await until(() => bridge.status().state === 'unlinked')
+    fs.writeFileSync(mark('fake-groups-fail'), '')
+    fs.writeFileSync(mark('fake-seen-before'), '')
+    fs.writeFileSync(mark('fake-linked'), '')
+    await until(() => bridge.groupsRead())
+    expect(bridge.groups()).toEqual([{ jid: '120363000000000002@g.us', name: 'Birch Club' }])
+    expect(bridge.groupsReading()).toEqual({ refreshing: false, groupsFailed: true })
+  })
+
   it('asks no more often after WhatsApp refused, and logs the reason once', async () => {
     const warn = vi.spyOn(silentLogger, 'warn')
     const { bridge, config } = setup()
@@ -284,6 +296,8 @@ describe('the bridge program', () => {
     await expect(bridge.refreshGroups()).rejects.toThrow()
     expect(fs.readFileSync(path.join(config.bridgeData, 'fake-refused'), 'utf8')).toBe('xx')
     expect(warn.mock.calls).toEqual([['groups not read', { reason: 'whatsapp_429' }]])
+    // No list at all: the groups are unknown, so agents are told to try again, not that there are none.
+    expect(bridge.groupsRead()).toBe(false)
     warn.mockRestore()
   })
 

@@ -250,19 +250,32 @@ export function startBridge(options: {
     return { status: response.status, body: await readBounded(response).catch(unavailable) }
   }
 
-  /** Asks WhatsApp for the groups. A failure keeps the last list, and its reason is logged once. */
-  async function askGroups(query: { refresh?: true }): Promise<BridgeGroup[] | null> {
+  /**
+   * Reads the groups from the bridge, which asks WhatsApp itself only now and then. After a failure
+   * the bridge gives the groups it last saw, and the reason, logged once. True when they are fresh.
+   */
+  async function readGroups(query: { refresh?: true }): Promise<boolean> {
+    const running = child
     groupsAsked = Date.now()
     // The bridge gives WhatsApp 15 seconds, then says why it has no list.
     const reply = await call('/groups', query, { timeoutMs: 20_000 }).catch(() => null)
-    // The bridge keeps its answer for 30 seconds: asked sooner than that, it would give the same one.
-    groupsAsked = Date.now()
+    const said = reply?.body as { error?: unknown; failed?: unknown } | null | undefined
     const parsed = reply?.status === 200 ? parseGroups(reply.body) : null
-    const said = (reply?.body as { error?: unknown } | null | undefined)?.error
-    const reason = parsed ? '' : typeof said === 'string' ? said : 'no_answer'
+    const reason = String((parsed ? said?.failed : said?.error) ?? (parsed ? '' : 'no_answer'))
     if (reason && reason !== groupsFailure) logger.warn('groups not read', { reason })
     groupsFailure = reason
-    return parsed
+    // A list that comes while the phone reconnects is as good; one for an account that is gone isn't.
+    const kept = ['linked', 'connecting'].includes(status.state) && child === running
+    if (!kept || wipeOnExit || closing) {
+      groupsFailure ||= 'discarded'
+      return false
+    }
+    // Without any list the groups are unknown, not none.
+    if (parsed && (parsed.length > 0 || !reason)) {
+      groups = parsed
+      groupsAt = Date.now()
+    }
+    return !reason
   }
 
   async function poll(): Promise<void> {
@@ -273,13 +286,8 @@ export function startBridge(options: {
       const next = reply.status === 200 ? parseStatus(reply.body) : null
       // After Log out the page and the tools read "not linked" at once, while the bridge finishes logging out.
       if (next && !wipeOnExit) status = next
-      // After a failure too, WhatsApp is asked every 30 seconds: asked more often, it may refuse.
       if (!wipeOnExit && next?.state === 'linked' && Date.now() - groupsAsked > 30_000) {
-        const parsed = await askGroups({})
-        if (parsed) {
-          groups = parsed
-          groupsAt = Date.now()
-        }
+        await readGroups({})
       } else if (next?.state === 'unlinked' || next?.state === 'pairing') {
         // While it reconnects, the account's groups stay as last read.
         groups = []
@@ -465,16 +473,7 @@ export function startBridge(options: {
           groupsFailure ||= 'not_linked'
           throw new BridgeUnavailable()
         }
-        const running = child
-        const parsed = await askGroups({ refresh: true })
-        // A list that comes while the phone reconnects is as good; one for an account that is gone isn't.
-        const kept = ['linked', 'connecting'].includes(status.state) && child === running
-        if (!parsed || !kept || wipeOnExit || closing) {
-          groupsFailure ||= 'discarded'
-          throw new BridgeUnavailable()
-        }
-        groups = parsed
-        groupsAt = Date.now()
+        if (!(await readGroups({ refresh: true }))) throw new BridgeUnavailable()
       })().finally(() => {
         refreshing = undefined
       }))

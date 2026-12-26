@@ -217,6 +217,10 @@
         "text": "No groups yet."
       },
       {
+        "id": "groups-unknown",
+        "text": "WhatsApp isn't giving the groups right now. Reading still works."
+      },
+      {
         "id": "prefix",
         "text": "Start messages with 🤖"
       },
