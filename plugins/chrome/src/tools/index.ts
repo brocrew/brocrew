@@ -48,7 +48,7 @@ import {
 import type { ToolDef, ToolDeps } from './common.js'
 import { clickElement } from './clickInput.js'
 import { openTab } from './openTab.js'
-import { runMouseAction, sendInput } from './mouseInput.js'
+import { letGoOfKeys, pressKeys, runMouseAction, sendInput } from './mouseInput.js'
 import { buildFileToolDefs } from './fileTools.js'
 import { buildProfileToolDefs } from './profileTools.js'
 import { buildShowTabDefs } from './showTab.js'
@@ -535,13 +535,16 @@ export function buildToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const ms = timeoutOf(a)
+        const key = a.key as string
         const { notes } = await actOnTab(deps, a, async ({ tab, page }) => {
           if (a.ref !== undefined)
-            await locate(tab, page, a.ref as string).press(a.key as string, {
-              timeout: ms,
-              signal: deps.signal,
-            })
-          else await sendInput(() => page.keyboard.press(a.key as string), ms, deps.signal)
+            await locate(tab, page, a.ref as string)
+              .press(key, { timeout: ms, signal: deps.signal })
+              .catch((error: unknown) => {
+                letGoOfKeys(page, key)
+                throw error
+              })
+          else await sendInput((input) => pressKeys(page, key, input), ms, deps.signal)
         })
         return withNotes({ ok: true }, notes)
       },
@@ -861,7 +864,7 @@ export function buildToolDefs(): ToolDef[] {
         const button = (a.button as 'left' | 'right' | 'middle' | undefined) ?? 'left'
         const { notes } = await actOnTab(deps, a, ({ page }) =>
           sendInput(
-            (check) => runMouseAction(page, action, x, y, x2, y2, button, check),
+            (input) => runMouseAction(page, action, x, y, x2, y2, button, input),
             timeoutOf(a),
             deps.signal,
           ),
