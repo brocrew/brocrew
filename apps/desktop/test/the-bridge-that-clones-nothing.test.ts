@@ -524,6 +524,7 @@ function preloadSurface(): Map<string, string> {
     'clearCache',
     'freeSpace',
     'measure',
+    'nearlyFull',
     'ownFolders',
     'pruneBackups',
     'reveal',
