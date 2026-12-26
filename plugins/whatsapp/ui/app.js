@@ -11,18 +11,28 @@ const {
 let drawnCode = ''
 let drawnGroups = ''
 let groups = []
-let refreshingGroups = false
+let changes = Promise.resolve()
+let waiting = 0
+let changeFailed = false
+let drawnState = ''
 let confirming = null
 const $ = (id) => document.querySelector('#' + id)
 const status = $('status')
 const UNAVAILABLE = 'Plugin unavailable. Try again.'
-async function propose(payload) {
-  try {
-    await rpc('proposeConfig', payload)
+// Presses go one after another: each needs the revision that the read after the one before brings.
+function propose(payload) {
+  changeFailed = false
+  waiting++
+  const change = async () => {
+    try {
+      await rpc('proposeConfig', payload)
+    } catch {
+      changeFailed = true
+    }
     await refresh()
-  } catch {
-    status.textContent = UNAVAILABLE
+    waiting--
   }
+  changes = changes.then(change)
 }
 function show(id, visible) {
   $(id).hidden = !visible
@@ -53,13 +63,15 @@ function endConfirming() {
 }
 function drawLink(state, snapshot) {
   const linked = state === 'linked' || state === 'connecting'
+  if (state !== drawnState) changeFailed = false
+  drawnState = state
   status.textContent =
-    state === 'linked'
-      ? 'Linked.'
-      : state === 'unlinked' || state === 'pairing'
-        ? 'Not linked.'
-        : state === 'unavailable'
-          ? UNAVAILABLE
+    changeFailed || state === 'unavailable'
+      ? UNAVAILABLE
+      : state === 'linked'
+        ? 'Linked.'
+        : state === 'unlinked' || state === 'pairing'
+          ? 'Not linked.'
           : 'Connecting…'
   $('account').textContent = state === 'linked' ? snapshot.status.account : ''
   show('account', state === 'linked' && snapshot.status.account !== '')
@@ -114,7 +126,7 @@ function drawGroups() {
     input.addEventListener('change', () => {
       // Redraw from what the plugin saved, whether or not the change went through.
       drawnGroups = ''
-      void propose({ action: 'set-group-write', group: group.jid, enabled: input.checked })
+      propose({ action: 'set-group-write', group: group.jid, enabled: input.checked })
     })
     label.append(input, ' Can write')
     item.append(name, label)
@@ -126,6 +138,12 @@ function drawGroups() {
     empty.textContent = 'No groups yet.'
     list.append(empty)
   }
+}
+function drawReading({ refreshing, groupsFailed }) {
+  $('refresh-groups').disabled = refreshing
+  $('refresh-groups').textContent = refreshing ? 'Refreshing…' : 'Refresh'
+  const failed = !refreshing && groupsFailed ? "Couldn't refresh. This list may be old." : ''
+  if ($('refresh-failed').textContent !== failed) $('refresh-failed').textContent = failed
 }
 const codeShown = () => $('code').offsetHeight > 0
 function draw(snapshot) {
@@ -140,12 +158,15 @@ function draw(snapshot) {
   )
     throw new Error('invalid')
   revision = snapshot.configRevision
+  // Another press is still to be sent: until then the page keeps showing what the person set.
+  if (waiting > 1) return
   const hadCode = codeShown()
   drawLink(snapshot.status.state, snapshot)
   drawSwitch('read', snapshot.read)
   drawSwitch('prefix', snapshot.prefix)
   groups = snapshot.groups.slice(0, 1024)
   drawGroups()
+  drawReading(snapshot)
   window.settingsLoadState.ready()
   if (!hadCode && codeShown()) $('code').scrollIntoView({ block: 'nearest' })
 }
@@ -158,23 +179,9 @@ async function refresh() {
   }
 }
 $('group-filter').addEventListener('input', drawGroups)
-$('refresh-groups').addEventListener('click', async () => {
-  if (refreshingGroups) return
-  refreshingGroups = true
-  const button = $('refresh-groups')
-  button.disabled = true
-  button.textContent = 'Refreshing…'
-  $('refresh-failed').textContent = ''
-  try {
-    await rpc('proposeConfig', { action: 'refresh-groups' })
-    await refresh()
-  } catch {
-    $('refresh-failed').textContent = "Couldn't refresh. This list may be old."
-  } finally {
-    refreshingGroups = false
-    button.disabled = false
-    button.textContent = 'Refresh'
-  }
+$('refresh-groups').addEventListener('click', () => {
+  drawReading({ refreshing: true })
+  propose({ action: 'refresh-groups' })
 })
 $('link-phone').addEventListener('click', () => propose({ action: 'link-phone' }))
 $('new-code').addEventListener('click', () => propose({ action: 'link-phone' }))
@@ -191,7 +198,7 @@ $('unlink').addEventListener('click', (event) => {
 $('unlink-confirmed').addEventListener('click', (event) => {
   event.stopPropagation()
   endConfirming()
-  void propose({ action: 'unlink-phone' })
+  propose({ action: 'unlink-phone' })
 })
 document.addEventListener('click', () => {
   if (confirming !== null) {

@@ -113,6 +113,10 @@ export class FakeBridge implements Bridge {
   groupsRead(): boolean {
     return this.state === 'linked' && this.groupsKnown
   }
+  reading = { refreshing: false, groupsFailed: false }
+  groupsReading() {
+    return this.reading
+  }
   async refreshGroups(): Promise<void> {
     await this.call('/groups', { refresh: true })
   }

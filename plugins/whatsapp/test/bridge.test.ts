@@ -57,7 +57,11 @@ process.stdin.on('data', (chunk) => {
       req.on('data', (chunk) => body += chunk)
       req.on('end', () => {
         fs.appendFileSync(path.join(cfg.dataDir, 'fake-groups'), body + '\\n')
-        res.end(JSON.stringify({ groups: [{ jid: '120363000000000001@g.us', name: 'ATLAS Team' }] }))
+        const give = () => {
+          if (fs.existsSync(path.join(cfg.dataDir, 'fake-hold-groups'))) { setTimeout(give, 20); return }
+          res.end(JSON.stringify({ groups: [{ jid: '120363000000000001@g.us', name: 'ATLAS Team' }] }))
+        }
+        give()
       })
       return
     }
@@ -72,7 +76,8 @@ process.stdin.on('data', (chunk) => {
       return
     }
     const linked = fs.existsSync(path.join(cfg.dataDir, 'fake-linked'))
-    res.end(JSON.stringify({ state: linked ? 'linked' : 'unlinked', expired: false, account: '' }))
+    const connecting = fs.existsSync(path.join(cfg.dataDir, 'fake-connecting'))
+    res.end(JSON.stringify({ state: connecting ? 'connecting' : linked ? 'linked' : 'unlinked', expired: false, account: '' }))
   })
   server.listen(0, '127.0.0.1', () => process.stdout.write(JSON.stringify({ listening: server.address().port }) + '\\n'))
 })
@@ -231,8 +236,39 @@ describe('the bridge program', () => {
     expect(requests.slice(-2)).toEqual([{ refresh: true }, { refresh: true }])
     expect(bridge.groups()).toEqual([{ jid: '120363000000000001@g.us', name: 'ATLAS Team' }])
     fs.writeFileSync(path.join(config.bridgeData, 'fake-groups-fail'), '')
-    await expect(bridge.refreshGroups()).rejects.toThrow()
+    const failing = bridge.refreshGroups()
+    // A second press while the first is under way asks WhatsApp nothing more.
+    expect(bridge.refreshGroups()).toBe(failing)
+    expect(bridge.groupsReading()).toEqual({ refreshing: true, groupsFailed: false })
+    await expect(failing).rejects.toThrow()
+    expect(bridge.groupsReading()).toEqual({ refreshing: false, groupsFailed: true })
     expect(bridge.groups()).toEqual([{ jid: '120363000000000001@g.us', name: 'ATLAS Team' }])
+    fs.rmSync(path.join(config.bridgeData, 'fake-groups-fail'))
+    await bridge.refreshGroups()
+    expect(bridge.groupsReading()).toEqual({ refreshing: false, groupsFailed: false })
+  })
+
+  it('keeps a list that comes while the phone reconnects, and says so when it has to drop one', async () => {
+    const { bridge, config } = setup()
+    const mark = (name: string) => path.join(config.bridgeData, name)
+    await until(() => bridge.status().state === 'unlinked')
+    fs.writeFileSync(mark('fake-linked'), '')
+    await until(() => bridge.groupsRead())
+    fs.writeFileSync(mark('fake-hold-groups'), '')
+    const reconnecting = bridge.refreshGroups()
+    fs.writeFileSync(mark('fake-connecting'), '')
+    await until(() => bridge.status().state === 'connecting')
+    fs.rmSync(mark('fake-hold-groups'))
+    await reconnecting
+    expect(bridge.groupsReading()).toEqual({ refreshing: false, groupsFailed: false })
+    // Asked while the phone isn't connected, WhatsApp gives nothing, and the page has to say so.
+    await expect(bridge.refreshGroups()).rejects.toThrow()
+    expect(bridge.groupsReading()).toEqual({ refreshing: false, groupsFailed: true })
+    // Once the account is gone its list is too, and so is the word about it.
+    fs.rmSync(mark('fake-linked'))
+    fs.rmSync(mark('fake-connecting'))
+    await until(() => !bridge.groupsReading().groupsFailed)
+    expect(bridge.groups()).toEqual([])
   })
 
   it('asks no more often after WhatsApp refused, and logs the reason once', async () => {

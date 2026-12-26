@@ -45,6 +45,8 @@ export interface Bridge {
   /** Whether the groups have been read since the phone linked; until then an empty list means unknown. */
   groupsRead(): boolean
   refreshGroups(): Promise<void>
+  /** Whether a person's refresh is under way, and whether the last reading of the groups failed. */
+  groupsReading(): { refreshing: boolean; groupsFailed: boolean }
   onMessages(listener: () => void): () => void
   call(
     route: string,
@@ -192,6 +194,7 @@ export function startBridge(options: {
   let groupsAt = 0
   let groupsAsked = 0
   let groupsFailure = ''
+  let refreshing: Promise<void> | undefined
   let closing = false
   let wipeOnExit = false
   let failures = 0
@@ -252,6 +255,8 @@ export function startBridge(options: {
     groupsAsked = Date.now()
     // The bridge gives WhatsApp 15 seconds, then says why it has no list.
     const reply = await call('/groups', query, { timeoutMs: 20_000 }).catch(() => null)
+    // The bridge keeps its answer for 30 seconds: asked sooner than that, it would give the same one.
+    groupsAsked = Date.now()
     const parsed = reply?.status === 200 ? parseGroups(reply.body) : null
     const said = (reply?.body as { error?: unknown } | null | undefined)?.error
     const reason = parsed ? '' : typeof said === 'string' ? said : 'no_answer'
@@ -280,6 +285,7 @@ export function startBridge(options: {
         groups = []
         groupsAt = 0
         groupsAsked = 0
+        groupsFailure = ''
       }
       if (startedAt && Date.now() - startedAt > 60_000) failures = 0
     } catch {
@@ -453,15 +459,30 @@ export function startBridge(options: {
         messageListeners.delete(listener)
       }
     },
-    async refreshGroups() {
-      if (status.state !== 'linked' || wipeOnExit || closing) throw new BridgeUnavailable()
-      const running = child
-      const parsed = await askGroups({ refresh: true })
-      if (!parsed || child !== running || status.state !== 'linked' || wipeOnExit || closing)
-        throw new BridgeUnavailable()
-      groups = parsed
-      groupsAt = Date.now()
+    refreshGroups() {
+      return (refreshing ??= (async () => {
+        if (status.state !== 'linked' || wipeOnExit || closing) {
+          groupsFailure ||= 'not_linked'
+          throw new BridgeUnavailable()
+        }
+        const running = child
+        const parsed = await askGroups({ refresh: true })
+        // A list that comes while the phone reconnects is as good; one for an account that is gone isn't.
+        const kept = ['linked', 'connecting'].includes(status.state) && child === running
+        if (!parsed || !kept || wipeOnExit || closing) {
+          groupsFailure ||= 'discarded'
+          throw new BridgeUnavailable()
+        }
+        groups = parsed
+        groupsAt = Date.now()
+      })().finally(() => {
+        refreshing = undefined
+      }))
     },
+    groupsReading: () => ({
+      refreshing: refreshing !== undefined,
+      groupsFailed: groupsFailure !== '',
+    }),
     call,
     async pair() {
       if (closing || wipeOnExit) return false
