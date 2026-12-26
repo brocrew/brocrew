@@ -192,6 +192,20 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 }
 
+it('puts sign-in above the activity space in a narrow connection panel', async () => {
+  const { m } = await drawer('claude', {
+    state: 'absent',
+    why: 'expired',
+    reason: 'The sign-in has expired.',
+  })
+  const subscription = await open(m, 'Subscription')
+  const signIn = subscription.querySelector<HTMLElement>('[data-cy="native-sign-in"]')!
+  const agents = subscription.querySelector<HTMLElement>('[data-cy="connection-working"]')!
+  expect(signIn.textContent?.trim()).toBe('Sign in')
+  expect(agents.getBoundingClientRect().height).toBeGreaterThan(0)
+  expect(signIn.getBoundingClientRect().bottom).toBeLessThan(agents.getBoundingClientRect().top)
+})
+
 function pendingRows() {
   let resolve!: (rows: readonly ProviderConnection[]) => void
   let reject!: (reason: Error) => void
