@@ -190,6 +190,8 @@ export function startBridge(options: {
   let status = unavailableStatus('starting')
   let groups: BridgeGroup[] = []
   let groupsAt = 0
+  let groupsAsked = 0
+  let groupsFailure = ''
   let closing = false
   let wipeOnExit = false
   let failures = 0
@@ -245,6 +247,19 @@ export function startBridge(options: {
     return { status: response.status, body: await readBounded(response).catch(unavailable) }
   }
 
+  /** Asks WhatsApp for the groups. A failure keeps the last list, and its reason is logged once. */
+  async function askGroups(query: { refresh?: true }): Promise<BridgeGroup[] | null> {
+    groupsAsked = Date.now()
+    // The bridge gives WhatsApp 15 seconds, then says why it has no list.
+    const reply = await call('/groups', query, { timeoutMs: 20_000 }).catch(() => null)
+    const parsed = reply?.status === 200 ? parseGroups(reply.body) : null
+    const said = (reply?.body as { error?: unknown } | null | undefined)?.error
+    const reason = parsed ? '' : typeof said === 'string' ? said : 'no_answer'
+    if (reason && reason !== groupsFailure) logger.warn('groups not read', { reason })
+    groupsFailure = reason
+    return parsed
+  }
+
   async function poll(): Promise<void> {
     if (polling || closing || !port) return
     polling = true
@@ -253,9 +268,9 @@ export function startBridge(options: {
       const next = reply.status === 200 ? parseStatus(reply.body) : null
       // After Log out the page and the tools read "not linked" at once, while the bridge finishes logging out.
       if (next && !wipeOnExit) status = next
-      if (!wipeOnExit && next?.state === 'linked' && Date.now() - groupsAt > 30_000) {
-        const listed = await call('/groups', {}, { timeoutMs: 15_000 })
-        const parsed = listed.status === 200 ? parseGroups(listed.body) : null
+      // After a failure too, WhatsApp is asked every 30 seconds: asked more often, it may refuse.
+      if (!wipeOnExit && next?.state === 'linked' && Date.now() - groupsAsked > 30_000) {
+        const parsed = await askGroups({})
         if (parsed) {
           groups = parsed
           groupsAt = Date.now()
@@ -264,6 +279,7 @@ export function startBridge(options: {
         // While it reconnects, the account's groups stay as last read.
         groups = []
         groupsAt = 0
+        groupsAsked = 0
       }
       if (startedAt && Date.now() - startedAt > 60_000) failures = 0
     } catch {
@@ -440,8 +456,7 @@ export function startBridge(options: {
     async refreshGroups() {
       if (status.state !== 'linked' || wipeOnExit || closing) throw new BridgeUnavailable()
       const running = child
-      const reply = await call('/groups', { refresh: true }, { timeoutMs: 4000 })
-      const parsed = reply.status === 200 ? parseGroups(reply.body) : null
+      const parsed = await askGroups({ refresh: true })
       if (!parsed || child !== running || status.state !== 'linked' || wipeOnExit || closing)
         throw new BridgeUnavailable()
       groups = parsed

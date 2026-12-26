@@ -148,7 +148,7 @@ func newAPI(cfg config, s *session, unlinked func()) http.Handler {
 		defer cancel()
 		groups, err := s.groupsFor(ctx, query.Refresh)
 		if err != nil {
-			writeCode(w, "unavailable")
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": groupsFailure(err)})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"groups": groups})

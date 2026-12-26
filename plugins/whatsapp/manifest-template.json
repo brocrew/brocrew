@@ -235,6 +235,10 @@
       {
         "id": "refreshing",
         "text": "Refreshing…"
+      },
+      {
+        "id": "refresh-failed",
+        "text": "Couldn't refresh. This list may be old."
       }
     ]
   },

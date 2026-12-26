@@ -164,11 +164,12 @@ $('refresh-groups').addEventListener('click', async () => {
   const button = $('refresh-groups')
   button.disabled = true
   button.textContent = 'Refreshing…'
+  $('refresh-failed').textContent = ''
   try {
     await rpc('proposeConfig', { action: 'refresh-groups' })
     await refresh()
   } catch {
-    status.textContent = UNAVAILABLE
+    $('refresh-failed').textContent = "Couldn't refresh. This list may be old."
   } finally {
     refreshingGroups = false
     button.disabled = false
