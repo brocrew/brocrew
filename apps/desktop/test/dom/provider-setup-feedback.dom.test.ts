@@ -1,5 +1,6 @@
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { createModelLists } from '../lib/provider-launch-fixture'
+import { deferred } from '../helpers/test-timing'
 import { providerDescriptor } from '@brobot2/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive, ref } from 'vue'
@@ -229,8 +230,7 @@ describe('setup feedback follows the latest facts', () => {
 
   it('can dismiss the sheet while the browser sign-in is still pending', async () => {
     const out = card('codex')
-    const { promise, resolve } =
-      Promise.withResolvers<Awaited<ReturnType<RuntimeBridge['signInProvider']>>>()
+    const { promise, resolve } = deferred<Awaited<ReturnType<RuntimeBridge['signInProvider']>>>()
     out.runtime.signInProvider.mockReturnValueOnce(promise)
     await settled()
     await begin(out.m)
