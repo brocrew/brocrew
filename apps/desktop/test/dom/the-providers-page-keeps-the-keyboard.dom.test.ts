@@ -6,7 +6,7 @@ import { defineComponent, h, type Component } from 'vue'
 import { providerDescriptor } from '@brobot2/shared'
 import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
 import { createProviderAccess } from '../../src/renderer/src/lib/provider-access'
-import type { ApiKeyStatus, AuthState } from '../../src/shared/runtime-ipc'
+import type { ApiKeyCheck, ApiKeyStatus, AuthState } from '../../src/shared/runtime-ipc'
 import type { ProviderSetupBridge, ProviderSetupState } from '../../src/shared/provider-setup'
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
@@ -50,7 +50,7 @@ function programSignIn() {
 
 async function card(width = 1100, subscription = true, listed = true) {
   Object.assign(window.api, { providerSetup: programSignIn() })
-  const status: ApiKeyStatus = { provider: 'claude', set: true, setAt: 1, inUse: true }
+  let status: ApiKeyStatus = { provider: 'claude', set: true, setAt: 1, inUse: true }
   const added = {
     ...providerConnectionFixtures().find((row) => row.id === 'claude:api-key')!,
     id: 'claude:fictional-added',
@@ -60,7 +60,7 @@ async function card(width = 1100, subscription = true, listed = true) {
     (row) => listed && row.provider === 'claude' && (subscription || row.id !== 'claude:sign-in'),
   )
   const listeners = new Set<(message: { what: 'connections'; provider: 'claude' }) => void>()
-  let held: (() => void) | undefined
+  let held: ((said: ApiKeyCheck) => void) | undefined
   let holdAuth: Promise<void> | undefined
   Object.assign(window.api.runtime, {
     providerConnections: async () => rows,
@@ -74,8 +74,15 @@ async function card(width = 1100, subscription = true, listed = true) {
       return () => listeners.delete(one)
     },
     checkApiKey: vi.fn(
-      () => new Promise((resolve) => (held = () => resolve({ ok: true as const }))),
+      () =>
+        new Promise<ApiKeyCheck>((resolve) => {
+          held = (said) => {
+            status = { ...status, rejected: said.ok ? undefined : true }
+            resolve(said)
+          }
+        }),
     ),
+    setApiKey: async () => (status = { ...status, rejected: undefined }),
     addProviderConnection: async (input: { name: string }) => {
       const connection = { ...added, id: 'claude:fictional-new', name: input.name }
       rows = [...rows, connection]
@@ -136,7 +143,15 @@ async function card(width = 1100, subscription = true, listed = true) {
     holdAuth = new Promise<void>((resolve) => (answer = resolve))
     return answer
   }
-  return { m, access, pane, open, inPane, holdCheck, release: () => held?.() }
+  return {
+    m,
+    access,
+    pane,
+    open,
+    inPane,
+    holdCheck,
+    release: (said: ApiKeyCheck = { ok: true }) => held?.(said),
+  }
 }
 
 const press = async (keys: string) => {
@@ -338,3 +353,37 @@ for (const { what, happens } of LATER) {
     expect(keyField()?.value).toBe('fictional-key')
   })
 }
+
+it('Replace key on a refused key keeps the keyboard, wherever the button stands once it is known', async () => {
+  const f = await card()
+  await f.open('API key')
+  const REFUSED: ApiKeyCheck = { ok: false, rejected: true, reason: 'Fictional.' }
+  const button = (cy: string) => f.inPane('claude:api-key', cy)
+  const isOnTop = () => button('provider-key-replace').closest('[data-cy="provider-key-wrong"]')
+  button('provider-key-check').focus()
+  await press('{Enter}')
+  f.release(REFUSED)
+  await settle()
+  expect(focused()).toBe(button('provider-key-check'))
+  expect(isOnTop()).not.toBeNull()
+
+  // Refused again, then taken, then from its place at the bottom a refused one once more.
+  for (const [from, said] of [
+    ['the top', REFUSED],
+    ['the top', { ok: true }],
+    ['the bottom', REFUSED],
+  ] as const) {
+    expect(isOnTop() === null).toBe(from === 'the bottom')
+    button('provider-key-replace').focus()
+    await press('{Enter}')
+    f.m.q('provider-key-input').focus()
+    await press('sk-fictional{Enter}')
+    // Asked of the provider: it says so where the person was.
+    expect(isOnTop() === null).toBe(from === 'the bottom')
+    expect(button('provider-key-check').textContent?.trim()).toBe('Checking…')
+    f.release(said)
+    await settle()
+    expect(isOnTop() === null).toBe(said.ok)
+    expect(focused()).toBe(button('provider-key-replace'))
+  }
+})
