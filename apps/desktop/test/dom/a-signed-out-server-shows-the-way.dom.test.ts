@@ -148,9 +148,13 @@ it.each([
 ])(
   'a $provider server refusal gives one repair instruction when the sign-in command is available',
   async ({ provider, reason }) => {
-    const { view } = await conversation(provider, { ...signedOut, reason }, {
-      events: [failedInItsTurn[0]!, serverRefusal, failedInItsTurn[2]!],
-    })
+    const { view } = await conversation(
+      provider,
+      { ...signedOut, reason },
+      {
+        events: [failedInItsTurn[0]!, serverRefusal, failedInItsTurn[2]!],
+      },
+    )
     expect(view.all('server-command')).toHaveLength(1)
     expect(view.all('server-line').map((line) => line.textContent?.trim())).toEqual([reason])
     expect(view.host.innerText.split(reason)).toHaveLength(2)

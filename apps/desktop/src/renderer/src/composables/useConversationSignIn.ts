@@ -75,7 +75,7 @@ export function useConversationSignIn(
     signInClient,
     props.desktopActions !== false,
   )
-  const serverNoticeReplacedByCommand = computed(() => {
+  const serverNoticeToHide = computed(() => {
     const auth = serverSignIn.access.value?.auth.value
     const notice = signInRefusedInWords.value
     if (!serverSignIn.saysWhy.value || auth?.state !== 'absent' || auth.server !== 'not-signed-in')
@@ -223,7 +223,7 @@ export function useConversationSignIn(
     signInRefused,
     refusalHasItsButton,
     serverSignIn,
-    serverNoticeReplacedByCommand,
+    serverNoticeToHide,
     refusalLeftToTheBox,
     signInTarget,
     signInRenewedFor,

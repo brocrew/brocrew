@@ -39,7 +39,11 @@ async function server() {
       codex: {
         readiness: async (refused): Promise<ServerState> =>
           refused
-            ? { state: 'not-signed-in', reason: 'The sign-in on this server was refused.', command: 'fictional login' }
+            ? {
+                state: 'not-signed-in',
+                reason: 'The sign-in on this server was refused.',
+                command: 'fictional login',
+              }
             : signedIn
               ? { state: 'ready', reason: 'Signed in.' }
               : { state: 'not-signed-in', reason: 'Nobody is.', command: 'fictional login' },
@@ -135,25 +139,31 @@ unixIt('a refusal is held only against a sign-in in a file, where a new one show
   expect(await standing()).toBe('ready')
 })
 
-unixIt('a sign-in the provider dropped is absent once its program says nobody is signed in', async () => {
-  const { says, conversation } = await server()
-  const one = await conversation()
-  saved = null
-  signedIn = false
-  await one.saysSo()
-  await one.isRefused()
-  expect(await says()).toBe('Nobody is.')
-})
+unixIt(
+  'a sign-in the provider dropped is absent once its program says nobody is signed in',
+  async () => {
+    const { says, conversation } = await server()
+    const one = await conversation()
+    saved = null
+    signedIn = false
+    await one.saysSo()
+    await one.isRefused()
+    expect(await says()).toBe('Nobody is.')
+  },
+)
 
-unixIt('a sign-out after a new sign-in reports absence rather than the earlier refusal', async () => {
-  const { says, conversation } = await server()
-  const one = await conversation()
-  await one.saysSo()
-  await one.isRefused()
-  expect(await says()).toContain('was refused')
-  saved = 'the second sign-in'
-  expect(await says()).toBe('Signed in.')
-  saved = null
-  signedIn = false
-  expect(await says()).toBe('Nobody is.')
-})
+unixIt(
+  'a sign-out after a new sign-in reports absence rather than the earlier refusal',
+  async () => {
+    const { says, conversation } = await server()
+    const one = await conversation()
+    await one.saysSo()
+    await one.isRefused()
+    expect(await says()).toContain('was refused')
+    saved = 'the second sign-in'
+    expect(await says()).toBe('Signed in.')
+    saved = null
+    signedIn = false
+    expect(await says()).toBe('Nobody is.')
+  },
+)

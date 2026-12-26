@@ -140,7 +140,7 @@ const {
   signInRefused,
   refusalHasItsButton,
   serverSignIn,
-  serverNoticeReplacedByCommand,
+  serverNoticeToHide,
   refusalLeftToTheBox,
   signInTarget,
   signInRenewedFor,
@@ -152,7 +152,7 @@ const {
   signInBarCost,
   signInChangedSays,
 } = useConversationSignIn(props, transcript, control, emit)
-const rowsWithTheFirst = useRowsWithTheFirstMessage(props, () => serverNoticeReplacedByCommand.value)
+const rowsWithTheFirst = useRowsWithTheFirstMessage(props, () => serverNoticeToHide.value)
 
 const {
   canStopBackgroundWork,

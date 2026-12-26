@@ -65,8 +65,7 @@ it.each(['live', 'replay'] as const)(
           row.errorFacts,
         )
       }
-      const said =
-        'Not signed in on this server. Settings → Providers shows how to sign in.'
+      const said = 'Not signed in on this server. Settings → Providers shows how to sign in.'
       const notice = state.items.find((item) => item.kind === 'notice' && item.text === said)
       expect(notice).toBeDefined()
       expect(notice).not.toHaveProperty('signIn')
