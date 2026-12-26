@@ -149,7 +149,7 @@ export interface SignInGesture {
   cancel(): Promise<void>
 }
 
-const SIGNED_IN = 'Signed in.'
+export const SIGNED_IN = 'Signed in.'
 
 export function createSignInGesture(options: SignInGestureOptions): SignInGesture {
   const current = (asked: SignInPair): boolean => options.stillAsking?.(asked) ?? true
@@ -170,13 +170,7 @@ export function createSignInGesture(options: SignInGestureOptions): SignInGestur
     answered: boolean,
   ): void => {
     if (answered || options.keepsFailedChecks === true) observe(options.fact(asked), ticket, said)
-    if (!current(asked)) return
-    gesture.auth = drawn
-    // What an earlier sign-in said is not true beside one that no longer works.
-    if (drawn?.state === 'stale' && gesture.noticeSummary === SIGNED_IN) {
-      gesture.notice = null
-      gesture.noticeSummary = null
-    }
+    if (current(asked)) gesture.auth = drawn
   }
 
   async function withGesture(
