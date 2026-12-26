@@ -79,7 +79,7 @@ scene('kept-file', async (stage) => {
           ref: overlay,
           read,
           draw,
-          reveal: async () => ({ ok: true }),
+          reveal: async () => ({ ok: true as const }),
         }),
     ),
     {},
