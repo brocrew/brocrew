@@ -18,7 +18,7 @@ import {
   type MessagePath,
 } from '../../../shared/runtime-ipc'
 import { answerFor, pressFailedWords, type PathCalls } from '../lib/message-paths'
-import { lookedForTwice } from '../lib/opening-a-document'
+import { afterAMoment, wasAway } from '../lib/opening-a-document'
 import { fileManagerHere } from '../lib/this-computer'
 import { escaped } from '../lib/named-in-a-reply'
 import {
@@ -189,7 +189,8 @@ export function useMessagePaths(
           if (open !== null) {
             const asked = { sessionId: session, text }
             const wanted = inThePanel && seen !== null ? { ...asked, panel: true } : asked
-            const did = await lookedForTwice(() => open(wanted))
+            let did = await open(wanted)
+            if (wasAway(did)) did = await afterAMoment(() => open(wanted))
             if (did.ok) {
               if (did.did !== 'kept' && did.did !== 'panel') return null
               seen?.open(did.resourceId)
@@ -197,7 +198,9 @@ export function useMessagePaths(
             }
             return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
           }
-          const shown = await lookedForTwice(() => reveal({ sessionId: session, text }))
+          const asked = { sessionId: session, text }
+          let shown = await reveal(asked)
+          if (wasAway(shown)) shown = await afterAMoment(() => reveal(asked))
           return shown.ok ? null : pressFailedWords(shown.reason, kind, fileManager, 'show', yours)
         } catch {
           return pressFailedWords('failed', kind, fileManager, opening ? 'open' : 'show')
