@@ -299,6 +299,8 @@ const isCurrentOpen = (readingFrom: WebSocket | undefined): readingFrom is WebSo
   readingFrom === socket && readingFrom?.readyState === WebSocket.OPEN
 let stopped = false
 let previouslyConnected = false
+/** An attempt given up because the phone is back, until its end is heard and the next begins. */
+let dropped: WebSocket | null = null
 let retry = 0
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 // The last delay repeats while the page is open, so the phone finds the Mac when it is back.
@@ -638,6 +640,7 @@ function connect(): void {
     },
     closed: () => {
       if (socket !== next) return
+      dropped = null
       connected.value = false
       linkError.value = 'Connection lost.'
       if (!previouslyConnected) return
@@ -650,7 +653,13 @@ function connect(): void {
 function wake(): void {
   wire.wentOn()
   retry = 0
-  connect()
+  // One still opening began while the phone was away and may hang until it is given up. The next
+  // begins once it is closed: a browser lets a second one to the same place wait for the first.
+  if (previouslyConnected && socket?.readyState === WebSocket.CONNECTING) {
+    dropped = socket
+    socket.close()
+  }
+  if (dropped === null) connect()
 }
 const onVisible = (): void => {
   if (document.visibilityState === 'visible') wake()

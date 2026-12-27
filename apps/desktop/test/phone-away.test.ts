@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { gzipSync } from 'node:zlib'
-import { chromium, type Browser, type Page, type Route } from 'playwright'
+import { chromium, type Browser, type BrowserContext, type Page, type Route } from 'playwright'
 import { afterEach, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import type { PhoneAccess } from '../src/main/phone/phone-access'
@@ -116,8 +116,9 @@ async function aBrowser(options?: Parameters<typeof chromium.launch>[0]): Promis
   return browser
 }
 
-async function pairedPhone(browser: Browser, access: PhoneAccess) {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+async function pairedPhone(browser: Browser | BrowserContext, access: PhoneAccess) {
+  const page = await browser.newPage()
+  await page.setViewportSize({ width: 390, height: 844 })
   page.setDefaultTimeout(8_000)
   const links: string[] = []
   page.on('websocket', (socket) =>
@@ -298,6 +299,53 @@ withBrowser(
     expect(Date.now() - stalledAt).toBeGreaterThanOrEqual(3 * beat - 200)
     expect(proxy.tunnels()).toBe(before + 2)
     expect(links).toHaveLength(2)
+    await allow.waitFor()
+  },
+  30_000,
+)
+
+withBrowser(
+  'a phone that is back links at once, whatever attempt still hangs from before',
+  async () => {
+    // With this beat a hanging attempt is given up only after three minutes.
+    const mac = await aMacWithOneApproval(60_000)
+    const proxy = await aFreezableProxy()
+    const browser = await aBrowser({ proxy: { server: proxy.server, bypass: '<-loopback>' } })
+    const context = await browser.newContext()
+    // In which order the page begins and ends its attempts.
+    await context.addInitScript(`{
+      window.attempts = []
+      window.WebSocket = class extends window.WebSocket {
+        constructor(url) {
+          super(url)
+          window.attempts.push('begins')
+          this.addEventListener('close', () => window.attempts.push('ended'))
+        }
+      }
+    }`)
+    const { page, links, allow } = await pairedPhone(context, mac.access)
+    const before = proxy.tunnels()
+    proxy.swallowNextTunnel()
+    mac.access.endLinks()
+    mac.access.wake()
+    await expect.poll(proxy.tunnels).toBe(before + 1)
+    await page.getByTitle('Computer · Disconnected', { exact: true }).waitFor()
+    // Looked at and online again in the same moment, as when a phone comes back.
+    await page.evaluate(`{
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('online'))
+    }`)
+    await page.getByTitle('Computer · Connected', { exact: true }).waitFor({ timeout: 2_000 })
+    expect(proxy.tunnels()).toBe(before + 2)
+    expect(links).toHaveLength(2)
+    // A second attempt beside the first would wait for it.
+    expect(await page.evaluate('window.attempts')).toEqual([
+      'begins',
+      'ended',
+      'begins',
+      'ended',
+      'begins',
+    ])
     await allow.waitFor()
   },
   30_000,
