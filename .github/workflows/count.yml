@@ -5,12 +5,16 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { do: ['pnpm run typecheck', 'pnpm exec vitest run --project desktop --project runtime apps/desktop/test/a-turn-its-servers-restart-ended-needs-a-person.test.ts apps/desktop/test/a-waiting-permission-is-still-there.test.ts apps/desktop/test/an-open-window-takes-in-a-server-conversation-stopped-while-out-of-reach.test.ts apps/desktop/test/provider-display-outcomes.test.ts apps/desktop/test/server-conversation-failed-recovery.test.ts apps/desktop/test/work-reconciliation.test.ts apps/desktop/test/the-apps-own-ending-is-drawn.test.ts apps/desktop/test/provider-presentation.test.ts apps/desktop/test/liveness.test.ts apps/desktop/test/a-turn-the-app-cut-meets-a-stopped-program-or-a-usage-limit.test.ts apps/desktop/test/a-refused-codex-key-is-said-as-a-key.test.ts apps/desktop/test/a-circle-of-waits-is-reported.test.ts packages/runtime/test/the-apps-own-word-is-marked.test.ts packages/runtime/test/a-codex-turn-is-bound-interrupted-and-compacted.test.ts packages/runtime/test/a-claude-session-stops-fails-or-exits.test.ts', 'pnpm run lint'] } }
+    strategy: { fail-fast: false, matrix: { include: [ { name: types, do: 'pnpm run typecheck', sha: '1559010c7958cb8a333c0e574a58b7e06df7a470' },{ name: lint, do: 'pnpm run lint', sha: '1559010c7958cb8a333c0e574a58b7e06df7a470' },{ name: 'new window tests', do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-title-counts-working-agents-on-every-page.dom.test.ts apps/desktop/test/dom/provider-limit-ordering.dom.test.ts apps/desktop/test/dom/the-shelf-says-each-providers-usage.dom.test.ts', sha: '1559010c7958cb8a333c0e574a58b7e06df7a470', dom: 1 },{ name: 'new leads', do: 'pnpm exec vitest run --project desktop apps/desktop/test/a-reopen-reads-its-leads-on-main.test.ts', sha: '1559010c7958cb8a333c0e574a58b7e06df7a470' },{ name: 'new chrome', do: 'pnpm exec vitest run --config plugins/chrome/vitest.config.ts plugins/chrome/test/profile-delete-admin.test.ts', sha: '1559010c7958cb8a333c0e574a58b7e06df7a470', chrome: 1 },{ name: 'OLD probe', do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-title-counts-working-agents-on-every-page.dom.test.ts apps/desktop/test/dom/provider-limit-ordering.dom.test.ts apps/desktop/test/dom/the-shelf-says-each-providers-usage.dom.test.ts -t PROBE', sha: '18608662f0b176faba0ff728e80a542018bbbbc0', dom: 1 },{ name: 'NEW probe', do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-shelf-says-each-providers-usage.dom.test.ts -t PROBE', sha: 'cef68b864a16588e183c427c91b40a23604eac67', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '225ddf27d6694d9f51d512c51b2caa8f9337597d', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '${{ matrix.sha }}', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
       - run: pnpm install --frozen-lockfile 2>&1 | tail -2
-      - run: ${{ matrix.do }}
+      - if: matrix.dom
+        run: pnpm run setup:browser 2>&1 | tail -2
+      - if: matrix.chrome
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix plugins/chrome 2>&1 | tail -1
+      - run: echo "AT ${{ matrix.name }}"; ${{ matrix.do }}
