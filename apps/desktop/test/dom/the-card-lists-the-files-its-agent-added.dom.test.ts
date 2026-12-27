@@ -276,7 +276,7 @@ describe('the agent card lists the files its agent added', () => {
     const m = mount(
       ConversationPane,
       paneProps({ drawerOpen: true, drawerTab: 'changes', onReadResource: opens }),
-      { width: 1200, height: 808 },
+      { width: 1200, height: 260 },
     )
     await drawnReady()
     expect(m.all('canonical-document-viewer')).toHaveLength(0)
@@ -286,6 +286,10 @@ describe('the agent card lists the files its agent added', () => {
     await nextTick()
     const opener = m.all('card-file').find((row) => row.dataset.document === 'res_input')!
     opener.focus()
+    const list = m.q('session-files')
+    list.scrollTop = 44
+    const position = list.scrollTop
+    expect(position).toBeGreaterThan(0)
     opener.click()
     await nextTick()
     await nextTick()
@@ -300,6 +304,7 @@ describe('the agent card lists the files its agent added', () => {
     m.q('panel-preview').querySelector<HTMLButtonElement>('[data-cy="close-overlay"]')!.click()
     await nextTick()
     expect(document.activeElement).toBe(opener)
+    expect(m.q('session-files').scrollTop).toBe(position)
     expect(m.q('card-files-filter')).toBe(input)
     expect(input.value).toBe('W1.3.1')
     unmountAll()
