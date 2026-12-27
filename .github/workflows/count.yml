@@ -5,12 +5,14 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { do: ['pnpm run typecheck', 'pnpm exec vitest run --project desktop apps/desktop/test/the-act-inside-the-cut.test.ts apps/desktop/test/documents-in-the-persons-files.test.ts apps/desktop/test/what-reaches-a-person-is-short.test.ts', 'pnpm run lint'] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck', sha: '9d91aacde3dd1d028f99dbeda82bcd0dbb3398b3' }, { do: 'pnpm run lint', sha: '9d91aacde3dd1d028f99dbeda82bcd0dbb3398b3' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-persons-documents.dom.test.ts', sha: '9d91aacde3dd1d028f99dbeda82bcd0dbb3398b3', dom: 1 }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-persons-documents.dom.test.ts', sha: 'b57e5b6a56d1a17fa6b27f706f1b11671c90bb5a', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: 'bbba1f0c2836569f38f044c0be992ebafd014d31', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '${{ matrix.sha }}', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
       - run: pnpm install --frozen-lockfile 2>&1 | tail -2
-      - run: ${{ matrix.do }}
+      - if: matrix.dom
+        run: pnpm run setup:browser 2>&1 | tail -2
+      - run: echo "AT ${{ matrix.sha }}"; ${{ matrix.do }}
