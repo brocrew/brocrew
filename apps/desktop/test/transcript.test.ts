@@ -913,6 +913,7 @@ describe('transcript fold', () => {
       work_closed: true,
       // ⚑ **D-047's**, and it arrived as a compile error like every one before it.
       work_sent: true,
+      document_shown: true,
       request_routed: true,
       message_sent: true,
       work_interrupted: true,
