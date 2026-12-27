@@ -1,3 +1,7 @@
+import { findDesktopAttentionDestination } from '../src/main/desktop-attention-destination'
+import { combinedPersonsQueue } from './helpers/combined-persons-queue'
+import { permissionDecisionRow, routedPermission } from './helpers/queue-fixtures'
+import { routedLedgerWalk } from './helpers/routed-ledger-walk'
 import { expect, test, vi } from 'vitest'
 import { DesktopAttention } from '../src/main/desktop-attention'
 import type { DesktopAttentionTarget } from '../src/shared/desktop-attention'
@@ -60,7 +64,7 @@ test('ten open items produce one notice and a click skips an answered item', () 
   )
   attention.updateRequests(all.slice(1))
   click()
-  expect(open).toHaveBeenCalledExactlyOnceWith(all[1])
+  expect(open).toHaveBeenCalledExactlyOnceWith(all.slice(1))
 })
 
 test('the same count can contain a new approval', () => {
@@ -77,7 +81,7 @@ test('the same count can contain a new approval', () => {
     expect.any(Function),
   )
   click()
-  expect(open).toHaveBeenCalledExactlyOnceWith(approval)
+  expect(open).toHaveBeenCalledExactlyOnceWith([approval])
 })
 
 test('an answered item is removed and a focus-time arrival is silent', () => {
@@ -126,7 +130,7 @@ test('a question in the quiet period cannot redirect an existing reminder', () =
   attention.updateRequests([item('question')])
   expect(show).toHaveBeenCalledOnce()
   click()
-  expect(open).toHaveBeenCalledExactlyOnceWith(reminder)
+  expect(open).toHaveBeenCalledExactlyOnceWith([reminder])
 })
 
 test('an hour-later question is announced even with the first still open', () => {
@@ -139,7 +143,7 @@ test('an hour-later question is announced even with the first still open', () =>
   expect(show).toHaveBeenCalledTimes(2)
   expect(close).toHaveBeenCalledOnce()
   click()
-  expect(open).toHaveBeenCalledExactlyOnceWith(later)
+  expect(open).toHaveBeenCalledExactlyOnceWith([later])
 })
 
 test('foreground activity and native dismissal each allow a fresh notification', () => {
@@ -172,7 +176,7 @@ test('a quiet-period reminder can still be claimed by the foreground renderer', 
   click()
   expect(claim.mock.calls).toEqual([[question]])
   expect(show).toHaveBeenCalledOnce()
-  expect(open).toHaveBeenCalledExactlyOnceWith(question)
+  expect(open).toHaveBeenCalledExactlyOnceWith([question])
 })
 
 test('arrivals every five seconds leave the existing notice in place', () => {
@@ -204,4 +208,34 @@ test('arrivals every five seconds leave the existing notice in place', () => {
     expect.any(Function),
   )
   attention.clear()
+})
+
+test('a click uses a fresh queue when the banner snapshot still contains an answered item', async () => {
+  const { attention, open, click } = fixture()
+  const first = item('first', 'approval')
+  const second = item('second', 'approval')
+  attention.updateRequests([first, second])
+  // The first decision was answered, but the next scheduled count has not arrived.
+  const stillWaiting = permissionDecisionRow(
+    routedPermission(second.conversation, second.id, 1000, 'parent'),
+    (id) => id,
+  )
+  const absent = async () => null
+  const host = {
+    personsQueue: () =>
+      combinedPersonsQueue({
+        questionsForAPerson: absent,
+        decisionsForAPerson: async () => routedLedgerWalk([stillWaiting]),
+        stalledWorkForAPerson: absent,
+        stoppedWorkForAPerson: absent,
+        workIncidentsForAPerson: absent,
+        instructionAsksForAPerson: absent,
+        mcpServerRequestsForAPerson: absent,
+      }),
+    readScheduledWork: () => [],
+  }
+  click()
+  expect(open).toHaveBeenCalledExactlyOnceWith([first, second])
+  const candidates = open.mock.lastCall?.[0] as DesktopAttentionTarget[]
+  await expect(findDesktopAttentionDestination(host, candidates)).resolves.toEqual(second)
 })
