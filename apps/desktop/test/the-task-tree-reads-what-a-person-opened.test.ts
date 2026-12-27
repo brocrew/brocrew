@@ -73,6 +73,7 @@ function world(work: Record<string, Piece[]>, root: string | null = null) {
     names,
     of,
     revision,
+    read,
     scope,
     settle,
     shown,
@@ -141,6 +142,37 @@ describe('the tree of given work', () => {
     expect(w.names('root')!.at(-1)).toBe('late')
     expect(w.names('root', 'ended')).toEqual(['p100'])
     expect(w.tree.levels.value.get('root')!.counts).toEqual({ open: 120, ended: 1, unread: 0 })
+  })
+
+  it('shows a task only as closed when it ends between the two reads', async () => {
+    const closing: Piece = { name: 'closing', number: 2 }
+    const w = world({
+      sess_root: [
+        { name: 'still open', number: 1 },
+        closing,
+        { name: 'already closed', number: 3, ended: true },
+      ],
+    })
+    await w.settle()
+    expect(w.names(TASK_TREE_TOP)).toEqual(['still open', 'closing'])
+
+    const read = w.read.getMockImplementation()!
+    w.read.mockImplementationOnce(async (asked) => {
+      const answer = await read(asked)
+      expect(asked.list).toBe('open')
+      closing.ended = true
+      return answer
+    })
+    w.tree.toggleEnded(TASK_TREE_TOP)
+    await w.settle()
+
+    expect(w.names(TASK_TREE_TOP)).toEqual(['still open'])
+    expect(w.names(TASK_TREE_TOP, 'ended')).toEqual(['already closed', 'closing'])
+    expect(w.tree.levels.value.get(TASK_TREE_TOP)!.counts).toEqual({
+      open: 1,
+      ended: 2,
+      unread: 0,
+    })
   })
 
   it('spaces its own refreshes, and lets a press read at once', async () => {
