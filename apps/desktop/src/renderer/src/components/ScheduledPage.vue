@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import type { DesktopAttentionTarget } from '../../../shared/desktop-attention'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { useScheduledWork } from '../composables/useScheduledWork'
 import TabStrip from './TabStrip.vue'
@@ -21,6 +22,8 @@ import SheetEntry from './SheetEntry.vue'
  * what is due and upcoming, the other what was delivered. Upcoming rows can be cancelled, and a
  * reminder for the person stays under Due until they dismiss it.
  */
+const props = defineProps<{ nativeDestination?: DesktopAttentionTarget | null }>()
+const emit = defineEmits<{ nativeDestinationOpened: [] }>()
 const work = useScheduledWork()
 const now = useMinuteClock()
 const sections = computed(() => scheduledSections(work.rows.value ?? []))
@@ -51,6 +54,23 @@ function rowsOf(key: ScheduledSection, entries: readonly ScheduledEntry[]) {
 
 const busy = ref(new Set<string>())
 const opened = ref<{ entry: ScheduledEntry; section: ScheduledSection } | null>(null)
+watch(
+  () => props.nativeDestination,
+  async (target) => {
+    if (target?.kind !== 'reminder') return
+    await work.refresh()
+    if (props.nativeDestination !== target) return
+    const entry = sections.value.due.find(
+      ({ row, dueAt }) => row.id === target.id && dueAt === target.dueAt,
+    )
+    if (entry !== undefined) {
+      tab.value = 'open'
+      opened.value = { entry, section: 'due' }
+    }
+    emit('nativeDestinationOpened')
+  },
+  { immediate: true },
+)
 /** The upcoming row whose Cancel was pressed, until the question is answered. */
 const cancelling = ref<ScheduledEntry | null>(null)
 const cancellingNow = computed(() =>
