@@ -10,15 +10,24 @@ export function spreadBridgeMembers(
   source: (relative: string) => string,
 ): Map<string, string> {
   const surface = new Map<string, string>()
-  // 731 · the attention bridge: its two objects.
+  // The attention bridge has two grouped objects and two desktop notification verbs.
   expect(preload).toMatch(/^ {2}\.\.\.attentionBridge\(ipcRenderer\),/m)
   const attention = membersOf(
     withoutProse(source('src/preload/attention.ts'))
       .split('return Object.freeze({')[1]!
       .replace(/^ {4}(?=\w)/gm, '  '),
   )
-  expect([...attention.keys()].sort()).toEqual(['attentionPreference', 'waitingCount'])
+  expect([...attention.keys()].sort()).toEqual([
+    'attentionPreference',
+    'claimDesktopReminderToast',
+    'onDesktopAttention',
+    'waitingCount',
+  ])
   for (const [group, groupBody] of attention) {
+    if (group === 'claimDesktopReminderToast' || group === 'onDesktopAttention') {
+      surface.set(group, groupBody)
+      continue
+    }
     const verbs = membersOf(groupBody.slice(groupBody.indexOf('\n')).replace(/^ {6}(?=\w)/gm, '  '))
     expect([...verbs.keys()].sort(), group).toEqual(
       group === 'waitingCount' ? ['onWaitingCount', 'read'] : ['read', 'write'],

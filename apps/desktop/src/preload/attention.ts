@@ -20,7 +20,9 @@ export function attentionBridge(ipcRenderer: IpcRenderer) {
   return Object.freeze({
     claimDesktopReminderToast: (occurrence: ScheduledOccurrence): Promise<boolean> =>
       ipcRenderer.invoke(CLAIM_DESKTOP_REMINDER, occurrence) as Promise<boolean>,
-    onDesktopAttention(listener: (targets: readonly DesktopAttentionTarget[]) => void): () => void {
+    onDesktopAttention: (
+      listener: (targets: readonly DesktopAttentionTarget[]) => void,
+    ): (() => void) => {
       let subscribed = true
       const receive = (): void => {
         void ipcRenderer.invoke(OPEN_DESKTOP_ATTENTION).then(
