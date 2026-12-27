@@ -740,7 +740,16 @@ export class WindowReadEngine {
         const { value: level, deps } = this.bound(() =>
           readWorkUnder(store, query, rowsUnreadOnce()),
         )
-        result = { kind: 'work-under', level, ...(deps === undefined ? {} : { deps }) }
+        // A piece given to a conversation new to the level touches only the asked piece's holder of
+        // all the ids this read can name.
+        const holder = store.workById(query.piece)?.owner
+        result = {
+          kind: 'work-under',
+          level,
+          ...(deps === undefined || holder === undefined
+            ? {}
+            : { deps: [...new Set([...deps, holder])] }),
+        }
       } else if (query.kind === 'pieces-given') {
         // Each giver's pieces fold every owner it gave to: here, not on the main thread. Open
         // work only, without briefs, as the start notice reads it.
