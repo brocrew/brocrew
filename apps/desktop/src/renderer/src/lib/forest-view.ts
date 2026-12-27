@@ -42,3 +42,22 @@ export function viewOfTree(
     zoom,
   }
 }
+
+/**
+ * Where the drawing stands so that `card` is at `at` again, wherever the tree is then. In a pane
+ * that has become smaller it moves as far as the whole card needs.
+ */
+export function viewOfCard(
+  card: Box,
+  at: { readonly x: number; readonly y: number },
+  pane: { readonly width: number; readonly height: number },
+  zoom: number,
+): { readonly x: number; readonly y: number; readonly zoom: number } {
+  const within = (wanted: number, size: number, room: number): number =>
+    Math.min(wanted, Math.max(EDGE, room - EDGE - size * zoom))
+  return {
+    x: within(at.x, card.width, pane.width) - card.x * zoom,
+    y: within(at.y, card.height, pane.height) - card.y * zoom,
+    zoom,
+  }
+}
