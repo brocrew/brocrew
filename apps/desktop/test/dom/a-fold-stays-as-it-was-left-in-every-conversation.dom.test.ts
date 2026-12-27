@@ -1,15 +1,14 @@
 import { foldStorage } from './fold-storage-fixture'
-import { describe, expect, it } from 'vitest'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { describe, expect, it, vi } from 'vitest'
+import { nextTick, ref } from 'vue'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
-import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
-import type { KeptFile } from '../../src/shared/runtime-ipc'
 import { META, drawerProps, mount, unmountAll, visible, type Mounted } from './harness'
+import { aDocument, withDocuments } from './person-documents.fixture'
 
 /**
- * The Agent panel's four folds: Current task, Files, the still-running block and the scheduled-jobs
+ * The Agent panel's four folds: Current task, Files here, the still-running block and the scheduled-jobs
  * block. Each keeps the state a person left it in when the panel shows another conversation, and
  * when the panel is drawn again. The still-running block's own fold is checked here too.
  */
@@ -18,20 +17,8 @@ const storage = foldStorage()
 
 const OTHER = 'sess_another_conversation'
 
-const fileOf = (conversation: string): KeptFile => ({
-  resourceId: `res_${conversation}`,
-  title: 'Results',
-  name: 'results.md',
-  form: 'markdown',
-  bytes: 2_048,
-  role: 'made',
-  keptAt: new Date(2026, 8, 30, 19, 30).getTime(),
-  sha256: 'a'.repeat(64),
-  addedBy: { conversation, name: 'Ali', identity: 'ali' },
-  piece: 'work_3',
-  label: 'W1.3',
-  pieceTitle: 'Test the tree after the reset',
-})
+const documentOf = (conversation: string) =>
+  aDocument({ id: `doc_${conversation}`, conversations: [conversation] })
 
 /** A conversation with one thing still running and one job scheduled. */
 function busy(id: string) {
@@ -49,41 +36,26 @@ function busy(id: string) {
   return state
 }
 
-function filesFor(conversation: string): void {
-  screenFacts().update({
-    cardFiles: {
-      conversation,
-      files: [fileOf(conversation)],
-      answered: true,
-    },
-  })
-}
-
 /** The panel on one conversation, with a way to show it another. */
 function panel(tab: 'open' | 'changes'): {
   m: Mounted
   show: (conversation: string) => Promise<void>
 } {
   const shown = ref(META.sessionId)
-  filesFor(META.sessionId)
-  const Host = defineComponent({
-    name: 'PanelAcrossConversations',
-    setup: () => () =>
-      h(
-        SessionDrawer as never,
-        drawerProps({
-          tab,
-          session: { ...META, sessionId: shown.value },
-          state: busy(shown.value),
-          fromPane: { canOpenDocument: true, canStopBackgroundWork: true },
-        }),
-      ),
-  })
+  const { Host } = withDocuments(
+    SessionDrawer,
+    () =>
+      drawerProps({
+        session: { ...META, sessionId: shown.value },
+        state: busy(shown.value),
+        fromPane: { canOpenDocument: true, canStopBackgroundWork: true },
+      }),
+    async () => [documentOf(META.sessionId), documentOf(OTHER)],
+  )
   const m = mount(Host, {}, { width: 560, height: 1200 })
   return {
     m,
     show: async (conversation) => {
-      filesFor(conversation)
       shown.value = conversation
       await nextTick()
       await nextTick()
@@ -99,35 +71,48 @@ const FOLDS = [
     key: 'brobot2.cardTaskFolded',
   },
   {
-    name: 'Files',
+    name: 'Files here',
     button: (m: Mounted) => m.q('card-files').querySelector<HTMLElement>('.head > button')!,
     key: 'brobot2.cardFilesFolded',
   },
 ] as const
 
 describe('a fold stays as it was left, in every conversation', () => {
-  for (const [index, fold] of FOLDS.entries()) {
-    const tab = index === 0 ? 'open' : 'changes'
-    it(fold.name + ' keeps its own fold on switch and remount', async () => {
-      const { m, show } = panel(tab)
-      await nextTick()
-      expect(fold.button(m).getAttribute('aria-expanded')).toBe('true')
-      fold.button(m).click()
-      await nextTick()
-      expect(storage().getItem(fold.key)).toBe('true')
-      expect(storage().getItem(FOLDS[1 - index]!.key)).toBeNull()
-      await show(OTHER)
-      expect(fold.button(m).getAttribute('aria-expanded')).toBe('false')
-      if (tab === 'open') {
-        expect(visible(m.q(`panel-run-background:bg_${OTHER}`))).toBe(true)
-        expect(visible(m.q(`schedule-open-job_${OTHER}`))).toBe(true)
-      }
-      unmountAll()
-      const again = panel(tab)
-      await nextTick()
-      expect(fold.button(again.m).getAttribute('aria-expanded')).toBe('false')
-    })
-  }
+  it('🔴 each card fold, turned in one conversation, stays turned in another', async () => {
+    const { m, show } = panel()
+    await nextTick()
+    // The two sections start open, and the two blocks start folded.
+    expect(open(m)).toEqual([true, true])
+    for (const fold of FOLDS) fold.button(m).click()
+    await nextTick()
+    expect(open(m)).toEqual([false, false])
+
+    await show(OTHER)
+    // The panel really is on the other conversation: its rows are that one's.
+    expect(m.all(`panel-run-background:bg_${OTHER}`)).toHaveLength(1)
+    expect(m.all(`schedule-open-job_${OTHER}`)).toHaveLength(1)
+    expect(open(m)).toEqual([false, false])
+    expect(visible(m.q(`panel-run-background:bg_${OTHER}`))).toBe(true)
+    expect(visible(m.q(`schedule-open-job_${OTHER}`))).toBe(true)
+  })
+
+  it('🔴 …and after the panel is drawn again, each is as it was left', async () => {
+    const first = panel()
+    await nextTick()
+    // A section folded and a block opened, the other two left as they start.
+    FOLDS[0].button(first.m).click()
+    await nextTick()
+    expect(storage().getItem(FOLDS[0].key)).toBe('true')
+    expect(storage().getItem(FOLDS[1].key)).toBeNull()
+    unmountAll()
+
+    const again = panel()
+    await vi.waitFor(() => again.m.q('card-files'))
+    expect(open(again.m)).toEqual([false, true])
+    await again.show(OTHER)
+    expect(open(again.m)).toEqual([false, true])
+  })
+
   it('⚑ one key for each fold, shared by every conversation', () => {
     expect(new Set(FOLDS.map((fold) => fold.key)).size).toBe(FOLDS.length)
     for (const fold of FOLDS) expect(fold.key).not.toContain('sess_')

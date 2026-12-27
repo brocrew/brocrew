@@ -1,50 +1,29 @@
 import { foldStorage } from './fold-storage-fixture'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
 import CardSection from '../../src/renderer/src/components/CardSection.vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
-import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
-import type { KeptFile } from '../../src/shared/runtime-ipc'
 import { META, drawerProps, mount, visible, type Mounted } from './harness'
+import { aDocument, withDocuments } from './person-documents.fixture'
 
 /**
  * The agent card's Current task, Files and Running now sections fold: a chevron where the section's icon was,
- * the heading a button that says whether the content is shown, the All tasks / View all action
+ * the heading a button that says whether the content is shown, the All tasks action
  * beside it and separate. Folding hides the content alone. Each section remembers its fold on this
  * computer. Sections without a fold keep their icon.
  */
 
 const storage = foldStorage()
 
-const FILE: KeptFile = {
-  resourceId: 'res_results',
-  title: 'Results',
-  name: 'results.md',
-  form: 'markdown',
-  bytes: 2_048,
-  role: 'made',
-  keptAt: new Date(2026, 8, 30, 19, 30).getTime(),
-  sha256: 'a'.repeat(64),
-  addedBy: { conversation: META.sessionId, name: 'Ali', identity: 'ali' },
-  piece: 'work_3',
-  label: 'W1.3',
-  pieceTitle: 'Test the tree after the reset',
-}
-
-function card(tab: 'open' | 'changes' = 'open'): Mounted {
-  screenFacts().update({
-    cardFiles: {
-      conversation: META.sessionId,
-      files: [FILE],
-      answered: true,
-    },
-  })
-  return mount(SessionDrawer as never, drawerProps({ tab, fromPane: { canOpenDocument: true } }), {
-    width: DRAWER_W_MIN,
-    height: 900,
-  })
+function card(): Mounted {
+  const { Host } = withDocuments(
+    SessionDrawer,
+    () => drawerProps({ fromPane: { canOpenDocument: true } }),
+    async () => [aDocument({ id: 'doc_results', conversations: [META.sessionId] })],
+  )
+  return mount(Host, {}, { width: DRAWER_W_MIN, height: 900 })
 }
 
 const foldOf = (section: HTMLElement): HTMLButtonElement | null =>
@@ -55,8 +34,7 @@ const FOLDING_SECTIONS = ['card-task', 'card-files', 'panel-agents']
 describe('Current task, Files and Running now use the shared fold', () => {
   it('a chevron and heading button on folding sections, and none on a section that does not fold', async () => {
     const m = card()
-    await nextTick()
-    const files = card('changes')
+    await vi.waitFor(() => m.q('card-files'))
     for (const cy of FOLDING_SECTIONS) {
       const section = (cy === 'card-files' ? files : m).q(cy)
       const fold = foldOf(section)
@@ -86,22 +64,20 @@ describe('Current task, Files and Running now use the shared fold', () => {
     for (const one of others) expect(foldOf(one)).toBeNull()
   })
 
-  it('🔴 folding hides the content alone: the heading, its count and View all stay', async () => {
-    const m = card('changes')
-    await nextTick()
+  it('🔴 folding hides the content alone: the heading, and its count stay', async () => {
+    const m = card()
+    await vi.waitFor(() => m.q('card-files'))
     const files = m.q('card-files')
     const fold = foldOf(files)!
     const headHeight = files.querySelector('.head')!.getBoundingClientRect().height
-    expect(m.all('card-file').filter(visible)).toHaveLength(1)
+    expect(m.all('document-row').filter(visible)).toHaveLength(1)
 
     fold.click()
     await nextTick()
     expect(fold.getAttribute('aria-expanded')).toBe('false')
-    expect(m.all('card-file').filter(visible)).toHaveLength(0)
-    expect(m.all('card-files-caption').filter(visible)).toHaveLength(0)
+    expect(m.all('document-row').filter(visible)).toHaveLength(0)
     expect(visible(files.querySelector('.title')!)).toBe(true)
     expect(files.querySelector('.count')!.textContent).toBe('(1)')
-    expect(visible(m.q('card-files-all'))).toBe(true)
     // ⚑ The heading keeps its height, folded or not.
     expect(files.querySelector('.head')!.getBoundingClientRect().height).toBeCloseTo(headHeight, 1)
     // ⛔ The control: the other section did not fold with it.
@@ -112,7 +88,7 @@ describe('Current task, Files and Running now use the shared fold', () => {
 
   it('🔴 the keyboard folds it: Tab to the heading, Enter folds, Space unfolds', async () => {
     const m = card()
-    await nextTick()
+    await vi.waitFor(() => m.q('card-files'))
     const fold = foldOf(m.q('card-task'))!
     fold.focus()
     expect(document.activeElement).toBe(fold)
@@ -124,27 +100,15 @@ describe('Current task, Files and Running now use the shared fold', () => {
     expect(fold.getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('⚑ View all stays its own control, outside the heading button', async () => {
-    const m = card('changes')
-    await nextTick()
-    const all = m.q('card-files-all')
-    const fold = foldOf(m.q('card-files'))!
-    expect(fold.contains(all)).toBe(false)
-    all.click()
-    await nextTick()
-    // ⛔ Pressing it did not fold the section.
-    expect(fold.getAttribute('aria-expanded')).toBe('true')
-  })
-
   it('🔴 each fold is remembered across a remount, one key per section', async () => {
-    const first = card('changes')
-    await nextTick()
+    const first = card()
+    await vi.waitFor(() => first.q('card-files'))
     foldOf(first.q('card-files'))!.click()
     await nextTick()
     first.unmount()
 
-    const again = card('changes')
-    await nextTick()
+    const again = card()
+    await vi.waitFor(() => again.q('card-files'))
     expect(foldOf(again.q('card-files'))!.getAttribute('aria-expanded')).toBe('false')
     // ⛔ The control: the section left open is still open, so the key is the section's own.
     expect(foldOf(card().q('card-task'))!.getAttribute('aria-expanded')).toBe('true')
@@ -153,8 +117,8 @@ describe('Current task, Files and Running now use the shared fold', () => {
   })
 
   it('⚑ a folding section’s heading is as tall as one that does not fold', async () => {
-    const m = card('changes')
-    await nextTick()
+    const m = card()
+    await vi.waitFor(() => m.q('card-files'))
     const plain = mount(
       CardSection,
       { icon: '#i-file', count: 1 },

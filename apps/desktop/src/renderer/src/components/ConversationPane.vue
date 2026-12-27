@@ -532,6 +532,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :can-open-document="mayOpenADocument"
         :folder="itsFolder"
         :waiting-count="props.waitingCount"
+        @open-document="(id) => void openResource(id)"
         @select="
           (conversation) => {
             // ⛔ The one on screen is selected already: asking the door again would re-read a
