@@ -30,7 +30,7 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
     ...reads,
     windowReader: {
       async read(query, signal) {
-        if (holding && query.kind === 'pieces-given') {
+        if (holding && query.kind === 'pieces-given' && query.andTheirHolders === true) {
           asked.push(query.givers)
           await held
         }
