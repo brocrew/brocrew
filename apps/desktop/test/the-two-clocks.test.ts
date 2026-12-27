@@ -26,7 +26,8 @@ import { RuntimeHost } from './helpers/test-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { REQUEST_IS_OPEN, deriveRoutedRequests } from '../src/shared/questions'
+import { REQUEST_IS_OPEN } from '../src/shared/questions'
+import { deriveRoutedRequests } from './helpers/derive-routed-requests'
 import {
   CHAIN_HOP_LIMIT,
   chainSentence,

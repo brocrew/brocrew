@@ -2,7 +2,6 @@ import type { PersistedEventInfo, TranscriptEvent } from './conversation-events'
 import type { RequestRoutedEvent } from './question-contracts'
 import type {
   AboutWork,
-  AboutWorkIs,
   ActionAsked,
   ActionFile,
   OfferedAnswer,
@@ -131,7 +130,7 @@ export function whereItWent(event: RequestRoutedEvent): WhereARequestWent {
  * Whether a routing row reads as its writers write one: the request's id, where it went, a refusal
  * as words when it carries one, and — where it went to the parent or to an agent the asker named —
  * who that is. ⚑ Only a request that went to a person may name no conversation: one raised where
- * nobody spawned the asker. ⛔ The one check {@link deriveRoutedRequests} folds a routing by, so a
+ * nobody spawned the asker. ⛔ The one check {@link routedRequestsFold} folds a routing by, so a
  * routing every reader leaves out is one a counted reader counts.
  */
 function aWellFormedRouting(event: RequestRoutedEvent): boolean {
@@ -215,6 +214,12 @@ export function whatTheAskerOffered(raised: RaisedQuestion | undefined): Offered
   return { part: part.id, options }
 }
 
+export interface RoutedRequestsFold {
+  add(entry: PersistedEventInfo, notWellFormed?: (ordinal: number) => void): void
+  /** The answer so far; adding more rows afterwards does not change it. */
+  answer(): readonly RoutedRequest[]
+}
+
 /**
  * 🔴 **One session's ledger folded into the requests it raised.**
  *
@@ -273,24 +278,6 @@ export function whatTheAskerOffered(raised: RaisedQuestion | undefined): Offered
  * left out and told to `notWellFormed` by its ordinal, so a counted reader knows it did not read
  * every request — never folded into one whose destination or answerer is a guess.
  */
-export function deriveRoutedRequests(
-  askedBy: string,
-  entries: Iterable<PersistedEventInfo>,
-  notWellFormed?: (ordinal: number) => void,
-  checkState?: (state: readonly unknown[], complete?: boolean) => void,
-): readonly RoutedRequest[] {
-  const fold = routedRequestsFold(askedBy, checkState)
-  for (const entry of entries) fold.add(entry, notWellFormed)
-  return fold.answer()
-}
-
-/** {@link deriveRoutedRequests} that can be carried on: more rows added later give the answer a whole fold of all of them would. */
-export interface RoutedRequestsFold {
-  add(entry: PersistedEventInfo, notWellFormed?: (ordinal: number) => void): void
-  /** The answer so far; adding more rows afterwards does not change it. */
-  answer(): readonly RoutedRequest[]
-}
-
 export function routedRequestsFold(
   askedBy: string,
   checkState?: (state: readonly unknown[], complete?: boolean) => void,
@@ -486,7 +473,7 @@ export function routedRequestsFold(
 
 /**
  * ⚑ **D-019 · the row types a conversation's two wait reads select** — `selectRoutedRequestEvents`'
- * (the rows {@link deriveRoutedRequests} folds) and `selectQuestionsRaised`' (`user_input_request`
+ * (the rows {@link routedRequestsFold} folds) and `selectQuestionsRaised`' (`user_input_request`
  * and `question_asked`), both in `db/session-store.ts`. ⛔ Three lists say the same words: this one
  * and the two statements. ⚑ `status` is not here: {@link aWaitIsReadFrom} asks its state.
  */
@@ -515,7 +502,7 @@ const WHAT_THE_WAIT_READS_SELECT: ReadonlySet<TranscriptEvent['type']> = new Set
  * select and fold, so the answer they gave before it was written may not be the answer now.
  *
  * ⚑ **A `status` counts only when it ends the provider** (`ended` | `errored`): the statement selects
- * every status, and {@link deriveRoutedRequests}' one status arm acts on those two alone — so a
+ * every status, and {@link routedRequestsFold}' one status arm acts on those two alone — so a
  * turn's `working` and `idle` move nothing it folds.
  */
 export function aWaitIsReadFrom(event: TranscriptEvent): boolean {
@@ -609,22 +596,6 @@ export function aPersonOwesAnAnswerIn(requests: readonly RoutedRequest[]): boole
 }
 
 /**
- * ⛔ **What each {@link AboutWorkIs} means, for a surface that has to say something** — the
- * exhaustive table that makes a fourth member a compile error rather than a blank.
- *
- * ⚑ **The row carries the WORD and the surface carries the sentence**, so a fourth member cannot
- * reach a person as an empty line.
- *
- * ⚠️ **The first member's sentence names no label**, because the label is on the arm and only a
- * surface holding it can say `W1.2` — see `PersonsQueue.vue`, where all three are drawn.
- */
-export const ABOUT_WORK_SAYS: Readonly<Record<AboutWorkIs, string>> = {
-  'the-asker-named-it': 'The conversation that asked said which piece of work this is about.',
-  'named-work-nothing-answers-to': "Related work couldn't be found.",
-  'nothing-recorded-it': 'Nothing this app records says which piece of work this is about.',
-}
-
-/**
  * 🔴 **The ONE fold from *a piece a row named* to *which work, and why that answer*** (474).
  *
  * ⛔ **The WORK is read before the word**: the arm that carries work is chosen because work was
@@ -654,7 +625,7 @@ export const NOTHING_NAMED_THE_WORK: AboutWork = { is: 'nothing-recorded-it' }
  *
  * ⚑ **A take-back or a close COUNTS them** — the questions it ends with the piece, in the words it
  * answers with (`591`'s repair; the ending itself is folded from the take-back or close row,
- * {@link deriveRoutedRequests}). ⚠️ **The composition READS them** —
+ * {@link routedRequestsFold}). ⚠️ **The composition READS them** —
  * `WhatAConversationIsWaitingOn.answers`, so a piece whose question is open says
  * `waiting-on-an-answer` rather than `stalled`.
  *

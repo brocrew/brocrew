@@ -418,7 +418,7 @@ export function foldEvent(
       return
 
     /**
-     * ⛔ **No item** (D-017 · R4): the row is for the question fold (`deriveRoutedRequests`), which
+     * ⛔ **No item** (D-017 · R4): the row is for the question fold (`routedRequestsFold`), which
      * reads it to keep this app's own questions open across a stop — `reopened`'s note: the
      * transcript draws no line at the seam. Except one line, in main's words, when the person's own
      * login was renewed for this launch, so no work under their account goes unsaid.

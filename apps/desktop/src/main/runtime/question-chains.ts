@@ -31,7 +31,7 @@ export const CHAIN_HOP_LIMIT = 8
  * them; the chain is those rows read transitively, and nothing here is written down anywhere.
  *
  * ⚠️ **The lookup is handed in rather than reached for**, which is what keeps this module free of a
- * database exactly as {@link deriveRoutedRequests} is. `openQuestionOf` answers *"is this
+ * database exactly as {@link routedRequestsFold} is. `openQuestionOf` answers *"is this
  * conversation itself waiting on an answer from ITS parent?"* — one open, parent-routed request, or
  * null.
  *

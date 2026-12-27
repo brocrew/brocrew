@@ -77,7 +77,7 @@ export function derivePieces(
   const rebriefsToHold = new Set<string>(from?.rebriefsToHold)
   const rebriefsHeld = new Map<string, string>(from?.rebriefsHeld)
   // Ids of questions the parent could answer; only the ids, since what happened to each question
-  // is deriveRoutedRequests' answer.
+  // is routedRequestsFold' answer.
   const travelled = new Set<string>(from?.travelled)
   /**
    * The ask to stop that the next turn ending belongs to; the last ask wins. Cleared by that ending
