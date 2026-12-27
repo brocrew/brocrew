@@ -139,6 +139,7 @@ const tailParts = computed(() =>
         :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
+        :name-beside="props.row.plateLabel === props.row.title"
       />
       <AgentState
         v-else
