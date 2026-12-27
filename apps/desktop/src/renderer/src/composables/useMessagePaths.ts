@@ -70,7 +70,7 @@ export function runtimePathCalls(
 
 /** The panel beside a conversation, as a press on a file's name uses it. */
 export interface FilePanel {
-  /** Shows the file kept or read under an id. */
+  /** Shows the file kept or read under an id, while its conversation is still on screen. */
   open(resourceId: string): void
   /** Whether a person sees it now: a popup covers it. Asked at the press, so no message waits on it. */
   inSight(): boolean
@@ -189,8 +189,6 @@ export function useMessagePaths(
             const did = await lookedForTwice(() => open(wanted))
             if (did.ok) {
               if (did.did !== 'kept' && did.did !== 'panel') return null
-              // The person has gone to another conversation meanwhile, whose panel it is not for.
-              if (itsId.value !== session) return null
               seen?.open(did.resourceId)
               return seen === null ? 'Copy saved. Find it in Graph, under Attachments.' : null
             }
