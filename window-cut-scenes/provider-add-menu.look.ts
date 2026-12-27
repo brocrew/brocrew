@@ -11,15 +11,15 @@ scene('provider-add-menu', async (stage) => {
     warnings: null,
     clock: Date.UTC(2026, 11, 27, 9),
   })
-  const claude = '[data-cy="provider-row"][data-provider="claude"]'
+  const claude = '[data-cy="provider-tile-claude"]'
   await expect.poll(() => document.querySelector(claude) !== null).toBe(true)
   document.querySelector<HTMLButtonElement>(claude)!.click()
-  const add = '[data-cy="connection-add"]'
+  const add = '[data-cy="provider-card"][data-provider="claude"] [data-cy="connection-add"]'
   await expect.poll(() => document.querySelector(add) !== null).toBe(true)
   document.querySelector<HTMLButtonElement>(add)!.click()
   await expect.element(page.getByRole('menu')).toBeVisible()
-  await expect.element(page.getByRole('menuitem').first()).toHaveFocus()
-  const button = document.querySelector('[data-cy="connection-add"]')!
+  await expect.poll(() => document.activeElement?.matches('[role="menuitem"]:not(:disabled)')).toBe(true)
+  const button = document.querySelector(add)!
   const menu = document.querySelector('[role="menu"]')!
   await crop('provider-add-menu-detail', boxOf(button, menu))
 })
