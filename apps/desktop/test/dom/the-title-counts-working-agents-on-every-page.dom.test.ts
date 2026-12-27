@@ -319,9 +319,14 @@ describe('working counts in the title bar', () => {
     expect(fullText(m)).toContain('2 working of 8 agents open')
   })
 
-  it('a queued list refresh replaces the completed active reading in the title', async () => {
+  it.each([...Array(300)].map((_, i) => 10 + i))('PROBE %i ms before a full minute, title', async (before) => {
+    const real = Date.now
+    const shift = Math.ceil(real() / 60_000) * 60_000 - before - real()
+    Date.now = () => real() + shift
     const { m, rail, setReply } = await windowWith()
-    vi.useFakeTimers()
+    const at = Date.now()
+    Date.now = real
+    vi.useFakeTimers({ now: at })
     const older = deferred<ResumableSessionInfo[]>()
     const newer = deferred<ResumableSessionInfo[]>()
     const read = vi.fn().mockReturnValueOnce(older.promise).mockReturnValue(newer.promise)
