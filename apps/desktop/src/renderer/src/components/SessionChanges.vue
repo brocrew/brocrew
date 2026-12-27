@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ROLE_PROPERTIES } from '../lib/text-roles'
-import { changeSet, diffBody, isNetUnchanged, scoped, totals, type ChangeRow } from '../lib/changes'
+import {
+  tabCount,
+  changeSet,
+  diffBody,
+  isNetUnchanged,
+  scoped,
+  totals,
+  type ChangeRow,
+} from '../lib/changes'
 import { basenameOf } from '../lib/paths'
 import { counted } from '../../../shared/count-words'
 import type { TranscriptState } from '../lib/transcript'
+import CardSection from './CardSection.vue'
 import CardEmpty from './CardEmpty.vue'
 import DiffBody from './DiffBody.vue'
 
@@ -15,6 +24,7 @@ const props = defineProps<{
   state: TranscriptState
 }>()
 
+const open = ref(false)
 const scope = ref<'turn' | 'conversation'>('conversation')
 /** One path, not a set, so opening a row closes the other. */
 const expanded = ref<string | null>(null)
@@ -126,134 +136,143 @@ const bars = computed(() => {
 </script>
 
 <template>
-  <section class="changes" data-cy="session-changes" :style="ROLE_PROPERTIES">
-    <div v-if="!blank" class="head">
-      <div class="summary">
-        <span class="files" data-cy="changes-files">
-          {{ counted(rows.length, 'file') }}
-          <template v-if="showUndisclosed"> · {{ set.underDisclosed }} unknown </template>
-        </span>
-        <span class="agg" data-cy="changes-totals">
-          <span v-if="sum.added" class="pos">+{{ sum.added }}</span>
-          <span v-if="sum.removed" class="neg">−{{ sum.removed }}</span>
-        </span>
+  <CardSection
+    icon="#i-diff"
+    :count="tabCount(set) ?? undefined"
+    :open="open"
+    @toggle="open = !open"
+    data-cy="files-changes"
+  >
+    <template #title>Changes</template>
+    <section class="changes" data-cy="session-changes" :style="ROLE_PROPERTIES">
+      <div v-if="!blank" class="head">
+        <div class="summary">
+          <span class="files" data-cy="changes-files">
+            {{ counted(rows.length, 'file') }}
+            <template v-if="showUndisclosed"> · {{ set.underDisclosed }} unknown </template>
+          </span>
+          <span class="agg" data-cy="changes-totals">
+            <span v-if="sum.added" class="pos">+{{ sum.added }}</span>
+            <span v-if="sum.removed" class="neg">−{{ sum.removed }}</span>
+          </span>
+        </div>
+        <div class="scope" role="group" aria-label="Scope">
+          <button
+            type="button"
+            :class="{ on: scope === 'turn' }"
+            data-cy="changes-scope-turn"
+            @click="setScope('turn')"
+          >
+            This turn
+          </button>
+          <button
+            type="button"
+            :class="{ on: scope === 'conversation' }"
+            data-cy="changes-scope-conversation"
+            @click="setScope('conversation')"
+          >
+            Whole conversation
+          </button>
+        </div>
       </div>
-      <div class="scope" role="group" aria-label="Scope">
-        <button
-          type="button"
-          :class="{ on: scope === 'turn' }"
-          data-cy="changes-scope-turn"
-          @click="setScope('turn')"
-        >
-          This turn
-        </button>
-        <button
-          type="button"
-          :class="{ on: scope === 'conversation' }"
-          data-cy="changes-scope-conversation"
-          @click="setScope('conversation')"
-        >
-          Whole conversation
-        </button>
-      </div>
-    </div>
 
-    <!-- Rows the provider named beyond the cap. Stated, never silently truncated (092 §4). -->
-    <p v-if="set.dropped" class="observed" data-cy="changes-dropped">
-      {{ set.dropped }} more {{ set.dropped === 1 ? 'file' : 'files' }} not listed.
-    </p>
+      <!-- Rows the provider named beyond the cap. Stated, never silently truncated (092 §4). -->
+      <p v-if="set.dropped" class="observed" data-cy="changes-dropped">
+        {{ set.dropped }} more {{ set.dropped === 1 ? 'file' : 'files' }} not listed.
+      </p>
 
-    <!-- ⛔ **Observations this conversation has stopped holding** (299 §2, from 297 finding 5).
+      <!-- ⛔ **Observations this conversation has stopped holding** (299 §2, from 297 finding 5).
          Reports, not files: what a window release let go of is exactly what can no longer be named,
          and a file count here would be invented. Before this dispatch the release took the whole
          log without a word, so the pane said "no file changes in this conversation" about a
          conversation that had demonstrably changed files. -->
-    <p v-if="set.droppedReports" class="observed" data-cy="changes-released">
-      {{ set.droppedReports }} earlier {{ set.droppedReports === 1 ? 'report' : 'reports' }}
-      unavailable; some changes may be missing.
-    </p>
+      <p v-if="set.droppedReports" class="observed" data-cy="changes-released">
+        {{ set.droppedReports }} earlier {{ set.droppedReports === 1 ? 'report' : 'reports' }}
+        unavailable; some changes may be missing.
+      </p>
 
-    <CardEmpty
-      v-if="blank"
-      icon="#i-diff"
-      :says="scope === 'turn' ? 'No edits in this turn.' : 'No edits yet.'"
-      hint="Commands’ changes aren’t listed."
-      data-cy="changes-empty"
-    />
+      <CardEmpty
+        v-if="blank"
+        icon="#i-diff"
+        :says="scope === 'turn' ? 'No edits in this turn.' : 'No edits yet.'"
+        hint="Commands’ changes aren’t listed."
+        data-cy="changes-empty"
+      />
 
-    <div v-else class="list">
-      <div
-        v-for="row in rows"
-        :key="row.path"
-        class="file"
-        :class="{ open: expanded === row.path }"
-      >
-        <button
-          class="row"
-          type="button"
-          :disabled="!expandable(row)"
-          :data-cy="`changes-row-${row.path}`"
-          :title="rowTitle(row)"
-          @click="toggle(row)"
+      <div v-else class="list">
+        <div
+          v-for="row in rows"
+          :key="row.path"
+          class="file"
+          :class="{ open: expanded === row.path }"
         >
-          <svg
-            class="icon bb-chevron"
-            :class="{ open: expanded === row.path, hidden: !expandable(row) }"
+          <button
+            class="row"
+            type="button"
+            :disabled="!expandable(row)"
+            :data-cy="`changes-row-${row.path}`"
+            :title="rowTitle(row)"
+            @click="toggle(row)"
           >
-            <use href="#i-chevron" />
-          </svg>
-          <span class="st" :class="`st-${row.status}`" :title="row.status">{{
-            LETTER[row.status]
-          }}</span>
-          <span class="path">
-            <span class="cut-at-start"
-              ><bdi class="dir" dir="ltr">{{ dirOf(row.path) }}</bdi></span
+            <svg
+              class="icon bb-chevron"
+              :class="{ open: expanded === row.path, hidden: !expandable(row) }"
             >
-            <span class="name">{{ basenameOf(row.path) }}</span>
-          </span>
-          <span class="meta">
-            <span v-if="row.status === 'deleted'" class="tag deleted">deleted</span>
-            <span v-else-if="isNetUnchanged(row)" class="tag">net unchanged</span>
-            <template v-else>
-              <span v-if="bars.has(row.path)" class="stat" data-cy="changes-stat">
-                <i class="a" :style="{ width: `${bars.get(row.path)}%` }"></i>
-                <i class="d" :style="{ width: `${100 - (bars.get(row.path) ?? 0)}%` }"></i>
-              </span>
-              <span v-if="row.added || row.removed" class="counts">
-                <span v-if="row.added" class="pos">+{{ row.added }}</span>
-                <span v-if="row.removed" class="neg">−{{ row.removed }}</span>
-              </span>
-              <span v-if="!expandable(row)" class="tag quiet">{{ whyClosed(row) }}</span>
-            </template>
-          </span>
-        </button>
-        <div v-if="openDiff?.row.path === row.path" class="body">
-          <DiffBody
-            :source="openDiff.source"
-            :filename="row.path"
-            :banner="banner.text"
-            :banner-level="banner.level"
-          />
+              <use href="#i-chevron" />
+            </svg>
+            <span class="st" :class="`st-${row.status}`" :title="row.status">{{
+              LETTER[row.status]
+            }}</span>
+            <span class="path">
+              <span class="cut-at-start"
+                ><bdi class="dir" dir="ltr">{{ dirOf(row.path) }}</bdi></span
+              >
+              <span class="name">{{ basenameOf(row.path) }}</span>
+            </span>
+            <span class="meta">
+              <span v-if="row.status === 'deleted'" class="tag deleted">deleted</span>
+              <span v-else-if="isNetUnchanged(row)" class="tag">net unchanged</span>
+              <template v-else>
+                <span v-if="bars.has(row.path)" class="stat" data-cy="changes-stat">
+                  <i class="a" :style="{ width: `${bars.get(row.path)}%` }"></i>
+                  <i class="d" :style="{ width: `${100 - (bars.get(row.path) ?? 0)}%` }"></i>
+                </span>
+                <span v-if="row.added || row.removed" class="counts">
+                  <span v-if="row.added" class="pos">+{{ row.added }}</span>
+                  <span v-if="row.removed" class="neg">−{{ row.removed }}</span>
+                </span>
+                <span v-if="!expandable(row)" class="tag quiet">{{ whyClosed(row) }}</span>
+              </template>
+            </span>
+          </button>
+          <div v-if="openDiff?.row.path === row.path" class="body">
+            <DiffBody
+              :source="openDiff.source"
+              :filename="row.path"
+              :banner="banner.text"
+              :banner-level="banner.level"
+            />
+          </div>
         </div>
-      </div>
 
-      <!--
+        <!--
         §3 · a change we know happened and were not told the contents of. ⚠️ ONE row for however many
         there were, with no path and no count — the numbers are on the row deliberately as a COUNT of
         occurrences, which is a thing we observed, and not as file counts, which we did not.
       -->
-      <div v-if="showUndisclosed" class="file">
-        <div class="row partial" data-cy="changes-under-disclosed">
-          <span></span>
-          <span class="st unknown">?</span>
-          <span class="path"><span class="name">content not reported</span></span>
+        <div v-if="showUndisclosed" class="file">
+          <div class="row partial" data-cy="changes-under-disclosed">
+            <span></span>
+            <span class="st unknown">?</span>
+            <span class="path"><span class="name">content not reported</span></span>
+          </div>
+          <p class="partial-note" data-cy="changes-under-disclosed-note">
+            {{ undisclosedLine }}; file names not reported.
+          </p>
         </div>
-        <p class="partial-note" data-cy="changes-under-disclosed-note">
-          {{ undisclosedLine }}; file names not reported.
-        </p>
       </div>
-    </div>
-  </section>
+    </section></CardSection
+  >
 </template>
 
 <style scoped>
