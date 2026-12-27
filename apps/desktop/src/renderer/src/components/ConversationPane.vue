@@ -109,6 +109,14 @@ function showPanel(tab: DrawerTab): void {
   if (!props.drawerOpen) emit('toggleDrawer')
 }
 
+async function showFiles() {
+  const session = props.record.sessionId
+  showPanel('changes')
+  await nextTick()
+  if (session === props.record.sessionId)
+    paneBody.value?.querySelector<HTMLElement>('[data-cy="drawer-tab-changes"]')?.focus()
+}
+
 async function showTaskSection(): Promise<void> {
   const conversation = props.record.sessionId
   showPanel(DEFAULT_TAB)
@@ -485,7 +493,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :plate="!theCardShowsTheAgent"
           @hand-back="emit('handBack')"
           @delete="emit('delete')"
-          @show-files="showPanel('changes')"
+          @show-files="showFiles"
           @toggle-drawer="emit('toggleDrawer')"
           @check-status="emit('checkStatus')"
         />
