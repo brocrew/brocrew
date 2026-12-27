@@ -1,4 +1,4 @@
-import { onScopeDispose, provide, reactive, type Ref } from 'vue'
+import { onMounted, onUnmounted, provide, reactive, type Ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import type { ResourceReader, ResourceRevealer } from '../lib/opening-a-document'
 import { shownKey, SHOWN_FILES, type ShownFailure, type ShownFile } from '../lib/shown-files'
@@ -31,8 +31,8 @@ export function provideShownFiles(
   const lookAgain = (): void => {
     for (const [id, failure] of failures) if (failure === 'gone') failures.delete(id)
   }
-  window.addEventListener('focus', lookAgain)
-  onScopeDispose(() => window.removeEventListener('focus', lookAgain))
+  onMounted(() => window.addEventListener('focus', lookAgain))
+  onUnmounted(() => window.removeEventListener('focus', lookAgain))
 
   provide(SHOWN_FILES, {
     get canOpen() {
