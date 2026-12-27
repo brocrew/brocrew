@@ -423,7 +423,6 @@ provide(WAITING_CORNER, {
   openRequest,
   openAgent: (slug) => openProfile(slug, 'settings'),
 })
-
 const { nativeDestination, finishNativeDestination, nextNativeDestination } =
   useDesktopAttentionNavigation(desktop, (target) => {
     place.value = target.kind === 'reminder' ? 'scheduled' : 'waiting'
@@ -557,6 +556,7 @@ onUnmounted(() => {
           />
           <WaitingOnYou
             v-else-if="surface === 'waiting'"
+            :native-queue="attention.lastRead.value"
             :native-destination="nativeDestination"
             @native-destination-opened="finishNativeDestination"
             @native-destination-missed="nextNativeDestination(false)"
