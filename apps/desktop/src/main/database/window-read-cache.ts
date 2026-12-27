@@ -437,7 +437,12 @@ class WindowReadCache {
   private theFirstFoldsBeingRead(kind: WindowReadQuery['kind']) {
     if (this.windowFoldKept !== undefined) return undefined
     const pending = this.windowPending
-    if (kind !== 'publication' && kind !== 'work-given-edges' && kind !== 'pieces-given') {
+    if (
+      kind !== 'publication' &&
+      kind !== 'work-given-edges' &&
+      kind !== 'work-under' &&
+      kind !== 'pieces-given'
+    ) {
       // A read of its own kind is already out: it is shared, below.
       if (
         (kind !== 'routes' && kind !== 'listing' && kind !== 'incidents') ||
