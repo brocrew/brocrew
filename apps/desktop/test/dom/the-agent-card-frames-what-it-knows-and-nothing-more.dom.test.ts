@@ -1,5 +1,4 @@
 import { withPaneFacts } from '../lib/pane-facts'
-import { userEvent } from 'vitest/browser'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
@@ -17,7 +16,7 @@ import { META, allTasks, drawerProps, mount, unmountAll, visible, type Mounted }
 /**
  * # ⚑ The agent card frames what it knows, and nothing more
  *
- * Check the bubble’s press and title; a turn with no words, fence, or clock; the dot before
+ * Check the dot before
  * the state word and on every chip; profile and folder details shown only when present; the
  * Current task box for the newest open piece; each section’s frame; and an Images tile’s
  * picture, press, and truncated name.
@@ -50,15 +49,6 @@ afterEach(() => {
 })
 
 /* ------------------------------------------------------------------ the conversation on screen */
-
-function stateOf(events: TranscriptEvent[], at: number) {
-  const state = createTranscript()
-  for (const event of events) applyEvent(state, event, at)
-  return state
-}
-
-const said = (text: string): TranscriptEvent =>
-  ({ type: 'assistant_message', text }) as unknown as TranscriptEvent
 
 /** ⚑ What a person reads: the element's words, whitespace collapsed. */
 const read = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
@@ -205,136 +195,13 @@ const paintedBy = (el: Element): string => getComputedStyle(el).backgroundColor
 
 /* ------------------------------------------------------------------ the bubble */
 
-describe('the bubble beside the plate says what the agent last said, and no more', () => {
-  it('⛔ a message that is not on screen draws a plain bubble with no press — the same message on screen is a button that shows it', async () => {
-    const state = stateOf([said('Checking the window states now.')], Date.now())
-
-    // ⚑ Off screen: the conversation shows an empty fold, so there is nowhere to scroll to.
-    const away: string[] = []
-    const off = panel(state, {
-      fromPane: { shown: createTranscript() },
-      onNavigate: (itemId: string) => away.push(itemId),
-    })
-    const plain = off.q('card-latest')
-    expect(visible(plain)).toBe(true)
-    expect(read(off.q('card-latest-words'))).toBe('Checking the window states now.')
-    expect(plain.getAttribute('role')).toBeNull()
-    expect(plain.getAttribute('tabindex')).toBeNull()
-    expect(plain.tabIndex).toBe(-1)
-    expect(plain.matches('button, a[href], input, select, textarea, summary')).toBe(false)
-    expect(plain.classList.contains('pressable')).toBe(false)
-    plain.click()
-    expect(away, 'a bubble with nowhere to go still navigated').toEqual([])
-    off.unmount()
-
-    // ⚑ THE PAIR — the same message, on screen: a button, and a press shows it.
-    const here: string[] = []
-    const on = panel(state, {
-      fromPane: { shown: state },
-      onNavigate: (itemId: string) => here.push(itemId),
-    })
-    const button = on.q('card-latest')
-    expect(read(on.q('card-latest-words'))).toBe('Checking the window states now.')
-    expect(button.getAttribute('role')).toBe('button')
-    expect(button.tabIndex).toBe(0)
-    expect(button.classList.contains('pressable')).toBe(true)
-    button.click()
-    expect(here).toEqual([button.dataset.item])
-    button.focus()
-    expect(document.activeElement).toBe(button)
-    await userEvent.keyboard('{Enter}')
-    expect(here).toEqual([button.dataset.item, button.dataset.item])
-    await userEvent.keyboard(' ')
-    expect(here).toEqual([button.dataset.item, button.dataset.item, button.dataset.item])
-    expect(state.items.find((item) => item.id === here[0])?.kind).toBe('assistant')
-  })
-
-  it('🔴 a turn with no words is passed over — the bubble says what the agent last SAID', () => {
-    const state = stateOf([said('The words that were said.')], Date.now())
-    const spoken = state.items[0]
-    expect(spoken?.kind, 'the first item is the message that was said').toBe('assistant')
-    // ⚑ A turn that only ran tools: an assistant item, newest of all, with nothing in it.
-    state.items.push({
-      kind: 'assistant',
-      id: 'assistant_tool_only',
-      text: '',
-      streaming: false,
-    })
-
-    const m = panel(state)
-    const bubble = m.q('card-latest')
-    expect(visible(bubble)).toBe(true)
-    expect(read(m.q('card-latest-words'))).toBe('The words that were said.')
-    expect(bubble.dataset.item).toBe(spoken!.id)
-    expect(bubble.dataset.item).not.toBe('assistant_tool_only')
-  })
-
-  it('🔴 a code fence is not read out — the bubble’s words leave its marks off and keep its lines', () => {
-    const m = panel(
-      stateOf([said('Run this:\n```ts\nconst x = 1\n```\nThen tell me.')], Date.now()),
-    )
-    const words = m.q('card-latest-words')
-    expect(visible(words)).toBe(true)
-    // ⚑ The lines the fence held are kept; the fence's own lines are not.
-    expect(words.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Run this: const x = 1 Then tell me.',
-    )
-    expect([...words.querySelectorAll('p')].map((one) => one.textContent)).toEqual([
-      'Run this:',
-      'Then tell me.',
-    ])
-    expect(words.querySelector('pre code')?.textContent).toBe('const x = 1\n')
-    expect(words.textContent).not.toContain('```')
-    expect(m.q('card-latest').title).toBe('Run this:\n```ts\nconst x = 1\n```\nThen tell me.')
-  })
-
-  it('🔴 a long message is cut at three lines, and the whole of it is on the bubble’s title', async () => {
-    const LONG =
-      'I went through every window state you asked about, one after the other, and took a picture of ' +
-      'each of them before touching anything else. Most of them look exactly as they did yesterday, ' +
-      'but the third one draws its header a few pixels lower than the mock does, and the fifth one ' +
-      'has lost its border entirely, so I have written both down for the team to read tomorrow.'
-    const long = panel(stateOf([said(LONG)], Date.now()))
-    await drawnReady()
-    const words = long.q('card-latest-words')
-    // ⚑ The card holds every word — it is the drawing that stops at three lines.
-    expect(read(words)).toBe(LONG)
-    assertClippedButTold(words, 'the bubble’s words', long.host)
-    // ⚠️ Not `lineCount`: it counts the lines the clamp cut away too.
-    const lineHeight = parseFloat(getComputedStyle(words).lineHeight)
-    expect(lineHeight).toBeGreaterThan(0)
-    expect(Math.round(words.getBoundingClientRect().height / lineHeight)).toBe(3)
-    expect(long.q('card-latest').title.replace(/\s+/g, ' ')).toBe(LONG)
-    long.unmount()
-
-    // ⚑ THE PAIR — a short sentence in the same bubble: not cut, one line, the title its own words.
-    const short = panel(stateOf([said('All tasks are on track.')], Date.now()))
-    await drawnReady()
-    const brief = short.q('card-latest-words')
-    expect(read(brief)).toBe('All tasks are on track.')
-    expect(cutsOf(brief, short.host)).toEqual([])
-    expect(Math.round(brief.getBoundingClientRect().height / lineHeight)).toBe(1)
-    expect(short.q('card-latest').title).toBe('All tasks are on track.')
-  })
-
-  it('⛔ a message the fold gave no time draws its words and no “ago” — with a time it says how long', () => {
-    // ⚑ No clock: the fold is handed no third argument, so the message has no time.
-    const clockless = createTranscript()
-    applyEvent(clockless, said('All tasks are on track.'))
-    const without = panel(clockless)
-    expect(visible(without.q('card-latest-words'))).toBe(true)
-    expect(read(without.q('card-latest-words'))).toBe('All tasks are on track.')
-    expect(without.all('card-latest-ago')).toHaveLength(0)
-    without.unmount()
-
-    // ⚑ THE PAIR — the same message with a time says how long ago.
-    const withClock = panel(stateOf([said('All tasks are on track.')], Date.now() - 5 * 60_000))
-    expect(read(withClock.q('card-latest-words'))).toBe('All tasks are on track.')
-    expect(read(withClock.q('card-latest-ago'))).toBe('5m ago')
-  })
+it('leaves the latest ordinary response in the transcript alone', () => {
+  const state = createTranscript()
+  applyEvent(state, { type: 'assistant_message', text: 'The menu is ready.' }, NOW)
+  const view = panel(state)
+  expect(view.q('session-bot').textContent).not.toContain('The menu is ready.')
+  expect(view.all('card-human-answer')).toHaveLength(0)
 })
-
-/* ------------------------------------------------------------------ the plate's words */
 
 describe('the dot and the words beside the plate are the agent’s own', () => {
   it('🔴 the dot before the word is the colour of the plate’s own priority, one token per state', () => {
@@ -503,6 +370,7 @@ describe('every chip says the state of the plate beside it', () => {
         ['sess_a', railRow({ needing: 'permission', being: 'live' }, 'Waiting')],
         ['sess_b', railRow({ doing: 'idle', being: 'live' }, 'Idle')],
       ]),
+      { tab: 'work' },
     )
     await drawnReady()
     // ⚑ With no screen above the drawer a chip is no button (`f1fa1e2e`): found by its conversation.
@@ -549,13 +417,28 @@ describe('every chip says the state of the plate beside it', () => {
     )
     await drawnReady()
 
+    const work = show(
+      answer({ children: walk([spawn('sess_a')], 'every-conversation-this-one-spawned') }),
+      createTranscript(),
+      null,
+      { tab: 'work' },
+    )
+    await drawnReady()
+    const images = show(
+      answer(),
+      made({ path: '/work/shots/state-a.png', prompt: 'picture 0' }),
+      null,
+      { tab: 'changes' },
+    )
     const sections = [
       { cy: 'card-task', title: 'Current task' },
       { cy: 'cast-sub-agents', title: 'Started here' },
-      { cy: 'panel-assets', title: 'Images' },
+      { cy: 'panel-assets', title: 'Generated images' },
     ]
     for (const one of sections) {
-      const box = m.q(one.cy)
+      const box = (one.cy === 'cast-sub-agents' ? work : one.cy === 'panel-assets' ? images : m).q(
+        one.cy,
+      )
       // ⚑ A drawn section — its title is read first, so the frame below belongs to it.
       expect(read(box.querySelector('.title')!), `${one.cy}’s title`).toBe(one.title)
       expect(visible(box)).toBe(true)
@@ -573,11 +456,14 @@ describe('every chip says the state of the plate beside it', () => {
 describe('an Images tile draws its picture at 4:3, and tells what a press does', () => {
   it('🔴 a tile draws its picture at 4:3, says what a press does with no prompt, and tells its cut name on a title', async () => {
     const NAME = 'the-screenshot-of-the-state-that-looked-wrong-first-in-the-morning.png'
-    const m = panel(
+    const m = show(
+      answer(),
       made({ path: `/work/shots/${NAME}` }, { path: '/work/shots/short.png', prompt: 'picture 1' }),
-      { who: 'Ana' },
-      900,
+      null,
+      { tab: 'changes' },
     )
+    m.q('panel-assets').querySelector<HTMLButtonElement>('.head > button')!.click()
+    await drawnReady()
     const tiles = m.all('panel-asset')
     expect(tiles).toHaveLength(2)
     const [long, short] = tiles as [HTMLElement, HTMLElement]
