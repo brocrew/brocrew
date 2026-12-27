@@ -613,7 +613,7 @@ describe('transcript fold', () => {
         },
         adds: 0,
       },
-      // What an agent showed stands with its answer, and is no row of its own.
+      // What an agent showed stands with its answer; without one before it, it makes a row.
       {
         event: {
           type: 'document_shown',
