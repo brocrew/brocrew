@@ -296,7 +296,6 @@ describe('541 §1 · the roster answers for every text on this tab, and for noth
     }
 
     expect(m.q('files-changes').querySelector('.count')?.textContent).toBe('(14)')
-    expect(m.all('changes-files')).toHaveLength(0)
   })
 
   /**
@@ -552,7 +551,6 @@ describe('541 §4 · what the tab reads when there is nothing in it', () => {
     const empty = m.q('changes-empty')
 
     expect(words(m.q('changes-empty'))).toContain('No edits yet.')
-    expect(m.all('changes-files'), 'an empty tab drew a count').toHaveLength(0)
 
     const reading = tokenPx(ROLE_SIZE.prose, panel)
     for (const hook of ['.says'] as const) {

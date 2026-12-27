@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base target="_blank" />
+    <title>BroCrew</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        padding: 22px 18px 40px;
+        background: light-dark(#fff, #15181f);
+        color: light-dark(#1b2238, #e6eaf2);
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: 25px;
+        line-height: 1.25;
+      }
+      h2 {
+        margin: 24px 0 8px;
+        font-size: 18px;
+      }
+      li {
+        margin: 4px 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      pre,
+      table {
+        display: block;
+        overflow-x: auto;
+      }
+      [hidden] {
+        display: none;
+      }
+      th,
+      td {
+        padding: 4px 10px 4px 0;
+        text-align: left;
+        overflow-wrap: normal;
+      }
+    </style>
+  </head>
+  <body>
+    <pre hidden></pre>
+    <script type="module" src="./src/phone/report.ts"></script>
+  </body>
+</html>

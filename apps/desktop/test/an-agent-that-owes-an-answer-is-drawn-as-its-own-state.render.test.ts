@@ -202,11 +202,9 @@ describe('§6 · the agent card still shows a schedule under *owes*', () => {
   it('Agent keeps the schedule without a second avatar or status', async () => {
     const owing = visible(await cardOf({ doing: 'idle', owes: [ADA], scheduled: true }, OWES_ONE))
     expect(owing).toContain('data-cy="session-bot-name"')
-    expect(owing).not.toContain('data-cy="session-bot-word"')
     expect(owing).toContain('data-cy="schedule-open-j1"')
 
     const idle = visible(await cardOf({ doing: 'idle', scheduled: true }, { is: 'idle' }))
     expect(idle).not.toContain('data-cy="schedule-open-j1"')
-    expect(idle).not.toContain('data-cy="session-bot-word"')
   })
 })

@@ -8,7 +8,8 @@ import {
   MAX_MESSAGE_PATHS,
   type MessagePath,
 } from '../../../shared/runtime-ipc'
-import { answerFor, fileManagerWord, pressFailedWords, type PathCalls } from '../lib/message-paths'
+import { answerFor, pressFailedWords, type PathCalls } from '../lib/message-paths'
+import { fileManagerHere } from '../lib/this-computer'
 import { escaped } from '../lib/named-in-a-reply'
 import {
   LINK_COPY_ATTRIBUTE,
@@ -70,16 +71,14 @@ export function useClientMessagePaths(
   )
 }
 
-/** What a pane adds for a conversation on a server. */
+/** What a pane adds: for a conversation on a server, and in a browser. */
 interface ServerPaths {
   /** Whether its server is away. Once it is back, what it could not answer is asked again. */
   readonly away?: () => boolean
   /** Opens the copy of a server's file, kept under this id. */
   readonly open?: (resourceId: string) => void
-}
-
-function fileManagerHere(): string {
-  return fileManagerWord(typeof navigator === 'undefined' ? '' : navigator.platform)
+  /** A web link stays the link it is, which a phone's browser opens beside the page. */
+  readonly plainLinks?: boolean
 }
 
 /**
@@ -108,7 +107,11 @@ export function useMessagePaths(
     if (here === null) return null
     const session = itsId.value
     const away = itsServerIsAway.value
-    const words: PathWords = { canOpen: here.open !== null, fileManager }
+    const words: PathWords = {
+      canOpen: here.open !== null,
+      fileManager,
+      plainLinks: onServer.plainLinks,
+    }
     const known = (text: string): MessagePath | undefined => answers.get(keyOf(session, text))
 
     const settle = (texts: readonly string[], said: readonly MessagePath[]): void => {

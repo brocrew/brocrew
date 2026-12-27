@@ -30,7 +30,6 @@ import ImageViewer from './ImageViewer.vue'
 import { usePanelPreview } from '../composables/usePanelPreview'
 import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
 import FilesLibraryProvenance from './FilesLibraryProvenance.vue'
-import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
 import { provideShownFiles } from '../composables/useShownFiles'
 import ChildWorkViewer from './ChildWorkViewer.vue'
 import ToolAnswerViewer from './ToolAnswerViewer.vue'
@@ -55,6 +54,7 @@ import { DISCONNECTED_BLOCK } from '../lib/send-refusals'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import SessionHeader from './SessionHeader.vue'
 import SessionShelf from './SessionShelf.vue'
+import TaskTree from './TaskTree.vue'
 import TranscriptView from './TranscriptView.vue'
 import { onAServer } from '@brobot2/shared'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
@@ -323,22 +323,18 @@ if (props.desktopActions !== false) {
   )
 }
 
-const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
 const shownHere = provideShownFiles(
   props,
-  computed(() => (preview.available.value ? preview : documentOverlay.value)),
+  computed(() => (preview.available.value ? preview : null)),
 )
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
-const messagePaths = useClientMessagePaths(
-  () => props.record.sessionId,
-  () => props.desktopActions !== false,
-  {
-    away,
-    open: (resourceId) => void openResource(resourceId),
-  },
-)
+const messagePaths = useClientMessagePaths(() => props.record.sessionId, undefined, {
+  away,
+  open: (resourceId) => void openResource(resourceId),
+  plainLinks: props.desktopActions === false,
+})
 
 async function openResource(resourceId: string): Promise<void> {
   // The tree or card row, when either lists this resource, gives the viewer its header details.
@@ -349,7 +345,6 @@ async function openResource(resourceId: string): Promise<void> {
       : null) ??
     null
   if (preview.available.value) await preview.open(resourceId, row)
-  else await documentOverlay.value?.open(resourceId, row)
 }
 
 function openImage(file: { path?: string; prompt?: string }) {
@@ -820,6 +815,16 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           @interrupt="emit('interrupt')"
           @update:draft="(text) => emit('update:draft', text)"
         />
+        <template #tasks="{ active }">
+          <TaskTree
+            :conversation="props.record.sessionId"
+            :title="props.identity?.title ?? null"
+            :profile="props.record.meta?.profileId ?? null"
+            :identities="props.identities ?? null"
+            :active="active"
+            :revision="props.taskPageSource?.revision ?? 0"
+          />
+        </template>
         <template #waiting><slot name="waiting" /></template>
       </ConversationMain>
 
@@ -834,7 +839,6 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :session="props.record.meta"
         :state="control"
         :session-ref="control.ref"
-        :status="control.status"
         :capabilities="props.capabilities"
         :waiting="waitingOnYou"
         :work="props.work ?? null"
@@ -911,16 +915,6 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         @close="overlays.readingOutput = null"
       />
     </OverlayHost>
-
-    <!-- The shared document overlay uses this conversation for its open resource scope. -->
-    <CanonicalDocumentOverlay
-      v-if="!preview.available.value"
-      ref="documentOverlay"
-      :read="props.onReadResource"
-      :draw="props.onDrawResource"
-      :reveal="props.onRevealResource"
-      :scope="props.record.sessionId"
-    />
 
     <OverlayHost
       v-if="overlays.inputsOpen"

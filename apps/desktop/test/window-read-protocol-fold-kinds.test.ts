@@ -19,18 +19,12 @@ const askedOnly = [
   ['reconciliation-folds', { holders: [] }],
   ['work-given', { sessionId: 'fictional' }],
   ['work-given-edges', { sessionId: 'fictional' }],
-  ['work-under', { piece: 'fictional', list: 'open', limit: 20 }],
+  ['work-under', { level: 'under', of: 'fictional', list: 'open', limit: 20 }],
   ['pieces-given', { givers: ['fictional'] }],
   ['board-given', { givers: ['fictional'], listing: 'open', limit: 20, kept: [] }],
   ['files', { sessionId: 'fictional', givers: [] }],
   ['link-state', { nameNeeded: false, sessionId: 'fictional', represented: [] }],
-] as const
-const noToken = [
-  ['reconciliation-owners', {}],
-  ['schedule-evidence', { sessionId: 'fictional' }],
-  ['activity', { from: 0, to: 1 }],
   ['forest-nodes', { conversations: ['fictional'], drawn: [], hidden: [] }],
-  ['target-history', { sessionId: 'fictional', target: { kind: 'brief', label: 'W1.1' } }],
   [
     'forest',
     {
@@ -43,6 +37,12 @@ const noToken = [
       },
     },
   ],
+] as const
+const noToken = [
+  ['reconciliation-owners', {}],
+  ['schedule-evidence', { sessionId: 'fictional' }],
+  ['activity', { from: 0, to: 1 }],
+  ['target-history', { sessionId: 'fictional', target: { kind: 'brief', label: 'W1.1' } }],
 ] as const
 
 const query = (kind: string, fields: object, reuse?: object): WindowReadQuery =>
@@ -59,7 +59,7 @@ it('a query takes a fold token exactly when its wire shape has a reuse field', (
   }
 })
 
-it('the worker keeps the folds of five kinds always and of eight only when it is handed a token', () => {
+it('the worker keeps the folds of five kinds always and of ten only when it is handed a token', () => {
   for (const [kind, fields] of kept) {
     expect(keepsFoldsWithoutAToken(kind), kind).toBe(true)
     expect(keepsFolds(query(kind, fields)), kind).toBe(true)

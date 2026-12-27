@@ -96,14 +96,12 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
     const middle = sessionPanel(states['agents, nothing waiting'])
     expect(middle.waiting).toBe(0)
     expect(middle.agents.length).toBeGreaterThan(0)
-    expect(middle.empty).toBe(false)
 
     for (const [name, state] of Object.entries(states)) {
       const html = await render(state, { facets, who: 'project-manager' })
       const block = botBlock(html)
       expect(block, name).toContain('>project-manager<')
       expect(block, name).not.toContain('data-cy="agent-state"')
-      expect(block, name).not.toContain('data-cy="session-bot-word"')
 
       // ⚠️ **"It does not scroll away" is structural, and this is the assertion for it.** The block
       // opens BEFORE the scroll container does, so it is a sibling above it and there is no scroll

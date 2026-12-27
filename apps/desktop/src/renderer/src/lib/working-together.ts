@@ -13,7 +13,6 @@ import {
 import { sessionFacets, type AgentFacets } from './agent-state'
 import { agoWords } from './clock'
 import { workReading, type WorkReading } from './work-report'
-import { unreadSays } from './rows-unread'
 import { A_PERSON_ADDRESSED } from './outgoing-card'
 
 /**
@@ -151,8 +150,6 @@ export interface WorkingTogetherView {
   readonly others: readonly CastCard[]
   /** 🔴 **631 · the work this conversation was GIVEN** — the agent card's *Current task*. */
   readonly taken: readonly CastTask[]
-  /** 🔴 **678 · F-R18a — the same sentence for the taken-in walk**, under *Current task*. */
-  readonly tookInShort: string | null
   /** Show age only for a reading kept after a failed refresh. Use the aggregate’s completion time. */
   readonly asOf: string | null
 }
@@ -226,11 +223,6 @@ export function workingTogetherView(input: WorkingTogetherInput): WorkingTogethe
     'every-conversation-this-one-spawned',
     reading.answered,
   )
-  const tookIn = coverageOf(
-    read.workTakenIn,
-    'every-piece-of-work-this-one-was-given',
-    reading.answered,
-  )
 
   // Key activity once for the whole band, from this relationship reading's own refinement.
   const atWork = atWorkOf(reading)
@@ -261,7 +253,6 @@ export function workingTogetherView(input: WorkingTogetherInput): WorkingTogethe
     taken: read.workTakenIn.rows.map((row) =>
       taskGivenToThisOne(row, input.identities, parent, read.readAt),
     ),
-    tookInShort: unreadSays(tookIn.short, tookIn.skipped),
     // ⛔ **Folded here and not in the component**: a derivation written inside an SFC is reachable
     // by no mutation row.
     asOf: reading.answered ? null : agoWords(read.readAt, input.now),

@@ -730,10 +730,8 @@ describe('§8 · the pane draws no empty answer, and every word of the band is o
     // ⚑ an answered band says no age, however old: it is read again on every move of its
     // work (D-033). The age line, kept after a refusal, is drawn in the open — see the age test.
     expect(m.all('cast-age')).toHaveLength(0)
-    // `cast-covers` and `cast-parent-empty` are absent from the whole mounted drawer. Keep
-    // inverted assertions so neither explanation can reappear inside a disclosure elsewhere;
-    // a sentence absent from the tree cannot be hidden behind a press.
-    expect(m.all('cast-covers'), 'the coverage paragraph came back').toHaveLength(0)
+    // `cast-parent-empty` is absent from the whole mounted drawer, so it can't reappear inside a
+    // disclosure elsewhere: a sentence absent from the tree cannot be hidden behind a press.
     expect(m.all('cast-parent-empty'), 'the parent sentence came back').toHaveLength(0)
     expect(m.host.textContent).not.toContain(NOBODY_IN_THIS_APP_SPAWNED_IT)
     expect(m.host.textContent).not.toContain('recorded as having been spawned by this one')

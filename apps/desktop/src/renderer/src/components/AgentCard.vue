@@ -51,11 +51,9 @@ import {
   isRedline,
   percentText,
 } from '../lib/context-meter'
-import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 import type { PanelEntry, SessionPanel as SessionPanelView } from '../lib/session-panel'
 import type { PlanItem } from '../lib/transcript'
 import { isVisibleIn } from '../lib/transcript-mode'
-import { briefsOf } from '../lib/piece-briefs'
 
 import HumanAnswerDialog from './HumanAnswerDialog.vue'
 import type { CastTask } from '../lib/working-together'
@@ -71,13 +69,10 @@ import AgentBookButton from './AgentBookButton.vue'
 import CardApproval from './CardApproval.vue'
 import AgentState from './AgentState.vue'
 import RunningNowCard from './RunningNowCard.vue'
-import CardEmpty from './CardEmpty.vue'
 import CardSection from './CardSection.vue'
 import CurrentRulesSection from './CurrentRulesSection.vue'
 import RunFigures from './RunFigures.vue'
 import SessionBot from './SessionBot.vue'
-import ConversationTaskCounts from './ConversationTaskCounts.vue'
-import TaskList from './TaskList.vue'
 import ConversationTasks from './ConversationTasks.vue'
 import { useConversationTaskPage } from '../composables/useConversationTaskPage'
 import ConversationTitleHistory from './ConversationTitleHistory.vue'
@@ -106,18 +101,14 @@ const props = defineProps<{
   who?: string
   profile?: string | null
   /**
-   * ⚑ The work given TO this agent, oldest first. ⛔ **Absent is *not read yet***, never *none*: the
-   * Current task box then says nothing has been read rather than *No current task*.
+   * ⚑ The work given TO this agent, oldest first: the names and states the task page's rows borrow.
    */
   tasks?: readonly CastTask[]
   /**
-   * 🔴 **UI-008 · F051 — the work a PERSON gave this agent's conversation: its root** — drawn first
-   * in *Current task*, for the person and never a press; `null` or absent where it owns none.
-   * ⚠️ Drawn with {@link tasks}, once its walk has been read: the box says one thing at a time.
+   * 🔴 **UI-008 · F051 — the work a PERSON gave this agent's conversation: its root** — counted for
+   * "All tasks"; `null` or absent where it owns none.
    */
   root?: WorkThatNamesIt | null
-  /** ⚑ `rows-unread.ts`' sentence for the walk behind {@link tasks}, when it could not read rows. */
-  tasksShort?: string | null
   /** ⚑ `false` where no caller can act on a press, so the task lines draw none (`118`). */
   canOpen: boolean
   /** ⚑ What this window's transcript of the agent says is open. */
@@ -130,7 +121,7 @@ const props = defineProps<{
   /** ⚑ The card that fills the panel: parts 1–2 stay, part 3 and the slot scroll. */
   scrolls?: boolean
   /**
-   * Pass the facts and actions folded by `useAgentPanel` together: run strip and task counts. When absent, draw none of them.
+   * What `useAgentPanel` holds: the run strip and the two popups. When absent, draw none of them.
    */
   agent?: AgentPanelActs
   /**
@@ -161,7 +152,7 @@ const emit = defineEmits<{
 }>()
 
 /** ⚑ The folder and the run strip, from the v3 fold — nothing where it was not handed. */
-const run = computed(() => props.agent?.panel.value.run ?? null)
+const run = computed(() => props.agent?.run.value ?? null)
 const NOT_SAID = { value: null, why: 'Not reported yet.' } as const
 const picker = ref<InstanceType<typeof ModelPicker> | null>(null)
 const mayPick = computed(() => props.modelPick?.changeable.value === true)
@@ -187,7 +178,6 @@ function openThePicker(event: MouseEvent, at: 'model' | 'effort'): void {
   const button = event.currentTarget
   if (button instanceof HTMLElement) picker.value?.openedFrom(button, at)
 }
-const counts = computed(() => props.agent?.panel.value.taskCounts ?? null)
 const taskPage = useConversationTaskPage(
   () => props.fromPane?.taskPageSource,
   () => props.conversation,
@@ -201,16 +191,12 @@ const saveRules = computed(() => {
 })
 /** ⚑ Every piece "All tasks" lists: the work given to it, and the root a person gave. */
 const allTasks = computed(() => {
-  if (!props.fromPane?.taskPageSource)
-    return (counts.value?.all ?? 0) + (root.value === null ? 0 : 1)
   const held = taskPage.page.value?.counts
   const hasRoot = taskPage.page.value?.current?.kind === 'root' || root.value !== null
   return held ? held.active + held.open + held.closed + Number(hasRoot) : null
 })
-const showAllTasks = computed(() =>
-  props.fromPane?.taskPageSource
-    ? props.agent !== undefined && (allTasks.value === null || allTasks.value > 0)
-    : (allTasks.value ?? 0) > (hasOpenTask.value ? 1 : 0),
+const showAllTasks = computed(
+  () => props.agent !== undefined && (allTasks.value === null || allTasks.value > 0),
 )
 
 // Current reasons keep the listed jobs visible even when automatic starts leave the state idle.
@@ -236,16 +222,6 @@ const tasks = computed(() =>
     return { ...one, piece: { ...one.piece, reading } }
   }),
 )
-// ⚑ **UI-008 · a root is open for as long as its conversation is** — it never ends (R1).
-const hasTasks = computed(
-  () => props.tasks !== undefined && (props.tasks.length > 0 || root.value !== null),
-)
-const hasOpenTask = computed(
-  () => root.value !== null || (props.tasks?.some((one) => one.piece.open) ?? false),
-)
-
-const briefs = computed(() => briefsOf(props.state))
-
 const checklist = computed(() =>
   props.state.items.find(
     (item): item is PlanItem => item.kind === 'plan' && item.id === props.panel.todo?.itemId,
@@ -491,7 +467,6 @@ const sections = computed(() => {
           <span data-cy="cast-taken-heading">Current task</span>
         </template>
         <!-- ⚑ **v3's "All tasks (n) →"**: the current piece alone until it is pressed. -->
-        <!-- ⛔ Offered wherever a piece is not already shown: the current one is, the rest are not. -->
         <template v-if="showAllTasks" #action>
           <button
             type="button"
@@ -501,17 +476,10 @@ const sections = computed(() => {
             @click="props.agent?.openTasks()"
           >
             All tasks
-            <span
-              v-if="!props.fromPane?.taskPageSource && allTasks !== null"
-              class="text-action-count"
-            >
-              ({{ allTasks }})
-            </span>
             <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
           </button>
         </template>
         <ConversationTasks
-          v-if="props.fromPane?.taskPageSource"
           :page="taskPage.page.value"
           :pending="taskPage.pending.value"
           :error="taskPage.error.value"
@@ -520,38 +488,6 @@ const sections = computed(() => {
           @more="taskPage.showMore"
           @open-conversation="(conversation) => emit('openConversation', conversation)"
         />
-        <template v-else>
-          <!-- ⛔ **Not read yet is not *no task*** — before the work given to this agent has been read,
-             the box says so rather than claiming there is none (`641` §5.5's rule, and the state a
-             selected agent's card is in between its selection and its read, UI-006). -->
-          <p v-if="props.tasks === undefined" class="task-unread" data-cy="card-task-unread">
-            Nothing has been read about its work yet.
-          </p>
-          <CardEmpty
-            v-else-if="!hasOpenTask"
-            icon="#i-check"
-            says="No current task"
-            hint="Work given to this agent appears here."
-            data-cy="card-task-empty"
-          />
-          <TaskList
-            :conversation="props.conversation"
-            v-if="hasTasks"
-            data-cy="cast-taken"
-            :tasks="tasks!"
-            mode="current"
-            :root="root"
-            :can-open="props.canOpen"
-            :briefs="briefs"
-            @open-conversation="(conversation) => emit('openConversation', conversation)"
-          />
-          <ConversationTaskCounts v-if="counts && counts.all > 0" :counts="counts" />
-          <!-- 🔴 **678 · F-R18a** — the walk behind it counted rows it could not read. -->
-          <p v-if="props.tasksShort" class="bb-note-box" data-cy="cast-taken-short">
-            <strong>{{ ROWS_UNREAD_LEAD }}</strong>
-            {{ props.tasksShort }}
-          </p>
-        </template>
         <ConversationTitleHistory
           v-if="props.fromPane?.titleHistory && props.conversation"
           :source="props.fromPane?.titleHistory"
