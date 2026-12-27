@@ -1,0 +1,35 @@
+name: Transcript row comparison
+on:
+  push:
+    branches: [measure-transcript-row-arrivals]
+permissions:
+  contents: read
+jobs:
+  measurement:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BROCREW_RELEASE_BUILD: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Measure transcript in built Electron
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/transcript-measurement"
+          mkdir -p "$scratch/kit" "$scratch/evidence"
+          cp walk-transcript/drive.mjs "$scratch/kit/"
+          npm install --prefix "$scratch/kit" --no-audit --no-fund playwright-core@1.56.1
+          cp walk-transcript/fixture.ts apps/desktop/src/renderer/src/main.ts
+          git show -s --format='%H %T %P' HEAD^ | tee "$scratch/evidence/product-source.txt"
+          pnpm run build > "$scratch/evidence/build.log" 2>&1 || { tail -45 "$scratch/evidence/build.log"; exit 1; }
+          xvfb-run -a -s '-screen 0 1600x1000x24' node "$scratch/kit/drive.mjs" "$GITHUB_WORKSPACE" "$scratch/evidence" "$scratch/home" | tee "$scratch/evidence/walk.log"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcript-measurement
+          path: ${{ runner.temp }}/transcript-measurement/evidence
+          retention-days: 7
