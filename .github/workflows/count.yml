@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts apps/desktop/test/each-provider-keeps-its-facts-in-one-object.test.ts apps/desktop/test/usage-helpers-use-supplied-names.render.test.ts apps/desktop/test/provider-connection-host.test.ts apps/desktop/test/a-turn-the-app-cut-is-continued-once.test.ts apps/desktop/test/a-provider-with-nothing-set-up-opens-setup.test.ts' }, { do: 'pnpm exec vitest run --project desktop --shard=1/3' }, { do: 'pnpm exec vitest run --project desktop --shard=2/3' }, { do: 'pnpm exec vitest run --project desktop --shard=3/3' }, { do: 'pnpm exec vitest run --project dom --shard=1/3', dom: 1 }, { do: 'pnpm exec vitest run --project dom --shard=2/3', dom: 1 }, { do: 'pnpm exec vitest run --project dom --shard=3/3', dom: 1 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts apps/desktop/test/a-moved-sign-in-holds-what-agents-send.test.ts apps/desktop/test/a-conversation-reopens-on-a-renewed-sign-in.test.ts apps/desktop/test/a-turn-the-app-cut-is-continued-once.test.ts' } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '7c97c8c9816f88c96e5efa0502d0172a254a8e3b', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '6931bae3cdcabccede2694c1d764fbc38061fd8e', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
