@@ -176,3 +176,20 @@ it('uses the local day after a zone change and marks only what arrived after the
     ['doc_new', null],
   ])
 })
+
+it('does not count the clock ticking on an open, unattended Files list as another visit', async () => {
+  const w = windowWithFiles(() => [older, fresh])
+  w.enter()
+  await expect.poll(w.marks).toEqual([
+    ['doc_old', null],
+    ['doc_new', null],
+  ])
+  vi.setSystemTime(initial + 600_000)
+  w.documents().attention.seen(false)
+  vi.setSystemTime(initial + day)
+  w.documents().attention.seen(false)
+  await expect.poll(w.marks).toEqual([
+    ['doc_new', 'New'],
+    ['doc_old', null],
+  ])
+})

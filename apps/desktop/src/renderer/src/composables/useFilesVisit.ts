@@ -2,18 +2,19 @@ import { onMounted, onScopeDispose, watch } from 'vue'
 import { theZoneReadNow } from '../../../shared/local-time'
 
 /** Record visits only while the Files list is displayed in the foreground. */
-export function useFilesVisit(isVisible: () => boolean, seen: (leaving?: boolean) => void): void {
+export function useFilesVisit(isVisible: () => boolean, seen: (interacted: boolean) => void): void {
   let front = false
   let timer: ReturnType<typeof setInterval> | undefined
-  const check = () => {
-    if (front && isVisible() && document.visibilityState !== 'hidden') seen()
+  const check = (interacted: boolean) => {
+    if (front && isVisible() && document.visibilityState !== 'hidden') seen(interacted)
   }
+  const visit = () => check(true)
+  const dayMayHaveChanged = () => check(false)
   const focus = () => {
     front = true
-    check()
+    visit()
   }
   const blur = () => {
-    if (front && isVisible()) seen(true)
     front = false
   }
   const visibility = () => {
@@ -24,23 +25,21 @@ export function useFilesVisit(isVisible: () => boolean, seen: (leaving?: boolean
     front = document.hasFocus()
     window.addEventListener('focus', focus)
     window.addEventListener('blur', blur)
-    window.addEventListener('pagehide', blur)
+    window.addEventListener('pointerdown', visit)
+    window.addEventListener('keydown', visit)
     document.addEventListener('visibilitychange', visibility)
-    // A suspended window can wake in a different calendar day without a focus event.
-    timer = setInterval(check, 15_000)
-    check()
+    // Roll the day after sleep or while open, without counting a timer as a visit.
+    timer = setInterval(dayMayHaveChanged, 15_000)
+    visit()
   })
-  watch(isVisible, (visible, before) => {
-    if (visible) check()
-    else if (front && before) seen(true)
-  })
-  watch(theZoneReadNow, check)
+  watch(isVisible, visit)
+  watch(theZoneReadNow, dayMayHaveChanged)
   onScopeDispose(() => {
-    blur()
     clearInterval(timer)
     window.removeEventListener('focus', focus)
     window.removeEventListener('blur', blur)
-    window.removeEventListener('pagehide', blur)
+    window.removeEventListener('pointerdown', visit)
+    window.removeEventListener('keydown', visit)
     document.removeEventListener('visibilitychange', visibility)
   })
 }
