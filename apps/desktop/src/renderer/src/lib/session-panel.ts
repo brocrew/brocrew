@@ -1,14 +1,4 @@
-import {
-  NEEDING_NOUN,
-  NEEDINGS,
-  subAgentFacets,
-  summonsAttention,
-  workflowRunFacets,
-  type AgentFacets,
-  type Needing,
-} from './agent-state'
-import { BACKGROUND_WORD } from './background-work'
-import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
+import { subAgentFacets, workflowRunFacets, type AgentFacets } from './agent-state'
 import { pathTail } from '../../../shared/path-tail'
 import { cardHomes, isAwaitingAnswer, type PlanItem, type TranscriptState } from './transcript'
 
@@ -56,68 +46,6 @@ export interface SessionPanel {
   waiting: number
   /** Waiting cards this app never routed. */
   unrouted: number
-  /** Assets, background work and schedules do not count. */
-  empty: boolean
-  stillRunning: boolean
-  /** False when background work is known only by its dropped count. */
-  runningNamed: boolean
-  scheduled: boolean
-}
-
-function orList(words: readonly string[]): string {
-  const last = words[words.length - 1]
-  // Returns a word so an empty set still makes a sentence.
-  if (last === undefined) return 'nothing'
-  if (words.length === 1) return last
-  return `${words.slice(0, -1).join(', ')} or ${last}`
-}
-
-export const WHAT_THIS_COLUMN_COUNTS: readonly Needing[] = NEEDINGS.filter(summonsAttention)
-
-/** Says "on a card here" because a question asked in prose has no card. */
-export const NOTHING_OPEN_HEAD = `No ${orList(
-  WHAT_THIS_COLUMN_COUNTS.map((needing) => NEEDING_NOUN[needing]),
-)} are on a card here`
-
-export const PANEL_EMPTY_WORDS = {
-  quiet: {
-    head: NOTHING_OPEN_HEAD,
-    // Given work is on the Work tab, not here.
-    body: 'Running sub-agents, workflows and checklists also show here.',
-  },
-  running: {
-    head: NOTHING_OPEN_HEAD,
-    body: `Work ${BACKGROUND_WORD.running} is listed above the composer.`,
-  },
-  /** Report work without pointing to a list when the provider supplied no listable rows. */
-  unnamed: {
-    head: NOTHING_OPEN_HEAD,
-    body: `Background work is ${BACKGROUND_WORD.running}. No details.`,
-  },
-  /** A schedule may be known only by its dropped count, so this promises no rows. */
-  scheduled: {
-    head: NOTHING_OPEN_HEAD,
-    body: 'This conversation has work scheduled — the schedule is above the composer.',
-  },
-  gaveWork: {
-    head: NOTHING_OPEN_HEAD,
-    body: 'Given work is on the “Work” tab.',
-  },
-} as const
-
-/** gaveWork comes from the caller: this conversation's items cannot show it. */
-export function panelEmptyWords(
-  panel: Pick<SessionPanel, 'stillRunning' | 'runningNamed' | 'scheduled'>,
-  gaveWork = false,
-): {
-  head: string
-  body: string
-} {
-  if (panel.stillRunning) {
-    return panel.runningNamed ? PANEL_EMPTY_WORDS.running : PANEL_EMPTY_WORDS.unnamed
-  }
-  if (panel.scheduled) return PANEL_EMPTY_WORDS.scheduled
-  return gaveWork ? PANEL_EMPTY_WORDS.gaveWork : PANEL_EMPTY_WORDS.quiet
 }
 
 export function sessionPanel(state: TranscriptState): SessionPanel {
@@ -204,10 +132,6 @@ export function sessionPanel(state: TranscriptState): SessionPanel {
     todo,
     waiting,
     unrouted,
-    empty: waiting === 0 && agents.length === 0 && workflows.length === 0 && todo === null,
-    stillRunning: somethingRunning(state.background),
-    runningNamed: state.background.running.length > 0,
-    scheduled: scheduleHeld(state.schedule),
   }
 }
 

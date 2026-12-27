@@ -46,6 +46,7 @@ const SURFACE_OF_PLACE = {
   away: 'away',
   new: 'launcher',
   sessions: 'sessions',
+  files: 'files',
   reading: 'reading',
   // Tools and Providers are Settings tabs, reached by their own words too.
   tools: 'settings',

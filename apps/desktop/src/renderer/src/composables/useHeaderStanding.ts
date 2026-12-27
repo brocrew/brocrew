@@ -1,8 +1,24 @@
 import { computed, onScopeDispose, ref } from 'vue'
-import { standingOf, standingWord, STANDING_LABEL, STANDING_TONE } from '../lib/agent-state'
+import {
+  plateWord,
+  standingOf,
+  standingWord,
+  STANDING_LABEL,
+  STANDING_TONE,
+} from '../lib/agent-state'
 import { capitalise } from '../lib/agent-state-parts/standing'
 import { stillThinkingSays } from '../lib/still-thinking'
 import type { SessionHeaderProps } from '../lib/session-header-props'
+import type { AgentState } from '../../../shared/agent-state-contracts'
+import { numberCalled } from '../../../shared/piece-called'
+
+/** The state with only the numbers of whom it waits on: the header's line has little room. */
+function briefly(state: AgentState | undefined): AgentState | undefined {
+  if (state?.is === 'waiting-on-an-answer') return { ...state, from: numberCalled(state.from) }
+  if (state?.is !== 'waiting-on-a-worker') return state
+  const [first, ...more] = state.on
+  return { ...state, on: [numberCalled(first), ...more.map(numberCalled)] }
+}
 
 /**
  * The header's standing and the provider's silence (moved out of `SessionHeader.vue` unchanged).
@@ -38,6 +54,11 @@ export function useHeaderStanding(
       ? capitalise(standingWord(props.facets, props.state))
       : undefined,
   )
+  const briefWait = computed(() =>
+    namedWait.value === undefined
+      ? undefined
+      : capitalise(standingWord(props.facets, briefly(props.state))),
+  )
   const holderWait = computed(() => (standing.value === 'idle' ? (props.ownWait ?? null) : null))
   const statusLabel = computed(() =>
     props.facets.being === 'starting'
@@ -45,15 +66,26 @@ export function useHeaderStanding(
       : (props.providerLimit?.word ??
         onPurpose.value?.says ??
         (holderWait.value === null
-          ? (namedWait.value ?? STANDING_LABEL[standing.value])
-          : capitalise(holderWait.value.word))),
+          ? (briefWait.value ?? STANDING_LABEL[standing.value])
+          : capitalise(holderWait.value.brief))),
   )
-  const statusDetail = computed(
+  // Keep the detail that used to sit under the panel avatar, including names and wake times.
+  const statusDetail = computed(() => {
+    if (props.providerLimit) return props.providerLimit.detail
+    if (onPurpose.value) return onPurpose.value.whole
+    if (holderWait.value) return holderWait.value.detail
+    if (namedWait.value) return namedWait.value
+    if (props.facets.being === 'starting') return undefined
+    const word = plateWord(props.facets, props.state)
+    return capitalise(word) === statusLabel.value ? undefined : word
+  })
+  /** Whether the label is a wait said by a number, which is never cut in the middle. */
+  const saysANumber = computed(
     () =>
-      props.providerLimit?.detail ??
-      onPurpose.value?.whole ??
-      holderWait.value?.detail ??
-      namedWait.value,
+      (statusLabel.value === briefWait.value && briefWait.value !== namedWait.value) ||
+      (holderWait.value !== null &&
+        holderWait.value.brief !== holderWait.value.word &&
+        statusLabel.value === capitalise(holderWait.value.brief)),
   )
   const statusTone = computed(() => STANDING_TONE[standing.value])
 
@@ -91,6 +123,7 @@ export function useHeaderStanding(
     standing,
     onPurpose,
     statusLabel,
+    saysANumber,
     statusDetail,
     statusTone,
     liveness,

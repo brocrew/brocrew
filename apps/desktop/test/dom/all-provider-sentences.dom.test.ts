@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('the rail, palette and Storage replace pending words with their selected client’s names', async () => {
+it('the palette and Storage replace pending words with their selected client’s names', async () => {
   const answer = deferred<readonly ProviderDescriptor[]>()
   const rawCatalogue = vi.fn(async () => PROVIDER_DESCRIPTORS)
   vi.stubGlobal('api', { runtime: { providerCatalogue: rawCatalogue } })
@@ -60,14 +60,12 @@ it('the rail, palette and Storage replace pending words with their selected clie
   await settle()
   rail.q('command-palette').click()
   await settle()
-  const railLine = () => rail.q('rail-sessions').querySelector('small')!
   const paletteLine = () =>
     document.body.querySelector<HTMLElement>('[data-cy="palette-row-go-sessions"] small')!
   const storageLine = () => storage.host.querySelector('[data-part="provider-conversations"] p')!
   const expectWords = (phrase: string) => {
     const sentence = `Includes chats from ${phrase} on this computer.`
-    expect(railLine().textContent?.trim()).toBe(sentence)
-    expect(railLine().getAttribute('title')).toBe(sentence)
+    expect(rail.q('rail-sessions').textContent?.trim()).toBe('All conversations')
     expect(paletteLine().textContent?.trim()).toBe(sentence)
     expect(storageLine().textContent?.trim()).toBe(`${phrase} conversation history for each agent`)
   }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { AgentFacets } from '../../src/renderer/src/lib/agent-state'
@@ -34,7 +35,7 @@ import { NOW, answer, incoming, walk } from './who-called-whom-picture.fixture'
  *   no other is open, taking one of the box's five lines, and drawn only once the work given to the
  *   conversation has been read (the box says one thing at a time). ⛔ A conversation named by a piece
  *   its parent gave it (`W1.2`) is not a person's work and draws no root.
- * - 🔴 **The word under the plate** says *needs you* where a person owes the conversation an answer
+ * - 🔴 **The status beside the title** says *needs you* where a person owes the conversation an answer
  *   or an approval — with a card or without one — and keeps its own words where nobody does.
  * - ⚑ **The memory line** (D-018) is drawn for a conversation whose process runs, and for no other.
  * - 🔴 **The way up** (`f1fa1e2e`) keeps to the panel at 320 px: a long parent name gives way inside
@@ -97,6 +98,7 @@ const identity = (slug: string, displayName: string | null = null): AgentIdentit
 })
 
 interface Shown {
+  tab?: 'info' | 'open'
   /** ⚑ The work that names the conversation — absent is *nothing names it*. */
   named?: WorkThatNamesIt | null
   /** ⚑ Absent is no screen above the drawer, so the card draws no press at all. */
@@ -119,6 +121,7 @@ function show(read: WhoCalledWhom | null, over: Shown = {}): Mounted {
   return mount(
     SessionDrawer as never,
     drawerProps({
+      tab: over.tab ?? 'open',
       named: over.named ?? null,
       ...(over.facets === undefined ? {} : { facets: over.facets }),
       identities: over.identities ?? null,
@@ -226,7 +229,7 @@ describe('the agent card says the work a person gave it', () => {
     expect(li.querySelector('.ticon')).not.toBeNull()
 
     expect(m.all('card-task-empty')).toHaveLength(0)
-    expect(m.all('card-task-unread')).toHaveLength(0)
+    expect(m.all('loading-cards')).toHaveLength(0)
     expect(said(m.q('cast-taken-heading'))).toBe('Current task')
     unmountAll()
 
@@ -332,7 +335,7 @@ describe('the agent card says the work a person gave it', () => {
     expect(rows).toHaveLength(6)
     expect(rows[0]).toBe(rootRow(m))
     expect(pieceRows(m).map(labelOf)).toEqual(['W2.1', 'W2.2', 'W2.3', 'W2.4', 'W2.5'])
-    expect(said(m.q('all-tasks-count'))).toBe('6 tasks')
+    expect(said(m.q('all-tasks-count'))).toBe('6 of 6 tasks')
     unmountAll()
 
     // ⛔ The control, the same five pieces and nobody's root: every piece, and no root line.
@@ -341,7 +344,7 @@ describe('the agent card says the work a person gave it', () => {
     const bare = await allTasks(bareCard)
     expect(rootRow(bare)).toBeNull()
     expect(pieceRows(bare).map(labelOf)).toEqual(['W2.1', 'W2.2', 'W2.3', 'W2.4', 'W2.5'])
-    expect(said(bare.q('all-tasks-count'))).toBe('5 tasks')
+    expect(said(bare.q('all-tasks-count'))).toBe('5 of 5 tasks')
   })
 
   it('⛔ UI-008 · only a root is the person’s — a piece a parent gave this conversation (W1.2) is not drawn as one, beside the root W1 which is', async () => {
@@ -383,23 +386,21 @@ describe('the agent card says the work a person gave it', () => {
     expect(labelOf(beside[0]!)).toBe('W1.2')
   })
 
-  it('⛔ UI-008 · the box says one thing at a time — before the work given to it is read, a root is not drawn over “Nothing has been read about its work yet.”', async () => {
+  it('⛔ UI-008 · the box says one thing at a time — before the work given to it is read, a root is not drawn over the cards that say it is loading', async () => {
     const named = { label: 'W2', title: 'Plan the week' }
     const unread = show(null, { named })
     await drawnReady()
-    const note = unread.q('card-task-unread')
-    expect(visible(note)).toBe(true)
-    expect(said(note)).toBe('Nothing has been read about its work yet.')
+    expect(visible(unread.q('loading-cards'))).toBe(true)
     expect(unread.all('cast-taken-work')).toHaveLength(0)
     expect(rootRow(unread)).toBeNull()
     expect(unread.all('card-task-empty')).toHaveLength(0)
     unmountAll()
 
-    // ⛔ The control, the same conversation with its band read: the root is drawn and the note is not.
+    // ⛔ The control, the same conversation with its band read: the root is drawn and the loading cards are not.
     const read = show(answer(), { named })
     await drawnReady()
     expect(rootRow(read), 'the root was not drawn once the work was read').not.toBeNull()
-    expect(read.all('card-task-unread')).toHaveLength(0)
+    expect(read.all('loading-cards')).toHaveLength(0)
   })
 
   it('🔴 UI-008 · in the pane, the root a person gave reaches the open drawer’s card — ⛔ and a pane told of none draws the quiet box', async () => {
@@ -443,92 +444,95 @@ describe('the agent card says the work a person gave it', () => {
   })
 })
 
-describe('the word under the plate says what is owed it', () => {
-  /** ⚑ The word the card draws under the plate for these facets, one fresh mount each. */
-  function wordUnder(facets: AgentFacets): { m: Mounted; word: string } {
+describe('the header says what is owed', () => {
+  function headerWord(facets: AgentFacets): string {
     unmountAll()
-    const m = show(null, { facets })
-    const el = m.q('session-bot-word')
-    expect(visible(el), 'the word under the plate was not drawn').toBe(true)
-    return { m, word: said(el) }
+    const m = mount(
+      SessionHeader,
+      { session: META, status: 'idle', facets },
+      { width: 900, height: 135 },
+    )
+    const el = m.q('session-status')
+    expect(visible(el)).toBe(true)
+    return el.title || said(el).toLowerCase()
   }
 
-  it('🔴 F051 · the word under the plate says “needs you” where a person is asked — with a card or without one — and keeps its own words where nobody is', async () => {
+  it('the header says who is needed with or without a card', async () => {
     // ⚑ A question passed up to a person: no card is drawn in this conversation, its turn has ended
     // and its DOING is idle — and the card used to say *idle* while the rail said a person owes it.
-    const asked = wordUnder({ doing: 'idle', being: 'live', waiting: 'waiting-on-a-person' })
-    expect(asked.word).toBe('needs you')
-    expect(
-      asked.m.all('panel-questions'),
-      'a card was drawn for a question passed up',
-    ).toHaveLength(0)
-    expect(asked.m.all('panel-permissions')).toHaveLength(0)
+    const asked = headerWord({ doing: 'idle', being: 'live', waiting: 'waiting-on-a-person' })
+    expect(asked).toBe('needs you')
+    const card = show(null, {
+      facets: { doing: 'idle', being: 'live', waiting: 'waiting-on-a-person' },
+    })
+    expect(card.all('panel-questions'), 'a card was drawn for a question passed up').toHaveLength(0)
+    expect(card.all('panel-permissions')).toHaveLength(0)
 
     // ⚑ A permission or a question held here is named after what it is — over a busy DOING too.
-    expect(wordUnder({ doing: 'tool', being: 'live', needing: 'permission' }).word).toBe(
+    expect(headerWord({ doing: 'tool', being: 'live', needing: 'permission' })).toBe(
       'needs you: permission',
     )
-    expect(wordUnder({ doing: 'idle', being: 'live', needing: 'question' }).word).toBe(
+    expect(headerWord({ doing: 'idle', being: 'live', needing: 'question' })).toBe(
       'needs you: question',
     )
     // ⛔ A go-ahead blocks nothing, so beside a person's wait it is not named.
     expect(
-      wordUnder({
+      headerWord({
         doing: 'idle',
         being: 'live',
         needing: 'plan',
         waiting: 'waiting-on-a-person',
-      }).word,
+      }),
     ).toBe('needs you')
 
     // ⛔ The controls, the same card one fact over — nobody owes a person's answer, so it keeps the
     // words it had. A word that said *needs you* for all of them would pass every line above.
-    expect(wordUnder({ doing: 'idle', being: 'live' }).word).toBe('idle')
-    expect(wordUnder({ doing: 'idle', being: 'live', needing: 'plan' }).word).toBe('idle')
+    expect(headerWord({ doing: 'idle', being: 'live' })).toBe('idle')
+    expect(headerWord({ doing: 'idle', being: 'live', needing: 'plan' })).toBe('idle')
     // ⚑ Another agent's wait keeps its own words: nobody at this machine can move it along.
-    expect(wordUnder({ doing: 'idle', being: 'live', waiting: 'waiting-on-a-worker' }).word).toBe(
+    expect(headerWord({ doing: 'idle', being: 'live', waiting: 'waiting-on-a-worker' })).toBe(
       'waiting on a worker',
     )
   })
 })
 
-describe('the agent card says what its process holds', () => {
+describe('Info says what the process holds', () => {
   const MIB = 1024 ** 2
 
-  it('⚑ D-018 · the run strip draws the memory of a conversation whose process runs, and of no other', async () => {
+  it('⚑ D-018 · Info draws the memory of a conversation whose process runs, and of no other', async () => {
     const memoryOf = (host: HTMLElement): HTMLElement | null =>
-      host.querySelector<HTMLElement>('[data-cy="card-run-memory"]')
+      host.querySelector<HTMLElement>('[data-cy="session-process-memory"]')
 
     // ⛔ Another conversation's figure is not this one's.
     screenFacts().update({ processMemory: new Map([['sess_other', 900 * MIB]]) })
-    const other = show(null)
+    const other = show(null, { tab: 'info' })
     await drawnReady()
-    expect(visible(other.q('session-bot')), 'the card did not draw').toBe(true)
+    expect(visible(other.q('session-info')), 'Info did not draw').toBe(true)
     expect(memoryOf(other.host)).toBeNull()
     unmountAll()
 
     // ⛔ …and nor is the absence of any figure.
     screenFacts().update({ processMemory: new Map() })
-    const empty = show(null)
+    const empty = show(null, { tab: 'info' })
     await drawnReady()
-    expect(visible(empty.q('session-bot')), 'the card did not draw').toBe(true)
+    expect(visible(empty.q('session-info')), 'Info did not draw').toBe(true)
     expect(memoryOf(empty.host)).toBeNull()
     unmountAll()
 
     // ⚑ The control, the same card one fact over: the map holds THIS conversation.
     screenFacts().update({ processMemory: new Map([[META.sessionId, 300 * MIB]]) })
-    const mine = show(null)
+    const mine = show(null, { tab: 'info' })
     await drawnReady()
     const item = memoryOf(mine.host)!
     expect(item, 'a running process drew no memory figure').not.toBeNull()
     expect(visible(item)).toBe(true)
     expect(said(item)).toBe('300 MB')
-    expect(item.getAttribute('title')).toBe('Agent process memory; commands excluded')
+    expect(item.getAttribute('title')).toBe('Agent process memory, excluding commands')
     unmountAll()
 
     // ⚑ A measured zero is a figure; an absent one is not.
     screenFacts().update({ processMemory: new Map([[META.sessionId, 0]]) })
-    const zero = show(null)
+    const zero = show(null, { tab: 'info' })
     await drawnReady()
     expect(said(memoryOf(zero.host)!)).toBe('0 MB')
   })
