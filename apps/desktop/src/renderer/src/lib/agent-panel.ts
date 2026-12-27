@@ -9,7 +9,6 @@ import type {
   CreatedSession,
   KeptFile,
 } from '../../../shared/runtime-ipc'
-import type { TheWholeForest } from '../../../shared/the-whole-forest'
 import type { LastReported, ReportedFrom } from '../../../shared/who-called-whom'
 import { clockTimeFrom } from '../../../shared/clock'
 import type { AgentFacets, RailSays } from './agent-state'
@@ -19,7 +18,7 @@ import { briefsOf } from './piece-briefs'
 import { processMemoryWords } from './process-memory'
 import type { TranscriptState } from './transcript'
 import {
-  inTheirPlace,
+  type CastCard,
   workingTogetherView,
   type CastReading,
   type CastTask,
@@ -79,11 +78,6 @@ export interface AgentPanelInput {
   readonly named: WorkThatNamesIt | null
   readonly cast: CastReading | null
   readonly identities: readonly AgentIdentity[] | null
-  readonly forest: TheWholeForest | null
-  readonly railSays: ReadonlyMap<string, RailSays> | null
-  readonly processMemory: ReadonlyMap<string, number>
-  /** Main's sentence where no process could be measured at all, else null. */
-  readonly memoryUnmeasured: string | null
   readonly files: readonly KeptFile[] | null
   /** The files filter's text — a name or a piece label. */
   readonly fileFilter: string
@@ -105,13 +99,6 @@ interface AgentPanelTask {
 }
 
 export interface AgentPanelSubAgent {
-  readonly conversation: string
-  readonly name: string
-  readonly profile: string | null
-  readonly facets: AgentFacets
-  /** Its state in its rail row's words; *replaced by …* for a replaced one (F094). */
-  readonly word: string | null
-  readonly active: boolean
   readonly model: Fact<string>
   readonly effort: Fact<string>
   readonly context: Fact<string>
@@ -159,11 +146,6 @@ export interface AgentPanel {
     readonly more: number
     /** Why none of the agent's files show: the filter matched none of them. */
     readonly why: string | null
-  }
-  readonly subAgents: {
-    readonly cards: readonly AgentPanelSubAgent[]
-    readonly active: number
-    readonly idle: number
   }
 }
 
@@ -233,8 +215,6 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
     now: input.now,
   })
 
-  /* the header and the folder */
-
   /* the run strip */
   const settings = input.session?.settings
   const reported = settings?.reported
@@ -243,10 +223,6 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
   const context = contextOf(
     input.state.meter.reading,
     'Not reported yet: the provider says it with its next turn.',
-  )
-  /* ⚑ Each child's latest context reading rides on the poll the window already makes (F093 §4). */
-  const childContext = new Map(
-    (input.cast?.atWork?.conversations ?? []).map((one) => [one.conversation, one.context]),
   )
   /* the tasks */
   const briefs = briefsOf(input.state)
@@ -269,42 +245,6 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
   /* the files */
   const allFiles = [...(input.files ?? [])].sort((a, b) => b.keptAt - a.keptAt)
   const matching = filterKeptFiles(allFiles, input.fileFilter)
-
-  /* the sub agents */
-  const cards = band
-    ? inTheirPlace([...band.children, ...band.others], input.forest, input.identities).map(
-        (card): AgentPanelSubAgent => {
-          const rail = input.railSays?.get(card.conversation)
-          const facets = rail?.facets ?? card.facets
-          const childBytes = input.processMemory.get(card.conversation)
-          const active = card.replacedBy === undefined && ACTIVE_DOINGS.has(facets.doing ?? '')
-          return {
-            conversation: card.conversation,
-            name: card.name,
-            profile: card.identity,
-            facets,
-            word:
-              card.replacedBy !== undefined
-                ? `replaced by ${card.replacedBy}`
-                : (rail?.word ?? null),
-            active,
-            // ⚑ **what it last reported**, idle or ended alike (`lastReported`); the
-            // live reading wins while it runs. ⛔ "Not recorded." only where the record has none.
-            ...childFigures(
-              rail,
-              input.cast?.read.lastReported?.[card.conversation] ?? null,
-              childContext.get(card.conversation) ?? null,
-              input.now,
-            ),
-            memory:
-              childBytes === undefined
-                ? // A working conversation with no figure is between its start and its process.
-                  missing(input.memoryUnmeasured ?? (active ? NOT_MEASURED_YET : NOT_RUNNING_NOW))
-                : known(processMemoryWords(childBytes)),
-          }
-        },
-      )
-    : []
 
   return {
     header: {
@@ -333,11 +273,6 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
       more: Math.max(0, matching.length - input.fileTiles),
       why: allFiles.length > 0 && matching.length === 0 ? 'No file matches that.' : null,
     },
-    subAgents: {
-      cards,
-      active: cards.filter((one) => one.active).length,
-      idle: cards.filter((one) => !one.active).length,
-    },
   }
 }
 
@@ -352,4 +287,46 @@ function taskOf(one: CastTask, briefs: ReadonlyMap<string, string>): AgentPanelT
     from: one.toName,
     brief: briefs.get(piece.reading.heading) ?? null,
   }
+}
+
+/** Only the agents shown in Work need their latest run figures. */
+export function agentFigures(
+  cards: readonly CastCard[],
+  input: {
+    readonly cast: CastReading | null
+    readonly now: number
+    readonly railSays: ReadonlyMap<string, RailSays> | null
+    readonly processMemory: ReadonlyMap<string, number>
+    /** Main's sentence where no process could be measured at all, else null. */
+    readonly memoryUnmeasured: string | null
+  },
+) {
+  /* ⚑ Each child's latest context reading rides on the poll the window already makes (F093 §4). */
+  const childContext = new Map(
+    (input.cast?.atWork?.conversations ?? []).map((one) => [one.conversation, one.context]),
+  )
+
+  const byConversation = new Map<string, AgentPanelSubAgent>()
+  for (const card of cards) {
+    const rail = input.railSays?.get(card.conversation)
+    const facets = rail?.facets ?? card.facets
+    const childBytes = input.processMemory.get(card.conversation)
+    const active = card.replacedBy === undefined && ACTIVE_DOINGS.has(facets.doing ?? '')
+    byConversation.set(card.conversation, {
+      // ⚑ **what it last reported**, idle or ended alike (`lastReported`); the
+      // live reading wins while it runs. ⛔ "Not recorded." only where the record has none.
+      ...childFigures(
+        rail,
+        input.cast?.read.lastReported?.[card.conversation] ?? null,
+        childContext.get(card.conversation) ?? null,
+        input.now,
+      ),
+      memory:
+        childBytes === undefined
+          ? // A working conversation with no figure is between its start and its process.
+            missing(input.memoryUnmeasured ?? (active ? NOT_MEASURED_YET : NOT_RUNNING_NOW))
+          : known(processMemoryWords(childBytes)),
+    })
+  }
+  return byConversation
 }

@@ -30,38 +30,13 @@ import type { SessionStatus } from '../src/shared/runtime-ipc'
  */
 
 describe('the tab set', () => {
-  it('is 079’s four, plus Changes and Work, in strip order, and Open is where you land', () => {
-    // `context` joined them in 087 and `changes` in 096 — 079 reserved both slots, 086/092 designed
-    // the bodies. They sit LAST rather than beside `open`: both are things you go and look at, and
-    // putting them earlier would move tabs people already know where to find.
-    // 🔴 **508 · `work` is the seventh and it was reserved by nobody** — the first tab this strip
-    // has gained without 079 having held a slot for it. It sits last for the same reason the two
-    // before it do.
-    // ⚑ **`context` left**: its meter is the Context popup on the Open tab's card.
-    // ⚑ **`controls` left too**: its model, plan and approval mode are on the same card.
-    expect(DRAWER_TABS.map((tab) => tab.id)).toEqual(['open', 'info', 'changes', 'work'])
+  it('puts Work next to Agent and keeps Info last', () => {
+    expect(DRAWER_TABS.map((tab) => tab.id)).toEqual(['open', 'work', 'changes', 'info'])
     expect(DEFAULT_TAB).toBe('open')
+    expect(RESERVED_TABS).toEqual([])
   })
-
-  it('the four remaining tabs need no reserved slots', () => {
-    // 079 §2 shipped `changes` dimmed so the layout that got tested was the one this would have.
-    // 096 built it, and this is the assertion that says the bet paid: the reserved list is EMPTY
-    // now. `context` left it in 087 the same way.
-    expect(RESERVED_TABS.map((slot) => slot.id)).toEqual([])
-    // ⛔ **508 · the count moved and the STRIP had to be re-measured rather than re-asserted.**
-    // 079's bet was that a six-tab layout tested icon-only would survive whatever filled the
-    // reserved slots; `work` is outside that bet, so its width was measured in the dom project
-    // before this number changed — see `drawer.ts`' `work` entry and
-    // `the-work-this-conversation-gave-out.dom.test.ts`, which is where the fit is pinned.
-    expect(DRAWER_TABS.length + RESERVED_TABS.length).toBe(4)
-    // …and the tab that arrived is the one that was reserved, on the glyph that was reserved for it.
-    expect(DRAWER_TABS.find((tab) => tab.id === 'changes')?.icon).toBe('#i-diff')
-  })
-
-  it('every tab has a distinct icon — a strip that goes icon-only cannot repeat one', () => {
-    // At the narrow floor the labels are gone and the glyph is the whole of the affordance, so two
-    // tabs sharing one would be two controls that are literally indistinguishable.
-    const icons = [...DRAWER_TABS, ...RESERVED_TABS].map((tab) => tab.icon)
+  it('gives each tab a distinct icon', () => {
+    const icons = DRAWER_TABS.map((tab) => tab.icon)
     expect(new Set(icons).size).toBe(icons.length)
   })
 })

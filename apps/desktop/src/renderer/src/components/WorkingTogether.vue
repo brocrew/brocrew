@@ -16,7 +16,7 @@ import { useMinuteClock } from '../composables/useMinuteClock'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useDrawnNearView } from '../composables/useDrawnNearView'
 import { useConversationIdentities } from '../composables/useConversationIdentities'
-import type { AgentPanelSubAgent } from '../lib/agent-panel'
+import { agentFigures, type AgentPanelSubAgent } from '../lib/agent-panel'
 import { standingOf, type AgentFacets } from '../lib/agent-state'
 import {
   inTheirPlace,
@@ -48,8 +48,7 @@ const props = defineProps<{
   identities: readonly AgentIdentity[] | null
   /** ⚑ `false` where no caller can act on a press, so none is drawn. */
   canOpen: boolean
-  /** Each card's model, effort, context and memory, by conversation; absent draws none. */
-  telemetry?: ReadonlyMap<string, AgentPanelSubAgent>
+  assigned?: ReadonlyMap<string, string>
   /** What each provider can do, so a card's context figure can offer Compact now. */
   capabilities?: ProviderCapabilityMap | null
 }>()
@@ -96,6 +95,16 @@ const allAgents = computed(() =>
         return worker ? { ...card, name: workerName(worker, props.identities) } : card
       })
     : [],
+)
+
+const telemetry = computed(() =>
+  agentFigures(allAgents.value, {
+    cast: props.reading,
+    now: minute.value,
+    railSays: cast.railSays.value,
+    processMemory: cast.processMemory.value,
+    memoryUnmeasured: cast.memoryUnmeasured.value,
+  }),
 )
 
 const latestFirst = usePersistentToggle('brobot2.subAgents.latestFirst', false)
@@ -183,7 +192,10 @@ function taskLine(
 function underLine(card: CastCard): { text: string; hint: string; titled: boolean } | null {
   const identity = listedCard(card)?.called ?? ownTitles.value.get(card.conversation)
   const own = identity && !identity.profileFallback ? identity.title.trim() : ''
-  const work = taskLine(card)?.title ?? ''
+  const task = taskLine(card)
+  const work = task?.title ?? ''
+  const listed = task && props.assigned?.get(task.key)
+  if (listed && listed === (own || work)) return null
   if (!own) return work ? { text: work, hint: work, titled: false } : null
   const hint = work && work !== own ? `${own}\n${work}` : own
   return { text: own, hint, titled: true }
@@ -218,7 +230,7 @@ function pickerOf(card: CastCard) {
   const listed = listedCard(card)
   if (!canPick.value || !listed) return null
   const provider = listed.provider as Provider
-  const facts = props.telemetry?.get(card.conversation)
+  const facts = telemetry.value.get(card.conversation)
   return {
     providers: [provider],
     profileId: listed.identity,
@@ -296,7 +308,7 @@ function asTheRailSays(
 }
 
 /** A card's run facts; the window only draws a card's figures once it has them. */
-const facts = (card: CastCard): AgentPanelSubAgent => props.telemetry!.get(card.conversation)!
+const facts = (card: CastCard): AgentPanelSubAgent => telemetry.value.get(card.conversation)!
 
 /** A card's model, effort and memory figures, with its picker where the run can be changed. */
 function runOf(card: CastCard) {
@@ -387,7 +399,7 @@ function chipWord(card: CastCard): string | undefined {
       >
         <template #title><span title="Started here">Started here</span></template>
         <!-- ⚑ **how many are at work** — v3's totals on the heading. -->
-        <template v-if="telemetry && allAgents.length && totals.known" #action>
+        <template v-if="allAgents.length && totals.known" #action>
           <span class="team-totals" data-cy="cast-sub-agents-totals">
             <span class="team-total is-active"
               ><span class="chip-dot" aria-hidden="true"></span
@@ -426,7 +438,7 @@ function chipWord(card: CastCard): string | undefined {
             v-if="canOpen && idleRange !== 'false' && idleAgents.size"
             class="quiet"
             data-cy="cast-idle-shown"
-            >{{ shownIdleCount }} shown</span
+            >{{ shownIdleCount }} idle shown</span
           >
           <span v-if="hiddenIdleCount" class="quiet" data-cy="cast-idle-hidden"
             >{{ hiddenIdleCount }} idle hidden</span
@@ -491,9 +503,11 @@ function chipWord(card: CastCard): string | undefined {
                         : []),
                     ],
                     status: {
-                      profile: asTheRailSays(card.conversation, card.facets).server
-                        ? null
-                        : card.identity,
+                      profile:
+                        card.identity === card.name ||
+                        asTheRailSays(card.conversation, card.facets).server
+                          ? null
+                          : card.identity,
                       server: asTheRailSays(card.conversation, card.facets).server,
                       word: chipWord(card) || null,
                       detail: asTheRailSays(card.conversation, card.facets).detail ?? undefined,
@@ -558,7 +572,7 @@ function chipWord(card: CastCard): string | undefined {
                 <MarkdownWords :text="saysLine(card)!.text" :session-id="card.conversation" />
               </div>
               <span
-                v-if="telemetry?.get(card.conversation)"
+                v-if="telemetry.get(card.conversation)"
                 class="chip-telemetry"
                 :data-cy="`cast-tile-telemetry-${card.conversation}`"
               >
@@ -678,7 +692,7 @@ function chipWord(card: CastCard): string | undefined {
 .cast {
   display: flex;
   flex-direction: column;
-  padding: 0 var(--space-6) var(--space-6);
+
   gap: var(--space-4);
 }
 
