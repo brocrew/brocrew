@@ -14,6 +14,8 @@ const props = defineProps<{
   /** The conversation the row is drawn in, for the links in its words. */
   conversation: string
   canOpen: boolean
+  /** Without what it is done by: in a long tree each row stays two lines high. */
+  brief?: boolean
 }>()
 const emit = defineEmits<{ open: [conversation: string] }>()
 
@@ -49,7 +51,7 @@ function pressed(event: MouseEvent): void {
     </div>
     <WorkFacts :reading="props.row" />
     <MarkdownWords
-      v-if="props.row.definitionOfDone"
+      v-if="props.row.definitionOfDone && !props.brief"
       class="condition"
       data-cy="work-row-done"
       lead="Done when:"
