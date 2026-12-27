@@ -34,8 +34,6 @@ const props = withDefaults(
     /** Seconds the agent has been silent, from the owner's own counter, for the plate. */
     silentSeconds?: number
     starTarget?: StarTarget
-    /** The list around it draws the name the picture would say. */
-    nameBeside?: boolean
   }>(),
   {
     form: 'full',
@@ -132,7 +130,7 @@ const tailParts = computed(() =>
         :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
-        :name-beside="props.nameBeside"
+        :name-beside="props.row.plateLabel === props.row.title"
       />
       <AgentState
         v-else-if="props.plate === 'header'"
@@ -149,7 +147,7 @@ const tailParts = computed(() =>
         :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
-        :name-beside="props.nameBeside"
+        :name-beside="props.row.plateLabel === props.row.title"
       />
     </template>
     <slot name="lead" />

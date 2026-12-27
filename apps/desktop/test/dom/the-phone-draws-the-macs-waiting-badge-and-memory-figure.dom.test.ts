@@ -67,6 +67,17 @@ function phone(shown: Record<string, unknown>): Mounted {
   )
 }
 
+it('says a count read in part in words, not as its asterisk', () => {
+  const button = (m: Mounted) =>
+    m.host.querySelector('[data-cy="waiting-badge"]')!.closest('button')!
+  const part = button(phone({ waitingCount: 2, waitingPartial: true }))
+  expect(part.getAttribute('aria-label')).toBe('Waiting on you 2')
+  expect(part.getAttribute('aria-description')).toBe(PARTIAL_WAITING_COUNT)
+  const whole = button(phone({ waitingCount: 2 }))
+  expect(whole.getAttribute('aria-label')).toBeNull()
+  expect(whole.getAttribute('aria-description')).toBeNull()
+})
+
 it("draws the phone's count with the rail's own badge, starred when read in part", async () => {
   const whole = phone({ waitingCount: 3 })
   const tab = whole.host.querySelector<HTMLElement>('nav button')!

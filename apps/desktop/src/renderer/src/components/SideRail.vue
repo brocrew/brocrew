@@ -405,11 +405,11 @@ const platform = platformHere()
         data-wired="true"
         data-cy="rail-waiting"
         :aria-label="
-          props.collapsed ? ['Waiting on you', props.needsYou || ''].join(' ').trim() : undefined
+          props.collapsed || props.needsYouPartial
+            ? ['Waiting on you', props.needsYou || ''].join(' ').trim()
+            : undefined
         "
-        :aria-description="
-          props.collapsed && props.needsYouPartial ? PARTIAL_WAITING_COUNT : undefined
-        "
+        :aria-description="props.needsYouPartial ? PARTIAL_WAITING_COUNT : undefined"
         :title="props.collapsed ? 'Waiting on you' : undefined"
         @click="emit('go', 'waiting')"
       >

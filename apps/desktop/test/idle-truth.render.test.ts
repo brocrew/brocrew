@@ -213,16 +213,15 @@ describe('250 · the rail row', () => {
     // doing, then this. ⚑ **D-017b · no BEING between them**: a live provider draws no `live`, since
     // whether a process runs is not the plate's to say.
     //
-    // ⚑ **The plate's subject moving with the row's is the point rather than a side effect**: the
-    // label a screen reader hears and the label a sighted person reads are one string, passed to
-    // `AgentState` from the same expression, so they cannot come to name a conversation two ways.
-    expect(html).toContain(`aria-label="${DEFAULT_PROFILE_LABEL} — idle, work still running"`)
+    // ⚑ The row writes that name beside the plate, so the plate says only the facets and the name
+    // is read once.
+    expect(html).toContain('aria-label="idle, work still running"')
   })
 
   it('…and the same plate says nothing extra once the level empties', async () => {
     const html = await rail(TURN_OVER_QUIET)
     // The pairing: an `aria-label` really is rendered here, and the fragment is not in it.
-    expect(html).toContain(`aria-label="${DEFAULT_PROFILE_LABEL} — idle"`)
+    expect(html).toContain('aria-label="idle"')
     expect(html).not.toContain('work still running')
   })
 
