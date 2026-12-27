@@ -429,6 +429,7 @@ export class EventDelivery {
           : promptUpdatesFor(this.deps.store, session.id, session.promptStartBaseline, true),
         currentWork: null,
         shown: null,
+        dueReminders: null,
       }
     }
     if (event.type === 'compaction' || rejected) {

@@ -3,7 +3,7 @@ import { MAX_INSTANT, clockTimeFrom } from '../../shared/clock'
 import { type CurrentRules } from '../../shared/conversation-title'
 import { localFields, localFormat } from '../../shared/local-time'
 import type { PieceRow } from '../../shared/task-contracts'
-import type { ScheduledWorkRow } from '../../shared/scheduled-work-contract'
+import type { DueReminder, ScheduledWorkRow } from '../../shared/scheduled-work-contract'
 import { providerFailureDiagnosis } from '../../shared/work-reconciliation'
 import { CURRENT_RULES_CHARS, INLINE_TEXT_CHARS } from '../../shared/text-budgets'
 import { counted } from '../../shared/count-words'
@@ -55,8 +55,8 @@ export const TURN_BLOCK_WORDS = {
     `${conversation} · ${name}${context === null ? '' : ` · context ${String(context)}%`}`,
   helper: (label: string, state: string, age: string | null): string =>
     `${label} · ${state}${age === null ? '' : ` · updated ${age}`}`,
-  more: (count: number, incomplete = false): string =>
-    `and ${incomplete ? 'at least ' : ''}${String(count)} more: list_tasks`,
+  more: (count: number, incomplete = false, list = 'list_tasks'): string =>
+    `and ${incomplete ? 'at least ' : ''}${String(count)} more: ${list}`,
   mayBeMissing: (ownLedgerToo: boolean): string =>
     ownLedgerToo
       ? 'Work you gave, questions you asked and who waits on you may be missing here. list_tasks shows your work, list_questions the questions waiting on you.'
@@ -157,6 +157,8 @@ export interface ShownLately {
 
 export interface ExtraTurnFacts {
   readonly scheduledWork?: readonly ScheduledWorkRow[]
+  /** Reminders for the person this conversation made that came due and are not dismissed, newest first. */
+  readonly dueReminders?: readonly DueReminder[]
   readonly profileChanges?: readonly string[]
   readonly helpers?: {
     readonly rows: readonly AHelperInTheTurn[]
@@ -269,11 +271,13 @@ export function shownLines(shown: readonly ShownLately[]): string[] {
     TURN_BLOCK_WORDS.changeTheShown,
   ]
 }
+const DUE_REMINDERS_SHOWN = 5
 
 function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean): string[] {
   const lines: string[] = []
   const scheduled = facts.scheduledWork ?? []
-  if (scheduled.length > 0) {
+  const due = facts.dueReminders ?? []
+  if (scheduled.length > 0 || due.length > 0) {
     lines.push('Upcoming reminders and scheduled work:')
     for (const item of scheduled) {
       if (item.nextDueAt === null) continue
@@ -284,6 +288,13 @@ function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean
         `- ${nowFormat(item.nextDueAt)}${repeat} · from ${oneLine(item.from.title, 64)} to ${to} · ${oneLine(item.title, 80)}`,
       )
     }
+    for (const item of due.slice(0, DUE_REMINDERS_SHOWN)) {
+      lines.push(
+        `- ${nowFormat(item.dueAt)} · due, not dismissed · for the person · ${oneLine(item.title, 80)}`,
+      )
+    }
+    if (due.length > DUE_REMINDERS_SHOWN)
+      lines.push(TURN_BLOCK_WORDS.more(due.length - DUE_REMINDERS_SHOWN, false, 'list_schedules'))
   }
   let nudged = false
   if (facts.helpers !== undefined) {
