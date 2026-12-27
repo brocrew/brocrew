@@ -21,13 +21,40 @@ describe('every marker says only what waits on the person', () => {
     const rows = (...ids: string[]) => ({ rows: ids.map((sessionId) => ({ sessionId })) })
     const persons = {
       view: ref(rows('here', 'elsewhere')),
-      workWaits: ref({ todos: rows('here') }),
+      todoCards: ref([{ row: { sessionId: 'here' }, listed: true, pending: false, taken: false }]),
       asks: ref(rows('here', 'elsewhere')),
       serverRequests: ref(null),
     } as unknown as PersonsQueue
     // A routed card another agent answers is in neither number.
     expect(owedInConversation(persons, 'here', 1)).toBe(4)
     expect(owedInConversation(persons, 'quiet', 0)).toBe(0)
+  })
+
+  it('no longer counts on a conversation what the person has just answered here', () => {
+    const waiting = { sessionId: 'here', noAnswerHere: null, question: null }
+    const todo = { row: { sessionId: 'here' }, listed: true, pending: false, taken: false }
+    const owed = (row: object, card: object): number =>
+      owedInConversation(
+        {
+          view: ref({ rows: [{ ...waiting, ...row }] }),
+          todoCards: ref([{ ...todo, ...card }]),
+          asks: ref(null),
+          serverRequests: ref(null),
+        } as unknown as PersonsQueue,
+        'here',
+        0,
+      )
+    expect(owed({}, {})).toBe(2)
+    for (const answered of [
+      { noAnswerHere: 'answer-sent' },
+      { noAnswerHere: 'no-longer-waiting' },
+      { question: { sent: true } },
+    ])
+      expect(owed(answered, {}), JSON.stringify(answered)).toBe(1)
+    // One the host sent back waits again.
+    expect(owed({ question: { sent: false } }, {})).toBe(2)
+    for (const answered of [{ pending: true }, { taken: true }, { listed: false }])
+      expect(owed({}, answered), JSON.stringify(answered)).toBe(1)
   })
 
   it('counts a piece once on the work pill when more than one read lists it', () => {
