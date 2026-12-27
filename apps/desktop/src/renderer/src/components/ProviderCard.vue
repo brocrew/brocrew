@@ -124,11 +124,17 @@ const emit = defineEmits<{
   authChanged: [profileId: string]
   /** How many connections the card lists; `null` while that is not known. */
   listed: [count: number | null]
+  /** Its program was just installed from here: a reading that calls it missing is out of date. */
+  installed: []
 }>()
 
 const nativeSetup = useProviderSetup(
   () => props.provider,
   async (operation) => {
+    if (operation === 'install') {
+      justInstalled.value = nativeSetup.state.value?.progress ?? null
+      emit('installed')
+    }
     await nextTick()
     if (!cardOpen) return
     await aPersonChecksAgain(false)
@@ -141,6 +147,19 @@ const nativeSetup = useProviderSetup(
   },
 )
 const programMissing = computed(() => props.version?.program?.standing === 'missing')
+/** One that ended well has nothing to say beside a program that is missing now. */
+const installProgress = computed(() => {
+  const state = nativeSetup.state.value
+  return state === null || state.phase === 'installed' ? '' : state.progress
+})
+/** What an installation that just ended said, until the program itself has been read. */
+const justInstalled = ref<string | null>(null)
+watch(
+  () => props.version,
+  (read) => {
+    if (read !== null) justInstalled.value = null
+  },
+)
 const nativeSignIn = computed(
   () => nativeSetup.state.value?.available === true && nativeSetup.state.value.supported.signIn,
 )
@@ -532,7 +551,7 @@ defineExpose({ beginSetup })
         v-else-if="programMissing && props.setup?.install"
         :tool="props.setup?.tool ?? name"
         :busy="nativeSetup.busy.value"
-        :progress="nativeSetup.state.value?.progress ?? ''"
+        :progress="installProgress"
         :error="nativeSetup.error.value"
         :details="nativeSetup.state.value?.details ?? null"
         :docs="props.setup?.install?.docs ?? ''"
@@ -544,6 +563,14 @@ defineExpose({ beginSetup })
         v-else-if="programMissing && props.version?.program"
         :program="props.version.program"
       />
+      <p
+        v-else-if="justInstalled && !props.version"
+        class="line"
+        role="status"
+        data-cy="just-installed"
+      >
+        {{ justInstalled }}
+      </p>
       <ProviderBandFacts v-else :version="props.version" :running="bandRunning" />
       <!-- A provider that runs on a server has details, kept rules among them, without a program here. -->
       <button

@@ -3,13 +3,13 @@ import { providerDescriptor } from '@brobot2/shared'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive } from 'vue'
+import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
 import { ScreenCard } from './the-screens-card'
 import { providersBridge } from '../../look/fixtures/providers'
 import { wearTheme } from '../../look/fixtures/themes'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
 
-import type { ProviderVersion } from '../../src/shared/runtime-ipc'
-import type { AuthState } from '../../src/shared/runtime-ipc'
+import type { AuthState, ProviderVersion, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type { ProviderSetupBridge, ProviderSetupState } from '../../src/shared/provider-setup'
 import { mount, unmountAll } from './harness'
 import { IDLE_CLAUDE_SETUP, WAITS_FOR_THE_BROWSER } from './claude-setup-state.fixture'
@@ -360,6 +360,75 @@ it('automatically re-reads the program after installation and reveals connection
   expect(readVersions).toHaveBeenCalledTimes(1)
   expect(m.all('setup-sign-in')).toHaveLength(1)
   expect(m.all('provider-band-facts')).toHaveLength(1)
+})
+
+it('says one thing about the program while an installation ends and its version is still read', async () => {
+  const { publish } = fixture()
+  let answer!: () => void
+  const read = vi.fn<RuntimeBridge['providerVersions']>()
+  read.mockResolvedValue({ claude: MISSING, codex: PROGRAM, opencode: PROGRAM })
+  window.api.runtime.providerVersions = read
+  window.api.runtime.providerSetup = async () => ({
+    claude: {
+      tool: 'Claude Code',
+      install: { command: 'fictional installer', docs: 'https://example.invalid/setup' },
+      signInCommand: 'claude',
+      platform: 'Windows',
+      shell: 'PowerShell',
+    },
+    codex: null,
+    opencode: null,
+  })
+  const m = mount(ProvidersScreen, { capabilities: null, warnings: null, clock: Date.now() })
+  const says = () => {
+    const page = (m.host.textContent ?? '').replace(/\s+/g, ' ')
+    return {
+      missing: /Claude Code isn’t installed|Not installed|Install Claude Code/.test(page),
+      installed: page.includes('Claude Code is installed.'),
+    }
+  }
+  await expect.poll(says).toEqual({ missing: true, installed: false })
+  // Every state the page draws from here on, not only the last one.
+  const drawn: ReturnType<typeof says>[] = []
+  const watching = new MutationObserver(() => drawn.push(says()))
+  watching.observe(m.host, { childList: true, characterData: true, subtree: true })
+
+  m.q('install-program').click()
+  await settle()
+  read.mockClear()
+  read.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ claude: PROGRAM, codex: PROGRAM, opencode: PROGRAM })
+      }),
+  )
+  publish({ phase: 'installed', available: true, progress: 'Claude Code is installed.' })
+  await expect.poll(() => read.mock.calls.length).toBeGreaterThan(0)
+  await settle()
+  expect(says()).toEqual({ missing: false, installed: true })
+  expect(m.all('install-program')).toHaveLength(0)
+
+  answer()
+  await expect.poll(() => m.all('provider-band-facts').length).toBeGreaterThan(0)
+  await expect.poll(() => m.q('provider-band-facts').textContent).toContain('2.1.314')
+  expect(says()).toEqual({ missing: false, installed: false })
+  expect(drawn.length).toBeGreaterThan(0)
+  expect(drawn.filter(({ missing, installed }) => missing && installed)).toEqual([])
+  watching.disconnect()
+})
+
+it('says only that the program is missing when it is gone after an installation', async () => {
+  const { m, props, publish } = fixture()
+  await settle()
+  m.q('install-program').click()
+  await settle()
+  publish({ phase: 'installed', available: true, progress: 'Claude Code is installed.' })
+  await expect.poll(() => m.all('provider-install').length).toBe(0)
+  props.version = MISSING
+  await settle()
+  expect(m.q('install-missing').textContent?.trim()).toBe('Claude Code isn’t installed.')
+  expect(m.all('install-progress')).toHaveLength(0)
+  expect(m.host.textContent).not.toContain('is installed.')
 })
 
 it('signs in with the browser once a program installed from outside is seen', async () => {
