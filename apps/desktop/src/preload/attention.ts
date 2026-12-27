@@ -1,3 +1,4 @@
+import { OPEN_DESKTOP_ATTENTION, type DesktopAttentionTarget } from '../shared/desktop-attention'
 import type { IpcRenderer } from 'electron'
 import {
   ATTENTION_PREFERENCE_READ_CHANNEL,
@@ -12,6 +13,23 @@ import {
 /** 731 · the count of what waits on the person, and the person's choice to be shown it: main's. */
 export function attentionBridge(ipcRenderer: IpcRenderer) {
   return Object.freeze({
+    onDesktopAttention(listener: (target: DesktopAttentionTarget) => void): () => void {
+      let subscribed = true
+      const receive = (): void => {
+        void ipcRenderer.invoke(OPEN_DESKTOP_ATTENTION).then(
+          (target: DesktopAttentionTarget | null) => {
+            if (subscribed && target !== null) listener(target)
+          },
+          () => undefined,
+        )
+      }
+      ipcRenderer.on(OPEN_DESKTOP_ATTENTION, receive)
+      receive()
+      return () => {
+        subscribed = false
+        ipcRenderer.off(OPEN_DESKTOP_ATTENTION, receive)
+      }
+    },
     /** How much waits on the person, counted in main: read once, then told on every change. */
     waitingCount: Object.freeze({
       read: (): Promise<WaitingCountReading | null> =>

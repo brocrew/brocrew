@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { DesktopAttentionTarget } from '../../../shared/desktop-attention'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WaitingList } from '../lib/lists-behind'
@@ -32,6 +33,7 @@ const props = withDefaults(
   defineProps<{
     /** The cards on this window's conversations that no host read lists, built by `RuntimeScreen`. */
     needsYou?: AttentionRequest[]
+    nativeDestination?: DesktopAttentionTarget | null
     /** The queue summary shared with the rail when mounted in the runtime screen. */
     attention?: HomeAttention
     /** The clock the ages are measured against; it ticks only while something is waiting. */
@@ -65,6 +67,7 @@ const emit = defineEmits<{
   /** Open an agent's sheet, where its provider is chosen. */
   openAgent: [profileSlug: string]
   seeRecentActivity: []
+  nativeDestinationOpened: []
 }>()
 
 const persons = usePersonsQueue()
@@ -247,6 +250,30 @@ function pick(pill: Pill): void {
   look()
   list.value?.scrollTo({ top: 0 })
 }
+watch(
+  [() => props.nativeDestination, aged],
+  async ([target, cards]) => {
+    if (target === null || target === undefined || target.kind === 'reminder') return
+    const key = `${target.conversation}:${target.id}`
+    const matches = (one: WaitingCardEntry) =>
+      one.from === 'live'
+        ? one.request.sessionId === target.conversation && one.request.requestId === target.id
+        : one.key === key ||
+          ((one.from === 'server' || one.from === 'ask' || one.from === 'todo') &&
+            one.key === target.id)
+    const pill = PILLS.find(({ id }) => cards[id].some(matches))?.id
+    if (pill === undefined) return
+    pick(pill)
+    await nextTick()
+    if (props.nativeDestination !== target) return
+    const index = drawn.value[pill].findIndex(matches)
+    const card = list.value?.querySelector(`[data-cy="waiting-list-${pill}"]`)?.children[index]
+    if (card instanceof HTMLElement) card.focus()
+    emit('nativeDestinationOpened')
+  },
+  { immediate: true },
+)
+
 async function showNew(): Promise<void> {
   const pill = shown.value
   const previous = order.value ?? undefined

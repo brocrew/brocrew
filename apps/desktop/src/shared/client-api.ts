@@ -1,3 +1,4 @@
+import type { DesktopAttentionTarget } from './desktop-attention'
 import type { WaitingCountBridge } from './attention-signals'
 import type { ClientComposerApi } from './client-composer-api'
 import type { ClientSessionApi } from './client-session-api'
@@ -26,6 +27,7 @@ export interface ClientDesktopApi {
   readonly updates: UpdatesBridge
   getAppInfo(): Promise<AppInfo>
   onNavigate(listener: (direction: 'back' | 'forward') => void): () => void
+  onDesktopAttention?(listener: (target: DesktopAttentionTarget) => void): () => void
   readonly waitingCount: WaitingCountBridge
   readonly attentionPreference: {
     read(): Promise<boolean>
