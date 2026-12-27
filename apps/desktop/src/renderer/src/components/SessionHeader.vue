@@ -669,13 +669,16 @@ const panelToggleName = computed(() =>
     row-gap: var(--border-width);
   }
 
-  /* Give the retry button its own space in the shorter header. */
-  .session-header.has-conversation:not(.compact) > .header-state.single:has(> .bb-button) {
+  /* Reserve the retry button's line while the server is connected or checking. */
+  .session-header.has-conversation:not(.compact) > .header-state.single {
+    min-block-size: var(--space-12);
     padding-block: 0;
     margin-block: 0;
   }
 
   .session-header.has-conversation:not(.compact) > .header-state > .bb-button {
+    min-block-size: var(--space-12);
+    padding-block: 0;
     margin-block: 0;
   }
 }
