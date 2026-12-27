@@ -99,6 +99,7 @@ watch(renamable, stopRenaming, { flush: 'sync' })
           ? [title, props.session?.cwd].filter(Boolean).join(' · ')
           : props.session?.cwd
       "
+      :aria-label="renamable && !renaming ? title : undefined"
       data-cy="conversation-title"
     >
       <template v-if="renamable && renaming">

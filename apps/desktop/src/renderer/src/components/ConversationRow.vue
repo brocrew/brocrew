@@ -296,7 +296,11 @@ const tailParts = computed(() =>
       </template>
     </div>
     <slot name="aside" />
-    <ConversationStarButton v-if="starTarget !== undefined" :target="starTarget" />
+    <ConversationStarButton
+      v-if="starTarget !== undefined"
+      :target="starTarget"
+      :name="props.row.title"
+    />
   </div>
 </template>
 

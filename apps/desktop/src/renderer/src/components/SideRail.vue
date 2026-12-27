@@ -10,6 +10,7 @@ import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contr
 import { chordKeys, chordSaid, platformHere } from '../lib/this-computer'
 import BrandLockup from './BrandLockup.vue'
 import { computed, ref } from 'vue'
+import { PARTIAL_WAITING_COUNT } from '../lib/live-signal'
 import type { ListedConversation } from '../lib/conversation-list'
 import { RECENT_CONVERSATION_PAGE_SIZE } from '../../../shared/listing-published'
 import {
@@ -287,6 +288,7 @@ const says = computed((was?: ReadonlyMap<string, RailSays>): ReadonlyMap<string,
     return keptIfSame(was?.get(row.sessionId), {
       facets: row.facets,
       word: row.word,
+      title: rowTitle(row),
       ...(row.detail ? { detail: row.detail } : {}),
       ...(row.elsewhere ? { elsewhere: true as const } : {}),
       ...(row.server ? { server: row.server } : {}),
@@ -300,7 +302,7 @@ const says = computed((was?: ReadonlyMap<string, RailSays>): ReadonlyMap<string,
     let same = true
     for (let at = 0; at < now.length && same; at += 1) {
       const row = now[at]!
-      if (row === last.rows[at]) continue
+      if (row === last.rows[at] && rowTitle(row) === was.get(row.sessionId)?.title) continue
       same = row.sessionId === last.rows[at]!.sessionId
       const said = same ? sayOf(row) : null
       if (said && said !== was.get(row.sessionId)) (next ??= new Map(was)).set(row.sessionId, said)
@@ -358,6 +360,7 @@ const platform = platformHere()
         type="button"
         :title="`Command palette (${chordSaid(platform, 'K')}) — everything you can reach from here, by name`"
         data-cy="command-palette"
+        aria-label="Command palette"
         @click="palette?.toggle()"
       >
         {{ chordKeys(platform, 'K') }}
@@ -401,6 +404,12 @@ const platform = platformHere()
         type="button"
         data-wired="true"
         data-cy="rail-waiting"
+        :aria-label="
+          props.collapsed ? ['Waiting on you', props.needsYou || ''].join(' ').trim() : undefined
+        "
+        :aria-description="
+          props.collapsed && props.needsYouPartial ? PARTIAL_WAITING_COUNT : undefined
+        "
         :title="props.collapsed ? 'Waiting on you' : undefined"
         @click="emit('go', 'waiting')"
       >

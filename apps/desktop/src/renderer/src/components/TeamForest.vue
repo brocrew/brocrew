@@ -128,6 +128,8 @@ const nodes = computed((): Node[] => {
   }))
 })
 
+/** A card as a line between two is said: its conversation, else its agent. */
+const saidAs = (card: GraphNode | undefined): string => card?.row.title ?? card?.row.name ?? ''
 /**
  * ⚑ **A line from each parent to each child** — 🔴 UI-004 · dashed and moving while the parent waits
  * on the child: while the child holds an open piece its parent gave it ({@link waitsOnIt}). ⛔ It was
@@ -146,6 +148,7 @@ const edges = computed<Edge[]>((was) =>
               target: node.row.conversation,
               type: 'smoothstep',
               animated: waitsOnIt(node),
+              ariaLabel: `${saidAs(cardOf.get(node.parent))} called ${saidAs(node)}`,
             },
           ],
     ),
@@ -331,12 +334,19 @@ function toggle(conversation: string): void {
         <button
           type="button"
           title="Zoom out"
+          aria-label="Zoom out"
           data-cy="forest-zoom-out"
           @click="byHand(flow.zoomOut)"
         >
           −
         </button>
-        <button type="button" title="Zoom in" data-cy="forest-zoom-in" @click="byHand(flow.zoomIn)">
+        <button
+          type="button"
+          title="Zoom in"
+          aria-label="Zoom in"
+          data-cy="forest-zoom-in"
+          @click="byHand(flow.zoomIn)"
+        >
           +
         </button>
         <button

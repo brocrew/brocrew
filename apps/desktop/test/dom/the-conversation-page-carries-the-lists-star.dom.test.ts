@@ -45,7 +45,7 @@ function page(
             ...attrs,
           }),
           h('div', { 'data-cy': 'the-list' }, [
-            h(ConversationStarButton, { target: META.sessionId }),
+            h(ConversationStarButton, { target: META.sessionId, name: 'checkout' }),
           ]),
         ])
     },
