@@ -50,3 +50,12 @@ replace('runtime/host-split/change-tracking.ts',
         """console.log('BENCH-INVALIDATION', JSON.stringify({ cause: 'state moved', atMs: Date.now() }))
     this.host.moveThePersons()
     this.host.aServiceMayTakeItsNext""")
+
+replace('db/window-reader.worker.ts', "import { sampleWorkerMemoryAfterRead }",
+        "import { profileRead, shouldProfile } from './graph-bench-profile'\nimport { sampleWorkerMemoryAfterRead }")
+replace('db/window-reader.worker.ts', "port.on('message', (incoming: unknown) => {",
+        "port.on('message', async (incoming: unknown) => {")
+replace('db/window-reader.worker.ts',
+        'result = reader.read(query, () => flag !== undefined && Atomics.load(flag, 0) !== 0)',
+        """const read = () => reader.read(query, () => flag !== undefined && Atomics.load(flag, 0) !== 0)
+          result = shouldProfile(query.kind) ? await profileRead(query.kind, id, read) : read()""")

@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 
 const [desktop, data, home, side, out, cli] = process.argv.slice(2)
-const preflight = out.endsWith('/after-preflight')
 const endpoint = 'http://127.0.0.1:19691'
 const port = 9431
 await Promise.all(['.claude', 'config', 'data', 'cache', 'tmp'].map((dir) =>
@@ -36,7 +35,7 @@ const app = spawn(join(desktop, 'node_modules/electron/dist/electron'), [
     HTTPS_PROXY: endpoint, https_proxy: endpoint, HTTP_PROXY: endpoint,
     NO_PROXY: '127.0.0.1,localhost', NODE_EXTRA_CA_CERTS: join(side, 'ca.pem'),
     SSL_CERT_FILE: join(side, 'ca.pem'), LANG: 'en_US.UTF-8',
-    BROCREW_QA: '1', BROCREW_SKIP_UPDATE_CHECK: '1', DISABLE_AUTOUPDATER: '1',
+    BROCREW_BENCH_PROFILES: out, BROCREW_QA: '1', BROCREW_SKIP_UPDATE_CHECK: '1', DISABLE_AUTOUPDATER: '1',
   },
   stdio: ['ignore', log.fd, log.fd],
 })
@@ -90,7 +89,7 @@ try {
   // Prepare each question's own conversation outside the timed phases. Answering a question
   // starts a follow-up turn, so reusing that conversation can queue the next sample.
   const askers = new Map()
-  const rounds = preflight ? [0, 3, 4] : Array.from({ length: 12 }, (_, i) => i)
+  const rounds = Array.from({ length: 12 }, (_, i) => i)
   for (const round of rounds) askers.set(round, await make())
   const talker = await make()
   const worker = await make()
@@ -110,11 +109,12 @@ try {
     const value = result.result
     const refused = value?.outcome === 'refused' || value?.outcome === 'unacknowledged' || value?.refused
     const answer = { action: label, phase, round, atMs: result.atMs, ms: result.ms,
-      outcome: value?.outcome ?? null, error: result.error ?? (refused ? value?.reason ?? value?.refused ?? 'refused' : null) }
+      outcome: value?.outcome ?? null, error: result.error ?? (refused || (label === 'answer' && value?.outcome !== 'taken')
+        ? value?.reason ?? value?.refused ?? 'not taken'
+        : null) }
     samples.push(answer)
     console.log(JSON.stringify(answer))
-    if (answer.error || (label === 'answer' && value?.outcome !== 'taken') ||
-        (label === 'open' && !value)) throw new Error(`Unqualified ${label} sample`)
+    if ((label !== 'answer' && answer.error) || (label === 'open' && !value)) throw new Error(`Unqualified ${label} sample`)
   }
   async function question(round) {
     const asker = askers.get(round)
@@ -181,11 +181,11 @@ try {
 
   try {
     // Same traffic and action sequence for each source; the closed phase also isolates queue pressure.
-    await phase('closed', preflight ? 1 : 3, 0)
+    await phase('closed', 3, 0)
     await cy('rail-team').click()
     await cy('team-tab-forest').click()
     await cy('forest-toolbar').waitFor()
-    await phase('team', preflight ? 2 : 9, 3)
+    await phase('team', 9, 3)
     await page.screenshot({ path: join(out, 'team.png') })
 
     // The Graph's cards navigate to the conversation. Do an actual Stop there and reopen its Graph.
@@ -202,9 +202,8 @@ try {
     await cy('forest-drawn').waitFor({ timeout: 30_000 })
     samples.push({ action: 'stop-and-reopen-graph', ms: Date.now() - begin })
     await page.screenshot({ path: join(out, 'conversation-after-stop.png') })
-    if (preflight && samples.filter((sample) => sample.action === 'answer' && !sample.error).length !== 3)
-      throw new Error('The small preflight must accept all three answers')
-    if (samples.some((sample) => sample.error)) throw new Error('Some interactive samples were unavailable')
+    if (samples.some((sample) => sample.error))
+      console.log('Some interactive samples were unavailable. Keep the Graph profiles.')
   } finally {
     starting = false
     void periodic

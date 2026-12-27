@@ -27,6 +27,7 @@ jobs:
           set -euo pipefail
           scratch="$RUNNER_TEMP/graph-refresh"
           kit="$GITHUB_WORKSPACE/walk-graph"
+          cp "$kit/profile.ts" apps/desktop/src/main/db/graph-bench-profile.ts
           python3 "$kit/trace.py"
           sed -i "s/if (process.platform === 'win32') return claudeCredentialsFileReader/if (process.platform !== 'darwin') return claudeCredentialsFileReader/" packages/runtime/src/claude/auth.ts
           test "$(grep -c "!== 'darwin') return claudeCredentialsFileReader" packages/runtime/src/claude/auth.ts)" = 2
