@@ -8,7 +8,8 @@ import {
   MAX_MESSAGE_PATHS,
   type MessagePath,
 } from '../../../shared/runtime-ipc'
-import { answerFor, fileManagerWord, pressFailedWords, type PathCalls } from '../lib/message-paths'
+import { answerFor, pressFailedWords, type PathCalls } from '../lib/message-paths'
+import { fileManagerHere } from '../lib/this-computer'
 import { escaped } from '../lib/named-in-a-reply'
 import {
   LINK_COPY_ATTRIBUTE,
@@ -76,10 +77,6 @@ interface ServerPaths {
   readonly away?: () => boolean
   /** Opens the copy of a server's file, kept under this id. */
   readonly open?: (resourceId: string) => void
-}
-
-function fileManagerHere(): string {
-  return fileManagerWord(typeof navigator === 'undefined' ? '' : navigator.platform)
 }
 
 /**
