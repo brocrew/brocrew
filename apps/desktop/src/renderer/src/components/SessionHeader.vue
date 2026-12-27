@@ -438,7 +438,7 @@ const panelToggleName = computed(() =>
       <button
         v-if="session && props.desktopActions !== false && !props.drawerOpen"
         type="button"
-        class="files-here"
+        class="bb-button files-here"
         title="Files here"
         aria-label="Files here"
         data-cy="show-conversation-files"
@@ -494,18 +494,9 @@ const panelToggleName = computed(() =>
 
 <style scoped>
 .files-here {
-  display: inline-flex;
-  align-items: center;
   gap: var(--space-3);
-  background: none;
-  border: 0;
-  color: var(--text-soft);
-  font: inherit;
-  cursor: pointer;
+  padding-inline: var(--space-4);
   white-space: nowrap;
-}
-.files-here:hover {
-  color: var(--accent-text);
 }
 .files-here .icon {
   width: var(--icon-sm);
