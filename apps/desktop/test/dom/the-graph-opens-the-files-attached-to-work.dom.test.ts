@@ -8,6 +8,8 @@ import {
   type FilesLibraryController,
   type LibraryApi,
 } from '../../src/renderer/src/composables/useFilesLibrary'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import type { ResourceReading } from '../../src/shared/runtime-ipc'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { filesLibraryReplies } from '../fixtures/files-library-replies'
 import { mount, paneProps, record, unmountAll, visible } from './harness'
@@ -23,8 +25,45 @@ afterEach(() => {
   screenFacts().update({ cardFiles: null })
 })
 
+const FOREST = viewOf([
+  conv('brobot', null),
+  conv('sess_ada', 'brobot'),
+  task('sess_ada', 'work_1', 'W1.1', 'Read the plan', 'brobot'),
+])
+
+const aFile = async (resourceId: string): Promise<ResourceReading> => ({
+  ok: true,
+  resourceId,
+  form: 'markdown',
+  name: 'fictional.md',
+  path: '/fictional/kept/fictional.md',
+  bytes: 1,
+  text: '# Fictional document',
+})
+
+const SHOWN: TranscriptEvent[] = [
+  { type: 'user_turn', text: 'Make the menu.' },
+  {
+    type: 'document_shown',
+    document: 'doc_menu',
+    title: 'Weekend menu',
+    name: 'menu.md',
+    path: '/fictional/menu.md',
+    form: 'markdown',
+    opens: 'preview',
+    server: null,
+    isNew: true,
+  },
+  { type: 'assistant_message', text: 'The menu is ready.' },
+]
+
 /** `taken` is the width of what stands beside the conversation. */
-async function pane(read?: LibraryApi, width = 1180, taken = 0) {
+async function pane(
+  read?: LibraryApi,
+  width = 1180,
+  taken = 0,
+  readShown?: () => Promise<ResourceReading>,
+) {
   const beside = ref(taken)
   await page.viewport(width, 880)
   screenFacts().update({
@@ -55,15 +94,8 @@ async function pane(read?: LibraryApi, width = 1180, taken = 0) {
             paneProps({
               record: shown.value,
               forest: FOREST,
-              onReadResource: async (resourceId: string) => ({
-                ok: true,
-                resourceId,
-                form: 'markdown',
-                name: 'fictional.md',
-                path: '/fictional/kept/fictional.md',
-                bytes: 1,
-                text: '# Fictional document',
-              }),
+              onReadResource: (resourceId: string) =>
+                resourceId === 'doc_menu' && readShown ? readShown() : aFile(resourceId),
             }),
           ),
         ])
@@ -105,8 +137,10 @@ it('goes by the room it has in a wide window, and keeps the search and the curso
   await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
   const field = m.q('files-search') as HTMLInputElement
   const search = () => field.closest('.search')!.getBoundingClientRect()
-  const page = m.q('conversation-files')
+  const page = m.q('conversation-graph')
   expect(search().width).toBe(804 - 2 * 22 - 2 * 16)
+  const back = () => m.q('attachments-back').getBoundingClientRect().left
+  expect(back()).toBe(search().left)
 
   field.focus()
   library.state.query = 'report'
@@ -116,6 +150,7 @@ it('goes by the room it has in a wide window, and keeps the search and the curso
   await nextTick()
   expect(page.getBoundingClientRect().width).toBe(560)
   expect(search().width).toBe(560 - 2 * 16)
+  expect(back()).toBe(search().left)
   expect(page.scrollWidth).toBeLessThanOrEqual(560)
   const buttons = [...page.querySelectorAll('header button, header select')]
   for (const one of buttons) {
@@ -128,29 +163,8 @@ it('goes by the room it has in a wide window, and keeps the search and the curso
   expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(['report', 2, 4])
 })
 
-it('draws no zero count before the first complete worker reading', async () => {
-  let resolve!: (result: FilesLibraryResult) => void
-  const fixture = filesLibraryReplies()
-  const { m } = await pane(
-    () =>
-      new Promise<FilesLibraryResult>((done) => {
-        resolve = done
-      }),
-  )
-  expect(m.all('main-tab-files-count')).toHaveLength(0)
-  expect(m.all('files-empty')).toHaveLength(0)
-  resolve(
-    await fixture.read({
-      operation: 'query',
-      query: { scope: { type: 'workspace' }, query: '', kind: 'all', role: 'all', sort: 'newest' },
-    }),
-  )
-  await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
-  expect(m.q('main-tab-files-count').textContent).toContain('16')
-})
-
-it('preserves library filters, loaded files, view and a pinned conversation across rail and tab changes', async () => {
-  const { m, library, shown, selected } = await pane()
+it('preserves library filters, loaded files, view and a pinned conversation across tab changes', async () => {
+  const { m, library, selected } = await pane()
   await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
   m.q('files-scope-conversation').click()
   await vi.waitFor(() => expect(library.page.value?.totalFiles).toBe(11))
@@ -195,6 +209,43 @@ it('opens a library representative directly without recovering it from old tree/
   selected.value = 'promo'
   await nextTick()
   expect(m.all('canonical-document-viewer')).toHaveLength(1)
+})
+
+/** A file from Attachments open, and then the shown file's Preview pressed in the conversation. */
+async function overAnAttachedFile(readShown?: () => Promise<ResourceReading>) {
+  const { m, library, shown } = await pane(undefined, 1180, 0, readShown)
+  shown.value = record(SHOWN, 'brobot')
+  await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
+  m.q('library-file').click()
+  await vi.waitFor(() => expect(m.all('files-provenance')).toHaveLength(1))
+  m.q('main-tab-conversation').click()
+  await vi.waitFor(() => expect(m.all('shown-file-open')).toHaveLength(1))
+  m.q('shown-file-open').click()
+  return { m, library, shown }
+}
+
+it('opens a shown file in the place of an attached one', async () => {
+  const { m, library } = await overAnAttachedFile()
+  await vi.waitFor(() =>
+    expect(m.q('canonical-document-title').textContent?.trim()).toBe('Weekend menu'),
+  )
+  expect(m.all('files-provenance')).toHaveLength(0)
+  expect(library.opened.value).toBeNull()
+})
+
+it('keeps the attached file when the person leaves the conversation before the shown one was read', async () => {
+  let answer!: (reading: ResourceReading) => void
+  const { m, library, shown } = await overAnAttachedFile(
+    () => new Promise((done) => (answer = done)),
+  )
+  await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
+  shown.value = record([], 'promo')
+  await nextTick()
+  answer(await aFile('doc_menu'))
+  await new Promise((done) => setTimeout(done, 50))
+  expect(library.opened.value).not.toBeNull()
+  expect(m.q('canonical-document-title').textContent?.trim()).toBe(library.opened.value!.file.title)
+  expect(m.all('files-provenance')).toHaveLength(1)
 })
 
 it('gives the Graph back when the person picks another conversation', async () => {

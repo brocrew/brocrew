@@ -130,6 +130,13 @@
   --beside: max(var(--side), calc((100% - var(--measure-message)) / 2));
 }
 
+@media (min-width: 800px) {
+  .first-model,
+  .pane-sign-in {
+    --side: var(--space-10);
+  }
+}
+
 .first-model {
   margin-inline: var(--beside);
 }
