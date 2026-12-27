@@ -435,6 +435,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   background: var(--wash-2);
   color: var(--text);
   font-size: var(--type-caption);
+  line-height: 1;
   place-items: center;
 }
 
