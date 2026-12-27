@@ -118,6 +118,16 @@ describe('what an agent shows stands in its answer', () => {
     ])
   })
 
+  it('a page written down for the browser has its preview now, and a web address has not', () => {
+    const { words } = drawn(
+      asks,
+      shows('page', { form: 'page', opens: 'browser' }),
+      shows('site', { document: null, form: 'address', opens: 'browser' }),
+      says('Both.'),
+    )
+    expect(words[0]!.shown?.map((file) => file.opens)).toEqual(['preview', 'browser'])
+  })
+
   it('a turn that begins by itself after another one has an answer of its own', () => {
     expect(
       drawn(asks, shows('menu'), says('Here it is.'), ends, says('One more thing.')).lines,
