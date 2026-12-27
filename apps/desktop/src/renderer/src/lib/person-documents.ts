@@ -28,7 +28,8 @@ export function documentSays(
   // Without a preview, where it is on its server is all the window can offer.
   if (one.server !== null)
     return `${shown} · ${whole(`On ${one.server}`)}${one.opens === 'nowhere' ? `: ${one.path}` : ''}`
-  return one.updatedAt === null
+  // A file is saved before it is shown, so only a later change is an update.
+  return one.updatedAt === null || one.updatedAt <= one.shownAt
     ? shown
     : `${shown} · ${whole(`Updated ${moment(one.updatedAt, now).replace(/^(at|on) /, '')}`)}`
 }
