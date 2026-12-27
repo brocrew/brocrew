@@ -206,6 +206,7 @@ const panelToggleName = computed(() =>
     >
       <template #title>
         <ConversationTitleEditor
+          :beside-panel="props.drawerOpen && !props.compact"
           :compact="props.compact"
           :session="props.session"
           :title="title"
@@ -267,7 +268,11 @@ const panelToggleName = computed(() =>
          person reaches for shrank at the same rate as a pill nobody presses, and an act lost its
          word to three letters on a window that is not narrow. Three groups now, and the priority
          is in the flex rather than in a comment. -->
-    <div class="header-state" :inert="props.inactive || undefined">
+    <div
+      class="header-state"
+      :class="{ single: props.drawerOpen && !props.compact }"
+      :inert="props.inactive || undefined"
+    >
       <!-- One read while a launch is in flight, in place of the cluster rather than beside it (101
          §9). No Cancel up here: the slot is the composer foot, and two would be two. -->
       <!-- `role="status"` (implicit `aria-live="polite"`) because this is the only announcement a
@@ -588,6 +593,19 @@ const panelToggleName = computed(() =>
   grid-column: 1 / 3;
   grid-row: 2;
   flex-wrap: wrap;
+}
+
+/* A narrower header must not push the transcript down. Pending settings can
+   shorten to their tooltip. A very long account name can scroll with the row. */
+.header-state.single {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+}
+
+.header-state.single:has(.bb-button) {
+  padding-block: var(--space-7);
+  margin-block: calc(-1 * var(--space-7));
 }
 
 /* Check again doesn't make the line taller, so the conversation below stays where it is. */
