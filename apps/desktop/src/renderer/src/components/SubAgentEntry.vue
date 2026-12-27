@@ -58,7 +58,7 @@ function openTranscript(): void {
     :title="card.agentId"
   >
     <div class="head" data-cy="subagent-head">
-      <AgentState size="compact" v-bind="facets" :label="card.kind || anonymous" name-beside />
+      <AgentState size="compact" v-bind="facets" :label="card.kind || anonymous" />
       <div class="who">
         <strong data-cy="subagent-kind">{{ card.kind || anonymous }}</strong>
         <span v-if="model" class="model" data-cy="subagent-model">{{ model }}</span>
