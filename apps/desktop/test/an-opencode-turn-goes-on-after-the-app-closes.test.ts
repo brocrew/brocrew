@@ -154,29 +154,26 @@ describe('an OpenCode turn after the app closes', () => {
       const words = prompts(second).map((one) => JSON.stringify(one.params))
       const cut = turnsTheAppCutIn(scratch.db).read().cuts[id]!
       const continueNotice = aTurnTheAppCutText(cut.kind, cut.cutAt, clock, 'opencode')
+      expect(words.join('\n').split(continueNotice)).toHaveLength(2)
       if (waiting && how === 'quit') {
         expect(words.join('\n')).toContain('Then count the oats.')
         expect(words.join('\n').split('Then count the oats.')).toHaveLength(2)
-        expect(words.join('\n')).not.toContain(continueNotice)
-      } else {
-        expect(words.join('\n')).toContain(continueNotice)
-        if (waiting) {
-          expect(words.join('\n')).not.toContain('Then count the oats.')
-          expect(
-            scratch.store
-              .events(id)
-              .filter(
-                ({ event }) =>
-                  event.type === 'message_unqueued' && event.text === 'Then count the oats.',
-              )
-              .map(({ event }) => event),
-          ).toEqual([
-            expect.objectContaining({
-              reason: 'abandoned',
-              detail: A_RESTART_LEFT_THE_MESSAGE_WAITING,
-            }),
-          ])
-        }
+      } else if (waiting) {
+        expect(words.join('\n')).not.toContain('Then count the oats.')
+        expect(
+          scratch.store
+            .events(id)
+            .filter(
+              ({ event }) =>
+                event.type === 'message_unqueued' && event.text === 'Then count the oats.',
+            )
+            .map(({ event }) => event),
+        ).toEqual([
+          expect.objectContaining({
+            reason: 'abandoned',
+            detail: A_RESTART_LEFT_THE_MESSAGE_WAITING,
+          }),
+        ])
       }
       expect(
         scratch.store
