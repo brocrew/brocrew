@@ -160,8 +160,10 @@ watch(
     if (!acts) return
     void nextTick(() => {
       // Not once the viewer has opened over it and holds the keyboard.
-      if (document.activeElement === document.body)
-        acts.querySelector<HTMLElement>('button, .failed')?.focus()
+      if (document.activeElement !== document.body) return
+      const next =
+        acts.querySelector<HTMLElement>('button') ?? acts.querySelector<HTMLElement>('.failed')
+      next?.focus()
     })
   },
 )
@@ -185,7 +187,7 @@ const itemHook = computed(() => {
       :key="keyOf(file)"
       :data-hash="collection === 'library' && 'sha256' in file ? file.sha256 : undefined"
     >
-      <div v-if="'document' in file" class="file-row shown" data-cy="shown-file">
+      <div v-if="'document' in file" class="file-row flat shown" data-cy="shown-file">
         <span class="what">
           <span class="glyph" aria-hidden="true">
             <svg class="icon"><use :href="shownKind(file).glyph" /></svg>
