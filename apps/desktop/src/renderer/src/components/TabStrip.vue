@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Id extends string | number">
-import { tabDestination } from '../lib/tab-destination'
+import { moveHorizontalTab } from '../lib/tab-stops'
 
 interface StripTab<Id> {
   readonly id: Id
@@ -17,22 +17,6 @@ const props = defineProps<{
   cy: string
 }>()
 const chosen = defineModel<Id>({ required: true })
-
-const UP_AND_DOWN: Readonly<Record<string, string>> = {
-  ArrowUp: 'ArrowLeft',
-  ArrowDown: 'ArrowRight',
-}
-
-function steer(event: KeyboardEvent, at: number): void {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  const to = tabDestination(UP_AND_DOWN[event.key] ?? event.key, at, props.tabs.length)
-  const next = to === null ? undefined : props.tabs[to]
-  if (to === null || !next) return
-  event.preventDefault()
-  const strip = (event.currentTarget as HTMLElement).parentElement
-  chosen.value = next.id
-  strip?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus()
-}
 </script>
 
 <template>
@@ -48,7 +32,7 @@ function steer(event: KeyboardEvent, at: number): void {
       :tabindex="tab.id === chosen ? 0 : -1"
       :data-cy="`${props.cy}${tab.id}`"
       @click="chosen = tab.id"
-      @keydown="steer($event, at)"
+      @keydown="moveHorizontalTab($event, at)"
     >
       {{ tab.label }}
     </button>
