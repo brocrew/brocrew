@@ -106,7 +106,7 @@ it('marks only qualifying shows after the first day and keeps them across a relo
     ['doc_old', null],
   ])
 
-  w.m.q('documents-from').click()
+  w.m.q('documents-heading').click()
   w.m
     .all('documents-from-one')
     .find((one) => one.textContent?.includes('Bakery website'))!
@@ -115,7 +115,8 @@ it('marks only qualifying shows after the first day and keeps them across a relo
     ['doc_new', 'New'],
     ['doc_old', null],
   ])
-  w.m.q('documents-from').click()
+  w.m.q('documents-heading').click()
+  await expect.poll(() => w.m.all('documents-from-all').length).toBe(1)
   w.m.q('documents-from-all').click()
 
   listed = [older, { ...fresh, changedShownAt: Date.now() }, updated]
@@ -182,6 +183,9 @@ it('uses the local day after a zone change and marks only what arrived after the
 })
 
 it('does not count the clock ticking on an open, unattended Files list as another visit', async () => {
+  vi.useRealTimers()
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(initial)
   const w = windowWithFiles(() => [older, fresh])
   w.enter()
   await expect.poll(w.marks).toEqual([
@@ -189,9 +193,9 @@ it('does not count the clock ticking on an open, unattended Files list as anothe
     ['doc_new', null],
   ])
   vi.setSystemTime(initial + 600_000)
-  w.documents().attention.seen(false)
+  await vi.advanceTimersByTimeAsync(15_000)
   vi.setSystemTime(initial + day)
-  w.documents().attention.seen(false)
+  await vi.advanceTimersByTimeAsync(15_000)
   await expect.poll(w.marks).toEqual([
     ['doc_new', 'New'],
     ['doc_old', null],
