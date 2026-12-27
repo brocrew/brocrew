@@ -128,6 +128,8 @@ const nodes = computed((): Node[] => {
   }))
 })
 
+/** A card as a line between two is said: its conversation, else its agent. */
+const saidAs = (card: GraphNode | undefined): string => card?.row.title ?? card?.row.name ?? ''
 /**
  * ⚑ **A line from each parent to each child** — 🔴 UI-004 · dashed and moving while the parent waits
  * on the child: while the child holds an open piece its parent gave it ({@link waitsOnIt}). ⛔ It was
@@ -146,6 +148,7 @@ const edges = computed<Edge[]>((was) =>
               target: node.row.conversation,
               type: 'smoothstep',
               animated: waitsOnIt(node),
+              ariaLabel: `${saidAs(cardOf.get(node.parent))} called ${saidAs(node)}`,
             },
           ],
     ),
@@ -266,6 +269,24 @@ watch(
   { flush: 'post' },
 )
 
+/** A control the keyboard reaches outside the view is brought into it. */
+function bringIntoView(event: FocusEvent): void {
+  const at = event.target as HTMLElement
+  const view = at.closest('.vue-flow')
+  if (!view || !at.closest('.vue-flow__node') || !at.matches(':focus-visible')) return
+  // A frame later: an opened group scrolls its own list to it first.
+  requestAnimationFrame(() => {
+    if (document.activeElement !== at) return
+    const box = at.getBoundingClientRect()
+    const seen = view.getBoundingClientRect()
+    const inside = box.left >= seen.left && box.right <= seen.right
+    if (inside && box.top >= seen.top && box.bottom <= seen.bottom) return
+    const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+    const there = flow.screenToFlowCoordinate(middle)
+    byHand(() => flow.setCenter(there.x, there.y, { zoom: flow.viewport.value.zoom }))
+  })
+}
+
 /** A press on the zoom buttons or Fit: from then on the view is the person's. */
 function byHand(move: () => Promise<boolean>): void {
   kept = null
@@ -331,12 +352,19 @@ function toggle(conversation: string): void {
         <button
           type="button"
           title="Zoom out"
+          aria-label="Zoom out"
           data-cy="forest-zoom-out"
           @click="byHand(flow.zoomOut)"
         >
           −
         </button>
-        <button type="button" title="Zoom in" data-cy="forest-zoom-in" @click="byHand(flow.zoomIn)">
+        <button
+          type="button"
+          title="Zoom in"
+          aria-label="Zoom in"
+          data-cy="forest-zoom-in"
+          @click="byHand(flow.zoomIn)"
+        >
           +
         </button>
         <button
@@ -364,7 +392,7 @@ function toggle(conversation: string): void {
     <template v-else>
       <!-- 🔴 **The forest, on Vue Flow** (2026-09-30) — pan, zoom and fit inside this box, never the
            page; the placement is `forest-layout.ts`'s, the lines are Vue Flow's. -->
-      <div v-if="cards && cards.length" class="flow" data-cy="forest-rows">
+      <div v-if="cards && cards.length" class="flow" data-cy="forest-rows" @focusin="bringIntoView">
         <!-- Handle a single press through Vue Flow's node click listener. Without a listener, a non-draggable, non-selectable node gets `pointer-events: none`, causing card clicks to pan the canvas instead. -->
         <VueFlow
           :id="flowId"
@@ -373,6 +401,9 @@ function toggle(conversation: string): void {
           :nodes-draggable="false"
           :nodes-connectable="false"
           :elements-selectable="false"
+          :nodes-focusable="false"
+          :edges-focusable="false"
+          :disable-keyboard-a11y="true"
           :zoom-on-scroll="false"
           :pan-on-scroll="true"
           :zoom-on-double-click="false"
