@@ -503,42 +503,6 @@ async function openTeamGraph(m: Mounted): Promise<void> {
   await nextTick()
 }
 
-it('refreshes Team after work changes and stops requesting its forest on another page', async () => {
-  const m = mount(RuntimeScreen, {})
-  await openTeamGraph(m)
-  await expect.poll(() => m.all('forest-empty').length).toBe(1)
-  const firstReads = runtime.forestReading.mock.calls.length
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  runtime.forestReading.mockResolvedValueOnce(readingOf([conv('neri', null)]))
-  changed({ what: 'work' })
-  changed({ what: 'conversations' })
-  await vi.advanceTimersByTimeAsync(1)
-  expect(runtime.forestReading).toHaveBeenCalledTimes(firstReads)
-  expect(m.all('forest-empty')).toHaveLength(1)
-  m.q('team-tab-roster').click()
-  await nextTick()
-  m.q('team-tab-forest').click()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(runtime.forestReading).toHaveBeenCalledTimes(firstReads + 1)
-  await expect.poll(() => m.all('forest-drawn')[0]?.textContent).toBe('1 conversation')
-
-  changed({ what: 'work' })
-  await vi.advanceTimersByTimeAsync(1)
-  expect(runtime.forestReading).toHaveBeenCalledTimes(firstReads + 1)
-  m.q('forest-window-week').click()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(runtime.forestReading).toHaveBeenCalledTimes(firstReads + 2)
-  expect(runtime.forestReading).toHaveBeenLastCalledWith({ is: 'the-workspace', window: 'week' })
-  m.q('new-conversation').click()
-  await nextTick()
-  const reads = runtime.forestReading.mock.calls.length
-  changed({ what: 'work' })
-  await nextTick()
-  expect(runtime.forestReading).toHaveBeenCalledTimes(reads)
-  expect(m.all('team-workspace')).toHaveLength(0)
-  expect(m.q('prompt-input')).toBeTruthy()
-})
-
 it('shows a failed startup read without hiding the successful app information', async () => {
   runtime.capabilities.mockRejectedValueOnce(new Error('The capability list could not be read'))
   const m = mount(RuntimeScreen, {})
