@@ -65,6 +65,20 @@ it('a long text is a row also where the app’s words go on after it', () => {
   })
 })
 
+it('a question between agents lists its files, and its words stay', () => {
+  const carried =
+    `Ada asks you req_1.\n\nWhich colour? The full text is attached as ${id('a')}: read it with ` +
+    `read_document.\n\nRead colours.md with read_document using ${id('b')}.\n\n` +
+    'Answer with answer_question.'
+  expect(wordsAndTheirFiles(carried, null)).toEqual({
+    text: carried,
+    files: [
+      { name: 'Full text', resource: id('a') },
+      { name: 'colours.md', resource: id('b') },
+    ],
+  })
+})
+
 it('a long message still names its files in the sender’s own record', () => {
   const head = (_: string, limit: number) => limit
   const files =
