@@ -31,6 +31,11 @@ import { usePanelPreview } from '../composables/usePanelPreview'
 import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
 import FilesLibraryProvenance from './FilesLibraryProvenance.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
+import { provideShownFiles } from '../composables/useShownFiles'
+import WorkflowEntry from './WorkflowEntry.vue'
+import PlanEntry from './PlanEntry.vue'
+import ToolEntry from './ToolEntry.vue'
+import SheetShell from './SheetShell.vue'
 import ChildWorkViewer from './ChildWorkViewer.vue'
 import ToolAnswerViewer from './ToolAnswerViewer.vue'
 import OverlayHost, { useModalDepth } from './OverlayHost.vue'
@@ -323,6 +328,7 @@ if (props.desktopActions !== false) {
 }
 
 const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
+provideShownFiles(props, documentOverlay)
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 

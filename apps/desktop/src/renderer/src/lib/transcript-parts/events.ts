@@ -1,3 +1,4 @@
+import { showFile } from './shown'
 import { mergeRun } from '../native-run'
 import type { LostReply } from '../transcript-message-contracts'
 import type { OutgoingMessage } from '../transcript-tool-contracts'
@@ -339,9 +340,8 @@ export function foldEvent(
       endActionsAbout(state, event.piece)
       return
 
-    // Not drawn yet.
     case 'document_shown':
-      return
+      return showFile(state, event)
 
     /**
      * 🔴 **D-047 · what this conversation gave, from its own end** — written as the give succeeds,
