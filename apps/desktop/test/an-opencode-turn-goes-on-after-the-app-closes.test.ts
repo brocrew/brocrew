@@ -82,6 +82,9 @@ describe('an OpenCode turn after the app closes', () => {
         sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Counting' },
       })
       await expect.poll(() => scratch.store.theOpenTurn(id)).not.toBeNull()
+      if (how === 'crash') {
+        expect(turnsTheAppCutIn(scratch.db).read().lives[id]?.identity).toBeNull()
+      }
       if (waiting) await host.queueMessage(id, 'Then count the oats.', window)
       if (how === 'quit') {
         await host.closeAll()
