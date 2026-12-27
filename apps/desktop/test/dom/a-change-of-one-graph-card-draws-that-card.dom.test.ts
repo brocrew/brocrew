@@ -18,16 +18,22 @@ const family = (pieceOfArjun: string) =>
 
 /** While agents work the graph is read many times a second, mostly with one card changed. */
 it('a change of one card draws that card and moves none', async () => {
-  // Each card asks for its pieces' file counts as it is drawn, so the asking counts the drawing.
+  // Each card asks for its tasks' file counts as it is drawn, so the asking counts the drawing.
+  // Not enumerable, so comparing two readings does not ask.
   const drawn: string[] = []
-  const fileCounts = new Map<string, number>()
-  fileCounts.get = (piece) => {
-    drawn.push(piece)
-    return undefined
+  const watched = (pieceOfArjun: string) => {
+    const counted = family(pieceOfArjun)
+    for (const { taskRow } of counted.rows)
+      if (taskRow !== null)
+        Object.defineProperty(taskRow, 'files', {
+          enumerable: false,
+          get: () => void drawn.push(taskRow.piece),
+        })
+    return counted
   }
-  const view = shallowRef(family('Bread prices'))
+  const view = shallowRef(watched('Bread prices'))
   const m = mount(
-    defineComponent({ setup: () => () => h(TeamForest, { view: view.value, fileCounts }) }),
+    defineComponent({ setup: () => () => h(TeamForest, { view: view.value, countsFiles: true }) }),
     {},
     { width: 900, height: 600 },
   )
@@ -40,7 +46,7 @@ it('a change of one card draws that card and moves none', async () => {
   const before = places()
 
   drawn.length = 0
-  view.value = family('Cake prices')
+  view.value = watched('Cake prices')
   await nextTick()
   await forestDrawn()
   expect(m.q('forest-row-sess_arjun').textContent).toContain('Cake prices')
@@ -49,7 +55,7 @@ it('a change of one card draws that card and moves none', async () => {
   expect(places()).toEqual(before)
 
   drawn.length = 0
-  view.value = family('Cake prices')
+  view.value = watched('Cake prices')
   await nextTick()
   await forestDrawn()
   expect(drawn).toEqual([])
