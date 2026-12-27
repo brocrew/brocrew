@@ -125,7 +125,6 @@ const fileManager = fileManagerHere()
 /** What a press on a shown file says it does; null where none can open it. */
 const openSays = (file: ShownFile): string | null => {
   if (!props.canOpen || file.document === null) return null
-  if (file.opens === 'browser') return 'Open in browser'
   return file.opens === 'preview' ? 'Preview' : null
 }
 const failureOf = (file: ShownFile): ShownFailure | undefined => props.failures?.get(shownKey(file))
@@ -261,9 +260,7 @@ const itemHook = computed(() => {
               :aria-label="`${openSays(file)}: ${file.title}`"
               @click="openShown(file, $event)"
             >
-              <svg class="icon">
-                <use :href="file.opens === 'browser' ? '#i-open' : '#i-eye'" />
-              </svg>
+              <svg class="icon"><use href="#i-eye" /></svg>
               {{ openSays(file) }}
             </button>
             <button
