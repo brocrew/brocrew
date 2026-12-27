@@ -300,9 +300,10 @@ it.each([false, true])(
   },
 )
 
-it('leaves out the settled ones as soon as the list is there, also when it comes in between', async () => {
+/** Conversations whose question is settled and one whose is not, and a first list that is held back. */
+function whileTheListIsRead(count = 10) {
   const world = filesLibraryFixture()
-  const settled = Array.from({ length: 300 }, (_, n) => `settled-${n}`)
+  const settled = Array.from({ length: count }, (_, n) => `settled-${n}`)
   for (const owner of [...settled, 'stranded']) {
     world.owner(owner)
     const add = (event: Parameters<typeof world.store.append>[2]) =>
@@ -310,27 +311,117 @@ it('leaves out the settled ones as soon as the list is there, also when it comes
     add({ type: 'request_routed', requestId: owner, to: 'a-person' })
     if (owner !== 'stranded') add({ type: 'request_resolved', id: owner })
   }
-  const host = withItsWindow(world)
-  let listed: Promise<unknown> | undefined
+  const reads = snapshotWindowReads(join(world.directory, 'fictional.sqlite'), world.db)
+  let first = true
+  let asked = () => {}
+  const askedFor = new Promise<void>((resolve) => (asked = resolve))
+  let go!: () => void
+  let fail!: (error: Error) => void
+  const held = new Promise<void>((resolve, reject) => {
+    go = resolve
+    fail = reject
+  })
+  held.catch(() => {})
+  const host = aLibraryHost(world.directory, {
+    store: world.store,
+    deferStartupUntilFirstList: true,
+    ...reads,
+    windowReader: {
+      read: async (query, signal) => {
+        if (query.kind === 'listing' && first) {
+          first = false
+          asked()
+          await held
+        }
+        return reads.windowReader!.read(query, signal)
+      },
+      close: async () => {
+        fail(new Error('fictional reader closed'))
+        await reads.windowReader!.close()
+      },
+    },
+  })
+  cleanups.push(async () => {
+    await host.closeAll()
+    world.close()
+  })
   const real = world.store.settleStrandedRequests.bind(world.store)
+  let onRepair = (): void => {}
   const repair = vi.spyOn(world.store, 'settleStrandedRequests').mockImplementation((...given) => {
-    // The conversation on screen began the repairs before the window had its list.
-    listed ??= host.listConversations()
+    onRepair()
     return real(...given)
   })
-  await host.look('stranded', new RecordingSink('window'), false)
+  const repaired = () => repair.mock.calls.flatMap((call) => [...call[3]!]).sort()
+  const stranded = () =>
+    world.store.events('stranded').filter(({ event }) => event.type === 'request_stranded').length
+  const looked = host.look('stranded', new RecordingSink('window'), false)
+  return {
+    host,
+    settled,
+    askedFor,
+    go,
+    fail,
+    looked,
+    repaired,
+    stranded,
+    atEachRepair: (run: () => void) => (onRepair = run),
+  }
+}
+
+it('repairs open questions once the list has been read, and only those it leaves open', async () => {
+  const { askedFor, go, looked, repaired, stranded } = whileTheListIsRead()
+  await askedFor
+  for (let tick = 0; tick < 20; tick += 1) await afterIO()
+  expect(repaired()).toEqual([])
+  go()
+  await looked
+  expect(repaired()).toEqual(['stranded'])
+  expect(stranded()).toBe(1)
+})
+
+it('repairs open questions in every conversation when the list fails', async () => {
+  const { settled, askedFor, fail, looked, repaired, stranded } = whileTheListIsRead()
+  await askedFor
+  fail(new Error('fictional failed list'))
+  await looked
+  expect(repaired()).toEqual([...settled, 'stranded'].sort())
+  expect(stranded()).toBe(1)
+})
+
+it('leaves out the settled ones as soon as a later list is there, also in between', async () => {
+  const { host, askedFor, fail, looked, repaired, stranded, atEachRepair } = whileTheListIsRead(300)
+  let listed: Promise<unknown> | undefined
+  atEachRepair(() => (listed ??= host.listConversations()))
+  await askedFor
+  fail(new Error('fictional failed list'))
+  await looked
   expect(await listed).not.toHaveProperty('refused')
-  const stranded = (owner: string) =>
-    world.store.events(owner).filter(({ event }) => event.type === 'request_stranded').length
-  expect(stranded('stranded')).toBe(1)
-  expect(settled.map(stranded)).toEqual(settled.map(() => 0))
-  expect(repair.mock.calls.length).toBeLessThan(150)
+  expect(stranded()).toBe(1)
+  expect(repaired().length).toBeLessThan(150)
   // Through the log's own door: a plain console line never reaches its file.
   expect(logInfo).toHaveBeenCalledWith(
     'startup',
     'looked for messages a previous run left waiting',
     { ms: expect.any(Number), steps: 302, found: 0 },
   )
+})
+
+it('repairs open questions in every conversation when the list never ends', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const { settled, askedFor, looked, repaired, stranded } = whileTheListIsRead()
+    await askedFor
+    for (let tick = 0; tick < 20; tick += 1) await afterIO()
+    vi.advanceTimersByTime(29_000)
+    for (let tick = 0; tick < 20; tick += 1) await afterIO()
+    expect(repaired()).toEqual([])
+    vi.advanceTimersByTime(1_000)
+    await looked
+    expect(repaired()).toEqual([...settled, 'stranded'].sort())
+    expect(stranded()).toBe(1)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it.each([

@@ -77,10 +77,33 @@ interface StartupAfterRestartHost {
   startupAdvance(): Promise<void> | undefined
   setStartupAdvance(value: Promise<void> | undefined): void
   startupRepairs(): Set<string>
-  startupStep(): (() => void) | undefined
-  setStartupStep(value: (() => void) | undefined): void
-  startupSteps(): Iterator<() => void> | undefined
-  setStartupSteps(value: Iterator<() => void> | undefined): void
+  startupStep(): StartupStep | undefined
+  setStartupStep(value: StartupStep | undefined): void
+  startupSteps(): Iterator<StartupStep> | undefined
+  setStartupSteps(value: Iterator<StartupStep> | undefined): void
+}
+
+/** One piece of the repairs after a start. */
+export type StartupStep = () => void | Promise<void>
+
+/**
+ * How long the repair of open questions waits at most for the list a window reads at a start. The
+ * list ends or fails by itself, except when its worker hangs. After this long, reading every
+ * conversation would have been the quicker way: 20 to 30 seconds at 23 GB.
+ */
+const THE_FIRST_LIST_IS_WAITED_FOR_AT_MOST_MS = 30_000
+
+/** Settles once `list` has been read or has failed, or after the longest wait. It never rejects. */
+export function onceTheListIsRead(list: Promise<unknown>): Promise<void> {
+  return new Promise((resolve) => {
+    const longest = setTimeout(resolve, THE_FIRST_LIST_IS_WAITED_FOR_AT_MOST_MS)
+    longest.unref()
+    const done = (): void => {
+      clearTimeout(longest)
+      resolve()
+    }
+    void list.then(done, done)
+  })
 }
 
 /**
@@ -139,7 +162,10 @@ export class StartupAfterRestart {
     }
   }
 
-  /** One pending step is retained if it throws; no transaction crosses the yield. */
+  /**
+   * One pending step is retained if it throws; no transaction crosses the yield. A step that gives a
+   * promise ends its batch, and the next one begins when that has settled.
+   */
   advanceStartup(): Promise<void> {
     const running = this.host.startupAdvance()
     if (running !== undefined) return running
@@ -149,7 +175,7 @@ export class StartupAfterRestart {
           for (let count = 0; count < 25 && !this.host.launches().closed; count += 1) {
             let step = this.host.startupStep()
             if (step === undefined) {
-              let next: IteratorResult<() => void> | undefined
+              let next: IteratorResult<StartupStep> | undefined
               try {
                 next = this.host.startupSteps()?.next()
               } catch (error) {
@@ -165,12 +191,17 @@ export class StartupAfterRestart {
               step = next.value
               this.host.setStartupStep(step)
             }
+            let waitsFor: void | Promise<void>
             this.host.setRepairingStartup(true)
             try {
-              step()
+              waitsFor = step()
               this.host.setStartupStep(undefined)
             } finally {
               this.host.setRepairingStartup(false)
+            }
+            if (waitsFor !== undefined) {
+              waitsFor.then(resolve, reject)
+              return
             }
           }
           resolve()

@@ -612,7 +612,11 @@ import { MovesAndAnswers } from './host-split/moves-and-answers'
 import { DeleteAndArchive } from './host-split/delete-and-archive'
 import { ServiceStarts } from './host-split/service-starts'
 import { RestartCuts } from './host-split/restart-cuts'
-import { StartupAfterRestart } from './host-split/startup-after-restart'
+import {
+  StartupAfterRestart,
+  onceTheListIsRead,
+  type StartupStep,
+} from './host-split/startup-after-restart'
 import { ChangeTracking } from './host-split/change-tracking'
 import { WakeUpArming } from './host-split/wake-up-arming'
 import { QuestionDelivery } from './host-split/question-delivery'
@@ -687,8 +691,8 @@ export class RuntimeHost implements LiveHost {
   private readonly upSince: number
 
   private readonly startupRepairs = new Set<string>()
-  private startupSteps: Iterator<() => void> | undefined
-  private startupStep: (() => void) | undefined
+  private startupSteps: Iterator<StartupStep> | undefined
+  private startupStep: StartupStep | undefined
   private startupAdvance: Promise<void> | undefined
   private finishStartup: (() => void) | undefined
   private repairingStartup = false
@@ -1456,7 +1460,7 @@ export class RuntimeHost implements LiveHost {
         ...Object.keys(this.cutsKept.cuts),
       ])
       for (const owner of owners) this.startupRepairs.add(owner)
-      this.startupSteps = (function* (host: RuntimeHost): Generator<() => void> {
+      this.startupSteps = (function* (host: RuntimeHost): Generator<StartupStep> {
         let selected: readonly string[] = []
         for (const phase of ['builds', 'runs'] as const) {
           yield () => {
@@ -1512,6 +1516,12 @@ export class RuntimeHost implements LiveHost {
           )
         }
         let settled: ReadonlySet<string> | undefined
+        // The window's first list says which conversations have nothing open. Reading them all beside
+        // it would keep both waiting for the disk, so this begins once the list has been read.
+        yield () => {
+          if (host.windowReads.currentListing() === undefined)
+            return onceTheListIsRead(host.readForWindow(() => undefined, 'listing'))
+        }
         yield () => {
           settled = settledInTheListing()
           selected = host.deps.store
@@ -1520,7 +1530,7 @@ export class RuntimeHost implements LiveHost {
         }
         for (const owner of selected) {
           yield () => {
-            // The window may still be reading its first listing when this begins.
+            // A write may have overtaken the list; the window reads it again then.
             settled ??= settledInTheListing()
             if (settled?.has(owner)) return
             asked += host.deps.store.settleStrandedRequests(
