@@ -84,7 +84,6 @@ const controls = (session: CreatedSession): Promise<string> =>
         h(
           SessionDrawer as never,
           withPaneFacts({
-            canOpenInputs: true,
             ...{
               session,
               state: createTranscript(),

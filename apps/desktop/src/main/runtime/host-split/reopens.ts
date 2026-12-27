@@ -70,8 +70,10 @@ const A_TURN_THAT_DID_NOTHING_HOLDS: ReadonlySet<TranscriptEvent['type']> = new 
   'session',
 ])
 
+/** `error`: a program can warn about its settings as it starts, and says so each time. */
 const WHAT_A_REOPEN_ADDS: ReadonlySet<TranscriptEvent['type']> = new Set([
   'status',
+  'error',
   'provider_usage',
   'provider_limit_clear',
   'context_reading',

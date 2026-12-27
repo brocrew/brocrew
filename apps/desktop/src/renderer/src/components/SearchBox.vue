@@ -1,5 +1,5 @@
 <!-- A search field's frame: the magnifier, the focus ring and the input's look. The caller gives
-     the input, and may set --search-font-size. -->
+     the input. -->
 <template>
   <label class="search-box">
     <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
@@ -36,7 +36,7 @@
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: var(--search-font-size, var(--type-small));
+  font-size: var(--type-small);
   outline: none;
 }
 </style>

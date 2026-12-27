@@ -284,7 +284,7 @@ describe('every reader that draws a walk’s completeness carries the skip throu
     expect(wholeView?.short).toBeNull()
   })
 
-  it('the gave-out and taken-in lists read as short when a whole ledger was skipped, even at zero unread rows', () => {
+  it('the taken-in list reads as short when a whole ledger was skipped, even at zero unread rows', () => {
     const read: WhoCalledWhom = {
       conversation: 'sess_a',
       parent: null,
@@ -294,15 +294,15 @@ describe('every reader that draws a walk’s completeness carries the skip throu
         rowsUnread: 0,
         rows: [],
       },
-      workGivenOut: {
-        walk: 'every-conversation-this-one-gave-work-to',
+      workTakenIn: {
+        walk: 'every-piece-of-work-this-one-was-given',
         ledgers: 2,
         rowsUnread: 0,
         rows: [],
         ledgersSkipped: 2,
       },
-      workTakenIn: {
-        walk: 'every-piece-of-work-this-one-was-given',
+      workGivenOut: {
+        walk: 'every-conversation-this-one-gave-work-to',
         ledgers: 0,
         rowsUnread: 0,
         rows: [],
@@ -315,12 +315,12 @@ describe('every reader that draws a walk’s completeness carries the skip throu
       identities: null,
       now: NOW,
     })
-    expect(view?.gaveOutShort).toBe(unreadSays(0, 2))
+    expect(view?.tookInShort).toBe(unreadSays(0, 2))
 
     const wholeRead: WhoCalledWhom = {
       ...read,
-      workGivenOut: {
-        walk: 'every-conversation-this-one-gave-work-to',
+      workTakenIn: {
+        walk: 'every-piece-of-work-this-one-was-given',
         ledgers: 2,
         rowsUnread: 0,
         rows: [],
@@ -332,7 +332,7 @@ describe('every reader that draws a walk’s completeness carries the skip throu
       identities: null,
       now: NOW,
     })
-    expect(wholeView?.gaveOutShort).toBeNull()
+    expect(wholeView?.tookInShort).toBeNull()
   })
 
   it('the forest’s own coverage sentence names a whole record skipped, kept beside — never summed into — its unread-rows count', () => {

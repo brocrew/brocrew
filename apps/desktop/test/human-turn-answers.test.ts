@@ -2,7 +2,6 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import { panelWords } from '../src/renderer/src/lib/latest-words'
 import { carryForward, foldWindow } from '../src/renderer/src/lib/transcript-window'
 import {
   acceptEvent,
@@ -55,7 +54,7 @@ describe('human turns keep their own final answers', () => {
       final('Background answer'),
       ended,
     ])
-    expect(panelWords(state)?.text).toBe('**First answer**')
+    expect(state.humanAnswers.latest?.final?.text).toBe('**First answer**')
     expect(state.humanAnswers.latest?.prompt).toBe('First question')
     expect(
       state.items
@@ -79,10 +78,12 @@ describe('human turns keep their own final answers', () => {
       ended,
     ])
     expect(state.humanAnswers.latest).toMatchObject({ prompt: 'Q2', final: null })
-    expect(panelWords(state)?.text).toBe('Latest response')
+    expect(state.items).toContainEqual(
+      expect.objectContaining({ kind: 'assistant', text: 'Latest response' }),
+    )
     applyEvent(state, human('Q3'), 1010, 10)
     applyEvent(state, final('A3'), 1011, 11)
-    expect(panelWords(state)?.text).toBe('A3')
+    expect(state.humanAnswers.latest?.final?.text).toBe('A3')
     expect(state.humanAnswers.latest?.prompt).toBe('Q3')
     expect(
       state.items
@@ -108,7 +109,9 @@ describe('human turns keep their own final answers', () => {
       final('Late message'),
     ])
     expect(state.humanAnswers.latest).toMatchObject({ prompt: 'Current', final: null })
-    expect(panelWords(state)?.text).toBe('Late message')
+    expect(state.items).toContainEqual(
+      expect.objectContaining({ kind: 'assistant', text: 'Late message' }),
+    )
     expect(state.items.some((item) => item.kind === 'assistant' && item.humanFinal)).toBe(false)
   })
 
@@ -121,7 +124,9 @@ describe('human turns keep their own final answers', () => {
       final('Latest legacy response'),
     ])
     expect(state.humanAnswers.latest).toBeNull()
-    expect(panelWords(state)?.text).toBe('Latest legacy response')
+    expect(state.items).toContainEqual(
+      expect.objectContaining({ kind: 'assistant', text: 'Latest legacy response' }),
+    )
   })
 
   it('pairs only the human parts of a batched turn, retaining exact Markdown', () => {
@@ -167,7 +172,7 @@ describe('human turns keep their own final answers', () => {
         .filter((item) => item.humanFinal)
         .map((item) => item.text),
     ).toEqual(['Selected final'])
-    expect(panelWords(state)?.text).toBe('Selected final')
+    expect(state.humanAnswers.latest?.final?.text).toBe('Selected final')
   })
 
   it('reconciles an explicit provider-message final confirmation without duplicating its text blocks', () => {
@@ -197,7 +202,7 @@ describe('human turns keep their own final answers', () => {
       at: i + 2000,
     }))
     const carried = foldWindow(messages, null, carryForward(initial, messages))
-    expect(panelWords(carried)?.text).toBe('A outside page')
+    expect(carried.humanAnswers.latest?.final?.text).toBe('A outside page')
     const record = createSessionRecord('s')
     const page = {
       entries: messages,
@@ -208,10 +213,10 @@ describe('human turns keep their own final answers', () => {
     }
     openWindow(record, page)
     messages.forEach((message) => acceptEvent(record, message))
-    expect(panelWords(record.control)?.text).toBe('A outside page')
+    expect(record.control.humanAnswers.latest?.final?.text).toBe('A outside page')
     reopenAtLatest(record, page)
     expect(record.control.humanAnswers.latest?.prompt).toBe('Q outside page')
-    expect(panelWords(record.control)?.text).toBe('A outside page')
+    expect(record.control.humanAnswers.latest?.final?.text).toBe('A outside page')
   })
 
   it('does not pair a page-leading old final with a later human prompt from the context', () => {
