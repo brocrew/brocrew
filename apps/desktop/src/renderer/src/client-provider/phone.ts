@@ -17,10 +17,18 @@ import {
   type PhonePressLost,
   type PhoneThemeCommand,
 } from '../../../shared/phone-commands'
+import {
+  OPEN_ON_YOUR_COMPUTER,
+  phoneFileUrl,
+  shownOnThePhoneAs,
+  type PhoneFile,
+} from '../../../shared/phone-files'
 import type { ThemeReading, ThemeRefused } from '../../../shared/theme-library'
 import type {
   CreateSessionInput,
   DroppedPathVerdict,
+  MessagePath,
+  OpenMessagePathResult,
   ProvidersChangedMessage,
   RuntimeChangeMessage,
   RuntimeCommandResult,
@@ -79,6 +87,18 @@ export function phoneClient() {
   const messages = shallowReactive(new Map<string, PhoneMessageOnItsWay>())
   // Three beats of the last link's listener; before any link, three of its default 4 s beat.
   let silentFor = 12_000
+  /** When the Mac was last heard, or a paused page went on: it heard nothing meanwhile. */
+  let heardAt = 0
+  /**
+   * Opens a file beside this page. In the press itself, with nothing awaited first: a browser may
+   * block a page that opens later. The new page is told nothing of this one. Where the Mac missed
+   * a beat, nothing opens, since that page would stay blank; answers what to say then.
+   */
+  function openFile(file: PhoneFile): string | null {
+    if (Date.now() - heardAt > silentFor / 2) return 'Connection lost.'
+    window.open(phoneFileUrl(file), '_blank', 'noopener')
+    return null
+  }
   const post = (path: string, body: unknown, press?: string) =>
     fetch(path, {
       method: 'POST',
@@ -322,6 +342,21 @@ export function phoneClient() {
         command<'decideMoveRequest'>({ kind: 'decideMoveRequest', ...input }),
       answerAction: (input) => command<'answerAction'>({ kind: 'answerAction', ...input }),
       resolveLink: (target) => command<'resolveLink'>({ kind: 'resolveLink', target }),
+      // A folder has nothing to show on a phone, so its path stays plain words.
+      resolveMessagePaths: async (ask) =>
+        (await command<'resolveMessagePaths'>({ kind: 'resolveMessagePaths', ...ask })).map(
+          (path): MessagePath =>
+            path.found && path.kind === 'file'
+              ? { ...path, opens: true }
+              : { text: path.text, found: false },
+        ),
+      openMessagePath: async ({ sessionId, text }): Promise<OpenMessagePathResult> => {
+        const why =
+          shownOnThePhoneAs(text) === null
+            ? OPEN_ON_YOUR_COMPUTER
+            : openFile({ conversation: sessionId ?? '', path: text })
+        return why === null ? { ok: true, did: 'opened' } : { ok: false, reason: 'failed', why }
+      },
     } satisfies Pick<
       ClientApi['sessions'],
       | 'personsQueue'
@@ -353,6 +388,8 @@ export function phoneClient() {
       | 'decideMoveRequest'
       | 'answerAction'
       | 'resolveLink'
+      | 'resolveMessagePaths'
+      | 'openMessagePath'
     >,
   }
   return {
@@ -362,6 +399,8 @@ export function phoneClient() {
     readTheme,
     themeFileUrl,
     sentPictureUrl,
+    openFile,
+    wentOn: () => void (heardAt = Date.now()),
     messagesOnTheirWay: () => [...messages.values()],
     whatBecameOf,
     async scan(): Promise<boolean> {
@@ -408,6 +447,7 @@ export function phoneClient() {
           endLink = end
           silentFor = 3 * notice.beat
         }
+        heardAt = Date.now()
         listen()
         switch (notice.kind) {
           case 'link':
