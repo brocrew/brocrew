@@ -740,8 +740,38 @@ it.each([
     await settle()
     expect(m.all('storage-tool-caches')).toHaveLength(0)
     expect(m.q('storage-message').textContent).toContain(words)
+    expect(m.all('storage-loading')).toHaveLength(0)
   },
 )
+
+it('says it is still measuring until the tool caches are there, and nothing moves when they come', async () => {
+  const caches = deferred<StorageDirectory>()
+  const { m } = setup({}, true, () => caches.promise)
+  await settle()
+  expect(m.host.textContent).toContain('BroCrew uses 8.0 GiB.')
+  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(10)
+  expect(m.q('storage-loading').textContent).toContain('Measuring storage…')
+  expect(m.q('storage-clear-cache').hasAttribute('disabled')).toBe(false)
+
+  // An opened folder is complete by itself.
+  m.host.querySelector<HTMLButtonElement>('button[aria-label="Open Workspace"]')!.click()
+  await settle()
+  expect(m.all('storage-directory')).toHaveLength(1)
+  expect(m.all('storage-loading')).toHaveLength(0)
+  m.host.querySelector<HTMLButtonElement>('.storage-crumbs button')!.click()
+  await settle()
+  expect(m.all('storage-loading')).toHaveLength(1)
+  expect(m.all('storage-measured')).toHaveLength(0)
+  const top = () => m.host.querySelector('.storage-overview')!.getBoundingClientRect().top
+  const before = top()
+
+  caches.resolve({ ...directory, entries: [{ name: 'npm', bytes: 2048, isDirectory: true }] })
+  await settle()
+  expect(m.q('storage-tool-caches').textContent).toContain('npm')
+  expect(m.all('storage-loading')).toHaveLength(0)
+  expect(m.all('storage-measured')).toHaveLength(1)
+  expect(top()).toBe(before)
+})
 
 it('draws the largest folders and the tool caches with the one folder row', async () => {
   const { m } = setup({}, true, async (location) => ({
