@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { tabDestination } from '../lib/tab-destination'
-
 import { profileItRunsAs, whoIsIn } from '../lib/session-record'
-import { computed, ref, useId } from 'vue'
+import { computed, useId } from 'vue'
 import type {
   AgentIdentity,
   CreatedSession,
@@ -27,6 +25,7 @@ import { keptInThisConversation } from '../lib/standing-grants'
 import SessionPanel, { type PanelFromThePane } from './SessionPanel.vue'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import SessionWork from './SessionWork.vue'
+import TabStrip from './TabStrip.vue'
 
 /** One drawer, one width and one close toggle for the conversation's side views. */
 const props = defineProps<{
@@ -117,11 +116,6 @@ const idBase = useId()
 const panelId = `${idBase}-panel`
 const tabDomId = (id: DrawerTab): string => `${idBase}-tab-${id}`
 
-/** The strip's one Tab stop: the selected tab. */
-const stop = computed<DrawerTab | null>(
-  () => DRAWER_TABS.find((entry) => entry.id === selected.value)?.id ?? DRAWER_TABS[0]?.id ?? null,
-)
-
 /** What a person hears for a tab: its name, plus the count or the waiting mark drawn on it. */
 function tabName(id: DrawerTab, label: string): string {
   if (id === 'open' && traces.value.tabDot) return `${label}, waiting on you`
@@ -129,17 +123,9 @@ function tabName(id: DrawerTab, label: string): string {
   return label
 }
 
-const strip = ref<HTMLElement | null>(null)
-
-/** The tab an arrow, Home or End key moves to, focusing it; null for any other key. */
-function steer(event: KeyboardEvent, at: number): DrawerTab | null {
-  const to = tabDestination(event.key, at, DRAWER_TABS.length, 'edge')
-  const next = to === null ? undefined : DRAWER_TABS[to]
-  if (!next) return null
-  event.preventDefault()
-  strip.value?.querySelector<HTMLElement>(`[data-cy="drawer-tab-${next.id}"]`)?.focus()
-  return next.id
-}
+const tabs = computed(() =>
+  DRAWER_TABS.map((entry) => ({ ...entry, name: tabName(entry.id, entry.label) })),
+)
 </script>
 
 <template>
@@ -159,32 +145,18 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
     :data-fit="props.fit"
     :data-waiting="props.waiting"
   >
-    <div ref="strip" class="drawer-tabs" role="tablist" data-cy="drawer-tabs">
-      <button
-        v-for="(entry, at) in DRAWER_TABS"
-        :key="entry.id"
-        class="tab"
-        :class="{ active: selected === entry.id }"
-        type="button"
-        role="tab"
-        :id="tabDomId(entry.id)"
-        :aria-selected="selected === entry.id"
-        :aria-controls="panelId"
-        :aria-label="tabName(entry.id, entry.label)"
-        :tabindex="stop === entry.id ? 0 : -1"
-        :data-cy="`drawer-tab-${entry.id}`"
-        :data-active="selected === entry.id"
-        :title="entry.hint"
-        @click="emit('update:tab', entry.id)"
-        @keydown="
-          (event: KeyboardEvent) => {
-            const next = steer(event, at)
-            if (next) emit('update:tab', next)
-          }
-        "
-      >
-        <svg class="icon"><use :href="entry.icon" /></svg>
-        <span class="tab-label">{{ entry.label }}</span>
+    <TabStrip
+      class="drawer-tabs"
+      :model-value="selected"
+      :tabs="tabs"
+      label="This conversation's panel"
+      :tab-id="tabDomId"
+      :panel-id="() => panelId"
+      cy="drawer-tab-"
+      data-cy="drawer-tabs"
+      @update:model-value="(one) => emit('update:tab', one)"
+    >
+      <template #default="{ tab: entry }">
         <span
           v-if="entry.id === 'open' && traces.tabDot"
           class="tab-attn"
@@ -198,8 +170,8 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
           aria-hidden="true"
           >{{ working }}</span
         >
-      </button>
-    </div>
+      </template>
+    </TabStrip>
 
     <!-- A waiting card is never MERELY a dot. On any tab that is not where it lives, the drawer
          says what is waiting and offers one click to it — and never moves you there itself. -->
@@ -222,7 +194,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
       :id="preview ? undefined : panelId"
       class="drawer-body"
       role="tabpanel"
-      :aria-labelledby="stop ? tabDomId(stop) : undefined"
+      :aria-labelledby="tabDomId(selected)"
     >
       <SessionPanel
         :from-pane="props.fromPane"
@@ -357,58 +329,23 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   box-shadow: var(--shadow);
 }
 
+/* One row that slides sideways when the panel is narrow. */
 .drawer-tabs {
-  display: flex;
   height: var(--tab-h);
+  flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: thin;
-  flex: 0 0 auto;
-  align-items: stretch;
   padding: 0 var(--space-4);
-  border-bottom: var(--border-width) solid var(--line);
   background-color: var(--drawer-tabs-bg-color, var(--wash-1));
   background-image: var(--drawer-tabs-bg-image, none);
   background-position: var(--drawer-tabs-bg-position, 0% 0%);
   background-repeat: var(--drawer-tabs-bg-repeat, repeat);
   background-size: var(--drawer-tabs-bg-size, auto);
   image-rendering: var(--drawer-tabs-bg-rendering, auto);
-  gap: var(--space-1);
 }
 
-.drawer-tabs > * {
+.drawer-tabs > :deep(*) {
   image-rendering: auto;
-}
-
-.tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-3);
-  cursor: pointer;
-  border: 0;
-  border-bottom: var(--border-accent-width) solid transparent;
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--type-small);
-  font-weight: var(--fw-semibold);
-  gap: var(--space-3);
-  white-space: nowrap;
-}
-
-.tab:hover:not(.active, :disabled) {
-  color: var(--text-soft);
-}
-
-.tab.active {
-  border-bottom-color: var(--accent);
-  color: var(--accent-text);
-  font-weight: var(--fw-bold);
-}
-
-.tab .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
 }
 
 .tab-attn {

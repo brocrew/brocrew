@@ -5,6 +5,9 @@ interface StripTab<Id> {
   readonly id: Id
   readonly label: string
   readonly icon?: string
+  readonly hint?: string
+  /** What a person hears, where that is more than the label. */
+  readonly name?: string
   /** Drawn in the waiting colour: something here did not go the ordinary way. */
   readonly amiss?: boolean
 }
@@ -18,8 +21,10 @@ const props = defineProps<{
   panelId: (id: Id) => string
   /** Each tab's hook, before its id. */
   cy: string
+  modelValue: Id
 }>()
-const chosen = defineModel<Id>({ required: true })
+// Every press is told, also one on the tab already shown: a caller may have something over it.
+const emit = defineEmits<{ 'update:modelValue': [id: Id] }>()
 </script>
 
 <template>
@@ -31,11 +36,14 @@ const chosen = defineModel<Id>({ required: true })
       type="button"
       role="tab"
       :class="{ amiss: tab.amiss }"
-      :aria-selected="tab.id === chosen"
+      :aria-selected="tab.id === props.modelValue"
       :aria-controls="props.panelId(tab.id)"
-      :tabindex="tab.id === chosen ? 0 : -1"
+      :aria-label="tab.name"
+      :title="tab.hint"
+      :data-active="tab.id === props.modelValue"
+      :tabindex="tab.id === props.modelValue ? 0 : -1"
       :data-cy="`${props.cy}${tab.id}`"
-      @click="chosen = tab.id"
+      @click="emit('update:modelValue', tab.id)"
       @keydown="moveHorizontalTab($event, at)"
     >
       <svg v-if="tab.icon" class="icon" aria-hidden="true"><use :href="tab.icon" /></svg>
@@ -55,6 +63,7 @@ const chosen = defineModel<Id>({ required: true })
   border-bottom: var(--border-width) solid var(--line);
 }
 button {
+  position: relative;
   display: inline-flex;
   max-width: 100%;
   min-height: var(--tab-h);
