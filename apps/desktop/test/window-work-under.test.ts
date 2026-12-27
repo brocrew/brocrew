@@ -87,8 +87,14 @@ it('answers one level: only the pieces straight under it, the open apart from th
   expect(named(ended)).toEqual(['two'])
   expect(ended.rows[0]).toMatchObject({ holder: 'ben', under: 0, outcome: 'done' })
   expect(ended).toMatchObject({ open: 2, ended: 1 })
-  expect(named(read({ level: 'under', of: 'one', list: 'open', limit: 10 }))).toEqual(['below', 'below-too'])
-  expect(read({ level: 'under', of: 'below', list: 'open', limit: 10 })).toMatchObject({ rows: [], open: 0 })
+  expect(named(read({ level: 'under', of: 'one', list: 'open', limit: 10 }))).toEqual([
+    'below',
+    'below-too',
+  ])
+  expect(read({ level: 'under', of: 'below', list: 'open', limit: 10 })).toMatchObject({
+    rows: [],
+    open: 0,
+  })
 })
 
 it('starts at what a conversation holds, with its root only where work hangs on it', () => {
@@ -160,7 +166,11 @@ it('gives a waiting row the state its holder’s own list gives it, with one loo
   give(f, 'one', 'one-below', 'cleo', 'ada')
   give(f, 'three', 'three-below', 'cleo', 'ben')
   const waits = vi.spyOn(f.store, 'piecesWithTheirWaits')
-  const level = readWorkUnder(f.store, { level: 'under', of: root, list: 'open', limit: 10 }, rowsUnreadOnce())
+  const level = readWorkUnder(
+    f.store,
+    { level: 'under', of: root, list: 'open', limit: 10 },
+    rowsUnreadOnce(),
+  )
   expect(waits).toHaveBeenCalledTimes(1)
   const alone = ['ada', 'ben'].flatMap((holder) =>
     f.store.piecesWithTheirWaits(holder, rowsUnreadOnce()),
