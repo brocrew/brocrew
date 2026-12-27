@@ -35,6 +35,8 @@
   --accent-border: rgba(255, 138, 92, 0.55);
   --accent-border-weak: rgba(255, 138, 92, 0.3);
   --accent-text: #ffb393;
+  /* The chosen tab's words on a tinted row, where the accent alone is too faint. */
+  --tab-chosen-ink: color-mix(in oklab, var(--accent-text) 85%, var(--text));
   --accent-ink: #14173a;
   --waiting-ink: #1a1208;
   --waiting-text: #f0d5a6;
@@ -304,6 +306,7 @@
   --accent-glow: 0 0 0 3px rgba(232, 87, 42, 0.14);
   --accent-glow-weak: 0 0 0 3px rgba(232, 87, 42, 0.1);
   --accent-text: #b13c0b;
+  --tab-chosen-ink: color-mix(in oklab, var(--accent-text) 85%, var(--text));
   --accent-ink: #ffffff;
   --waiting: #784f10;
   --waiting-bg: rgba(149, 99, 20, 0.09);
@@ -693,6 +696,7 @@
   /* A solid primary button under the pointer: its accent, a step toward its text. */
   --accent-solid-hover: color-mix(in oklab, var(--accent-solid-bg) 88%, var(--accent-ink));
   --accent-text: color-mix(in oklab, var(--z-accent) 80%, var(--z-ink));
+  --tab-chosen-ink: color-mix(in oklab, var(--accent-text) 85%, var(--text));
   --accent-text-weak: var(--accent-text);
   --accent-text-soft: var(--accent-text);
   --accent-text-pale: var(--accent-text);
