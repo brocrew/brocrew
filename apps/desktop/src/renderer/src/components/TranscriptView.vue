@@ -447,6 +447,7 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
     <!-- Focus finds the row wrapper by item id. The wrapper gives every entry that target without
          requiring component attribute fallthrough. Scroll anchoring uses the ledger ordinal. Rows
          without one cannot be anchors. -->
+    <!-- eslint-disable-next-line vue/no-useless-template-attributes -- Vue memoizes each keyed loop fragment here. -->
     <template v-for="row in rows" :key="rowKey(row, keyOf)" v-memo="messageRowMemo(row)">
       <!-- EXT-013: settled calls can share one row. Focus uses the first member's id and the scroll
            anchor uses the last member's ordinal, which stays stable when a prepend extends the run.
