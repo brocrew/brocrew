@@ -195,7 +195,7 @@ it('trims the desktop header from 800 px while keeping its provider and focused 
   try {
     const shown = mount(
       SessionHeader,
-      { session: META, status: 'idle', onToggleDrawer: () => {} },
+      { session: META, status: 'idle', facets: { doing: 'idle' }, onToggleDrawer: () => {} },
       { width: 700, height: 250 },
     )
     shown.host.style.flexDirection = 'column'
@@ -226,8 +226,9 @@ it.each([
       {
         session: { ...META, liveness: { state: 'disconnected', since: 0 } },
         status: 'idle',
+        facets: { doing: 'idle', disconnected: true },
         fallbackTitle: 'Bakery opening hours, delivery collection and the weekend menu',
-        rename: async () => ({ ok: true as const }),
+        rename: vi.fn(),
         onCheckStatus,
       },
       { width: room, height: 250 },
