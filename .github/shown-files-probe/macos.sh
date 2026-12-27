@@ -7,6 +7,9 @@ mkdir "$root/export" "$root/mount"
 chmod 755 "$root" "$root/export"
 printf '# Mounted fixture\n' > "$root/export/control.md"
 printf '# Uncached mounted fixture\n' > "$root/export/uncached.md"
+for i in 1 2 3; do
+  printf '# Uncached mounted fixture\n' > "$root/export/uncached-$i.md"
+done
 proxy=
 mounted=
 started=

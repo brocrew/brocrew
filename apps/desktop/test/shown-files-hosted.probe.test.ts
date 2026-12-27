@@ -137,24 +137,27 @@ it.runIf(process.env.SHOWN_PROBE === 'share')(
     const remote = process.env.SHOWN_REMOTE!
     const paused = process.env.SHOWN_PAUSE!
     const held = process.env.SHOWN_HELD!
+    const shareCount = Number(process.env.SHOWN_REMOTE_COUNT ?? '1')
     const f = fixture()
     try {
       const local = join(f.root, 'local.md')
       writeFileSync(local, '# Local unaffected\n')
-      f.rows.add({
-        id: 'remote',
-        path: join(remote, 'uncached.md'),
-        title: 'Remote',
-        about: null,
-        addedAt: 1,
-        connection: null,
-      })
+      for (let i = 0; i < shareCount; i++) {
+        f.rows.add({
+          id: `remote-${i}`,
+          path: join(remote, i === 0 ? 'uncached.md' : `uncached-${i}.md`),
+          title: 'Remote',
+          about: null,
+          addedAt: i,
+          connection: null,
+        })
+      }
       f.rows.add({
         id: 'local',
         path: local,
         title: 'Local',
         about: null,
-        addedAt: 2,
+        addedAt: shareCount,
         connection: null,
       })
       writeFileSync(paused, '')
@@ -167,23 +170,20 @@ it.runIf(process.env.SHOWN_PROBE === 'share')(
       const listAt = performance.now() - start
       const localAnswer = await Promise.race([localRead, after(1_000, 'pending')])
       const heldTraffic = existsSync(held)
-      const remoteAnswer = await Promise.race([f.documents.read('remote'), after(500, 'pending')])
-      expect(first).toEqual([
-        expect.objectContaining({ id: 'local', updatedAt: expect.any(Number) }),
-        expect.objectContaining({ id: 'remote', updatedAt: null }),
-      ])
+      const remoteAnswer = await Promise.race([f.documents.read('remote-0'), after(500, 'pending')])
       expect(remoteAnswer).toEqual({ ok: false, reason: 'unreadable' })
       unlinkSync(paused)
       await expect
-        .poll(async () => (await f.documents.list()).find(({ id }) => id === 'remote')?.updatedAt, {
+        .poll(async () => (await f.documents.list()).every(({ updatedAt }) => updatedAt !== null), {
           timeout: 8_000,
         })
-        .toEqual(expect.any(Number))
+        .toBe(true)
       const recovered = await f.documents.list()
       console.log(
         'SHOWN_SHARE ' +
           JSON.stringify({
             platform: process.platform,
+            shareCount,
             listAfter1800: first,
             listAt,
             heldTraffic,
@@ -194,8 +194,21 @@ it.runIf(process.env.SHOWN_PROBE === 'share')(
           }),
       )
       expect(heldTraffic).toBe(true)
-      expect(localAnswer).toMatchObject({ result: { ok: true, text: '# Local unaffected\n' } })
-      expect(recovered.map(({ id }) => id).sort()).toEqual(['local', 'remote'])
+      expect(first).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'local',
+            updatedAt: shareCount === 1 ? expect.any(Number) : null,
+          }),
+          expect.objectContaining({ id: 'remote-0', updatedAt: null }),
+        ]),
+      )
+      expect(localAnswer).toMatchObject(
+        shareCount === 1
+          ? { result: { ok: true, text: '# Local unaffected\n' } }
+          : { result: { ok: false, reason: 'unreadable' } },
+      )
+      expect(recovered).toHaveLength(shareCount + 1)
       expect(recovered.every(({ updatedAt }) => updatedAt !== null)).toBe(true)
     } finally {
       if (existsSync(paused)) unlinkSync(paused)

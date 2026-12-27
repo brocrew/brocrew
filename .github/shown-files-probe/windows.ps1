@@ -6,6 +6,9 @@ $fixture = Join-Path $env:RUNNER_TEMP 'shown-share-fixture'
 $export = New-Item -ItemType Directory (Join-Path $fixture 'export') -Force
 Set-Content (Join-Path $export.FullName 'control.md') 'Mounted fixture'
 Set-Content (Join-Path $export.FullName 'uncached.md') 'Uncached mounted fixture'
+foreach ($i in 1..3) {
+  Set-Content (Join-Path $export.FullName "uncached-$i.md") 'Uncached mounted fixture'
+}
 $share = 'shown-files-probe'
 $auth = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $pause = Join-Path $fixture 'paused'
