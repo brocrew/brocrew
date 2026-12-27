@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { h, ref } from 'vue'
+import { h, ref, shallowRef } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import OverlayHost from '../../src/renderer/src/components/OverlayHost.vue'
 import type { OpenMessagePathResult } from '../../src/shared/runtime-ipc'
@@ -25,10 +25,11 @@ async function pane(text: string, opened: OpenMessagePathResult) {
     text: 'What the report says',
     bytes: 20,
   }))
-  const props = paneProps({ record: record([said(`See ${text}.`)]), onReadResource: read })
+  const shownNow = shallowRef(record([said(`See ${text}.`)]))
+  const props = paneProps({ onReadResource: read })
   const popup = ref(false)
   const Screen = () => [
-    h(ConversationPane, props),
+    h(ConversationPane, { ...props, record: shownNow.value }),
     popup.value ? h(OverlayHost, { label: 'A popup' }) : null,
   ]
   const view = mount(Screen, {}, { width: 1200, height: 800 })
@@ -39,7 +40,7 @@ async function pane(text: string, opened: OpenMessagePathResult) {
     await settle()
   }
   const shown = () => view.all('panel-preview').map((one) => one.textContent)
-  return { main, view, read, popup, open, name: textOf(open), press, shown }
+  return { main, view, read, popup, shownNow, open, name: textOf(open), press, shown }
 }
 
 it('shows a file in the panel from its name, and Open still opens the file itself', async () => {
@@ -89,4 +90,20 @@ it('does what Open does while a popup covers the panel', async () => {
   expect(main.opens.at(-1)).toMatchObject({ panel: true })
   await expect.poll(shown).toHaveLength(1)
   expect(view.all('message-path-failure')).toHaveLength(0)
+})
+
+it('opens nothing in the panel of the conversation the person has gone to meanwhile', async () => {
+  const there: OpenMessagePathResult = { ok: true, did: 'panel', resourceId: 'doc_1' }
+  const { name, press, read, shown, shownNow } = await pane(REPORT, there)
+  let answer!: (did: OpenMessagePathResult) => void
+  const open = vi.fn(() => new Promise<OpenMessagePathResult>((done) => (answer = done)))
+  Object.assign(window.api.runtime, { openMessagePath: open })
+  await press(name)
+  expect(open).toHaveBeenCalledTimes(1)
+  shownNow.value = record([said('Another conversation.')], 'sess_2')
+  await settle()
+  answer(there)
+  await settle()
+  expect(read).not.toHaveBeenCalled()
+  expect(shown()).toEqual([])
 })

@@ -2,12 +2,13 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { Response } from 'express'
 import { AGENT_PAGE_POLICY } from '../../shared/agent-page-policy'
+import { notFoundSays } from '../../shared/person-documents'
 import { OPEN_ON_YOUR_COMPUTER, shownOnThePhoneAs, type PhoneFile } from '../../shared/phone-files'
 import { SshFailed } from '../remote-server/ssh'
 import { MOST_BYTES_A_WINDOW_DRAWS } from '../resources/resources'
 import type { RuntimeHost } from '../runtime/runtime-host'
 
-const GONE = 'That file is gone. Ask the agent where it is.'
+const GONE = notFoundSays()
 
 /** A file on this computer; `release` lets go of one brought from a server for this reading only. */
 export interface GivenFile {

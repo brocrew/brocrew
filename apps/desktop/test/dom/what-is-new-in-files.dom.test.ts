@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { h, nextTick, ref } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import FilesPage from '../../src/renderer/src/components/FilesPage.vue'
 import { readLocalTimeFrom, type LocalZone } from '../../src/shared/local-time'
 import type { PersonDocument } from '../../src/shared/person-documents'
 import type { ResourceReading } from '../../src/shared/runtime-ipc'
@@ -200,4 +201,40 @@ it('does not count the clock ticking on an open, unattended Files list as anothe
     ['doc_new', 'New'],
     ['doc_old', null],
   ])
+})
+
+it.each([
+  { person: 'stayed on the Files page', leaves: false, seen: 1 },
+  { person: 'left it before', leaves: true, seen: 0 },
+])('takes the mark of a file read late only where the person $person', async ({ leaves, seen }) => {
+  const answers: ((reading: ResourceReading) => void)[] = []
+  const store = {
+    readResource: () => new Promise<ResourceReading>((done) => answers.push(done)),
+    drawResource: vi.fn(),
+    revealResource: vi.fn(),
+  }
+  const shown = ref(true)
+  const { Host, documents } = withDocuments(
+    () => (shown.value ? h(FilesPage, { store }) : null),
+    () => ({}),
+    async () => [fresh],
+  )
+  const m = mount(Host, {}, { width: 1000, height: 700 })
+  const opened = vi.spyOn(documents().attention, 'opened')
+  await expect.poll(() => m.all('document-row').length).toBe(1)
+  m.q('document-row').click()
+  await expect.poll(() => answers.length).toBe(1)
+  shown.value = !leaves
+  await nextTick()
+  answers[0]!({
+    ok: true,
+    resourceId: fresh.id,
+    name: 'notes.md',
+    path: '/fictional/notes.md',
+    text: '# Bakery notes',
+    form: 'markdown',
+    bytes: 14,
+  })
+  await new Promise((later) => setTimeout(later, 50))
+  expect(opened).toHaveBeenCalledTimes(seen)
 })
