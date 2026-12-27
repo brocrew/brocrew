@@ -269,6 +269,23 @@ watch(
   { flush: 'post' },
 )
 
+/** A card the keyboard reaches outside the view is brought into it. */
+function bringIntoView(event: FocusEvent): void {
+  const at = event.target as HTMLElement
+  const node = at.closest<HTMLElement>('.vue-flow__node')
+  const view = at.closest('.vue-flow')
+  if (!node || !view || !at.matches(':focus-visible')) return
+  const box = at.getBoundingClientRect()
+  const seen = view.getBoundingClientRect()
+  const inside = box.left >= seen.left && box.right <= seen.right
+  if (inside && box.top >= seen.top && box.bottom <= seen.bottom) return
+  const placedNode = nodes.value.find((one) => one.id === node.dataset.id)
+  if (!placedNode) return
+  const { x, y, width, height } = boxOf(placedNode)
+  const { zoom } = flow.viewport.value
+  byHand(() => flow.setCenter(x + width / 2, y + height / 2, { zoom }))
+}
+
 /** A press on the zoom buttons or Fit: from then on the view is the person's. */
 function byHand(move: () => Promise<boolean>): void {
   kept = null
@@ -374,7 +391,7 @@ function toggle(conversation: string): void {
     <template v-else>
       <!-- 🔴 **The forest, on Vue Flow** (2026-09-30) — pan, zoom and fit inside this box, never the
            page; the placement is `forest-layout.ts`'s, the lines are Vue Flow's. -->
-      <div v-if="cards && cards.length" class="flow" data-cy="forest-rows">
+      <div v-if="cards && cards.length" class="flow" data-cy="forest-rows" @focusin="bringIntoView">
         <!-- Handle a single press through Vue Flow's node click listener. Without a listener, a non-draggable, non-selectable node gets `pointer-events: none`, causing card clicks to pan the canvas instead. -->
         <VueFlow
           :id="flowId"

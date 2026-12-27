@@ -407,6 +407,20 @@ const waiting = computed(() => {
 
 /** An answer pressed here that did not go says why in view; one pressed elsewhere moves nothing. */
 let pressedHere = false
+// Answered from the keyboard, the card's buttons go with the focus on them: it carries on from the
+// line the card folds to.
+const settledLine = ref<HTMLButtonElement | null>(null)
+let pressedByKeys = false
+watch(
+  answered,
+  (now) => {
+    if (!now || !pressedByKeys) return
+    const at = document.activeElement
+    if (at === null || at === document.body) settledLine.value?.focus({ preventScroll: true })
+  },
+  { flush: 'post' },
+)
+
 const refusal = ref<HTMLElement | null>(null)
 watch(
   sent,
@@ -440,12 +454,15 @@ function decide(outcome: PermissionOutcome): void {
     :data-request-id="item.request.id"
     :data-outcome="answered ? tone : null"
     :data-open="answered ? open : null"
+    @keydown="pressedByKeys = true"
+    @pointerdown="pressedByKeys = false"
   >
     <!-- The whole of an answered card, until you ask for more. It carries what still matters —
          what was decided, what it was about, and when — and it is the element that says this card
          is settled, so nothing has to look inside the fold to know that. -->
     <button
       v-if="answered"
+      ref="settledLine"
       class="settled-line"
       type="button"
       :aria-expanded="open"
