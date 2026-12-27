@@ -37,6 +37,11 @@ export function personDocumentsIn(db: AppDatabase) {
       AND json_extract(payload, '$.document') IS NOT NULL
     GROUP BY session_id, document ORDER BY at DESC`)
 
+  const lately = db.prepare(`SELECT json_extract(payload, '$.document') AS document
+    FROM events INDEXED BY events_kind_owner_idx
+    WHERE type = 'document_shown' AND session_id IN (SELECT value FROM json_each(?))
+      AND json_valid(payload) AND json_extract(payload, '$.document') IS NOT NULL
+    GROUP BY document ORDER BY max(created_at) DESC, max(ordinal) DESC LIMIT 10`)
   const link = db.prepare(`SELECT json_extract(payload, '$.title') AS title,
       json_extract(payload, '$.about') AS about
     FROM events INDEXED BY events_kind_owner_idx
@@ -54,6 +59,11 @@ export function personDocumentsIn(db: AppDatabase) {
     describe: (id: string, title: string, about: string | null): void => {
       describe.run(title, about, id)
     },
+    /** The documents shown last in a conversation, by all its ids, the latest first: at most ten. */
+    lately: (conversations: readonly string[]) =>
+      (lately.all(JSON.stringify(conversations)) as { readonly document: string }[]).map(
+        ({ document }) => document,
+      ),
     /** What was said last of a web address; undefined if it was never shown. */
     link: (address: string) =>
       link.get(address) as Pick<DocumentRow, 'title' | 'about'> | undefined,
