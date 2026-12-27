@@ -49,6 +49,7 @@ import { WAITING_CORNER } from '../lib/waiting-corner'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
 import { createFilesLibrary, provideFilesLibrary } from '../composables/useFilesLibrary'
+import { createPersonDocuments, providePersonDocuments } from '../composables/usePersonDocuments'
 import { createTeamProfileGraph, provideTeamProfileGraph } from '../composables/useTeamProfileGraph'
 import FilesLibraryPreview from './FilesLibraryPreview.vue'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
@@ -241,6 +242,7 @@ const {
   appElement,
   archiveKey,
   closeReading,
+  agentIn,
   conversationName,
   conversationOpenerFromHere,
   go,
@@ -300,6 +302,13 @@ const filesLibrary = createFilesLibrary({
   conversationName,
 })
 provideFilesLibrary(filesLibrary)
+const personDocuments = createPersonDocuments({
+  api: client.sessions,
+  workspace: () => info.value?.workspace.path ?? null,
+  conversationName,
+  agentIn,
+})
+providePersonDocuments(personDocuments)
 const teamProfileGraph = createTeamProfileGraph({
   read: (request) => runtime().teamProfileGraph(request),
   workspace: () => info.value?.workspace.path ?? null,
@@ -447,6 +456,7 @@ const readings = useRuntimeScreenReadings({
   info,
   teamProfileGraph,
   filesLibrary,
+  personDocuments,
   screen,
   onScreenNow,
   mainTab,
