@@ -176,13 +176,12 @@ export class CodexSessionSettings {
     const settings =
       isRecord(params) && isRecord(params['threadSettings']) ? params['threadSettings'] : {}
     this.observeAskPolicy(settings['sandboxPolicy'])
-    const problems = approvalProfileProblems(
+    return approvalProfileProblems(
       settings['approvalsReviewer'],
       settings['approvalPolicy'],
       sandboxTypeOf(settings['sandboxPolicy']),
       this.approvals.effective,
     )
-    return problems
   }
 
   assertTurnModel(agentInfo: AgentInfo | undefined): void {

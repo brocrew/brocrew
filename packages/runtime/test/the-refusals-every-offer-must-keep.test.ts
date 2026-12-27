@@ -215,6 +215,7 @@ describe('§2 · no producer in this package states the floor in its own words',
       [
         'next-turn.ts',
         'codex/codex-runtime.ts',
+        'codex/codex-session-settings.ts',
         'codex/codex-transport.ts',
         ...leaves.map((leaf) => `codex/runtime-parts/${leaf}`),
       ].sort(),

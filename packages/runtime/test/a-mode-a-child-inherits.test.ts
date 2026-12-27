@@ -47,6 +47,7 @@ describe('499 §3.2 · the mid-turn deferral, and which half of it is ours', () 
       [
         'next-turn.ts',
         'codex/codex-runtime.ts',
+        'codex/codex-session-settings.ts',
         'codex/codex-transport.ts',
         ...leaves.map((leaf) => `codex/runtime-parts/${leaf}`),
       ].sort(),
