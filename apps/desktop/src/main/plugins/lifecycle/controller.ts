@@ -346,6 +346,8 @@ export class PluginLifecycleController {
       return
     }
     if (this.shutdown.draining || this.retrying) return
+    // Its own work still runs, so it isn't stuck.
+    if (this.pluginWork.ids().includes(unfinished.install.pluginId)) return
     const now = (this.options.now ?? Date.now)()
     this.retryAt ||= now + this.retryDelay
     if (now < this.retryAt) return
