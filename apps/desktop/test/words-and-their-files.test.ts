@@ -74,6 +74,8 @@ it('a long message still names its files in the sender’s own record', () => {
   expect(record).toEqual({ text: 'y'.repeat(1280) + files, clipped: true })
   expect(headAndItsFiles('y'.repeat(1300), head)).toEqual({ text: 'y'.repeat(1280), clipped: true })
   expect(headAndItsFiles(WORDS + files, head)).toEqual({ text: WORDS + files })
+  const own = `${'y'.repeat(2000)}\n\nRead the report before Monday.`
+  expect(headAndItsFiles(own, head)).toEqual({ text: 'y'.repeat(1280), clipped: true })
 })
 
 it('a file the entry shows anyway is not shown twice', () => {
