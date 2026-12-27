@@ -29,6 +29,7 @@ import {
   type QueueOutcome,
 } from '../../../shared/runtime-ipc'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
+import { whenTheClockShows } from '../../../shared/local-time'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { keepSendOverflow, inputsWithOverflow, textWithOverflowResource } from '../send-overflow'
 import { newWorkId } from '../../ids'
@@ -524,7 +525,9 @@ export class GivenWork {
       return { ok: true, on: { kind: 'person', request: request.requestId } }
     }
     if (asked.time !== undefined) {
-      const at = Date.parse(asked.time)
+      // It parses with a Z added only when it says no offset: then it is the computer's own clock.
+      const wall = Date.parse(`${asked.time}Z`)
+      const at = Number.isNaN(wall) ? Date.parse(asked.time) : whenTheClockShows(wall)
       const now = this.host.now()
       if (!/^\d{4}-\d{2}-\d{2}T/.test(asked.time) || Number.isNaN(at)) {
         return no('on.time must be a date and time, such as 2026-10-15T09:00:00Z')
