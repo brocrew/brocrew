@@ -92,6 +92,7 @@ if (windows) {
 let child
 let cdp
 let log
+let ownsFill = false
 const receipts = []
 const note = (step, facts = {}) => {
   const row = { at: new Date().toISOString(), step, ...facts }
@@ -254,6 +255,7 @@ try {
   const bytes = Math.floor((free() - 4 * gib) / 1024 ** 2) * 1024 ** 2
   assert.ok(bytes > 0 && bytes <= 4 * gib)
   const fd = openSync(fill, 'wx')
+  ownsFill = true
   try {
     const block = randomBytes(1024 ** 2)
     for (let wrote = 0; wrote < bytes; wrote += block.length) {
@@ -316,6 +318,7 @@ try {
   await capture('06-narrow-dark-pause')
 
   rmSync(fill)
+  ownsFill = false
   assert.ok(free() >= 6 * gib)
   const released = Date.now()
   await until('automatic clearing', async () => !(await has('disk-strip')), 80_000)
@@ -331,5 +334,5 @@ try {
   throw error
 } finally {
   await close()
-  rmSync(fill, { force: true })
+  if (ownsFill) rmSync(fill)
 }

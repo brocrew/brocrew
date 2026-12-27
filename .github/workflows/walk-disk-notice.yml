@@ -20,6 +20,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop
+      - run: pnpm run setup:browser
+      - name: Check unreadable and out-of-order readings
+        shell: bash
+        run: |
+          pnpm exec vitest run --project desktop apps/desktop/test/a-nearly-full-disk-is-told-apart.test.ts
+          pnpm exec vitest run --project dom apps/desktop/test/dom/the-window-says-when-the-disk-is-nearly-full.dom.test.ts
       - run: pnpm --filter @brobot2/desktop rebuild:electron
       - run: pnpm --filter @brobot2/desktop build
       - name: Mount a private 8 GiB APFS image
