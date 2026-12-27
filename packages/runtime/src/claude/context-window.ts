@@ -1,52 +1,55 @@
 import type { ContextReading } from '../events'
+import { isRecord } from '../wire-values'
 
-// Documented Claude model sizes, not a measurement of the session's active cap.
-// Recheck these entries when changing the bundled Claude Code version:
-// https://code.claude.com/docs/en/model-config#extended-context
-// https://platform.claude.com/docs/en/models/overview
-const KNOWN_WINDOWS = new Map<string, number>([
-  ['claude-haiku-4-5', 200_000],
-  ['claude-haiku-4-5-20251001', 200_000],
-  ['claude-haiku-5-5', 1_000_000],
-  ['claude-sonnet-5', 1_000_000],
-  ['claude-sonnet-5-5', 1_000_000],
-  ['claude-sonnet-5-6', 1_000_000],
-  ['claude-opus-4-8', 1_000_000],
-  ['claude-opus-4-8[1m]', 1_000_000],
-  ['claude-opus-5', 1_000_000],
-  ['claude-opus-5[1m]', 1_000_000],
-  ['claude-opus-5-5', 1_000_000],
-  ['claude-opus-5-5[1m]', 1_000_000],
-  ['claude-opus-5-6', 1_000_000],
-  ['claude-opus-5-6[1m]', 1_000_000],
-  ['claude-fable-5-2', 1_000_000],
-  ['claude-opus-4-6[1m]', 1_000_000],
-  ['claude-sonnet-4-6[1m]', 1_000_000],
-])
+type Reading = Exclude<ContextReading, { kind: 'unknown' }>
 
-const SELECTION_SETS_THE_WINDOW = new Set(['claude-opus-4-6', 'claude-sonnet-4-6'])
-
-/** The top-level message's model supplies the denominator for its later usage frames. */
+/**
+ * The context sizes Claude Code names in its turn results, one per model, and the model this
+ * conversation's readings are of. A model no result has named yet is read as tokens alone.
+ */
 export class ClaudeContextWindow {
+  private readonly sizes = new Map<string, number>()
   private selected: string | undefined
-  private window: number | undefined
+  private model: string | undefined
+  /** What the newest reading said, for when its model's size arrives after it. */
+  private newest: { readonly used: number; readonly window: number | undefined } | undefined
 
   selectModel(model: string | undefined): void {
     this.selected = model
-    this.window = undefined
+    this.model = model
+    this.newest = undefined
   }
 
+  /**
+   * A result files a model's size under the selected name. The API's own name for that model leaves
+   * out `[1m]` and may add a release date.
+   */
   startMessage(reported: string): void {
-    this.window = KNOWN_WINDOWS.get(reported)
-    if (!SELECTION_SETS_THE_WINDOW.has(reported)) return
-    // Claude Code strips [1m] from the API request. The SDK selection disambiguates the bare ID.
-    if (this.selected === reported) this.window = 200_000
-    else if (this.selected === `${reported}[1m]`) this.window = KNOWN_WINDOWS.get(this.selected)
+    const asked = this.selected?.replace(/\[1m\]$/, '')
+    const isAsked =
+      asked !== undefined &&
+      reported.startsWith(asked) &&
+      /^(-\d{8})?$/.test(reported.slice(asked.length))
+    this.model = isAsked ? this.selected : reported
   }
 
-  reading(used: number): Exclude<ContextReading, { kind: 'unknown' }> {
-    return this.window === undefined
-      ? { kind: 'tokens', used }
-      : { kind: 'proportional', used, window: this.window, windowSource: 'model-table' }
+  reading(used: number): Reading {
+    const window = this.model === undefined ? undefined : this.sizes.get(this.model)
+    this.newest = { used, window }
+    const model = this.model ? { model: this.model } : {}
+    return window === undefined
+      ? { kind: 'tokens', used, ...model }
+      : { kind: 'proportional', used, window, windowSource: 'reported', ...model }
+  }
+
+  /** Takes in a result's `modelUsage`; the newest reading again when its size is new with it. */
+  learn(modelUsage: unknown): Reading | null {
+    if (!isRecord(modelUsage)) return null
+    for (const [model, usage] of Object.entries(modelUsage)) {
+      const window = isRecord(usage) ? usage['contextWindow'] : undefined
+      if (typeof window === 'number' && window > 0) this.sizes.set(model, window)
+    }
+    if (this.newest === undefined || this.model === undefined) return null
+    return this.sizes.get(this.model) === this.newest.window ? null : this.reading(this.newest.used)
   }
 }

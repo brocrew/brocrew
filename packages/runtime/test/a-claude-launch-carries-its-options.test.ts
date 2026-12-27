@@ -290,7 +290,7 @@ describe('the effective model comes from the provider (081), the effort from us 
     await consumer
   })
 
-  it('carries a model-table window through the live usage and compaction readings', async () => {
+  it('reads a model’s usage as a share once a result names its size', async () => {
     const { handle, events, consumer, fq } = await startFake()
     const stream = (event: Record<string, unknown>, parent: string | null = null) =>
       fq.emit({ type: 'stream_event', event, parent_tool_use_id: parent, session_id: 'sess_1' })
@@ -298,44 +298,104 @@ describe('the effective model comes from the provider (081), the effort from us 
       stream({ type: 'message_start', message: { model, usage: { input_tokens: 20 } } }, parent)
     const delta = () =>
       stream({ type: 'message_delta', delta: {}, usage: { input_tokens: 20, output_tokens: 5 } })
-    const reading = (used: number, window: number) =>
-      ({ kind: 'proportional', used, window, windowSource: 'model-table' }) as const
-    try {
-      fq.emit({ ...init('sess_1', '/tmp/x'), model: 'claude-sonnet-4-6[1m]' })
-      start('claude-sonnet-4-6')
-      start('claude-haiku-4-5', 'toolu_child')
-      delta()
+    const compacted = () =>
       fq.emit({
         type: 'system',
         subtype: 'compact_boundary',
         session_id: 'sess_1',
         compact_metadata: { post_tokens: 10 },
       })
-      start('claude-haiku-4-5')
+    const result = (sizes: Record<string, number>) =>
+      fq.emit({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        session_id: 'sess_1',
+        modelUsage: Object.fromEntries(
+          Object.entries(sizes).map(([model, contextWindow]) => [model, { contextWindow }]),
+        ),
+      })
+    const counted = (used: number, model: string) => ({ kind: 'tokens', used, model }) as const
+    const shared = (used: number, window: number, model: string) =>
+      ({ kind: 'proportional', used, window, windowSource: 'reported', model }) as const
+    // A name no list in this app knows, with the 1M the API's own name for it leaves out.
+    const main = 'claude-opus-9-9[1m]'
+    try {
+      fq.emit({ ...init('sess_1', '/tmp/x'), model: main })
+      start('claude-opus-9-9')
+      start('zeta-model-1', 'toolu_child')
       delta()
-      start('claude-sonnet-4-6-preview[1m]')
+      // The sub-agent's model is another one, and its size is not this conversation's.
+      result({ [main]: 1_000_000, 'zeta-model-1': 200_000 })
+      start('claude-opus-9-9')
+      // The same size again says nothing new.
+      result({ [main]: 1_000_000 })
+      compacted()
+      start('zeta-model-1')
+      start('claude-opus-9-9-preview')
       delta()
-      start('claude-fable-5-2')
-      delta()
+      result({ 'claude-opus-9-9-preview': 0 })
       await vi.waitFor(() =>
         expect(
           events.filter((event) => event.type === 'context_reading').map((event) => event.reading),
         ).toEqual([
-          reading(20, 1_000_000),
-          reading(25, 1_000_000),
-          reading(10, 1_000_000),
-          reading(20, 200_000),
-          reading(25, 200_000),
-          { kind: 'tokens', used: 20 },
-          { kind: 'tokens', used: 25 },
-          reading(20, 1_000_000),
-          reading(25, 1_000_000),
+          counted(20, main),
+          counted(25, main),
+          shared(25, 1_000_000, main),
+          shared(20, 1_000_000, main),
+          shared(10, 1_000_000, main),
+          shared(20, 200_000, 'zeta-model-1'),
+          counted(20, 'claude-opus-9-9-preview'),
+          counted(25, 'claude-opus-9-9-preview'),
         ]),
       )
-      // Every model request keeps card 593's marker beside its window; the compaction reading has none.
+      // Every model request keeps card 593's marker; the result's and the compaction's have none.
       expect(
         events.flatMap((event) => (event.type === 'context_reading' ? [event.modelRequest] : [])),
-      ).toEqual([true, true, undefined, true, true, true, true, true, true])
+      ).toEqual([true, true, undefined, true, undefined, true, true, true])
+    } finally {
+      fq.end()
+      await handle.close()
+      await consumer
+    }
+  })
+
+  it('knows the selected model under the dated name the API answers with', async () => {
+    const { handle, events, consumer, fq } = await startFake()
+    const start = (model: string) =>
+      fq.emit({
+        type: 'stream_event',
+        event: { type: 'message_start', message: { model, usage: { input_tokens: 20 } } },
+        parent_tool_use_id: null,
+        session_id: 'sess_1',
+      })
+    try {
+      fq.emit({ ...init('sess_1', '/tmp/x'), model: 'claude-haiku-4-5' })
+      start('claude-haiku-4-5-20251001')
+      fq.emit({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        session_id: 'sess_1',
+        modelUsage: { 'claude-haiku-4-5': { contextWindow: 200_000 } },
+      })
+      // A longer name is another model.
+      start('claude-haiku-4-5-5')
+      await vi.waitFor(() =>
+        expect(
+          events.filter((event) => event.type === 'context_reading').map((event) => event.reading),
+        ).toEqual([
+          { kind: 'tokens', used: 20, model: 'claude-haiku-4-5' },
+          {
+            kind: 'proportional',
+            used: 20,
+            window: 200_000,
+            windowSource: 'reported',
+            model: 'claude-haiku-4-5',
+          },
+          { kind: 'tokens', used: 20, model: 'claude-haiku-4-5-5' },
+        ]),
+      )
     } finally {
       fq.end()
       await handle.close()
