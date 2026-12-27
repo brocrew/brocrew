@@ -1,0 +1,88 @@
+name: Walk the disk notice
+
+on:
+  push:
+    branches: [walk-disk-notice]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - run: pnpm --filter @brobot2/desktop rebuild:electron
+      - run: pnpm --filter @brobot2/desktop build
+      - name: Mount a private 8 GiB APFS image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/notice-volume"
+          mkdir "$mount"
+          hdiutil create -size 8g -fs APFS -volname NoticeWalk -type SPARSE "$RUNNER_TEMP/notice.sparseimage"
+          hdiutil attach "$RUNNER_TEMP/notice.sparseimage" -nobrowse -mountpoint "$mount"
+          test "$(diskutil info -plist "$mount" | plutil -extract VolumeName raw -o - -)" = NoticeWalk
+          printf 'WALK_VOLUME=%s\n' "$mount" >> "$GITHUB_ENV"
+      - name: Mount a private 8 GiB NTFS virtual disk
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-PSDrive R -ErrorAction SilentlyContinue) { throw 'R is already in use' }
+          $image = Join-Path $env:RUNNER_TEMP 'notice.vhd'
+          if (Test-Path $image) { throw 'The fixture image already exists' }
+          $script = Join-Path $env:RUNNER_TEMP 'attach-notice.txt'
+          @(
+            "create vdisk file=`"$image`" maximum=8192 type=expandable"
+            "select vdisk file=`"$image`""
+            'attach vdisk'
+            'create partition primary'
+            'format fs=ntfs label=NoticeWalk quick'
+            'assign letter=R'
+            'exit'
+          ) | Set-Content -Encoding Ascii $script
+          diskpart /s $script
+          if ($LASTEXITCODE -ne 0) { throw "DiskPart exited $LASTEXITCODE" }
+          $volume = Get-DiskImage -ImagePath $image | Get-Disk | Get-Partition | Get-Volume |
+            Where-Object { $_.DriveLetter -eq 'R' -and $_.FileSystemLabel -eq 'NoticeWalk' }
+          if (-not $volume) { throw 'R does not belong to the fixture image' }
+          'WALK_VOLUME=R:\' | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Walk the built app
+        shell: bash
+        run: node walk/disk-notice.mjs "$RUNNER_TEMP/notice-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: disk-notice-${{ matrix.os }}
+          path: ${{ runner.temp }}/notice-evidence
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Detach the APFS image
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          mount="$RUNNER_TEMP/notice-volume"
+          if [ -n "${WALK_VOLUME:-}" ] && [ "$WALK_VOLUME" = "$mount" ]; then
+            hdiutil detach "$mount"
+          fi
+      - name: Detach the NTFS virtual disk
+        if: always() && runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $image = Join-Path $env:RUNNER_TEMP 'notice.vhd'
+          if (Test-Path $image) {
+            $script = Join-Path $env:RUNNER_TEMP 'detach-notice.txt'
+            @("select vdisk file=`"$image`"", 'detach vdisk', 'exit') |
+              Set-Content -Encoding Ascii $script
+            diskpart /s $script
+          }
