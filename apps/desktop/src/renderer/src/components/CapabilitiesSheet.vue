@@ -22,7 +22,7 @@ import { useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { HOW_TO_CREATE_AN_AGENT } from '../lib/where-agents-are-created'
 import { useAgentStore } from '../composables/useAgentStore'
-import { tabDestination } from '../lib/tab-destination'
+import TabStrip from './TabStrip.vue'
 import type { ProfileSection } from '../lib/overlay-store'
 import OwnInstructions from './OwnInstructions.vue'
 import OwnNotes from './OwnNotes.vue'
@@ -102,17 +102,16 @@ const emit = defineEmits<{
 }>()
 
 const tabs = [
-  { key: 'settings', name: 'Settings' },
-  { key: 'rules', name: 'Standing rules' },
-  { key: 'methods', name: 'Saved methods' },
-  { key: 'memory', name: 'Memory' },
-  { key: 'notes', name: 'Own notes' },
-  { key: 'skills', name: 'Skills' },
+  { id: 'settings', label: 'Settings' },
+  { id: 'rules', label: 'Standing rules' },
+  { id: 'methods', label: 'Saved methods' },
+  { id: 'memory', label: 'Memory' },
+  { id: 'notes', label: 'Own notes' },
+  { id: 'skills', label: 'Skills' },
 ] as const
-type Tab = (typeof tabs)[number]['key']
+type Tab = (typeof tabs)[number]['id']
 const selected = ref<Tab>(props.section)
 watch([() => props.profileSlug, () => props.section], () => (selected.value = props.section))
-const nav = ref<HTMLElement | null>(null)
 const id = useId()
 function panel(key: Tab) {
   return {
@@ -122,15 +121,6 @@ function panel(key: Tab) {
     tabindex: 0,
   }
 }
-function move(event: KeyboardEvent): void {
-  const index = tabs.findIndex((tab) => tab.key === selected.value)
-  const next = tabDestination(event.key, index, tabs.length)
-  if (next === null) return
-  event.preventDefault()
-  selected.value = tabs[next]!.key
-  nav.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
-}
-
 const store = props.store ?? useAgentStore()
 /**
  * 🔴 **712 · R41 (`707` GAP-5) — the identity this sheet is about, NAMED** (`agentName`, over the
@@ -296,29 +286,15 @@ const settingsReady = computed(
     </template>
 
     <template #state>
-      <nav
-        ref="nav"
-        class="bb-tabs profile-tabs"
-        role="tablist"
-        aria-label="Profile"
-        @keydown="move"
-      >
-        <button
-          v-for="tab in tabs"
-          :id="`${id}-tab-${tab.key}`"
-          :key="tab.key"
-          type="button"
-          role="tab"
-          class="bb-tab"
-          :aria-selected="selected === tab.key"
-          :aria-controls="`${id}-panel-${tab.key}`"
-          :tabindex="selected === tab.key ? 0 : -1"
-          :data-cy="`profile-tab-${tab.key}`"
-          @click="selected = tab.key"
-        >
-          {{ tab.name }}
-        </button>
-      </nav>
+      <TabStrip
+        v-model="selected"
+        class="profile-tabs"
+        :tabs="tabs"
+        label="Profile"
+        :tab-id="(one) => `${id}-tab-${one}`"
+        :panel-id="(one) => `${id}-panel-${one}`"
+        cy="profile-tab-"
+      />
     </template>
 
     <!-- Every section stays mounted while another is shown, so unsaved text and confirmations stay. -->
@@ -484,15 +460,7 @@ const settingsReady = computed(
 }
 
 .profile-tabs {
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
   margin: var(--space-5) var(--space-9) 0;
-  overflow-x: auto;
-}
-
-.profile-tabs .bb-tab {
-  padding-inline: var(--space-3);
-  white-space: nowrap;
 }
 
 .capabilities-sheet :deep(.sheet-body) {
