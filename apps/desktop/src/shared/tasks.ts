@@ -766,14 +766,11 @@ export function derivePieces(
       const waitedOn = [...inTheBackground.values(), ...scheduled.values()]
       for (const piece of event.pieces ?? []) {
         const held = pieceRows.openRow(piece)
-        if (held?.state === 'waiting' || held?.state === 'working') {
-          stall(
-            piece,
-            'app_restarted',
-            entry.at,
-            asked,
-            heldForTheBackground.has(piece) ? waitedOn : [],
-          )
+        // Written after the quit's ending of its turn, or the launch, has stalled it already.
+        const again = event.inARow === true && held?.state === 'stalled'
+        if (held?.state === 'waiting' || held?.state === 'working' || again) {
+          const because = event.inARow === true ? 'cut_off_in_a_row' : 'app_restarted'
+          stall(piece, because, entry.at, asked, heldForTheBackground.has(piece) ? waitedOn : [])
         }
       }
       continue

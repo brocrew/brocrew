@@ -1,7 +1,7 @@
 import type { LaunchRegistry } from '../launch-registry'
 import { CutTurnContinuations } from './cut-turn-continuations'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { CLOSED_BEFORE_YOU_ANSWERED } from '../../error-presentation'
+import { CLOSED_BEFORE_YOU_ANSWERED, CUT_OFF_IN_A_ROW } from '../../error-presentation'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type RuntimeEventSink } from '../conversation-caller'
 import { type Provider } from '@brobot2/shared'
@@ -88,10 +88,21 @@ interface RestartCutsHost {
   slots(): Map<string, SessionSlot>
   sparedAtTheLaunch(): Map<string, string>
   startComingAfterTheRestart(): Set<string>
+  /** Whether a job of its own starts it at this launch. */
+  startsForAJob(conversation: string): boolean
   startsInFlight(): Map<string, Promise<string>>
   startupAwaitingActivation(): boolean
   upSince(): number
   watchingTheCut(): Map<string, RuntimeEventSink>
+}
+
+/** Whether the app's end cut its turn off, and it had gone on by itself too often before. */
+function wasCutInARow({ kind, state }: CutRecord): boolean {
+  return (
+    (kind === 'quit' || kind === 'crash') &&
+    typeof state !== 'string' &&
+    state.ended === 'continued-twice'
+  )
 }
 
 /**
@@ -99,6 +110,9 @@ interface RestartCutsHost {
  * continued or let go.
  */
 export class RestartCuts {
+  /** The conversations this launch found cut off once more than they go on by themselves. */
+  private readonly cutOnceMore = new Set<string>()
+
   constructor(
     private readonly readDeps: () => RestartCutsDeps,
     private readonly host: RestartCutsHost,
@@ -188,6 +202,57 @@ export class RestartCuts {
         )
       }
     }
+  }
+
+  /** Whether its last turn was cut off too often in a row to go on, and nothing starts it now. */
+  waitsForAMessage(conversation: string): boolean {
+    const cut = this.host.cutsKept().cuts[conversation]
+    return (
+      cut !== undefined &&
+      wasCutInARow(cut) &&
+      this.deps.store.theNewestTurn(conversation) === cut.turn &&
+      !this.host.startComingAfterTheRestart().has(conversation) &&
+      !this.host.startsForAJob(conversation) &&
+      !this.host.keptStopped(conversation)
+    )
+  }
+
+  /**
+   * Once this launch has planned every start: a conversation cut off too often in a row to go on by
+   * itself, and that nothing starts now, says that it waits for a message, and so does its work.
+   */
+  sayWhichWait(): void {
+    for (const conversation of this.cutOnceMore) {
+      const cut = this.host.cutsKept().cuts[conversation]
+      try {
+        if (cut === undefined || !this.waitsForAMessage(conversation)) continue
+        // Somebody wrote to it before this launch had finished: it is starting for that.
+        if (this.host.runsOrStartsHere(conversation)) continue
+        // What somebody stopped before the cut keeps its own word.
+        const left = this.deps.store
+          .piecesOwnedBy(conversation)
+          .filter(
+            ({ stalledBecause, stalledAt }) =>
+              (stalledBecause === 'turn_interrupted' || stalledBecause === 'app_restarted') &&
+              (stalledAt ?? 0) >= cut.cutAt,
+          )
+          .map(({ piece }) => piece)
+        this.deps.store.restartedWorkLate(conversation, left, this.host.now()(), true)
+        if (this.askedAtTheClose(conversation) !== null) continue
+        this.host.writeIntoItsLedger(conversation, {
+          type: 'error',
+          message: CUT_OFF_IN_A_ROW,
+          presentation: { message: CUT_OFF_IN_A_ROW },
+          fatal: false,
+          wordOf: 'this-app',
+        })
+      } catch (error) {
+        console.warn(
+          `runtime host could not say that ${conversation} waits: ${errorMessage(error)}`,
+        )
+      }
+    }
+    this.cutOnceMore.clear()
   }
 
   /** A holder's cut whose words have not been sent: its recovery reads what that turn drove. */
@@ -410,6 +475,8 @@ export class RestartCuts {
         const verdict = this.pendingVerdict(conversation, record, launchedAt)
         if (!verdict.continues) {
           end(conversation, verdict.ended)
+          const ended = cuts[conversation]
+          if (ended !== undefined && wasCutInARow(ended)) this.cutOnceMore.add(conversation)
           continue
         }
         if (verdict.piece !== null) piecesOn.set(conversation, verdict.piece)

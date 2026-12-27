@@ -13,6 +13,7 @@ import { type RuntimeEvent, capabilitiesFor } from '@brobot2/runtime'
 import { aServerNotReached, mayHaveArrived } from '@brobot2/runtime/remote'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
 import {
+  aRestartStalledIt,
   aStallItsGiverCanBeToldOf,
   ITS_OWNER_RUNNING_AGAIN_DRIVES_IT,
   toldOf,
@@ -452,7 +453,7 @@ export class StallNotices {
   }
 
   private theRestartEnded(conversation: string, cause: TaskStallCause): boolean {
-    if (cause === 'app_restarted') return true
+    if (aRestartStalledIt(cause)) return true
     if (cause !== 'background_stopped') return false
     try {
       return this.deps.store.whatTheQuitClosed().includes(conversation)
@@ -506,7 +507,7 @@ export class StallNotices {
   private startTheGiverFor(
     piece: PieceAConversationGave & { readonly stalledBecause: TaskStallCause },
   ): void {
-    if (this.host.launches().closed || piece.stalledBecause === 'app_restarted') return
+    if (this.host.launches().closed || aRestartStalledIt(piece.stalledBecause)) return
     if (piece.stalledBecause === 'server_removed') {
       // Asked again at every check of its server, also of one removed long ago: only its removal
       // starts a giver, and one that cannot start is tried once.
