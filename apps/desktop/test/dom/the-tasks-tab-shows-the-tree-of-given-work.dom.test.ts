@@ -192,6 +192,16 @@ describe('the Tasks tab', () => {
     expect(labels(m)).toEqual(['W1.2'])
   })
 
+  it('leaves a key with Alt, Ctrl, Cmd or Shift to the app', async () => {
+    const { m, settle } = await draw()
+    arrow(m, 'W1.2').focus()
+    for (const held of ['Alt', 'Control', 'Meta', 'Shift'])
+      await userEvent.keyboard(`{${held}>}{ArrowRight}{/${held}}`)
+    await settle()
+    expect(arrow(m, 'W1.2').getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(arrow(m, 'W1.2'))
+  })
+
   it('changes a row in its place, and moves a finished one to the closed', async () => {
     const { m, revision, settle, work } = await draw()
     arrow(m, 'W1.2').click()
