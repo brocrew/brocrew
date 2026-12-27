@@ -42,7 +42,7 @@ export function withDocuments(
         },
         workspace: () => '/fictional',
         conversationName: (id) => (id === 'sess_1' ? 'Bakery website' : 'Weekend menu'),
-        agentIn: (id) => (id === 'sess_1' ? 'BroBot' : 'Ada'),
+        agentIn: (id) => (id === 'sess_archived' ? null : id === 'sess_1' ? 'BroBot' : 'Ada'),
       })
       providePersonDocuments(documents)
       return () => h(component as Component, props())
