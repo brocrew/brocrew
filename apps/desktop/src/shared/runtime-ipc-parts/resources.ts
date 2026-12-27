@@ -86,6 +86,8 @@ export type ResourceReading =
       text: string | null
       /** The size of the bytes this reading read. */
       bytes: number
+      /** A document on a server, by its connection's name: it has no folder to show here. */
+      server?: string
     }
   | { ok: false; reason: 'no-such-resource' | 'no-store' | 'unreadable' }
   | DocumentNotRead

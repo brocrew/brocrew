@@ -43,7 +43,7 @@ export const NULL_SESSION_STORE: SessionStore = {
     add: () => {},
     all: () => [],
     find: () => undefined,
-    rename: () => {},
+    describe: () => {},
     shown: () => [],
   }),
   starredLibraryIds: () => new Set(),

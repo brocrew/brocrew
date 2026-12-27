@@ -10,8 +10,11 @@ export interface Standing {
   readonly bytes: number
 }
 
-/** `gone`: no file is there. `why`: it could not be looked at, which does not say that it is gone. */
-export type Looked = Standing | 'gone' | { readonly why: string }
+/** `gone`: nothing is there. `folder`: something else than a file is. `why`: it could not be looked at, which does not say that it is gone. */
+export type Looked = Standing | 'gone' | 'folder' | { readonly why: string }
+
+export const isStanding = (found: Looked): found is Standing =>
+  typeof found === 'object' && 'path' in found
 
 /** This computer, or one server: where a document's file is looked at and read. */
 export interface DocumentPlace {
@@ -40,7 +43,7 @@ async function fullPathOf(path: string): Promise<string> {
 async function look(path: string): Promise<Looked> {
   try {
     const found = await stat(path)
-    if (!found.isFile()) return 'gone'
+    if (!found.isFile()) return 'folder'
     return { path: await fullPathOf(path), updatedAt: found.mtimeMs, bytes: found.size }
   } catch (error) {
     return notThere(error)
@@ -51,7 +54,7 @@ export const documentsHere: DocumentPlace = {
   look: (paths) => Promise.all(paths.map(look)),
   async read(path, most) {
     const found = await look(path)
-    if (found === 'gone' || 'why' in found) return found
+    if (!isStanding(found)) return found
     try {
       const file = await open(path, constants.O_RDONLY)
       try {
