@@ -77,6 +77,46 @@ describe('an OpenCode turn after the app closes', () => {
   const prompts = (program: ScriptedAcp) =>
     program.requests.filter((one) => one.method === 'session/prompt')
 
+  const working = async () => {
+    const host = open()
+    const { sessionId: id } = await host.createSession(
+      {
+        provider: 'opencode',
+        connectionId: 'opencode:rye',
+        model: 'small-model',
+        profileId: 'default',
+        cwd: scratch.dir,
+        approvalMode: 'auto',
+      },
+      window,
+    )
+    await host.send(id, 'Count the rye.', window)
+    const first = programs[0]!
+    await expect.poll(() => prompts(first).length).toBe(1)
+    first.update({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'Counting' },
+    })
+    await expect.poll(() => scratch.store.theOpenTurn(id)).not.toBeNull()
+    return { host, id, first }
+  }
+
+  it('closing an already completed turn adds no ending or cut', async () => {
+    const { host, id, first } = await working()
+    first.prompt!.resolve({ stopReason: 'end_turn' })
+    await expect.poll(() => scratch.store.theOpenTurn(id)).toBeNull()
+    const endings = () => scratch.store.events(id).filter(({ event }) => event.type === 'turn')
+    const before = endings()
+    expect(before).toEqual([
+      expect.objectContaining({
+        event: expect.objectContaining({ type: 'turn', state: 'completed' }),
+      }),
+    ])
+    await host.closeAll()
+    expect(endings()).toEqual(before)
+    expect(turnsTheAppCutIn(scratch.db).read().cuts[id]).toBeUndefined()
+  })
+
   it.each([
     ['quit', false, 'kept'],
     ['quit', true, 'kept'],
@@ -87,26 +127,7 @@ describe('an OpenCode turn after the app closes', () => {
   ] as const)(
     'after a %s, waiting message: %s, connection: %s',
     async (how, waiting, connection) => {
-      const host = open()
-      const { sessionId: id } = await host.createSession(
-        {
-          provider: 'opencode',
-          connectionId: 'opencode:rye',
-          model: 'small-model',
-          profileId: 'default',
-          cwd: scratch.dir,
-          approvalMode: 'auto',
-        },
-        window,
-      )
-      await host.send(id, 'Count the rye.', window)
-      const first = programs[0]!
-      await expect.poll(() => prompts(first).length).toBe(1)
-      first.update({
-        sessionUpdate: 'agent_message_chunk',
-        content: { type: 'text', text: 'Counting' },
-      })
-      await expect.poll(() => scratch.store.theOpenTurn(id)).not.toBeNull()
+      const { host, id } = await working()
       if (how === 'crash') {
         expect(turnsTheAppCutIn(scratch.db).read().lives[id]?.identity).toBeNull()
       }
