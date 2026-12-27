@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|lostthere|asking|shown|pressed|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|lostthere|asking|shown|pressed|arrives|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
@@ -599,6 +599,7 @@ try {
       if (process.env.ROUNDS !== '0') { await quit(); appDir = join(here, 'other/apps/desktop'); ({ app, page } = await open()); await wait(6000); for (const n of ['L-1', 'L-2', 'H-1']) { await go(n); await wait(1500); log('OLDER BROCREW', n, '|', (await main()).slice(-300)) } await shot('older'); await say('L-1', 'Said in the older one.'); await wait(9000); log('OLDER BROCREW ANSWERS', (await words('[data-cy=transcript]')).slice(-260)); await quit(); appDir = ours; ({ app, page } = await open()); await watch(); await wait(4000); await go('L-1'); await files('back from the older one'); await here_('L-1', 'back from the older one') }
       await end()
     }
+    if (PART === 'arrives') { await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto'); await go('L-1'); await say('L-1', 'Once more.'); await wait(15000); await end() }
     if (PART === 'pressed') {
       // Everything a person can press on what agents showed, once: a full list, long titles, every kind, small windows, the keyboard.
       const { writeFileSync } = await import('node:fs'), mine = join(root, 'bakery'); mkdirSync(join(mine, 'photos'), { recursive: true }); mkdirSync(join(mine, 'Oven.app'), { recursive: true })

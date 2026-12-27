@@ -252,10 +252,21 @@ async function answerClaude(req, res, body) {
   note(`claude turn ${n}: answered`)
 }
 
+/** How much of BroCrew's instructions a request carries: from their first words to their last. */
+let arrivals = 0
+const howWhole = (body) => {
+  if (arrivals >= 6) return
+  const strings = []; const walk = (x) => { if (typeof x === 'string') strings.push(x); else if (x && typeof x === 'object') Object.values(x).forEach(walk) }
+  try { walk(JSON.parse(body)) } catch { return }
+  const start = 'These tools reach the app you are running inside', last = 'ask with ask_question.'
+  for (const text of strings) { const from = text.indexOf(start); if (from < 0) continue; arrivals += 1; const to = text.indexOf(last, from); note(`turn INSTRUCTIONS ${to < 0 ? 'CUT' : 'WHOLE'} ${to < 0 ? '' : to + last.length - from + ' characters'} | after it: ${JSON.stringify(text.slice(to < 0 ? from + 1700 : to + last.length, (to < 0 ? from + 1700 : to + last.length) + 420))}`) }
+}
+
 createServer((req, res) => {
   let body = ''
   req.on('data', (chunk) => (body += chunk))
   req.on('end', async () => {
+    howWhole(body)
     // A key this machine's provider no longer takes, while the test says so.
     if (existsSync('/tmp/walk-refuse') && !/walk-second-key/.test(`${req.headers.authorization} ${req.headers['x-api-key']}`)) {
       note(`${req.method} ${req.url.split('?')[0]} -> 401`)
