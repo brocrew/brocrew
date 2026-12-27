@@ -12,7 +12,7 @@ import {
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { filesLibraryReplies } from '../fixtures/files-library-replies'
 import { mount, paneProps, record, unmountAll, visible } from './harness'
-import { conv, forestDrawn, task, viewOf } from './forest-fixture'
+import { conv, forestDrawn, task, viewOf, withFiles } from './forest-fixture'
 import { kept } from './work-card-files.fixture'
 
 // Standalone legacy list and work-search checks remain in legacy-kept-file-lists.dom.test.ts.
@@ -27,7 +27,7 @@ afterEach(() => {
 const FOREST = viewOf([
   conv('brobot', null),
   conv('sess_ada', 'brobot'),
-  task('sess_ada', 'work_1', 'W1.1', 'Read the plan', 'brobot'),
+  withFiles(task('sess_ada', 'work_1', 'W1.1', 'Read the plan', 'brobot'), 1),
 ])
 
 async function pane(read?: LibraryApi, narrow = false) {
