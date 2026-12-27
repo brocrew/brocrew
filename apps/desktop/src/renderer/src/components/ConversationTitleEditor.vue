@@ -299,7 +299,14 @@ h1 {
 
   /* Reached with the keyboard, the task is in view, whatever the name leaves it. */
   .single .title-detail:has(:focus-visible) {
+    max-width: 100%;
     flex-shrink: 0;
+  }
+
+  /* On a line too short for both, the address makes way, so the task doesn't run on under the
+     header's buttons. */
+  .single .title-detail:has(:focus-visible) .title-address {
+    display: none;
   }
 
   .single .title-press {
