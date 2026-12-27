@@ -160,7 +160,12 @@ function driveAttentionSignals(
                 )
             return {
               kind: todo ? 'todo' : kind,
-              title: identity === null ? 'BroCrew' : `${identity.address} · ${identity.title}`,
+              title:
+                identity === null
+                  ? 'BroCrew'
+                  : identity.author === null
+                    ? identity.address
+                    : `${identity.address} · ${identity.title}`,
               agent: desktop.host.whatToCallTheConversation(conversation),
             }
           },

@@ -54,23 +54,27 @@ function rowsOf(key: ScheduledSection, entries: readonly ScheduledEntry[]) {
 
 const busy = ref(new Set<string>())
 const opened = ref<{ entry: ScheduledEntry; section: ScheduledSection } | null>(null)
+function openDueDestination(): void {
+  const target = props.nativeDestination
+  if (target?.kind !== 'reminder') return
+  const entry = sections.value.due.find(
+    ({ row, dueAt }) => row.id === target.id && dueAt === target.dueAt,
+  )
+  if (entry === undefined) return
+  tab.value = 'open'
+  opened.value = { entry, section: 'due' }
+  emit('nativeDestinationOpened')
+}
 watch(
   () => props.nativeDestination,
   async (target) => {
     if (target?.kind !== 'reminder') return
     await work.refresh()
-    if (props.nativeDestination !== target) return
-    const entry = sections.value.due.find(
-      ({ row, dueAt }) => row.id === target.id && dueAt === target.dueAt,
-    )
-    if (entry !== undefined) {
-      tab.value = 'open'
-      opened.value = { entry, section: 'due' }
-    }
-    emit('nativeDestinationOpened')
+    if (props.nativeDestination === target) openDueDestination()
   },
   { immediate: true },
 )
+watch(work.rows, () => openDueDestination())
 /** The upcoming row whose Cancel was pressed, until the question is answered. */
 const cancelling = ref<ScheduledEntry | null>(null)
 const cancellingNow = computed(() =>

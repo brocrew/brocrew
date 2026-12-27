@@ -103,3 +103,46 @@ test('a reminder can arrive before the first request snapshot', () => {
   attention.updateRequests([item('old')])
   expect(show).toHaveBeenCalledOnce()
 })
+
+test('a question in the spacing window cannot redirect an existing reminder', () => {
+  vi.useFakeTimers()
+  try {
+    const { attention, show, open, click } = fixture()
+    const reminder: DesktopAttentionTarget = {
+      kind: 'reminder',
+      conversation: 'conversation',
+      id: 'reminder',
+      dueAt: 10,
+    }
+    attention.updateReminders([reminder])
+    attention.updateRequests([item('question')])
+    expect(show).toHaveBeenCalledOnce()
+    click()
+    expect(open).toHaveBeenCalledExactlyOnceWith(reminder)
+    attention.clear()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('replacing an answered item still waits for the three-second spacing', () => {
+  vi.useFakeTimers()
+  try {
+    const { attention, close, show, time } = fixture()
+    attention.updateRequests([item('question')])
+    time(500)
+    attention.updateRequests([item('approval', 'approval')])
+    expect(close).toHaveBeenCalledOnce()
+    expect(show).toHaveBeenCalledOnce()
+
+    time(2999)
+    vi.advanceTimersByTime(2499)
+    expect(show).toHaveBeenCalledOnce()
+    time(3000)
+    vi.advanceTimersByTime(1)
+    expect(show).toHaveBeenCalledTimes(2)
+    attention.clear()
+  } finally {
+    vi.useRealTimers()
+  }
+})
