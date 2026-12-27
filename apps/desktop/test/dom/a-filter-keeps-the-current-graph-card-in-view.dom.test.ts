@@ -1,0 +1,113 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
+import { defineComponent, h, shallowRef } from 'vue'
+import ConversationRow from '../../src/renderer/src/components/ConversationRow.vue'
+import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
+import type { ForestView } from '../../src/renderer/src/lib/the-forest'
+import type { ForestWindow } from '../../src/shared/the-whole-forest'
+import { drawnReady } from './drawn'
+import { conv, forestDrawn, readingOf, viewOf } from './forest-fixture'
+import { mount, unmountAll, type Mounted } from './harness'
+
+afterEach(unmountAll)
+
+/** A root with these numbered children, as one time filter answers it. */
+function family(kids: readonly number[], window: ForestWindow): ForestView {
+  const rows = [
+    conv('sess_root', null),
+    ...kids.map((kid) => conv(`sess_kid${String(kid)}`, 'sess_root')),
+  ]
+  const reading = readingOf(rows, { is: 'the-tree-of', conversation: 'sess_root', window })
+  return {
+    ...viewOf(rows),
+    reading: { reading, loaded: rows.length, expected: rows.length, complete: true },
+  }
+}
+const upTo = (count: number, from = 0) => Array.from({ length: count }, (_, i) => from + i)
+
+const box = (m: Mounted, id: string) => m.q(`forest-row-${id}`).getBoundingClientRect()
+async function settled() {
+  for (let i = 0; i < 4; i += 1) await forestDrawn()
+}
+async function draw(first: ForestView, current: string) {
+  await page.viewport(1300, 1000)
+  const view = shallowRef(first)
+  const m = mount(
+    defineComponent({ setup: () => () => h(TeamForest, { view: view.value, current }) }),
+    {},
+    { width: 1200, height: 800 },
+  )
+  await settled()
+  const inView = (id: string) => {
+    const card = box(m, id)
+    const pane = m.q('forest-rows').getBoundingClientRect()
+    return (
+      card.left >= pane.left &&
+      card.right <= pane.right &&
+      card.top >= pane.top &&
+      card.bottom <= pane.bottom
+    )
+  }
+  return { m, view, inView }
+}
+
+describe('another time filter on the Graph', () => {
+  it('keeps the current card where it stood when cards come in above it', async () => {
+    const { m, view, inView } = await draw(family(upTo(40, 100), 'day'), 'sess_kid120')
+    expect(inView('sess_kid120')).toBe(true)
+    const before = box(m, 'sess_kid120')
+    view.value = family([...upTo(30), ...upTo(40, 100)], 'week')
+    await settled()
+    const after = box(m, 'sess_kid120')
+    expect(Math.abs(after.top - before.top)).toBeLessThan(2)
+    expect(Math.abs(after.left - before.left)).toBeLessThan(2)
+    expect(after.width).toBeCloseTo(before.width, 0)
+  })
+
+  it('brings the current card back when it was out of view', async () => {
+    const { m, view, inView } = await draw(family(upTo(40), 'day'), 'sess_kid20')
+    m.host
+      .querySelector('.vue-flow__pane')!
+      .dispatchEvent(new WheelEvent('wheel', { deltaY: 4000, bubbles: true, cancelable: true }))
+    await settled()
+    expect(inView('sess_kid20')).toBe(false)
+    view.value = family(upTo(30), 'hour')
+    await settled()
+    expect(inView('sess_kid20')).toBe(true)
+  })
+
+  it('leaves the view alone when the same filter is read again', async () => {
+    const { m, view } = await draw(family(upTo(40), 'day'), 'sess_kid20')
+    const drawing = m.host.querySelector<HTMLElement>('.vue-flow__transformationpane')!
+    const stood = drawing.style.transform
+    view.value = family([...upTo(40), 50], 'day')
+    await settled()
+    expect(drawing.style.transform).toBe(stood)
+  })
+})
+
+it('takes the dot to the next line with the state', async () => {
+  const m = mount(
+    ConversationRow,
+    {
+      plate: 'row',
+      row: {
+        id: 'sess_ada',
+        facets: {},
+        plateLabel: 'Ada',
+        head: 'plain',
+        title: 'Ada',
+        status: { profile: 'recipe-review-board', word: 'waiting on Leon for an answer' },
+      },
+      cy: { profile: 'profile', word: 'word' },
+    },
+    { width: 240 },
+  )
+  await drawnReady()
+  const word = m.q('word').parentElement!
+  expect(word.getBoundingClientRect().top).toBeGreaterThan(
+    m.q('profile').getBoundingClientRect().bottom - 2,
+  )
+  expect(getComputedStyle(word, '::before').content).toBe('"·"')
+  expect(m.host.querySelector<HTMLElement>('.rail-standing-separator')!.offsetWidth).toBe(0)
+})
