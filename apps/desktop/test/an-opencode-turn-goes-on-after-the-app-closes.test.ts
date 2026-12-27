@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OpencodeRuntime } from '../../../packages/runtime/src/opencode'
 import { ScriptedAcp } from '../../../packages/runtime/test/helpers/scripted-opencode-acp'
 import { turnsTheAppCutIn } from '../src/main/turns-the-app-cut-file'
+import { createSessionStore } from '../src/main/db/session-store'
+import { theFirstFreeName } from './lib/the-first-free-name'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
@@ -37,6 +39,7 @@ describe('an OpenCode turn after the app closes', () => {
   afterEach(() => models.close())
 
   const open = () => scratch.host({
+    store: createSessionStore(scratch.db, () => clock++, undefined, theFirstFreeName),
     records: [{
       id: 'opencode:rye', provider: 'opencode', name: 'Rye', authMethod: 'api-key',
       credentialSource: 'provider-api-key', enabled: true, baseUrl,
@@ -70,10 +73,14 @@ describe('an OpenCode turn after the app closes', () => {
       })
       await expect.poll(() => scratch.store.theOpenTurn(id)).not.toBeNull()
       await host.queueMessage(id, 'Then count the oats.', window)
-      if (how === 'quit') await host.closeAll()
+      if (how === 'quit') {
+        await host.closeAll()
+        expect(turnsTheAppCutIn(scratch.db).read().cuts[id]?.state).toBe('pending')
+      }
       clock += 5 * 60_000
       const reopened = open()
       await reopened.listConversations()
+      await expect.poll(() => turnsTheAppCutIn(scratch.db).read().cuts[id]?.state).toBe('sent')
       await expect.poll(() => programs.length).toBe(2)
       const second = programs[1]!
       await expect.poll(() => prompts(second).length).toBe(1)
@@ -82,7 +89,9 @@ describe('an OpenCode turn after the app closes', () => {
       const words = prompts(second).map((one) => JSON.stringify(one.params))
       expect(words.join('\n')).toContain('Then count the oats.')
       expect(words.join('\n').split('Then count the oats.')).toHaveLength(2)
-      expect(words.join('\n')).not.toContain('Count the rye.')
+      expect(scratch.store.events(id).filter(({ event }) =>
+        event.type === 'user_turn' && event.text === 'Count the rye.',
+      )).toHaveLength(1)
       second.prompt?.resolve({ stopReason: 'end_turn' })
       await expect.poll(() => scratch.store.theOpenTurn(id)).toBeNull()
       await reopened.closeAll()
