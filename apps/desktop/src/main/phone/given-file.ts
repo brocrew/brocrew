@@ -41,7 +41,10 @@ export function givenFiles(
     }
     const { conversation: sessionId, path } = file
     const there = host.locationAccess.filesThere(sessionId)
-    if (there !== null && !waiting) return ON_A_SERVER
+    // Behind the page that says so, Android's Chrome never opened a PDF; straight from the press it
+    // did, as slow as the server was. Why is not known.
+    const direct = waiting || shownOnThePhoneAs(basename(path)) === 'application/pdf'
+    if (there !== null && !direct) return ON_A_SERVER
     try {
       const [found] = await host.resolveMessagePaths({ sessionId, texts: [path] })
       if (!found?.found || found.kind !== 'file') return GONE
