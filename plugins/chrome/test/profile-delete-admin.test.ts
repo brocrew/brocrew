@@ -60,6 +60,7 @@ it('refuses an in-flight agent operation and permits deletion after it ends', as
   expect((await f.remove()).status).toBe(200)
   expect(fs.existsSync(f.directory)).toBe(false)
 })
+// The delete tries a held file again for two seconds, so a slow machine needs more than the usual five.
 it('a partial removal leaves the same profile disabled and reserved until a successful retry', async () => {
   const f = await boot()
   f.store.setFlags('fern', { enabled: true })
@@ -79,7 +80,7 @@ it('a partial removal leaves the same profile disabled and reserved until a succ
   expect((await f.remove()).status).toBe(200)
   expect(f.store.get('fern')).toBeUndefined()
   expect(fs.existsSync(f.directory)).toBe(false)
-})
+}, 20_000)
 it('does not remove any data when turning the profile off fails', async () => {
   const f = await boot()
   f.store.setFlags('fern', { enabled: true })
