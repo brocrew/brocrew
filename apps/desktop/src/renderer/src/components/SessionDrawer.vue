@@ -99,12 +99,6 @@ const who = computed(() => whoIsIn(props.session, props.identities))
 /** Read from a window-level ref the screen writes, not a prop; nothing here polls. */
 const cast = useWhoCalledWhom()
 
-/** Only a files read taken for this conversation; a stale read draws nothing. */
-const cardFilesRead = computed(() => {
-  const read = cast.cardFiles.value
-  return read !== null && read.conversation === props.session.sessionId ? read : null
-})
-
 const working = computed(() => workView.value?.openCount ?? null)
 
 const waitingLabel = computed(() =>
@@ -209,6 +203,7 @@ const tabs = computed(() =>
         :identities="props.identities"
         :can-open-conversation="cast.goTo.value !== null"
         @navigate="(itemId) => emit('navigate', itemId)"
+        @open-asset="(asset) => emit('openAsset', asset)"
         @compact-now="(intent) => emit('compactNow', intent)"
         @open-conversation="(conversation) => cast.goTo.value?.(conversation)"
         @open-document="(resourceId) => emit('openDocument', resourceId)"
