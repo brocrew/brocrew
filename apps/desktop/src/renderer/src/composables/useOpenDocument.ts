@@ -1,6 +1,7 @@
 import { shallowRef } from 'vue'
 import {
   aSurfaceMayOpenADocument,
+  lookedForTwice,
   type ResourceDrawer,
   type ResourceReader,
 } from '../lib/opening-a-document'
@@ -49,7 +50,7 @@ export function useOpenDocument(options: { read?: ResourceReader; draw?: Resourc
     if (!aSurfaceMayOpenADocument(read)) return null
     const at = Date.now()
     const asked = ++opens
-    const result = await read(resourceId)
+    const result = await lookedForTwice(() => read(resourceId))
     if (!opensOn(result)) return result
     const asks = drawingOf(resourceId, result)
     const drawing = asks && (await asks)
