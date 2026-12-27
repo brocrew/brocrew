@@ -3,6 +3,7 @@ import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
+import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { META, mount, paneProps, record, windowCleanup } from './harness'
 
 afterEach(windowCleanup())
@@ -60,6 +61,82 @@ it('keeps the disconnection and its action visible beside a long connection name
   }
   await retry.click()
   expect(check).toHaveBeenCalledOnce()
+})
+
+async function disconnectedHeader(connection?: string) {
+  await page.viewport(860, 840)
+  const id = 'a-connection'
+  ;(window as { api?: unknown }).api = {
+    runtime: {
+      providerCatalogue: async () => PROVIDER_DESCRIPTORS,
+      providerConnections: async () =>
+        connection === undefined ? [] : [{ provider: META.provider, id, name: connection }],
+    },
+  }
+  const m = mount(
+    SessionHeader,
+    {
+      session: {
+        ...META,
+        ...(connection === undefined ? {} : { connectionId: id }),
+        liveness: { state: 'disconnected', since: 0 },
+      },
+      drawerOpen: true,
+      status: 'idle',
+      facets: { doing: 'idle' },
+      archive: async () => null,
+    },
+    { width: 436 },
+  )
+  m.host.style.flexDirection = 'column'
+  await expect
+    .poll(() => m.q('provider-chip').textContent?.trim())
+    .toBe(connection === undefined ? 'Claude' : `Claude · ${connection}`)
+  const chip = m.q('provider-chip')
+  return {
+    row: chip.closest<HTMLElement>('.header-state')!,
+    chip,
+    dot: chip.querySelector<HTMLElement>('.dot')!,
+    provider: chip.querySelector<HTMLElement>('.provider-label')!,
+    connection: chip.querySelector<HTMLElement>('.connection-name')!,
+  }
+}
+const cut = (el: HTMLElement) => el.scrollWidth > el.clientWidth
+
+it('leaves the provider its whole name and its dot beside Check again and an open panel', async () => {
+  const { row, chip, dot, provider } = await disconnectedHeader()
+  // The room an 860 px window leaves with the panel docked and both buttons at the end.
+  row.style.width = '306px'
+  expect(provider.clientWidth).toBeGreaterThan(30)
+  expect(cut(provider)).toBe(false)
+  expect(provider.getBoundingClientRect().right).toBeLessThanOrEqual(
+    chip.getBoundingClientRect().right + 0.5,
+  )
+  expect(dot.getBoundingClientRect().width).toBe(5)
+})
+
+it('ends the names in dots when there is no room, the connection’s before the provider’s', async () => {
+  const { row, chip, dot, provider, connection } = await disconnectedHeader('Garden server')
+  row.style.width = '600px'
+  expect([cut(provider), cut(connection)]).toEqual([false, false])
+
+  const seen = new Set<string>()
+  for (let width = 600; width >= 200; width -= 2) {
+    row.style.width = `${String(width)}px`
+    // Narrower than this there is room for no name.
+    if (chip.clientWidth < 36) break
+    const edge = chip.getBoundingClientRect().right + 0.5
+    for (const name of [provider, connection]) {
+      expect(name.getBoundingClientRect().right, `${name.className} at ${width}`).toBeLessThan(edge)
+      expect(getComputedStyle(name).textOverflow).toBe('ellipsis')
+    }
+    expect(dot.getBoundingClientRect().width).toBe(5)
+    if (cut(provider)) {
+      seen.add('provider')
+      expect(connection.clientWidth, `the connection at ${width}`).toBeLessThanOrEqual(1)
+    } else if (cut(connection)) seen.add('connection')
+  }
+  expect([...seen]).toEqual(['connection', 'provider'])
 })
 
 it('floats below the header when a 912 px window also has the expanded rail and Check again', async () => {
