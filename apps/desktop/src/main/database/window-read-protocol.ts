@@ -125,9 +125,10 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('work-under'),
-      piece: conversationId,
+      level: z.enum(['under', 'held-by']),
+      of: conversationId,
       list: z.enum(['open', 'ended']),
-      before: z.number().int().positive().safe().optional(),
+      past: z.number().int().positive().safe().optional(),
       limit: z.number().int().positive().max(WORK_UNDER_PAGE),
       reuse: foldReuse.optional(),
     })
@@ -679,6 +680,11 @@ export const windowReadResult = z.discriminatedUnion('kind', [
           open: z.number().int().nonnegative(),
           ended: z.number().int().nonnegative(),
           unread: z.number().int().nonnegative(),
+          root: z
+            .object({ piece: z.string(), label: z.string(), title: z.string().nullable() })
+            .strict()
+            .nullable()
+            .optional(),
         })
         .strict(),
       deps: readDeps,
