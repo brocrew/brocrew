@@ -16,10 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - state: files
-            ref: 9fb281eec5195565170182d4f5a73aae16cf2028
+          - state: rows
+            ref: 746dc8965db5f5423e3a0ace96eeb586220facd9
             menu: ''
-            only: none
+            only: conversation drawer
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,7 +35,6 @@ jobs:
           MENU: ${{ matrix.menu }}
           MANY: ${{ matrix.menu }}
           ONLY: ${{ matrix.only }}
-          FILES: '1'
           WALK_OUT: ${{ runner.temp }}/walk-out
         run: |
           cp -R kit/walk apps/desktop/zz-walk
