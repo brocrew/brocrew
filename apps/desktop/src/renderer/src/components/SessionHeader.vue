@@ -206,7 +206,6 @@ const panelToggleName = computed(() =>
     >
       <template #title>
         <ConversationTitleEditor
-          :beside-panel="props.drawerOpen && !props.compact"
           :compact="props.compact"
           :session="props.session"
           :title="title"
@@ -270,7 +269,7 @@ const panelToggleName = computed(() =>
          is in the flex rather than in a comment. -->
     <div
       class="header-state"
-      :class="{ single: props.drawerOpen && !props.compact }"
+      :class="{ single: !!props.session && !props.compact }"
       :inert="props.inactive || undefined"
     >
       <!-- One read while a launch is in flight, in place of the cluster rather than beside it (101
@@ -299,7 +298,9 @@ const panelToggleName = computed(() =>
         ><ProviderLabel v-if="props.session" :provider="props.session.provider" /><template
           v-else
           >{{ providerChip }}</template
-        ><template v-if="connectionName"> · {{ connectionName }}</template>
+        ><span v-if="connectionName" class="connection-name" :title="connectionName">
+          · {{ connectionName }}</span
+        >
       </span>
 
       <!-- Requested, not in effect. Dashed and grey on purpose — see the computed above. -->
@@ -328,7 +329,7 @@ const panelToggleName = computed(() =>
         silent {{ silentFor }}s
       </span>
       <template v-if="liveness?.state === 'disconnected'">
-        <span class="liveness waiting">{{
+        <span class="liveness waiting disconnected">{{
           liveness.checking ? 'Checking…' : 'Disconnected.'
         }}</span>
         <button
@@ -600,7 +601,22 @@ const panelToggleName = computed(() =>
 .header-state.single {
   overflow-x: auto;
   flex-wrap: nowrap;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+}
+
+.header-state.single .provider-chip {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.connection-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-state.single :is(.disconnected, .bb-button) {
+  flex: none;
+  order: -1;
 }
 
 .header-state.single:has(.bb-button) {
