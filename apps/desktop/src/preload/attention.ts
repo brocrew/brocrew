@@ -1,4 +1,9 @@
-import { OPEN_DESKTOP_ATTENTION, type DesktopAttentionTarget } from '../shared/desktop-attention'
+import type { ScheduledOccurrence } from '../shared/scheduled-work-contract'
+import {
+  CLAIM_DESKTOP_REMINDER,
+  OPEN_DESKTOP_ATTENTION,
+  type DesktopAttentionTarget,
+} from '../shared/desktop-attention'
 import type { IpcRenderer } from 'electron'
 import {
   ATTENTION_PREFERENCE_READ_CHANNEL,
@@ -13,6 +18,8 @@ import {
 /** 731 · the count of what waits on the person, and the person's choice to be shown it: main's. */
 export function attentionBridge(ipcRenderer: IpcRenderer) {
   return Object.freeze({
+    claimDesktopReminderToast: (occurrence: ScheduledOccurrence): Promise<boolean> =>
+      ipcRenderer.invoke(CLAIM_DESKTOP_REMINDER, occurrence) as Promise<boolean>,
     onDesktopAttention(listener: (target: DesktopAttentionTarget) => void): () => void {
       let subscribed = true
       const receive = (): void => {

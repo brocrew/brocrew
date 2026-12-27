@@ -3,12 +3,13 @@ import {
   type DesktopAttentionItem,
   type DesktopAttentionTarget,
 } from '../shared/desktop-attention'
-import { ATTENTION_SIGNAL_INTERVAL_MS } from './attention-signals'
+const QUIET_PERIOD_MS = 5 * 60_000
 
 interface Effects {
   canNotify(): boolean
   describe(target: DesktopAttentionTarget): DesktopAttentionItem
-  show(title: string, body: string, click: () => void): () => void
+  claim?(target: DesktopAttentionTarget): boolean
+  show(title: string, body: string, click: () => void, closed: () => void): () => void
   open(target: DesktopAttentionTarget): void
 }
 
@@ -36,7 +37,6 @@ export class DesktopAttention {
   private reminders: readonly DesktopAttentionTarget[] = []
   private readonly pending = new Set<string>()
   private notice: StandingNotice | null = null
-  private retry: ReturnType<typeof setTimeout> | null = null
   private lastShow = -Infinity
 
   constructor(
@@ -56,10 +56,13 @@ export class DesktopAttention {
     this.changed(previous, items)
   }
 
-  clear(): void {
+  focused(): void {
     this.pending.clear()
-    if (this.retry !== null) clearTimeout(this.retry)
-    this.retry = null
+    this.lastShow = -Infinity
+  }
+
+  clear(): void {
+    this.focused()
     this.dismiss()
   }
 
@@ -79,32 +82,23 @@ export class DesktopAttention {
     if (this.notice !== null && this.standing(this.notice.keys).length === 0) this.dismiss()
     if (!this.effects.canNotify()) return
 
-    for (const key of current) if (!old.has(key)) this.pending.add(key)
-    this.showWhenDue()
-  }
-
-  private showWhenDue(): void {
-    if (this.notice !== null || this.pending.size === 0 || this.retry !== null) return
-    if (!this.effects.canNotify()) {
-      this.pending.clear()
-      return
+    let arrived = false
+    for (const key of current) {
+      if (old.has(key)) continue
+      this.pending.add(key)
+      arrived = true
     }
-    const remaining = ATTENTION_SIGNAL_INTERVAL_MS - (this.now() - this.lastShow)
-    if (remaining > 0) {
-      this.retry = setTimeout(() => {
-        this.retry = null
-        this.showWhenDue()
-      }, remaining)
-      this.retry.unref?.()
-      return
-    }
+    if (!arrived || this.now() - this.lastShow < QUIET_PERIOD_MS) return
 
-    const keys = new Set(this.pending)
-    const [first, ...rest] = this.standing(keys)
-    this.pending.clear()
-    if (first === undefined) return
     try {
-      this.show(keys, first, rest.length)
+      const accepted = this.standing(this.pending).filter(
+        (target) => this.effects.claim?.(target) ?? true,
+      )
+      this.pending.clear()
+      const [first, ...rest] = accepted
+      if (first === undefined) return
+      this.dismiss()
+      this.show(new Set(accepted.map(desktopAttentionKey)), first, rest.length)
     } catch {
       console.warn('Could not show a desktop notification.')
     }
@@ -121,6 +115,11 @@ export class DesktopAttention {
         const target = this.standing(keys)[0]
         this.clear()
         if (target !== undefined) this.effects.open(target)
+      },
+      () => {
+        if (this.notice?.keys !== keys) return
+        this.notice = null
+        this.lastShow = -Infinity
       },
     )
     this.notice = { keys, close }
