@@ -1,0 +1,33 @@
+name: Pictures of the window
+on: { push: { branches: [scratch-compact-layout] } }
+permissions: { contents: read }
+jobs:
+  pictures:
+    name: ${{ matrix.side }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { include: [ { side: before, ref: 1fc841898b47cafeb71214be4658a71b7fad501e }, { side: after, ref: 1bb564a3dd684067cc64e535f9c46349276666c5 } ] } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: cp -R kit "$RUNNER_TEMP/kit"
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, ref: '${{ matrix.ref }}' }
+      - run: cp "$RUNNER_TEMP"/kit/*.look.ts apps/desktop/look/scenes/; git rev-parse HEAD > head.txt
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - name: Pictures
+        run: |
+          cd apps/desktop; mkdir -p pictures; ok=0
+          for s in compact-layout; do
+            LOOK_OUT=pictures/$s.png pnpm exec vitest run --config vitest.look.config.ts look/scenes/$s.look.ts --testTimeout=240000 2>&1 | tee -a pictures/log.txt | grep -E "PX|✓|✗|×|Error" || true
+          done
+      - name: Tests
+        if: matrix.side == 'after'
+        run: pnpm exec vitest run --project dom the-low-message-box 2>&1 | tee apps/desktop/pictures/tests.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'pictures-${{ matrix.side }}', path: 'apps/desktop/pictures', retention-days: 3 }
