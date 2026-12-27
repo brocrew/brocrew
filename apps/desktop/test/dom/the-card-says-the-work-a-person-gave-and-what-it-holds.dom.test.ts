@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { AgentFacets } from '../../src/renderer/src/lib/agent-state'
@@ -34,7 +35,7 @@ import { NOW, answer, incoming, walk } from './who-called-whom-picture.fixture'
  *   no other is open, taking one of the box's five lines, and drawn only once the work given to the
  *   conversation has been read (the box says one thing at a time). ⛔ A conversation named by a piece
  *   its parent gave it (`W1.2`) is not a person's work and draws no root.
- * - 🔴 **The word under the plate** says *needs you* where a person owes the conversation an answer
+ * - 🔴 **The status beside the title** says *needs you* where a person owes the conversation an answer
  *   or an approval — with a card or without one — and keeps its own words where nobody does.
  * - ⚑ **The memory line** (D-018) is drawn for a conversation whose process runs, and for no other.
  * - 🔴 **The way up** (`f1fa1e2e`) keeps to the panel at 320 px: a long parent name gives way inside
@@ -445,50 +446,53 @@ describe('the agent card says the work a person gave it', () => {
   })
 })
 
-describe('the word under the plate says what is owed it', () => {
-  /** ⚑ The word the card draws under the plate for these facets, one fresh mount each. */
-  function wordUnder(facets: AgentFacets): { m: Mounted; word: string } {
+describe('the header says what is owed', () => {
+  function headerWord(facets: AgentFacets): string {
     unmountAll()
-    const m = show(null, { facets })
-    const el = m.q('session-bot-word')
-    expect(visible(el), 'the word under the plate was not drawn').toBe(true)
-    return { m, word: said(el) }
+    const m = mount(
+      SessionHeader,
+      { session: META, status: 'idle', facets },
+      { width: 900, height: 135 },
+    )
+    const el = m.q('session-status')
+    expect(visible(el)).toBe(true)
+    return el.title || said(el).toLowerCase()
   }
 
-  it('🔴 F051 · the word under the plate says “needs you” where a person is asked — with a card or without one — and keeps its own words where nobody is', async () => {
+  it('the header says who is needed with or without a card', async () => {
     // ⚑ A question passed up to a person: no card is drawn in this conversation, its turn has ended
     // and its DOING is idle — and the card used to say *idle* while the rail said a person owes it.
-    const asked = wordUnder({ doing: 'idle', being: 'live', waiting: 'waiting-on-a-person' })
-    expect(asked.word).toBe('needs you')
-    expect(
-      asked.m.all('panel-questions'),
-      'a card was drawn for a question passed up',
-    ).toHaveLength(0)
-    expect(asked.m.all('panel-permissions')).toHaveLength(0)
+    const asked = headerWord({ doing: 'idle', being: 'live', waiting: 'waiting-on-a-person' })
+    expect(asked).toBe('needs you')
+    const card = show(null, {
+      facets: { doing: 'idle', being: 'live', waiting: 'waiting-on-a-person' },
+    })
+    expect(card.all('panel-questions'), 'a card was drawn for a question passed up').toHaveLength(0)
+    expect(card.all('panel-permissions')).toHaveLength(0)
 
     // ⚑ A permission or a question held here is named after what it is — over a busy DOING too.
-    expect(wordUnder({ doing: 'tool', being: 'live', needing: 'permission' }).word).toBe(
+    expect(headerWord({ doing: 'tool', being: 'live', needing: 'permission' })).toBe(
       'needs you: permission',
     )
-    expect(wordUnder({ doing: 'idle', being: 'live', needing: 'question' }).word).toBe(
+    expect(headerWord({ doing: 'idle', being: 'live', needing: 'question' })).toBe(
       'needs you: question',
     )
     // ⛔ A go-ahead blocks nothing, so beside a person's wait it is not named.
     expect(
-      wordUnder({
+      headerWord({
         doing: 'idle',
         being: 'live',
         needing: 'plan',
         waiting: 'waiting-on-a-person',
-      }).word,
+      }),
     ).toBe('needs you')
 
     // ⛔ The controls, the same card one fact over — nobody owes a person's answer, so it keeps the
     // words it had. A word that said *needs you* for all of them would pass every line above.
-    expect(wordUnder({ doing: 'idle', being: 'live' }).word).toBe('idle')
-    expect(wordUnder({ doing: 'idle', being: 'live', needing: 'plan' }).word).toBe('idle')
+    expect(headerWord({ doing: 'idle', being: 'live' })).toBe('idle')
+    expect(headerWord({ doing: 'idle', being: 'live', needing: 'plan' })).toBe('idle')
     // ⚑ Another agent's wait keeps its own words: nobody at this machine can move it along.
-    expect(wordUnder({ doing: 'idle', being: 'live', waiting: 'waiting-on-a-worker' }).word).toBe(
+    expect(headerWord({ doing: 'idle', being: 'live', waiting: 'waiting-on-a-worker' })).toBe(
       'waiting on a worker',
     )
   })

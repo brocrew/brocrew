@@ -125,6 +125,7 @@ const tailParts = computed(() =>
         v-if="props.plate === 'row'"
         size="row"
         v-bind="props.row.facets"
+        :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
       />
@@ -132,6 +133,7 @@ const tailParts = computed(() =>
         v-else
         size="compact"
         v-bind="props.row.facets"
+        :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
       />

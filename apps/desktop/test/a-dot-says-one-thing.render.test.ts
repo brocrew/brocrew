@@ -230,7 +230,7 @@ function importOf(scripts: readonly ts.SourceFile[]): {
   return { imports, names: [...names] }
 }
 
-/** ⚑ Top-level `const NAME = <number>` — what lets `SessionBot`'s `:size="PLATE"` be READ, not guessed. */
+/** Read numeric constants passed as plate sizes. */
 function numericConstantsOf(scripts: readonly ts.SourceFile[]): ReadonlyMap<string, number> {
   const found = new Map<string, number>()
   for (const script of scripts) {
@@ -425,7 +425,6 @@ describe('§1 · the roster is read, whole, from the import AND the tag', () => 
     // conversation's plate through the one conversation row.
     for (const file of [
       'components/ConversationRow.vue',
-      'components/SessionBot.vue',
       'components/SessionPanel.vue',
       'components/SubAgentEntry.vue',
       'components/TaskList.vue',
@@ -455,10 +454,7 @@ describe('§1 · the roster is read, whole, from the import AND the tag', () => 
       ),
     )
     expect(refused).toEqual([])
-    // ⚑ **The one size this app computes rather than names, READ** — `SessionBot`'s `:size="PLATE"`.
-    // Without the constant table it would be a refusal; with it, it is the number the drawer draws.
-    const bot = ROSTER.get('components/SessionBot.vue')!.tags[0]!
-    expect(bot.size).toEqual({ px: 46 })
+    expect(ROSTER.has('components/SessionBot.vue')).toBe(false)
   })
 })
 
