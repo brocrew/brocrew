@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OpencodeRuntime } from '../../../packages/runtime/src/opencode'
 import { ScriptedAcp } from '../../../packages/runtime/test/helpers/scripted-opencode-acp'
 import { turnsTheAppCutIn } from '../src/main/turns-the-app-cut-file'
+import { aTurnTheAppCutText } from '../src/main/runtime/host-split/wakes-and-restarts'
+import { removeProviderConnection } from '../src/main/connections/records'
+import { A_RESTART_LEFT_THE_MESSAGE_WAITING } from '../src/main/restart-disposition'
 import { createSessionStore } from '../src/main/db/session-store'
 import { theFirstFreeName } from './lib/the-first-free-name'
 import { RecordingSink } from './lib/host-fixture'
@@ -114,7 +117,11 @@ describe('an OpenCode turn after the app closes', () => {
       }
       if (connection === 'removed') {
         removed = true
-        scratch.db.prepare('DELETE FROM provider_connection WHERE id = ?').run('opencode:rye')
+        await removeProviderConnection(
+          scratch.db,
+          { remove: async () => true },
+          { provider: 'opencode', connectionId: 'opencode:rye' },
+        )
       } else if (connection === 'moved') {
         scratch.store.setModel(id, 'small-model', 'opencode:oats')
         scratch.store.aPersonSetItsModelOrEffort(id, clock++)
@@ -124,8 +131,8 @@ describe('an OpenCode turn after the app closes', () => {
       await reopened.listConversations()
       if (connection === 'removed') {
         await expect
-          .poll(() => typeof turnsTheAppCutIn(scratch.db).read().cuts[id]?.state)
-          .toBe('object')
+          .poll(() => turnsTheAppCutIn(scratch.db).read().cuts[id]?.state)
+          .toEqual({ ended: 'start-failed' })
         expect(programs).toHaveLength(1)
         expect(scratch.store.connectionOf(id)).toBe('opencode:rye')
         expect(scratch.store.messagesWaitingIn(id)).toHaveLength(1)
@@ -140,12 +147,36 @@ describe('an OpenCode turn after the app closes', () => {
       const second = programs[1]!
       await expect.poll(() => prompts(second).length).toBe(1)
       second.prompt!.resolve({ stopReason: 'end_turn' })
-      await expect.poll(() => turnsTheAppCutIn(scratch.db).read().cuts[id]?.state).toBe('sent')
+      await expect
+        .poll(() => turnsTheAppCutIn(scratch.db).read().cuts[id]?.state)
+        .toEqual(waiting && how === 'quit' ? { ended: 'overtaken' } : 'sent')
       await expect.poll(() => scratch.store.messagesWaitingIn(id)).toEqual([])
       const words = prompts(second).map((one) => JSON.stringify(one.params))
-      if (waiting) {
+      const cut = turnsTheAppCutIn(scratch.db).read().cuts[id]!
+      const continueNotice = aTurnTheAppCutText(cut.kind, cut.cutAt, clock, 'opencode')
+      if (waiting && how === 'quit') {
         expect(words.join('\n')).toContain('Then count the oats.')
         expect(words.join('\n').split('Then count the oats.')).toHaveLength(2)
+        expect(words.join('\n')).not.toContain(continueNotice)
+      } else {
+        expect(words.join('\n')).toContain(continueNotice)
+        if (waiting) {
+          expect(words.join('\n')).not.toContain('Then count the oats.')
+          expect(
+            scratch.store
+              .events(id)
+              .filter(
+                ({ event }) =>
+                  event.type === 'message_unqueued' && event.text === 'Then count the oats.',
+              )
+              .map(({ event }) => event),
+          ).toEqual([
+            expect.objectContaining({
+              reason: 'abandoned',
+              detail: A_RESTART_LEFT_THE_MESSAGE_WAITING,
+            }),
+          ])
+        }
       }
       expect(
         scratch.store
@@ -158,7 +189,7 @@ describe('an OpenCode turn after the app closes', () => {
       second.prompt?.resolve({ stopReason: 'end_turn' })
       await expect.poll(() => scratch.store.theOpenTurn(id)).toBeNull()
       await reopened.closeAll()
-      open()
+      await open().listConversations()
       await new Promise((resolve) => setTimeout(resolve, 100))
       expect(programs).toHaveLength(2)
     },
