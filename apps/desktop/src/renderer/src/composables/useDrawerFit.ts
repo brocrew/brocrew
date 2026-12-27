@@ -1,18 +1,12 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { DRAWER_W_MIN, drawerFit } from '../lib/drawer'
+import { DRAWER_W_MIN, TRANSCRIPT_MIN, drawerSize } from '../lib/drawer'
 
-/** Measure the pane, including the space needed for the connection controls. */
+/** Measure the shared pane, whose width is independent of whether its drawer is open. */
 export function useDrawerFit(away: () => boolean) {
-  // Measure the shared pane, whose width is independent of whether its drawer is open.
   const paneBody = ref<HTMLElement | null>(null)
-  const available = ref<number>()
-  const fit = computed(() =>
-    available.value === undefined ? 'docked' : drawerFit(available.value),
-  )
-  // Keep the title and its actions reachable when even a floating panel would cover them.
-  const belowHeader = computed(
-    () => available.value !== undefined && available.value < DRAWER_W_MIN + (away() ? 436 : 300),
-  )
+  const available = ref(TRANSCRIPT_MIN + DRAWER_W_MIN)
+  const preferred = ref<number>()
+  const size = computed(() => drawerSize(available.value, preferred.value, away()))
   let sizes: ResizeObserver | null = null
 
   onMounted(() => {
@@ -27,5 +21,5 @@ export function useDrawerFit(away: () => boolean) {
 
   onUnmounted(() => sizes?.disconnect())
 
-  return { paneBody, fit, belowHeader }
+  return { paneBody, size, preferred }
 }
