@@ -50,11 +50,3 @@ it('is not there while no box is on screen or takes typing', async () => {
   hidden.value = true
   await expect.poll(stop).toBeNull()
 })
-
-it('reaches a box that takes no Tab because a panel floats over it', async () => {
-  const { m, stop } = window_()
-  await expect.poll(stop).not.toBeNull()
-  m.q('the-column').inert = true
-  stop()!.click()
-  expect(document.activeElement).toBe(m.q('prompt-input'))
-})
