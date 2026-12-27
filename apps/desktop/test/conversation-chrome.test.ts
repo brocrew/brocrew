@@ -3,6 +3,7 @@ import {
   attentionTraces,
   DEFAULT_TAB,
   drawerFit,
+  drawerSize,
   DRAWER_TABS,
   DRAWER_W_MIN,
   isDrawerTab,
@@ -18,15 +19,6 @@ import {
 } from '../src/renderer/src/composables/usePersistentToggle'
 import { tracesOutsideDrawer } from './lib/drawer-traces'
 import type { SessionStatus } from '../src/shared/runtime-ipc'
-
-/**
- * ⚑ **The docked drawer's width** — the CSS's `clamp(--drawer-w-min, 100% − --transcript-comfort,
- * --drawer-w-max)` (`ConversationPane.vue`), as arithmetic a test can hold. The transcript first
- * gets its comfortable width, then the drawer grows to its ceiling.
- */
-function drawerWidth(available: number): number {
-  return Math.min(DRAWER_W_MAX, Math.max(DRAWER_W_MIN, available - TRANSCRIPT_COMFORT))
-}
 
 /**
  * The rules half of 080 — the drawer's arithmetic, its memory, and the attention model.
@@ -161,13 +153,22 @@ describe('the squeeze: the transcript always wins (079 §4)', () => {
     expect(drawerFit(2400)).toBe('docked')
   })
 
+  it('limits a requested width to the space left beside the conversation or its header', () => {
+    expect(drawerSize(1068, 560).width).toBe(508)
+    expect(drawerSize(1334, 1000).width).toBe(560)
+    expect(drawerSize(796, 480).width).toBe(480)
+    expect(drawerSize(796, 560).width).toBe(496)
+    expect(drawerSize(796, 300).width).toBe(360)
+    expect(drawerSize(320, 560).width).toBe(320)
+  })
+
   it('is fluid between its floor and its ceiling, and never past either', () => {
-    expect(drawerWidth(TRANSCRIPT_MIN + DRAWER_W_MIN)).toBe(DRAWER_W_MIN)
-    expect(drawerWidth(TRANSCRIPT_COMFORT + DRAWER_W_MIN)).toBe(DRAWER_W_MIN)
-    expect(drawerWidth(TRANSCRIPT_COMFORT + 463)).toBe(463)
-    expect(drawerWidth(TRANSCRIPT_COMFORT + 532)).toBe(532)
-    expect(drawerWidth(TRANSCRIPT_COMFORT + DRAWER_W_MAX)).toBe(DRAWER_W_MAX)
-    expect(drawerWidth(2400)).toBe(DRAWER_W_MAX)
+    expect(drawerSize(TRANSCRIPT_MIN + DRAWER_W_MIN).width).toBe(DRAWER_W_MIN)
+    expect(drawerSize(TRANSCRIPT_COMFORT + DRAWER_W_MIN).width).toBe(DRAWER_W_MIN)
+    expect(drawerSize(TRANSCRIPT_COMFORT + 463).width).toBe(463)
+    expect(drawerSize(TRANSCRIPT_COMFORT + 532).width).toBe(532)
+    expect(drawerSize(TRANSCRIPT_COMFORT + DRAWER_W_MAX).width).toBe(DRAWER_W_MAX)
+    expect(drawerSize(2400).width).toBe(DRAWER_W_MAX)
   })
 
   /**
@@ -177,7 +178,7 @@ describe('the squeeze: the transcript always wins (079 §4)', () => {
    */
   it('the panel grows past its floor only once the transcript is comfortable', () => {
     for (let width = TRANSCRIPT_MIN + DRAWER_W_MIN; width < 2200; width += 7) {
-      const drawer = drawerWidth(width)
+      const drawer = drawerSize(width).width
       if (drawer > DRAWER_W_MIN) {
         expect(width - drawer, `the panel grew at ${width}px first`).toBeGreaterThanOrEqual(
           TRANSCRIPT_COMFORT,
@@ -196,9 +197,10 @@ describe('the squeeze: the transcript always wins (079 §4)', () => {
     // what is left for the transcript is at least the floor. This is the whole promise.
     for (let width = TRANSCRIPT_MIN + DRAWER_W_MIN; width < 2200; width += 7) {
       expect(drawerFit(width)).toBe('docked')
-      expect(width - drawerWidth(width), `transcript crushed at ${width}px`).toBeGreaterThanOrEqual(
-        TRANSCRIPT_MIN,
-      )
+      expect(
+        width - drawerSize(width).width,
+        `transcript crushed at ${width}px`,
+      ).toBeGreaterThanOrEqual(TRANSCRIPT_MIN)
     }
   })
 })

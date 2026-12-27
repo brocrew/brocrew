@@ -1,18 +1,12 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { DRAWER_W_MIN, drawerFit } from '../lib/drawer'
+import { DRAWER_W_MIN, TRANSCRIPT_MIN, drawerSize } from '../lib/drawer'
 
-/** The pane body and how the drawer sits in it (moved out of `ConversationPane.vue` unchanged). */
+/** Measure the shared pane, whose width is independent of whether its drawer is open. */
 export function useDrawerFit() {
-  // Measure the shared pane, whose width is independent of whether its drawer is open.
   const paneBody = ref<HTMLElement | null>(null)
-  const available = ref<number>()
-  const fit = computed(() =>
-    available.value === undefined ? 'docked' : drawerFit(available.value),
-  )
-  // Keep the title and its actions reachable when even a floating panel would cover them.
-  const belowHeader = computed(
-    () => available.value !== undefined && available.value < DRAWER_W_MIN + 300,
-  )
+  const available = ref(TRANSCRIPT_MIN + DRAWER_W_MIN)
+  const preferred = ref<number>()
+  const size = computed(() => drawerSize(available.value, preferred.value))
   let sizes: ResizeObserver | null = null
 
   onMounted(() => {
@@ -27,5 +21,5 @@ export function useDrawerFit() {
 
   onUnmounted(() => sizes?.disconnect())
 
-  return { paneBody, fit, belowHeader }
+  return { paneBody, size, preferred }
 }
