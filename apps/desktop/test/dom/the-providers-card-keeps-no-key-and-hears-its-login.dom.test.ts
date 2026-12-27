@@ -658,6 +658,25 @@ describe('§5 · 5d5a991a · the card says what new conversations start on in th
     expect(line).not.toContain('[1M]')
   })
 
+  it('says nothing over or under the models before a pick was made, and leaves no gap', async () => {
+    const { m } = theCard({}, { list: { ...LIST, lastPicked: null } })
+    await settled()
+    const apart = (part: HTMLElement) =>
+      part.querySelector('[data-cy="provider-model-rows"]')!.getBoundingClientRect().top -
+      part.querySelector('.models-heading')!.getBoundingClientRect().bottom
+    expect(apart(m.q('provider-models'))).toBeLessThanOrEqual(8)
+    m.q('provider-models-all').click()
+    await settled()
+    const parts = m.all('provider-models')
+    expect(parts).toHaveLength(2)
+    for (const part of parts) {
+      expect(part.querySelectorAll('[data-cy="provider-model-row"]').length).toBeGreaterThan(0)
+      expect(part.querySelector('[data-cy="provider-starts-on"]')).toBeNull()
+      expect(apart(part)).toBeLessThanOrEqual(8)
+    }
+    expect(m.host.textContent).not.toContain('Choose a connection')
+  })
+
   it('⚑ the control: a model the list does not hold is shown as it was picked', async () => {
     const { m } = theCard(
       {},
