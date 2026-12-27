@@ -88,6 +88,7 @@ function pressed(event: MouseEvent): void {
   line-height: inherit;
   overflow-wrap: anywhere;
   text-align: start;
+  text-rendering: inherit;
 }
 button.heading {
   cursor: pointer;
