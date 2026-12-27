@@ -7,7 +7,7 @@ import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom
 import type { ForestRow } from '../../src/renderer/src/lib/the-forest'
 import type { AgentIdentity } from '../../src/shared/runtime-ipc'
 import { conv, forestDrawn, task, viewOf, withFiles } from './forest-fixture'
-import { META, mount, paneProps, unmountAll, visible, type Mounted } from './harness'
+import { META, mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
 
 /**
  * # 🔴 UI-005 · a card on the Graph can be pressed — and a press never pans
@@ -85,21 +85,25 @@ async function doubleAt(el: Element): Promise<void> {
   await nextTick()
 }
 
-async function graph(opened: string[] = [], band: string[] = []): Promise<Mounted> {
+async function graph(
+  opened: string[] = [],
+  band: string[] = [],
+  shown = shallowRef(paneProps().record),
+): Promise<Mounted> {
   screenFacts().update({ goTo: (conversation) => opened.push(conversation) })
   await page.viewport(1200, 808)
-  const m = mount(
-    ConversationPane,
-    paneProps({
-      forest: viewOf(ROWS(), IDS),
-      identities: IDS,
-      onReadResource: async () => ({ ok: false, reason: 'no-store' }),
-      // ⚑ The right panel shown — what a press on a CARD does, and a count must not.
-      'onUpdate:drawerTab': (tab: string) => band.push(`tab:${tab}`),
-      onToggleDrawer: () => band.push('toggle'),
-    }),
-    { width: 1200, height: 808 },
-  )
+  const props = paneProps({
+    forest: viewOf(ROWS(), IDS),
+    identities: IDS,
+    onReadResource: async () => ({ ok: false, reason: 'no-store' }),
+    // ⚑ The right panel shown — what a press on a CARD does, and a count must not.
+    'onUpdate:drawerTab': (tab: string) => band.push(`tab:${tab}`),
+    onToggleDrawer: () => band.push('toggle'),
+  })
+  const Pane = defineComponent({
+    setup: () => () => h(ConversationPane, { ...props, record: shown.value } as never),
+  })
+  const m = mount(Pane, {}, { width: 1200, height: 808 })
   await nextTick()
   m.q('main-tab-graph').click()
   await forestDrawn()
@@ -206,6 +210,23 @@ describe('the Team page’s forest can be pressed too', () => {
     expect(band).toEqual([])
     arrived()
     await expect.poll(() => band).toEqual(['tab:open', 'toggle'])
+  })
+
+  it('leaves the panel as it is where the person has gone to another conversation meanwhile', async () => {
+    const band: string[] = []
+    const shown = shallowRef(paneProps().record)
+    const m = await graph([], band, shown)
+    let arrived!: () => void
+    const opening = new Promise<void>((done) => (arrived = done))
+    screenFacts().update({ goTo: () => opening })
+    await pressAt(card(m, 'sess_ana').querySelector('[data-cy="forest-name"]')!)
+    shown.value = record([], 'sess_elsewhere')
+    await nextTick()
+    arrived()
+    await opening
+    await nextTick()
+    await nextTick()
+    expect(band).toEqual([])
   })
 })
 

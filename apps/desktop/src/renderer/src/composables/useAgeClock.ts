@@ -12,7 +12,11 @@ let timer: ReturnType<typeof setInterval> | undefined
 
 export function useAgeClock(): Readonly<Ref<number>> {
   clock.value = Date.now()
-  if (lists++ === 0) timer = setInterval(() => (clock.value = Date.now()), TICK_MS)
+  if (lists++ === 0) {
+    timer = setInterval(() => (clock.value = Date.now()), TICK_MS)
+    // A list rendered on the server in a test never unmounts; its timer must not hold the process.
+    ;(timer as unknown as { unref?: () => void }).unref?.()
+  }
   onScopeDispose(() => {
     if (--lists === 0) clearInterval(timer)
   })
