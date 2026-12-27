@@ -31,7 +31,17 @@ jobs:
               git show "$source:$file" > "$file"
             done
             SHOWN_PROBE=scale SHOWN_VARIANT="$variant" pnpm exec vitest run --project desktop apps/desktop/test/files-attention-scale.probe.test.ts
+            if [[ "$variant" == before ]]; then
+              set +e
+              pnpm exec vitest run --project desktop apps/desktop/test/documents-in-the-persons-files.test.ts -t 'latest show that was new' > "$RUNNER_TEMP/files-baseline-red.txt" 2>&1
+              red=$?
+              set -e
+              cat "$RUNNER_TEMP/files-baseline-red.txt"
+              test "$red" -eq 1
+              grep -q 'AssertionError' "$RUNNER_TEMP/files-baseline-red.txt"
+            fi
           done
+          pnpm exec vitest run --project desktop apps/desktop/test/documents-in-the-persons-files.test.ts
       - name: Build and seed the built app
         shell: bash
         run: |
@@ -40,7 +50,7 @@ jobs:
           cp "$kit/seed.ts" "$desktop/test/helpers/seed-files-attention.ts"
           cp "$kit/drive.mjs" "$desktop/test/helpers/drive-files-attention.mjs"
           pnpm run build
-          pnpm --dir "$desktop" exec esbuild test/helpers/seed-files-attention.ts --bundle --platform=node --format=cjs --external:better-sqlite3 --outfile=out/seed-files-attention.cjs
+          pnpm --dir "$desktop" exec esbuild test/helpers/seed-files-attention.ts --bundle --platform=node --format=cjs --external:better-sqlite3 --external:@anthropic-ai/claude-agent-sdk --outfile=out/seed-files-attention.cjs
           node "$desktop/out/seed-files-attention.cjs" "$RUNNER_TEMP/files-fixture" "$desktop/src/main/db/migrations" "$RUNNER_TEMP/files-proof"
           pnpm run rebuild:electron
       - name: Walk days in the real app on an isolated display and network

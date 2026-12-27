@@ -13,7 +13,6 @@ const data = join(scratch, 'data')
 await Promise.all(
   ['', 'config', 'cache', 'tmp'].map((path) => mkdir(join(home, path), { recursive: true })),
 )
-const log = await open(join(evidence, 'app.log'), 'a')
 const port = 9451
 const env = {
   HOME: home,
@@ -29,21 +28,23 @@ const env = {
   BROCREW_SKIP_UPDATE_CHECK: '1',
   DISABLE_AUTOUPDATER: '1',
 }
-const app = spawn(
-  join(desktop, 'node_modules/electron/dist/electron'),
-  [
-    desktop,
-    '--no-sandbox',
-    '--password-store=basic',
-    `--user-data-dir=${data}`,
-    `--remote-debugging-port=${port}`,
-  ],
-  { env, stdio: ['ignore', log.fd, log.fd] },
-)
-await log.close()
+let app
 let browser
-try {
-  let page
+let page
+async function start(at) {
+  const log = await open(join(evidence, 'app.log'), 'a')
+  app = spawn(
+    join(desktop, 'node_modules/electron/dist/electron'),
+    [
+      desktop,
+      '--no-sandbox',
+      '--password-store=basic',
+      `--user-data-dir=${data}`,
+      `--remote-debugging-port=${port}`,
+    ],
+    { env, stdio: ['ignore', log.fd, log.fd] },
+  )
+  await log.close()
   const until = Date.now() + 90_000
   while (!page && Date.now() < until && app.exitCode === null) {
     browser ??= await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => undefined)
@@ -55,8 +56,26 @@ try {
   }
   assert(page, 'The built app did not open its renderer')
   await page.setViewportSize({ width: 1370, height: 900 })
+  await page.clock.setFixedTime(new Date(at))
+}
+async function stop() {
+  if (app && app.exitCode === null && app.signalCode === null) {
+    const exited = once(app, 'exit')
+    const session = await browser?.newBrowserCDPSession().catch(() => null)
+    if (session) await Promise.race([session.send('Browser.close').catch(() => null), wait(1_000)])
+    if (!(await Promise.race([exited.then(() => true), wait(4_000, false)]))) {
+      app.kill()
+      await Promise.race([exited, wait(3_000)])
+    }
+  }
+  await browser?.close().catch(() => undefined)
+  browser = undefined
+  page = undefined
+}
+try {
+  await start(clock)
   const test = (name) => page.locator(`[data-cy="${name}"]:visible`).first()
-  const files = test('files-page')
+  let files = test('files-page')
   const marks = () => files.locator('[data-cy="document-mark"]').allTextContents()
   const rows = () => files.locator('[data-cy="document-row"]').all()
   async function settles(check, label) {
@@ -120,7 +139,7 @@ try {
   const choices = page.locator('[data-cy="documents-from-one"]:visible')
   const choicesText = await choices.allTextContents()
   console.log('Conversation filter choices:', choicesText.map((word) => word.trim()).join(' | '))
-  const bakery = choices.filter({ hasText: /Bakery website/ }).first()
+  const bakery = choices.locator('xpath=self::*[@data-conversation="bakery"]').first()
   await bakery.click({ timeout: 10_000 })
   await settles(
     async () => (await marks()).length === 1,
@@ -129,12 +148,13 @@ try {
   assert.deepEqual((await order()).slice(0, 1), ['doc_month'])
   await files.screenshot({ path: join(evidence, 'files-picked.png'), animations: 'disabled' })
   console.log('After day change: the order, preview clearing and conversation filter passed')
-  await page.reload({ waitUntil: 'domcontentloaded' })
-  await page.clock.setFixedTime(new Date(clock + 86_400_000))
+  await stop()
+  await start(clock + 86_400_000)
+  files = test('files-page')
   await test('rail-files').click()
   await settles(
     async () => (await marks()).length === 2,
-    'Opening the file was not remembered across a reload',
+    'Opening the file was not remembered across an app restart',
   )
   await page.clock.setFixedTime(new Date(clock + 2 * 86_400_000))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -142,11 +162,7 @@ try {
     async () => (await marks()).length === 0,
     'Old marks did not clear after the next local day',
   )
-  console.log('Reload persisted the open, and a second day change cleared the old marks')
+  console.log('Restart persisted the open, and a second day change cleared the old marks')
 } finally {
-  await browser?.close().catch(() => undefined)
-  if (app.exitCode === null && app.signalCode === null) {
-    app.kill()
-    await Promise.race([once(app, 'exit'), wait(3_000)])
-  }
+  await stop()
 }
