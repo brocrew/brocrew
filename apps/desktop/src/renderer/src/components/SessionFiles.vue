@@ -17,11 +17,7 @@ const unloaded = ref(new Set<string>())
 const here = inject(SHOWN_FILES, null)
 const documents = usePersonDocuments()
 /** What this conversation showed the person; null until the first reading. */
-const shown = computed(
-  () =>
-    documents?.documents.value?.filter((one) => one.conversations.includes(props.conversation)) ??
-    null,
-)
+const shown = computed(() => documents?.shownIn(props.conversation) ?? null)
 function open(id: string): void {
   const file = shown.value?.find((one) => one.id === id)
   if (file) void here?.open(file)
