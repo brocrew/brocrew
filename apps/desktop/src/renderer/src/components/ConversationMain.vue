@@ -7,7 +7,7 @@
  * The Waiting on you tab draws what its slot is given, and its count beside the tab's name.
  */
 import { computed, ref, useId, watch } from 'vue'
-import { filesPerPiece, rootFilesOf, type FilesRead } from '../lib/files-kept'
+import type { FilesOnWork } from '../lib/files-kept'
 import type { ForestView } from '../lib/the-forest'
 import { conversationForest } from '../lib/conversation-forest'
 import TeamForest from './TeamForest.vue'
@@ -29,8 +29,6 @@ const props = defineProps<{
   /** The graph's time window and each window's count; the Team page's filter, over one tree. */
   forestWindow?: ForestWindow
   forestCounts?: ForestCounts | null
-  /** Legacy per-piece counts for the Graph; absent or null means unread. */
-  files?: FilesRead | null
   /** ⚑ `true` where a reader can open a file, so the Files tab's lines are presses. */
   canOpenDocument?: boolean
   /** This conversation's folder, where this computer can show it. */
@@ -85,13 +83,6 @@ const TABS: readonly { id: MainTab; label: string; icon: string }[] = [
 ]
 const id = useId()
 
-/** ⚑ **UI-002 · each piece's file count, for the Graph tab** — none before the tree has been read. */
-const fileCounts = computed(() => (props.files ? filesPerPiece(props.files.files) : undefined))
-/** ⚑ …and the files on this conversation's own root, which is never a task line. */
-const rootFiles = computed(() =>
-  props.files ? rootFilesOf(props.conversation, props.files.files) : null,
-)
-
 /** The attached files stand in the Graph's place until the person goes back or picks another conversation. */
 const attachments = ref(false)
 watch(
@@ -104,10 +95,9 @@ function choose(one: MainTab): void {
   tab.value = one
 }
 
-/** A count in the Graph opens the attached files at that exact task. */
-function showFiles(piece: string): void {
-  const file = props.files?.files.find((one) => one.piece === piece)
-  library?.graphTask(piece, file?.label, file?.pieceTitle ?? null)
+/** A count in the Graph opens the attached files at that exact task, whoever holds it. */
+function showFiles({ id, label, title }: FilesOnWork): void {
+  library?.graphTask(id, label, title)
   attachments.value = true
 }
 </script>
@@ -163,8 +153,7 @@ function showFiles(piece: string): void {
         :error="props.forestError"
         @retry="emit('refreshForest')"
         :current="props.conversation"
-        :file-counts="fileCounts"
-        :root-files="rootFiles"
+        counts-files
         @press="(row) => emit('select', row.conversation)"
         @files="showFiles"
       >

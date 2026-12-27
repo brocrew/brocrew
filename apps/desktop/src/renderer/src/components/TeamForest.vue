@@ -19,7 +19,7 @@ import ForestCard from './ForestCard.vue'
 import ForestGroupCard from './ForestGroupCard.vue'
 import LoadingCards from './LoadingCards.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
-import type { RootFiles } from '../lib/files-kept'
+import type { FilesOnWork } from '../lib/files-kept'
 import { forestNodes, waitsOnIt, type GraphNode } from '../lib/forest-graph'
 import { rightwardForest, type PlacedCard } from '../lib/forest-layout'
 import { keptIfSame, keptRowsIfSame } from '../lib/kept-if-same'
@@ -34,10 +34,8 @@ const props = defineProps<{
   error?: string | null
   /** ⚑ The conversation a person is in, outlined — absent on the Team page. */
   current?: string | null
-  /** ⚑ **UI-002 · each piece's file count** — the Graph tab's; absent on the Team page. */
-  fileCounts?: ReadonlyMap<string, number>
-  /** ⚑ **UI-002 · the files on the current conversation's own root** — drawn on its card only. */
-  rootFiles?: RootFiles | null
+  /** Whether the cards count their files: in the Graph tab, not on Team. */
+  countsFiles?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -47,8 +45,8 @@ const emit = defineEmits<{
    * the screen's (`506`).
    */
   press: [row: ForestRow]
-  /** ⚑ **UI-002 · a piece's file count, pressed** — passed straight up. */
-  files: [piece: string]
+  /** A file count, pressed: passed straight up. */
+  files: [on: FilesOnWork]
 }>()
 
 /** ⚑ **One card's width, in pixels**, the gutter between siblings, and the gap between generations. */
@@ -299,23 +297,19 @@ function toggle(conversation: string): void {
                   :opened="opened.has(node.row.conversation)"
                   :current="props.current"
                   :opened-members="opened"
-                  :file-counts="props.fileCounts"
-                  :root-files="props.rootFiles"
+                  :counts-files="props.countsFiles"
                   @toggle="toggle(node.row.conversation)"
                   @toggle-member="(conversation) => toggle(conversation)"
                   @press="(row) => emit('press', row)"
-                  @files="(piece) => emit('files', piece)"
+                  @files="(on) => emit('files', on)"
                 />
                 <ForestCard
                   v-else
                   :node="node"
                   :here="isCurrent(node)"
                   :opened="opened.has(node.row.conversation)"
-                  :file-counts="props.fileCounts"
-                  :root-files="
-                    props.rootFiles?.conversation === node.row.conversation ? props.rootFiles : null
-                  "
-                  @files="(piece) => emit('files', piece)"
+                  :counts-files="props.countsFiles"
+                  @files="(on) => emit('files', on)"
                   @toggle="toggle(node.row.conversation)"
                 />
                 <Handle type="source" :position="Position.Right" :connectable="false" />
