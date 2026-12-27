@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { resolveMessagePaths, THIS_COMPUTER } from '../src/main/message-paths'
 import { renderChatMarkdown, renderChatMarkdownAsWritten } from '../src/renderer/src/lib/markdown'
 import { answerFor, fileManagerWord, pressFailedWords } from '../src/renderer/src/lib/message-paths'
+import { SHOWN_FAILURE_SAYS } from '../src/renderer/src/lib/shown-files'
 import type { MessagePath } from '../src/shared/runtime-ipc'
 import {
   markPathsIn,
@@ -498,9 +499,11 @@ describe('what the window reads off main', () => {
   })
 
   it('says what happened and what to do when a press did not work', () => {
-    expect(pressFailedWords('gone', 'file', 'Finder', 'open')).toBe(
-      'That file is gone. Ask the agent where it is.',
+    expect(pressFailedWords('gone', 'file', 'Finder', 'open')).toBe(SHOWN_FAILURE_SAYS.gone)
+    expect(pressFailedWords('gone', 'folder', 'Finder', 'open')).toBe(
+      'Folder not found. Ask the agent.',
     )
+    expect(pressFailedWords('gone', 'file', 'Finder', 'open', true)).toBe('File not found.')
     expect(pressFailedWords('failed', 'file', 'Finder', 'open')).toBe(
       'Couldn’t open that file. Open it from Finder.',
     )

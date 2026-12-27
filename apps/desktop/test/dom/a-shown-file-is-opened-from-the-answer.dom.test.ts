@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import type { DocumentShownEvent } from '../../src/shared/person-documents'
+import type { DocumentOpened, DocumentShownEvent } from '../../src/shared/person-documents'
 import type { ResourceReading, ResourceReveal } from '../../src/shared/runtime-ipc'
 import { drawnReady } from './drawn'
 import { mount, paneProps, record, unmountAll, type Mounted } from './harness'
@@ -33,7 +33,9 @@ const shows = (document: string, over: Partial<DocumentShownEvent> = {}): Docume
 
 const reads = vi.fn<(id: string) => Promise<ResourceReading>>()
 const reveals = vi.fn<(id: string) => Promise<ResourceReveal>>()
-const openDocument = vi.fn(async () => ({ ok: true }) as const)
+const openDocument = vi.fn<(asked: { id: string }) => Promise<DocumentOpened>>(async () => ({
+  ok: true,
+}))
 
 beforeEach(() => {
   here.platform = 'MacIntel'
@@ -182,6 +184,31 @@ it('shows a file in its folder too when it was away only for a moment', async ()
   await expect.poll(() => reveals.mock.calls.length, LATER).toBe(2)
   await drawnReady()
   expect(m.all('shown-file-failed')).toHaveLength(0)
+})
+
+it('opens a page in the browser too when it was away only for a moment, and says when it is gone', async () => {
+  reads.mockImplementation(async (resourceId) => ({
+    ok: true,
+    form: 'page',
+    resourceId,
+    name: 'menu.html',
+    path: '/fictional/menu.html',
+    text: '<h1>Weekend menu</h1>',
+    bytes: 21,
+  }))
+  openDocument.mockResolvedValueOnce(GONE)
+  const m = await answer([shows('doc_page', { name: 'menu.html', form: 'page' })])
+  m.q('shown-file-open').click()
+  await expect.poll(() => m.all('canonical-document-browser').length).toBe(1)
+  m.q('canonical-document-browser').click()
+  await expect.poll(() => openDocument.mock.calls.length, LATER).toBe(2)
+  await drawnReady()
+  expect(m.all('canonical-document-revealed')).toHaveLength(0)
+  openDocument.mockResolvedValueOnce(GONE).mockResolvedValueOnce(GONE)
+  m.q('canonical-document-browser').click()
+  await expect
+    .poll(() => m.all('canonical-document-revealed').map(said), LATER)
+    .toEqual(['File not found. Ask the agent.'])
 })
 
 it('sends to the agent at once where BroCrew knows nothing of the file', async () => {

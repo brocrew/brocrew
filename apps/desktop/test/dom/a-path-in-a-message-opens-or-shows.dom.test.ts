@@ -385,14 +385,27 @@ describe('the path and its two icons', () => {
   })
 
   it('a press on a path that is gone says so, and what to do', async () => {
-    installMain({ opened: { ok: false, reason: 'gone' } })
+    const main = installMain({ opened: { ok: false, reason: 'gone' } })
     const { view } = await transcript([said('See projects/x/report.md')])
     expect(view.all('message-path-failure')).toHaveLength(0)
     controlFor(view, 'projects/x/report.md')!.click()
+    await expect
+      .poll(() => view.all('message-path-failure')[0]?.textContent?.trim(), { timeout: 3000 })
+      .toBe('File not found. Ask the agent.')
+    expect(main.opens).toHaveLength(2)
+  })
+
+  it('opens a file that was away only for the moment in which it is written anew, and says nothing', async () => {
+    const options: Parameters<typeof installMain>[0] = { opened: { ok: false, reason: 'gone' } }
+    const main = installMain(options)
+    const { view } = await transcript([said('See projects/x/report.md')])
+    controlFor(view, 'projects/x/report.md')!.click()
     await settle()
-    expect(view.q('message-path-failure').textContent?.trim()).toBe(
-      'That file is gone. Ask the agent where it is.',
-    )
+    expect(main.opens).toHaveLength(1)
+    delete options.opened
+    await expect.poll(() => main.opens.length, { timeout: 3000 }).toBe(2)
+    await settle()
+    expect(view.all('message-path-failure')).toHaveLength(0)
   })
 })
 

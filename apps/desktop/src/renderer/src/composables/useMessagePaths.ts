@@ -18,6 +18,7 @@ import {
   type MessagePath,
 } from '../../../shared/runtime-ipc'
 import { answerFor, pressFailedWords, type PathCalls } from '../lib/message-paths'
+import { lookedForTwice } from '../lib/opening-a-document'
 import { fileManagerHere } from '../lib/this-computer'
 import { escaped } from '../lib/named-in-a-reply'
 import {
@@ -178,22 +179,24 @@ export function useMessagePaths(
         if (text === '') return null
         const answer = known(text)
         const kind = answer?.found === true ? answer.kind : kindHint
-        const opening = here.open !== null
+        const { open, reveal } = here
+        const opening = open !== null
         const seen = panel?.inSight() ? panel : null
         try {
-          if (here.open !== null) {
+          if (open !== null) {
             const asked = { sessionId: session, text }
-            const did = await here.open(
-              inThePanel && seen !== null ? { ...asked, panel: true } : asked,
-            )
+            const wanted = inThePanel && seen !== null ? { ...asked, panel: true } : asked
+            const did = await lookedForTwice(() => open(wanted))
             if (did.ok) {
               if (did.did !== 'kept' && did.did !== 'panel') return null
+              // The person has gone to another conversation meanwhile, whose panel it is not for.
+              if (itsId.value !== session) return null
               seen?.open(did.resourceId)
               return seen === null ? 'Copy saved. Find it in Graph, under Attachments.' : null
             }
             return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
           }
-          const shown = await here.reveal({ sessionId: session, text })
+          const shown = await lookedForTwice(() => reveal({ sessionId: session, text }))
           return shown.ok ? null : pressFailedWords(shown.reason, kind, fileManager, 'show', yours)
         } catch {
           return pressFailedWords('failed', kind, fileManager, opening ? 'open' : 'show')
