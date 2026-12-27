@@ -49,7 +49,7 @@ function moved(event: KeyboardEvent): void {
   const stops = [...page.value.querySelectorAll<HTMLElement>('[data-tree-stop], .heading')].filter(
     (stop) => stop instanceof HTMLButtonElement,
   )
-  const at = stops.indexOf(here)
+  const at = stops.findIndex((stop) => stop === here)
   if (at === -1) return
   const expanded = here.getAttribute('aria-expanded')
   const to =

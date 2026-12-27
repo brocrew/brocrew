@@ -217,7 +217,8 @@ describe('the Tasks tab', () => {
 
   it('stays within its width, 40 levels deep in a narrow window', async () => {
     const deep: Record<string, Made[]> = { W1: [made('d0', 'Step 0', 'agent')] }
-    for (let i = 0; i < 40; i += 1) deep[`d${String(i)}`] = [made(`d${String(i + 1)}`, `Step ${String(i + 1)}`, 'agent')]
+    for (let i = 0; i < 40; i += 1)
+      deep[`d${String(i)}`] = [made(`d${String(i + 1)}`, `Step ${String(i + 1)}`, 'agent')]
     const { m, settle } = await draw(deep, 'bakery', 560)
     for (let i = 0; i < 40; i += 1) {
       arrow(m, `d${String(i)}`).click()
