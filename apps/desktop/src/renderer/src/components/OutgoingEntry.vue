@@ -48,6 +48,7 @@ import type { RequestDraft } from '../lib/session-record'
 import { THIS_CONVERSATION_FIRST } from '../lib/from-outside'
 import { openTheDocumentSaid } from '../lib/the-document-a-report-names'
 import { namedBy, type FilesOnScreen } from '../lib/files-kept'
+import { wordsAndTheirFiles } from '../lib/words-and-their-files'
 import { jsonInWords, WORDS_VIEWS } from '../lib/words-with-json'
 import type { AgentIdentity, UserInputResponse } from '../../../shared/runtime-ipc'
 import type { WorkEdge } from '../../../shared/who-called-whom'
@@ -145,7 +146,7 @@ watch(
   { immediate: true },
 )
 
-const card = computed(() =>
+const wholeCard = computed(() =>
   props.words.tool === 'request_action' ||
   props.words.tool === 'ask_question' ||
   props.words.tool === 'pass_question_up'
@@ -160,6 +161,14 @@ const card = computed(() =>
           ? undefined
           : cast.heldMessages.value?.fateOf(heldMessage.value.messageId),
       ),
+)
+
+/** Its words, and the files this app named under them for the agent they went to. */
+const said = computed(() => wordsAndTheirFiles(wholeCard.value?.body ?? '', props.kept ?? null))
+const card = computed(() =>
+  wholeCard.value === null || wholeCard.value.body === null
+    ? wholeCard.value
+    : { ...wholeCard.value, body: said.value.text },
 )
 
 const queue = usePersonsQueue()
@@ -319,15 +328,20 @@ const jsonParts = computed(() =>
  * press in the meta row.
  */
 const handedBack = computed(() => namedBy(card.value?.resources ?? [], props.kept ?? null))
-const handedOver = computed(() =>
-  card.value === null || card.value.inputsOn === null
-    ? handedBack.value.rows
-    : (props.kept?.inputsOn(
-        card.value.inputsOn,
-        // ⚑ The give's own inputs are kept the moment it is given, and its result lands after.
-        card.value.inputsUntil ?? props.item.result?.at,
-      ) ?? []),
-)
+const handedOver = computed(() => {
+  const own =
+    card.value === null || card.value.inputsOn === null
+      ? handedBack.value.rows
+      : (props.kept?.inputsOn(
+          card.value.inputsOn,
+          // ⚑ The give's own inputs are kept the moment it is given, and its result lands after.
+          card.value.inputsUntil ?? props.item.result?.at,
+        ) ?? [])
+  const listed = new Set([...own.map((file) => file.resourceId), ...handedBack.value.unread])
+  const idOf = (file: (typeof said.value.files)[number]) =>
+    'resourceId' in file ? file.resourceId : 'resource' in file ? file.resource : ''
+  return [...own, ...said.value.files.filter((file) => !listed.has(idOf(file)))]
+})
 
 /** ⚑ **UI-009 · the question's request id** — `null` until its row lands. */
 const asking = computed(() => question.value?.requestId ?? null)
@@ -618,6 +632,7 @@ async function takeItBack(piece: string): Promise<void> {
     <FileRows
       :files="handedOver"
       :can-open="props.canOpenDocument ?? false"
+      :paths="props.paths"
       @open-document="(resourceId) => emit('openDocument', resourceId)"
     />
     <div v-if="give && card.takeBack && props.takeBack" class="give-foot">

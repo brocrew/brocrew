@@ -17,14 +17,16 @@ const props = withDefaults(
     paths?: PathsHere | null
     members: readonly RunMember[]
     canReadAnswer?: boolean
+    canOpenDocument?: boolean
     /** Per call; when given, overrides canReadAnswer. */
     canReadAnswerFor?: (callId: string) => boolean
   }>(),
-  { canReadAnswer: false },
+  { canReadAnswer: false, canOpenDocument: false },
 )
 
 const emit = defineEmits<{
   openAnswer: [callId: string, name: string]
+  openDocument: [resourceId: string]
 }>()
 
 const open = ref(false)
@@ -153,7 +155,9 @@ const shownThought = computed<RunThought | undefined>(() =>
           :item="shownCall"
           :paths="props.paths"
           :can-read-answer="props.canReadAnswerFor?.(shownCall.callId) ?? props.canReadAnswer"
+          :can-open-document="props.canOpenDocument"
           opened
+          @open-document="(resourceId) => emit('openDocument', resourceId)"
           @open-answer="(callId, name) => emit('openAnswer', callId, name)"
         />
       </div>
