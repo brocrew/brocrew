@@ -14,7 +14,7 @@ const props = defineProps<{
   /** The conversation the row is drawn in, for the links in its words. */
   conversation: string
   canOpen: boolean
-  /** Without what it is done by: in a long tree each row stays two lines high. */
+  /** Two lines high in a long tree: the title on one line, and without what it is done by. */
   brief?: boolean
 }>()
 const emit = defineEmits<{ open: [conversation: string] }>()
@@ -40,6 +40,7 @@ function pressed(event: MouseEvent): void {
       <strong v-else class="heading">{{ props.row.heading }}</strong>
       <MarkdownWords
         v-if="props.row.said"
+        :compact="props.brief"
         class="said"
         :title="props.row.said"
         data-cy="work-row-said"
@@ -102,7 +103,7 @@ button.heading {
   color: var(--faint);
   font-size: var(--type-caption);
 }
-/* One line, clipped: the whole of it is on the title. */
+/* Clipped where it is one line: the whole of it is on the title. */
 .said {
   min-width: 0;
   flex: 1 1 120px;

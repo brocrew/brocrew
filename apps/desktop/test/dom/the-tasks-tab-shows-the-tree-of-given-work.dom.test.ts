@@ -228,8 +228,14 @@ describe('the Tasks tab', () => {
   })
 
   it('keeps a row to two lines: what it is done by stays in the Work tab', async () => {
-    const { m } = await draw()
+    const work = BAKERY()
+    const title = 'Order the stall, the awning and the two long tables, and ask about the power'
+    work['W1']!.push(made('W1.4', title, 'jo'))
+    const { m } = await draw(work, 'bakery', 620)
     expect(m.host.querySelector('[data-cy="work-row-done"]')).toBeNull()
+    const card = (piece: string) => row(m, piece).querySelector<HTMLElement>('.bb-raised-item')!
+    expect(card('W1.4').offsetHeight).toBe(card('W1.2').offsetHeight)
+    expect(row(m, 'W1.4').querySelector('.said')!.getAttribute('title')).toBe(title)
   })
 
   it('cuts the state beside the heading before the title', async () => {
