@@ -7,6 +7,9 @@ const ROWS_AT_ONCE = 50
 /** The most one answer holds. */
 const ROWS_IN_AN_ANSWER = 100
 
+/** The level the tree starts with: what the conversation itself holds. */
+export const TASK_TREE_TOP = ''
+
 type List = WorkUnderAsked['list']
 type Row = WorkUnder['rows'][number]
 
@@ -22,6 +25,8 @@ export interface TaskLevel {
   /** Null until a person asks for the ended ones. */
   readonly ended: Loaded | null
   readonly counts: Pick<WorkUnder, 'open' | 'ended' | 'unread'>
+  /** The conversation's own root, where work hangs on it; only on the first level. */
+  readonly root: NonNullable<WorkUnder['root']> | null
   /** The newest read of this level failed; what is here is the last answer. */
   readonly failed: boolean
 }
@@ -39,7 +44,7 @@ interface Wanted {
  */
 export function useTaskTree(source: {
   readonly read: (asked: WorkUnderAsked) => Promise<WorkUnder>
-  /** The conversation the tree belongs to; another one starts with every branch folded. */
+  /** The conversation whose tree it is; another one starts again from its first level. */
   readonly of: () => string
   /** Nothing is read while the tree is not shown. */
   readonly shown: () => boolean
@@ -53,17 +58,19 @@ export function useTaskTree(source: {
   async function load(piece: string, list: List, count: number) {
     const rows: Row[] = []
     let answer: WorkUnder
-    let before: number | undefined
+    let past: number | undefined
     do {
       answer = await source.read({
-        piece,
+        ...(piece === TASK_TREE_TOP
+          ? { level: 'held-by', of: source.of() }
+          : { level: 'under', of: piece }),
         list,
         limit: Math.min(count - rows.length, ROWS_IN_AN_ANSWER),
-        ...(before === undefined ? {} : { before }),
+        ...(past === undefined ? {} : { past }),
       })
       rows.push(...answer.rows)
-      before = answer.next ?? undefined
-    } while (before !== undefined && rows.length < count)
+      past = answer.next ?? undefined
+    } while (past !== undefined && rows.length < count)
     return { list: { rows, next: answer.next }, counts: answer }
   }
 
@@ -80,13 +87,17 @@ export function useTaskTree(source: {
       const open = await load(piece, 'open', want.open)
       const ended = want.ended === 0 ? null : await load(piece, 'ended', want.ended)
       if (!current()) return
-      const { open: opened, ended: over, unread } = (ended ?? open).counts
+      const { open: opened, ended: over, unread, root = null } = (ended ?? open).counts
+      const isNew = !levels.value.has(piece)
       put(piece, {
         open: open.list,
         ended: ended?.list ?? null,
         counts: { open: opened, ended: over, unread },
+        root,
         failed: false,
       })
+      // What hangs on the conversation's own root is its first branch, and stands open.
+      if (isNew && root !== null && !wanted.has(root.piece)) unfold(root.piece)
     } catch {
       if (!current()) return
       const last = levels.value.get(piece)
@@ -94,6 +105,7 @@ export function useTaskTree(source: {
         open: last?.open ?? { rows: [], next: null },
         ended: last?.ended ?? null,
         counts: last?.counts ?? { open: 0, ended: 0, unread: 0 },
+        root: last?.root ?? null,
         failed: true,
       })
     }
@@ -118,8 +130,14 @@ export function useTaskTree(source: {
     void refresh()
   }
 
+  function unfold(piece: string): void {
+    wanted.set(piece, { open: ROWS_AT_ONCE, ended: 0 })
+    ask(piece)
+  }
+
   function readAll(patient: boolean): void {
-    if (!source.shown() || wanted.size === 0) return
+    if (!source.shown()) return
+    if (wanted.size === 0) return unfold(TASK_TREE_TOP)
     changed = true
     void refresh(patient)
   }
@@ -136,8 +154,9 @@ export function useTaskTree(source: {
   watch(source.of, () => {
     wanted.clear()
     levels.value = new Map()
+    readAll(false)
   })
-  watch(source.shown, () => readAll(false))
+  watch(source.shown, () => readAll(false), { immediate: true })
   watch(source.revision, () => readAll(true))
   onScopeDispose(() => {
     closed = true
@@ -153,8 +172,7 @@ export function useTaskTree(source: {
         levels.value = left
         return
       }
-      wanted.set(piece, { open: ROWS_AT_ONCE, ended: 0 })
-      ask(piece)
+      unfold(piece)
     },
     toggleEnded(piece: string): void {
       const want = wanted.get(piece)
