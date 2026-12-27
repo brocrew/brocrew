@@ -582,7 +582,6 @@ export function mountPickablePane(component: Component): Mounted {
 export const drawerProps = (over: Record<string, unknown> = {}): Record<string, unknown> =>
   withPaneFacts({
     shown: createTranscript(),
-    canOpenInputs: true,
     session: META,
     state: createTranscript(),
 
