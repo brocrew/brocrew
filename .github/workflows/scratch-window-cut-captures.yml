@@ -1,0 +1,27 @@
+name: Compare window cuts (scratch)
+on:
+  push:
+    branches: [scratch/public-window-cut-captures]
+permissions:
+  contents: read
+jobs:
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+      - name: Capture both provider menu versions
+        run: bash window-cut-scenes/capture-cut.sh provider-add-menu 2dcb52e10c6731e027213e3c8f78834448127531 70c464e694a81a117ffe1405812d8bb956bef000
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-cut-captures
+          path: ${{ runner.temp }}/captures
+          retention-days: 7
