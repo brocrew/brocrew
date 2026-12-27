@@ -16,11 +16,14 @@ import {
 import { tmpdir } from 'node:os'
 import { join, parse, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { getTableConfig } from 'drizzle-orm/sqlite-core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
+import { personDocument } from '../src/main/db/schema'
 import { createSessionStore } from '../src/main/db/session-store'
 import { personDocumentsIn } from '../src/main/database/sqlite/workspace/person-documents'
+import { documentsHere } from '../src/main/documents-here'
 import { documentsThere } from '../src/main/remote-server/documents-there'
 import { PersonDocuments, type DocumentServer } from '../src/main/runtime/person-documents'
 import { answerInWords } from '../src/main/runtime/agent-tool-answer-words'
@@ -133,6 +136,35 @@ const titles = async (conversation?: string) =>
   (await documents.list())
     .filter((one) => conversation === undefined || one.conversations.includes(conversation))
     .map(({ title }) => title)
+
+describe('the table', () => {
+  it('is the one that 0.2.93 made, and the schema says the same', () => {
+    const columns = db.pragma('table_info(person_document)') as {
+      name: string
+      type: string
+      notnull: number
+      pk: number
+    }[]
+    expect(
+      columns.map(({ name, type, notnull, pk }) => [name, type.toUpperCase(), notnull, pk]),
+    ).toEqual([
+      ['id', 'TEXT', 1, 1],
+      ['connection', 'TEXT', 0, 0],
+      ['path', 'TEXT', 1, 0],
+      ['title', 'TEXT', 1, 0],
+      ['about', 'TEXT', 0, 0],
+      ['added_at', 'INTEGER', 1, 0],
+    ])
+    expect(
+      getTableConfig(personDocument).columns.map((one) => [
+        one.name,
+        one.getSQLType().toUpperCase(),
+        one.notNull ? 1 : 0,
+        one.primary ? 1 : 0,
+      ]),
+    ).toEqual(columns.map(({ name, type, notnull, pk }) => [name, type.toUpperCase(), notnull, pk]))
+  })
+})
 
 describe('documents on this computer', () => {
   it('are none at first, and stand in both lists once an agent showed one', async () => {
@@ -482,6 +514,25 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     // The superuser may read it all the same.
     if (process.getuid?.() !== 0)
       expect(await documents.read(await theFirst())).toEqual({ ok: false, reason: 'unreadable' })
+  })
+
+  it('bring only the start of one that is too large, here and there', async () => {
+    const large = Buffer.alloc(300_000, 'a')
+    const onTheServer = write(there, 'large.md', large)
+    const here = write(shop, 'large.md', large)
+    const oven = documentsThere('oven', { program: join(work, 'ssh') })
+    for (const [files, path] of [
+      [oven, onTheServer],
+      [documentsHere, here],
+    ] as const) {
+      const length = async (most: number) => {
+        const read = await files.read(path, most)
+        return typeof read === 'object' && 'head' in read ? [read.bytes, read.head.length] : read
+      }
+      expect(await length(300_000)).toEqual([300_000, 300_000])
+      expect(await length(299_999)).toEqual([300_000, 65_536])
+      expect(await length(1)).toEqual([300_000, 1])
+    }
   })
 
   it('takes no path for a command', async () => {

@@ -16,11 +16,14 @@ export type Looked = Standing | 'gone' | { readonly why: string }
 export const isStanding = (found: Looked): found is Standing =>
   typeof found === 'object' && 'path' in found
 
+/** Of a file that is larger than what is asked for, only the start is read: enough for its title. */
+export const START_OF_A_LARGER_FILE = 65_536
+
 /** This computer, or one server: where a document's file is looked at and read. */
 export interface DocumentPlace {
   /** What each path names now. A server that can't be reached throws. */
   look(paths: readonly string[]): Promise<readonly Looked[]>
-  /** The file's first `most` bytes as they are now. */
+  /** The file as it is now, whole when it has at most `most` bytes, else only its start. */
   read(
     path: string,
     most: number,
@@ -64,7 +67,8 @@ export const documentsHere: DocumentPlace = {
     try {
       const file = await open(path, constants.O_RDONLY)
       try {
-        const head = Buffer.alloc(Math.min(found.bytes, most))
+        const wanted = found.bytes > most ? Math.min(most, START_OF_A_LARGER_FILE) : found.bytes
+        const head = Buffer.alloc(wanted)
         let filled = 0
         while (filled < head.length) {
           const { bytesRead } = await file.read(head, filled, head.length - filled, filled)

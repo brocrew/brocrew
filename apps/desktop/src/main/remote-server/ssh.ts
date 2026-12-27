@@ -106,3 +106,34 @@ export function runSsh(
     child.stdin!.end(options.stdin)
   })
 }
+
+/** What the server says before its answers, after whatever its login greeting said. */
+const ANSWERS = 'brocrew-answers'
+
+/** For a script: the path `p` in full where it begins with the home folder's `~/`. */
+export const FROM_HOME = 'case $p in "~/"*) p=$HOME/${p#??} ;; esac'
+
+/** A path as one line for a script to read; one with a line break would answer for the next. */
+export const asALine = (path: string): string => (/[\r\n\0]/.test(path) ? '' : path)
+
+/**
+ * What a script on the server answers to the lines it reads, from the first byte on. The script
+ * stands in single quotes. Throws while the server can't be reached.
+ */
+export async function askServer(
+  host: string,
+  script: string,
+  lines: readonly string[],
+  seams: SshSeams,
+  signal?: AbortSignal,
+): Promise<Buffer> {
+  const said = await runSsh(host, `sh -c 'echo ${ANSWERS}; ${script}'`, seams, {
+    stdin: Buffer.from(lines.map((line) => `${line}\n`).join('')),
+    signal,
+  })
+  const lost = linkFailureOf(said.code, said.stderr)
+  if (lost !== null) throw lost
+  const greeting = said.bytes.indexOf(`${ANSWERS}\n`)
+  if (greeting < 0) throw new Error('The server did not answer.')
+  return said.bytes.subarray(greeting + ANSWERS.length + 1)
+}
