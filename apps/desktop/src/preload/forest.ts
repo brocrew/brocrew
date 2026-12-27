@@ -1,4 +1,5 @@
 import { command } from './runtime-command'
+import type { WorkUnder, WorkUnderAsked } from '../shared/work-under'
 import type {
   ForestScope,
   ForestReading,
@@ -27,5 +28,14 @@ export const forestBridge = {
       kind: 'forestNodes',
       drawn: [...reading.members.admitted, ...reading.context, ...reading.behind],
       conversations: [...conversations],
+    }),
+  /** One page of the pieces given straight under a piece (see `WorkUnder`). */
+  workUnder: ({ piece, list, before, limit }: WorkUnderAsked): Promise<WorkUnder> =>
+    command({
+      kind: 'workUnder',
+      piece,
+      list,
+      ...(before === undefined ? {} : { before }),
+      limit,
     }),
 }
