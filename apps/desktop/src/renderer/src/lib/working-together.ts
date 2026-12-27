@@ -149,17 +149,9 @@ export interface WorkingTogetherView {
    * conversations given work*, and a group of its own so the two edges are never collapsed.
    */
   readonly others: readonly CastCard[]
-  /**
-   * 🔴 **678 · F-R18a — the sentence for the given-out walk's `short` and `skipped`**, drawn under
-   * *Assigned by it*; `null` at 0. ⛔ **It was folded and drawn by NOTHING** — `631` removed the
-   * per-list hooks with the cards — so a torn row in this walk was invisible. ⚠️ **Per list, never
-   * summed**: the taken walk's wait reads can read the same ledger, so one torn row may be counted
-   * in both.
-   */
-  readonly gaveOutShort: string | null
   /** 🔴 **631 · the work this conversation was GIVEN** — the agent card's *Current task*. */
   readonly taken: readonly CastTask[]
-  /** 🔴 **678 · F-R18a — the same sentence for the taken-in walk**, under *Current task*. See {@link gaveOutShort}. */
+  /** 🔴 **678 · F-R18a — the same sentence for the taken-in walk**, under *Current task*. */
   readonly tookInShort: string | null
   /** Show age only for a reading kept after a failed refresh. Use the aggregate’s completion time. */
   readonly asOf: string | null
@@ -234,11 +226,6 @@ export function workingTogetherView(input: WorkingTogetherInput): WorkingTogethe
     'every-conversation-this-one-spawned',
     reading.answered,
   )
-  const gaveOut = coverageOf(
-    read.workGivenOut,
-    'every-conversation-this-one-gave-work-to',
-    reading.answered,
-  )
   const tookIn = coverageOf(
     read.workTakenIn,
     'every-piece-of-work-this-one-was-given',
@@ -271,7 +258,6 @@ export function workingTogetherView(input: WorkingTogetherInput): WorkingTogethe
     // could not look, so this sentence cannot be drawn out of one — which is the whole of `543` §4.
     childrenEmpty: childList.count === 0 ? NO_SPAWNED_CONVERSATIONS : null,
     others,
-    gaveOutShort: unreadSays(gaveOut.short, gaveOut.skipped),
     taken: read.workTakenIn.rows.map((row) =>
       taskGivenToThisOne(row, input.identities, parent, read.readAt),
     ),

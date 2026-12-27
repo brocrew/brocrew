@@ -59,7 +59,6 @@
   --paper-seg-bg: #ffffff;
   --paper-ink: #171a3a;
   --paper-ink2: #262a4d;
-  --paper-ink-strong: #0d1119;
   --paper-muted: #545877;
   --paper-line: #d0ccc2;
   --paper-code-bg: #f3f2ee;
@@ -118,10 +117,6 @@
   --surface-header-h: 64px;
   --measure-message: 760px;
   --measure-composer: 820px;
-  --transcript-min: 560px;
-  /* The transcript's comfortable width: the message measure and the reading column's padding on
-     both sides (760 + 2 × 24). The right panel grows only once the transcript has it. */
-  --transcript-comfort: 808px;
   --tab-h: 40px;
   --drawer-solid: #1f2350;
   --avatar: 28px;
@@ -193,8 +188,6 @@
   --space-24: 48px;
   --space-28: 56px;
   --space-32: 64px;
-  --drawer-w-min: 360px;
-  --drawer-w-max: 560px;
   --border-width: 1px;
   --border-accent-width: 2px;
   --border-edge-width: 3px;

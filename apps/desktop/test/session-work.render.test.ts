@@ -17,7 +17,7 @@ it.each([false, true])(
       sessionClientView(
         CLIENT_PROVIDERS,
         sessions,
-        () => () => h(SessionWork, { conversation: 'fern', reading: null, identities: null }),
+        () => () => h(SessionWork, { conversation: 'fern', view: null, identities: null }),
       ),
     )
     expect(await renderToString(app)).toContain('Search work')
