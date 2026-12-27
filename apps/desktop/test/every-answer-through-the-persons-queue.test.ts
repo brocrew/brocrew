@@ -44,12 +44,8 @@ import {
   whatThisAnswerDoes,
   type AttentionDecision,
 } from '../src/renderer/src/lib/user-input-offer'
-import {
-  NOTHING_NAMED_THE_WORK,
-  decisionReading,
-  readingSentence,
-  aPersonsSince,
-} from '../src/shared/questions'
+import { NOTHING_NAMED_THE_WORK, aPersonsSince } from '../src/shared/questions'
+import { decisionReading, readingSentence } from '../src/main/runtime/question-chains'
 import type { ChannelRefusal } from '@brobot2/runtime'
 import {
   DEFAULT_PROFILE_ID,

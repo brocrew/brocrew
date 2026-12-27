@@ -1,7 +1,7 @@
 import { LEDGER_WALK_KINDS } from '../src/shared/question-contracts'
 import type { LedgerWalkKind } from '../src/shared/question-contracts'
 import { describe, expect, it } from 'vitest'
-import { WALK_COVERS } from '../src/shared/questions'
+import { WALK_COVERS } from '../src/shared/ledger-walk'
 
 /* ═════════════════ §6 · the vocabulary ═══════════════════════ */
 

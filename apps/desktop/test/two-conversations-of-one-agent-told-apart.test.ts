@@ -13,7 +13,7 @@ import {
   personsQueueView,
   type PersonsQueueRow,
 } from '../src/renderer/src/lib/persons-queue'
-import { decisionReading, readingSentence } from '../src/shared/questions'
+import { decisionReading, readingSentence } from '../src/main/runtime/question-chains'
 import { agentName, type AgentIdentity } from '../src/shared/runtime-ipc'
 import { personsQueueWorld, routedProviderQuestion } from './helpers/queue-fixtures'
 

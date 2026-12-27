@@ -15,7 +15,7 @@ import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesShe
 import OverlayHost from '../../src/renderer/src/components/OverlayHost.vue'
 import { usePersonsQueue, type PersonsQueueRow } from '../../src/renderer/src/lib/persons-queue'
 import type { AttentionDecision, AttentionRequest } from '../../src/renderer/src/lib/attention'
-import { decisionReading, readingSentence } from '../../src/shared/questions'
+import { decisionReading, readingSentence } from '../../src/main/runtime/question-chains'
 import type { AgentIdentities } from '../../src/shared/runtime-ipc'
 import {
   mount,
