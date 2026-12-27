@@ -118,8 +118,8 @@ it('fits two icon columns and readable wrapping filters beside the collapsed rai
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
 })
 
-it('preserves library filters, loaded files, view and a pinned conversation across rail and tab changes', async () => {
-  const { m, library, shown, selected } = await pane()
+it('preserves library filters, loaded files, view and a pinned conversation across tab changes', async () => {
+  const { m, library, selected } = await pane()
   await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
   m.q('files-scope-conversation').click()
   await vi.waitFor(() => expect(library.page.value?.totalFiles).toBe(11))
@@ -128,7 +128,6 @@ it('preserves library filters, loaded files, view and a pinned conversation acro
   library.state.includeSubtasks = false
   await vi.waitFor(() => expect(library.page.value?.totalFiles).toBe(3))
   const ids = m.all('library-file').map((one) => one.dataset.document)
-  shown.value = record([], 'promo')
   selected.value = 'promo'
   await nextTick()
   expect(m.q('main-tab-graph').getAttribute('aria-selected')).toBe('true')
@@ -144,7 +143,7 @@ it('preserves library filters, loaded files, view and a pinned conversation acro
 })
 
 it('opens a library representative directly without recovering it from old tree/card arrays', async () => {
-  const { m, library, shown, selected } = await pane()
+  const { m, library, selected } = await pane()
   await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
   screenFacts().update({ treeFiles: null })
   const item = m
@@ -159,8 +158,17 @@ it('opens a library representative directly without recovering it from old tree/
   await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
   expect(m.q('canonical-document-id').textContent).toBe(id)
   expect(m.q('canonical-document-title').textContent).toBe(library.opened.value!.file.title)
-  shown.value = record([], 'promo')
   selected.value = 'promo'
   await nextTick()
   expect(m.all('canonical-document-viewer')).toHaveLength(1)
+})
+
+it('gives the Graph back when the person picks another conversation', async () => {
+  const { m, shown } = await pane()
+  expect(visible(m.q('files-library'))).toBe(true)
+  shown.value = record([], 'promo')
+  await nextTick()
+  expect(m.all('files-library')).toHaveLength(0)
+  expect(m.all('attachments-back')).toHaveLength(0)
+  expect(m.q('main-tab-graph').getAttribute('aria-selected')).toBe('true')
 })

@@ -83,8 +83,11 @@ export function createPersonDocuments(options: {
     shownBy: (one: PersonDocument): string | null =>
       one.conversations[0] === undefined ? null : options.agentIn(one.conversations[0]),
     /** The conversation it was last shown in, as the lists name it. */
-    from: (one: PersonDocument): string | null =>
-      one.conversations[0] === undefined ? null : options.conversationName(one.conversations[0]),
+    from: (one: PersonDocument): string | null => {
+      const id = one.conversations[0]
+      // One that is not listed, as an archived one, has no name to say.
+      return id === undefined || options.agentIn(id) === null ? null : options.conversationName(id)
+    },
   }
 }
 
