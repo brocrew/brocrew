@@ -829,6 +829,7 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
       button.x + button.width / 2,
       button.y + button.height / 2,
     )
+    console.log(JSON.stringify({width,header,panel,reading,button,hit:target?.outerHTML.slice(0,120),viewport:[innerWidth,innerHeight],grid:getComputedStyle(m.q('session-drawer')).gridRow, scrim:m.host.querySelector('.drawer-scrim')?.getBoundingClientRect(),body:m.host.querySelector('.pane-body')?.outerHTML.slice(0,200)}))
     expect(toggle.contains(target)).toBe(true)
     expect(reading.width).toBeCloseTo(width)
     if (width === 796) {

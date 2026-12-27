@@ -20,16 +20,4 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @brobot2/desktop exec playwright install chromium
-      - run: git rev-parse HEAD^ > code-head.txt
-      - run: pnpm -C apps/desktop exec vitest run --config vitest.look.config.ts panel-window.look.ts --testTimeout=90000
-        env:
-          LOOK_OUT: pictures/last.png
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: panel-pictures
-          path: |
-            code-head.txt
-            apps/desktop/pictures
-          retention-days: 2
-      - run: pnpm run build
+      - run: pnpm exec vitest run --project dom the-conversation-header.dom.test.ts -t "keeps the panel toggle reachable"
