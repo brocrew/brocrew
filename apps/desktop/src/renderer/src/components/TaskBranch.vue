@@ -88,6 +88,7 @@ const LISTS = ['open', 'ended'] as const
           :row="one.row"
           :conversation="props.conversation"
           :can-open="props.canOpen && one.row.holder !== props.conversation"
+          brief
           @open="emit('open', $event)"
         />
         <TaskBranch
@@ -184,12 +185,14 @@ li.open:not(:last-child)::after {
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--text-soft);
+  color: var(--text);
   place-items: center;
 }
 .arrow .icon {
   z-index: 1;
-  padding: 2px;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  padding: 3px;
   border-radius: var(--radius-sm);
   background: var(--panel);
   box-sizing: content-box;
@@ -216,7 +219,7 @@ li.open:not(:last-child)::after {
 }
 .arrow:hover,
 .fold:hover {
-  color: var(--text);
+  color: var(--accent-text);
 }
 .more {
   color: var(--muted);
