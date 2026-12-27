@@ -8,7 +8,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { scene: ['previous-account', 'previous-account-settings'] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '79cef6d8657fb78aba8717320e7db1638ebc4f8d', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: 'c8aba1ca1c2f8fc7de7037b4e4776caad4c5e3cf', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
