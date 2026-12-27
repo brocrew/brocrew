@@ -3,6 +3,7 @@ import { NOT_THIS_LINUX, serverStepFailed } from '../src/index'
 
 const FULL = "The server's disk is full. Free some space, then check again."
 const OFFLINE = "The server couldn't download what it needs. Check its internet connection."
+const STOPPED = "The download on the server didn't finish. Check again."
 const NOT_ALLOWED =
   "The server's account can't write in its home folder. Allow it, then check again."
 const NO_SYSTEMD = "BroCrew needs systemd, which isn't running for this account on the server."
@@ -16,7 +17,12 @@ it.each([
     "curl: (7) Failed to connect to nodejs.org port 443 after 1 ms: Couldn't connect to server",
     OFFLINE,
   ],
-  ['curl: (28) Connection timed out after 120002 milliseconds', OFFLINE],
+  ['curl: (18) transfer closed with 28311552 bytes remaining to read', STOPPED],
+  ['curl: (28) Operation too slow. Less than 1 bytes/sec transferred the last 60 seconds', STOPPED],
+  ['curl: (28) Connection timed out after 120002 milliseconds', STOPPED],
+  ['curl: (56) Recv failure: Connection reset by peer', STOPPED],
+  ['curl: (92) HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)', STOPPED],
+  ['npm error code ECONNRESET\nnpm error network aborted', STOPPED],
   ['npm error code EAI_AGAIN\nnpm error A complete log of this run can be found in: …', OFFLINE],
   ['mkdir: cannot create directory ‘/home/me/.brocrew’: Permission denied', NOT_ALLOWED],
   [
