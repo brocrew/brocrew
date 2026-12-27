@@ -23,6 +23,8 @@ it('a re-read with nothing new keeps the cast’s answer, so nothing that reads 
   }))
   runtime.whatIsBeingDone.mockImplementation(async () => ({ readAt: ++at, conversations: [] }))
   const screen = await openPanel(RuntimeScreen)
+  await expect.poll(() => screen.all('drawer-tab-work').length).toBe(1)
+  screen.q('drawer-tab-work').click()
   const cast = useWhoCalledWhom()
   await expect.poll(() => screen.all('cast-sub-agents').length).toBe(1)
   await expect.poll(() => cast.reading.value?.atWork ?? null).not.toBeNull()

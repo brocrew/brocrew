@@ -463,20 +463,8 @@ describe('§2 · the standing carries visible priority over everything else on t
   })
 })
 
-/* --------------------------------------------- §3 · state is text, controls are boxes (§1.3/§2.1) */
-
-describe('§3 · a state word is not styled as a control (EXT-010 §1.3, and §2.2’s mirror)', () => {
-  /**
-   * ⛔ **`EXT-010` §2.1's rail, measured in both directions in one mount.**
-   *
-   * > ⛔ *"All of them are state; none of them is pressable."*
-   *
-   * ⚠️ **Both halves, because either alone is satisfiable by a blank bar**: no state element may
-   * declare a solid border or a painted fill, AND every control must declare both. ⛔ The two sets
-   * are derived from the mounted tree — `BUTTON` or not — rather than from a list of classes,
-   * which is what stops this going quiet the day a fourth chip arrives.
-   */
-  it('🔴 no state element wears button chrome, and every control does', async () => {
+describe('header actions and status text', () => {
+  it('keeps status text and the Files here shortcut plain, with the other actions boxed', async () => {
     await page.viewport(PANE_WIDTHS[1], PANE_H)
     // ⚑ Taken over, so the bar holds its ⋯ among its controls.
     const m = pane(LOUD_TAKEN, PANE_WIDTHS[1])
@@ -510,7 +498,13 @@ describe('§3 · a state word is not styled as a control (EXT-010 §1.3, and §2
 
     // ⚑ **The other half.** A bar whose controls had also lost their chrome would pass the loop
     // above and be a worse surface than the one this dispatch was sent to fix.
-    const buttons = acts(m)
+    const files = m.q('show-conversation-files')
+    expect(painted(files)).toBe(false)
+    expect(parseColor(getComputedStyle(files).borderTopColor)?.[3]).toBe(0)
+    expect(files.innerText.trim()).toBe('Files here')
+    assertDrawn(files, 'Files here', m.q('session-header'))
+
+    const buttons = acts(m).filter((act) => act !== files)
     expect(buttons.length).toBeGreaterThanOrEqual(2)
     for (const act of buttons) {
       expect(painted(act), `${act.dataset['cy']} is a control with no fill`).toBe(true)
@@ -800,7 +794,12 @@ describe('§5 · the strip below the bar says usage; the settings are the Agent 
 
 describe('§6 · the small plate is drawn only where the panel’s card does not show the agent', () => {
   /** The pane with its panel in a given state, at a width that docks it or floats it. */
-  function withPanel(width: number, drawerOpen: boolean, drawerTab = 'open'): Mounted {
+  function withPanel(
+    width: number,
+    drawerOpen: boolean,
+    drawerTab = 'open',
+    meta: typeof META = RUNNING,
+  ): Mounted {
     ;(window as { api?: unknown }).api = {
       runtime: {
         listResumable: () => Promise.resolve([]),
@@ -809,12 +808,67 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
       },
     }
     const held = record([{ type: 'status', state: 'idle' } as never])
-    held.meta = RUNNING
+    held.meta = meta
     return mount(ConversationPane, paneProps({ record: held, drawerOpen, drawerTab }), {
       width,
       height: PANE_H,
     })
   }
+
+  it.each([796, 540])('keeps the panel toggle reachable at %i px', async (width) => {
+    await page.viewport(width, PANE_H)
+    const m = withPanel(width, true)
+    await nextTick()
+    await drawnReady()
+    const header = m.q('session-header').getBoundingClientRect()
+    const panel = m.q('session-drawer').getBoundingClientRect()
+    const reading = m.q('reading-surface').getBoundingClientRect()
+    const toggle = m.q('toggle-session-panel')
+    const button = toggle.getBoundingClientRect()
+    const target = document.elementFromPoint(
+      button.x + button.width / 2,
+      button.y + button.height / 2,
+    )
+    expect(toggle.contains(target)).toBe(true)
+    expect(reading.width).toBeCloseTo(width)
+    if (width === 796) {
+      expect(header.right).toBeCloseTo(panel.left)
+      expect(header.top).toBeCloseTo(panel.top)
+    } else {
+      expect(header.width).toBeCloseTo(width)
+      expect(panel.top).toBeCloseTo(reading.top)
+    }
+  })
+
+  it.each([796, 928])('keeps the reading height with pending settings at %i px', async (width) => {
+    await page.viewport(width, PANE_H)
+    const meta = {
+      ...LOUD_TAKEN,
+      pendingApprovalMode: 'ask' as const,
+      cwd: '/project/' + 'weekly-bakery-menu-and-delivery-plans'.repeat(4),
+      settings: {
+        ...RUNNING.settings,
+        pendingModel: { value: 'bakery-planning-model' },
+      },
+    }
+    const measure = async (open: boolean) => {
+      const m = withPanel(width, open, 'info', meta)
+      await nextTick()
+      await drawnReady()
+      const height = m.q('reading-surface').getBoundingClientRect().height
+      const title = m.q('conversation-title')
+      expect(title.scrollWidth).toBeGreaterThan(title.clientWidth)
+      expect(title.title).toContain(title.textContent!.trim())
+      const pending = m.q('live-settings-pending')
+      expect(pending.title).toContain(meta.settings.pendingModel.value)
+      assertDrawn(m.q('session-approval-indicator'), 'pending mode', m.q('session-header'))
+      if (open) expect(pending.scrollWidth).toBeGreaterThan(pending.clientWidth)
+      m.unmount()
+      return height
+    }
+    const closed = await measure(false)
+    expect(await measure(true)).toBeCloseTo(closed)
+  })
 
   /** The plates drawn inside the header, and inside the panel. */
   async function plates(m: Mounted): Promise<{ header: number; panel: number; fit: string }> {
@@ -872,7 +926,7 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
         state,
         header: m.q('session-header').getBoundingClientRect().height,
         plate: drawn.header,
-        bodyAt: m.host.querySelector('.pane-body')!.getBoundingClientRect().top - top,
+        bodyAt: m.q('reading-surface').getBoundingClientRect().top - top,
       })
       m.unmount()
     }

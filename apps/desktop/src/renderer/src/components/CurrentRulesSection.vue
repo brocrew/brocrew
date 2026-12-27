@@ -78,10 +78,9 @@ watch([() => props.rules.text, () => props.rules.at], () => {
     data-cy="card-rules"
   >
     <template #title>
-      Current goal
-      <span class="rules-size" data-cy="card-rules-size"
-        >· sent with every turn ({{ size }}/{{ limit }})</span
-      >
+      <span class="rules-heading">Current goal</span>
+      <span class="rules-note">sent with every turn</span>
+      <span class="rules-size" data-cy="card-rules-size">({{ size }}/{{ limit }})</span>
     </template>
     <template v-if="props.save && !editing && !deleting" #action>
       <button
@@ -159,10 +158,52 @@ watch([() => props.rules.text, () => props.rules.at], () => {
   margin: 0 var(--space-5) var(--space-5);
 }
 
-.rules-size {
+.rules-size,
+.rules-note {
   color: var(--muted);
   font-size: var(--type-caption);
   font-weight: normal;
+}
+.rules-note {
+  margin-left: var(--space-3);
+}
+/* The note moves below the goal without copying it or hiding it behind hover. */
+@container agent-card (max-width:430px) {
+  .card-rules {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-3);
+  }
+  .card-rules :deep(.head),
+  .card-rules :deep(.title) {
+    display: contents;
+  }
+  .rules-heading {
+    grid-area: 1 / 2;
+    white-space: nowrap;
+  }
+  .rules-size {
+    grid-area: 1 / 3;
+  }
+  .card-rules :deep(.action) {
+    grid-area: 1 / 4;
+  }
+  .rules-text,
+  .rules-input,
+  .rules-acts,
+  .rules-refused {
+    grid-column: 1/-1;
+  }
+  .rules-changed {
+    grid-column: 1 / 4;
+  }
+  .rules-note {
+    grid-column: 4;
+    justify-self: end;
+    order: 1;
+    margin: 0;
+  }
 }
 
 .rules-link + .rules-link {

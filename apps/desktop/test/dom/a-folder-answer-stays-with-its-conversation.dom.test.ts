@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import type { CreatedSession, RevealResult } from '../../src/shared/runtime-ipc'
@@ -10,6 +10,8 @@ import { drawerProps, META, mount, unmountAll } from './harness'
  * shown under the new one.
  */
 
+const copy = vi.hoisted(() => vi.fn<(text: string) => Promise<boolean>>())
+vi.mock('../../src/renderer/src/lib/copy-text', () => ({ copyText: copy }))
 afterEach(unmountAll)
 
 /** The drawer on `tab`, whose folder presses wait until the test answers them, in press order. */
@@ -56,10 +58,6 @@ async function answerAfterSwitch(tab: 'open' | 'info', press: string, said: stri
   expect(view.host.textContent).not.toContain(said)
 }
 
-it("the card's Open folder answer about the last conversation is not shown on the next", async () => {
-  await answerAfterSwitch('open', 'card-workspace-open', 'That folder is no longer there.')
-})
-
 it("the Info sheet's folder answer about the last conversation is not shown on the next", async () => {
   await answerAfterSwitch('info', 'info-reveal-cwd', 'nothing there any more')
 })
@@ -81,10 +79,42 @@ async function lateFailureAfterNewerPress(tab: 'open' | 'info', press: string, s
   expect(view.host.textContent).not.toContain(said)
 }
 
-it("the card's newer Open folder answer wins over an older one that comes back later", async () => {
-  await lateFailureAfterNewerPress('open', 'card-workspace-open', 'That folder is no longer there.')
-})
-
 it("the Info sheet's newer folder answer wins over an older one that comes back later", async () => {
   await lateFailureAfterNewerPress('info', 'info-reveal-cwd', 'nothing there any more')
+})
+
+it('keeps a pending copy result with the folder that was copied', async () => {
+  const { view, show } = drawer('info')
+  let finish!: (ok: boolean) => void
+  copy.mockReturnValueOnce(
+    new Promise<boolean>((resolve) => {
+      finish = resolve
+    }),
+  )
+  view.q('info-copy-cwd').click()
+  expect(copy).toHaveBeenCalledWith(META.cwd)
+  await show(OTHER)
+  finish(true)
+  await nextTick()
+  await nextTick()
+  expect(view.q('info-copy-cwd').title).toBe('Copy the working folder path')
+  copy.mockResolvedValueOnce(true)
+  view.q('info-copy-cwd').click()
+  await vi.waitFor(() => expect(view.q('info-copy-cwd').title).toBe('Copied'))
+})
+it('leaves model and reasoning in Agent', async () => {
+  const { show, view } = drawer('info')
+  await show({
+    ...META,
+    liveness: {
+      ...META.liveness,
+      agent: [
+        { label: 'model', value: 'demo-model' },
+        { label: 'reasoning', value: 'demo-effort' },
+      ],
+    },
+  })
+  expect(view.q('session-cwd').textContent).toContain(META.cwd)
+  expect(view.host.textContent).not.toContain('demo-model')
+  expect(view.host.textContent).not.toContain('demo-effort')
 })

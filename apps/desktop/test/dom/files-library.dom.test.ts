@@ -108,6 +108,7 @@ it('uses the same kept-file row in the transcript, panel, popup and both library
     ConversationPane,
     paneProps({
       drawerOpen: true,
+      drawerTab: 'changes',
       onReadResource: s.readResource,
       record: record([
         {
