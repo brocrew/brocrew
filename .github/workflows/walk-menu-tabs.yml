@@ -25,7 +25,7 @@ jobs:
             menu: '1'
             only: none
           - state: tabs
-            ref: 6f3565423444b6c5f6d247b4cfc9aa4d8c31298c
+            ref: 211b17e6f29b1fb142179279a4d8297f57b05965
             menu: ''
             only: settings team tool-run tool-run-many scheduled agent-page what-it-receives
     steps:
