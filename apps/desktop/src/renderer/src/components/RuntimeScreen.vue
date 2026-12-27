@@ -424,11 +424,11 @@ provide(WAITING_CORNER, {
   openAgent: (slug) => openProfile(slug, 'settings'),
 })
 
-const nativeDestination = useDesktopAttentionNavigation(desktop, (target) => {
-  place.value = target.kind === 'reminder' ? 'scheduled' : 'waiting'
-  if (target.kind !== 'reminder') return lookForWhatIsYours('action')
-})
-
+const { nativeDestination, finishNativeDestination, nextNativeDestination } =
+  useDesktopAttentionNavigation(desktop, (target) => {
+    place.value = target.kind === 'reminder' ? 'scheduled' : 'waiting'
+    if (target.kind !== 'reminder') return lookForWhatIsYours('action')
+  })
 function onKey(event: KeyboardEvent): void {
   // Back and Forward: ⌘[ and ⌘] on a Mac, Alt+← and Alt+→ elsewhere.
   const step = historyKey(event)
@@ -449,8 +449,6 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('mouseup', onSideButton)
   window.addEventListener('mousedown', onSideButton)
-  // Trackpad swipes and Back/Forward app commands, forwarded by main; a mouse side
-  // button can arrive here too, and counts once.
   stopHearingNavigate = desktop().onNavigate((direction) =>
     pressed(direction === 'back' ? -1 : 1, 'main'),
   )
@@ -560,7 +558,8 @@ onUnmounted(() => {
           <WaitingOnYou
             v-else-if="surface === 'waiting'"
             :native-destination="nativeDestination"
-            @native-destination-opened="nativeDestination = null"
+            @native-destination-opened="finishNativeDestination"
+            @native-destination-missed="nextNativeDestination(false)"
             :needs-you="waitingHere"
             :attention="homeNeedsYou"
             :waiting-count="waitingCount"
@@ -576,7 +575,8 @@ onUnmounted(() => {
           <ScheduledPage
             v-else-if="surface === 'scheduled'"
             :native-destination="nativeDestination"
-            @native-destination-opened="nativeDestination = null"
+            @native-destination-opened="finishNativeDestination"
+            @native-destination-missed="nextNativeDestination(true)"
           />
           <FilesPage v-else-if="surface === 'files'" :store="store" />
           <!-- Recent activity: what changed, in the chosen window. A line opens as a search result

@@ -33,7 +33,7 @@ const props = withDefaults(
   defineProps<{
     /** The cards on this window's conversations that no host read lists, built by `RuntimeScreen`. */
     needsYou?: AttentionRequest[]
-    nativeDestination?: DesktopAttentionTarget | null
+    nativeDestination?: readonly DesktopAttentionTarget[]
     /** The queue summary shared with the rail when mounted in the runtime screen. */
     attention?: HomeAttention
     /** The clock the ages are measured against; it ticks only while something is waiting. */
@@ -68,6 +68,7 @@ const emit = defineEmits<{
   openAgent: [profileSlug: string]
   seeRecentActivity: []
   nativeDestinationOpened: []
+  nativeDestinationMissed: []
 }>()
 
 const persons = usePersonsQueue()
@@ -250,49 +251,60 @@ function pick(pill: Pill): void {
   look()
   list.value?.scrollTo({ top: 0 })
 }
+function matchesDestination(one: WaitingCardEntry, target: DesktopAttentionTarget): boolean {
+  const key = `${target.conversation}:${target.id}`
+  if (one.from === 'live') {
+    return one.request.sessionId === target.conversation && one.request.requestId === target.id
+  }
+  if (one.from === 'server') {
+    return (
+      one.key === target.id &&
+      persons.serverRequests.value?.rows.some(
+        ({ requestId, sessionId }) => requestId === target.id && sessionId === target.conversation,
+      )
+    )
+  }
+  if (one.from === 'todo') {
+    return (
+      (one.key === key || one.key === target.id) &&
+      persons.todoCards.value.some(
+        ({ row, listed, taken, ended }) =>
+          row.key === one.key &&
+          row.sessionId === target.conversation &&
+          listed &&
+          !taken &&
+          !ended,
+      )
+    )
+  }
+  if (one.from === 'ask') return one.key === target.id
+  return one.from === 'persons' && one.key === key && !persons.endedQuestions.value.has(key)
+}
 watch(
-  [() => props.nativeDestination, aged],
-  async ([target, cards]) => {
-    if (target === null || target === undefined || target.kind === 'reminder') return
-    const key = `${target.conversation}:${target.id}`
-    const matches = (one: WaitingCardEntry) => {
-      if (one.from === 'live') {
-        return one.request.sessionId === target.conversation && one.request.requestId === target.id
-      }
-      if (one.from === 'server') {
-        return (
-          one.key === target.id &&
-          persons.serverRequests.value?.rows.some(
-            ({ requestId, sessionId }) =>
-              requestId === target.id && sessionId === target.conversation,
-          )
-        )
-      }
-      if (one.from === 'todo') {
-        return (
-          (one.key === key || one.key === target.id) &&
-          persons.todoCards.value.some(
-            ({ row, listed, taken, ended }) =>
-              row.key === one.key &&
-              row.sessionId === target.conversation &&
-              listed &&
-              !taken &&
-              !ended,
-          )
-        )
-      }
-      if (one.from === 'ask') return one.key === target.id
-      return one.from === 'persons' && one.key === key && !persons.endedQuestions.value.has(key)
+  [() => props.nativeDestination, aged, persons.listsBehind],
+  async ([targets, cards, behind]) => {
+    const requests = targets?.filter((target) => target.kind !== 'reminder') ?? []
+    if (requests.length === 0) return
+    const choice = requests.flatMap((target) =>
+      PILLS.filter(
+        ({ id }) =>
+          !behind.includes(id) && cards[id].some((one) => matchesDestination(one, target)),
+      ).map(({ id }) => ({ target, pill: id })),
+    )[0]
+    if (choice === undefined) {
+      if (behind.every((pill) => pill === 'work')) emit('nativeDestinationMissed')
+      return
     }
-    const pill = PILLS.find(({ id }) => cards[id].some(matches))?.id
-    if (pill === undefined) return
+    const { target, pill } = choice
     pick(pill)
     await nextTick()
-    if (props.nativeDestination !== target) return
-    const index = drawn.value[pill].findIndex(matches)
+    if (props.nativeDestination !== targets) return
+    const index = drawn.value[pill].findIndex((one) => matchesDestination(one, target))
     const card = list.value?.querySelector(`[data-cy="waiting-list-${pill}"]`)?.children[index]
-    if (card instanceof HTMLElement) card.focus()
-    emit('nativeDestinationOpened')
+    if (card instanceof HTMLElement) {
+      card.focus()
+      emit('nativeDestinationOpened')
+    }
   },
   { immediate: true },
 )
