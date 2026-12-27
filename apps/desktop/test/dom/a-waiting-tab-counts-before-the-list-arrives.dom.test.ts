@@ -68,14 +68,17 @@ it('counts new, answered and expired permissions while the list is still reading
     await nextTick()
     expect(counts()).toEqual(['1', '(1)'])
 
+    // Every number came while the first list was still being read; the list is read again after it.
+    expect(runtime.personsQueue).toHaveBeenCalledTimes(1)
     held.release()
+    await expect.poll(() => runtime.personsQueue.mock.calls.length).toBe(2)
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
     expect(counts()).toEqual(['1', '(1)'])
 
     main.push(0, {})
     await nextTick()
     expect(counts()).toEqual(['0', '(0)'])
-    expect(runtime.personsQueue).toHaveBeenCalledTimes(1)
+    await expect.poll(() => runtime.personsQueue.mock.calls.length).toBe(3)
   } finally {
     held.release()
   }

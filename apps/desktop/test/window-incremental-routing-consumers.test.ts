@@ -12,7 +12,9 @@ afterEach(() => {
 })
 
 it('publishes the same states and Dock count through consecutive routing snapshots', async () => {
-  vi.useFakeTimers({ toFake: ['setImmediate', 'clearImmediate'] })
+  vi.useFakeTimers({
+    toFake: ['setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout', 'performance'],
+  })
 
   const sample = async (full: boolean) => {
     const world = aServiceWorld()
