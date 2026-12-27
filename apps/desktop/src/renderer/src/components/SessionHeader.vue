@@ -47,6 +47,7 @@ const emit = defineEmits<{
   delete: []
 
   toggleDrawer: []
+  showFiles: []
   checkStatus: []
 }>()
 
@@ -434,6 +435,17 @@ const panelToggleName = computed(() =>
         :target="session.sessionId"
       />
 
+      <button
+        v-if="session && props.desktopActions !== false && !props.drawerOpen"
+        type="button"
+        class="files-here"
+        title="Files here"
+        aria-label="Files here"
+        data-cy="show-conversation-files"
+        @click="emit('showFiles')"
+      >
+        <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg><span>Files here</span>
+      </button>
       <!-- The drawer, and the badge that is the point of it. Attention trace #1: it is OUTSIDE the
          drawer, so a shut drawer hides the list and never the fact. -->
       <button
@@ -481,7 +493,31 @@ const panelToggleName = computed(() =>
 </template>
 
 <style scoped>
+.files-here {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  background: none;
+  border: 0;
+  color: var(--text-soft);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.files-here:hover {
+  color: var(--accent-text);
+}
+.files-here .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+@container (max-width: 584px) {
+  .files-here span {
+    display: none;
+  }
+}
 .session-header {
+  container-type: inline-size;
   display: grid;
   height: auto;
   flex: 0 0 auto;
