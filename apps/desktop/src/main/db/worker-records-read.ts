@@ -4,21 +4,18 @@ import { workerRegistrationOf } from '../worker-registration'
 import { FOLD_TERM } from './fold-index'
 import { aStoredObject, isAStoredId } from './stored-event-codec'
 
-/** Child conversations read per page while looking for worker births. */
-const WORKER_BIRTH_PAGE = 1024
-
 export function createWorkerRecordsRead(db: AppDatabase, selectOne: AppStatement) {
-  // Worker birth is always the first row of the first life, so each child is a constant index
-  // probe. Children are read a page at a time, in id order, so any number of conversations is read.
-  const selectWorkerBirthPage = db.prepare(
+  // Worker birth is always the first row of the first life. The index that leads with the type
+  // holds the workers' rows alone, so no other conversation's first row is read.
+  const selectWorkerBirths = db.prepare(
     `SELECT s.id, s.agent_identity_id AS identity, a.created_at AS identityCreatedAt,
-            e.type AS type, substr(e.payload, 1, 4097) AS payload, length(e.payload) AS characters
-       FROM (SELECT id, agent_identity_id FROM provider_session
-             WHERE parent_session_id IS NOT NULL AND id > ? ORDER BY id LIMIT ?) AS s
-       LEFT JOIN events AS e INDEXED BY events_session_ordinal_uq
-         ON e.session_id = s.id AND e.generation = 0 AND e.ordinal = 0
+            substr(e.payload, 1, 4097) AS payload, length(e.payload) AS characters
+       FROM events AS e INDEXED BY events_kind_owner_idx
+       CROSS JOIN provider_session AS s ON s.id = e.session_id
        LEFT JOIN agent_identity AS a ON a.id = s.agent_identity_id
-       ORDER BY s.id`,
+      WHERE e.type = 'worker_registered' AND e.generation = 0 AND e.ordinal = 0
+        AND s.parent_session_id IS NOT NULL
+      ORDER BY e.session_id`,
   )
   const workerGiverReplacements = db.prepare(
     `SELECT substr(payload, 1, 4097) AS payload, length(payload) AS characters
@@ -58,27 +55,14 @@ export function createWorkerRecordsRead(db: AppDatabase, selectOne: AppStatement
   function workerInItsPlace(conversation: string): string {
     return workerReplacementChain(conversation).at(-1)!
   }
-  function workersBorn(page = WORKER_BIRTH_PAGE): readonly WorkerBorn[] {
-    const rows: {
+  function workersBorn(): readonly WorkerBorn[] {
+    const rows = selectWorkerBirths.all() as {
       id: string
       identity: string | null
       identityCreatedAt: number | null
       payload: string
       characters: number
-    }[] = []
-    for (let after = ''; ;) {
-      const read = selectWorkerBirthPage.all(after, page) as {
-        id: string
-        identity: string | null
-        identityCreatedAt: number | null
-        type: string | null
-        payload: string
-        characters: number
-      }[]
-      for (const row of read) if (row.type === 'worker_registered') rows.push(row)
-      if (read.length < page) break
-      after = read[read.length - 1]!.id
-    }
+    }[]
     return rows.map((row) => {
       if (row.characters > 4096) throw new Error('worker registration is too large')
       const fact = workerRegistrationOf(JSON.parse(row.payload))
