@@ -69,7 +69,6 @@ export function isDrawerTab(value: unknown): value is DrawerTab {
 export const TRANSCRIPT_MIN = 560
 export const DRAWER_W_MIN = 360
 export const DRAWER_W_MAX = 560
-export const TRANSCRIPT_COMFORT = 808
 const HEADER_MIN = 300
 
 export type DrawerFit = 'docked' | 'overlay'
@@ -97,8 +96,13 @@ export function drawerSize(available: number, preferred?: number, away = false) 
   const room = fit === 'docked' ? TRANSCRIPT_MIN : 0
   const max = Math.min(DRAWER_W_MAX, Math.floor(available - room))
   const min = Math.min(DRAWER_W_MIN, max)
-  const ideal = preferred ?? available - TRANSCRIPT_COMFORT
-  const width = limitDrawerWidth(ideal, { min, max })
+  // The docked panel starts at 440 in a 1068 px pane and takes about a third of extra space.
+  // Leave the header alongside a floating panel whenever the initial width can give way.
+  const initial =
+    fit === 'docked'
+      ? 440 + (available - 1068) * 0.34
+      : Math.min(394, Math.floor(available - header))
+  const width = limitDrawerWidth(preferred ?? initial, { min, max })
   const belowHeader = available - width < header
   return { fit, belowHeader, min, max, width }
 }

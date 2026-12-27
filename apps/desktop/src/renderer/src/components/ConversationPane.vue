@@ -73,7 +73,7 @@ const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopAction
 const emit = defineEmits<ConversationPaneEmits>()
 
 const away = () => props.record.meta?.liveness.state === 'disconnected'
-const { paneBody, size, preferred } = useDrawerFit(away)
+const { paneBody, size, remember } = useDrawerFit(away)
 const panelShown = computed(() => props.drawerOpen && !!props.record.meta)
 
 const errorWords = computed(() => recordFailureWords(props.record))
@@ -806,11 +806,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         <template #waiting><slot name="waiting" /></template>
       </ConversationMain>
 
-      <DrawerDivider
-        v-if="panelShown && size.max > size.min"
-        :size="size"
-        @resize="preferred = $event"
-      />
+      <DrawerDivider v-if="panelShown && size.max > size.min" :size="size" @resize="remember" />
       <!-- The drawer reads current control state so scrolling into history cannot change the
            controls that apply to the live conversation. -->
       <SessionDrawer

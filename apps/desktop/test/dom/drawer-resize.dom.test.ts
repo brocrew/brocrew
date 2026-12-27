@@ -6,6 +6,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import { mount, paneProps, windowCleanup } from './harness'
 
 afterEach(windowCleanup())
+afterEach(() => localStorage.removeItem('brobot2.drawerWidth'))
 
 async function open(width: number) {
   await page.viewport(width, 800)
@@ -40,24 +41,26 @@ it('drags the left edge, stops at the transcript floor and releases the pointer'
   await pointer('pointerdown', start)
   expect(capture).toHaveBeenCalledWith(1)
   await pointer('pointermove', start - 100, 2)
-  expect(panel().width).toBe(360)
-  await pointer('pointermove', start - 80)
   expect(panel().width).toBe(440)
+  await pointer('pointermove', start + 80)
+  expect(panel().width).toBe(360)
   await pointer('pointermove', start - 300)
   expect(reading().width).toBe(560)
   expect(reading().height).toBe(height)
   await pointer('lostpointercapture', start - 300)
   await pointer('pointermove', start)
   expect(panel().width).toBe(508)
+  expect(localStorage.getItem('brobot2.drawerWidth')).toBe('508')
 })
 
 it('moves with the arrow keys and restores the chosen width after the window grows', async () => {
   const { m, handle, panel, key } = await open(1200)
+  const initial = panel().width
   handle.focus()
   await key('ArrowLeft')
-  expect(panel().width).toBe(402)
+  expect(panel().width).toBe(initial + 10)
   await key('ArrowRight')
-  expect(panel().width).toBe(392)
+  expect(panel().width).toBe(initial)
   await key('End')
   expect(panel().width).toBe(560)
   m.host.style.width = '1000px'
@@ -73,6 +76,7 @@ it('moves with the arrow keys and restores the chosen width after the window gro
 
 it('keeps a floating panel aligned to the header without squeezing the transcript', async () => {
   const { m, handle, panel, reading, key } = await open(796)
+  expect(panel().width).toBe(394)
   await key('Home')
   expect(panel().width).toBe(360)
   expect(reading().width).toBe(796)
@@ -84,4 +88,20 @@ it('keeps a floating panel aligned to the header without squeezing the transcrip
   const edge = handle.getBoundingClientRect()
   expect(edge.left + edge.width / 2).toBeCloseTo(panel().left)
   expect(document.elementFromPoint(panel().left, edge.top + 40)).toBe(handle)
+})
+
+it('keeps the chosen width across remounts, including a visit in a smaller window', async () => {
+  localStorage.setItem('brobot2.drawerWidth', '900')
+  const first = await open(1068)
+  expect(first.panel().width).toBe(440)
+  await first.key('ArrowLeft')
+  expect(first.panel().width).toBe(450)
+  first.m.unmount()
+
+  const small = await open(960)
+  expect(small.panel().width).toBe(400)
+  small.m.unmount()
+
+  const back = await open(1334)
+  expect(back.panel().width).toBe(450)
 })
