@@ -506,6 +506,8 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     expect(memory()).toBe('300 MB')
     await toGraph(m)
     await press(m, 'sess_arjun')
+    m.q('drawer-tab-info').click()
+    await nextTick()
     expect(memory()).toBe('1.5 GB')
   })
 
