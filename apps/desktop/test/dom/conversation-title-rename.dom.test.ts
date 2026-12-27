@@ -674,6 +674,36 @@ it('draws a newly titled idle conversation from the listing on a conversations n
   expect(title()).toBe('W17 · Fictional opening')
 })
 
+it('Back and Forward say the name a conversation has now, when it is renamed after it was left', async () => {
+  const called = (title: string): ConversationIdentity => ({
+    conversation: sessionId,
+    address,
+    title,
+    author: { kind: 'agent', conversation: sessionId },
+  })
+  window.api.runtime.readConversationIdentity = async () => called('Garden plan')
+  let listed = [{ ...row(sessionId, task), called: called('Garden plan') }]
+  await page.viewport(1200, 800)
+  const m = await mountWith(listed)
+  window.api.runtime.listConversations = listingOf(async () => listed)
+  const open = () => m.q(`open-session-${sessionId}`)
+  await expect.poll(() => open().getAttribute('aria-label')).toBe('Garden plan')
+
+  // Waiting on you stands between two visits to it, so both arrows lead there.
+  m.q('rail-waiting').click()
+  await expect.poll(() => m.q('nav-back').title).toContain('Back to Garden plan (')
+  open().click()
+  await expect.poll(() => m.q('nav-back').title).toContain('Back to Waiting on you (')
+  m.q('nav-back').click()
+  await expect.poll(() => m.q('nav-forward').title).toContain('Forward to Garden plan (')
+
+  listed = [{ ...listed[0]!, called: called('Flowers for the balcony') }]
+  changed({ what: 'conversations' })
+  await expect.poll(() => open().getAttribute('aria-label')).toBe('Flowers for the balcony')
+  expect(m.q('nav-back').title).toContain('Back to Flowers for the balcony (')
+  expect(m.q('nav-forward').title).toContain('Forward to Flowers for the balcony (')
+})
+
 it.each([
   { interrupting: false, brobot: false },
   { interrupting: true, brobot: false },
