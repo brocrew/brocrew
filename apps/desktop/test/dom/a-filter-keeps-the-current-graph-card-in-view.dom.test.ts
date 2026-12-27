@@ -89,14 +89,49 @@ describe('another time filter on the Graph', () => {
     expect(inView('sess_kid20')).toBe(true)
   })
 
-  it('shows the current card again after a filter that had no cards', async () => {
+  it('brings it back once when the new filter shows the same cards, and then lets go', async () => {
     const { m, view, inView } = await draw(family(upTo(40), 'day'), 'sess_kid20')
+    const pan = async (deltaY: number) => {
+      m.host
+        .querySelector('.vue-flow__pane')!
+        .dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }))
+      await settled()
+    }
+    await pan(4000)
+    view.value = family(upTo(40), 'week')
+    await settled()
+    expect(inView('sess_kid20')).toBe(true)
+    const drawing = m.host.querySelector<HTMLElement>('.vue-flow__transformationpane')!
+    const stood = drawing.style.transform
+    view.value = family([...upTo(40), 50], 'week')
+    await settled()
+    expect(drawing.style.transform).toBe(stood)
+  })
+
+  it('leaves the view that Fit gave while the new filter was still loading', async () => {
+    const { m, view } = await draw(family(upTo(40), 'day'), 'sess_kid20')
+    const page = family([...upTo(40), ...upTo(30, 200)], 'week')
+    view.value = { ...page, reading: { ...page.reading!, complete: false } }
+    await settled()
+    m.q('forest-fit').click()
+    await settled()
+    const drawing = m.host.querySelector<HTMLElement>('.vue-flow__transformationpane')!
+    const fitted = drawing.style.transform
+    view.value = family([...upTo(40), ...upTo(35, 200)], 'week')
+    await settled()
+    expect(drawing.style.transform).toBe(fitted)
+  })
+
+  it('shows the current card again, at the same zoom, after a filter that had no cards', async () => {
+    const { m, view, inView } = await draw(family(upTo(40), 'day'), 'sess_kid20')
+    const { width } = box(m, 'sess_kid20')
     view.value = { ...family([], 'active'), rows: [] }
     await settled()
     expect(m.all('forest-empty')).toHaveLength(1)
     view.value = family(upTo(40), 'day')
     await settled()
     expect(inView('sess_kid20')).toBe(true)
+    expect(box(m, 'sess_kid20').width).toBeCloseTo(width, 0)
   })
 
   it('leaves the view where a person moved it while the new filter was still loading', async () => {

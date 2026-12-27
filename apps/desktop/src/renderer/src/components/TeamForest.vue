@@ -154,8 +154,9 @@ const edges = computed<Edge[]>((was) =>
 
 /**
  * ⚑ **The first view**: the whole forest when it can be read at a glance, else the conversation a
- * person is in, in the middle as far as the tree fills the room around it. ⚠️ Taken once the cards are measured, and again when the forest first
- * arrives — never on a re-read, so a person's own pan and zoom are theirs.
+ * person is in, in the middle as far as the tree fills the room around it. ⚠️ Taken once the cards
+ * are measured, and again when the forest first arrives — never on a re-read, so a person's own pan
+ * and zoom are theirs.
  */
 /** ⚑ D-034 · the conversation on screen, at its place: a replaced one is drawn as its stand-in. */
 const currentHere = computed(() =>
@@ -216,9 +217,10 @@ const middleFor = (card: Box, zoom: number): { x: number; y: number } => ({
 /**
  * Another time filter draws other cards, which moves the ones that stay. The current card is then
  * kept where the person saw it, or brought to the middle if it was out of view, until the new
- * reading is whole and measured. A pan or zoom by hand in between ends that.
+ * reading is whole and measured, whether or not it changed a card. A pan, a zoom or Fit in between
+ * ends that. The zoom is kept too: a filter without cards takes the drawing down.
  */
-let kept: { readonly at: { x: number; y: number } | null } | null = null
+let kept: { readonly at: { x: number; y: number } | null; readonly zoom: number } | null = null
 let keptMoves = 0
 let currentWas: Box | null = null
 const filter = computed(() => props.view?.reading?.reading.scope.window)
@@ -239,7 +241,8 @@ function whereItStood(): { x: number; y: number } | null {
 async function keepTheCurrentCard(): Promise<void> {
   await nextTick()
   if (kept === null || nodes.value.length === 0 || !flow.areNodesInitialized.value) return
-  const { x, y, zoom } = flow.viewport.value
+  const { x, y } = flow.viewport.value
+  const { zoom } = kept
   const node = currentNode()
   const card = node && boxOf(node)
   const held = card ? { card, at: kept.at ?? middleFor(card, zoom) } : null
@@ -251,10 +254,10 @@ async function keepTheCurrentCard(): Promise<void> {
   if (move === keptMoves) kept = null
 }
 watch(filter, () => {
-  if (viewed) kept ??= { at: whereItStood() }
+  if (viewed) kept ??= { at: whereItStood(), zoom: flow.viewport.value.zoom }
 })
 watch(
-  nodes,
+  [nodes, () => props.view],
   () => {
     const node = currentNode()
     if (node) currentWas = boxOf(node)
@@ -262,6 +265,12 @@ watch(
   },
   { flush: 'post' },
 )
+
+/** A press on the zoom buttons or Fit: from then on the view is the person's. */
+function byHand(move: () => Promise<boolean>): void {
+  kept = null
+  void move()
+}
 
 function pressNode(id: string): void {
   const node = cardOf.get(id)
@@ -319,17 +328,22 @@ function toggle(conversation: string): void {
         }}</span
       >
       <div class="zoom" role="group" aria-label="Zoom the forest">
-        <button type="button" title="Zoom out" data-cy="forest-zoom-out" @click="flow.zoomOut()">
+        <button
+          type="button"
+          title="Zoom out"
+          data-cy="forest-zoom-out"
+          @click="byHand(flow.zoomOut)"
+        >
           −
         </button>
-        <button type="button" title="Zoom in" data-cy="forest-zoom-in" @click="flow.zoomIn()">
+        <button type="button" title="Zoom in" data-cy="forest-zoom-in" @click="byHand(flow.zoomIn)">
           +
         </button>
         <button
           type="button"
           title="Show the whole forest"
           data-cy="forest-fit"
-          @click="flow.fitView({ padding: 0.12, maxZoom: 1 })"
+          @click="byHand(() => flow.fitView({ padding: 0.12, maxZoom: 1 }))"
         >
           Fit
         </button>
