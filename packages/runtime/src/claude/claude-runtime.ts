@@ -30,7 +30,6 @@ import {
   type ApprovalMode,
   isAutoApprove,
   type ModelChoice,
-  ownFolderBeside,
   phasesOf,
   type ProviderRuntimeContext,
   type ReasoningEffort,
@@ -73,6 +72,7 @@ import type { ToolPermissionOptions } from './permission-offers'
 import { errorMessage } from '../wire-values'
 import { USER_INPUT_TOOLS, WHY_THIS_GUARD_ASKS } from './claude-requests'
 import { claudeEffort, flagSettingsFor, permissionModeFor } from './claude-session-settings'
+import { openFolders } from './open-folders'
 import { ownNoticeHooks } from './own-notices'
 
 export { ClaudeSessionHandle, type ClaudeQuery }
@@ -441,14 +441,6 @@ function recordedCwdIn(path: string, sessionId: string): string | null | undefin
   } finally {
     closeSync(fd)
   }
-}
-
-/** The folders beside `cwd` an agent works in: its own, and the one for everybody's throwaway files. */
-function openFolders(
-  cwd: string,
-  { agentFolder, tempFolder }: Pick<ProviderRuntimeContext, 'agentFolder' | 'tempFolder'>,
-): readonly string[] {
-  return [...(tempFolder === undefined ? [] : [tempFolder]), ...ownFolderBeside(cwd, agentFolder)]
 }
 
 export class ClaudeRuntime implements AgentRuntime {

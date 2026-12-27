@@ -484,6 +484,14 @@ describe('682 · a person’s choice holds the whole launch', () => {
       expect(rowOf(worker).setLive).toEqual(expect.any(Number))
     })
 
+    it('a wake is told the folder as it was given, beside the one the provider noted', async () => {
+      const { pm, worker } = await anEndedWorker('claude', { model: 'hand-picked' })
+      await wake(pm, worker)
+      const given = db.prepare('SELECT cwd FROM provider_session WHERE id = ?').get(worker)
+      expect(given).toEqual({ cwd: expect.any(String) })
+      expect({ cwd: lastResume().cwd }).toEqual(given)
+    })
+
     it('🔴 `R31c` · a model a PERSON set live survives a wake', async () => {
       const { pm, worker } = await anEndedWorker('claude', { model: 'hand-picked' })
       expect(rowOf(worker).model).toBe('hand-picked')
