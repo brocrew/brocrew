@@ -25,8 +25,22 @@ export function useProviderKey(
   const keyCantBeRead = computed(() => theKeyCantBeRead(keyStatus.value))
   const keyDraft = ref('')
   const keyBusy = ref(false)
-  const keySaid = ref<{ text: string; summary?: string; tone: 'note' | 'warn' } | null>(null)
+  const keySaid = ref<{
+    text: string
+    summary?: string
+    tone: 'note' | 'warn'
+    /** What a check found wrong with the key itself, unlike an action on it that failed. */
+    ofTheKey?: true
+  } | null>(null)
   const keyEditing = ref(false)
+  /** From a save or a check until all of it is read: what is wrong with the key stays as it was. */
+  const asksOut = ref(0)
+  const keyAsking = computed(() => asksOut.value > 0)
+  /**
+   * The button that began it, and whether something was wrong with the key then. Around such a key
+   * the button can move, and the keyboard goes along. Kept here, as a save can draw the card anew.
+   */
+  const keyPressed = ref<{ button: 'check' | 'replace'; wrong: boolean } | null>(null)
   /** Focus is inside the key's controls: a read must not redraw them away. */
   const keyHasFocus = ref(false)
 
@@ -91,13 +105,18 @@ export function useProviderKey(
   /** Saves a key and asks the provider whether it takes it; whether it was kept. */
   async function saveAndCheck(key: string): Promise<boolean> {
     keyDraft.value = key
-    await saveKey()
-    const saved = keySaid.value
-    if (saved?.tone === 'warn') return false
-    await checkKey()
-    // What saving said stays unless the check found something wrong.
-    if (keySaid.value?.tone !== 'warn') keySaid.value = saved
-    return true
+    asksOut.value += 1
+    try {
+      await saveKey()
+      const saved = keySaid.value
+      if (saved?.tone === 'warn') return false
+      await checkKey()
+      // What saving said stays unless the check found something wrong.
+      if (keySaid.value?.tone !== 'warn') keySaid.value = saved
+      return true
+    } finally {
+      asksOut.value -= 1
+    }
   }
 
   async function removeKey(): Promise<void> {
@@ -162,6 +181,7 @@ export function useProviderKey(
   const keyChecking = ref(false)
   async function checkKey(): Promise<void> {
     if (keyBusy.value) return
+    asksOut.value += 1
     keyBusy.value = true
     keyChecking.value = true
     keySaid.value = null
@@ -179,17 +199,20 @@ export function useProviderKey(
               text: said.reason,
               summary: said.rejected === true ? 'Key refused. Replace it.' : KEY_CHECK_FAILED,
               tone: 'warn',
+              ofTheKey: true,
             }
     } catch (error) {
       keySaid.value = {
         text: readableError(error),
         summary: KEY_CHECK_FAILED,
         tone: 'warn',
+        ofTheKey: true,
       }
     } finally {
       keyBusy.value = false
       keyChecking.value = false
       await readKey()
+      asksOut.value -= 1
     }
   }
 
@@ -206,7 +229,25 @@ export function useProviderKey(
       : KEY_CANNOT_PAY
   })
 
+  /** Something is wrong with the key itself: it can't be read, can't pay, or was refused. */
+  const keyWrong = ref(false)
+  watch(
+    () =>
+      [
+        keyAsking.value,
+        (keyStatus.value?.set === true && !keyStatus.value.inUse) ||
+          keyStatus.value?.rejected === true ||
+          keyRefusedSays.value !== null ||
+          keySaid.value?.ofTheKey === true,
+      ] as const,
+    ([asking, wrong]) => {
+      if (!asking) keyWrong.value = wrong
+    },
+    { immediate: true },
+  )
+
   function cancelKeyEdit(): void {
+    keyPressed.value = null
     keyHasFocus.value = false
     keyDraft.value = ''
     keyEditing.value = false
@@ -217,6 +258,7 @@ export function useProviderKey(
     cancelKeyEdit,
     checkKey,
     checkSpends,
+    keyAsking,
     keyBusy,
     keyCantBeRead,
     keyChecking,
@@ -224,9 +266,11 @@ export function useProviderKey(
     keyEditing,
     keyHasFocus,
     keyInUseSays,
+    keyPressed,
     keyRefusedSays,
     keySaid,
     keyStatus,
+    keyWrong,
     loginBehindTheKey,
     readKey,
     removeKey,
