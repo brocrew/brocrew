@@ -5,7 +5,7 @@ jobs:
   walk:
     runs-on: ubuntu-24.04
     timeout-minutes: 358
-    strategy: { fail-fast: false, matrix: { include: [{ provider: claude, part: asking, scale: 1, rounds: '0', sha: d564b2d92d1b020d9b97437623f3aa82f050dc61 }, { provider: claude, part: asking, scale: 2, rounds: '0', sha: 47dc03c942b08ae3d27f002923c0976555d456d6 }, { provider: codex, part: asking, scale: 1, rounds: '0', sha: d564b2d92d1b020d9b97437623f3aa82f050dc61 }, { provider: codex, part: asking, scale: 2, rounds: '0', sha: 47dc03c942b08ae3d27f002923c0976555d456d6 }] } }
+    strategy: { fail-fast: false, matrix: { include: [] } }
     env: { KIND: every, PROVIDER: '${{ matrix.provider }}', PART: '${{ matrix.part }}', QUEUE: '0', SCALE: '${{ matrix.scale }}', ROUNDS: '${{ matrix.rounds }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
     steps:
       - uses: actions/checkout@v7
@@ -15,8 +15,10 @@ jobs:
         with: { node-version-file: .nvmrc }
       - run: |
           cp -r measure /tmp/measure; git fetch -q origin ${{ matrix.sha }}; git checkout -q ${{ matrix.sha }}; mkdir -p measure; cp /tmp/measure/* measure/; chmod +x measure/servers.sh
+          # the older BroCrew that opens the same workspace: its commit stands where other walks have their rounds
+          if [ '${{ matrix.part }}' = shown ] && [ '${{ matrix.rounds }}' != 0 ]; then git fetch -q origin ${{ matrix.rounds }}; git worktree add -q other ${{ matrix.rounds }}; (cd other && pnpm install --frozen-lockfile 2>&1 | tail -1; pnpm run build 2>&1 | tail -1) > other.log 2>&1 & other=$!; fi
           set -o pipefail; [ '${{ matrix.part }}' != limit ] || export BOX_MEMORY=4g; measure/servers.sh up > servers.log 2>&1 & up=$!
-          pnpm install --frozen-lockfile 2>&1 | tail -2; pnpm run build 2>&1 | tail -2; if ! wait $up; then cat servers.log; exit 1; fi; tail -5 servers.log
+          pnpm install --frozen-lockfile 2>&1 | tail -2; pnpm run build 2>&1 | tail -2; if [ -n "${other:-}" ]; then wait $other || true; tail -3 other.log; fi; if ! wait $up; then cat servers.log; exit 1; fi; tail -5 servers.log
       - run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 > /dev/null || true
           cp measure/walk.mjs apps/desktop/smoke/walk.mjs; mkdir -p shots

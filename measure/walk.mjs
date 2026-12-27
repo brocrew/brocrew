@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|lostthere|asking|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|lostthere|asking|shown|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
@@ -556,6 +556,47 @@ try {
       for (const n of ['H-1', 'N-1', 'S-1']) { await seen('back', n); book(n) }
       await rail(); await say('N-1', 'One more after that.'); await wait(8000); await seen('one more', 'N-1'); book('N-1'); await rail()
       await again('to read it from the record'); await wait(12000); for (const n of ['N-1', 'S-1']) { await seen('read again', n); book(n) } await rail(); there(); await end()
+    }
+    if (PART === 'shown') {
+      // What agents show the person: the lists, the press, a second agent, a deleted file, a server away, and an older BroCrew on the same workspace.
+      const { writeFileSync, unlinkSync, renameSync } = await import('node:fs'), mine = join(root, 'bakery'); mkdirSync(mine, { recursive: true })
+      const file = (name, text) => { writeFileSync(join(mine, name), text); return join(mine, name) }
+      const there = (cmd) => { try { return execFileSync('ssh', ['-o', 'BatchMode=yes', hung, cmd], { encoding: 'utf8', timeout: 20000 }).trim() } catch (e) { return 'FAILED ' + String(e.stderr ?? e).slice(0, 200) } }
+      const watch = () => app.evaluate(({ shell }) => { globalThis.walkOpened = []; shell.openPath = async (path) => { globalThis.walkOpened.push('opened ' + path); return '' }; shell.showItemInFolder = (path) => { globalThis.walkOpened.push('in its folder ' + path) } })
+      const pressed = () => app.evaluate(() => globalThis.walkOpened.splice(0)); await watch()
+      const list = () => page.evaluate(() => window.api.runtime.documents().then((all) => all.map((d) => ({ title: d.title, about: d.about, opens: d.opens, server: d.server, at: d.updatedAt && Math.round((Date.now() - d.updatedAt) / 1000) + ' s ago', in: d.conversations.length, id: d.id })), (e) => 'REFUSED ' + e))
+      const idOf = async (title) => { const all = await list(); return Array.isArray(all) ? all.find((d) => d.title === title)?.id : undefined }
+      const tidy = (t) => t.replace(/\s+/g, ' ').trim(), textsOf = async (sel) => (await page.locator(sel).allInnerTexts().catch(() => [])).map(tidy)
+      const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      const files = async (when) => { await comeBack(); await press('[data-cy=main-tab-files]'); await wait(1500); log('FILES', when, JSON.stringify(await list())); log('FILES TAB', when, '|', JSON.stringify(await textsOf('[data-cy=conversation-files]'))); await shot(`files-${when.replace(/\W+/g, '-')}`); await press('[data-cy=main-tab-conversation]'); await wait(400) }
+      const here_ = async (name, when) => { await go(name); await wait(1200); log('FILES HERE', name, when, '|', JSON.stringify(await textsOf('[data-cy=card-files], [data-cy=session-files], [data-cy=documents-here]'))); log('LINES', name, when, '|', JSON.stringify(await textsOf('[data-cy=document-shown], [data-cy=shown-document], [data-cy=shown-files]'))); await shot(`here-${name}-${when.replace(/\W+/g, '-')}`) }
+      const act = async (name, tool, args, want = /DONE\.|LEFT UNDONE|COULD NOT/) => { await go(name); const before = (await words('[data-cy=transcript]')).split(want).length; await say(name, `JOB ${JSON.stringify({ tool, args })} THEN`); const took = await until(async () => (await words('[data-cy=transcript]')).split(want).length > before, 90); log('AGENT', name, tool, JSON.stringify(args).slice(0, 160), took, '|', (await words('[data-cy=transcript]')).slice(-330)) }
+      const read = async (title) => { const id = await idOf(title); return page.evaluate((id) => window.api.runtime.readResource({ resourceId: id ?? 'doc_none' }).then((r) => JSON.stringify(r).slice(0, 260)), id) }
+      const open_ = async (title) => { await press('[data-cy=main-tab-files]'); await wait(900); const did = await page.evaluate((title) => { const e = [...document.querySelectorAll('[data-cy=conversation-files] button')].find((b) => b.innerText.includes(title) && b.offsetParent); if (!e) return 'no such row'; e.click(); return 'pressed' }, title); await wait(2500); log('PRESS', title, did, '| system', JSON.stringify(await pressed()), '| viewer', JSON.stringify((await textsOf('[data-cy=canonical-document-viewer]')).map((t) => t.slice(0, 300)))); await shot(`press-${title.replace(/\W+/g, '-')}`); await page.keyboard.press('Escape'); await wait(600); await press('[data-cy=main-tab-conversation]') }
+
+      await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto'); await begin('L-2', LOCAL, 'Local two: hello.', 'choose-auto'); await go('L-1')
+      await files('first day'); await here_('L-1', 'first day')
+      const progress = file('progress.md', '# Website progress\n\nThe home page is ready.\n'); file('prices.html', '<title>Prices and opening hours</title><p>Rye 3</p>'); file('oven.zip', 'PK'); file('loaf.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+      await act('L-1', 'find_shown', {}); await act('L-1', 'show_to_person', { target: progress, about: "what's done and what's next" })
+      await files('one shown'); await here_('L-1', 'one shown'); await here_('L-2', 'one shown'); await open_('Website progress')
+      file('progress.md', '# Website progress\n\nThe home page and the weekend menu are ready.\n')
+      await act('L-2', 'find_shown', { words: 'progress' }); await act('L-2', 'show_to_person', { target: progress, what_changed: 'The menu is ready' })
+      await files('shown by a second agent'); await here_('L-2', 'shown by a second agent'); await here_('L-1', 'shown by a second agent'); await open_('Website progress')
+      for (const [target, title] of [[join(mine, 'prices.html')], [join(mine, 'oven.zip'), 'The oven app'], [join(mine, 'loaf.png'), 'A loaf']]) await act('L-1', 'show_to_person', { target, ...(title && { title }) })
+      for (const target of [mine, join(mine, 'none.md'), 'https://bakery.example/menu']) await act('L-1', 'show_to_person', { target })
+      await files('four kinds'); for (const title of ['Prices and opening hours', 'The oven app', 'A loaf']) await open_(title)
+      log('ON THE SERVER', there('printf "# Baking list\\n\\nrye\\n" > ~/w/list.md; head -c 30 /dev/urandom > ~/w/oven.bin; ls -l ~/w'))
+      await act('H-1', 'show_to_person', { target: 'list.md', about: 'what to bake' }); await act('H-1', 'show_to_person', { target: '/home/walk/w/oven.bin' }); await act('H-1', 'find_shown', {}); await act('L-1', 'find_shown', { words: 'bake' })
+      await files('one on the server'); await here_('H-1', 'one on the server'); await open_('Baking list'); await open_('oven.bin'); log('COPIES HERE', execFileSync('bash', ['-c', `find "${join(root, 'data')}" -name 'list.md' | wc -l; ls /tmp | grep -c brocrew-server-file || true`], { encoding: 'utf8' }).trim().replace(/\n/g, ' '))
+
+      renameSync(progress, join(mine, 'moved.md')); await files('moved away'); await here_('L-1', 'moved away'); log('READ MOVED', await page.evaluate(() => window.api.runtime.documents().then((d) => d.length))); renameSync(join(mine, 'moved.md'), progress); await files('came back'); unlinkSync(join(mine, 'oven.zip')); await files('one deleted')
+      log('NETWORK GOES', sh('hit', 'network', hung)); const from = Date.now(); await files('server away'); log('READ, SERVER AWAY', await read('Baking list'), ((Date.now() - from) / 1000).toFixed(1) + 's'); await open_('Baking list'); log('NETWORK BACK', sh('heal', 'network', hung)); await wait(4000)
+      log('CHANGED THERE', there('printf "# Baking list\\n\\nrye, spelt\\n" > ~/w/list.md')); await until(async () => /spelt/.test(await read('Baking list')), 120); await open_('Baking list')
+
+      const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }, ours = appDir
+      await quit(); ({ app, page } = await open()); await watch(); await wait(4000); await go('L-1'); await files('opened again'); await here_('L-1', 'opened again'); await here_('L-2', 'opened again')
+      if (process.env.ROUNDS !== '0') { await quit(); appDir = join(here, 'other/apps/desktop'); ({ app, page } = await open()); await wait(6000); for (const n of ['L-1', 'L-2', 'H-1']) { await go(n); await wait(1500); log('OLDER BROCREW', n, '|', (await main()).slice(-300)) } await shot('older'); await say('L-1', 'Said in the older one.'); await wait(9000); log('OLDER BROCREW ANSWERS', (await main()).slice(-200)); await quit(); appDir = ours; ({ app, page } = await open()); await watch(); await wait(4000); await go('L-1'); await files('back from the older one'); await here_('L-1', 'back from the older one') }
+      await end()
     }
     if (PART === 'detached') {
       // A long command that an agent starts detached on the server: does it outlive a quit, and an update of the server's program?
