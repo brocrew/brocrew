@@ -4,7 +4,7 @@ Downloadable release builds check for updates shortly after launch and once a da
 
 If a check through brocrew.app times out after 60 seconds, encounters a network error or receives a server error (5xx), that check uses GitHub instead. A client error (4xx) or invalid update information stops the check without a GitHub retry.
 
-Turn off **Check automatically** in the menu that opens when you press the workspace name at the bottom of the left rail. With it off, the app starts no new update requests to brocrew.app. Manual **Check** and **Download** still work through GitHub, including for an update offered before you turned the switch off.
+Turn off **Check automatically** in the menu that opens when you press the version number, or **Update to …**, at the bottom of the left rail. With it off, the app starts no new update requests to brocrew.app. Manual **Check** and **Download** still work through GitHub, including for an update offered before you turned the switch off.
 
 No new version of BroCrew downloads or installs until you choose it. An installed plugin can update by itself when BroCrew starts, if the new version has the same publisher and asks for no new access. With automatic checks on, downloads offered through brocrew.app start there. The installed app version is the only query parameter the app adds to requests to brocrew.app. The existing SHA-512 download checks and Windows installer signature checks remain in place. A failed download check prevents installation.
 
