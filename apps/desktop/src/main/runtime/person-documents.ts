@@ -1,5 +1,6 @@
 import { realpath } from 'node:fs/promises'
-import { basename, extname, isAbsolute, posix, resolve, sep } from 'node:path'
+import { basename, extname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
+import { setTimeout as after } from 'node:timers/promises'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { formOfName } from '../../shared/documents'
 import { libraryMatches, libraryWords } from '../../shared/files-library'
@@ -16,6 +17,7 @@ import { documentsHere, isStanding, type DocumentPlace, type Looked } from '../d
 import { expandHome } from '../expand-home'
 import { newDocumentId } from '../ids'
 import { resourceTitle } from '../resources/resource-title'
+import type { ShownLately } from './what-this-app-adds-to-a-turn'
 import {
   MAX_TEXT_RESOURCE_BYTES,
   MOST_BYTES_A_WINDOW_DRAWS,
@@ -41,6 +43,8 @@ interface DocumentsOver {
   server(connection: string): DocumentServer | null
   /** Where a conversation works: its folder if it has one, and its connection when that is a server's. */
   worksIn(conversation: string): { readonly cwd: string; readonly server: string | null }
+  /** Every id a conversation has gone by. */
+  idsOf(conversation: string): readonly string[]
   /** The conversation an id names now; null once it was deleted. */
   conversationNow(id: string): string | null
   /** Writes into a conversation, where it is now. */
@@ -98,6 +102,17 @@ function whatItIs(place: ItsPlace) {
           ? 'folder'
           : 'nowhere'
   return { name, path: place.path, form, opens, server: place.server?.name ?? null }
+}
+
+const MOST_SHOWN_LATELY = 3
+const LATELY_WAITS_MS = 300
+
+/** A path as an agent in this folder writes it: from the folder when it is in there, else whole. */
+function fromIts(cwd: string, place: ItsPlace): string {
+  const inside = (place.server === null ? relative : posix.relative)(cwd, place.path)
+  if (cwd === '' || inside === '' || /^\.\.([\\/]|$)/.test(inside) || isAbsolute(inside))
+    return place.path
+  return isFolder(place) ? inside + place.path.at(-1)! : inside
 }
 
 const filesOf = (server: DocumentServer | null): DocumentPlace => server?.files ?? documentsHere
@@ -298,6 +313,34 @@ export class PersonDocuments {
       return { one, at: last?.at ?? row.addedAt }
     })
     return found.sort((one, other) => other.at - one.at).map(({ one }) => one)
+  }
+
+  /**
+   * What a conversation showed last on the machine it works on, the latest first, for a reminder
+   * to its agent. One that is gone from this computer is left out, unless the disk is slow to say
+   * so: a turn waits for this. Undefined when it could not be read.
+   */
+  async lately(conversation: string): Promise<readonly ShownLately[] | undefined> {
+    try {
+      const { cwd, server } = this.over.worksIn(conversation)
+      const host = server === null ? null : (this.over.server(server)?.host ?? null)
+      const rows = this.over
+        .store()
+        .lately(this.over.idsOf(conversation))
+        .flatMap((id) => this.one(id) ?? [])
+        .filter((row) => (row.server?.host ?? null) === host)
+      if (rows.length === 0) return []
+      const there = await Promise.race([
+        this.standing(rows).then((standing) => standing.map(({ row }) => row)),
+        after(LATELY_WAITS_MS, rows, { ref: false }),
+      ])
+      return there
+        .slice(0, MOST_SHOWN_LATELY)
+        .map((row) => ({ title: row.title, about: row.about, path: fromIts(cwd, row) }))
+    } catch (error) {
+      console.warn(`what ${conversation} showed could not be read: ${errorMessage(error)}`)
+      return undefined
+    }
   }
 
   private one(id: string): Placed | null {

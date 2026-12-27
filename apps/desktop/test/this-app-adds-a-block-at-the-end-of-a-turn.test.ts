@@ -5,7 +5,7 @@ import { GIVEN_WORK_FOOTER } from './lib/given-work-footer'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { readBuiltInSkills, prepareBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -867,6 +867,44 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         store.piecesOwnedBy(worker)[0]!.label,
       )
     })
+
+    it.each(['claude', 'codex'] as const)(
+      'reminds a %s agent of what it showed when that changes, after a compaction and after two hours',
+      async (provider) => {
+        root = realpathSync(root)
+        const pm = await personOpens('pm', provider)
+        const says = (words: string) => theBlockOfATurn(pm, words, window, window)
+        const heading = 'Shown to the person here, latest first:'
+        expect(await says('good morning')).not.toContain(heading)
+        writeFileSync(join(root, 'progress.md'), '# Website progress\n')
+        await host.personDocuments.show(pm, 'progress.md', { about: 'what is next' })
+        const first = await says('thank you')
+        expect(first).toContain(
+          `${heading}\n- Website progress — what is next — progress.md\n` +
+            'If one of these needs a change, change it rather than making another. find_shown lists the rest.',
+        )
+        expect(await says('and now?')).not.toContain(heading)
+        await host.personDocuments.show(pm, 'progress.md', { words: 'Step 2 is done' })
+        expect(await says('go on')).not.toContain(heading)
+        await host.personDocuments.show(pm, 'progress.md', { title: 'The new website' })
+        expect(await says('go on')).toContain('- The new website — what is next — progress.md')
+        started.at(-1)!.simulateCompaction()
+        await waitFor(
+          () => ledger(pm).some((event) => event.type === 'compaction'),
+          'the compaction to be written',
+        )
+        expect(await says('where were we?')).toContain(heading)
+        clock += 2 * 3_600_000 - 60_000
+        expect(await says('still there?')).not.toContain(heading)
+        clock += 120_000
+        expect(await says('good evening')).toContain(heading)
+        // What the person sees of their own message holds none of it.
+        const typed = ledger(pm).flatMap((event) =>
+          event.type === 'user_turn' ? [event.text] : [],
+        )
+        expect(typed.join()).not.toContain(heading)
+      },
+    )
 
     it('distinguishes absent root lines from malformed newest title and status rows', async () => {
       const pm = await personOpens('pm', 'claude', 'auto')
