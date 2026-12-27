@@ -16,7 +16,7 @@ export interface WorkUnderAsked {
   readonly limit: number
 }
 
-export interface WorkUnderRow extends WorkGivenOut {
+interface WorkUnderRow extends WorkGivenOut {
   /** The conversation that holds the piece. */
   readonly holder: string
   /** How many pieces were given straight under this one. */
