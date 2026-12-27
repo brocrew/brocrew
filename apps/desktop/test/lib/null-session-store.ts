@@ -39,6 +39,13 @@ export const NULL_SESSION_STORE: SessionStore = {
     claimToast: () => false,
     clearWake: () => {},
   }),
+  personDocuments: () => ({
+    add: () => {},
+    all: () => [],
+    find: () => undefined,
+    describe: () => {},
+    shown: () => [],
+  }),
   starredLibraryIds: () => new Set(),
   setStarredLibraryId: () => false,
   create: () => {},

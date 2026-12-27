@@ -339,6 +339,10 @@ export function foldEvent(
       endActionsAbout(state, event.piece)
       return
 
+    // Not drawn yet.
+    case 'document_shown':
+      return
+
     /**
      * 🔴 **D-047 · what this conversation gave, from its own end** — written as the give succeeds,
      * before its call answers. ⚑ **It lands on the give's call** ({@link landOutgoing}), so the card
