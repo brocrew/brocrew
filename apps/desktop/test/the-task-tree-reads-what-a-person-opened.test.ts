@@ -16,8 +16,10 @@ interface Piece {
 function world(work: Record<string, Piece[]>, root: string | null = null) {
   const asked: WorkUnderAsked[] = []
   let fails = false
+  let until: Promise<void> | null = null
   const read = vi.fn(async (ask: WorkUnderAsked): Promise<WorkUnder> => {
     asked.push(ask)
+    if (until) await until
     if (fails) throw new Error('fictional failure')
     const level = work[ask.of] ?? []
     const from = level
@@ -77,6 +79,16 @@ function world(work: Record<string, Piece[]>, root: string | null = null) {
     tree,
     work,
     fail: (now: boolean) => (fails = now),
+    /** Holds every answer back until the returned press. */
+    hold(): () => void {
+      let release!: () => void
+      until = new Promise((done) => (release = done))
+      return () => {
+        until = null
+        release()
+      }
+    },
+    setRoot: (piece: string | null) => (root = piece),
   }
 }
 const many = (count: number, ended = false): Piece[] =>
@@ -217,6 +229,53 @@ describe('the tree of given work', () => {
     w.tree.retry('root')
     await w.settle()
     expect(w.tree.levels.value.get('root')!.failed).toBe(false)
+  })
+
+  it('keeps the ended ones folded when an answer about them comes after the press', async () => {
+    const w = world({ root: many(3, true) })
+    w.tree.toggle('root')
+    await w.settle()
+    const release = w.hold()
+    w.tree.toggleEnded('root')
+    await w.settle()
+    w.tree.toggleEnded('root')
+    release()
+    await w.settle()
+    expect(w.tree.levels.value.get('root')!.ended).toBeNull()
+    w.tree.toggleEnded('root')
+    await w.settle()
+    expect(w.names('root', 'ended')).toHaveLength(3)
+  })
+
+  it('stops reading below a row that has left the screen', async () => {
+    const w = world({ root: [{ name: 'a', number: 1 }], a: many(1) })
+    w.tree.toggle('root')
+    await w.settle()
+    w.tree.toggle('a')
+    await w.settle()
+    w.work['root']![0]!.ended = true
+    w.revision.value += 1
+    await w.settle(6_000)
+    expect(w.tree.isOpen('a')).toBe(false)
+    const before = w.asked.length
+    w.revision.value += 1
+    await w.settle(6_000)
+    expect(w.asked.slice(before).map((one) => one.of)).toEqual(['sess_root', 'root'])
+  })
+
+  it('opens the conversation’s own root when it first appears, and never again by itself', async () => {
+    const w = world({ work_root: many(1) })
+    w.fail(true)
+    await w.settle()
+    w.fail(false)
+    w.setRoot('work_root')
+    w.tree.retry(TASK_TREE_TOP)
+    await w.settle()
+    expect(w.names('work_root')).toEqual(['p1'])
+    w.tree.toggle('work_root')
+    w.revision.value += 1
+    await w.settle(6_000)
+    expect(w.tree.isOpen('work_root')).toBe(false)
   })
 
   it('starts folded for another conversation, and drops an answer that comes too late', async () => {
