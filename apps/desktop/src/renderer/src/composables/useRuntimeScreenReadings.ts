@@ -53,6 +53,7 @@ import type { SessionStore } from '../lib/session-store'
 import type SessionLibrary from '../components/SessionLibrary.vue'
 import type SideRail from '../components/SideRail.vue'
 import type { FilesLibraryController } from './useFilesLibrary'
+import type { PersonDocuments } from './usePersonDocuments'
 import type { MainTab } from './useMainTab'
 import type { Surface } from './useSurface'
 import type { TeamProfileGraphController } from './useTeamProfileGraph'
@@ -68,6 +69,7 @@ export function useRuntimeScreenReadings({
   library,
   teamProfileGraph,
   filesLibrary,
+  personDocuments,
   modelLists,
   agentStore,
   persons,
@@ -93,6 +95,7 @@ export function useRuntimeScreenReadings({
   library: Ref<InstanceType<typeof SessionLibrary> | null>
   teamProfileGraph: TeamProfileGraphController
   filesLibrary: FilesLibraryController
+  personDocuments: PersonDocuments
   modelLists: ModelLists
   agentStore: AgentStore
   persons: PersonsQueue
@@ -729,7 +732,7 @@ export function useRuntimeScreenReadings({
     stopListening = whenTheWorldMoves(titlesHear, {
       'starred-conversations': () => void refreshConversationStars(),
       'scheduled-work': () => undefined,
-      documents: () => undefined,
+      documents: () => void personDocuments.refresh(),
       conversations: () => {
         void rail.value?.refreshResumable().then(lookOncePerAnswer)
         void library.value?.reread()
