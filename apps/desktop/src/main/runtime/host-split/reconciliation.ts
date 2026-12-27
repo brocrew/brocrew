@@ -79,6 +79,7 @@ interface ReconciliationHost {
   theResetALimitsCutWaitsFor(provider: Provider, record: CutRecord, readTheWalls?: boolean): number
   theResetItWaitsFor(provider: Provider, account?: string | null): number | null
   unsentCutOf(owner: string): CutRecord | undefined
+  waitsForAMessage(conversation: string): boolean
   wakeReconciliationRecipient(target: string, stillGoes: () => boolean): Promise<boolean>
   whyItNoLongerGoes: HeldQueue['whyItNoLongerGoes']
   workRunningElsewhere(): ReturnType<typeof workRunningElsewhere>
@@ -430,12 +431,16 @@ export class Reconciliation {
             }
           const recovery = this.recoveryForPiece(work, driven, logins)
           const recovering = recovery?.kind === 'recovery-pending'
-          if (recovery !== null && !recovering)
+          if (recovery !== null && !recovering) {
+            const cause = this.host.waitsForAMessage(owner)
+              ? 'cut_off_in_a_row'
+              : folded?.stalledBecause
             issue = {
               kind: recovery.kind,
               since: recovery.since,
-              ...(folded?.stalledBecause == null ? {} : { cause: folded.stalledBecause }),
+              ...(cause == null ? {} : { cause }),
             }
+          }
           const driving =
             recovering ||
             reopening ||
