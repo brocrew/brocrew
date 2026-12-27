@@ -19,10 +19,8 @@
 
 import type { Provider, ProviderCapabilities } from '@brobot2/shared'
 import type { ProviderCapabilityMap } from '../../../shared/runtime-ipc'
+import { ASKS_FIRST, askMeansIn } from '../../../shared/what-ask-does'
 import { platformHere } from './this-computer'
-
-const ASKS_FIRST = 'Asks before acting.'
-const ASKS_OUTSIDE = 'Edits this folder without asking. Asks before most other changes.'
 
 const PLACES = { mac: 'a Mac', windows: 'Windows', server: 'a Linux server' } as const
 
@@ -50,8 +48,10 @@ export function askMeans(
   approvals: ProviderCapabilities['approvals'] | undefined,
   onServer: boolean,
 ): string {
-  const where = onServer ? 'server' : /mac/i.test(platformHere()) ? 'mac' : 'windows'
-  return approvals?.worksInItsFoldersUnasked?.includes(where) ? ASKS_OUTSIDE : ASKS_FIRST
+  return askMeansIn(
+    approvals,
+    onServer ? 'server' : /mac/i.test(platformHere()) ? 'mac' : 'windows',
+  )
 }
 
 /** Describes the selected mode without adding another permission rule. */
