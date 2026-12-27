@@ -33,7 +33,7 @@ describe('provider launch-setting display at the read', () => {
   })
   it.each([
     ['codex', 'darwin', 'Edits this folder without asking. Asks before most other changes.'],
-    ['codex', 'win32', 'Asks before acting.'],
+    ['codex', 'win32', 'Asks for permission when needed. Some commands can run without asking.'],
     ['claude', 'darwin', 'Asks before acting.'],
   ] as const)('says what Ask does for %s on %s', async (provider, platform, words) => {
     world = new F093World()
