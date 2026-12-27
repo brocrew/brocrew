@@ -1917,9 +1917,7 @@ export class RuntimeHost implements LiveHost {
     }
     this.identityKnown.set(session, identity)
     this.limitHold.recordLimitAccount(session)
-    if (identity !== null && identity !== THE_ACCOUNT_READING_FAILED) {
-      this.keepItsLife(session, identity)
-    }
+    if (identity !== THE_ACCOUNT_READING_FAILED) this.keepItsLife(session, identity)
     return identity
   }
 
@@ -1943,12 +1941,13 @@ export class RuntimeHost implements LiveHost {
       return
     }
     const identity = this.identityKnown.get(session)
-    if (identity !== undefined && identity !== null && identity !== THE_ACCOUNT_READING_FAILED) {
+    if (identity !== undefined && identity !== THE_ACCOUNT_READING_FAILED) {
       this.keepItsLife(session, identity)
     }
   }
 
-  private keepItsLife(session: HostedSession, identity: string): void {
+  private keepItsLife(session: HostedSession, identity: string | null): void {
+    if (identity === null && !providerAuthPolicies[session.provider].identity.hasNoAccount) return
     const slot = this.slots.get(session.id)
     if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return
     const begins = this.lifeLaunched.get(session)

@@ -60,6 +60,8 @@ export interface ProviderAuthPolicy {
   readonly renewedNotice: string | null
   readonly identity: {
     readonly waitsForAccount: boolean
+    /** No account exists to name; an unnamed or unreadable account does not qualify. */
+    readonly hasNoAccount?: true
     /** Undefined means that this life has not answered yet. */
     launch(handle: IdentityHandle): IdentityFact | undefined
     /** Never waits or infers an account from a credential. */
