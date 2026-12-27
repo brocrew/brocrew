@@ -261,3 +261,45 @@ it.each([
     await page.viewport(1200, 808)
   }
 })
+
+it('keeps a short desktop name and its edit pencil beside long conversation details', async () => {
+  await page.viewport(860, 840)
+  try {
+    const title = ref('New bakery notes')
+    const Fixture = defineComponent({
+      setup: () => () =>
+        h(SessionHeader, {
+          session: META,
+          status: 'idle',
+          facets: { doing: 'idle' },
+          identity: {
+            conversation: META.sessionId,
+            address: 'W1.123.456.789.101.112',
+            title: title.value,
+            author: { kind: 'person' },
+          },
+          rename: vi.fn(),
+        }),
+    })
+    const shown = mount(Fixture, {}, { width: 620, height: 250 })
+    shown.host.style.flexDirection = 'column'
+    await nextTick()
+
+    const edit = shown.q('conversation-title-rename')
+    const words = edit.querySelector<HTMLElement>('.title-words')!
+    const pencil = edit.querySelector<HTMLElement>('.title-edit-mark')!
+    expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth)
+
+    title.value = 'Bakery opening hours and the weekend menu for the Market Street shop'
+    await nextTick()
+    expect(words.scrollWidth).toBeGreaterThan(words.clientWidth)
+    expect(pencil.getBoundingClientRect().right).toBeLessThanOrEqual(
+      edit.getBoundingClientRect().right,
+    )
+    expect(pencil.getBoundingClientRect().width).toBeGreaterThan(0)
+    await page.getByRole('button', { name: `Rename ${title.value}` }).click()
+    expect(document.activeElement).toBe(shown.q('conversation-title-input'))
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
