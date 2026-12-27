@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { randomBytes } from 'node:crypto'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import {
+  connectPersonPluginControl,
+  servePersonPluginControl,
+} from '../src/main/plugins/lifecycle/person-control'
+import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
 import { PluginPackageVault } from '../src/main/plugins/lifecycle/vault'
 import type { LifecycleOptions } from '../src/main/plugins/lifecycle/types'
 import { parsePluginManifest, type PluginManifest } from '../src/main/plugins/package-schema'
@@ -312,6 +318,72 @@ describe.skipIf(process.platform === 'win32')('plugin update while nothing runs 
     ])
     expect(f.state.inspect().pending).toBeNull()
     expect(warned).toHaveBeenCalledTimes(1)
+  })
+
+  it('is listed as updating while its update runs, and as unfinished once that got stuck', async () => {
+    const f = await installed()
+    await f.fetched()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { runtime } = f.opts
+    const hanging = deferred<never>()
+    hanging.promise.catch(() => {})
+    const service = await f.restart({
+      runtime: {
+        ...runtime,
+        start: async (input) => ({
+          ...(await runtime.start(input)),
+          ready: () => hanging.promise,
+        }),
+      },
+    })
+    const key = randomBytes(32).toString('hex')
+    const host = await servePersonPluginControl({
+      root: f.root,
+      key,
+      controller: service,
+      read: async () => null,
+    })
+    const settings = await connectPluginSettings({
+      path: host.path,
+      personKey: key,
+      root: f.root,
+      target: f.opts.target,
+      catalogue: { bytes: f.next.bytes },
+      projection: projection(f.events).sink,
+      propose: () => {},
+    })
+    // An app from before this reason existed asks without naming it.
+    const older = await connectPersonPluginControl({
+      path: host.path,
+      key,
+      handle: async () => true,
+    })
+    try {
+      await older.call({ kind: 'attach', workspaceId: projection().sink.workspaceId })
+      const card = async () => (await settings.displayCatalogue!()).cards[0]
+      await vi.waitFor(async () =>
+        expect(await card()).toMatchObject({ installed: true, unavailableReason: 'updating' }),
+      )
+      expect(await older.call({ kind: 'list-display' })).toMatchObject({
+        cards: [{ installed: true, unavailableReason: 'operation-pending' }],
+      })
+      // The new release fails, and so does going back: the update stays unfinished.
+      f.state.abort = () => {
+        throw new Error('fictional write failure')
+      }
+      hanging.reject(new Error('fictional failed start'))
+      await vi.waitFor(async () =>
+        expect(await card()).toMatchObject({
+          installed: true,
+          unavailableReason: 'operation-pending',
+        }),
+      )
+      expect(f.state.inspect().pending).not.toBeNull()
+    } finally {
+      await settings.close()
+      older.close()
+      await host.close()
+    }
   })
 
   it.each([

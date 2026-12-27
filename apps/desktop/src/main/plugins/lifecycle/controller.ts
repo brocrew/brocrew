@@ -306,6 +306,11 @@ export class PluginLifecycleController {
       const names = new Set([...releases.map((one) => one.id), ...state.guardIds])
       return {
         evidence: this.options.state.installationEvidence(),
+        // The plugin whose update runs now, not one whose unfinished update is only tried again.
+        updating:
+          state.pending?.request.consent.action === 'update' && !this.retrying
+            ? this.pluginWork.ids().find((id) => id === state.pending?.next?.pluginId)
+            : undefined,
         cards: [...names].sort().map((id) =>
           pluginCard(id, activations, releases, state.pending, {
             options: this.options,
