@@ -191,7 +191,7 @@ interface QueuedDeliveriesHost {
   emitOurs(session: HostedSession, message: RuntimeEventMessage): void
   rememberLedgerOrdinal(session: HostedSession, ordinal: number): void
   restoreArchiveForNewWork(owner: string): (() => void) | null
-  theWorldMoved(what: 'work' | 'conversations'): void
+  theWorldMoved(what: 'work' | 'conversations' | 'persons'): void
   writeIntoItsLedger(sessionId: string, row: WorkSentEvent): void
   now(): number
   slots(): ReadonlyMap<string, SessionSlot>
@@ -479,6 +479,13 @@ export class QueuedDeliveries {
         still.map(({ queued }) => queued),
         error,
       )
+      if (!(error instanceof TurnInProgress)) {
+        const cut = still.find(({ queued }) => queued.authorship.appNotice === 'a-turn-the-app-cut')
+        if (cut !== undefined && cut.queued.continuationSendFailed !== true) {
+          cut.queued.continuationSendFailed = true
+          this.host.theWorldMoved('persons')
+        }
+      }
       if (!(error instanceof TurnInProgress) && !session.itsSignInMovedOn) {
         const failure = theProviderLostIt(error) ? 'missing-session' : 'handoff-unconfirmed'
         // The end of the refused turn can arrive after the refusal and free the queue again. A
