@@ -2,7 +2,12 @@ import type { AgentState as OneState } from '../../../shared/agent-state-contrac
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
-import type { AgentIdentity, CreatedSession } from '../../../shared/runtime-ipc'
+import type {
+  AgentIdentity,
+  CreatedSession,
+  RevealResult,
+  SessionPathTarget,
+} from '../../../shared/runtime-ipc'
 import type { AgentFacets } from '../lib/agent-state'
 import { agentPanel, type AgentPanel } from '../lib/agent-panel'
 import type { TranscriptState } from '../lib/transcript'
@@ -26,6 +31,8 @@ export interface AgentPanelSources {
   readonly named: () => WorkThatNamesIt | null
   readonly cast: () => CastReading | null
   readonly identities: () => readonly AgentIdentity[] | null
+  /** The screen's door to show a path in Finder — absent, Open folder is not offered. */
+  readonly revealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** Select another agent (a sub agent's card) — the right panel's own `openConversation`. */
   readonly openConversation?: (conversation: string) => void
 }
@@ -42,6 +49,7 @@ export interface AgentPanelActs {
   /** Open one of the panel's popups. The card calls these rather than writing its prop's refs. */
   openTasks(): void
   openContext(): void
+  showLatest(): void
 }
 
 export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
@@ -68,6 +76,10 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
       named: sources.named(),
       cast: sources.cast(),
       identities: sources.identities(),
+      forest: cast.forest.value,
+      railSays: cast.railSays.value,
+      processMemory: cast.processMemory.value,
+      memoryUnmeasured: cast.memoryUnmeasured.value,
       now: minute.value,
     }),
   )
@@ -83,6 +95,10 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     },
     openContext: () => {
       contextDialogOpen.value = true
+    },
+    showLatest: () => {
+      const latest = panel.value.latest
+      if (latest !== null) sources.navigate?.(latest.itemId)
     },
   }
 }

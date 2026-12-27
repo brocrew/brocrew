@@ -6,11 +6,11 @@ import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { createTranscript } from '../../src/renderer/src/lib/transcript'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
-import type { KeptFile } from '../../src/shared/runtime-ipc'
 import { META, drawerProps, mount, unmountAll, visible } from './harness'
 import { idlePanel, OWNER } from './sub-agents-idle-fixture'
 import { memoryStorage } from './memory-storage'
 import { drawnReady } from './drawn'
+import { aDocument, withDocuments } from './person-documents.fixture'
 
 const KEY = 'brobot2.cardRunningNowChoice'
 const viewport = { width: innerWidth, height: innerHeight }
@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(async () => {
   unmountAll()
   vi.unstubAllGlobals()
-  screenFacts().update({ reading: null, railSays: null, cardFiles: null })
+  screenFacts().update({ reading: null, railSays: null })
   if (chatTheme === null) document.documentElement.removeAttribute('data-chat-theme')
   else document.documentElement.setAttribute('data-chat-theme', chatTheme)
   await page.viewport(viewport.width, viewport.height)
@@ -35,37 +35,24 @@ afterEach(async () => {
 
 function panel() {
   const scene = idlePanel(1)
-  const file: KeptFile = {
-    resourceId: 'fictional-map-notes',
-    name: 'map-notes.md',
-    title: 'Map notes',
-    form: 'markdown',
-    bytes: 240,
-    role: 'made',
-    keptAt: 1800000000000,
-    sha256: 'b'.repeat(64),
-    addedBy: { conversation: OWNER, name: 'Map editor', identity: 'map-editor' },
-    piece: 'fictional-map-task',
-    label: 'W95',
-    pieceTitle: 'Read the map',
-  }
   screenFacts().update({
     reading: scene.reading,
     railSays: scene.rail(),
-    cardFiles: { conversation: OWNER, files: [file], answered: true },
   })
   const state = createTranscript()
   state.background.running = [{ id: 'map-check', kind: 'shell', description: 'Check the map' }]
   mount(IconSprite, {})
-  return mount(
+  const { Host } = withDocuments(
     SessionDrawer,
-    drawerProps({
-      session: { ...META, sessionId: OWNER },
-      state,
-      identities: scene.identities,
-    }),
-    { width: 400, height: 1400 },
+    () =>
+      drawerProps({
+        session: { ...META, sessionId: OWNER },
+        state,
+        identities: scene.identities,
+      }),
+    async () => [aDocument({ id: 'doc_map', conversations: [OWNER] })],
   )
+  return mount(Host, {}, { width: 400, height: 1400 })
 }
 
 it('keeps the running count on a saved fold and leaves agent information visible', async () => {

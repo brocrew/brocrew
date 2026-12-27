@@ -51,6 +51,7 @@ import {
   isRedline,
   percentText,
 } from '../lib/context-meter'
+import { usePersonDocuments } from '../composables/usePersonDocuments'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 import type { PanelEntry, SessionPanel as SessionPanelView } from '../lib/session-panel'
 import type { PlanItem } from '../lib/transcript'
@@ -58,6 +59,7 @@ import { isVisibleIn } from '../lib/transcript-mode'
 import { briefsOf } from '../lib/piece-briefs'
 
 import HumanAnswerDialog from './HumanAnswerDialog.vue'
+import MarkdownWords from './MarkdownWords.vue'
 import type { CastTask } from '../lib/working-together'
 import type { AgentPanelActs } from '../composables/useAgentPanel'
 import type { ConversationModelPick } from '../composables/useConversationModelPick'
@@ -130,7 +132,7 @@ const props = defineProps<{
   /** ⚑ The card that fills the panel: parts 1–2 stay, part 3 and the slot scroll. */
   scrolls?: boolean
   /**
-   * Pass the facts and actions folded by `useAgentPanel` together: run strip and task counts. When absent, draw none of them.
+   * Pass the facts and actions folded by `useAgentPanel` together: folder, run strip and task counts. When absent, draw none of them.
    */
   agent?: AgentPanelActs
   /**
@@ -153,7 +155,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   navigate: [itemId: string]
   openConversation: [conversation: string]
-  /** ⚑ **UI-002 · show this file** — the surface above opens it, by its id. */
+  /** Show this document — the surface above opens it, by its id. */
   openDocument: [resourceId: string]
   openBook: [profileSlug: string]
   /** ⚑ **the person answered the confirm** — sent up as the Context popup sends it. */
@@ -187,6 +189,14 @@ function openThePicker(event: MouseEvent, at: 'model' | 'effort'): void {
   const button = event.currentTarget
   if (button instanceof HTMLElement) picker.value?.openedFrom(button, at)
 }
+const workspace = computed(() => props.agent?.panel.value.workspace ?? null)
+const personDocuments = usePersonDocuments()
+const documents = computed(
+  () =>
+    personDocuments?.documents.value?.filter((one) =>
+      one.conversations.includes(props.conversation ?? ''),
+    ) ?? [],
+)
 const counts = computed(() => props.agent?.panel.value.taskCounts ?? null)
 const taskPage = useConversationTaskPage(
   () => props.fromPane?.taskPageSource,
@@ -612,6 +622,62 @@ const sections = computed(() => {
         :read="props.fromPane?.jobsRead !== false"
         @navigate="emit('navigate', $event)"
       />
+
+      <!-- The documents this conversation showed the person; without one there is no box. -->
+      <CardSection
+        v-if="documents.length > 0"
+        class="card-files"
+        icon="#i-file"
+        :count="documents.length"
+        fold="brobot2.cardFilesFolded"
+        data-cy="card-files"
+      >
+        <template #title>Files here</template>
+        <FileRows
+          class="card-documents"
+          :files="documents"
+          :can-open="props.fromPane?.canOpenDocument === true"
+          collection="here"
+          @open-document="emit('openDocument', $event)"
+        />
+      </CardSection>
+
+      <!-- Show generated images after open work so pending actions remain first. Each tile contains the image, filename and file kind, with the generation prompt in its title. Use Images for generated pictures and Files for artifacts kept on work. -->
+      <CardSection
+        v-if="props.panel.assets.length > 0"
+        class="card-images"
+        icon="#i-image"
+        :count="props.panel.assets.length"
+        data-cy="panel-assets"
+      >
+        <template #title>Images</template>
+        <ul class="tiles">
+          <li v-for="asset in props.panel.assets" :key="asset.key">
+            <button
+              class="tile"
+              type="button"
+              data-cy="panel-asset"
+              :data-item="asset.itemId"
+              :title="asset.prompt ? `Open this image — ${asset.prompt}` : 'Open this image'"
+              @click="emit('openAsset', asset)"
+            >
+              <span class="thumb" aria-hidden="true">
+                <svg v-if="unloaded.has(asset.key)" class="icon"><use href="#i-image" /></svg>
+                <img
+                  v-else
+                  :src="assetUrl(asset.path)"
+                  alt=""
+                  loading="lazy"
+                  @error="unloaded = new Set(unloaded).add(asset.key)"
+                />
+              </span>
+              <span class="tile-name" :title="asset.name">{{ asset.name }}</span>
+              <span class="tile-kind">Image</span>
+            </button>
+          </li>
+        </ul>
+      </CardSection>
+      <slot />
     </div>
   </div>
 </template>

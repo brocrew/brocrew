@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { useOpenDocument } from '../composables/useOpenDocument'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { namesADocument, type PersonDocument } from '../../../shared/person-documents'
 import OverlayHost from './OverlayHost.vue'
 import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
-import type { ResourceDrawer, ResourceReader, ResourceRevealer } from '../lib/opening-a-document'
+import {
+  aSurfaceMayOpenADocument,
+  type ResourceDrawer,
+  type ResourceReader,
+  type ResourceRevealer,
+} from '../lib/opening-a-document'
+import { usePersonDocuments } from '../composables/usePersonDocuments'
+import type { KeptFile, ResourceDrawing, ResourceReading } from '../../../shared/runtime-ipc'
 
 /** Shared by every surface that opens a resource: mount it and call `open`. */
 const props = defineProps<{
@@ -22,7 +30,55 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: [] }>()
 
-const { showing, open, close: clear } = useOpenDocument(props)
+const reading = ref<{
+  scope: string | undefined
+  resourceId: string
+  result: ResourceReading
+  file: KeptFile | null
+  /** Null unless the read is a picture or PDF and `draw` was given. */
+  drawing: ResourceDrawing | null
+} | null>(null)
+
+/** ⚑ Which open is the latest, so an answer that lands after a later press is dropped. */
+let opens = 0
+
+const showing = computed(() =>
+  reading.value !== null && reading.value.scope === props.scope ? reading.value : null,
+)
+
+const documents = usePersonDocuments()
+/** The document on show; its row may leave the lists while it is open. */
+const shown = shallowRef<PersonDocument | null>(null)
+
+watch(
+  () => props.scope,
+  () => {
+    opens++
+    reading.value = null
+  },
+)
+
+/**
+ * Scope is captured before the await, so a late read is not shown on the surface it lands on.
+ */
+async function open(resourceId: string, file: KeptFile | null = null): Promise<void> {
+  const row = documents?.find(resourceId) ?? null
+  if (row !== null && row.opens !== 'preview') return documents?.openOutside(row)
+  const read = props.read
+  if (!aSurfaceMayOpenADocument(read)) return
+  const scope = props.scope
+  const asked = ++opens
+  const result = await read(resourceId)
+  const draw = props.draw
+  const drawn =
+    result.ok && result.text === null && (result.form === 'image' || result.form === 'pdf')
+  const drawing = drawn && draw !== undefined ? await draw(resourceId) : null
+  if (asked !== opens) return
+  // A document whose file is gone leaves the lists as well.
+  if (namesADocument(resourceId)) void documents?.refresh()
+  shown.value = row
+  reading.value = { scope, resourceId, result, file, drawing }
+}
 
 function close(): void {
   clear()
@@ -49,6 +105,7 @@ defineExpose({ open, close })
       :resource-id="showing.resourceId"
       :result="showing.result"
       :file="showing.file"
+      :title="shown?.title"
       :drawing="showing.drawing"
       :reveal="props.reveal"
       @close="close"

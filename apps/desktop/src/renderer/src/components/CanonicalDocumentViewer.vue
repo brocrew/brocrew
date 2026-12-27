@@ -8,11 +8,13 @@ import type {
   ResourceReveal,
 } from '../../../shared/runtime-ipc'
 import type { DocumentForm } from '../../../shared/documents'
+import { namesADocument } from '../../../shared/person-documents'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { FORM_WORD, whereFrom } from '../lib/files-kept'
 import { sizeWords } from '../../../shared/byte-words'
 import type { ResourceRevealer } from '../lib/opening-a-document'
+import { DOCUMENT_GONE } from '../lib/person-documents'
 import { copyPressed } from '../composables/useMessagePaths'
 import { escaped } from '../lib/named-in-a-reply'
 import { copyPathMarkup } from '../lib/the-paths-a-message-names'
@@ -76,6 +78,8 @@ const props = defineProps<{
    * the read itself says.
    */
   file?: KeptFile | null
+  /** The title of a document in the person's Files, which has no row of kept work. */
+  title?: string
 }>()
 
 /** ⚑ The row's facts — only while it names the file this panel read. */
@@ -85,6 +89,8 @@ const told = computed(() => {
     ? file
     : null
 })
+
+const heading = computed(() => told.value?.title ?? props.title)
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -106,6 +112,8 @@ const REFUSAL: Record<string, string> = {
   'no-such-resource': 'This app is not keeping a file with that id.',
   'no-store': 'No saved-file store available.',
   unreadable: "Couldn't read this file.",
+  gone: DOCUMENT_GONE,
+  'server-unavailable': 'Server unavailable. Try again.',
 }
 
 /** Truthful fallback when this window received no supported preview. */
@@ -124,7 +132,7 @@ const NOT_DRAWN: Readonly<Record<DocumentForm, string>> = {
 const notDrawnSays = computed((): string | null => {
   const drawing = props.drawing ?? null
   if (drawing === null || drawing.ok) return null
-  const finder = props.reveal !== undefined
+  const finder = finderOffered.value
   const kind = props.result.ok && props.result.form === 'pdf' ? 'a PDF' : 'an image'
   switch (drawing.reason) {
     case 'too-large':
@@ -153,7 +161,10 @@ const refusal = computed(() => {
   const result = props.result
   if (!result.ok)
     return {
-      text: REFUSAL[result.reason] ?? 'That file could not be opened.',
+      text:
+        result.reason === 'no-such-resource' && namesADocument(shownId.value ?? '')
+          ? DOCUMENT_GONE
+          : (REFUSAL[result.reason] ?? 'That file could not be opened.'),
       cy: 'canonical-document-refusal',
     }
   if (result.text !== null || drawnFile.value !== null) return null
@@ -161,7 +172,13 @@ const refusal = computed(() => {
   // rather than drawing an empty file.
   return notDrawnSays.value
     ? { text: notDrawnSays.value, cy: 'canonical-document-undrawn' }
-    : { text: NOT_DRAWN[result.form], cy: 'canonical-document-not-drawn' }
+    : {
+        // BroCrew keeps no copy of a file an agent showed, so nothing is said of saving.
+        text: namesADocument(result.resourceId)
+          ? 'No preview for this file.'
+          : NOT_DRAWN[result.form],
+        cy: 'canonical-document-not-drawn',
+      }
 })
 
 /**
@@ -176,7 +193,7 @@ const finderOffered = computed(
   () =>
     props.reveal !== undefined &&
     shownId.value !== undefined &&
-    (props.result.ok || props.result.reason === 'unreadable'),
+    (props.result.ok ? !props.result.server : props.result.reason === 'unreadable'),
 )
 
 /** What the last Show in Finder said, when it has something to say. */
@@ -244,8 +261,8 @@ const notes = computed(() =>
           {{ result.name }}
         </summary>
         <!-- ⚑ **UI-002 · the file's title, first** (`07` §3) — its first heading, or its name. -->
-        <strong v-if="told" class="title" data-cy="canonical-document-title" :title="told.title">{{
-          told.title
+        <strong v-if="heading" class="title" data-cy="canonical-document-title" :title="heading">{{
+          heading
         }}</strong>
         <!-- ⚑ **The FILE's name, its kind and size, and the id.** The path is not drawn, only
              copied by Copy path; the id is what a person can quote back into a conversation. -->
@@ -256,9 +273,14 @@ const notes = computed(() =>
           <span data-cy="canonical-document-kind"
             >{{ FORM_WORD[result.form] }} · {{ sizeWords(result.bytes) }}</span
           >
-          <span class="id" data-cy="canonical-document-id">{{ result.resourceId }}</span>
+          <span
+            v-if="!namesADocument(result.resourceId)"
+            class="id"
+            data-cy="canonical-document-id"
+            >{{ result.resourceId }}</span
+          >
         </p>
-        <strong v-else class="name">File</strong>
+        <strong v-else-if="!heading" class="name">File</strong>
         <!-- ⚑ **UI-002 · who, for which piece, and when** — the row's; a read alone does not say. -->
         <p v-if="told" class="from" data-cy="canonical-document-from">
           {{ whereFrom(told) }} ·
@@ -297,12 +319,7 @@ const notes = computed(() =>
       />
     </div>
     <!-- 🔴 D-032 · a kept picture or PDF, drawn by the one component that may: see its docblock. -->
-    <KeptFileDrawing
-      v-else-if="drawnFile"
-      :class="{ 'fit-container': fillContainer }"
-      :drawing="drawnFile"
-      :finder="reveal !== undefined"
-    />
+    <KeptFileDrawing v-else-if="drawnFile" :drawing="drawnFile" :finder="finderOffered" />
   </DocumentViewerFrame>
 </template>
 

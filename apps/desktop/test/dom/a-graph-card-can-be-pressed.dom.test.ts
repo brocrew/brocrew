@@ -178,10 +178,10 @@ describe('a card on the Graph can be pressed', () => {
     await pressAt(more)
     expect(more.getAttribute('aria-expanded')).toBe('true')
     expect(opened).toEqual([])
-    // ⚑ The file count: the Files tab, at W1.5, and no agent selected.
+    // ⚑ The file count: the files attached to W1.5, and no agent selected.
     const count = ana.querySelector<HTMLElement>('[data-cy="forest-task-files"]')!
     await pressAt(count)
-    expect(m.q('main-tab-files').getAttribute('aria-selected')).toBe('true')
+    expect(visible(m.q('attachments-back'))).toBe(true)
     expect(opened).toEqual([])
     // ⛔ …and neither showed the right panel, as a press on a card does.
     expect(band).toEqual([])
