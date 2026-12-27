@@ -742,7 +742,7 @@ export class WindowReadEngine {
         )
         // A piece given to a conversation new to the level touches only the asked piece's holder of
         // all the ids this read can name.
-        const holder = store.workById(query.piece)?.owner
+        const holder = query.level === 'under' ? store.workById(query.of)?.owner : query.of
         result = {
           kind: 'work-under',
           level,
