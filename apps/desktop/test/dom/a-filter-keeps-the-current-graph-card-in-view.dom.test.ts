@@ -11,11 +11,19 @@ import { mount, unmountAll, type Mounted } from './harness'
 
 afterEach(unmountAll)
 
-/** A root with these numbered children, as one time filter answers it. */
+const upTo = (count: number, from = 0) => Array.from({ length: count }, (_, i) => from + i)
+
+/**
+ * A root with these numbered children, as one time filter answers it, and a line of four more
+ * under it, so the tree is wider than the drawing.
+ */
 function family(kids: readonly number[], window: ForestWindow): ForestView {
   const rows = [
     conv('sess_root', null),
     ...kids.map((kid) => conv(`sess_kid${String(kid)}`, 'sess_root')),
+    ...upTo(4).map((deep) =>
+      conv(`sess_deep${String(deep)}`, deep === 0 ? 'sess_root' : `sess_deep${String(deep - 1)}`),
+    ),
   ]
   const reading = readingOf(rows, { is: 'the-tree-of', conversation: 'sess_root', window })
   return {
@@ -23,8 +31,6 @@ function family(kids: readonly number[], window: ForestWindow): ForestView {
     reading: { reading, loaded: rows.length, expected: rows.length, complete: true },
   }
 }
-const upTo = (count: number, from = 0) => Array.from({ length: count }, (_, i) => from + i)
-
 const box = (m: Mounted, id: string) => m.q(`forest-row-${id}`).getBoundingClientRect()
 async function settled() {
   for (let i = 0; i < 4; i += 1) await forestDrawn()
@@ -55,15 +61,15 @@ it('opens a large tree at its left edge when the first card is the current one',
   const { m, inView } = await draw(family(upTo(40), 'day'), 'sess_root')
   const pane = m.q('forest-rows').getBoundingClientRect()
   expect(inView('sess_root')).toBe(true)
-  expect(box(m, 'sess_root').left - pane.left).toBeLessThan(pane.width / 4)
+  expect(box(m, 'sess_root').left - pane.left).toBeLessThan(40)
 })
 
 describe('another time filter on the Graph', () => {
-  it('keeps the current card where it stood when cards come in above it', async () => {
+  it('keeps the current card where it stood when cards come in around it', async () => {
     const { m, view, inView } = await draw(family(upTo(40, 100), 'day'), 'sess_kid120')
     expect(inView('sess_kid120')).toBe(true)
     const before = box(m, 'sess_kid120')
-    view.value = family([...upTo(30), ...upTo(40, 100)], 'week')
+    view.value = family([...upTo(30), ...upTo(40, 100), ...upTo(30, 200)], 'week')
     await settled()
     const after = box(m, 'sess_kid120')
     expect(Math.abs(after.top - before.top)).toBeLessThan(2)
