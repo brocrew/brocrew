@@ -274,14 +274,19 @@ const tailParts = computed(() =>
       <template v-if="props.form === 'full'">
         <small
           v-if="props.row.address"
-          :title="[props.row.address, addressProviderWord].filter(Boolean).join(' · ')"
-          >Conversation
-          <span :data-cy="props.cy.address">{{ props.row.address }}</span>
-          <template v-if="addressProviderWord">
-            · <template v-if="props.row.addressServer">{{ props.row.addressServer }}</template
-            ><ProviderLabel v-else :provider="props.row.addressProvider!"
-          /></template>
-          <template v-if="props.row.namedByYou"> · Named by you</template>
+          class="row-address"
+          :class="{ 'on-a-server': props.row.addressServer }"
+          :title="
+            [props.row.address, addressProviderWord, props.row.namedByYou ? 'Named by you' : null]
+              .filter(Boolean)
+              .join(' · ')
+          "
+          ><span class="address-and-place"
+            ><span class="address" :data-cy="props.cy.address">{{ props.row.address }}</span
+            ><span v-if="addressProviderWord" class="address-place">
+              · <template v-if="props.row.addressServer">{{ props.row.addressServer }}</template
+              ><ProviderLabel v-else :provider="props.row.addressProvider!" /></span></span
+          ><span v-if="props.row.namedByYou"> · Named by you</span>
         </small>
         <MarkdownWords
           v-for="piece in props.row.pieces ?? []"
@@ -333,6 +338,33 @@ const tailParts = computed(() =>
 }
 .row-title-line > strong {
   min-width: 0;
+}
+/* On this computer the address is whole and the line ends where it must. On a server the server's name
+   keeps up to 60% of the line and a long address gives way to it. Who named it is drawn only where all
+   of it fits: it wraps to a second line, which isn't shown. */
+.rail-copy > small.row-address.on-a-server {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  height: 1lh;
+  white-space: pre;
+}
+.on-a-server > .address-and-place {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.on-a-server .address,
+.on-a-server .address-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.on-a-server .address {
+  min-width: 0;
+}
+.on-a-server .address-place {
+  max-width: 60cqi;
+  flex: none;
 }
 /* A mark beside the title: a word in a small box, with a dot where its tone has a colour. */
 /* In a list's own card the status line wraps rather than cuts: each part keeps its place, the
