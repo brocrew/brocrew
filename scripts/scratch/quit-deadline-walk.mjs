@@ -213,7 +213,8 @@ async function renderer(app) {
   return cdp
 }
 
-for (const scenario of ['idle', 'long', 'reader-stall', 'database-stall']) {
+for (const scenario of ['reader-boundary-one', 'reader-boundary-two']) {
+  const mode = 'reader-boundary'
   const root = mkdtempSync(join(tmpdir(), 'bbqt-'))
   const data = join(root, 'd')
   const first = join(root, 'initial')
@@ -224,19 +225,19 @@ for (const scenario of ['idle', 'long', 'reader-stall', 'database-stall']) {
   let firstApp
   let nextApp
   try {
-    firstApp = await launch(root, data, first, scenario, join(folder, 'initial.log'))
+    firstApp = await launch(root, data, first, mode, join(folder, 'initial.log'))
     const cdp = await renderer(firstApp)
     await picture(cdp, folder, 'before-quit')
     row.seed = marker(first, 'seeded')
     writeFileSync(join(first, 'begin'), '')
     row.began = await until(() => marker(first, 'begun'), 20_000, 'committed fixture messages')
-    if (scenario !== 'idle') {
+    if (mode === 'reader-boundary') {
       row.reading = await until(() => marker(first, 'reading'), 20_000, 'the SQLite transaction')
     }
     writeFileSync(join(first, 'first-quit'), '')
     row.first = await until(() => marker(first, 'first-quit'), 4_000, 'the first quit request')
-    if (scenario === 'reader-stall') {
-      await pause(22_000)
+    if (mode === 'reader-boundary') {
+      await pause(300)
       row.aliveAfterOneQuit = firstApp.outcome() === null
       if (row.aliveAfterOneQuit) {
         await Promise.race([picture(cdp, folder, 'first-quit-still-waiting'), pause(1_500)])
@@ -250,6 +251,7 @@ for (const scenario of ['idle', 'long', 'reader-stall', 'database-stall']) {
     }
     row.exit = await until(firstApp.outcome, 35_000, 'the built app to exit')
     row.readResult = marker(first, 'read-result')
+    row.forcedEnter = marker(first, 'forced-enter')
     row.fatal = firstApp.output().match(/FATAL ERROR: .+/g) ?? []
     row.quitPhases = firstApp
       .output()
@@ -260,6 +262,8 @@ for (const scenario of ['idle', 'long', 'reader-stall', 'database-stall']) {
         ),
       )
     desktopPicture(folder, 'desktop-after-exit')
+    await pause(2_000)
+    desktopPicture(folder, 'desktop-after-exit-later')
     row.firstReap = firstApp.reap()
     firstApp = null
     row.beforeReopen = ledger(data)
@@ -268,6 +272,17 @@ for (const scenario of ['idle', 'long', 'reader-stall', 'database-stall']) {
     await pause(2_000)
     await picture(next, folder, 'after-reopen')
     row.afterReopen = ledger(data)
+    await next.evaluate(`const later = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Later.')
+      later?.click()
+      return true`)
+    await pause(500)
+    row.openedHeld =
+      await next.evaluate(`const row = document.querySelector('[data-cy="open-session-quit-walk-held"], [data-cy="open-starred-quit-walk-held"]')
+      row?.click()
+      return Boolean(row)`)
+    await pause(1_000)
+    await picture(next, folder, 'held-after-reopen')
+
     writeFileSync(join(reopen, 'first-quit'), '')
     row.reopenExit = await until(nextApp.outcome, 20_000, 'the reopened app to quit')
   } catch (error) {

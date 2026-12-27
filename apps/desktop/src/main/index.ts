@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { closeStartedHostAfterFailedStart } from './failed-start-cleanup'
 import { createMemoryJournalLifetime } from './memory-journal-lifetime'
 import { withWorkerMemory } from './worker-memory'
@@ -973,7 +974,12 @@ const lifetime = createAppLifetime({
     }
     if (!updates?.finishQuit()) app.quit()
   },
-  exit: (code) => app.exit(code),
+  exit: (code) => {
+    const walk = process.env.SCRATCH_QUIT_WALK
+    if (walk && process.env.SCRATCH_QUIT_MODE === 'reader-boundary')
+      writeFileSync(join(walk, 'forced-enter.json'), JSON.stringify({ at: Date.now() }))
+    app.exit(code)
+  },
   armLastResort: armTheLastResort,
   log: (message, error) => {
     sayAtOnce(error === undefined ? message : `${message} ${inspect(error)}`)

@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { observeDatabaseMemory } from '../database-memory'
 import '../worker-memory'
@@ -97,6 +97,19 @@ if (parentPort !== null) {
       const walk = process.env.SCRATCH_QUIT_WALK
       if (walk && session === 'quit-walk-history') {
         writeFileSync(join(walk, 'reading.json'), JSON.stringify({ at: Date.now() }))
+        if (process.env.SCRATCH_QUIT_MODE === 'reader-boundary') {
+          // Return from the SQL statement just as Electron enters forced exit. The walk holds
+          // one native call at the boundary so that an exit can meet in-flight SQLite work.
+          db.function('scratch_quit_hold', () => {
+            const idle = new Int32Array(new SharedArrayBuffer(4))
+            const until = Date.now() + 50_000
+            while (!existsSync(join(walk, 'forced-enter.json')) && Date.now() < until)
+              Atomics.wait(idle, 0, 0, 10)
+            Atomics.wait(idle, 0, 0, 80)
+            return 1
+          })
+          db.prepare('SELECT scratch_quit_hold()').get()
+        }
         if (process.env.SCRATCH_QUIT_MODE === 'reader-stall') {
           // Keep the already-started transaction in one native SQLite statement. This is an
           // injected stall, so it cannot be interpreted as the duration of a real transcript.
