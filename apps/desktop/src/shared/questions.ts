@@ -2,14 +2,8 @@ import type { PersistedEventInfo, TranscriptEvent } from './conversation-events'
 import type { RequestRoutedEvent } from './question-contracts'
 import type {
   AboutWork,
-  AboutWorkIs,
   ActionAsked,
   ActionFile,
-  ChainHop,
-  ChainReading,
-  EscalationChain,
-  EscalationLink,
-  LedgerWalkKind,
   OfferedAnswer,
   QuestionFiles,
   QuestionRecipient,
@@ -136,7 +130,7 @@ export function whereItWent(event: RequestRoutedEvent): WhereARequestWent {
  * Whether a routing row reads as its writers write one: the request's id, where it went, a refusal
  * as words when it carries one, and — where it went to the parent or to an agent the asker named —
  * who that is. ⚑ Only a request that went to a person may name no conversation: one raised where
- * nobody spawned the asker. ⛔ The one check {@link deriveRoutedRequests} folds a routing by, so a
+ * nobody spawned the asker. ⛔ The one check {@link routedRequestsFold} folds a routing by, so a
  * routing every reader leaves out is one a counted reader counts.
  */
 function aWellFormedRouting(event: RequestRoutedEvent): boolean {
@@ -220,6 +214,12 @@ export function whatTheAskerOffered(raised: RaisedQuestion | undefined): Offered
   return { part: part.id, options }
 }
 
+export interface RoutedRequestsFold {
+  add(entry: PersistedEventInfo, notWellFormed?: (ordinal: number) => void): void
+  /** The answer so far; adding more rows afterwards does not change it. */
+  answer(): readonly RoutedRequest[]
+}
+
 /**
  * 🔴 **One session's ledger folded into the requests it raised.**
  *
@@ -278,24 +278,6 @@ export function whatTheAskerOffered(raised: RaisedQuestion | undefined): Offered
  * left out and told to `notWellFormed` by its ordinal, so a counted reader knows it did not read
  * every request — never folded into one whose destination or answerer is a guess.
  */
-export function deriveRoutedRequests(
-  askedBy: string,
-  entries: Iterable<PersistedEventInfo>,
-  notWellFormed?: (ordinal: number) => void,
-  checkState?: (state: readonly unknown[], complete?: boolean) => void,
-): readonly RoutedRequest[] {
-  const fold = routedRequestsFold(askedBy, checkState)
-  for (const entry of entries) fold.add(entry, notWellFormed)
-  return fold.answer()
-}
-
-/** {@link deriveRoutedRequests} that can be carried on: more rows added later give the answer a whole fold of all of them would. */
-export interface RoutedRequestsFold {
-  add(entry: PersistedEventInfo, notWellFormed?: (ordinal: number) => void): void
-  /** The answer so far; adding more rows afterwards does not change it. */
-  answer(): readonly RoutedRequest[]
-}
-
 export function routedRequestsFold(
   askedBy: string,
   checkState?: (state: readonly unknown[], complete?: boolean) => void,
@@ -491,7 +473,7 @@ export function routedRequestsFold(
 
 /**
  * ⚑ **D-019 · the row types a conversation's two wait reads select** — `selectRoutedRequestEvents`'
- * (the rows {@link deriveRoutedRequests} folds) and `selectQuestionsRaised`' (`user_input_request`
+ * (the rows {@link routedRequestsFold} folds) and `selectQuestionsRaised`' (`user_input_request`
  * and `question_asked`), both in `db/session-store.ts`. ⛔ Three lists say the same words: this one
  * and the two statements. ⚑ `status` is not here: {@link aWaitIsReadFrom} asks its state.
  */
@@ -520,7 +502,7 @@ const WHAT_THE_WAIT_READS_SELECT: ReadonlySet<TranscriptEvent['type']> = new Set
  * select and fold, so the answer they gave before it was written may not be the answer now.
  *
  * ⚑ **A `status` counts only when it ends the provider** (`ended` | `errored`): the statement selects
- * every status, and {@link deriveRoutedRequests}' one status arm acts on those two alone — so a
+ * every status, and {@link routedRequestsFold}' one status arm acts on those two alone — so a
  * turn's `working` and `idle` move nothing it folds.
  */
 export function aWaitIsReadFrom(event: TranscriptEvent): boolean {
@@ -614,22 +596,6 @@ export function aPersonOwesAnAnswerIn(requests: readonly RoutedRequest[]): boole
 }
 
 /**
- * ⛔ **What each {@link AboutWorkIs} means, for a surface that has to say something** — the
- * exhaustive table that makes a fourth member a compile error rather than a blank.
- *
- * ⚑ **The row carries the WORD and the surface carries the sentence**, so a fourth member cannot
- * reach a person as an empty line.
- *
- * ⚠️ **The first member's sentence names no label**, because the label is on the arm and only a
- * surface holding it can say `W1.2` — see `PersonsQueue.vue`, where all three are drawn.
- */
-export const ABOUT_WORK_SAYS: Readonly<Record<AboutWorkIs, string>> = {
-  'the-asker-named-it': 'The conversation that asked said which piece of work this is about.',
-  'named-work-nothing-answers-to': "Related work couldn't be found.",
-  'nothing-recorded-it': 'Nothing this app records says which piece of work this is about.',
-}
-
-/**
  * 🔴 **The ONE fold from *a piece a row named* to *which work, and why that answer*** (474).
  *
  * ⛔ **The WORK is read before the word**: the arm that carries work is chosen because work was
@@ -659,7 +625,7 @@ export const NOTHING_NAMED_THE_WORK: AboutWork = { is: 'nothing-recorded-it' }
  *
  * ⚑ **A take-back or a close COUNTS them** — the questions it ends with the piece, in the words it
  * answers with (`591`'s repair; the ending itself is folded from the take-back or close row,
- * {@link deriveRoutedRequests}). ⚠️ **The composition READS them** —
+ * {@link routedRequestsFold}). ⚠️ **The composition READS them** —
  * `WhatAConversationIsWaitingOn.answers`, so a piece whose question is open says
  * `waiting-on-an-answer` rather than `stalled`.
  *
@@ -706,247 +672,4 @@ export function openQuestionsByWork(
     else held.push(request)
   }
   return byWork
-}
-
-/**
- * ⛔ **The bound the walk refuses at**, and the answer to *"is a cycle impossible or refused?"* —
- * **refused**, and here.
- *
- * ⚠️ **A cycle is also unreachable today, and saying so is not the same as guarding.** A
- * conversation's parent is written exactly once, inside `createTx`, in the same transaction as the
- * row's INSERT; the child's id is minted before its slot is reserved so a give cannot name an
- * existing conversation as the child; no re-parent path exists; and `ancestorsOf`'s own CTE bounds
- * at 64 while `maxDepth` defaults to 6. ⛔ **All four of those are properties of code that could
- * change, and a walk that relied on them would hang rather than refuse when one did** — which is the
- * judgement `ancestorsOf`' bound already records.
- *
- * ⚑ **8 rather than 64**, because this walks a chain of conversations that are waiting on each other
- * and `maxDepth` defaults to 6: a chain of eight is already past the default, and a bound that is
- * reachable only by a defect should be small enough that the defect is obvious.
- */
-export const CHAIN_HOP_LIMIT = 8
-
-/**
- * 🔴 **Walk up from the conversation that asked, and say who owes what** (398).
- *
- * ⛔ **A fold, not a stored string.** `394` routed the questions and `396` gave a parent a reader for
- * them; the chain is those rows read transitively, and nothing here is written down anywhere.
- *
- * ⚠️ **The lookup is handed in rather than reached for**, which is what keeps this module free of a
- * database exactly as {@link deriveRoutedRequests} is. `openQuestionOf` answers *"is this
- * conversation itself waiting on an answer from ITS parent?"* — one open, parent-routed request, or
- * null.
- *
- * ⛔ **`seen` is the cycle refusal and {@link CHAIN_HOP_LIMIT} is the backstop**, and they are not
- * redundant: `seen` catches a loop, the limit catches a chain that is merely absurd. Either one
- * leaves `endsWithAPerson` false, because what the walk found was not an ending.
- *
- * ## 🔴 474 · `seen` held CONVERSATIONS and REQUEST IDS in one set, and that was a defect
- *
- * ⛔ **A provider's request id is session-local and this walk crosses conversations.** Codex's is a
- * JSON-RPC `RequestId` rendered by `requestKey` as `number:1` for the first server request of every
- * connection, so two conversations blocked on their first question both carry `number:1`; Claude's
- * is an SDK `toolUseID`, *"unique per tool call and scoped to the turn that raised them"*. ⚠️ **So
- * `seen.has(next.requestId)` compared two ids minted in two different namespaces**, and a parent
- * whose open question happened to share a descendant's id was refused as a CYCLE — the walk stopped,
- * `endsWithAPerson` went false, and the queue drew *"the chain above this could not be followed"*
- * over a chain that was perfectly followable. 🔴 `463` F2, on the reader nobody had looked at.
- *
- * ⛔ **The half is REMOVED rather than re-keyed**, and that is the honest version. Keyed by
- * `(conversation, request)` it could never fire: `openQuestionOf(cursor.parent)` answers with a
- * request whose `askedBy` IS `cursor.parent`, so a repeated pair implies a repeated conversation and
- * the line above has already returned. ⚑ A conjunct no input can make fail is not carrying a rule
- * (`a-line-no-mutation-can-kill-is-not-carrying-its-rule`); the conversation set is the rule, and it
- * is the one that was always doing the work.
- */
-export function escalationChain(
-  from: RoutedRequest,
-  openQuestionOf: (sessionId: string) => RoutedRequest | null,
-): EscalationChain {
-  // 🔴 **611 · a question addressed to a PERSON has no hop above it** (HO-088 §2.3).
-  //
-  // ⛔ **The walk asks *who owes this answer*, and for an addressed question the answer is the
-  // person from the first link on.** ⚠️ Walking to `parent` anyway would draw *"Ali waiting on
-  // Ada, Ada waiting on you"* about a question Ada was never asked and is not waiting on — a chain
-  // that names a conversation as an answerer this app did not ask, which is exactly the sentence
-  // {@link decisionReading} exists rather than to print.
-  //
-  // ⚑ **And it is that reader's argument, not a new one**: *"a request refused entry to the
-  // channel was ALWAYS a person's and no parent ever had a chance to answer it."* `HO-088` §2
-  // adds a second way for that to be true, and the walk has to honour both.
-  const links: EscalationLink[] = [
-    {
-      waiting: from.askedBy,
-      requestId: from.requestId,
-      on: from.went.to === 'a-person' ? null : from.parent,
-    },
-  ]
-  if (from.went.to === 'a-person') return { links, endsWithAPerson: true }
-  const seen = new Set<string>([from.askedBy])
-  let cursor = from
-  while (links.length < CHAIN_HOP_LIMIT) {
-    // ⚑ **611 · a conversation nobody spawned ends the walk at the person** — see
-    // {@link RoutedRequest.parent}. ⛔ It is the ordinary ending and not a refusal: there is no
-    // hop above a top-level conversation, so nothing above it is unknown.
-    const next = cursor.parent === null ? null : openQuestionOf(cursor.parent)
-    // ⚑ **The ordinary ending**: the conversation that owes the answer is not itself blocked, so it
-    // is the one a person has to move.
-    if (next === null) return { links, endsWithAPerson: true }
-    // ⛔ **A CONVERSATION seen twice is a cycle**, and it is refused rather than walked — see the
-    // docblock for why the request id is no longer asked the same question.
-    if (seen.has(next.askedBy)) return { links, endsWithAPerson: false }
-    seen.add(next.askedBy)
-    links.push({ waiting: next.askedBy, requestId: next.requestId, on: next.parent })
-    cursor = next
-  }
-  return { links, endsWithAPerson: false }
-}
-
-/**
- * 🔴 **Read the chain into named hops** (401), with the same `name` the sentence is given.
- *
- * ⚠️ **`endsWithAPerson` alone does not settle it.** An empty `links` is unreachable from
- * {@link escalationChain} and still legal in the type, and the sentence has always refused to print
- * *"you"* for one — so the `undefined` check is the second conjunct here exactly as it was there.
- */
-export function chainReading(
-  chain: EscalationChain,
-  name: (sessionId: string) => string,
-): ChainReading {
-  // ⚑ **611 · a link that owes nobody is already the person's hop** — see {@link EscalationLink.on}.
-  const hops: ChainHop[] = chain.links.map((link) => ({
-    waiting: name(link.waiting),
-    on: link.on === null ? null : name(link.on),
-  }))
-  const last = chain.links[chain.links.length - 1]
-  if (chain.endsWithAPerson && last !== undefined) {
-    // ⛔ **611 · nothing is appended when the last link already ends at the person.** ⚠️ The push
-    // exists to turn *"X waiting on Y"* into a chain that says what Y owes; a link whose `on` is
-    // null has no Y, and appending would have called `name(null)`. ⚑ `unfollowable` stays false:
-    // the walk ENDED, which is what that field is about.
-    if (last.on !== null) hops.push({ waiting: name(last.on), on: null })
-    return { hops, unfollowable: false }
-  }
-  return { hops, unfollowable: true }
-}
-
-/**
- * 🔴 **The chain as a sentence a person reads** (398) — HO-007 criterion 11's evidence line.
- *
- * ⛔ **The names are handed in.** A conversation has no title column; to a person it is its agent's
- * name (R41, since `734` — the basename of its working directory before) and to an agent it is its
- * agent's name and the piece it owns (D-016 · commit 7 · R3 — `sess_<uuid>` before), and which of
- * those a surface wants is the surface's business. ⚑ This owns the SHAPE of the sentence so two
- * surfaces cannot render one chain two ways.
- *
- * ⚠️ **`waiting on you` is appended only when the walk ENDED.** A chain that was refused says so
- * instead — printing *"you"* after a cycle would name a person as the answerer on the strength of a
- * walk that never reached them.
- *
- * ⚑ **A join of {@link chainReading} since `401`, and not a second walk.** The bytes it produces are
- * unchanged; what changed is that the surface drawing hops and the surface printing the line are
- * reading one derivation, which is the property `398`'s own note claimed for `links` and could not
- * deliver because links carry no names.
- */
-export function chainSentence(chain: EscalationChain, name: (sessionId: string) => string): string {
-  return readingSentence(chainReading(chain, name))
-}
-
-/**
- * 🔴 **A reading, joined into the line a person reads** (403) — lifted out of {@link chainSentence}
- * unchanged, because a second population now renders one.
- *
- * ⛔ **The JOIN is what both populations share, and the WALK is what they do not.** An escalated
- * question is a walk up the parents; a request only a person can settle never travelled and has
- * exactly one hop. ⚑ Giving the second its own sentence function would be two spellings of
- * *"X waiting on Y"*, free to disagree the day either is reworded — which is the drift
- * {@link chainReading} was extracted at `401` to make impossible one layer up.
- *
- * ⚠️ **`waiting on you` is still the null hop and never a name.** See {@link ChainHop.on}: an agent
- * — or a working folder — called `you` must not be able to impersonate the person.
- */
-export function readingSentence(reading: ChainReading): string {
-  const clauses = reading.hops.map((hop) => `${hop.waiting} waiting on ${hop.on ?? 'you'}`)
-  if (reading.unfollowable) clauses.push('and the chain above that could not be followed')
-  return clauses.join(', ')
-}
-
-/**
- * 🔴 **The chain for something that never travelled: one hop, and it ends at you** (403, from
- * `402` F1).
- *
- * ⛔ **A permission has no middle, whatever the depth.** A question may travel — worker to PM to a
- * person — because knowledge escalates; authority does not, so a request refused entry to the
- * channel was ALWAYS a person's and no parent ever had a chance to answer it. ⚠️ **So the walk is
- * not shortened here; there is no walk.** Rendering a PM link for one would name a conversation as
- * an answerer that this app has refused, by rail, to ask.
- *
- * ⚑ **`unfollowable` is false and that is a fact rather than a default.** The walk is not *stopped*
- * — a cycle or {@link CHAIN_HOP_LIMIT} — it is complete in one step, so a surface may print
- * *"you"* after it. See {@link ChainReading.unfollowable} for the state this is not.
- *
- * ⚠️ **A chain of one is still a chain** (`401` §2), which is why this returns a reading rather
- * than a bare name: the surface that draws hops and the surface that prints the line read one
- * derivation for both populations.
- */
-export function decisionReading(
-  /** 🔴 **The conversation that is waiting**, by id (403's shape, one argument narrower). */
-  askedBy: string,
-  name: (sessionId: string) => string,
-): ChainReading {
-  return { hops: [{ waiting: name(askedBy), on: null }], unfollowable: false }
-}
-
-/**
- * 🔴 **What each walk COVERS, in words a person reads** — `448`'s reach sentences, one axis over.
- *
- * ⛔ **Each sentence is about the WALK and never about what it found.** A count is what it found;
- * this is the question that produced it, which is the half `rows.length` can never supply. ⚑ Same
- * rule `448` stated for its own: *each sentence says what the LIST is, never what the caller
- * may do about it.*
- *
- * ⚠️ **The generation clause is in every sentence that read a ledger, and it is the one narrowing
- * they share.** `routedRequestsOfSession`, `piecesOfSession` and `selectDigestWindow` all read the
- * ACTIVE generation — *"a superseded projection's rows are
- * garbage, not history"* — so a row that exists only in a projection this app has replaced is not
- * counted. ⛔ Leaving it out would make *"whole workspace"* the strongest claim in the app and a
- * false one.
- *
- * 🔴 **466 · the forest's sentence carries it too.** Its rows are conversations, and the generation
- * cannot remove one of those — but each conversation's open work is folded through `piecesOfSession`
- * at `activeGeneration(sessionId)`, so a conversation whose piece rows live only in a replaced
- * projection is drawn with NO open work beside it. ⛔ The narrowing lands one field in, on `work`,
- * and the sentence says so.
- */
-export const WALK_COVERS: Readonly<Record<LedgerWalkKind, string>> = {
-  'every-conversation-that-routed':
-    'Every conversation in this app that has ever routed a request was read: no window, no page and no limit narrowed it. Only each conversation’s live projection is read, so a request that exists solely in one this app has replaced is not counted.',
-  'one-window-over-every-agents-conversation':
-    'Every conversation one of this app’s agents holds was read, and from each one only the rows stamped inside the window you chose: no page and no limit narrowed it further. Only each conversation’s live projection is read, so a row that exists solely in one this app has replaced is not counted.',
-  // The clause about a parent outside the reading keeps the picture honest: the tree is short at
-  // the top, which is the end a person would not notice.
-  'every-conversation-this-app-placed':
-    'Every conversation in this reading was read: the window or tree you chose, and the conversations above them that connect them. A drawn conversation whose parent is outside the reading says so rather than pointing at nothing. A conversation no agent of this app holds is in no forest and is counted separately. Only each conversation’s live projection is read, so work that exists solely in one this app has replaced is not drawn beside it.',
-  'every-conversation-this-one-gave-work-to':
-    'Every conversation this one has ever given work to was read, whether or not anything is still open in it: no window, no page and no limit narrowed it. Only each of those conversations’ live projections is read, so work that exists solely in one this app has replaced is not counted.',
-  // ⛔ **The one sentence in this table that promises nothing about a ledger, because this walk
-  // opens none** — see this word's own entry.
-  'every-conversation-this-one-spawned':
-    'Every conversation this app recorded as started by this one was read, whether or not this app is still running it: no window, no page and no limit narrowed it. No conversation’s record was opened, so nothing here is folded from a transcript.',
-  'every-piece-of-work-this-one-was-given':
-    'This conversation’s own record was read whole for the work it was given, whoever gave it: no window, no page and no limit narrowed it. Only its live projection is read, so work that exists solely in one this app has replaced is not counted.',
-  'every-conversation-that-holds-work': 'Every conversation that holds work, including roots.',
-  'every-conversation-that-was-given-work':
-    'Every conversation in this app that another conversation has ever given work to was read, whichever one gave it: no window, no page and no limit narrowed it. Only each conversation’s live projection is read, so work that exists solely in one this app has replaced is not counted.',
-  // ⛔ **"the last month" is a SPELLING of `PROVIDER_WALL_LOOKBACK_MS` and not a second opinion
-  // about it** — `a-wall-he-finds-out-about.test.ts` §1 pins the two against each other, which is
-  // this repository's own device for a constant that cannot be imported without a cycle (331).
-  // ⚑ The generation clause every sentence above carries is deliberately absent; see this word's
-  // own entry in `LEDGER_WALK_KINDS` for why it would be false here.
-  'every-provider-wall-recently-recorded':
-    'Every conversation in this app was read, and from all of them together the moments a provider reported a limit inside the last month: no page narrowed it. A wall whose window has already reset is not counted, and neither is one this app recorded before that stretch began.',
-  'no-such-conversation':
-    'Nothing was read, because this app holds no conversation by that id. An empty list here is a statement about the id that was asked for and not about what anybody spawned or was given.',
-  'no-ledger':
-    'Nothing was read, because this app has no ledger open. An empty list here is a statement about this app and not about what is waiting on you.',
 }

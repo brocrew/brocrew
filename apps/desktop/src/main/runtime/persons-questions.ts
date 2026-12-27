@@ -6,14 +6,16 @@ import type { SessionStore } from '../db/session-store'
 import {
   REQUEST_IS_OPEN,
   aboutTheWork,
+  aPersonsSince,
+  whatTheAskerOffered,
+} from '../../shared/questions'
+import {
   chainReading,
   chainSentence,
   decisionReading,
   escalationChain,
-  aPersonsSince,
   readingSentence,
-  whatTheAskerOffered,
-} from '../../shared/questions'
+} from './question-chains'
 import type {
   CardNobodyHolds,
   LedgerWalk,

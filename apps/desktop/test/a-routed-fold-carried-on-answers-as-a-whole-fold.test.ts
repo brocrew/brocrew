@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { deriveRoutedRequests, routedRequestsFold } from '../src/shared/questions'
+import { routedRequestsFold } from '../src/shared/questions'
+import { deriveRoutedRequests } from './helpers/derive-routed-requests'
 
 /**
  * A kept routed fold is carried forward by the rows written after it, however long the ledger is,

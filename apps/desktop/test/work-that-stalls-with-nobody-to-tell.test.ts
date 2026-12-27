@@ -7,7 +7,7 @@ import type { AgentToolset } from '@brobot2/runtime'
 import { createSessionStore } from '../src/main/db/session-store'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { WALK_COVERS } from '../src/shared/questions'
+import { WALK_COVERS } from '../src/shared/ledger-walk'
 import {
   stalledWithACause,
   stalledWorkKey,

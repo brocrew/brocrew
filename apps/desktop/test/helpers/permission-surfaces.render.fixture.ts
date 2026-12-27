@@ -18,7 +18,7 @@ import {
 } from '../../src/renderer/src/lib/persons-queue'
 import type { SessionRecord } from '../../src/renderer/src/lib/session-record'
 import type { LedgerWalk, PersonsDecision } from '../../src/shared/question-contracts'
-import { decisionReading, readingSentence } from '../../src/shared/questions'
+import { decisionReading, readingSentence } from '../../src/main/runtime/question-chains'
 import { decode, escapeRegExp, shown } from './rendered-markup.render.fixture'
 
 /** The moment these tests' cards are raised at. */

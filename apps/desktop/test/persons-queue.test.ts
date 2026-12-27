@@ -19,7 +19,7 @@ import {
   decisionReading,
   escalationChain,
   readingSentence,
-} from '../src/shared/questions'
+} from '../src/main/runtime/question-chains'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import { everythingOverTheWire } from './lib/the-wire'
 import { ACTIVITY_READ_EVERY_MS } from '../src/renderer/src/lib/recent-activity'

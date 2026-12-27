@@ -26,13 +26,13 @@ import { RuntimeHost } from './helpers/test-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { REQUEST_IS_OPEN } from '../src/shared/questions'
+import { deriveRoutedRequests } from './helpers/derive-routed-requests'
 import {
   CHAIN_HOP_LIMIT,
-  REQUEST_IS_OPEN,
   chainSentence,
-  deriveRoutedRequests,
   escalationChain,
-} from '../src/shared/questions'
+} from '../src/main/runtime/question-chains'
 import { callOn } from './helpers/call-tool'
 import { ProviderDouble } from './lib/provider-double'
 

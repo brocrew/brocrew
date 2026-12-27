@@ -12,12 +12,8 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
 import { distil } from '../src/main/runtime/digest'
-import {
-  ABOUT_WORK_SAYS,
-  NOTHING_NAMED_THE_WORK,
-  aboutTheWork,
-  escalationChain,
-} from '../src/shared/questions'
+import { NOTHING_NAMED_THE_WORK, aboutTheWork } from '../src/shared/questions'
+import { escalationChain } from '../src/main/runtime/question-chains'
 import { derivePieces } from '../src/shared/tasks'
 import { openWorkOf, workNamed } from '../src/shared/piece-called'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
@@ -269,7 +265,6 @@ describe('what a request is about, and whose it is', () => {
 
       expect(rowFor('req_ghost').about).toEqual({ is: 'named-work-nothing-answers-to' })
       expect(rowFor('number:1').about).toEqual({ is: 'nothing-recorded-it' })
-      expect(new Set(Object.values(ABOUT_WORK_SAYS)).size).toBe(3)
     })
 
     it('a question about work that has since been handed back ends with it, and its record still names the piece', () => {
