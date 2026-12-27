@@ -169,6 +169,8 @@ describe('the viewer, opened from either entrance (067)', () => {
   it('shows the file at its own name, on paper, with the whole prompt', async () => {
     const html = await render(ImageViewer, { path: PATH, prompt: PROMPT })
     expect(html).toContain('data-cy="image-viewer"')
+    expect(html).toContain('viewer-frame')
+    expect(html.match(/data-cy="close-overlay"/g)).toHaveLength(1)
     expect(html).toContain('exec-297ad8c6.png')
     expect(html).toContain(`src="${ASSET_SCHEME}://`)
     expect(html).toContain('data-cy="viewer-prompt"')
