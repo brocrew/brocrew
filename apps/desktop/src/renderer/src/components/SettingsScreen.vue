@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { tabDestination } from '../lib/tab-destination'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import TabStrip from './TabStrip.vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
 import type { Provider, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import type { ProviderLimitsView } from '../lib/persons-queue'
@@ -143,17 +143,6 @@ async function openPlugins(): Promise<void> {
   await nextTick()
   document.getElementById('settings-tab-plugins')?.focus()
 }
-
-async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void> {
-  const at = tabs.value.findIndex((item) => item.id === current)
-  const next = tabDestination(event.key, at, tabs.value.length)
-  if (next === null || next < 0) return
-  event.preventDefault()
-  const parent = (event.currentTarget as HTMLElement).parentElement
-  emit('update:tab', tabs.value[next]!.id)
-  await nextTick()
-  parent?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
-}
 </script>
 
 <template>
@@ -164,23 +153,16 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
       ></span>
       <h1>Settings</h1>
     </header>
-    <div class="settings-tabs" role="tablist" aria-label="Settings sections">
-      <button
-        v-for="item in tabs"
-        :key="item.id"
-        :id="`settings-tab-${item.id}`"
-        type="button"
-        role="tab"
-        :aria-selected="activeTab === item.id"
-        :aria-controls="`settings-panel-${item.id}`"
-        :tabindex="activeTab === item.id ? 0 : -1"
-        :data-cy="`settings-tab-${item.id}`"
-        @click="emit('update:tab', item.id)"
-        @keydown="tabKey($event, item.id)"
-      >
-        {{ item.label }}
-      </button>
-    </div>
+    <TabStrip
+      class="settings-tabs"
+      :model-value="activeTab"
+      :tabs="tabs"
+      label="Settings sections"
+      :tab-id="(one) => `settings-tab-${one}`"
+      :panel-id="(one) => `settings-panel-${one}`"
+      cy="settings-tab-"
+      @update:model-value="(one) => emit('update:tab', one)"
+    />
     <div
       v-if="activeTab === 'providers'"
       id="settings-panel-providers"
@@ -454,31 +436,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
   height: var(--icon-display);
 }
 .settings-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  flex: none;
-  gap: var(--space-12);
   margin: 0 var(--space-24);
-  border-bottom: var(--border-width) solid var(--line);
-}
-.settings-tabs button {
-  min-height: 40px;
-  margin-bottom: calc(-1 * var(--border-width));
-  padding: 0 var(--space-3);
-  border: 0;
-  border-bottom: var(--border-accent-width) solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-}
-.settings-tabs button[aria-selected='true'] {
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-.settings-tabs button:focus-visible {
-  outline: var(--border-accent-width) solid var(--accent);
-  outline-offset: var(--space-1);
 }
 .settings-content {
   display: flex;
