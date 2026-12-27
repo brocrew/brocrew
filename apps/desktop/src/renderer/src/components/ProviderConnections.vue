@@ -13,6 +13,8 @@ import {
   watch,
 } from 'vue'
 import ConnectionEditor from './ConnectionEditor.vue'
+import ProviderAddMenu from './ProviderAddMenu.vue'
+import { useProviderAddMenu } from '../composables/useProviderAddMenu'
 import { onAServer, type Provider, type ProviderConnection } from '@brobot2/shared'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
@@ -257,26 +259,8 @@ const addable = computed(() =>
   ),
 )
 const keyKind = computed(() => kinds.value.find(takesAKey))
-const menuOpen = ref(false)
-const menuRoot = ref<HTMLElement | null>(null)
-const menuItems = (): HTMLButtonElement[] => [
-  ...(menuRoot.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ??
-    []),
-]
-watch(
-  menuOpen,
-  (open) => {
-    if (!open) return
-    menuItems()[0]?.focus()
-    // Focus brings only the first choice into view; low in a small window the rest stay hidden.
-    menuRoot.value?.querySelector('[role="menu"]')?.scrollIntoView({ block: 'nearest' })
-  },
-  { flush: 'post' },
-)
-function menuLeft(event: FocusEvent): void {
-  const to = event.relatedTarget
-  if (to instanceof Node && !menuRoot.value?.contains(to)) menuOpen.value = false
-}
+const addMenu = useProviderAddMenu()
+
 /** The control that adds a connection, wherever the list stands. */
 function focusAdd(): void {
   root.value
@@ -284,9 +268,6 @@ function focusAdd(): void {
     ?.focus()
 }
 function add(kind: ConnectionKindView): void {
-  // The sheet gives focus back to what had it: this button outlasts the menu.
-  menuRoot.value?.querySelector('button')?.focus()
-  menuOpen.value = false
   if (runsOnSignIn(kind)) emit('signIn')
   else openSheet(kind)
 }
@@ -340,30 +321,6 @@ watch(
   },
   { flush: 'post' },
 )
-function menuKey(event: KeyboardEvent): void {
-  if (!menuOpen.value) return
-  const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
-  if (by !== 0) {
-    event.preventDefault()
-    const items = menuItems()
-    const at = items.indexOf(document.activeElement as HTMLButtonElement)
-    // From Add connection itself, Down starts at the first item and Up at the last.
-    const next = at < 0 ? (by > 0 ? 0 : items.length - 1) : (at + by + items.length) % items.length
-    items[next]?.focus()
-    return
-  }
-  if (event.key !== 'Escape') return
-  event.stopPropagation()
-  menuOpen.value = false
-  menuRoot.value?.querySelector<HTMLButtonElement>('button')?.focus()
-}
-function outside(event: Event): void {
-  if (event.target instanceof Node && !menuRoot.value?.contains(event.target))
-    menuOpen.value = false
-}
-onMounted(() => document.addEventListener('pointerdown', outside))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
-
 const chosenId = ref<string | null>(null)
 const selected = computed(
   () => rows.value.find((row) => row.id === chosenId.value) ?? rows.value[0] ?? null,
@@ -506,35 +463,14 @@ function status(row: ConnectionView): string {
             <ConnectionStatusBadge :status="standing(row)" />
           </button>
         </li>
-        <li ref="menuRoot" class="add-anchor" @keydown="menuKey" @focusout="menuLeft">
-          <button
-            type="button"
-            class="row add"
-            data-cy="connection-add"
-            aria-haspopup="menu"
-            :aria-expanded="menuOpen"
-            :disabled="props.missing && addable.every(needsTheProgram)"
-            @click="menuOpen = !menuOpen"
-          >
-            + Add connection
-          </button>
-          <div v-if="menuOpen" class="add-menu" role="menu">
-            <button
-              v-for="kind in addable"
-              :key="kind.id"
-              type="button"
-              role="menuitem"
-              :data-cy="`connection-add-${kindMark(kind)}`"
-              :disabled="needsTheProgram(kind)"
-              @click="add(kind)"
-            >
-              {{ kind.label }}
-            </button>
-            <button v-if="localLater" type="button" role="menuitem" disabled>
-              Local address · later
-            </button>
-          </div>
-        </li>
+        <ProviderAddMenu
+          :menu="addMenu"
+          :kinds="addable"
+          :needs-program="needsTheProgram"
+          :disabled="props.missing && addable.every(needsTheProgram)"
+          :local-later="localLater"
+          @pick="add"
+        />
       </ul>
 
       <!-- Every connection's details share one cell, so opening one moves nothing. -->
@@ -748,62 +684,11 @@ h3 {
   padding: 0;
   list-style: none;
 }
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel-2);
-  color: var(--text);
-  text-align: left;
-}
-.row[aria-current='true'] {
-  border-color: var(--accent-border);
-  background: var(--accent-fill);
-}
-.row.add {
-  border-style: dashed;
-  border-color: var(--accent-border);
-  background: transparent;
-  color: var(--accent-text);
-  font-size: var(--type-small);
-  font-weight: var(--fw-semibold);
-}
 .row-words {
   display: grid;
   min-width: 0;
   flex: 1;
   gap: var(--space-1);
-}
-.add-anchor {
-  position: relative;
-}
-.add-menu {
-  position: absolute;
-  left: 0;
-  top: calc(100% + var(--space-2));
-  z-index: 3;
-  display: grid;
-  min-width: 13rem;
-  padding: var(--space-3);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-card);
-  background: var(--panel);
-  box-shadow: var(--shadow);
-}
-.add-menu button {
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  padding: var(--space-4) var(--space-6);
-  text-align: left;
-  white-space: nowrap;
-}
-.add-menu button:disabled {
-  color: var(--faint);
 }
 .panes {
   display: grid;
@@ -998,3 +883,5 @@ strong {
   }
 }
 </style>
+
+<style scoped src="./ProviderConnectionRows.css"></style>
