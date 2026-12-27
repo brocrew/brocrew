@@ -5,7 +5,7 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck', sha: '34e579b1df303ce467389003cd2095b8d2375d48' }, { do: 'pnpm run lint', sha: '34e579b1df303ce467389003cd2095b8d2375d48' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/conversation-title-rename.dom.test.ts apps/desktop/test/dom/back-and-forward-go-through-the-places-a-person-went.dom.test.ts', sha: '34e579b1df303ce467389003cd2095b8d2375d48', dom: 1 }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/conversation-title-rename.dom.test.ts apps/desktop/test/dom/back-and-forward-go-through-the-places-a-person-went.dom.test.ts', sha: 'ef5aaaebeb1e39e5c0aa0041eb2baee5f67ceefa', dom: 1 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck', sha: '972d2ee96870fd092c5613f1b0e6b810992b3a92' }, { do: 'pnpm run lint', sha: '972d2ee96870fd092c5613f1b0e6b810992b3a92' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/conversation-title-rename.dom.test.ts apps/desktop/test/dom/back-and-forward-go-through-the-places-a-person-went.dom.test.ts', sha: '972d2ee96870fd092c5613f1b0e6b810992b3a92', dom: 1 }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/conversation-title-rename.dom.test.ts apps/desktop/test/dom/back-and-forward-go-through-the-places-a-person-went.dom.test.ts', sha: 'd6d32d21a07e708a2e7c0955e0ec5d5b2b72582b', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, ref: '${{ matrix.sha }}', fetch-depth: 1 }
