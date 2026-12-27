@@ -130,7 +130,8 @@ try {
   const strip = (hook) => page.locator('[role=tablist]').filter({ has: page.locator(`[data-cy^="${hook}"]`) }).filter({ visible: true }).first()
   const places = {
     conversation: { hook: 'main-tab-', go: async () => { await open(ID.baker) } },
-    drawer: { hook: 'drawer-tab-', go: async () => { await open(ID.editor); await drawer('open') } },
+    'drawer-count': { hook: 'drawer-tab-', go: async () => { await open(ID.giver); await drawer('open') } },
+    'drawer-dot': { hook: 'drawer-tab-', go: async () => { await open(ID.baker); await drawer('work') } },
     settings: { hook: 'settings-tab-', go: async () => { await rail('rail-settings'); await cy('settings-tab-general').click(); await sleep(500) } },
     team: { hook: 'team-tab-', go: async () => { await rail('rail-team'); await cy('team-tab-roster').click(); await sleep(500) } },
     'tool-run': { hook: 'tool-run-tab-', go: async () => { await open(ID.baker); const head = page.locator('.tool-run > button.head').filter({ visible: true }).first(); if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click(); await sleep(500); await head.scrollIntoViewIfNeeded() } },
@@ -227,7 +228,7 @@ try {
         await page.keyboard.press('Escape'); await sleep(300); await page.keyboard.press('Escape'); await size(w, h); await go()
         if (word === '860' && /^(conversation|tool-run)/.test(name) && (await page.locator('.session-drawer').filter({ visible: true }).count())) { await cy('toggle-session-panel').click(); await sleep(700) }
         const s = strip(hook)
-        if (!(await s.count())) { if (name === 'drawer') { await cy('toggle-session-panel').click().catch(() => {}); await sleep(600) } if (!(await strip(hook).count())) { got[word] = 'no strip here'; continue } }
+        if (!(await s.count())) { if (name.startsWith('drawer')) { await cy('toggle-session-panel').click().catch(() => {}); await sleep(600) } if (!(await strip(hook).count())) { got[word] = 'no strip here'; continue } }
         await s.scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.move(2, h - 2)
         const b = await s.boundingBox(); await shot(page, `${name}-${theme}-${word}`)
         const x = Math.max(0, b.x - 24), y = Math.max(0, b.y - 56)

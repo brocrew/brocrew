@@ -17,9 +17,9 @@ jobs:
       matrix:
         include:
           - state: rows
-            ref: 746dc8965db5f5423e3a0ace96eeb586220facd9
+            ref: 201a3ed3b99a663f2b7e401c72e287dc53ea5c68
             menu: ''
-            only: conversation drawer
+            only: drawer-count drawer-dot
     steps:
       - uses: actions/checkout@v7
         with:
