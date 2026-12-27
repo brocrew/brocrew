@@ -142,6 +142,7 @@ beforeEach(() => {
       return {
         named: async (texts) =>
           texts.map((text) => (`${cwd}/${text}` in files() ? `${cwd}/${text}` : null)),
+        bytes: async (path) => files()[path]!.length,
         bring: async (path) => {
           const folder = mkdtempSync(join(userData, 'brought-'))
           const copy = join(folder, basename(path))
