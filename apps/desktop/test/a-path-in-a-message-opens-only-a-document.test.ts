@@ -462,7 +462,9 @@ describe('through the host: a relative path is read from that conversation’s o
       expect(await press(at)).toEqual({ ok: false, reason: 'gone' })
     })
 
-    it.each(['my notes.md', 'notes #2.md', '100% sure.txt', "the baker's.csv", 'say "hello".md'])(
+    // Windows allows no quotation marks in a file's name.
+    const quoted = process.platform === 'win32' ? [] : ['say "hello".md']
+    it.each(['my notes.md', 'notes #2.md', '100% sure.txt', "the baker's.csv", ...quoted])(
       'reads %s by its whole name',
       async (name) => {
         file(join(work, 'reports', name), name)

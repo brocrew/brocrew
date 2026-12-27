@@ -28,6 +28,8 @@ async function names() {
 
 /** A real drag over the middle of `element`, as a person marks a part of it. */
 async function dragOver(element: HTMLElement): Promise<string> {
+  // A font that arrives during the drag moves the words under the mouse, and nothing stays marked.
+  await document.fonts.ready
   const mouse = await cdp()
   const frame = window.frameElement?.getBoundingClientRect()
   const scale = frame ? frame.width / window.innerWidth : 1
