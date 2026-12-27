@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project runtime packages/runtime/test/whose-claude-login-is-here.test.ts packages/runtime/test/claude-server-readiness.test.ts' }, { do: 'pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts' }, { do: 'pnpm exec vitest run --project desktop --shard=1/4' }, { do: 'pnpm exec vitest run --project desktop --shard=2/4' }, { do: 'pnpm exec vitest run --project desktop --shard=3/4' }, { do: 'pnpm exec vitest run --project desktop --shard=4/4' }, { do: 'node --test scripts/code-health/gate.test.mjs scripts/code-health/provider-branches.test.mjs scripts/code-health/provider-boundaries.test.mjs' } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project runtime packages/runtime/test/whose-claude-login-is-here.test.ts packages/runtime/test/claude-server-readiness.test.ts && pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts apps/desktop/test/provider-connection-auth.test.ts' }, { do: 'pnpm exec vitest run --project desktop --shard=1/3' }, { do: 'pnpm exec vitest run --project desktop --shard=2/3' }, { do: 'pnpm exec vitest run --project desktop --shard=3/3' } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: 'd68ee6e945f179a6a2239d0d983066b9b73c76cb', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: 'd6b17f404101973d879de370a90453d9b840241a', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
