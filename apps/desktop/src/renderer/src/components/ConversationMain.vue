@@ -292,4 +292,15 @@ const fileCount = computed(() => library?.count.value ?? null)
     padding: 0;
   }
 }
+@media (min-width: 800px) {
+  .main-files {
+    container-type: inline-size;
+    padding: 0;
+  }
+  @container (width > 650px) {
+    .main-files > .files-library {
+      padding: var(--space-6) var(--space-11);
+    }
+  }
+}
 </style>

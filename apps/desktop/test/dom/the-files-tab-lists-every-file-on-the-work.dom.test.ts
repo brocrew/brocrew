@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { defineComponent, h, nextTick, shallowRef } from 'vue'
+import { defineComponent, h, nextTick, ref, shallowRef } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import FilesLibraryPreview from '../../src/renderer/src/components/FilesLibraryPreview.vue'
 import {
@@ -23,8 +23,9 @@ afterEach(() => {
   screenFacts().update({ cardFiles: null })
 })
 
-async function pane(read?: LibraryApi, narrow = false) {
-  const width = narrow ? 390 : 1180
+/** `taken` is the width of what stands beside the conversation. */
+async function pane(read?: LibraryApi, width = 1180, taken = 0) {
+  const beside = ref(taken)
   await page.viewport(width, 880)
   const fixture = filesLibraryReplies()
   const selected = shallowRef('brobot')
@@ -41,7 +42,7 @@ async function pane(read?: LibraryApi, narrow = false) {
       provideFilesLibrary(library)
       return () =>
         h('div', { style: 'display:flex;flex:1;min-width:0;min-height:0' }, [
-          ...(narrow ? [h('aside', { style: 'width:64px;flex:none' })] : []),
+          h('aside', { style: `width:${beside.value}px;flex:none` }),
           h(
             ConversationPane,
             paneProps({
@@ -78,6 +79,7 @@ async function pane(read?: LibraryApi, narrow = false) {
   await nextTick()
   return {
     m,
+    beside,
     selected,
     shown,
     get library() {
@@ -98,7 +100,7 @@ it('counts the complete workspace independently of the selected conversation tre
 })
 
 it('fits two icon columns and readable wrapping filters beside the collapsed rail at 390px', async () => {
-  const { m } = await pane(undefined, true)
+  const { m } = await pane(undefined, 390, 64)
   await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
   const files = m.all('library-file'),
     first = files[0]!.getBoundingClientRect(),
@@ -108,6 +110,34 @@ it('fits two icon columns and readable wrapping filters beside the collapsed rai
   for (const select of m.q('files-library').querySelectorAll('select'))
     expect(select.getBoundingClientRect().width).toBeGreaterThanOrEqual(140)
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+})
+
+it('goes by the room it has in a wide window, and keeps the search and the cursor', async () => {
+  const { m, beside, library } = await pane(undefined, 1600, 796)
+  await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
+  const field = m.q('files-search') as HTMLInputElement
+  const search = () => field.closest('.search')!.getBoundingClientRect()
+  const page = m.q('conversation-files')
+  expect(search().width).toBe(804 - 2 * 22 - 2 * 16)
+
+  field.focus()
+  library.state.query = 'report'
+  await nextTick()
+  field.setSelectionRange(2, 4)
+  beside.value = 1040
+  await nextTick()
+  expect(page.getBoundingClientRect().width).toBe(560)
+  expect(search().width).toBe(560 - 2 * 16)
+  expect(page.scrollWidth).toBeLessThanOrEqual(560)
+  const buttons = [...page.querySelectorAll('header button, header select')]
+  for (const one of buttons) {
+    const box = one.getBoundingClientRect()
+    expect(box.right).toBeLessThanOrEqual(search().right)
+    expect(box.top >= search().bottom || box.bottom <= search().top).toBe(true)
+  }
+  expect(m.q('files-search')).toBe(field)
+  expect(document.activeElement).toBe(field)
+  expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(['report', 2, 4])
 })
 
 it('draws no zero count before the first complete worker reading', async () => {
