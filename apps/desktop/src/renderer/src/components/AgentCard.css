@@ -104,46 +104,6 @@
   outline-offset: var(--focus-ring-offset);
 }
 
-.task-counts {
-  display: flex;
-  flex-wrap: wrap;
-  margin: var(--space-4) 0 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  gap: var(--space-2) var(--space-6);
-}
-
-.task-count-label {
-  flex-basis: 100%;
-}
-
-.task-count {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.task-count .icon {
-  width: 11px;
-  height: 11px;
-}
-
-.task-count strong {
-  color: var(--text-soft);
-}
-
-.task-count.active .icon {
-  color: var(--accent);
-}
-
-.task-count.open .icon {
-  color: var(--waiting);
-}
-
-.task-count.closed .icon {
-  color: var(--success);
-}
-
 /* The Files box: a filter, four tiles, a caption. */
 .files-filter {
   margin-top: var(--space-4);
