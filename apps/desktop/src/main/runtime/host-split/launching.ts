@@ -34,6 +34,7 @@ interface LaunchingHost {
   launchTimeouts(): Readonly<Record<Provider, { readonly fresh: number; readonly resume: number }>>
   recordStartAttempt(): ((line: StartAttemptLine) => void) | undefined
   close(sessionId: string, by: Caller): Promise<void>
+  noteUserCommand(sessionId: string, command: 'closed', by: Caller): void
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
   monotonicNow(): number
   now(): number
@@ -428,6 +429,7 @@ export class Launching {
         !onItsWayOut(candidate),
     )
     if (slot === undefined) return false
+    this.host.noteUserCommand(slot.id, 'closed', { ownerId })
     await this.host.close(slot.id, THE_APP_ITSELF)
     return true
   }
