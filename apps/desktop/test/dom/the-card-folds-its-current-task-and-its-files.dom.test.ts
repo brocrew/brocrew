@@ -33,7 +33,7 @@ const FILE: KeptFile = {
   pieceTitle: 'Test the tree after the reset',
 }
 
-function card(): Mounted {
+function card(tab: 'open' | 'changes' = 'open'): Mounted {
   screenFacts().update({
     cardFiles: {
       conversation: META.sessionId,
@@ -41,7 +41,7 @@ function card(): Mounted {
       answered: true,
     },
   })
-  return mount(SessionDrawer as never, drawerProps({ fromPane: { canOpenDocument: true } }), {
+  return mount(SessionDrawer as never, drawerProps({ tab, fromPane: { canOpenDocument: true } }), {
     width: DRAWER_W_MIN,
     height: 900,
   })
@@ -56,8 +56,9 @@ describe('Current task, Files and Running now use the shared fold', () => {
   it('a chevron and heading button on folding sections, and none on a section that does not fold', async () => {
     const m = card()
     await nextTick()
+    const files = card('changes')
     for (const cy of FOLDING_SECTIONS) {
-      const section = m.q(cy)
+      const section = (cy === 'card-files' ? files : m).q(cy)
       const fold = foldOf(section)
       expect(fold, `${cy} has no fold`).not.toBeNull()
       expect(fold!.querySelector('use')!.getAttribute('href')).toBe('#i-chevron')
@@ -87,7 +88,7 @@ describe('Current task, Files and Running now use the shared fold', () => {
   })
 
   it('🔴 folding hides the content alone: the heading, its count and View all stay', async () => {
-    const m = card()
+    const m = card('changes')
     await nextTick()
     const files = m.q('card-files')
     const fold = foldOf(files)!
@@ -105,8 +106,9 @@ describe('Current task, Files and Running now use the shared fold', () => {
     // ⚑ The heading keeps its height, folded or not.
     expect(files.querySelector('.head')!.getBoundingClientRect().height).toBeCloseTo(headHeight, 1)
     // ⛔ The control: the other section did not fold with it.
-    expect(foldOf(m.q('card-task'))!.getAttribute('aria-expanded')).toBe('true')
-    expect(visible(m.q('card-task').querySelector<HTMLElement>('.body > *')!)).toBe(true)
+    const agent = card()
+    expect(foldOf(agent.q('card-task'))!.getAttribute('aria-expanded')).toBe('true')
+    expect(visible(agent.q('card-task').querySelector<HTMLElement>('.body > *')!)).toBe(true)
   })
 
   it('🔴 the keyboard folds it: Tab to the heading, Enter folds, Space unfolds', async () => {
@@ -124,7 +126,7 @@ describe('Current task, Files and Running now use the shared fold', () => {
   })
 
   it('⚑ View all stays its own control, outside the heading button', async () => {
-    const m = card()
+    const m = card('changes')
     await nextTick()
     const all = m.q('card-files-all')
     const fold = foldOf(m.q('card-files'))!
@@ -136,23 +138,23 @@ describe('Current task, Files and Running now use the shared fold', () => {
   })
 
   it('🔴 each fold is remembered across a remount, one key per section', async () => {
-    const first = card()
+    const first = card('changes')
     await nextTick()
     foldOf(first.q('card-files'))!.click()
     await nextTick()
     first.unmount()
 
-    const again = card()
+    const again = card('changes')
     await nextTick()
     expect(foldOf(again.q('card-files'))!.getAttribute('aria-expanded')).toBe('false')
     // ⛔ The control: the section left open is still open, so the key is the section's own.
-    expect(foldOf(again.q('card-task'))!.getAttribute('aria-expanded')).toBe('true')
+    expect(foldOf(card().q('card-task'))!.getAttribute('aria-expanded')).toBe('true')
     expect(storage().getItem('brobot2.cardFilesFolded')).toBe('true')
     expect(storage().getItem('brobot2.cardTaskFolded')).toBeNull()
   })
 
   it('⚑ a folding section’s heading is as tall as one that does not fold', async () => {
-    const m = card()
+    const m = card('changes')
     await nextTick()
     const plain = mount(
       CardSection,
