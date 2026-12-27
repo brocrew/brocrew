@@ -131,9 +131,11 @@ async function showFiles() {
 
 /** The panel turns once the agent is on screen, so the conversation being left keeps its own tab. */
 async function selectAgent(conversation: string): Promise<void> {
+  const from = props.record.sessionId
   // The one on screen is selected already: opening it again would drop the history loaded above it.
-  if (conversation !== props.record.sessionId) await goToConversation(conversation)
-  showPanel(DEFAULT_TAB)
+  if (conversation !== from) await goToConversation(conversation)
+  // A person who has gone to another conversation meanwhile keeps the panel as it is there.
+  if ([from, conversation].includes(props.record.sessionId)) showPanel(DEFAULT_TAB)
 }
 
 async function showTaskSection(): Promise<void> {
