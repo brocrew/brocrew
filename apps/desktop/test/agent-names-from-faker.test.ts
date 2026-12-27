@@ -100,6 +100,26 @@ describe('drawing a name', () => {
     expect(draws(HUMAN_NAMES.length, seeded(7))).toEqual([...HUMAN_NAMES])
   })
 
+  it('picks the first agent’s name at random too, not always the first of BroBot’s list', () => {
+    const firsts = Array.from({ length: 40 }, (_, seed) => aNameForANewAgent([], seeded(seed + 1)))
+    expect(new Set(firsts).size).toBeGreaterThan(30)
+    expect(firsts.some((name) => !HUMAN_NAMES.includes(name))).toBe(true)
+  })
+
+  it('gives every free name the same chance, BroBot’s own names among the others', () => {
+    const every = namesThatCanBeGiven()
+    expect(aNameForANewAgent([], () => 0)).toBe(every[0])
+    expect(aNameForANewAgent([], () => 0.5)).toBe(every[Math.floor(every.length / 2)])
+    expect(aNameForANewAgent([], () => 0.999999)).toBe(every[every.length - 1])
+    // Only the free names are counted: with 100 taken, a half is the middle of the rest.
+    const rest = every.slice(100)
+    expect(aNameForANewAgent(every.slice(0, 100), () => 0.5)).toBe(
+      rest[Math.floor(rest.length / 2)],
+    )
+    const onlyZoe = every.filter((name) => name !== 'Zoe')
+    expect(aNameForANewAgent(onlyZoe, () => 0.3)).toBe('Zoe')
+  })
+
   it('never gives a name twice, nor one already in use, over thousands of draws', () => {
     const inUse = ['Ada', 'zoe', 'Grete', 'Zoë-2', 'pm-webapp']
     const given = draws(4_000, seeded(1), inUse)
@@ -190,6 +210,20 @@ describe('agents named before keep their names', () => {
     expect(HUMAN_NAMES.map(aNameKey)).not.toContain(aNameKey(fresh[18]!))
     const all = Object.values(now).filter((name): name is string => name !== null)
     expect(new Set(all.map(aNameKey)).size).toBe(all.length)
+  })
+
+  it('the first agent of a workspace is drawn at random, as every later one', () => {
+    const firstOf = (seed: number): string => {
+      const store = createSessionStore(db, Date.now, undefined, seeded(seed))
+      db.exec('DELETE FROM agent_identity')
+      store.createAgentIdentity(
+        { slug: 'first', displayName: null, provider: null },
+        { by: 'a-person' },
+      )
+      return names()['first']!
+    }
+    const firsts = Array.from({ length: 20 }, (_, seed) => firstOf(seed + 1))
+    expect(new Set(firsts).size).toBeGreaterThan(10)
   })
 
   it('the store draws with the random source it was given', () => {

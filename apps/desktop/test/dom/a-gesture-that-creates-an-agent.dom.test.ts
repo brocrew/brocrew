@@ -315,6 +315,17 @@ describe('§3 · the fold, the alphabet, and the two names that mean something e
     expect(answers.created).toEqual([{ slug: 'worker', displayName: null, provider: null }])
   })
 
+  it('asks for no name: the sheet has no name box and sends none, so BroCrew picks one', async () => {
+    const sheet = await openSheet()
+    await type(sheet.m, 'new-agent-slug', 'archivist')
+    // The short name's box is there, so a missing name box is not a sheet that failed to render.
+    expect(sheet.m.all('new-agent-slug')).toHaveLength(1)
+    expect(sheet.m.all('new-agent-name')).toHaveLength(0)
+    sheet.m.q('new-agent-create').click()
+    await settled()
+    expect(answers.created).toEqual([{ slug: 'archivist', provider: null }])
+  })
+
   it('the empty display name says who names the agent, and BroBot keeps its own name', async () => {
     const sheet = await openSheet()
     const says = () => (sheet.m.q('new-agent-name') as HTMLInputElement).placeholder
