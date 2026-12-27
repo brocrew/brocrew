@@ -17,7 +17,6 @@ import {
   cutsOf,
   notDrawn,
   describeCarrier,
-  describeClip,
   drawnReady,
   inkRects,
   lineCount,
