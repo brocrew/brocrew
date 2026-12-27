@@ -1,3 +1,4 @@
+import { workGivenOutView } from '../../src/renderer/src/lib/work-given-out'
 import type {
   LedgerWalk,
   LedgerWalkKind,
@@ -111,14 +112,19 @@ const work = (rowsUnread: number, rows: readonly WorkGivenOut[] = []) =>
           h(SessionWork, {
             conversation: 'sess_a',
             identities: null,
-            reading: {
-              conversation: 'sess_a',
-              walk: walk<WorkGivenOut>(rows, 'every-conversation-this-one-gave-work-to', {
-                rowsUnread,
-              }),
-              answered: true,
-              at: Date.now(),
-            },
+            view: workGivenOutView({
+              forConversation: 'sess_a',
+              identities: null,
+              now: Date.now(),
+              reading: {
+                conversation: 'sess_a',
+                walk: walk<WorkGivenOut>(rows, 'every-conversation-this-one-gave-work-to', {
+                  rowsUnread,
+                }),
+                answered: true,
+                at: Date.now(),
+              },
+            }),
           })
       },
     }),
@@ -167,7 +173,7 @@ function band(read: WhoCalledWhom) {
     reading: { conversation: META.sessionId, read, answered: true, atWork: null },
   })
   screenFacts().update({ goTo: null })
-  return mount(SessionDrawer as never, drawerProps({ identities: null }), {
+  return mount(SessionDrawer as never, drawerProps({ tab: 'work', identities: null }), {
     width: DRAWER_W_MIN,
     height: 900,
   })

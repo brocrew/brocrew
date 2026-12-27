@@ -14,10 +14,11 @@ export const DRAWER_TABS = [
     hint: 'Agent settings, current work and anything waiting for you.',
   },
   {
-    id: 'info',
-    label: 'Info',
-    icon: '#i-info',
-    hint: 'Folder, profile and memory',
+    id: 'work',
+    label: 'Work',
+    icon: '#i-list',
+    // Like Changes, a muted count of open work and no attention signal.
+    hint: 'Work given to other agents, and its progress',
   },
   {
     id: 'changes',
@@ -27,11 +28,10 @@ export const DRAWER_TABS = [
     hint: 'What this conversation did to your working tree',
   },
   {
-    id: 'work',
-    label: 'Work',
-    icon: '#i-list',
-    // Like Changes, a muted count of open work and no attention signal.
-    hint: 'Work given to other agents, and its progress',
+    id: 'info',
+    label: 'Info',
+    icon: '#i-info',
+    hint: 'Folder, profile and memory',
   },
 ] as const
 
@@ -48,11 +48,6 @@ export const RESERVED_TABS: readonly {
 ]
 
 export const DEFAULT_TAB: DrawerTab = 'open'
-
-/**
- * The tab whose body (SessionPanel) holds WorkingTogether; ConversationPane opens it by this name.
- */
-export const TAB_OF_THE_BAND: DrawerTab = 'open'
 
 /** Which tab's body holds the agent card, with the conversation's model, plan and approval mode. */
 export const TAB_OF_THE_SETTINGS: DrawerTab = 'open'
