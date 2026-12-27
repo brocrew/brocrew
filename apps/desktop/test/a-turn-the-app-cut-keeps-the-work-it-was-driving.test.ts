@@ -14,6 +14,7 @@ import {
   waitFor,
   settle,
   aGate,
+  held,
   root,
   now,
   handles,
@@ -146,6 +147,37 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await waitFor(() => continuations(worker).length === 1, 'the continuation')
       await settle()
       expect(toldItStalled(lead)).toBe(false)
+    })
+
+    it('leaves work that is about to resume out of the person’s queue at restart', async () => {
+      const { lead, worker } = await aGivenPieceIsCut('running')
+      const asked = await callOn(lead, 'ask_question', {
+        who_answers: 'a-person',
+        question: 'Which draft should I use?',
+      })
+      expect(asked['outcome'], JSON.stringify(asked)).toBe('ok')
+      await now.host.closeAll()
+
+      const beforeTheProviderIsUp = held('cancelled by the fixture')
+      starts(SOON, { turnsStayOpen: true, beforeTheProviderIsUp })
+      await waitFor(() => askedFor(now, worker) > 0, 'the planned restart to reach the provider')
+      const readQueue = async () => {
+        const queue = await now.host.personsQueue()
+        if ('refused' in queue) throw new Error(queue.refused)
+        return queue
+      }
+      const during = await readQueue()
+      expect(during.questions?.rows).toHaveLength(1)
+      expect(during.stalled?.rows).toEqual([])
+      expect(now.host.waitingOnAPerson()).toBe(1)
+
+      beforeTheProviderIsUp.end()
+      await waitFor(() => typeof stateOf(worker) === 'object', 'the restart attempt to end')
+      await settle()
+      const after = await readQueue()
+      expect(after.questions?.rows).toHaveLength(1)
+      expect(after.stalled?.rows).toMatchObject([{ owner: worker, because: 'turn_interrupted' }])
+      expect(now.host.waitingOnAPerson()).toBe(2)
     })
 
     /**
