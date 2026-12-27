@@ -409,6 +409,8 @@ export interface SessionStore
     running: ReadonlySet<string>,
     unread?: RowsUnread,
     owners?: ReadonlySet<string>,
+    /** Told once, when all are found and before the first is settled. */
+    onSearched?: (search: { ms: number; steps: number; found: number }) => void,
   ): Generator<() => void, number>
   settleStrandedMessages(
     at: number,

@@ -1477,6 +1477,7 @@ export class RuntimeHost implements LiveHost {
           open,
           messagesSkipped,
           owners,
+          (search) => logInfo('startup', 'looked for messages a previous run left waiting', search),
         )
         let message = messages.next()
         while (!message.done) {

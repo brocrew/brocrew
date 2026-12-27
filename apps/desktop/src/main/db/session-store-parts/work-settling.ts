@@ -39,7 +39,6 @@ import type {
   WorkDbRow,
 } from './session-store-rows'
 import type { StrandedMessages } from './piece-folds'
-import { logInfo } from '../../logging/log'
 import { QUEUED_ROWS_OF_A_MESSAGE } from '../queued-message-rows'
 import {
   oncePerAnswer,
@@ -412,10 +411,9 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
   )
 
   function* settleStrandedMessagesInSteps(
-    at: number,
-    running: ReadonlySet<string>,
-    unread?: RowsUnread,
-    owners?: ReadonlySet<string>,
+    ...[at, running, unread, owners, onSearched]: Parameters<
+      SessionStore['settleStrandedMessagesInSteps']
+    >
   ): Generator<() => void, number> {
     const search = strandedMessageSteps(owners)
     let took = 0
@@ -432,11 +430,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       found = search.next()
     }
     const { stranded, torn } = found.value
-    logInfo('startup', 'looked for messages a previous run left waiting', {
-      ms: Math.round(took),
-      steps: searched,
-      found: stranded.length,
-    })
+    onSearched?.({ ms: Math.round(took), steps: searched, found: stranded.length })
     for (const one of torn) yield () => noteUnreadRow(one.session_id, one.ordinal, undefined)
     let settled = 0
     for (const held of stranded) {

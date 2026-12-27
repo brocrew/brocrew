@@ -4,6 +4,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
 import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { RecordingSink, waitFor } from './lib/host-fixture'
+import { logInfo } from '../src/main/logging/log'
+
+vi.mock('../src/main/logging/log', async (original) => ({
+  ...(await original<typeof import('../src/main/logging/log')>()),
+  logInfo: vi.fn(),
+}))
 
 const cleanups: (() => Promise<void>)[] = []
 
@@ -321,6 +327,12 @@ it('leaves out the settled ones as soon as the list is there, also when it comes
   expect(stranded('stranded')).toBe(1)
   expect(settled.map(stranded)).toEqual(settled.map(() => 0))
   expect(repair.mock.calls.length).toBeLessThan(150)
+  // Through the log's own door: a plain console line never reaches its file.
+  expect(logInfo).toHaveBeenCalledWith(
+    'startup',
+    'looked for messages a previous run left waiting',
+    { ms: expect.any(Number), steps: 302, found: 0 },
+  )
 })
 
 it.each([
