@@ -55,6 +55,16 @@ it('the app’s notice of added files keeps its sentence and lists the files', (
   })
 })
 
+it('a long text is a row also where the app’s words go on after it', () => {
+  const carried =
+    `BroBot closed your task W1.2. Reason: ${'y'.repeat(20)} The full text is attached as ` +
+    `${id('a')}: read it with read_document. It keeps its outcome; stop work on it.`
+  expect(wordsAndTheirFiles(carried, null)).toEqual({
+    text: carried,
+    files: [{ name: 'Full text', resource: id('a') }],
+  })
+})
+
 it('a long message still names its files in the sender’s own record', () => {
   const head = (_: string, limit: number) => limit
   const files =

@@ -48,7 +48,7 @@ import type { RequestDraft } from '../lib/session-record'
 import { THIS_CONVERSATION_FIRST } from '../lib/from-outside'
 import { openTheDocumentSaid } from '../lib/the-document-a-report-names'
 import { namedBy, type FilesOnScreen } from '../lib/files-kept'
-import { wordsAndTheirFiles } from '../lib/words-and-their-files'
+import { filesKeptSaid, wordsAndTheirFiles } from '../lib/words-and-their-files'
 import { jsonInWords, WORDS_VIEWS } from '../lib/words-with-json'
 import type { AgentIdentity, UserInputResponse } from '../../../shared/runtime-ipc'
 import type { WorkEdge } from '../../../shared/who-called-whom'
@@ -337,10 +337,14 @@ const handedOver = computed(() => {
           // ⚑ The give's own inputs are kept the moment it is given, and its result lands after.
           card.value.inputsUntil ?? props.item.result?.at,
         ) ?? [])
-  const listed = new Set([...own.map((file) => file.resourceId), ...handedBack.value.unread])
-  const idOf = (file: (typeof said.value.files)[number]) =>
-    'resourceId' in file ? file.resourceId : 'resource' in file ? file.resource : ''
-  return [...own, ...said.value.files.filter((file) => !listed.has(idOf(file)))]
+  // A new brief's files, and a long text's, are named in the app's answer to the call.
+  const kept = namedBy(filesKeptSaid(props.item.result?.summary), props.kept ?? null).rows
+  const listed = new Set(handedBack.value.unread)
+  return [...own, ...said.value.files, ...kept].filter((file) => {
+    const id =
+      'resourceId' in file ? file.resourceId : 'resource' in file ? file.resource : file.path
+    return !listed.has(id) && listed.add(id)
+  })
 })
 
 /** ⚑ **UI-009 · the question's request id** — `null` until its row lands. */
