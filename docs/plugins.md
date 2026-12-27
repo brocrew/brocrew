@@ -1,6 +1,6 @@
 # Plugins
 
-Plugins let agents use other programs and services. Open **Settings → Plugins** and press **Install** on the one you want. BroCrew shows what it can reach; press **Install** again. The plugin's own page then opens, with what is left to set up. After that, just ask an agent.
+Plugins let agents use other programs and services. Press **Plugins** in the left rail, then **Install** on the one you want. BroCrew shows what it can reach; press **Install** again. The plugin's own page then opens, with what is left to set up. After that, just ask an agent.
 
 | Plugin         | What agents can do                                                                                   | What you need                                                                                                                |
 | -------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
