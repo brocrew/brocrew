@@ -20,12 +20,24 @@ export function personDocumentsIn(db: AppDatabase) {
     FROM person_document`
   const all = db.prepare(`${read} ORDER BY added_at, id`)
   const byId = db.prepare(`${read} WHERE id = ?`)
+  const rename = db.prepare('UPDATE person_document SET title = ? WHERE id = ?')
+  const shown = db.prepare(`SELECT session_id AS conversation,
+      json_extract(payload, '$.document') AS document
+    FROM events INDEXED BY events_kind_owner_idx
+    WHERE type = 'document_shown' AND json_valid(payload)
+    GROUP BY session_id, document ORDER BY min(created_at)`)
+
   return {
     add: (row: DocumentRow): void => {
       insert.run(row)
     },
     all: () => all.all() as DocumentRow[],
     find: (id: string) => byId.get(id) as DocumentRow | undefined,
+    rename: (id: string, title: string): void => {
+      rename.run(title, id)
+    },
+    /** Each document with each conversation it was shown in, the earliest first. */
+    shown: () => shown.all() as { readonly conversation: string; readonly document: string }[],
   }
 }
 

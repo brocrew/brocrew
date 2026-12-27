@@ -42,7 +42,7 @@ import type { ModelList, SessionSettingChanged } from '../model-choice-contracts
 import type { DecideMoveRequestInput, MoveRequestAck } from '../move-contracts'
 import type { AgentInstructionsReading, InstructionUnread } from '../own-instructions'
 import type { OwnNotesReading, OwnNotesUnread, OwnNoteSave } from '../own-notes'
-import type { DocumentsAsked, PersonDocument } from '../person-documents'
+import type { DocumentOpened, PersonDocument } from '../person-documents'
 import type { PersonsQueueAnswer } from '../persons-published'
 import type { WorkClosedByAPerson, WorkTakenBackByAPerson } from '../piece-called'
 import type { ProviderModelReadInput } from '../provider-launch'
@@ -315,7 +315,9 @@ export interface RuntimeBridge extends ProviderBridge {
   /** Shows a kept file in its folder by id; nothing is opened. */
   revealResource(input: { resourceId: string }): Promise<ResourceReveal>
   /** The documents in the person's Files. The three reads above take their ids as well. */
-  documents(asked: DocumentsAsked): Promise<readonly PersonDocument[]>
+  documents(): Promise<readonly PersonDocument[]>
+  /** Opens a page in the person's Files, by its id, in the browser. */
+  openDocument(input: { id: string }): Promise<DocumentOpened>
   /** What each path-like text in one message names now. */
   resolveMessagePaths(input: MessagePathAsk): Promise<MessagePath[]>
   /** Opens a document on the allowlist in its default app, else shows the path in the file manager. */

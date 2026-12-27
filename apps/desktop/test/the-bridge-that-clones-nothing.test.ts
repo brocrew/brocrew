@@ -339,7 +339,8 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   },
   drawResource: { how: 'plain-by-construction' },
   revealResource: { how: 'plain-by-construction' },
-  documents: { how: 'plain-by-construction' },
+  documents: { how: 'nothing' },
+  openDocument: { how: 'plain-by-construction' },
   // The preload writes each literal itself, copying the texts.
   resolveMessagePaths: { how: 'plain-by-construction' },
   openMessagePath: { how: 'plain-by-construction' },
