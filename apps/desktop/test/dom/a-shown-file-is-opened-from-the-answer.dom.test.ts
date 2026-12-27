@@ -115,8 +115,9 @@ it('its title opens it too, and on Windows its folder is in Explorer', async () 
   await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
 })
 
-it('says what can be done with each file: browser, folder, or where it is on a server', async () => {
+it('says what can be done with each file: preview, folder, or where it is on a server', async () => {
   const m = await answer([
+    // Written down by an earlier version, which had no preview for a page.
     shows('doc_page', { name: 'home.html', form: 'page', opens: 'browser' }),
     shows('doc_zip', { name: 'print.zip', form: 'file', opens: 'folder' }),
     shows('doc_there', { server: 'Bakery server' }),
@@ -128,15 +129,11 @@ it('says what can be done with each file: browser, folder, or where it is on a s
     }),
   ])
   const acts = m.all('shown-file').map((row) => said(row.querySelector('.acts')!))
-  expect(acts).toEqual([
-    'Open in browser Show in Finder',
-    'Show in Finder',
-    'Preview',
-    'Bakery server',
-  ])
+  expect(acts).toEqual(['Preview Show in Finder', 'Show in Finder', 'Preview', 'Bakery server'])
   m.q('shown-file-open').click()
-  await expect.poll(() => openDocument.mock.calls).toEqual([[{ id: 'doc_page' }]])
-  expect(reads).not.toHaveBeenCalled()
+  await expect.poll(() => reads.mock.calls).toEqual([['doc_page']])
+  await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
+  expect(openDocument).not.toHaveBeenCalled()
 })
 
 it('a web address is a link for the person’s own browser, and a folder opens in the file manager', async () => {
