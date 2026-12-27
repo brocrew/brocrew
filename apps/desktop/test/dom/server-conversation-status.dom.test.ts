@@ -6,6 +6,7 @@ import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import { META, mount, paneProps, record, windowCleanup } from './harness'
 
 afterEach(windowCleanup())
+afterEach(() => localStorage.removeItem('brobot2.drawerWidth'))
 
 const header = (liveness: object, onCheckStatus = vi.fn()) => {
   mount(SessionHeader, {
