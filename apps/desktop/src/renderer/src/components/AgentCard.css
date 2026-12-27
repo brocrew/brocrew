@@ -75,71 +75,10 @@
   }
 }
 
-/* A heading's one act, as v3's "All tasks (17) →" and "View all →". */
-.text-action {
-  display: inline-flex;
-  align-items: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent-text);
-  cursor: pointer;
-  font-size: var(--type-caption);
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-
-.text-action-count {
-  color: var(--muted);
-}
-
-.text-action .icon {
-  width: 12px;
-  height: 12px;
-}
-
 /* Its work in three counts, under the current task. */
 .card-task:focus {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-offset);
-}
-
-/* The Files box: a filter, four tiles, a caption. */
-.files-filter {
-  margin-top: var(--space-4);
-  --search-font-size: var(--type-caption);
-}
-
-.files-why {
-  margin: var(--space-4) 0 0;
-  color: var(--faint);
-  font-size: var(--type-caption);
-}
-
-.recent-files {
-  max-width: none;
-}
-
-.files-caption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  margin: var(--space-4) 0 0;
-  color: var(--text-soft);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-semibold);
-  gap: var(--space-3);
-}
-
-.files-all {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent-text);
-  cursor: pointer;
-  font-size: var(--type-caption);
-  font-weight: var(--fw-normal);
 }
 
 /* ⚑ The work given to this agent — at the panel's margins, above its plate. The heading and the gap
@@ -156,81 +95,6 @@
 
 .card-task .tasks {
   margin: 0;
-}
-
-.card-images,
-.card-files {
-  margin: 0 var(--space-5) var(--space-5);
-}
-
-/* ⚑ **UI-002 · one piece a row**: its label in a column of its own, its files beside it. */
-
-/* ⚑ **One tile per file** — as many to a row as the column holds, never narrower than a name. */
-.tiles {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  gap: var(--space-4);
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  list-style: none;
-}
-
-.tile {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  flex-direction: column;
-  padding: var(--space-3) var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  gap: var(--space-2);
-  text-align: left;
-}
-
-.tile:hover {
-  border-color: var(--accent-border);
-}
-
-.thumb {
-  display: flex;
-  overflow: hidden;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: var(--space-2);
-  border-radius: var(--radius-xs);
-  aspect-ratio: 4 / 3;
-  background: var(--wash-2);
-}
-
-.thumb .icon {
-  width: 22px;
-  height: 22px;
-  color: var(--faint);
-}
-
-.thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.tile-name {
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--type-small);
-  font-weight: var(--fw-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tile-kind {
-  color: var(--muted);
-  font-size: var(--type-caption);
 }
 
 /* ⚠️ **The scroller, and it is here rather than on the drawer for one reason** (090 §3): the bot

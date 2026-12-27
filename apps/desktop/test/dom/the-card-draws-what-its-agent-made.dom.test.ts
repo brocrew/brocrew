@@ -1,7 +1,7 @@
-import { withPaneFacts } from '../lib/pane-facts'
+import { nextTick } from 'vue'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
-import SessionPanel from '../../src/renderer/src/components/SessionPanel.vue'
+import SessionFiles from '../../src/renderer/src/components/SessionFiles.vue'
 import type { PanelAsset } from '../../src/renderer/src/lib/session-panel'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 
@@ -37,27 +37,23 @@ const made = (...paths: string[]) => {
 
 const panel = (state: ReturnType<typeof createTranscript>, opened: PanelAsset[] = []) =>
   mount(
-    SessionPanel as never,
-    withPaneFacts({
-      state,
-
-      facets: { doing: 'idle', being: 'live' },
-      who: 'Ana',
-      onOpenAsset: (asset: PanelAsset) => opened.push(asset),
-    }),
+    SessionFiles as never,
+    { state, read: null, canOpen: false, onOpenAsset: (asset: PanelAsset) => opened.push(asset) },
     { width: 380, height: 900 },
   )
 
 const said = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 
 describe('the agent card draws what its agent made', () => {
-  it('🔴 one tile per file — its name and its kind, under a counted Images heading', () => {
+  it('🔴 one tile per file — its name and its kind, under a counted Images heading', async () => {
     const m = panel(made('/work/shots/state-a.png', '/work/shots/state-b.png'))
     const section = m.q('panel-assets')
-    expect(said(section.querySelector('.title')!)).toBe('Images')
+    expect(said(section.querySelector('.title')!)).toBe('Generated images')
     expect(said(section.querySelector('.count')!)).toBe('(2)')
     // ⚑ …and headed by the picture mark, the one a tile falls back to — not the file mark.
-    expect(section.querySelector('.head use')!.getAttribute('href')).toBe('#i-image')
+    expect(section.querySelector('.head use')!.getAttribute('href')).toBe('#i-chevron')
+    section.querySelector<HTMLButtonElement>('.head > button')!.click()
+    await nextTick()
     const tiles = m.all('panel-asset')
     expect(tiles.map((tile) => said(tile.querySelector('.tile-name')!))).toEqual([
       'state-a.png',
@@ -78,6 +74,8 @@ describe('the agent card draws what its agent made', () => {
 
   it('⛔ THE CONTROL — a picture that will not load draws the image mark, never a broken one', async () => {
     const m = panel(made('/nowhere/gone.png'))
+    m.q('panel-assets').querySelector<HTMLButtonElement>('.head > button')!.click()
+    await nextTick()
     const thumb = m.q('panel-asset').querySelector<HTMLElement>('.thumb')!
     await expect.poll(() => thumb.querySelector('svg.icon') !== null).toBe(true)
     expect(thumb.querySelector('img')).toBeNull()
@@ -86,7 +84,7 @@ describe('the agent card draws what its agent made', () => {
 
   it('⛔ THE CONTROL — a conversation that made nothing draws no Images', () => {
     const m = panel(createTranscript())
-    expect(m.q('session-bot')).toBeTruthy()
+    expect(m.q('session-files')).toBeTruthy()
     expect(m.all('panel-assets')).toHaveLength(0)
   })
 })

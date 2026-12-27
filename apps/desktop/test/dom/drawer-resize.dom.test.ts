@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { nextTick } from 'vue'
+import { nextTick, defineComponent, ref, h } from 'vue'
+import type { DrawerTab } from '../../src/renderer/src/lib/drawer'
 import { listingOf } from '../lib/listing-of'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { mount, paneProps, windowCleanup } from './harness'
@@ -104,4 +105,37 @@ it('keeps the chosen width across remounts, including a visit in a smaller windo
 
   const back = await open(1334)
   expect(back.panel().width).toBe(450)
+})
+
+it('opens conversation files in one step from a closed header without moving the transcript', async () => {
+  const { m, reading } = await open(1068)
+  const height = reading().height
+  m.unmount()
+  const tab = ref<DrawerTab>('open')
+  const shown = ref(false)
+  const host = defineComponent(
+    () => () =>
+      h(
+        ConversationPane,
+        paneProps({
+          drawerOpen: shown.value,
+          drawerTab: tab.value,
+          onToggleDrawer: () => {
+            shown.value = !shown.value
+          },
+          'onUpdate:drawerTab': (id: DrawerTab) => {
+            tab.value = id
+          },
+        }),
+      ),
+  )
+  const v = mount(host, {}, { width: 1068 })
+  await nextTick()
+  expect(v.all('session-drawer')).toHaveLength(0)
+  v.q('show-conversation-files').click()
+  await nextTick()
+  expect(v.q('drawer-tab-changes').getAttribute('aria-selected')).toBe('true')
+  expect(v.q('session-files').checkVisibility()).toBe(true)
+  expect(v.all('show-conversation-files')).toHaveLength(0)
+  expect(v.q('reading-surface').getBoundingClientRect().height).toBe(height)
 })
