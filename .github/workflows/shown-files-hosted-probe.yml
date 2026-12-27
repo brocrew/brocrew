@@ -1,0 +1,53 @@
+name: Shown files scale and share probe
+on:
+  push:
+    branches: [probe-shown-files-scale-and-shares]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 16
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Time the original and optimized main-side list and check the regression on both
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          file=apps/desktop/src/main/runtime/person-documents.ts
+          base=2dcb52e10c6731e027213e3c8f78834448127531
+          git fetch --depth=1 origin "$base"
+          cp "$file" "$RUNNER_TEMP/person-documents.after.ts"
+          trap 'cp "$RUNNER_TEMP/person-documents.after.ts" "$file"' EXIT
+          git show "$base:$file" > "$file"
+          SHOWN_PROBE=scale SHOWN_VARIANT=before pnpm exec vitest run --project desktop apps/desktop/test/shown-files-hosted.probe.test.ts
+          set +e
+          pnpm exec vitest run --project desktop apps/desktop/test/documents-in-the-persons-files.test.ts -t 'resolves each showing conversation' > "$RUNNER_TEMP/baseline-regression.txt" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/baseline-regression.txt"
+          test "$status" -eq 1
+          grep -q 'AssertionError' "$RUNNER_TEMP/baseline-regression.txt"
+          cp "$RUNNER_TEMP/person-documents.after.ts" "$file"
+          SHOWN_PROBE=scale SHOWN_VARIANT=after pnpm exec vitest run --project desktop apps/desktop/test/shown-files-hosted.probe.test.ts
+          pnpm exec vitest run --project desktop apps/desktop/test/documents-in-the-persons-files.test.ts
+      - name: Pause the mounted NFS share
+        if: runner.os == 'macOS'
+        run: bash .github/shown-files-probe/macos.sh
+      - name: Pause the mapped SMB share
+        if: runner.os == 'Windows'
+        run: ./.github/shown-files-probe/windows.ps1
