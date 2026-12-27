@@ -292,8 +292,9 @@ export class WindowLooksAndClaims {
             : describeUnavailable('cannot-be-reopened', {
                 refusal: row.unresumableReason ?? undefined,
               }),
+      // One on its way out takes a change for its next start, as the door for settings does.
       settingsFixed:
-        slot !== undefined ||
+        (slot !== undefined && !onItsWayOut(slot)) ||
         whyNoSettingForItsNextStart(row, this.host.replacedBy(), canFirstStart) !== null,
     }
   }
