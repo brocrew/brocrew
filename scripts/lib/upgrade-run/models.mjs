@@ -9,6 +9,7 @@ import {
   dailyCron,
   jobIdIn,
   namesTheJob,
+  tellingsIn,
   toolResultText,
   claudeKeySeen,
   offersTool,
@@ -198,8 +199,6 @@ const CRASH_JOB_CALL = 'toolu_upgrade_path_crash_job'
 const DUE_WHILE_STOPPED = 'was due while this conversation was stopped'
 const holdTheCrashJobIn = new Set()
 const heldClaudeAnswers = []
-const tellsOfTheCrashJob = (body) =>
-  userTextsIn(body).some((one) => one.includes(CRASH_JOB_PROMPT) && one.includes(DUE_WHILE_STOPPED))
 
 const TIME_NOT_KNOWN_WORDS = 'runs at a time this app cannot tell'
 
@@ -248,6 +247,7 @@ function answerClaude(request, response) {
     const auth = claudeKeySeen(request.headers)
     const reply = auth === 'expected' ? claudeReply(body, id) : null
     const texts = userTextsIn(body)
+    const crashJob = tellingsIn(body, CRASH_JOB_PROMPT, DUE_WHILE_STOPPED)
     claudeSeen.push({
       at: stamp(),
       stage: running?.stage ?? null,
@@ -262,9 +262,9 @@ function answerClaude(request, response) {
         .filter((one) => JOB_PROMPTS.some((prompt) => namesTheJob(one, prompt)))
         .map((one) => one.slice(0, 2000)),
       reply: reply === null ? null : { kind: reply.kind, name: reply.name, input: reply.input },
-      crashJob: tellsOfTheCrashJob(body),
+      crashJob,
     })
-    if (reply !== null && holdTheCrashJobIn.has(running?.stage) && tellsOfTheCrashJob(body)) {
+    if (reply !== null && holdTheCrashJobIn.has(running?.stage) && crashJob.length > 0) {
       heldClaudeAnswers.push(response)
       return
     }

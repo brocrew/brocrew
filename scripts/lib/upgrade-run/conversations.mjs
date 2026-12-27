@@ -4,7 +4,13 @@ import { readDatabase } from '../upgrade-database.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { turnOutcome } from '../upgrade-path.mjs'
-import { CLAUDE_FIXTURE_KEY, JOB_NOTICE, jobNoticesIn, startEvidence } from '../scripted-claude.mjs'
+import {
+  CLAUDE_FIXTURE_KEY,
+  JOB_NOTICE,
+  jobNoticesIn,
+  startEvidence,
+  tellsAgain,
+} from '../scripted-claude.mjs'
 import {
   os,
   evidence,
@@ -209,10 +215,9 @@ async function aCrashMidStart(into) {
   holdTheCrashJobIn.add('candidate-crash-told')
   await launch('candidate-crash-told', 9344)
   await bridge('the crash, the start that tells it')
-  const asked = await until(
-    () => claudeSeen.some((one) => one.stage === 'candidate-crash-told' && one.crashJob) || null,
-    120_000,
-  )
+  const tellingsBefore = () =>
+    claudeSeen.filter((one) => one.stage === 'candidate-crash-told').flatMap((one) => one.crashJob)
+  const asked = await until(() => tellingsBefore().length > 0 || null, 120_000)
   check(
     asked === true,
     'a launch after the one-shot’s minute started its conversation by itself, to say it was due while it was stopped',
@@ -224,9 +229,11 @@ async function aCrashMidStart(into) {
   await launch('candidate-after-the-mid-start-crash', 9348)
   await bridge('after the crash')
   await sleep(45_000)
-  const again = claudeSeen.filter(
-    (one) => one.stage === 'candidate-after-the-mid-start-crash' && one.crashJob,
+  const after = claudeSeen.filter(
+    (one) => one.stage === 'candidate-after-the-mid-start-crash' && one.crashJob.length > 0,
   )
+  into.toldAfterTheCrash = after.map((one) => one.id)
+  const again = after.filter((one) => tellsAgain(one.crashJob, tellingsBefore()))
   check(
     again.length === 0,
     'after the crash, the next launch made no second start for the job, and did not say its words again',
