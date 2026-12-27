@@ -28,7 +28,7 @@ export interface ClientDesktopApi {
   getAppInfo(): Promise<AppInfo>
   onNavigate(listener: (direction: 'back' | 'forward') => void): () => void
   claimDesktopReminderToast?(occurrence: ScheduledOccurrence): Promise<boolean>
-  onDesktopAttention?(listener: (target: DesktopAttentionTarget) => void): () => void
+  onDesktopAttention?(listener: (targets: readonly DesktopAttentionTarget[]) => void): () => void
   readonly waitingCount: WaitingCountBridge
   readonly attentionPreference: {
     read(): Promise<boolean>
