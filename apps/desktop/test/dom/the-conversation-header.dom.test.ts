@@ -816,6 +816,30 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
     })
   }
 
+  it.each([796, 540])('keeps the panel toggle reachable at %i px', async (width) => {
+    const m = withPanel(width, true)
+    await nextTick()
+    await drawnReady()
+    const header = m.q('session-header').getBoundingClientRect()
+    const panel = m.q('session-drawer').getBoundingClientRect()
+    const reading = m.q('reading-surface').getBoundingClientRect()
+    const toggle = m.q('toggle-session-panel')
+    const button = toggle.getBoundingClientRect()
+    const target = document.elementFromPoint(
+      button.x + button.width / 2,
+      button.y + button.height / 2,
+    )
+    expect(toggle.contains(target)).toBe(true)
+    expect(reading.width).toBeCloseTo(width)
+    if (width === 796) {
+      expect(header.right).toBeCloseTo(panel.left)
+      expect(header.top).toBeCloseTo(panel.top)
+    } else {
+      expect(header.width).toBeCloseTo(width)
+      expect(panel.top).toBeCloseTo(reading.top)
+    }
+  })
+
   /** The plates drawn inside the header, and inside the panel. */
   async function plates(m: Mounted): Promise<{ header: number; panel: number; fit: string }> {
     await nextTick()
@@ -872,7 +896,7 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
         state,
         header: m.q('session-header').getBoundingClientRect().height,
         plate: drawn.header,
-        bodyAt: m.host.querySelector('.pane-body')!.getBoundingClientRect().top - top,
+        bodyAt: m.q('reading-surface').getBoundingClientRect().top - top,
       })
       m.unmount()
     }
