@@ -1,0 +1,40 @@
+name: Older transcript page timing
+on:
+  push:
+    branches: [measure-older-transcript-pages]
+permissions:
+  contents: read
+jobs:
+  older:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BROCREW_RELEASE_BUILD: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Seed the fictional workspace and time the built app
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/older-history"
+          mkdir -p "$scratch/kit" "$scratch/evidence" "$scratch/seed-home"
+          df -h "$scratch" | tee "$scratch/evidence/space.txt"
+          cp walk-older/drive.mjs "$scratch/kit/"
+          npm install --prefix "$scratch/kit" --no-audit --no-fund playwright-core@1.56.1
+          cp walk-older/{seed,fictional-pieces}.ts apps/desktop/test/helpers/
+          pnpm --filter @brobot2/desktop exec esbuild test/helpers/seed.ts --bundle --platform=node --format=cjs --external:better-sqlite3 --external:@anthropic-ai/claude-agent-sdk --outfile=out/seed-older.cjs
+          HOME="$scratch/seed-home" node apps/desktop/out/seed-older.cjs "$scratch/ledger" "$GITHUB_WORKSPACE" | tee "$scratch/evidence/seed.log"
+          pnpm run build > "$scratch/evidence/build.log" 2>&1 || { tail -45 "$scratch/evidence/build.log"; exit 1; }
+          pnpm rebuild:electron > "$scratch/evidence/native.log" 2>&1 || { tail -45 "$scratch/evidence/native.log"; exit 1; }
+          sync
+          sleep 20
+          xvfb-run -a -s '-screen 0 1600x1000x24' node "$scratch/kit/drive.mjs" "$GITHUB_WORKSPACE" "$scratch/evidence" "$scratch/home" "$scratch/ledger" | tee "$scratch/evidence/walk.log"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: older-transcript-results
+          path: ${{ runner.temp }}/older-history/evidence
+          retention-days: 7
