@@ -542,7 +542,7 @@ it('focuses the exact approval named by a desktop notification', async () => {
     },
     { width: 1180, height: 900 },
   )
-  const exactCard = () => mounted.q('attention-request-second').closest('.one-card')
-  await expect.poll(() => document.activeElement).toBe(exactCard())
+  const exactCard = mounted.q('attention-request-second')
+  await expect.poll(() => document.activeElement).toBe(exactCard)
   expect(mounted.q('waiting-pill-approvals').getAttribute('aria-selected')).toBe('true')
 })
