@@ -270,7 +270,7 @@ const notes = computed(() =>
       <!-- ⚑ D-032 · Show in the file manager, for any kept file: the id goes to main. -->
       <FolderButton
         v-if="finderOffered"
-        class="finder"
+        class="finder panel-action"
         :aria-label="'Show in ' + fileManager"
         :title="'Show in ' + fileManager"
         data-cy="canonical-document-finder"
