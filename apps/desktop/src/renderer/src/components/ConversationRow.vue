@@ -99,6 +99,8 @@ const hasWord = computed(() => !!s.value.word?.trim())
 const beforeAge = computed(() => hasPrefix.value || hasWord.value)
 /** A row with no saved title yet says neither on this line, so it keeps its age. */
 const brief = computed(() => props.brief && props.row.canonical === true)
+/** A state longer than "disconnected" can be a whole sentence, such as what a wait is on. */
+const longState = computed(() => (s.value.word?.length ?? 0) > 14)
 const shortenProfileFirst = computed(
   () => (s.value.profile?.length ?? 0) > (s.value.word?.length ?? 0),
 )
@@ -182,7 +184,7 @@ const tailParts = computed(() =>
         <small
           :id="`${props.idPrefix}-state-${props.row.id}`"
           class="rail-brobot-standing"
-          :class="{ 'names-a-server': s.server }"
+          :class="{ 'names-a-server': s.server, 'says-much': longState }"
           :data-standing="s.standing"
           :data-needing="s.needing ?? undefined"
           :data-place="s.place ?? undefined"
@@ -409,22 +411,30 @@ const tailParts = computed(() =>
   min-width: 0;
   margin-top: 0;
 }
-/* A server's name can be long: the place gives way first, then the name, never the state. */
+/* With a server's name, what stands after the state gives way first. A short state is then whole and
+   the name gives way to it; a long one gives way itself, and the name keeps up to half the line. */
 .rail-copy > small.names-a-server {
   display: flex;
   white-space: pre;
 }
 .names-a-server > .standing-part {
-  flex: none;
-}
-.names-a-server > .standing-part:is([data-part='provider'], [data-part='place']) {
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.names-a-server > .standing-part[data-part='place'] {
-  flex-shrink: 1000;
+.names-a-server > .standing-part[data-part='provider'] {
+  flex-shrink: 1;
+}
+.names-a-server > .standing-part[data-part='word'] {
+  flex: none;
+}
+.names-a-server.says-much > .standing-part[data-part='provider'] {
+  max-width: 50%;
+  flex: none;
+}
+.names-a-server.says-much > .standing-part[data-part='word'] {
+  flex: 0 1 auto;
 }
 .row-mark {
   display: inline-flex;
