@@ -408,6 +408,7 @@ import type {
 import type { KeptPromptStart } from '../../shared/instruction-contracts'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { ledgersSkippedOf, oncePerAnswer } from '../db/session-store'
+import { logInfo } from '../logging/log'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type {
   ResumableSession,
@@ -1321,9 +1322,11 @@ export class RuntimeHost implements LiveHost {
     const unfinished = store.startupRepairOwners('unfinished')
     const askedAt = performance.now()
     const unfinishedThere = unfinished.filter(onItsServer)
-    console.info(
-      `conversations: asked ${unfinished.length} whether they last ran on a server in ${Math.round(performance.now() - askedAt)} ms, ${unfinishedThere.length} did`,
-    )
+    logInfo('startup', 'asked which conversations last ran on a server', {
+      ms: Math.round(performance.now() - askedAt),
+      asked: unfinished.length,
+      there: unfinishedThere.length,
+    })
     // What one left running in the background there goes on, until its server says otherwise.
     const behindThere = new Set(
       store
