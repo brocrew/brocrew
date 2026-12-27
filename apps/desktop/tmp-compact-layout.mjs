@@ -159,6 +159,22 @@ try {
         return {width,variant,field:rect('[data-cy="prompt-input"]'),composer:rect('[data-cy="composer-band"]'),header:rect('[data-cy="session-header"]'),search:rect('.search'),files:rect('.files-library'),drawer:rect('.session-drawer')}
       },{width,variant}))
       writeFileSync(join(out,'geometry.json'),JSON.stringify(dimensions,null,2))
+      if (surface === 'composer') {
+        const lines = Array.from({ length: 12 }, (_, index) => `Draft line ${index + 1}: Notes for the weekend.`).join('\n')
+        await focus.fill(lines)
+        await focus.evaluate((field) => {
+          field.setSelectionRange(0, 0)
+          field.scrollTop = 0
+        })
+        await page.screenshot({ path: join(out, `composer-${variant}-${width}-long.png`), animations: 'disabled' })
+        await focus.fill('')
+      }
+      if (surface === 'header' && width === 860) {
+        await cy('conversation-title-rename').click()
+        await cy('conversation-title-input').waitFor()
+        await page.screenshot({ path: join(out, `header-${variant}-${width}-rename.png`), animations: 'disabled' })
+        await cy('conversation-title-input').press('Escape')
+      }
       await setDrawer(false)
       await select(empty, 'New bakery notes')
       await setSurface()
