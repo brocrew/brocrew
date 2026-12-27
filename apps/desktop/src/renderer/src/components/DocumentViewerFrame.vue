@@ -31,9 +31,9 @@ const emit = defineEmits<{ close: [] }>()
   <div class="viewer-frame" :class="{ fill, 'fill-container': fillContainer }">
     <header class="viewer-head">
       <slot name="head" />
-      <div class="head-end">
+      <div class="head-end" :class="{ 'panel-actions': fillContainer }">
         <slot name="actions" />
-        <CloseOverlayButton class="icon-button" @click="emit('close')" />
+        <CloseOverlayButton class="icon-button panel-action" @click="emit('close')" />
       </div>
     </header>
     <p v-for="note in notes" :key="note.cy" class="note" :data-cy="note.cy">{{ note.text }}</p>
@@ -132,3 +132,5 @@ const emit = defineEmits<{ close: [] }>()
   font-size: var(--type-caption);
 }
 </style>
+
+<style scoped src="./PanelActions.css"></style>

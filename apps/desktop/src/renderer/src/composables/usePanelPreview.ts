@@ -53,7 +53,7 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
       if (!active.value) return
       pending = false
       pane.value
-        ?.querySelector<HTMLElement>('[data-cy="panel-preview"]')
+        ?.querySelector<HTMLElement>('[data-cy="panel-preview"] [data-cy="close-overlay"]')
         ?.focus({ preventScroll: true })
     },
     { flush: 'post' },
