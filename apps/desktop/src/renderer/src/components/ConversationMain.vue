@@ -320,18 +320,29 @@ function showFiles(piece: string): void {
 }
 
 @media (max-width: 650px) {
+  .main-graph.attached,
   .main-files {
     padding: 0;
   }
 }
 @media (min-width: 800px) {
-  .main-files {
+  .main-files,
+  .main-graph.attached {
     container-type: inline-size;
     padding: 0;
   }
+  .attachments-head {
+    padding: var(--space-6) var(--space-8) 0;
+  }
   @container (width > 650px) {
-    .main-files > .files-library {
-      padding: var(--space-6) var(--space-11);
+    .main-files > .documents-list {
+      padding: var(--space-6) var(--space-11) 0;
+    }
+    .main-graph > .files-library {
+      padding: 0 var(--space-11) var(--space-6);
+    }
+    .attachments-head {
+      padding-inline: calc(var(--space-11) + var(--space-8));
     }
   }
 }
