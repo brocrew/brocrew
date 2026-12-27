@@ -56,7 +56,7 @@ export function legacyQuestionFiles(
     if (saved?.[1] !== undefined) {
       const file = tasklessFile(saved[1])
       if (file !== null && (fullText !== undefined || file.name === 'question.txt')) {
-        files.unshift({ ...file, name: fullText ?? file.name })
+        files.unshift(fullText === undefined ? file : { ...file, name: fullText })
         text = text.slice(0, saved.index)
       }
     }
