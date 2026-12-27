@@ -90,6 +90,10 @@ it('keeps the buttons beside the last line of a longer text', async () => {
   const { view, text, rect, beside } = await box({ draft: 'One line\n'.repeat(20) })
   expect(beside()).toBe(true)
   expect(text.scrollHeight).toBeGreaterThan(text.clientHeight)
+  const lineHeight = Number.parseFloat(getComputedStyle(text).lineHeight)
+  expect(text.clientHeight).toBe(Math.round(8 * lineHeight))
+  text.scrollTop = text.scrollHeight
+  expect(text.scrollTop).toBeGreaterThan(0)
   const send = rect(view.q('send-prompt'))
   expect(send.top).toBeGreaterThan(rect(text).bottom - 40)
   expect(send.bottom).toBeLessThanOrEqual(rect(text).bottom)
