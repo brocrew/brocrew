@@ -167,6 +167,7 @@ const {
   standing,
   onPurpose,
   statusLabel,
+  saysANumber,
   statusDetail,
   statusTone,
   liveness,
@@ -235,7 +236,10 @@ const panelToggleName = computed(() =>
         <div
           v-if="!(unstarted && props.starting)"
           class="agent-standing"
-          :class="{ long: standingText.length > 'Waiting on you'.length }"
+          :class="{
+            long: standingText.length > 'Waiting on you'.length,
+            numbered: saysANumber,
+          }"
           data-cy="agent-standing"
         >
           <span v-if="compactNavigation && props.agentName" class="header-agent-name">
@@ -661,7 +665,8 @@ const panelToggleName = computed(() =>
   grid-row: 2;
 }
 
-/* A long wait is cut before the title is, down to its first words; a short state never is. */
+/* A long wait is cut before the title is, down to its first words; a short state never is, nor is
+   the number of whom it waits on. */
 .session-header:not(.compact) .agent-standing {
   min-width: 0;
   min-width: calc-size(max-content, min(size, 7em));
@@ -983,4 +988,5 @@ const panelToggleName = computed(() =>
 }
 </style>
 
+<style scoped src="./SessionHeader.waits.css"></style>
 <style scoped src="./SessionHeader.desktop.css"></style>
