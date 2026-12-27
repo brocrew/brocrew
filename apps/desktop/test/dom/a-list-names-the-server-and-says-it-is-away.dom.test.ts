@@ -40,6 +40,25 @@ const row = (sessionId: string, over: Partial<ResumableSessionInfo>): ResumableS
 })
 const AWAY = { server: SERVER, state: { is: 'disconnected' } } as const
 
+/** The window's list answers `rows`. */
+function lists(rows: ResumableSessionInfo[]): void {
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      ...inertDesktop,
+      runtime: {
+        providerCatalogue: async () => PROVIDER_DESCRIPTORS,
+        listResumable: async () => rows,
+        listUnresumable: async () => [],
+        listConversations: listingOf(
+          async () => rows,
+          async () => [],
+        ),
+      },
+    },
+  })
+}
+
 /** Whether nothing that clips it, up to its line, cuts `part`. */
 function whole(part: HTMLElement): boolean {
   const { left, right, width } = part.getBoundingClientRect()
@@ -69,21 +88,7 @@ it('names the server in the list, says it is disconnected, and never cuts that w
       },
     }),
   ]
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: {
-      ...inertDesktop,
-      runtime: {
-        providerCatalogue: async () => PROVIDER_DESCRIPTORS,
-        listResumable: async () => rows,
-        listUnresumable: async () => [],
-        listConversations: listingOf(
-          async () => rows,
-          async () => [],
-        ),
-      },
-    },
-  })
+  lists(rows)
   // The shipped rail width.
   const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
   await expect.poll(() => m.all('open-session-there').length).toBe(1)
@@ -112,21 +117,7 @@ it.each([
     row('rests', { server, state: { is: 'idle' } }),
     row('waits-here', { state: waiting }),
   ]
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: {
-      ...inertDesktop,
-      runtime: {
-        providerCatalogue: async () => PROVIDER_DESCRIPTORS,
-        listResumable: async () => rows,
-        listUnresumable: async () => [],
-        listConversations: listingOf(
-          async () => rows,
-          async () => [],
-        ),
-      },
-    },
-  })
+  lists(rows)
   // The narrowest the menu gets before it folds to its icons.
   const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
   await expect.poll(() => m.all('open-session-waits').length).toBe(1)
