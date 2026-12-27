@@ -63,6 +63,7 @@ import { useConversationSignIn } from '../composables/useConversationSignIn'
 import { useConversationOverlays } from '../composables/useConversationOverlays'
 import { useToolRowControls } from '../composables/useToolRowControls'
 import { useDrawerFit } from '../composables/useDrawerFit'
+import { useCoveredColumn } from '../composables/useCoveredColumn'
 import { useConversationCast } from '../composables/useConversationCast'
 import { usePaneAgentState } from '../composables/usePaneAgentState'
 import { useComposerFacts } from '../composables/useComposerFacts'
@@ -231,6 +232,10 @@ const leavePlanTitle = LEAVE_PLAN_TITLE
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
+const { keepOut, reach } = useCoveredColumn(
+  () => main.value?.$el,
+  () => panelShown.value && size.value.fit === 'overlay',
+)
 
 function focus(itemId: string, behavior?: ScrollBehavior): boolean {
   // A row on a hidden (v-show) tab is found but not scrollable: switch back, scroll next tick.
@@ -268,7 +273,7 @@ const messageBlocks = computed(() =>
     : sendBlocked.value,
 )
 
-defineExpose({ openResource, focus, focusComposer: () => composer.value?.focus() })
+defineExpose({ openResource, focus, focusComposer: () => reach(() => composer.value?.focus()) })
 
 /**
  * A file dropped on the conversation outside the message box goes the box's way. The box keeps its
@@ -518,7 +523,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
       <ConversationMain
         ref="main"
         class="pane-main"
-        :inert="(panelShown && size.fit === 'overlay') || undefined"
+        @focusout="keepOut"
         v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
         data-cy="reading-surface"
         @dragenter="dragsOnTheConversation.dragenter"
