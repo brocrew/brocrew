@@ -416,6 +416,9 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   providerVersions: { how: 'nothing' },
   providerSetup: { how: 'nothing' },
   providerUsage: { how: 'nothing' },
+  keptOnThePreviousAccount: { how: 'nothing' },
+  // One string, which the preload writes into the literal.
+  moveToTheCurrentAccount: { how: 'plain-by-construction' },
   providerResources: { how: 'nothing' },
   // ⚑ The kept rules: the list carries no payload; a removal, three strings the preload writes.
   keptRules: { how: 'nothing' },

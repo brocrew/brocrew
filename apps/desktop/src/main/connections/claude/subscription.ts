@@ -66,6 +66,8 @@ export interface ClaudeLoginSeams {
 export interface ClaudeSignInSeams extends ClaudeLoginSeams {
   readonly platform?: NodeJS.Platform
   readonly probeLogin?: (signal?: AbortSignal) => Promise<AuthState>
+  /** A fingerprint of the account signed in here now, asked of the program itself. */
+  readonly whoseLogin?: (signal: AbortSignal) => Promise<string | null>
 }
 
 export function claudeCommandFor(seams: {

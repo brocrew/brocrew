@@ -105,6 +105,7 @@ import { SessionBundles } from './host-split/session-bundles'
 import { FirstMessageStarts } from './host-split/first-message-starts'
 import { FirstLaunches } from './host-split/first-launches'
 import { ProviderUsage } from './host-split/provider-usage'
+import { PreviousAccount } from './host-split/previous-account'
 import { ProviderCredentials } from './host-split/provider-credentials'
 import { ActionsAndTakeBacks } from './host-split/actions-and-take-backs'
 import type {
@@ -342,6 +343,7 @@ import {
   type ApiKeyCheck,
   type ProviderResources,
   type ProvidersChangedMessage,
+  type KeptOnThePreviousAccount,
   type ProviderUsageReading,
   type UsageWindowSeen,
   type ProviderProgramNow,
@@ -1926,6 +1928,7 @@ export class RuntimeHost implements LiveHost {
     this.identityKnown.set(session, identity)
     this.limitHold.recordLimitAccount(session)
     if (identity !== THE_ACCOUNT_READING_FAILED) this.keepItsLife(session, identity)
+    this.previousAccount.sayIfMoved()
     return identity
   }
 
@@ -2034,6 +2037,7 @@ export class RuntimeHost implements LiveHost {
   })
 
   private readonly changeTracking = new ChangeTracking(() => this.deps, {
+    whoIsLeftBehindMayHaveMoved: () => this.previousAccount.sayIfMoved(),
     aCardMayHaveEnded: (...args) => this.resuming.aCardMayHaveEnded(...args),
     aRowWasWritten: (...args) => this.changeTracking.aRowWasWritten(...args),
     aServiceMayTakeItsNext: (...args) => this.serviceConversations.aServiceMayTakeItsNext(...args),
@@ -5845,6 +5849,47 @@ export class RuntimeHost implements LiveHost {
     return this.usageReadings.providerResources()
   }
 
+  private readonly previousAccount = new PreviousAccount(() => this.deps, {
+    slots: () => this.slots,
+    now: () => this.now(),
+    theProgramLoginReaches: (session) => this.theProgramLoginReaches(session),
+    whatAReopenWaitsFor: (session) => this.signInReopening.whatAReopenWaitsFor(session),
+    aReopenWouldStartIt: (session) =>
+      !this.launches.closed &&
+      !this.sendBlock.itStoppedUnder(session) &&
+      !this.itsReopenDidNotHelp(session),
+    assertSignInCurrent: (session, verb) => this.turnGate.assertSignInCurrent(session, verb),
+    holdUntilItStarts: (sessionId, text, facts, kept) =>
+      this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, 'notice', (_, id) => kept(id)),
+    nothingOnItsWayTo: (session) =>
+      this.heldQueue.theWorkOnItsWayTo(session, Date.now() + this.interruptWaitMs),
+    takeBackHeldWords: (session, id) => {
+      const held = session.mailbox.find((one) => one.id === id)
+      if (held !== undefined)
+        this.heldQueue.abandonHeldMessage(session, held, 'It was not moved to the account in use.')
+    },
+    reopenForWhatWaits: (session, waived) => this.reopenForWhatWaits(session, waived),
+    providersMoved: (message) => this.providersMoved(message),
+    checkItsLogin: ({ provider, profileId, connection }) =>
+      this.checkProviderAuth(provider, profileId, false, connection.id),
+    whoseLogin: ({ provider, connection }) => {
+      const { programLogin } = this.deps.door
+      if (programLogin?.whoseLogin === undefined || this.launches.closed) return undefined
+      const launch = this.launches.open('whose sign-in it is')
+      const asked = programLogin.whoseLogin(provider, launch.signal, connection)
+      this.launches.finish(launch, Promise.resolve(asked))
+      return asked
+    },
+  })
+
+  keptOnThePreviousAccount(): KeptOnThePreviousAccount[] {
+    return this.previousAccount.kept()
+  }
+
+  moveToTheCurrentAccount(connectionId: string): Promise<number> {
+    return this.previousAccount.move(connectionId)
+  }
+
   usageWindowsSeen(): Readonly<Record<Provider, readonly UsageWindowSeen[]>> {
     return this.usageReadings.usageWindowsSeen()
   }
@@ -5864,6 +5909,7 @@ export class RuntimeHost implements LiveHost {
 
   private providersMoved(message: ProvidersChangedMessage): void {
     if (message.what === 'connections') this.theWorldMoved('conversations')
+    if (message.what === 'login') this.previousAccount.aLoginChanged(message.provider)
     try {
       this.deps.providersMoved?.(message)
     } catch (error) {
@@ -5890,7 +5936,16 @@ export class RuntimeHost implements LiveHost {
     probe = false,
     connectionId?: string,
   ): Promise<AuthState> {
-    return this.providerCredentials.checkProviderAuth(provider, profileId, probe, connectionId)
+    const check = this.providerCredentials.checkProviderAuth(
+      provider,
+      profileId,
+      probe,
+      connectionId,
+    )
+    void check
+      .then((auth) => this.previousAccount.noteWhatACheckSaid(provider, connectionId, auth))
+      .catch(() => {})
+    return check
   }
 
   private readonly providerSignIns: ProviderSignIns = new ProviderSignIns(() => this.deps, {
@@ -7375,6 +7430,7 @@ export class RuntimeHost implements LiveHost {
       finalize: (session, ending) => this.teardown.finalize(session, ending),
       forgetItsWakeUp: (conversation) => this.forgetItsWakeUp(conversation),
       identityOf: (session) => this.identityOf(session),
+      aLifeStarted: (session) => this.previousAccount.aLifeStarted(session),
       itsStartWasMade: (conversation, wakeUp) =>
         this.wakeUpArming.itsStartWasMade(conversation, wakeUp),
       letGoOfJobsItNeverRestored: (session, until) =>
@@ -7877,6 +7933,7 @@ export class RuntimeHost implements LiveHost {
       } finally {
         this.signInStops.delete(session)
         delete session.reopeningOnTheCurrentSignIn
+        this.previousAccount.aReopenEnded(session)
         if (
           this.waitsStaleAndLevels.isCurrentLife(session) ||
           this.heldAtAStop.get(session.id)?.some(isRunnableHeldMessage) !== true
