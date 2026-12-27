@@ -12,10 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - surface: composer
-            source: 8c4d2fa785747d9e4d9d0e725422a97fa15f3e29
-          - surface: files
-            source: 453815f714ae8794dfa396de42f52434a1e2e0d5
+          - surface: header
+            source: 52c243d5a1fa32fcb07da1ad283b0deba5fca8d4
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,10 +32,13 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @brobot2/desktop exec playwright install-deps chromium
+      - run: pnpm --filter @brobot2/desktop exec playwright install --with-deps chromium
+      - name: Verify the header and its neighboring controls
+        run: |
+          pnpm exec vitest run --project dom apps/desktop/test/dom/compact-session-header.dom.test.ts apps/desktop/test/dom/the-conversation-header.dom.test.ts apps/desktop/test/dom/an-agents-expired-sign-in-is-renewed-where-it-is-read.dom.test.ts | tee pictures/focused-tests.log
       - run: pnpm --filter @brobot2/desktop run build
       - run: pnpm --filter @brobot2/desktop run rebuild:electron
-      - run: xvfb-run -a pnpm --filter @brobot2/desktop exec node tmp-compact-layout.mjs ../../pictures ${{ matrix.surface }}
+      - run: xvfb-run -a -s "-screen 0 1920x1080x24" pnpm --filter @brobot2/desktop exec node tmp-compact-layout.mjs ../../pictures ${{ matrix.surface }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
