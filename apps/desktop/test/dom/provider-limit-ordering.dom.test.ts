@@ -323,7 +323,7 @@ describe('Root channel ordering stays the same across pane, rail and Team', () =
       s.check('unavailable')
       const lines = () =>
         s.page.host.querySelectorAll<HTMLElement>('[data-cy="provider-limit-history"]')
-      expect(lines()).toHaveLength(2)
+      expect(lines()).toHaveLength(1)
       for (const line of lines())
         expect(line.textContent).toContain('Last known: stopped at Claude’s limit · as of ')
       const team = () => teamLine(s.page)

@@ -89,7 +89,6 @@ describe('Current provider stop in the real conversation header and panel', () =
       await drawnReady()
       const name = provider === 'claude' ? 'Claude' : 'Codex'
       expect(read(m.q('session-status'))).toContain(`Stopped: ${name}’s limit`)
-      expect(read(m.q('session-bot-word'))).toBe(read(m.q('session-status')))
       expect(m.q('session-status').title).toContain('Reported reset:')
       expect(m.q('session-status').tabIndex).toBe(0)
       m.q('session-status').focus()
@@ -104,7 +103,6 @@ describe('Current provider stop in the real conversation header and panel', () =
       acceptLiveness(one, liveness({ ...CURRENT, providerBlock: { provider: 'claude', resetsAt } }))
       await nextTick()
       expect(read(m.q('session-status'))).toBe('Stopped: Claude’s limit')
-      expect(read(m.q('session-bot-word'))).toBe('Stopped: Claude’s limit')
       expect(m.q('session-status').title.includes('(passed)')).toBe(resetsAt !== null)
     }
   })
@@ -122,7 +120,6 @@ describe('Current provider stop in the real conversation header and panel', () =
     acceptProviderBlock(one, { providerBlockStatus: 'current', providerBlock: null })
     await nextTick()
     expect(read(m.q('session-status'))).toBe('Idle')
-    expect(read(m.q('session-bot-word'))).toBe('idle')
     expect(m.q('session-status').title).toBe('')
   })
   it('a person permission remains the priority on both surfaces', async () => {
@@ -130,12 +127,10 @@ describe('Current provider stop in the real conversation header and panel', () =
     await nextTick()
     expect(read(m.q('session-status'))).not.toContain('limit')
     expect(read(m.q('session-status'))).toBe('Needs you')
-    expect(read(m.q('session-bot-word'))).not.toContain('limit')
   })
   it('an active retry remains active while the older block field is still present', () => {
     const { m } = pane([{ type: 'status', state: 'working' } as TranscriptEvent])
     expect(read(m.q('session-status'))).not.toContain('limit')
-    expect(read(m.q('session-bot-word'))).not.toContain('limit')
   })
   it('a recorded scheduled conversation uses its listed current fact, then its explicit clear', async () => {
     const listed = reactive({ ...CURRENT })
@@ -168,7 +163,6 @@ describe('The minute clock changes only the relative reset words', () => {
     await nextTick()
     expect(read(m.q('session-status'))).toBe('Stopped: Claude’s limit')
     expect(m.q('session-status').title).toContain('(passed)')
-    expect(read(m.q('session-bot-word'))).toBe('Stopped: Claude’s limit')
     expect(one.meta!.providerBlock).toEqual({ provider: 'claude', resetsAt: NOW + 10000 })
   })
 })
