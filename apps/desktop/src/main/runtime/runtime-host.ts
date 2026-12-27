@@ -6883,10 +6883,10 @@ export class RuntimeHost implements LiveHost {
     providerVersions: () => this.providerVersions(),
     providerHomeFor: (session) => this.providerHomeFor(session),
     memoryInputs: (profileId) => this.agentKnowledge.memoryInputs(profileId),
-    instructionContext: (profileId, cwd, parentSessionId, conversation) =>
-      this.launchInstructionFacts.instructionContext(profileId, cwd, parentSessionId, conversation),
+    instructionContext: (...asked) => this.launchInstructionFacts.instructionContext(...asked),
     contextOfConversation: (sessionId, live) =>
       this.giveWorkDoors.contextOfConversation(sessionId, live),
+    runsOnAServer: (sessionId) => this.runsOnAServer(sessionId),
   })
 
   whatThisAgentWasGiven(sessionId: string): Promise<WhatThisAgentWasGiven> {

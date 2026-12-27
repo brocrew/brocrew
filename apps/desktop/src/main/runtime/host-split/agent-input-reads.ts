@@ -1,6 +1,13 @@
 import type { LaunchedAgent } from '../../agent-launch'
 import { type Provider, providerDescriptor } from '@brobot2/shared'
-import type { AgentToolset, LaunchSetting, ProviderCommand, ContextReading } from '@brobot2/runtime'
+import {
+  allProviderCapabilities,
+  type AgentToolset,
+  type LaunchSetting,
+  type ProviderCommand,
+  type ContextReading,
+} from '@brobot2/runtime'
+import { askMeansIn } from '../../../shared/what-ask-does'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { InstructionContext, TheBuildRunning } from '../factory-text'
 import type { PreparedBuiltInSkills } from '../../skills/prepare-built-in-skills'
@@ -46,6 +53,7 @@ interface AgentInputReadsHost {
   refusalTranslated(error: unknown, refused?: string): unknown
   now(): number
   agentToolsForSession(sessionId: string): AgentToolset
+  runsOnAServer(sessionId: string): boolean
   turnAsSent(sessionId: string, ordinal: number): Promise<TurnAsSent>
   theLeadsItsThreadHolds: TurnHandover['theLeadsItsThreadHolds']
   theBuildRunning(): TheBuildRunning | null
@@ -285,6 +293,14 @@ export class AgentInputReads {
       publishedAt,
       declaredWith,
       standsNow: this.whereItStandsNow(sessionId),
+      askSays: askMeansIn(
+        allProviderCapabilities()[provider].approvals,
+        this.host.runsOnAServer(sessionId)
+          ? 'server'
+          : process.platform === 'darwin'
+            ? 'mac'
+            : 'windows',
+      ),
       listedCommands: this.commandsListedSinceItsLaunch(sessionId, launchedRow?.ordinal ?? 0),
       externalServers: (
         externalMcpContext(this.deps.store, provider, row.profileId).externalMcp?.servers ?? []
