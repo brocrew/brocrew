@@ -106,9 +106,9 @@ describe('human final answer surfaces', () => {
         }),
     })
     const m = mount(host, {}, { width: 360, height: 900 })
-    expect(m.q('card-latest-words').textContent).toContain('Human answer')
-    m.q('card-latest').focus()
-    m.q('card-latest').click()
+    expect(m.q('card-human-answer').textContent).toBe('Answer to you')
+    m.q('card-human-answer').focus()
+    m.q('card-human-answer').click()
     await nextTick()
     await nextTick()
     expect(m.q('human-answer-dialog').contains(document.activeElement)).toBe(true)
@@ -123,14 +123,14 @@ describe('human final answer surfaces', () => {
     applyEvent(state, { type: 'assistant_message', text: 'Second answer', phase: 'final' }, 2001, 8)
     await nextTick()
     expect(m.q('human-answer-prompt').textContent).toContain('human prompt')
-    expect(m.q('card-latest-words').textContent).toBe('Second answer')
+    expect(m.q('human-answer-final').textContent).not.toContain('Second answer')
     expect(navigated).toEqual([])
     document.activeElement?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     )
     await nextTick()
     expect(m.all('human-answer-dialog')).toHaveLength(0)
-    expect(document.activeElement).toBe(m.q('card-latest'))
+    expect(document.activeElement).toBe(m.q('card-human-answer'))
   })
 
   it.each([
@@ -163,14 +163,14 @@ describe('human final answer surfaces', () => {
       },
       { width: 360, height: 800 },
     )
-    m.q('card-latest').focus()
-    m.q('card-latest').click()
+    m.q('card-human-answer').focus()
+    m.q('card-human-answer').click()
     await nextTick()
     await nextTick()
     close(m.q('human-answer-dialog'))
     await nextTick()
     expect(m.all('human-answer-dialog')).toHaveLength(0)
-    expect(document.activeElement).toBe(m.q('card-latest'))
+    expect(document.activeElement).toBe(m.q('card-human-answer'))
   })
 
   it.each(['no human', 'pending', 'interrupted'] as const)(
@@ -196,10 +196,8 @@ describe('human final answer surfaces', () => {
         },
         { width: 360, height: 800 },
       )
-      m.q('card-latest').click()
-      await nextTick()
-      expect(m.q('card-latest-words').textContent).toBe('Current response')
-      expect(navigated).toEqual([state.items.find((item) => item.kind === 'assistant')!.id])
+      expect(m.all('card-human-answer')).toHaveLength(0)
+      expect(navigated).toEqual([])
       expect(m.all('human-answer-dialog')).toHaveLength(0)
     },
   )

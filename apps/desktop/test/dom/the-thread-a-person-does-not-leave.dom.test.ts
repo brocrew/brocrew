@@ -69,6 +69,7 @@ const WHOSE_FACT: readonly FactEntry[] = [
   { cy: 'info-note-commander', subject: 'conversation', role: 'prose', sometimes: true },
 
   // The provider's own id for this conversation's thread.
+  { cy: 'session-process-memory', subject: 'conversation', role: 'value', sometimes: true },
   { cy: 'session-ref', subject: 'conversation', role: 'value' },
 
   /* --------------------------------------------------------------- this agent, and it stays after */
@@ -83,8 +84,6 @@ const WHOSE_FACT: readonly FactEntry[] = [
   { cy: 'info-kept', subject: 'agent', role: 'value', sometimes: true },
   { cy: 'info-note-kept', subject: 'agent', role: 'prose', sometimes: true },
   // The button that opens the instructions sheet.
-  { cy: 'told-index-title', subject: 'agent', role: 'entry' },
-  { cy: 'told-index-says', subject: 'agent', role: 'prose' },
 ] as const
 
 /** Every subject, so a walk can be exhaustive rather than a list somebody typed. */

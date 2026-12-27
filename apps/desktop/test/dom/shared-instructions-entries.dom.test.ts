@@ -41,7 +41,7 @@ const events: TranscriptEvent[] = [
   },
 ]
 
-it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-note-open-store'])(
+it.each(['told-index', 'memory-loaded-open-store', 'memory-note-open-store'])(
   'opens the shared instructions reader through %s',
   async (entry) => {
     const readDisk = async () => ({
@@ -85,10 +85,10 @@ it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-n
     await expect.poll(() => view.all('reading-surface').length).toBe(1)
     const transcript = view.q('reading-surface')
 
-    if (entry === 'told-index' || entry === 'card-open-inputs') {
+    if (entry === 'told-index') {
       if (!view.all('session-drawer').length) view.q('toggle-session-panel').click()
       await nextTick()
-      view.q(entry === 'told-index' ? 'drawer-tab-info' : 'drawer-tab-open').click()
+      view.q('drawer-tab-info').click()
     } else {
       view.q(entry).click()
     }
@@ -120,7 +120,7 @@ it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-n
       })
       reveal.mockClear()
     }
-    const door = view.q(entry === 'card-open-inputs' ? entry : 'told-index')
+    const door = view.q('told-index')
     door.focus()
     door.click()
     await expect.poll(() => view.all('input-popup').length).toBe(1)

@@ -1,15 +1,8 @@
-import { showItsFolder } from '../lib/show-its-folder'
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
-import type {
-  AgentIdentity,
-  CreatedSession,
-  KeptFile,
-  RevealResult,
-  SessionPathTarget,
-} from '../../../shared/runtime-ipc'
+import type { AgentIdentity, CreatedSession, KeptFile } from '../../../shared/runtime-ipc'
 import type { AgentFacets } from '../lib/agent-state'
 import { agentPanel, type AgentPanel } from '../lib/agent-panel'
 import type { TranscriptState } from '../lib/transcript'
@@ -35,14 +28,10 @@ export interface AgentPanelSources {
   readonly cast: () => CastReading | null
   readonly identities: () => readonly AgentIdentity[] | null
   readonly files: () => readonly KeptFile[] | null
-  /** The screen's door to show a path in Finder — absent, Open folder is not offered. */
-  readonly revealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** Select another agent (a sub agent's card) — the right panel's own `openConversation`. */
   readonly openConversation?: (conversation: string) => void
   /** Open a kept file — the right panel's own `openDocument`. */
   readonly openDocument?: (resourceId: string) => void
-  /** Go to a transcript item — the latest-words bubble. */
-  readonly navigate?: (itemId: string) => void
 }
 
 export interface AgentPanelActs {
@@ -56,12 +45,6 @@ export interface AgentPanelActs {
   readonly filesDialogOpen: Ref<boolean>
   /** ⚑ the Context popup, opened from the context figure. */
   readonly contextDialogOpen: Ref<boolean>
-  /** What the last folder act said, a refusal, or null. */
-  readonly folderSaid: Ref<string | null>
-  /** Whether Open folder can be offered: there is a folder and a door to show it. */
-  readonly mayOpenFolder: ComputedRef<boolean>
-  /** Show the folder in Finder. */
-  openFolder(): Promise<void>
   openConversation(conversation: string): void
   openFile(resourceId: string): void
   /** Open one of the panel's popups. The card calls these rather than writing its prop's refs. */
@@ -70,7 +53,6 @@ export interface AgentPanelActs {
   openContext(): void
   /** Set the files filter's text. */
   filterFiles(text: string): void
-  showLatest(): void
 }
 
 const FILE_TILES = 4
@@ -83,9 +65,6 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
   const tasksDialogOpen = ref(false)
   const filesDialogOpen = ref(false)
   const contextDialogOpen = ref(false)
-  const folderSaid = ref<string | null>(null)
-  /** Which Open folder press is the current one: the last press wins, and moving on forgets them. */
-  let revealed = 0
   // The panel is reused when the selection moves, so what belongs to one conversation is cleared.
   watch(sources.conversation, () => {
     fileFilter.value = ''
@@ -93,8 +72,6 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     tasksDialogOpen.value = false
     filesDialogOpen.value = false
     contextDialogOpen.value = false
-    folderSaid.value = null
-    revealed += 1
   })
 
   const panel = computed(() =>
@@ -120,18 +97,6 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     }),
   )
 
-  const mayOpenFolder = computed(
-    () => sources.revealPath !== undefined && panel.value.workspace.path.value !== null,
-  )
-
-  async function openFolder(): Promise<void> {
-    folderSaid.value = null
-    if (!mayOpenFolder.value || sources.revealPath === undefined) return
-    const mine = (revealed += 1)
-    const said = await showItsFolder(sources.revealPath)
-    if (mine === revealed) folderSaid.value = said
-  }
-
   return {
     panel,
     fileFilter,
@@ -139,9 +104,6 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     tasksDialogOpen,
     filesDialogOpen,
     contextDialogOpen,
-    folderSaid,
-    mayOpenFolder,
-    openFolder,
     openConversation: (conversation) => sources.openConversation?.(conversation),
     openFile: (resourceId) => sources.openDocument?.(resourceId),
     openTasks: () => {
@@ -155,10 +117,6 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     },
     filterFiles: (text) => {
       fileFilter.value = text
-    },
-    showLatest: () => {
-      const latest = panel.value.latest
-      if (latest !== null) sources.navigate?.(latest.itemId)
     },
   }
 }

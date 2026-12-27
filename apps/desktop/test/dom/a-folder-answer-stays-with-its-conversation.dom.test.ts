@@ -56,10 +56,6 @@ async function answerAfterSwitch(tab: 'open' | 'info', press: string, said: stri
   expect(view.host.textContent).not.toContain(said)
 }
 
-it("the card's Open folder answer about the last conversation is not shown on the next", async () => {
-  await answerAfterSwitch('open', 'card-workspace-open', 'That folder is no longer there.')
-})
-
 it("the Info sheet's folder answer about the last conversation is not shown on the next", async () => {
   await answerAfterSwitch('info', 'info-reveal-cwd', 'nothing there any more')
 })
@@ -80,10 +76,6 @@ async function lateFailureAfterNewerPress(tab: 'open' | 'info', press: string, s
   expect(answers, 'the second press was not sent').toHaveLength(2)
   expect(view.host.textContent).not.toContain(said)
 }
-
-it("the card's newer Open folder answer wins over an older one that comes back later", async () => {
-  await lateFailureAfterNewerPress('open', 'card-workspace-open', 'That folder is no longer there.')
-})
 
 it("the Info sheet's newer folder answer wins over an older one that comes back later", async () => {
   await lateFailureAfterNewerPress('info', 'info-reveal-cwd', 'nothing there any more')
