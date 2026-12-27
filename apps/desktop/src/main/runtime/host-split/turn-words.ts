@@ -70,7 +70,7 @@ import type { ArchivedConversations } from '../../archived-file'
 import type { WorkReads, TurnBlockFacts } from '../work-reads'
 import type { AgentCard } from '../agent-directory'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
+import type { DueReminder, ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
 
 /** What TurnWords reaches in RuntimeHost, each read only when called. */
 interface TurnWordsHost {
@@ -90,6 +90,7 @@ interface TurnWordsHost {
   itIsAService(conversation: string): boolean
   whatToCallTheConversation(conversation: string): string
   upcomingScheduledWork(conversation: string): readonly ScheduledWorkRow[]
+  dueReminders(conversation: string): readonly DueReminder[]
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   theWorkThatNamesUnder(conversation: string, piece: string | null): WorkThatNamesIt | null
 }
@@ -166,6 +167,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
         currentRules: currentRulesIn(this.deps.store, session.id),
         currentContext: this.host.contextSizeOf(session.id)?.percentUsed ?? null,
         scheduledWork: this.host.upcomingScheduledWork(session.id),
+        dueReminders: this.host.dueReminders(session.id),
         contextOf: (id) => this.host.contextSizeOf(id)?.percentUsed ?? null,
       },
     })

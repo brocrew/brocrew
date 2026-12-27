@@ -29,6 +29,7 @@ export const NULL_SESSION_STORE: SessionStore = {
     hourlyToResume: () => [],
     resumeHourly: () => {},
     upcoming: () => [],
+    standingForThePerson: () => [],
     due: () => [],
     nextAfter: () => null,
     needingWake: () => [],

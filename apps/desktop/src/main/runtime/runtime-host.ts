@@ -4381,6 +4381,7 @@ export class RuntimeHost implements LiveHost {
     theWorkThatNamesUnder: (conversation, piece) => this.theWorkThatNamesUnder(conversation, piece),
     upcomingScheduledWork: (id) =>
       this.scheduledWork.upcoming(this.deliveryAndWindow.theIdsItStandsFor(id)),
+    dueReminders: (id) => this.scheduledWork.due(this.deliveryAndWindow.theIdsItStandsFor(id)),
   })
 
   private prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
