@@ -393,6 +393,8 @@ export async function executeRuntimeCommand(
       return (await host.openDocument(command.id)) satisfies Answer<'openDocument'>
     case 'documents':
       return (await host.listDocuments()) satisfies Answer<'documents'>
+    case 'documentNow':
+      return (await host.documentNow(command.id)) satisfies Answer<'documentNow'>
     case 'resolveMessagePaths':
       return (await host.resolveMessagePaths(command)) satisfies Answer<'resolveMessagePaths'>
     case 'openMessagePath':
