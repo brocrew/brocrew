@@ -19,6 +19,7 @@ const askedOnly = [
   ['reconciliation-folds', { holders: [] }],
   ['work-given', { sessionId: 'fictional' }],
   ['work-given-edges', { sessionId: 'fictional' }],
+  ['work-under', { piece: 'fictional', list: 'open', limit: 20 }],
   ['pieces-given', { givers: ['fictional'] }],
   ['board-given', { givers: ['fictional'], listing: 'open', limit: 20, kept: [] }],
   ['files', { sessionId: 'fictional', givers: [] }],
@@ -58,7 +59,7 @@ it('a query takes a fold token exactly when its wire shape has a reuse field', (
   }
 })
 
-it('the worker keeps the folds of five kinds always and of seven only when it is handed a token', () => {
+it('the worker keeps the folds of five kinds always and of eight only when it is handed a token', () => {
   for (const [kind, fields] of kept) {
     expect(keepsFoldsWithoutAToken(kind), kind).toBe(true)
     expect(keepsFolds(query(kind, fields)), kind).toBe(true)
