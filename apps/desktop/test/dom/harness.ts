@@ -586,7 +586,6 @@ export const drawerProps = (over: Record<string, unknown> = {}): Record<string, 
     state: createTranscript(),
 
     sessionRef: META.ref,
-    status: 'idle',
     // ⚑ **D-017b** — a conversation this window runs: what is set here reaches it, and it is not drawn
     // from its ledger.
     fixed: false,
