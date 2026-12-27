@@ -51,10 +51,14 @@ function startEditing(): void {
   void nextTick(() => input.value?.focus())
 }
 
-function stop(): void {
+function close(): void {
   editing.value = false
   deleting.value = false
   refused.value = null
+}
+
+function stop(): void {
+  close()
   unsaved?.keep('')
 }
 
@@ -64,8 +68,10 @@ async function send(text: string): Promise<void> {
   refused.value = null
   try {
     const result = await props.save(text)
-    if (result.ok) stop()
-    else refused.value = result.reason
+    if (!result.ok) refused.value = result.reason
+    // Words typed since, in the section drawn after this one, are not the ones it saved.
+    else if (unsaved?.text && unsaved.text !== text) close()
+    else stop()
   } catch (cause) {
     refused.value = readableError(cause)
   } finally {
