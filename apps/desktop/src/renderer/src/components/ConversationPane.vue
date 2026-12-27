@@ -520,6 +520,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
       <ConversationMain
         ref="main"
         class="pane-main"
+        :inert="(panelShown && size.fit === 'overlay') || undefined"
         v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
         data-cy="reading-surface"
         @dragenter="dragsOnTheConversation.dragenter"
