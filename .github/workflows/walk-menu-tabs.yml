@@ -16,18 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - state: before
-            ref: 1fc841898b47cafeb71214be4658a71b7fad501e
-            menu: '1'
-            only: conversation drawer settings team tool-run tool-run-many scheduled agent-page what-it-receives
           - state: menu
-            ref: 7ab22265a043585cb462184a1aa9e91385aff708
+            ref: 2a1fab8ae41ed9d728d13421ab8ce710db2bd935
             menu: '1'
             only: none
-          - state: tabs
-            ref: 211b17e6f29b1fb142179279a4d8297f57b05965
-            menu: ''
-            only: settings team tool-run tool-run-many scheduled agent-page what-it-receives
     steps:
       - uses: actions/checkout@v7
         with:

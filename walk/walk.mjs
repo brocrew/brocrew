@@ -45,7 +45,7 @@ const appEnv = { HOME: home, CFFIXED_USER_HOME: home, PATH: '/usr/bin:/bin:/usr/
 const launches = []
 function launch(tag) {
   for (const p of [PORT, INSPECT]) if (spawnSync('/usr/sbin/lsof', ['-nP', `-iTCP:${p}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout.trim() !== '') throw new Error(`port ${p} taken`)
-  const args = [DESKTOP, `--user-data-dir=${data}`, '--brobot-hidden', '--use-mock-keychain', `--remote-debugging-port=${PORT}`, `--inspect=127.0.0.1:${INSPECT}`]
+  const args = [DESKTOP, `--user-data-dir=${data}`, '--brobot-hidden', '--use-mock-keychain', `--plugin-global-root=${join(R, 'plugins')}`, `--remote-debugging-port=${PORT}`, `--inspect=127.0.0.1:${INSPECT}`]
   const fd = openSync(join(OUT, `app-${tag}.log`), 'a')
   const child = spawn(electron, args, { env: appEnv, stdio: ['ignore', fd, fd] })
   child.unref()
