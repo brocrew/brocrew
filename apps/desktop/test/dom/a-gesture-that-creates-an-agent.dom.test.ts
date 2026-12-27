@@ -315,11 +315,11 @@ describe('§3 · the fold, the alphabet, and the two names that mean something e
   it('asks for no name: the sheet has no name box and sends none, so BroCrew picks one', async () => {
     const sheet = await openSheet()
     await type(sheet.m, 'new-agent-slug', 'archivist')
-    // The short name's box is there, so a missing name box is not a sheet that failed to render.
+    // The box for the role is there, so a missing name box is not a sheet that failed to render.
     expect(sheet.m.all('new-agent-slug')).toHaveLength(1)
     expect(sheet.m.all('new-agent-name')).toHaveLength(0)
     expect(sheet.m.q('new-agent').textContent).toContain('BroCrew picks the name it goes by.')
-    expect(sheet.m.q('new-agent').textContent).toContain('Short name')
+    expect(sheet.m.q('new-agent').textContent).toContain('Role')
     sheet.m.q('new-agent-create').click()
     await settled()
     expect(answers.created).toEqual([{ slug: 'archivist', provider: null }])
