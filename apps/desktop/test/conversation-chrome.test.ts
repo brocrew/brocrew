@@ -7,7 +7,6 @@ import {
   DRAWER_TABS,
   DRAWER_W_MIN,
   isDrawerTab,
-  RESERVED_TABS,
   TRANSCRIPT_MIN,
   type DrawerTab,
 } from '../src/renderer/src/lib/drawer'
@@ -17,8 +16,6 @@ import {
   usePersistentToggle,
   type ToggleStorage,
 } from '../src/renderer/src/composables/usePersistentToggle'
-import { tracesOutsideDrawer } from './lib/drawer-traces'
-import type { SessionStatus } from '../src/shared/runtime-ipc'
 
 /**
  * The rules half of 080 — the drawer's arithmetic, its memory, and the attention model.
@@ -33,7 +30,6 @@ describe('the tab set', () => {
   it('puts Work next to Agent and keeps Info last', () => {
     expect(DRAWER_TABS.map((tab) => tab.id)).toEqual(['open', 'work', 'changes', 'info'])
     expect(DEFAULT_TAB).toBe('open')
-    expect(RESERVED_TABS).toEqual([])
   })
   it('gives each tab a distinct icon', () => {
     const icons = DRAWER_TABS.map((tab) => tab.icon)
@@ -52,11 +48,6 @@ describe('a remembered tab is validated, never trusted', () => {
 
   it('accepts every live tab and rejects anything else', () => {
     for (const tab of DRAWER_TABS) expect(isDrawerTab(tab.id)).toBe(true)
-    // ⚠️ The `for (const slot of RESERVED_TABS)` loop that asserted these were NOT selectable is
-    // gone: 096 emptied the list, so it iterated zero times while reading as coverage (review). The
-    // rule outlives it and comes back with the next reserved slot — this is what says so, and
-    // `changes`, which used to be rejected here, must now be accepted.
-    expect(RESERVED_TABS, 'a slot is reserved again — restore the rejection loop').toEqual([])
     expect(isDrawerTab('changes')).toBe(true)
     expect(isDrawerTab('paths')).toBe(false)
     expect(isDrawerTab('')).toBe(false)
@@ -180,137 +171,18 @@ describe('the squeeze: the transcript always wins (079 §4)', () => {
   })
 })
 
-describe('the attention model: a waiting card is never traceless (079 §5)', () => {
-  const STATUSES: (SessionStatus | null)[] = [
-    'idle',
-    'working',
-    'waiting_permission',
-    'ended',
-    'errored',
-    null,
-  ]
-  const TABS: DrawerTab[] = DRAWER_TABS.map((tab) => tab.id)
-
-  it('with the drawer SHUT, the count and the amber pill both still say so', () => {
-    const traces = attentionTraces({
-      waiting: 1,
-      status: 'waiting_permission',
-      drawerOpen: false,
-      tab: 'open',
-    })
-    expect(traces.badge).toBe(true)
-    expect(traces.urgent).toBe(true)
-    expect(traces.statusPill).toBe(true)
-    expect(tracesOutsideDrawer(traces)).toBe(2)
-    // Nothing INSIDE it, because there is no inside to mark.
-    expect(traces.tabDot).toBe(false)
-    expect(traces.crossTab).toBe(false)
-  })
-
-  it('with the drawer OPEN on Info, the tab is dotted AND the bar names it', () => {
-    const traces = attentionTraces({
-      waiting: 1,
-      status: 'waiting_permission',
-      drawerOpen: true,
-      tab: 'info',
-    })
-    expect(traces.tabDot).toBe(true)
-    expect(traces.crossTab).toBe(true)
-    // ⚠️ A waiting card is never MERELY a dot — that is the sentence 079 wrote and this is it.
-    // The two outside traces do not stand down just because the drawer happens to be open.
-    expect(tracesOutsideDrawer(traces)).toBe(2)
-    // The toggle stops shouting: the drawer is open, and the dot has located it more precisely.
-    expect(traces.urgent).toBe(false)
-  })
-
-  it('on the Open tab there is no cross-tab bar — you are already looking at the list', () => {
-    const traces = attentionTraces({
-      waiting: 2,
-      status: 'waiting_permission',
-      drawerOpen: true,
-      tab: 'open',
-    })
-    expect(traces.crossTab).toBe(false)
-    expect(traces.tabDot).toBe(true)
-  })
-
-  it('answered clears every trace in the same tick', () => {
-    for (const drawerOpen of [true, false]) {
-      for (const tab of TABS) {
-        const traces = attentionTraces({ waiting: 0, status: 'working', drawerOpen, tab })
-        expect(Object.values(traces).every((on) => on === false)).toBe(true)
-      }
-    }
-  })
-
-  it('THE TEST: nothing waiting is ever without a trace outside the drawer', () => {
-    // Exhaustive over every place the drawer can be and every status the host can report. This is
-    // the acceptance criterion, and it is the reason a shut default is defensible at all: closing
-    // the drawer may hide the LIST, and may never hide the FACT.
-    for (const waiting of [1, 2, 9]) {
-      for (const status of STATUSES) {
-        for (const drawerOpen of [true, false]) {
-          for (const tab of TABS) {
-            const traces = attentionTraces({ waiting, status, drawerOpen, tab })
-            const where = `waiting=${waiting} status=${status} open=${drawerOpen} tab=${tab}`
-            expect(tracesOutsideDrawer(traces), where).toBeGreaterThanOrEqual(1)
-            expect(traces.badge, where).toBe(true)
-            // And inside it, attention is always LOCATED: either the tab is dotted, or the drawer
-            // is shut and there is no tab to dot.
-            expect(traces.tabDot || !drawerOpen, where).toBe(true)
-          }
-        }
-      }
-    }
-  })
-
-  it('the pill is the HOST’s word, not a second reading of our own count', () => {
-    // ⚠️ **Found by a surviving mutant.** Replacing `status === 'waiting_permission'` with the
-    // count passed every test in this file, because every other case here has the two agreeing —
-    // so the one property that makes this trace worth having was untested. They are two facts from
-    // two sources, and the whole reason the pill is read from the session rather than recomputed is
-    // that where they disagree, the host is right about the session.
-    //
-    // The disagreement is REACHABLE, in both directions. A card lands in the fold a tick before the
-    // status event: count 1, status still `working`. And a status can say `waiting_permission`
-    // while our fold holds nothing — a reader paged back past the card, or a card the projection
-    // has already settled.
-    const early = attentionTraces({ waiting: 1, status: 'working', drawerOpen: false, tab: 'open' })
-    expect(early.badge).toBe(true)
-    expect(early.statusPill).toBe(false)
-    // Still traced, and that is the guarantee: the badge alone carries the frame.
-    expect(tracesOutsideDrawer(early)).toBe(1)
-
-    const late = attentionTraces({
-      waiting: 0,
-      status: 'waiting_permission',
-      drawerOpen: false,
-      tab: 'open',
-    })
-    expect(late.badge).toBe(false)
-    expect(late.statusPill).toBe(true)
-    // Nothing of OURS is claimed — no badge, no dot, no bar — while the bar still states the
-    // session's own status. A pill recomputed from the count would have gone quiet here and
-    // contradicted the header beside it.
-    expect(late.tabDot).toBe(false)
-    expect(late.urgent).toBe(false)
-  })
-
-  it('…and it is TWO traces whenever the host agrees, which is every steady state', () => {
-    // The badge is ours, off the control projection; the pill is the host's word. Both adapters
-    // hold one wait count across permissions AND questions (076, 122), so `waiting_permission` is what a
-    // blocked session reports — the pair only differ for the frame between the card arriving and
-    // the status event landing, and in that frame the badge is already up.
-    for (const drawerOpen of [true, false]) {
-      for (const tab of TABS) {
-        const traces = attentionTraces({
-          waiting: 1,
-          status: 'waiting_permission',
-          drawerOpen,
-          tab,
+describe('a waiting card, inside the open panel', () => {
+  it('dots the Agent tab, and names it on every other one', () => {
+    for (const waiting of [1, 2, 9])
+      for (const { id: tab } of DRAWER_TABS)
+        expect(attentionTraces({ waiting, tab }), `${waiting} ${tab}`).toEqual({
+          tabDot: true,
+          crossTab: tab !== 'open',
         })
-        expect(tracesOutsideDrawer(traces)).toBe(2)
-      }
-    }
+  })
+
+  it('leaves no mark once it is answered', () => {
+    for (const { id: tab } of DRAWER_TABS)
+      expect(attentionTraces({ waiting: 0, tab })).toEqual({ tabDot: false, crossTab: false })
   })
 })
