@@ -255,12 +255,23 @@ watch(
   async ([target, cards]) => {
     if (target === null || target === undefined || target.kind === 'reminder') return
     const key = `${target.conversation}:${target.id}`
-    const matches = (one: WaitingCardEntry) =>
-      one.from === 'live'
-        ? one.request.sessionId === target.conversation && one.request.requestId === target.id
-        : one.key === key ||
-          ((one.from === 'server' || one.from === 'ask' || one.from === 'todo') &&
-            one.key === target.id)
+    const matches = (one: WaitingCardEntry) => {
+      if (one.from === 'live') {
+        return one.request.sessionId === target.conversation && one.request.requestId === target.id
+      }
+      if (one.from === 'server') {
+        return (
+          one.key === target.id &&
+          persons.serverRequests.value?.rows.some(
+            ({ requestId, sessionId }) =>
+              requestId === target.id && sessionId === target.conversation,
+          )
+        )
+      }
+      return (
+        one.key === key || ((one.from === 'ask' || one.from === 'todo') && one.key === target.id)
+      )
+    }
     const pill = PILLS.find(({ id }) => cards[id].some(matches))?.id
     if (pill === undefined) return
     pick(pill)
