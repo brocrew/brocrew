@@ -37,14 +37,14 @@ export function createShowToPersonTool(
   return {
     name: 'show_to_person',
     description:
-      "Show the person a file they would want to open again, such as a progress page or an image. Folders and web addresses can't be shown: write those in your message to the person. The first time, it joins their Files. Show it again only when a change is worth their attention or they ask. Not for one-off answers or evidence: attach those with resources. Before making a file for the person, look with find_shown and edit what is there, even another agent's. Save it where it will last, preferably in the project's folder, never in a temporary one. Files opens it as it is now; if it is deleted, moved or renamed, it leaves Files.",
+      "Show the person something they would want to open again: a file such as a progress page, a folder, an image, a program or a web address. The first time, it joins their Files; a web address shows only in the conversation. Show it again only when a change is worth their attention or they ask. Not for one-off answers or evidence: attach those with resources. Before making a file for the person, look with find_shown and edit what is there, even another agent's. Save it where it will last, preferably in the project's folder, never in a temporary one. Files opens it as it is now; if it is deleted, moved or renamed, it leaves Files. The person starts a program themselves.",
     input: {
-      target: z.string().describe("The file's path on the machine where you are working."),
+      target: z.string().describe('A path on the machine where you are working, or a web address.'),
       title: z
         .string()
         .optional()
         .describe(
-          "For the first time; left out, the file's own title or its name is used. Later, leave it out: a new one renames it for everyone.",
+          "For the first time; left out, the file's own title, its name or the web address is used. Later, leave it out: a new one renames it for everyone.",
         ),
       about: z
         .string()
@@ -89,7 +89,7 @@ export function createFindShownTool(
   return {
     name: 'find_shown',
     description:
-      'Find what agents have shown the person in this workspace. Returns each title with its path, and the machine if it is another one. Open and edit files with your own file tools. find_files is only for files attached to work.',
+      'Find what agents have shown the person in this workspace, except web addresses. Returns each title with its path, and the machine if it is another one. Open and edit files with your own file tools. find_files is only for files attached to work.',
     input: {
       words: z
         .string()
