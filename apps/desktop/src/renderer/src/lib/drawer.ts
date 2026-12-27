@@ -17,15 +17,14 @@ export const DRAWER_TABS = [
     id: 'work',
     label: 'Work',
     icon: '#i-list',
-    // Like Changes, a muted count of open work and no attention signal.
     hint: 'Work given to other agents, and its progress',
   },
   {
+    // Retain the saved tab id when Changes moves into Files here.
     id: 'changes',
-    label: 'Changes',
-    icon: '#i-diff',
-    // The strip may show a muted count of touched files here, and no attention signal.
-    hint: 'What this conversation did to your working tree',
+    label: 'Files here',
+    icon: '#i-file',
+    hint: 'Files, generated images and changes in this conversation',
   },
   {
     id: 'info',

@@ -265,6 +265,7 @@ async function changesAt(
     { width, height: 1000 },
   )
   await nextTick()
+  m.q('files-changes').querySelector<HTMLButtonElement>('.head > button')!.click()
   await nextTick()
   return m
 }

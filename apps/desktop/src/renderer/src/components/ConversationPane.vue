@@ -6,7 +6,7 @@ import { agentName } from '../../../shared/runtime-ipc'
 import { computed, nextTick, provide, reactive, ref } from 'vue'
 
 import { attachmentsNotRestored, joiningTheBox, withTheseToo } from '../lib/drafts'
-import { DEFAULT_TAB } from '../lib/drawer'
+import { DEFAULT_TAB, type DrawerTab } from '../lib/drawer'
 import {
   controlHoldsTheStart,
   profileItRunsAs,
@@ -104,14 +104,14 @@ const waitingOnYou = computed(() =>
 const { cast, treeFiles, gaveOut, waitsOnPurpose, ownWait, takenIn, goToConversation } =
   useConversationCast(props)
 
-function showAgent(): void {
-  emit('update:drawerTab', DEFAULT_TAB)
+function showPanel(tab: DrawerTab): void {
+  emit('update:drawerTab', tab)
   if (!props.drawerOpen) emit('toggleDrawer')
 }
 
 async function showTaskSection(): Promise<void> {
   const conversation = props.record.sessionId
-  showAgent()
+  showPanel(DEFAULT_TAB)
   await nextTick()
   if (props.record.sessionId !== conversation) return
   const section = paneBody.value?.querySelector<HTMLElement>('[data-cy="card-task"]')
@@ -485,6 +485,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :plate="!theCardShowsTheAgent"
           @hand-back="emit('handBack')"
           @delete="emit('delete')"
+          @show-files="showPanel('changes')"
           @toggle-drawer="emit('toggleDrawer')"
           @check-status="emit('checkStatus')"
         />
@@ -523,7 +524,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             // ⛔ The one on screen is selected already: asking the door again would re-read a
             // recorded conversation's page and drop the history loaded above it.
             if (conversation !== props.record.sessionId) goToConversation(conversation)
-            showAgent()
+            showPanel(DEFAULT_TAB)
           }
         "
       >

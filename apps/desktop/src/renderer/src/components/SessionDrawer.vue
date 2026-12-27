@@ -16,13 +16,12 @@ import type {
 } from '../../../shared/runtime-ipc'
 
 import { workGivenOutView } from '../lib/work-given-out'
-import { changeSet, tabCount } from '../lib/changes'
 import { attentionTraces, DRAWER_TABS, type DrawerFit, type DrawerTab } from '../lib/drawer'
 import type { PanelAsset } from '../lib/session-panel'
 import type { TranscriptState } from '../lib/transcript'
 import type { WorkGivenOutReading } from '../lib/work-given-out'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
-import SessionChanges from './SessionChanges.vue'
+import SessionFiles from './SessionFiles.vue'
 import SessionInfo from './SessionInfo.vue'
 import { keptInThisConversation } from '../lib/standing-grants'
 import SessionPanel, { type PanelFromThePane } from './SessionPanel.vue'
@@ -83,12 +82,6 @@ const traces = computed(() =>
   }),
 )
 
-/**
- * Not an attention trace: a changed file is not waiting on you, so it stays muted.
- * null, not 0, when nothing changed.
- */
-const changed = computed(() => tabCount(changeSet(props.state)))
-
 const minute = useMinuteClock()
 const workView = computed(() =>
   workGivenOutView({
@@ -130,9 +123,6 @@ const stop = computed<DrawerTab | null>(
 /** What a person hears for a tab: its name, plus the count or the waiting mark drawn on it. */
 function tabName(id: DrawerTab, label: string): string {
   if (id === 'open' && traces.value.tabDot) return `${label}, waiting on you`
-  if (id === 'changes' && changed.value) {
-    return `${label}, ${changed.value} ${changed.value === 1 ? 'file' : 'files'}`
-  }
   if (id === 'work' && working.value) return `${label}, ${working.value} open`
   return label
 }
@@ -200,14 +190,6 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
           aria-hidden="true"
         ></span>
         <span
-          v-if="entry.id === 'changes' && changed"
-          class="tab-count"
-          data-cy="drawer-tab-count"
-          aria-hidden="true"
-          >{{ changed }}</span
-        >
-
-        <span
           v-if="entry.id === 'work' && working"
           class="tab-count"
           data-cy="drawer-tab-work-count"
@@ -252,9 +234,6 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         :identities="props.identities"
         :can-open-conversation="cast.goTo.value !== null"
         @navigate="(itemId) => emit('navigate', itemId)"
-        @open-asset="(asset) => emit('openAsset', asset)"
-        :files="cardFilesRead?.files"
-        :files-stale="cardFilesRead !== null && !cardFilesRead.answered"
         @compact-now="(intent) => emit('compactNow', intent)"
         @open-conversation="(conversation) => cast.goTo.value?.(conversation)"
         @open-document="(resourceId) => emit('openDocument', resourceId)"
@@ -276,10 +255,15 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         :identities="props.identities"
       />
 
-      <!-- The files the agent edited, from the control projection: it is about the session as it is,
-           not about where the reader has scrolled. -->
-      <SessionChanges v-else-if="props.tab === 'changes'" :state="props.state" />
-
+      <SessionFiles
+        v-else-if="props.tab === 'changes'"
+        :key="props.session.sessionId"
+        :state="props.state"
+        :read="cardFilesRead"
+        :can-open="props.fromPane?.canOpenDocument === true"
+        @open-asset="emit('openAsset', $event)"
+        @open-document="emit('openDocument', $event)"
+      />
       <SessionInfo
         v-else
         :session="props.session"
