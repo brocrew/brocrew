@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import { basename, extname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
-import type { Readable } from 'node:stream'
+import { pipeline, Transform, type Readable } from 'node:stream'
 import { setTimeout as after } from 'node:timers/promises'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { formOfName } from '../../shared/documents'
@@ -88,6 +88,22 @@ export type DocumentSent =
   | { readonly ok: false; readonly reason: 'server-unavailable'; readonly why: string }
 
 type ItsPlace = Pick<Placed, 'path' | 'server'>
+
+/** `body` as it comes, ending with an error unless it is `bytes` long: a file can change on its way. */
+function whole(body: Readable, bytes: number): Readable {
+  let left = bytes
+  const counted = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      left -= chunk.length
+      done(null, chunk)
+    },
+    flush(done) {
+      done(left === 0 ? null : new Error('The file changed on its way.'))
+    },
+  })
+  // An error, or a reader that leaves, ends both.
+  return pipeline(body, counted, () => {})
+}
 
 /** The last part of its path; a disk's own folder has none, and goes by its path. */
 const nameOf = ({ path, server }: ItsPlace): string =>
@@ -393,7 +409,10 @@ export class PersonDocuments {
     return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, ...server }
   }
 
-  /** A document as it is now, whole and of any size, for a phone's own browser. */
+  /**
+   * A document as it is now, whole and of any size, for a phone's own browser. Its `body` has to be
+   * read or destroyed: until then the file, or the call to its server, stays open.
+   */
   async send(id: string): Promise<DocumentSent> {
     const row = this.one(id)
     if (row === null) return { ok: false, reason: 'gone' }
@@ -406,7 +425,8 @@ export class PersonDocuments {
     }
     if (file === 'gone') return { ok: false, reason: 'gone' }
     if ('why' in file) return { ok: false, reason: 'unreadable' }
-    return { ok: true, name, form, bytes: file.bytes, updatedAt: file.updatedAt, body: file.body }
+    const { bytes, updatedAt } = file
+    return { ok: true, name, form, bytes, updatedAt, body: whole(file.body, bytes) }
   }
 
   /** A picture or a PDF as it is now, for a window to draw. */

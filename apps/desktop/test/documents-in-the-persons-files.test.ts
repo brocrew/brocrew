@@ -9,6 +9,7 @@ import {
   rmdirSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   unlinkSync,
   utimesSync,
   writeFileSync,
@@ -17,7 +18,7 @@ import { tmpdir } from 'node:os'
 import { join, parse, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getTableConfig } from 'drizzle-orm/sqlite-core'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { personDocument } from '../src/main/db/schema'
@@ -578,6 +579,37 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     const sent = await documents.send(id)
     if (!sent.ok) throw new Error(sent.reason)
     await expect(sent.body.toArray()).rejects.toThrow()
+  })
+
+  it('that get shorter on their way are no whole ones, here and there', async () => {
+    for (const [who, folder] of [
+      ['site', shop],
+      ['bread', there],
+    ] as const) {
+      const path = write(folder, `${who}.html`, Buffer.alloc(3_000_000, 'a'))
+      await documents.show(who, path)
+      const { id } = (await documents.list()).find(({ name }) => name === `${who}.html`)!
+      const sent = await documents.send(id)
+      expect(sent).toMatchObject({ ok: true, bytes: 3_000_000 })
+      if (!sent.ok) throw new Error(sent.reason)
+      truncateSync(path, 10)
+      await expect(sent.body.toArray(), who).rejects.toThrow('The file changed on its way.')
+    }
+  })
+
+  it('that nobody reads to the end leave no call to the server behind', async () => {
+    await documents.show('bread', write(there, 'large.bin', Buffer.alloc(3_000_000, 'a')))
+    const ssh = readFileSync(join(work, 'ssh'), 'utf8')
+    writeFileSync(
+      join(work, 'ssh'),
+      ssh.replace('HOME=', () => `echo $$ > "${work}/pid"; HOME=`),
+    )
+    const sent = await documents.send(await theFirst())
+    if (!sent.ok) throw new Error(sent.reason)
+    const pid = Number(readFileSync(join(work, 'pid'), 'utf8'))
+    expect(process.kill(pid, 0)).toBe(true)
+    sent.body.destroy()
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow('ESRCH'))
   })
 
   it('takes no path for a command', async () => {
