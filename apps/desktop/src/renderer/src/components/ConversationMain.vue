@@ -44,8 +44,6 @@ const emit = defineEmits<{
   forestWindow: [window: ForestWindow]
   /** ⚑ **UI-006 · a node, pressed** — select that agent. The pane owns the selection's door. */
   select: [conversation: string]
-  /** A document in the Files tab, pressed. */
-  openDocument: [id: string]
 }>()
 
 const savedTab = useMainTab()
@@ -205,11 +203,7 @@ function showFiles(piece: string): void {
       class="main-files"
       data-cy="conversation-files"
     >
-      <DocumentsList
-        :can-open="props.canOpenDocument ?? false"
-        :active="tab === 'files'"
-        @open-document="(id) => emit('openDocument', id)"
-      />
+      <DocumentsList :active="tab === 'files'" />
     </div>
     <div
       v-show="tab === 'waiting'"

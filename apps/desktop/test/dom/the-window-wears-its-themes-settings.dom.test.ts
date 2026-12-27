@@ -220,7 +220,7 @@ describe('the typing field and the right-hand panel wear their theme', () => {
   }
 
   it('the band, the field and its text; the panel, its tabs and its cards', async () => {
-    const m = await dressed(PARTS, 'changes')
+    const m = await dressed(PARTS)
     expect(style(m, '.composer-wrap').backgroundColor).toBe('rgb(239, 230, 210)')
     const field = style(m, '.composer')
     expect(field.backgroundColor).toBe('rgb(255, 250, 240)')

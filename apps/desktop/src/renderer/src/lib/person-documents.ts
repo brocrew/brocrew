@@ -3,8 +3,6 @@ import { clockTime } from '../../../shared/clock'
 import { localFields, localFormat } from '../../../shared/local-time'
 import { dayWord } from './recent-activity'
 
-export const DOCUMENT_GONE = 'File not found. Ask the agent.'
-
 const dayFormat = localFormat({ day: 'numeric', month: 'short' })
 const dayAndYearFormat = localFormat({ day: 'numeric', month: 'short', year: 'numeric' })
 /** Words that stay on one line, so a row breaks at its dots. */

@@ -1,18 +1,19 @@
 <script setup lang="ts">
 /** The Files tab: every document agents showed the person, the last changed first. */
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { libraryMatches, libraryWords } from '../../../shared/files-library'
 import { usePersonDocuments } from '../composables/usePersonDocuments'
+import { SHOWN_FILES } from '../lib/shown-files'
 import { useSlashToSearch } from '../composables/useSlashToSearch'
 import CardEmpty from './CardEmpty.vue'
 import FileRows from './FileRows.vue'
 import LoadingCards from './LoadingCards.vue'
 import SearchBox from './SearchBox.vue'
 
-const props = defineProps<{ active: boolean; canOpen: boolean }>()
-const emit = defineEmits<{ openDocument: [id: string] }>()
+const props = defineProps<{ active: boolean }>()
 
 const files = usePersonDocuments()
+const here = inject(SHOWN_FILES, null)
 const all = computed(() => files?.documents.value ?? [])
 const query = ref('')
 const search = ref<HTMLInputElement | null>(null)
@@ -22,6 +23,10 @@ const shown = computed(() => {
     libraryMatches([one.title, one.about ?? '', one.name, files?.from(one) ?? ''], words),
   )
 })
+function open(id: string): void {
+  const file = all.value.find((one) => one.id === id)
+  if (file) void here?.open(file)
+}
 const count = computed(() => {
   const total = `${all.value.length} ${all.value.length === 1 ? 'file' : 'files'}`
   return shown.value.length === all.value.length ? total : `${shown.value.length} of ${total}`
@@ -65,8 +70,10 @@ useSlashToSearch(
         class="documents-rows"
         collection="documents"
         :files="shown"
-        :can-open="props.canOpen"
-        @open-document="(id) => emit('openDocument', id)"
+        :can-open="here?.canOpen ?? false"
+        :failures="here?.failures"
+        :opening="here?.opening"
+        @open-document="open"
       />
     </div>
     <p v-else-if="all.length > 0" class="said" data-cy="documents-no-match">

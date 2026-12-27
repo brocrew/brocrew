@@ -4,7 +4,6 @@ import {
   providePersonDocuments,
   type PersonDocuments,
 } from '../../src/renderer/src/composables/usePersonDocuments'
-import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { PersonDocument } from '../../src/shared/person-documents'
 
 export const aDocument = (
@@ -29,18 +28,12 @@ export function withDocuments(
   component: unknown,
   props: () => Record<string, unknown>,
   read: () => Promise<readonly PersonDocument[]>,
-  opening: Partial<Pick<ClientSessionApi, 'openDocument' | 'revealResource'>> = {},
 ): { Host: Component; documents: () => PersonDocuments } {
   let documents!: PersonDocuments
   const Host = defineComponent({
     setup() {
       documents = createPersonDocuments({
-        api: {
-          documents: read,
-          openDocument: async () => ({ ok: true }),
-          revealResource: async () => ({ ok: true }),
-          ...opening,
-        },
+        api: { documents: read },
         workspace: () => '/fictional',
         conversationName: (id) => (id === 'sess_1' ? 'Bakery website' : 'Weekend menu'),
         agentIn: (id) => (id === 'sess_archived' ? null : id === 'sess_1' ? 'BroBot' : 'Ada'),
