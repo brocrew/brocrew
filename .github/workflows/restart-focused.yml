@@ -20,4 +20,4 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run --project desktop apps/desktop/test/an-opencode-turn-goes-on-after-the-app-closes.test.ts --maxWorkers=1 --reporter=verbose
+      - run: pnpm exec vitest run --project desktop apps/desktop/test/an-opencode-turn-goes-on-after-the-app-closes.test.ts apps/desktop/test/a-crash-without-an-account-still-waits.test.ts --maxWorkers=1 --reporter=verbose
