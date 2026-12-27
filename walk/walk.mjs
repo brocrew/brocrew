@@ -139,7 +139,7 @@ try {
     waiting: { hook: 'waiting-pill-', go: async () => { await rail('rail-waiting'); await sleep(900); await cy('waiting-pill-todo').or(cy('waiting-pill-questions')).first().click() } },
     scheduled: { hook: 'scheduled-tab-', go: async () => { await rail('rail-scheduled'); await sleep(900) } },
     'agent-page': { hook: 'profile-tab-', go: async () => { await open(ID.baker); await drawer('open'); await cy('agent-book-button').filter({ visible: true }).first().click(); await sleep(900) } },
-    'what-it-receives': { hook: 'input-tab-', go: async () => { await open(ID.baker); await drawer('open'); await cy('card-open-inputs').filter({ visible: true }).first().click(); await sleep(1500) } },
+    'what-it-receives': { hook: 'input-tab-', go: async () => { await open(ID.baker); await drawer('info'); await page.locator('[data-cy="told-index-title"]').filter({ visible: true }).first().click(); await sleep(1500) } },
   }
   if (process.env.ONLY) for (const name of Object.keys(places)) if (!process.env.ONLY.split(' ').includes(name)) delete places[name]
   if (process.env.MENU) {

@@ -19,7 +19,7 @@ jobs:
           - state: joined
             ref: b2eaf75a06c7eeb8653bdadb1ee4703857c2c7d3
             menu: ''
-            only: conversation drawer-count drawer-dot settings team tool-run tool-run-many waiting scheduled agent-page what-it-receives
+            only: agent-page what-it-receives
     steps:
       - uses: actions/checkout@v7
         with:
