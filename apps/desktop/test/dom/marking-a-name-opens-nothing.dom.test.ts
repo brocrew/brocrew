@@ -19,7 +19,10 @@ async function names() {
   const main = installMain()
   const opened = vi.spyOn(window, 'open').mockReturnValue(null)
   const { view } = await transcript([said(`Read [the whole guide](${ADDRESS}) and ${PATH}.`)])
-  const opens = () => [...opened.mock.calls.map(([to]) => to), ...main.opens.map(({ text }) => text)]
+  const opens = () => [
+    ...opened.mock.calls.map(([to]) => to),
+    ...main.opens.map(({ text }) => text),
+  ]
   return { link: view.q('message-link-text'), path: view.q('message-path-text'), opens }
 }
 
@@ -27,16 +30,20 @@ async function names() {
 async function dragOver(element: HTMLElement): Promise<string> {
   const mouse = await cdp()
   const frame = window.frameElement?.getBoundingClientRect()
+  const scale = frame ? frame.width / window.innerWidth : 1
   const { left, top, width, height } = element.getBoundingClientRect()
-  const at = (part: number) => ({
-    x: (frame?.left ?? 0) + (left + width * part) * ((frame?.width ?? 1) / (frame ? window.innerWidth : 1)),
-    y: (frame?.top ?? 0) + (top + height / 2) * ((frame?.height ?? 1) / (frame ? window.innerHeight : 1)),
-    button: 'left' as const,
-  })
-  await mouse.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at(0.1), buttons: 1, clickCount: 1 })
-  for (const part of [0.3, 0.6, 0.9])
-    await mouse.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at(part), buttons: 1 })
-  await mouse.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at(0.9), clickCount: 1 })
+  const send = (type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', part: number) =>
+    mouse.send('Input.dispatchMouseEvent', {
+      type,
+      x: (frame?.left ?? 0) + (left + width * part) * scale,
+      y: (frame?.top ?? 0) + (top + height / 2) * scale,
+      button: 'left',
+      buttons: type === 'mouseReleased' ? 0 : 1,
+      clickCount: type === 'mouseMoved' ? 0 : 1,
+    })
+  await send('mousePressed', 0.1)
+  for (const part of [0.3, 0.6, 0.9]) await send('mouseMoved', part)
+  await send('mouseReleased', 0.9)
   await settle()
   return window.getSelection()?.toString() ?? ''
 }
@@ -47,7 +54,7 @@ it.each(['link', 'path'] as const)('marking a part of a %s opens nothing', async
   expect(marked.length).toBeGreaterThan(4)
   expect(drawn[which].textContent).toContain(marked)
   expect(drawn.opens()).toEqual([])
-  // A plain click afterwards lets go of the marking and opens.
+  // A plain click on the marked words lets go of them and opens.
   await userEvent.click(drawn[which])
   await settle()
   expect(drawn.opens()).toEqual([which === 'link' ? ADDRESS : PATH])

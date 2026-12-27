@@ -257,12 +257,7 @@ const icon = (fragment: string): string =>
   `<svg class="icon" aria-hidden="true"><use href="${fragment}"></use></svg>`
 
 /** A rendered label keeps its destination available on hover and to assistive technology. */
-function pathText(
-  display: string,
-  absolute: string,
-  label?: string,
-  pressable = false,
-): string {
+function pathText(display: string, absolute: string, label?: string, pressable = false): string {
   if (pressable)
     return label === undefined
       ? `<a class="message-path-text" data-cy="message-path-text" ${PRESSABLE} title="${absolute}">${display}</a>`
@@ -523,9 +518,14 @@ function markLocalLinksIn(
   return out
 }
 
+interface InAMessage {
+  closest(selector: string): InAMessage | null
+  querySelector(selector: string): EventTarget | null
+}
+
 /** The name a press landed on, for a press that opens. */
-export function namePressed(target: EventTarget | null): Element | null {
-  return (target as Partial<Element> | null)?.closest?.(`[${NAME_ATTRIBUTE}]`) ?? null
+export function namePressed(target: EventTarget | null): InAMessage | null {
+  return (target as Partial<InAMessage> | null)?.closest?.(`[${NAME_ATTRIBUTE}]`) ?? null
 }
 
 /** Which control a click landed on, and the text it names; a name has it from the control beside it. */

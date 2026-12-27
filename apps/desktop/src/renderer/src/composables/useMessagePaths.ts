@@ -254,15 +254,22 @@ export function copyPressed(event: MouseEvent): Promise<string | null> | null {
   })
 }
 
-/** Whether this is the end of marking text rather than a press: a key's press has no `detail`. */
+const markedText = (): string => window.getSelection()?.toString() ?? ''
+/** What was marked when the mouse went down: a press on marked text lets go of it only afterwards. */
+let markedBefore = ''
+/** Whether a click ends the marking of text rather than being a press. A key's has no `detail`. */
 const marksText = (event: MouseEvent): boolean =>
-  event.detail > 0 && window.getSelection()?.isCollapsed === false
+  event.detail > 0 && markedText() !== '' && markedText() !== markedBefore
 
-let namesHearEnter = false
-/** Enter opens a name as it opens a link. One listener for the window, whatever draws the names. */
-function hearEnterOnNames(): void {
-  if (namesHearEnter || typeof document === 'undefined') return
-  namesHearEnter = true
+let namesAreHeard = false
+/**
+ * Enter opens a name as it opens a link, and marking text in one opens nothing. One listener of each
+ * for the window, whatever draws the names.
+ */
+function hearNames(): void {
+  if (namesAreHeard || typeof document === 'undefined') return
+  namesAreHeard = true
+  document.addEventListener('mousedown', () => (markedBefore = markedText()), { capture: true })
   document.addEventListener('keydown', (event) => {
     const { target } = event
     if (event.key !== 'Enter' || event.repeat || event.defaultPrevented) return
@@ -285,7 +292,7 @@ export function usePathsIn(
   htmls: () => readonly string[],
   bareNames: () => boolean = () => false,
 ): PathsInAMessage {
-  hearEnterOnNames()
+  hearNames()
   const failure = ref<string | null>(null)
   const texts = computed(() => {
     if (!paths()) return []
