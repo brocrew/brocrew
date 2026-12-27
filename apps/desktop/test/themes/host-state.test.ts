@@ -1,13 +1,10 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { APP_STATE_FILES } from '../../src/main/recovery/state-files'
 import { NOT_STATE } from '../recovery/lib/not-state'
 import { ACTIVE_THEME_FILE, writeActiveTheme } from '../../src/main/themes/state'
 import { appMenuTemplate } from '../../src/main/app-menu'
-import { ACTIVE_THEME_PART, planCleanBase } from '../../../../scripts/lib/clean-base.mjs'
-import { MANIFEST } from '../../../../scripts/lib/data-folder.mjs'
-import { trustedAnchor } from '../../../../scripts/lib/path-anchors.mjs'
 import { createHostFixture, type HostFixture } from './host-fixtures'
 
 let fixture: HostFixture
@@ -23,12 +20,6 @@ it('keeps the current workspace choice during database recovery and classifies t
     'kept-current',
   )
   expect(NOT_STATE.some((one) => one.name === 'themes')).toBe(true)
-  expect(MANIFEST).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ name: ACTIVE_THEME_FILE, expect: 'file' }),
-      expect.objectContaining({ name: 'themes', expect: 'dir' }),
-    ]),
-  )
 })
 
 it('a failed commit removes its temporary and preserves the previous choice', async () => {
@@ -87,29 +78,4 @@ it('the menu escape hatch changes the window even when the choice cannot be save
     '{"theme":"defined"}\n',
   )
   expect(store.reading()).toMatchObject({ theme: null, version: null })
-})
-
-it('the active writer temporary is declared and the reset planner names only this fictional workspace', async () => {
-  let part: string | undefined
-  await writeActiveTheme(fixture.userData, 'classic', {
-    rename: async (source, target) => {
-      part = source.toString().slice(fixture.userData.length + 1)
-      expect(ACTIVE_THEME_PART.test(part)).toBe(true)
-      expect(ACTIVE_THEME_PART.test('active-theme.json.arbitrary.tmp')).toBe(false)
-      const { rename } = await import('node:fs/promises')
-      return rename(source, target)
-    },
-  })
-  expect(part).toBeDefined()
-  await writeFile(join(fixture.userData, part!), '{"theme":"classic"}\n')
-  const plan = planCleanBase(trustedAnchor(fixture.userData))
-  expect(plan.actions).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ rel: ACTIVE_THEME_FILE, expect: 'file' }),
-      expect.objectContaining({ rel: part, expect: 'file' }),
-    ]),
-  )
-  expect(await readFile(join(fixture.userData, ACTIVE_THEME_FILE), 'utf8')).toBe(
-    '{"theme":"classic"}\n',
-  )
 })

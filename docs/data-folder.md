@@ -72,4 +72,4 @@ If BroCrew can't confirm it's the only app using the folder, or a file changed i
 
 ## Starting again from nothing
 
-`pnpm clean-base` empties a data folder back to a fresh install. Without `--dir` it empties the shared folder: the data of every BroCrew on that machine that was not started with its own `--user-data-dir`, installed or run from source. Pass `--dir <folder>` to empty another one, and `--dry-run` to see what would go without removing anything.
+To start fresh while keeping your current workspace, click its name in the sidebar, choose + New or open… → New workspace…, enter a name, then choose Make and open.
