@@ -89,6 +89,29 @@ it('says so when there is nothing yet, in the panel as well', async () => {
   )
 })
 
+it.each([
+  { width: 1320, beside: 22 },
+  { width: 640, beside: 0 },
+])(
+  'keeps $beside px beside the list in a window that leaves it $width px',
+  async ({ width, beside }) => {
+    const { m, tab } = await pane(async () => [PROGRESS], undefined, undefined, {
+      drawerOpen: false,
+    })
+    await vi.waitFor(() => expect(tab()).toHaveLength(1))
+    const files = m.q('conversation-files')
+    files.parentElement!.style.width = `${width}px`
+    await nextTick()
+    const outer = files.getBoundingClientRect()
+    expect(outer.width).toBe(width)
+    const list = m.q('documents-list')
+    const inside = list.querySelector('.documents-head')!.getBoundingClientRect()
+    expect(inside.left - outer.left).toBe(beside)
+    expect(outer.right - inside.right).toBe(beside)
+    expect(files.scrollWidth).toBeLessThanOrEqual(width)
+  },
+)
+
 it('finds a document by its title, its file or its conversation', async () => {
   const { m, tab } = await pane(async () => [PROGRESS, PRICES])
   await vi.waitFor(() => expect(tab()).toHaveLength(2))

@@ -602,7 +602,8 @@ describe('a state the sweep cannot bring about fails, rather than reading the wi
   it('⛔ a faded turn that is there but out of view', async () => {
     await expect(
       brought('turns before the last compaction, scrolled into view', async () => {
-        const m = await stackingWindow()
+        const long = { type: 'assistant_message', text: 'One more line.\n\n'.repeat(30) }
+        const m = await stackingWindow(1180, [[long, Date.now()]])
         expect(
           m.host.querySelector('.summarised-out'),
           'the window holds a faded turn',
