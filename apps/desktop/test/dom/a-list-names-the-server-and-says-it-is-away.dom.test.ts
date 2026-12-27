@@ -177,6 +177,77 @@ it('keeps an agent’s name whole before its server, and cuts the words after th
   expect(['profile', 'provider', 'word', 'tail-0'].map(cut)).toEqual([false, false, false, true])
 })
 
+it.each([
+  ['W8.2468.135.7913.204', 'Claude box', true, false],
+  ['W8.2468.135.7913.204', SERVER, true, true],
+  ['W2', 'Claude box', false, false],
+])(
+  'shows where %s runs beside its address, on %s',
+  async (address, server, addressCut, serverCut) => {
+    const called = { address, title: 'Weigh the flour', profileFallback: false, author: null }
+    const rows = [
+      row('there', { profileId: 'designer', server, called: { ...called, conversation: 'there' } }),
+      row('here', { profileId: 'designer', called: { ...called, conversation: 'here' } }),
+    ]
+    lists(rows)
+    const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
+    await expect.poll(() => m.all('rail-address-there').length).toBe(1)
+    await drawnReady()
+    const cut = (box: HTMLElement) => box.scrollWidth > box.clientWidth
+    const there = m.q('rail-address-there')
+    const line = there.closest('small')!
+    const place = line.querySelector<HTMLElement>('.address-place')!
+    expect(line.textContent?.trim()).toBe(`${address} · ${server}`)
+    expect([cut(there), cut(place)]).toEqual([addressCut, serverCut])
+    for (const box of [there, place]) {
+      expect(getComputedStyle(box).textOverflow).toBe('ellipsis')
+      expect(box.clientWidth).toBeGreaterThan(15)
+      expect(box.getBoundingClientRect().right).toBeLessThanOrEqual(
+        line.getBoundingClientRect().right + 0.5,
+      )
+    }
+    expect(line.title).toBe(`${address} · ${server}`)
+    // On this computer the address is whole, one line high like the other.
+    const here = m.q('rail-address-here')
+    const lineHere = here.closest('small')!
+    expect(here.getBoundingClientRect().right).toBeLessThanOrEqual(
+      lineHere.getBoundingClientRect().right + 0.5,
+    )
+    expect(line.offsetHeight).toBe(lineHere.offsetHeight)
+  },
+)
+
+it.each([
+  [135, false],
+  [320, true],
+])('at %i px, who named it is drawn whole or not at all: %s', async (width, drawn) => {
+  const m = mount(
+    ConversationRow,
+    {
+      idPrefix: 'one',
+      row: {
+        id: 'one',
+        facets: null,
+        plateLabel: 'Ada',
+        head: 'plain',
+        canonical: true,
+        title: 'Weigh the flour',
+        status: { profile: 'Ada', word: 'idle' },
+        address: 'W14.62.3',
+        addressServer: 'Claude box',
+        namedByYou: true,
+      },
+    },
+    { width },
+  )
+  await drawnReady()
+  const line = m.host.querySelector<HTMLElement>('.row-address')!
+  const named = line.lastElementChild!.getBoundingClientRect()
+  expect(line.lastElementChild!.textContent).toBe(' · Named by you')
+  expect(named.top < line.getBoundingClientRect().bottom - 1).toBe(drawn)
+  expect(line.title).toBe('W14.62.3 · Claude box · Named by you')
+})
+
 it('names it on a card of the graph, whose agent rests', async () => {
   const said = {
     facets: { doing: 'idle', disconnected: true },
