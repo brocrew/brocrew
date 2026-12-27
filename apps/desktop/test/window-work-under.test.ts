@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { readWorkUnder } from '../src/main/db/work-under'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
-import { windowReadQuery } from '../src/main/database/window-read-protocol'
+import { windowReadQuery, type WindowStoreReader } from '../src/main/database/window-read-protocol'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { WORK_UNDER_PAGE, type WorkUnder, type WorkUnderAsked } from '../src/shared/work-under'
@@ -27,8 +27,14 @@ function fixture() {
   return { f, root }
 }
 
-function give(f: Fixture, parent: string, piece: string, owner: string, giver = 'giver') {
-  const number = f.store.numberUnder(parent)
+function give(
+  f: Fixture,
+  parent: string,
+  piece: string,
+  owner: string,
+  giver = 'giver',
+  number = f.store.numberUnder(parent),
+) {
   const said = {
     piece,
     parent,
@@ -85,7 +91,7 @@ it('answers one level: only the pieces straight under it, the open apart from th
   expect(read({ piece: 'below', list: 'open', limit: 10 })).toMatchObject({ rows: [], open: 0 })
 })
 
-it('pages a long level by number, so a piece given or ended meanwhile repeats and skips none', () => {
+it('pages a long level by number, so a piece given or ended meanwhile repeats none', () => {
   const { f, root } = fixture()
   for (let at = 1; at <= 7; at += 1) {
     give(f, root, `p${String(at)}`, at % 2 ? 'ada' : 'ben')
@@ -123,15 +129,74 @@ it('gives a waiting row the state its holder’s own list gives it, with one loo
   const { f, root } = fixture()
   give(f, root, 'one', 'ada')
   give(f, root, 'two', 'ada')
+  give(f, root, 'three', 'ben')
   give(f, 'one', 'one-below', 'cleo', 'ada')
-  give(f, 'two', 'two-below', 'cleo', 'ada')
+  give(f, 'three', 'three-below', 'cleo', 'ben')
   const waits = vi.spyOn(f.store, 'piecesWithTheirWaits')
   const level = readWorkUnder(f.store, { piece: root, list: 'open', limit: 10 }, rowsUnreadOnce())
   expect(waits).toHaveBeenCalledTimes(1)
-  const alone = f.store.piecesWithTheirWaits('ada', rowsUnreadOnce())
-  expect(level.rows.map((row) => [row.piece, row.state])).toEqual(
-    [...alone].reverse().map((piece) => [piece.piece, piece.state]),
+  const alone = ['ada', 'ben'].flatMap((holder) =>
+    f.store.piecesWithTheirWaits(holder, rowsUnreadOnce()),
   )
+  expect(named(level)).toEqual(['three', 'two', 'one'])
+  for (const row of level.rows)
+    expect(row.state, row.piece).toBe(alone.find((piece) => piece.piece === row.piece)!.state)
+  expect(new Set(level.rows.map((row) => row.state)).size).toBeGreaterThan(1)
+})
+
+/** A host whose window reads run in this thread, so a test can act while one waits. */
+function hostReading(f: Fixture, read: WindowStoreReader['read']) {
+  const host = aLibraryHost(f.directory, {
+    store: f.store,
+    windowReader: { read, close: async () => {} },
+    windowWriterStamp: windowWriterSampler(f.db, () => true),
+  })
+  cleanup.push(() => host.closeAll())
+  return host
+}
+
+it('reads again when a piece numbered before the read is recorded for a new holder during it', async () => {
+  const { f, root } = fixture()
+  give(f, root, 'one', 'ada')
+  const engine = new WindowReadEngine(f.file)
+  cleanup.push(() => engine.close())
+  const number = f.store.numberUnder(root)
+  let reads = 0
+  const host = hostReading(f, async (query) => {
+    const result = engine.read(query)
+    reads += 1
+    if (reads === 1) give(f, root, 'late', 'cleo', 'giver', number)
+    return result
+  })
+  const level = await host.workUnder({ piece: root, list: 'open', limit: 10 })
+  expect(named(level)).toEqual(['late', 'one'])
+  expect(reads).toBe(2)
+})
+
+it('waits for the first listing and reuses what it worked out', async () => {
+  const { f, root } = fixture()
+  give(f, root, 'one', 'ada')
+  const engine = new WindowReadEngine(f.file)
+  cleanup.push(() => engine.close())
+  const asked: [string, boolean][] = []
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const host = hostReading(f, async (query) => {
+    asked.push([query.kind, 'reuse' in query && query.reuse !== undefined])
+    if (query.kind === 'listing') await held
+    return engine.read(query)
+  })
+  const listing = host.readForWindow(() => 'listing', 'listing')
+  const level = host.workUnder({ piece: root, list: 'open', limit: 10 })
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(asked).toEqual([['listing', false]])
+  release()
+  await listing
+  expect(named(await level)).toEqual(['one'])
+  expect(asked).toEqual([
+    ['listing', false],
+    ['work-under', true],
+  ])
 })
 
 it('is read in the window worker and never folds a holder on the main thread', async () => {
