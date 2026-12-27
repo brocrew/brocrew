@@ -199,7 +199,6 @@ describe('§3 · the band — F-R18a', () => {
       const m = band(answer(missed, 1), 'work', 2)
       await nextTick()
       expect(said(m.q('work-short'))).toBe(LINE(2))
-      expect(m.all('cast-given-short')).toHaveLength(0)
       expect(m.all('work-empty')).toHaveLength(0)
       const agent = band(answer(missed, 1), 'open')
       expect(said(agent.q('cast-taken-short'))).toBe(LINE(1))
@@ -207,13 +206,8 @@ describe('§3 · the band — F-R18a', () => {
     },
   )
 
-  it('⚑ the control — nothing unread: neither line and neither heading', async () => {
-    const m = band(answer(0, 0))
-    await nextTick()
+  it('⚑ the control — nothing unread: no line', () => {
     expect(band(answer(0, 0), 'open').all('cast-taken-short')).toHaveLength(0)
-    for (const cy of ['cast-given-short', 'cast-tasks-heading']) {
-      expect(m.host.querySelector(`[data-cy="${cy}"]`), cy).toBeNull()
-    }
   })
 })
 

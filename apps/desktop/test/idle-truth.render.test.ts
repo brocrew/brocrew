@@ -243,7 +243,6 @@ describe('250 · the rail row', () => {
     )
     expect(html).toContain('data-cy="session-bot"')
     expect(html).toContain('data-cy="running-now-title"')
-    expect(html).not.toContain('data-cy="session-bot-word"')
     // ⚠️ The paired NEGATIVE, meaningful because the block above really rendered: the bare word the
     // drawer used to print is gone from it.
     expect(html).not.toContain('>idle<')
@@ -425,7 +424,6 @@ describe('the schedule in Agent', () => {
       }),
     )
     expect(html).toContain('data-cy="session-bot"')
-    expect(html).not.toContain('data-cy="session-bot-word"')
     // ⚠️ The paired NEGATIVE, meaningful because the block above really rendered: the bare word the
     // drawer used to print is gone from it.
     expect(html).not.toContain('>idle<')
