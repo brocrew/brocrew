@@ -4,6 +4,7 @@ import { renderChatMarkdown, renderChatMarkdownAsWritten } from '../lib/markdown
 import { headingLinkPressed } from '../lib/heading-links'
 import { documentClicked, documentsNamedIn } from '../lib/the-documents-a-reply-names'
 import { useClientMessagePaths, usePathsIn, type PathsHere } from '../composables/useMessagePaths'
+import PathFailure from './PathFailure.vue'
 
 const props = defineProps<{
   text: string
@@ -56,14 +57,7 @@ function clicked(event: MouseEvent): void {
   <div class="markdown-words" :class="{ compact }" @click="clicked">
     <!-- eslint-disable-next-line vue/no-v-html -- the shared chat renderer disables author HTML. -->
     <div class="md-chat" v-html="rendered"></div>
-    <p
-      v-if="marked.failure.value"
-      class="message-path-failure"
-      role="status"
-      data-cy="message-path-failure"
-    >
-      {{ marked.failure.value }}
-    </p>
+    <PathFailure :why="marked.failure.value" />
   </div>
 </template>
 
@@ -90,6 +84,11 @@ function clicked(event: MouseEvent): void {
 .markdown-words.compact .md-chat,
 .markdown-words.compact :deep(.md-chat *) {
   white-space: nowrap;
+}
+
+/* All items stand on one line here, so there is no bullet's place to move a box to. */
+.markdown-words.compact :deep(.md-task-box) {
+  margin-left: 0;
 }
 
 .markdown-words.compact :deep(br) {

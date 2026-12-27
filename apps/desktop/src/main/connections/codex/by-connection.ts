@@ -85,11 +85,10 @@ export function codexAuth(paths: ProviderHomePaths, seams: CodexAuthSeams): Home
       const folder = await theSettingsHome(profileId)
       return checkCodexSignIn(subscriptionSeams, folder, signal)
     },
-    reprovision(profileId, stillWanted, connection) {
+    reprovision(profileId, connection) {
       refuseAKeyConnection(connection)
       const home = homePathFor(profileId)
       return provisionProviderHome(paths.managedRoot, home).then(async () => {
-        if (stillWanted?.() === false) return 'unchanged'
         return (await share(paths, home, true)) === 'joined' ? 'replaced' : 'unchanged'
       })
     },

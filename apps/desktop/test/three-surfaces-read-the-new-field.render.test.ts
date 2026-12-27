@@ -66,12 +66,9 @@ describe('636 · the pane hands the wait to the object its three surfaces are dr
     expect(untold).toContain('data-standing="idle"')
   })
 
-  it('⚠️ the second agent-owed wait says WHICH, on the plate under the avatar', async () => {
-    // ⚑ The drawer's bot draws `plateWord`, which is the third of `HO-095` §5.1's surfaces — and
-    // it is the one `250` and `258` each found printing `idle` over a paragraph that said
-    // otherwise.
+  it('keeps the kind of wait in the header when the panel opens', async () => {
     const told = await render({ ...pane('waiting-on-an-answer'), drawerOpen: true })
-    expect(told).toContain('waiting on an answer')
+    expect(told).toContain('aria-description="waiting on an answer"')
     const untold = await render({ ...pane(), drawerOpen: true })
     expect(untold).not.toContain('waiting on an answer')
   })

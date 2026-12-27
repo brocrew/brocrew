@@ -634,34 +634,43 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         (countTurnStarts.get(...inRange) as { matched: number }).matched,
       )
     }
-    let starts = (bySender ? selectTurnStartsWithPayload : selectTurnStarts).all(
+    const found =
+      read.search === null
+        ? null
+        : new Set(
+            (
+              selectSearchTurnStarts[read.kind ?? 'both'].all(
+                sessionId,
+                generation,
+                foldForSearch(read.search),
+              ) as { start: number }[]
+            ).map((one) => one.start),
+          )
+    const starts = (bySender ? selectTurnStartsWithPayload : selectTurnStarts).iterate(
       ...inRange,
-    ) as (StartRow & { payload?: string | null })[]
-    if (read.search !== null) {
-      const found = new Set(
-        (
-          selectSearchTurnStarts[read.kind ?? 'both'].all(
-            sessionId,
-            generation,
-            foldForSearch(read.search),
-          ) as { start: number }[]
-        ).map((one) => one.start),
-      )
-      starts = starts.filter((one) => found.has(one.ordinal))
-    }
-    if (bySender) {
-      starts = starts.filter((one) => {
+    ) as Iterable<StartRow & { payload?: string | null }>
+    const shown: StartRow[] = []
+    let matched = 0
+    for (const { ordinal, type, at, payload } of starts) {
+      if (found !== null && !found.has(ordinal)) continue
+      if (bySender) {
         checkTranscriptCancelled?.()
-        if (one.type !== 'user_turn' || one.payload == null) return false
-        const messages = theMessagesOf(JSON.parse(one.payload) as UserTurnEvent)
-        return messages.some(
-          (message) =>
-            (read.from === undefined || writtenBy(message, read.from)) &&
-            (read.about === undefined || sentAbout(message, read.about)),
+        if (type !== 'user_turn' || payload == null) continue
+        const messages = theMessagesOf(JSON.parse(payload) as UserTurnEvent)
+        if (
+          !messages.some(
+            (message) =>
+              (read.from === undefined || writtenBy(message, read.from)) &&
+              (read.about === undefined || sentAbout(message, read.about)),
+          )
         )
-      })
+          continue
+      }
+      matched++
+      // Count every match, but let the payload go even for the turns we will show.
+      if (shown.length < back) shown.push({ ordinal, type, at })
     }
-    return theTurns(starts.slice(0, back), starts.length)
+    return theTurns(shown, matched)
   }
 
   function actorOfTheAsk(row: AskRow): Pick<AskToStop, 'by' | 'asker' | 'reason'> | null {

@@ -65,6 +65,7 @@ export function createTranscript(): TranscriptState {
     seq: 0,
     streamingId: null,
     provisionalId: null,
+    answer: { id: null, shown: [] },
     activity: null,
     thinkingId: null,
     planId: null,

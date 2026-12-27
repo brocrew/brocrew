@@ -164,6 +164,15 @@ export interface ForestConversation {
   readonly startedAt: number
   /** When its row last moved. */
   readonly updatedAt: number
+  /** The files on its own root, counted by content. Absent where there are none. */
+  readonly rootFiles?: RootFiles | undefined
+}
+
+/** The files on a conversation's own root: a root is no task line, so its card counts them. */
+export interface RootFiles {
+  readonly piece: string
+  readonly label: string
+  readonly count: number
 }
 
 /**
@@ -227,6 +236,8 @@ export interface ForestTask {
    * COMPOSED here exactly as it does on both ends of the band (`664`, `D32`).
    */
   readonly work: WorkEdge
+  /** How many files it holds, counted by content. Absent where there are none. */
+  readonly files?: number | undefined
 }
 
 /** ⛔ **One node of the forest** — discriminated on `node`, which is §4's criterion 3. */

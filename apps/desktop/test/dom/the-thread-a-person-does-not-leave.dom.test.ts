@@ -1,3 +1,4 @@
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { inertComposer, inertRuntime, inertSetup } from '../lib/inert-window-api'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -29,15 +30,11 @@ import {
 /** The kind of text an element carries, which decides its size. Each element has exactly one. */
 type FactRole = 'heading' | 'entry' | 'label' | 'value' | 'prose'
 
-/**
- * Token names, not pixels. heading, label and value all resolve to the caption
- * size; prose is one step larger; entry, the one row that navigates, takes the body size.
- */
 const ROLE_SIZE: Record<FactRole, string> = {
-  heading: '--text-6xs',
+  heading: '--type-reading',
   entry: '--text-base',
   label: '--text-3xs',
-  value: '--text-3xs',
+  value: '--type-body',
   prose: '--text-sm',
 }
 
@@ -56,8 +53,6 @@ interface FactEntry {
  */
 const WHOSE_FACT: readonly FactEntry[] = [
   /* ------------------------------------------------------- this conversation, and it ends with it */
-  // A v-for family, so it is matched by prefix.
-  { cy: 'session-agent-', subject: 'conversation', role: 'value', sometimes: true },
   { cy: 'session-cwd', subject: 'conversation', role: 'value' },
   { cy: 'info-note-cwd', subject: 'conversation', role: 'prose', sometimes: true },
   // This row can also show a grant another conversation kept, or one whose card the window no
@@ -69,10 +64,12 @@ const WHOSE_FACT: readonly FactEntry[] = [
   { cy: 'info-note-commander', subject: 'conversation', role: 'prose', sometimes: true },
 
   // The provider's own id for this conversation's thread.
+  { cy: 'session-process-memory', subject: 'conversation', role: 'value', sometimes: true },
   { cy: 'session-ref', subject: 'conversation', role: 'value' },
 
   /* --------------------------------------------------------------- this agent, and it stays after */
   // The per-profile home, still on disk after the conversation closes.
+  { cy: 'told-index-title', subject: 'agent', role: 'entry' },
   { cy: 'session-home', subject: 'agent', role: 'value' },
   { cy: 'session-profile', subject: 'agent', role: 'label' },
   { cy: 'info-note-home', subject: 'agent', role: 'prose', sometimes: true },
@@ -83,8 +80,6 @@ const WHOSE_FACT: readonly FactEntry[] = [
   { cy: 'info-kept', subject: 'agent', role: 'value', sometimes: true },
   { cy: 'info-note-kept', subject: 'agent', role: 'prose', sometimes: true },
   // The button that opens the instructions sheet.
-  { cy: 'told-index-title', subject: 'agent', role: 'entry' },
-  { cy: 'told-index-says', subject: 'agent', role: 'prose' },
 ] as const
 
 /** Every subject, so a walk can be exhaustive rather than a list somebody typed. */
@@ -299,6 +294,7 @@ const headedBy = (el: Element): Subject | null =>
   (el.closest('[data-subject]') as HTMLElement | null)?.dataset.subject as Subject | null
 
 function info(over: Record<string, unknown> = {}) {
+  screenFacts().update({ processMemory: new Map([[INFO.sessionId, 300 * 1024 ** 2]]) })
   return mount(
     SessionDrawer,
     drawerProps({ tab: 'info', session: INFO, state: keptHere(), ...ASKED, ...over }),
@@ -317,6 +313,7 @@ function pane(over: Record<string, unknown> = {}) {
 }
 
 afterEach(() => {
+  screenFacts().update({ processMemory: new Map() })
   unmountAll()
   vi.unstubAllGlobals()
 })
@@ -479,19 +476,18 @@ describe('§2 · every fact on the index is under the subject the ruling gives i
 /* ------------------------------------------------------------- §3 · the sizes the ruling paid for */
 
 describe('§3 · the index reads at the floor, and its prose reads above it', () => {
-  it('🔴 nothing on the index is under the 12 px floor, and the group headings are uppercase', () => {
+  it('🔴 nothing on the index is under the 12 px floor, and the group headings use sentence case', () => {
     const view = info()
     const body = view.host.querySelector<HTMLElement>('.drawer-body')!
     const under = textBearing(body)
       .filter((el) => px(el) < 12)
       .map((el) => `${el.dataset.cy ?? el.className}@${px(el)}`)
     expect(under, 'text under the 12 px floor').toEqual([])
-    // The headings share the rows' size and are told apart by being uppercase labels.
     const headings = [...body.querySelectorAll<HTMLElement>('.group-title')]
     expect(headings, 'the two group headings did not draw').toHaveLength(2)
     for (const el of headings) {
       expect(px(el)).toBe(tokenPx(ROLE_SIZE.heading, body))
-      expect(getComputedStyle(el).textTransform).toBe('uppercase')
+      expect(getComputedStyle(el).textTransform).toBe('none')
     }
   })
 
@@ -574,9 +570,8 @@ describe('§3 · the index reads at the floor, and its prose reads above it', ()
     const sizes = Object.fromEntries(
       Object.entries(ROLE_SIZE).map(([role, token]) => [role, tokenPx(token, body)]),
     )
-    expect(sizes.label).toBe(sizes.value)
-    // The headings share the rows' size; being uppercase is what sets them apart.
-    expect(sizes.heading).toBe(sizes.label)
+    expect(sizes.label).toBeLessThan(sizes.value!)
+    expect(sizes.heading).toBeGreaterThan(sizes.value!)
     expect(sizes.label).toBeLessThan(sizes.prose!)
     expect(sizes.prose).toBeLessThan(sizes.entry!)
   })

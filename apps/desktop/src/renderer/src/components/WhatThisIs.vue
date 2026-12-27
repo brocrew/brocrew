@@ -1,19 +1,22 @@
 <script setup lang="ts">
 /** A row's "what this is" in the Info drawer, and its note while open (card 1401). */
-defineProps<{ row: string; open: ReadonlySet<string> }>()
+defineProps<{ row: string; label?: string; open: ReadonlySet<string> }>()
 defineEmits<{ toggle: [row: string] }>()
 </script>
 
 <template>
   <button
     class="why"
+    :class="{ compact: label }"
+    :title="label"
+    :aria-label="label"
     type="button"
     :aria-expanded="open.has(row)"
     :data-cy="`info-why-${row}`"
     @click="$emit('toggle', row)"
   >
     <svg class="icon bb-chevron" :class="{ open: open.has(row) }"><use href="#i-chevron" /></svg>
-    what this is
+    <template v-if="!label">what this is</template>
   </button>
   <div v-if="open.has(row)" class="note" :data-cy="`info-note-${row}`"><slot /></div>
 </template>
@@ -53,6 +56,11 @@ defineEmits<{ toggle: [row: string] }>()
   font-size: var(--type-caption);
   gap: var(--space-3);
   text-align: left;
+}
+
+.why.compact {
+  margin: 0;
+  padding: var(--space-3);
 }
 
 .why:hover {

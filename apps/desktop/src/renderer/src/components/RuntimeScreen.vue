@@ -41,6 +41,7 @@ import { draftSlot } from '../lib/drafts'
 import { appClosing } from '../lib/app-closing'
 import WaitingOnYou from './WaitingOnYou.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
+import FilesPage from './FilesPage.vue'
 import RecentActivity from './RecentActivity.vue'
 import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import ScheduledPage from './ScheduledPage.vue'
@@ -49,8 +50,8 @@ import { WAITING_CORNER } from '../lib/waiting-corner'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
 import { createFilesLibrary, provideFilesLibrary } from '../composables/useFilesLibrary'
+import { createPersonDocuments, providePersonDocuments } from '../composables/usePersonDocuments'
 import { createTeamProfileGraph, provideTeamProfileGraph } from '../composables/useTeamProfileGraph'
-import FilesLibraryPreview from './FilesLibraryPreview.vue'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
 import { useSessionStore } from '../composables/useSessionStore'
 import { useSurface } from '../composables/useSurface'
@@ -72,7 +73,7 @@ import SideRail from './SideRail.vue'
 import { useRailFold } from '../composables/useRailFold'
 import TeamWorkspace from './TeamWorkspace.vue'
 import ToastStack from './ToastStack.vue'
-import SettingsScreen, { type SettingsTab } from './SettingsScreen.vue'
+import SettingsScreen, { openedFromMenu, type SettingsTab } from './SettingsScreen.vue'
 import ProviderSetupAtLaunch from './ProviderSetupAtLaunch.vue'
 import { useRuntimeNavigation } from '../composables/useRuntimeNavigation'
 import { useRuntimeAttention } from '../composables/useRuntimeAttention'
@@ -241,6 +242,7 @@ const {
   appElement,
   archiveKey,
   closeReading,
+  agentIn,
   conversationName,
   conversationOpenerFromHere,
   go,
@@ -300,6 +302,13 @@ const filesLibrary = createFilesLibrary({
   conversationName,
 })
 provideFilesLibrary(filesLibrary)
+const personDocuments = createPersonDocuments({
+  api: client.sessions,
+  workspace: () => info.value?.workspace.path ?? null,
+  conversationName,
+  agentIn,
+})
+providePersonDocuments(personDocuments)
 const teamProfileGraph = createTeamProfileGraph({
   read: (request) => runtime().teamProfileGraph(request),
   workspace: () => info.value?.workspace.path ?? null,
@@ -447,6 +456,7 @@ const readings = useRuntimeScreenReadings({
   info,
   teamProfileGraph,
   filesLibrary,
+  personDocuments,
   screen,
   onScreenNow,
   mainTab,
@@ -649,7 +659,7 @@ onUnmounted(() => {
           :provider-blocks="store.providerBlocks"
           :active-id="activeId"
           :on-screen="active"
-          :place="place"
+          :place="place === 'settings' && settingsTab === 'plugins' ? 'plugins' : place"
           :needs-you="waitingCount ?? 0"
           :needs-you-partial="persons.looked.value && homeNeedsYou.unread"
           :queue-looked="persons.looked.value"
@@ -672,9 +682,7 @@ onUnmounted(() => {
             (destination) => {
               linkedIdentity = null
               libraryReveal = null
-              if (destination === 'tools' || destination === 'providers') openSettings(destination)
-              else if (destination === 'settings') openSettings(settingsTab)
-              else place = destination
+              if (!openedFromMenu(destination, settingsTab, openSettings)) place = destination
             }
           "
           :agents="agentStore.identities.value"
@@ -711,6 +719,7 @@ onUnmounted(() => {
           />
 
           <ScheduledPage v-else-if="surface === 'scheduled'" />
+          <FilesPage v-else-if="surface === 'files'" :store="store" />
           <!-- Recent activity: what changed, in the chosen window. A line opens as a search result
                does, so an archived conversation opens in its read-only history. -->
           <RecentActivity
@@ -946,13 +955,6 @@ onUnmounted(() => {
       <!-- A file an agent handed with a to-do, opened from Waiting on you or its corner. -->
       <CanonicalDocumentOverlay
         ref="todoDocument"
-        :read="readResourceForAnySurface"
-        :draw="store.drawResource"
-        :reveal="store.revealResource"
-      />
-      <FilesLibraryPreview
-        :library="filesLibrary"
-        :workspace="info?.workspace.path ?? 'unread-workspace'"
         :read="readResourceForAnySurface"
         :draw="store.drawResource"
         :reveal="store.revealResource"
