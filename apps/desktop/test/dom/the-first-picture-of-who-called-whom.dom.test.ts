@@ -429,6 +429,7 @@ describe('§1 · the property — who started it, what it started, and what pass
     // The heading conveys work direction because both lists share row markup. On the agent
     // card, it is “Current task”.
     expect(m.q('cast-taken-heading').textContent?.trim()).toBe('Current task')
+    await m.select('work')
     // ⛔ …and the empty child list still says what it is, rather than being hidden by the work.
     expect(m.q('cast-children-empty').textContent).toContain('No conversations started')
     expect(m.q('cast-children-empty').textContent).toContain(
