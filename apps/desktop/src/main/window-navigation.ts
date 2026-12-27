@@ -156,14 +156,18 @@ export function installNavigationGuard(
   contents: WebContents,
   document: AppDocument,
   openExternal: (url: string) => void,
-  /** Opens a page or another file of this computer that a saved page links to. */
-  openBeside: (document: string, path: string) => void = () => {},
+  /**
+   * Opens a page or another file that a saved page links to. True where only the frame itself can
+   * show it: a page on a server.
+   */
+  openBeside: (document: string, path: string) => boolean = () => false,
 ): void {
-  const handOver = (url: string): void => {
+  /** True where nothing outside the frame can show it. */
+  const handOver = (url: string): boolean => {
     const outside = externalTarget(url)
     if (outside) openExternal(outside)
     const beside = isPageUrl(url) ? pageFile(url) : null
-    if (beside) openBeside(beside.document, beside.path)
+    return beside !== null && openBeside(beside.document, beside.path)
   }
   /**
    * Electron stops a gesture once cancelled, so its first navigation event hands it to the browser.
@@ -186,10 +190,12 @@ export function installNavigationGuard(
         // A frame whose process is gone throws on read, and is refused below.
         try {
           const ancestors = ancestorsOf(details.frame)
-          // A link in a saved page leaves its frame: title and source around it are that page's.
-          const isALink = isPageUrl(details.frame?.url ?? '')
-          if (ancestors !== null && !isALink && permitsSubframe(document, details.url, ancestors))
+          if (ancestors !== null && permitsSubframe(document, details.url, ancestors)) {
+            // A link in a saved page leaves its frame: title and source around it are that page's.
+            const isALink = isPageUrl(details.frame?.url ?? '')
+            if (isALink && !handOver(details.url)) details.preventDefault()
             return
+          }
         } catch {
           // refused below
         }

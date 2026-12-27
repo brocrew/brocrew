@@ -355,6 +355,7 @@ const notes = computed(() => [
          as escaped text and its script is characters on paper. -->
     <div v-if="result.ok && result.text !== null" class="stage" :class="{ embedded: panel }">
       <DocumentBody
+        :key="result.resourceId"
         :source="result.text"
         :toolbar-target="panel ? '#' + toolbarId : undefined"
         :filename="result.name"
