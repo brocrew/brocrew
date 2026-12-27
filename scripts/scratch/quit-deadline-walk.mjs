@@ -195,12 +195,12 @@ function marker(folder, name) {
 
 async function picture(cdp, folder, name) {
   try {
-    const view = await cdp.evaluate('return document.body.innerText.slice(0, 30000)')
+    const view = await cdp.evaluateExpression('document.body.innerText.slice(0, 30000)')
     writeFileSync(join(folder, name + '.txt'), view)
-    const result = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    const result = await cdp.call('Page.captureScreenshot', { format: 'png' })
     writeFileSync(join(folder, name + '.png'), Buffer.from(result.data, 'base64'))
   } catch (error) {
-    writeFileSync(join(folder, name + '.txt'), String(error))
+    writeFileSync(join(folder, name + '-capture-error.txt'), String(error))
   }
 }
 
@@ -325,14 +325,14 @@ for (const mode of ['idle', 'long', 'reader-stall', 'database-stall', 'reader-bo
     await pause(2_000)
     await picture(next, folder, 'after-reopen')
     row.afterReopen = ledger(data)
-    await next.evaluate(`const later = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Later.')
+    await next.evaluateExpression(`(() => { const later = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Later.')
       later?.click()
-      return true`)
+      return true })()`)
     await pause(500)
     row.openedHeld =
-      await next.evaluate(`const row = document.querySelector('[data-cy="open-session-quit-walk-held"], [data-cy="open-starred-quit-walk-held"]')
+      await next.evaluateExpression(`(() => { const row = document.querySelector('[data-cy="open-session-quit-walk-held"], [data-cy="open-starred-quit-walk-held"]')
       row?.click()
-      return Boolean(row)`)
+      return Boolean(row) })()`)
     await pause(1_000)
     await picture(next, folder, 'held-after-reopen')
 
