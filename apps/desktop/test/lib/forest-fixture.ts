@@ -65,6 +65,10 @@ export const task = (
     },
   }) as unknown as ForestNode
 
+/** The task, holding `files` files. */
+export const withFiles = (node: ForestNode, files: number | undefined): ForestNode =>
+  ({ ...node, files }) as ForestNode
+
 /** A `worker` conversation nobody is watching: `sess_a`, under the person, unless `over` says. */
 export const workerConversation = (over: Record<string, unknown> = {}): ForestNode =>
   conv('sess_a', null, { identity: 'worker', running: 'unwatched', ...over })
