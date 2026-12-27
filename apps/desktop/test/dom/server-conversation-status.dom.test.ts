@@ -61,6 +61,32 @@ it('keeps the disconnection and its action visible beside a long connection name
   expect(check).toHaveBeenCalledOnce()
 })
 
+it('floats below the header when a 912 px window also has the expanded rail and Check again', async () => {
+  await page.viewport(912, 808)
+  const r = record([])
+  r.meta = { ...META, liveness: { ...META.liveness, state: 'disconnected', since: 0 } }
+  const check = vi.fn()
+  const m = mount(
+    ConversationPane,
+    paneProps({
+      record: r,
+      drawerOpen: true,
+      drawerTab: 'info',
+      archive: async () => null,
+      onCheckStatus: check,
+    }),
+    { width: 912 - 251.68, height: 808 },
+  )
+  await nextTick()
+  const bar = m.q('session-header').getBoundingClientRect()
+  expect(m.q('session-drawer').getBoundingClientRect().top).toBeGreaterThanOrEqual(bar.bottom)
+  const retry = page.getByRole('button', { name: 'Check again', exact: true })
+  const button = retry.element().getBoundingClientRect()
+  expect(button.right).toBeLessThan(m.q('toggle-session-panel').getBoundingClientRect().left)
+  await retry.click()
+  expect(check).toHaveBeenCalledOnce()
+})
+
 it('Stop requested stays on the header until the server confirms it', async () => {
   header({ state: 'disconnected', stopRequested: true })
   await expect.element(page.getByText('Stop requested', { exact: true })).toBeVisible()
