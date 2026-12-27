@@ -24,7 +24,7 @@ describe('the current rules on the agent card', () => {
     const view = shown({ text: RULES, by: 'agent', at: Date.now() - 2 * 3_600_000 })
     await page.screenshot({ element: view.host, path: '__screenshots__/current-goal-label.png' })
     expect(view.q('card-rules').textContent).toContain(
-      `Current goal · sent with every turn (${RULES.length}/320)`,
+      `Current goal · sent with every turn ${RULES.length}/320`,
     )
     expect(view.q('card-rules').getAttribute('aria-label')).toBe('Current goal')
     expect(view.q('card-rules-changed').textContent).toBe('Set by the agent · 2h ago')
@@ -44,7 +44,7 @@ describe('the current rules on the agent card', () => {
     expect(input.value).toBe(RULES)
     input.value = 'Keep the pace at two an hour.'
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    await vi.waitFor(() => expect(view.q('card-rules-size').textContent).toContain('(29/320)'))
+    await vi.waitFor(() => expect(view.q('card-rules-size').textContent).toContain('29/320'))
     await page.screenshot({ element: view.host, path: '__screenshots__/current-rules-editing.png' })
     // The panel re-reads on any work in the app: the same rules read again keep the edit open.
     view.rules.value = { ...view.rules.value }
@@ -76,4 +76,18 @@ describe('the current rules on the agent card', () => {
     )
     expect(save).toHaveBeenCalledExactlyOnceWith('')
   })
+})
+
+it('keeps the size visible and puts the goal note in its tooltip on narrow cards', async () => {
+  const { host, q } = shown({ text: RULES, by: 'agent', at: Date.now() })
+  host.style.container = 'agent-card / inline-size'
+  host.style.width = '380px'
+  await nextTick()
+  const size = q('card-rules-size')
+  expect(size.title).toBe('Sent with every turn')
+  expect(size.checkVisibility()).toBe(true)
+  const note = size.querySelector('.rules-note')!
+  expect(note.checkVisibility()).toBe(false)
+  host.style.width = '500px'
+  expect(note.checkVisibility()).toBe(true)
 })
