@@ -156,7 +156,7 @@ const rendered = computed(() => renderMarkdown(props.source))
 }
 
 .md-doc :deep(strong) {
-  color: var(--paper-ink-strong);
+  color: var(--paper-ink);
 }
 
 .md-doc :deep(code) {
