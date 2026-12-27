@@ -56,6 +56,19 @@ describe('the panel floating over the conversation', () => {
     expect(document.activeElement).not.toBe(tabs(m))
   })
 
+  it('leaves the caret where it was, and takes it back once it has gone', async () => {
+    const m = await paneAt(1200)
+    const box = m.q('prompt-input')
+    box.focus()
+    m.host.style.width = '800px'
+    await expect.poll(() => m.q('session-drawer').dataset.fit).toBe('overlay')
+    await nextTick()
+    expect(document.activeElement).toBe(box)
+    box.blur()
+    box.focus()
+    expect(document.activeElement).not.toBe(box)
+  })
+
   it('leaves the conversation beside it in reach', async () => {
     const m = await paneAt(1200)
     expect(m.q('session-drawer').dataset.fit).toBe('docked')
