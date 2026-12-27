@@ -1,0 +1,50 @@
+name: Graph refresh timing
+on:
+  push:
+    branches: [measure-graph-refresh-cadence]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BROCREW_RELEASE_BUILD: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Check both Graphs and the explicit scope change
+        shell: bash
+        run: |
+          pnpm run setup:browser
+          pnpm exec vitest run --project dom apps/desktop/test/dom/runtime-screen-behaviour.dom.test.ts apps/desktop/test/dom/team-recorded-count-after-delete.dom.test.ts
+      - name: Compare the same fictional workload on one machine
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/graph-refresh"
+          kit="$GITHUB_WORKSPACE/walk-graph"
+          python3 "$kit/trace.py"
+          sed -i "s/if (process.platform === 'win32') return claudeCredentialsFileReader/if (process.platform !== 'darwin') return claudeCredentialsFileReader/" packages/runtime/src/claude/auth.ts
+          test "$(grep -c "!== 'darwin') return claudeCredentialsFileReader" packages/runtime/src/claude/auth.ts)" = 2
+          candidate=$(git rev-parse HEAD^)
+          base=$(git rev-parse "$candidate^")
+          bash "$kit/walk.sh" "$kit" "$GITHUB_WORKSPACE" "$scratch" "$base" "$candidate"
+      - name: Summarize the worker and user waits
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/graph-refresh/evidence"
+          if [[ -d "$evidence" ]]; then
+            python3 walk-graph/summarize.py "$evidence" | tee "$evidence/summary.json"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: graph-refresh-evidence
+          path: ${{ runner.temp }}/graph-refresh/evidence
+          retention-days: 7
