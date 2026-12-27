@@ -24,9 +24,11 @@ export function scheduledRepeatWords(
 export const dueReminderId = (id: string, dueAt: number): string =>
   `${id}@${new Date(dueAt).toISOString()}`
 
-/** The reminder and due time an id from `dueReminderId` names; null for any other id. */
+/** The reminder and due time an id from `dueReminderId` names, in exactly that form; null otherwise. */
 export function dueReminderOf(handle: string): ScheduledOccurrence | null {
-  const at = handle.indexOf('@')
-  const dueAt = at < 0 ? Number.NaN : Date.parse(handle.slice(at + 1))
-  return Number.isNaN(dueAt) ? null : { id: handle.slice(0, at), dueAt }
+  const at = handle.lastIndexOf('@')
+  const dueAt = at < 1 ? Number.NaN : Date.parse(handle.slice(at + 1))
+  return Number.isNaN(dueAt) || handle !== dueReminderId(handle.slice(0, at), dueAt)
+    ? null
+    : { id: handle.slice(0, at), dueAt }
 }

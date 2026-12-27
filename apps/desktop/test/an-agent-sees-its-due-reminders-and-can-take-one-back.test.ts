@@ -150,6 +150,26 @@ describe('an agent sees its reminders for the person that came due, and takes on
     expect(read()[0]!.reminderOccurrences.map((one) => one.dueAt)).toEqual([dueAt])
   })
 
+  it('refuses an id that is not in exactly the form the list gave, and changes nothing', async () => {
+    const me = await world.opens('scheduler')
+    const { id, dueAt } = await remindsOnceAndComesDue(me)
+    const whole = handle(id, dueAt)
+
+    for (const shortened of [
+      whole.slice(0, whole.indexOf('T') + 6),
+      whole.slice(0, whole.indexOf('T')),
+      `${id}@`,
+      `${id}@${String(dueAt)}`,
+    ]) {
+      expect((await call(me, 'cancel_schedule', { id: shortened })).structured).toMatchObject({
+        outcome: 'refused',
+        rail: 'malformed-request',
+        detail: { problems: [expect.stringContaining('list_schedules')] },
+      })
+    }
+    expect(read()[0]!.reminderOccurrences.map((one) => one.dueAt)).toEqual([dueAt])
+  })
+
   it('does not list a reminder it made for a conversation', async () => {
     const me = await world.opens('scheduler')
     await call(me, 'schedule_work', {
