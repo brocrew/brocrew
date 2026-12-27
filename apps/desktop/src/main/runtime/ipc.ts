@@ -320,10 +320,8 @@ export async function executeRuntimeCommand(
     case 'forestReading':
     case 'forestNodes':
       return executeForestCommand(host, command)
-    case 'workUnder': {
-      const { kind: _, ...asked } = command
-      return host.workUnder(asked) satisfies Answer<'workUnder'>
-    }
+    case 'workUnder':
+      return host.workUnder(command) satisfies Answer<'workUnder'>
     case 'processMemory':
       return host.processMemory() satisfies Answer<'processMemory'>
     case 'claim':
