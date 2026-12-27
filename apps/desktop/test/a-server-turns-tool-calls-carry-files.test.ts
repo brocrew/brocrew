@@ -137,7 +137,7 @@ it.skipIf(process.platform === 'win32')(
       structured: { content: { path: string } }
     }
     const path = answer.structured.content.path
-    expect(path.startsWith(`${fake.server}/.brocrew/c/c1/files/`)).toBe(true)
+    expect(path.startsWith(`${fake.server}/.brocrew/c/c1/documents/`)).toBe(true)
     expect(readFileSync(path, 'utf8')).toBe('# kept')
     expect(answer.text).toBe(`Kept file: ${path}`)
     await agent.session.close()
