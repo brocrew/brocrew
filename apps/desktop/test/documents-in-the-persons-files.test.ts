@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { join, parse, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
@@ -510,6 +510,12 @@ describe('a folder', () => {
     expect([opened.map((path) => resolve(path)), shown]).toEqual([[join(shop, 'photos')], []])
     expect(await documents.read(id)).toEqual({ ok: false, reason: 'gone' })
     expect(await documents.open(id)).toEqual({ ok: false, reason: 'not-here' })
+  })
+
+  it('that is a whole disk goes by its path', async () => {
+    const disk = parse(shop).root
+    expect(await documents.show('site', disk)).toEqual({ did: 'added', title: disk })
+    expect(await rows()).toEqual([`${disk} | ${disk} | folder | folder | `])
   })
 
   it('that a program may open is only shown: nothing is ever started', async () => {
