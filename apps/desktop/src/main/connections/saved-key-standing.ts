@@ -1,7 +1,7 @@
 import type { AuthState } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { Provider, ProviderConnection, ServerTarget } from '@brobot2/shared'
-import { KEY_CANNOT_PAY } from '../../shared/api-key-error'
+import { KEY_CANNOT_PAY, KEY_REJECTED, SAVED_KEY_UNREADABLE } from '../../shared/api-key-error'
 import type { ApiKeyStatus, ProviderProgramStanding } from '../../shared/runtime-ipc'
 import type { KeyRefusals } from './key-refusals'
 import type { ServerState } from '@brobot2/shared/remote-server'
@@ -65,9 +65,8 @@ async function standingOfItsKey(
 }
 
 function stateOf(key: ApiKeyStatus, held: ReturnType<KeyRefusals['against']>): AuthState {
-  if (!key.inUse)
-    return { state: 'absent', reason: key.unreadableReason ?? 'Replace the saved API key.' }
-  if (held.rejected) return { state: 'stale', reason: 'Key refused.' }
+  if (!key.inUse) return { state: 'absent', reason: key.unreadableReason ?? SAVED_KEY_UNREADABLE }
+  if (held.rejected) return { state: 'stale', reason: KEY_REJECTED }
   if (held.unpaidAt !== undefined) return { state: 'absent', reason: KEY_CANNOT_PAY }
   return { state: 'usable', login: 'api-key', expiresAt: null }
 }
