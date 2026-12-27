@@ -171,6 +171,18 @@ export interface ApprovalModeDisclosure {
 }
 
 /**
+ * What a conversation whose sign-in changed waits for before it is reopened on the current one:
+ * nothing while that is under way, and a person's press where the last reopen did not help.
+ */
+export type SignInWait =
+  | 'its-turn'
+  | 'a-person'
+  | 'its-background-work'
+  | 'its-planning'
+  | 'nothing'
+  | 'a-person-to-reopen-it'
+
+/**
  * One held message. On the liveness channel because the main process empties the queue when a turn
  * goes idle, with no command to report it.
  */
@@ -180,6 +192,8 @@ export interface QueuedMessageDisclosure {
   readonly holdReasonStatus?: 'current' | 'unavailable'
   /** Held until a model or effort pick has been applied. */
   readonly waitsForAPick?: PickOnItsWay
+  /** Held until the conversation is reopened on a changed sign-in, and what that waits for. */
+  readonly waitsForItsSignIn?: SignInWait
   /** Starts no turn of its own, and goes with the next message. */
   readonly withTheNextMessage?: true
   /** Required here; older ledger rows lack it. */

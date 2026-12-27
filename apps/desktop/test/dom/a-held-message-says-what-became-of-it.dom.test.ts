@@ -53,7 +53,7 @@ it.each<[HeldMessageFate, string, string?]>([
     screenFacts().update({ heldMessages: messages })
     const m = mount(ConversationPane, paneProps({ record: record(held()) }), { width, height: 800 })
     const said = () => m.q('exchange-state').textContent?.trim()
-    await expect.poll(said).toBe('held · goes when its turn ends')
+    await expect.poll(said).toBe('held')
     now = fate
     messages.mayHaveMoved()
     await expect.poll(said).toBe(word)

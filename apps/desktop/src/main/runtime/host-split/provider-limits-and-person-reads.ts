@@ -1,5 +1,9 @@
 import type { LaunchRegistry } from '../launch-registry'
-import type { ConversationProviderBlock, SessionLiveness } from '../../../shared/runtime-ipc'
+import type {
+  ConversationProviderBlock,
+  SessionLiveness,
+  SignInWait,
+} from '../../../shared/runtime-ipc'
 import { type CurrentFact, CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import type { HostedSession } from './hosted-session'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
@@ -54,6 +58,7 @@ interface ProviderLimitReadsHost {
   startsATurn(sessionId: string, held: HostedSession['mailbox']): boolean
   stateMayHaveMoved(conversation: string): void
   usageInUse(): Record<Provider, ReadingInUse[]>
+  whatItsSignInWaitsFor(session: HostedSession): SignInWait | null
 }
 
 type ProviderLimitReadsDeps = Pick<RuntimeHostDeps, 'limitsReader' | 'limitsWriterStamp' | 'store'>
@@ -261,6 +266,19 @@ export class ProviderLimitReads {
     const withTheNext = new Set(
       this.host.startsATurn(session.id, runnable) ? [] : runnable.map(({ id }) => id),
     )
+    const refused = new Set(
+      session.mailbox.flatMap((held) =>
+        held.retryAfterUsageRefusal === undefined ? [] : [held.id],
+      ),
+    )
+    const signIn = current ? this.host.whatItsSignInWaitsFor(session) : null
+    // Held at the last try, it waits until the next one, whatever is read of the limits meanwhile.
+    const heldUntil =
+      current && session.handle.status() === 'idle' ? session.itsLimitHoldsUntil : undefined
+    const limitUntil = (resetsAt: number | null) => ({
+      holdReasonStatus: 'current' as const,
+      holdReason: { is: 'provider-limit' as const, provider: session.provider, resetsAt },
+    })
     return {
       ...(current
         ? this.providerBlockDisclosure(session.id, session.provider)
@@ -284,9 +302,14 @@ export class ProviderLimitReads {
             : this.host
                 .providerLimitFacts()
                 .hold(session.provider, person, now, this.host.limitAccountOf(session.id, now))
+        const held = signIn === null ? row : { ...row, waitsForItsSignIn: signIn }
+        // Its provider refused it for a limit without saying when that ends.
+        if (refused.has(row.id)) return { ...held, ...limitUntil(null) }
+        if (person === false && heldUntil !== undefined)
+          return { ...held, ...limitUntil(heldUntil) }
         return fact.status === 'unavailable'
-          ? { ...row, holdReasonStatus: 'unavailable' as const }
-          : { ...row, holdReasonStatus: 'current' as const, holdReason: fact.value }
+          ? { ...held, holdReasonStatus: 'unavailable' as const }
+          : { ...held, holdReasonStatus: 'current' as const, holdReason: fact.value }
       }),
     }
   }

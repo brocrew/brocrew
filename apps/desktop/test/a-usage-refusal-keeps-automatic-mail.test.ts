@@ -119,6 +119,10 @@ it.each([
       expect(held.liveness.queued?.map((entry) => entry.text) ?? []).toEqual(
         author === 'person' ? [] : [MAIL],
       )
+      // The provider named no end, and the window is told that a limit holds it all the same.
+      expect(held.liveness.queued?.map((entry) => entry.holdReason) ?? []).toEqual(
+        author === 'person' ? [] : [{ is: 'provider-limit', provider, resetsAt: null }],
+      )
       expect(sentWords()).toEqual([MAIL])
 
       if (release === 'no retry') {

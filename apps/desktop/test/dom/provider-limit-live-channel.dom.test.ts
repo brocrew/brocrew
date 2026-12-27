@@ -106,21 +106,21 @@ describe('The real store receives current provider facts on its liveness channel
         },
       ],
     })
-    expect(m.q('queued-state').textContent).toContain('waiting for Claude’s limit to reset')
+    expect(m.q('queued-state').textContent).toContain('waiting for the limit to reset')
     expect(record.meta?.queued?.map((one) => one.id)).toEqual(['recipe-word'])
     await publish({ queued: [{ ...queue, text: 'Updated recipe' }] })
-    expect(m.q('queued-state').textContent).toContain('waiting for Claude’s limit to reset')
+    expect(m.q('queued-state').textContent).toContain('waiting for the limit to reset')
     expect(record.meta!.queued[0]!.text).toBe('Updated recipe')
     await publish({
       providerBlockStatus: 'unavailable',
       queued: [{ ...queue, holdReasonStatus: 'unavailable' }],
     })
     expect(header()).toBe('Current limit status unavailable')
-    expect(m.q('queued-state').textContent).toContain('limit status unavailable')
+    expect(m.q('queued-state').textContent?.trim()).toBe('not sent · waiting for the turn to end')
     await publish({ queued: [{ ...queue }] })
-    expect(m.q('queued-state').textContent).toContain('limit status unavailable')
+    expect(m.q('queued-state').textContent?.trim()).toBe('not sent · waiting for the turn to end')
     await publish({ queued: [{ ...queue, holdReasonStatus: 'current' }] })
-    expect(m.q('queued-state').textContent).toContain('limit status unavailable')
+    expect(m.q('queued-state').textContent?.trim()).toBe('not sent · waiting for the turn to end')
     await publish({
       providerBlockStatus: 'current',
       providerBlock: null,
@@ -205,11 +205,11 @@ describe('Liveness facts arriving before adoption', () => {
     })
     await nextTick()
     expect(record.earlyLiveness).toBeNull()
-    expect(m.q('queued-state').textContent).toContain('waiting for Claude’s limit to reset')
+    expect(m.q('queued-state').textContent).toContain('waiting for the limit to reset')
     publish([{ ...queue, holdReasonStatus: 'unavailable' }])
     publish([queue])
     await nextTick()
-    expect(m.q('queued-state').textContent).toContain('limit status unavailable')
+    expect(m.q('queued-state').textContent?.trim()).toBe('not sent · waiting for the turn to end')
     publish([])
     publish([queue])
     await nextTick()

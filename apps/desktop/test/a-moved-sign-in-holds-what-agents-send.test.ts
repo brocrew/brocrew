@@ -233,6 +233,13 @@ describe.each(['claude', 'codex'] as const)(
     const reopenedFor = (id: string): TranscriptEvent[] =>
       ledger(id).filter((event) => event.type === 'reopened')
 
+    /** What the window is told each held message waits for, as last said. */
+    const waitsFor = (id: string) =>
+      window.livenessMessages
+        .filter((message) => message.sessionId === id)
+        .at(-1)
+        ?.liveness.queued?.map((held) => held.waitsForItsSignIn)
+
     const reportBackgroundWork = (sink: RecordingSink, id: string, handle: FakeSessionHandle) =>
       observeTranscript(sink, id, 'background_work', () => handle.simulateBackgroundWork())
 
@@ -289,6 +296,7 @@ describe.each(['claude', 'codex'] as const)(
         'once its turn ends',
       )
       await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['its-turn'])
       expect(reopenedFor(receiver.id), 'a running turn was cut for a reopen').toEqual([])
       expect(ledger(receiver.id).some((event) => event.type === 'message_queued')).toBe(true)
     })
@@ -304,6 +312,7 @@ describe.each(['claude', 'codex'] as const)(
       expect(said.text).toContain(THE_SIGN_IN_CHANGED)
       expect(said.text).toContain('once the question or permission it is waiting on is answered')
       await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['a-person'])
       expect(reopenedFor(receiver.id)).toEqual([])
     })
 
@@ -317,11 +326,39 @@ describe.each(['claude', 'codex'] as const)(
       expect(said.text).toContain(THE_SIGN_IN_CHANGED)
       expect(said.text).toContain('once the work it runs in the background has finished')
       await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['its-background-work'])
       expect(reopenedFor(receiver.id), 'a reopen stopped the background work').toEqual([])
 
       await observeTranscript(window, receiver.id, 'reopened', () =>
         receiver.handle.simulateBackgroundWork({ running: [] }),
       )
+    })
+
+    it('the window hears each time what a held message waits for changes', async () => {
+      const sender = await open({ approvalMode: 'auto' })
+      const receiver = await open()
+      receiver.handle.holdNextTurn()
+      await host.send(receiver.id, 'work on something long', window)
+      await reportBackgroundWork(window, receiver.id, receiver.handle)
+      watch.moved = true
+      await send(sender.id, receiver.id, 'a note for later')
+      await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['its-turn'])
+
+      const { machine } = receiver.handle as unknown as {
+        machine: { beginWait(): void; endWait(): void }
+      }
+      machine.beginWait()
+      await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['a-person'])
+      machine.endWait()
+      await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['its-turn'])
+
+      await receiver.handle.interrupt()
+      await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['its-background-work'])
+      expect(reopenedFor(receiver.id)).toEqual([])
     })
 
     it('🔴 …but an agent that interrupts it reopens it now, and it is told who and why', async () => {
