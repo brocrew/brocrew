@@ -165,14 +165,15 @@ li.open:last-child::before {
 li.open:not(:last-child)::after {
   position: absolute;
   top: var(--meet);
-  bottom: 0;
+  bottom: calc(-1 * var(--space-5));
   left: var(--line-at);
   border-left: var(--border-width) solid var(--line-strong);
   content: '';
 }
-/* The first level hangs on nothing. */
-.level[data-level=''] > li.open:first-child::before {
-  border-left-color: transparent;
+/* The first level hangs on nothing, and its rows not on each other. */
+.level[data-level=''] > li.open::before,
+.level[data-level=''] > li.open::after {
+  content: none;
 }
 .arrow {
   display: inline-grid;

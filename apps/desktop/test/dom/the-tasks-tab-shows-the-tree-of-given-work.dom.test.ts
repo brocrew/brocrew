@@ -64,7 +64,7 @@ function answer(work: Record<string, Made[]>, asked: WorkUnderAsked): WorkUnder 
     unread: 0,
     ...(asked.level === 'under'
       ? {}
-      : { root: root ? { piece: 'W1', label: 'W1', title: 'Bakery website' } : null }),
+      : { root: root ? { piece: 'W1', label: 'W1', title: null } : null }),
   }
 }
 
@@ -87,6 +87,7 @@ async function draw(work = BAKERY(), conversation = 'bakery', width = 1000) {
         return () =>
           h(TaskTree, {
             conversation,
+            title: 'Bakery website',
             profile: 'brobot',
             identities: null,
             active: true,
