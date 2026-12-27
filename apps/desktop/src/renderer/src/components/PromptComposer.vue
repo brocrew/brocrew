@@ -99,7 +99,7 @@ const props = withDefaults(
     canAttach?: boolean
     /** A touch screen: Send and Stop say their word, and no line names a key. */
     touch?: boolean
-    /** The single-row layout used in an opened conversation. */
+    /** The low box of an opened conversation: its buttons stand beside the text. */
     compact?: boolean
     sendLabel?: string
     reserveNotice?: boolean
@@ -198,9 +198,19 @@ const busyChoices = computed(
   () => props.state === 'busy' && !props.awaitingSend && canSendNow.value,
 )
 
+const wideWindow =
+  typeof window === 'undefined' || typeof window.matchMedia !== 'function'
+    ? undefined
+    : window.matchMedia('(min-width: 800px)')
+const desktopRoom = ref(wideWindow?.matches ?? false)
+const readDesktopRoom = (event: MediaQueryListEvent) => (desktopRoom.value = event.matches)
+wideWindow?.addEventListener('change', readDesktopRoom)
+const compact = computed(() => props.compact && (props.touch || desktopRoom.value))
+const phoneRow = computed(() => compact.value && props.touch)
+
 const queueHintInPlaceholder = computed(
   () =>
-    props.compact &&
+    phoneRow.value &&
     !props.awaitingSend &&
     !voiceActive.value &&
     props.state === 'busy' &&
@@ -233,6 +243,7 @@ const stopWordOnly = computed(
  */
 let mounted = true
 onBeforeUnmount(() => {
+  wideWindow?.removeEventListener('change', readDesktopRoom)
   mounted = false
   const waiting = sending.value
   if (waiting?.chosen === null && acquiringNow.value)
@@ -541,7 +552,10 @@ defineExpose({
                 ? compact
                   ? 'Queue a message…'
                   : `${who} is working — type to queue a message…`
-                : placeholder
+                : compact && touch
+                  ? // One line beside the buttons, in the letters a phone needs.
+                    'Message…'
+                  : placeholder
         "
         data-cy="prompt-input"
         @keydown.enter="onEnter"
@@ -731,7 +745,7 @@ defineExpose({
         <template
           v-else-if="state === 'busy' && props.interruptible && props.stopUnanswered !== null"
         >
-          <template v-if="compact">{{ props.stopUnanswered }}.</template>
+          <template v-if="phoneRow">{{ props.stopUnanswered }}.</template>
           <template v-else-if="touch"
             >{{ props.stopUnanswered }}. Type to queue a message.</template
           >

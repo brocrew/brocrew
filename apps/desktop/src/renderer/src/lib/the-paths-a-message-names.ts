@@ -233,6 +233,8 @@ export interface PathWords {
   readonly canOpen: boolean
   /** "Finder", "Explorer" or "your file manager". */
   readonly fileManager: string
+  /** Web links are left as they are. */
+  readonly plainLinks?: boolean
 }
 
 /** The attribute the Open control carries the text on, and the Copy control's. */
@@ -385,7 +387,8 @@ export function markPathsIn(
       return out + run.slice(end)
     },
   })
-  return withAmpersandsBack(shownAs(markLocalLinksIn(markWebLinksIn(marked), links, known, words)))
+  const web = words.plainLinks ? marked : markWebLinksIn(marked)
+  return withAmpersandsBack(shownAs(markLocalLinksIn(web, links, known, words)))
 }
 
 /** The attributes a web link's Copy and Open controls carry the address on. */

@@ -434,10 +434,13 @@ export function windowWriterSampler(
           query.kind === 'incidents' ||
           query.kind === 'work-given' ||
           query.kind === 'work-given-edges' ||
+          query.kind === 'work-under' ||
           query.kind === 'pieces-given' ||
           query.kind === 'board-given' ||
           query.kind === 'link-state' ||
-          query.kind === 'files'
+          query.kind === 'files' ||
+          query.kind === 'forest' ||
+          query.kind === 'forest-nodes'
             ? row.complete
             : row.changes,
         dataVersion: row.version,

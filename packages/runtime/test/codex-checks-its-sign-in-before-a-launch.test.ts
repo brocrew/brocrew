@@ -90,7 +90,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       home = mkdtempSync(join(tmpdir(), 'codex-moved-sign-in-'))
     })
     afterEach(() => rmSync(home, { recursive: true, force: true }))
-    const signedIn = (account: string, accessToken: string): void =>
+    const signedIn = (account: string, accessToken: string, login?: string): void =>
       writeFileSync(
         join(home, 'auth.json'),
         JSON.stringify({
@@ -100,6 +100,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
             id_token: 'fake-id-token',
             access_token: accessToken,
             refresh_token: 'fake-refresh-token',
+            ...(login === undefined ? {} : { login_owner_id: login }),
             account_id: account,
           },
           last_refresh: '2026-10-06T00:00:00Z',
@@ -127,6 +128,81 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       signedIn('acct-one', 'fake-access-one')
       expect(await handle.checkSignIn?.()).toBe(true)
       expect(handle.signInSuperseded).toBe(true)
+    })
+
+    it('a new sign-in of the same account trips it: the running program refuses its own requests on one', async () => {
+      signedIn('acct-one', 'fake-access-one', 'login-one')
+      const handle = await started()
+      const tag = handle.signInTag?.()
+      signedIn('acct-one', 'fake-access-two', 'login-two')
+      expect(await handle.checkSignIn?.()).toBe(true)
+      expect(handle.signInTag?.()).toBe(tag)
+      const again = await started()
+      expect(await again.checkSignIn?.()).toBe(false)
+    })
+
+    it('tells whether the login now is certainly of the account it launched on', async () => {
+      signedIn('acct-one', 'fake-access-one', 'login-one')
+      const handle = await started()
+      signedIn('acct-one', 'fake-access-two', 'login-two')
+      expect(await handle.signInIsTheSameAccount?.()).toBe(true)
+      signedIn('acct-two', 'fake-access-three', 'login-three')
+      expect(await handle.signInIsTheSameAccount?.()).toBe(false)
+      writeFileSync(join(home, 'auth.json'), 'not a sign-in')
+      expect(await handle.signInIsTheSameAccount?.()).toBe(false)
+    })
+
+    it('two sign-ins that name no account are not the same one', async () => {
+      const key = (one: string) =>
+        writeFileSync(
+          join(home, 'auth.json'),
+          JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: one }),
+        )
+      key('fake-key-one')
+      const handle = await started()
+      key('fake-key-two')
+      expect(await handle.signInIsTheSameAccount?.()).toBe(false)
+    })
+
+    it('so does the first sign-in that carries a login of its own', async () => {
+      signedIn('acct-one', 'fake-access-one')
+      const handle = await started()
+      signedIn('acct-one', 'fake-access-two', 'login-one')
+      expect(await handle.checkSignIn?.()).toBe(true)
+    })
+
+    it('a renewal keeps its login, and one written without it is no new sign-in', async () => {
+      signedIn('acct-one', 'fake-access-one', 'login-one')
+      const handle = await started()
+      signedIn('acct-one', 'fake-access-two', 'login-one')
+      expect(await handle.checkSignIn?.()).toBe(false)
+      signedIn('acct-one', 'fake-access-three')
+      expect(await handle.checkSignIn?.()).toBe(false)
+    })
+
+    it('a turn Codex stops for a new sign-in ends as one whose sign-in was refused, and only then', async () => {
+      signedIn('acct-one', 'fake-access-one', 'login-one')
+      const transport = transportAnswering(STATUS('chatgpt'), ACCOUNT(SIGNED_IN))
+      const handle = await onItsSignIn(adopt(transport)).start({ cwd: home, providerHome: home })
+      const events: RuntimeEvent[] = []
+      const consumer = collect(handle, events)
+      const endings = () => events.filter((event) => event.type === 'turn')
+      const aTurnIsStopped = async () => {
+        const before = endings().length
+        await handle.send('Look out of the window.')
+        const stopped = failedTurn(
+          transport.turnStartIds.at(-1)!,
+          'Fatal error: application network policy is unavailable',
+        )
+        transport.notification('turn/completed', turnCompletedNotification('th_1', stopped))
+        await vi.waitFor(() => expect(endings()).toHaveLength(before + 1))
+        return endings().at(-1)
+      }
+      expect(await aTurnIsStopped()).not.toHaveProperty('loginRefused')
+      signedIn('acct-one', 'fake-access-two', 'login-two')
+      expect(await aTurnIsStopped()).toMatchObject({ state: 'failed', loginRefused: true })
+      await handle.close()
+      await consumer
     })
 
     it('a home that cannot be read now, or a launch with no readable login: cannot tell, never a change', async () => {

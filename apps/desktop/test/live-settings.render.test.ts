@@ -55,7 +55,6 @@ function render(props: {
         h(
           SessionDrawer as never,
           withPaneFacts({
-            canOpenInputs: true,
             ...{
               session: props.session,
               state: createTranscript(),
@@ -63,7 +62,6 @@ function render(props: {
 
               window: createWindow(),
               sessionRef: props.session.ref,
-              status: 'idle',
               fixed: props.fixed ?? false,
               recorded: props.recorded ?? false,
               pickModel: () => Promise.resolve(),

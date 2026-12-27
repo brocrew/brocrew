@@ -26,6 +26,7 @@ import type { ArchivedConversations } from '../archived-file'
 import type { TheBuildRunning } from './factory-text'
 import type { MessagePathPlace } from '../message-paths'
 import type { ServerFiles } from '../remote-server/named-files'
+import type { DocumentServer } from './person-documents'
 import type { AgentDoor, AgentFolderOps } from '../agent-launch'
 import type { SignInChanges } from '../sign-in-changes'
 import type { ListedProcess } from './process-listing'
@@ -133,6 +134,8 @@ export interface RuntimeHostDeps {
    * brought here until it is let go. Absent, or null for a connection that is gone: none are read.
    */
   filesOnServer?(connectionId: string, cwd: string): ServerFiles | null
+  /** The server of a connection, for the documents on it; null once it was removed. */
+  documentsOnServer?(connectionId: string): DocumentServer | null
   removeKeptRule?(input: KeptRuleNamed): KeptRuleRemoved | Promise<KeptRuleRemoved>
   /**
    * One listing of this computer's processes, for measuring the ones this app started.

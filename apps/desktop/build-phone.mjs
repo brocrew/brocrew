@@ -18,6 +18,6 @@ await build({
   build: {
     outDir: resolve(import.meta.dirname, 'out/phone'),
     emptyOutDir: true,
-    rollupOptions: { input: resolve(root, 'phone.html') },
+    rollupOptions: { input: [resolve(root, 'phone.html'), resolve(root, 'phone-report.html')] },
   },
 })
