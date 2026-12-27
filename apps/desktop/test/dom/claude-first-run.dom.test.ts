@@ -431,15 +431,15 @@ it('says one thing about the program while an installation ends and its version 
 })
 
 it('has the models after an installation whose program is slow at first, without leaving the page', async () => {
-  let started = false
-  const list = vi.fn(() => (started ? GOOD : WARMING))
+  // By count, not by time: none before the installation, and none at the first ask after it.
+  let asks = -Infinity
+  const list = () => (++asks > 1 ? GOOD : WARMING)
   const { m, ended, answer } = installingOnTheScreen(SIGNED_IN, list)
   await expect.poll(() => m.all('install-program').length).toBe(1)
   await settle()
-  list.mockClear()
+  asks = 0
   await ended()
-  await expect.poll(() => list.mock.calls.length).toBeGreaterThan(0)
-  started = true
+  await expect.poll(() => asks).toBeGreaterThan(1)
   answer()
   const all = () =>
     m.host.querySelector<HTMLElement>(
