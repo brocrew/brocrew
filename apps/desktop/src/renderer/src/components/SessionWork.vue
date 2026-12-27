@@ -165,6 +165,7 @@ const assigned = computed(
   cursor: pointer;
 }
 .work {
+  container: agent-card / inline-size;
   display: flex;
   min-height: 0;
   flex: 1;

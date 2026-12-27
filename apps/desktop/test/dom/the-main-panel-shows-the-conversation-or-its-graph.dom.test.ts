@@ -197,6 +197,9 @@ async function selecting(over: Record<string, unknown> = {}, lines = 1) {
       record: recordOf(ID, lines),
       drawerOpen: true,
       forest: FOREST(),
+      'onUpdate:drawerTab': (tab: 'open' | 'work') => {
+        state.drawerTab = tab
+      },
       identities: IDS,
       ...over,
     }),
@@ -401,12 +404,16 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     await press(m, 'sess_arjun')
     screenFacts().update({ reading: readOf('sess_arjun', ID, ['sess_amara']) })
     await nextTick()
-    // ⚑ A sub agent's chip selects it.
+    m.q('drawer-tab-work').click()
+    await nextTick()
+    // A child opens its conversation.
     m.q('cast-children-strip')
       .querySelector<HTMLElement>('[role="button"][data-conversation="sess_amara"]')!
       .click()
     await nextTick()
     expect(opened).toEqual(['sess_arjun', 'sess_amara'])
+    m.q('drawer-tab-open').click()
+    await nextTick()
     expect(m.q('session-bot-name').textContent?.trim()).toBe('Amara')
     // ⚑ ↑ selects the parent, all the way up: Amara → Arjun → Ada → BroBot.
     const up = async (from: string, parent: string, name: string) => {

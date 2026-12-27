@@ -753,6 +753,8 @@ it.each(['activity', 'forest'] as const)(
           ),
     )
     const screen = await panelScreen()
+    await expect.poll(() => screen.all('drawer-tab-work').length).toBe(1)
+    screen.q('drawer-tab-work').click()
     await expect.poll(() => screen.all('main-tab-graph').length).toBe(1)
     screen.q('main-tab-graph').click()
     try {
@@ -783,6 +785,8 @@ it('ends first-read loading on a refusal and keeps the unread line distinct from
   const answer = deferred<Awaited<ReturnType<RuntimeBridge['whoCalledWhom']>>>()
   runtime.whoCalledWhom.mockReturnValueOnce(answer.promise)
   const screen = await panelScreen()
+  await expect.poll(() => screen.all('drawer-tab-work').length).toBe(1)
+  screen.q('drawer-tab-work').click()
   await expect.poll(() => screen.all('cast-loading').length).toBe(1)
   // The bridge rejects; the session store returns null, rather than an invented empty list.
   runtime.whoCalledWhom.mockRejectedValueOnce(new Error('fictional read refused'))
@@ -808,6 +812,8 @@ it('coalesces graph refreshes and discards stale activity after a newer relation
   runtime.whatIsBeingDone.mockReturnValueOnce(oldActivity.promise)
   runtime.forestReading.mockReturnValueOnce(oldForest.promise)
   const screen = await panelScreen()
+  await expect.poll(() => screen.all('drawer-tab-work').length).toBe(1)
+  screen.q('drawer-tab-work').click()
   await expect.poll(() => screen.all('main-tab-graph').length).toBe(1)
   screen.q('main-tab-graph').click()
   try {
@@ -843,6 +849,8 @@ it.each(['B', 'A'] as const)(
       throw new Error('Unexpected fictional conversation')
     })
     const screen = await panelScreen(true)
+    await expect.poll(() => screen.all('drawer-tab-work').length).toBe(1)
+    screen.q('drawer-tab-work').click()
     const a1 = { ...panelRead(1), readAt: 100 }
     const a2 = { ...panelRead(3), readAt: 300 }
     const b = { ...panelRead(2), conversation: 'fictional-target', readAt: 200 }
@@ -906,6 +914,8 @@ it('keeps Graph unread until the independent forest arrives, then draws the curr
   runtime.whoCalledWhom.mockResolvedValueOnce(panelRead())
   runtime.forestReading.mockReturnValueOnce(forest.promise)
   const screen = await panelScreen()
+  await expect.poll(() => screen.all('drawer-tab-work').length).toBe(1)
+  screen.q('drawer-tab-work').click()
   try {
     await expect.poll(() => screen.all('cast-sub-agents').length).toBe(1)
     expect(useWhoCalledWhom().forest.value).toBeNull()
