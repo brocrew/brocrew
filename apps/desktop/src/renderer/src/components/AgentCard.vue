@@ -189,6 +189,9 @@ const saveRules = computed(() => {
   const conversation = props.conversation
   return write && conversation ? (text: string) => write({ conversation, text }) : undefined
 })
+const unsavedRules = computed(() =>
+  props.conversation ? props.fromPane?.taskPageSource?.goalDraft?.(props.conversation) : undefined,
+)
 /** ⚑ Every piece "All tasks" lists: the work given to it, and the root a person gave. */
 const allTasks = computed(() => {
   const held = taskPage.page.value?.counts
@@ -452,7 +455,13 @@ const sections = computed(() => {
          scrolling card this is `090` §3's scroller: parts 1–2 above it never scroll away. -->
     <div class="panel-body" data-cy="panel-body">
       <!-- The conversation's current rules, absent when it has none. -->
-      <CurrentRulesSection v-if="currentRules" :rules="currentRules" :save="saveRules" />
+      <CurrentRulesSection
+        v-if="currentRules || saveRules"
+        :key="props.conversation"
+        :rules="currentRules"
+        :save="saveRules"
+        :unsaved="unsavedRules"
+      />
       <!-- Show work given to this agent under Current task: draw the selected work in full and the rest as single lines. Preserve the `cast-taken*` hooks used by these rows. -->
       <CardSection
         class="card-task"

@@ -22,6 +22,7 @@ import {
   type ArchiveBridge,
   leftTheListsFromElsewhere,
 } from '../src/renderer/src/lib/archive-and-delete'
+import { goalDraftSlot } from '../src/shared/saved-drafts'
 import {
   createDraftBook,
   draftKey,
@@ -272,6 +273,7 @@ describe('the drafts of conversations that no longer exist', () => {
       drafts.write(draftKey(sessionId), `unsent in ${sessionId}`)
       drafts.paths.write(draftKey(sessionId), [handed])
     }
+    drafts.write(goalDraftSlot('sess_root'), 'a half-typed goal')
 
     dropTheirDrafts(drafts, ['sess_root', 'sess_helper'])
 
@@ -354,6 +356,23 @@ describe('an archive keeps the words a person had typed', () => {
     dropTheirDrafts(book, [A])
     expect(book.read(draftKey(A))).toBe('')
     expect(book.paths.read(draftKey(A))).toEqual([])
+    sweep.stop()
+  })
+
+  it('a goal being edited is kept as long as its conversation’s message, and goes with it', async () => {
+    const { book, open, listed, sweep } = await swept()
+    const goal = () => book.read(goalDraftSlot(A))
+    book.write(goalDraftSlot(A), 'half a goal')
+    listed.value = []
+    await nextTick()
+    expect(goal()).toBe('half a goal')
+    open.value = [{ sessionId: A }]
+    await nextTick()
+    expect(goal()).toBe('half a goal')
+    // Opened here and then ended: the message goes, and the goal with it.
+    open.value = []
+    await nextTick()
+    expect([book.read(draftKey(A)), goal()]).toEqual(['', ''])
     sweep.stop()
   })
 
