@@ -20,8 +20,6 @@ export interface WorkUnderAsked {
 }
 
 interface WorkUnderRow extends WorkGivenOut {
-  /** The conversation that holds the piece. */
-  readonly holder: string
   /** How many pieces were given straight under this one. */
   readonly under: number
 }

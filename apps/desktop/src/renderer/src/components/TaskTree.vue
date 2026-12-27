@@ -1,0 +1,202 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useClientApi } from '../client-provider/injection'
+import { useMinuteClock } from '../composables/useMinuteClock'
+import { TASK_TREE_TOP, useTaskTree } from '../composables/useTaskTree'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
+import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
+import CardEmpty from './CardEmpty.vue'
+import TaskBranch from './TaskBranch.vue'
+
+/**
+ * The whole tree of work a conversation has given out, one level for each arrow that is opened. It
+ * starts at the tasks the conversation holds; work given straight under the conversation itself
+ * stands under a heading with its own name.
+ */
+const props = defineProps<{
+  conversation: string
+  /** The agent of this conversation, by its profile. */
+  profile: string | null
+  identities: readonly AgentIdentity[] | null
+  active: boolean
+  /** Moves when work may have changed. */
+  revision: number
+}>()
+
+const sessions = useClientApi().sessions
+const cast = useWhoCalledWhom()
+const now = useMinuteClock()
+const tree = useTaskTree({
+  read: (asked) => sessions.workUnder(asked),
+  of: () => props.conversation,
+  shown: () => props.active,
+  revision: () => props.revision,
+})
+const top = computed(() => tree.levels.value.get(TASK_TREE_TOP))
+const root = computed(() => top.value?.root ?? null)
+const nothing = computed(() => {
+  const level = top.value
+  if (!level || level.failed || level.root !== null) return false
+  return level.counts.open + level.counts.ended === 0
+})
+const says = computed(() => cast.railSays.value?.get(props.conversation)?.word ?? null)
+
+/** Up and Down go from one press to the next; Right opens a branch, Left folds it or goes up one. */
+const page = ref<HTMLElement | null>(null)
+function moved(event: KeyboardEvent): void {
+  const here = event.target
+  if (!(here instanceof HTMLElement) || page.value === null) return
+  const stops = [...page.value.querySelectorAll<HTMLElement>('[data-tree-stop], .heading')].filter(
+    (stop) => stop instanceof HTMLButtonElement,
+  )
+  const at = stops.indexOf(here)
+  if (at === -1) return
+  const expanded = here.getAttribute('aria-expanded')
+  const to =
+    event.key === 'ArrowDown'
+      ? stops[at + 1]
+      : event.key === 'ArrowUp'
+        ? stops[at - 1]
+        : event.key === 'Home'
+          ? stops[0]
+          : event.key === 'End'
+            ? stops.at(-1)
+            : undefined
+  if (to) to.focus()
+  else if (event.key === 'ArrowRight' && expanded === 'false') here.click()
+  else if (event.key === 'ArrowLeft' && expanded === 'true') here.click()
+  else if (event.key === 'ArrowLeft')
+    here
+      .closest('ol')
+      ?.parentElement?.querySelector<HTMLElement>(':scope > [data-tree-stop]')
+      ?.focus()
+  else return
+  event.preventDefault()
+}
+</script>
+
+<template>
+  <div ref="page" class="task-tree" data-cy="task-tree" @keydown="moved">
+    <div class="column">
+      <section v-if="root" class="own" :aria-label="root.label">
+        <button
+          type="button"
+          class="own-arrow"
+          data-cy="task-tree-root"
+          data-tree-stop
+          :aria-expanded="tree.isOpen(root.piece)"
+          :aria-label="`Tasks given out for ${root.label}`"
+          @click="tree.toggle(root.piece)"
+        >
+          <svg
+            class="icon bb-chevron"
+            :class="{ open: tree.isOpen(root.piece) }"
+            aria-hidden="true"
+          >
+            <use href="#i-chevron" />
+          </svg>
+        </button>
+        <h3>{{ root.title ? `${root.label} · ${root.title}` : root.label }}</h3>
+        <span class="who">{{ agentName(props.profile, props.identities) }}</span>
+        <span v-if="says" class="says" data-cy="task-tree-says">{{ says }}</span>
+        <TaskBranch
+          v-if="tree.isOpen(root.piece)"
+          class="under"
+          :tree="tree"
+          :of="root.piece"
+          :under="root.label"
+          :depth="1"
+          :conversation="props.conversation"
+          :identities="props.identities"
+          :now="now"
+          :can-open="cast.goTo.value !== null"
+          @open="cast.goTo.value?.($event)"
+        />
+      </section>
+      <CardEmpty
+        v-if="nothing"
+        icon="#i-list"
+        says="No tasks yet"
+        hint="Work given to this agent, and work it gives out, shows here."
+        data-cy="task-tree-empty"
+      />
+      <TaskBranch
+        v-else
+        :tree="tree"
+        :of="TASK_TREE_TOP"
+        under=""
+        :depth="1"
+        :conversation="props.conversation"
+        :identities="props.identities"
+        :now="now"
+        :can-open="cast.goTo.value !== null"
+        @open="cast.goTo.value?.($event)"
+      />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.task-tree {
+  --task-arrow: 24px;
+  /* From a row's left edge to the line and arrows of what is under it. */
+  --line-at: 14px;
+  --task-step: 34px;
+  container: task-tree / inline-size;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+.column {
+  display: flex;
+  max-width: 860px;
+  flex-direction: column;
+  margin: 0 auto;
+  padding: var(--space-6);
+  gap: var(--space-8);
+}
+@container task-tree (max-width: 640px) {
+  .column {
+    --task-step: 28px;
+    padding-inline: 0;
+  }
+}
+.own {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: var(--task-step) minmax(0, 1fr) auto auto;
+}
+.own h3 {
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--type-body);
+  text-overflow: ellipsis;
+}
+.who,
+.says {
+  color: var(--text-soft);
+  font-size: var(--type-small);
+  padding-inline-start: var(--space-5);
+}
+.under {
+  margin-top: var(--space-5);
+  grid-column: 1 / -1;
+}
+.own-arrow {
+  display: inline-grid;
+  width: var(--task-arrow);
+  height: var(--task-arrow);
+  align-self: center;
+  margin-inline-start: calc(var(--line-at) - var(--task-arrow) / 2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+  place-items: center;
+}
+.own-arrow:hover {
+  color: var(--text);
+}
+</style>
