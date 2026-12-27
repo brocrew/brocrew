@@ -168,6 +168,9 @@ const {
   providerSilent,
   livenessDetail,
 } = useHeaderStanding(props)
+const standingText = computed(() =>
+  props.providerLimit ? statusLabel.value : (onPurpose.value?.status ?? statusLabel.value),
+)
 
 const reportedAt = computed(() => clockTime(props.lastReportAt ?? undefined))
 const reportedAtFull = computed(() => fullTime(props.lastReportAt ?? undefined))
@@ -222,7 +225,12 @@ const panelToggleName = computed(() =>
         />
       </template>
       <template #status>
-        <div v-if="!(unstarted && props.starting)" class="agent-standing" data-cy="agent-standing">
+        <div
+          v-if="!(unstarted && props.starting)"
+          class="agent-standing"
+          :class="{ long: standingText.length > 'Waiting on you'.length }"
+          data-cy="agent-standing"
+        >
           <span v-if="compactNavigation && props.agentName" class="header-agent-name">
             {{ props.agentName }} ·
           </span>
@@ -239,7 +247,7 @@ const panelToggleName = computed(() =>
             :tabindex="statusDetail ? 0 : undefined"
             :data-status="props.status ?? ''"
             :data-standing="standing"
-            :text="!props.providerLimit ? (onPurpose?.status ?? statusLabel) : statusLabel"
+            :text="standingText"
             :lead="!props.providerLimit && onPurpose?.status ? `${onPurpose.lead}:` : undefined"
             :session-id="onPurpose?.conversation ?? props.session?.sessionId"
           />
@@ -248,13 +256,12 @@ const panelToggleName = computed(() =>
                the room left on the line and cuts the activity there, so the bar never grows a row. -->
         <span v-if="props.activity || reportedAt !== ''" class="now" data-cy="shelf-now">
           <ActivityPill :line="props.activity" shelf />
-          <span v-if="reportedAt !== ''" class="now-dot"></span>
           <span
             v-if="reportedAt !== ''"
             class="now-at"
             :title="reportedAtFull"
             data-cy="shelf-last-report"
-            >last report
+            ><span class="now-dot"></span>last report
             <time :datetime="String(props.lastReportAt)" :title="reportedAtFull">{{
               reportedAt
             }}</time></span
@@ -619,6 +626,17 @@ const panelToggleName = computed(() =>
   grid-row: 2;
 }
 
+/* A long wait is cut before the title is, down to its first words; a short state never is. */
+.session-header:not(.compact) .agent-standing {
+  min-width: 0;
+  min-width: calc-size(max-content, min(size, 7em));
+  flex-shrink: 1e6;
+}
+
+.session-header:not(.compact) :deep(.conversation-row > .rail-copy) {
+  overflow: clip;
+}
+
 .header-state {
   display: flex;
   min-width: 0;
@@ -661,31 +679,6 @@ const panelToggleName = computed(() =>
 /* Check again doesn't make the line taller, so the conversation below stays where it is. */
 .session-header:not(.compact) > .header-state > .bb-button {
   margin-block: calc(-1 * var(--space-7));
-}
-
-@media (min-width: 800px) {
-  .session-header.has-conversation:not(.compact) {
-    padding: var(--space-4) var(--space-10);
-    row-gap: var(--border-width);
-  }
-
-  /* The empty standing slot has no text baseline after a disconnection. */
-  .session-header.has-conversation:not(.compact) .agent-standing {
-    align-self: center;
-  }
-
-  /* Reserve the retry button's line while the server is connected or checking. */
-  .session-header.has-conversation:not(.compact) > .header-state.single {
-    min-block-size: var(--space-12);
-    padding-block: 0;
-    margin-block: 0;
-  }
-
-  .session-header.has-conversation:not(.compact) > .header-state > .bb-button {
-    min-block-size: var(--space-12);
-    padding-block: 0;
-    margin-block: 0;
-  }
 }
 
 /* Under its ⋯, ending where the ⋯ ends. */
@@ -833,14 +826,16 @@ const panelToggleName = computed(() =>
 }
 
 .now-dot {
+  display: inline-block;
   width: 5px;
   height: 5px;
-  flex: 0 0 auto;
+  margin-right: var(--space-3);
   border-radius: var(--radius-pill);
   background: var(--muted);
+  vertical-align: middle;
 }
 
-.now-dot:not(:first-child) {
+.now-at:not(:first-child) {
   margin-left: var(--space-3);
 }
 
@@ -953,3 +948,5 @@ const panelToggleName = computed(() =>
   overflow-wrap: anywhere;
 }
 </style>
+
+<style scoped src="./SessionHeader.desktop.css"></style>
