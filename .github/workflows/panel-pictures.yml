@@ -1,0 +1,36 @@
+name: Panel pictures
+on:
+  push:
+    branches: [agent-folder-pictures]
+permissions:
+  contents: read
+jobs:
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - run: git rev-parse HEAD^ > code-head.txt
+      - run: pnpm -C apps/desktop exec vitest run --config vitest.look.config.ts panel-window.look.ts --testTimeout=90000
+        env:
+          LOOK_OUT: pictures/last.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-pictures
+          path: |
+            code-head.txt
+            apps/desktop/pictures
+          retention-days: 2
+      - run: pnpm exec vitest run --project dom drawer-tabs.dom.test.ts the-panel-that-stopped-explaining-itself.dom.test.ts current-rules-section.dom.test.ts a-folder-answer-stays-with-its-conversation.dom.test.ts a-folder-on-a-server-is-not-offered-in-the-file-manager.dom.test.ts agent-book-door.dom.test.ts empty-assistant-messages.dom.test.ts human-turn-answers.dom.test.ts running-now-section.dom.test.ts shared-instructions-entries.dom.test.ts the-agent-card-forgets-the-last-conversations-folder.dom.test.ts the-agent-card-frames-what-it-knows-and-nothing-more.dom.test.ts the-card-says-the-work-a-person-gave-and-what-it-holds.dom.test.ts the-latest-answer-popup-draws-references-as-the-transcript-does.dom.test.ts the-main-panel-shows-the-conversation-or-its-graph.dom.test.ts the-memory-a-fresh-identity-does-not-have.dom.test.ts the-thread-a-person-does-not-leave.dom.test.ts the-tool-workbench-at-460px-on-paper-and-as-of-when.dom.test.ts
+      - run: pnpm run build
