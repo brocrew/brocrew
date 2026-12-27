@@ -424,13 +424,21 @@ describe('every chip says the state of the plate beside it', () => {
       { tab: 'work' },
     )
     await drawnReady()
+    const images = show(
+      answer(),
+      made({ path: '/work/shots/state-a.png', prompt: 'picture 0' }),
+      null,
+      { tab: 'changes' },
+    )
     const sections = [
       { cy: 'card-task', title: 'Current task' },
       { cy: 'cast-sub-agents', title: 'Started here' },
-      { cy: 'panel-assets', title: 'Images' },
+      { cy: 'panel-assets', title: 'Generated images' },
     ]
     for (const one of sections) {
-      const box = (one.cy === 'cast-sub-agents' ? work : m).q(one.cy)
+      const box = (one.cy === 'cast-sub-agents' ? work : one.cy === 'panel-assets' ? images : m).q(
+        one.cy,
+      )
       // ⚑ A drawn section — its title is read first, so the frame below belongs to it.
       expect(read(box.querySelector('.title')!), `${one.cy}’s title`).toBe(one.title)
       expect(visible(box)).toBe(true)
@@ -448,11 +456,14 @@ describe('every chip says the state of the plate beside it', () => {
 describe('an Images tile draws its picture at 4:3, and tells what a press does', () => {
   it('🔴 a tile draws its picture at 4:3, says what a press does with no prompt, and tells its cut name on a title', async () => {
     const NAME = 'the-screenshot-of-the-state-that-looked-wrong-first-in-the-morning.png'
-    const m = panel(
+    const m = show(
+      answer(),
       made({ path: `/work/shots/${NAME}` }, { path: '/work/shots/short.png', prompt: 'picture 1' }),
-      { who: 'Ana' },
-      900,
+      null,
+      { tab: 'changes' },
     )
+    m.q('panel-assets').querySelector<HTMLButtonElement>('.head > button')!.click()
+    await drawnReady()
     const tiles = m.all('panel-asset')
     expect(tiles).toHaveLength(2)
     const [long, short] = tiles as [HTMLElement, HTMLElement]

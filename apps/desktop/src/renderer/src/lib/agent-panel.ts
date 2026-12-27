@@ -1,14 +1,8 @@
-import { filterKeptFiles } from './files-kept'
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 
 import { agentStateWords } from '../../../shared/agent-state'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
-import type {
-  AgentIdentity,
-  ContextReading,
-  CreatedSession,
-  KeptFile,
-} from '../../../shared/runtime-ipc'
+import type { AgentIdentity, ContextReading, CreatedSession } from '../../../shared/runtime-ipc'
 import type { LastReported, ReportedFrom } from '../../../shared/who-called-whom'
 import { clockTimeFrom } from '../../../shared/clock'
 import type { AgentFacets, RailSays } from './agent-state'
@@ -78,11 +72,6 @@ export interface AgentPanelInput {
   readonly named: WorkThatNamesIt | null
   readonly cast: CastReading | null
   readonly identities: readonly AgentIdentity[] | null
-  readonly files: readonly KeptFile[] | null
-  /** The files filter's text — a name or a piece label. */
-  readonly fileFilter: string
-  /** How many file tiles the card shows before "+N more". */
-  readonly fileTiles: number
   readonly now: number
 }
 
@@ -136,17 +125,6 @@ export interface AgentPanel {
   }
   /** Every piece it was given, oldest first — the task-history dialog. */
   readonly tasks: readonly AgentPanelTask[]
-  readonly files: {
-    readonly total: number
-    /** Every file the filter keeps, newest first — the files dialog. */
-    readonly matching: readonly KeptFile[]
-    /** The first tiles of `matching`. */
-    readonly tiles: readonly KeptFile[]
-    /** How many `matching` holds beyond the tiles — "+N more". */
-    readonly more: number
-    /** Why none of the agent's files show: the filter matched none of them. */
-    readonly why: string | null
-  }
 }
 
 const ACTIVE_DOINGS: ReadonlySet<string> = new Set([
@@ -242,10 +220,6 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
           brief: briefs.get(root.label) ?? null,
         }
 
-  /* the files */
-  const allFiles = [...(input.files ?? [])].sort((a, b) => b.keptAt - a.keptAt)
-  const matching = filterKeptFiles(allFiles, input.fileFilter)
-
   return {
     header: {
       name: input.who,
@@ -266,13 +240,6 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
       all: tasks.length,
     },
     tasks,
-    files: {
-      total: allFiles.length,
-      matching,
-      tiles: matching.slice(0, input.fileTiles),
-      more: Math.max(0, matching.length - input.fileTiles),
-      why: allFiles.length > 0 && matching.length === 0 ? 'No file matches that.' : null,
-    },
   }
 }
 
