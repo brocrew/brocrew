@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 
 const [desktop, data, home, side, out, cli] = process.argv.slice(2)
+const preflight = out.endsWith('/after-preflight')
 const endpoint = 'http://127.0.0.1:19691'
 const port = 9431
 await Promise.all(['.claude', 'config', 'data', 'cache', 'tmp'].map((dir) =>
@@ -175,11 +176,11 @@ try {
 
   try {
     // Same traffic and action sequence for each source; the closed phase also isolates queue pressure.
-    await phase('closed', 3, 0)
+    await phase('closed', preflight ? 1 : 3, 0)
     await cy('rail-team').click()
     await cy('team-tab-forest').click()
     await cy('forest-toolbar').waitFor()
-    await phase('team', 9, 3)
+    await phase('team', preflight ? 2 : 9, 3)
     await page.screenshot({ path: join(out, 'team.png') })
 
     // The Graph's cards navigate to the conversation. Do an actual Stop there and reopen its Graph.
@@ -196,6 +197,8 @@ try {
     await cy('forest-drawn').waitFor({ timeout: 30_000 })
     samples.push({ action: 'stop-and-reopen-graph', ms: Date.now() - begin })
     await page.screenshot({ path: join(out, 'conversation-after-stop.png') })
+    if (preflight && samples.filter((sample) => sample.action === 'answer' && !sample.error).length !== 3)
+      throw new Error('The small preflight must accept all three answers')
     if (samples.some((sample) => sample.error)) throw new Error('Some interactive samples were unavailable')
   } finally {
     starting = false

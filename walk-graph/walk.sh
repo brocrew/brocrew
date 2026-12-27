@@ -24,6 +24,7 @@ test -n "$real"
 
 cp "$kit"/{seed,fictional-pieces}.ts "$repo/apps/desktop/test/helpers/"
 pnpm --dir "$repo/apps/desktop" exec esbuild test/helpers/seed.ts --bundle --platform=node --format=cjs --external:better-sqlite3 --external:@anthropic-ai/claude-agent-sdk --outfile=out/bench-seed.cjs
+HOME="$scratch/seed-home" SEED_CONVERSATIONS=40 node "$repo/apps/desktop/out/bench-seed.cjs" "$scratch/small" "$repo" | tee "$scratch/evidence/small-seed.log"
 HOME="$scratch/seed-home" node "$repo/apps/desktop/out/bench-seed.cjs" "$scratch/seed" "$repo" | tee "$scratch/evidence/seed.log"
 
 product_files=(
@@ -49,12 +50,14 @@ pnpm --dir "$repo" rebuild:electron > "$scratch/evidence/native.log" 2>&1 || {
 }
 
 result=0
-for spec in before-1 after-1 after-2 before-2; do
+for spec in after-preflight before-1 after-1 after-2 before-2; do
   label=${spec%-*}
   work="$scratch/$spec"
   evidence="$scratch/evidence/$spec"
   mkdir -p "$work/data" "$evidence"
-  cp --reflink=never "$scratch/seed/brobot2.sqlite" "$work/data/brobot2.sqlite"
+  seed="$scratch/seed"
+  [[ $spec != after-preflight ]] || seed="$scratch/small"
+  cp --reflink=never "$seed/brobot2.sqlite" "$work/data/brobot2.sqlite"
   cp "$scratch/tls"/{leaf.key,leaf.pem,ca.pem} "$work/"
   sync
   sleep 20
@@ -69,6 +72,9 @@ for spec in before-1 after-1 after-2 before-2; do
   fi
   printf '%s\n' "$status" > "$evidence/exit-code"
   rm -rf -- "$work"
-  (( status == 0 )) || result=$status
+  if (( status != 0 )); then
+    [[ $spec != after-preflight ]] || exit "$status"
+    result=$status
+  fi
 done
 exit "$result"

@@ -90,29 +90,47 @@ async function answer(req, res) {
       if (gen === 0) return json(res, 401, { type: 'error', error: { type: 'authentication_error', message: 'Stand-in: made-up login required' } })
       const base = { id: `msg_${++n}`, type: 'message', role: 'assistant', model, stop_sequence: null }
       if (!body.stream) return json(res, 200, { ...base, content: [{ type: 'text', text: said }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 5 } })
-      const traffic = JSON.stringify(newest)
-      const ask = /BENCH-ASK-(\d+)/.exec(traffic)?.[1]
-      const report = /BENCH-WORK-(\d+)/.exec(traffic)?.[1]
-      const request = ask ? {
-        tool: 'mcp__brobot__ask_question',
-        input: { who_answers: 'a-person', question: `Fictional reader question ${ask}`, options: ['Keep', 'Change'] },
-      } : report ? {
-        tool: 'mcp__brobot__update_work',
-        input: { status: `Fictional reader progress ${report}` },
-      } : undefined
-      const tool = request && body.tools?.find((one) =>
-        one.name === request.tool || one.name.endsWith(request.tool.replace('mcp__brobot__', '__')))
-      if (request) log(`BENCH request ${ask ? 'question ' + ask : 'work ' + report}: ${tool?.name ?? 'tool absent'}`)
-      if (request && tool) {
-        return sse(res, [
-          { type: 'message_start', message: { ...base, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } },
-          { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: `toolu_bench${n}`, name: tool.name, input: {} } },
-          { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(request.input) } },
-          { type: 'content_block_stop', index: 0 },
-          { type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 5 } },
-          { type: 'message_stop' },
-        ])
+      const names = (body.tools ?? []).map((one) => one.name)
+      const parts = all.flatMap((message) => {
+        const content = Array.isArray(message.content)
+          ? message.content
+          : [{ type: 'text', text: message.content }]
+        return content.map((part) => ({ role: message.role, ...part }))
+      })
+      const own = (words) => words.split('\n\n\u2014\nThis app adds')[0]
+      const benchTool = /BENCH-(ASK|WORK)-(\d+)/
+      const at = names.length ? parts.findLastIndex((part) =>
+        part.role === 'user' && part.type === 'text' && benchTool.test(own(part.text)),
+      ) : -1
+      if (at >= 0) {
+        const [, job, tag] = benchTool.exec(own(parts[at].text))
+        const calls = new Map(parts.filter((part) => part.type === 'tool_use')
+          .map((part) => [part.id, part.name]))
+        const results = parts.slice(at + 1).filter((part) => part.type === 'tool_result')
+        const finished = results.find((part) => calls.get(part.tool_use_id) !== 'ToolSearch')
+        if (finished) {
+          const words = typeof finished.content === 'string' ? finished.content
+            : (finished.content ?? []).map((part) => part.text ?? '').join(' ')
+          log(`${job}-${tag} result: ${words.replace(/\s+/g, ' ').slice(0, 160)}`)
+        } else {
+          const tool = job === 'ASK' ? 'mcp__brobot__ask_question' : 'mcp__brobot__update_work'
+          const search = !names.includes(tool) && names.includes('ToolSearch') && results.length === 0
+          const name = search ? 'ToolSearch' : tool
+          const input = search ? { query: `select:${tool}`, max_results: 1 } : job === 'ASK'
+            ? { who_answers: 'a-person', question: `Fictional reader question ${tag}`, options: ['Keep', 'Change'] }
+            : { status: `Fictional reader progress ${tag}` }
+          log(`${job}-${tag}: ${name}${search ? ` for ${tool}` : ''}`)
+          return sse(res, [
+            { type: 'message_start', message: { ...base, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } },
+            { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: `toolu_bench${n}`, name, input: {} } },
+            { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) } },
+            { type: 'content_block_stop', index: 0 },
+            { type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 5 } },
+            { type: 'message_stop' },
+          ])
+        }
       }
+      const traffic = JSON.stringify(newest)
       if (/BENCH-STREAM-/.test(traffic) && body.tools?.length) {
         res.writeHead(200, { 'content-type': 'text/event-stream' })
         const send = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)

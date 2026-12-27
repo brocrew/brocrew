@@ -23,7 +23,7 @@ try {
   // Build them on the empty seed before inserting events, using the normal production definitions.
   createRoutingParentIndex(db, (line) => { throw new Error(line) }, console.log)
   const stats = seedWindowWorkspacePieces(db, root, {
-    conversations: 1960, turnsPerConversation: 59, deltas: 80, pieces: 20,
+    conversations: process.env.SEED_CONVERSATIONS === '40' ? 40 : 1960, turnsPerConversation: 59, deltas: 80, pieces: 20,
   }, fullPayloads)
   db.prepare('UPDATE provider_session SET updated_at = ? WHERE id = ?')
     .run(Date.now(), 'fictional-scale-0')
