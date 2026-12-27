@@ -35,15 +35,13 @@ export function askMeansByDefault(
     const places = declared?.approvals.worksInItsFoldersUnasked
       ?.map((place) => PLACES[place])
       .join(' or ')
-    return name && places
-      ? [
-          `On ${places}, ${name} edits files and runs most commands in the conversation's folder without asking.`,
-        ]
-      : []
+    if (!name || !places) return []
+    const elsewhere = `On ${places}, ${name} edits files and runs most commands in the conversation's folder without asking.`
+    return declared?.approvals.mayWorkUnaskedOnWindows
+      ? [elsewhere, `${name} may do this on Windows too.`]
+      : [elsewhere]
   })
-  const summary = providers.some(
-    ([, declared]) => declared?.approvals.mayRunCommandsWithoutAskingOnWindows,
-  )
+  const summary = providers.some(([, declared]) => declared?.approvals.mayWorkUnaskedOnWindows)
     ? ASKS_WHEN_NEEDED
     : ASKS_FIRST
   return [summary, ...exceptions].join(' ')

@@ -90,7 +90,7 @@ it.each(['ask', 'auto'] as const)(
 
 it.each([
   ['codex', 'MacIntel', 'Edits this folder without asking. Asks before most other changes.'],
-  ['codex', 'Win32', 'Asks for permission when needed. Some commands can run without asking.'],
+  ['codex', 'Win32', 'Asks when needed. May edit files or run commands without asking.'],
   ['claude', 'MacIntel', 'Asks before acting.'],
 ] as const)('says what Ask does for %s on %s', async (provider, platform, said) => {
   const own = Object.getOwnPropertyDescriptor(navigator, 'platform')
