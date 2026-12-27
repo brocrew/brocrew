@@ -324,17 +324,8 @@ export const conversationCommands = [
     kind: z.literal('revealResource'),
     resourceId: z.string().min(1).max(200),
   }),
-  z.strictObject({
-    kind: z.literal('documents'),
-    asked: z.discriminatedUnion('scope', [
-      z.strictObject({ scope: z.literal('workspace'), servers: z.literal(true).optional() }),
-      z.strictObject({
-        scope: z.literal('conversation'),
-        conversation: sessionId,
-        servers: z.literal(true).optional(),
-      }),
-    ]),
-  }),
+  z.strictObject({ kind: z.literal('openDocument'), id: z.string().min(1).max(200) }),
+  z.strictObject({ kind: z.literal('documents') }),
   // Paths as a message wrote them; main resolves each.
   z.strictObject({
     kind: z.literal('resolveMessagePaths'),
