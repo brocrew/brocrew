@@ -5,7 +5,7 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { name: 'OLD title', do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-title-counts-working-agents-on-every-page.dom.test.ts -t PROBE --reporter=verbose', sha: '9e485f0aff6702d03ed3d49d3bb04b5f81f15557', dom: 1 },{ name: 'OLD strip', do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-shelf-says-each-providers-usage.dom.test.ts -t PROBE --reporter=verbose', sha: '9e485f0aff6702d03ed3d49d3bb04b5f81f15557', dom: 1 },{ name: 'NEW strip', do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-shelf-says-each-providers-usage.dom.test.ts -t PROBE --reporter=verbose', sha: 'a82dce11ceb3a99c1ecfb9b342238465ae3e085d', dom: 1 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { name: 'OLD title', do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-title-counts-working-agents-on-every-page.dom.test.ts -t PROBE --reporter=verbose', sha: '33645520020f72eee46311232628eeabcf69ac4b', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, ref: '${{ matrix.sha }}', fetch-depth: 1 }
