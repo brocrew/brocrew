@@ -768,8 +768,12 @@ export function useRuntimeScreenReadings({
       },
       // An open All conversations page follows each turn that ends, without a read.
       'turn-endings': (message) => library.value?.noteEndings(message.endings ?? []),
-      // Marks the shown page out of date rather than re-reading it.
-      files: () => filesLibrary.markStale(),
+      files: () => {
+        // Marks the shown page out of date rather than re-reading it.
+        filesLibrary.markStale()
+        // The conversation's graph counts each task's files.
+        void readOwnForest(true)
+      },
       // Marks the shown graph out of date rather than re-reading it.
       'team-graph': () => teamProfileGraph.markStale(),
     })
