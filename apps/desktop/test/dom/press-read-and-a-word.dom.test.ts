@@ -653,12 +653,15 @@ describe('529 §5 · the strip still fits', () => {
     expect(widest[0], `${widest[0]} is now the widest active tab, not changes`).toBe('changes')
   })
 
-  it('⛔ no component spells the label; the strip reads it off the table', async () => {
+  it('labels every tab from the same table and selects only Info', async () => {
     const m = await drawerAt('info')
-    const label = m.q('drawer-tab-info').querySelector('.tab-label')
-    expect(label?.textContent?.trim()).toBe(DRAWER_TABS.find((t) => t.id === 'info')!.label)
-    // ⚑ Exactly one tab wears a label at a time (088), so this really is the active one.
-    expect(m.q('drawer-tabs').querySelectorAll('.tab-label')).toHaveLength(1)
+    expect(
+      [...m.q('drawer-tabs').querySelectorAll('.tab-label')].map((label) =>
+        label.textContent?.trim(),
+      ),
+    ).toEqual(DRAWER_TABS.map((tab) => tab.label))
+    expect(m.q('drawer-tabs').querySelectorAll('[aria-selected="true"]')).toHaveLength(1)
+    expect(m.q('drawer-tab-info').getAttribute('aria-selected')).toBe('true')
   })
 })
 
