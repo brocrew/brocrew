@@ -267,7 +267,7 @@ const providers = computed<Provider[]>(() => [...OFFERED_PROVIDERS])
     <template #body>
       <div class="field" :class="{ refused: slugRefusal !== null }">
         <span class="lbl">
-          Short name
+          Role
           <!-- ⚑ **What will be stored, while it is being typed.** The fold is real and a person
                should meet it here rather than in the host's refusal afterwards. -->
           <em
