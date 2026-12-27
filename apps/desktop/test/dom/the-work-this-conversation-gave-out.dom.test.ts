@@ -322,6 +322,36 @@ describe('§2 · the tab draws the work, and nothing about the worker', () => {
   })
 })
 
+it('shows open work first as it was given, and finished work below it, newest first', async () => {
+  const given = (at: number, state: WorkGivenOut['state']) =>
+    workRow({
+      piece: `p${String(at)}`,
+      label: `W1.${String(at)}`,
+      state,
+      givenAt: AT - 600_000 + at,
+    })
+  const work = (second: WorkGivenOut['state']) =>
+    reading([given(1, 'closed'), given(2, second), given(3, 'answered'), given(4, 'working')])
+  const shown = ref(work('working'))
+  const m = mount(
+    defineComponent({
+      setup: () => () => h(Harness, { start: 'work', fit: 'docked', work: shown.value }),
+    }),
+    {},
+    { width: 380, height: 700 },
+  )
+  await nextTick()
+  const labels = () =>
+    [...m.q('work-rows').querySelectorAll('.heading')].map((label) => label.textContent?.trim())
+  expect(labels()).toEqual(['W1.2', 'W1.4', 'W1.3', 'W1.1'])
+  // One is finished while a person looks: it goes to the finished ones, and no row is drawn anew.
+  const drawn = m.q('work-row-p2')
+  shown.value = work('answered')
+  await nextTick()
+  expect(labels()).toEqual(['W1.4', 'W1.3', 'W1.2', 'W1.1'])
+  expect(m.q('work-row-p2')).toBe(drawn)
+})
+
 describe('a card under Work', () => {
   const show = async (row: WorkGivenOut) => {
     const m = mount(
