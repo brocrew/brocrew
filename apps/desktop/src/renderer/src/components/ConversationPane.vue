@@ -893,8 +893,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
       </SessionDrawer>
     </div>
 
-    <!-- One image, from either entrance. `OverlayHost` owns the chrome — Esc, the backdrop,
-         the focus trap — so this is only the thing on it. -->
+    <!-- Surfaces without a side panel still open images in the shared overlay. -->
     <OverlayHost v-if="overlays.openFor" label="Image" @close="overlays.viewing = null">
       <ImageViewer
         :path="overlays.openFor.path"

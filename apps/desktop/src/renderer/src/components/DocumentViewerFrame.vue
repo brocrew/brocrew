@@ -12,7 +12,7 @@ import CloseOverlayButton from './CloseOverlayButton.vue'
  *
  * `fill` takes the whole allowed width, for a body whose content would shrink-wrap the panel.
  *
- * Esc, the backdrop, the focus trap and returning focus belong to `OverlayHost`, which wraps this.
+ * The host handles Escape and focus. Only a modal host supplies a backdrop and traps focus.
  */
 withDefaults(
   defineProps<{
