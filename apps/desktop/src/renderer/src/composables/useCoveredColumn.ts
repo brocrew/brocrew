@@ -1,8 +1,8 @@
 import { nextTick, watchPostEffect } from 'vue'
 
 /**
- * A column the floating panel covers takes no Tab, as it takes no press. The caret stays in it
- * where it already is, and the app can still put it there.
+ * A column the floating panel covers takes no Tab, as it takes no press. A resize can leave
+ * the caret where it was, but a new conversation uncovers its message box before focusing it.
  */
 export function useCoveredColumn(
   column: () => HTMLElement | undefined,
@@ -42,13 +42,6 @@ export function useCoveredColumn(
 
   watchPostEffect(() => keepOut())
 
-  function reach(place: () => void): void {
-    const el = column()
-    if (el) el.inert = false
-    place()
-    keepOut()
-  }
-
   /** Closes the panel if it covers the column. A focus in the panel goes to the panel's button. */
   function uncover(): boolean {
     if (!covered()) return false
@@ -59,5 +52,5 @@ export function useCoveredColumn(
     return true
   }
 
-  return { keepOut, keyInColumn, reach, uncover }
+  return { keepOut, keyInColumn, uncover }
 }
