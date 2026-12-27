@@ -1,3 +1,1 @@
-/** Expected CSS widths and representative wide drawer dimensions for layout tests. */
-export const TRANSCRIPT_COMFORT = 808
-export const DRAWER_W_MAX = 560
+export { DRAWER_W_MAX, TRANSCRIPT_COMFORT } from '../../src/renderer/src/lib/drawer'
