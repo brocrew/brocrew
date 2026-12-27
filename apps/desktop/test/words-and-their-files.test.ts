@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { headAndItsFiles } from '../src/main/runtime/send-overflow'
 import { filesOnScreen } from '../src/renderer/src/lib/files-kept'
 import { wordsAndTheirFiles } from '../src/renderer/src/lib/words-and-their-files'
 import type { KeptFile } from '../src/shared/runtime-ipc'
@@ -52,6 +53,17 @@ it('the app’s notice of added files keeps its sentence and lists the files', (
       { name: 'c.md', resource: id('b') },
     ],
   })
+})
+
+it('a long message still names its files in the sender’s own record', () => {
+  const head = (_: string, limit: number) => limit
+  const files =
+    ` The full text is attached as ${id('a')}: read it with read_document.\n\n` +
+    `Read plan.md with read_document using ${id('b')}.\nRead the file /tmp/x.png.`
+  const record = headAndItsFiles('y'.repeat(2000) + files, head)
+  expect(record).toEqual({ text: 'y'.repeat(1280) + files, clipped: true })
+  expect(headAndItsFiles('y'.repeat(1300), head)).toEqual({ text: 'y'.repeat(1280), clipped: true })
+  expect(headAndItsFiles(WORDS + files, head)).toEqual({ text: WORDS + files })
 })
 
 it('a file the entry shows anyway is not shown twice', () => {

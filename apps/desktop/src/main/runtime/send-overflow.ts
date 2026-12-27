@@ -12,7 +12,7 @@ import {
   type ResourceRefusal,
 } from '../resources/resources'
 import type { SendReceipt } from '../../shared/tool-outcome'
-import { INLINE_TEXT_CHARS } from '../../shared/text-budgets'
+import { INLINE_TEXT_CHARS, PREVIEW_CHARS } from '../../shared/text-budgets'
 
 export interface SendOverflow {
   readonly field: string
@@ -288,4 +288,20 @@ export function outboundOverflowSaid(overflow: ReadableSendOverflow): string {
       ? `saved at ${overflow.path}`
       : `attached as ${overflow.file.name} (${overflow.file.resource})`
   return ` Your ${field} was ${characters.toLocaleString('en-US')} characters, so the full text is ${place}; the message shows its start.`
+}
+
+/** What {@link sendOverflowPointer} and {@link sendFilesSaid} put under a message's words. */
+const ITS_FILES =
+  /(?: The full text is (?:attached as res_[a-f0-9]{32}: read it with read_document|saved at [^\n]+: read the file)\.)?(?:\n\nRead [^\n]+\.(?:\nRead [^\n]+\.)*)?$/
+
+/** A sent message's record: the start of its words, and always the files it took along. */
+export function headAndItsFiles(
+  words: string,
+  headOf: (text: string, limit: number) => number,
+): { readonly text: string; readonly clipped?: true } {
+  if (words.length <= PREVIEW_CHARS) return { text: words }
+  const itsFiles = ITS_FILES.exec(words)?.[0] ?? ''
+  const kept = itsFiles.length <= PREVIEW_CHARS ? itsFiles : ''
+  const own = words.slice(0, words.length - kept.length)
+  return { text: own.slice(0, headOf(own, PREVIEW_CHARS)) + kept, clipped: true }
 }
