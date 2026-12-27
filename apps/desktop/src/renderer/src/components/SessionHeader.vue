@@ -438,7 +438,7 @@ const panelToggleName = computed(() =>
       <button
         v-if="session && props.desktopActions !== false && !props.drawerOpen"
         type="button"
-        class="bb-button files-here"
+        class="bb-button bb-button--quiet files-here"
         title="Files here"
         aria-label="Files here"
         data-cy="show-conversation-files"
