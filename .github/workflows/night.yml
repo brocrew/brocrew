@@ -5,7 +5,7 @@ jobs:
   walk:
     runs-on: ubuntu-24.04
     timeout-minutes: 358
-    strategy: { fail-fast: false, matrix: { include: [{ provider: claude, part: phone, scale: 1, rounds: '0', sha: bf343ca07ad5002b137fccaae5eb3278890978ba }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ provider: claude, part: panel, scale: 1, rounds: '0', sha: bf343ca07ad5002b137fccaae5eb3278890978ba }, { provider: claude, part: panel, scale: 3, rounds: '0', sha: bf343ca07ad5002b137fccaae5eb3278890978ba }, { provider: claude, part: links, scale: 2, rounds: '0', sha: bf343ca07ad5002b137fccaae5eb3278890978ba }, { provider: claude, part: pdf, scale: 1, rounds: '0', sha: bf343ca07ad5002b137fccaae5eb3278890978ba }, { provider: claude, part: tasks, scale: 1, rounds: '0', sha: bf343ca07ad5002b137fccaae5eb3278890978ba }, { provider: codex, part: panel, scale: 1, rounds: '0', sha: bf343ca07ad5002b137fccaae5eb3278890978ba }] } }
     env: { KIND: every, PROVIDER: '${{ matrix.provider }}', PART: '${{ matrix.part }}', QUEUE: '0', SCALE: '${{ matrix.scale }}', ROUNDS: '${{ matrix.rounds }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
     steps:
       - uses: actions/checkout@v7
