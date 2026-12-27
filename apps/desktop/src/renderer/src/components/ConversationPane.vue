@@ -40,6 +40,7 @@ import { folderToShow } from '../lib/show-its-folder'
 import { useEscapeStopsTheTurn } from '../composables/useEscapeStopsTheTurn'
 import ConversationMain from './ConversationMain.vue'
 import ConversationRunPopup from './ConversationRunPopup.vue'
+import DrawerDivider from './DrawerDivider.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
 import SignInPanel from './SignInPanel.vue'
@@ -72,7 +73,8 @@ const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopAction
 const emit = defineEmits<ConversationPaneEmits>()
 
 const away = () => props.record.meta?.liveness.state === 'disconnected'
-const { paneBody, fit, belowHeader } = useDrawerFit(away)
+const { paneBody, size, preferred } = useDrawerFit(away)
+const panelShown = computed(() => props.drawerOpen && !!props.record.meta)
 
 const errorWords = computed(() => recordFailureWords(props.record))
 
@@ -208,7 +210,7 @@ const theCardShowsTheAgent = computed(
   () =>
     props.drawerOpen &&
     props.record.meta !== null &&
-    fit.value === 'docked' &&
+    size.value.fit === 'docked' &&
     props.drawerTab === 'open',
 )
 
@@ -447,9 +449,10 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
     <div
       ref="paneBody"
       class="pane-body"
-      :data-drawer="props.drawerOpen && !!props.record.meta"
-      :data-fit="fit"
-      :data-below-header="belowHeader"
+      :data-drawer="panelShown"
+      :style="{ '--drawer-width': size.width + 'px' }"
+      :data-fit="size.fit"
+      :data-below-header="size.belowHeader"
     >
       <div class="pane-top">
         <SessionHeader
@@ -803,6 +806,11 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         <template #waiting><slot name="waiting" /></template>
       </ConversationMain>
 
+      <DrawerDivider
+        v-if="panelShown && size.max > size.min"
+        :size="size"
+        @resize="preferred = $event"
+      />
       <!-- The drawer reads current control state so scrolling into history cannot change the
            controls that apply to the live conversation. -->
       <SessionDrawer
@@ -818,7 +826,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :work="props.work ?? null"
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
-        :fit="fit"
+        :fit="size.fit"
         @update:tab="(tab) => emit('update:drawerTab', tab)"
         @navigate="focus"
         @compact-now="(intent) => emit('compactNow', intent)"
