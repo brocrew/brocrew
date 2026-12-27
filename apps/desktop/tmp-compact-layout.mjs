@@ -43,8 +43,20 @@ const rows = [
   ['user_turn', 'Keep a copy of the hours and put the menu photos beside it.'],
   ['assistant_message', 'The files are there now. The first item is the updated hours.'],
 ]
-const add = db.prepare('INSERT INTO events (id, session_id, ordinal, type, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-for (const [n,[type,text]] of rows.entries()) add.run('event_layout_'+n,id,n,type,JSON.stringify({text}),now-(rows.length-n)*60000)
+const addTurn = db.prepare(
+  "INSERT INTO turn (id, session_id, ordinal, prompt, opened_at, closed_at, end_reason) VALUES (?, ?, ?, ?, ?, ?, 'completed')",
+)
+const addEvent = db.prepare(
+  'INSERT INTO events (id, session_id, ordinal, type, payload, created_at, turn_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+)
+for (let n = 0; n < rows.length; n += 2) {
+  const turn = 'turn_layout_' + n
+  const opened = now - (rows.length - n) * 60_000
+  const closed = opened + 30_000
+  addTurn.run(turn, id, n / 2, rows[n][1], opened, closed)
+  addEvent.run('event_layout_' + n, id, n, 'user_turn', JSON.stringify({ text: rows[n][1] }), opened, turn)
+  addEvent.run('event_layout_' + (n + 1), id, n + 1, 'assistant_message', JSON.stringify({ text: rows[n + 1][1], phase: 'final' }), closed, turn)
+}
 const keep = db.prepare("INSERT INTO work_resource (id, work_id, role, title, name, sha256, bytes, created_at) VALUES (?, 'work_layout', 'made', ?, ?, ?, ?, ?)")
 for (const [n,name] of ['Opening hours','Menu and prices','Ordering notes','Bread photos','Pastry photos','Weekend collection','Sign lettering','Front page text','Staff checklist','Window display','Summer offers','Price notes','Opening times for holidays','Delivery rounds','Cards and receipts','Updates for the team'].entries()) {
   const source = `# ${name}\n\nNotes for the bakery team.\n`
@@ -60,6 +72,7 @@ db.close()
 const app = await launch()
 try {
   const page = await app.firstWindow()
+  page.on('pageerror', (error) => console.error(error))
   const window = await app.browserWindow(page)
   const cy = (name) => page.locator(`[data-cy="${name}"]`).first()
   const resize = async (width) => {
@@ -69,6 +82,7 @@ try {
   }
   await cy('open-session-'+id).click()
   await cy('prompt-input').waitFor()
+  await page.getByText(rows.at(-1)[1], { exact: true }).first().waitFor()
   if (surface === 'files') {
     await cy('main-tab-files').click()
     await cy('library-file').waitFor()
@@ -85,20 +99,47 @@ try {
   }
   await focus.fill('')
   const dimensions = []
-  for (const [theme,variant] of [['crew-night','dark'],['brocrew','light']]) {
+  const drawer = cy('toggle-session-panel')
+  const select = async (sid, name) => {
+    await cy('open-session-'+sid).click()
+    await page.getByRole('heading', { name, exact: false }).first().waitFor()
+  }
+  const setDrawer = async (open) => {
+    if (await drawer.getAttribute('aria-pressed') !== String(open)) await drawer.click()
+  }
+  const setSurface = async () => {
+    if (surface === 'files' && await cy('main-tab-files').getAttribute('aria-selected') !== 'true')
+      await cy('main-tab-files').click()
+  }
+  for (const [theme,variant] of [['crew-night','dark'],['defined','light']]) {
     const result = await page.evaluate((theme) => window.api.themes.set(theme),theme)
-    assert.equal(result.outcome,'ok')
+    assert.equal(result.outcome, 'ok', JSON.stringify(result))
     await page.evaluate(() => document.fonts.ready)
     for (const width of [1600,1320,860]) {
       await resize(width)
+      await setDrawer(width >= 1320)
       await page.screenshot({path:join(out,`${surface}-${variant}-${width}.png`),animations:'disabled'})
       dimensions.push(await page.evaluate(({width,variant}) => {
         const rect = (sel) => {
           const r = document.querySelector(sel)?.getBoundingClientRect()
           return r && {x:r.x,y:r.y,w:r.width,h:r.height}
         }
-        return {width,variant,field:rect('[data-cy="prompt-input"]'),composer:rect('[data-cy="composer-band"]'),search:rect('.search'),files:rect('.files-library'),drawer:rect('.session-drawer')}
+        return {width,variant,field:rect('[data-cy="prompt-input"]'),composer:rect('[data-cy="composer-band"]'),header:rect('[data-cy="session-header"]'),search:rect('.search'),files:rect('.files-library'),drawer:rect('.session-drawer')}
       },{width,variant}))
+      await setDrawer(false)
+      await select(empty, 'New bakery notes')
+      await setSurface()
+      if (surface === 'files') {
+        await cy('files-scope-conversation').click()
+        await cy('files-empty').waitFor()
+      }
+      await page.screenshot({path:join(out,`${surface}-${variant}-${width}-empty.png`),animations:'disabled'})
+      await select(id, title)
+      await setSurface()
+      if (surface === 'files') {
+        await cy('files-scope-workspace').click()
+        await cy('library-file').waitFor()
+      }
     }
   }
   writeFileSync(join(out,'geometry.json'),JSON.stringify(dimensions,null,2))
