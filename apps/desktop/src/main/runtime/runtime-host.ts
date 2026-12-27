@@ -605,6 +605,7 @@ import { ServiceConversations } from './host-split/service-conversations'
 import { PieceEndings } from './host-split/piece-endings'
 import { PieceUpdateDelivery } from './host-split/piece-update-delivery'
 import { Reconciliation } from './host-split/reconciliation'
+import { PersonDocuments } from './person-documents'
 import { ScheduledWork } from './host-split/scheduled-work'
 import type { AgentSchedules, ScheduledOccurrence } from '../../shared/scheduled-work-contract'
 import { MovesAndAnswers } from './host-split/moves-and-answers'
@@ -2160,6 +2161,27 @@ export class RuntimeHost implements LiveHost {
         onStartFailure,
       )
     },
+  })
+
+  readonly personDocuments = new PersonDocuments({
+    store: () => this.deps.store.personDocuments(),
+    server: (connection) => this.deps.documentsOnServer?.(connection) ?? null,
+    worksIn: (conversation) => {
+      const live = this.slots.get(conversation)?.session
+      const cwd = live?.cwd ?? this.deps.store.find(conversation)?.cwd ?? ''
+      const server = this.runsOnAServer(conversation)
+        ? (live?.connection.id ?? this.deps.store.connectionOf(conversation) ?? '')
+        : null
+      return { cwd, server }
+    },
+    idsOf: (conversation) => this.deliveryAndWindow.theIdsItStandsFor(conversation),
+    conversationNow: (id) => {
+      const now = this.deliveryAndWindow.theOneInItsPlace(id)
+      return this.deps.store.recordedOne(now) === null ? null : now
+    },
+    now: () => this.now(),
+    changed: () => this.theWorldMoved('documents'),
+    reveal: (path) => this.deps.revealPath?.(path),
   })
 
   schedulesOf(by: Caller): AgentSchedules | null {

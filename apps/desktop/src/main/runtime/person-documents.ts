@@ -1,0 +1,270 @@
+import { basename, isAbsolute, posix, resolve } from 'node:path'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import { formOfName } from '../../shared/documents'
+import { libraryMatches, libraryWords } from '../../shared/files-library'
+import type { DocumentsAsked, PersonDocument } from '../../shared/person-documents'
+import type { ResourceDrawing, ResourceReading, ResourceReveal } from '../../shared/runtime-ipc'
+import type { SessionStore } from '../db/session-store'
+import { documentsHere, type DocumentPlace, type Looked } from '../documents-here'
+import { expandHome } from '../expand-home'
+import { newDocumentId } from '../ids'
+import { resourceTitle } from '../resources/resource-title'
+import {
+  MAX_TEXT_RESOURCE_BYTES,
+  MOST_BYTES_A_WINDOW_DRAWS,
+  MOST_PIXELS_A_WINDOW_DRAWS,
+  pictureOrPdfOf,
+  previewOf,
+} from '../resources/resources'
+
+type PersonDocumentStore = ReturnType<SessionStore['personDocuments']>
+type DocumentRow = ReturnType<PersonDocumentStore['all']>[number]
+
+/** A server documents are on: the same host may stand behind more than one connection. */
+export interface DocumentServer {
+  readonly host: string
+  readonly name: string
+  readonly files: DocumentPlace
+}
+
+interface DocumentsOver {
+  store(): PersonDocumentStore
+  /** The server a connection reaches now; null once the connection was removed. */
+  server(connection: string): DocumentServer | null
+  /** Where a conversation works: its folder if it has one, and its connection when that is a server's. */
+  worksIn(conversation: string): { readonly cwd: string; readonly server: string | null }
+  /** Every id a conversation has gone by. */
+  idsOf(conversation: string): readonly string[]
+  /** The conversation an id names now; null once it was deleted. */
+  conversationNow(id: string): string | null
+  now(): number
+  changed(): void
+  reveal(path: string): void
+}
+
+/** A row whose place can be asked, on this computer or on a server. */
+type Placed = DocumentRow & { readonly server: DocumentServer | null }
+
+export type DocumentAdded =
+  | { readonly did: 'added' | 'already'; readonly title: string }
+  | { readonly did: 'not-added'; readonly why: string }
+
+export interface DocumentFound {
+  readonly title: string
+  readonly path: string
+  /** The machine it is on, when that is not the one who asked works on; null for this computer. */
+  readonly elsewhere?: string | null
+}
+
+const filesOf = (server: DocumentServer | null): DocumentPlace => server?.files ?? documentsHere
+
+/** What a server that throws leaves unsaid of every file on it. */
+const notReached = (error: unknown): { readonly why: string } => ({ why: errorMessage(error) })
+
+/**
+ * The person's Files: documents agents put there. A place is kept for each and nothing of the file,
+ * so whoever lists or opens one reads what stands there now.
+ */
+export class PersonDocuments {
+  constructor(private readonly over: DocumentsOver) {}
+
+  /** Every document that can be asked for, each file once, the first that was added. */
+  private placed(): Placed[] {
+    const files = new Map<string, Placed>()
+    for (const row of this.over.store().all()) {
+      const server = row.connection === null ? null : this.over.server(row.connection)
+      if (row.connection !== null && server === null) continue
+      const file = `${server?.host ?? ''}\n${row.path}`
+      if (!files.has(file)) files.set(file, { ...row, server })
+    }
+    return [...files.values()]
+  }
+
+  /** What each file is now, last changed first; `asking` for one whose server is not asked. */
+  private async looked(
+    rows: readonly Placed[],
+    askServers: boolean,
+  ): Promise<{ readonly row: Placed; readonly now: Looked | 'asking' }[]> {
+    const hosts = new Set(rows.map((row) => row.server?.host ?? null))
+    const answers = await Promise.all(
+      [...hosts].map(async (host) => {
+        const there = rows.filter((row) => (row.server?.host ?? null) === host)
+        if (host !== null && !askServers)
+          return there.map((row) => ({ row, now: 'asking' as const }))
+        const found = await filesOf(there[0]!.server)
+          .look(there.map((row) => row.path))
+          .catch((error: unknown) => there.map(() => notReached(error)))
+        return there.map((row, at) => ({ row, now: found[at]! }))
+      }),
+    )
+    const changed = ({ row, now }: (typeof answers)[number][number]): number =>
+      typeof now === 'object' && 'updatedAt' in now ? now.updatedAt : row.addedAt
+    return answers.flat().sort((one, other) => changed(other) - changed(one))
+  }
+
+  /** The documents of one conversation or of the workspace that are there, last changed first. */
+  async list(asked: DocumentsAsked): Promise<PersonDocument[]> {
+    const ids = asked.scope === 'workspace' ? null : new Set(this.over.idsOf(asked.conversation))
+    const rows = this.placed().filter((row) => ids === null || ids.has(row.conversation))
+    return (await this.looked(rows, asked.servers === true)).flatMap(({ row, now }) => {
+      if (now === 'gone') return []
+      const name = (row.server === null ? basename : posix.basename)(row.path)
+      const said: PersonDocument = {
+        id: row.id,
+        title: row.title,
+        name,
+        form: formOfName(name),
+        server: row.server?.name ?? null,
+        conversation: this.over.conversationNow(row.conversation),
+        ...(now === 'asking'
+          ? { state: 'asking', updatedAt: null }
+          : 'why' in now
+            ? { state: 'unavailable', updatedAt: null, why: now.why }
+            : { state: 'ready', updatedAt: now.updatedAt }),
+      }
+      return [said]
+    })
+  }
+
+  /** Puts a file in the person's Files, unless it is there already. */
+  async add(conversation: string, spelled: string, title?: string): Promise<DocumentAdded> {
+    const notAdded = (why: string): DocumentAdded => ({ did: 'not-added', why })
+    const place = this.over.worksIn(conversation)
+    const server = place.server === null ? null : this.over.server(place.server)
+    if (place.server !== null && server === null)
+      return notAdded(
+        "The server this conversation runs on was removed, so its files can't be added.",
+      )
+    const given = server === null ? expandHome(spelled) : spelled
+    const whole = server === null ? isAbsolute(given) : /^(\/|~\/)/.test(given)
+    if (!whole && !place.cwd)
+      return notAdded('This conversation has no folder, so nothing was added. Give the full path.')
+    const path = whole ? given : (server === null ? resolve : posix.join)(place.cwd, given)
+    const files = filesOf(server)
+    let found: Looked | undefined
+    try {
+      ;[found] = await files.look([path])
+    } catch {
+      return notAdded(
+        'The server this conversation runs on cannot be reached just now, so nothing was added. Make the same call again in a minute or two, and tell a person if it stays unreachable.',
+      )
+    }
+    if (found === undefined || found === 'gone')
+      return notAdded(
+        `There is no file at ${path}, so nothing was added. Save it first, or check the path.`,
+      )
+    if ('why' in found)
+      return notAdded(`${path} could not be read, so nothing was added: ${found.why}`)
+    const name = (server === null ? basename : posix.basename)(found.path)
+    const itsTitle = title ?? (await this.titleIn(files, found.path, name))
+    // Nothing waits between this look and the write, so one file is not added twice at once.
+    const already = this.placed().find(
+      (row) => row.path === found.path && row.server?.host === server?.host,
+    )
+    if (already !== undefined) return { did: 'already', title: already.title }
+    this.over.store().add({
+      id: newDocumentId(),
+      conversation,
+      connection: place.server,
+      path: found.path,
+      title: itsTitle,
+      addedAt: this.over.now(),
+    })
+    this.over.changed()
+    return { did: 'added', title: itsTitle }
+  }
+
+  /** The document's own title, or its file name. */
+  private async titleIn(files: DocumentPlace, path: string, name: string): Promise<string> {
+    const form = formOfName(name)
+    if (form !== 'markdown' && form !== 'page') return name
+    const read = await files.read(path, MAX_TEXT_RESOURCE_BYTES).catch(() => null)
+    return read === null || read === 'gone' || 'why' in read
+      ? name
+      : resourceTitle({ name, form, bytes: read.head })
+  }
+
+  /** The documents of the workspace whose title holds every word, for one agent. */
+  async find(conversation: string, words: string): Promise<DocumentFound[]> {
+    const server = this.over.worksIn(conversation).server
+    const mine = server === null ? null : (this.over.server(server)?.host ?? null)
+    const asked = libraryWords(words)
+    const rows = this.placed().filter((row) => libraryMatches([row.title], asked))
+    return (await this.looked(rows, true)).flatMap(({ row, now }) =>
+      now === 'gone'
+        ? []
+        : [
+            {
+              title: row.title,
+              path: row.path,
+              ...((row.server?.host ?? null) === mine
+                ? {}
+                : { elsewhere: row.server?.name ?? null }),
+            },
+          ],
+    )
+  }
+
+  private one(id: string): Placed | null {
+    const row = this.over.store().find(id)
+    if (row === undefined) return null
+    const server = row.connection === null ? null : this.over.server(row.connection)
+    return row.connection !== null && server === null ? null : { ...row, server }
+  }
+
+  /** The file's first bytes now, or why there are none. */
+  private async headOf(row: Placed, most: number) {
+    const read = await filesOf(row.server).read(row.path, most).catch(notReached)
+    if (read === 'gone') return { ok: false, reason: 'gone' } as const
+    if ('why' in read)
+      return row.server === null
+        ? ({ ok: false, reason: 'unreadable' } as const)
+        : ({ ok: false, reason: 'server-unavailable', why: read.why } as const)
+    return { ok: true, read } as const
+  }
+
+  /** A document as it is now: its text, or what it is when it has none a window shows. */
+  async read(id: string): Promise<ResourceReading> {
+    const row = this.one(id)
+    if (row === null) return { ok: false, reason: 'no-such-resource' }
+    const name = (row.server === null ? basename : posix.basename)(row.path)
+    const form = formOfName(name)
+    const hasText = form !== 'image' && form !== 'pdf'
+    const found = await this.headOf(row, hasText ? MAX_TEXT_RESOURCE_BYTES : 1)
+    if (!found.ok) return found
+    const { bytes, head } = found.read
+    const text = hasText && bytes <= MAX_TEXT_RESOURCE_BYTES ? previewOf(head) : null
+    return { ok: true, resourceId: id, name, path: row.path, form, text, bytes }
+  }
+
+  /** A picture or a PDF as it is now, for a window to draw. */
+  async draw(id: string): Promise<ResourceDrawing> {
+    const row = this.one(id)
+    if (row === null) return { ok: false, reason: 'no-such-resource' }
+    const name = (row.server === null ? basename : posix.basename)(row.path)
+    const form = formOfName(name)
+    if (form !== 'image' && form !== 'pdf') return { ok: false, reason: 'not-a-picture-or-pdf' }
+    const found = await this.headOf(row, MOST_BYTES_A_WINDOW_DRAWS)
+    if (!found.ok) return found
+    const { bytes, head } = found.read
+    const mostBytes = MOST_BYTES_A_WINDOW_DRAWS
+    if (bytes > mostBytes) return { ok: false, reason: 'too-large', bytes, mostBytes }
+    const drawn = pictureOrPdfOf(form, head)
+    if (drawn.ok) return { ...drawn, resourceId: id, name }
+    if (drawn.reason === 'too-many-pixels')
+      return { ...drawn, mostPixels: MOST_PIXELS_A_WINDOW_DRAWS }
+    if (drawn.reason === 'too-large') return { ok: false, reason: 'too-large', bytes, mostBytes }
+    return { ok: false, reason: drawn.reason }
+  }
+
+  /** Shows a document of this computer in the file manager. */
+  async reveal(id: string): Promise<ResourceReveal> {
+    const row = this.one(id)
+    if (row === null) return { ok: false, reason: 'no-such-resource' }
+    if (row.server !== null) return { ok: false, reason: 'on-a-server' }
+    const [found] = await documentsHere.look([row.path])
+    if (found === 'gone') return { ok: false, reason: 'gone' }
+    this.over.reveal(row.path)
+    return { ok: true }
+  }
+}
