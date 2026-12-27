@@ -1,0 +1,47 @@
+name: The new window on Windows
+on: { push: { branches: [scratch-window-windows] } }
+permissions: { contents: read }
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-desktop
+      - run: |
+          pnpm --filter @brobot2/desktop package:win --dir -c.extraMetadata.version=0.2.99 --publish never > package.log 2>&1 || { tail -40 package.log; exit 1; }
+          mv apps/desktop/dist/win-unpacked app-out; tar cf app.tar app-out; ls -la app.tar
+      - uses: actions/upload-artifact@v4
+        with: { name: app-windows, path: app.tar, retention-days: 3, compression-level: 1 }
+  walk:
+    needs: package
+    name: ${{ matrix.part }} ${{ matrix.provider }} at ${{ matrix.scale }}
+    runs-on: windows-2022
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { include: [ { part: plugins, provider: claude, scale: 1 } ] } }
+    defaults: { run: { shell: bash } }
+    env: { WALK_OUT: "${{ github.workspace }}/walk-out", WALK_SCALE: "${{ matrix.scale }}", WALK_NAME: "${{ matrix.provider }}", WALK_REAL: desktop, BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-desktop
+      - uses: actions/download-artifact@v5
+        with: { name: app-windows }
+      - run: |
+          tar xf app.tar; version=$(node -p "require('./apps/desktop/src/main/providers/claude/claude-code-tested.json').newest"); npm install --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund "@anthropic-ai/claude-code@$version" 2>&1 | tail -1
+          export CLAUDE_PROGRAM="$(node -p "require('path').join(process.env.RUNNER_TEMP, 'claude-code/node_modules/@anthropic-ai/claude-code/bin/claude.exe')")"; test -f "$CLAUDE_PROGRAM"
+          powershell -NoProfile -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 2; Get-DisplayResolution" || true
+          mkdir -p /c/ProgramData/OpenAI/Codex; printf 'openai_base_url = "http://127.0.0.1:18765/v1"\n' > /c/ProgramData/OpenAI/Codex/config.toml
+          # the real services and their sign-in pages cannot be reached
+          H='auth.openai.com api.openai.com chatgpt.com openai.com platform.openai.com api.anthropic.com claude.ai claude.com platform.claude.com console.anthropic.com'
+          for h in $H; do printf '\r\n127.0.0.1 %s\r\n::1 %s' $h $h; done >> /c/Windows/System32/drivers/etc/hosts; ipconfig //flushdns > /dev/null; sleep 2
+          powershell -NoProfile -Command "Stop-Service W3SVC -Force -ErrorAction SilentlyContinue" || true
+          # only this machine itself may answer to those names
+          for h in $H; do for u in "https://$h/" "http://$h/"; do ip=$(curl -sk -m 4 -o /dev/null -w '%{remote_ip}' "$u" || true); case "$ip" in ''|127.0.0.1|::1) ;; *) echo "$h CAN BE REACHED at $ip, so nothing is started"; exit 9 ;; esac; done; done; echo 'no provider can be reached'
+          [ "$(ping -n 1 -w 1000 auth.openai.com | grep -cE '\[(127\.0\.0\.1|::1)\]')" -ge 1 ] || { echo 'the names do not lead to this machine, so nothing is started'; exit 9; }
+          export WALK_NEW="$(cygpath -m "$PWD/app-out/BroCrew.exe")"; ls -la "$WALK_NEW"; node apps/desktop/smoke/walk/${{ matrix.part }}.mjs ${{ matrix.provider }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'win-${{ matrix.part }}-${{ matrix.provider }}', path: walk-out, retention-days: 5 }
