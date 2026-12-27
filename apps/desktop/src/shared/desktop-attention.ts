@@ -1,4 +1,5 @@
 export const OPEN_DESKTOP_ATTENTION = 'desktop-attention:open'
+export const CLAIM_DESKTOP_REMINDER = 'desktop-attention:claim-reminder'
 
 export type DesktopAttentionTarget =
   | {

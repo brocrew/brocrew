@@ -1,7 +1,9 @@
+import { z } from 'zod'
 import type { createAppWindows } from './app-window'
 import { bringBackTheWindow } from './window-comes-back'
 import { DesktopAttention } from './desktop-attention'
 import {
+  CLAIM_DESKTOP_REMINDER,
   OPEN_DESKTOP_ATTENTION,
   desktopAttentionKey,
   type DesktopAttentionTarget,
@@ -33,6 +35,7 @@ export interface AttentionDriver {
   current(): number | null
   requestsRead(requests: readonly DesktopAttentionTarget[]): void
   remindersChanged(): void
+  claimsRemindersInMain(): boolean
 }
 
 let driver: AttentionDriver | null = null
@@ -97,6 +100,11 @@ export function startAttentionSignals(
             ),
         },
   )
+  ipcMain.handle(CLAIM_DESKTOP_REMINDER, (_event, input: unknown) => {
+    const occurrence = z.object({ id: z.string().min(1), dueAt: z.number().finite() }).parse(input)
+    if (driver?.claimsRemindersInMain()) return false
+    return host.claimScheduledReminderToast(occurrence)
+  })
   void windows.firstWindowLoad.then(() => setImmediate(() => host.tellTheWaitingCount()))
   return driver
 }
@@ -141,6 +149,7 @@ function driveAttentionSignals(
     (process.platform === 'darwin' || process.platform === 'win32') &&
     !effects.isFocused() &&
     Notification.isSupported()
+  let claimedReminders = new Set<string>()
   const native =
     desktop === null
       ? null
@@ -169,18 +178,27 @@ function driveAttentionSignals(
               agent: desktop.host.whatToCallTheConversation(conversation),
             }
           },
-          show(title, body, click) {
-            const notice = new Notification({ title, body, silent: true })
+          claim(target) {
+            if (target.kind !== 'reminder') return true
+            if (!desktop.host.claimScheduledReminderToast(target)) return false
+            claimedReminders.add(desktopAttentionKey(target))
+            return true
+          },
+          show(title, body, click, closed) {
+            const notice = new Notification({ title, body, silent: true, timeoutType: 'never' })
             notice.on('click', click)
+            notice.on('close', closed)
             notice.show()
             return () => notice.close()
           },
           open: desktop.open,
         })
-  let claimedReminders = new Set<string>()
   app.on('before-quit', () => native?.clear())
   app.on('browser-window-created', (_event, window) => {
-    window.on('focus', () => attention.focused())
+    window.on('focus', () => {
+      attention.focused()
+      native?.focused()
+    })
     // A window opened later gets the Windows overlay the earlier ones have.
     window.once('ready-to-show', () => {
       if (waiting !== null && process.platform === 'win32') effects.overlay(on ? waiting.count : 0)
@@ -209,6 +227,7 @@ function driveAttentionSignals(
         window.webContents.send(WAITING_COUNT_CHANNEL, count, byConversation)
     },
     current: () => waiting?.count ?? null,
+    claimsRemindersInMain: () => native !== null && canNotify(),
     requestsRead(requests) {
       withNativeAttention(() => native?.updateRequests(requests))
     },
@@ -217,7 +236,6 @@ function driveAttentionSignals(
       withNativeAttention(() => {
         const waiting: DesktopAttentionTarget[] = []
         const claimed = new Set<string>()
-        const shouldClaim = canNotify()
         for (const row of desktop.host.readScheduledWork()) {
           for (const { dueAt, needsToast } of row.reminderOccurrences) {
             const target = {
@@ -227,14 +245,8 @@ function driveAttentionSignals(
               dueAt,
             }
             const key = desktopAttentionKey(target)
-            const occurrence = { id: row.id, dueAt }
-            if (
-              claimedReminders.has(key) ||
-              (shouldClaim && needsToast && desktop.host.claimScheduledReminderToast(occurrence))
-            ) {
-              waiting.push(target)
-              claimed.add(key)
-            }
+            if (claimedReminders.has(key)) claimed.add(key)
+            if (needsToast || claimed.has(key)) waiting.push(target)
           }
         }
         claimedReminders = claimed
