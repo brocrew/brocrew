@@ -14,6 +14,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/setup-desktop
       - name: Measure transcript in built Electron
         shell: bash
@@ -24,7 +25,7 @@ jobs:
           cp walk-transcript/drive.mjs "$scratch/kit/"
           npm install --prefix "$scratch/kit" --no-audit --no-fund playwright-core@1.56.1
           cp walk-transcript/fixture.ts apps/desktop/src/renderer/src/main.ts
-          git show -s --format='%H %T %P' HEAD^ | tee "$scratch/evidence/product-source.txt"
+          git show -s --format='%H %T %P' 1fc841898b47cafeb71214be4658a71b7fad501e | tee "$scratch/evidence/product-source.txt"
           pnpm run build > "$scratch/evidence/build.log" 2>&1 || { tail -45 "$scratch/evidence/build.log"; exit 1; }
           xvfb-run -a -s '-screen 0 1600x1000x24' node "$scratch/kit/drive.mjs" "$GITHUB_WORKSPACE" "$scratch/evidence" "$scratch/home" | tee "$scratch/evidence/walk.log"
       - if: always()
