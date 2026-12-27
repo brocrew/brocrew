@@ -71,6 +71,7 @@ function pane(
     paneProps({ record: record(events), drawerOpen: true, drawerTab: 'changes', ...props }),
     { width: 1200, height: 820 },
   )
+  m.q('files-changes').querySelector<HTMLButtonElement>('.head > button')!.click()
   if (theme) m.q('conversation-pane').setAttribute('data-chat-theme', theme)
   return m
 }
@@ -345,7 +346,11 @@ describe('the tokens 092 named, resolved where they actually sit', () => {
       Number.parseInt(raw.slice(5, 7), 16),
       1,
     ]
-    const surfaces = [m.q('session-changes'), m.q('changes-files'), m.q('changes-stat')]
+    const surfaces = [
+      m.q('session-changes'),
+      m.q('files-changes').querySelector<HTMLElement>('.count')!,
+      m.q('changes-stat'),
+    ]
     for (const el of surfaces) {
       expect(
         channelGap(paintedBackground(el), amber),
