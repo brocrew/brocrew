@@ -100,10 +100,13 @@ async function answer(req, res) {
         tool: 'mcp__brobot__update_work',
         input: { status: `Fictional reader progress ${report}` },
       } : undefined
-      if (request && body.tools?.some((one) => one.name === request.tool)) {
+      const tool = request && body.tools?.find((one) =>
+        one.name === request.tool || one.name.endsWith(request.tool.replace('mcp__brobot__', '__')))
+      if (request) log(`BENCH request ${ask ? 'question ' + ask : 'work ' + report}: ${tool?.name ?? 'tool absent'}`)
+      if (request && tool) {
         return sse(res, [
           { type: 'message_start', message: { ...base, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } },
-          { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: `toolu_bench${n}`, name: request.tool, input: {} } },
+          { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: `toolu_bench${n}`, name: tool.name, input: {} } },
           { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(request.input) } },
           { type: 'content_block_stop', index: 0 },
           { type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 5 } },

@@ -48,6 +48,7 @@ pnpm --dir "$repo" rebuild:electron > "$scratch/evidence/native.log" 2>&1 || {
   exit 1
 }
 
+result=0
 for spec in before-1 after-1 after-2 before-2; do
   label=${spec%-*}
   work="$scratch/$spec"
@@ -68,5 +69,6 @@ for spec in before-1 after-1 after-2 before-2; do
   fi
   printf '%s\n' "$status" > "$evidence/exit-code"
   rm -rf -- "$work"
-  (( status == 0 )) || exit "$status"
+  (( status == 0 )) || result=$status
 done
+exit "$result"

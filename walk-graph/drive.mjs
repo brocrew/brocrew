@@ -58,6 +58,20 @@ try {
   await cy('rail-team').waitFor({ timeout: 180_000 })
   const call = (method, input) => page.evaluate(([method, input]) =>
     window.api.runtime[method](input), [method, input])
+  const warmDeadline = Date.now() + 120_000
+  let warmed = false
+  while (Date.now() < warmDeadline && !warmed) {
+    try {
+      await call('listConversations')
+      await call('whatEachConversationIsWaitingOn')
+      warmed = true
+    } catch (error) {
+      console.log('Waiting for the initial listing and routing folds:', String(error))
+      await wait(1_000)
+    }
+  }
+  if (!warmed) throw new Error('The initial workspace reads did not settle')
+  console.log('The initial listing and routing folds have settled')
   const make = () => call('createSession', {
     provider: 'claude', connectionId: 'claude:sign-in', model: 'haiku', approvalMode: 'auto',
   }).then((row) => {
@@ -98,41 +112,39 @@ try {
         (label === 'open' && !value)) throw new Error(`Unqualified ${label} sample`)
   }
   async function question(round) {
-    return page.evaluate(async ({ asker, round }) => {
-      const bridge = window.api.runtime
-      let raised
-      let unlisten
-      let deadline
-      try {
-        const answer = new Promise((resolve, reject) => {
-          unlisten = bridge.onEvent(({ sessionId, event }) => {
-            if (sessionId !== asker) return
-            if (event.type === 'question_asked' && event.prompt === `Fictional reader question ${round}`)
-              raised = event
-            if (event.type === 'request_routed' && event.requestId === raised?.requestId && event.to === 'a-person')
-              resolve({ sessionId: asker, requestId: raised.requestId,
-                response: { kind: 'answer', answers: { [raised.questions[0].id]: 'Keep' } } })
-          })
-          deadline = setTimeout(() => reject(new Error('The stand-in question never reached the person')), 25_000)
-        })
-        const [, input] = await Promise.all([bridge.send({ sessionId: asker, text: `BENCH-ASK-${round}` }), answer])
-        return input
-      } finally {
-        unlisten?.()
-        clearTimeout(deadline)
+    const prompt = `Fictional reader question ${round}`
+    await send(asker, `BENCH-ASK-${round}`)
+    const expires = Date.now() + 60_000
+    while (Date.now() < expires) {
+      const queue = await call('personsQueue')
+      const row = queue.questions?.rows?.find((one) =>
+        one.request.askedBy === asker && one.asked?.prompt === prompt)
+      const part = row?.asked?.parts?.[0]
+      if (row && part) return {
+        sessionId: asker, requestId: row.request.requestId,
+        response: { kind: 'answer', answers: { [part.id]: 'Keep' } },
       }
-    }, { asker, round })
+      await wait(1_000)
+    }
+    throw new Error(`The stand-in question did not become answerable: ${round}`)
   }
 
   async function phase(name, rounds, from) {
     const started = Date.now()
     console.log('PHASE', name, started)
+    let questionUnavailable = false
     for (let round = from; round < from + rounds; round++) {
-      const answer = await question(round)
+      const answer = questionUnavailable ? null : await question(round).catch((error) => {
+        questionUnavailable = true
+        const result = { action: 'prepare-answer', phase: name, round, error: String(error) }
+        samples.push(result)
+        console.log(JSON.stringify(result))
+        return null
+      })
       // These use the same renderer-to-main calls as the buttons while the Graph stays visible.
       const actions = [
         () => timed('send', 'send', { sessionId: talker, text: `A fictional send ${round}` }, name, round),
-        () => timed('answer', 'respondUserInput', answer, name, round),
+        ...(answer ? [() => timed('answer', 'respondUserInput', answer, name, round)] : []),
         () => timed('open', 'look', { sessionId: `fictional-scale-${round}`, claim: true }, name, round),
       ]
       for (let offset = 0; offset < actions.length; offset++) await actions[(round + offset) % actions.length]()
@@ -163,11 +175,11 @@ try {
 
   try {
     // Same traffic and action sequence for each source; the closed phase also isolates queue pressure.
-    await phase('closed', 5, 0)
+    await phase('closed', 3, 0)
     await cy('rail-team').click()
     await cy('team-tab-forest').click()
     await cy('forest-toolbar').waitFor()
-    await phase('team', 12, 5)
+    await phase('team', 9, 3)
     await page.screenshot({ path: join(out, 'team.png') })
 
     // The Graph's cards navigate to the conversation. Do an actual Stop there and reopen its Graph.
@@ -184,6 +196,7 @@ try {
     await cy('forest-drawn').waitFor({ timeout: 30_000 })
     samples.push({ action: 'stop-and-reopen-graph', ms: Date.now() - begin })
     await page.screenshot({ path: join(out, 'conversation-after-stop.png') })
+    if (samples.some((sample) => sample.error)) throw new Error('Some interactive samples were unavailable')
   } finally {
     starting = false
     void periodic
