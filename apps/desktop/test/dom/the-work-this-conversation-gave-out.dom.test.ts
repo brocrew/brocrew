@@ -233,34 +233,32 @@ describe('§2 · the tab draws the work, and nothing about the worker', () => {
     )
   })
 
-  it('⚑ the tally rides the Work icon, is muted, and is absent when nothing is open', async () => {
+  it('uses panel text for the Work count in both tab states and hides it when nothing is open', async () => {
     const open = mount(
       Harness,
       { start: 'open', fit: 'docked', work: reading([workRow()]) },
       { width: 380, height: 700 },
     )
-    const tally = open.q('drawer-tab-work-count')
-    expect(tally.textContent?.trim()).toBe('1')
-    // ⛔ **Its own hook, and not `drawer-tab-count`** — that one is the Changes tab's and four
-    // instruments address it.
-    expect(open.all('drawer-tab-count')).toEqual([])
-    // ⛔ **`--muted`, and never the amber attention colour**: work being open is not a question, so
-    // this tally may not spend the channel `063`/`080` built for *"something is waiting on you"*.
-    //
-    // ⚠️ **Both sides are resolved through `parseColor`, and the first draft compared the computed
-    // `color` to the raw token string** — `rgb(…)` against `#…`, which can never be equal and made
-    // the negative pass over any colour at all. ⛔ The POSITIVE is what makes this measure something:
-    // it is `--muted`, and `--muted` and `--waiting` are shown to differ in the same sample.
+    // Open work is a count. The attention colour is reserved for requests.
+    const tab = open.q('drawer-tab-work')
     const tokens = getComputedStyle(document.documentElement)
-    const amber = parseColor(tokens.getPropertyValue('--waiting').trim())
-    const muted = parseColor(tokens.getPropertyValue('--muted').trim())
-    const drawn = parseColor(getComputedStyle(tally).color)
-    expect(amber, 'the --waiting token did not resolve').not.toBeNull()
-    expect(muted, 'the --muted token did not resolve').not.toBeNull()
-    expect(amber).not.toEqual(muted)
-    expect(drawn).toEqual(muted)
-    // ⚠️ …and it rides the ICON, so it survives the six tabs that have no label.
-    expect(tally.closest('[data-cy="drawer-tab-work"]')).not.toBeNull()
+    const ink = parseColor(tokens.getPropertyValue('--text').trim())
+    const attention = parseColor(tokens.getPropertyValue('--waiting').trim())
+    expect(ink).not.toBeNull()
+    expect(attention).not.toBeNull()
+    expect(ink).not.toEqual(attention)
+    function checkCount(selected: boolean) {
+      const tally = open.q('drawer-tab-work-count')
+      expect(tab.getAttribute('aria-selected')).toBe(String(selected))
+      expect(tab.contains(tally)).toBe(true)
+      expect(tally.textContent?.trim()).toBe('1')
+      expect(parseColor(getComputedStyle(tally).color)).toEqual(ink)
+      expect(open.all('drawer-tab-count')).toEqual([])
+    }
+    checkCount(false)
+    tab.click()
+    await nextTick()
+    checkCount(true)
     open.unmount()
 
     // ⛔ **Absent, never `0`** — `081`'s rule, on a strip with no room for the sentence that would
