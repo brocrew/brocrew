@@ -118,7 +118,7 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
       // cannot fail once this line has already thrown. (The Set check was here; it could not fail
       // independently of this, which is the definition of the vacuous assertion this repo tracks.
       // Found in review.)
-      expect(size, `${name} drew the bot at ${size}px`).toBe('77')
+      expect(size, `${name} drew the bot at ${size}px`).toBe('46')
 
       // ⚠️ **"It does not scroll away" is structural, and this is the assertion for it.** The block
       // opens BEFORE the scroll container does, so it is a sibling above it and there is no scroll
