@@ -83,7 +83,7 @@ export function useRuntimeScreenReadings({
   authChangedFor,
   invalidatePrograms,
   readPrograms,
-  goToTheWork,
+  openConversation,
   store,
 }: {
   attention: ReturnType<typeof useRuntimeAttention>
@@ -110,7 +110,8 @@ export function useRuntimeScreenReadings({
   authChangedFor: (profileId: string, changedProvider?: Provider) => void
   invalidatePrograms: () => void
   readPrograms: () => Promise<void>
-  goToTheWork: (sessionId: string) => Promise<void>
+  /** Whether the conversation is on screen now. */
+  openConversation: (sessionId: string) => Promise<boolean>
   store: SessionStore
 }) {
   const { active, activeId, surface } = screen
@@ -805,7 +806,9 @@ export function useRuntimeScreenReadings({
     document.addEventListener('visibilitychange', glanceOnReturn)
     castFacts.update({
       heldMessages: store.heldMessages,
-      goTo: (conversation) => void goToTheWork(conversation),
+      goTo: async (conversation, tab) => {
+        if ((await openConversation(conversation)) && tab !== undefined) mainTab.value = tab
+      },
       compact: (conversation) => store.compact(conversation),
       pickModel: (conversation, pick) =>
         askOr(async () => {
