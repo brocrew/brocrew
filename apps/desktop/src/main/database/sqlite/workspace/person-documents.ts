@@ -19,6 +19,8 @@ interface ShownIn {
   readonly document: string
   readonly conversation: string
   readonly at: number
+  readonly firstShownAt: number | null
+  readonly changedShownAt: number | null
 }
 
 export function personDocumentsIn(db: AppDatabase) {
@@ -31,7 +33,10 @@ export function personDocumentsIn(db: AppDatabase) {
   const byId = db.prepare(`${read} WHERE id = ?`)
   const describe = db.prepare('UPDATE person_document SET title = ?, about = ? WHERE id = ?')
   const shown = db.prepare(`SELECT session_id AS conversation,
-      json_extract(payload, '$.document') AS document, max(created_at) AS at
+      json_extract(payload, '$.document') AS document, max(created_at) AS at,
+      min(CASE WHEN json_extract(payload, '$.isNew') = 1 THEN created_at END) AS firstShownAt,
+      max(CASE WHEN json_extract(payload, '$.isNew') = 0
+        AND json_type(payload, '$.words') = 'text' THEN created_at END) AS changedShownAt
     FROM events INDEXED BY events_kind_owner_idx
     WHERE type = 'document_shown' AND json_valid(payload)
       AND json_extract(payload, '$.document') IS NOT NULL
