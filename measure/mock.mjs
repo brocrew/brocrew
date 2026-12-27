@@ -202,6 +202,18 @@ async function answerClaude(req, res, body) {
     return
   }
   if (/REPLY WHEN DONE/.test(last) && replies.length) { ended = `REPLIED, AND WAS TOLD: ${replies.at(-1).slice(0, 300)}`; note(`claude turn ${n}: ${ended}`) }
+  // "MANY [{tool, args}, ...] THEN": all of these calls in one turn, one after the other in one message, and then the answer.
+  const many = asked.stream ? /MANY (\[.*\]) THEN/s.exec(last) : null
+  if (many) {
+    const answers = parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /MANY \[/.test(p.text ?? '')) + 1).filter((p) => p.type === 'tool_result')
+    if (answers.length === 0) {
+      const say = (event) => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+      res.writeHead(200, { 'content-type': 'text/event-stream' }); say({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })
+      JSON.parse(many[1]).forEach(({ tool, args }, i) => { say({ type: 'content_block_start', index: i, content_block: { type: 'tool_use', id: `toolu_${n}_${i}_${Date.now()}`, name: `mcp__brobot__${tool}`, input: {} } }); say({ type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: JSON.stringify(args) } }); say({ type: 'content_block_stop', index: i }) })
+      say({ type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 10 } }); say({ type: 'message_stop' }); res.end(); return
+    }
+    ended = `ALL ${answers.length} DONE.`
+  }
   if (job) {
     const got = parts.slice(parts.findLastIndex((p) => p.role === 'user' && p.type === 'text' && /JOB \{/.test(p.text ?? '')) + 1).filter((p) => p.type === 'tool_result').map((p) => (typeof p.content === 'string' ? p.content : JSON.stringify(p.content)))
     const next = nextOf(job, got); ended = next.say; if (got.length) note(`job ${job.find}: told: ${got.at(-1).slice(0, 420)}`)
