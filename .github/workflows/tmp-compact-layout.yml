@@ -13,10 +13,8 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - surface: composer
-            source: 5df417ea450d336a308522c22cee28a2d19d709a
           - surface: header
-            source: 28591b5580475240d2721f9ecb750141e9650340
+            source: 75356fa01f3f364717e22e31cd3721b8fe7ee7b3
     steps:
       - uses: actions/checkout@v7
         with:

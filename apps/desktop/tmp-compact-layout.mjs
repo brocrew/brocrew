@@ -127,7 +127,7 @@ try {
   const sizeDrawer = async (width) => {
     const divider = cy('drawer-divider')
     if (!await divider.isVisible()) return
-    const desired = width === 1600 ? 544 : 440
+    const desired = width === 1600 ? 544 : width === 1320 ? 440 : 394
     const current = Number(await divider.getAttribute('aria-valuenow'))
     const bounds = await divider.boundingBox()
     if (!bounds || current === desired) return
@@ -184,6 +184,13 @@ try {
       }
       await page.screenshot({path:join(out,`${surface}-${variant}-${width}-empty.png`),animations:'disabled'})
       if (surface === 'header' && width === 860) {
+        await setDrawer(true)
+        await sizeDrawer(width)
+        await page.screenshot({ path: join(out, `header-${variant}-${width}-panel-open.png`), animations: 'disabled' })
+        const headerBox = await cy('session-header').boundingBox()
+        const panelBox = await page.locator('.session-drawer').boundingBox()
+        writeFileSync(join(out, `header-${variant}-${width}-panel-open.json`), JSON.stringify({ headerBox, panelBox }))
+        await setDrawer(false)
         await select(away, awayTitle)
         await page.getByRole('button', { name: 'Check again', exact: true }).waitFor()
         await page.screenshot({ path: join(out, `header-${variant}-${width}-disconnected.png`), animations: 'disabled' })
