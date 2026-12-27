@@ -5,19 +5,12 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+    strategy: { fail-fast: false, matrix: { do: ['pnpm run typecheck', 'pnpm exec vitest run --project desktop --project runtime apps/desktop/test/a-turn-its-servers-restart-ended-needs-a-person.test.ts apps/desktop/test/a-waiting-permission-is-still-there.test.ts apps/desktop/test/an-open-window-takes-in-a-server-conversation-stopped-while-out-of-reach.test.ts apps/desktop/test/provider-display-outcomes.test.ts apps/desktop/test/server-conversation-failed-recovery.test.ts apps/desktop/test/work-reconciliation.test.ts apps/desktop/test/the-apps-own-ending-is-drawn.test.ts apps/desktop/test/provider-presentation.test.ts apps/desktop/test/liveness.test.ts apps/desktop/test/a-turn-the-app-cut-meets-a-stopped-program-or-a-usage-limit.test.ts apps/desktop/test/a-refused-codex-key-is-said-as-a-key.test.ts apps/desktop/test/a-circle-of-waits-is-reported.test.ts packages/runtime/test/the-apps-own-word-is-marked.test.ts packages/runtime/test/a-codex-turn-is-bound-interrupted-and-compacted.test.ts packages/runtime/test/a-claude-session-stops-fails-or-exits.test.ts', 'pnpm run lint'] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '9d91aacde3dd1d028f99dbeda82bcd0dbb3398b3', fetch-depth: 0 }
+        with: { persist-credentials: false, ref: '225ddf27d6694d9f51d512c51b2caa8f9337597d', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
-      - run: |
-          pnpm install --frozen-lockfile 2>&1 | tail -2
-          for plugin in plugins/*/; do if [ -f "$plugin/package-lock.json" ]; then npm ci --ignore-scripts --no-audit --no-fund --prefix "$plugin" 2>&1 | tail -1; fi; done
-          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/code-health 2>&1 | tail -1
-      - run: node --test scripts/code-health/gate.test.mjs 2>&1 | tail -30; exit ${PIPESTATUS[0]}
-        shell: bash
-      - if: always()
-        run: node scripts/code-health/gate.mjs --clone-base ab6b745878bec8d3b9dc7be9ca376302dbfd6507 --out "$RUNNER_TEMP/health"; s=$?; sed 's/^/HEALTH /' "$RUNNER_TEMP/health/report.md" | head -80; exit $s
-        shell: bash {0}
+      - run: pnpm install --frozen-lockfile 2>&1 | tail -2
+      - run: ${{ matrix.do }}
