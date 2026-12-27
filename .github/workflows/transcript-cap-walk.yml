@@ -1,0 +1,45 @@
+name: Transcript retention and reader selection
+on:
+  push:
+    branches: [measure-transcript-row-arrivals]
+permissions:
+  contents: read
+jobs:
+  retention:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      BROCREW_RELEASE_BUILD: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-desktop
+      - name: Compare the same selection with the two retention limits
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/transcript-cap"
+          mkdir -p "$scratch/kit" "$scratch/evidence"
+          cp walk-transcript/{cap.mjs,fixture.ts} "$scratch/kit/"
+          npm install --prefix "$scratch/kit" --no-audit --no-fund playwright-core@1.56.1
+          git switch --detach 1fc841898b47cafeb71214be4658a71b7fad501e
+          git show -s --format='%H %T %P' | tee "$scratch/evidence/source.txt"
+          window_file=apps/desktop/src/renderer/src/lib/transcript-window.ts
+          for cap in 5000 2000; do
+            mkdir -p "$scratch/evidence/$cap"
+            cp "$scratch/kit/fixture.ts" apps/desktop/src/renderer/src/main.ts
+            if [[ "$cap" == 2000 ]]; then
+              sed -i 's/WINDOW_MAX_EVENTS = HISTORY_WINDOW_MAX_EVENTS \* 2/WINDOW_MAX_EVENTS = 2000/; s/WINDOW_RELEASE_CHUNK = HISTORY_WINDOW_MAX_EVENTS \/ 2/WINDOW_RELEASE_CHUNK = 500/' "$window_file"
+              git diff -- "$window_file" | tee "$scratch/evidence/retention.diff"
+            fi
+            pnpm run build > "$scratch/evidence/$cap/build.log" 2>&1 || { tail -45 "$scratch/evidence/$cap/build.log"; exit 1; }
+            xvfb-run -a -s '-screen 0 1600x1000x24' node "$scratch/kit/cap.mjs" "$GITHUB_WORKSPACE" "$scratch/evidence/$cap" "$scratch/home-$cap" "$cap" | tee "$scratch/evidence/$cap/walk.log"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcript-cap-results
+          path: ${{ runner.temp }}/transcript-cap/evidence
+          retention-days: 7
