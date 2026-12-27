@@ -196,6 +196,7 @@ const REVEAL_SAYS: Record<Extract<ResourceReveal, { ok: false }>['reason'], stri
   'no-such-resource': REFUSAL['no-such-resource'] ?? '',
   'no-store': REFUSAL['no-store'] ?? '',
   gone: 'The file is no longer where this app kept it.',
+  'on-a-server': 'This file is on a server.',
 }
 
 async function showInFinder(): Promise<void> {
