@@ -1,0 +1,55 @@
+name: Pictures of the menu and the tabs
+
+on:
+  push:
+    branches: [walk-menu-tabs]
+
+permissions:
+  contents: read
+
+jobs:
+  walk:
+    name: ${{ matrix.state }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - state: before
+            ref: 1fc841898b47cafeb71214be4658a71b7fad501e
+            menu: '1'
+            only: conversation drawer settings team tool-run tool-run-many scheduled agent-page what-it-receives
+          - state: menu
+            ref: 7ab22265a043585cb462184a1aa9e91385aff708
+            menu: '1'
+            only: none
+          - state: tabs
+            ref: 6f3565423444b6c5f6d247b4cfc9aa4d8c31298c
+            menu: ''
+            only: settings team tool-run tool-run-many scheduled agent-page what-it-receives
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: kit
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Walk the built app with made-up work
+        env:
+          MENU: ${{ matrix.menu }}
+          MANY: ${{ matrix.menu }}
+          ONLY: ${{ matrix.only }}
+          WALK_OUT: ${{ runner.temp }}/walk-out
+        run: |
+          cp -R kit/walk apps/desktop/zz-walk
+          rm -rf kit
+          bash apps/desktop/zz-walk/run.sh 9387
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.state }}
+          path: ${{ runner.temp }}/walk-out
