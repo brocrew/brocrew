@@ -260,9 +260,9 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     it('⚑ the id the provider told its model finds the menu’s model; the slot keeps the name it was looked up by', async () => {
       const host = buildHost()
       const lead = await open(host, 'claude', 'opus')
-      runsOn(lead, 'claude-opus-5-5[1m]', null)
+      runsOn(lead, 'claude-opus-5-6[1m]', null)
       const { given } = await read(host, lead)
-      expect(given.providerParts.model).toBe('claude-opus-5-5[1m]')
+      expect(given.providerParts.model).toBe('claude-opus-5-6[1m]')
       expect(given.providerParts.snapshot?.model).toBe('opus')
     })
 
