@@ -27,7 +27,7 @@ function pick(kind: ConnectionKindView): void {
       aria-haspopup="menu"
       :aria-expanded="menu.open.value"
       :disabled="disabled"
-      @click="menu.open.value = !menu.open.value"
+      @click="menu.toggle"
     >
       + Add connection
     </button>

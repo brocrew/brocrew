@@ -23,6 +23,10 @@ export function useProviderAddMenu() {
     if (to instanceof Node && !menuRoot.value?.contains(to)) menuOpen.value = false
   }
 
+  function toggle(): void {
+    menuOpen.value = !menuOpen.value
+  }
+
   function beforePick(): void {
     // The sheet gives focus back to what had it: this button outlasts the menu.
     menuRoot.value?.querySelector('button')?.focus()
@@ -54,5 +58,5 @@ export function useProviderAddMenu() {
   onMounted(() => document.addEventListener('pointerdown', outside))
   onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 
-  return { open: menuOpen, root: menuRoot, key: menuKey, left: menuLeft, beforePick }
+  return { open: menuOpen, root: menuRoot, key: menuKey, left: menuLeft, toggle, beforePick }
 }
