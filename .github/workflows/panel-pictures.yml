@@ -1,0 +1,39 @@
+name: Panel pictures
+on:
+  push:
+    branches: [current-work-pictures]
+permissions:
+  contents: read
+jobs:
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - run: git rev-parse HEAD^ > code-head.txt
+      - run: pnpm -C apps/desktop exec vitest run --config vitest.look.config.ts panel-window.look.ts --testTimeout=90000
+        env:
+          LOOK_OUT: pictures/last.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-pictures
+          path: |
+            code-head.txt
+            apps/desktop/pictures
+          retention-days: 2
+      - run: pnpm exec vitest run a-record-skipped-whole-says-so-everywhere.test.ts session-work.render.test.ts conversation-chrome.test.ts conversation-chrome.render.test.ts
+      - run: pnpm exec vitest run --project dom a-card-s-context-figure-turns-red-near-a-known-window.dom.test.ts a-childs-state.dom.test.ts a-conversation-the-quit-left-open-said-everywhere.dom.test.ts a-piece-whose-agent-replied-asks-nothing-of-you.dom.test.ts a-wait-on-purpose-is-said-where-idle-was.dom.test.ts a-worker-is-named-by-its-identity.dom.test.ts an-unchanged-cast-read-keeps-its-answer.dom.test.ts chips-side-by-side-share-one-height-whatever-each-reports.dom.test.ts client-work-search.dom.test.ts conversation-title-rename.dom.test.ts drawer-acknowledge.dom.test.ts drawer-tabs.dom.test.ts every-surface-draws-a-conversation-with-the-one-row.dom.test.ts one-count-one-sentence.dom.test.ts provider-limit-status.dom.test.ts running-now-section.dom.test.ts runtime-screen-behaviour.dom.test.ts sub-agents-idle.dom.test.ts sub-agents-loading.dom.test.ts sub-agents-workers.dom.test.ts the-agent-card-frames-what-it-knows-and-nothing-more.dom.test.ts the-band-draws-handoffs-their-status-and-every-word.dom.test.ts the-card-draws-its-current-task.dom.test.ts the-card-says-the-work-a-person-gave-and-what-it-holds.dom.test.ts the-card-says-what-the-rail-says.dom.test.ts the-first-picture-of-who-called-whom.dom.test.ts the-header-and-tabs-have-names-and-keys.dom.test.ts the-main-panel-shows-the-conversation-or-its-graph.dom.test.ts the-rail-row-is-what-every-plate-under-the-strip-draws.dom.test.ts the-strip-draws-a-stand-in-in-its-predecessors-place.dom.test.ts the-strip-picks-the-agent-that-is-doing-something.dom.test.ts the-work-this-conversation-gave-out.dom.test.ts
+      - run: pnpm run typecheck
+        if: always()
+      - run: pnpm run build
