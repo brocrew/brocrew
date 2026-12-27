@@ -13,7 +13,6 @@ const props = defineProps<{
   session: Pick<CreatedSession, 'sessionId' | 'cwd'> | null
   title: string
   compact?: boolean
-  besidePanel?: boolean
   task: string | null
   taskTitle: string | null
   identity: ConversationIdentity | null
@@ -78,11 +77,11 @@ watch(renamable, stopRenaming, { flush: 'sync' })
 <template>
   <div
     class="header-title"
-    :class="{ compact: props.compact, single: props.besidePanel && !renaming }"
+    :class="{ compact: props.compact, single: !props.compact && !renaming }"
   >
     <h1
       :title="
-        props.besidePanel
+        !props.compact
           ? [title, props.session?.cwd].filter(Boolean).join(' · ')
           : props.session?.cwd
       "
