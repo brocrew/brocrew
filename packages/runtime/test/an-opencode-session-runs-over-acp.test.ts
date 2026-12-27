@@ -788,6 +788,19 @@ describe('an OpenCode turn', () => {
     expect(await arrived('turn')).toMatchObject({ state: 'interrupted' })
   })
 
+  it.each(['completed', 'interrupted'] as const)(
+    'closing a turn already %s does not end it again',
+    async (ending) => {
+      const { acp, handle, arrived, seen } = await started()
+      await handle.send('Count the trees.')
+      if (ending === 'interrupted') await handle.interrupt()
+      acp.prompt!.resolve({ stopReason: ending === 'completed' ? 'end_turn' : 'cancelled' })
+      expect(await arrived('turn')).toMatchObject({ state: ending })
+      await handle.close()
+      expect(seen('turn')).toEqual([expect.objectContaining({ state: ending })])
+    },
+  )
+
   it.each([
     'Internal error: The model small-model does not exist.',
     "Internal error: model 'large:latest' not found",
