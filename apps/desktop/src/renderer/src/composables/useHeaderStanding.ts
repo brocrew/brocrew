@@ -87,6 +87,14 @@ export function useHeaderStanding(
         holderWait.value.brief !== holderWait.value.word &&
         statusLabel.value === capitalise(holderWait.value.brief)),
   )
+  /** The words as they stand in the header, wherever on its lines there is room for them. */
+  const said = computed(() => ({
+    text: props.providerLimit ? statusLabel.value : (onPurpose.value?.status ?? statusLabel.value),
+    title: statusDetail.value,
+    'aria-description': statusDetail.value,
+    tabindex: statusDetail.value ? 0 : undefined,
+    sessionId: onPurpose.value?.conversation ?? props.session?.sessionId,
+  }))
   const statusTone = computed(() => STANDING_TONE[standing.value])
 
   /**
@@ -111,20 +119,19 @@ export function useHeaderStanding(
   const providerSilent = computed(() => liveness.value?.state === 'silent')
   /** Why the provider is quiet: how long the model has been thinking, counted here, or the host's line. */
   const livenessDetail = computed(() => {
-    const said = liveness.value
-    if (said === null) return null
-    if (said.state === 'silent' && said.thinking === true) {
-      return stillThinkingSays(now.value - said.since)
+    const provider = liveness.value
+    if (provider === null) return null
+    if (provider.state === 'silent' && provider.thinking === true) {
+      return stillThinkingSays(now.value - provider.since)
     }
-    return said.detail ?? null
+    return provider.detail ?? null
   })
 
   return {
     standing,
     onPurpose,
-    statusLabel,
+    said,
     saysANumber,
-    statusDetail,
     statusTone,
     liveness,
     silentFor,

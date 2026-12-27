@@ -2,7 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
-import { META, mount, unmountAll } from './harness'
+// Loaded for the look of the link in a wait.
+import '../../src/renderer/src/components/MessageLinks.vue'
+import { META, mount, unmountAll, visible } from './harness'
 
 afterEach(unmountAll)
 
@@ -536,6 +538,10 @@ it.each(
 })
 
 const WAITS_ON = 'Write the weekend menu for Saturday and Sunday'
+/** A wait moves between the header's lines in the frame that sizes it, before that is painted. */
+const painted = async () => {
+  for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+}
 it.each(
   ['W1.1', 'W4.1430.195.2347'].flatMap((number) =>
     (['waiting-on-a-worker', 'waiting-on-an-answer'] as const).flatMap((is) =>
@@ -583,6 +589,7 @@ it.each(
     let labelled = 0
     for (let room = 330; room <= 1100; room += 11) {
       shown.host.style.width = `${room}px`
+      await painted()
       const more = box(shown.q('conversation-more')).left
       const number = box(shown.q('conversation-number'))
       const there = box(state).top < box(standing).bottom - 1
@@ -597,7 +604,8 @@ it.each(
     }
     expect(wrong).toEqual([])
     // Once there is room for it, it stays. Only the words "Files here" take room back, at the one
-    // width where they come in. Short numbers have room beside them at 700 px, two long ones in a wider header.
+    // width where they come in. Short numbers have room beside them at 800 px, two long ones in a
+    // wider header.
     expect(labelled).toBeGreaterThan(600)
     const icon = (room: number) => room < labelled
     const worded = (room: number) => room >= labelled
@@ -605,7 +613,7 @@ it.each(
       const first = stands.find(side) ?? Infinity
       expect(gone.filter(side).filter((room) => room > first)).toEqual([])
     }
-    expect(stands.find(worded)).toBeLessThanOrEqual(one.number === 'W1.1' ? 700 : 850)
+    expect(stands.find(worded)).toBeLessThanOrEqual(one.number === 'W1.1' ? 800 : 950)
     expect(stands.at(-1)).toBeGreaterThan(1080)
 
     // In a window under 800 px the header has its other layout, and is no taller for the wait either.
@@ -614,6 +622,141 @@ it.each(
     const waits = box(shown.q('session-header')).height
     standing.style.display = 'none'
     expect(box(shown.q('session-header')).height).toBeCloseTo(waits, 0)
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
+
+/** The header of a conversation that waits on another one. */
+function waitingHeader(of: {
+  address: string
+  on: string
+  room: number
+  title?: string
+  drawerOpen?: boolean
+}) {
+  const shown = mount(
+    SessionHeader,
+    {
+      session: META,
+      status: 'idle',
+      drawerOpen: of.drawerOpen ?? false,
+      facets: { doing: 'idle', waiting: 'waiting-on-a-worker' },
+      state: { is: 'waiting-on-a-worker', on: [`Ada (the owner of ${of.on} · ${WAITS_ON})`] },
+      identity: {
+        conversation: META.sessionId,
+        address: of.address,
+        title: of.title ?? 'Bakery website',
+        author: { kind: 'agent' },
+      },
+      rename: vi.fn(),
+      archive: async () => null,
+    } as never,
+    { width: of.room, height: 250 },
+  )
+  shown.host.style.flexDirection = 'column'
+  return shown
+}
+
+it('says a wait on the second line where the first has no room, and in one of them only', async () => {
+  await page.viewport(1320, 840)
+  try {
+    const [own, on] = ['W4.1430.195.2347', 'W4.1430.195.2601']
+    const shown = waitingHeader({
+      address: own,
+      on,
+      room: 628,
+      title: 'The new bakery website with its weekend menu and order form',
+    })
+    const box = (of: Element) => of.getBoundingClientRect()
+    const below = () => shown.all('session-status-below')
+    await expect.poll(() => below().length).toBe(1)
+    const height = box(shown.q('session-header')).height
+    const word = below()[0]!.querySelector<HTMLElement>('.standing-word')!
+    expect(word.textContent?.trim()).toBe(`Waiting on ${on}`)
+    expect(word.title).toContain(WAITS_ON)
+    expect(box(word).top).toBeGreaterThan(box(shown.q('conversation-title')).bottom - 4)
+    expect(box(word).bottom).toBeLessThanOrEqual(box(shown.q('session-header')).bottom)
+    expect(box(word).right).toBeLessThanOrEqual(box(shown.q('conversation-more')).left)
+    expect(word.scrollWidth).toBeLessThanOrEqual(word.clientWidth + 1)
+    expect(visible(shown.q('session-status'))).toBe(false)
+    const provider = shown.host.querySelector<HTMLElement>('.provider-label')!
+    expect(provider.scrollWidth).toBeLessThanOrEqual(provider.clientWidth)
+
+    shown.host.style.width = '1000px'
+    await expect.poll(() => below().length).toBe(0)
+    expect(visible(shown.q('session-status'))).toBe(true)
+    expect(box(shown.q('session-header')).height).toBe(height)
+    shown.host.style.width = '628px'
+    await expect.poll(() => below().length).toBe(1)
+    expect(box(shown.q('session-header')).height).toBe(height)
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
+
+// A window at 1320 px with the panel open leaves 628: a short number has room beside the title there,
+// and a long one stands on the second line.
+it.each([
+  { address: 'W1', on: 'W1.1', place: 'beside' },
+  { address: 'W4.1430.195.2347', on: 'W4.1430.195.2601', place: 'below' },
+])('says a wait on $on in one place and whole, whichever way the header is sized', async (one) => {
+  await page.viewport(1320, 840)
+  try {
+    const { address, on, place } = one
+    const shown = waitingHeader({ address, on, room: 1100, drawerOpen: true })
+    const box = (of: Element) => of.getBoundingClientRect()
+    const wrong: string[] = []
+    const at = async (room: number) => {
+      shown.host.style.width = `${room}px`
+      await painted()
+      const places = [...shown.host.querySelectorAll<HTMLElement>('.standing-word')].filter(
+        (word) => visible(word) && box(word).top < box(word.parentElement!).bottom - 1,
+      )
+      for (const word of places) {
+        if (box(word).right > box(word.parentElement!).right + 1) wrong.push(`${room}: cut`)
+        if (word.scrollWidth > word.clientWidth + 1) wrong.push(`${room}: shortened`)
+        if (box(word).bottom > box(shown.q('session-header')).bottom) wrong.push(`${room}: low`)
+      }
+      if (places.length > 1) wrong.push(`${room}: twice`)
+      const number = box(shown.q('conversation-number')).right
+      if (number > box(shown.q('conversation-more')).left + 1) wrong.push(`${room}: on the ⋯`)
+      return places[0]?.closest('.waits-below') ? 'below' : places.length ? 'beside' : 'gone'
+    }
+    const rooms = Array.from({ length: 36 }, (_, i) => 330 + i * 22)
+    const wider: string[] = []
+    for (const room of rooms) wider.push(await at(room))
+    const narrower: string[] = []
+    for (const room of [...rooms].reverse()) narrower.unshift(await at(room))
+    expect(wrong).toEqual([])
+    expect(narrower).toEqual(wider)
+    expect(wider.at(-1)).toBe('beside')
+
+    // The title is whole beside a short wait, and has the room that a long one left.
+    expect(await at(628)).toBe(place)
+    const words = shown.host.querySelector<HTMLElement>('.title-words')!
+    expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth)
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
+
+it('shows a wait without room on either line once the keyboard reaches it', async () => {
+  await page.viewport(860, 840)
+  try {
+    const on = 'W4.1430.195.2601'
+    const shown = waitingHeader({ address: 'W4.1430.195.2347', on, room: 402, drawerOpen: true })
+    await painted()
+    const word = shown.q('session-status-below').querySelector<HTMLElement>('.standing-word')!
+    const inLine = () =>
+      word.getBoundingClientRect().top < word.parentElement!.getBoundingClientRect().bottom - 1
+    expect(inLine()).toBe(false)
+    // What can't be shown takes no room from the connection beside it.
+    expect(word.parentElement!.getBoundingClientRect().width).toBe(0)
+    shown.q('conversation-title-rename').focus()
+    for (let i = 0; i < 6 && document.activeElement !== word; i++) await userEvent.keyboard('{Tab}')
+    expect(document.activeElement).toBe(word)
+    expect(inLine()).toBe(true)
   } finally {
     await page.viewport(1200, 808)
   }

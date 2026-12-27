@@ -2,6 +2,7 @@
 import ProviderLabel from './ProviderLabel.vue'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import { useHeaderStanding } from '../composables/useHeaderStanding'
+import { useWaitPlace } from '../composables/useWaitPlace'
 import BackButton from './BackButton.vue'
 import ConversationRow from './ConversationRow.vue'
 import ConversationStarButton from './ConversationStarButton.vue'
@@ -166,18 +167,15 @@ const pendingMarker = computed(() => {
 const {
   standing,
   onPurpose,
-  statusLabel,
+  said,
   saysANumber,
-  statusDetail,
   statusTone,
   liveness,
   silentFor,
   providerSilent,
   livenessDetail,
 } = useHeaderStanding(props)
-const standingText = computed(() =>
-  props.providerLimit ? statusLabel.value : (onPurpose.value?.status ?? statusLabel.value),
-)
+const { standingLine, secondLine, waitsBelow, noRoomBelow } = useWaitPlace(saysANumber)
 
 const reportedAt = computed(() => clockTime(props.lastReportAt ?? undefined))
 const reportedAtFull = computed(() => fullTime(props.lastReportAt ?? undefined))
@@ -235,10 +233,12 @@ const panelToggleName = computed(() =>
       <template #status>
         <div
           v-if="!(unstarted && props.starting)"
+          ref="standingLine"
           class="agent-standing"
           :class="{
-            long: standingText.length > 'Waiting on you'.length,
+            long: said.text.length > 'Waiting on you'.length,
             numbered: saysANumber,
+            below: waitsBelow,
           }"
           data-cy="agent-standing"
         >
@@ -253,14 +253,10 @@ const panelToggleName = computed(() =>
             class="standing-word"
             :class="statusTone"
             data-cy="session-status"
-            :title="statusDetail"
-            :aria-description="statusDetail"
-            :tabindex="statusDetail ? 0 : undefined"
             :data-status="props.status ?? ''"
             :data-standing="standing"
-            :text="standingText"
             :lead="!props.providerLimit && onPurpose?.status ? `${onPurpose.lead}:` : undefined"
-            :session-id="onPurpose?.conversation ?? props.session?.sessionId"
+            v-bind="said"
           />
         </div>
         <!-- What the agent is doing and when it last reported, at the end of the line. It takes
@@ -322,6 +318,16 @@ const panelToggleName = computed(() =>
         ><span v-if="connectionName" class="connection-name" :title="connectionName">
           · {{ connectionName }}</span
         >
+      </span>
+
+      <span
+        v-if="waitsBelow"
+        ref="secondLine"
+        class="waits-below"
+        :class="{ gone: noRoomBelow }"
+        data-cy="session-status-below"
+      >
+        <MarkdownWords compact class="standing-word" :class="statusTone" v-bind="said" />
       </span>
 
       <!-- Requested, not in effect. Dashed and grey on purpose — see the computed above. -->
