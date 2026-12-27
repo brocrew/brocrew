@@ -339,8 +339,7 @@ export function useRuntimeNavigation({
     if (where !== null) {
       return {
         key: `screen:${where}`,
-        // Scheduled goes by its bare word.
-        name: where !== 'scheduled' && isWindowPlace(where) ? WINDOW_PLACES[where].name : where,
+        name: isWindowPlace(where) ? WINDOW_PLACES[where].name : where,
         conversation: null,
         identity: null,
         tab: where === 'settings' ? settingsTab.value : null,
