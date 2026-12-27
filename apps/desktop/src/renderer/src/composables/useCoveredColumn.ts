@@ -5,11 +5,14 @@ import { watchPostEffect } from 'vue'
  * where it already is, and the app can still put it there.
  */
 export function useCoveredColumn(column: () => HTMLElement | undefined, covered: () => boolean) {
-  /** Called with a `focusout`, it looks at where the focus is going. */
+  /**
+   * Called with a `focusout`, it looks at where the focus is going. One with no target can be the
+   * whole window losing the focus, and then the page's caret is still where it was.
+   */
   function keepOut(leaving?: FocusEvent): void {
     const el = column()
     if (!el) return
-    const to = leaving ? leaving.relatedTarget : document.activeElement
+    const to = leaving?.relatedTarget ?? document.activeElement
     el.inert = covered() && !(to instanceof Node && el.contains(to))
   }
   watchPostEffect(() => keepOut())

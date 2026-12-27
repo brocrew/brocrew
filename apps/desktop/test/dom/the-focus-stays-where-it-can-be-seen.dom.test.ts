@@ -70,6 +70,9 @@ describe('the panel floating over the conversation', () => {
     await expect.poll(() => m.q('session-drawer').dataset.fit).toBe('overlay')
     await nextTick()
     expect(document.activeElement).toBe(box)
+    // Another app takes the window: a `focusout` with no target, the caret still in the box.
+    box.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    expect(box.closest('[inert]')).toBeNull()
     box.blur()
     box.focus()
     expect(document.activeElement).not.toBe(box)
