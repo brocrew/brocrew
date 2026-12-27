@@ -23,6 +23,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { personDocumentsIn } from '../src/main/database/sqlite/workspace/person-documents'
 import { documentsThere } from '../src/main/remote-server/documents-there'
 import { PersonDocuments, type DocumentServer } from '../src/main/runtime/person-documents'
+import { answerInWords } from '../src/main/runtime/agent-tool-answer-words'
 import { refuseResource } from '../src/main/resources/resources'
 import { createReadDocumentTool } from '../src/main/runtime/tool-families/documents'
 import { readerFields } from '../src/main/runtime/tool-families/reader-inputs'
@@ -698,6 +699,10 @@ describe('what agents are told', () => {
       `refused (resource-unreadable): There is nothing at ${join(shop, 'none.md')}, so nothing was shown. Save it first, or check the path.`,
     )
     expect(await show('site', {})).toContain('refused (malformed-request)')
+    // As the agent hears it: nothing of the target is said again after the sentence.
+    const refused = await createShowToPersonTool(host(), 'site').call({ target: 'none.md' })
+    const heard = answerInWords(refused, { me: 'site', addressOf: (id) => id, readAt: 0 }).text
+    expect(heard.split('none.md')).toHaveLength(2)
   })
 
   it.skipIf(process.platform === 'win32')('names the machine when it is another one', async () => {
