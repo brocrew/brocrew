@@ -15,14 +15,16 @@ function item(
   return { kind, conversation: 'conversation', id }
 }
 
-function fixture() {
+function fixture(claim?: (target: DesktopAttentionTarget) => boolean) {
   let focused = false
   let now = 0
   const close = vi.fn()
-  const show = vi.fn((_title: string, _body: string, _click: () => void) => close)
+  const show = vi.fn(
+    (_title: string, _body: string, _click: () => void, _closed: () => void) => close,
+  )
   const open = vi.fn()
   const attention = new DesktopAttention(
-    { canNotify: () => !focused, describe, show, open },
+    { canNotify: () => !focused, describe, show, open, claim },
     () => now,
   )
   attention.updateRequests([])
@@ -33,7 +35,12 @@ function fixture() {
     open,
     focus: () => {
       focused = true
+      attention.focused()
     },
+    blur: () => {
+      focused = false
+    },
+    closeNative: () => show.mock.lastCall?.[3](),
     time: (at: number) => {
       now = at
     },
@@ -49,6 +56,7 @@ test('ten open items produce one notice and a click skips an answered item', () 
     'BroCrew',
     '10 items need you.',
     expect.any(Function),
+    expect.any(Function),
   )
   attention.updateRequests(all.slice(1))
   click()
@@ -59,12 +67,13 @@ test('the same count can contain a new approval', () => {
   const { attention, close, show, open, time, click } = fixture()
   const approval = item('approval', 'approval')
   attention.updateRequests([item('question')])
-  time(3000)
+  time(300_000)
   attention.updateRequests([approval])
   expect(close).toHaveBeenCalledOnce()
   expect(show).toHaveBeenLastCalledWith(
     'W1 · Example',
     'Example agent needs an approval.',
+    expect.any(Function),
     expect.any(Function),
   )
   click()
@@ -99,52 +108,71 @@ test('a reminder can arrive before the first request snapshot', () => {
     'W1 · Example',
     'A reminder is due.',
     expect.any(Function),
+    expect.any(Function),
   )
   attention.updateRequests([item('old')])
   expect(show).toHaveBeenCalledOnce()
 })
 
-test('a question in the spacing window cannot redirect an existing reminder', () => {
-  vi.useFakeTimers()
-  try {
-    const { attention, show, open, click } = fixture()
-    const reminder: DesktopAttentionTarget = {
-      kind: 'reminder',
-      conversation: 'conversation',
-      id: 'reminder',
-      dueAt: 10,
-    }
-    attention.updateReminders([reminder])
-    attention.updateRequests([item('question')])
-    expect(show).toHaveBeenCalledOnce()
-    click()
-    expect(open).toHaveBeenCalledExactlyOnceWith(reminder)
-    attention.clear()
-  } finally {
-    vi.useRealTimers()
+test('a question in the quiet period cannot redirect an existing reminder', () => {
+  const { attention, show, open, click } = fixture()
+  const reminder: DesktopAttentionTarget = {
+    kind: 'reminder',
+    conversation: 'conversation',
+    id: 'reminder',
+    dueAt: 10,
   }
+  attention.updateReminders([reminder])
+  attention.updateRequests([item('question')])
+  expect(show).toHaveBeenCalledOnce()
+  click()
+  expect(open).toHaveBeenCalledExactlyOnceWith(reminder)
 })
 
-test('replacing an answered item still waits for the three-second spacing', () => {
-  vi.useFakeTimers()
-  try {
-    const { attention, close, show, time } = fixture()
-    attention.updateRequests([item('question')])
-    time(500)
-    attention.updateRequests([item('approval', 'approval')])
-    expect(close).toHaveBeenCalledOnce()
-    expect(show).toHaveBeenCalledOnce()
+test('an hour-later question is announced even with the first still open', () => {
+  const { attention, time, show, close, open, click } = fixture()
+  const earlier = item('earlier')
+  const later = item('later')
+  attention.updateRequests([earlier])
+  time(60 * 60_000)
+  attention.updateRequests([earlier, later])
+  expect(show).toHaveBeenCalledTimes(2)
+  expect(close).toHaveBeenCalledOnce()
+  click()
+  expect(open).toHaveBeenCalledExactlyOnceWith(later)
+})
 
-    time(2999)
-    vi.advanceTimersByTime(2499)
-    expect(show).toHaveBeenCalledOnce()
-    time(3000)
-    vi.advanceTimersByTime(1)
-    expect(show).toHaveBeenCalledTimes(2)
-    attention.clear()
-  } finally {
-    vi.useRealTimers()
+test('foreground activity and native dismissal each allow a fresh notification', () => {
+  const { attention, focus, blur, show, closeNative } = fixture()
+  const first = item('first')
+  const second = item('second')
+  attention.updateRequests([first])
+  focus()
+  blur()
+  attention.updateRequests([first, second])
+  expect(show).toHaveBeenCalledTimes(2)
+  closeNative()
+  attention.updateRequests([first, second, item('third')])
+  expect(show).toHaveBeenCalledTimes(3)
+})
+
+test('a quiet-period reminder can still be claimed by the foreground renderer', () => {
+  const claim = vi.fn(() => true)
+  const { attention, focus, open, click, show } = fixture(claim)
+  const reminder: DesktopAttentionTarget = {
+    kind: 'reminder',
+    conversation: 'conversation',
+    id: 'reminder',
+    dueAt: 10,
   }
+  const question = item('question')
+  attention.updateRequests([question])
+  attention.updateReminders([reminder])
+  focus()
+  click()
+  expect(claim.mock.calls).toEqual([[question]])
+  expect(show).toHaveBeenCalledOnce()
+  expect(open).toHaveBeenCalledExactlyOnceWith(question)
 })
 
 test('arrivals every five seconds leave the existing notice in place', () => {
@@ -161,10 +189,19 @@ test('arrivals every five seconds leave the existing notice in place', () => {
     'W1 · Example',
     'Example agent has a question.',
     expect.any(Function),
+    expect.any(Function),
   )
   expect(close).not.toHaveBeenCalled()
   attention.updateRequests(later)
   expect(close).toHaveBeenCalledOnce()
-  expect(show).toHaveBeenLastCalledWith('BroCrew', '12 items need you.', expect.any(Function))
+  expect(show).toHaveBeenCalledOnce()
+  time(300_000)
+  attention.updateRequests([...later, item('later')])
+  expect(show).toHaveBeenLastCalledWith(
+    'BroCrew',
+    '13 items need you.',
+    expect.any(Function),
+    expect.any(Function),
+  )
   attention.clear()
 })
