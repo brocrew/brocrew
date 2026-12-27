@@ -121,7 +121,7 @@ try {
   assert.deepEqual((await order()).slice(0, 3), ['doc_menu', 'doc_form', 'doc_month'])
   for (const [mode, id] of [
     ['dark', 'crew-night'],
-    ['light', 'brocrew'],
+    ['light', 'defined'],
   ]) {
     await theme(id)
     await files.screenshot({ path: join(evidence, `files-${mode}.png`), animations: 'disabled' })
@@ -139,7 +139,7 @@ try {
   const choices = page.locator('[data-cy="documents-from-one"]:visible')
   const choicesText = await choices.allTextContents()
   console.log('Conversation filter choices:', choicesText.map((word) => word.trim()).join(' | '))
-  const bakery = choices.locator('xpath=self::*[@data-conversation="bakery"]').first()
+  const bakery = page.locator('[data-cy="documents-from-one"][data-conversation="bakery"]:visible')
   await bakery.click({ timeout: 10_000 })
   await settles(
     async () => (await marks()).length === 1,
