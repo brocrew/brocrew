@@ -61,6 +61,20 @@ function waitingConversations(
   return fixture
 }
 
+/** The world's host with the window's own reads, repairing after the first list. */
+function withItsWindow(world: ReturnType<typeof filesLibraryFixture>) {
+  const host = aLibraryHost(world.directory, {
+    store: world.store,
+    deferStartupUntilFirstList: true,
+    ...snapshotWindowReads(join(world.directory, 'fictional.sqlite'), world.db),
+  })
+  cleanups.push(async () => {
+    await host.closeAll()
+    world.close()
+  })
+  return host
+}
+
 it('returns its first list without repairing history, then yields between bounded batches', async () => {
   const { ids, repair, host, abandoned } = waitingConversations(51)
   const [list] = await Promise.all([host.listConversations(), host.listConversations()])
@@ -271,15 +285,7 @@ it.each([false, true])(
     )
 
     const repair = vi.spyOn(world.store, 'settleStrandedRequests')
-    const host = aLibraryHost(world.directory, {
-      store: world.store,
-      deferStartupUntilFirstList: true,
-      ...snapshotWindowReads(join(world.directory, 'fictional.sqlite'), world.db),
-    })
-    cleanups.push(async () => {
-      await host.closeAll()
-      world.close()
-    })
+    const host = withItsWindow(world)
 
     expect(await host.listConversations()).not.toHaveProperty('refused')
     if (writerMoved) route('already-settled')
@@ -304,15 +310,7 @@ it('leaves out the settled ones as soon as the list is there, also when it comes
     add({ type: 'request_routed', requestId: owner, to: 'a-person' })
     if (owner !== 'stranded') add({ type: 'request_resolved', id: owner })
   }
-  const host = aLibraryHost(world.directory, {
-    store: world.store,
-    deferStartupUntilFirstList: true,
-    ...snapshotWindowReads(join(world.directory, 'fictional.sqlite'), world.db),
-  })
-  cleanups.push(async () => {
-    await host.closeAll()
-    world.close()
-  })
+  const host = withItsWindow(world)
   let listed: Promise<unknown> | undefined
   const real = world.store.settleStrandedRequests.bind(world.store)
   const repair = vi.spyOn(world.store, 'settleStrandedRequests').mockImplementation((...given) => {
