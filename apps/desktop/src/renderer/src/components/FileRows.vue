@@ -4,7 +4,10 @@ import type { QuestionFiles } from '../../../shared/question-contracts'
 import type { PathsHere } from '../composables/useMessagePaths'
 import { clockTime } from '../../../shared/clock'
 import { localFormat } from '../../../shared/local-time'
+import type { PersonDocument } from '../../../shared/person-documents'
 import type { KeptFile } from '../../../shared/runtime-ipc'
+import { usePersonDocuments } from '../composables/usePersonDocuments'
+import { documentSays } from '../lib/person-documents'
 import { fullTime } from '../lib/clock'
 import { addedBySays, fileTitleSays, ROLE_WORD } from '../lib/files-kept'
 import { sizeWords } from '../../../shared/byte-words'
@@ -19,12 +22,13 @@ import { sizeWords } from '../../../shared/byte-words'
  * ⛔ **Nothing an agent wrote runs here**: every word is interpolated as text, and the viewer that
  * opens the file never runs it either.
  */
-type FileRow = KeptFile | QuestionFiles[number]
+type FileRow = KeptFile | QuestionFiles[number] | PersonDocument
 
 const props = defineProps<{
   files: readonly FileRow[]
   paths?: PathsHere | null
-  collection?: 'card' | 'library'
+  /** `documents`: the person's documents of the workspace; `here`: one conversation's. */
+  collection?: 'library' | 'documents' | 'here'
   matchingKeeps?: ReadonlyMap<string, number>
   /** ⚑ `true` where a reader can open a file, so each row is a press. */
   canOpen: boolean
@@ -35,18 +39,33 @@ const emit = defineEmits<{
 }>()
 
 const failure = ref<string | null>(null)
+const documents = usePersonDocuments()
+const documentMeta = (file: PersonDocument): string => {
+  const says = documentSays(file, documents?.shownBy(file) ?? null)
+  const from = props.collection === 'here' ? null : (documents?.from(file) ?? null)
+  return from === null ? says : `${from} · ${says}`
+}
 /** Where a row's file sits when it opens there: a file a question or a person attached. */
-const pathOf = (file: FileRow): string | undefined => ('path' in file ? file.path : undefined)
+const pathOf = (file: FileRow): string | undefined =>
+  'path' in file && !('opens' in file) ? file.path : undefined
 const keyOf = (file: FileRow): string =>
-  'resourceId' in file ? file.resourceId : 'path' in file ? file.path : file.resource
-const nameOf = (file: FileRow): string =>
   'resourceId' in file
+    ? file.resourceId
+    : 'opens' in file
+      ? file.id
+      : 'path' in file
+        ? file.path
+        : file.resource
+const nameOf = (file: FileRow): string =>
+  'title' in file
     ? file.title
     : 'path' in file
       ? (file.name ?? file.path.split(/[\\/]/).at(-1) ?? '')
       : file.name
-const canOpen = (file: FileRow): boolean =>
-  pathOf(file) !== undefined ? props.paths != null : props.canOpen
+const canOpen = (file: FileRow): boolean => {
+  if ('opens' in file) return props.canOpen && file.opens !== 'nowhere'
+  return pathOf(file) !== undefined ? props.paths != null : props.canOpen
+}
 
 // The line under the rows says how the latest press went; an earlier press that ends later says nothing.
 let presses = 0
@@ -76,19 +95,20 @@ const shortTime = localFormat({
   hour12: false,
 })
 
-function formatOf(file: KeptFile): string {
-  if (props.collection === 'library') {
-    if (file.form === 'image') return 'IMG'
-    if (file.form === 'markdown') return 'MD'
-    return file.form?.toUpperCase() ?? '?'
-  }
-  const dot = file.name.lastIndexOf('.')
-  return dot > 0 ? file.name.slice(dot + 1).toUpperCase() : ''
+const KIND_WORD: Readonly<Record<string, string>> = {
+  image: 'IMG',
+  markdown: 'MD',
+  address: 'LINK',
 }
+const KIND_ICON: Readonly<Record<string, string>> = { image: '#i-image', folder: '#i-folder' }
+const kindOf = (file: FileRow): string => ('form' in file && file.form) || ''
+const formatOf = (file: FileRow): string =>
+  KIND_WORD[kindOf(file)] ?? (kindOf(file).toUpperCase() || '?')
 
 const itemHook = computed(() => {
   if (props.collection === 'library') return 'library-file'
-  return props.collection === 'card' ? 'card-file' : 'file-row'
+  if (props.collection === 'documents' || props.collection === 'here') return 'document-row'
+  return 'file-row'
 })
 </script>
 
@@ -112,7 +132,9 @@ const itemHook = computed(() => {
         :data-cy="itemHook"
         :data-document="pathOf(file) === undefined ? keyOf(file) : undefined"
         :data-role="'role' in file ? file.role : undefined"
-        :title="'resourceId' in file ? fileTitleSays(file) : nameOf(file)"
+        :title="
+          'resourceId' in file ? fileTitleSays(file) : 'opens' in file ? file.path : nameOf(file)
+        "
         :aria-label="
           collection === 'library' && 'resourceId' in file
             ? `${fileTitleSays(file)} · ${file.label} · ${addedBySays(file)} · ${fullTime(file.keptAt)}${file.path === undefined ? ` · ${sizeWords(file.bytes)}` : ''}`
@@ -127,7 +149,7 @@ const itemHook = computed(() => {
             aria-hidden="true"
           >
             <svg class="icon">
-              <use :href="'form' in file && file.form === 'image' ? '#i-image' : '#i-file'" />
+              <use :href="KIND_ICON[kindOf(file)] ?? '#i-file'" />
             </svg>
             <span v-if="collection && 'form' in file">{{ formatOf(file) }}</span>
           </span>
@@ -136,8 +158,18 @@ const itemHook = computed(() => {
             ROLE_WORD[file.role]
           }}</span>
         </span>
+        <template v-if="'opens' in file">
+          <span v-if="file.about" class="meta file-about">{{ file.about }}</span>
+          <span class="meta file-meta">{{ documentMeta(file) }}</span>
+          <span
+            v-if="documents?.refused.value?.id === file.id"
+            class="meta file-refused"
+            role="status"
+            >{{ documents.refused.value.why }}</span
+          >
+        </template>
         <span
-          v-if="collection && 'resourceId' in file"
+          v-else-if="collection && 'resourceId' in file"
           class="meta file-meta"
           :title="fullTime(file.keptAt)"
         >
@@ -147,7 +179,7 @@ const itemHook = computed(() => {
             class="kept-time"
             :datetime="new Date(file.keptAt).toISOString()"
             :title="fullTime(file.keptAt)"
-            >{{ collection === 'library' ? shortTime(file.keptAt) : clockTime(file.keptAt) }}</time
+            >{{ shortTime(file.keptAt) }}</time
           >
         </span>
         <span
@@ -250,18 +282,36 @@ const itemHook = computed(() => {
   white-space: nowrap;
 }
 
+.documents .file-row,
+.here .file-row {
+  padding: var(--space-7);
+  gap: var(--space-2);
+}
+
+.here .file-row {
+  padding: var(--space-5);
+}
+
+.documents .file-title,
+.documents .meta,
+.here .file-title,
+.here .meta,
 .library .file-title,
 .library .file-meta,
 .library .extra {
   font-size: var(--type-small);
 }
 
+.documents .meta,
+.here .meta,
 .library .file-meta,
 .extra {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
+.documents .file-title,
+.here .file-title,
 .library .file-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -279,15 +329,11 @@ const itemHook = computed(() => {
   color: var(--muted);
 }
 
-.card .file-tag {
-  padding-inline: var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--accent-mix-12);
-  color: var(--accent-text);
-  font-weight: var(--fw-semibold);
+.file-about {
+  color: var(--text-soft);
 }
 
-.card .file-row {
-  background: var(--accent-mix-5);
+.file-refused {
+  color: var(--danger-text);
 }
 </style>

@@ -282,42 +282,8 @@
   color: var(--success);
 }
 
-/* The Files box: a filter, four tiles, a caption. */
-.files-filter {
-  margin-top: var(--space-4);
-  --search-font-size: var(--type-caption);
-}
-
-.files-why {
-  margin: var(--space-4) 0 0;
-  color: var(--faint);
-  font-size: var(--type-caption);
-}
-
-.recent-files {
+.card-documents {
   max-width: none;
-}
-
-.files-caption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  margin: var(--space-4) 0 0;
-  color: var(--text-soft);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-semibold);
-  gap: var(--space-3);
-}
-
-.files-all {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent-text);
-  cursor: pointer;
-  font-size: var(--type-caption);
-  font-weight: var(--fw-normal);
 }
 
 /* ⚑ The work given to this agent — at the panel's margins, above its plate. The heading and the gap
@@ -340,8 +306,6 @@
 .card-files {
   margin: 0 var(--space-5) var(--space-5);
 }
-
-/* ⚑ **UI-002 · one piece a row**: its label in a column of its own, its files beside it. */
 
 /* ⚑ **One tile per file** — as many to a row as the column holds, never narrower than a name. */
 .tiles {
