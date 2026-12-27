@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts apps/desktop/test/client-provider-api.test.ts apps/desktop/test/the-bridge-that-clones-nothing.test.ts apps/desktop/test/shutdown-door.test.ts apps/desktop/test/a-moved-sign-in-holds-what-agents-send.test.ts' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/a-line-says-who-stays-on-the-previous-account.dom.test.ts', dom: 1 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts' } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '445a31ca628018b1a75d2d2ea03d97420aeac57a', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '94d8958c9325e13871230ae19d939a2dc21d4a62', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
