@@ -82,10 +82,14 @@ describe('the agent card’s popup is named in the app’s words', () => {
         answered: true,
       },
     })
-    const m = mount(SessionDrawer as never, drawerProps({ fromPane: { canOpenDocument: true } }), {
-      width: DRAWER_W_MIN,
-      height: 900,
-    })
+    const m = mount(
+      SessionDrawer as never,
+      drawerProps({ tab: 'changes', fromPane: { canOpenDocument: true } }),
+      {
+        width: DRAWER_W_MIN,
+        height: 900,
+      },
+    )
     await settle()
     m.q('card-files-all').click()
     await settle()
