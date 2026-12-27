@@ -168,33 +168,44 @@ const answer = (gave: number, took: number): WhoCalledWhom => ({
   readAt: Date.now(),
 })
 
-function band(read: WhoCalledWhom, tab: 'open' | 'work' = 'work') {
+function band(read: WhoCalledWhom, tab: 'open' | 'work' = 'work', rowsUnread = 0) {
   screenFacts().update({
     reading: { conversation: META.sessionId, read, answered: true, atWork: null },
   })
   screenFacts().update({ goTo: null })
-  return mount(SessionDrawer as never, drawerProps({ tab, identities: null }), {
-    width: DRAWER_W_MIN,
-    height: 900,
-  })
+  return mount(
+    SessionDrawer as never,
+    drawerProps({
+      tab,
+      identities: null,
+      work: {
+        conversation: META.sessionId,
+        walk: walk<WorkGivenOut>([], 'every-conversation-this-one-gave-work-to', { rowsUnread }),
+        answered: true,
+        at: Date.now(),
+      },
+    }),
+    {
+      width: DRAWER_W_MIN,
+      height: 900,
+    },
+  )
 }
 
 describe('§3 · the band — F-R18a', () => {
-  it('🔴 each list says its own count, under its own heading — never summed', async () => {
-    const m = band(answer(2, 1))
-    await nextTick()
-    expect(said(m.q('cast-given-short'))).toBe(LINE(2))
-    const agent = band(answer(2, 1), 'open')
-    expect(said(agent.q('cast-taken-short'))).toBe(LINE(1))
-    // ⚑ the heading names *here* even though neither list read a row
-    expect(said(m.q('cast-tasks-heading'))).toBe('Assigned by it')
-    // The agent card shows the work given to it as its “Current task”.
-    expect(said(agent.q('cast-taken-heading'))).toBe('Current task')
-    // ⛔ the line sits UNDER its heading, in pixels — a heading below its line names nothing
-    expect(m.q('cast-given-short').getBoundingClientRect().top).toBeGreaterThan(
-      m.q('cast-tasks-heading').getBoundingClientRect().top,
-    )
-  })
+  it.each([2, 3])(
+    'only Given out reports missing assignments when the cast missed %i rows',
+    async (missed) => {
+      const m = band(answer(missed, 1), 'work', 2)
+      await nextTick()
+      expect(said(m.q('work-short'))).toBe(LINE(2))
+      expect(m.all('cast-given-short')).toHaveLength(0)
+      expect(m.all('work-empty')).toHaveLength(0)
+      const agent = band(answer(missed, 1), 'open')
+      expect(said(agent.q('cast-taken-short'))).toBe(LINE(1))
+      expect(said(agent.q('cast-taken-heading'))).toBe('Current task')
+    },
+  )
 
   it('⚑ the control — nothing unread: neither line and neither heading', async () => {
     const m = band(answer(0, 0))

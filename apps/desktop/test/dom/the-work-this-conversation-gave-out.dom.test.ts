@@ -79,6 +79,22 @@ describe('§1 · the strip still fits the column it lives in', () => {
    * the drawer, so 320 is the smallest box the strip is ever laid out in — a fit at 380 would prove
    * nothing about the state a person reaches by narrowing the window.
    */
+  it.each([{ rowsUnread: 1 }, { ledgersSkipped: 1 }])(
+    'keeps known rows but withholds a partial count for %o',
+    async (gap) => {
+      const work = reading([workRow()])
+      const m = mount(
+        Harness,
+        { start: 'work', fit: 'docked', work: { ...work, walk: { ...work.walk, ...gap } } },
+        { width: 380, height: 700 },
+      )
+      await nextTick()
+      expect(m.all('work-row-work_one')).toHaveLength(1)
+      expect(m.all('work-short')).toHaveLength(1)
+      expect(m.all('work-open-count')).toHaveLength(0)
+      expect(m.all('drawer-tab-work-count')).toHaveLength(0)
+    },
+  )
   it('shows a complete multiline condition at narrow width, and distinguishes legacy absence from unread knowledge', async () => {
     const condition = `${'A long fictional result must be recorded. '.repeat(8)}\nA separate check must pass.`
     const show = (row: WorkGivenOut) =>
