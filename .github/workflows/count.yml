@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-providers-screen-samples-only-while-looked-at.dom.test.ts apps/desktop/test/dom/provider-screen-injected-reads.dom.test.ts apps/desktop/test/dom/a-line-says-who-stays-on-the-previous-account.dom.test.ts', dom: 1 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts' } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '95c091f60e8b3f51a91d8b7b9474553540b704ca', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '39af0e32fa402fe37749a3722054424c46e77a27', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
