@@ -108,9 +108,6 @@ it('keeps the chosen width across remounts, including a visit in a smaller windo
 })
 
 it('opens conversation files in one step from a closed header without moving the transcript', async () => {
-  const { m, reading } = await open(1068)
-  const height = reading().height
-  m.unmount()
   const tab = ref<DrawerTab>('open')
   const shown = ref(false)
   const host = defineComponent(
@@ -132,9 +129,12 @@ it('opens conversation files in one step from a closed header without moving the
   const v = mount(host, {}, { width: 1068 })
   await nextTick()
   expect(v.all('session-drawer')).toHaveLength(0)
+  const height = v.q('reading-surface').getBoundingClientRect().height
+  v.q('show-conversation-files').focus()
   v.q('show-conversation-files').click()
   await nextTick()
   expect(v.q('drawer-tab-changes').getAttribute('aria-selected')).toBe('true')
+  expect(document.activeElement).toBe(v.q('drawer-tab-changes'))
   expect(v.q('session-files').checkVisibility()).toBe(true)
   expect(v.all('show-conversation-files')).toHaveLength(0)
   expect(v.q('reading-surface').getBoundingClientRect().height).toBe(height)

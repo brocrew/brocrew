@@ -154,11 +154,24 @@ describe('the agent card lists the files its agent added', () => {
       dialog.querySelector('[data-cy="all-files-search"]')!.closest('label.search-box'),
     ).not.toBeNull()
     const rows = [...dialog.querySelectorAll<HTMLElement>('[data-cy="card-file"]')]
+    expect([...dialog.querySelectorAll('[data-cy="files-task"]')].map(read)).toEqual([
+      'W1.3 · Test the tree after the reset',
+      'W1.3.1 · Test 2 and 5: a helper of your own, and files',
+    ])
     expect(rows.map((row) => row.dataset.document)).toEqual([
       'res_results',
-      'res_input',
       'res_draft',
+      'res_input',
     ])
+    const order = dialog.querySelector<HTMLSelectElement>('[data-cy="all-files-sort"]')!
+    order.value = 'recent'
+    order.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(
+      [...dialog.querySelectorAll<HTMLElement>('[data-cy="card-file"]')].map(
+        (row) => row.dataset.document,
+      ),
+    ).toEqual(['res_results', 'res_input', 'res_draft'])
     expect(read(dialog.querySelector('[data-cy="all-files-count"]')!)).toBe('3 files')
     expect(read(rows[0]!.querySelector('.file-meta')!)).toBe(
       `W1.3 · Ali · ${clockTime(T0 + 14 * MIN)}`,

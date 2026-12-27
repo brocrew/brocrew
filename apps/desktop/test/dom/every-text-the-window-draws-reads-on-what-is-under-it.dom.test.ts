@@ -99,6 +99,8 @@ async function aChangedFileOpen(): Promise<HTMLElement> {
     { width: 1200, height: 820 },
   )
   await settle()
+  await mustPress(m.host, '[data-cy="files-changes"] .fold')
+  await settle()
   await mustPress(m.host, '[data-cy="changes-row-pages/hours.md"]')
   await pause(300)
   return m.host

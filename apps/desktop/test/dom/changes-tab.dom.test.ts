@@ -400,14 +400,7 @@ describe('reports a release let go of are said, not swallowed (299 §2)', () => 
   it('⛔ the pane says how many observations it has stopped holding', async () => {
     const written = record(TWO)
     written.transcript.changes.dropped = 3
-    const m = mount(
-      ConversationPane,
-      paneProps({ record: written, drawerOpen: true, drawerTab: 'changes' }),
-      {
-        width: 1200,
-        height: 820,
-      },
-    )
+    const m = pane([], { record: written })
     await nextTick()
     const said = m.q('changes-released')
     expect(said.textContent).toContain('3 earlier reports')
@@ -446,11 +439,7 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
     // this app ALLOWED without disclosure; there is nothing to name, and nothing is named.
     const written = record([undisclosed('p1')])
     markPermissionAnswered(written.transcript, 'p1', 'allow')
-    const m = mount(
-      ConversationPane,
-      paneProps({ record: written, drawerOpen: true, drawerTab: 'changes' }),
-      { width: 1200, height: 820 },
-    )
+    const m = pane([], { record: written })
     await nextTick()
     const row = m.q('changes-under-disclosed')
     expect(row.textContent).toContain('content not reported')
@@ -488,11 +477,7 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
       const ids = Array.from({ length: count }, (_, i) => `p${i + 1}`)
       const written = record(ids.map((id) => undisclosed(id)))
       for (const id of ids) markPermissionAnswered(written.transcript, id, 'allow')
-      const m = mount(
-        ConversationPane,
-        paneProps({ record: written, drawerOpen: true, drawerTab: 'changes' }),
-        { width: 1200, height: 820 },
-      )
+      const m = pane([], { record: written })
       await nextTick()
       const note = m.q('changes-under-disclosed-note').textContent!.replace(/\s+/g, ' ').trim()
       expect(note, `the sentence at ${count}`).toContain(sentence)
@@ -506,15 +491,7 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
   it('…but a change still waiting on an answer claims nothing at all', async () => {
     // NON-VACUITY, and a correctness claim: a card still frozen has changed nothing YET. Identical
     // setup, one difference — nobody answered it.
-    const m = mount(
-      ConversationPane,
-      paneProps({
-        record: record([undisclosed('p2')]),
-        drawerOpen: true,
-        drawerTab: 'changes',
-      }),
-      { width: 1200, height: 820 },
-    )
+    const m = pane([undisclosed('p2')])
     await nextTick()
     expect(m.all('changes-under-disclosed')).toHaveLength(0)
     expect(m.q('changes-empty')).toBeTruthy()
@@ -659,11 +636,7 @@ describe('what review found on screen, kept red-until-fixed', () => {
     // holding one faceless row and no explanation of why the turn looked bare.
     const written = record([undisclosed('p1')])
     markPermissionAnswered(written.transcript, 'p1', 'allow')
-    const m = mount(
-      ConversationPane,
-      paneProps({ record: written, drawerOpen: true, drawerTab: 'changes' }),
-      { width: 1200, height: 820 },
-    )
+    const m = pane([], { record: written })
     await nextTick()
     expect(m.q('changes-under-disclosed')).toBeTruthy()
     m.q('changes-scope-turn').click()
@@ -672,6 +645,9 @@ describe('what review found on screen, kept red-until-fixed', () => {
     expect(m.q('changes-empty').textContent, 'the turn says it is empty, and why').toContain(
       'No edits in this turn.',
     )
+    m.q('changes-scope-conversation').click()
+    await nextTick()
+    expect(m.q('changes-under-disclosed').checkVisibility()).toBe(true)
     m.unmount()
   })
 })
