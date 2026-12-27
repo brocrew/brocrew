@@ -29,12 +29,11 @@ export interface PanelFromThePane extends FromThePane {
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { sessionPanel, type PanelAsset } from '../lib/session-panel'
+import { sessionPanel } from '../lib/session-panel'
 import type { TranscriptState } from '../lib/transcript'
 import type {
   AgentIdentity,
   CreatedSession,
-  KeptFile,
   ProviderCapabilityMap,
   SetSessionSettingInput,
 } from '../../../shared/runtime-ipc'
@@ -51,7 +50,6 @@ import {
 } from '../lib/working-together'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import AgentCard from './AgentCard.vue'
-import AllFilesDialog from './AllFilesDialog.vue'
 import AllTasksDialog from './AllTasksDialog.vue'
 import ContextDialog from './ContextDialog.vue'
 import OverlayHost from './OverlayHost.vue'
@@ -76,13 +74,6 @@ import AgentState from './AgentState.vue'
  * answer field. Those live on the cards, under the disclosure rules 031/034 wrote for them, and a
  * second set here would be a second code path that has to stay honest about a security decision.
  *
- * ⚠️ **Assets (067) are the one thing here that is not "open", and their row opens rather than
- * navigates.** Both are departures and both are the same departure: an asset is a FILE the session
- * produced, so the thing a reader wants from its row is the file. The rule above is really "a row
- * takes you to the thing it names, and never acts on your behalf" — a viewer is still a way in, and
- * opening one decides nothing. What the panel still does not do is own state: the asset list is
- * projected from the same items the transcript renders, and the overlay it asks for is opened by
- * the surface above, not here.
  */
 const props = defineProps<{
   /** ⚑ What the pane knows for this panel, its card and its dialogs. */
@@ -138,10 +129,6 @@ const props = defineProps<{
   capabilities?: ProviderCapabilityMap | null
   /** ⚑ `false` where no caller can act on a press, so the band draws none (`118`). */
   canOpenConversation?: boolean
-  /** ⚑ **UI-002 · the files the card's agent added** — absent is *not read*. */
-  files?: readonly KeptFile[]
-  /** ⚑ The newest read of {@link files} did not answer — they are the last that did. */
-  filesStale?: boolean
 }>()
 
 const minute = useMinuteClock()
@@ -158,8 +145,6 @@ const capability = computed(() => {
 
 const emit = defineEmits<{
   navigate: [itemId: string]
-  /** Show this file. The panel is the index, not the viewer — the surface above opens it. */
-  openAsset: [asset: PanelAsset]
   /**
    * 🔴 **547 · UI-006 · select that agent** — a chip, the way up or a task line's giver, passed
    * straight up; the act is the screen's one door (`goToTheWork`), which opens the conversation,
@@ -205,9 +190,7 @@ const agent = useAgentPanel({
   named: () => props.fromPane?.named ?? null,
   cast: () => props.cast ?? null,
   identities: () => props.identities ?? null,
-  files: () => props.files ?? null,
   openConversation: (conversation) => emit('openConversation', conversation),
-  openDocument: (resourceId) => emit('openDocument', resourceId),
 })
 // The model and effort on the card open the conversation's model picker; its plan and approval
 // mode beside them ask for a change through the same route the screen carries out.
@@ -288,16 +271,13 @@ const panel = computed(() => sessionPanel(props.state))
       :panel="panel"
       :state="props.state"
       :conversation="props.conversation"
-      :files-stale="props.filesStale"
       :compact-capability="capability?.compact"
       @navigate="(itemId) => emit('navigate', itemId)"
-      @open-asset="(asset) => emit('openAsset', asset)"
       @open-conversation="(conversation) => emit('openConversation', conversation)"
       @open-document="(resourceId) => emit('openDocument', resourceId)"
       @open-book="(profile) => emit('openBook', profile)"
       @compact-now="(intent) => emit('compactNow', intent)"
     />
-    <!-- Use the shared overlay host for All tasks and View all. The card retains current work and four files; popups expose their complete collections. -->
     <OverlayHost
       v-if="agent.tasksDialogOpen.value"
       label="All tasks"
@@ -319,20 +299,6 @@ const panel = computed(() => sessionPanel(props.state))
             emit('openConversation', conversation)
           }
         "
-      />
-    </OverlayHost>
-    <OverlayHost
-      v-if="agent.filesDialogOpen.value"
-      label="All files"
-      @close="agent.filesDialogOpen.value = false"
-    >
-      <AllFilesDialog
-        :files="props.files ?? []"
-        :can-open="props.fromPane?.canOpenDocument ?? false"
-        :query="agent.fileFilter.value"
-        :stale="props.filesStale"
-        @close="agent.filesDialogOpen.value = false"
-        @open-document="(resourceId) => emit('openDocument', resourceId)"
       />
     </OverlayHost>
     <!-- 🔴 **"Context", in a popup** — what the Context tab drew, opened from the card's
