@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm exec vitest run --project desktop apps/desktop/test/a-moved-sign-in-holds-what-agents-send.test.ts apps/desktop/test/provider-limit-status.test.ts apps/desktop/test/a-usage-refusal-keeps-automatic-mail.test.ts' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/provider-limit-live-channel.dom.test.ts apps/desktop/test/dom/provider-limit-status.dom.test.ts', dom: 1 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project desktop apps/desktop/test/a-moved-sign-in-holds-what-agents-send.test.ts apps/desktop/test/provider-limit-status.test.ts apps/desktop/test/a-usage-refusal-keeps-automatic-mail.test.ts apps/desktop/test/provider-limit-facts-share-reads-and-publish-clears.test.ts apps/desktop/test/a-usage-limit-is-named-and-waited-out.test.ts apps/desktop/test/a-reply-and-its-absence.test.ts apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/provider-limit-live-channel.dom.test.ts apps/desktop/test/dom/provider-limit-status.dom.test.ts', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '254b226e023010705ee7e01d9b7c1805268eb133', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '7cd0921f333f7cf230e67ad3577d66894e95e874', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
