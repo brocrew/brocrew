@@ -163,7 +163,6 @@ export function useTaskTree(source: {
     void refresh(patient)
   }
 
-
   watch(source.of, () => {
     wanted.clear()
     levels.value = new Map()
