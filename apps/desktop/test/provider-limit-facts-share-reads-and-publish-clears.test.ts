@@ -243,6 +243,43 @@ describe('provider facts use existing reads and existing live carriers', () => {
     rmSync(directory, { recursive: true, force: true })
   })
 
+  /** Starts over with agents whose programs name this account; gives the lives the app has kept. */
+  async function agentsWithAnAccount(
+    withReader: boolean,
+    account: () => { email: string } | undefined,
+  ) {
+    await host.closeAll()
+    let kept = NO_CUTS_KEPT
+    let accounts: KeptAccounts = {}
+    const issued = new FakeProviderSessions()
+    host = anotherHost(withReader, {
+      createRuntime: (provider) => {
+        const runtime = new ProviderDouble(provider, handles, issued, anOpenGate())
+        const start = runtime.start.bind(runtime)
+        vi.spyOn(runtime, 'start').mockImplementation(async (options) => {
+          const handle = await start(options)
+          Object.defineProperty(handle, 'account', { value: account })
+          return handle
+        })
+        return runtime
+      },
+      turnsTheAppCut: {
+        read: () => kept,
+        write: (value) => {
+          kept = value
+        },
+      },
+      accountsKept: {
+        read: () => accounts,
+        write: (value) => {
+          accounts = value
+        },
+      },
+      accountWaitMs: 1000,
+    })
+    return () => kept.lives
+  }
+
   async function live(approvalMode: 'ask' | 'auto' = 'ask') {
     const created = await host.createSession(
       { provider: 'claude', approvalMode, cwd: directory },
@@ -270,37 +307,14 @@ describe('provider facts use existing reads and existing live carriers', () => {
       .filter((row) => row.conversation === id)
       .at(-1)
 
+  const stoppedAtItsLimit = (resetsAt: number | null) => ({
+    providerBlockStatus: 'current',
+    providerBlock: { provider: 'claude', resetsAt },
+  })
+
   it('does not promote a worker snapshot after its captured launch identity resolves', async () => {
-    await host.closeAll()
     const account: { current: { email: string } | undefined } = { current: undefined }
-    let kept = NO_CUTS_KEPT
-    let accounts: KeptAccounts = {}
-    const issued = new FakeProviderSessions()
-    host = anotherHost(true, {
-      createRuntime: (provider) => {
-        const runtime = new ProviderDouble(provider, handles, issued, anOpenGate())
-        const start = runtime.start.bind(runtime)
-        vi.spyOn(runtime, 'start').mockImplementation(async (options) => {
-          const handle = await start(options)
-          Object.defineProperty(handle, 'account', { value: () => account.current })
-          return handle
-        })
-        return runtime
-      },
-      turnsTheAppCut: {
-        read: () => kept,
-        write: (value) => {
-          kept = value
-        },
-      },
-      accountsKept: {
-        read: () => accounts,
-        write: (value) => {
-          accounts = value
-        },
-      },
-      accountWaitMs: 1000,
-    })
+    const lives = await agentsWithAnAccount(true, () => account.current)
     const a = await live()
     host.resumableSessions()
     await eventually(() => native?.calls.length === 1)
@@ -314,7 +328,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
     )
     const before = sample()!
     account.current = { email: 'fern@example.test' }
-    await eventually(() => kept.lives[a.id]?.identity !== undefined)
+    await eventually(() => lives()[a.id]?.identity !== undefined)
     const after = sample()!
     expect(after.totalChanges).toBe(before.totalChanges)
     expect(after.dataVersion).toBe(before.dataVersion)
@@ -408,9 +422,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
     a.handle.simulateError(UNKNOWN, false)
     await eventually(() => window.messages.some((row) => row.event.type === 'error'))
     await drain()
-    expect(boundary.providerBlockDisclosure(a.id, 'claude')).toMatchObject({
-      providerBlockStatus: 'unavailable',
-    })
+    expect(boundary.providerBlockDisclosure(a.id, 'claude')).toMatchObject(stoppedAtItsLimit(null))
   })
 
   it('publishes an own unknown stop after an existing poll, and never borrows it for another idle conversation', async () => {
@@ -424,7 +436,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
     )
     await drain()
     expect(reads).not.toHaveBeenCalled()
-    expect(latest(a.id)).toMatchObject({ providerBlockStatus: 'unavailable' })
+    expect(latest(a.id)).toMatchObject(stoppedAtItsLimit(null))
     host.limitsForAPerson()
     await drain()
     expect(reads).toHaveBeenCalledTimes(1)
@@ -465,9 +477,151 @@ describe('provider facts use existing reads and existing live carriers', () => {
     await drain()
     expect(moved.mock.calls.some(([id]) => id === a.id)).toBe(true)
     expect(moved.mock.calls.filter(([id]) => id === b.id)).toHaveLength(0)
-    expect(latest(a.id)?.providerBlockStatus).toBe('unavailable')
+    expect(latest(a.id)).toMatchObject(stoppedAtItsLimit(null))
     expect(latest(b.id)).toMatchObject({ providerBlockStatus: 'current', providerBlock: null })
   })
+
+  it.each([
+    ['named', 60_000],
+    ['not named', null],
+  ])(
+    'says a conversation stopped at its limit, with an end %s, until the limits are read or cannot be',
+    async (_which, lasts) => {
+      const a = await live()
+      const other = await live('auto')
+      clock++
+      const end = lasts === null ? null : clock + lasts
+      const said = end === null ? UNKNOWN : `${UNKNOWN}; resets ${new Date(end).toISOString()}`
+      a.handle.simulateError(said, false)
+      await eventually(() => window.messages.some((row) => row.event.type === 'error'))
+      await drain()
+      expect(latest(a.id)).toMatchObject(stoppedAtItsLimit(end))
+      expect(phase(a.id)).toMatchObject(stoppedAtItsLimit(end))
+
+      host.limitsForAPerson()
+      await drain()
+      expect(latest(a.id)).toMatchObject(stoppedAtItsLimit(end))
+
+      // Something else happened to another agent: what was read no longer counts, what was said here does.
+      other.handle.simulateError('fictional unrelated diagnostic', false)
+      await drain()
+      expect(latest(a.id)).toMatchObject(stoppedAtItsLimit(end))
+      expect(phase(a.id)).toMatchObject(stoppedAtItsLimit(end))
+
+      vi.spyOn(store, 'providerLimitsSeen').mockImplementationOnce(() => {
+        throw new Error('fictional unread ledger')
+      })
+      expect(() => host.limitsForAPerson()).toThrow('fictional unread ledger')
+      await drain()
+      expect(latest(a.id)?.providerBlockStatus).toBe('unavailable')
+      expect(phase(a.id)?.providerBlockStatus).toBe('unavailable')
+    },
+  )
+
+  it('goes on saying it for a message that was refused without an end, as that message does', async () => {
+    const a = await live()
+    const other = await live('auto')
+    clock++
+    a.handle.holdNextTurn()
+    expect(
+      (await host.queueMessage(a.id, 'fictional automatic news', THE_APP_ITSELF)).outcome,
+    ).toBe('sent')
+    const { machine } = a.handle as unknown as {
+      machine: { completeTurn(how: 'failed', said: string, limit: object): void }
+    }
+    machine.completeTurn('failed', 'fictional refusal', {
+      provider: 'claude',
+      window: 'fictional-usage',
+    })
+    const refused = {
+      ...stoppedAtItsLimit(null),
+      queued: [
+        {
+          holdReasonStatus: 'current',
+          holdReason: { is: 'provider-limit', provider: 'claude', resetsAt: null },
+        },
+      ],
+    }
+    await eventually(() => latest(a.id)?.queued?.length === 1)
+    await drain()
+    expect(latest(a.id)).toMatchObject(refused)
+
+    // Whose account the other one uses is not known, so its turn does not send the message.
+    clock++
+    await host.send(other.id, 'fictional other work', window)
+    await eventually(() =>
+      window.messages.some((row) => row.sessionId === other.id && row.event.type === 'turn'),
+    )
+    await drain()
+    expect(latest(a.id)).toMatchObject(refused)
+    expect(phase(a.id)).toMatchObject(stoppedAtItsLimit(null))
+  })
+
+  it('no longer says a conversation stopped at its limit once its account has taken work again', async () => {
+    const a = await live()
+    const other = await live('auto')
+    clock++
+    a.handle.simulateError(UNKNOWN, false)
+    await eventually(() => window.messages.some((row) => row.event.type === 'error'))
+    await drain()
+    expect(phase(a.id)).toMatchObject(stoppedAtItsLimit(null))
+    clock++
+    await host.send(other.id, 'fictional other work', window)
+    await eventually(() =>
+      window.messages.some((row) => row.sessionId === other.id && row.event.type === 'turn'),
+    )
+    await drain()
+    const noLimit = { providerBlockStatus: 'current', providerBlock: null }
+    expect(latest(a.id)).toMatchObject(noLimit)
+    expect(phase(a.id)).toMatchObject(noLimit)
+  })
+
+  it.each([
+    ['whose account is known', { email: 'fern@example.test' }],
+    ['whose account is not known', undefined],
+  ])(
+    'goes on naming the limit that holds a message for an agent %s, until it goes in',
+    async (_which, account) => {
+      const lives = await agentsWithAnAccount(false, () => account)
+      const a = await live()
+      const other = await live('auto')
+      if (account !== undefined) await eventually(() => (lives()[a.id]?.identity ?? null) !== null)
+      clock++
+      a.handle.simulateError(`${UNKNOWN}; resets ${new Date(clock + 60_000).toISOString()}`, false)
+      await eventually(() => window.messages.some((row) => row.event.type === 'error'))
+      const names = {
+        holdReasonStatus: 'current',
+        holdReason: { is: 'provider-limit', provider: 'claude', resetsAt: clock + 60_000 },
+      }
+      expect(
+        (await host.queueMessage(a.id, 'fictional automatic news', THE_APP_ITSELF)).outcome,
+      ).toBe('queued')
+      await drain()
+      expect(latest(a.id)?.queued?.[0]).toMatchObject(names)
+      expect(latest(a.id)).toMatchObject(stoppedAtItsLimit(names.holdReason.resetsAt))
+      expect(phase(a.id)).toMatchObject(stoppedAtItsLimit(names.holdReason.resetsAt))
+
+      clock++
+      await host.send(other.id, 'fictional other work', window)
+      await eventually(() =>
+        window.messages.some((row) => row.sessionId === other.id && row.event.type === 'turn'),
+      )
+      await drain()
+      expect(latest(a.id)?.queued?.[0]).toMatchObject(names)
+      expect(latest(a.id)).toMatchObject(stoppedAtItsLimit(names.holdReason.resetsAt))
+      expect(phase(a.id)).toMatchObject(stoppedAtItsLimit(names.holdReason.resetsAt))
+
+      // The limits are read again, and that turn counts as work taken: the message waits all the same.
+      expect(host['limitHold'].theResetItWaitsFor('claude')).toBeNull()
+      await drain()
+      expect(latest(a.id)?.queued?.[0]).toMatchObject(names)
+      expect(latest(a.id)).toMatchObject(stoppedAtItsLimit(names.holdReason.resetsAt))
+      expect(phase(a.id)).toMatchObject(stoppedAtItsLimit(names.holdReason.resetsAt))
+
+      host['limitHold'].lookAtTheLimitAgain('claude')
+      await eventually(() => latest(a.id)?.queued?.length === 0)
+    },
+  )
 
   it('reports the actual finite policy hold, preserves message IDs, and clears availability without a queue change', async () => {
     const a = await live()
@@ -489,8 +643,8 @@ describe('provider facts use existing reads and existing live carriers', () => {
     })
     expect(() => host.limitsForAPerson()).toThrow('fictional unread ledger')
     await drain()
-    expect(latest(a.id)?.queued?.[0]).toMatchObject({ id, holdReasonStatus: 'unavailable' })
-    expect(latest(a.id)?.queued?.[0]).not.toHaveProperty('holdReason')
+    expect(latest(a.id)).toMatchObject(stoppedAtItsLimit(clock + 60_000))
+    expect(latest(a.id)?.queued).toEqual(before)
     expect(reads).toHaveBeenCalledTimes(1)
     reads.mockRestore()
     expect(host.whyWhatIsHeldWaits(a.id)).toContain('limit')
