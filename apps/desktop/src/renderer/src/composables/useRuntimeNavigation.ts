@@ -281,6 +281,7 @@ export function useRuntimeNavigation({
     away: 'Recent activity',
     new: 'New conversation',
     sessions: 'All conversations',
+    files: 'Files',
     team: 'Team',
     settings: 'Settings',
   }
