@@ -92,13 +92,14 @@ export function limitDrawerWidth(
 /** Keep a chosen width through a temporary squeeze. Until the first drag, let the pane decide. */
 export function drawerSize(available: number, preferred?: number, away = false) {
   const fit = drawerFit(available)
-  const tight = available < DRAWER_W_MIN + HEADER_MIN
+  const header = away ? 436 : HEADER_MIN
+  const tight = available < DRAWER_W_MIN + header
   const room = fit === 'docked' ? TRANSCRIPT_MIN : tight ? 0 : HEADER_MIN
   const max = Math.min(DRAWER_W_MAX, Math.floor(available - room))
   const min = Math.min(DRAWER_W_MIN, max)
   const ideal = preferred ?? available - TRANSCRIPT_COMFORT
   const width = limitDrawerWidth(ideal, { min, max })
-  const belowHeader = tight || (away && available - width < 436)
+  const belowHeader = available - width < header
   return { fit, belowHeader, min, max, width }
 }
 
