@@ -40,6 +40,7 @@ describe('an OpenCode turn after the app closes', () => {
 
   const open = () => scratch.host({
     store: createSessionStore(scratch.db, () => clock++, undefined, theFirstFreeName),
+    statesMoved: () => {},
     records: [{
       id: 'opencode:rye', provider: 'opencode', name: 'Rye', authMethod: 'api-key',
       credentialSource: 'provider-api-key', enabled: true, baseUrl,
@@ -57,9 +58,11 @@ describe('an OpenCode turn after the app closes', () => {
     (one) => one.method === 'session/prompt',
   )
 
-  it.each(['quit', 'crash'] as const)(
-    'continues once after a %s, with a waiting message sent once',
-    async (how) => {
+  it.each([
+    ['quit', false], ['quit', true], ['crash', false], ['crash', true],
+  ] as const)(
+    'continues once after a %s, waiting message: %s',
+    async (how, waiting) => {
       const host = open()
       const { sessionId: id } = await host.createSession({
         provider: 'opencode', connectionId: 'opencode:rye', model: 'small-model',
@@ -72,7 +75,7 @@ describe('an OpenCode turn after the app closes', () => {
         sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Counting' },
       })
       await expect.poll(() => scratch.store.theOpenTurn(id)).not.toBeNull()
-      await host.queueMessage(id, 'Then count the oats.', window)
+      if (waiting) await host.queueMessage(id, 'Then count the oats.', window)
       if (how === 'quit') {
         await host.closeAll()
         expect(turnsTheAppCutIn(scratch.db).read().cuts[id]?.state).toBe('pending')
@@ -80,15 +83,20 @@ describe('an OpenCode turn after the app closes', () => {
       clock += 5 * 60_000
       const reopened = open()
       await reopened.listConversations()
-      await expect.poll(() => turnsTheAppCutIn(scratch.db).read().cuts[id]?.state).toBe('sent')
-      await expect.poll(() => programs.length).toBe(2)
+      await expect.poll(() => ({
+        programs: programs.length,
+        cut: turnsTheAppCutIn(scratch.db).read().cuts[id]?.state,
+      })).toMatchObject({ programs: 2 })
       const second = programs[1]!
       await expect.poll(() => prompts(second).length).toBe(1)
       second.prompt!.resolve({ stopReason: 'end_turn' })
+      await expect.poll(() => turnsTheAppCutIn(scratch.db).read().cuts[id]?.state).toBe('sent')
       await expect.poll(() => scratch.store.messagesWaitingIn(id)).toEqual([])
       const words = prompts(second).map((one) => JSON.stringify(one.params))
-      expect(words.join('\n')).toContain('Then count the oats.')
-      expect(words.join('\n').split('Then count the oats.')).toHaveLength(2)
+      if (waiting) {
+        expect(words.join('\n')).toContain('Then count the oats.')
+        expect(words.join('\n').split('Then count the oats.')).toHaveLength(2)
+      }
       expect(scratch.store.events(id).filter(({ event }) =>
         event.type === 'user_turn' && event.text === 'Count the rye.',
       )).toHaveLength(1)
