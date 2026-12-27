@@ -269,21 +269,22 @@ watch(
   { flush: 'post' },
 )
 
-/** A card the keyboard reaches outside the view is brought into it. */
+/** A control the keyboard reaches outside the view is brought into it. */
 function bringIntoView(event: FocusEvent): void {
   const at = event.target as HTMLElement
-  const node = at.closest<HTMLElement>('.vue-flow__node')
   const view = at.closest('.vue-flow')
-  if (!node || !view || !at.matches(':focus-visible')) return
-  const box = at.getBoundingClientRect()
-  const seen = view.getBoundingClientRect()
-  const inside = box.left >= seen.left && box.right <= seen.right
-  if (inside && box.top >= seen.top && box.bottom <= seen.bottom) return
-  const placedNode = nodes.value.find((one) => one.id === node.dataset.id)
-  if (!placedNode) return
-  const { x, y, width, height } = boxOf(placedNode)
-  const { zoom } = flow.viewport.value
-  byHand(() => flow.setCenter(x + width / 2, y + height / 2, { zoom }))
+  if (!view || !at.closest('.vue-flow__node') || !at.matches(':focus-visible')) return
+  // A frame later: an opened group scrolls its own list to it first.
+  requestAnimationFrame(() => {
+    if (document.activeElement !== at) return
+    const box = at.getBoundingClientRect()
+    const seen = view.getBoundingClientRect()
+    const inside = box.left >= seen.left && box.right <= seen.right
+    if (inside && box.top >= seen.top && box.bottom <= seen.bottom) return
+    const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+    const there = flow.screenToFlowCoordinate(middle)
+    byHand(() => flow.setCenter(there.x, there.y, { zoom: flow.viewport.value.zoom }))
+  })
 }
 
 /** A press on the zoom buttons or Fit: from then on the view is the person's. */

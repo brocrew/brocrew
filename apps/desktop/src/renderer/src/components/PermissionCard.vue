@@ -44,6 +44,7 @@ import { whoAnsweredIt } from '../../../shared/who-did-it'
 import type { RequestDraft, TakenWithoutThisWindow } from '../lib/session-record'
 import type { PermissionItem, PermissionOutcome, TranscriptItem } from '../lib/transcript'
 import { escaped } from '../lib/named-in-a-reply'
+import { useFocusKept } from '../composables/useFocusKept'
 import { usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 import { useRoomForAQuestion } from '../composables/useRoomForAQuestion'
 import AskedFileLines from './AskedFileLines.vue'
@@ -304,6 +305,8 @@ const persistenceSaid = computed(() =>
 const sent = computed(() =>
   props.queueOutcomes === undefined ? draft.value.sent : props.queueSent,
 )
+// A refused answer gives its buttons back, and the focus with them.
+useFocusKept(() => sent.value === true)
 
 /**
  * Answered cards collapse to their summary line; the expanded body is the same markup as the

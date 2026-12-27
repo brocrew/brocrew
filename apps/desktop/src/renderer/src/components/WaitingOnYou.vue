@@ -475,6 +475,7 @@ useFocusThatStays(() => page.value, '.one-card')
             v-for="one in drawn[pill.id]"
             :key="`${one.from}:${one.key}`"
             class="one-card"
+            tabindex="-1"
             :data-at="one.at ?? ''"
           >
             <WaitingCard
@@ -494,6 +495,12 @@ useFocusThatStays(() => page.value, '.one-card')
 </template>
 
 <style scoped>
+/* The keyboard is left on the card itself when what it was on has gone. */
+.one-card:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
 .page-head {
   flex: 0 0 auto;
   padding: var(--space-9) var(--space-12) var(--space-8);
