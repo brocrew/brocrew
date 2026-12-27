@@ -40,6 +40,8 @@ interface ProviderLimitReadsHost {
   startsInFlight(): Map<string, Promise<string>>
   arrivals(): Map<string, Promise<void>>
   now(): number
+  /** Whether the person paused every conversation. */
+  paused(): boolean
   providerLimitEpoch: number
   providerLimitExpiry: ReturnType<typeof setTimeout> | null
   forAPerson<T>(name: string, compose: () => T, complete?: (value: T) => boolean): T
@@ -302,7 +304,11 @@ export class ProviderLimitReads {
             : this.host
                 .providerLimitFacts()
                 .hold(session.provider, person, now, this.host.limitAccountOf(session.id, now))
-        const held = signIn === null ? row : { ...row, waitsForItsSignIn: signIn }
+        const held = {
+          ...row,
+          ...(this.host.paused() ? { paused: true as const } : {}),
+          ...(signIn === null ? {} : { waitsForItsSignIn: signIn }),
+        }
         // Its provider refused it for a limit without saying when that ends.
         if (refused.has(row.id)) return { ...held, ...limitUntil(null) }
         if (person === false && heldUntil !== undefined)

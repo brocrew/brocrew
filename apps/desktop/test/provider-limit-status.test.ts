@@ -88,6 +88,11 @@ describe('Only current host facts say a conversation stopped for its limit', () 
     expect(messageLimitDisplay({ ...queued, holdReasonStatus: 'unavailable' }, NOW)).toBeNull()
   })
 
+  it('a message the pause holds says so, whatever else it would wait for', () => {
+    const held = { ...queued, paused: true as const, waitsForItsSignIn: 'a-person' as const }
+    expect(messageLimitDisplay(held, NOW)?.word).toBe('not sent · paused')
+  })
+
   it('a message held for a changed sign-in says what that waits for, before any limit', () => {
     const said = (waitsForItsSignIn: SignInWait) =>
       messageLimitDisplay({ ...queued, waitsForItsSignIn }, NOW)?.word

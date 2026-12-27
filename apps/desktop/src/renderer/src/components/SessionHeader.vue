@@ -243,7 +243,7 @@ const panelToggleName = computed(() =>
           data-cy="agent-standing"
         >
           <span v-if="compactNavigation && props.agentName" class="header-agent-name">
-            {{ props.agentName }} ·
+            {{ [identity?.address, props.agentName].filter(Boolean).join(' · ') }} ·
           </span>
           <MarkdownWords
             v-if="

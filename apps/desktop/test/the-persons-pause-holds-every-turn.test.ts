@@ -134,6 +134,13 @@ describe('the person’s pause holds every turn', () => {
     return sessionId
   }
 
+  /** Whether the window is told that the pause holds each message, as last said. */
+  const saidPaused = (sessionId: string): (true | undefined)[] | undefined =>
+    window.livenessMessages
+      .filter((message) => message.sessionId === sessionId)
+      .at(-1)
+      ?.liveness.queued?.map((held) => held.paused)
+
   /** A few turns of the event loop: long enough for anything let through to start. */
   const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -175,6 +182,7 @@ describe('the person’s pause holds every turn', () => {
     expect(waiting(busy)).toEqual(['a note from the app', 'the person’s queued words'])
     expect(turnsOf(idle)).toEqual([])
     expect(waiting(idle)).toEqual(['words sent to a free conversation'])
+    expect([saidPaused(busy), saidPaused(idle)]).toEqual([[true, true], [true]])
 
     expect(await host.pause('resume', window)).toBe(false)
     await waitFor(() => turnsOf(busy).length === 2, 'what waited sent')
@@ -184,6 +192,17 @@ describe('the person’s pause holds every turn', () => {
       sent.indexOf('the person’s queued words'),
     )
     expect(turnsOf(idle)[0]).toContain('words sent to a free conversation')
+  })
+
+  it('a message behind a running turn no longer says it is paused once the pause is lifted', async () => {
+    const host = buildHost()
+    const busy = await aRunningTurn(host)
+    await host.pause('pause', window)
+    await host.queueMessage(busy, 'words behind the turn', window)
+    await waitFor(() => saidPaused(busy)?.[0] === true, 'the message says it is paused')
+    await host.pause('resume', window)
+    await waitFor(() => saidPaused(busy)?.length === 1 && !saidPaused(busy)![0], 'it says so no more')
+    expect(waiting(busy)).toEqual(['words behind the turn'])
   })
 
   it('Stop now interrupts every running turn and holds what comes after', async () => {

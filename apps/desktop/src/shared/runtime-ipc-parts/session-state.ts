@@ -190,6 +190,8 @@ export interface QueuedMessageDisclosure {
   /** An additional provider hold on these words; a person's own words are exempt. */
   readonly holdReason?: ProviderLimitHoldReason | null
   readonly holdReasonStatus?: 'current' | 'unavailable'
+  /** Held while the person's pause over every conversation is on; it goes once that is lifted. */
+  readonly paused?: true
   /** Held until a model or effort pick has been applied. */
   readonly waitsForAPick?: PickOnItsWay
   /** Held until the conversation is reopened on a changed sign-in, and what that waits for. */

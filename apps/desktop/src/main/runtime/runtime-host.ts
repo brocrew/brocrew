@@ -3375,6 +3375,7 @@ export class RuntimeHost implements LiveHost {
         this.workspaceAnswers.forAPerson(name, compose, complete),
       instructionAsksNow: () => this.instructionAsksNow(),
       isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
+      paused: () => this.everythingPaused.paused,
       whatItsSignInWaitsFor: (session) => this.waitsStaleAndLevels.whatItsSignInWaitsFor(session),
       limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
       limitAccountSnapshot: () => this.limitHold.limitAccountSnapshot(),
@@ -5599,9 +5600,8 @@ export class RuntimeHost implements LiveHost {
         this.ledgerWrites.writeIntoItsLedger(id, { type: 'user_command', command: 'closed' })
       else this.noteUserCommand(id, 'closed', by)
     },
-    release: (id) => this.limitHold.deliverReleasedUsageMail(id),
-    compactBeforeTheNextInput: (session) =>
-      this.compactionRequests.compactBeforeTheNextInput(session),
+    release: (id) => this.limitHold.releasedFromThePause(id),
+    compactBeforeTheNextInput: (...one) => this.compactionRequests.compactBeforeTheNextInput(...one),
     endProviderReads: () => this.launches.endWhatNoConversationHolds(),
   })
 

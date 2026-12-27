@@ -204,6 +204,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
 
       await paste(picture.toString('base64'))
       await phone.locator('[data-cy="attached-file"]').waitFor()
+      // It lies outside the agent's folder, as every file from a phone does.
+      const outside = phone.locator('[data-cy="attached-outside"]')
+      expect([await outside.count(), await outside.isVisible()]).toEqual([1, false])
       expect(await refused.count()).toBe(0)
       await phone.locator('[data-cy="send-prompt"]').click()
       await expect.poll(() => send.mock.calls.length).toBe(1)

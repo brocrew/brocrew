@@ -349,6 +349,12 @@ export class ProviderLimitHold {
     return released
   }
 
+  /** The pause is lifted: what it held goes, and what still waits says for what. */
+  releasedFromThePause(sessionId: string): void {
+    this.deliverReleasedUsageMail(sessionId)
+    this.host.providerLimitReads().publishProviderLimitFactsSoon(sessionId)
+  }
+
   deliverReleasedUsageMail(sessionId: string): void {
     const session = this.host.slots().get(sessionId)?.session
     if (session == null) this.host.startToSendWhatItHeld(sessionId)
