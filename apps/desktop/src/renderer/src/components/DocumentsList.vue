@@ -25,7 +25,7 @@ const here = inject(SHOWN_FILES, null)
 const all = computed(() => files?.documents.value ?? [])
 useFilesVisit(
   () => props.active && files?.documents.value != null,
-  (leaving) => files?.attention.seen(leaving),
+  (interacted) => files?.attention.seen(interacted),
 )
 /** The one conversation whose files are listed; null for every one. */
 const from = ref<string | null>(null)
