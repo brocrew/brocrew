@@ -42,7 +42,7 @@ interface HeldQueueHost {
   /** Emergency stop is still to close it on its server: words go to its next program. */
   isToBeClosedThere(sessionId: string): boolean
   /** Whether a close is the last thing asked of it, with no words since. */
-  wasClosedSinceItsWords(sessionId: string): boolean
+  wasClosedSinceItsWords(sessionId: string, itAlone?: boolean): boolean
   anEarlierPressIsUnsettled(conversation: string, pressed: PressStamp): boolean
   aContinuationLetGo(conversation: string, noticeId: string, why: NotContinuedBecause): void
   aServiceBrief(session: HostedSession, queued: QueuedMessage): boolean
@@ -333,10 +333,21 @@ export class HeldQueue {
   }
 
   /** Whether a person stopped or closed it, and no words of anybody have reached it since. */
-  aPersonEndedItSinceItsWords(sessionId: string): boolean {
+  private aPersonEndedItSinceItsWords(sessionId: string): boolean {
     return (
       noWordsSinceAPersonsStop(this.deps.store, sessionId) ||
       this.host.wasClosedSinceItsWords(sessionId)
+    )
+  }
+
+  /**
+   * Whether a person stopped or closed it alone, not by Stop now or Emergency stop, and nobody has
+   * written to it since. `written` is when the newest words that wait for it were.
+   */
+  aPersonEndedItAlone(sessionId: string, written: number): boolean {
+    return (
+      noWordsSinceAPersonsStop(this.deps.store, sessionId, 'of-it-alone', written) ||
+      this.host.wasClosedSinceItsWords(sessionId, true)
     )
   }
 

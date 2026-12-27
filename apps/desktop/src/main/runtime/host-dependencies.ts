@@ -56,8 +56,14 @@ import type { KeptCuts } from '../turns-the-app-cut-file'
 /** The seams the host is built on — all injected, so the whole host runs against `FakeRuntime`. */
 /** Where the person's pause is kept, so it is still on after a restart. */
 export interface PauseKept {
-  read(): boolean
-  write(paused: boolean): void
+  read(): PauseNow
+  write(now: PauseNow): void
+}
+
+/** `since`: when the person pressed the pause that is on. A pause an older version kept has none. */
+export interface PauseNow {
+  readonly paused: boolean
+  readonly since?: number
 }
 
 /** Where a deleted conversation may still run: its server, and the number it has there. */

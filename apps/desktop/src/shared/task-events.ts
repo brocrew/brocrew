@@ -208,6 +208,8 @@ export interface WorkInterruptedEvent {
    * malformed.
    */
   agentProfile?: string
+  /** A person's Stop now or Emergency stop, for every agent: what waits here goes after Resume. */
+  everyAgent?: true
 }
 
 /**

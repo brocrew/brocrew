@@ -1,11 +1,11 @@
-import { type Caller } from '../conversation-caller'
+import { ofEveryAgent, type Caller } from '../conversation-caller'
 import type { PauseAct } from '../../../shared/runtime-ipc'
-import type { PauseKept } from '../host-dependencies'
+import type { PauseKept, PauseNow } from '../host-dependencies'
 import type { HostedSession } from './hosted-session'
 import type { SessionSlot } from './session-slot'
 
 /** A pause kept nowhere: off at every start. */
-export const NOT_KEPT: PauseKept = { read: () => false, write: () => {} }
+export const NOT_KEPT: PauseKept = { read: () => ({ paused: false }), write: () => {} }
 
 const inATurn = (session: HostedSession | null): boolean =>
   ['working', 'waiting_permission'].includes(session?.handle.status() ?? 'idle')
@@ -45,7 +45,7 @@ interface EverythingPausedHost {
  * end what would go on by itself after a sign-in change, whenever Resume is pressed.
  */
 export class EverythingPaused {
-  private on: boolean | undefined
+  private current: PauseNow | undefined
   /** The carry-ons after a sign-in change that would start by themselves, kept for Resume. */
   private readonly forResume: { readonly ends: () => void; readonly start: () => unknown }[] = []
   /** When a person last pressed Stop now or Emergency stop. */
@@ -56,8 +56,17 @@ export class EverythingPaused {
     private readonly host: EverythingPausedHost,
   ) {}
 
+  private get pause(): PauseNow {
+    return (this.current ??= this.kept().read())
+  }
+
   get paused(): boolean {
-    return (this.on ??= this.kept().read())
+    return this.pause.paused
+  }
+
+  /** When the pause that is on began, whichever run of the app that was. */
+  get since(): number | undefined {
+    return this.paused ? this.pause.since : undefined
   }
 
   /**
@@ -75,7 +84,8 @@ export class EverythingPaused {
   }
 
   /** Does what the person pressed, and answers whether the pause is on. */
-  async act(act: PauseAct, by: Caller): Promise<boolean> {
+  async act(act: PauseAct, person: Caller): Promise<boolean> {
+    const by = ofEveryAgent(person)
     if (act !== 'read') this.set(act !== 'resume')
     if (act === 'stopTurns' || act === 'endProcesses') {
       if (act === 'endProcesses') this.host.endProviderReads()
@@ -120,8 +130,9 @@ export class EverythingPaused {
 
   private set(paused: boolean): void {
     if (paused === this.paused) return
-    this.kept().write(paused)
-    this.on = paused
+    const now: PauseNow = paused ? { paused, since: this.host.now() } : { paused }
+    this.kept().write(now)
+    this.current = now
     if (paused) return
     for (const { start } of this.forResume.splice(0)) start()
     for (const { session } of this.host.slots().values()) {

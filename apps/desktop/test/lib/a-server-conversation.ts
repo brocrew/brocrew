@@ -165,6 +165,7 @@ export function fixture(
       RuntimeHostDeps,
       | 'announce'
       | 'leftOnServers'
+      | 'pause'
       | 'readPromptSkills'
       | 'readSavedMethodsFor'
       | 'statesMoved'

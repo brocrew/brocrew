@@ -170,6 +170,13 @@ export interface AskToStop extends StopAsker {
 }
 
 /**
+ * Which asks to stop a read takes, all of them without one: a stop's own rows, not a cancelled card;
+ * or those that hold back what waits in the conversation: not a Stop now or Emergency stop, and not a
+ * Stop and send.
+ */
+export type StopsRead = 'work_interrupted' | 'of-it-alone'
+
+/**
  * The last closed turn, never the running one; since says whether a newer turn is running, so a
  * past ending is not read as the current state.
  */

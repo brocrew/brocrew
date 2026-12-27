@@ -222,6 +222,7 @@ import {
   THE_APP_ITSELF,
   whoDidIt,
   agentCallerId,
+  everyAgentIn,
   sessionSpeakingAs,
   type RuntimeEventSink,
   type CallerIdentity,
@@ -1674,7 +1675,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly startupAfterRestart = new StartupAfterRestart(() => this.deps, {
     aCutToContinue: (...args) => this.restartCuts.aCutToContinue(...args),
-    aPersonEndedItSinceItsWords: (id) => this.heldQueue.aPersonEndedItSinceItsWords(id),
+    aPersonEndedItAlone: (...args) => this.heldQueue.aPersonEndedItAlone(...args),
     aPacedStartEnded: (...args) => this.restartCuts.aPacedStartEnded(...args),
     aStoppedConversation: (...args) => this.resuming.aStoppedConversation(...args),
     continueOnItsLife: (...args) => this.cutTurnContinuations.continueOnItsLife(...args),
@@ -1684,6 +1685,7 @@ export class RuntimeHost implements LiveHost {
     letGoOfItsMissedJobs: (...args) => this.wakeUpRuns.letGoOfItsMissedJobs(...args),
     notContinued: (...args) => this.cutTurnContinuations.notContinued(...args),
     originalBriefForItsStart: (...args) => this.reconciliation.originalBriefForItsStart(...args),
+    pausedSince: () => this.everythingPaused.since,
     planItsWake: (...args) => this.wakeUpArming.planItsWake(...args),
     rebuiltFromItsRow: (...args) => this.movesAndAnswers.rebuiltFromItsRow(...args),
     releaseTheFirstBatch: (...args) => this.cutTurnContinuations.releaseTheFirstBatch(...args),
@@ -1837,7 +1839,8 @@ export class RuntimeHost implements LiveHost {
         this.deps.store.whatTheQuitClosed().includes(conversation) &&
         this.startupAfterRestart.hasABriefToWakeFor(conversation)
       ) {
-        await this.deliveryAndWindow.ensureRunning(conversation, null)
+        if (this.everythingPaused.paused) this.resumeStarts(conversation)
+        else await this.deliveryAndWindow.ensureRunning(conversation, null)
       }
     } catch (error) {
       console.warn(
@@ -1846,13 +1849,18 @@ export class RuntimeHost implements LiveHost {
       // Resume tries it again, as it does for a program that stopped in this run, unless a person
       // ended this start.
       if (!this.launches.closed && this.startupAfterRestart.hasABriefToWakeFor(conversation))
-        this.heldAtAStop.set(
-          conversation,
-          this.pieceEndings.whatItsLedgerHoldsForItsStart(conversation),
-        )
+        this.resumeStarts(conversation)
     } finally {
       this.restartCuts.aPacedStartEnded(conversation, noticeId)
     }
+  }
+
+  /** Leaves the start of a stopped conversation for what waits in it to the person's Resume. */
+  private resumeStarts(conversation: string): void {
+    this.heldAtAStop.set(
+      conversation,
+      this.pieceEndings.whatItsLedgerHoldsForItsStart(conversation),
+    )
   }
 
   private readonly cutTurnContinuations = new CutTurnContinuations(() => this.deps, {
@@ -5352,7 +5360,7 @@ export class RuntimeHost implements LiveHost {
   private readonly heldQueue: HeldQueue = new HeldQueue(() => this.deps, {
     paused: () => this.everythingPaused.paused,
     isToBeClosedThere: (id) => this.serverConversations.isToBeClosedThere(id),
-    wasClosedSinceItsWords: (id) => this.serverConversations.wasClosedSinceItsWords(id),
+    wasClosedSinceItsWords: (...args) => this.serverConversations.wasClosedSinceItsWords(...args),
     anEarlierPressIsUnsettled: (...args) => this.sendAndQueue.anEarlierPressIsUnsettled(...args),
     aContinuationLetGo: (...args) => this.restartCuts.aContinuationLetGo(...args),
     aServiceBrief: (...args) => this.serviceStarts.aServiceBrief(...args),
@@ -5684,7 +5692,11 @@ export class RuntimeHost implements LiveHost {
     close: (id, by) => this.close(id, by),
     noteClosed: (id, by) => {
       if (this.serverConversations.isToBeClosedThere(id))
-        this.ledgerWrites.writeIntoItsLedger(id, { type: 'user_command', command: 'closed' })
+        this.ledgerWrites.writeIntoItsLedger(id, {
+          type: 'user_command',
+          command: 'closed',
+          ...everyAgentIn(by),
+        })
       else this.noteUserCommand(id, 'closed', by)
     },
     release: (id) => this.limitHold.deliverReleasedUsageMail(id),

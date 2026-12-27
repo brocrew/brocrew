@@ -2,6 +2,7 @@ import { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { pauseKeptIn } from '../src/main/update-settings'
 import { deferredRelease } from './helpers/test-timing'
 import { fixture, oneInATurnAndOneAtRest } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
@@ -22,7 +23,12 @@ describe.each(['codex', 'claude'] as const)(
     let there: FakeSessionHandle[]
     let send: MockInstance<FakeSessionHandle['send']>
     const command = (one: object) => executeRuntimeCommand(app, sink, one)
-    const opened = () => made.host(false, { closeDrainTimeoutMs: NO_ANSWER_AFTER_MS })
+    const opened = () =>
+      made.host(
+        false,
+        { closeDrainTimeoutMs: NO_ANSWER_AFTER_MS },
+        { pause: pauseKeptIn(made.world.folder) },
+      )
     const press = () => command({ kind: 'pause', act: 'endProcesses' })
     const both = () => [inATurn, atRest]
     const quit = async () => {
@@ -222,6 +228,26 @@ describe.each(['codex', 'claude'] as const)(
       await theServerIsBack()
       await goesToItsNextProgram('Water the plants.')
     })
+
+    it.each(['stopTurns', 'endProcesses'])(
+      'words that waited before %s, and then BroCrew was quit: they go in once after Resume',
+      async (act) => {
+        await command({ kind: 'queueMessage', sessionId: inATurn, text: 'Water the plants.' })
+        send.mockClear()
+        await theLinkIsLost()
+        await command({ kind: 'pause', act })
+        await openedAgain()
+        await theServerIsBack()
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        expect(send).not.toHaveBeenCalled()
+        await command({ kind: 'pause', act: 'resume' })
+        await vi.waitFor(() => expect(send).toHaveBeenCalled())
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        expect(send).toHaveBeenCalledOnce()
+        expect(send.mock.calls[0]![0]).toContain('Water the plants.')
+        expect(made.world.store.messagesWaitingIn(inATurn)).toEqual([])
+      },
+    )
 
     it('words that reached one after the stop: it is met again and goes on', async () => {
       await theLinkIsLost()
