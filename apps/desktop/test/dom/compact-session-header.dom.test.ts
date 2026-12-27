@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { nextTick } from 'vue'
+import { page } from 'vitest/browser'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import { META, mount, unmountAll } from './harness'
 
@@ -186,5 +187,29 @@ it('Back and the line below the name take the bar’s own colours where the page
   } finally {
     if (theme === undefined) delete page.dataset.theme
     else page.dataset.theme = theme
+  }
+})
+
+it('trims the desktop header from 800 px while keeping its provider and focused action', async () => {
+  await page.viewport(860, 840)
+  try {
+    const shown = mount(
+      SessionHeader,
+      { session: META, status: 'idle', onToggleDrawer: () => {} },
+      { width: 700, height: 250 },
+    )
+    shown.host.style.flexDirection = 'column'
+    const header = shown.q('session-header')
+    const provider = shown.q('provider-chip')
+    const action = shown.q('toggle-session-panel')
+    expect(getComputedStyle(header).padding).toBe('8px 20px')
+    action.focus()
+
+    await page.viewport(799, 840)
+    expect(getComputedStyle(header).paddingTop).toBe('20px')
+    expect(document.activeElement).toBe(action)
+    expect(shown.q('provider-chip')).toBe(provider)
+  } finally {
+    await page.viewport(1200, 808)
   }
 })
