@@ -181,8 +181,13 @@ export class PersonDocuments {
   /** The conversations that showed each document, the last one first. */
   private whoShowed(): ReadonlyMap<string, readonly { conversation: string; at: number }[]> {
     const shown = new Map<string, { conversation: string; at: number }[]>()
+    const resolved = new Map<string, string | null>()
     for (const { document, conversation: id, at } of this.over.store().shown()) {
-      const conversation = this.over.conversationNow(id)
+      let conversation = resolved.get(id)
+      if (conversation === undefined) {
+        conversation = this.over.conversationNow(id)
+        resolved.set(id, conversation)
+      }
       if (conversation === null) continue
       const by = shown.get(document) ?? []
       if (!by.some((one) => one.conversation === conversation)) by.push({ conversation, at })
