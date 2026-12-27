@@ -117,21 +117,33 @@ watch(renamable, stopRenaming, { flush: 'sync' })
     </h1>
     <small v-if="!props.compact && (identity || (renaming && task))" class="title-detail">
       <span v-if="identity" class="title-address">
-        <template v-if="identity.author?.kind === 'person'">Named by you · </template>
-        <span data-cy="conversation-address">Conversation {{ identity.address }}</span>
-      </span>
-      <span v-if="task" class="title-work">
-        <template v-if="identity"> · </template>
-        <button
-          v-if="props.openTask"
-          class="title-task"
-          type="button"
-          data-cy="conversation-linked-task"
-          @click="props.openTask"
+        <span v-if="identity.author?.kind === 'person'" class="gives-way named"
+          ><span>Named by you · </span></span
         >
-          Task {{ task }}
-        </button>
-        <span v-else data-cy="conversation-linked-task">Task {{ task }}</span>
+        <span class="title-called" data-cy="conversation-address"
+          ><span class="gives-way"><span data-cy="conversation-word">Conversation </span></span
+          ><span
+            class="title-number"
+            :title="`Conversation ${identity.address}`"
+            data-cy="conversation-number"
+            >{{ identity.address }}</span
+          ></span
+        >
+      </span>
+      <span v-if="task" class="gives-way work">
+        <span class="title-work">
+          <template v-if="identity"> · </template>
+          <button
+            v-if="props.openTask"
+            class="title-task"
+            type="button"
+            data-cy="conversation-linked-task"
+            @click="props.openTask"
+          >
+            Task {{ task }}
+          </button>
+          <span v-else data-cy="conversation-linked-task">Task {{ task }}</span>
+        </span>
       </span>
     </small>
     <small v-if="renaming" id="conversation-title-help" class="title-detail title-help">
@@ -175,9 +187,10 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-/* Editing still needs its own help and error lines. Keep the task link
-   reachable when the address is longer than the room beside the title. */
+/* Editing still needs its own help and error lines. */
 .header-title.single {
+  --gap: var(--space-6);
+
   flex-wrap: nowrap;
 }
 
@@ -188,17 +201,74 @@ h1 {
   white-space: nowrap;
 }
 
-.single .title-detail {
-  overflow-x: auto;
-  max-width: 60%;
-  flex-shrink: 0;
-  scrollbar-width: none;
+/* On the one line, the conversation's number always stays. What gives way first is the task, then
+   who named it, then the word before the number, then a long state, and the title last. */
+.single :is(.title-detail, .title-address, .title-called) {
+  display: contents;
+}
+
+.single h1:has(+ .title-detail) {
+  margin-right: var(--space-4);
+}
+
+.single .title-number {
+  flex: none;
+  margin-left: calc(0.3em - var(--gap));
   white-space: nowrap;
 }
 
-.single .title-task {
-  max-width: none;
+/* Stands whole or not at all: without room it wraps out of sight, and the space before it goes with
+   it, so the row's gap is taken back here. */
+.single .gives-way {
+  display: flex;
+  min-width: 0;
+  max-height: 1lh;
+  align-items: baseline;
+  flex: 0 1e12 auto;
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--gap));
+  overflow: clip;
   white-space: nowrap;
+}
+
+.single .gives-way::before {
+  width: 0;
+  content: '\200b';
+}
+
+.single .gives-way > span {
+  margin-left: 0.3em;
+}
+
+.single .gives-way.named {
+  flex-shrink: 1e18;
+}
+
+.single .gives-way.work {
+  flex-shrink: 1e24;
+}
+
+/* The task may also be cut, down to its first words. */
+.single .title-work {
+  display: flex;
+  min-width: 0;
+  max-width: max-content;
+  align-items: baseline;
+  flex: 1 1 5em;
+  gap: 0.3em;
+}
+
+.single .title-work > * {
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Reached with the keyboard, the task is in view, whatever the name leaves it. */
+.single .gives-way.work:has(:focus-visible) {
+  flex-shrink: 0;
 }
 
 .header-title.compact h1 {
@@ -234,56 +304,11 @@ h1 {
 }
 
 @media (min-width: 800px) {
-  /* The name, its address and task, and the state after them share the header's one line. What
-     gives way first is the task, then the address, then the state, and the name last. */
+  /* The name, its number and task, and the state after them share the header's one line. */
   .header-title.single {
+    --gap: var(--space-4);
+
     display: contents;
-  }
-
-  /* The address stands whole or not at all: without room it wraps out of sight. Its space before it
-     goes with it, so the row's gap is taken back here and given to what is in view. */
-  .single .title-detail {
-    display: flex;
-    max-width: none;
-    max-height: 1lh;
-    align-items: baseline;
-    flex: 0 1e12 auto;
-    flex-wrap: wrap;
-    margin-left: calc(-1 * var(--space-4));
-    overflow: clip;
-  }
-
-  .single .title-detail::before {
-    width: 0;
-    content: '\200b';
-  }
-
-  .single .title-detail > :first-child {
-    margin-left: var(--space-6);
-  }
-
-  .single .title-work {
-    display: flex;
-    min-width: 0;
-    max-width: max-content;
-    align-items: baseline;
-    flex: 1 1 5em;
-    gap: 0.3em;
-  }
-
-  .single .title-address + .title-work {
-    margin-left: 0.3em;
-  }
-
-  .single .title-work > * {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* Reached with the keyboard, the task is in view, whatever the name leaves it. */
-  .single .title-detail:has(:focus-visible) {
-    flex-shrink: 0;
   }
 
   .single .title-press {

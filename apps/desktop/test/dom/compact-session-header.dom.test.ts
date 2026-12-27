@@ -312,7 +312,7 @@ it('keeps a short desktop name and its edit pencil beside long conversation deta
   }
 })
 
-it('gives the desktop title its room first, then the state, the address and the task', async () => {
+it('gives way in order: the last report, the task, the word before the number, never the number', async () => {
   await page.viewport(1320, 840)
   try {
     const shown = mount(
@@ -340,17 +340,14 @@ it('gives the desktop title its room first, then the state, the address and the 
     const words = shown.host.querySelector<HTMLElement>('.title-words')!
     const line = () => shown.q('conversation-title').getBoundingClientRect()
     const inTheLine = (one: Element) => one.getBoundingClientRect().top < line().bottom - 1
-    const address = shown.q('conversation-address')
+    const number = shown.q('conversation-number')
+    const word = shown.q('conversation-word')
     const task = shown.q('conversation-linked-task')
     const report = shown.q('shelf-last-report')
     const cut = (one: Element) => one.scrollWidth > one.clientWidth
-    const seen = () => [
-      cut(words),
-      inTheLine(address),
-      inTheLine(report) && report.getBoundingClientRect().top < line().bottom,
-    ]
+    const seen = () => [inTheLine(number), inTheLine(word), inTheLine(report)]
     const height = shown.q('session-header').getBoundingClientRect().height
-    expect(seen()).toEqual([false, false, false])
+    expect(seen()).toEqual([true, false, false])
     // The keyboard brings the task into view all the same.
     shown.q('conversation-title-rename').focus()
     await userEvent.keyboard('{Tab}')
@@ -360,13 +357,14 @@ it('gives the desktop title its room first, then the state, the address and the 
 
     shown.host.style.width = '600px'
     await nextTick()
-    expect(seen().slice(0, 2)).toEqual([false, true])
-    expect(cut(address)).toBe(false)
+    expect(cut(words)).toBe(false)
+    expect(seen().slice(0, 2)).toEqual([true, true])
     expect(cut(task)).toBe(true)
 
     shown.host.style.width = '1100px'
     await nextTick()
-    expect(seen()).toEqual([false, true, true])
+    expect(cut(words)).toBe(false)
+    expect(seen()).toEqual([true, true, true])
     expect(cut(task)).toBe(false)
     expect(shown.q('session-header').getBoundingClientRect().height).toBe(height)
 
@@ -385,12 +383,12 @@ it('gives the desktop title its room first, then the state, the address and the 
 })
 
 it.each([
-  { room: 402, address: false },
-  { room: 628, address: false },
-  { room: 1068, address: true },
+  { room: 402, word: false },
+  { room: 628, word: false },
+  { room: 1068, word: true },
 ])(
   'a long wait gives way to the title and stays off the buttons, at $room px',
-  async ({ room, address }) => {
+  async ({ room, word }) => {
     await page.viewport(1320, 840)
     try {
       const wait =
@@ -419,21 +417,75 @@ it.each([
       const state = shown.q('session-status')
       const box = (one: Element) => one.getBoundingClientRect()
       expect(state.textContent).toContain('Waiting on BroBot')
-      expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth)
+      if (room > 402) expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth)
       // The narrowest header has room for a few letters of it at most, so it leaves it out.
       const standing = box(shown.q('agent-standing'))
       expect(box(state).top < standing.bottom - 1).toBe(room > 402)
       expect(standing.left).toBeGreaterThanOrEqual(box(shown.q('conversation-title')).right)
       expect(standing.right).toBeLessThanOrEqual(box(shown.q('conversation-more')).left)
-      if (room > 402) expect(box(state).width).toBeGreaterThan(150)
+      // Room for whom it waits on, at least.
+      if (room > 402) expect(box(state).width).toBeGreaterThan(120)
       expect(state.title).toBe(wait)
       const line = box(shown.q('conversation-title'))
-      expect(box(shown.q('conversation-address')).top < line.bottom - 1).toBe(address)
+      expect(box(shown.q('conversation-number')).top).toBeLessThan(line.bottom - 1)
+      expect(box(shown.q('conversation-word')).top < line.bottom - 1).toBe(word)
     } finally {
       await page.viewport(1200, 808)
     }
   },
 )
+
+it.each(
+  [402, 628, 1068].flatMap((room) =>
+    ['W9', 'W4.1430.195.2347'].map((address) => ({ room, address })),
+  ),
+)('keeps the number $address whole beside a long title at $room px', async ({ room, address }) => {
+  await page.viewport(1320, 840)
+  try {
+    const title = 'The new bakery website with its weekend menu, opening hours and order form'
+    const shown = mount(
+      SessionHeader,
+      {
+        session: META,
+        status: 'idle',
+        facets: { doing: 'idle', needing: 'permission' },
+        named: { label: address, title },
+        identity: {
+          conversation: META.sessionId,
+          address,
+          title: title.repeat(2),
+          author: { kind: 'person' },
+        },
+        openTask: () => {},
+        rename: vi.fn(),
+        archive: async () => null,
+      } as never,
+      { width: room, height: 250 },
+    )
+    shown.host.style.flexDirection = 'column'
+    await nextTick()
+    const box = (one: Element) => one.getBoundingClientRect()
+    const name = shown.q('conversation-title')
+    const number = shown.q('conversation-number')
+    const state = shown.q('session-status')
+    expect(number.textContent).toBe(address)
+    expect(number.title).toBe(`Conversation ${address}`)
+    expect(box(number).top).toBeLessThan(box(name).bottom - 1)
+    expect(number.scrollWidth).toBeLessThanOrEqual(Math.ceil(box(number).width))
+    // The title is cut for it, and says itself whole on its hover.
+    const words = shown.host.querySelector<HTMLElement>('.title-words')!
+    expect(words.scrollWidth).toBeGreaterThan(words.clientWidth)
+    expect(name.title).toContain(title)
+    expect(box(name).right).toBeLessThanOrEqual(box(number).left)
+    expect(box(number).right).toBeLessThanOrEqual(box(state).left)
+    expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth + 1)
+    expect(box(state).right).toBeLessThanOrEqual(box(shown.q('conversation-more')).left)
+    // The number is never shortened, whatever that leaves of the title in the narrowest header.
+    if (room > 402) expect(box(name).width).toBeGreaterThan(80)
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
 
 it('cuts a long activity before the last report, and leaves no dot alone where neither fits', async () => {
   await page.viewport(1320, 840)
