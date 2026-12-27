@@ -40,9 +40,23 @@
       min-width: 0;
     }
 
-    /* Beside "Check again" the closer row leaves the provider its whole name. */
+    /* Beside the picture and "Check again" the closer row leaves the start of the provider's name. */
     .session-header.has-conversation:not(.compact) > .header-state:has(.bb-button) {
-      column-gap: var(--space-4);
+      column-gap: var(--space-2);
+    }
+
+    .session-header.has-conversation:not(.compact) > .header-state > .bb-button {
+      padding-inline: var(--space-3);
+    }
+
+    .session-header.has-conversation:not(.compact)
+      > .header-state:has(.bb-button)
+      > :is(.provider-chip, .liveness) {
+      gap: var(--space-2);
+    }
+
+    .session-header.has-conversation:not(.compact) > .header-state:has(.bb-button) ~ .header-acts {
+      gap: var(--space-2);
     }
   }
 
