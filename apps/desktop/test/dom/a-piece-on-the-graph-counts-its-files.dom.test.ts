@@ -168,7 +168,7 @@ describe('Graph file counts retain their own scope and open the attached files',
     expect(m.all('files-library')).toHaveLength(0)
     expect(visible(line(m, 'work_1'))).toBe(true)
   })
-  it('a shared hash kept on another task opens that exact placement and remains pinned across rail and tab changes', async () => {
+  it('a shared hash kept on another task opens that exact placement and remains pinned across tab changes', async () => {
     const m = await graph([
       kept('res_a', 'work_1', 'W1.1', 'a'),
       { ...kept('res_a2', 'work_2', 'W1.2', 'a'), keptAt: 2 },
@@ -176,8 +176,6 @@ describe('Graph file counts retain their own scope and open the attached files',
     line(m, 'work_2').querySelector<HTMLElement>('[data-cy=forest-task-files]')!.click()
     await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(1))
     expect(m.q('library-file').dataset.document).toBe('res_a2')
-    m.shown.value = record([], 'sess_ana')
-    await nextTick()
     expect(m.library.state.scope).toMatchObject({ type: 'task', id: 'work_2' })
     expect(m.q('library-file').dataset.document).toBe('res_a2')
     m.q('main-tab-conversation').click()

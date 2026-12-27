@@ -6,7 +6,7 @@
  * The Files tab lists the documents agents showed the person, of the whole workspace.
  * The Waiting on you tab draws what its slot is given, and its count beside the tab's name.
  */
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { filesPerPiece, rootFilesOf, type FilesRead } from '../lib/files-kept'
 import type { ForestView } from '../lib/the-forest'
 import { conversationForest } from '../lib/conversation-forest'
@@ -94,16 +94,19 @@ const rootFiles = computed(() =>
   props.files ? rootFilesOf(props.conversation, props.files.files) : null,
 )
 
-/** The attached files stand in the Graph's place until the person goes back to it. */
+/** The attached files stand in the Graph's place until the person goes back or picks another conversation. */
 const attachments = ref(false)
+watch(
+  () => props.conversation,
+  () => (attachments.value = false),
+)
 
 function choose(one: MainTab): void {
   if (one === 'graph' && tab.value === 'graph') attachments.value = false
   tab.value = one
 }
 
-/** A Graph count enters the attached files at that exact task. */
-
+/** A count in the Graph opens the attached files at that exact task. */
 function showFiles(piece: string): void {
   const file = props.files?.files.find((one) => one.piece === piece)
   library?.graphTask(piece, file?.label, file?.pieceTitle ?? null)
