@@ -1,11 +1,11 @@
-name: Filtered reader pressure check
+name: Filtered reader heap boundary
 
 on:
   push:
-    branches: [scratch/2057-reader-process-check]
+    branches: [scratch/2057-reader-heap-boundary]
 
 concurrency:
-  group: filtered-reader-pressure
+  group: filtered-reader-heap-boundary
   cancel-in-progress: true
 
 
@@ -19,12 +19,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [original, traced]
+        leg: [streaming-boundaries, former-reader]
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 8
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -62,7 +62,7 @@ jobs:
           source = "import { setFlagsFromString } from 'node:v8'\n" + source
           anchor = '  const worker = new Worker(bundle, {'
           assert source.count(anchor) == 1
-          source = source.replace(anchor, "  setFlagsFromString('--trace-gc-nvp')\n" + anchor)
+          source = source.replace(anchor, "  setFlagsFromString('--trace-gc-nvp --trace-gc-verbose')\n" + anchor)
           path.write_text(source)
           PY
           }
@@ -78,24 +78,21 @@ jobs:
               if ((result)); then tail -n 35 "receipts/$label-$i.log"; fi
             done
           }
-          if [[ "$LEG" == traced ]]; then trace; fi
-          run_cases "$LEG-64" 25
-
-          cp "$RUNNER_TEMP/original.test.ts" "$test_file"
-          if [[ "$LEG" == traced ]]; then
-            sed -i 's/maxOldGenerationSizeMb: 64/maxOldGenerationSizeMb: 96/' "$test_file"
-            trace
-            run_cases traced-96 10
+          if [[ "$LEG" == former-reader ]]; then
             git show "0d5214a559faff84f6aa166be4a88819a9d9e008:$reader_file" > "$reader_file"
-            run_cases former-reader-96 1
+            limits=(96)
           else
-            sed -i '/resourceLimits: { maxOldGenerationSizeMb: 64 },/d' "$test_file"
-            trace
-            run_cases traced-unlimited 10
+            limits=(6 10 14 18 24 32 48 56)
           fi
+          for limit in "${limits[@]}"; do
+            cp "$RUNNER_TEMP/original.test.ts" "$test_file"
+            sed -i "s/maxOldGenerationSizeMb: 64/maxOldGenerationSizeMb: $limit/" "$test_file"
+            trace
+            run_cases "$LEG-$limit" 3
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: reader-pressure-${{ matrix.leg }}
+          name: heap-boundary-${{ matrix.leg }}
           path: receipts/
           retention-days: 7
