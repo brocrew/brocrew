@@ -52,7 +52,10 @@ async function rail(
   // ⛔ **The window before the mount.** `--rail-w` is a media query now, and a token read after a
   // viewport change but a layout taken before it would be two different rails in one assertion.
   await page.viewport(window_, 900)
-  return railOver({}, { open, agents: agents(), ...props }, { width: railWidth(), height })
+  const m = await railOver({}, { open, agents: agents(), ...props }, { width: railWidth(), height })
+  // The app's grid gives the rail its column's width; the flex box here has to say so as well.
+  ;(m.host.firstElementChild as HTMLElement).style.flex = '1'
+  return m
 }
 
 /** The token, resolved — never the constant, so the mount box is the width the app would give it. */
