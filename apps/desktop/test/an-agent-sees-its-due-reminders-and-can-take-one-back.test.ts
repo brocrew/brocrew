@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { whatThisAppAddsToATurn } from '../src/main/runtime/what-this-app-adds-to-a-turn'
+import { EMPTY_TURN_BLOCK, turnBlockChanges } from '../src/main/runtime/turn-block-changes'
+import {
+  WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS,
+  whatThisAppAddsToATurn,
+} from '../src/main/runtime/what-this-app-adds-to-a-turn'
 import type { DueReminder } from '../src/shared/scheduled-work-contract'
 import { aWakeUpWorld } from './lib/wake-up-world'
 import { waitFor } from './scheduled-jobs-provider-fixture'
@@ -116,7 +120,7 @@ describe('an agent sees its reminders for the person that came due, and takes on
     const stopped = await call(me, 'cancel_schedule', { id })
 
     expect(stopped.structured).toMatchObject({ outcome: 'ok', id })
-    expect(stopped.text).toContain('2 earlier due reminders still stand')
+    expect(stopped.text).toContain('2 earlier due reminders are still with the person')
     expect(read()[0]!.nextDueAt).toBeNull()
     const after = await listed(me)
     expect(after.schedules).toEqual([])
@@ -205,5 +209,36 @@ describe('the lines of a turn say which reminders for the person are due and not
     expect(lines.filter((line) => line.includes('not dismissed'))).toHaveLength(5)
     expect(lines).toContain('and 2 more: list_schedules')
     expect(block(due(5))).not.toContain('more: list_schedules')
+  })
+
+  it('says them when the set changes and again after a while, not in every turn', () => {
+    const turn = {
+      person: false,
+      helpers: [],
+      personWait: '[]',
+      nobodyWaiting: true,
+      replyQuestionTurn: null,
+      current: { kind: 'none' as const },
+      conversation: 'conversation W1 · Fictional job',
+    }
+    const said = turnBlockChanges({ ...turn, now: NOW, dueReminders: due(2) }, EMPTY_TURN_BLOCK)
+    expect(said.extra.dueReminders).toHaveLength(2)
+
+    const quiet = turnBlockChanges({ ...turn, now: NOW + 60_000, dueReminders: due(2) }, said.next)
+    expect(quiet.extra.dueReminders).toBeUndefined()
+
+    const another = turnBlockChanges(
+      { ...turn, now: NOW + 120_000, dueReminders: due(3) },
+      quiet.next,
+    )
+    expect(another.extra.dueReminders).toHaveLength(3)
+
+    const unsaid = NOW + 120_000 + WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS + 1
+    const again = turnBlockChanges({ ...turn, now: unsaid, dueReminders: due(3) }, another.next)
+    expect(again.extra.dueReminders).toHaveLength(3)
+
+    const none = turnBlockChanges({ ...turn, now: unsaid, dueReminders: [] }, again.next)
+    expect(none.extra.dueReminders).toBeUndefined()
+    expect(none.next.dueReminders).toBeNull()
   })
 })

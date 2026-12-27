@@ -93,8 +93,8 @@ export function createScheduleWorkTool(
 
 const earlierDueWords = (count: number): string =>
   count === 1
-    ? '1 earlier due reminder still stands with the person.'
-    : `${String(count)} earlier due reminders still stand with the person.`
+    ? '1 earlier due reminder is still with the person.'
+    : `${String(count)} earlier due reminders are still with the person.`
 
 const repeatsWords = (row: ScheduledWorkRow): string => scheduledRepeatWords(row) ?? 'once'
 
@@ -105,7 +105,7 @@ export function createListSchedulesTool(
   return {
     name: 'list_schedules',
     description:
-      'List your upcoming schedules with their ids, and your reminders for the person that came due and are not dismissed. ' +
+      "List your upcoming schedules with their ids, and your reminders that have come due and that the person hasn't dismissed. " +
       'To change an upcoming one, cancel_schedule it, then schedule_work again.',
     input: {},
     call: async () => {
@@ -154,10 +154,14 @@ export function createCancelScheduleTool(
   return {
     name: 'cancel_schedule',
     description:
-      'Cancel one of your upcoming schedules by id. A reminder for the person that came due stays with them until they dismiss it: ' +
-      'take back one due time with its id from list_schedules only if it no longer holds, and leave it alone if the person may still need it.',
+      'Cancel one of your upcoming schedules by id. A reminder that has come due stays with the person until they dismiss it. ' +
+      'If it no longer holds, take it back with its whole id, including the part after @. If they may still need it, leave it.',
     input: {
-      id: z.string().describe('The schedule, or one due time of a reminder, from list_schedules.'),
+      id: z
+        .string()
+        .describe(
+          'The whole id from list_schedules. Without the part after @, a repeating reminder is cancelled for good.',
+        ),
       reason: z.string().optional().describe('Why, told to whoever else it concerns.'),
     },
     call: async (args) => {

@@ -145,6 +145,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
             : ''
         }`,
         now,
+        dueReminders: this.host.dueReminders(session.id),
       },
       session.turnBlockSnapshot,
     )
@@ -167,7 +168,6 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
         currentRules: currentRulesIn(this.deps.store, session.id),
         currentContext: this.host.contextSizeOf(session.id)?.percentUsed ?? null,
         scheduledWork: this.host.upcomingScheduledWork(session.id),
-        dueReminders: this.host.dueReminders(session.id),
         contextOf: (id) => this.host.contextSizeOf(id)?.percentUsed ?? null,
       },
     })

@@ -1,4 +1,5 @@
 import type { PromptUpdateBaseline } from '../../shared/human-answer-contracts'
+import type { DueReminder } from '../../shared/scheduled-work-contract'
 import { sha256Hex } from '../resources/resources'
 import {
   WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS,
@@ -63,6 +64,7 @@ export interface TurnBlockSnapshot {
   readonly personWait: { readonly signature: string; readonly at: number } | null
   readonly hintedTurn: string | null
   readonly currentWork: { readonly signature: string; readonly at: number } | null
+  readonly dueReminders?: { readonly signature: string; readonly at: number } | null
 }
 
 export const EMPTY_TURN_BLOCK: TurnBlockSnapshot = {
@@ -86,6 +88,7 @@ export function turnBlockChanges(
     readonly replyQuestionTurn: string | null
     readonly current: CurrentWorkInTheTurn
     readonly conversation: string
+    readonly dueReminders?: readonly DueReminder[]
   },
   before: TurnBlockSnapshot,
 ): { readonly extra: ExtraTurnFacts; readonly next: TurnBlockSnapshot } {
@@ -96,6 +99,7 @@ export function turnBlockChanges(
     replyQuestion?: boolean
     currentWork?: CurrentWorkInTheTurn
     conversation?: string
+    dueReminders?: readonly DueReminder[]
   } = {}
   const promptUpdates = { ...before.promptUpdates }
   let baselineChanged = false
@@ -266,9 +270,23 @@ export function turnBlockChanges(
     extra.currentWork = input.current
     extra.conversation = input.conversation
   }
+  // Reminders the person has not dismissed are said when that set changes, and again once they
+  // have gone unsaid for a while: one nobody dismisses is not repeated in every turn.
+  const standing = (input.dueReminders ?? []).map((one) => one.id).join('|')
+  const standingDue =
+    standing !== '' &&
+    (!before.dueReminders ||
+      standing !== before.dueReminders.signature ||
+      input.now - before.dueReminders.at > WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS)
+  if (standingDue) extra.dueReminders = input.dueReminders
   return {
     extra,
     next: {
+      dueReminders: standingDue
+        ? { signature: standing, at: input.now }
+        : standing === ''
+          ? null
+          : before.dueReminders,
       promptUpdates: baselineChanged ? promptUpdates : before.promptUpdates,
       personWait:
         input.personWait === null
