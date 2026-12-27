@@ -26,7 +26,8 @@ const sessions = useClientApi().sessions
 const searchOpen = ref(false)
 const cast = useWhoCalledWhom()
 /** Pressed here to see what that agent is doing, so its conversation shows, whichever tab was open. */
-const open = (conversation: string): void => cast.goTo.value?.(conversation, 'conversation')
+const open = (conversation: string): void =>
+  void cast.goTo.value?.(conversation, 'conversation')
 watch(
   () => props.conversation,
   () => {

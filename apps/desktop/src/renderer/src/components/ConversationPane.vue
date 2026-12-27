@@ -129,6 +129,13 @@ async function showFiles() {
     paneBody.value?.querySelector<HTMLElement>('[data-cy="drawer-tab-changes"]')?.focus()
 }
 
+/** The panel turns once the agent is on screen, so the conversation being left keeps its own tab. */
+async function selectAgent(conversation: string): Promise<void> {
+  // The one on screen is selected already: opening it again would drop the history loaded above it.
+  if (conversation !== props.record.sessionId) await goToConversation(conversation)
+  showPanel(DEFAULT_TAB)
+}
+
 async function showTaskSection(): Promise<void> {
   const conversation = props.record.sessionId
   showPanel(DEFAULT_TAB)
@@ -545,14 +552,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :can-open-document="mayOpenADocument"
         :folder="itsFolder"
         :waiting-count="props.waitingCount"
-        @select="
-          (conversation) => {
-            // ⛔ The one on screen is selected already: asking the door again would re-read a
-            // recorded conversation's page and drop the history loaded above it.
-            if (conversation !== props.record.sessionId) goToConversation(conversation)
-            showPanel(DEFAULT_TAB)
-          }
-        "
+        @select="(conversation) => void selectAgent(conversation)"
       >
         <!-- Key the transcript by conversation so scroll offset and follow state both reset.
              The stick-to-bottom state belongs to the mount and has no setter. -->

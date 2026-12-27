@@ -129,6 +129,7 @@ it.each<{ held: boolean; owner: string; helper?: true }>([
           ),
           agentStore: { identities: ref(null) } as Inputs['agentStore'],
           settingsTab: ref('general') as Inputs['settingsTab'],
+          drawerTab: ref('open'),
           openSettings() {},
           runtime: () => bridge as unknown as ReturnType<Inputs['runtime']>,
           resolveMessageLink: vi.fn() as Inputs['resolveMessageLink'],

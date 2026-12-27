@@ -19,7 +19,7 @@ const beyond = useRowsThatFit(useTemplateRef<HTMLElement>('box'), 'button.row')
 const all = ref(false)
 useDrawerOpen(all, (open) => emit('drawer', open))
 const cast = useWhoCalledWhom()
-const open = (conversation: string): void => cast.goTo.value?.(conversation)
+const open = (conversation: string): void => void cast.goTo.value?.(conversation)
 </script>
 
 <template>

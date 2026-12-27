@@ -25,6 +25,7 @@ import { provideMainTab, type MainTab } from './useMainTab'
 import { providePlaceNavigator } from './usePlaceNavigator'
 import type { AgentStore } from '../lib/agent-store'
 import type { SessionStore } from '../lib/session-store'
+import type { DrawerTab } from '../lib/drawer'
 import type { SettingsTab } from '../components/SettingsScreen.vue'
 import type { Surface } from './useSurface'
 
@@ -36,6 +37,7 @@ export function useRuntimeNavigation({
   view,
   showConversation,
   settingsTab,
+  drawerTab,
   openSettings,
   onScreenNow,
   runtime,
@@ -49,6 +51,7 @@ export function useRuntimeNavigation({
   view: Surface['view']
   showConversation: Surface['showConversation']
   settingsTab: Ref<SettingsTab>
+  drawerTab: Ref<DrawerTab>
   openSettings: (tab?: SettingsTab) => void
   onScreenNow: ComputedRef<string | null>
   runtime: () => ClientScreenApi
@@ -360,6 +363,7 @@ export function useRuntimeNavigation({
       conversation: id,
       identity: null,
       tab: mainTab.value,
+      panel: drawerTab.value,
     }
   }
 
@@ -478,6 +482,7 @@ export function useRuntimeNavigation({
         activeId.value = target.conversation
         place.value = null
         mainTab.value = (target.tab as MainTab | null) ?? 'conversation'
+        if (target.panel) drawerTab.value = target.panel
         return
       }
       if (target.key.startsWith('profile:')) {
