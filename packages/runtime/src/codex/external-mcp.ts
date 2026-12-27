@@ -157,7 +157,11 @@ export function codexToolApproval(params: unknown): CodexToolApproval | null {
   }
 }
 
-export type ClaimedToolApproval = CodexToolApproval & { readonly tool: string }
+export type ClaimedToolApproval = CodexToolApproval & {
+  readonly tool: string
+  /** The call that waits, where only one in flight can be the one asked about. */
+  readonly callId?: string
+}
 
 export function codexToolApprovalDetail(approval: ClaimedToolApproval): string {
   const parameters =
@@ -202,18 +206,19 @@ export class McpCallsInFlight {
 
   // The approval marker alone is forgeable; match a running, unasked call too.
   // Frames carry no call id, so simultaneous calls can only be claimed in order.
-  claim(server: string, tool: string | null): string | null {
-    const unasked = [...this.running.values()].filter(
-      (call) =>
+  claim(server: string, tool: string | null): { tool: string; callId?: string } | null {
+    const unasked = [...this.running].filter(
+      ([, call]) =>
         !call.asked &&
         call.server === server &&
         (tool === null || call.tool === tool) &&
         !this.isGranted(call.server, call.tool),
     )
-    const call = tool === null && unasked.length !== 1 ? undefined : unasked[0]
-    if (call === undefined) return null
+    const first = tool === null && unasked.length !== 1 ? undefined : unasked[0]
+    if (first === undefined) return null
+    const [callId, call] = first
     call.asked = true
-    return call.tool
+    return { tool: call.tool, ...(unasked.length === 1 && { callId }) }
   }
 
   grant(server: string, tool: string): void {

@@ -11,6 +11,7 @@ import MarkdownWords from './MarkdownWords.vue'
 import { counted } from '../../../shared/count-words'
 import SubAgentEntry from './SubAgentEntry.vue'
 import RunInput from './RunInput.vue'
+import { useOpenStep } from '../composables/useOpenSteps'
 
 const props = withDefaults(
   defineProps<{
@@ -59,8 +60,12 @@ function phaseControl(phase: { agents: unknown[] }): boolean {
 
 const bodyId = computed(() => `workflow-body-${props.run.taskId}`)
 
+const openStep = useOpenStep()
+/** The server's absence, where a run was last reported running. */
+const away = computed(() => (props.run.running ? openStep(props.run.taskId) : null))
+
 const status = computed(() => {
-  if (props.run.running) return 'running'
+  if (props.run.running) return away.value === null ? 'running' : 'away'
   if (props.run.unfinished === true) return 'unfinished'
   return props.run.outcome ?? 'unknown'
 })
@@ -75,7 +80,7 @@ const STATUS_WORD: Record<string, string> = {
   unfinished: 'did not finish',
 }
 
-const statusWord = computed(() => STATUS_WORD[status.value] ?? status.value)
+const statusWord = computed(() => away.value ?? STATUS_WORD[status.value] ?? status.value)
 
 const phases = computed(() =>
   props.run.phases.map((phase) => {
@@ -105,7 +110,7 @@ const tally = computed(() => {
   const done = agents.filter((agent) => agent.state === 'done').length
   const failed = agents.filter((agent) => agent.state === 'failed').length
   return [
-    running > 0 ? `${running} running` : '',
+    running > 0 && away.value === null ? `${running} running` : '',
     stopped > 0 ? `${stopped} not reported` : '',
     queued > 0 ? `${queued} queued` : '',
     done > 0 ? `${done} done` : '',
@@ -227,7 +232,11 @@ const outputName = computed(() => {
           :data-cy="`workflow-phase-head-${phase.index}`"
           @click="phaseControl(phase) && togglePhase(phase)"
         >
-          <span class="wf-chip" :class="phase.state" data-cy="workflow-phase-chip">
+          <span
+            class="wf-chip"
+            :class="away === null || phase.state !== 'running' ? phase.state : undefined"
+            data-cy="workflow-phase-chip"
+          >
             <template v-if="phase.state === 'done'">✓</template>
             <template v-else-if="phase.state === 'failed'">!</template>
             <template v-else>{{ phase.index }}</template>

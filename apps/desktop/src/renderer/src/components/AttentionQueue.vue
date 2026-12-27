@@ -11,6 +11,7 @@ import {
 } from '../lib/attention'
 import { LIMIT_WORDS } from '../lib/user-input-offer'
 import ConversationRow from './ConversationRow.vue'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import PermissionCard from './PermissionCard.vue'
 import QuestionCard from './QuestionCard.vue'
 
@@ -71,6 +72,12 @@ const emit = defineEmits<{
 function age(request: AttentionRequest): string {
   return request.at === null ? 'no time recorded' : agoWords(request.at, props.now)
 }
+const cast = useWhoCalledWhom()
+/** The computer the conversation runs on, named where it is not this one. */
+function serverOf(request: AttentionRequest): string | undefined {
+  return cast.listedConversations.value?.find((one) => one.sessionId === request.sessionId)?.server
+}
+
 function permission(request: AttentionRequest, decision: PermissionDecision): void {
   const offered = permissionShortcutFor(request.decisions, decision.outcome)
   if (offered) emit('decide', request, offered)
@@ -107,6 +114,8 @@ function answer(request: AttentionRequest, response: UserInputResponse): void {
               title: request.where,
               status: {
                 provider: request.provider,
+                server: serverOf(request),
+                standing: 'waiting',
                 word: request.standing,
                 tail: request.who ? [request.who] : [],
               },
