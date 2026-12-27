@@ -312,6 +312,45 @@ it('keeps a short desktop name and its edit pencil beside long conversation deta
   }
 })
 
+it('keeps a task reached with the keyboard clear of the header’s buttons', async () => {
+  await page.viewport(860, 840)
+  try {
+    const shown = mount(
+      SessionHeader,
+      {
+        session: META,
+        status: 'idle',
+        facets: { doing: 'idle' },
+        named: { label: 'W1', title: 'Bakery website' },
+        identity: {
+          conversation: META.sessionId,
+          address: 'W1',
+          title: 'Bakery website',
+          author: { kind: 'person' },
+        },
+        openTask: () => {},
+        rename: vi.fn(),
+        onToggleDrawer: () => {},
+      } as never,
+      { width: 300, height: 250 },
+    )
+    shown.host.style.flexDirection = 'column'
+    await nextTick()
+    const task = shown.q('conversation-linked-task')
+    shown.q('conversation-title-rename').focus()
+    await userEvent.keyboard('{Tab}')
+    expect(document.activeElement).toBe(task)
+    const box = task.getBoundingClientRect()
+    expect(box.width).toBeGreaterThan(0)
+    for (const x of [box.left + 3, box.right - 3]) {
+      const there = document.elementFromPoint(x, box.top + box.height / 2)
+      expect(there === task, `covered or cut off at ${x}`).toBe(true)
+    }
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
+
 it('gives the desktop title its room first, then the state, the address and the task', async () => {
   await page.viewport(1320, 840)
   try {
