@@ -102,10 +102,14 @@ function show(over: Shown) {
   screenFacts().update({
     goTo: over.press ? (conversation) => over.press!.push(conversation) : null,
   })
-  return mount(SessionDrawer as never, drawerProps({ identities: over.identities ?? null }), {
-    width: over.width ?? DRAWER_W_MIN,
-    height: 900,
-  })
+  return mount(
+    SessionDrawer as never,
+    drawerProps({ tab: 'work', identities: over.identities ?? null }),
+    {
+      width: over.width ?? DRAWER_W_MIN,
+      height: 900,
+    },
+  )
 }
 
 describe('the strip picks the agent that is doing something', () => {
