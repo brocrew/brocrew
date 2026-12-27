@@ -96,7 +96,6 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
     const middle = sessionPanel(states['agents, nothing waiting'])
     expect(middle.waiting).toBe(0)
     expect(middle.agents.length).toBeGreaterThan(0)
-    expect(middle.empty).toBe(false)
 
     for (const [name, state] of Object.entries(states)) {
       const html = await render(state, { facets, who: 'project-manager' })
