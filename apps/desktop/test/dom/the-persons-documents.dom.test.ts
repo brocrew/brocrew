@@ -219,6 +219,14 @@ it('says a failed reading and reads again on Retry', async () => {
   expect(m.all('documents-failed')).toHaveLength(0)
 })
 
+it('leaves out the conversation of a file whose conversation is not listed', async () => {
+  const { tab } = await pane(async () => [
+    aDocument({ id: 'doc_old', conversations: ['sess_archived'] }),
+  ])
+  await vi.waitFor(() => expect(tab()).toHaveLength(1))
+  expect(words(tab()[0]!)).toMatch(/^MD ?Website progress ?Shown at /)
+})
+
 it('says the day where it was not today', () => {
   const now = new Date(2026, 11, 27, 9).getTime()
   const old = new Date(2026, 11, 20, 15, 28).getTime()
