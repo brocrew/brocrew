@@ -3,6 +3,7 @@ import ConversationRow from './ConversationRow.vue'
 import PieceMark from './PieceMark.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import { computed } from 'vue'
+import { accessibleName } from '../lib/agent-state'
 import type { GraphNode } from '../lib/forest-graph'
 import { OPEN_THE_CONVERSATION } from '../lib/taking-over'
 import { showFilesOn, type FilesOnWork } from '../lib/files-kept'
@@ -43,7 +44,10 @@ const emit = defineEmits<{
 const spoken = computed(() => {
   const { row, members } = props.node
   if (members || row.title === undefined) return undefined
-  const facts = [row.title, row.name, row.says, row.server, row.conversationRow?.whereSays]
+  // Every mark its picture draws, and the card's own word where the picture doesn't say it.
+  const picture = accessibleName({ ...row.facets, nameBeside: true })
+  const word = row.says !== null && picture.includes(row.says) ? null : row.says
+  const facts = [row.title, row.name, picture, word, row.server, row.conversationRow?.whereSays]
   return [...new Set(facts.filter(Boolean))].join(', ')
 })
 
