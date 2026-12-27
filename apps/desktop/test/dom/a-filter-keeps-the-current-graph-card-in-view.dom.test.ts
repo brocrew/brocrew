@@ -89,6 +89,34 @@ describe('another time filter on the Graph', () => {
     expect(inView('sess_kid20')).toBe(true)
   })
 
+  it('shows the current card again after a filter that had no cards', async () => {
+    const { m, view, inView } = await draw(family(upTo(40), 'day'), 'sess_kid20')
+    view.value = { ...family([], 'active'), rows: [] }
+    await settled()
+    expect(m.all('forest-empty')).toHaveLength(1)
+    view.value = family(upTo(40), 'day')
+    await settled()
+    expect(inView('sess_kid20')).toBe(true)
+  })
+
+  it('leaves the view where a person moved it while the new filter was still loading', async () => {
+    const { m, view } = await draw(family(upTo(40), 'day'), 'sess_kid20')
+    const whole = family([...upTo(40), ...upTo(30, 200)], 'week')
+    view.value = { ...whole, reading: { ...whole.reading!, complete: false } }
+    await settled()
+    const drawing = m.host.querySelector<HTMLElement>('.vue-flow__transformationpane')!
+    const kept = drawing.style.transform
+    m.host
+      .querySelector('.vue-flow__pane')!
+      .dispatchEvent(new WheelEvent('wheel', { deltaY: 300, bubbles: true, cancelable: true }))
+    await settled()
+    const moved = drawing.style.transform
+    expect(moved).not.toBe(kept)
+    view.value = family([...upTo(40), ...upTo(35, 200)], 'week')
+    await settled()
+    expect(drawing.style.transform).toBe(moved)
+  })
+
   it('leaves the view alone when the same filter is read again', async () => {
     const { m, view } = await draw(family(upTo(40), 'day'), 'sess_kid20')
     const drawing = m.host.querySelector<HTMLElement>('.vue-flow__transformationpane')!
