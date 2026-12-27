@@ -713,6 +713,42 @@ describe('624 · a message says who wrote it', () => {
         [],
       )
 
+    it.each([
+      {
+        cause: 'app_restarted',
+        brief: { messageId: 'opening-brief' },
+        firstLine:
+          'W1.2 · plan the world-clock page is held after the restart. Send Ada a message to start it.',
+      },
+      {
+        cause: 'app_restarted',
+        brief: { messageId: 'opening-brief', briefHandedOver: true },
+        firstLine: 'the app restarted while it was open.',
+      },
+      {
+        cause: 'message_never_sent',
+        brief: { messageId: 'opening-brief' },
+        firstLine: UNDRIVEN_SENTENCES.message_never_sent,
+      },
+    ] as const)(
+      'describes an opening brief only while it is still held ($cause, $brief)',
+      ({ cause, brief, firstLine }) => {
+        const said = undrivenWorkText(
+          { ...aPiece, ...brief },
+          cause,
+          theLastExchange,
+          'Ada',
+          null,
+          () => 'Pam',
+          false,
+          true,
+          [],
+          [],
+        )
+        expect(said.split('\n')[0]).toContain(firstLine)
+      },
+    )
+
     it('🔴 the turn ended with the work open, and here is the last thing it said', () => {
       const said = notice('Ada')
       // ⚑ **FACT ONE**, and it claims nothing about what the agent said.
