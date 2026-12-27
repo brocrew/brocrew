@@ -13,8 +13,10 @@ jobs:
       max-parallel: 1
       matrix:
         include:
+          - surface: composer
+            source: 5df417ea450d336a308522c22cee28a2d19d709a
           - surface: header
-            source: 7134670e133de22e06fe23f8b3666a9758a09cb5
+            source: 28591b5580475240d2721f9ecb750141e9650340
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,6 +45,7 @@ jobs:
         run: |
           pnpm exec vitest run --project dom apps/desktop/test/dom/compact-session-header.dom.test.ts apps/desktop/test/dom/the-conversation-header.dom.test.ts apps/desktop/test/dom/server-conversation-status.dom.test.ts apps/desktop/test/dom/an-agents-expired-sign-in-is-renewed-where-it-is-read.dom.test.ts apps/desktop/test/dom/conversation-title-rename.dom.test.ts | tee pictures/focused-tests.log
       - name: Check formatting of the header changes
+        if: matrix.surface == 'header'
         id: format
         shell: bash
         continue-on-error: true
