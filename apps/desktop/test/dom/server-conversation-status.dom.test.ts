@@ -20,6 +20,9 @@ const header = (liveness: object, onCheckStatus = vi.fn()) => {
 it('a disconnected conversation says so, and Check again asks the server', async () => {
   const checkStatus = header({ state: 'disconnected' })
   await expect.element(page.getByText('Disconnected.', { exact: true })).toBeVisible()
+  const button = document.querySelector<HTMLElement>('.header-state .bb-button')!
+  const box = button.getBoundingClientRect()
+  console.log('header-hit',JSON.stringify({width:window.innerWidth,height:window.innerHeight,rect:box.toJSON(), parent:button.parentElement?.getBoundingClientRect().toJSON(), hit:document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.className}))
   await page.getByRole('button', { name: 'Check again', exact: true }).click()
   expect(checkStatus).toHaveBeenCalledOnce()
 })
