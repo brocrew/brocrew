@@ -94,10 +94,9 @@ describe('212 §3 · the drawer says it noticed, in the flush that handles the c
     // marked every tab selected, which is not a state anyone would notice in a green run.
     expect(strip(), 'the drawer starts on the Open tab').toBe('open')
     expect(marked(), 'and Changes is not the selected tab yet').toBe('false')
-    expect(
-      mounted.q('drawer-tab-changes').querySelector('.tab-label'),
-      'an unselected tab carries no label (088)',
-    ).toBeNull()
+    expect(mounted.q('drawer-tab-changes').querySelector('.tab-label')?.textContent).toBe(
+      'Files here',
+    )
     // What a tab nobody has pressed reads as, taken from the engine before anything moves.
     const quietInk = getComputedStyle(mounted.q('drawer-tab-changes')).color
 
@@ -114,8 +113,8 @@ describe('212 §3 · the drawer says it noticed, in the flush that handles the c
     expect(strip(), 'the drawer did not say which tab it is on').toBe('changes')
     expect(
       mounted.q('drawer-tab-changes').querySelector('.tab-label')?.textContent,
-      'the active tab is the one that carries a label (088), so this IS the visible mark',
-    ).toBe('Changes')
+      'the name stays visible when selected',
+    ).toBe('Files here')
 
     // Assert the active tab’s ink as well as its label. `M4` changed `:class="{ active: … }"`
     // to hard `false`, yet all three projects and 4,361 tests stayed green. With no

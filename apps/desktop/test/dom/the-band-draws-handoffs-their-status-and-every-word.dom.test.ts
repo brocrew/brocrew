@@ -462,10 +462,7 @@ describe('§6 · measured ink at the narrowest column the drawer ever takes', ()
     const label = given(m)[0]!.querySelector<HTMLElement>('.tnum')
     expect(label, 'the piece row drew no label').not.toBeNull()
     assertDrawn(label!, 'the piece label that tells two conversations of one identity apart')
-    // ⛔ **`cast-root`'s property, re-pointed to `SessionPanel`** — the root line went at `631`
-    // (*"there is also 'Ada this conversation' above the children"*) because the big avatar above
-    // this band already says which conversation a person is in, by name. ⚑ `show()` mounts the
-    // whole drawer, so that name is in this tree and this is the same assertion one element up.
+    await m.select('open')
     assertDrawn(m.q('session-bot-name'), 'the name of the conversation this panel is about')
   })
 
@@ -659,7 +656,10 @@ describe('§7 · what the band deliberately does not say', () => {
         atWork: null,
       },
     })
-    const m = mount(SessionDrawer as never, drawerProps(), { width: DRAWER_W_MIN, height: 900 })
+    const m = mount(SessionDrawer as never, drawerProps({ tab: 'work' }), {
+      width: DRAWER_W_MIN,
+      height: 900,
+    })
     expect(m.q('cast-not-read')).toBeTruthy()
     expect(m.all('cast-card')).toHaveLength(0)
   })
@@ -701,7 +701,7 @@ describe('§7 · what the band deliberately does not say', () => {
  * ordering the empty state.
  */
 describe('§8 · the pane draws no empty answer, and every word of the band is on screen', () => {
-  it('⛔ the empty paragraph is gone, and the band follows the top agent', async () => {
+  it('⛔ the empty paragraph is gone, and the band follows given work', async () => {
     const m = await show({ read: answer({ readAt: NOW - 600_000 }) })
     // The empty “No permissions, questions or proposals are on a card here” section is
     // absent.
@@ -709,7 +709,7 @@ describe('§8 · the pane draws no empty answer, and every word of the band is o
     expect(m.host.textContent).not.toContain('are on a card here')
     const band = m.q('working-together')
     expect(band.checkVisibility()).toBe(true)
-    expect(m.q('session-bot').getBoundingClientRect().top).toBeLessThan(
+    expect(m.q('work-search-open').getBoundingClientRect().top).toBeLessThan(
       band.getBoundingClientRect().top,
     )
   })

@@ -197,6 +197,9 @@ async function selecting(over: Record<string, unknown> = {}, lines = 1) {
       record: recordOf(ID, lines),
       drawerOpen: true,
       forest: FOREST(),
+      'onUpdate:drawerTab': (tab: 'open' | 'work') => {
+        state.drawerTab = tab
+      },
       identities: IDS,
       ...over,
     }),
@@ -401,12 +404,16 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     await press(m, 'sess_arjun')
     screenFacts().update({ reading: readOf('sess_arjun', ID, ['sess_amara']) })
     await nextTick()
-    // ⚑ A sub agent's chip selects it.
+    m.q('drawer-tab-work').click()
+    await nextTick()
+    // A child opens its conversation.
     m.q('cast-children-strip')
       .querySelector<HTMLElement>('[role="button"][data-conversation="sess_amara"]')!
       .click()
     await nextTick()
     expect(opened).toEqual(['sess_arjun', 'sess_amara'])
+    m.q('drawer-tab-open').click()
+    await nextTick()
     expect(m.q('session-bot-name').textContent?.trim()).toBe('Amara')
     // ⚑ ↑ selects the parent, all the way up: Amara → Arjun → Ada → BroBot.
     const up = async (from: string, parent: string, name: string) => {
@@ -492,13 +499,15 @@ describe('the main panel shows the conversation, or its whole tree', () => {
         ['sess_arjun', 1536 * MB],
       ]),
     })
-    const { m } = await selecting()
+    const { m } = await selecting({ drawerTab: 'info' })
     const memory = () =>
-      m.q('session-panel').querySelector('[data-cy="card-run-memory"]')?.textContent?.trim()
+      m.q('session-info').querySelector('[data-cy="session-process-memory"]')?.textContent?.trim()
     // ⛔ THE CONTROL — before a selection the card is this conversation's, and so is its figure.
     expect(memory()).toBe('300 MB')
     await toGraph(m)
     await press(m, 'sess_arjun')
+    m.q('drawer-tab-info').click()
+    await nextTick()
     expect(memory()).toBe('1.5 GB')
   })
 

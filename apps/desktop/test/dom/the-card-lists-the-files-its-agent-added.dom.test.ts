@@ -102,6 +102,7 @@ function show(
   const m = mount(
     SessionDrawer as never,
     drawerProps({
+      tab: 'changes',
       fromPane: { canOpenDocument: true },
       onOpenDocument: (resourceId: string) => opened.push(resourceId),
       ...over,
@@ -117,7 +118,7 @@ describe('the agent card lists the files its agent added', () => {
     await drawnReady()
     const box = m.q('card-files')
     expect(visible(box)).toBe(true)
-    expect(read(box.querySelector('.title')!)).toBe('Files')
+    expect(read(box.querySelector('.title')!)).toBe('Conversation files')
     expect(read(box.querySelector('.count')!)).toBe('(3)')
     // ⚑ The box folds, so its heading wears the fold's chevron where the icon was.
     expect(box.querySelector('.head use')!.getAttribute('href')).toBe('#i-chevron')
@@ -153,11 +154,24 @@ describe('the agent card lists the files its agent added', () => {
       dialog.querySelector('[data-cy="all-files-search"]')!.closest('label.search-box'),
     ).not.toBeNull()
     const rows = [...dialog.querySelectorAll<HTMLElement>('[data-cy="card-file"]')]
+    expect([...dialog.querySelectorAll('[data-cy="files-task"]')].map(read)).toEqual([
+      'W1.3 · Test the tree after the reset',
+      'W1.3.1 · Test 2 and 5: a helper of your own, and files',
+    ])
     expect(rows.map((row) => row.dataset.document)).toEqual([
       'res_results',
-      'res_input',
       'res_draft',
+      'res_input',
     ])
+    const order = dialog.querySelector<HTMLSelectElement>('[data-cy="all-files-sort"]')!
+    order.value = 'recent'
+    order.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(
+      [...dialog.querySelectorAll<HTMLElement>('[data-cy="card-file"]')].map(
+        (row) => row.dataset.document,
+      ),
+    ).toEqual(['res_results', 'res_input', 'res_draft'])
     expect(read(dialog.querySelector('[data-cy="all-files-count"]')!)).toBe('3 files')
     expect(read(rows[0]!.querySelector('.file-meta')!)).toBe(
       `W1.3 · Ali · ${clockTime(T0 + 14 * MIN)}`,
@@ -205,25 +219,26 @@ describe('the agent card lists the files its agent added', () => {
     expect(plain.opened).toEqual([])
   })
 
-  it('⛔ files read for another agent draw no box — the same files read for this one do', async () => {
+  it('⛔ files read for another agent show no files — the same files read for this one do', async () => {
     const other = show(FILES, {}, 'sess_someone_else')
     await drawnReady()
-    expect(other.m.all('card-files')).toHaveLength(0)
+    expect(other.m.all('card-file')).toHaveLength(0)
     // ⚑ The control, the same card one fact over: the read names this conversation.
-    expect(visible(other.m.q('card-task'))).toBe(true)
+    expect(read(other.m.q('card-files'))).toContain('Files unavailable')
     unmountAll()
     const mine = show(FILES)
     expect(read(mine.m.q('card-files').querySelector('.count')!)).toBe('(3)')
   })
 
-  it('⛔ nothing read, and a real zero, draw no box — one file read draws it', async () => {
+  it('⛔ nothing read, and a real zero, show no files — one file read draws it', async () => {
     const unread = show(null)
-    expect(unread.m.all('card-files')).toHaveLength(0)
-    expect(read(unread.m.q('card-task'))).toContain('Current task')
+    expect(unread.m.all('card-file')).toHaveLength(0)
+    expect(read(unread.m.q('card-files'))).toContain('Files unavailable')
+    expect(unread.m.q('card-files').querySelector('.count')).toBeNull()
     unmountAll()
     const none = show([])
-    expect(none.m.all('card-files')).toHaveLength(0)
-    expect(read(none.m.q('card-task'))).toContain('Current task')
+    expect(none.m.all('card-file')).toHaveLength(0)
+    expect(read(none.m.q('card-files'))).toContain('No files yet')
     unmountAll()
     const one = show([FILES[0]!])
     expect(one.m.all('card-file').map((row) => row.dataset.document)).toEqual(['res_draft'])
@@ -260,14 +275,22 @@ describe('the agent card lists the files its agent added', () => {
     await page.viewport(1200, 808)
     const m = mount(
       ConversationPane,
-      paneProps({ drawerOpen: true, drawerTab: 'open', onReadResource: opens }),
-      { width: 1200, height: 808 },
+      paneProps({ drawerOpen: true, drawerTab: 'changes', onReadResource: opens }),
+      { width: 1200, height: 260 },
     )
     await drawnReady()
     expect(m.all('canonical-document-viewer')).toHaveLength(0)
-    m.all('card-file')
-      .find((row) => row.dataset.document === 'res_input')!
-      .click()
+    const input = m.q('card-files-filter') as HTMLInputElement
+    input.value = 'W1.3.1'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    const opener = m.all('card-file').find((row) => row.dataset.document === 'res_input')!
+    opener.focus()
+    const list = m.q('session-files')
+    list.scrollTop = 44
+    const position = list.scrollTop
+    expect(position).toBeGreaterThan(0)
+    opener.click()
     await nextTick()
     await nextTick()
     expect(visible(m.q('canonical-document-viewer'))).toBe(true)
@@ -278,9 +301,15 @@ describe('the agent card lists the files its agent added', () => {
       'Input for test 2 and 5 (W1.3)',
     )
     expect(m.q('canonical-document-from').textContent).toContain('Handed over by Ali for W1.3.1')
+    m.q('panel-preview').querySelector<HTMLButtonElement>('[data-cy="close-overlay"]')!.click()
+    await nextTick()
+    expect(document.activeElement).toBe(opener)
+    expect(m.q('session-files').scrollTop).toBe(position)
+    expect(m.q('card-files-filter')).toBe(input)
+    expect(input.value).toBe('W1.3.1')
     unmountAll()
 
-    const none = mount(ConversationPane, paneProps({ drawerOpen: true, drawerTab: 'open' }), {
+    const none = mount(ConversationPane, paneProps({ drawerOpen: true, drawerTab: 'changes' }), {
       width: 1200,
       height: 808,
     })

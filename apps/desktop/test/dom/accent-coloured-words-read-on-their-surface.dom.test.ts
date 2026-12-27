@@ -42,7 +42,7 @@ function lightAccent(): void {
 }
 
 describe('accent-coloured words read on their surface', () => {
-  it('a light accent: the files card’s “+N more” draws the accent’s text form, at 4.5:1 or more', async () => {
+  it('a light accent: the files card’s “View all” draws the accent’s text form, at 4.5:1 or more', async () => {
     const read = validateTheme(
       {
         format: 1,
@@ -59,9 +59,13 @@ describe('accent-coloured words read on their surface', () => {
     )
     if (!read.ok) throw new Error(JSON.stringify(read.problems))
     applyTheme(resolveTheme(read.theme, BASE))
-    const m = mount(windowStage({ titleBar: true }), {}, { width: 1180, height: 800 })
+    const m = mount(
+      windowStage({ titleBar: true, pane: { drawerTab: 'changes' } }),
+      {},
+      { width: 1180, height: 800 },
+    )
     await settle()
-    const link = m.host.querySelector('.card-section .files-all')
+    const link = m.host.querySelector('[data-cy="card-files-all"]')
     expect(link, 'the files card offers the rest of its files').not.toBeNull()
     const card = painted(getComputedStyle(link!.closest('.card-section')!).backgroundColor)
     const ink = painted(getComputedStyle(link!).color)
@@ -173,12 +177,19 @@ describe('accent-coloured words read on their surface', () => {
     expect(press?.disabled, 'compacting is offered').toBe(false)
     press!.click()
     await settle()
-    const tag = window_.host.querySelector<HTMLElement>('.file-tag')
+    const files = mount(
+      windowStage({ titleBar: true, pane: { drawerTab: 'changes' } }),
+      {},
+      { width: 1180, height: 800 },
+    )
+    await settle()
+    const tag = files.host.querySelector<HTMLElement>('.file-tag')
     const door = window_.host.querySelector<HTMLElement>('.door-compact')
     expect(tag, 'a file’s tag is drawn').not.toBeNull()
     expect(door, 'the compact door is open').not.toBeNull()
     expectOnMix('a file’s tag', tag!, tag!, 12)
     expectOnMix('the compact door', door!, door!, 10)
+    files.unmount()
     window_.unmount()
     // The effort is a button where the model can be changed; under the pointer it sits on the 8% mix.
     const pane = mountPickablePane(ConversationPane)
@@ -211,7 +222,11 @@ describe('accent-coloured words read on their surface', () => {
     })
     expect(read.ok).toBe(true)
     applyTheme(resolveTheme(own as never, BASE))
-    const m = mount(windowStage({ titleBar: true }), {}, { width: 1180, height: 800 })
+    const m = mount(
+      windowStage({ titleBar: true, pane: { drawerTab: 'changes' } }),
+      {},
+      { width: 1180, height: 800 },
+    )
     await settle()
     const tag = m.host.querySelector<HTMLElement>('.file-tag')
     expect(tag, 'a file’s tag is drawn').not.toBeNull()
@@ -275,7 +290,11 @@ describe('accent-coloured words read on their surface', () => {
     const tagAt = async (theme: object, width: number): Promise<number> => {
       applyTheme(resolveTheme(theme as never, BASE))
       await page.viewport(width, 800)
-      const m = mount(windowStage({ titleBar: true }), {}, { width, height: 800 })
+      const m = mount(
+        windowStage({ titleBar: true, pane: { drawerTab: 'changes' } }),
+        {},
+        { width, height: 800 },
+      )
       await settle()
       const fit = width < 1000 ? 'overlay' : 'docked'
       expect(
