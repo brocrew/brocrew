@@ -266,6 +266,21 @@ it('does not open a shown file over the conversation the person went on to', asy
   expect(m.all('canonical-document-viewer')).toHaveLength(0)
 })
 
+it('closes an open file when the person goes to another conversation, and leaves it closed on the way back', async () => {
+  const { m, shown } = await pane()
+  shown.value = record(SHOWN, 'brobot')
+  m.q('main-tab-conversation').click()
+  await vi.waitFor(() => expect(m.all('shown-file-open')).toHaveLength(1))
+  m.q('shown-file-open').click()
+  await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
+  shown.value = record([], 'promo')
+  await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(0))
+  shown.value = record(SHOWN, 'brobot')
+  await vi.waitFor(() => expect(m.all('shown-file-open')).toHaveLength(1))
+  await new Promise((done) => setTimeout(done, 50))
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+})
+
 it('gives the Graph back when the person picks another conversation', async () => {
   const { m, shown } = await pane()
   expect(visible(m.q('files-library'))).toBe(true)
