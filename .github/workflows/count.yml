@@ -1,16 +1,18 @@
-name: Documents, type check and tests
+name: Short checks
 on: { push: { branches: [scratch-night] } }
 permissions: { contents: read }
 jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { do: ['pnpm run typecheck', 'pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts apps/desktop/test/a-moved-sign-in-holds-what-agents-send.test.ts apps/desktop/test/shutdown-door.test.ts apps/desktop/test/client-provider-api.test.ts apps/desktop/test/sign-in-supersede.test.ts apps/desktop/test/a-conversation-reopens-on-a-renewed-sign-in.test.ts apps/desktop/test/a-reading-belongs-to-its-account.test.ts', 'pnpm run lint'] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/a-line-says-who-stays-on-the-previous-account.dom.test.ts apps/desktop/test/dom/connection-running-title-usage.dom.test.ts apps/desktop/test/dom/usage-card-at-limit.dom.test.ts apps/desktop/test/dom/provider-connections-list.dom.test.ts apps/desktop/test/dom/the-usage-panel.dom.test.ts apps/desktop/test/dom/provider-card-injected-operations.dom.test.ts', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: 'bdc7846d9ffc4e10be8c971477d84cbc9e9a6d33', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: 'eed9c471d646ccdf3a3894e41fa1df8a8fa9fabc', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
       - run: pnpm install --frozen-lockfile 2>&1 | tail -2
+      - if: matrix.dom
+        run: pnpm run setup:browser 2>&1 | tail -2
       - run: ${{ matrix.do }}
