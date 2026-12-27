@@ -8,6 +8,7 @@ import {
   agentStore,
   runtime,
   changed,
+  changedInItsTurn,
   installRuntimeScreenFixture,
   disposeRuntimeScreenFixture,
   agentBookAnswers,
@@ -508,13 +509,12 @@ it('refreshes Team after work changes and stops requesting its forest on another
   await openTeamGraph(m)
   await expect.poll(() => m.all('forest-empty').length).toBe(1)
   runtime.forestReading.mockResolvedValueOnce(readingOf([conv('neri', null)]))
-  changed({ what: 'work' })
+  await changedInItsTurn({ what: 'work' })
   await expect.poll(() => m.all('forest-drawn')[0]?.textContent).toBe('1 conversation')
   m.q('new-conversation').click()
   await nextTick()
   const reads = runtime.forestReading.mock.calls.length
-  changed({ what: 'work' })
-  await nextTick()
+  await changedInItsTurn({ what: 'work' })
   expect(runtime.forestReading).toHaveBeenCalledTimes(reads)
   expect(m.all('team-workspace')).toHaveLength(0)
   expect(m.q('prompt-input')).toBeTruthy()
@@ -819,12 +819,16 @@ it('coalesces graph refreshes and discards stale activity after a newer relation
     changed({ what: 'work' })
     await expect.poll(() => useWhoCalledWhom().reading.value?.atWork?.readAt).toBe(200)
     expect(runtime.forestReading).toHaveBeenCalledTimes(1)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     oldForest.resolve(readingOf([], scope, { readAt: 100 }))
     oldActivity.resolve({ readAt: 100, conversations: [] })
+    // The refresh for that change has its turn five seconds after the reading before it.
+    await vi.advanceTimersByTimeAsync(5_000)
     await expect.poll(() => useWhoCalledWhom().forest.value?.readAt).toBe(200)
     expect(runtime.forestReading).toHaveBeenCalledTimes(2)
     expect(useWhoCalledWhom().reading.value?.atWork?.readAt).toBe(200)
   } finally {
+    vi.useRealTimers()
     oldActivity.resolve({ readAt: 100, conversations: [] })
     oldForest.resolve(readingOf([], scope, { readAt: 100 }))
   }
