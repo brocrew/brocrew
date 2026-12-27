@@ -79,8 +79,6 @@ function show(readAll: RuntimeBridge['readAllConversationTasks']) {
           readAll,
           revision: revision.value,
         },
-        tasks: [],
-        root: null,
         canOpen: true,
         parent: {
           conversation: giver,

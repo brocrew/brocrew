@@ -26,6 +26,7 @@ import CanonicalDocumentViewer from '../../src/renderer/src/components/Canonical
 import type { AgentIdentities } from '../../src/shared/runtime-ipc'
 import { CHILD, OUTPUT } from './overlay-file-results.fixture'
 import { mount, unmountAll, type Mounted } from './harness'
+import { allTasksOf } from './task-source'
 import { aRoster, anIdentity } from './identity-fixture'
 
 const NOW = 1_700_000_000_000
@@ -262,8 +263,8 @@ const PATHS = [
     cy: 'all-tasks-dialog',
     open: () =>
       h(AllTasksDialog, {
-        tasks: [],
-        root: { label: 'W1', title: 'a'.repeat(300) },
+        conversation: 'fictional-holder',
+        source: allTasksOf({ label: 'W1', title: 'a'.repeat(300) }),
         canOpen: false,
         state: createTranscript(),
       }),

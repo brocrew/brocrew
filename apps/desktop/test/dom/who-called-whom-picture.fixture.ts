@@ -201,6 +201,8 @@ export async function show(over: Shown) {
     ...beside(drawer, graph),
     async select(id: 'open' | 'work') {
       drawer.q('drawer-tab-' + id).click()
+      // Agent reads its tasks when it is opened, so they land a moment after the press.
+      await new Promise((done) => setTimeout(done, 0))
       await nextTick()
       expect(drawer.q('drawer-tab-' + id).getAttribute('aria-selected')).toBe('true')
     },
