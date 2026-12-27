@@ -1,11 +1,12 @@
 import { nextTick } from 'vue'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import SessionFiles from '../../src/renderer/src/components/SessionFiles.vue'
 import type { PanelAsset } from '../../src/renderer/src/lib/session-panel'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 
-import { mount, unmountAll, visible } from './harness'
+import { mount, paneProps, record, unmountAll, visible } from './harness'
 
 /**
  * # ⚑ The agent card draws the images its agent made
@@ -19,6 +20,15 @@ import { mount, unmountAll, visible } from './harness'
  * ⚑ **UI-002 (`07-where-resources-show` §2)** — the section was *Resources* until the files kept on
  * an agent's work needed that word: *Images* is what these tiles are, so *Files* means one thing.
  */
+
+vi.mock('../../src/shared/asset-url', async (load) => {
+  const actual = await load<typeof import('../../src/shared/asset-url')>()
+  const sign = document.createElement('canvas').toDataURL()
+  return {
+    ...actual,
+    assetUrl: (path: string) => (path === '/work/sign.png' ? sign : actual.assetUrl(path)),
+  }
+})
 
 afterEach(() => unmountAll())
 
@@ -70,6 +80,45 @@ describe('the agent card draws what its agent made', () => {
     const m = panel(made('/work/shots/state-a.png'), opened)
     m.q('panel-asset').click()
     expect(opened.map((asset) => asset.name)).toEqual(['state-a.png'])
+  })
+
+  it('opens the same image and its complete prompt from the transcript and Files here', async () => {
+    const prompt = 'Draw a bakery sign with a small loaf. '.repeat(12) + 'Use blue lettering.'
+    const image = {
+      type: 'image',
+      imageId: 'bakery',
+      path: '/work/sign.png',
+      prompt,
+    } as TranscriptEvent
+    const m = mount(
+      ConversationPane,
+      paneProps({
+        record: record([image]),
+        drawerOpen: true,
+        drawerTab: 'changes',
+      }),
+      { width: 1068, height: 800 },
+    )
+    await expect.poll(() => m.all('open-image').length).toBe(1)
+    m.q('panel-assets').querySelector<HTMLButtonElement>('.head > button')!.click()
+    await nextTick()
+    for (const route of ['open-image', 'panel-asset']) {
+      const opener = m.q(route)
+      opener.focus()
+      opener.click()
+      await nextTick()
+      expect(m.all('image-viewer')).toHaveLength(1)
+      const viewer = m.q('image-viewer')
+      expect(m.q('panel-preview').contains(viewer)).toBe(true)
+      await viewer.querySelector('img')!.decode()
+      expect(viewer.querySelector('.name')?.textContent).toBe('sign.png')
+      expect(m.q('viewer-prompt').textContent?.trim()).toBe(prompt)
+      expect(m.all('overlay-host')).toHaveLength(0)
+      viewer.querySelector<HTMLButtonElement>('[data-cy="close-overlay"]')!.click()
+      await nextTick()
+      expect(m.all('panel-preview')).toHaveLength(0)
+      expect(document.activeElement).toBe(opener)
+    }
   })
 
   it('⛔ THE CONTROL — a picture that will not load draws the image mark, never a broken one', async () => {
