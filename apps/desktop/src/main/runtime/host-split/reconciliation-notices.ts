@@ -10,6 +10,7 @@ import type {
   ReconciliationReceipt,
   HolderReconciliationReceipt,
 } from '../../../shared/reconciliation-contracts'
+import { receiptAsKept } from '../../../shared/work-reconciliation'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import {
   type CircleStands,
@@ -249,7 +250,7 @@ export class ReconciliationNotices {
         })
         return landed
       }
-      this.host.writeIntoItsLedger(owner, event)
+      this.host.writeIntoItsLedger(owner, receiptAsKept(event))
       return this.deps.store
         .reconciliationReceipts(owner, event.piece)
         .some(

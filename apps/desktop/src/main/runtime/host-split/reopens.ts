@@ -176,8 +176,8 @@ interface BringingBack {
  * Whether a task of this conversation's own that the turn names was closed or taken back. Words can
  * also name another conversation's task, or one this conversation has answered: those go on.
  */
-function itsTaskWasEnded(
-  store: SessionStore,
+export function itsTaskWasEnded(
+  store: Pick<SessionStore, 'piecesOwnedBy'>,
   sessionId: string,
   named: readonly string[],
 ): boolean {
