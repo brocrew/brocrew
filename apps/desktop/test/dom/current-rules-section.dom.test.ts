@@ -65,7 +65,10 @@ describe('the current rules on the agent card', () => {
     expect(view.all('card-rules-input')).toHaveLength(0)
   })
 
-  it('lets go of the words a save took, though the section was left before it ended', async () => {
+  it.each([
+    { typedSince: false, says: 'lets go of the words a save took' },
+    { typedSince: true, says: 'keeps the words typed since a save began' },
+  ])('$says, though the section was left before it ended', async ({ typedSince }) => {
     const unsaved = goalDraft(createDraftBook(), 'fictional-conversation')
     let saved!: (result: CurrentRulesResult) => void
     const props = {
@@ -87,9 +90,15 @@ describe('the current rules on the agent card', () => {
 
     const second = mount(CurrentRulesSection, props, box)
     expect((second.q('card-rules-input') as HTMLTextAreaElement).value).toBe('A goal of my own.')
+    if (typedSince) {
+      const again = second.q('card-rules-input') as HTMLTextAreaElement
+      again.value = 'A goal of my own, and more.'
+      again.dispatchEvent(new Event('input', { bubbles: true }))
+    }
     saved({ ok: true })
-    await vi.waitFor(() => expect(second.all('card-rules-input')).toHaveLength(0))
-    expect(unsaved.text).toBe('')
+    await new Promise((done) => setTimeout(done, 50))
+    expect(second.all('card-rules-input')).toHaveLength(typedSince ? 1 : 0)
+    expect(unsaved.text).toBe(typedSince ? 'A goal of my own, and more.' : '')
   })
 
   it('deletes them only once the person confirms, and shows a refusal', async () => {
