@@ -1,0 +1,31 @@
+name: Panel window
+on:
+  push:
+    branches: [panel-pointer-walk]
+permissions:
+  contents: read
+jobs:
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm run rebuild:electron
+      - run: xvfb-run -a -s "-screen 0 1920x1200x24" node panel-walk.mjs
+        working-directory: apps/desktop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-walk
+          path: apps/desktop/panel-walk/
+          retention-days: 2
