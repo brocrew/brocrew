@@ -297,6 +297,7 @@ const given = (piece: string): WorkGivenOut => ({
   title: 'the work',
   state: 'working',
   givenToProfile: 'worker',
+  holder: 'sess_worker',
   givenAt: AT - 60_000,
 })
 

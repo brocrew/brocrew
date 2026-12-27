@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { schedulingOver } from './lib/an-agents-scheduling-calls'
 import { aWakeUpWorld } from './lib/wake-up-world'
 import { waitFor } from './scheduled-jobs-provider-fixture'
 
@@ -7,15 +7,7 @@ const HOUR = 3_600_000
 
 describe('an agent lists and cancels its own schedules', () => {
   const world = aWakeUpWorld()
-  const read = () => world.host.readScheduledWork()
-  const check = () =>
-    (
-      world.host as unknown as { workReconciler: { checkScheduledWork(): void } }
-    ).workReconciler.checkScheduledWork()
-  const call = (conversation: string, name: string, args: Record<string, unknown>) =>
-    agentToolsFor(world.host, conversation)
-      .tools.find((one) => one.name === name)!
-      .call(args)
+  const { read, check, call } = schedulingOver(world)
 
   async function scheduleDaily(conversation: string, title = 'Stand-up') {
     const made = await call(conversation, 'schedule_work', {

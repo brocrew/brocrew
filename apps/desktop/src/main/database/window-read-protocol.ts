@@ -4,6 +4,7 @@ import { MAX_DIGEST_SPAN_MS } from '../../shared/digest'
 import { ENDED_UNANSWERED } from '../../shared/persons-questions-read'
 import { RECENT_ACTIVITY_LINES, type RecentActivityReading } from '../../shared/recent-activity'
 import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
+import { WORK_UNDER_PAGE, type WorkUnder } from '../../shared/work-under'
 import type { ForestFirstRead } from './forest-first-read'
 import type { SessionStore } from '../db/session-store'
 import type { PieceRow } from '../../shared/task-contracts'
@@ -79,6 +80,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
           insteadOf: z.array(z.tuple([conversationId, conversationId])),
         })
         .strict(),
+      reuse: foldReuse.optional(),
     })
     .strict(),
   z
@@ -87,6 +89,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       conversations: conversationIds.min(1).max(FOREST_PAGE),
       drawn: conversationIds,
       hidden: conversationIds,
+      reuse: foldReuse.optional(),
     })
     .strict(),
   z.object({ kind: z.literal('routes'), reuse: foldReuse.optional() }).strict(),
@@ -121,6 +124,17 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     .strict(),
   givenWork.extend({ kind: z.literal('work-given') }),
   givenWork.extend({ kind: z.literal('work-given-edges') }),
+  z
+    .object({
+      kind: z.literal('work-under'),
+      level: z.enum(['under', 'held-by']),
+      of: conversationId,
+      list: z.enum(['open', 'ended']),
+      past: z.number().int().positive().safe().optional(),
+      limit: z.number().int().positive().max(WORK_UNDER_PAGE),
+      reuse: foldReuse.optional(),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('pieces-given'),
@@ -191,8 +205,8 @@ export function keepsFoldsWithoutAToken(kind: WindowReadQuery['kind']): boolean 
 
 /**
  * Whether the worker keeps the folds this read makes: always for the kinds above; for the other
- * kinds that take a token (work, files, the reconciliation sweep and the link read, which read the
- * same piece folds) only when the read carries one.
+ * kinds that take a token (work, files, the Graph, the reconciliation sweep and the link read, which
+ * read the same folds) only when the read carries one.
  */
 export function keepsFolds(query: WindowReadQuery): boolean {
   return keepsFoldsWithoutAToken(query.kind) || ('reuse' in query && query.reuse !== undefined)
@@ -242,6 +256,12 @@ interface WindowWorkGiven {
 interface WindowWorkGivenEdges {
   readonly kind: 'work-given-edges'
   readonly work: ReturnType<SessionStore['workThisOneGaveOut']>
+  readonly deps?: readonly string[]
+}
+/** One page of the pieces straight under a piece, with the counts of the whole level. */
+interface WindowWorkUnder {
+  readonly kind: 'work-under'
+  readonly level: WorkUnder
   readonly deps?: readonly string[]
 }
 /** What the givers gave that is still open, folded in the worker, without briefs. */
@@ -424,6 +444,7 @@ export type WindowReadResult =
   | WindowPublication
   | WindowWorkGiven
   | WindowWorkGivenEdges
+  | WindowWorkUnder
   | WindowPiecesGiven
   | WindowBoardGiven
   | WindowScheduleEvidence
@@ -651,6 +672,26 @@ export const windowReadResult = z.discriminatedUnion('kind', [
     .strict(),
   z.object({ kind: z.literal('work-given'), work: walk, deps: readDeps }).strict(),
   z.object({ kind: z.literal('work-given-edges'), work: walk, deps: readDeps }).strict(),
+  z
+    .object({
+      kind: z.literal('work-under'),
+      level: z
+        .object({
+          rows: z.array(z.unknown()).max(WORK_UNDER_PAGE),
+          next: z.number().int().positive().nullable(),
+          open: z.number().int().nonnegative(),
+          ended: z.number().int().nonnegative(),
+          unread: z.number().int().nonnegative(),
+          root: z
+            .object({ piece: z.string(), label: z.string(), title: z.string().nullable() })
+            .strict()
+            .nullable()
+            .optional(),
+        })
+        .strict(),
+      deps: readDeps,
+    })
+    .strict(),
   z.object({ kind: z.literal('pieces-given'), pieces: z.unknown() }).strict(),
   z.object({ kind: z.literal('board-given'), given: z.unknown() }).strict(),
   z

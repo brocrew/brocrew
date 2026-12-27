@@ -1,33 +1,42 @@
-/* The drawer is OPT-IN, so the transcript keeps the whole pane by default. `position: relative`
-   because the floating case anchors to this row: at the breaking point the drawer stops being a
-   track and covers it, which is the only way the reading column can keep its floor. */
+/* Only the reading surface scrolls under the header. The drawer spans both rows. */
 .pane-body {
   position: relative;
   display: grid;
   min-height: 0;
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
-/* The squeeze (079 §4). `fit` is decided from the measured width of THIS row — see the
-   ResizeObserver above. ⚑ Docked, the drawer takes what the transcript's comfortable width leaves,
-   held between its own floor and ceiling — `drawerWidth` in `test/conversation-chrome.test.ts` is the same arithmetic. */
+.pane-top {
+  min-width: 0;
+  grid-area: 1 / 1;
+}
+
 .pane-body[data-drawer='true'][data-fit='docked'] {
-  grid-template-columns:
-    minmax(0, 1fr)
-    clamp(var(--drawer-w-min), calc(100% - var(--transcript-comfort)), var(--drawer-w-max));
+  grid-template-columns: minmax(0, 1fr) var(--drawer-width);
 }
 
-/* Nothing: at the breaking point the drawer takes no track at all and floats over this one, so
-   the transcript keeps its full width beneath it rather than being squeezed under its floor. */
-.pane-body[data-drawer='true'][data-fit='overlay'] {
-  grid-template-columns: minmax(0, 1fr);
+.pane-body :deep(.session-drawer.fit-docked) {
+  grid-area: 1 / 2 / -1;
+}
+
+/* In a narrow pane only the header gives up width. Keep the scrim off the toggle. */
+.pane-body[data-drawer='true'][data-fit='overlay'][data-below-header='false'] > .pane-top {
+  margin-right: var(--drawer-width);
+}
+
+.pane-body :deep(.drawer-scrim),
+.pane-body[data-below-header='true'] > .drawer-divider,
+.pane-body[data-below-header='true'] :deep(.session-drawer.fit-overlay) {
+  grid-row: 2 / -1;
 }
 
 /* The reading column. It paints nothing of its own — the pane above is the theme boundary and
    carries the surface, so this is layout only. */
 .pane-main {
   display: flex;
+  grid-area: 2 / 1;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
@@ -119,6 +128,13 @@
 .pane-sign-in {
   --side: var(--space-12);
   --beside: max(var(--side), calc((100% - var(--measure-message)) / 2));
+}
+
+@media (min-width: 800px) {
+  .first-model,
+  .pane-sign-in {
+    --side: var(--space-10);
+  }
 }
 
 .first-model {

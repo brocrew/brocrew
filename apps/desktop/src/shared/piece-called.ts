@@ -146,6 +146,7 @@ export function workGivenOut(row: PieceRow, givenToProfile: string | null): Work
     ...(row.needsUserAction ? { needsUserAction: true as const } : {}),
     ...(row.stalledBecause === null ? {} : { stalledBecause: row.stalledBecause }),
     givenToProfile,
+    holder: row.owner,
     givenAt: row.givenAt,
     ...(row.givenFolder === undefined ? {} : { givenFolder: row.givenFolder }),
   }

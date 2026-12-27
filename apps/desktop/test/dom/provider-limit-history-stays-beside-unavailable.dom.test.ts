@@ -34,13 +34,9 @@ describe('historical provider stops are visible as history', () => {
     await nextTick()
     await drawnReady()
     expect(page.q('session-status').textContent).toBe('Current limit status unavailable')
-    expect(page.q('session-bot-word').textContent).toBe('Current limit status unavailable')
     const histories = page.host.querySelectorAll<HTMLElement>('[data-cy="provider-limit-history"]')
-    expect(histories).toHaveLength(2)
-    // One component draws the line, under the title and under the agent's name.
-    expect(
-      [...histories].map((line) => line.closest('.session-header, .session-bot')?.className),
-    ).toEqual([expect.stringContaining('session-header'), expect.stringContaining('session-bot')])
+    expect(histories).toHaveLength(1)
+    expect(histories[0]!.closest('.session-header')).not.toBeNull()
     for (const line of histories) {
       expect(
         (line as { __vueParentComponent?: ComponentInternalInstance }).__vueParentComponent?.type,
@@ -57,7 +53,6 @@ describe('historical provider stops are visible as history', () => {
     await nextTick()
     expect(page.host.querySelectorAll('[data-cy="provider-limit-history"]')).toHaveLength(0)
     expect(page.q('session-status').textContent).toBe('Current limit status unavailable')
-    expect(page.q('session-bot-word').textContent).toBe('Current limit status unavailable')
   })
 
   it('a real working state suppresses retained history without showing a stopped primary state', async () => {

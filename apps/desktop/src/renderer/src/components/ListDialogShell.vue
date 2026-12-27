@@ -69,14 +69,6 @@ defineEmits<{ close: [] }>()
   grid-auto-rows: max-content;
 }
 
-:deep(.list-controls) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
 :deep(.list-sort) {
   padding: var(--space-1) var(--space-3);
   border: var(--border-width) solid var(--control-border);

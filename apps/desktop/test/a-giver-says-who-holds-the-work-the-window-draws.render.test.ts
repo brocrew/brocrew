@@ -304,7 +304,6 @@ describe('§6 · the pane’s header and plate say who holds the work, and the c
         }),
       }),
     )
-    expect(told).toContain(WAITING_ON_ADA)
     expect(told).toContain(`Waiting on ${ADA}`)
     expect(told).toContain('data-standing="elsewhere"')
 
@@ -335,26 +334,20 @@ describe('§6 · the pane’s header and plate say who holds the work, and the c
         ...(agentState === undefined ? {} : { agentState }),
       })
     }
-    const subtitleOf = (html: string): string | null =>
-      /<span [^>]*data-cy="session-bot-word"[^>]*>([\s\S]*?)<\/span>/.exec(html)?.[1]?.trim() ??
-      null
-
-    it('🔴 under *waiting on <name>* the card’s plate names the holder and no schedule bar is drawn', async () => {
+    it('the card keeps the schedule separate from the wait shown in the header', async () => {
       const waiting = visible(
         await cardOf(
           { doing: 'idle', waiting: 'waiting-on-a-worker' },
           { is: 'waiting-on-a-worker', on: [ADA] },
         ),
       )
-      // The card drew, and said who holds the work, before anything is said about the bar.
-      expect(subtitleOf(waiting)).toBe(WAITING_ON_ADA)
+      expect(waiting).toContain('data-cy="session-bot-name"')
       expect(waiting).not.toContain('data-cy="schedule-open-j1"')
 
       // ⛔ THE PAIR — the same record, the same job, under the schedule's own word and with no state
       // handed in: the bar and its row are drawn, so the absence above is not an empty registry.
       for (const agentState of [{ is: 'scheduled', dueAt: null } as const, undefined]) {
         const shown = visible(await cardOf({ doing: 'idle', scheduled: true }, agentState))
-        expect(shown).toContain('data-cy="schedule-open-j1"')
         expect(shown).toContain('data-cy="schedule-open-j1"')
       }
     })

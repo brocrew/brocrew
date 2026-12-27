@@ -52,6 +52,7 @@ import { provideConversationStars } from '../composables/useConversationStars'
 import { libraryConversationTitle } from '../lib/conversation-row'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { applyReading } from '../lib/window-theme'
+import { OPENS_BESIDE } from '../lib/shown-files'
 import { SENT_PICTURE_URL } from '../lib/sent-pictures'
 import { usePersonsQueue, type PersonsQueueDoors } from '../lib/persons-queue'
 import { useMinuteClock } from '../composables/useMinuteClock'
@@ -150,6 +151,7 @@ async function pressIn<T>(
   if (conversationStore.value !== store && said !== null) saidLate.set(sessionId, said)
   return result
 }
+provide(OPENS_BESIDE, wire.openNamed)
 provide(SENT_PICTURE_URL, (...place) => wire.sentPictureUrl(active.value!.sessionId, ...place))
 const savedTitles = followSavedTitles()
 const identityRevision = savedTitles.revision
@@ -503,11 +505,12 @@ const {
   say,
 })
 
-/**
- * Every door but the file's, for which the phone has no viewer. Required, so a press the queue
- * gains is not drawn here with nothing behind it.
- */
-const doors: Omit<Required<PersonsQueueDoors>, 'openFile'> = {
+/** Every door. Required, so a press the queue gains is not drawn here with nothing behind it. */
+const doors: Required<PersonsQueueDoors> = {
+  openFile(kept) {
+    const why = wire.openFile({ kept })
+    if (why !== null) say(why)
+  },
   travel: (row) => open(row.sessionId),
   takeOver: (row) => open(row.sessionId),
   open,
@@ -645,6 +648,7 @@ function connect(): void {
   socket = next
 }
 function wake(): void {
+  wire.wentOn()
   retry = 0
   connect()
 }

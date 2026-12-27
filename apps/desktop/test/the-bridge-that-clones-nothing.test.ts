@@ -185,6 +185,7 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   // The preload writes the scope's literal field by field, and copies the asked conversations.
   forestReading: { how: 'plain-by-construction' },
   forestNodes: { how: 'plain-by-construction' },
+  workUnder: { how: 'plain-by-construction' },
   processMemory: { how: 'nothing' },
   digest: { how: 'plain-by-construction' },
   recentActivity: { how: 'plain-by-construction' },
@@ -339,6 +340,8 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   },
   drawResource: { how: 'plain-by-construction' },
   revealResource: { how: 'plain-by-construction' },
+  documents: { how: 'nothing' },
+  openDocument: { how: 'plain-by-construction' },
   // The preload writes each literal itself, copying the texts.
   resolveMessagePaths: { how: 'plain-by-construction' },
   openMessagePath: { how: 'plain-by-construction' },
