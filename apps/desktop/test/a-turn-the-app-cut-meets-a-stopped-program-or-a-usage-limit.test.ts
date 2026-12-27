@@ -296,10 +296,15 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const teardown = aGate()
       const a = await aTurnRunsIn({ closeWaitsFor: teardown })
       itsProgramStops(a)
-      await new Promise((resolve) => setTimeout(resolve, PROGRAM_WAIT + 4 * GAP + 400))
-      expect(stateOf(a)).toBe('starting')
-      expect(continuations(a)).toEqual([])
-      teardown.open()
+      try {
+        await waitFor(() => stateOf(a) === 'starting', 'the restart to wait for teardown')
+        await settle()
+        expect(stateOf(a)).toBe('starting')
+        expect(askedFor(now, a)).toBe(1)
+        expect(continuations(a)).toEqual([])
+      } finally {
+        teardown.open()
+      }
       await waitFor(() => continuations(a).length === 1, 'the continuation')
       await waitFor(() => stateOf(a) === 'sent', 'the continuation to be sent')
       expect(askedFor(now, a)).toBe(2)
@@ -309,10 +314,13 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const teardown = aGate()
       const a = await aTurnRunsIn({ closeWaitsFor: teardown })
       itsProgramStops(a)
-      await new Promise((resolve) => setTimeout(resolve, PROGRAM_WAIT + 4 * GAP + 400))
-      expect(stateOf(a)).toBe('starting')
-      const sending = now.host.startAndSend(a, 'are you there?', window)
-      teardown.open()
+      let sending: ReturnType<typeof now.host.startAndSend>
+      try {
+        await waitFor(() => stateOf(a) === 'starting', 'the restart to wait for teardown')
+        sending = now.host.startAndSend(a, 'are you there?', window)
+      } finally {
+        teardown.open()
+      }
       const sent = await sending
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
