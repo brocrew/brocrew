@@ -323,7 +323,6 @@ const tabs = computed(() =>
 
 /* One row that slides sideways when the panel is narrow. */
 .drawer-tabs {
-  height: var(--tab-h);
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: thin;
@@ -338,6 +337,11 @@ const tabs = computed(() =>
 
 .drawer-tabs > :deep(*) {
   image-rendering: auto;
+}
+
+/* The row's ground is tinted here, so the chosen tab's words take some of the text colour. */
+.drawer-tabs > :deep([aria-selected='true']) {
+  color: color-mix(in oklab, var(--accent-text) 85%, var(--text));
 }
 
 .tab-attn {
