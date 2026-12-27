@@ -124,7 +124,7 @@ it('renames the open conversation through the conversation command without retit
     .toBe('Resolved conversation name')
   expect(m.q('conversation-title').parentElement?.textContent).not.toContain('Named by you')
   expect(read).toHaveBeenCalledExactlyOnceWith({ sessionId })
-  expect(m.q('conversation-address').getBoundingClientRect().top).toBeLessThan(
+  expect(m.q('conversation-number').getBoundingClientRect().top).toBeLessThan(
     m.q('conversation-title').getBoundingClientRect().bottom,
   )
   read.mockClear()
