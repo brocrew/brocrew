@@ -15,6 +15,8 @@ import TaskBranch from './TaskBranch.vue'
  */
 const props = defineProps<{
   conversation: string
+  /** The conversation's own title, as its header says it. */
+  title: string | null
   /** The agent of this conversation, by its profile. */
   profile: string | null
   identities: readonly AgentIdentity[] | null
@@ -38,6 +40,12 @@ const nothing = computed(() => {
   const level = top.value
   if (!level || level.failed || level.root !== null) return false
   return level.counts.open + level.counts.ended === 0
+})
+/** The root by its label and the conversation's title, or the label alone where that is all. */
+const heading = computed(() => {
+  const label = root.value?.label ?? ''
+  const title = props.title ?? root.value?.title
+  return title && title !== label ? `${label} · ${title}` : label
 })
 const says = computed(() => cast.railSays.value?.get(props.conversation)?.word ?? null)
 
@@ -96,7 +104,7 @@ function moved(event: KeyboardEvent): void {
             <use href="#i-chevron" />
           </svg>
         </button>
-        <h3>{{ root.title ? `${root.label} · ${root.title}` : root.label }}</h3>
+        <h3>{{ heading }}</h3>
         <span class="who">{{ agentName(props.profile, props.identities) }}</span>
         <span v-if="says" class="says" data-cy="task-tree-says">{{ says }}</span>
         <TaskBranch
