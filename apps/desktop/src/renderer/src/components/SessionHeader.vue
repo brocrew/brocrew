@@ -652,9 +652,15 @@ const panelToggleName = computed(() =>
   overflow: hidden;
 }
 
-.connection-name {
+/* Without room the connection's name gives way first, then the provider's. */
+.connection-name,
+.header-state.single .provider-label {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.connection-name {
+  flex-shrink: 1e6;
 }
 
 .header-state.single :is(.disconnected, .bb-button) {
@@ -726,6 +732,7 @@ const panelToggleName = computed(() =>
 .provider-chip .dot {
   width: 5px;
   height: 5px;
+  flex: none;
   border-radius: var(--radius-pill);
   background: var(--accent-2);
 }
