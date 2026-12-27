@@ -602,6 +602,7 @@ function status(row: ConnectionView): string {
             <div class="agents" data-cy="connection-working">
               <ConnectionAgents
                 :agents="activity.get(row.id)?.agents"
+                :on-the-previous-account="activity.get(row.id)?.onThePreviousAccount"
                 :connection-name="title(row)"
                 :provider-name="props.name"
                 @drawer="(open) => (drawerOpen = open)"
