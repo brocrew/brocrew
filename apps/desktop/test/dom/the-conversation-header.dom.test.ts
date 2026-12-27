@@ -463,20 +463,8 @@ describe('§2 · the standing carries visible priority over everything else on t
   })
 })
 
-/* --------------------------------------------- §3 · state is text, controls are boxes (§1.3/§2.1) */
-
-describe('§3 · a state word is not styled as a control (EXT-010 §1.3, and §2.2’s mirror)', () => {
-  /**
-   * ⛔ **`EXT-010` §2.1's rail, measured in both directions in one mount.**
-   *
-   * > ⛔ *"All of them are state; none of them is pressable."*
-   *
-   * ⚠️ **Both halves, because either alone is satisfiable by a blank bar**: no state element may
-   * declare a solid border or a painted fill, AND every control must declare both. ⛔ The two sets
-   * are derived from the mounted tree — `BUTTON` or not — rather than from a list of classes,
-   * which is what stops this going quiet the day a fourth chip arrives.
-   */
-  it('🔴 no state element wears button chrome, and every control does', async () => {
+describe('header actions and status text', () => {
+  it('keeps status text and the Files here shortcut plain, with the other actions boxed', async () => {
     await page.viewport(PANE_WIDTHS[1], PANE_H)
     // ⚑ Taken over, so the bar holds its ⋯ among its controls.
     const m = pane(LOUD_TAKEN, PANE_WIDTHS[1])
@@ -510,7 +498,13 @@ describe('§3 · a state word is not styled as a control (EXT-010 §1.3, and §2
 
     // ⚑ **The other half.** A bar whose controls had also lost their chrome would pass the loop
     // above and be a worse surface than the one this dispatch was sent to fix.
-    const buttons = acts(m)
+    const files = m.q('show-conversation-files')
+    expect(painted(files)).toBe(false)
+    expect(parseColor(getComputedStyle(files).borderTopColor)?.[3]).toBe(0)
+    expect(files.innerText.trim()).toBe('Files here')
+    assertDrawn(files, 'Files here', m.q('session-header'))
+
+    const buttons = acts(m).filter((act) => act !== files)
     expect(buttons.length).toBeGreaterThanOrEqual(2)
     for (const act of buttons) {
       expect(painted(act), `${act.dataset['cy']} is a control with no fill`).toBe(true)
