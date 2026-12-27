@@ -71,7 +71,7 @@ const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopAction
 
 const emit = defineEmits<ConversationPaneEmits>()
 
-const { paneBody, fit } = useDrawerFit()
+const { paneBody, fit, belowHeader } = useDrawerFit()
 
 const errorWords = computed(() => recordFailureWords(props.record))
 
@@ -443,62 +443,60 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
     :data-session-id="props.record.meta?.sessionId"
     data-chat-theme="light"
   >
-    <SessionHeader
-      :desktop-actions="props.desktopActions"
-      :compact="props.touch"
-      :go-back="props.goBack"
-      :inactive="props.inactive"
-      :agent-name="
-        props.touch
-          ? agentName(props.record.meta?.profileId ?? null, props.identities ?? null)
-          : undefined
-      "
-      :session="props.record.meta"
-      :status="control.status"
-      :drawer-open="props.drawerOpen"
-      :waiting="waitingOnYou"
-      :facets="agentFacets"
-      :state="agentState"
-      :provider-limit="providerLimit"
-      :waits-on-purpose="waitsOnPurpose"
-      :own-wait="ownWait"
-      :capabilities="props.capabilities"
-      :named="props.named ?? null"
-      :identity="props.identity"
-      :fallback-title="props.fallbackTitle"
-      :open-task="props.desktopActions === false ? undefined : showTaskSection"
-      :rename="props.rename"
-      :archive="props.archive"
-      :activity="activity"
-      :last-report-at="lastReport"
-      :plate="!theCardShowsTheAgent"
-      @hand-back="emit('handBack')"
-      @delete="emit('delete')"
-      @toggle-drawer="emit('toggleDrawer')"
-      @check-status="emit('checkStatus')"
-    />
-
-    <!-- ⛔ **The shared shelf** — a `flex: 0 0 auto` sibling of `.pane-body`, so it spans
-         the transcript AND the companion and takes no horizontal pixels from either. ⚠️ `v-if` on
-         `meta`: before the host describes the conversation, the header's *"Starting…"* says it. -->
-    <SessionShelf
-      v-if="props.record.meta"
-      :facets="agentFacets"
-      :over-the-question="!props.touch && main?.tab === 'conversation'"
-      :over-the-permission="props.touch || (main?.tab ?? 'conversation') === 'conversation'"
-    />
-
     <div
-      class="pane-body"
       ref="paneBody"
-      :data-drawer="props.drawerOpen"
+      class="pane-body"
+      :data-drawer="props.drawerOpen && !!props.record.meta"
       :data-fit="fit"
-      v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
+      :data-below-header="belowHeader"
     >
-      <!-- Put the conversation in the main panel's slot while retaining these bindings here; the right panel is its sibling. -->
+      <div class="pane-top">
+        <SessionHeader
+          :desktop-actions="props.desktopActions"
+          :compact="props.touch"
+          :go-back="props.goBack"
+          :inactive="props.inactive"
+          :agent-name="
+            props.touch
+              ? agentName(props.record.meta?.profileId ?? null, props.identities ?? null)
+              : undefined
+          "
+          :session="props.record.meta"
+          :status="control.status"
+          :drawer-open="props.drawerOpen"
+          :waiting="waitingOnYou"
+          :facets="agentFacets"
+          :state="agentState"
+          :provider-limit="providerLimit"
+          :waits-on-purpose="waitsOnPurpose"
+          :own-wait="ownWait"
+          :capabilities="props.capabilities"
+          :named="props.named ?? null"
+          :identity="props.identity"
+          :fallback-title="props.fallbackTitle"
+          :open-task="props.desktopActions === false ? undefined : showTaskSection"
+          :rename="props.rename"
+          :archive="props.archive"
+          :activity="activity"
+          :last-report-at="lastReport"
+          :plate="!theCardShowsTheAgent"
+          @hand-back="emit('handBack')"
+          @delete="emit('delete')"
+          @toggle-drawer="emit('toggleDrawer')"
+          @check-status="emit('checkStatus')"
+        />
+        <SessionShelf
+          v-if="props.record.meta"
+          :facets="agentFacets"
+          :over-the-question="!props.touch && main?.tab === 'conversation'"
+          :over-the-permission="props.touch || (main?.tab ?? 'conversation') === 'conversation'"
+        />
+      </div>
+
       <ConversationMain
         ref="main"
         class="pane-main"
+        v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
         data-cy="reading-surface"
         @dragenter="dragsOnTheConversation.dragenter"
         @dragover="dragsOnTheConversation.dragover"
