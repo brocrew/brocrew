@@ -44,15 +44,15 @@ const chosen = defineModel<Id>({ required: true })
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  column-gap: var(--space-8);
+  column-gap: var(--space-1);
   border-bottom: var(--border-width) solid var(--line);
 }
 button {
   min-height: var(--tab-h);
-  margin-bottom: calc(-1 * var(--border-width));
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-3);
   border: 0;
   border-bottom: var(--border-accent-width) solid transparent;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: none;
   color: var(--muted);
   cursor: pointer;
@@ -67,5 +67,6 @@ button:hover {
 button[aria-selected='true'] {
   border-bottom-color: var(--accent);
   color: var(--accent-text);
+  font-weight: var(--fw-bold);
 }
 </style>
