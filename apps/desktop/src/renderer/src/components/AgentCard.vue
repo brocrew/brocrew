@@ -755,7 +755,6 @@ const sections = computed(() => {
           </li>
         </ul>
       </CardSection>
-      <slot />
     </div>
   </div>
 </template>

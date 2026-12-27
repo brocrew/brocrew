@@ -106,7 +106,7 @@ describe('§1 · the strip still fits the column it lives in', () => {
     expect(unread.host.textContent).not.toContain('Not recorded')
   })
 
-  it('🔴 every tab fits at the narrow floor, whichever one is carrying its label', () => {
+  it('🔴 every tab fits at the narrow floor, whichever one is active', () => {
     const widths: { tab: DrawerTab; client: number; scroll: number }[] = []
     for (const active of DRAWER_TABS) {
       const m = mount(Harness, { start: active.id, fit: 'docked' }, { width: DRAWER_W_MIN })
@@ -128,33 +128,21 @@ describe('§1 · the strip still fits the column it lives in', () => {
     }
   })
 
-  /**
-   * 🔴 **And the headroom, because *it fits* is not the fact the next dispatch needs.**
-   *
-   * ⛔ **This is the number that says the strip is FULL.** It is derived rather than typed: the
-   * widest layout's spare pixels, against the width of the narrowest tab there is plus the gap it
-   * would bring. ⚑ An eighth tab is therefore a dispatch about the strip — a drop to icon-only
-   * padding, a smaller glyph, or the *"more"* menu `079` refused — and not a line in `drawer.ts`.
-   */
-  it('⛔ …and one more would not — the headroom, measured against the narrowest tab', () => {
-    const m = mount(Harness, { start: 'changes', fit: 'docked' }, { width: DRAWER_W_MIN })
-    const strip = m.q('drawer-tabs')
-    const buttons = [...strip.querySelectorAll<HTMLElement>('button')]
-    expect(buttons).toHaveLength(DRAWER_TABS.length)
-
-    const widest = Math.max(...buttons.map((b) => b.getBoundingClientRect().width))
-    const narrowest = Math.min(...buttons.map((b) => b.getBoundingClientRect().width))
-    // ⚠️ The label is what makes the active tab the widest, so the two numbers must differ — a strip
-    // whose buttons were all one width would make the headroom below meaningless.
-    expect(widest).toBeGreaterThan(narrowest)
-
-    const gap = Number.parseFloat(getComputedStyle(strip).columnGap || '0')
-    const headroom = strip.clientWidth - strip.scrollWidth
-    expect(headroom).toBeGreaterThanOrEqual(0)
-    // 🔴 **The claim**: there is not room for one more icon-only tab and its gap.
-    expect(headroom, `one more tab would still fit — headroom ${headroom}px`).toBeLessThan(
-      narrowest + gap,
+  it('keeps every label and a three digit count visible at the minimum width', () => {
+    const rows = Array.from({ length: 100 }, (_, i) => workRow({ piece: 'work_' + i }))
+    const m = mount(
+      Harness,
+      { start: 'open', fit: 'docked', work: reading(rows) },
+      { width: DRAWER_W_MIN },
     )
+    const strip = m.q('drawer-tabs')
+    expect(m.q('drawer-tab-work-count').textContent?.trim()).toBe('100')
+    for (const tab of DRAWER_TABS) {
+      const label = m.q('drawer-tab-' + tab.id).querySelector<HTMLElement>('.tab-label')!
+      expect(label.checkVisibility()).toBe(true)
+      expect(label.textContent).toBe(tab.label)
+    }
+    expect(strip.scrollWidth).toBe(strip.clientWidth)
   })
 })
 

@@ -309,7 +309,7 @@ function drawer() {
     },
   })
   screenFacts().update({ goTo: null })
-  return mount(SessionDrawer as never, drawerProps({ identities: null }), {
+  return mount(SessionDrawer as never, drawerProps({ tab: 'work', identities: null }), {
     width: DRAWER_W_MIN,
     height: 900,
   })
