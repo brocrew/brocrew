@@ -23,6 +23,12 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   const showing = documentView.showing
   const active = computed(() => !!(picture.value || showing.value))
   let origin: HTMLElement | null = null
+  /** The row of a shown file it was opened from, whose presses change with how a press went. */
+  let originRow: Element | null = null
+  function openedFrom(opener: HTMLElement | null): void {
+    origin = opener
+    originRow = opener?.closest('[data-cy="shown-file"]') ?? null
+  }
   let fromLibrary = false
   let pending = false
   let asked = 0
@@ -32,7 +38,7 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   function begin(opener?: HTMLElement | null) {
     const target = opener ?? document.activeElement
     if (target instanceof HTMLElement && !target.closest('[data-cy="panel-preview"]'))
-      origin = target
+      openedFrom(target)
     fromLibrary = opener !== undefined
     if (!fromLibrary && library?.opened.value) library.closePreview()
     documentView.close()
@@ -57,7 +63,7 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     const opener = document.activeElement
     const back =
       opener instanceof HTMLElement && !opener.closest('[data-cy="panel-preview"]') ? opener : null
-    if (!active.value) origin = back
+    if (!active.value) openedFrom(back)
     const mine = ++asked
     pending = rowWaits = true
     let failed: ShownFailure | null
@@ -68,7 +74,7 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
       if (mine === asked) pending = rowWaits = false
     }
     if (failed !== null || mine !== asked || showing.value?.resourceId !== id) return failed
-    if (back) origin = back
+    if (back) openedFrom(back)
     picture.value = null
     if (fromLibrary) {
       fromLibrary = false
@@ -99,11 +105,12 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   function close(restore = true): boolean {
     if (!active.value && !pending) return false
     const previous = origin
+    const row = originRow
     const session = props.record.sessionId
     const wasLibrary = fromLibrary
     pending = false
     fromLibrary = false
-    origin = null
+    openedFrom(null)
     picture.value = null
     documentView.close()
     if (wasLibrary && library?.opened.value) library.closePreview()
@@ -114,7 +121,8 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
         const target =
           previous?.isConnected && previous !== document.body
             ? previous
-            : (fallback ??
+            : ((row?.isConnected ? row.querySelector<HTMLElement>('.acts button') : null) ??
+              fallback ??
               pane.value.querySelector<HTMLElement>('[data-cy="toggle-session-panel"]'))
         target?.focus({ preventScroll: true })
       })

@@ -204,6 +204,9 @@ it('finds the files that say the words themselves before those of a conversation
   expect(order()).toEqual(asListed)
 })
 
+/** Longer than a file that is not there is looked for. */
+const LOOKED_TWICE = { timeout: 3000 }
+
 it('opens a document by its title, without an id, and says in its row when it is gone', async () => {
   let there: PersonDocument[] = [PROGRESS]
   const opened: string[] = []
@@ -234,12 +237,15 @@ it('opens a document by its title, without an id, and says in its row when it is
 
   there = []
   tab()[0]!.click()
-  await vi.waitFor(() => expect(words(tab()[0]!)).toContain('File not found. Ask the agent.'))
+  await vi.waitFor(
+    () => expect(words(tab()[0]!)).toContain('File not found. Ask the agent.'),
+    LOOKED_TWICE,
+  )
   expect(m.all('canonical-document-viewer')).toHaveLength(0)
   window.dispatchEvent(new Event('focus'))
   await vi.waitFor(() => expect(visible(m.q('documents-empty'))).toBe(true))
   expect(rows('card-files')).toHaveLength(0)
-  expect(opened).toEqual(['doc_progress', 'doc_progress'])
+  expect(opened).toEqual(['doc_progress', 'doc_progress', 'doc_progress'])
 })
 
 it('opens a file in the panel beside the conversation, and gives the keyboard back to its row', async () => {
@@ -289,8 +295,8 @@ it.each([
 
     tab()[0]!.click()
     await vi.waitFor(() => expect(answers).toHaveLength(1))
-    answers[0]!({ ok: false, reason: 'gone' })
-    await vi.waitFor(() => expect(words(tab()[0]!)).toContain('File not found.'))
+    answers[0]!({ ok: false, reason: 'unreadable' })
+    await vi.waitFor(() => expect(words(tab()[0]!)).toContain("Couldn't open this file."))
     act()
     expect(acted).toHaveBeenCalledTimes(1)
 
@@ -298,7 +304,7 @@ it.each([
     tab()[1]!.focus()
     tab()[1]!.click()
     await vi.waitFor(() => expect(answers).toHaveLength(3))
-    answers[1]!({ ok: false, reason: 'gone' })
+    answers[1]!({ ok: false, reason: 'unreadable' })
     await nextTick()
     await nextTick()
     expect(document.activeElement).toBe(tab()[1])
@@ -345,8 +351,8 @@ it('keeps the open file while the next one is read, and where that one could not
   tab()[1]!.click()
   await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
   expect(words(m.q('canonical-document-title'))).toBe('Website progress')
-  answer({ ok: false, reason: 'gone' })
-  await vi.waitFor(() => expect(words(tab()[1]!)).toContain('File not found.'))
+  answer({ ok: false, reason: 'unreadable' })
+  await vi.waitFor(() => expect(words(tab()[1]!)).toContain("Couldn't open this file."))
   expect(words(m.q('canonical-document-title'))).toBe('Website progress')
 })
 
@@ -410,9 +416,12 @@ it('shows a file without a preview in its folder, and says why it could not', as
   )
   await vi.waitFor(() => expect(tab()).toHaveLength(2))
   tab()[1]!.click()
-  await vi.waitFor(() => expect(words(tab()[1]!)).toContain('File not found. Ask the agent.'))
+  await vi.waitFor(
+    () => expect(words(tab()[1]!)).toContain('File not found. Ask the agent.'),
+    LOOKED_TWICE,
+  )
   expect(words(tab()[0]!)).not.toContain('File not found')
-  expect(asked).toEqual(['doc_zip'])
+  expect(asked).toEqual(['doc_zip', 'doc_zip'])
   expect(m.all('canonical-document-viewer')).toHaveLength(0)
 })
 
