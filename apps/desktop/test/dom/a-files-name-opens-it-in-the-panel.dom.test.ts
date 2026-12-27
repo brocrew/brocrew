@@ -14,7 +14,11 @@ afterEach(() => {
 const REPORT = 'projects/x/report.md'
 
 /** The pane, whose agent names `text`, and a popup over it while `popup` is set. */
-async function pane(text: string, opened: OpenMessagePathResult) {
+async function pane(
+  text: string,
+  opened: OpenMessagePathResult,
+  more: Record<string, unknown> = {},
+) {
   const main = installMain({ opened })
   const read = vi.fn(async (resourceId: string) => ({
     ok: true as const,
@@ -26,7 +30,7 @@ async function pane(text: string, opened: OpenMessagePathResult) {
     bytes: 20,
   }))
   const shownNow = shallowRef(record([said(`See ${text}.`)]))
-  const props = paneProps({ onReadResource: read })
+  const props = paneProps({ onReadResource: read, ...more })
   const popup = ref(false)
   const Screen = () => [
     h(ConversationPane, { ...props, record: shownNow.value }),
@@ -92,18 +96,49 @@ it('does what Open does while a popup covers the panel', async () => {
   expect(view.all('message-path-failure')).toHaveLength(0)
 })
 
-it('opens nothing in the panel of the conversation the person has gone to meanwhile', async () => {
-  const there: OpenMessagePathResult = { ok: true, did: 'panel', resourceId: 'doc_1' }
-  const { name, press, read, shown, shownNow } = await pane(REPORT, there)
-  let answer!: (did: OpenMessagePathResult) => void
-  const open = vi.fn(() => new Promise<OpenMessagePathResult>((done) => (answer = done)))
-  Object.assign(window.api.runtime, { openMessagePath: open })
-  await press(name)
-  expect(open).toHaveBeenCalledTimes(1)
-  shownNow.value = record([said('Another conversation.')], 'sess_2')
-  await settle()
-  answer(there)
-  await settle()
-  expect(read).not.toHaveBeenCalled()
-  expect(shown()).toEqual([])
-})
+it.each(['a message', 'the side panel'])(
+  'a late answer to a name in %s opens nothing in the conversation the person has gone to',
+  async (where) => {
+    const there: OpenMessagePathResult = { ok: true, did: 'panel', resourceId: 'doc_1' }
+    const { view, press, read, shown, shownNow } = await pane(REPORT, there, {
+      drawerOpen: true,
+      drawerTab: 'work',
+      work: {
+        conversation: 'sess_1',
+        walk: {
+          rows: [
+            {
+              piece: 'work_one',
+              label: 'W1.4',
+              title: `Check ${REPORT} once more`,
+              state: 'working',
+              givenToProfile: 'worker',
+              holder: 'sess_worker',
+              givenAt: Date.now(),
+            },
+          ],
+          walk: 'every-conversation-this-one-gave-work-to',
+          ledgers: 1,
+          rowsUnread: 0,
+        },
+        answered: true,
+        at: Date.now(),
+      },
+    })
+    const names = view.all('message-path').map(textOf)
+    const name = names.find(
+      (one) => !!one.closest('[data-cy="session-drawer"]') === (where === 'the side panel'),
+    )!
+    let answer!: (did: OpenMessagePathResult) => void
+    const open = vi.fn(() => new Promise<OpenMessagePathResult>((done) => (answer = done)))
+    Object.assign(window.api.runtime, { openMessagePath: open })
+    await press(name)
+    expect(open).toHaveBeenCalledTimes(1)
+    shownNow.value = record([said('Another conversation.')], 'sess_2')
+    await settle()
+    answer(there)
+    await settle()
+    expect(read).not.toHaveBeenCalled()
+    expect(shown()).toEqual([])
+  },
+)

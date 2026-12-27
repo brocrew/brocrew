@@ -312,11 +312,12 @@ const shownHere = provideShownFiles(
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
 const modalDepth = useModalDepth()
-const filePanel = computed<FilePanel | null>(() =>
-  preview.available.value
-    ? { open: (id) => void openResource(id), inSight: () => modalDepth.value === 0 }
-    : null,
-)
+const filePanel = computed<FilePanel | null>(() => {
+  const session = props.record.sessionId
+  // A press answered after the person has gone to another conversation opens nothing there.
+  const open = (id: string) => void (session === props.record.sessionId && openResource(id))
+  return preview.available.value ? { open, inSight: () => modalDepth.value === 0 } : null
+})
 provide(FILE_PANEL, filePanel)
 
 const messagePaths = useClientMessagePaths(() => props.record.sessionId, undefined, {
