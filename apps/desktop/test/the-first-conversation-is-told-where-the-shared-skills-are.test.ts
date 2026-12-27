@@ -2,16 +2,13 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { withAgentLaunch } from '../src/main/agent-launch'
-import type { AgentFolderOps } from '../src/main/prepare-agent'
-import type { DoorOfTheHost } from '../src/main/providers'
-import { thisConversationSpans, type InstructionContext } from '../src/main/runtime/factory-text'
+import type { InstructionContext } from '../src/main/runtime/factory-text'
 import { SharedSkillDiscovery } from '../src/main/skills/shared-discovery'
 import { SharedSkillLibrary } from '../src/main/skills/shared-library'
 import { readBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 import { homesIn, libraryIn } from './lib/skill-library-homes'
+import { startsAndWhatTheyWereTold } from './lib/starts-and-what-they-were-told'
 
 /**
  * The line that says where the shared skills are comes from what BroCrew knows of them, and it knows
@@ -48,55 +45,32 @@ const asTheHostReadsIt = (work: string): InstructionContext =>
   }) as InstructionContext
 
 /** Starts conversations one after another, as a BroCrew that has just opened does; what each was told. */
-async function startsTold(
+function startsTold(
   provider: Provider,
   shared: boolean,
   starts: number,
 ): Promise<readonly string[]> {
   const work = join(data, 'work')
-  const seen: InstructionContext[] = []
-  const folders: AgentFolderOps = {
-    resolveCwd: () => work,
-    readProviderConfig: () => {
-      throw new Error('not read here')
+  return startsAndWhatTheyWereTold(starts, {
+    provider,
+    address: 'W1',
+    work,
+    context: () => asTheHostReadsIt(work),
+    folders: {
+      ...(shared
+        ? {
+            sharedSkillsRoot: () => discovery.root(),
+            prepareSharedSkills: () => discovery.prepareLaunch(),
+            beforeSkillDiscovery: async () => {},
+          }
+        : {}),
+      prepareBuiltInSkills: async ({ isCurrent }) => ({
+        context: { root: join(data, 'built-ins'), skills: [] },
+        version: 'v1',
+        isCurrent,
+      }),
     },
-    ...(shared
-      ? {
-          sharedSkillsRoot: () => discovery.root(),
-          prepareSharedSkills: () => discovery.prepareLaunch(),
-          beforeSkillDiscovery: async () => {},
-        }
-      : {}),
-    prepareBuiltInSkills: async ({ isCurrent }) => ({
-      context: { root: join(data, 'built-ins'), skills: [] },
-      version: 'v1',
-      isCurrent,
-    }),
-    readInstructions: (_provider, _cwd, _home, asked) => {
-      seen.push(asked)
-      return { instructions: { sources: [] }, systemHint: undefined } as unknown as ReturnType<
-        NonNullable<AgentFolderOps['readInstructions']>
-      >
-    },
-  }
-  const door = {
-    recorded: () => [],
-    launch: async () => ({ runtime: new FakeRuntime(provider), folder: '/home' }),
-  } as unknown as DoorOfTheHost
-  for (let start = 0; start < starts; start++)
-    await withAgentLaunch(door, folders).launchAgent({
-      provider,
-      connectionId: 'fictional',
-      profileId: 'mira',
-      address: 'W1',
-      folder: work,
-      context: () => asTheHostReadsIt(work),
-      pack: undefined,
-      isCurrent: () => true,
-      inUseUntil: Promise.resolve(),
-      owned: async (_what, run) => run(),
-    })
-  return seen.map((one) => thisConversationSpans(one, undefined, provider).text)
+  })
 }
 
 describe('the conversation that starts first after BroCrew opens', () => {
