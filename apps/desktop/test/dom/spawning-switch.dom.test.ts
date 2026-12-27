@@ -80,7 +80,7 @@ describe('Team directory', () => {
     // ⚠️ **570 · and the page says what to DO about it**, which the rail's version also did —
     // `EXT-008` §2 listed that sentence as prose in navigation and §3 said where it belongs.
     expect(m.q('team-other-home-folders-says').textContent?.replace(/\s+/g, ' ')).toContain(
-      'Create an agent with this name',
+      'Create an agent with this role',
     )
   })
 
