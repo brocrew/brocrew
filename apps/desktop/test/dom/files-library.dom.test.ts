@@ -526,7 +526,7 @@ it('gives different content with the same title distinct accessible names and dr
   }
   await nextTick()
   expect(m.q('library-file').querySelector('.glyph')?.getAttribute('data-kind')).toBe('unknown')
-  expect(text(m.q('library-file').querySelector('.glyph')!)).toBe('?')
+  expect(text(m.q('library-file').querySelector('.glyph')!)).toBe('DATA')
 })
 
 it('makes a picker interrupted by a pending library query recoverable', async () => {

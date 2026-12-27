@@ -79,10 +79,7 @@ it('keeps whatever a page draws inside its frame: around it everything stays Bro
 })
 
 it('opens in the person’s browser too, and says when it can’t', async () => {
-  const browse = vi
-    .fn()
-    .mockResolvedValueOnce({ ok: true })
-    .mockResolvedValueOnce({ ok: false, reason: 'gone' })
+  const browse = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce('gone')
   const m = viewer(reading(), { browse })
   m.q('canonical-document-browser').click()
   await vi.waitFor(() => expect(browse.mock.calls).toEqual([['doc_page']]))

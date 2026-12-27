@@ -231,7 +231,6 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         :identities="props.identities"
         :can-open-conversation="cast.goTo.value !== null"
         @navigate="(itemId) => emit('navigate', itemId)"
-        @open-asset="(asset) => emit('openAsset', asset)"
         @compact-now="(intent) => emit('compactNow', intent)"
         @open-conversation="(conversation) => cast.goTo.value?.(conversation)"
         @open-document="(resourceId) => emit('openDocument', resourceId)"
@@ -257,10 +256,8 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         v-else-if="props.tab === 'changes'"
         :key="props.session.sessionId"
         :state="props.state"
-        :read="cardFilesRead"
-        :can-open="props.fromPane?.canOpenDocument === true"
+        :conversation="props.session.sessionId"
         @open-asset="emit('openAsset', $event)"
-        @open-document="emit('openDocument', $event)"
       />
       <SessionInfo
         v-else

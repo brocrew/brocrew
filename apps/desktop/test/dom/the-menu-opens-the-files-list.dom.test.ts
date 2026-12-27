@@ -65,6 +65,24 @@ it('the keyboard opens the list of all shown files from the menu, with no conver
   expect(page.dataset.chatTheme).toBe('light')
 })
 
+it('says in its row why a file could not be opened, and that nothing matches under the title', async () => {
+  const { m } = await screen([aDocument({ id: 'doc_progress' })], async () => ({
+    ok: false,
+    reason: 'gone',
+  }))
+  m.q('rail-files').click()
+  await expect.poll(() => m.all('document-row').length).toBe(1)
+  m.q('document-row').click()
+  await expect.poll(() => m.q('document-row').textContent).toContain('File not found.')
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+
+  await userEvent.fill(m.q('documents-search'), 'nothing like it')
+  await expect.poll(() => m.all('documents-no-match').length).toBe(1)
+  const none = m.q('documents-no-match')
+  const starts = none.getBoundingClientRect().left + parseFloat(getComputedStyle(none).paddingLeft)
+  expect(starts).toBeCloseTo(m.q('files-page').querySelector('h1')!.getBoundingClientRect().left, 0)
+})
+
 it('closing a file, and Back from another page, lead back to the list', async () => {
   const { m, marked } = await screen([aDocument({ id: 'doc_progress' })])
   m.q('rail-files').click()

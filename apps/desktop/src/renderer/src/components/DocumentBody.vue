@@ -67,14 +67,21 @@ const rendered = computed(() => renderMarkdown(props.source))
   <PaperSheet
     flush
     class="doc-paper"
-    :class="{ compact, embedded: !!toolbarTarget }"
+    :class="{ compact, embedded: !!toolbarTarget, page: view === 'page' }"
     data-cy="document-body"
     :data-view="view"
   >
-    <div class="doc-toolbar">
-      <span class="lbl">{{ filename }}</span>
-      <SegmentedControl v-model="view" class="views" tone="paper" :options="views" />
-    </div>
+    <Teleport :to="toolbarTarget ?? 'body'" :disabled="!toolbarTarget" :defer="!!toolbarTarget">
+      <div :class="{ 'doc-toolbar': !toolbarTarget }">
+        <span v-if="!toolbarTarget" class="lbl">{{ filename }}</span>
+        <SegmentedControl
+          v-model="view"
+          class="views"
+          :tone="toolbarTarget ? 'chrome' : 'paper'"
+          :options="views"
+        />
+      </div>
+    </Teleport>
     <SavedPage v-if="view === 'page' && page" :url="page" :name="filename" />
     <div v-else class="doc-content">
       <!-- eslint-disable-next-line vue/no-v-html -- markdown-it runs with `html: false`, so this
@@ -98,6 +105,12 @@ const rendered = computed(() => renderMarkdown(props.source))
   border-radius: 0;
   box-shadow: none;
   overflow-wrap: anywhere;
+}
+
+/* In the panel the page takes the room there is, and scrolls by itself. */
+.doc-paper.embedded.page,
+.embedded .saved-page {
+  height: 100%;
 }
 
 .embedded .md-doc :deep(h1) {

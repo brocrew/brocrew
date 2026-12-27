@@ -125,7 +125,7 @@ function answer(question: AskedWithoutWaiting, response: UserInputResponse): voi
 const shownHere = inject(SHOWN_FILES, null)
 function openShown(key: string): void {
   const file = props.item.shown?.find((one) => shownKey(one) === key)
-  if (file) void shownHere?.open(file)
+  if (file) void shownHere?.open({ id: key, title: file.title, opens: file.opens })
 }
 
 /** Distinct per message, so each choice group names the note that explains it. */
@@ -178,6 +178,7 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
         :can-open="shownHere?.canOpen ?? false"
         :can-reveal="shownHere?.canReveal ?? false"
         :failures="shownHere?.failures"
+        :opening="shownHere?.opening"
         @open-document="openShown"
         @reveal-document="(document) => void shownHere?.reveal(document)"
       />

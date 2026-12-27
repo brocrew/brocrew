@@ -59,11 +59,7 @@ describe('accent-coloured words read on their surface', () => {
     )
     if (!read.ok) throw new Error(JSON.stringify(read.problems))
     applyTheme(resolveTheme(read.theme, BASE))
-    const m = mount(
-      windowStage({ titleBar: true, pane: { drawerTab: 'changes' } }),
-      {},
-      { width: 1180, height: 800 },
-    )
+    const m = mount(windowStage({ titleBar: true }), {}, { width: 1180, height: 800 })
     await settle()
     const link = m.host.querySelector('.card-section .text-action')
     expect(link, 'the card offers its action').not.toBeNull()
@@ -180,7 +176,6 @@ describe('accent-coloured words read on their surface', () => {
     const door = window_.host.querySelector<HTMLElement>('.door-compact')
     expect(door, 'the compact door is open').not.toBeNull()
     expectOnMix('the compact door', door!, door!, 10)
-    files.unmount()
     window_.unmount()
     // The effort is a button where the model can be changed; under the pointer it sits on the 8% mix.
     const pane = mountPickablePane(ConversationPane)

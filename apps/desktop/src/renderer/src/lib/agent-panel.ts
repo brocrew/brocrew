@@ -3,7 +3,6 @@ import type { AgentState as OneState } from '../../../shared/agent-state-contrac
 import { agentStateWords } from '../../../shared/agent-state'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type { AgentIdentity, ContextReading, CreatedSession } from '../../../shared/runtime-ipc'
-import type { TheWholeForest } from '../../../shared/the-whole-forest'
 import type { LastReported, ReportedFrom } from '../../../shared/who-called-whom'
 import { clockTimeFrom } from '../../../shared/clock'
 import type { AgentFacets, RailSays } from './agent-state'
@@ -73,11 +72,6 @@ export interface AgentPanelInput {
   readonly named: WorkThatNamesIt | null
   readonly cast: CastReading | null
   readonly identities: readonly AgentIdentity[] | null
-  readonly forest: TheWholeForest | null
-  readonly railSays: ReadonlyMap<string, RailSays> | null
-  readonly processMemory: ReadonlyMap<string, number>
-  /** Main's sentence where no process could be measured at all, else null. */
-  readonly memoryUnmeasured: string | null
   readonly now: number
 }
 
@@ -131,11 +125,6 @@ export interface AgentPanel {
   }
   /** Every piece it was given, oldest first — the task-history dialog. */
   readonly tasks: readonly AgentPanelTask[]
-  readonly subAgents: {
-    readonly cards: readonly AgentPanelSubAgent[]
-    readonly active: number
-    readonly idle: number
-  }
 }
 
 const ACTIVE_DOINGS: ReadonlySet<string> = new Set([
@@ -231,42 +220,6 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
           brief: briefs.get(root.label) ?? null,
         }
 
-  /* the sub agents */
-  const cards = band
-    ? inTheirPlace([...band.children, ...band.others], input.forest, input.identities).map(
-        (card): AgentPanelSubAgent => {
-          const rail = input.railSays?.get(card.conversation)
-          const facets = rail?.facets ?? card.facets
-          const childBytes = input.processMemory.get(card.conversation)
-          const active = card.replacedBy === undefined && ACTIVE_DOINGS.has(facets.doing ?? '')
-          return {
-            conversation: card.conversation,
-            name: card.name,
-            profile: card.identity,
-            facets,
-            word:
-              card.replacedBy !== undefined
-                ? `replaced by ${card.replacedBy}`
-                : (rail?.word ?? null),
-            active,
-            // ⚑ **what it last reported**, idle or ended alike (`lastReported`); the
-            // live reading wins while it runs. ⛔ "Not recorded." only where the record has none.
-            ...childFigures(
-              rail,
-              input.cast?.read.lastReported?.[card.conversation] ?? null,
-              childContext.get(card.conversation) ?? null,
-              input.now,
-            ),
-            memory:
-              childBytes === undefined
-                ? // A working conversation with no figure is between its start and its process.
-                  missing(input.memoryUnmeasured ?? (active ? NOT_MEASURED_YET : NOT_RUNNING_NOW))
-                : known(processMemoryWords(childBytes)),
-          }
-        },
-      )
-    : []
-
   return {
     header: {
       name: input.who,
@@ -287,11 +240,6 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
       all: tasks.length,
     },
     tasks,
-    subAgents: {
-      cards,
-      active: cards.filter((one) => one.active).length,
-      idle: cards.filter((one) => !one.active).length,
-    },
   }
 }
 

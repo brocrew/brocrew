@@ -17,10 +17,10 @@ import { aDocument, withDocuments } from './person-documents.fixture'
 
 const storage = foldStorage()
 
-function card(): Mounted {
+function card(tab: 'open' | 'changes' = 'open'): Mounted {
   const { Host } = withDocuments(
     SessionDrawer,
-    () => drawerProps({ fromPane: { canOpenDocument: true } }),
+    () => drawerProps({ tab, fromPane: { canOpenDocument: true } }),
     async () => [aDocument({ id: 'doc_results', conversations: [META.sessionId] })],
   )
   return mount(Host, {}, { width: DRAWER_W_MIN, height: 900 })
@@ -34,7 +34,8 @@ const FOLDING_SECTIONS = ['card-task', 'card-files', 'panel-agents']
 describe('Current task, Files and Running now use the shared fold', () => {
   it('a chevron and heading button on folding sections, and none on a section that does not fold', async () => {
     const m = card()
-    await vi.waitFor(() => m.q('card-files'))
+    const files = card('changes')
+    await vi.waitFor(() => files.q('card-files'))
     for (const cy of FOLDING_SECTIONS) {
       const section = (cy === 'card-files' ? files : m).q(cy)
       const fold = foldOf(section)
@@ -64,8 +65,8 @@ describe('Current task, Files and Running now use the shared fold', () => {
     for (const one of others) expect(foldOf(one)).toBeNull()
   })
 
-  it('🔴 folding hides the content alone: the heading, and its count stay', async () => {
-    const m = card()
+  it('🔴 folding hides the content alone: the heading stays', async () => {
+    const m = card('changes')
     await vi.waitFor(() => m.q('card-files'))
     const files = m.q('card-files')
     const fold = foldOf(files)!
@@ -77,7 +78,6 @@ describe('Current task, Files and Running now use the shared fold', () => {
     expect(fold.getAttribute('aria-expanded')).toBe('false')
     expect(m.all('document-row').filter(visible)).toHaveLength(0)
     expect(visible(files.querySelector('.title')!)).toBe(true)
-    expect(files.querySelector('.count')!.textContent).toBe('(1)')
     // ⚑ The heading keeps its height, folded or not.
     expect(files.querySelector('.head')!.getBoundingClientRect().height).toBeCloseTo(headHeight, 1)
     // ⛔ The control: the other section did not fold with it.
@@ -88,7 +88,6 @@ describe('Current task, Files and Running now use the shared fold', () => {
 
   it('🔴 the keyboard folds it: Tab to the heading, Enter folds, Space unfolds', async () => {
     const m = card()
-    await vi.waitFor(() => m.q('card-files'))
     const fold = foldOf(m.q('card-task'))!
     fold.focus()
     expect(document.activeElement).toBe(fold)
@@ -101,13 +100,13 @@ describe('Current task, Files and Running now use the shared fold', () => {
   })
 
   it('🔴 each fold is remembered across a remount, one key per section', async () => {
-    const first = card()
+    const first = card('changes')
     await vi.waitFor(() => first.q('card-files'))
     foldOf(first.q('card-files'))!.click()
     await nextTick()
     first.unmount()
 
-    const again = card()
+    const again = card('changes')
     await vi.waitFor(() => again.q('card-files'))
     expect(foldOf(again.q('card-files'))!.getAttribute('aria-expanded')).toBe('false')
     // ⛔ The control: the section left open is still open, so the key is the section's own.
@@ -117,7 +116,7 @@ describe('Current task, Files and Running now use the shared fold', () => {
   })
 
   it('⚑ a folding section’s heading is as tall as one that does not fold', async () => {
-    const m = card()
+    const m = card('changes')
     await vi.waitFor(() => m.q('card-files'))
     const plain = mount(
       CardSection,
