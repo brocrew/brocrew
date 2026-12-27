@@ -364,14 +364,20 @@ export interface MessagePathTarget {
   readonly text: string
 }
 
+/** A press that opens a path. `panel`: this window has a panel, so a file it can show opens there. */
+export interface MessagePathPress extends MessagePathTarget {
+  readonly panel?: boolean
+}
+
 /**
  * What a press on a path did: opened a document in its default app, or showed the path in the file
- * manager, or kept a copy of a server's file. `gone` is nothing at it now; `no-path` is text that names no path; `failed` is the
+ * manager, or kept a copy of a server's file, or gave the file as it stands an id the panel reads it
+ * by (`panel`). `gone` is nothing at it now; `no-path` is text that names no path; `failed` is the
  * computer refusing to open it, or why the copy failed.
  */
 export type OpenMessagePathResult =
   | { ok: true; did: 'opened' | 'shown' }
-  | { ok: true; did: 'kept'; resourceId: string }
+  | { ok: true; did: 'kept' | 'panel'; resourceId: string }
   | { ok: false; reason: 'gone' | 'no-path' | 'failed'; why?: string }
 
 /**

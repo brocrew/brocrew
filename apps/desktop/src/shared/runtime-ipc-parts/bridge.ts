@@ -105,6 +105,7 @@ import type {
   InstructionSourceResult,
   MessagePath,
   MessagePathAsk,
+  MessagePathPress,
   MessagePathTarget,
   OpenMessagePathResult,
   ResourceDrawing,
@@ -324,7 +325,7 @@ export interface RuntimeBridge extends ProviderBridge {
   /** What each path-like text in one message names now. */
   resolveMessagePaths(input: MessagePathAsk): Promise<MessagePath[]>
   /** Opens a document on the allowlist in its default app, else shows the path in the file manager. */
-  openMessagePath(input: MessagePathTarget): Promise<OpenMessagePathResult>
+  openMessagePath(input: MessagePathPress): Promise<OpenMessagePathResult>
   /** Shows the path in the file manager; never opens it. */
   revealMessagePath(input: MessagePathTarget): Promise<RevealResult>
   filesKept(input: FilesKeptScope): Promise<FilesKeptForWindow>
