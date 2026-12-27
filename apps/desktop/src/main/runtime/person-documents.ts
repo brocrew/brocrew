@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { basename, isAbsolute, posix, resolve } from 'node:path'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { formOfName } from '../../shared/documents'
@@ -363,7 +364,11 @@ export class PersonDocuments {
       return { ok: false, reason: 'not-here' }
     const [found] = await documentsHere.look([row.path])
     if (found === undefined || !isStanding(found)) return { ok: false, reason: 'gone' }
-    const failed = await this.over.open(row.path).catch(errorMessage)
+    // What a link leads to is what opens, so that is judged: a page's name may lead to a program.
+    const real = await realpath(row.path).catch(() => null)
+    if (real === null) return { ok: false, reason: 'gone' }
+    if (formOfName(basename(real)) !== 'page') return { ok: false, reason: 'not-here' }
+    const failed = await this.over.open(real).catch(errorMessage)
     return failed === '' ? { ok: true } : { ok: false, reason: 'failed' }
   }
 }

@@ -351,6 +351,10 @@ describe('what was shown in a conversation', () => {
     write(shop, 'run.command', 'echo no')
     await documents.show('site', 'run.command')
     expect(await documents.open(await theFirst())).toEqual({ ok: false, reason: 'not-here' })
+    symlinkSync(join(shop, 'run.command'), join(shop, 'link.html'))
+    await documents.show('site', 'link.html')
+    const link = (await documents.list()).find(({ name }) => name === 'link.html')!
+    expect(await documents.open(link.id)).toEqual({ ok: false, reason: 'not-here' })
     expect(opened).toEqual([page])
   })
 })
