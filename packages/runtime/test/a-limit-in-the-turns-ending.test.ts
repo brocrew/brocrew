@@ -183,6 +183,7 @@ describe('F074 · a usage limit is recorded in the turn’s ending', () => {
       'apiKeySpendLimitExceeded',
       'projectSpendLimitExceeded',
       'organizationSpendLimitExceeded',
+      'gatewaySpendLimitExceeded',
     ])('recognizes %s in a failed turn and an error notification', (codexErrorInfo) => {
       expect(codexTurnHitItsUsageLimit(failed(codexErrorInfo))).toBe(true)
       expect(codexErrorIsAUsageLimit({ error: { codexErrorInfo } })).toBe(true)
