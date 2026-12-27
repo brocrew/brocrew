@@ -20,6 +20,7 @@ export type ClientSessionApi = Pick<
   | 'decideMoveRequest'
   | 'decisionsForAPerson'
   | 'deleteConversation'
+  | 'documents'
   | 'drawResource'
   | 'earlierHistory'
   | 'endPlanMode'

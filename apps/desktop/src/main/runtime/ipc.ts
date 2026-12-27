@@ -1,5 +1,6 @@
 import { executeForestCommand } from './forest-command'
 import { MOVE_WORDS } from '../../shared/move-request'
+import { namesADocument } from '../../shared/person-documents'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import {
   RUNTIME_COMMAND_CHANNEL,
@@ -369,11 +370,25 @@ export async function executeRuntimeCommand(
         command.toolCallId,
       )) satisfies Answer<'readToolAnswer'>
     case 'readResource':
-      return host.readResourceForAPerson(command.resourceId) satisfies Answer<'readResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await host.personDocuments.read(command.resourceId)
+          : host.readResourceForAPerson(command.resourceId)
+      ) satisfies Answer<'readResource'>
     case 'drawResource':
-      return host.drawResourceForAPerson(command.resourceId) satisfies Answer<'drawResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await host.personDocuments.draw(command.resourceId)
+          : host.drawResourceForAPerson(command.resourceId)
+      ) satisfies Answer<'drawResource'>
     case 'revealResource':
-      return host.revealResource(command.resourceId) satisfies Answer<'revealResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await host.personDocuments.reveal(command.resourceId)
+          : host.revealResource(command.resourceId)
+      ) satisfies Answer<'revealResource'>
+    case 'documents':
+      return (await host.personDocuments.list(command.asked)) satisfies Answer<'documents'>
     case 'resolveMessagePaths':
       return (await host.resolveMessagePaths(command)) satisfies Answer<'resolveMessagePaths'>
     case 'openMessagePath':
