@@ -159,6 +159,7 @@ describe('the squeeze: the transcript always wins (079 §4)', () => {
     expect(drawerSize(796, 480).width).toBe(480)
     expect(drawerSize(796, 560).width).toBe(496)
     expect(drawerSize(796, 300).width).toBe(360)
+    expect(drawerSize(660.32, 480, true)).toMatchObject({ belowHeader: true, width: 480, max: 560 })
     expect(drawerSize(796, 360, true).belowHeader).toBe(false)
     expect(drawerSize(796, 480, true).belowHeader).toBe(true)
     expect(drawerSize(796, 480, false).belowHeader).toBe(false)
