@@ -14,11 +14,7 @@ jobs:
       matrix:
         include:
           - surface: header
-            source: 665d1644daea87abf5e39ffe4519be1d28c238f4
-          - surface: composer
-            source: 8c4d2fa785747d9e4d9d0e725422a97fa15f3e29
-          - surface: files
-            source: 453815f714ae8794dfa396de42f52434a1e2e0d5
+            source: 490304d3793b6f8ee3ca9ab3939e9f5350c83c15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,6 +55,11 @@ jobs:
         shell: bash
         run: |
           pnpm exec vitest run --project dom apps/desktop/test/dom/compact-session-header.dom.test.ts apps/desktop/test/dom/the-conversation-header.dom.test.ts apps/desktop/test/dom/server-conversation-status.dom.test.ts apps/desktop/test/dom/an-agents-expired-sign-in-is-renewed-where-it-is-read.dom.test.ts | tee pictures/focused-tests.log
+      - name: Check formatting of the header changes
+        id: format
+        shell: bash
+        continue-on-error: true
+        run: pnpm exec prettier --check apps/desktop/src/renderer/src/components/SessionHeader.vue apps/desktop/test/dom/compact-session-header.dom.test.ts | tee pictures/format.log
       - name: Typecheck the stacked header
         id: types
         if: matrix.surface == 'header'
@@ -75,4 +76,4 @@ jobs:
           path: pictures
       - name: Report the header checks
         if: always() && matrix.surface == 'header'
-        run: test "${{ steps.focused.outcome }}" = success && test "${{ steps.types.outcome }}" = success
+        run: test "${{ steps.focused.outcome }}" = success && test "${{ steps.types.outcome }}" = success && test "${{ steps.format.outcome }}" = success
