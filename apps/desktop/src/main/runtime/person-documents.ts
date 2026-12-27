@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { basename, isAbsolute, posix, resolve } from 'node:path'
+import { basename, extname, isAbsolute, posix, resolve, sep } from 'node:path'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { formOfName } from '../../shared/documents'
 import { libraryMatches, libraryWords } from '../../shared/files-library'
@@ -8,6 +8,7 @@ import type {
   DocumentOpens,
   DocumentShownEvent,
   PersonDocument,
+  PersonDocumentForm,
 } from '../../shared/person-documents'
 import type { ResourceDrawing, ResourceReading, ResourceReveal } from '../../shared/runtime-ipc'
 import type { SessionStore } from '../db/session-store'
@@ -22,6 +23,7 @@ import {
   pictureOrPdfOf,
   previewOf,
 } from '../resources/resources'
+import { isAddress, linkOf } from './links-for-a-person'
 
 type PersonDocumentStore = ReturnType<SessionStore['personDocuments']>
 type DocumentRow = ReturnType<PersonDocumentStore['all']>[number]
@@ -67,26 +69,30 @@ export interface DocumentFound {
   readonly shown: { readonly by: string; readonly at: number } | null
 }
 
-/** Something with a scheme, `https://…`; a Windows drive has one slash or none. */
-const WEB_ADDRESS = /^[a-z][a-z0-9+.-]+:\/\//i
-
 type ItsPlace = Pick<Placed, 'path' | 'server'>
 
 const nameOf = ({ path, server }: ItsPlace): string =>
   (server === null ? basename : posix.basename)(path)
 
+/** A folder's path ends with a separator. */
+const isFolder = ({ path, server }: ItsPlace): boolean => path.endsWith(server === null ? sep : '/')
+
+/** A Mac's program is a folder, and stands as the file a person takes it for. */
+const PROGRAM = /\.app$/i
+
 /** Other files a window shows as text, by their name. */
 const TEXT = /\.(txt|log|csv|tsv|jsonl?|ya?ml|toml|xml)$/i
 
-/** What a document is by its name, and what a press on it does. */
+/** What a document is by its place, and what a press on it does. */
 function whatItIs(place: ItsPlace) {
   const name = nameOf(place)
-  const form = formOfName(name)
+  const form: PersonDocumentForm =
+    isFolder(place) && !PROGRAM.test(name) ? 'folder' : formOfName(name)
   const here = place.server === null
   const opens: DocumentOpens =
     form === 'page' && here
       ? 'browser'
-      : form !== 'file' || TEXT.test(name)
+      : form !== 'folder' && (form !== 'file' || TEXT.test(name))
         ? 'preview'
         : here
           ? 'folder'
@@ -124,7 +130,11 @@ export class PersonDocuments {
     const now = new Map(here.map((row, at) => [row.id, looked[at]!]))
     return rows
       .map((row) => ({ row, now: now.get(row.id) ?? null }))
-      .filter((one) => one.now !== 'gone' && one.now !== 'folder')
+      .filter(({ row, now }) => {
+        if (now === null || now === 'gone' || 'why' in now) return now !== 'gone'
+        // A folder where a file was shown is not that file.
+        return isFolder({ path: now.path, server: null }) === isFolder(row)
+      })
   }
 
   /** The documents of the workspace, last changed first. */
@@ -162,8 +172,8 @@ export class PersonDocuments {
   }
 
   /**
-   * Shows the person a file in a conversation. The first time, it joins their Files; later, a
-   * title or a purpose given again takes the place of the one it had.
+   * Shows the person a file, a folder or a web address in a conversation. A file or folder joins
+   * their Files the first time. A title or a purpose given again takes the place of the one it had.
    */
   async show(
     conversation: string,
@@ -175,11 +185,27 @@ export class PersonDocuments {
     }: { readonly title?: string; readonly about?: string; readonly words?: string } = {},
   ): Promise<DocumentWasShown> {
     const notShown = (why: string): DocumentWasShown => ({ did: 'not-shown', why })
-    if (WEB_ADDRESS.test(spelled))
-      return notShown(
-        'Only files can be shown, so nothing was shown. Write the address in your message to the person.',
-      )
     const place = this.over.worksIn(conversation)
+    if (isAddress(spelled)) {
+      const link = linkOf(spelled, place.server !== null)
+      if ('why' in link) return notShown(link.why)
+      const before = this.over.store().link(link.path)
+      const itsTitle = title ?? before?.title ?? link.path
+      const purpose = about ?? before?.about
+      this.over.tell(conversation, {
+        type: 'document_shown',
+        document: null,
+        title: itsTitle,
+        ...(purpose == null ? {} : { about: purpose }),
+        ...link,
+        form: 'address',
+        opens: 'browser',
+        server: null,
+        isNew: before === undefined,
+        ...(words === undefined ? {} : { words }),
+      })
+      return { did: 'again', title: itsTitle }
+    }
     const server = place.server === null ? null : this.over.server(place.server)
     if (place.server !== null && server === null)
       return notShown(
@@ -202,10 +228,6 @@ export class PersonDocuments {
     if (found === undefined || found === 'gone')
       return notShown(
         `There is nothing at ${path}, so nothing was shown. Save it first, or check the path.`,
-      )
-    if (found === 'folder')
-      return notShown(
-        `${path} is a folder, and only files can be shown, so nothing was shown. Write its path in your message to the person.`,
       )
     if ('why' in found)
       return notShown(`${path} could not be read, so nothing was shown: ${found.why}`)
@@ -293,7 +315,7 @@ export class PersonDocuments {
     } catch (error) {
       return { ok: false, reason: 'server-unavailable', why: errorMessage(error) } as const
     }
-    if (read === 'gone' || read === 'folder') return { ok: false, reason: 'gone' } as const
+    if (read === 'gone') return { ok: false, reason: 'gone' } as const
     if ('why' in read) return { ok: false, reason: 'unreadable' } as const
     return { ok: true, read } as const
   }
@@ -333,14 +355,20 @@ export class PersonDocuments {
     return { ok: false, reason: drawn.reason }
   }
 
-  /** Shows a document of this computer in the file manager. */
+  /**
+   * Shows a document of this computer in the file manager, and a folder open there. On a Mac a
+   * folder with an ending may be a program or something one opens, so that one is shown like a file.
+   * What a link leads to is what opens, so that is judged.
+   */
   async reveal(id: string): Promise<ResourceReveal> {
     const row = this.one(id)
     if (row === null) return { ok: false, reason: 'no-such-resource' }
     if (row.server !== null) return { ok: false, reason: 'on-a-server' }
-    const [found] = await documentsHere.look([row.path])
-    if (found === 'gone') return { ok: false, reason: 'gone' }
-    this.over.reveal(row.path)
+    if ((await this.standing([row])).length === 0) return { ok: false, reason: 'gone' }
+    const real = isFolder(row) ? await realpath(row.path).catch(() => null) : null
+    const opens = real !== null && extname(real) === ''
+    if (!opens || (await this.over.open(real + sep).catch(errorMessage)) !== '')
+      this.over.reveal(row.path)
     return { ok: true }
   }
 
@@ -348,10 +376,8 @@ export class PersonDocuments {
   async open(id: string): Promise<DocumentOpened> {
     const row = this.one(id)
     if (row === null) return { ok: false, reason: 'gone' }
-    if (row.server !== null || formOfName(nameOf(row)) !== 'page')
-      return { ok: false, reason: 'not-here' }
-    const [found] = await documentsHere.look([row.path])
-    if (found === undefined || !isStanding(found)) return { ok: false, reason: 'gone' }
+    if (whatItIs(row).opens !== 'browser') return { ok: false, reason: 'not-here' }
+    if ((await this.standing([row])).length === 0) return { ok: false, reason: 'gone' }
     // What a link leads to is what opens, so that is judged: a page's name may lead to a program.
     const real = await realpath(row.path).catch(() => null)
     if (real === null) return { ok: false, reason: 'gone' }

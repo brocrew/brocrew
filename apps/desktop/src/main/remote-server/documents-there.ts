@@ -10,14 +10,15 @@ const ANSWERS = 'brocrew-documents'
 const LOOK_LIMIT_MS = 15_000
 
 /**
- * Says of the path `p`: `f`, its time, its size and its full path; `n` where it may not be looked
- * at; `d` where something else than a file is; `g` where nothing is. Both ways of `stat` are asked, Linux's and the BSDs'.
+ * Says of the path `p`: `f`, its time, its size and its full path, a folder's with a slash at its
+ * end; `n` where it may not be looked at; `g` where neither is. Both ways of `stat` are asked,
+ * Linux's and the BSDs'.
  */
 const SAY =
-  'say() { case $p in "~/"*) p=$HOME/${p#??} ;; esac; if [ -f "$p" ]; then ' +
+  'say() { case $p in "~/"*) p=$HOME/${p#??} ;; esac; e=; [ ! -d "$p" ] || e=/; if [ -n "$e" ] || [ -f "$p" ]; then ' +
   's=$(stat -L -c "%Y %s" -- "$p" 2>/dev/null || stat -L -f "%m %z" -- "$p"); ' +
-  'printf "f %s %s/%s\\n" "$s" "$(cd -P -- "$(dirname -- "$p")" && pwd -P)" "$(basename -- "$p")"; ' +
-  'else case $(LC_ALL=C ls -dL -- "$p" 2>&1) in *"ermission denied"*) echo n ;; *) if [ -e "$p" ]; then echo d; else echo g; fi ;; esac; fi; }'
+  'printf "f %s %s/%s%s\\n" "$s" "$(cd -P -- "$(dirname -- "$p")" && pwd -P)" "$(basename -- "$p")" "$e"; ' +
+  'else case $(LC_ALL=C ls -dL -- "$p" 2>&1) in *"ermission denied"*) echo n ;; *) echo g ;; esac; fi; }'
 
 const NOT_ALLOWED = 'Permission denied'
 
@@ -30,7 +31,6 @@ function heard(line: string | undefined): Looked {
       path: posix.normalize(file[3]!),
     }
   if (line === 'g') return 'gone'
-  if (line === 'd') return 'folder'
   if (line === 'n') return { why: NOT_ALLOWED }
   if (!line) throw new Error('The server did not answer.')
   // Such as a file that was replaced while it was looked at.
@@ -74,7 +74,8 @@ export function documentsThere(host: string, ssh: SshSeams = {}): DocumentPlace 
       )
       const end = answer.indexOf('\n')
       const found = heard(answer.subarray(0, Math.max(end, 0)).toString('utf8'))
-      return isStanding(found) ? { ...found, head: answer.subarray(end + 1) } : found
+      if (!isStanding(found)) return found
+      return found.path.endsWith('/') ? 'gone' : { ...found, head: answer.subarray(end + 1) }
     },
   }
 }
