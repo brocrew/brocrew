@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm exec vitest run --project desktop apps/desktop/test/provider-limit-phases-need-their-own-stopped-episode.test.ts' } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'f=0; for g in 1 2 3 4; do pnpm exec vitest run --project dom --shard=$g/16 || f=1; done; exit $f', dom: 1 }, { do: 'f=0; for g in 5 6 7 8; do pnpm exec vitest run --project dom --shard=$g/16 || f=1; done; exit $f', dom: 1 }, { do: 'f=0; for g in 13 14 15 16; do pnpm exec vitest run --project dom --shard=$g/16 || f=1; done; exit $f', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '00931ec02358678183e2fb6f9b2ee12c2371da72', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '91c6027c66c506f5ddfcd7ece427d27d43e253ed', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
