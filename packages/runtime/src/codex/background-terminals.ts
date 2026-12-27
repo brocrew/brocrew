@@ -147,6 +147,12 @@ export class BackgroundTerminals {
     return !this.closed && this.deps.open()
   }
 
+  /** Reads now, and settles once what that read found has been published. */
+  async readNow(): Promise<void> {
+    this.refresh()
+    while (this.inFlight !== null) await this.inFlight
+  }
+
   /**
    * A rejection passes through so the row does not claim a stop that never landed. The level is
    * re-read afterwards, since an answer is not proof the process ended.
