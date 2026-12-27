@@ -129,7 +129,6 @@ const tailParts = computed(() =>
         v-bind="props.row.facets"
         :state="props.row.state"
         :label="props.row.plateLabel"
-        :name-beside="props.row.plateLabel === props.row.title"
         :silent-seconds="props.silentSeconds"
       />
       <AgentState
@@ -146,7 +145,6 @@ const tailParts = computed(() =>
         v-bind="props.row.facets"
         :state="props.row.state"
         :label="props.row.plateLabel"
-        :name-beside="props.row.plateLabel === props.row.title"
         :silent-seconds="props.silentSeconds"
       />
     </template>
