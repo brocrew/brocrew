@@ -1,4 +1,4 @@
-import { shallowRef } from 'vue'
+import { onScopeDispose, shallowRef } from 'vue'
 import {
   aSurfaceMayOpenADocument,
   lookedForTwice,
@@ -117,5 +117,7 @@ export function useOpenDocument(options: { read?: ResourceReader; draw?: Resourc
     reading.value = null
   }
 
+  // One that is read only after its surface has gone was seen by nobody.
+  onScopeDispose(close)
   return { showing: reading, now, renew, open, openOrSay, takeBack, close }
 }

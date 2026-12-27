@@ -6,6 +6,7 @@ import type {
   OpenMessagePathResult,
   RevealResult,
 } from '../../../shared/runtime-ipc'
+import { notFoundSays } from '../../../shared/person-documents'
 
 /**
  * Paths named in a message, as main answers for them.
@@ -53,8 +54,7 @@ export function pressFailedWords(
   pressed: 'open' | 'show',
   yours = false,
 ): string {
-  if (reason === 'gone')
-    return yours ? `That ${kind} is gone.` : `That ${kind} is gone. Ask the agent where it is.`
+  if (reason === 'gone') return notFoundSays(kind, yours)
   if (reason === 'no-path') {
     return `Can’t locate that ${kind}. Ask the agent for its full path.`
   }

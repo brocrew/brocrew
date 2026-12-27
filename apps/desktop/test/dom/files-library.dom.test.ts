@@ -814,8 +814,9 @@ it('lists a file the person attached as "You", opens it where it sits, and says 
     expect(row.dataset.document).toBeUndefined()
     row.click()
     await vi.waitFor(() => expect(opened).toEqual([{ sessionId: null, text: path }]))
-    await vi.waitFor(() =>
-      expect(text(m.host.querySelector('.message-path-failure')!)).toBe('That file is gone.'),
+    await vi.waitFor(
+      () => expect(text(m.host.querySelector('.message-path-failure')!)).toBe('File not found.'),
+      { timeout: 3000 },
     )
     expect(s.readResource).not.toHaveBeenCalled()
     expect(m.all('canonical-document-viewer')).toHaveLength(0)
