@@ -1,19 +1,16 @@
-name: Pictures of scenes
+name: Documents, type check and tests
 on: { push: { branches: [scratch-night] } }
 permissions: { contents: read }
 jobs:
-  look:
+  quick:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { scene: ['previous-account', 'previous-account-settings'] } }
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { do: ['pnpm run typecheck', 'pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts apps/desktop/test/a-moved-sign-in-holds-what-agents-send.test.ts apps/desktop/test/shutdown-door.test.ts apps/desktop/test/client-provider-api.test.ts apps/desktop/test/sign-in-supersede.test.ts apps/desktop/test/a-conversation-reopens-on-a-renewed-sign-in.test.ts apps/desktop/test/a-reading-belongs-to-its-account.test.ts', 'pnpm run lint'] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: 'c8aba1ca1c2f8fc7de7037b4e4776caad4c5e3cf', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: 'bdc7846d9ffc4e10be8c971477d84cbc9e9a6d33', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
-      - run: pnpm install --frozen-lockfile 2>&1 | tail -2; pnpm run setup:browser 2>&1 | tail -2
-      - run: mkdir -p shots; pnpm run look:capture -- ${{ matrix.scene }} shots/${{ matrix.scene }}.png --width 1440 --height 900 2>&1 | tail -40 | tee shots/walk.log
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: 'look-${{ matrix.scene }}', path: shots, retention-days: 5 }
+      - run: pnpm install --frozen-lockfile 2>&1 | tail -2
+      - run: ${{ matrix.do }}
