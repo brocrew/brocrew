@@ -287,7 +287,10 @@ function showFiles(piece: string): void {
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  padding: var(--space-6) var(--space-11) var(--space-6);
+}
+
+.main-graph {
+  padding: var(--space-6) var(--space-11);
 }
 
 /* The list runs to the window's edge. */
@@ -319,9 +322,15 @@ function showFiles(piece: string): void {
   flex-direction: column;
 }
 
-@media (max-width: 650px) {
-  .main-graph.attached,
-  .main-files {
+/* The library goes by the room it has here, beside an open panel too. */
+.main-files {
+  container-type: inline-size;
+}
+.main-files > .files-library {
+  padding: var(--space-6) var(--space-11);
+}
+@container (max-width: 650px) {
+  .main-files > .files-library {
     padding: 0;
   }
 }
