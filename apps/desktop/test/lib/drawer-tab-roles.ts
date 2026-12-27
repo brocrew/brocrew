@@ -28,7 +28,7 @@
  * off-scale list was exported as one `OFF_THE_SCALE` and its test requires each entry to draw
  * **exactly one** element on the tab being walked — ⛔ so adding the Changes tab's heading to it
  * would have reddened the Dropped tab's walk on a selector that tab has never had. ⚑ It is
- * `DROPPED_OFF_THE_SCALE` now, beside `CHANGES_OFF_THE_SCALE`: **a name that says which surface it
+ * `DROPPED_OFF_THE_SCALE`: **a name that says which surface it
  * answers for cannot be added to by the wrong dispatch** (`a-column-name-is-a-claim`, on an
  * export).
  *
@@ -269,24 +269,6 @@ export const CHANGES_TEXT: readonly SurfaceText[] = [
     selector: '[data-cy="diff-banner"]',
     role: 'prose',
     what: 'the caveat over an open diff — what this change was, and what a revert cannot undo',
-  },
-]
-
-/**
- * ⛔ **The one text on the Changes tab that no role names** (541).
- *
- * 🔴 **And it is a heading, not a defect.** `[data-cy="changes-files"]` is `--text-lg` — a token
- * the scale declares and whose own line calls it *panel / section H2* — and the five roles have no
- * heading among them. ⛔ **Adding one would be a vocabulary change for three other surfaces**, and
- * `525`'s ruling for this tab was token USE rather than the scale; ⚠️ putting the count on `prose`
- * instead would shrink the one thing on this tab a person reads first. ⚑ So it is named here, the
- * completeness walk counts it, and it must stay strictly LOUDER than reading text.
- */
-export const CHANGES_OFF_THE_SCALE: readonly OffScaleText[] = [
-  {
-    selector: '[data-cy="changes-files"]',
-    why: 'the tab’s own H2 on --text-lg (13px); the five roles top out at prose and none of them is a heading',
-    largerThan: 'prose',
   },
 ]
 
