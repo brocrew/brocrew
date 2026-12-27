@@ -6,7 +6,7 @@ import { renderToString } from 'vue/server-renderer'
 import { ASSET_SCHEME } from '../src/shared/asset-url'
 import ImageEntry from '../src/renderer/src/components/ImageEntry.vue'
 import ImageViewer from '../src/renderer/src/components/ImageViewer.vue'
-import SessionPanel from '../src/renderer/src/components/SessionPanel.vue'
+import SessionFiles from '../src/renderer/src/components/SessionFiles.vue'
 import TranscriptView from '../src/renderer/src/components/TranscriptView.vue'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import {
@@ -94,7 +94,7 @@ describe('the review\u2019s renderer findings (067)', () => {
     // assets are not in that list.
     const state = withImage({ path: PATH })
     expect(sessionPanel(state).empty).toBe(true)
-    const html = await render(SessionPanel, { state })
+    const html = await render(SessionFiles, { state, read: null, canOpen: false })
     expect(html).toContain('data-cy="panel-assets"')
     expect(html).not.toContain('data-cy="session-panel-empty"')
   })
@@ -131,7 +131,7 @@ describe('the Assets index (067 acceptance 3)', () => {
         prompt: PROMPT,
       },
     ])
-    const html = await render(SessionPanel, { state })
+    const html = await render(SessionFiles, { state, read: null, canOpen: false })
     expect(html).toContain('data-cy="panel-assets"')
     expect(html).toContain('exec-297ad8c6.png')
   })
@@ -145,9 +145,13 @@ describe('the Assets index (067 acceptance 3)', () => {
   })
 
   it('has no Assets section at all when the session made nothing', async () => {
-    const html = await render(SessionPanel, { state: createTranscript() })
+    const html = await render(SessionFiles, {
+      state: createTranscript(),
+      read: null,
+      canOpen: false,
+    })
     expect(html).not.toContain('data-cy="panel-assets"')
-    expect(html).toContain('data-cy="session-panel"')
+    expect(html).toContain('data-cy="session-files"')
   })
 
   it('assets do not count as things waiting on you', () => {

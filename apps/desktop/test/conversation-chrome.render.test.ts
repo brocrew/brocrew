@@ -380,7 +380,7 @@ describe('one drawer, every tab live (079 §2 → 096 → 508)', () => {
     const html = await drawer({ tab: 'changes' })
     expect(tag(html, 'drawer-tab-changes')).toContain('data-active="true"')
     expect(tag(html, 'drawer-tab-open')).toContain('data-active="false"')
-    expect(html).toContain('>Changes</span>')
+    expect(html).toContain('>Files here</span>')
   })
 
   it('floats over the transcript with a scrim rather than crushing it', async () => {
