@@ -3,7 +3,11 @@ import { nextTick } from 'vue'
 import { fullTime } from '../lib/clock'
 import { libraryFailureSays, type FilesLibraryController } from '../composables/useFilesLibrary'
 const props = defineProps<{ library: FilesLibraryController }>()
-function navigate(file: NonNullable<typeof props.library.opened.value>['file']): void {
+type Placement = NonNullable<typeof props.library.opened.value>['file']
+function taskName(file: Placement): string {
+  return file.pieceTitle ? `${file.label} · ${file.pieceTitle}` : file.label
+}
+function navigate(file: Placement): void {
   props.library.navigatePreviewTask(file)
   void nextTick(() => props.library.searchElement.value?.focus())
 }
@@ -64,10 +68,14 @@ function refreshLibrary(): void {
               }}<span v-if="keep.file.clipped"> · Display details shortened</span></span
             >
             <span
-              ><button type="button" @click="navigate(keep.file)">
-                {{ keep.file.label
-                }}<template v-if="keep.file.pieceTitle"> · {{ keep.file.pieceTitle }}</template>
+              ><button
+                v-if="library.searchElement.value"
+                type="button"
+                @click="navigate(keep.file)"
+              >
+                {{ taskName(keep.file) }}
               </button>
+              <template v-else>{{ taskName(keep.file) }}</template>
               · {{ keep.file.role === 'made' ? 'Made' : 'Input' }} ·
               {{ keep.matching ? 'In this view' : 'Outside this view' }}</span
             >
