@@ -226,8 +226,8 @@ describe('the Current task box belongs to the newest piece still open', () => {
     )
     await drawnReady()
     const empty = finished.q('card-task-empty')
-    // ⚑ v3 draws the current piece alone; the finished one is behind "All tasks".
-    expect(finished.all('cast-taken-work')).toHaveLength(0)
+    // ⚑ v3 draws the current piece alone; the finished one is under "Other tasks", shut, and in "All tasks".
+    expect(finished.all('cast-taken')).toHaveLength(0)
     expect(visible(empty)).toBe(true)
     expect(read(empty.querySelector('.says')!)).toBe('No current task')
     // ⚑ The finished piece is in "All tasks" — it is only not the current one.
