@@ -2035,6 +2035,8 @@ export class RuntimeHost implements LiveHost {
     aRowWasWritten: (...args) => this.changeTracking.aRowWasWritten(...args),
     aServiceMayTakeItsNext: (...args) => this.serviceConversations.aServiceMayTakeItsNext(...args),
     cardReads: (...args) => this.workCardReads.cardReads(...args),
+    countWhatWaitsNow: () => this.countWhatWaitsNow(),
+    stateReadAlone: (conversation) => this.movesAndAnswers.stateReadAlone(conversation),
     filesWereKept: (...args) => this.changeTracking.filesWereKept(...args),
     itsNameMayHaveMoved: (...args) => this.changeTracking.itsNameMayHaveMoved(...args),
     ledgerAsKept: (...args) => this.perAnswerReads.ledgerAsKept(...args),
@@ -3296,6 +3298,11 @@ export class RuntimeHost implements LiveHost {
     this.personsVersion++
     this.publicationSeq++
     this.listingsAndWindowReads.waitingCountMayHaveMoved()
+  }
+
+  /** What a person is asked came or ended: their number doesn't wait for the next count. */
+  private countWhatWaitsNow(): void {
+    this.listingsAndWindowReads.waitingCountMayHaveMoved(true)
   }
 
   waitingOnAPerson(): number {
@@ -5508,11 +5515,11 @@ export class RuntimeHost implements LiveHost {
     () => this.now(),
   )
 
-  private prepareLink(
+  private prepareLink<T>(
     sessionId: string,
-    finish: (prepared?: LinkStateReads) => import('./link-answers').ReadLinkAnswer,
-    unavailable: () => import('./link-answers').ReadLinkAnswer,
-  ): import('./link-answers').ReadLinkAnswer | Promise<import('./link-answers').ReadLinkAnswer> {
+    finish: (prepared?: LinkStateReads) => T,
+    unavailable: () => T,
+  ): T | Promise<T> {
     // Direct speculative reads must see this connection's uncommitted changes.
     if (this.deps.windowReader === undefined || this.deps.store.inTransaction()) return finish()
     const representative = this.deliveryAndWindow.theOneInItsPlace(sessionId)
