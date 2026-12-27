@@ -541,7 +541,8 @@ describe('Complete compact held-word states', () => {
 
 describe('A narrow rail folds facts even when AgentState is unchanged', () => {
   it('names the provider with a complete short reason and retains the full explanation', async () => {
-    const row: ResumableSessionInfo = {
+    // The menu reads its list again at every full minute, so the row follows what is pushed.
+    let row: ResumableSessionInfo = {
       provider: 'claude',
       sessionId: 'menu-rail',
       cwd: '/made-up/bakery',
@@ -595,6 +596,7 @@ describe('A narrow rail folds facts even when AgentState is unchanged', () => {
     expect(document.activeElement).toBe(opener)
     expect(opener.getAttribute('aria-description')).toContain('Reported reset:')
     const push = async (facts: Partial<AgentStateMoved>, ordinary: AgentState = { is: 'idle' }) => {
+      row = { ...row, ...facts, state: ordinary }
       ;(m.vm.hearStates as (message: unknown) => void)({
         moved: [{ conversation: 'menu-rail', state: ordinary, ...facts }],
         kept: [],
