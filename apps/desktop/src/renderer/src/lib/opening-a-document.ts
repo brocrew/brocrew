@@ -48,3 +48,15 @@ export type ResourceRevealer = (resourceId: string) => Promise<ResourceReveal>
 export function aSurfaceMayOpenADocument(read: ResourceReader | undefined): read is ResourceReader {
   return read !== undefined
 }
+
+const A_MOMENT_MS = 500
+
+/** One that is written anew is away for a moment, so a file that was not there is looked for twice. */
+export async function lookedForTwice<Said extends { ok: boolean; reason?: string }>(
+  ask: () => Promise<Said>,
+): Promise<Said> {
+  const said = await ask()
+  if (said.ok || said.reason !== 'gone') return said
+  await new Promise((later) => setTimeout(later, A_MOMENT_MS))
+  return ask()
+}

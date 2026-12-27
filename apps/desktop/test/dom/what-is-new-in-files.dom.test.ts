@@ -146,9 +146,9 @@ it('marks only qualifying shows after the first day and keeps them across a relo
     ['doc_old', null],
     ['doc_new', null],
   ])
-  w.read.mockResolvedValueOnce({ ok: false, reason: 'gone' })
+  w.read.mockResolvedValueOnce({ ok: false, reason: 'unreadable' })
   w.rows()[0]!.click()
-  await expect.poll(() => w.rows()[0]!.textContent).toContain('File not found.')
+  await expect.poll(() => w.rows()[0]!.textContent).toContain("Couldn't open this file.")
   expect(w.marks()[0]).toEqual(['doc_updated', 'Updated'])
   w.rows()[0]!.click()
   await expect.poll(w.marks).toEqual([
