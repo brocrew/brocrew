@@ -268,9 +268,21 @@ watch(
           )
         )
       }
-      return (
-        one.key === key || ((one.from === 'ask' || one.from === 'todo') && one.key === target.id)
-      )
+      if (one.from === 'todo') {
+        return (
+          (one.key === key || one.key === target.id) &&
+          persons.todoCards.value.some(
+            ({ row, listed, taken, ended }) =>
+              row.key === one.key &&
+              row.sessionId === target.conversation &&
+              listed &&
+              !taken &&
+              !ended,
+          )
+        )
+      }
+      if (one.from === 'ask') return one.key === target.id
+      return one.from === 'persons' && one.key === key && !persons.endedQuestions.value.has(key)
     }
     const pill = PILLS.find(({ id }) => cards[id].some(matches))?.id
     if (pill === undefined) return
