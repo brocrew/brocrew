@@ -211,6 +211,12 @@ const fileCount = computed(() => library?.count.value ?? null)
   padding: 0 var(--space-12);
   background: var(--panel);
 }
+/* In a desktop window the row starts where the header above it does. */
+@media (min-width: 800px) {
+  .main-tabs {
+    padding-left: var(--space-10);
+  }
+}
 .count {
   color: var(--muted);
   font-weight: var(--fw-normal);
