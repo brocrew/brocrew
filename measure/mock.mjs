@@ -252,20 +252,43 @@ async function answerClaude(req, res, body) {
   note(`claude turn ${n}: answered`)
 }
 
-/** How much of BroCrew's instructions a request carries: from their first words to their last. */
-let arrivals = 0
+/**
+ * What Claude sends of the tool servers' own words, one line whenever it changes: BroCrew's instructions from their
+ * first words to their last, each made-up server's, the reminder of what was shown in the newest message, and
+ * what is written where something was cut.
+ */
+let arrived = ''
+const MADE_UP = ['bakery', 'market', 'weather', 'garden']
+const itsWords = (name) => `The ${name} server. ` + `Ask it about the ${name}, one thing at a time, and say which day you mean. `.repeat(26) + `These were the last words of ${name}.`
 const howWhole = (body) => {
-  if (arrivals >= 6) return
-  const strings = []; const walk = (x) => { if (typeof x === 'string') strings.push(x); else if (x && typeof x === 'object') Object.values(x).forEach(walk) }
-  try { walk(JSON.parse(body)) } catch { return }
+  let asked; try { asked = JSON.parse(body) } catch { return }
+  const strings = []; const walk = (x) => { if (typeof x === 'string') strings.push(x); else if (x && typeof x === 'object') Object.values(x).forEach(walk) }; walk(asked)
   const start = 'These tools reach the app you are running inside', last = 'ask with ask_question.'
-  for (const text of strings) { const from = text.indexOf(start); if (from < 0) continue; arrivals += 1; const to = text.indexOf(last, from); note(`turn INSTRUCTIONS ${to < 0 ? 'CUT' : 'WHOLE'} ${to < 0 ? '' : to + last.length - from + ' characters'} | after it: ${JSON.stringify(text.slice(to < 0 ? from + 1700 : to + last.length, (to < 0 ? from + 1700 : to + last.length) + 420))}`) }
+  const own = strings.filter((t) => t.includes(start)).map((t) => { const from = t.indexOf(start), to = t.indexOf(last, from); return to < 0 ? `CUT: ${JSON.stringify(t.slice(from + 1500, from + 2300))}` : `WHOLE, ${to + last.length - from} characters, then ${JSON.stringify(t.slice(to + last.length, to + last.length + 60))}` })
+  const others = MADE_UP.filter((n) => strings.some((t) => t.includes(`The ${n} server. `))).map((n) => `${n} ${strings.some((t) => t.includes(`These were the last words of ${n}.`)) ? 'whole' : 'CUT'}`)
+  if (own.length === 0 && others.length === 0) return
+  const newest = (asked.messages ?? asked.input ?? []).filter((x) => x.role === 'user').at(-1), text = JSON.stringify(newest ?? ''), at = text.lastIndexOf('Shown to the person here, latest first:')
+  const line = `INSTRUCTIONS ${[...new Set(own)].join(' || ') || 'NONE'} | others: ${others.join(', ') || 'none'} (each ${itsWords('bakery').length}) | reminder in the newest message: ${at < 0 ? 'no' : text.slice(at, at + 620)}`
+  if (line === arrived) return
+  arrived = line; note(`turn ${line}`)
+}
+
+/** Made-up tool servers with long words of their own, at /mcp/<name>. */
+const answerTools = (req, res, body) => {
+  const name = req.url.split('/')[2]
+  if (req.method !== 'POST') { res.writeHead(405).end(); return }
+  const { id, method, params } = JSON.parse(body || '{}')
+  if (id === undefined) { res.writeHead(202).end(); return }
+  const result = method === 'initialize' ? { protocolVersion: params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name, version: '1.0.0' }, instructions: itsWords(name) }
+    : method === 'tools/list' ? { tools: [{ name: `ask_${name}`, description: `Ask about the ${name}.`, inputSchema: { type: 'object', properties: {} } }] } : {}
+  res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, result }))
 }
 
 createServer((req, res) => {
   let body = ''
   req.on('data', (chunk) => (body += chunk))
   req.on('end', async () => {
+    if (req.url.startsWith('/mcp/')) { answerTools(req, res, body); return }
     howWhole(body)
     // A key this machine's provider no longer takes, while the test says so.
     if (existsSync('/tmp/walk-refuse') && !/walk-second-key/.test(`${req.headers.authorization} ${req.headers['x-api-key']}`)) {
