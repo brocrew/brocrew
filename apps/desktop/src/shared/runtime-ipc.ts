@@ -40,6 +40,7 @@ export type {
   RevealResult,
   MessagePathAsk,
   MessagePath,
+  MessagePathPress,
   MessagePathTarget,
   OpenMessagePathResult,
   ConfigFileResult,
