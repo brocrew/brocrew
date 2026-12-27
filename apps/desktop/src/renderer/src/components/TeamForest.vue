@@ -21,6 +21,7 @@ import LoadingCards from './LoadingCards.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
 import type { FilesOnWork } from '../lib/files-kept'
 import { forestNodes, waitsOnIt, type GraphNode } from '../lib/forest-graph'
+import { keepFlowInStep } from '../lib/forest-flow'
 import { rightwardForest, type PlacedCard } from '../lib/forest-layout'
 import { viewOfTree, type Box } from '../lib/forest-view'
 import { keptIfSame, keptRowsIfSame } from '../lib/kept-if-same'
@@ -60,6 +61,12 @@ const UNMEASURED = 96
 const LEAST_ZOOM = 0.6
 /** The zoom a forest too large to read whole opens with. */
 const FIRST_ZOOM = 0.85
+/** The smallest zoom there is. */
+const SMALLEST_ZOOM = 0.2
+/** How long after a turn of the wheel the next one still belongs to it. */
+const WHEEL_RUNS_ON_MS = 200
+/** The room left around a tree shown whole, as a share of it. */
+const AROUND = 0.12
 
 /** A read in which a card did not change keeps that card. */
 const cards = computed<readonly GraphNode[] | null>((was) =>
@@ -113,7 +120,7 @@ const placed = computed<readonly PlacedCard[]>((was) =>
   ),
 )
 
-/** Place measured cards with Dagre, one column per generation, left to right. */
+/** Place measured cards, one column per generation, left to right. */
 const nodes = computed((): Node[] => {
   const coordinates = rightwardForest(placed.value, heights.value, CARD, BAND, GUTTER, UNMEASURED)
   return placed.value.map(({ row }) => ({
@@ -174,7 +181,7 @@ async function firstView(): Promise<void> {
   if (viewed || nodes.value.length === 0) return
   viewed = true
   await nextTick()
-  await flow.fitView({ padding: 0.12, maxZoom: 1, minZoom: LEAST_ZOOM })
+  await showTheTree(LEAST_ZOOM)
   const here = currentNode()
   if (here && flow.viewport.value.zoom <= LEAST_ZOOM + 0.001) {
     const card = boxOf(here)
@@ -183,9 +190,11 @@ async function firstView(): Promise<void> {
   }
 }
 
-const isCurrent = (node: GraphNode): boolean =>
-  node.row.conversation === currentHere.value ||
-  node.members?.some((member) => member.row.conversation === currentHere.value) === true
+/** Whether a card is this conversation's, or the group's it stands in. */
+const isCardOf = (node: GraphNode, conversation: string | null | undefined): boolean =>
+  node.row.conversation === conversation ||
+  node.members?.some((member) => member.row.conversation === conversation) === true
+const isCurrent = (node: GraphNode): boolean => isCardOf(node, currentHere.value)
 
 const boxOf = (node: Node): Box => ({
   ...node.position,
@@ -202,6 +211,18 @@ const treeBox = (): Box => {
     width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
     height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
   }
+}
+/** The whole tree in the middle, also while its last cards are still being made. */
+function showTheTree(leastZoom: number): Promise<boolean> {
+  const tree = treeBox()
+  const { width, height } = flow.dimensions.value
+  const whole = Math.min(width / tree.width, height / tree.height) / (1 + AROUND)
+  const zoom = Math.min(1, Math.max(leastZoom, whole))
+  return flow.setViewport({
+    x: width / 2 - (tree.x + tree.width / 2) * zoom,
+    y: height / 2 - (tree.y + tree.height / 2) * zoom,
+    zoom,
+  })
 }
 /** The current card's node, or that of the group it stands in. */
 const currentNode = (): Node | undefined => {
@@ -266,6 +287,87 @@ watch(
   { flush: 'post' },
 )
 
+/** The place in the drawing a person sees in the middle, or will once it opens. */
+function middleInView(): { x: number; y: number } {
+  if (!viewed) {
+    const { x, y, width, height } = treeBox()
+    return currentNode()?.position ?? { x: x + width / 2, y: y + height / 2 }
+  }
+  const { x, y, zoom } = flow.viewport.value
+  const { width, height } = flow.dimensions.value
+  return { x: (width / 2 - x) / zoom, y: (height / 2 - y) / zoom }
+}
+
+/** Whether a card's middle is in view; an edge of it alone is not what a person looks at. */
+function inSight(node: Node): boolean {
+  const card = boxOf(node)
+  const { x, y, zoom } = flow.viewport.value
+  const { width, height } = flow.dimensions.value
+  const at = {
+    x: (card.x + card.width / 2) * zoom + x,
+    y: (card.y + card.height / 2) * zoom + y,
+  }
+  return at.x >= 0 && at.y >= 0 && at.x <= width && at.y <= height
+}
+
+/** The card a person just opened or closed, until its new size is drawn. */
+let pressed: string | null = null
+let pressing = false
+let wheeledAt = Number.NEGATIVE_INFINITY
+/** Vue Flow says when a move by hand begins, but after a click or one turn of the wheel no end. */
+const movesByHand = (): boolean => pressing || performance.now() - wheeledAt < WHEEL_RUNS_ON_MS
+function wheelTurned(): void {
+  wheeledAt = performance.now()
+}
+function pressBegan(): void {
+  const ended = (): void => {
+    pressing = false
+    window.removeEventListener('pointerup', ended)
+    window.removeEventListener('pointercancel', ended)
+  }
+  pressing = true
+  window.addEventListener('pointerup', ended)
+  window.addEventListener('pointercancel', ended)
+}
+
+/**
+ * When cards move because others came, went or grew, the view moves with the card the person is
+ * looking at: the one just pressed, else the current one while its middle is in view, else the one
+ * nearest the middle. A filter's hold goes first, and a pan or zoom in progress is left alone.
+ */
+let filterWas = filter.value
+watch(nodes, (now, was) => {
+  // This runs before a new filter's hold is noted, and must not move the view under it.
+  const otherFilter = filter.value !== filterWas
+  filterWas = filter.value
+  if (!viewed || otherFilter || kept !== null || movesByHand() || was.length === 0) return
+  const { x, y, zoom } = flow.viewport.value
+  const middle = middleInView()
+  const away = (node: Node): number =>
+    Math.hypot(
+      node.position.x + CARD / 2 - middle.x,
+      node.position.y + boxOf(node).height / 2 - middle.y,
+    )
+  const places = new Map(now.map(({ id, position }) => [id, position]))
+  const current = currentNode()?.id
+  const held = pressed ?? was.find((node) => node.id === current && inSight(node))?.id
+  let looked: Node | undefined
+  for (const node of was) {
+    if (!places.has(node.id)) continue
+    if (node.id === held) {
+      looked = node
+      break
+    }
+    if (looked === undefined || away(node) < away(looked)) looked = node
+  }
+  const to = looked && places.get(looked.id)
+  if (!looked || !to) return
+  const moved = { x: to.x - looked.position.x, y: to.y - looked.position.y }
+  if (moved.x === 0 && moved.y === 0) return
+  void flow.setViewport({ x: x - moved.x * zoom, y: y - moved.y * zoom, zoom })
+})
+keepFlowInStep(flow, nodes, edges, middleInView)
+
 /** A press on the zoom buttons or Fit: from then on the view is the person's. */
 function byHand(move: () => Promise<boolean>): void {
   kept = null
@@ -303,6 +405,13 @@ function toggle(conversation: string): void {
   if (next.has(conversation)) next.delete(conversation)
   else next.add(conversation)
   opened.value = next
+  const card = cards.value?.find((node) => isCardOf(node, conversation))?.row.conversation ?? null
+  pressed = card
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (pressed === card) pressed = null
+    }),
+  )
 }
 </script>
 
@@ -343,7 +452,7 @@ function toggle(conversation: string): void {
           type="button"
           title="Show the whole forest"
           data-cy="forest-fit"
-          @click="byHand(() => flow.fitView({ padding: 0.12, maxZoom: 1 }))"
+          @click="byHand(() => showTheTree(SMALLEST_ZOOM))"
         >
           Fit
         </button>
@@ -364,19 +473,23 @@ function toggle(conversation: string): void {
     <template v-else>
       <!-- 🔴 **The forest, on Vue Flow** (2026-09-30) — pan, zoom and fit inside this box, never the
            page; the placement is `forest-layout.ts`'s, the lines are Vue Flow's. -->
-      <div v-if="cards && cards.length" class="flow" data-cy="forest-rows">
+      <div
+        v-if="cards && cards.length"
+        class="flow"
+        data-cy="forest-rows"
+        @pointerdown.capture="pressBegan"
+        @wheel.capture.passive="wheelTurned"
+      >
         <!-- Handle a single press through Vue Flow's node click listener. Without a listener, a non-draggable, non-selectable node gets `pointer-events: none`, causing card clicks to pan the canvas instead. -->
         <VueFlow
           :id="flowId"
-          :nodes="nodes"
-          :edges="edges"
           :nodes-draggable="false"
           :nodes-connectable="false"
           :elements-selectable="false"
           :zoom-on-scroll="false"
           :pan-on-scroll="true"
           :zoom-on-double-click="false"
-          :min-zoom="0.2"
+          :min-zoom="SMALLEST_ZOOM"
           :max-zoom="1.5"
           @nodes-change="measured"
           @nodes-initialized="drawn"

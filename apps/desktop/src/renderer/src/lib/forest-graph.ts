@@ -107,7 +107,36 @@ function groupCards(conversations: readonly GraphNode[]): GraphNode[] {
 /** Cards and parent links without placement, for a library to lay out. */
 export function forestNodes(view: ForestView, grouped = false): GraphNode[] {
   const cards = conversationCards(view)
-  return grouped ? groupCards(cards) : cards
+  return byStart(grouped ? groupCards(cards) : cards)
+}
+
+/**
+ * Siblings in the order they started, the oldest first: that never changes, so a card keeps its
+ * place while agents work. A group stands where its oldest member does.
+ */
+function byStart(cards: readonly GraphNode[]): GraphNode[] {
+  const started = (card: GraphNode): number =>
+    Math.min(...(card.members ?? [card]).map(({ row }) => row.conversationRow?.startedAt ?? 0))
+  const under = new Map<string | null, { card: GraphNode; at: number }[]>()
+  for (const card of cards) {
+    const siblings = under.get(card.parent)
+    const one = { card, at: started(card) }
+    if (siblings) siblings.push(one)
+    else under.set(card.parent, [one])
+  }
+  /** The first to visit stands last. */
+  const lastFirst = (parent: string | null): GraphNode[] =>
+    (under.get(parent) ?? [])
+      .sort((a, b) => b.at - a.at || b.card.row.conversation.localeCompare(a.card.row.conversation))
+      .map(({ card }) => card)
+  const ordered: GraphNode[] = []
+  const open = lastFirst(null)
+  while (open.length > 0) {
+    const card = open.pop()!
+    ordered.push(card)
+    open.push(...lastFirst(card.row.conversation))
+  }
+  return ordered
 }
 
 /**
