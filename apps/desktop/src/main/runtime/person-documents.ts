@@ -14,6 +14,7 @@ import type {
 } from '../../shared/person-documents'
 import type { ResourceDrawing, ResourceReading, ResourceReveal } from '../../shared/runtime-ipc'
 import type { SessionStore } from '../db/session-store'
+import { aMoment } from '../asked-twice'
 import {
   documentsHere,
   isStanding,
@@ -182,11 +183,37 @@ export class PersonDocuments {
       })
   }
 
+  private lists = 0
+  /** The files that stood there when they were last listed, each with the last list that found it. */
+  private readonly stood = new Map<string, number>()
+
+  /** Those that stand there. One that has just left may only be written anew, and is asked twice. */
+  private async listed(rows: readonly Placed[]) {
+    const mine = ++this.lists
+    const find = async (asked: readonly Placed[]) => {
+      const there = await this.standing(asked)
+      for (const { row } of there)
+        this.stood.set(row.id, Math.max(mine, this.stood.get(row.id) ?? mine))
+      return there
+    }
+    const there = await find(rows)
+    const ids = new Set(there.map(({ row }) => row.id))
+    const left = rows.filter(({ id }) => this.stood.has(id) && !ids.has(id))
+    if (left.length === 0) return there
+    await aMoment()
+    const back = await find(left)
+    // One that a later list has found meanwhile stood there after this one missed it.
+    for (const { id } of left)
+      if (this.stood.get(id)! <= mine && !back.some(({ row }) => row.id === id))
+        this.stood.delete(id)
+    return [...there, ...back]
+  }
+
   /** The documents of the workspace, last changed first. */
   async list(): Promise<PersonDocument[]> {
     const rows = this.placed()
     const shown = this.whoShowed()
-    const listed = (await this.standing(rows)).map(({ row, now }) => {
+    const listed = (await this.listed(rows)).map(({ row, now }) => {
       const updatedAt = now !== null && isStanding(now) ? now.updatedAt : null
       const { by = [], firstShownAt, changedShownAt } = shown.get(row.id) ?? {}
       const said: PersonDocument = {

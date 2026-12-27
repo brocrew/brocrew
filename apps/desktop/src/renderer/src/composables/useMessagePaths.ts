@@ -18,7 +18,6 @@ import {
   type MessagePath,
 } from '../../../shared/runtime-ipc'
 import { answerFor, pressFailedWords, type PathCalls } from '../lib/message-paths'
-import { afterAMoment, wasAway } from '../lib/opening-a-document'
 import { fileManagerHere } from '../lib/this-computer'
 import { escaped } from '../lib/named-in-a-reply'
 import {
@@ -46,7 +45,9 @@ export interface PathsHere {
   ask(texts: readonly string[]): void
   /**
    * Opens the path a text names, or shows it where main will not open it or the window may not.
-   * Resolves to the line to show when it did not work; `yours` is a file the person attached.
+   * Resolves to the line to show when it did not work, or to undefined once something else was
+   * pressed or opened, which then speaks;
+   * `yours` is a file the person attached.
    * `inThePanel`: a file the window's panel can show opens there instead.
    */
   press(
@@ -54,7 +55,7 @@ export interface PathsHere {
     kindHint?: 'file' | 'folder',
     yours?: boolean,
     inThePanel?: boolean,
-  ): Promise<string | null>
+  ): Promise<string | null | undefined>
 }
 
 /** The captured client's path calls. */
@@ -70,8 +71,13 @@ export function runtimePathCalls(
 
 /** The panel beside a conversation, as a press on a file's name uses it. */
 export interface FilePanel {
-  /** Shows the file kept or read under an id, while its conversation is still on screen. */
+  /** Shows the file kept or read under an id. */
   open(resourceId: string): void
+  /**
+   * Said at the press; what it gives back tells whether that is still the last one, and the person
+   * still in the conversation.
+   */
+  pressed(): () => boolean
   /** Whether a person sees it now: a popup covers it. Asked at the press, so no message waits on it. */
   inSight(): boolean
 }
@@ -122,6 +128,7 @@ export function useMessagePaths(
 ): ComputedRef<PathsHere | null> {
   const answers = shallowReactive(new Map<string, MessagePath>())
   const asking = new Set<string>()
+  let presses = 0
   const fileManager = fileManagerHere()
   const keyOf = (session: string | null, text: string): string => `${session ?? ''}\n${text}`
   // A conversation's state is replaced with every word of how it stands. Only a different answer
@@ -180,28 +187,29 @@ export function useMessagePaths(
         const answer = known(text)
         const kind = answer?.found === true ? answer.kind : kindHint
         const { open, reveal } = here
-        const opening = open !== null
         const seen = panel?.inSight() ? panel : null
-        try {
-          if (open !== null) {
-            const asked = { sessionId: session, text }
-            const wanted = inThePanel && seen !== null ? { ...asked, panel: true } : asked
-            let did = await open(wanted)
-            if (wasAway(did)) did = await afterAMoment(() => open(wanted))
-            if (did.ok) {
-              if (did.did !== 'kept' && did.did !== 'panel') return null
-              seen?.open(did.resourceId)
-              return seen === null ? 'Copy saved. Find it in Graph, under Attachments.' : null
-            }
-            return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
+        const mine = ++presses
+        const isLast = panel?.pressed() ?? (() => mine === presses)
+        const asked = { sessionId: session, text }
+        const go = async (): Promise<string | null> => {
+          if (open === null) {
+            const shown = await reveal(asked)
+            return shown.ok
+              ? null
+              : pressFailedWords(shown.reason, kind, fileManager, 'show', yours)
           }
-          const asked = { sessionId: session, text }
-          let shown = await reveal(asked)
-          if (wasAway(shown)) shown = await afterAMoment(() => reveal(asked))
-          return shown.ok ? null : pressFailedWords(shown.reason, kind, fileManager, 'show', yours)
-        } catch {
-          return pressFailedWords('failed', kind, fileManager, opening ? 'open' : 'show')
+          const did = await open(inThePanel && seen !== null ? { ...asked, panel: true } : asked)
+          if (!did.ok)
+            return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
+          if (did.did !== 'kept' && did.did !== 'panel') return null
+          if (seen === null) return 'Copy saved. Find it in Graph, under Attachments.'
+          if (isLast()) seen.open(did.resourceId)
+          return null
         }
+        const said = await go().catch(() =>
+          pressFailedWords('failed', kind, fileManager, open === null ? 'show' : 'open'),
+        )
+        return isLast() ? said : undefined
       },
     }
   })
@@ -354,7 +362,7 @@ export function usePathsIn(
       const named = namePressed(event.target) !== null
       void (named ? here.press(hit.text, undefined, undefined, true) : here.press(hit.text)).then(
         (said) => {
-          failure.value = said
+          if (said !== undefined) failure.value = said
         },
       )
     },

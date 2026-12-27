@@ -200,6 +200,24 @@ it('takes no words from under somebody who is marking them', async () => {
   expect(now(m)).toEqual([])
 })
 
+it('takes no words from under somebody who marks them while the new ones are on their way', async () => {
+  save('list.md', 'markdown', '200 cups')
+  const m = await opened('beside')
+  save('list.md', 'markdown', '240 cups')
+  const arrived = await read('doc_list')
+  let arrive!: () => void
+  read.mockImplementationOnce(() => new Promise((done) => (arrive = () => done(arrived))))
+  await look()
+  document.getSelection()!.selectAllChildren(m.q('doc-rendered'))
+  arrive()
+  await expect.poll(() => now(m)).toEqual(['This file has changed. Show it'])
+  expect(m.q('doc-rendered').textContent).toContain('200 cups')
+  expect(document.getSelection()!.toString()).toContain('200 cups')
+  m.q('canonical-document-now').querySelector('button')!.click()
+  await expect.poll(() => m.q('doc-rendered').textContent).toContain('240 cups')
+  document.getSelection()!.removeAllRanges()
+})
+
 it('keeps the row somebody reads where it is, and the cursor where somebody writes', async () => {
   const rows = (first: string[]) =>
     [...first, ...Array.from({ length: 80 }, (_, at) => `- Row ${at} of the list`)].join('\n')
