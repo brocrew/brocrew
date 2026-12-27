@@ -42,7 +42,7 @@ useSlashToSearch(
   <section class="documents-list" data-cy="documents-list">
     <header v-if="all.length > 0" class="documents-head">
       <div class="line">
-        <strong>For you</strong>
+        <strong data-cy="documents-heading">From all conversations</strong>
         <span class="count" role="status" data-cy="documents-count">{{ count }}</span>
       </div>
       <SearchBox>
@@ -69,7 +69,9 @@ useSlashToSearch(
         @open-document="(id) => emit('openDocument', id)"
       />
     </div>
-    <p v-else-if="all.length > 0" class="said" data-cy="documents-no-match">No file matches.</p>
+    <p v-else-if="all.length > 0" class="said" data-cy="documents-no-match">
+      No file matches. Files sent with a question are in its conversation.
+    </p>
     <div v-else-if="!files?.failed.value" class="documents-results">
       <CardEmpty
         v-if="files?.documents.value"
