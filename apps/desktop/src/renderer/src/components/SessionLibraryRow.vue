@@ -654,7 +654,7 @@ function provenance(): string {
   border-radius: var(--radius-card);
 }
 /* Where the row has no room beside its words, its actions go on a line of their own under them. */
-@container (max-width: 480px) {
+@container (max-width: 600px) {
   .row {
     flex-wrap: wrap;
   }
