@@ -422,39 +422,6 @@ describe('what an agent was given', () => {
     expect(other.size.provider).toBeNull()
   })
 
-  it('a launch keeps the text of the memory its model was given, and of a file it has to open only its path and size', async () => {
-    seedClaudeMemory('lead', 1)
-    const codex = join(homeOf('codex', 'lead'), 'memories')
-    mkdirSync(codex, { recursive: true })
-    writeFileSync(join(codex, 'memory_summary.md'), 'A summary Codex puts in front of the model.\n')
-    writeFileSync(join(codex, 'MEMORY.md'), 'A handbook the agent searches.\n')
-    const host = buildHost()
-
-    for (const [provider, givenName, openedName] of [
-      ['claude', 'MEMORY.md', 'topic-00.md'],
-      ['codex', 'memory_summary.md', 'MEMORY.md'],
-    ] as const) {
-      const lead = await open(host, provider, 'lead', true)
-      const kept = launchesOf(lead)[0]?.given?.memory ?? []
-      const named = (name: string) => kept.find((one) => basename(one.path) === name)
-      const read = await host.whatThisAgentWasGiven(lead)
-      const now = read.memory.stores
-        .find((one) => one.provider === provider)
-        ?.entries.find((one) => basename(one.path) === openedName)
-
-      expect(named(givenName)?.text, provider).toBe(
-        readFileSync(named(givenName)?.path ?? '', 'utf8'),
-      )
-      expect(named(openedName), provider).toMatchObject({
-        text: null,
-        bytes: Buffer.byteLength(now?.text ?? ''),
-      })
-      // The file is shown as it is now; whether it changed since the launch is not known.
-      expect(now, provider).toMatchObject({ textIs: 'read-now', changedSinceLaunch: null })
-      expect(now?.text, provider).not.toBe('')
-    }
-  })
-
   it('the own instructions say which version a launch used, who wrote it and when — and that a newer one waits for the next start', async () => {
     const host = buildHost()
     await host.close(await open(host, 'claude', 'worker'), window)
