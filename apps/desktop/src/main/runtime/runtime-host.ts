@@ -1484,7 +1484,9 @@ export class RuntimeHost implements LiveHost {
           yield () => {
             open.clear()
             for (const owner of openNow()) open.add(owner)
-            apply()
+            const work = host.deps.mainThreadWork
+            if (work === undefined) apply()
+            else work.timed('startup held messages', apply)
           }
           message = messages.next()
         }
