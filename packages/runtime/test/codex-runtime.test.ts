@@ -1146,7 +1146,8 @@ describe('CodexRuntime — approvals', () => {
     ])
     expect(card.scope.persistence).toBe('always')
     expect(card.scope.noPositiveBecause).toBeUndefined()
-    expect(card.scope.underDisclosed).toBe(true)
+    // The card shows the whole call, and once is once.
+    expect(card.scope.underDisclosed).toBe(false)
     // ⚑ 728 · Codex's own card is NOT marked as a server's request — it names the call instead.
     expect(card.mcpServerAsks).toBeUndefined()
     // 🔴 736 · R97 — in a turn too, its Cancel stops nothing, and the card says so. ⛔ On `main`:
