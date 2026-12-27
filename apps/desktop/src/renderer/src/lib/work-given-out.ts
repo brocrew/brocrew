@@ -1,4 +1,5 @@
 import type { LedgerWalk } from '../../../shared/question-contracts'
+import { openThenEnded } from '../../../shared/listed-work'
 import type { WorkGivenOut } from '../../../shared/task-contracts'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
@@ -134,6 +135,7 @@ export interface WorkGivenOutRow extends WorkReading {
  * and {@link doubt} then carries the reason.
  */
 export interface WorkGivenOutView {
+  /** Open work first, as it was given; what is over below it, newest first. */
   readonly rows: readonly WorkGivenOutRow[]
   /**
    * ⛔ **How many of them are still somebody's to finish, or `null` for zero or an unknown total.**
@@ -240,8 +242,12 @@ export function workGivenOutView(input: WorkGivenOutInput): WorkGivenOutView | n
 
   const doubt: WorkDoubt | null = reading.answered ? null : 'the-read-did-not-answer'
 
-  const rows = reading.walk.rows.map((row) => givenWorkRow(row, input))
-  const open = rows.filter((row) => row.open).length
+  const ordered = openThenEnded(
+    reading.walk.rows.map((row) => givenWorkRow(row, input)),
+    (row) => row.open,
+  )
+  const rows = [...ordered.open, ...ordered.ended]
+  const open = ordered.open.length
 
   const short = unreadSays(reading.walk.rowsUnread, reading.walk.ledgersSkipped)
   const complete = doubt === null && short === null

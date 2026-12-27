@@ -1,3 +1,4 @@
+import { openThenEnded } from '../../shared/listed-work'
 import { workGivenOut } from '../../shared/piece-called'
 import type { RowsUnread } from '../../shared/rows-unread'
 import type { PieceRow } from '../../shared/task-contracts'
@@ -65,12 +66,12 @@ export function readWorkUnder(store: Store, asked: WorkUnderAsked, unread: RowsU
     asked.level === 'under'
       ? store.countChildrenAfter(asked.of, 0) - level.length
       : unread.count + unread.ledgersSkipped
-  const isOpen = asked.list === 'open'
-  const listed = level.filter(({ piece }) => TASK_IS_OPEN[piece.state] === isOpen)
+  const { open, ended } = openThenEnded(level, ({ piece }) => TASK_IS_OPEN[piece.state])
   const { past } = asked
-  const from = isOpen
-    ? listed.filter(({ at }) => past === undefined || at > past)
-    : listed.filter(({ at }) => past === undefined || at < past).reverse()
+  const from =
+    asked.list === 'open'
+      ? open.filter(({ at }) => past === undefined || at > past)
+      : ended.filter(({ at }) => past === undefined || at < past)
   const page = from.slice(0, asked.limit)
   // Asked once for the page, so rows waiting on one conversation share its lookup. The first
   // argument is used only where no pieces are handed over.
@@ -85,8 +86,8 @@ export function readWorkUnder(store: Store, asked: WorkUnderAsked, unread: RowsU
       under: store.countChildrenAfter(piece.piece, 0),
     })),
     next: from.length > page.length ? page.at(-1)!.at : null,
-    open: isOpen ? listed.length : level.length - listed.length,
-    ended: isOpen ? level.length - listed.length : listed.length,
+    open: open.length,
+    ended: ended.length,
   }
   if (asked.level === 'under') return { ...answer, unread: missed }
   return {
