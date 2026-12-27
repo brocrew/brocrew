@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import TabStrip from './TabStrip.vue'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
 import type { Provider, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import type { ProviderLimitsView } from '../lib/persons-queue'

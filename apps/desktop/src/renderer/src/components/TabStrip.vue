@@ -1,12 +1,10 @@
-<script lang="ts">
-export interface StripTab<Id extends string | number> {
+<script setup lang="ts" generic="Id extends string | number">
+import { tabDestination } from '../lib/tab-destination'
+
+interface StripTab<Id> {
   readonly id: Id
   readonly label: string
 }
-</script>
-
-<script setup lang="ts" generic="Id extends string | number">
-import { tabDestination } from '../lib/tab-destination'
 
 /** The app's one row of tabs: one stop for the Tab key, then the arrow keys, Home and End. */
 const props = defineProps<{
