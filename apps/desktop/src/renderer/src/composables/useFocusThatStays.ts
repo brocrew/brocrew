@@ -1,10 +1,13 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 
 /**
- * A list whose rows go as they are answered. When the keyboard's focus goes with its row, it moves
- * to the row that now stands there, else to the chosen tab.
+ * A list whose rows go, or change, as they are answered. When that takes away what the keyboard was
+ * on, the focus moves to the row itself if it still stands, else to the one now in its place, else
+ * to the chosen tab. Never to a button: a held or a late key would press it. A row takes
+ * `tabindex="-1"`.
  */
 export function useFocusThatStays(root: () => HTMLElement | null, rows: string): void {
+  let on: Element | null = null
   let row: Element | null = null
   let at = -1
   const shown = (el: HTMLElement): HTMLElement[] =>
@@ -12,23 +15,23 @@ export function useFocusThatStays(root: () => HTMLElement | null, rows: string):
 
   function keyed(event: Event): void {
     const el = root()
-    row = (event.target as Element).closest(rows)
+    on = event.target as Element
+    row = on.closest(rows)
     at = el && row ? shown(el).indexOf(row as HTMLElement) : -1
   }
   function pressed(): void {
-    row = null
+    on = null
   }
   let taken: MutationObserver | null = null
   function onTaken(): void {
     const el = root()
-    if (!el || row === null || row.isConnected) return
-    row = null
+    if (!el || on === null || row === null || on.isConnected) return
+    on = null
     const now = document.activeElement
     if (now !== null && now !== document.body) return
-    const next = shown(el)[Math.min(at, shown(el).length - 1)]
-    const stop =
-      next?.querySelector<HTMLElement>('button:not([disabled]), a[href], [tabindex="0"]') ??
-      el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    const left = shown(el)
+    const stands = row.isConnected ? (row as HTMLElement) : left[Math.min(at, left.length - 1)]
+    const stop = stands ?? el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
     stop?.focus({ preventScroll: true })
   }
 
