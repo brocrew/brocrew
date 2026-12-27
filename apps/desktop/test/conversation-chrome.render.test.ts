@@ -96,7 +96,6 @@ const drawer = (over: Record<string, unknown> = {}): Promise<string> =>
         h(
           SessionDrawer as never,
           withPaneFacts({
-            canOpenInputs: true,
             ...{
               session: META,
               state: createTranscript(),

@@ -107,7 +107,7 @@ describe('the Info entry at both drawer widths', () => {
       await page.viewport(Math.max(width + 200, 1200), 900)
       const m = openIndex(width)
       await drawnReady()
-      const says = m.q('told-index-says')
+      const says = m.q('told-index-title')
       expect((says.textContent ?? '').replace(/\s+/g, ' ').trim()).toContain('memory')
       assertDrawn(says, `the index entry’s sentence at ${String(width)}px`)
       m.unmount()

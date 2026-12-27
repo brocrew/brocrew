@@ -48,7 +48,7 @@ async function shown(sshHost: string | undefined, tab: 'open' | 'info') {
 }
 
 it.each([
-  ['open', 'card-workspace-copy', 'card-workspace-open'],
+  ['info', 'info-copy-cwd', 'info-reveal-cwd'],
   ['info', 'session-cwd', 'info-reveal-cwd'],
 ] as const)('offers it on the %s tab only on this computer', async (tab, stays, button) => {
   const here = await shown(undefined, tab)

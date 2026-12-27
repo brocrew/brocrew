@@ -165,6 +165,21 @@ watch([() => props.rules.text, () => props.rules.at], () => {
   font-weight: normal;
 }
 
+@container agent-card (max-width: 430px) {
+  .card-rules :deep(.head) {
+    flex-wrap: wrap;
+  }
+
+  .card-rules :deep(.title) {
+    display: contents;
+  }
+
+  .rules-size {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
 .rules-link + .rules-link {
   margin-left: var(--space-5);
 }
