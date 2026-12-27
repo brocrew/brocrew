@@ -110,8 +110,11 @@ async function head(response: Response, limit = 2000) {
   return Buffer.concat(chunks).subarray(0, limit).toString('utf8')
 }
 
-/** How long one recording may take to become text. The app waits longer than this. */
-const TRANSCRIBE_MS = 5 * 60_000
+/**
+ * How long one recording may take to become text; the app waits longer. It stays under the 300 s
+ * after which Node's fetch gives up by itself, which would read as "couldn't reach".
+ */
+const TRANSCRIBE_MS = 290_000
 
 export function elevenLabs(
   base = 'https://api.elevenlabs.io',
