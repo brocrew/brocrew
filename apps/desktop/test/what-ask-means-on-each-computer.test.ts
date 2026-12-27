@@ -26,7 +26,7 @@ describe('what Ask is said to do', () => {
 
   it.each([MAC, WINDOWS])('names the exception for the default, on %s too', (platform) => {
     vi.stubGlobal('navigator', { platform })
-    const said = `${FIRST} On a Mac or a Linux server, Codex works in the conversation's folder without asking.`
+    const said = `${FIRST} On a Mac or a Linux server, Codex edits files and runs most commands in the conversation's folder without asking.`
     const names: Record<string, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' }
     expect(askMeansByDefault(allProviderCapabilities(), (provider) => names[provider])).toBe(said)
     expect(askMeansByDefault(null, (provider) => names[provider])).toBe(FIRST)

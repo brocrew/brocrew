@@ -37,7 +37,9 @@ export function askMeansByDefault(
       ?.map((place) => PLACES[place])
       .join(' or ')
     return name && places
-      ? [`On ${places}, ${name} works in the conversation's folder without asking.`]
+      ? [
+          `On ${places}, ${name} edits files and runs most commands in the conversation's folder without asking.`,
+        ]
       : []
   })
   return [ASKS_FIRST, ...exceptions].join(' ')
