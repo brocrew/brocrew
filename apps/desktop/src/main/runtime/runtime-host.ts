@@ -2174,6 +2174,7 @@ export class RuntimeHost implements LiveHost {
         : null
       return { cwd, server }
     },
+    idsOf: (conversation) => this.deliveryAndWindow.theIdsItStandsFor(conversation),
     conversationNow: (id) => {
       const now = this.deliveryAndWindow.theOneInItsPlace(id)
       return this.deps.store.recordedOne(now) === null ? null : now
@@ -4414,8 +4415,12 @@ export class RuntimeHost implements LiveHost {
       this.scheduledWork.upcoming(this.deliveryAndWindow.theIdsItStandsFor(id)),
   })
 
-  private prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
-    return this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads)
+  private async prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
+    const [block, shown] = await Promise.all([
+      this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads),
+      this.personDocuments.lately(session.id),
+    ])
+    return { ...block, atUse: () => ({ ...block.atUse(), shown }) }
   }
 
   private readonly sendBlock = this.makeSendBlock()
