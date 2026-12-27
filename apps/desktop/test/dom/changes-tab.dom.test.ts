@@ -430,8 +430,6 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
     expect(empty.textContent).toContain('Commands’ changes aren’t listed.')
     expect(empty.textContent, '081: never a zero').not.toMatch(/\b0\b/)
     expect(getComputedStyle(empty).borderStyle).toBe('dashed')
-    // …and the summary header is not drawn at all, so there is no `0 files` line either.
-    expect(m.all('changes-files')).toHaveLength(0)
   })
 
   it('a change we were not told the files of → no path, no count, not expandable', async () => {

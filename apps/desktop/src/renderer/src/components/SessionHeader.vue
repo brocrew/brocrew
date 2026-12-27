@@ -272,8 +272,6 @@ const panelToggleName = computed(() =>
 
     <ProviderLimitHistory :history="props.providerLimit?.history" />
 
-    <div class="header-spacer"></div>
-
     <!-- ⚑ **Everything that GIVES WAY.** ⛔ `min-width: 0` and `flex: 0 1 auto` are the whole of
          `EXT-010` §1.2's structural repair: the bar had one flat run of items, so the button a
          person reaches for shrank at the same rate as a pill nobody presses, and an act lost its
@@ -370,8 +368,6 @@ const panelToggleName = computed(() =>
         </span>
       </span>
     </div>
-
-    <span class="sep"></span>
 
     <!-- ⛔ **Everything that NEVER gives** (`578`, `EXT-010` §1.2). `flex: 0 0 auto` on the group,
          so the acts keep their words at every width the app can be and the state beside them is
@@ -609,11 +605,6 @@ const panelToggleName = computed(() =>
   white-space: nowrap;
 }
 
-.header-spacer {
-  flex: 1;
-  display: none;
-}
-
 /* Keeps the compact plate's height (its 24px circle, 9% gap and 3px underline) when the plate is
    left out, so the header does not move as the panel opens, closes or changes tab. */
 .agent-standing {
@@ -848,14 +839,6 @@ const panelToggleName = computed(() =>
 
 .liveness.auto .dot {
   background: var(--waiting);
-}
-
-.sep {
-  width: var(--border-width);
-  height: 26px;
-  flex: 0 0 auto;
-  background: var(--line);
-  display: none;
 }
 
 .icon-button {
