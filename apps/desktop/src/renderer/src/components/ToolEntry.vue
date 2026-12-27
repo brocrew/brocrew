@@ -16,6 +16,7 @@ import { TOOL_OUTCOME_WORD, didNotPlainlySucceed, toolOutcome, toolTook } from '
 import type { ToolItem, TranscriptItem } from '../lib/transcript'
 import { whatItWasTold } from '../lib/outgoing-card'
 import { callHeading } from '../lib/own-call'
+import { filesKeptSaid } from '../lib/words-and-their-files'
 import PathFailure from './PathFailure.vue'
 import PrintedText from './PrintedText.vue'
 import SubAgentEntry from './SubAgentEntry.vue'
@@ -103,7 +104,7 @@ const emit = defineEmits<{
 /** The files this app itself says it kept: only its own tools' answers are read for them. */
 const documents = computed(() =>
   props.canOpenDocument && props.item.own !== undefined
-    ? (props.item.result?.summary.match(/\bres_[a-f0-9]{32}\b/g) ?? [])
+    ? filesKeptSaid(props.item.result?.summary)
     : [],
 )
 
