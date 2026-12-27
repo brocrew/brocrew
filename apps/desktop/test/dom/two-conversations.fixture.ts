@@ -1,4 +1,5 @@
-import { expect } from 'vitest'
+import { expect, onTestFinished } from 'vitest'
+import { page } from 'vitest/browser'
 import type { ResumableSessionInfo } from '../../src/shared/runtime-ipc'
 import { META, mount } from './harness'
 import { openableRow } from './ordinary-rail-rows.fixture'
@@ -17,7 +18,12 @@ export const B: ResumableSessionInfo = {
 
 export async function screen() {
   window.api.runtime.listResumable = async () => [A, B]
-  const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
+  // RuntimeScreen takes the viewport width. Keep the panel beside the composer we send from.
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  onTestFinished(() => page.viewport(original.width, original.height))
+  const size = { width: 1300, height: 850 }
+  await page.viewport(size.width, size.height)
+  const view = mount(RuntimeScreen, {}, size)
   await expect.poll(() => view.all(`open-session-${A.sessionId}`).length).toBe(1)
   const box = () => view.all('prompt-input')[0] as HTMLTextAreaElement | undefined
   const open = async (row: ResumableSessionInfo, expected: string) => {
@@ -25,6 +31,7 @@ export async function screen() {
     await expect
       .poll(() => view.all('prompt-input').length === 1 && box()?.value, { timeout: 5_000 })
       .toBe(expected)
+    expect(view.all('session-drawer')[0]?.dataset.fit).not.toBe('overlay')
   }
   const type = (text: string) => {
     box()!.value = text

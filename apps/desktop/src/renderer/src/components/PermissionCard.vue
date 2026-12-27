@@ -457,6 +457,7 @@ function decide(outcome: PermissionOutcome): void {
     class="permission-card"
     :class="{ settled: answered, bare }"
     data-cy="permission-card"
+    :aria-label="`Approval · ${ownAgent ?? THE_AGENT} · ${answered ? verdict : sent ? 'answer sent' : 'Needs your answer'}`"
     :data-request-id="item.request.id"
     :data-outcome="answered ? tone : null"
     :data-open="answered ? open : null"
