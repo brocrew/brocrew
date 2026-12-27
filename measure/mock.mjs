@@ -56,6 +56,7 @@ const nextOf = (job, results) => {
 const QUESTION = (n) => ({ who_answers: 'a-person', question: `Which flour, try ${n}?`, options: ['Rye', 'Wheat'] })
 // Made-up conversations for pictures: what the person says, what the agent answers, and how it gets there.
 const STORY = {
+  'Where are the files for the phone?': { reply: 'Here they are:\n\n- `/home/walk/w/phone/notes.txt`\n- `/home/walk/w/phone/report.md`\n- `/home/walk/w/phone/page.html`\n- `/home/walk/w/phone/loaf.png`\n- `/home/walk/w/phone/prices.pdf`\n- `/home/walk/w/phone/large.txt`\n- `/home/walk/w/phone/oven.bin`\n- `/home/walk/w/phone/closed.txt`\n- `/home/walk/w/phone/leaves.txt`' },
   'Why does the checkout page take so long?': { reply: 'The product list is loaded twice on every visit. I wrote down what I found, with the times before and after, in reports/checkout.md.\n\nShall I fix it?' },
   'Yes, fix it.': { as: 'slow 900', reply: 'Done.' },
   'Run the long import test in the background.': { as: 'BACKGROUND sleep 3000 THEN', reply: "It runs in the background. I'll look at the result when it's done." },
