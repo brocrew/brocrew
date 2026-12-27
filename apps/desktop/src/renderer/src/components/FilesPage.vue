@@ -1,0 +1,47 @@
+<script setup lang="ts">
+/** The list of all shown files on its own page, with its own viewer. */
+import { ref } from 'vue'
+import { usePersonDocuments } from '../composables/usePersonDocuments'
+import type { SessionStore } from '../lib/session-store'
+import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
+import DocumentsList from './DocumentsList.vue'
+
+const props = defineProps<{
+  store: Pick<SessionStore, 'readResource' | 'drawResource' | 'revealResource'>
+}>()
+
+// Leaving the page takes the viewer with it, so a file read late opens over no other page.
+const viewer = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
+void usePersonDocuments()?.refresh()
+</script>
+
+<template>
+  <section class="files-page bb-conversation-ground" data-cy="files-page" data-chat-theme="light">
+    <header class="page-head">
+      <h1 class="bb-page-title">Files</h1>
+    </header>
+    <DocumentsList active can-open @open-document="(id) => void viewer?.open(id)" />
+    <CanonicalDocumentOverlay
+      ref="viewer"
+      :read="props.store.readResource"
+      :draw="props.store.drawResource"
+      :reveal="props.store.revealResource"
+    />
+  </section>
+</template>
+
+<style scoped>
+.page-head {
+  padding: var(--space-12) var(--space-12) 0;
+}
+
+.page-head h1 {
+  margin: 0;
+}
+
+/* The list keeps its look; on a page it starts where the title does. */
+:deep(.documents-head),
+:deep(.documents-results) {
+  padding-inline: var(--space-12);
+}
+</style>
