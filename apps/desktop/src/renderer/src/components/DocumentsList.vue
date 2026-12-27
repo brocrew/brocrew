@@ -1,7 +1,11 @@
 <script setup lang="ts">
-/** The Files tab: every document agents showed the person, the last changed first. */
+/**
+ * The Files tab: every document agents showed the person, the last changed first. In a search those
+ * that say the words themselves come before those found only with their conversation's title.
+ */
 import { computed, inject, ref, watch } from 'vue'
 import { libraryMatches, libraryWords } from '../../../shared/files-library'
+import type { PersonDocument } from '../../../shared/person-documents'
 import { usePersonDocuments } from '../composables/usePersonDocuments'
 import { SHOWN_FILES } from '../lib/shown-files'
 import { useSlashToSearch } from '../composables/useSlashToSearch'
@@ -19,9 +23,14 @@ const query = ref('')
 const search = ref<HTMLInputElement | null>(null)
 const shown = computed(() => {
   const words = libraryWords(query.value)
-  return all.value.filter((one) =>
-    libraryMatches([one.title, one.about ?? '', one.name, files?.from(one) ?? ''], words),
-  )
+  const own: PersonDocument[] = []
+  const byConversation: PersonDocument[] = []
+  for (const one of all.value) {
+    const itsWords = [one.title, one.about ?? '', one.name]
+    if (libraryMatches(itsWords, words)) own.push(one)
+    else if (libraryMatches([...itsWords, files?.from(one) ?? ''], words)) byConversation.push(one)
+  }
+  return [...own, ...byConversation]
 })
 function open(id: string): void {
   const file = all.value.find((one) => one.id === id)
