@@ -354,7 +354,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(var(--drawer-w-min), 100%);
+  width: var(--drawer-width, 100%);
   background-color: var(--chat-bg);
   background-image:
     var(--drawer-panel-bg-image, none),
