@@ -16,6 +16,7 @@ import type { SessionStore } from '../db/session-store'
 import { documentsHere, isStanding, type DocumentPlace, type Looked } from '../documents-here'
 import { expandHome } from '../expand-home'
 import { newDocumentId } from '../ids'
+import { openMessagePath, THIS_COMPUTER } from '../message-paths'
 import { resourceTitle } from '../resources/resource-title'
 import type { ShownLately } from './what-this-app-adds-to-a-turn'
 import {
@@ -92,20 +93,23 @@ function whatItIs(place: ItsPlace) {
   const name = nameOf(place)
   const form: PersonDocumentForm =
     isFolder(place) && !PROGRAM.test(name) ? 'folder' : formOfName(name)
-  const here = place.server === null
   const opens: DocumentOpens =
-    form === 'page' && here
-      ? 'browser'
-      : form !== 'folder' && (form !== 'file' || TEXT.test(name))
-        ? 'preview'
-        : here
-          ? 'folder'
-          : 'nowhere'
+    form !== 'folder' && (form !== 'file' || TEXT.test(name))
+      ? 'preview'
+      : place.server === null
+        ? 'folder'
+        : 'nowhere'
   return { name, path: place.path, form, opens, server: place.server?.name ?? null }
 }
 
 const MOST_SHOWN_LATELY = 3
 const LATELY_WAITS_MS = 300
+
+/**
+ * From one server. Each file of a page there comes by a connection of its own, and an ssh server
+ * turns new ones away while about ten are still signing in.
+ */
+const MOST_FETCHED_AT_ONCE = 6
 
 /** A path as an agent in this folder writes it: from the folder when it is in there, else whole. */
 function fromIts(cwd: string, place: ItsPlace): string {
@@ -378,6 +382,41 @@ export class PersonDocuments {
     return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, ...server }
   }
 
+  /** A page itself, or a file where it is that it is drawn with: a picture, a style. */
+  async beside(id: string, path: string): Promise<Buffer | null> {
+    const row = this.one(id)
+    if (row === null) return null
+    const fetch = () => filesOf(row.server).read(path, MOST_BYTES_A_WINDOW_DRAWS)
+    const read = await (row.server === null ? fetch() : this.fewAtOnce(row.server.host, fetch))
+    const whole = typeof read === 'object' && 'head' in read && read.head.length === read.bytes
+    return whole ? read.head : null
+  }
+
+  /** By server, what each of its places is busy with; the one taken longest ago is first. */
+  private readonly places = new Map<string, Promise<void>[]>()
+
+  private fewAtOnce<T>(host: string, fetch: () => Promise<T>): Promise<T> {
+    const free = () => Array.from({ length: MOST_FETCHED_AT_ONCE }, () => Promise.resolve())
+    const [first, ...others] = this.places.get(host) ?? free()
+    const answer = first!.then(fetch)
+    const over = answer.then(
+      () => {},
+      () => {},
+    )
+    this.places.set(host, [...others, over])
+    return answer
+  }
+
+  /**
+   * A press on a link in a page of this computer: another page opens in the browser, and any other
+   * file as from a path in a message.
+   */
+  async openBeside(id: string, path: string): Promise<void> {
+    if (this.one(id)?.server !== null) return
+    if (formOfName(basename(path)) === 'page') await this.openPage(path)
+    else await openMessagePath(path, null, THIS_COMPUTER, this.over)
+  }
+
   /** A picture or a PDF as it is now, for a window to draw. */
   async draw(id: string): Promise<ResourceDrawing> {
     const row = this.one(id)
@@ -415,14 +454,18 @@ export class PersonDocuments {
     return { ok: true }
   }
 
-  /** Opens a page of this computer in the browser. Any other form has a view in the window. */
+  /** Opens a page of this computer in the browser, and nothing else. */
   async open(id: string): Promise<DocumentOpened> {
     const row = this.one(id)
     if (row === null) return { ok: false, reason: 'gone' }
-    if (whatItIs(row).opens !== 'browser') return { ok: false, reason: 'not-here' }
+    if (whatItIs(row).form !== 'page') return { ok: false, reason: 'not-here' }
     if ((await this.standing([row])).length === 0) return { ok: false, reason: 'gone' }
+    return this.openPage(row.path)
+  }
+
+  private async openPage(path: string): Promise<DocumentOpened> {
     // What a link leads to is what opens, so that is judged: a page's name may lead to a program.
-    const real = await realpath(row.path).catch(() => null)
+    const real = await realpath(path).catch(() => null)
     if (real === null) return { ok: false, reason: 'gone' }
     if (formOfName(basename(real)) !== 'page') return { ok: false, reason: 'not-here' }
     const failed = await this.over.open(real).catch(errorMessage)
