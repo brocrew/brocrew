@@ -2,24 +2,7 @@
 import { moveRequestFromWindow } from '../lib/move-request'
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef } from 'vue'
 import type { AppInfo } from '@brobot2/shared'
-import type {
-  ChildWorkInput,
-  ChildSendResult,
-  ChildStateResult,
-  ChildWorkResult,
-  CommandTail,
-  ToolAnswer,
-  PermissionDecision,
-  Provider,
-  ProviderCapabilityMap,
-  UserInputResponse,
-  ResourceReading,
-  WorkflowOutputResult,
-  InstructionSourceResult,
-  RevealResult,
-  ConfigFileResult,
-  SessionPathTarget,
-} from '../../../shared/runtime-ipc'
+import type { Provider, ProviderCapabilityMap, ResourceReading } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import { useAgentStore } from '../composables/useAgentStore'
 import { useRuntimeConversations } from '../composables/useRuntimeConversations'
@@ -49,9 +32,6 @@ import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
-import { createFilesLibrary, provideFilesLibrary } from '../composables/useFilesLibrary'
-import { createPersonDocuments, providePersonDocuments } from '../composables/usePersonDocuments'
-import { createTeamProfileGraph, provideTeamProfileGraph } from '../composables/useTeamProfileGraph'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
 import { useSessionStore } from '../composables/useSessionStore'
 import { useSurface } from '../composables/useSurface'
@@ -77,6 +57,8 @@ import SettingsScreen, { openedFromMenu, type SettingsTab } from './SettingsScre
 import ProviderSetupAtLaunch from './ProviderSetupAtLaunch.vue'
 import { useRuntimeNavigation } from '../composables/useRuntimeNavigation'
 import { useRuntimeAttention } from '../composables/useRuntimeAttention'
+import { useConversationPaneActions } from '../composables/useConversationPaneActions'
+import { useWorkspaceLibraries } from '../composables/useWorkspaceLibraries'
 import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReadings'
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
 import { provideConversationStars } from '../composables/useConversationStars'
@@ -130,6 +112,7 @@ const librarySearchCaller = ref<string | null>(null)
 const pane = ref<InstanceType<typeof ConversationPane> | null>(null)
 const screen = useSurface(store)
 const { place, activeId, active, surface, view, openLauncher, showConversation } = screen
+const { conversationReads, decide, respond } = useConversationPaneActions(store, activeId)
 const settingsTab = ref<SettingsTab>('providers')
 const setup = shallowRef<{ provider: Provider; signIn: boolean } | null>(null)
 function openProviderSettings(provider?: Provider, signIn = false): void {
@@ -148,29 +131,6 @@ async function takeBackForAPerson(piece: string): Promise<string> {
   return said
 }
 
-async function loadOlderForActive(): Promise<void> {
-  const id = activeId.value
-  if (id) await store.loadOlder(id)
-}
-
-async function readInstructionForActive(index: number): Promise<InstructionSourceResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'no-source' }
-  return store.readInstructionSource(id, index)
-}
-
-async function revealPathForActive(target: SessionPathTarget): Promise<RevealResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'no-path' }
-  return store.revealPath(id, target)
-}
-
-async function readConfigFileForActive(name: string): Promise<ConfigFileResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'no-path' }
-  return store.readConfigFile(id, name)
-}
-
 const overlayLayer = ref<HTMLElement | null>(null)
 provideOverlayLayer(overlayLayer)
 const sheetsOpen = useModalDepth()
@@ -179,62 +139,6 @@ const todoDocument = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(n
 
 async function readResourceForAnySurface(resourceId: string): Promise<ResourceReading> {
   return store.readResource(resourceId)
-}
-
-async function readWorkflowOutputForActive(taskId: string): Promise<WorkflowOutputResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'no-output' }
-  return store.readWorkflowOutput(id, taskId)
-}
-
-async function readChildWorkForActive(what: ChildWorkInput): Promise<ChildWorkResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'unknown-agent' }
-  return store.readChildWork(id, what)
-}
-
-/**
- * With no conversation on screen, answer not-live rather than unknown-agent: the missing id
- * is about this window, not a lost child.
- */
-async function readChildStateForActive(agentId: string): Promise<ChildStateResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'not-live' }
-  return store.readChildState(id, agentId)
-}
-
-async function sendToChildForActive(agentId: string, text: string): Promise<ChildSendResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'not-live' }
-  return store.sendToChild(id, agentId, text)
-}
-
-/** Resolves false when the stop did not land, so callers clear their Stopping state. */
-async function stopBackgroundWork(id: string): Promise<boolean> {
-  const sessionId = activeId.value
-  if (!sessionId) return false
-  return store.stopBackgroundWork(sessionId, id)
-}
-
-async function readCommandOutput(toolCallId: string): Promise<CommandTail | null> {
-  const sessionId = activeId.value
-  if (!sessionId) return null
-  return store.readCommandOutput(sessionId, toolCallId)
-}
-
-/**
- * The pane checks the session it asked for before drawing the answer, so a late answer
- * after a switch is not drawn.
- */
-async function readToolAnswer(toolCallId: string): Promise<ToolAnswer | null> {
-  const sessionId = activeId.value
-  if (!sessionId) return null
-  return store.readToolAnswer(sessionId, toolCallId)
-}
-
-async function jumpToLatestForActive(): Promise<void> {
-  const id = activeId.value
-  if (id) await store.jumpToLatest(id)
 }
 
 const onScreenNow = computed(() => (place.value === null ? activeId.value : null))
@@ -295,25 +199,14 @@ const notice = ref<string | null>(null)
 
 const info = ref<AppInfo | null>(null)
 const infoError = ref<string | null>(null)
-const filesLibrary = createFilesLibrary({
-  read: (request) => runtime().filesLibrary(request),
+const { filesLibrary, personDocuments, teamProfileGraph } = useWorkspaceLibraries({
+  runtime,
+  sessions: client.sessions,
   workspace: () => info.value?.workspace.path ?? null,
   selected: () => activeId.value,
   conversationName,
-})
-provideFilesLibrary(filesLibrary)
-const personDocuments = createPersonDocuments({
-  api: client.sessions,
-  workspace: () => info.value?.workspace.path ?? null,
-  conversationName,
   agentIn,
 })
-providePersonDocuments(personDocuments)
-const teamProfileGraph = createTeamProfileGraph({
-  read: (request) => runtime().teamProfileGraph(request),
-  workspace: () => info.value?.workspace.path ?? null,
-})
-provideTeamProfileGraph(teamProfileGraph)
 
 /**
  * What each provider's adapter declares it can do. Read once at mount, since it describes
@@ -400,10 +293,6 @@ function select(sessionId: string): void {
   void openConversation(sessionId)
 }
 
-function decide(requestId: string, decision: PermissionDecision, cardOrdinal?: number): void {
-  if (activeId.value) void store.respondPermission(activeId.value, requestId, decision, cardOrdinal)
-}
-
 async function moveRequest(
   sessionId: string,
   requestId: string,
@@ -420,10 +309,6 @@ async function moveRequest(
 }
 function moveFromConversation(requestId: string, decision: 'move' | 'here'): void {
   if (activeId.value !== null) void moveRequest(activeId.value, requestId, decision)
-}
-
-function respond(requestId: string, response: UserInputResponse, cardOrdinal?: number): void {
-  if (activeId.value) void store.respondUserInput(activeId.value, requestId, response, cardOrdinal)
 }
 
 const attention = useRuntimeAttention({
@@ -605,32 +490,9 @@ onUnmounted(() => {
       <!-- Every icon the product draws, mounted once so any surface can reach it. -->
       <IconSprite />
 
-      <!-- 🔴 **The one announcement channel, and it carries a summons and nothing else** (401).
-
-           ⛔ **`role="status"`, whose implicit `aria-live` is `polite`** — this is the shell's only
-           ALWAYS-MOUNTED region. ⚠️ **Not the app's only one, and that sentence stood here until it
-           was counted**: there are nineteen others — `role="alert"` on every form refusal,
-           `role="status"` on the launch read and two more — each of which exists only while it has
-           something to say. ⚑ The one that is unconditional beside it is `ClosingShade`'s
-           `assertive`, which is right there because the process is going away and would be wrong
-           here: a question is waiting on a person who is not going anywhere, and it can wait for the
-           sentence they are currently hearing.
-
-           ⚠️ **612 · it said *"a question has already waited thirty seconds"*** (HO-088 §3.1): a
-           question reached this queue one escalation window after it was asked. ⛔ **It reaches it
-           immediately now**, so the argument for `polite` cannot rest on a wait that has already
-           happened — it rests on the person being here, which is the half that was always true.
-
-           ⛔ **The closed set, honoured on this channel too.** Two things may summon attention — a
-           question and a permission — and what is announced here is the first of them, arriving
-           from a conversation no surface in this window can otherwise show. ⚠️ **Nothing else may
-           ever be routed through it**: not a completion, not a failure, not a count of anything
-           else. An unconditional live region carrying ordinary activity is the defect the design's
-           own attention-policy correction removed, and this is the one shape it kept.
-
-           ⚑ **Mounted once, in the shell, and never inside the queue component** — which is drawn
-           twice, and would announce everything twice. ⚠️ Empty while nothing is waiting, so it says
-           nothing rather than reading out an all-clear. -->
+      <!-- Mount this polite announcement once in the shell, even when the queue is drawn twice.
+           It stays empty until a question or permission needs attention in a conversation
+           no surface in this window otherwise shows. -->
       <div class="bb-only-for-a-reader" role="status" data-cy="persons-queue-announcement">
         {{ persons.view.value?.announcement ?? '' }}
       </div>
@@ -639,20 +501,8 @@ onUnmounted(() => {
       <PausedStrip />
 
       <div class="shell" :data-rail="railFold.collapsed.value ? 'collapsed' : 'open'">
-        <!-- ⛔ **`:agents` SURVIVES the AGENTS section that is gone** (570). `449` folds this roster
-             into the conversation rows' own names — this rail's `who()` is
-             `agentName(profileId, props.agents?.identities)` — and the command palette
-             reads it too, so a tidy-up that
-             removed the prop with the block would put `brobot-workspace` back on every conversation
-             row. The removed section also owned these two listeners:
-             `@new-agent` and `@open-agent-capabilities` were raised by that section and by nothing
-             else in the renderer, and both gestures are on `TeamWorkspace` below.
-
-             🔴 **`:limits` is 617** — `HO-080` §4: *"a wall is the one condition where the answer
-             changes from yes to no and nothing else on screen says so."* ⛔ **It is `persons.limits`
-             and not a second fold of `walled`**: the queue's band already derives it from the same
-             `supply` call above, so the rail and the band cannot disagree about which provider has
-             stopped. Limits keep their own last reading between the less frequent limit looks. -->
+        <!-- The rail and command palette share the roster for conversation names.
+             Use the queue's provider limits so both surfaces report the same blocks. -->
         <SideRail
           ref="rail"
           :open="store.live.value"
@@ -832,19 +682,11 @@ onUnmounted(() => {
             :cwd="active?.meta?.cwd ?? ''"
             :held="heldHere"
             :launching="store.isLaunching(active.sessionId)"
-            :on-load-older="loadOlderForActive"
+            v-bind="conversationReads"
             :on-take-back="takeBackForAPerson"
-            :on-jump-to-latest="jumpToLatestForActive"
-            :on-read-workflow-output="readWorkflowOutputForActive"
             :on-read-resource="readResourceForAnySurface"
             :on-draw-resource="store.drawResource"
             :on-reveal-resource="store.revealResource"
-            :on-read-instruction="readInstructionForActive"
-            :on-reveal-path="revealPathForActive"
-            :on-read-config-file="readConfigFileForActive"
-            :on-read-child-work="readChildWorkForActive"
-            :on-read-child-state="readChildStateForActive"
-            :on-send-to-child="sendToChildForActive"
             :submit="send"
             :send-away="sendAfterAttaching"
             @send="sendAnswer"
@@ -856,9 +698,6 @@ onUnmounted(() => {
             @open-conversation="goToTheWork"
             @open-book="(profileSlug) => openProfile(profileSlug, 'rules')"
             @interrupt="stopIt"
-            :on-stop-background-work="stopBackgroundWork"
-            :on-read-command-output="readCommandOutput"
-            :on-read-tool-answer="readToolAnswer"
             @reopen-sign-in="activeId && reopenSignIn(activeId)"
             @open-providers="(provider) => openProviderSettings(provider, true)"
             @cancel-queued="cancelQueued"
