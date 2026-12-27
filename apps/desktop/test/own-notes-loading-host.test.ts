@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type StartOptions, type ResumeOptions, type SessionRef } from '@brobot2/runtime'
-import { FakeRuntime, FakeProviderSessions } from '@brobot2/runtime/testing'
+import { FakeRuntime, FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -370,6 +370,77 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
       expect(read.context).toMatchObject({ ownNotes: { version: 0, text: '' } })
       expect(JSON.stringify(read)).not.toContain('Other role only.')
       expect(launches(me).at(-1)?.given).toMatchObject({ ownNotesVersion: 0 })
+    },
+  )
+
+  it.each(['claude', 'codex'] as const)(
+    'saves what %s already knows only with a message that changed it, and finds it again',
+    async (provider) => {
+      const seed = await start(provider)
+      await host.close(seed, window)
+      await save('lark', 'First page.')
+      const me = await start(provider)
+      const session = () => host['slots'].get(me)!.session!
+      const known = () => session().turnBlockSnapshot.promptUpdates
+      const send = async (words: string) => {
+        const before = turns(me).length
+        await host.send(me, words, window)
+        await vi.waitFor(() => expect(turns(me)).toHaveLength(before + 1))
+        await vi.waitFor(() =>
+          expect(store.events(me).filter(({ event }) => event.type === 'turn')).toHaveLength(
+            before + 1,
+          ),
+        )
+        return turns(me).at(-1)!.promptUpdates
+      }
+      /** Quits and starts again: what it knows is read from its record. */
+      const restarts = async () => {
+        const before = known()
+        await host.closeAll()
+        host = buildHost()
+        await host.resumeSession(me, window)
+        expect(known()).not.toBe(before)
+        expect(known()).toEqual(before)
+      }
+      const note = `note:${store.ownNotesOf('lark')!.notes[0]!.id}`
+
+      expect(await send('One.')).toMatchObject({ 'note:': 'seen', [note]: '1' })
+      expect(await send('Two, and nothing changed.')).toBeUndefined()
+      expect(await send('Three, and nothing changed.')).toBeUndefined()
+      await restarts()
+      expect(await send('Four, after the restart.')).toBeUndefined()
+
+      await save('lark', 'Second page.', 1)
+      expect(await send('Five, with the note changed.')).toMatchObject({ [note]: '2' })
+      expect(await send('Six, and nothing changed.')).toBeUndefined()
+      await restarts()
+      expect(known()).toMatchObject({ [note]: '2' })
+
+      // A compaction may take what a message told it, so it knows its start again and no more.
+      ;(session().handle as FakeSessionHandle).simulateCompaction()
+      await vi.waitFor(() => expect(known()).toMatchObject({ [note]: '1' }))
+      expect(await send('Seven, after the compaction.')).toMatchObject({ [note]: '2' })
+      expect(turns(me).at(-1)!.sent).toContain('Second page.')
+      expect(await send('Eight, and nothing changed.')).toBeUndefined()
+      await restarts()
+      expect(known()).toMatchObject({ [note]: '2' })
+
+      expect(await send('Nine, and nothing changed.')).toBeUndefined()
+
+      // Idle past the provider's cache, it opens with a new start, which is newer than the list
+      // last saved: what that start says counts.
+      await save('lark', 'Third page.', 2)
+      await host.closeAll()
+      counter += 2 * 60 * 60 * 1000
+      host = buildHost()
+      await host.resumeSession(me, window)
+      expect(launches(me).at(-1)?.promptStart).not.toHaveProperty('from')
+      expect(known()).toMatchObject({ [note]: '3' })
+      expect(await send('Ten, after the new start.')).toBeUndefined()
+      await restarts()
+      expect(known()).toMatchObject({ [note]: '3' })
+      expect(await send('Eleven, and nothing changed.')).toBeUndefined()
+      expect(turns(me).at(-1)!.sent).not.toContain('Third page.')
     },
   )
 })
