@@ -56,6 +56,7 @@ function answer(work: Record<string, Made[]>, asked: WorkUnderAsked): WorkUnder 
       givenToProfile: one.holder,
       holder: one.holder,
       givenAt: Date.now() - 600_000,
+      definitionOfDone: 'The page says the right hours.',
       under: work[one.piece]?.length ?? 0,
     })),
     next: null,
@@ -68,7 +69,12 @@ function answer(work: Record<string, Made[]>, asked: WorkUnderAsked): WorkUnder 
   }
 }
 
-async function draw(work = BAKERY(), conversation = 'bakery', width = 1000) {
+async function draw(
+  work = BAKERY(),
+  conversation = 'bakery',
+  width = 1000,
+  title = 'Bakery website',
+) {
   await page.viewport(width + 60, 900)
   const opened: string[] = []
   screenFacts().update({ goTo: (id) => opened.push(id) })
@@ -87,7 +93,7 @@ async function draw(work = BAKERY(), conversation = 'bakery', width = 1000) {
         return () =>
           h(TaskTree, {
             conversation,
-            title: 'Bakery website',
+            title,
             profile: 'brobot',
             identities: null,
             active: true,
@@ -209,6 +215,24 @@ describe('the Tasks tab', () => {
     m.q('task-tree-failed').querySelector('button')!.click()
     await settle()
     expect(labels(m)).toEqual(['W1.2', 'W1.2.1', 'W1.2.2'])
+  })
+
+  it('keeps a row to two lines: what it is done by stays in the Work tab', async () => {
+    const { m } = await draw()
+    expect(m.host.querySelector('[data-cy="work-row-done"]')).toBeNull()
+  })
+
+  it('cuts the state beside the heading before the title', async () => {
+    const says = 'waiting on Ada, who holds the weekend menu and waits for the prices herself'
+    screenFacts().update({
+      railSays: new Map([['bakery', { facets: {}, word: says }]]) as never,
+    })
+    const { m } = await draw(BAKERY(), 'bakery', 620, 'Bakery website with its opening hours')
+    const title = m.host.querySelector<HTMLElement>('h3')!
+    const state = m.q('task-tree-says')
+    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
+    expect(state.scrollWidth).toBeGreaterThan(state.clientWidth)
+    expect(state.title).toBe(says)
   })
 
   it('says that there are none yet', async () => {

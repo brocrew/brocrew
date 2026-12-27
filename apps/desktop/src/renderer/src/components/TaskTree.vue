@@ -86,27 +86,29 @@ function moved(event: KeyboardEvent): void {
 <template>
   <div ref="page" class="task-tree" data-cy="task-tree" @keydown="moved">
     <div class="column">
-      <section v-if="root" class="own" :aria-label="root.label">
-        <button
-          type="button"
-          class="own-arrow"
-          data-cy="task-tree-root"
-          data-tree-stop
-          :aria-expanded="tree.isOpen(root.piece)"
-          :aria-label="`Tasks given out for ${root.label}`"
-          @click="tree.toggle(root.piece)"
-        >
-          <svg
-            class="icon bb-chevron"
-            :class="{ open: tree.isOpen(root.piece) }"
-            aria-hidden="true"
+      <section v-if="root" :aria-label="root.label">
+        <header class="own">
+          <button
+            type="button"
+            class="own-arrow"
+            data-cy="task-tree-root"
+            data-tree-stop
+            :aria-expanded="tree.isOpen(root.piece)"
+            :aria-label="`Tasks given out for ${root.label}`"
+            @click="tree.toggle(root.piece)"
           >
-            <use href="#i-chevron" />
-          </svg>
-        </button>
-        <h3>{{ heading }}</h3>
-        <span class="who">{{ agentName(props.profile, props.identities) }}</span>
-        <span v-if="says" class="says" data-cy="task-tree-says">{{ says }}</span>
+            <svg
+              class="icon bb-chevron"
+              :class="{ open: tree.isOpen(root.piece) }"
+              aria-hidden="true"
+            >
+              <use href="#i-chevron" />
+            </svg>
+          </button>
+          <h3 :title="heading">{{ heading }}</h3>
+          <span class="who">{{ agentName(props.profile, props.identities) }}</span>
+          <span v-if="says" class="says" :title="says" data-cy="task-tree-says">{{ says }}</span>
+        </header>
         <TaskBranch
           v-if="tree.isOpen(root.piece)"
           class="under"
@@ -171,40 +173,60 @@ function moved(event: KeyboardEvent): void {
   }
 }
 .own {
-  display: grid;
+  display: flex;
+  min-width: 0;
   align-items: baseline;
-  grid-template-columns: var(--task-step) minmax(0, 1fr) auto auto;
+  gap: var(--space-5);
+}
+/* The state gives way first, then the title. */
+.own h3,
+.says {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .own h3 {
-  overflow: hidden;
-  margin: 0;
+  flex: 0 1 auto;
+  margin-inline-start: calc(-1 * var(--space-5));
   font-size: var(--type-body);
-  text-overflow: ellipsis;
 }
 .who,
 .says {
   color: var(--text-soft);
   font-size: var(--type-small);
-  padding-inline-start: var(--space-5);
+}
+.who {
+  flex: none;
+  margin-inline-start: auto;
+}
+.says {
+  flex: 0 1000 auto;
 }
 .under {
   margin-top: var(--space-5);
-  grid-column: 1 / -1;
 }
 .own-arrow {
   display: inline-grid;
   width: var(--task-arrow);
   height: var(--task-arrow);
+  flex: none;
   align-self: center;
-  margin-inline-start: calc(var(--line-at) - var(--task-arrow) / 2);
+  margin-inline: calc(var(--line-at) - var(--task-arrow) / 2)
+    calc(var(--task-step) - var(--line-at) - var(--task-arrow) / 2);
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-soft);
+  color: var(--text);
   cursor: pointer;
   place-items: center;
 }
+.own-arrow .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
 .own-arrow:hover {
-  color: var(--text);
+  color: var(--accent-text);
 }
 </style>
