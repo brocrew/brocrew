@@ -76,6 +76,12 @@ export interface DocumentFound {
 
 type ItsPlace = Pick<Placed, 'path' | 'server'>
 
+interface DocumentShows {
+  readonly by: { conversation: string; at: number }[]
+  firstShownAt?: number
+  changedShownAt?: number
+}
+
 /** The last part of its path; a disk's own folder has none, and goes by its path. */
 const nameOf = ({ path, server }: ItsPlace): string =>
   (server === null ? basename : posix.basename)(path) || path
@@ -163,7 +169,7 @@ export class PersonDocuments {
     const shown = this.whoShowed()
     const listed = (await this.standing(rows)).map(({ row, now }) => {
       const updatedAt = now !== null && isStanding(now) ? now.updatedAt : null
-      const by = shown.get(row.id) ?? []
+      const { by = [], firstShownAt, changedShownAt } = shown.get(row.id) ?? {}
       const said: PersonDocument = {
         id: row.id,
         title: row.title,
@@ -172,26 +178,35 @@ export class PersonDocuments {
         updatedAt,
         conversations: by.map(({ conversation }) => conversation),
         shownAt: by[0]?.at ?? row.addedAt,
+        ...(firstShownAt === undefined ? {} : { firstShownAt }),
+        ...(changedShownAt === undefined ? {} : { changedShownAt }),
       }
       return { said, at: updatedAt ?? row.addedAt }
     })
     return listed.sort((one, other) => other.at - one.at).map(({ said }) => said)
   }
 
-  /** The conversations that showed each document, the last one first. */
-  private whoShowed(): ReadonlyMap<string, readonly { conversation: string; at: number }[]> {
-    const shown = new Map<string, { conversation: string; at: number }[]>()
+  /** Each document's latest meaningful show and the conversations that showed it, last first. */
+  private whoShowed(): ReadonlyMap<string, DocumentShows> {
+    const shown = new Map<string, DocumentShows>()
     const resolved = new Map<string, string | null>()
-    for (const { document, conversation: id, at } of this.over.store().shown()) {
+    for (const { document, conversation: id, at, firstShownAt, changedShownAt } of this.over
+      .store()
+      .shown()) {
+      const found = shown.get(document) ?? { by: [] }
+      shown.set(document, found)
+      if (firstShownAt !== null && firstShownAt < (found.firstShownAt ?? Infinity))
+        found.firstShownAt = firstShownAt
+      if (changedShownAt !== null && changedShownAt > (found.changedShownAt ?? -Infinity))
+        found.changedShownAt = changedShownAt
       let conversation = resolved.get(id)
       if (conversation === undefined) {
         conversation = this.over.conversationNow(id)
         resolved.set(id, conversation)
       }
       if (conversation === null) continue
-      const by = shown.get(document) ?? []
-      if (!by.some((one) => one.conversation === conversation)) by.push({ conversation, at })
-      shown.set(document, by)
+      if (!found.by.some((one) => one.conversation === conversation))
+        found.by.push({ conversation, at })
     }
     return shown
   }
@@ -312,7 +327,7 @@ export class PersonDocuments {
     const shown = this.whoShowed()
     const rows = this.placed().filter((row) => libraryMatches([row.title, row.about ?? ''], asked))
     const found = (await this.standing(rows)).map(({ row }) => {
-      const last = shown.get(row.id)?.[0]
+      const last = shown.get(row.id)?.by[0]
       const one: DocumentFound = {
         title: row.title,
         about: row.about,
