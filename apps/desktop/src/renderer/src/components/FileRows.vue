@@ -7,6 +7,7 @@ import { localFormat } from '../../../shared/local-time'
 import type { PersonDocument } from '../../../shared/person-documents'
 import type { KeptFile } from '../../../shared/runtime-ipc'
 import { usePersonDocuments } from '../composables/usePersonDocuments'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import type { FileMark } from '../composables/useFilesAttention'
 import { documentSays } from '../lib/person-documents'
 import { fullTime } from '../lib/clock'
@@ -65,11 +66,21 @@ const emit = defineEmits<{
 
 const failure = ref<string | null>(null)
 const documents = usePersonDocuments()
-const documentMeta = (file: PersonDocument): string => {
-  const says = documentSays(file, documents?.shownBy(file) ?? null)
-  const from = props.collection === 'here' ? null : (documents?.from(file) ?? null)
-  return from === null ? says : `${from} · ${says}`
-}
+const { goTo } = useWhoCalledWhom()
+const documentMeta = (file: PersonDocument): string =>
+  documentSays(file, documents?.shownBy(file) ?? null)
+/** By listed file, the name of the conversation it was last shown in. */
+const cameFrom = computed(() => {
+  const names = new Map<string, string>()
+  if (props.collection !== 'documents') return names
+  for (const file of props.files) {
+    const name = 'opens' in file && 'id' in file ? documents?.from(file) : null
+    if (name != null) names.set(keyOf(file), name)
+  }
+  return names
+})
+/** That name is a press of its own, which can't stand in a row that is one press. */
+const leadsBack = (file: FileRow): boolean => goTo.value !== null && cameFrom.value.has(keyOf(file))
 /** Where a row's file sits when it opens there: a file a question or a person attached. */
 const pathOf = (file: FileRow): string | undefined =>
   'path' in file && !('opens' in file) ? file.path : undefined
@@ -102,7 +113,11 @@ async function open(file: FileRow, event: MouseEvent): Promise<void> {
   failure.value = null
   const path = pathOf(file)
   if (path === undefined) {
-    emit('openDocument', keyOf(file), event.currentTarget as HTMLElement)
+    const row = event.currentTarget as HTMLElement
+    const opener = leadsBack(file) ? row.querySelector('button')! : row
+    // A press beside the title leaves it no focus, and the viewer gives back what it finds.
+    opener.focus({ preventScroll: true })
+    emit('openDocument', keyOf(file), opener)
     return
   }
   const yours = 'addedBy' in file && file.addedBy === null
@@ -290,8 +305,8 @@ const itemHook = computed(() => {
       </div>
       <component
         v-else
-        :is="canOpen(file) ? 'button' : 'div'"
-        v-bind="canOpen(file) ? { type: 'button' } : {}"
+        :is="canOpen(file) && !leadsBack(file) ? 'button' : 'div'"
+        v-bind="canOpen(file) && !leadsBack(file) ? { type: 'button' } : {}"
         class="file-row"
         :class="{ flat: !canOpen(file) }"
         :data-cy="itemHook"
@@ -318,7 +333,13 @@ const itemHook = computed(() => {
             </svg>
             <span v-if="collection && 'form' in file">{{ kindOf(file).word }}</span>
           </span>
-          <span class="title file-title">{{ nameOf(file) }}</span>
+          <!-- Where the row is no button, this is its press for the keyboard: a click reaches the row. -->
+          <component
+            :is="canOpen(file) && leadsBack(file) ? 'button' : 'span'"
+            v-bind="canOpen(file) && leadsBack(file) ? { type: 'button' } : {}"
+            class="title file-title"
+            >{{ nameOf(file) }}</component
+          >
           <span v-if="'id' in file && marks?.has(file.id)" class="mark" data-cy="document-mark">{{
             marks.get(file.id)
           }}</span>
@@ -331,7 +352,19 @@ const itemHook = computed(() => {
         </span>
         <template v-if="'opens' in file">
           <span v-if="file.about" class="meta file-about">{{ file.about }}</span>
-          <span class="meta file-meta">{{ documentMeta(file) }}</span>
+          <span class="meta file-meta"
+            ><button
+              v-if="leadsBack(file)"
+              type="button"
+              role="link"
+              class="came-from"
+              data-cy="document-from"
+              @click.stop="goTo?.(file.conversations[0]!, 'conversation')"
+            >
+              {{ cameFrom.get(file.id) }}</button
+            ><template v-else>{{ cameFrom.get(file.id) }}</template
+            >{{ cameFrom.has(file.id) ? ' · ' : '' }}{{ documentMeta(file) }}</span
+          >
           <span v-if="isOpening(file)" class="meta" role="status" data-cy="document-opening"
             >Opening…</span
           >
@@ -442,6 +475,26 @@ const itemHook = computed(() => {
   font-weight: var(--fw-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.file-title:is(button),
+.came-from {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+
+.came-from {
+  display: inline;
+  color: var(--accent-text-soft);
+  font-size: inherit;
+}
+
+.came-from:hover {
+  text-decoration: underline;
 }
 
 .role {
