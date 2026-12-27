@@ -119,7 +119,9 @@ afterEach(() => {
 const write = (folder: string, name: string, text: string | Buffer, minute = 0): string => {
   const path = join(folder, name)
   writeFileSync(path, text)
-  utimesSync(path, minute * 60, minute * 60)
+  // As a date: a number below zero is taken for now.
+  const at = new Date(minute * 60_000)
+  utimesSync(path, at, at)
   return path
 }
 /** The id of the document that stands first in the workspace's list. */
