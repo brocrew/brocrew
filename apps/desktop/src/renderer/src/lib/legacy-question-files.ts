@@ -52,7 +52,10 @@ export function legacyQuestionFiles(
     }
   }
   if (!known) {
-    const saved = / The full text is saved at (.+): read the file\.$/u.exec(text)
+    const saved =
+      / The full text is saved at ((?:(?! The full text is saved at ).)+): read the file\.$/u.exec(
+        text,
+      )
     if (saved?.[1] !== undefined) {
       const file = tasklessFile(saved[1])
       if (file !== null && (fullText !== undefined || file.name === 'question.txt')) {

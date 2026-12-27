@@ -291,8 +291,11 @@ export function outboundOverflowSaid(overflow: ReadableSendOverflow): string {
 }
 
 /** What {@link sendOverflowPointer} and {@link sendFilesSaid} put under a message's words. */
-const ITS_FILES =
-  /(?: The full text is (?:attached as res_[a-f0-9]{32}: read it with read_document|saved at [^\n]+: read the file)\.)?(?:\n\nRead [^\n]+\.(?:\nRead [^\n]+\.)*)?$/
+const ITS_FILES = new RegExp(
+  '(?: The full text is (?:attached as res_[a-f0-9]{32}: read it with read_document|' +
+    'saved at [^\\n]+: read the file)\\.)?(?:\\n\\n(?:Read (?:the file [^\\n]+|' +
+    '[^\\n]+ with read_document using res_[a-f0-9]{32})\\.(?:\\n(?=Read )|$))+)?$',
+)
 
 /** A sent message's record: the start of its words, and always the files it took along. */
 export function headAndItsFiles(
