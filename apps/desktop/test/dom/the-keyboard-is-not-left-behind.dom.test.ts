@@ -146,7 +146,7 @@ describe('a list whose answered row goes or changes', () => {
   function list(...ids: string[]) {
     const rows = ref(ids)
     const done = ref(new Set<string>())
-    let approved: string[] = []
+    const approved: string[] = []
     const Host = defineComponent({
       name: 'ListHost',
       setup() {
