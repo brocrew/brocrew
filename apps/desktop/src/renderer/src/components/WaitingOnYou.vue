@@ -264,7 +264,7 @@ function matchesDestination(one: WaitingCardEntry, target: DesktopAttentionTarge
       one.key === target.id &&
       persons.serverRequests.value?.rows.some(
         ({ requestId, sessionId }) => requestId === target.id && sessionId === target.conversation,
-      )
+      ) === true
     )
   }
   if (one.from === 'todo') {
@@ -305,9 +305,14 @@ watch(
     await nextTick()
     if (props.nativeDestination !== targets || props.nativeQueue !== queue) return
     const index = drawn.value[pill].findIndex((one) => matchesDestination(one, target))
-    const card = list.value?.querySelector(`[data-cy="waiting-list-${pill}"]`)?.children[index]
-    if (card instanceof HTMLElement) {
+    const drawnCard = list.value?.querySelector(`[data-cy="waiting-list-${pill}"]`)?.children[index]
+    // The wrapper uses display: contents. Give focus to the visible request inside it.
+    const card = drawnCard?.querySelector<HTMLElement>('li')
+    if (card !== undefined && card !== null) {
+      card.tabIndex = -1
       card.focus()
+    }
+    if (card && document.activeElement === card) {
       emit('nativeDestinationOpened')
     }
   },
@@ -564,7 +569,8 @@ useFocusThatStays(() => page.value, '.one-card')
 
 <style scoped>
 /* The keyboard is left on the card itself when what it was on has gone. */
-.one-card:focus-visible {
+.one-card:focus-visible,
+.one-card :deep(li[tabindex='-1']:focus-visible) {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-offset);
 }
