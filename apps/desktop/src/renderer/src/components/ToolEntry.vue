@@ -64,6 +64,8 @@ const props = withDefaults(
     canOpenChild?: boolean
     /** Whether a workflow's output file has somewhere to open. Off, only its name is shown. */
     canOpenOutput?: boolean
+    /** Whether a kept file one of this app's own tools answers with can be opened. */
+    canOpenDocument?: boolean
     opened?: boolean
   }>(),
   {
@@ -76,6 +78,7 @@ const props = withDefaults(
     canReadAnswer: false,
     canOpenChild: true,
     canOpenOutput: true,
+    canOpenDocument: false,
     opened: false,
   },
 )
@@ -94,7 +97,15 @@ const emit = defineEmits<{
   stop: [callId: string, key: string]
   /** Handled by the pane, keyed by call id. `name` labels the panel. */
   openAnswer: [callId: string, name: string]
+  openDocument: [resourceId: string]
 }>()
+
+/** The files this app itself says it kept: only its own tools' answers are read for them. */
+const documents = computed(() =>
+  props.canOpenDocument && props.item.own !== undefined
+    ? (props.item.result?.summary.match(/\bres_[a-f0-9]{32}\b/g) ?? [])
+    : [],
+)
 
 /** Folded by default — a turn can run a dozen of these, and the output is for when you ask. */
 const folded = ref(!props.opened)
@@ -343,6 +354,8 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
             data-cy="tool-output"
             :text="answered"
             :paths="props.paths"
+            :documents="documents"
+            @open-document="(resourceId) => emit('openDocument', resourceId)"
           />
           <!-- The door to the whole answer (462), or the sentence that says there is none. A call
                that launched a workflow opens that workflow. -->

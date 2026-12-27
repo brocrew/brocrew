@@ -1,0 +1,72 @@
+import { expect, it } from 'vitest'
+import { filesOnScreen } from '../src/renderer/src/lib/files-kept'
+import { wordsAndTheirFiles } from '../src/renderer/src/lib/words-and-their-files'
+import type { KeptFile } from '../src/shared/runtime-ipc'
+
+const id = (letter: string) => 'res_' + letter.repeat(32)
+const kept = (letter: string, title: string) =>
+  ({ resourceId: id(letter), title, name: `${title}.md`, role: 'made', label: 'W1.2' }) as KeptFile
+const WORDS = 'Here is the plan.\n\nPlease read it.'
+
+it('a message’s files and its long text stand beside its words, not in them', () => {
+  const carried =
+    `${WORDS} The full text is attached as ${id('a')}: read it with read_document.\n\n` +
+    `Read the plan (2).md with read_document using ${id('b')}.\n` +
+    `Read stall.png with read_document using ${id('c')}.`
+  const screen = filesOnScreen([kept('b', 'The plan')])
+  expect(wordsAndTheirFiles(carried, screen)).toEqual({
+    text: WORDS,
+    files: [
+      { name: 'Full text', resource: id('a') },
+      kept('b', 'The plan'),
+      { name: 'stall.png', resource: id('c') },
+    ],
+  })
+})
+
+it('a file of a sender without a task opens at its path, on every system', () => {
+  for (const folder of ['/Users/ana/BroCrew/resources/sent/', 'C:\\Data\\resources\\sent\\']) {
+    const slash = folder.at(-1)!
+    const at = (name: string) => `${folder}${'0'.repeat(64)}${slash}${name}`
+    const carried =
+      `${WORDS} The full text is saved at ${at('text.txt')}: read the file.\n\n` +
+      `Read the file ${at('plan 1.md')}.`
+    expect(wordsAndTheirFiles(carried, null)).toEqual({
+      text: WORDS,
+      files: [
+        { name: 'Full text', path: at('text.txt') },
+        { name: 'plan 1.md', path: at('plan 1.md') },
+      ],
+    })
+  }
+})
+
+it('the app’s notice of added files keeps its sentence and lists the files', () => {
+  const carried =
+    `BroBot added files to W1.2 · Costs. Its new inputs: ${id('a')} (a, b (1).md), ` +
+    `${id('b')} (c.md). Read one with read_document.`
+  expect(wordsAndTheirFiles(carried, null)).toEqual({
+    text: 'BroBot added files to W1.2 · Costs.',
+    files: [
+      { name: 'a, b (1).md', resource: id('a') },
+      { name: 'c.md', resource: id('b') },
+    ],
+  })
+})
+
+it('a file the entry shows anyway is not shown twice', () => {
+  const brief = kept('a', 'brief.txt')
+  const carried = `${WORDS} The full text is attached as ${id('a')}: read it with read_document.`
+  expect(wordsAndTheirFiles(carried, null, [brief])).toEqual({ text: WORDS, files: [brief] })
+})
+
+it('an agent’s own words stay as they are, whatever they name', () => {
+  for (const own of [
+    WORDS,
+    'Read the file /etc/hosts.',
+    `${WORDS}\n\nRead the file /etc/hosts.`,
+    `Read plan.md with read_document using ${id('a')}. Then tell me.`,
+    'Its inputs: flour (rye). Read one with read_document.',
+  ])
+    expect(wordsAndTheirFiles(own, null)).toEqual({ text: own, files: [] })
+})
