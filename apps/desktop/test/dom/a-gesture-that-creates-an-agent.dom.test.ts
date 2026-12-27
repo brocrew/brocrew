@@ -203,7 +203,7 @@ describe('§1 · pressing it raises the screen’s gesture and nothing else', ()
     // lines above it made false.
     const m = await teamPage(roster([], ['default']))
     expect(m.q('team-other-home-folders-says').textContent?.replace(/\s+/g, ' ')).toMatch(
-      /create an agent with this name/i,
+      /create an agent with this role/i,
     )
   })
 
