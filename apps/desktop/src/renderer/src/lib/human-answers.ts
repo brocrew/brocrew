@@ -82,14 +82,15 @@ export function finishHumanAnswer(
 const copyAnswer = (answer: HumanTurnAnswer | null | undefined): HumanTurnAnswer | null =>
   answer == null ? null : { ...answer, final: answer.final === null ? null : { ...answer.final } }
 
-/** `kept`: the last final answer known here. A reading that doesn't say its own gets the newer of the two it can tell. */
+/** `kept`: the last final answer known here. The newest of those told and known counts. */
 export function copyHumanAnswers(
   answers: HumanAnswers,
   kept?: HumanTurnAnswer | null,
 ): HumanAnswers {
   const { active, latest } = answers
-  const known = latest?.final && latest.final.ordinal > (kept?.final?.ordinal ?? -1) ? latest : kept
-  const lastFinal = answers.lastFinal === undefined ? known : answers.lastFinal
+  const lastFinal = [answers.lastFinal, latest, kept].reduce((one, other) =>
+    (other?.final?.ordinal ?? -1) > (one?.final?.ordinal ?? -1) ? other : one,
+  )
   return {
     active: active === null ? null : { ...active },
     latest: copyAnswer(latest),
