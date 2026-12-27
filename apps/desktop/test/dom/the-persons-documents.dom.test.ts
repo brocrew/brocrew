@@ -61,6 +61,7 @@ async function pane(
 it('lists the workspace in the Files tab, and beside it only what this conversation put there', async () => {
   const { m, rows, tab } = await pane(async () => [PROGRESS, PRICES])
   await vi.waitFor(() => expect(tab()).toHaveLength(2))
+  expect(words(m.q('documents-heading'))).toBe('From all conversations')
   expect(words(m.q('documents-count'))).toBe('2 files')
   expect(words(tab()[0]!)).toMatch(
     /^MD ?Website progress ?Bakery website · Shown by BroBot at .+ · Updated /,
@@ -100,6 +101,9 @@ it('finds a document by its title, its file or its conversation', async () => {
   expect(tab().map((row) => row.dataset.document)).toEqual(['doc_progress'])
   await type('nothing like it')
   expect(visible(m.q('documents-no-match'))).toBe(true)
+  expect(words(m.q('documents-no-match'))).toBe(
+    'No file matches. Files sent with a question are in its conversation.',
+  )
 })
 
 it('opens a document by its title, without an id, and takes a deleted one off both lists', async () => {
