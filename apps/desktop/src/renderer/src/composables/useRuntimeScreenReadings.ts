@@ -53,6 +53,7 @@ import type { SessionStore } from '../lib/session-store'
 import type SessionLibrary from '../components/SessionLibrary.vue'
 import type SideRail from '../components/SideRail.vue'
 import type { FilesLibraryController } from './useFilesLibrary'
+import type { PersonDocuments } from './usePersonDocuments'
 import type { MainTab } from './useMainTab'
 import type { Surface } from './useSurface'
 import type { TeamProfileGraphController } from './useTeamProfileGraph'
@@ -68,6 +69,7 @@ export function useRuntimeScreenReadings({
   library,
   teamProfileGraph,
   filesLibrary,
+  personDocuments,
   modelLists,
   agentStore,
   persons,
@@ -93,6 +95,7 @@ export function useRuntimeScreenReadings({
   library: Ref<InstanceType<typeof SessionLibrary> | null>
   teamProfileGraph: TeamProfileGraphController
   filesLibrary: FilesLibraryController
+  personDocuments: PersonDocuments
   modelLists: ModelLists
   agentStore: AgentStore
   persons: PersonsQueue
@@ -729,6 +732,7 @@ export function useRuntimeScreenReadings({
     stopListening = whenTheWorldMoves(titlesHear, {
       'starred-conversations': () => void refreshConversationStars(),
       'scheduled-work': () => undefined,
+      documents: () => void personDocuments.refresh(),
       conversations: () => {
         void rail.value?.refreshResumable().then(lookOncePerAnswer)
         void library.value?.reread()
@@ -764,8 +768,12 @@ export function useRuntimeScreenReadings({
       },
       // An open All conversations page follows each turn that ends, without a read.
       'turn-endings': (message) => library.value?.noteEndings(message.endings ?? []),
-      // Marks the shown page out of date rather than re-reading it.
-      files: () => filesLibrary.markStale(),
+      files: () => {
+        // Marks the shown page out of date rather than re-reading it.
+        filesLibrary.markStale()
+        // The conversation's graph counts each task's files.
+        void readOwnForest(true)
+      },
       // Marks the shown graph out of date rather than re-reading it.
       'team-graph': () => teamProfileGraph.markStale(),
     })

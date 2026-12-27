@@ -135,7 +135,7 @@ const fitted = (handle: FakeSessionHandle, stops: Stops, home: string): FakeSess
       JSON.stringify({ setAt: stops.savedKeyRevision }),
     )
     const keyHandle = new CodexSessionHandle({} as CodexTransport, root, 0, home)
-    keyHandle.noteLaunchAccount('api-key')
+    keyHandle.noteLaunchLogin({ account: 'api-key', signIn: null })
     Object.defineProperty(handle, 'signInTag', { value: () => keyHandle.signInTag() })
   }
   if (stops.turnsStayOpen === true) {

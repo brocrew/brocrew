@@ -5,6 +5,7 @@ import type {
   UpdateProviderConnectionInput,
 } from '../shared/provider-connection-edit'
 import { loggingClient } from '../shared/logging'
+import type { DocumentOpened, PersonDocument } from '../shared/person-documents'
 import type { ResolveProviderLaunchInput, ProviderModelReadInput } from '../shared/provider-launch'
 import type { DecideMoveRequestInput, MoveRequestAck } from '../shared/move-contracts'
 import type { LedgerWalk, PersonsDecision } from '../shared/question-contracts'
@@ -115,7 +116,6 @@ import {
   type ProgramToTry,
   type ProviderSignInResult,
   type ReprovisionOutcome,
-  type ProviderHomesReprovision,
   type CreateSessionInput,
   type ExportAsked,
   type ExportedSession,
@@ -379,6 +379,9 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'drawResource', resourceId: input.resourceId }),
   revealResource: (input: { resourceId: string }): Promise<ResourceReveal> =>
     command({ kind: 'revealResource', resourceId: input.resourceId }),
+  documents: (): Promise<readonly PersonDocument[]> => command({ kind: 'documents' }),
+  openDocument: (input: { id: string }): Promise<DocumentOpened> =>
+    command({ kind: 'openDocument', id: input.id }),
   // Paths a message wrote, named by their text: main resolves, opens or shows them.
   resolveMessagePaths: (input: MessagePathAsk): Promise<MessagePath[]> =>
     command({
@@ -616,10 +619,6 @@ const runtime: RuntimeBridge = Object.freeze({
 
   checkProviderAuth: (input: CheckProviderAuthInput): Promise<AuthState> =>
     command({ kind: 'checkProviderAuth', ...input }),
-  reprovisionProviderHomes: (input: {
-    provider: Provider
-    statusOnly?: boolean
-  }): Promise<ProviderHomesReprovision> => command({ kind: 'reprovisionProviderHomes', ...input }),
   reprovisionProviderAuth: (input: ProviderProfileInput): Promise<ReprovisionOutcome> =>
     command({ kind: 'reprovisionProviderAuth', ...input }),
   signInProvider: (input: ProviderProfileInput): Promise<ProviderSignInResult> =>

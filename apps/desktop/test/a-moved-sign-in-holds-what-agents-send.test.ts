@@ -73,6 +73,8 @@ class Watch {
   movesOnInterrupt = false
   /** Set to have every life after the move hold a moved sign-in too, as one renewed again would. */
   movesAgainAtEachStart = false
+  /** Set to have the sign-in that came be of the account every life started on. */
+  sameAccount = false
 
   async check(): Promise<boolean> {
     this.looks++
@@ -118,6 +120,10 @@ class WatchedRuntime extends FakeRuntime {
     })
     Object.defineProperty(handle, 'checkSignIn', {
       value: async () => life.check(),
+      configurable: true,
+    })
+    Object.defineProperty(handle, 'signInIsTheSameAccount', {
+      value: async () => this.watch.sameAccount,
       configurable: true,
     })
     // The 148 M1 fixture: `sendInterrupting` checks, then awaits an interrupt — for at most the
@@ -505,6 +511,46 @@ describe.each(['claude', 'codex'] as const)(
         )
         expect(sentOnce(id, 'when that is done')).toBe(true)
         expect(afterTheReopen(id, 'when that is done')).toBe(true)
+      })
+
+      // A Codex on the sign-in before may still work once its account signs in again; a Claude whose
+      // login was renewed is on one about to end.
+      it('the same account signed in again: where a reopen would stop background work, Codex’s goes in as ever', async () => {
+        const { id, handle } = await opened({ approvalMode: 'auto' })
+        await reportBackgroundWork(person, id, handle)
+        watch.moved = watch.sameAccount = true
+
+        await host.send(id, 'carry on', person)
+        await vi.advanceTimersByTimeAsync(150)
+        expect(reopens(id)).toEqual([])
+        expect(turnsOf(id)).toHaveLength(provider === 'codex' ? 1 : 0)
+      })
+
+      it('…and so it does while it plans', async () => {
+        const { id } = await opened({ planMode: true, approvalMode: 'auto' })
+        watch.moved = watch.sameAccount = true
+        await host.send(id, 'a thought for the plan', person)
+        await vi.advanceTimersByTimeAsync(150)
+        expect(reopens(id)).toEqual([])
+        expect(turnsOf(id)).toHaveLength(provider === 'codex' ? 1 : 0)
+      })
+
+      it('…with nothing to end it reopens first, whichever account it is', async () => {
+        const { id } = await opened({ approvalMode: 'auto' })
+        watch.moved = watch.sameAccount = true
+        await observeTurn(id, 'carry on', () => host.send(id, 'carry on', person))
+        expect(sentOnce(id, 'carry on')).toBe(true)
+        expect(afterTheReopen(id, 'carry on')).toBe(true)
+      })
+
+      it('…and a compaction, which cannot wait for a reopen, is not refused for it', async () => {
+        const { id } = await opened({ approvalMode: 'auto' })
+        await observeTurn(id, 'carry on', () => host.send(id, 'carry on', person))
+        await vi.advanceTimersByTimeAsync(150)
+        watch.moved = watch.sameAccount = true
+        const said = await host.compactConversation({ conversation: id, agent: 'sess_fictional' })
+        const refused = !said.ok && said.refusal === 'compaction-request-failed'
+        expect(refused).toBe(provider === 'claude')
       })
 
       it('⛔ planning holds it, because a reopen would end the plan; leaving planning releases it', async () => {

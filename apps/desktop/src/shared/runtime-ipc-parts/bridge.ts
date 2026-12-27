@@ -42,6 +42,7 @@ import type { ModelList, SessionSettingChanged } from '../model-choice-contracts
 import type { DecideMoveRequestInput, MoveRequestAck } from '../move-contracts'
 import type { AgentInstructionsReading, InstructionUnread } from '../own-instructions'
 import type { OwnNotesReading, OwnNotesUnread, OwnNoteSave } from '../own-notes'
+import type { DocumentOpened, PersonDocument } from '../person-documents'
 import type { PersonsQueueAnswer } from '../persons-published'
 import type { WorkClosedByAPerson, WorkTakenBackByAPerson } from '../piece-called'
 import type { ProviderModelReadInput } from '../provider-launch'
@@ -63,6 +64,7 @@ import type {
 import type { SkillsReply, SkillsRequest } from '../skills-window'
 import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-contracts'
 import type { ForestListed, ForestNodesPage, ForestReading, ForestScope } from '../the-whole-forest'
+import type { WorkUnder, WorkUnderAsked } from '../work-under'
 import type { WhatIsBeingDone } from '../what-is-being-done'
 import type { WhatTheModelGot, WhatThisAgentWasGiven } from '../what-this-agent-was-given'
 import type { HeldMessage, HeldMessageFate } from '../held-messages'
@@ -276,6 +278,8 @@ export interface RuntimeBridge extends ProviderBridge {
   forestReading(scope: ForestScope): Promise<ForestReading>
   /** Nodes for up to `FOREST_PAGE` of a reading's `unfolded` conversations. */
   forestNodes(reading: ForestListed, conversations: readonly string[]): Promise<ForestNodesPage>
+  /** One page of the pieces given straight under a piece, with the counts of the whole level. */
+  workUnder(asked: WorkUnderAsked): Promise<WorkUnder>
   /**
    * Memory of each running conversation's provider process, by pid, measured when asked;
    * a conversation with no figure is left out.
@@ -313,6 +317,10 @@ export interface RuntimeBridge extends ProviderBridge {
   drawResource(input: { resourceId: string }): Promise<ResourceDrawing>
   /** Shows a kept file in its folder by id; nothing is opened. */
   revealResource(input: { resourceId: string }): Promise<ResourceReveal>
+  /** The documents in the person's Files. The three reads above take their ids as well. */
+  documents(): Promise<readonly PersonDocument[]>
+  /** Opens a page in the person's Files, by its id, in the browser. */
+  openDocument(input: { id: string }): Promise<DocumentOpened>
   /** What each path-like text in one message names now. */
   resolveMessagePaths(input: MessagePathAsk): Promise<MessagePath[]>
   /** Opens a document on the allowlist in its default app, else shows the path in the file manager. */
