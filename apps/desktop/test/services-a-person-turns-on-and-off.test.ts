@@ -84,7 +84,6 @@ describe('Service lifecycle', () => {
       } as unknown as RuntimeBridge
       await createAgentStore(bridge).create({
         slug: 'fetcher',
-        displayName: null,
         provider: 'claude',
         asAService: true,
         ...serviceChoice,
@@ -140,7 +139,6 @@ describe('Service lifecycle', () => {
       const caller = await world.aPersonOpens(host, 'caller')
       const byAPerson = await host.createAgent({
         slug: 'browser-driver',
-        displayName: 'Browser Driver',
         provider: 'claude',
         asAService: true,
         ...serviceChoice,
@@ -199,7 +197,6 @@ describe('Service lifecycle', () => {
   const createFetcher = (host: RuntimeHost) =>
     host.createAgent({
       slug: 'fetcher',
-      displayName: null,
       provider: 'claude',
       asAService: true,
       ...serviceChoice,

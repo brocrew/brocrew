@@ -27,6 +27,7 @@ import { type ToolName } from '../../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import type { RuntimeChangeMessage } from '../../src/shared/runtime-ipc'
 import { undrivenSentence } from '../../src/shared/stalled-work'
+import { theFirstFreeName } from './the-first-free-name'
 
 /**
  * ⚑ **What a giver is told about work a quit caught MID-TURN** (D-016c) — the turn the quit
@@ -157,7 +158,7 @@ export function restartWorld() {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 7_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     counter = 0
     hosts = []
     launched = []
@@ -184,13 +185,13 @@ export function restartWorld() {
   /** ⚑ The graceful quit a person's ⌘Q is, then the next launch — its own store object. */
   const quitAndRelaunch = async (): Promise<void> => {
     await host.closeAll()
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     host = buildHost()
   }
 
   /** ⛔ A crash or a kill: the next launch happens and the quit never ran. */
   const crashAndRelaunch = (Host = RuntimeHost): void => {
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     host = buildHost(Host)
   }
 

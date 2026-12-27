@@ -121,7 +121,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     (await toolReply(me, name, args)).structured as Record<string, unknown>
 
   const recruit = async (by: Caller, slug = 'lark') =>
-    await host.createAgent({ slug, displayName: null, provider: null }, by)
+    await host.createAgent({ slug, provider: null }, by)
   const reason = (out: Record<string, unknown>): unknown => out['reason']
 
   it.each(['claude', 'codex'] as const)(

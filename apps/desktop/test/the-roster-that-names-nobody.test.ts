@@ -21,6 +21,7 @@ import {
 } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_LABEL, agentName } from '../src/shared/runtime-ipc'
 import { RecordingSink, neutralHostDeps, numberedLaunches } from './lib/host-fixture'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -81,7 +82,7 @@ describe('610 · the roster that names nobody', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 3_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     sessions = new FakeProviderSessions()
     holdTheHome = null
     host = new RuntimeHost({

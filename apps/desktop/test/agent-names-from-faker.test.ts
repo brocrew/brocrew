@@ -17,9 +17,10 @@ import {
 import FAKER_FIRST_NAMES from '../src/shared/agent-first-names.json'
 
 /**
- * A new agent's name: BroBot's own list first, in its order, then first names copied from Faker's
- * locales, drawn at random; never a name an agent already answers to, and a used name with a number
- * once every name is taken. Agents named before keep their names.
+ * A new agent's name: drawn at random, from the first agent on, among BroBot's own list and first
+ * names copied from Faker's locales, each as likely as another; never a name an agent already
+ * answers to, and a used name with a number once every name is taken. Agents named before keep
+ * their names.
  */
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
@@ -47,7 +48,7 @@ function draws(count: number, random: () => number, taken: string[] = []): strin
 }
 
 describe('the names a new agent can be given', () => {
-  it('are thousands, from many locales, each once, and BroBot’s own list comes first and whole', () => {
+  it('are thousands, from many locales, each once, and BroBot’s own list is in them whole', () => {
     const names = namesThatCanBeGiven()
     expect(names.length).toBeGreaterThan(5_000)
     expect(new Set(names.map(aNameKey)).size).toBe(names.length)
@@ -96,14 +97,10 @@ describe('drawing a name', () => {
     for (const name of given) expect(accented, name).not.toContain(name)
   })
 
-  it('gives BroBot’s own list first, in its order, whatever the random source says', () => {
-    expect(draws(HUMAN_NAMES.length, seeded(7))).toEqual([...HUMAN_NAMES])
-  })
-
   it('picks the first agent’s name at random too, not always the first of BroBot’s list', () => {
     const firsts = Array.from({ length: 40 }, (_, seed) => aNameForANewAgent([], seeded(seed + 1)))
     expect(new Set(firsts).size).toBeGreaterThan(30)
-    expect(firsts.some((name) => !HUMAN_NAMES.includes(name))).toBe(true)
+    expect(firsts.some((name) => !(HUMAN_NAMES as readonly string[]).includes(name))).toBe(true)
   })
 
   it('gives every free name the same chance, BroBot’s own names among the others', () => {
@@ -126,10 +123,9 @@ describe('drawing a name', () => {
     const keys = given.map(aNameKey)
     expect(new Set(keys).size).toBe(given.length)
     for (const used of ['ada', 'zoe', 'grete']) expect(keys).not.toContain(used)
-    // Past BroBot's own list, the names come from many locales.
-    const fromFaker = given.slice(HUMAN_NAMES.length - 2)
+    // The names come from many locales.
     const locales = Object.entries(FAKER_FIRST_NAMES.locales).filter(([, names]) =>
-      fromFaker.some((name) => names.includes(name)),
+      given.some((name) => names.includes(name)),
     )
     expect(locales.length).toBeGreaterThanOrEqual(30)
   })
@@ -174,19 +170,17 @@ describe('agents named before keep their names', () => {
     )
 
   it('an upgrade renames nobody, and the next agent gets a name none of them holds', () => {
-    const before = createSessionStore(db)
-    // An install that has given 51 of BroBot's own names, and one agent a person named.
+    const before = createSessionStore(db, Date.now, undefined, () => 0)
+    // An install that has given 51 of BroBot's own names, and one agent a person renamed.
     for (const [index, name] of HUMAN_NAMES.slice(0, 51).entries()) {
       before.createAgentIdentity(
-        { slug: `agent-${String(index)}`, displayName: null, provider: null },
+        { slug: `agent-${String(index)}`, provider: null },
         { by: 'a-person' },
       )
       expect(names()[`agent-${String(index)}`]).toBe(name)
     }
-    before.createAgentIdentity(
-      { slug: 'renamed', displayName: 'The Boss', provider: null },
-      { by: 'a-person' },
-    )
+    before.createAgentIdentity({ slug: 'renamed', provider: null }, { by: 'a-person' })
+    before.setAgentDisplayName('renamed', 'The Boss')
     const kept = names()
 
     db.close()
@@ -197,17 +191,13 @@ describe('agents named before keep their names', () => {
 
     const fresh: string[] = []
     for (let i = 0; i < 30; i += 1) {
-      after.createAgentIdentity(
-        { slug: `new-${String(i)}`, displayName: null, provider: null },
-        { by: 'a-person' },
-      )
+      after.createAgentIdentity({ slug: `new-${String(i)}`, provider: null }, { by: 'a-person' })
       fresh.push(names()[`new-${String(i)}`]!)
     }
     const now = names()
     for (const [slug, name] of Object.entries(kept)) expect(now[slug], slug).toBe(name)
-    // BroBot's own list carries on where it was, then Faker's names follow.
-    expect(fresh.slice(0, 18)).toEqual([...HUMAN_NAMES.slice(51)])
-    expect(HUMAN_NAMES.map(aNameKey)).not.toContain(aNameKey(fresh[18]!))
+    // None of the new names is one an agent already holds.
+    for (const name of fresh) expect(Object.values(kept), name).not.toContain(name)
     const all = Object.values(now).filter((name): name is string => name !== null)
     expect(new Set(all.map(aNameKey)).size).toBe(all.length)
   })
@@ -216,10 +206,7 @@ describe('agents named before keep their names', () => {
     const firstOf = (seed: number): string => {
       const store = createSessionStore(db, Date.now, undefined, seeded(seed))
       db.exec('DELETE FROM agent_identity')
-      store.createAgentIdentity(
-        { slug: 'first', displayName: null, provider: null },
-        { by: 'a-person' },
-      )
+      store.createAgentIdentity({ slug: 'first', provider: null }, { by: 'a-person' })
       return names()['first']!
     }
     const firsts = Array.from({ length: 20 }, (_, seed) => firstOf(seed + 1))
@@ -232,7 +219,7 @@ describe('agents named before keep their names', () => {
       db.exec('DELETE FROM agent_identity')
       for (let i = 0; i < HUMAN_NAMES.length + 5; i += 1) {
         store.createAgentIdentity(
-          { slug: `agent-${String(i)}`, displayName: null, provider: null },
+          { slug: `agent-${String(i)}`, provider: null },
           { by: 'a-person' },
         )
       }

@@ -13,7 +13,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
-import { HUMAN_NAMES } from '../src/shared/human-names'
+import { namesThatCanBeGiven } from '../src/shared/human-names'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { neutralHostDeps, numberedLaunches } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
@@ -162,13 +162,13 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       const created = (await executeRuntimeCommand(host, window, {
         kind: 'createAgent',
         slug: 'archivist',
-        displayName: 'The Archivist',
         provider: null,
       })) as { slug: string; displayName: string | null }
 
       expect(created.slug).toBe('archivist')
-      expect(created.displayName).toBe('The Archivist')
-      expect(identityRow('archivist')?.['display_name']).toBe('The Archivist')
+      // The app gave it a name; the window asked for none.
+      expect(namesThatCanBeGiven()).toContain(created.displayName)
+      expect(identityRow('archivist')?.['display_name']).toBe(created.displayName)
       // ⛔ **Nothing was launched**, which is the half of the property a row count cannot state:
       // no provider was started, so no toolset was ever handed out.
       expect(handed).toEqual([])
@@ -277,7 +277,6 @@ describe('419 · creating an agent, and the provider it runs on', () => {
         executeRuntimeCommand(host, window, {
           kind: 'createAgent',
           slug: 'Worker',
-          displayName: null,
           provider: null,
         }),
       ).rejects.toThrow('There is already an agent called worker')
@@ -306,16 +305,8 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       // D-016's one migration (D-014 had stopped reading it).
       expect(row).not.toHaveProperty('role')
       expect(row?.['provider']).toBe('codex')
-      // 🔴 **584 · this line read `toBeNull()` and the WORLD moved under it** (`HO-078` §5). ⛔
-      // **The FACT changed rather than its spelling**: `createAgentIdentityTx` falls through to
-      // `nameForANewIdentity`, so *the app assigns a human name to every identity it mints* — and
-      // an absent `display_name` on a row this door wrote is no longer *nobody has said*, it is a
-      // name this app failed to give. ⚑ **Re-aimed to the POSITIVE rather than to `not.toBeNull`**
-      // (`a-positive-assertion-must-differ-from-the-default`): *some string* would pass on the
-      // slug, on the empty string and on anything a later defect put there, and the claim is WHICH
-      // name — the first of BroBot's own list nothing already answers to, with only BroBot's own
-      // (deliberately nameless) row in the roster to fold against.
-      expect(row?.['display_name']).toBe(HUMAN_NAMES[0])
+      // ⚑ The app drew a name from the ones it has, so the row is not nameless.
+      expect(namesThatCanBeGiven()).toContain(row?.['display_name'])
       // ⛔ **And the caller could not have asked for it**, which is what makes the line above this
       // app's own choice rather than an echo of the call: `584` took `display_name` off
       // `CreateAgentArguments` entirely — *"the app gives the new agent its human name … there is
@@ -377,7 +368,7 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       // ⚑ **So a PERSON brings it into being** — `HO-078` §3.1's own shape.
       expect(
         store.createAgentIdentity(
-          { slug: PROJECT_MANAGER_PROFILE_ID, displayName: null, provider: null },
+          { slug: PROJECT_MANAGER_PROFILE_ID, provider: null },
           { by: 'a-person' },
         ),
         'the identity this app used to ship and a person now creates',

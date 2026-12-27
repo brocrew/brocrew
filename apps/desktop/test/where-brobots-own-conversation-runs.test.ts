@@ -172,7 +172,6 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
       // and several before the folder — so neither arm below would be about the folder.
       await host.createAgent({
         slug: PROJECT_MANAGER_PROFILE_ID,
-        displayName: null,
         provider: null,
       })
       // 🔴 **598 · and a PERSON names it in BroBot's own list** (`HO-084` §1). ⛔ The seeded reach is

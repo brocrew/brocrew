@@ -220,9 +220,7 @@ describe('every identity a person reads is named, never by slug', () => {
     }
 
     it('a blank name box: the sentence says the name main gave it, never the slug', async () => {
-      const said = await (
-        await storeOverTheHost()
-      ).create({ slug: 'scribe', displayName: null, provider: null })
+      const said = await (await storeOverTheHost()).create({ slug: 'scribe', provider: null })
       const row = (await host.agentIdentities()).identities.find((one) => one.slug === 'scribe')
       expect(row?.displayName).toBeTruthy()
       expect(row?.displayName).not.toBe('scribe')

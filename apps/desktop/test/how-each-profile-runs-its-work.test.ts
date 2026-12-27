@@ -535,10 +535,7 @@ describe('the host takes the file as it starts', () => {
 
   /** An identity made now, and its creation time. */
   const anIdentity = (slug: string): { id: string; createdAt: number } => {
-    const made = store.createAgentIdentity(
-      { slug, displayName: null, provider: 'claude' },
-      { by: 'a-person' },
-    )
+    const made = store.createAgentIdentity({ slug, provider: 'claude' }, { by: 'a-person' })
     if (made === null) throw new Error(`${slug} already exists`)
     return { id: made.id, createdAt: made.createdAt }
   }

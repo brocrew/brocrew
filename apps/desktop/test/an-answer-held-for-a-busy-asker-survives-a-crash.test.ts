@@ -5,6 +5,7 @@ import type { ToolName } from '../src/main/runtime/agent-tools'
 import { HandleKeepingRuntime } from './helpers/handle-keeping-runtime'
 import { waitFor } from './lib/host-fixture'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 describe('an answer held behind its asker’s running turn, then the app stops', () => {
   const world = aToolWatchingWorld({
@@ -63,7 +64,7 @@ describe('an answer held behind its asker’s running turn, then the app stops',
     const boBefore = world.store.nextOrdinal(bo)
 
     // The app is killed while Ada's turn runs. The next launch opens its own store on the same file.
-    world.store = createSessionStore(world.db, world.tick)
+    world.store = createSessionStore(world.db, world.tick, undefined, theFirstFreeName)
     world.host = world.buildHost()
 
     expect(stateOf(ada, id), 'the premise: the question reads answered').toBe('answered')
@@ -79,7 +80,7 @@ describe('an answer held behind its asker’s running turn, then the app stops',
     const { ada, id } = await anAnswerHeldBehindItsAsker()
 
     await world.host.closeAll()
-    world.store = createSessionStore(world.db, world.tick)
+    world.store = createSessionStore(world.db, world.tick, undefined, theFirstFreeName)
     world.host = world.buildHost()
 
     expect(stateOf(ada, id)).toBe('answered')
@@ -98,7 +99,7 @@ describe('an answer held behind its asker’s running turn, then the app stops',
     expect(world.store.messagesWaitingIn(ada).some((row) => row.text.includes(note))).toBe(true)
     const boBefore = world.store.nextOrdinal(bo)
 
-    world.store = createSessionStore(world.db, world.tick)
+    world.store = createSessionStore(world.db, world.tick, undefined, theFirstFreeName)
     world.host = world.buildHost()
 
     const reachesAda = world.store.messagesWaitingIn(ada).some((row) => row.text.includes(note))

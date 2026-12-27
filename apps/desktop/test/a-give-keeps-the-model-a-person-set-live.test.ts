@@ -141,10 +141,7 @@ describe('a give applies named settings after a person choice', () => {
     personPicks: 'model' | 'effort' | 'both' | false,
   ): Promise<{ pm: string; worker: string }> => {
     expect(
-      store.createAgentIdentity(
-        { slug: 'worker', displayName: null, provider: 'claude' },
-        { by: 'a-person' },
-      ),
+      store.createAgentIdentity({ slug: 'worker', provider: 'claude' }, { by: 'a-person' }),
     ).not.toBeNull()
     mkdirSync(join(homes(), 'worker', 'claude'), { recursive: true })
     const { sessionId: pm } = await host.createSession(

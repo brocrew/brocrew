@@ -44,6 +44,7 @@ import type {
   SessionLivenessMessage,
   UnresumableSessionInfo,
 } from '../../src/shared/runtime-ipc'
+import { theFirstFreeName } from './the-first-free-name'
 
 /**
  * A window double that keeps everything the host sends it: transcript messages and liveness, in
@@ -386,7 +387,7 @@ export function fixtureStoreStatements(prefix: string) {
     prepared.push(sql)
     return prepare(sql)
   }) as typeof db.prepare
-  const store = createSessionStore(db, () => 1)
+  const store = createSessionStore(db, () => 1, undefined, theFirstFreeName)
   ;(db as unknown as { prepare: typeof db.prepare }).prepare = prepare
   return {
     folder,
