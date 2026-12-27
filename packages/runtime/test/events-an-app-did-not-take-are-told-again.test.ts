@@ -94,6 +94,11 @@ async function running(older = false, onTheAppsMachine = false) {
       },
       /** What the app writes no longer arrives, its word that it took an event included. */
       muteTheApp: () => void fromApp.unpipe(toServer),
+      /** What the app writes is on its way until the returned call lets it arrive. */
+      holdAsks: () => {
+        fromApp.unpipe(toServer)
+        return () => void fromApp.pipe(toServer)
+      },
       /** What the server says is on its way until the returned call lets it arrive. */
       holdAnswers: () => {
         fromServer.unpipe(toApp)
@@ -365,6 +370,79 @@ describe('held up on a link that froze and did not break', () => {
       ['one', 60],
       ['two', 60],
       ['three', 60],
+    ])
+  })
+
+  describe('while an open conversation meets its server again', () => {
+    /** Its link was lost in the evening, half an hour passes, and it is met again on a new one. */
+    const metAgainOpen = async (held: 'answer' | 'question') => {
+      atNight()
+      const f = await running()
+      await f.push('awake')
+      f.first.cut()
+      minutes(30)
+      await f.push('missed')
+      minutes(10)
+      const next = f.peer()
+      const wakes = held === 'answer' ? next.holdAnswers() : next.holdAsks()
+      const { serverSessionKey } = f.session
+      const cwd = '/fictional-work'
+      const met = next.runtime.reconnect(serverSessionKey, undefined, cwd, undefined, f.session)
+      const told: RuntimeEvent[] = []
+      void met.then(({ events, session }) => {
+        told.push(...events!)
+        keeps(session!, told)
+      })
+      await aTick()
+      return { ...f, wakes, minutesOf: () => f.minutesOf(evening, told) }
+    }
+
+    it.each(['answer', 'question'] as const)(
+      'says when each happened, though the %s was held up for an hour',
+      async (held) => {
+        const f = await metAgainOpen(held)
+        minutes(20)
+        await f.push('one')
+        minutes(40)
+        f.wakes()
+        await aTick()
+        await f.push('two')
+        expect(f.minutesOf()).toEqual([
+          ['missed', 30],
+          ['one', 60],
+          ['two', 100],
+        ])
+      },
+    )
+  })
+
+  it.each([
+    ['hours ahead of what it is now', 300],
+    ['hours behind what it is now', -300],
+  ] as const)('goes by the new link where the server’s clock was %s', async (_which, was) => {
+    atNight()
+    const f = await running()
+    const arrives = f.first.holdAnswers()
+    vi.setSystemTime(evening + was * 60_000)
+    await f.push('with the clock wrong')
+    vi.setSystemTime(evening)
+    arrives()
+    await aTick()
+    f.first.cut()
+    minutes(30)
+    await f.push('missed')
+    minutes(10)
+    const { serverSessionKey } = f.session
+    const { events, session } = await f
+      .peer()
+      .runtime.reconnect(serverSessionKey, undefined, '/fictional-work', undefined, f.session)
+    const told = [...events!]
+    keeps(session!, told)
+    minutes(5)
+    await f.push('one')
+    expect(f.minutesOf(evening, told)).toEqual([
+      ['missed', 30],
+      ['one', 45],
     ])
   })
 
