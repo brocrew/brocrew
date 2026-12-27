@@ -1,0 +1,45 @@
+name: Compact layout pictures
+on:
+  push:
+    branches: [check-compact-layout-pictures]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - surface: composer
+            source: 8c4d2fa785747d9e4d9d0e725422a97fa15f3e29
+          - surface: files
+            source: 453815f714ae8794dfa396de42f52434a1e2e0d5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select the exact draft
+        run: |
+          cp apps/desktop/tmp-compact-layout.mjs "$RUNNER_TEMP/compact.mjs"
+          git fetch --depth=1 origin ${{ matrix.source }}
+          git checkout --detach FETCH_HEAD
+          cp "$RUNNER_TEMP/compact.mjs" apps/desktop/tmp-compact-layout.mjs
+          mkdir pictures
+          git rev-parse HEAD 'HEAD^{tree}' > pictures/pin.txt
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brobot2/desktop exec playwright install-deps chromium
+      - run: pnpm --filter @brobot2/desktop run build
+      - run: pnpm --filter @brobot2/desktop run rebuild:electron
+      - run: xvfb-run -a pnpm --filter @brobot2/desktop exec node tmp-compact-layout.mjs ../../pictures ${{ matrix.surface }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: compact-${{ matrix.surface }}
+          path: pictures

@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { DatabaseSync } from 'node:sqlite'
+import { _electron as electron } from 'playwright'
+
+const out = resolve(process.argv[2])
+const surface = process.argv[3]
+const home = mkdtempSync(join(tmpdir(), 'compact-layout-'))
+const data = join(home, 'data')
+mkdirSync(out, { recursive: true })
+mkdirSync(data)
+const launch = () => electron.launch({
+  args: ['.', '--brobot-hidden', '--no-sandbox', `--user-data-dir=${data}`],
+  env: { ...process.env, HOME: home, XDG_CONFIG_HOME: home, XDG_DATA_HOME: home, TZ: 'UTC' },
+  timeout: 45_000,
+})
+
+const initial = await launch()
+try {
+  const page = await initial.firstWindow()
+  await page.locator('[data-cy="rail-conversations"]').waitFor({state:'attached'})
+} finally {
+  await initial.close()
+}
+const db = new DatabaseSync(join(data, 'brobot2.sqlite'))
+const now = Date.now()
+const id = 'sess_layout'
+const empty = 'sess_empty_layout'
+const title = 'Bakery website – opening hours, delivery collection and the weekend menu for the shop on Market Street'
+const create = db.prepare("INSERT INTO provider_session (id, provider, cwd, status, model, connection_id, created_at, updated_at) VALUES (?, 'codex', ?, 'idle', 'gpt-5.4', 'codex:sign-in', ?, ?)")
+create.run(id, home, now - 500, now)
+create.run(empty, home, now - 500, now - 100)
+db.prepare("INSERT INTO work (id, number, owner_session_id, title, created_at) VALUES ('work_layout', 1, ?, ?, ?)").run(id, title, now)
+db.prepare("INSERT INTO work (id, number, owner_session_id, title, created_at) VALUES ('work_layout_empty', 2, ?, 'New bakery notes', ?)").run(empty, now)
+const rows = [
+  ['user_turn', 'Can we put the opening hours above the menu?'],
+  ['assistant_message', 'The home page is ready. I used the blue from the shop sign.'],
+  ['user_turn', 'Please check the opening hours and the prices for the weekend too.'],
+  ['assistant_message', 'I put Saturday and Sunday at the top. Bread comes out at eight and pastries at nine.'],
+  ['user_turn', 'Keep a copy of the hours and put the menu photos beside it.'],
+  ['assistant_message', 'The files are there now. The first item is the updated hours.'],
+]
+const add = db.prepare('INSERT INTO events (id, session_id, ordinal, type, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+for (const [n,[type,text]] of rows.entries()) add.run('event_layout_'+n,id,n,type,JSON.stringify({text}),now-(rows.length-n)*60000)
+const keep = db.prepare("INSERT INTO work_resource (id, work_id, role, title, name, sha256, bytes, created_at) VALUES (?, 'work_layout', 'made', ?, ?, ?, ?, ?)")
+for (const [n,name] of ['Opening hours','Menu and prices','Ordering notes','Bread photos','Pastry photos','Weekend collection','Sign lettering','Front page text','Staff checklist','Window display','Summer offers','Price notes','Opening times for holidays','Delivery rounds','Cards and receipts','Updates for the team'].entries()) {
+  const source = `# ${name}\n\nNotes for the bakery team.\n`
+  const hash = createHash('sha256').update(source).digest('hex')
+  const filename = name.toLowerCase().replaceAll(' ', '-') + '.md'
+  const folder = join(data,'resources',hash)
+  mkdirSync(folder,{recursive:true})
+  writeFileSync(join(folder,filename),source)
+  keep.run('res_layout_'+n,name,filename,hash,Buffer.byteLength(source),now-n*30000)
+}
+db.close()
+
+const app = await launch()
+try {
+  const page = await app.firstWindow()
+  const window = await app.browserWindow(page)
+  const cy = (name) => page.locator(`[data-cy="${name}"]`).first()
+  const resize = async (width) => {
+    await window.evaluate((win, width) => win.setContentSize(width,840),width)
+    await page.waitForFunction((width) => innerWidth === width,width)
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  }
+  await cy('open-session-'+id).click()
+  await cy('prompt-input').waitFor()
+  if (surface === 'files') {
+    await cy('main-tab-files').click()
+    await cy('library-file').waitFor()
+  }
+  const focus = surface === 'files' ? cy('files-search') : cy('prompt-input')
+  await resize(1600)
+  const value = surface === 'files' ? 'opening hours' : 'Please check the opening hours for Saturday.'
+  await focus.fill(value)
+  await focus.evaluate((field) => field.setSelectionRange(2,7))
+  for (const width of [1320,860,799,1600]) {
+    await resize(width)
+    const held = await focus.evaluate((el) => [el.value,el.selectionStart,el.selectionEnd,el === document.activeElement])
+    assert.deepEqual(held,[value,2,7,true])
+  }
+  await focus.fill('')
+  const dimensions = []
+  for (const [theme,variant] of [['crew-night','dark'],['brocrew','light']]) {
+    const result = await page.evaluate((theme) => window.api.themes.set(theme),theme)
+    assert.equal(result.outcome,'ok')
+    await page.evaluate(() => document.fonts.ready)
+    for (const width of [1600,1320,860]) {
+      await resize(width)
+      await page.screenshot({path:join(out,`${surface}-${variant}-${width}.png`),animations:'disabled'})
+      dimensions.push(await page.evaluate(({width,variant}) => {
+        const rect = (sel) => {
+          const r = document.querySelector(sel)?.getBoundingClientRect()
+          return r && {x:r.x,y:r.y,w:r.width,h:r.height}
+        }
+        return {width,variant,field:rect('[data-cy="prompt-input"]'),composer:rect('[data-cy="composer-band"]'),search:rect('.search'),files:rect('.files-library'),drawer:rect('.session-drawer')}
+      },{width,variant}))
+    }
+  }
+  writeFileSync(join(out,'geometry.json'),JSON.stringify(dimensions,null,2))
+  console.log('Draft or search value, focus and selection survived 1600 → 1320 → 860 → 799 → 1600.')
+} catch (error) {
+  const page = await app.firstWindow()
+  await page.screenshot({path:join(out,'failure.png')}).catch(() => {})
+  throw error
+} finally {
+  await app.close()
+}
