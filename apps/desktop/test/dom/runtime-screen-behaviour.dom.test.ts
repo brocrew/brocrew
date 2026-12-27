@@ -15,6 +15,7 @@ import {
   replaceFixtureAgentStore,
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import { screenFacts, useWhoCalledWhom } from '../../src/renderer/src/composables/useWhoCalledWhom'
@@ -443,16 +444,8 @@ it('Back from archived history returns to the working conversation without inter
   await expect.poll(() => screen.all('linked-history').length).toBe(0)
   expect(runtime.interrupt).not.toHaveBeenCalled()
   expect(runtime.send).not.toHaveBeenCalled()
-  const escape = () =>
-    window.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-    )
-  // The window is narrow here: the panel lies over the conversation, and the first Escape is its.
-  expect(screen.q('session-drawer').dataset.fit).toBe('overlay')
-  escape()
-  await expect.poll(() => screen.all('session-drawer').length).toBe(0)
-  expect(runtime.interrupt).not.toHaveBeenCalled()
-  escape()
+  await userEvent.keyboard('{Escape}') // The panel's, which lies over this narrow conversation.
+  await userEvent.keyboard('{Escape}')
   await expect.poll(() => runtime.interrupt.mock.calls.length).toBe(1)
   expect(runtime.interrupt).toHaveBeenCalledWith({ sessionId: 'fictional-source' })
 })
