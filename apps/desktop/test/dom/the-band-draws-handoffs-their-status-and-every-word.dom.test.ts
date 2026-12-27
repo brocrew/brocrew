@@ -394,7 +394,9 @@ describe('§6 · measured ink at the narrowest column the drawer ever takes', ()
       identities: roster,
       press: [],
       width: DRAWER_W_MIN,
-      graphWidth: TRANSCRIPT_MIN,
+      // A card keeps its width in any box, so the box holds both columns: beside a narrower one a
+      // person pans to the second.
+      graphWidth: 800,
       rail: LONG_WORDS(),
     })
     // ⛔ **Inter is a bundled `@font-face` and loads asynchronously** — a measurement taken before
@@ -404,7 +406,7 @@ describe('§6 · measured ink at the narrowest column the drawer ever takes', ()
     // Assert the four specific hooks stretched by `longest()`: capped tile name, profile
     // slug, direction heading, and piece title. A count cannot identify which is missing
     // ([[a-number-can-survive-the-death-of-its-derivation]]). Sweep graph `TaskList` lines
-    // and `GraphNode` names where they draw, at `TRANSCRIPT_MIN`; sweep the band at the end
+    // and `GraphNode` names where they draw; sweep the band at the end
     // of `AgentCard`, at the drawer floor.
     const carriers = [...sweep(band), ...sweep(m.graph.q('team-forest'))].filter(
       (c) => c.text.length > 0,
@@ -462,10 +464,7 @@ describe('§6 · measured ink at the narrowest column the drawer ever takes', ()
     const label = given(m)[0]!.querySelector<HTMLElement>('.tnum')
     expect(label, 'the piece row drew no label').not.toBeNull()
     assertDrawn(label!, 'the piece label that tells two conversations of one identity apart')
-    // ⛔ **`cast-root`'s property, re-pointed to `SessionPanel`** — the root line went at `631`
-    // (*"there is also 'Ada this conversation' above the children"*) because the big avatar above
-    // this band already says which conversation a person is in, by name. ⚑ `show()` mounts the
-    // whole drawer, so that name is in this tree and this is the same assertion one element up.
+    await m.select('open')
     assertDrawn(m.q('session-bot-name'), 'the name of the conversation this panel is about')
   })
 
@@ -659,7 +658,10 @@ describe('§7 · what the band deliberately does not say', () => {
         atWork: null,
       },
     })
-    const m = mount(SessionDrawer as never, drawerProps(), { width: DRAWER_W_MIN, height: 900 })
+    const m = mount(SessionDrawer as never, drawerProps({ tab: 'work' }), {
+      width: DRAWER_W_MIN,
+      height: 900,
+    })
     expect(m.q('cast-not-read')).toBeTruthy()
     expect(m.all('cast-card')).toHaveLength(0)
   })
@@ -701,7 +703,7 @@ describe('§7 · what the band deliberately does not say', () => {
  * ordering the empty state.
  */
 describe('§8 · the pane draws no empty answer, and every word of the band is on screen', () => {
-  it('⛔ the empty paragraph is gone, and the band follows the top agent', async () => {
+  it('⛔ the empty paragraph is gone, and the band follows given work', async () => {
     const m = await show({ read: answer({ readAt: NOW - 600_000 }) })
     // The empty “No permissions, questions or proposals are on a card here” section is
     // absent.
@@ -709,7 +711,7 @@ describe('§8 · the pane draws no empty answer, and every word of the band is o
     expect(m.host.textContent).not.toContain('are on a card here')
     const band = m.q('working-together')
     expect(band.checkVisibility()).toBe(true)
-    expect(m.q('session-bot').getBoundingClientRect().top).toBeLessThan(
+    expect(m.q('work-search-open').getBoundingClientRect().top).toBeLessThan(
       band.getBoundingClientRect().top,
     )
   })
@@ -728,10 +730,8 @@ describe('§8 · the pane draws no empty answer, and every word of the band is o
     // ⚑ an answered band says no age, however old: it is read again on every move of its
     // work (D-033). The age line, kept after a refusal, is drawn in the open — see the age test.
     expect(m.all('cast-age')).toHaveLength(0)
-    // `cast-covers` and `cast-parent-empty` are absent from the whole mounted drawer. Keep
-    // inverted assertions so neither explanation can reappear inside a disclosure elsewhere;
-    // a sentence absent from the tree cannot be hidden behind a press.
-    expect(m.all('cast-covers'), 'the coverage paragraph came back').toHaveLength(0)
+    // `cast-parent-empty` is absent from the whole mounted drawer, so it can't reappear inside a
+    // disclosure elsewhere: a sentence absent from the tree cannot be hidden behind a press.
     expect(m.all('cast-parent-empty'), 'the parent sentence came back').toHaveLength(0)
     expect(m.host.textContent).not.toContain(NOBODY_IN_THIS_APP_SPAWNED_IT)
     expect(m.host.textContent).not.toContain('recorded as having been spawned by this one')

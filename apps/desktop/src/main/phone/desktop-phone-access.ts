@@ -18,6 +18,7 @@ import { pastedImagesRoot, saveSentFileStream } from '../runtime/pasted-image'
 import type { RuntimeHost } from '../runtime/runtime-host'
 import { servePhone, type PhoneAccess } from './phone-access'
 import { phoneAccessSwitch } from './phone-access-switch'
+import { givenFiles } from './given-file'
 import { sentPictures } from './sent-picture'
 import { askingAs } from '../window-read-askers'
 
@@ -72,6 +73,7 @@ export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
         ),
       localZone: theZoneReadNow,
       handFile: async (file, cwd) => [await saveSentFileStream(files, file, cwd)],
+      givenFile: givenFiles(host),
       sentPicture: async (...place) => {
         const path = host.attachedPath(...place)
         return path === null ? null : pictureAt(path)

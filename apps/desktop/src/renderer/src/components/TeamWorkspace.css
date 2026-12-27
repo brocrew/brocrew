@@ -33,34 +33,8 @@
   align-items: center;
   gap: var(--space-6);
 }
-.team-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  border-bottom: var(--border-width) solid var(--line);
-  gap: var(--space-4);
-}
 .team-header {
   flex-wrap: wrap;
-}
-.team-tab {
-  min-height: var(--control-h);
-  padding: var(--space-3) var(--space-6);
-  border: 0;
-  border-bottom: var(--border-accent-width) solid transparent;
-  margin-bottom: -1px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--type-caption);
-}
-.team-tab:hover {
-  color: var(--text);
-}
-.team-tab.on {
-  border-bottom-color: var(--accent);
-  color: var(--text);
-  font-weight: var(--fw-bold);
 }
 .team-header {
   justify-content: space-between;

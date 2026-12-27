@@ -152,7 +152,7 @@ it('Graph entry is exact task/subtasks off, clears the three filters and preserv
   })
 })
 
-it('drops late first pages after a filter change and never displays an unread count as zero', async () => {
+it('drops late first pages after a filter change', async () => {
   let resolve!: (result: FilesLibraryResult) => void
   const read = vi.fn(
     () =>
@@ -162,13 +162,11 @@ it('drops late first pages after a filter change and never displays an unread co
   )
   const { library } = controller(read)
   const first = library.refresh()
-  expect(library.count.value).toBeNull()
   expect(library.busy.value).toBe(true)
   library.state.query = 'new search'
   resolve(page())
   await first
   expect(library.page.value).toBeNull()
-  expect(library.count.value).toBeNull()
 })
 
 it('reports an unavailable worker when the read rejects', async () => {

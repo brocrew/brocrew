@@ -1,6 +1,7 @@
 import { resolveProviderLaunchSchema } from '../models/launch-schema'
 import { SkillsRequest } from '../../shared/skills-window'
 import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
+import { WORK_UNDER_PAGE } from '../../shared/work-under'
 import { z } from 'zod'
 import { CONVERSATION_IDENTITY_BATCH_SIZE } from '../../shared/conversation-title'
 import { HELD_MESSAGES_PER_READ } from '../../shared/held-messages'
@@ -81,11 +82,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     probe: z.boolean().optional(),
   }),
   z.object({
-    kind: z.literal('reprovisionProviderHomes'),
-    provider: providerSchema,
-    statusOnly: z.boolean().optional(),
-  }),
-  z.object({
     kind: z.literal('reprovisionProviderAuth'),
     provider: providerSchema,
     profileId,
@@ -140,6 +136,14 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     kind: z.literal('forestNodes'),
     drawn: z.array(sessionId),
     conversations: z.array(sessionId).min(1).max(FOREST_PAGE),
+  }),
+  z.strictObject({
+    kind: z.literal('workUnder'),
+    level: z.enum(['under', 'held-by']),
+    of: z.string().min(1).max(512),
+    list: z.enum(['open', 'ended']),
+    past: z.number().int().positive().optional(),
+    limit: z.number().int().positive().max(WORK_UNDER_PAGE),
   }),
   z.object({ kind: z.literal('processMemory') }),
   z.strictObject({ kind: z.literal('skills'), request: SkillsRequest }),

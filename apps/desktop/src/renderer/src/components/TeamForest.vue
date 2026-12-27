@@ -19,9 +19,10 @@ import ForestCard from './ForestCard.vue'
 import ForestGroupCard from './ForestGroupCard.vue'
 import LoadingCards from './LoadingCards.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
-import type { RootFiles } from '../lib/files-kept'
+import type { FilesOnWork } from '../lib/files-kept'
 import { forestNodes, waitsOnIt, type GraphNode } from '../lib/forest-graph'
 import { rightwardForest, type PlacedCard } from '../lib/forest-layout'
+import { viewOfTree, type Box } from '../lib/forest-view'
 import { keptIfSame, keptRowsIfSame } from '../lib/kept-if-same'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
@@ -34,10 +35,8 @@ const props = defineProps<{
   error?: string | null
   /** ⚑ The conversation a person is in, outlined — absent on the Team page. */
   current?: string | null
-  /** ⚑ **UI-002 · each piece's file count** — the Graph tab's; absent on the Team page. */
-  fileCounts?: ReadonlyMap<string, number>
-  /** ⚑ **UI-002 · the files on the current conversation's own root** — drawn on its card only. */
-  rootFiles?: RootFiles | null
+  /** Whether the cards count their files: in the Graph tab, not on Team. */
+  countsFiles?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -47,18 +46,20 @@ const emit = defineEmits<{
    * the screen's (`506`).
    */
   press: [row: ForestRow]
-  /** ⚑ **UI-002 · a piece's file count, pressed** — passed straight up. */
-  files: [piece: string]
+  /** A file count, pressed: passed straight up. */
+  files: [on: FilesOnWork]
 }>()
 
 /** ⚑ **One card's width, in pixels**, the gutter between siblings, and the gap between generations. */
-const CARD = 192
+const CARD = 312
 const GUTTER = 16
 const BAND = 48
 /** ⚑ A card's height before it is measured — only its first frame is placed with it. */
 const UNMEASURED = 96
 /** ⚑ The smallest zoom the first view takes — below it a card cannot be read, so it centres instead. */
 const LEAST_ZOOM = 0.6
+/** The zoom a forest too large to read whole opens with. */
+const FIRST_ZOOM = 0.85
 
 /** A read in which a card did not change keeps that card. */
 const cards = computed<readonly GraphNode[] | null>((was) =>
@@ -153,13 +154,20 @@ const edges = computed<Edge[]>((was) =>
 
 /**
  * ⚑ **The first view**: the whole forest when it can be read at a glance, else the conversation a
- * person is in, centred. ⚠️ Taken once the cards are measured, and again when the forest first
- * arrives — never on a re-read, so a person's own pan and zoom are theirs.
+ * person is in, in the middle as far as the tree fills the room around it. ⚠️ Taken once the cards
+ * are measured, and again when the forest first arrives — never on a re-read, so a person's own pan
+ * and zoom are theirs.
  */
 /** ⚑ D-034 · the conversation on screen, at its place: a replaced one is drawn as its stand-in. */
 const currentHere = computed(() =>
   props.current ? (props.view?.placeOf?.get(props.current) ?? props.current) : props.current,
 )
+
+/** Every card of a drawing is measured: its first view, or the place a filter has to keep. */
+function drawn(): void {
+  void firstView()
+  void keepTheCurrentCard()
+}
 
 let viewed = false
 async function firstView(): Promise<void> {
@@ -167,17 +175,103 @@ async function firstView(): Promise<void> {
   viewed = true
   await nextTick()
   await flow.fitView({ padding: 0.12, maxZoom: 1, minZoom: LEAST_ZOOM })
-  const current = currentHere.value ? cards.value?.find(isCurrent) : undefined
-  const here = nodes.value.find((node) => node.id === current?.row.conversation)
+  const here = currentNode()
   if (here && flow.viewport.value.zoom <= LEAST_ZOOM + 0.001) {
-    const height = heights.value.get(here.id) ?? UNMEASURED
-    await flow.setCenter(here.position.x + CARD / 2, here.position.y + height / 2, { zoom: 0.85 })
+    const card = boxOf(here)
+    const held = { card, at: middleFor(card, FIRST_ZOOM) }
+    await flow.setViewport(viewOfTree(treeBox(), flow.dimensions.value, FIRST_ZOOM, held))
   }
 }
 
 const isCurrent = (node: GraphNode): boolean =>
   node.row.conversation === currentHere.value ||
   node.members?.some((member) => member.row.conversation === currentHere.value) === true
+
+const boxOf = (node: Node): Box => ({
+  ...node.position,
+  width: CARD,
+  height: heights.value.get(node.id) ?? UNMEASURED,
+})
+const treeBox = (): Box => {
+  const boxes = nodes.value.map(boxOf)
+  const x = Math.min(...boxes.map((box) => box.x))
+  const y = Math.min(...boxes.map((box) => box.y))
+  return {
+    x,
+    y,
+    width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+    height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
+  }
+}
+/** The current card's node, or that of the group it stands in. */
+const currentNode = (): Node | undefined => {
+  const current = currentHere.value ? cards.value?.find(isCurrent) : undefined
+  return nodes.value.find((node) => node.id === current?.row.conversation)
+}
+/** The place on screen that puts `card` in the middle. */
+const middleFor = (card: Box, zoom: number): { x: number; y: number } => ({
+  x: (flow.dimensions.value.width - card.width * zoom) / 2,
+  y: (flow.dimensions.value.height - card.height * zoom) / 2,
+})
+
+/**
+ * Another time filter draws other cards, which moves the ones that stay. The current card is then
+ * kept where the person saw it, or brought to the middle if it was out of view, until the new
+ * reading is whole and measured, whether or not it changed a card. A pan, a zoom or Fit in between
+ * ends that. The zoom is kept too: a filter without cards takes the drawing down.
+ */
+let kept: { readonly at: { x: number; y: number } | null; readonly zoom: number } | null = null
+let keptMoves = 0
+let currentWas: Box | null = null
+const filter = computed(() => props.view?.reading?.reading.scope.window)
+
+function whereItStood(): { x: number; y: number } | null {
+  if (currentWas === null) return null
+  const { x, y, zoom } = flow.viewport.value
+  const { width, height } = flow.dimensions.value
+  const at = { x: currentWas.x * zoom + x, y: currentWas.y * zoom + y }
+  const inView =
+    at.x < width &&
+    at.y < height &&
+    at.x + currentWas.width * zoom > 0 &&
+    at.y + currentWas.height * zoom > 0
+  return inView ? at : null
+}
+
+async function keepTheCurrentCard(): Promise<void> {
+  await nextTick()
+  if (kept === null || nodes.value.length === 0 || !flow.areNodesInitialized.value) return
+  const { x, y } = flow.viewport.value
+  const { zoom } = kept
+  const node = currentNode()
+  const card = node && boxOf(node)
+  const held = card ? { card, at: kept.at ?? middleFor(card, zoom) } : null
+  const move = ++keptMoves
+  await flow.setViewport(viewOfTree(treeBox(), flow.dimensions.value, zoom, held, { x, y }))
+  if (props.view?.reading?.complete === false) return
+  // A card measured again in the next frames moves its neighbours once more.
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  if (move === keptMoves) kept = null
+}
+watch(filter, () => {
+  if (viewed) kept ??= { at: whereItStood(), zoom: flow.viewport.value.zoom }
+})
+watch(
+  [nodes, () => props.view],
+  () => {
+    const node = currentNode()
+    if (node) currentWas = boxOf(node)
+    void keepTheCurrentCard()
+  },
+  { flush: 'post' },
+)
+
+/** A press on the zoom buttons or Fit: from then on the view is the person's. */
+function byHand(move: () => Promise<boolean>): void {
+  kept = null
+  void move()
+}
+
 function pressNode(id: string): void {
   const node = cardOf.get(id)
   if (!node) return
@@ -234,17 +328,22 @@ function toggle(conversation: string): void {
         }}</span
       >
       <div class="zoom" role="group" aria-label="Zoom the forest">
-        <button type="button" title="Zoom out" data-cy="forest-zoom-out" @click="flow.zoomOut()">
+        <button
+          type="button"
+          title="Zoom out"
+          data-cy="forest-zoom-out"
+          @click="byHand(flow.zoomOut)"
+        >
           −
         </button>
-        <button type="button" title="Zoom in" data-cy="forest-zoom-in" @click="flow.zoomIn()">
+        <button type="button" title="Zoom in" data-cy="forest-zoom-in" @click="byHand(flow.zoomIn)">
           +
         </button>
         <button
           type="button"
           title="Show the whole forest"
           data-cy="forest-fit"
-          @click="flow.fitView({ padding: 0.12, maxZoom: 1 })"
+          @click="byHand(() => flow.fitView({ padding: 0.12, maxZoom: 1 }))"
         >
           Fit
         </button>
@@ -280,7 +379,8 @@ function toggle(conversation: string): void {
           :min-zoom="0.2"
           :max-zoom="1.5"
           @nodes-change="measured"
-          @nodes-initialized="firstView"
+          @nodes-initialized="drawn"
+          @move-start="({ event }) => event && (kept = null)"
           @node-click="({ node }) => pressNode(node.id)"
         >
           <template #node-agent="{ id }">
@@ -299,23 +399,19 @@ function toggle(conversation: string): void {
                   :opened="opened.has(node.row.conversation)"
                   :current="props.current"
                   :opened-members="opened"
-                  :file-counts="props.fileCounts"
-                  :root-files="props.rootFiles"
+                  :counts-files="props.countsFiles"
                   @toggle="toggle(node.row.conversation)"
                   @toggle-member="(conversation) => toggle(conversation)"
                   @press="(row) => emit('press', row)"
-                  @files="(piece) => emit('files', piece)"
+                  @files="(on) => emit('files', on)"
                 />
                 <ForestCard
                   v-else
                   :node="node"
                   :here="isCurrent(node)"
                   :opened="opened.has(node.row.conversation)"
-                  :file-counts="props.fileCounts"
-                  :root-files="
-                    props.rootFiles?.conversation === node.row.conversation ? props.rootFiles : null
-                  "
-                  @files="(piece) => emit('files', piece)"
+                  :counts-files="props.countsFiles"
+                  @files="(on) => emit('files', on)"
                   @toggle="toggle(node.row.conversation)"
                 />
                 <Handle type="source" :position="Position.Right" :connectable="false" />

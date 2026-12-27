@@ -66,12 +66,9 @@ describe('§4 · every card a person must answer reaches every surface that coun
       const counted = state.pending.permissions + state.pending.questions
       expect(counted).toBe(1)
 
-      // The panel lists the item and counts it as blocked on the person, withholding the
-      // empty paragraph. Its heading names all three populations, so omitting a kind from the
-      // count would make the sentence false as well as the gate wrong.
+      // The panel counts the item as blocked on the person.
       const panel = sessionPanel(state)
       expect(panel.waiting).toBe(1)
-      expect(panel.empty).toBe(false)
 
       // 3 · the cross-conversation queue lists it, with an answer on it. ⛔ `106`: a row that can
       //     name no gesture is a control that cannot act.

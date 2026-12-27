@@ -15,9 +15,8 @@ import {
   createTranscript,
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
-import { attentionTraces, DRAWER_TABS } from '../src/renderer/src/lib/drawer'
+import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import { isVisibleIn, visibleItems } from '../src/renderer/src/lib/transcript-mode'
-import { tracesOutsideDrawer } from './lib/drawer-traces'
 
 /**
  * The context meter, as arithmetic and as a fold (087, designed in 086).
@@ -159,15 +158,8 @@ describe('a session with no report shows `unknown`, never zero (acceptance 4)', 
   })
 })
 
-describe('the context meter raises no attention trace (acceptance 5)', () => {
-  /**
-   * ⚠️ **All five of 080's traces, against every reading kind including the redline.**
-   *
-   * 063 exists because a question that fails to reach the user is a defect we paid to fix, and 080
-   * built five traces so one can never hide. A full context window is not a question: if pressure
-   * lit the same channel, the signal that must never be ignored would become the signal that is
-   * always on.
-   */
+describe('the context meter is never a wait (acceptance 5)', () => {
+  /** A full context window is no question: it must not count as something waiting on the person. */
   const READINGS: ContextReading[] = [
     { kind: 'unknown' },
     { kind: 'tokens', used: 10_000_000 },
@@ -175,48 +167,13 @@ describe('the context meter raises no attention trace (acceptance 5)', () => {
     { kind: 'proportional', used: 258000, window: 258400 }, // the redline
   ]
 
-  it('with nothing waiting, no trace is raised on ANY reading — sitting on the tab or not', () => {
-    // ⚠️ **The reading is folded into a real state and the TAB LEVEL is read from it** (review
-    // finding 6). The loop used to carry `value` only into an assertion MESSAGE — it was never
-    // passed to anything, so "on ANY reading" was decoration and the block would have passed
-    // identically with one reading or none. Now each reading actually reaches the code under test.
+  it('counts nothing as waiting, whatever the reading', () => {
     for (const value of READINGS) {
       const state = createTranscript()
       if (value.kind !== 'unknown') applyEvent(state, reading(value))
       expect(state.meter.reading, value.kind).toEqual(value)
-      for (const tab of DRAWER_TABS.map((entry) => entry.id)) {
-        for (const drawerOpen of [true, false]) {
-          const traces = attentionTraces({ waiting: 0, status: 'working', drawerOpen, tab })
-          expect(Object.values(traces), `${value.kind} · ${tab} · open=${drawerOpen}`).toEqual([
-            false,
-            false,
-            false,
-            false,
-            false,
-          ])
-          expect(tracesOutsideDrawer(traces)).toBe(0)
-        }
-      }
+      expect(sessionPanel(state).waiting, value.kind).toBe(0)
     }
-    // Non-vacuity, and it is the assertion that makes the block above mean anything: the SAME
-    // function does raise traces when something really is waiting. Without this line, a
-    // `attentionTraces` that returned all-false unconditionally would satisfy every case above.
-    const waiting = attentionTraces({
-      waiting: 1,
-      status: 'waiting_permission',
-      drawerOpen: false,
-      tab: 'open',
-    })
-    expect(waiting.badge).toBe(true)
-    expect(tracesOutsideDrawer(waiting)).toBeGreaterThanOrEqual(1)
-  })
-
-  it('an idle conversation with nothing waiting raises no trace', () => {
-    expect(
-      Object.values(
-        attentionTraces({ waiting: 0, status: 'idle', drawerOpen: true, tab: 'changes' }),
-      ).some(Boolean),
-    ).toBe(false)
   })
 })
 
