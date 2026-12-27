@@ -17,9 +17,6 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     get draw() {
       return props.onDrawResource
     },
-    get scope() {
-      return props.record.sessionId
-    },
   })
   const picture = shallowRef<Picture | null>(null)
   const showing = documentView.showing
@@ -81,9 +78,8 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
           previous?.isConnected && previous !== document.body
             ? previous
             : (fallback ??
-              pane.value.querySelector<HTMLElement>(
-                '[data-cy="card-files-all"], [data-cy="toggle-session-panel"]',
-              ))
+              pane.value.querySelector<HTMLElement>('[data-cy="card-files-all"]') ??
+              pane.value.querySelector<HTMLElement>('[data-cy="toggle-session-panel"]'))
         target?.focus({ preventScroll: true })
       })
     return true
@@ -95,7 +91,15 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
         if (fromLibrary) close()
       } else if (available.value) void open(entry.file.resourceId, entry.file, entry.opener)
     })
-  watch([() => props.record.sessionId, available], () => close(false))
+  // Library files follow the workspace. A transcript or card file belongs to its conversation.
+  watch(
+    () => props.record.sessionId,
+    () => {
+      if (!fromLibrary) close(false)
+    },
+    { flush: 'sync' },
+  )
+  watch(available, () => close(false))
   onScopeDispose(() => close(false))
   return { available, active, picture, showing, library, open, image, close }
 }
