@@ -76,8 +76,9 @@ export interface DocumentFound {
 
 type ItsPlace = Pick<Placed, 'path' | 'server'>
 
+/** The last part of its path; a disk's own folder has none, and goes by its path. */
 const nameOf = ({ path, server }: ItsPlace): string =>
-  (server === null ? basename : posix.basename)(path)
+  (server === null ? basename : posix.basename)(path) || path
 
 /** A folder's path ends with a separator. */
 const isFolder = ({ path, server }: ItsPlace): boolean => path.endsWith(server === null ? sep : '/')
@@ -250,7 +251,7 @@ export class PersonDocuments {
       )
     if ('why' in found)
       return notShown(`${path} could not be read, so nothing was shown: ${found.why}`)
-    const name = (server === null ? basename : posix.basename)(found.path)
+    const name = nameOf({ path: found.path, server })
     const known = this.at(found.path, server)
     const own = title ?? known?.title ?? (await this.titleIn(files, found.path, name))
     // Nothing waits between this look and the writes, so one file does not join Files twice.
