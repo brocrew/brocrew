@@ -137,14 +137,14 @@ const bars = computed(() => {
 <template>
   <CardSection
     icon="#i-diff"
-    :count="open && scope === 'turn' ? rows.length : (tabCount(set) ?? undefined)"
+    :count="open && scope === 'turn' ? rows.length || undefined : (tabCount(set) ?? undefined)"
     :open="open"
     @toggle="open = !open"
     data-cy="files-changes"
   >
     <template #title>Changes</template>
     <section class="changes" data-cy="session-changes" :style="ROLE_PROPERTIES">
-      <div v-if="!blank" class="head">
+      <div v-if="!blank || scope === 'turn'" class="head">
         <div class="scope" role="group" aria-label="Scope">
           <button
             type="button"
