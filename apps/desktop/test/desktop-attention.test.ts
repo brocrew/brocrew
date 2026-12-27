@@ -210,48 +210,57 @@ test('arrivals every five seconds leave the existing notice in place', () => {
   attention.clear()
 })
 
-test('a click uses a fresh queue when the banner snapshot still contains an answered item', async () => {
-  const { attention, open, click } = fixture()
-  const first = item('first', 'approval')
-  const second = item('second', 'approval')
-  attention.updateRequests([first, second])
-  // The first decision was answered, but the next scheduled count has not arrived.
-  const decision = (target: DesktopAttentionTarget) =>
-    permissionDecisionRow(
-      routedPermission(target.conversation, target.id, 1000, 'parent'),
-      (id) => id,
-    )
-  const absent = async () => null
-  const queue = (target: DesktopAttentionTarget) =>
-    combinedPersonsQueue({
-      questionsForAPerson: absent,
-      decisionsForAPerson: async () => routedLedgerWalk([decision(target)]),
-      stalledWorkForAPerson: absent,
-      stoppedWorkForAPerson: absent,
-      workIncidentsForAPerson: absent,
-      instructionAsksForAPerson: absent,
-      mcpServerRequestsForAPerson: absent,
-    })
-  const overtaken = await queue(first)
-  const host = {
-    personsQueue: vi
-      .fn()
-      .mockResolvedValueOnce({
-        ...overtaken,
-        published: {
-          ...overtaken.published,
-          covers: {
-            ...overtaken.published.covers,
-            decisions: { ...overtaken.published.covers.decisions, behind: true },
-          },
-        },
+test.each(['behind', 'partial'])(
+  'a %s read cannot confirm an answered notification item',
+  async (coverage) => {
+    const { attention, open, click } = fixture()
+    const first = item('first', 'approval')
+    const second = item('second', 'approval')
+    attention.updateRequests([first, second])
+    // The first decision was answered, but the next scheduled count has not arrived.
+    const decision = (target: DesktopAttentionTarget) =>
+      permissionDecisionRow(
+        routedPermission(target.conversation, target.id, 1000, 'parent'),
+        (id) => id,
+      )
+    const absent = async () => null
+    const queue = (target: DesktopAttentionTarget) =>
+      combinedPersonsQueue({
+        questionsForAPerson: absent,
+        decisionsForAPerson: async () => routedLedgerWalk([decision(target)]),
+        stalledWorkForAPerson: absent,
+        stoppedWorkForAPerson: absent,
+        workIncidentsForAPerson: absent,
+        instructionAsksForAPerson: absent,
+        mcpServerRequestsForAPerson: absent,
       })
-      .mockImplementationOnce(() => queue(second)),
-    readScheduledWork: () => [],
-  }
-  click()
-  expect(open).toHaveBeenCalledExactlyOnceWith([first, second])
-  const candidates = open.mock.lastCall?.[0] as DesktopAttentionTarget[]
-  await expect(findDesktopAttentionDestinations(host, candidates)).resolves.toEqual([second])
-  expect(host.personsQueue).toHaveBeenCalledTimes(2)
-})
+    const overtaken = await queue(first)
+    const host = {
+      personsQueue: vi
+        .fn()
+        .mockResolvedValueOnce({
+          ...overtaken,
+          published: {
+            ...overtaken.published,
+            covers: {
+              ...overtaken.published.covers,
+              decisions: {
+                population: 'persons',
+                scope: 'decisions',
+                ...(coverage === 'behind'
+                  ? { complete: true, behind: true }
+                  : { complete: false, ids: [first.id] }),
+              },
+            },
+          },
+        })
+        .mockImplementationOnce(() => queue(second)),
+      readScheduledWork: () => [],
+    }
+    click()
+    expect(open).toHaveBeenCalledExactlyOnceWith([first, second])
+    const candidates = open.mock.lastCall?.[0] as DesktopAttentionTarget[]
+    await expect(findDesktopAttentionDestinations(host, candidates)).resolves.toEqual([second])
+    expect(host.personsQueue).toHaveBeenCalledTimes(2)
+  },
+)
