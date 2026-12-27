@@ -341,13 +341,40 @@ describe('what was shown in a conversation', () => {
     const listed = await documents.list()
     expect(listed.map(({ name, opens }) => `${name} ${opens}`).sort()).toEqual([
       'a.md preview',
-      'b.html browser',
+      'b.html preview',
       'c.pdf preview',
       'd.png preview',
       'e.json preview',
       'f.zip folder',
       'g folder',
     ])
+  })
+
+  it('hands a page the files where it is, and none for a document it does not know', async () => {
+    const page = write(shop, 'prices.html', '<img src="shop.png">')
+    write(shop, 'shop.png', 'a picture')
+    await documents.show('site', page)
+    const id = await theFirst()
+    const beside = async (name: string) => (await documents.beside(id, name))?.toString() ?? null
+    expect(await beside(page)).toBe('<img src="shop.png">')
+    expect(await beside(join(shop, 'shop.png'))).toBe('a picture')
+    expect(await beside(join(shop, 'missing.png'))).toBeNull()
+    const look = write(work, 'look.css', 'h1{}')
+    expect(await beside(look)).toBe('h1{}')
+    expect(await documents.beside('doc_unknown', page)).toBeNull()
+  })
+
+  it('opens what a page links to: a page in the browser, a file as from a path in a message', async () => {
+    const page = write(shop, 'prices.html', '<a href="notes.md">Notes</a>')
+    const notes = write(shop, 'notes.md', '# Notes')
+    const program = write(shop, 'run.command', 'echo no')
+    await documents.show('site', page)
+    const id = await theFirst()
+    const more = write(shop, 'more.html', '<title>More</title>')
+    for (const path of [notes, program, more, join(shop, 'missing.md'), join(shop, 'missing.html')])
+      await documents.openBeside(id, path)
+    await documents.openBeside('doc_unknown', notes)
+    expect([opened, shown]).toEqual([[notes, more], [program]])
   })
 
   it('opens a page in the browser, and nothing else', async () => {
@@ -428,6 +455,64 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     const drawn = await documents.draw(id)
     expect(drawn.ok && Buffer.from(drawn.bytes).equals(all)).toBe(true)
     expect(existsSync(join(shop, 'loaf.png'))).toBe(false)
+  })
+
+  it('hand a page the files where it is there', async () => {
+    const page = write(there, 'prices.html', '<img src="loaf.png">')
+    write(there, 'loaf.png', 'a loaf')
+    await documents.show('bread', 'prices.html')
+    const id = await theFirst()
+    const beside = async (name: string) => (await documents.beside(id, name))?.toString() ?? null
+    expect(await beside(page)).toBe('<img src="loaf.png">')
+    expect(await beside(join(there, 'loaf.png'))).toBe('a loaf')
+    expect(await beside(join(there, 'missing.png'))).toBeNull()
+  })
+
+  it('fetch the pictures of a page a few at once, so that the server turns none away', async () => {
+    const page = write(there, 'photos.html', '')
+    const names = Array.from({ length: 24 }, (_, at) => `photo ${at}.png`)
+    for (const name of names) write(there, name, name)
+    await documents.show('bread', page)
+    const id = await theFirst()
+    // Like an ssh server: a connection is turned away while ten others are being made.
+    writeFileSync(
+      join(work, 'ssh'),
+      readFileSync(join(work, 'ssh'), 'utf8').replace(
+        'echo look',
+        `mkdir -p "${work}/busy"; [ $(ls "${work}/busy" | wc -l) -lt 10 ] || exit 255
+: > "${work}/busy/$$"; sleep 0.2; rm "${work}/busy/$$"
+echo look`,
+      ),
+    )
+    const got = await Promise.all(names.map((name) => documents.beside(id, join(there, name))))
+    expect(got.map(String)).toEqual(names)
+  })
+
+  it('come from one server while another one keeps its pages waiting', async () => {
+    const page = write(there, 'photos.html', 'photos')
+    await documents.show('bread', page)
+    const oven = servers.get('claude-oven')!
+    const id = await theFirst()
+    let answers = true
+    const slow: DocumentServer['files'] = {
+      look: oven.files.look,
+      read: (path, most) => (answers ? oven.files.read(path, most) : new Promise(() => {})),
+    }
+    servers.set('claude-cellar', { host: 'cellar', name: 'Cellar', files: slow })
+    conversations.set('wine', { cwd: there, server: 'claude-cellar' })
+    store.create({
+      id: 'wine',
+      provider: 'codex',
+      cwd: work,
+      approvalMode: 'ask',
+      profileId: 'default',
+    })
+    write(there, 'wine.html', 'wine')
+    await documents.show('wine', 'wine.html')
+    const cellar = (await documents.list()).find(({ name }) => name === 'wine.html')!
+    answers = false
+    for (let at = 0; at < 20; at += 1) void documents.beside(cellar.id, page)
+    expect(String(await documents.beside(id, page))).toBe('photos')
   })
 
   it('are not said for a server that was removed, and are again once it is back', async () => {

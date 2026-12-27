@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { namesADocument, type PersonDocument } from '../../../shared/person-documents'
+import { useClientApi } from '../client-provider/injection'
 import OverlayHost from './OverlayHost.vue'
 import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
 import {
@@ -48,6 +49,7 @@ const showing = computed(() =>
 )
 
 const documents = usePersonDocuments()
+const { sessions } = useClientApi()
 /** The document on show; its row may leave the lists while it is open. */
 const shown = shallowRef<PersonDocument | null>(null)
 
@@ -147,6 +149,7 @@ defineExpose({ open, openOrSay, close })
       :title="shown?.title"
       :drawing="showing.drawing"
       :reveal="props.reveal"
+      :browse="(id) => sessions.openDocument({ id })"
       @close="close"
       ><template #provenance><slot name="provenance" /></template
     ></CanonicalDocumentViewer>
