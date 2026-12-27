@@ -60,7 +60,7 @@ beforeEach(() => {
   applyMigrations(db, migrations)
   expect(
     createSessionStore(db).createAgentIdentity(
-      { slug: 'lark', displayName: null, provider: 'codex' },
+      { slug: 'lark', provider: 'codex' },
       { by: 'a-person' },
     ),
   ).not.toBeNull()

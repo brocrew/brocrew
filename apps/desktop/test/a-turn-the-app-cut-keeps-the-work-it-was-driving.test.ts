@@ -164,7 +164,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     }> => {
       starts(CUT - 70_000, { services: true })
       const svc = now.store.createAgentIdentity(
-        { slug: 'browser-driver', displayName: null, provider: 'claude' },
+        { slug: 'browser-driver', provider: 'claude' },
         { by: 'a-person' },
       )
       if (svc === null) throw new Error('the service already exists')

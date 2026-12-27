@@ -318,10 +318,7 @@ describe('saved-method recovery intents retain exact bytes and attributable outc
   })
 
   it('keeps a pending recovery record alive until its filesystem outcome is settled', () => {
-    store.createAgentIdentity(
-      { slug: 'finch', displayName: null, provider: 'codex' },
-      { by: 'a-person' },
-    )
+    store.createAgentIdentity({ slug: 'finch', provider: 'codex' }, { by: 'a-person' })
     const pending = begin(deletion(), person, 'finch')!
     expect(store.removeAgentIdentity('finch')).toBe(false)
     expect(recovery().methodChange('finch', pending.id)?.outcome).toBe('pending')
@@ -340,10 +337,7 @@ describe('saved-method recovery intents retain exact bytes and attributable outc
 
   it('removes the entire recovery chain when a never-run identity is deleted', () => {
     expect(
-      store.createAgentIdentity(
-        { slug: 'finch', displayName: null, provider: 'codex' },
-        { by: 'a-person' },
-      ),
+      store.createAgentIdentity({ slug: 'finch', provider: 'codex' }, { by: 'a-person' }),
     ).not.toBeNull()
     const deleted = begin(deletion(), person, 'finch')!
     recovery().settleMethodChange(
@@ -376,10 +370,7 @@ describe('saved-method recovery intents retain exact bytes and attributable outc
   })
 
   it('keeps identity removal usable in fixtures from before the recovery table existed', () => {
-    store.createAgentIdentity(
-      { slug: 'finch', displayName: null, provider: 'codex' },
-      { by: 'a-person' },
-    )
+    store.createAgentIdentity({ slug: 'finch', provider: 'codex' }, { by: 'a-person' })
     db.exec('DROP TABLE identity_method_change')
     expect(store.removeAgentIdentity('finch')).toBe(true)
     expect(db.pragma('foreign_key_check')).toEqual([])

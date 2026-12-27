@@ -32,6 +32,7 @@ import { RuntimeHost, type GiveOutcome } from './test-host'
 import { resourcesRoot } from '../../src/main/resources/resources'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import { withADoor, type DoorPieces } from './a-door'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 /**
  * A data folder with a database and a services list, and hosts over it, for the tests of service
@@ -450,10 +451,7 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
       return host
     },
     anAgent(slug, kind = 'service', provider = 'claude') {
-      const made = world.store.createAgentIdentity(
-        { slug, displayName: null, provider },
-        { by: 'a-person' },
-      )
+      const made = world.store.createAgentIdentity({ slug, provider }, { by: 'a-person' })
       if (made === null) throw new Error(`${slug} already exists`)
       if (kind === 'service') services.add(slug)
       if (kind !== 'nothing kept') {
@@ -600,11 +598,16 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
       rmSync(folder, { recursive: true, force: true })
     },
   }
-  ;(world as { store: SessionStore }).store = createSessionStore(db, () => {
-    const read = world.clock
-    world.clock += world.clockStep
-    return read
-  })
+  ;(world as { store: SessionStore }).store = createSessionStore(
+    db,
+    () => {
+      const read = world.clock
+      world.clock += world.clockStep
+      return read
+    },
+    undefined,
+    theFirstFreeName,
+  )
   return world
 }
 

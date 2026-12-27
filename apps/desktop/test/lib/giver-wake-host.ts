@@ -12,6 +12,7 @@ import {
   numberedFixtureHostPaths,
   RecordingSink,
 } from './host-fixture'
+import { theFirstFreeName } from './the-first-free-name'
 
 /**
  * The giver-wake suites' scratch host, made fresh for each test: a database and a root folder, a
@@ -52,7 +53,7 @@ export function giverWakeHost(prefix: string, startAt: number) {
     scratch.root = fixtureFolder(`${prefix}root-`)
     scratch.db = fixtureDatabase(scratch.userData)
     clock = startAt
-    scratch.store = createSessionStore(scratch.db, tick)
+    scratch.store = createSessionStore(scratch.db, tick, undefined, theFirstFreeName)
     scratch.hosts = []
     scratch.handles = []
     scratch.issued = new FakeProviderSessions()

@@ -19,6 +19,7 @@ import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { RecordingSink, numberedFixtureHostPaths, fixtureTurnCounts } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { settle } from './helpers/test-timing'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 /**
  * A helper that stopped with a piece open reads as stopped, not as something its giver waits on.
@@ -108,7 +109,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     handles = []
     turnEnds = { held: null, release: () => undefined }
     const issued = new FakeProviderSessions()
@@ -580,7 +581,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     ).toBe(true)
     await waitFor(() => told(brobot, 'A person closed W1.1'), 'its giver to be told')
     // Read again from the database, it stays closed and off every list a person is shown.
-    const reread = createSessionStore(db, tick)
+    const reread = createSessionStore(db, tick, undefined, theFirstFreeName)
     expect(reread.piecesOwnedBy(ada).find((one) => one.piece === piece)?.state).toBe('closed')
     expect(host.stoppedWorkForAPerson().rows).toEqual([])
     expect(host.workIncidentsForAPerson().rows).toEqual([])
@@ -639,7 +640,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
       }
       expect(await host.closeForAPerson(piece, window)).toMatchObject({ ok: true, piece })
       expect(
-        createSessionStore(db, tick)
+        createSessionStore(db, tick, undefined, theFirstFreeName)
           .piecesOwnedBy(ada)
           .find((one) => one.piece === piece)?.state,
       ).toBe('closed')
@@ -657,7 +658,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     })
     expect(pieceOf(ada, piece)?.state).toBe('closed')
     expect(
-      createSessionStore(db, tick)
+      createSessionStore(db, tick, undefined, theFirstFreeName)
         .piecesOwnedBy(ada)
         .find((one) => one.piece === piece)?.state,
     ).toBe('closed')

@@ -147,7 +147,7 @@ describe('598 · the grant covers what it created', () => {
       // each of them wrote was byte-identical, which is why nothing could tell them apart.
       const brobot = await personOpens(DEFAULT_PROFILE_ID)
       void brobot
-      await host.createAgent({ slug: 'typed-by-hand', displayName: null, provider: null }, window)
+      await host.createAgent({ slug: 'typed-by-hand', provider: null }, window)
       expect(creatorColumn('typed-by-hand')).toBe('a-person')
       expect(createdByOf('typed-by-hand')).toEqual({ by: 'a-person' })
 
@@ -168,7 +168,7 @@ describe('598 · the grant covers what it created', () => {
 
       // ⚑ **The control in the same sample**: an identity a person creates is `a-person`, so
       // `this-app` above is a distinction this column really draws rather than its only value.
-      await host.createAgent({ slug: 'a-second', displayName: null, provider: null }, window)
+      await host.createAgent({ slug: 'a-second', provider: null }, window)
       expect(creatorColumn('a-second')).toBe('a-person')
     })
   })
@@ -213,7 +213,7 @@ describe('598 · the grant covers what it created', () => {
       expect(ddl).toMatch(/CONSTRAINT "agent_identity_slug_folded_ck" CHECK\(/)
       // ⚑ **The control in the same read**: a row written through a door carries one, so `null`
       // above is a state this reader distinguishes rather than its only answer.
-      await host.createAgent({ slug: 'from-today', displayName: null, provider: null }, window)
+      await host.createAgent({ slug: 'from-today', provider: null }, window)
       expect(createdByOf('from-today')).toEqual({ by: 'a-person' })
     })
   })
@@ -241,7 +241,7 @@ describe('598 · the grant covers what it created', () => {
       expect(readIdentityCreator(null)).toBeNull()
       // ⚑ **Through the STORE, on a row a hand-edit really wrote** — a fold asserted only on the
       // function is a fold nothing proves the store calls.
-      await host.createAgent({ slug: 'edited', displayName: null, provider: null })
+      await host.createAgent({ slug: 'edited', provider: null })
       db.prepare('UPDATE agent_identity SET created_by = ? WHERE slug = ?').run('the-cat', 'edited')
       expect(createdByOf('edited')).toBeNull()
     })

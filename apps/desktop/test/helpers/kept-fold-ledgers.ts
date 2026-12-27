@@ -7,6 +7,7 @@ import { type AppDatabase, openDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../../src/main/db/migrations')
 
@@ -18,7 +19,7 @@ export function aRecordedStore(prefix: string, now: number) {
   applyMigrations(db, migrations)
   const ran: string[] = []
   recordReads(db, ran)
-  const store = createSessionStore(db, () => now)
+  const store = createSessionStore(db, () => now, undefined, theFirstFreeName)
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const close = (): void => {
     vi.restoreAllMocks()

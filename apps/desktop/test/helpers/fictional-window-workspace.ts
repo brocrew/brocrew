@@ -1,6 +1,7 @@
 import type { AppDatabase } from '../../src/main/db/connection'
 import { createSessionStore } from '../../src/main/db/session-store'
 import type { UserTurnEvent } from '../../src/shared/human-answer-contracts'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 /** Fictional history with the reported event/turn/conversation proportions. */
 export function seedWindowWorkspace(
@@ -16,7 +17,7 @@ export function seedWindowWorkspace(
     'This fictional conversation checks a recorded implementation and explains the next change. '.repeat(
       20,
     )
-  const store = createSessionStore(db, () => 1000)
+  const store = createSessionStore(db, () => 1000, undefined, theFirstFreeName)
   const insert = db.prepare(
     'INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at) VALUES (?, ?, 0, ?, ?, ?, ?)',
   )
