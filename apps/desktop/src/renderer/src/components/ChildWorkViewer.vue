@@ -12,6 +12,7 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { textViewFor } from '../../../shared/documents'
 import { appClosing } from '../lib/app-closing'
+import { withoutTheSent } from '../lib/drafts'
 import { readOnlyTranscript } from '../lib/read-only-transcript'
 import DocumentBody from './DocumentBody.vue'
 import DocumentViewerFrame from './DocumentViewerFrame.vue'
@@ -222,10 +223,8 @@ async function send(): Promise<void> {
   try {
     const answer = await offer(agent, text)
     sent.value = answer
-    // Cleared only on the way through, and only if the box still holds what was sent: a refused
-    // message stays in the box, and so do words typed while the send was pending — the rule the
-    // conversation composer keeps in `sendKeptDraftOnce` (`drafts.ts`).
-    if (answer.ok && draft.value === text) draft.value = ''
+    // A refused message stays in the box, and so do words typed while the send was pending.
+    if (answer.ok) draft.value = withoutTheSent(draft.value, text)
     await refresh()
   } finally {
     sending.value = false

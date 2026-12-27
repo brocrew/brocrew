@@ -187,7 +187,7 @@ export interface AttachmentBook {
    */
   handing(key: string): DraftHanding
   /** Hide submitted chips while their paths remain kept and count toward the draft's capacity. */
-  hideSubmitted(key: string): (accepted: boolean) => void
+  hideSubmitted(key: string, submitted: HandedPath[]): (accepted: boolean) => void
 }
 
 export function createAttachmentBook(): AttachmentBook {
@@ -312,8 +312,7 @@ export function createAttachmentBook(): AttachmentBook {
     // has to be fresh too, or every conversation with nothing attached would share one array.
     read,
 
-    hideSubmitted(key) {
-      const submitted = read(key)
+    hideSubmitted(key, submitted) {
       hidden.set(key, submitted)
       return (accepted) => {
         if (accepted)
@@ -373,8 +372,10 @@ export interface DraftBook {
   write(key: string, text: string): void
   /** Coalesce a submitted gesture for this slot until runtime settles, across composer mounts. */
   send(key: string, send: () => Promise<boolean>, queued?: boolean): Promise<void>
-  /** Whether this slot still shows a draft awaiting acceptance. */
+  /** Whether a message from this slot awaits acceptance, one that was queued left out. */
   awaitingSend(key: string): boolean
+  /** Holds this slot's sends until `settled`, for messages that were on their way at a reload. */
+  holdFor(key: string, settled: Promise<unknown>): void
   /**
    * Sends a start page's message. The page is held only until a conversation opens for it: from then
    * on the message is saved with that conversation, and the page takes the next one.
@@ -612,6 +613,8 @@ export function createDraftBook(): DraftBook {
   const paths = createAttachmentBook()
   const sending = shallowReactive(new Map<string, { run: Promise<void>; keepsDraft: boolean }>())
   const queued = shallowReactive(new Map<string, SavedDraft>())
+  /** What the box holds once the person writes while its message is on its way, by its slot. */
+  const onTheirWay = new Map<string, (now: string) => string>()
   /** First messages on their way to the conversation that opened for them, by its slot. */
   const starting = shallowReactive(new Map<string, FirstMessage>())
 
@@ -632,6 +635,11 @@ export function createDraftBook(): DraftBook {
 
     awaitingSend: (key) => sending.get(key)?.keepsDraft === true,
 
+    holdFor(key, settled) {
+      const run = settled.then(() => void sending.delete(key))
+      sending.set(key, { run, keepsDraft: true })
+    },
+
     send(key, send, hideQueued = false) {
       const pending = sending.get(key)
       if (pending) {
@@ -644,9 +652,7 @@ export function createDraftBook(): DraftBook {
           book.read(key) === words ? book.send(key, send, true) : undefined
         return pending.run.then(after, after)
       }
-      const run = (
-        hideQueued ? sendQueuedDraft(key, send) : sendKeptDraftOnce(book, key, send)
-      ).finally(() => sending.delete(key))
+      const run = sendDraft(key, send, hideQueued).finally(() => sending.delete(key))
       sending.set(key, { run, keepsDraft: !hideQueued })
       return run
     },
@@ -684,7 +690,8 @@ export function createDraftBook(): DraftBook {
         },
       ),
 
-    write: (key, text) => {
+    write: (key, words) => {
+      const text = onTheirWay.get(key)?.(words) ?? words
       // An empty draft is the absence of one. Storing '' would leave a slot behind for every
       // conversation ever typed in, and make `keys()` a poor answer to "what is unsent".
       if (text === '') drafts.delete(key)
@@ -725,22 +732,53 @@ export function createDraftBook(): DraftBook {
   }
   return book
 
-  async function sendQueuedDraft(key: string, send: () => Promise<boolean>): Promise<void> {
-    queued.set(key, savedSlot(key))
-    book.write(key, '')
-    const revealPaths = paths.hideSubmitted(key)
+  /**
+   * Sends what the box holds. A queued message leaves the box at once; any other stays in sight
+   * until it is accepted or the person writes on. One that left comes back if it is refused.
+   */
+  async function sendDraft(
+    key: string,
+    send: () => Promise<boolean>,
+    leavesAtOnce: boolean,
+  ): Promise<void> {
+    const text = book.read(key)
+    const attached = paths.read(key)
+    const left: { reveal?: (accepted: boolean) => void } = {}
+    const leave = (): void => {
+      onTheirWay.delete(key)
+      queued.set(key, { slot: key, text, attached })
+      left.reveal = paths.hideSubmitted(key, attached)
+    }
+    if (leavesAtOnce) {
+      leave()
+      book.write(key, '')
+    } else {
+      onTheirWay.set(key, (now) => {
+        const rest = restOnceItLeft(text, now)
+        if (rest === null) return now
+        leave()
+        return rest
+      })
+    }
     const handing = paths.handing(key)
     const refusal = handing.refusal
     let accepted = false
     try {
       accepted = await send()
     } finally {
+      onTheirWay.delete(key)
       const retained = savedSlot(key)
       queued.delete(key)
       if (!accepted) {
-        book.write(key, retained.text)
-      } else if (handing.refusal === refusal) handing.refuse(null)
-      revealPaths(accepted)
+        if (left.reveal) book.write(key, retained.text)
+      } else {
+        if (!left.reveal) {
+          book.write(key, withoutTheSent(book.read(key), text))
+          left.reveal = paths.hideSubmitted(key, attached)
+        }
+        if (handing.refusal === refusal) handing.refuse(null)
+      }
+      left.reveal?.(accepted)
     }
   }
 }
@@ -831,12 +869,45 @@ export function withTheseToo(
   return { staged: merged, didNotFit }
 }
 
-/** What the box holds once `sent` went: words added below or after it stay, and it does not. */
-function withoutTheSent(draft: string, sent: string): string {
-  // A phone's keyboard ends a word with a space, which more typing then follows directly.
+/** How many letters two texts share from their beginning. */
+function sharedStart(one: string, other: string): number {
+  let at = 0
+  while (at < one.length && one[at] === other[at]) at += 1
+  return at
+}
+
+/**
+ * What was written into a sent message since: after it, before it or in its midst. Null when the
+ * message itself was changed. The space a phone's keyboard puts behind a word is not part of it.
+ */
+function writtenInto(sent: string, draft: string): string | null {
   const words = sent.trimEnd()
-  const added = draft.startsWith(words) ? draft.slice(words.length) : null
-  return added !== null && /^(?:\s|$)/.test(added) ? added.trimStart() : draft
+  const at = sharedStart(words, draft)
+  if (at === words.length) return draft.slice(at)
+  const rest = words.slice(at)
+  const held = draft.trimEnd()
+  const end = held.length - rest.length
+  return end >= at && held.endsWith(rest) ? held.slice(at, end) : null
+}
+
+/**
+ * What stays in the box when the sent message leaves it: the words written since, or all of it once
+ * the message was deleted or typed over. Null while the message still stands there, corrected or
+ * not. Less than half of it left counts as gone, since new words can begin like the old ones.
+ */
+function restOnceItLeft(sent: string, draft: string): string | null {
+  const added = writtenInto(sent, draft)
+  if (added !== null) return added.trimStart() || null
+  const words = sent.trimEnd()
+  const start = sharedStart(words, draft)
+  const backwards = (text: string): string => [...text].reverse().join('')
+  const end = sharedStart(backwards(words.slice(start)), backwards(draft.slice(start).trimEnd()))
+  return (start + end) * 2 < words.length ? draft : null
+}
+
+/** What the box holds once `sent` went: words written since stay, and it does not. */
+export function withoutTheSent(draft: string, sent: string): string {
+  return writtenInto(sent, draft)?.trimStart() ?? draft
 }
 
 /**
@@ -849,25 +920,4 @@ export function takenOutOfTheBox(draft: string, sent: string): string {
   const at = paragraphs.indexOf(message)
   if (at === -1) return withoutTheSent(draft, sent)
   return puttingItBack(paragraphs.slice(0, at).trim(), paragraphs.slice(at + message.length).trim())
-}
-
-/**
- * Keep the persisted draft until acceptance; edits made during the send stay in their slot. An
- * accepted send takes exactly the attachments it sent, and keeps the ones added since (746).
- */
-async function sendKeptDraftOnce(
-  book: DraftBook,
-  key: string,
-  send: () => Promise<boolean>,
-): Promise<void> {
-  const text = book.read(key)
-  const sent = [...book.paths.read(key)]
-  const handing = book.paths.handing(key)
-  const refusal = handing.refusal
-  if (!(await send())) return
-  if (handing.refusal === refusal) handing.refuse(null)
-  book.write(key, withoutTheSent(book.read(key), text))
-  const now = book.paths.read(key)
-  const kept = now.filter((path) => !sent.includes(path))
-  if (kept.length !== now.length) book.paths.write(key, kept)
 }
