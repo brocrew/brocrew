@@ -129,7 +129,7 @@ describe('§1 · no re-read of the work on a clock', () => {
     // Each is the one read of what each agent is doing, shared with the usage panel.
     expect(SCREEN).toContain('const atWorkNow = sharedAtWork(store, castFacts)')
     expect(SCREEN).not.toContain('store.whatIsBeingDone()')
-    expect(linesWith(GLANCE, 'readProcessMemory()')).toHaveLength(1)
+    expect(linesWith(GLANCE, "readProcessMemory('scheduled')")).toHaveLength(1)
   })
 })
 
