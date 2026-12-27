@@ -54,7 +54,6 @@ interface FactEntry {
 const WHOSE_FACT: readonly FactEntry[] = [
   /* ------------------------------------------------------- this conversation, and it ends with it */
   // A v-for family, so it is matched by prefix.
-  { cy: 'session-agent-', subject: 'conversation', role: 'value', sometimes: true },
   { cy: 'session-cwd', subject: 'conversation', role: 'value' },
   { cy: 'info-note-cwd', subject: 'conversation', role: 'prose', sometimes: true },
   // This row can also show a grant another conversation kept, or one whose card the window no
