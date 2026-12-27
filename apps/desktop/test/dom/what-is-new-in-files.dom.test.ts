@@ -107,10 +107,10 @@ it('marks only qualifying shows after the first day and keeps them across a relo
   ])
 
   w.m.q('documents-heading').click()
-  w.m
-    .all('documents-from-one')
-    .find((one) => one.textContent?.includes('Bakery website'))!
-    .click()
+  const bakery = () =>
+    w.m.all('documents-from-one').find((one) => one.dataset.conversation === 'sess_1')
+  await expect.poll(bakery).toBeDefined()
+  bakery()!.click()
   await expect.poll(w.marks).toEqual([
     ['doc_new', 'New'],
     ['doc_old', null],
