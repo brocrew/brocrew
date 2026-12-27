@@ -146,3 +146,25 @@ test('replacing an answered item still waits for the three-second spacing', () =
     vi.useRealTimers()
   }
 })
+
+test('arrivals every five seconds leave the existing notice in place', () => {
+  const { attention, show, close, time } = fixture()
+  const first = item('first')
+  const later: DesktopAttentionTarget[] = []
+  attention.updateRequests([first])
+  for (let step = 1; step <= 12; step++) {
+    time(step * 5000)
+    later.push(item(String(step)))
+    attention.updateRequests([first, ...later])
+  }
+  expect(show).toHaveBeenCalledExactlyOnceWith(
+    'W1 · Example',
+    'Example agent has a question.',
+    expect.any(Function),
+  )
+  expect(close).not.toHaveBeenCalled()
+  attention.updateRequests(later)
+  expect(close).toHaveBeenCalledOnce()
+  expect(show).toHaveBeenLastCalledWith('BroCrew', '12 items need you.', expect.any(Function))
+  attention.clear()
+})
