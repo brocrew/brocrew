@@ -5,7 +5,7 @@ import {
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import type { PluginsClient } from '../../src/shared/plugin-settings'
+import type { PluginsClient, PluginSettingsReply } from '../../src/shared/plugin-settings'
 import { mount } from './harness'
 
 const { default: RuntimeScreen } =
@@ -92,4 +92,40 @@ it('Back from another page returns to the Plugins tab with Plugins marked', asyn
   m.q('nav-back').click()
   await expect.poll(tab).toBe('Plugins')
   expect(marked()).toEqual(['rail-plugins'])
+})
+
+it('stays on Plugins, and never draws Providers, while the app has not answered yet', async () => {
+  let answer!: (reply: PluginSettingsReply) => void
+  const answered = new Promise<PluginSettingsReply>((resolve) => (answer = resolve))
+  window.api.plugins!.request = vi.fn<PluginsClient['request']>(async (input) =>
+    input.kind === 'availability' ? answered : { ok: true, cards: [], listState: 'empty' },
+  )
+  const { m, marked, tab } = await screen()
+
+  m.q('rail-plugins').click()
+  await expect.poll(tab).toBe('Plugins')
+  expect(marked()).toEqual(['rail-plugins'])
+  expect(m.host.querySelector('#settings-panel-providers')).toBeNull()
+
+  answer({ ok: true, available: true })
+  await expect.poll(() => m.all('plugins-section').length).toBe(1)
+  expect(tab()).toBe('Plugins')
+})
+
+it('marks Settings, on Providers, where there are no plugins', async () => {
+  window.api.plugins!.request = vi.fn<PluginsClient['request']>(async () => ({
+    ok: false,
+    error: 'fictional unavailable plugins',
+  }))
+  const { m, marked, tab } = await screen()
+
+  m.q('rail-plugins').click()
+  await expect.poll(tab).toBe('Providers')
+  await expect.poll(marked).toEqual(['rail-settings'])
+  expect(m.all('settings-tab-plugins')).toHaveLength(0)
+
+  // Pressed again with Settings already open, the answer is known and nothing moves.
+  m.q('rail-plugins').click()
+  await expect.poll(marked).toEqual(['rail-settings'])
+  expect(tab()).toBe('Providers')
 })
