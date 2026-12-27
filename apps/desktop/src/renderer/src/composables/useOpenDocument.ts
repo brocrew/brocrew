@@ -77,7 +77,8 @@ export function useOpenDocument(options: {
       takenBack,
     ])
     if (result === null || result.ok) return null
-    if (result.reason === 'server-unavailable') return 'server-unavailable'
+    if (result.reason === 'server-unavailable' || result.reason === 'not-readable-there')
+      return result.reason
     return result.reason === 'gone' || result.reason === 'no-such-resource' ? 'gone' : 'failed'
   }
 

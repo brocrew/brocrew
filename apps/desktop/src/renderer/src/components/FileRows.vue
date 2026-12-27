@@ -11,6 +11,7 @@ import { documentSays } from '../lib/person-documents'
 import { fullTime } from '../lib/clock'
 import {
   fileKind,
+  isForTheAgent,
   shownKey,
   SHOWN_FAILURE_SAYS,
   shownSays,
@@ -134,7 +135,7 @@ const folderSays = (file: ShownFile): string =>
 const refusedSays = (file: PersonDocument): string | null => {
   const failure = props.failures?.get(file.id)
   if (failure === undefined) return null
-  return `${SHOWN_FAILURE_SAYS[failure]}${failure === 'gone' ? '' : ' Select to retry.'}`
+  return `${SHOWN_FAILURE_SAYS[failure]}${isForTheAgent(failure) ? '' : ' Select to retry.'}`
 }
 /** Only a server keeps a person waiting long enough to say so. */
 const isOpening = (file: PersonDocument | ShownFile): boolean =>
@@ -232,7 +233,7 @@ const itemHook = computed(() => {
             >{{ SHOWN_FAILURE_SAYS[failureOf(file)!] }}</span
           >
           <button
-            v-if="failureOf(file) && failureOf(file) !== 'gone'"
+            v-if="failureOf(file) && !isForTheAgent(failureOf(file)!)"
             type="button"
             data-cy="shown-file-again"
             :aria-label="`${SHOWN_FAILURE_SAYS[failureOf(file)!]} Try again: ${file.title}`"
