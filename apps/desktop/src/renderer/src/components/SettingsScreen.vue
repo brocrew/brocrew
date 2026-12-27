@@ -1,3 +1,20 @@
+<script lang="ts">
+/** Opens Settings where a press on the menu asks for it; false for every other destination. */
+export function openedFromMenu(
+  destination: string,
+  current: SettingsTab,
+  open: (tab: SettingsTab) => void,
+): destination is 'tools' | 'plugins' | 'providers' | 'settings' {
+  if (destination === 'tools' || destination === 'plugins' || destination === 'providers') {
+    open(destination)
+  } else if (destination === 'settings') {
+    // The Plugins row has its own tab, so Settings opens on another.
+    open(current === 'plugins' ? 'providers' : current)
+  } else return false
+  return true
+}
+</script>
+
 <script setup lang="ts">
 import { tabDestination } from '../lib/tab-destination'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
