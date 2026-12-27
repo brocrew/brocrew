@@ -83,21 +83,21 @@ export function useFilesAttention(workspace: () => string | null, now = Date.now
   window.addEventListener('storage', moved)
   onScopeDispose(() => window.removeEventListener('storage', moved))
 
-  function seen(leaving = false): void {
-    const visit = saved() ?? latest
-    if (visit === null) return
+  function seen(interacted = true): void {
     const at = now()
     const day = dayOf(at)
+    if (!interacted && latest?.day === day) return
+    const visit = saved() ?? latest
+    if (visit === null) return
     if (day === visit.day) {
-      if (at > visit.seenAt) keep({ ...visit, seenAt: at })
+      if (interacted && at > visit.seenAt) keep({ ...visit, seenAt: at })
       return
     }
-    if (leaving) return
     const since = Math.max(visit.since ?? -Infinity, Math.min(visit.seenAt, at))
     keep({
       day,
       since,
-      seenAt: at,
+      seenAt: interacted ? at : visit.seenAt,
       opened: Object.fromEntries(
         Object.entries(visit.opened).filter(([, opened]) => opened > since),
       ),
