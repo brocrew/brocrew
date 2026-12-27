@@ -11,10 +11,7 @@ import type { CreateAgentOutcome } from './host-split/host-command-contracts'
 
 /** The one sentence for a name that is already an identity, in the folded spelling the row has. */
 function nameIsTaken(slug: string): string {
-  return (
-    `There is already an agent called ${foldProfileName(slug)}. An agent's name is its identity, ` +
-    'so it cannot be reused — and names are compared without case, because a profile is its folder.'
-  )
+  return `The role ${foldProfileName(slug)} is taken. ` + "Capitals don't count."
 }
 
 export type ServiceStart = ModelAndEffort & {
