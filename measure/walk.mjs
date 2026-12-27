@@ -45,6 +45,7 @@ const start = async (name, tile, box, model, text, mode = 'ask') => {
   log('START', name, did.join(' '), conv[name] ?? 'no row yet', JSON.stringify(await page.locator('[data-cy=send-blocked]').allInnerTexts().catch(() => [])))
 }
 const go = async (name) => { const r = await press(`[data-cy="open-session-${conv[name]}"]`); await wait(700); return r }
+const quitAndOpen = async (then) => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); ({ app, page } = await open()); await wait(5000); await then() }
 const main = async () => { const t = await words('main').catch((e) => 'no main ' + String(e).slice(0, 80)); return t.length > 900 ? t.slice(0, 160) + ' … ' + t.slice(-700) : t }
 const buttons = () => page.evaluate(() => ['stop-now', 'interrupt-session', 'queue-prompt', 'send-prompt', 'interrupt-send-prompt'].filter((c) => { const e = document.querySelector(`[data-cy=${c}]`); return e && !e.disabled }).join(','))
 // A conversation whose start has no answer yet has no row: it is on the page for a new one.
@@ -118,7 +119,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|lostthere|asking|shown|pressed|arrives|detached|waits|calls|stops/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address|reason|recorded|asks|refused|gone|gone2|lost|kept|question|behind|drawings|seen|red|closed|times|night|press|calm|limit|handover|stuck|workday|lostthere|asking|shown|pressed|arrives|menu|detached|waits|calls|stops/.test(process.env.PART ?? '')
     if (/^(together|reason)$/.test(process.env.PART ?? '')) await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
     if (/^(given|recorded)$/.test(process.env.PART ?? '')) await begin('G-1', process.env.PART === 'recorded' && process.env.QUEUE === '2' ? H : 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
@@ -598,6 +599,40 @@ try {
       await quit(); ({ app, page } = await open()); await watch(); await wait(4000); await go('L-1'); await files('opened again'); await here_('L-1', 'opened again'); await here_('L-2', 'opened again')
       if (process.env.ROUNDS !== '0') { await quit(); appDir = join(here, 'other/apps/desktop'); ({ app, page } = await open()); await wait(6000); for (const n of ['L-1', 'L-2', 'H-1']) { await go(n); await wait(1500); log('OLDER BROCREW', n, '|', (await main()).slice(-300)) } await shot('older'); await say('L-1', 'Said in the older one.'); await wait(9000); log('OLDER BROCREW ANSWERS', (await words('[data-cy=transcript]')).slice(-260)); await quit(); appDir = ours; ({ app, page } = await open()); await watch(); await wait(4000); await go('L-1'); await files('back from the older one'); await here_('L-1', 'back from the older one') }
       await end()
+    }
+    if (PART === 'menu') {
+      // Files in the left menu: every kind of row does what it does in a conversation's Files tab, with and without a conversation open.
+      const { writeFileSync, unlinkSync, existsSync } = await import('node:fs'), mine = join(root, 'bakery'), photos = join(mine, 'photos'); mkdirSync(photos, { recursive: true })
+      const tidy = (t) => t.replace(/\s+/g, ' ').trim(), textsOf = async (sel) => (await page.locator(sel).allInnerTexts().catch(() => [])).map(tidy), VIEW = '[data-cy=canonical-document-viewer]'
+      const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
+      await app.evaluate(({ shell }) => { globalThis.walkOpened = []; shell.openPath = async (x) => { globalThis.walkOpened.push('opened ' + x); return '' }; shell.openExternal = async (x) => { globalThis.walkOpened.push('browser ' + x) }; shell.showItemInFolder = (x) => { globalThis.walkOpened.push('in its folder ' + x) } })
+      const system = () => app.evaluate(() => globalThis.walkOpened.splice(0)), gone = join(mine, 'gone.md')
+      const put = (name, text) => { writeFileSync(join(mine, name), text); return join(mine, name) }
+      const tell = async (name, tool, args) => { await go(name); await press('[data-cy=main-tab-conversation]'); await wait(500); const count = async () => (await words('[data-cy=transcript]')).split(/DONE\. \[call: an answer\]/).length, n = await count(); await say(name, `JOB ${JSON.stringify({ tool, args })} THEN`); log('TOLD', name, tool, args.title, await until(async () => (await count()) > n, 90)) }
+      try { execFileSync('ssh', ['-o', 'BatchMode=yes', hung, 'printf "# Baking list\\n\\nrye\\n" > ~/w/list.md'], { timeout: 20000 }) } catch (e) { log('SERVER FILE FAILED', String(e).slice(0, 200)) }
+      await begin('L-1', LOCAL, 'Local one: hello.', 'choose-auto')
+      for (const [target, title] of [[put('text.md', '# The plan\n\nRye and wheat.\n'), 'A text page'], [put('loaf.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')), 'A picture'], [photos, 'A folder'], [put('prices.html', '<title>Prices</title><p>Rye 3</p>'), 'A saved web page'], [put('gone.md', '# Soon gone\n'), 'A deleted file']]) await tell('L-1', 'show_to_person', { target, title })
+      await tell('H-1', 'show_to_person', { target: '/home/walk/w/list.md', title: 'A server file' })
+      const TITLES = ['A text page', 'A picture', 'A folder', 'A saved web page', 'A server file', 'A deleted file'], did = {}
+      const look = async (place, enter, box) => {
+        writeFileSync(gone, '# Soon gone\n'); await enter(); await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await wait(1500); await shot(`menu-${place}`); did[place] = {}
+        log('PLACE', place, '| selected', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[aria-current]')].map((e) => `${e.dataset.cy ?? ''} ${e.innerText.replace(/\s+/g, ' ').slice(0, 40)}`))), '| rows', JSON.stringify((await textsOf(`${box} [data-cy=document-row]`)).map((t) => t.slice(0, 120))))
+        for (const title of TITLES) {
+          await until(async () => (await textsOf(`${box} [data-cy=document-row]`)).some((t) => t.includes(title)), 10); if (title === 'A deleted file') unlinkSync(gone)
+          const pressed = await page.evaluate(([box, title]) => { const e = [...document.querySelectorAll(`${box} [data-cy=document-row]`)].find((r) => r.innerText.includes(title) && r.offsetParent); if (!e) return 'no such row'; e.focus(); e.click(); return 'pressed' }, [box, title]); const from = Date.now()
+          let view = [], sys = []; await until(async () => { sys = [...sys, ...(await system())]; view = await textsOf(VIEW); return sys.length > 0 || view.some((t) => !/Reading|Loading|Opening/.test(t)) }, 20); const took = Date.now() - from; await wait(700); sys = [...sys, ...(await system())]; view = (await textsOf(VIEW)).map((t) => t.slice(0, 220))
+          const alerts = (await textsOf(`${box} [role=alert], ${box} [role=status]`)).filter(Boolean), one = JSON.stringify({ pressed, sys, view, alerts: alerts.filter((t) => !/^\d+ files?$/.test(t)) }); did[place][title] = one; await shot(`menu-${place}-${title.replace(/\W+/g, '-')}`)
+          const closed = view.length ? await press(`${VIEW} [data-cy=close-overlay]`) : 'no viewer'; await wait(700)
+          log('PRESS', place, '|', title, `${took} ms`, one, '| close', closed, '| viewer left', (await textsOf(VIEW)).length, '| list there', await page.locator(box).isVisible(), (await textsOf(`${box} [data-cy=document-row]`)).length, '| focus', await page.evaluate(() => `${document.activeElement?.dataset?.cy ?? document.activeElement?.tagName} ${(document.activeElement?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 40)}`))
+        }
+        await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await wait(1500); log('DELETED ROW LEFT AFTER A LOOK', place, (await textsOf(`${box} [data-cy=document-row]`)).some((t) => t.includes('A deleted file')))
+      }
+      await look('tab', async () => { await go('L-1'); await press('[data-cy=main-tab-files]') }, '[data-cy=conversation-files]')
+      await look('menu-with-one', async () => { await go('L-1'); await press('[data-cy=main-tab-conversation]'); await wait(500); log('MENU', await press('[data-cy=rail-files]')) }, '[data-cy=files-page]')
+      await quitAndOpen(async () => { await app.evaluate(({ shell }) => { globalThis.walkOpened = []; shell.openPath = async (x) => { globalThis.walkOpened.push('opened ' + x); return '' }; shell.showItemInFolder = (x) => { globalThis.walkOpened.push('in its folder ' + x) } }) })
+      await look('menu-with-none', async () => { page.on('pageerror', (e) => errors.push(String(e).slice(0, 200))); log('NEW PAGE', await press('[data-cy=new-conversation]')); await wait(900); log('BEFORE', (await words('main')).slice(0, 120)); log('MENU', await press('[data-cy=rail-files]')) }, '[data-cy=files-page]')
+      for (const place of ['menu-with-one', 'menu-with-none']) for (const title of TITLES) log('SAME AS IN THE TAB', place, '|', title, did[place][title] === did.tab[title])
+      log('OUT OF THE PAGE', await go('L-1'), await page.locator('[data-cy=files-page]').count(), await page.locator('[data-cy=transcript]').count()); log('ERRORS', errors.length, JSON.stringify([...new Set(errors)])); await end()
     }
     if (PART === 'arrives') {
       // Do the words every agent gets reach Claude whole, alone (scale 1) and beside four other servers (scale 4), and is it reminded of what it showed after a compaction?
