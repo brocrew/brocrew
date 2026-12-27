@@ -524,6 +524,13 @@ const panelToggleName = computed(() =>
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
+@media (min-width: 800px) {
+  .session-header:not(.compact) {
+    padding: var(--space-4) var(--space-10);
+    row-gap: var(--border-width);
+  }
+}
+
 .session-header.compact {
   min-height: 0;
   padding: var(--space-6) var(--space-7);
