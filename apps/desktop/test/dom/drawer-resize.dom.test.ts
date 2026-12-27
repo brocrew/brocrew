@@ -73,10 +73,14 @@ it('moves with the arrow keys and restores the chosen width after the window gro
 
 it('keeps a floating panel aligned to the header without squeezing the transcript', async () => {
   const { m, handle, panel, reading, key } = await open(796)
-  await key('End')
-  expect(panel().width).toBe(496)
+  await key('Home')
+  expect(panel().width).toBe(360)
   expect(reading().width).toBe(796)
   expect(m.q('session-header').getBoundingClientRect().right).toBeCloseTo(panel().left)
+  await key('End')
+  expect(panel().width).toBe(560)
+  expect(reading().width).toBe(796)
+  expect(panel().top).toBeGreaterThanOrEqual(m.q('session-header').getBoundingClientRect().bottom)
   const edge = handle.getBoundingClientRect()
   expect(edge.left + edge.width / 2).toBeCloseTo(panel().left)
   expect(document.elementFromPoint(panel().left, edge.top + 40)).toBe(handle)

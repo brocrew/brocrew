@@ -153,11 +153,18 @@ describe('the squeeze: the transcript always wins (079 §4)', () => {
     expect(drawerFit(2400)).toBe('docked')
   })
 
-  it('limits a requested width to the space left beside the conversation or its header', () => {
+  it('limits a requested width to the space left when docked or floating', () => {
     expect(drawerSize(1068, 560).width).toBe(508)
     expect(drawerSize(1334, 1000).width).toBe(560)
     expect(drawerSize(796, 480).width).toBe(480)
-    expect(drawerSize(796, 560).width).toBe(496)
+    expect(drawerSize(796, 560)).toMatchObject({ width: 560, belowHeader: true })
+    for (const away of [true, false]) {
+      for (let available = 360; available < TRANSCRIPT_MIN + DRAWER_W_MIN; available++) {
+        const size = drawerSize(available, 560, away)
+        expect(size.width).toBe(Math.min(available, 560))
+        expect(size.belowHeader).toBe(available - size.width < (away ? 436 : 300))
+      }
+    }
     expect(drawerSize(796, 300).width).toBe(360)
     expect(drawerSize(660.32, 480, true)).toMatchObject({ belowHeader: true, width: 480, max: 560 })
     expect(drawerSize(796, 360, true).belowHeader).toBe(false)
