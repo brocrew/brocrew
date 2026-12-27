@@ -54,8 +54,7 @@ const shown = shallowRef<PersonDocument | null>(null)
 watch(
   () => props.scope,
   () => {
-    opens++
-    reading.value = null
+    forget()
   },
 )
 
@@ -87,13 +86,27 @@ async function show(
   if (!aSurfaceMayOpenADocument(read)) return null
   const scope = props.scope
   const asked = ++opens
-  const result = await read(resourceId)
-  if (!opensOn(result)) return result
+  if (documents) documents.opening.value = row?.server ? resourceId : null
+  const done = (): void => {
+    if (asked === opens && documents) documents.opening.value = null
+  }
+  let result: ResourceReading
+  try {
+    result = await read(resourceId)
+  } catch (error) {
+    done()
+    throw error
+  }
+  if (!opensOn(result)) {
+    done()
+    return result
+  }
   const draw = props.draw
   const drawn =
     result.ok && result.text === null && (result.form === 'image' || result.form === 'pdf')
   const drawing = drawn && draw !== undefined ? await draw(resourceId) : null
   if (asked !== opens) return result
+  done()
   // A document whose file is gone leaves the lists as well.
   if (namesADocument(resourceId)) void documents?.refresh()
   shown.value = row
@@ -101,9 +114,14 @@ async function show(
   return result
 }
 
-function close(): void {
+function forget(): void {
   opens++
   reading.value = null
+  if (documents) documents.opening.value = null
+}
+
+function close(): void {
+  forget()
   emit('close')
 }
 defineExpose({ open, openOrSay, close })

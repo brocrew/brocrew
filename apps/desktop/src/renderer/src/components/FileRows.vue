@@ -191,6 +191,13 @@ const itemHook = computed(() => {
           >
         </template>
         <span class="acts">
+          <span
+            v-if="file.document !== null && documents?.opening.value === file.document"
+            class="failed"
+            role="status"
+            data-cy="shown-file-opening"
+            >Opening…</span
+          >
           <span v-if="failureOf(file)" class="failed" role="status" data-cy="shown-file-failed">{{
             FAILURE_SAYS[failureOf(file)!]
           }}</span>
@@ -287,7 +294,14 @@ const itemHook = computed(() => {
           <span v-if="file.about" class="meta file-about">{{ file.about }}</span>
           <span class="meta file-meta">{{ documentMeta(file) }}</span>
           <span
-            v-if="documents?.refused.value?.id === file.id"
+            v-if="documents?.opening.value === file.id"
+            class="meta"
+            role="status"
+            data-cy="document-opening"
+            >Opening…</span
+          >
+          <span
+            v-else-if="documents?.refused.value?.id === file.id"
             class="meta file-refused"
             role="status"
             >{{ documents.refused.value.why }}</span
