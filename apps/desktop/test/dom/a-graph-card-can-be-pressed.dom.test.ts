@@ -172,7 +172,7 @@ describe('a card on the Graph can be pressed', () => {
     await forestDrawn()
     await pressAt(card(m, 'sess_ana').querySelector('[data-cy="forest-name"]')!)
     expect(opened).toEqual(['sess_ana'])
-    expect(band).toEqual(['tab:open', 'toggle'])
+    await expect.poll(() => band).toEqual(['tab:open', 'toggle'])
   })
 })
 
@@ -193,6 +193,19 @@ describe('the Team page’s forest can be pressed too', () => {
     target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
     await nextTick()
     expect(pressed.map((row) => row.conversation)).toEqual(['sess_ana'])
+  })
+
+  it('turns the panel only once the agent is on screen, so the conversation left keeps its tab', async () => {
+    const band: string[] = []
+    const m = await graph([], band)
+    let arrived!: () => void
+    const opening = new Promise<void>((done) => (arrived = done))
+    screenFacts().update({ goTo: () => opening })
+    await pressAt(card(m, 'sess_ana').querySelector('[data-cy="forest-name"]')!)
+    await nextTick()
+    expect(band).toEqual([])
+    arrived()
+    await expect.poll(() => band).toEqual(['tab:open', 'toggle'])
   })
 })
 

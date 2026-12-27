@@ -22,7 +22,7 @@ import SessionFiles from './SessionFiles.vue'
 import SessionInfo from './SessionInfo.vue'
 import { keptInThisConversation } from '../lib/standing-grants'
 import SessionPanel, { type PanelFromThePane } from './SessionPanel.vue'
-import { useMinuteClock } from '../composables/useMinuteClock'
+import { useAgeClock } from '../composables/useAgeClock'
 import SessionWork from './SessionWork.vue'
 import TabStrip from './TabStrip.vue'
 
@@ -76,13 +76,13 @@ const kept = computed(() => keptInThisConversation(props.state.items))
 const selected = computed(() => (props.preview ? 'changes' : props.tab))
 const traces = computed(() => attentionTraces({ waiting: props.waiting, tab: selected.value }))
 
-const minute = useMinuteClock()
+const clock = useAgeClock()
 const workView = computed(() =>
   workGivenOutView({
     reading: props.work,
     forConversation: props.session.sessionId,
     identities: props.identities,
-    now: selected.value === 'work' ? minute.value : (props.work?.at ?? 0),
+    now: selected.value === 'work' ? clock.value : (props.work?.at ?? 0),
   }),
 )
 
