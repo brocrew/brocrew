@@ -235,12 +235,17 @@ h1 {
 
 @media (min-width: 800px) {
   /* Give the conversation name room before the scrollable address and task link. */
+  .single:has(> .title-detail) {
+    --detail-min-width: var(--space-20);
+  }
+
   .single:has(> .title-detail) h1 {
-    max-width: 70%;
+    max-width: calc(100% - var(--space-6) - var(--detail-min-width));
     flex-shrink: 0;
   }
 
   .single .title-detail {
+    min-width: var(--detail-min-width);
     flex-shrink: 1;
   }
 
