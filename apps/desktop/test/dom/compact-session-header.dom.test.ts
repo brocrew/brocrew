@@ -299,6 +299,14 @@ it('keeps a short desktop name and its edit pencil beside long conversation deta
     expect(pencil.getBoundingClientRect().width).toBeGreaterThan(0)
     await page.getByRole('button', { name: `Rename ${title.value}` }).click()
     expect(document.activeElement).toBe(shown.q('conversation-title-input'))
+    await page.getByRole('textbox', { name: 'Conversation title' }).press('Escape')
+
+    await page.viewport(1600, 840)
+    shown.host.style.width = '1060px'
+    const wideTitle = shown
+      .q('conversation-title-rename')
+      .querySelector<HTMLElement>('.title-words')!
+    expect(wideTitle.scrollWidth).toBeLessThanOrEqual(wideTitle.clientWidth)
   } finally {
     await page.viewport(1200, 808)
   }
