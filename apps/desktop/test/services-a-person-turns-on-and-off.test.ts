@@ -61,7 +61,6 @@ describe('Service lifecycle', () => {
       const made = (await executeRuntimeCommand(host, world.window, {
         kind: 'createAgent',
         slug: 'browser-driver',
-        displayName: null,
         provider: 'claude',
         asAService: true,
         ...serviceChoice,
@@ -91,7 +90,6 @@ describe('Service lifecycle', () => {
       expect(created).toEqual([
         {
           slug: 'fetcher',
-          displayName: null,
           provider: 'claude',
           asAService: true,
           ...serviceChoice,
@@ -404,7 +402,6 @@ describe('Service lifecycle', () => {
         executeRuntimeCommand(host, world.window, {
           kind: 'createAgent',
           slug: 'fetcher',
-          displayName: null,
           provider: null,
           asAService: true,
         }),

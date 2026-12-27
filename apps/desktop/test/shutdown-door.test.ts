@@ -201,7 +201,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   createAgent: {
     kind: 'createAgent',
     slug: 'a-second-agent',
-    displayName: null,
     provider: null,
   },
   setAgentProvider: { kind: 'setAgentProvider', profileId: 'pm', provider: null },

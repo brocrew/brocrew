@@ -470,8 +470,8 @@ describe('§3 · the identity’s default provider — every writer, measured', 
 describe('§4 · the form and the wire agree about what a creation is', () => {
   const form = withoutProse(readFileSync(join(SRC, 'renderer/src/components/NewAgent.vue'), 'utf8'))
 
-  it('⛔ the display-name control carries the SCHEMA’s own number (221 §3), and the name box carries none', () => {
-    expect(form).toContain(':maxlength="AGENT_DISPLAY_NAME_CHARS"')
+  it('⛔ the form has no display-name box, and the short name’s box carries no maxlength', () => {
+    expect(form).not.toContain('AGENT_DISPLAY_NAME_CHARS')
     // ⚠️ **A slug is bounded by its ALPHABET, not by a length** — `wire-bounds.test.ts`'s own
     // ruling, which calls `isPathSegment` the stronger guard. A `maxlength` on the name box would
     // be a second, weaker rule beside it.

@@ -44,7 +44,6 @@ import {
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { waitFor } from './helpers/test-timing'
-import { theFirstFreeName } from './lib/the-first-free-name'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const shipped = readBuiltInSkills(
@@ -181,7 +180,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
     step = 1
-    store = createSessionStore(db, tick, undefined, theFirstFreeName)
+    store = createSessionStore(db, tick, undefined, () => 0)
     counter = 0
     hosts = []
     handed = []
