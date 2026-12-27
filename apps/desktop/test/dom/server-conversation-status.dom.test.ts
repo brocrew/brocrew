@@ -63,7 +63,7 @@ it('keeps the disconnection and its action visible beside a long connection name
   expect(check).toHaveBeenCalledOnce()
 })
 
-async function disconnectedHeader(connection?: string) {
+async function disconnectedHeader(connection?: string, over: object = {}) {
   await page.viewport(860, 840)
   const id = 'a-connection'
   ;(window as { api?: unknown }).api = {
@@ -85,6 +85,7 @@ async function disconnectedHeader(connection?: string) {
       status: 'idle',
       facets: { doing: 'idle' },
       archive: async () => null,
+      ...over,
     },
     { width: 436 },
   )
@@ -94,6 +95,7 @@ async function disconnectedHeader(connection?: string) {
     .toBe(connection === undefined ? 'Claude' : `Claude · ${connection}`)
   const chip = m.q('provider-chip')
   return {
+    m,
     row: chip.closest<HTMLElement>('.header-state')!,
     chip,
     dot: chip.querySelector<HTMLElement>('.dot')!,
@@ -113,6 +115,42 @@ it('leaves the provider its whole name and its dot beside Check again and an ope
     chip.getBoundingClientRect().right + 0.5,
   )
   expect(dot.getBoundingClientRect().width).toBe(5)
+})
+
+it.each([undefined, 'Garden server'])(
+  'starts the provider’s name beside the picture and Check again where the panel is open at 860 px (%s)',
+  async (connection) => {
+    const { row, chip, dot, provider } = await disconnectedHeader(connection)
+    expect(dot.getBoundingClientRect().width).toBe(5)
+    // Three letters and the dots, at least.
+    expect(provider.clientWidth).toBeGreaterThanOrEqual(28)
+    expect(getComputedStyle(provider).textOverflow).toBe('ellipsis')
+    expect(provider.getBoundingClientRect().right).toBeLessThanOrEqual(
+      chip.getBoundingClientRect().right + 0.5,
+    )
+    expect(chip.title).toContain('Claude')
+    // Nothing else in the line is cut for it.
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+    for (const words of ['Disconnected.', 'Check again', 'Ask'])
+      expect(row.textContent).toContain(words)
+  },
+)
+
+it.each([
+  { says: 'Needs you', over: { facets: { doing: 'idle', needing: 'permission' } } },
+  {
+    says: 'Waiting on you',
+    over: { ownWait: { label: 'W1', word: 'waiting on you', detail: 'waiting on you: a price' } },
+  },
+])('keeps "$says" whole in that header', async ({ says, over }) => {
+  const { m } = await disconnectedHeader('Garden server', over)
+  const state = m.q('session-status')
+  const box = (one: Element) => one.getBoundingClientRect()
+  expect(state.textContent?.trim()).toBe(says)
+  expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth + 1)
+  expect(box(state).top).toBeLessThan(box(m.q('conversation-title')).bottom - 1)
+  expect(box(m.q('conversation-title')).right).toBeLessThanOrEqual(box(state).left)
+  expect(box(state).right).toBeLessThanOrEqual(box(m.q('conversation-more')).left)
 })
 
 it('ends the names in dots when there is no room, the connection’s before the provider’s', async () => {
