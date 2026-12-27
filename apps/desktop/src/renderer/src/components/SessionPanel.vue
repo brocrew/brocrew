@@ -36,8 +36,6 @@ import type {
   CreatedSession,
   KeptFile,
   ProviderCapabilityMap,
-  RevealResult,
-  SessionPathTarget,
   SetSessionSettingInput,
 } from '../../../shared/runtime-ipc'
 import { useAgentPanel } from '../composables/useAgentPanel'
@@ -139,8 +137,6 @@ const props = defineProps<{
   session?: CreatedSession | null
   /** What each provider can do, for the picker's remedy on a refused list. */
   capabilities?: ProviderCapabilityMap | null
-  /** ⚑ Show one of this session's paths in Finder — the card's Open folder. */
-  onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** ⚑ `false` where no caller can act on a press, so the band draws none (`118`). */
   canOpenConversation?: boolean
   /** ⚑ **UI-002 · the files the card's agent added** — absent is *not read*. */
@@ -174,8 +170,6 @@ const emit = defineEmits<{
   openConversation: [conversation: string]
   /** ⚑ **UI-002 · show this file** — passed straight up; the pane's viewer opens it. */
   openDocument: [resourceId: string]
-  /** ⚑ **F093 · open "What this agent receives"** — passed straight up. */
-  openInputs: []
   openBook: [profileSlug: string]
   compactNow: [intent: 'now' | 'queue']
   /** The card's approval mode and Plan chip ask for a change, passed straight up. */
@@ -213,12 +207,8 @@ const agent = useAgentPanel({
   cast: () => props.cast ?? null,
   identities: () => props.identities ?? null,
   files: () => props.files ?? null,
-  get revealPath() {
-    return props.onRevealPath
-  },
   openConversation: (conversation) => emit('openConversation', conversation),
   openDocument: (resourceId) => emit('openDocument', resourceId),
-  navigate: (itemId) => emit('navigate', itemId),
 })
 // The model and effort on the card open the conversation's model picker; its plan and approval
 // mode beside them ask for a change through the same route the screen carries out.
@@ -309,7 +299,6 @@ const panel = computed(() => sessionPanel(props.state))
       @open-asset="(asset) => emit('openAsset', asset)"
       @open-conversation="(conversation) => emit('openConversation', conversation)"
       @open-document="(resourceId) => emit('openDocument', resourceId)"
-      @open-inputs="emit('openInputs')"
       @open-book="(profile) => emit('openBook', profile)"
       @compact-now="(intent) => emit('compactNow', intent)"
     >
