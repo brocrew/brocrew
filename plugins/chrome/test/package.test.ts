@@ -209,9 +209,9 @@ describe('private Chrome package', () => {
     const tools = await client.listTools()
     expect(tools.tools.some((tool) => tool.name === 'open_tab')).toBe(true)
     // The one argument that names files, as the app reads it to copy a server agent's file over.
-    const declaring = tools.tools.filter((tool) => tool._meta)
-    expect(declaring.map((tool) => [tool.name, tool._meta])).toEqual([
-      ['upload_file', { [FILE_FIELDS_META]: ['paths'] }],
+    const declaring = tools.tools.filter((tool) => tool._meta?.[FILE_FIELDS_META])
+    expect(declaring.map((tool) => [tool.name, tool._meta![FILE_FIELDS_META]])).toEqual([
+      ['upload_file', ['paths']],
     ])
     const beforeFlag = await client.callTool({
       name: 'open_tab',

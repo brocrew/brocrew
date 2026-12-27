@@ -9,6 +9,7 @@ import {
   THE_AGENT,
 } from './permission-offer'
 import { heldApproval } from './held-provider-names'
+import { nothingUnseen } from './text-as-it-is-sent'
 import { serversAskOf } from './user-input-offer'
 import type { Provider } from '../../../shared/runtime-ipc'
 import type { PermissionOutcome, PermissionRequestEvent } from './transcript'
@@ -33,6 +34,7 @@ export function whatTheAgentWants(
   // A server's own question isn't something the agent wants.
   if (request.mcpServerAsks !== undefined) return null
   const agent = who ?? THE_AGENT
+  if (request.wantsTo !== undefined) return `${agent} wants to ${nothingUnseen(request.wantsTo)}`
   if (request.mcpToolCall !== undefined)
     return `${agent} wants to use a tool of ${request.mcpToolCall.server}`
   if (request.asks === undefined) return null
@@ -115,17 +117,31 @@ export function answerLabel(outcome: PermissionOutcome, request: PermissionReque
 /** The program that keeps such an answer stops when the agent is idle for a while. */
 const ENDS_WITH_A_PAUSE = 'After a longer pause it asks again.'
 
+type Rules = Parameters<typeof grantRulesInPlainWords>[0]
+
+/** What rules cover. Where the title says plainly what a tool does, its own name isn't said again. */
+function covered(rules: Rules, { wantsTo, action, scope }: PermissionRequestEvent): string[] {
+  const others = rules.filter(
+    (rule) =>
+      wantsTo === undefined ||
+      rule.kind !== 'tool' ||
+      rule.tool !== action ||
+      rule.content !== undefined,
+  )
+  return [
+    ...(others.length < rules.length ? ['every call to this tool'] : []),
+    ...grantRulesInPlainWords(others, scope.cwd),
+  ]
+}
+
 /** The whole tool the question is about, which it names itself. */
-export function whatTheWidestCovers({
-  mcpToolCall,
-  action,
-  scope,
-}: PermissionRequestEvent): string {
+export function whatTheWidestCovers(request: PermissionRequestEvent): string {
+  const { mcpToolCall, action, scope } = request
   const whole = mcpToolCall
     ? { tool: mcpToolCall.tool, server: mcpToolCall.server }
     : { tool: action }
   const rules = scope.grants?.allow_all_for_session ?? [{ kind: 'tool' as const, ...whole }]
-  return grantRulesInPlainWords(rules).join('; ')
+  return covered(rules, request).join('; ')
 }
 
 /** The one line under an answer, or null where its label says it all. */
@@ -151,7 +167,7 @@ export function whatAPressDoes(
     case 'cancel':
       return request.cancelStopsNothing === true ? 'The agent goes on.' : null
     case 'allow_for_session': {
-      const rules = grantRulesInPlainWords(scope.grants?.allow_for_session ?? [], scope.cwd)
+      const rules = covered(scope.grants?.allow_for_session ?? [], request)
       const said = heldApproval(provider)
       const reach =
         rules.join('; ') ||
@@ -184,13 +200,14 @@ function isAll(prefix: readonly string[], command: string): boolean {
 }
 
 /** What Always allow lets through from now on; the file it is kept in stands under Details. */
-function fromNowOn({ scope, detail }: PermissionRequestEvent, who: string | null): string {
+function fromNowOn(request: PermissionRequestEvent, who: string | null): string {
+  const { scope, detail } = request
   const { grants, cwd } = scope
   const rules = grants?.allow_always ?? []
-  const kept = grantRulesInPlainWords(rules, cwd)
+  const kept = covered(rules, request)
   // On Claude it also installs what the conversation's own grant would.
   const here = (grants?.allow_for_session ?? []).filter((rule) => !addsNothing(rule, cwd))
-  const more = grantRulesInPlainWords(here, cwd).filter((rule) => !kept.includes(rule))
+  const more = covered(here, request).filter((rule) => !kept.includes(rule))
   const also = more.length === 0 ? '' : ` In this conversation also: ${more.join('; ')}.`
   const reach = kept.join('; ') || UNNAMED
   const forWhom = {
