@@ -129,6 +129,7 @@ const tailParts = computed(() =>
         v-bind="props.row.facets"
         :state="props.row.state"
         :label="props.row.plateLabel"
+        :name-beside="props.row.plateLabel === props.row.title"
         :silent-seconds="props.silentSeconds"
       />
       <AgentState
@@ -145,6 +146,7 @@ const tailParts = computed(() =>
         v-bind="props.row.facets"
         :state="props.row.state"
         :label="props.row.plateLabel"
+        :name-beside="props.row.plateLabel === props.row.title"
         :silent-seconds="props.silentSeconds"
       />
     </template>
@@ -311,7 +313,11 @@ const tailParts = computed(() =>
       </template>
     </div>
     <slot name="aside" />
-    <ConversationStarButton v-if="starTarget !== undefined" :target="starTarget" />
+    <ConversationStarButton
+      v-if="starTarget !== undefined"
+      :target="starTarget"
+      :name="props.row.title"
+    />
   </div>
 </template>
 

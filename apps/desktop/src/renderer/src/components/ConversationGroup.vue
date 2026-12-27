@@ -48,6 +48,16 @@ const onSelect = (section: RailSectionKey, sessionId: string): void =>
       :class="{ active: section.holdsTheOneOnScreen }"
       type="button"
       :data-cy="`rail-toggle-${section.key}`"
+      :aria-label="
+        collapsed
+          ? [
+              section.heading,
+              section.key === 'needs-you' ? section.rows.length : (section.count ?? ''),
+            ]
+              .join(' ')
+              .trim()
+          : undefined
+      "
       :data-active="section.holdsTheOneOnScreen"
       :aria-expanded="section.open"
       :aria-controls="section.open ? rowsId : undefined"
