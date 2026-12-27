@@ -142,7 +142,7 @@ const fileManager = fileManagerHere()
        ⚠️ **The index may list both; the surfaces may not mix them.** Both groups are here, which
        the ruling allows in as many words, and each one carries `data-subject` so the rail is an
        assertion rather than a convention — see `what-survives-the-conversation.ts`. -->
-  <div class="session-info" data-cy="session-info">
+  <div class="session-info panel-actions" data-cy="session-info">
     <button
       class="index-entry"
       type="button"
@@ -168,7 +168,7 @@ const fileManager = fileManagerHere()
               v-if="props.onRevealPath && session.cwd"
               :title="'Show the working folder in ' + fileManager"
               :aria-label="'Show the working folder in ' + fileManager"
-              class="info-action"
+              class="panel-action"
               data-cy="info-reveal-cwd"
               @click="reveal('cwd', { of: 'cwd' })"
             />
@@ -179,7 +179,7 @@ const fileManager = fileManagerHere()
               :text="session.cwd"
               label="Copy the working folder path"
               refused="Select the path and copy it."
-              class="info-action"
+              class="panel-action"
               data-cy="info-copy-cwd"
             />
           </div>
@@ -273,7 +273,7 @@ const fileManager = fileManagerHere()
               v-if="props.onRevealPath"
               :title="'Show the agent home in ' + fileManager"
               :aria-label="'Show the agent home in ' + fileManager"
-              class="info-action"
+              class="panel-action"
               data-cy="info-reveal-home"
               @click="reveal('home', { of: 'home' })"
             />
@@ -358,7 +358,7 @@ const fileManager = fileManagerHere()
             <div v-if="config.authNote">{{ config.authNote }}</div>
           </WhatThisIs>
           <button
-            class="icon-button refresh"
+            class="icon-button refresh panel-action"
             title="Read configuration files again"
             aria-label="Read configuration files again"
             data-cy="refresh-config"
@@ -530,29 +530,9 @@ dt:first-child + dd {
   margin-top: var(--space-2);
 }
 
-.line :deep(.info-action),
-.refresh {
-  display: inline-grid;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  place-items: center;
-}
-
-.line :deep(.info-action .icon),
-.wide + dd :deep(.why.compact .icon),
-.refresh .icon {
+.wide + dd :deep(.why.compact .icon) {
   width: var(--type-body);
   height: var(--type-body);
-}
-
-.line :deep(.info-action:hover),
-.refresh:hover {
-  background: var(--wash-2);
-  color: var(--text);
 }
 
 .wide + .config {
@@ -605,3 +585,5 @@ dt:first-child + dd {
 </style>
 
 <style scoped src="../styles/disk-file-action.css"></style>
+
+<style scoped src="./PanelActions.css"></style>
