@@ -5,7 +5,7 @@ import {
   type PersonDocuments,
 } from '../../src/renderer/src/composables/usePersonDocuments'
 import type { ListedConversation } from '../../src/renderer/src/lib/conversation-list'
-import type { PersonDocument } from '../../src/shared/person-documents'
+import type { DocumentNow, PersonDocument } from '../../src/shared/person-documents'
 
 export const aDocument = (
   over: Partial<PersonDocument> & Pick<PersonDocument, 'id'>,
@@ -49,12 +49,13 @@ export function withDocuments(
   props: () => Record<string, unknown>,
   read: () => Promise<readonly PersonDocument[]>,
   listed: () => readonly ListedConversation[] | null = () => LISTED,
+  now: (id: string) => Promise<DocumentNow> = async () => ({ ok: false, reason: 'gone', at: 0 }),
 ): { Host: Component; documents: () => PersonDocuments } {
   let documents!: PersonDocuments
   const Host = defineComponent({
     setup() {
       documents = createPersonDocuments({
-        api: { documents: read },
+        api: { documents: read, documentNow: ({ id }) => now(id) },
         workspace: () => '/fictional',
         conversationName: (id) => (id === 'sess_1' ? 'Bakery website' : 'Weekend menu'),
         agentIn: (id) => (id === 'sess_archived' ? null : id === 'sess_1' ? 'BroBot' : 'Ada'),

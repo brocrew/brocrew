@@ -853,6 +853,8 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             :drawing="showing.drawing"
             :reveal="props.onRevealResource"
             :browse="shownHere.openInBrowser"
+            :now="preview.now.value"
+            @renew="preview.renew"
             @close="preview.close()"
           >
             <template #provenance>

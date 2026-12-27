@@ -189,6 +189,7 @@ export type RuntimeCommand =
   | { kind: 'revealResource'; resourceId: string }
   | { kind: 'documents' }
   | { kind: 'openDocument'; id: string }
+  | { kind: 'documentNow'; id: string }
   // Each takes the message's text, not a path; main resolves it on every call.
   | ({ kind: 'resolveMessagePaths' } & MessagePathAsk)
   | ({ kind: 'openMessagePath' } & MessagePathPress)

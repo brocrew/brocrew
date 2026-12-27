@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { headingLinkPressed } from '../lib/heading-links'
 import { renderMarkdown } from '../lib/markdown'
 import PaperSheet from './PaperSheet.vue'
@@ -43,8 +43,17 @@ const props = withDefaults(
     sourceOnly?: boolean
     /** A saved web page's own address: it is drawn as a browser draws it, beside its source. */
     page?: string
+    /** How the page's file stood when it was read: one that changed is loaded anew. */
+    pageAs?: string
   }>(),
-  { filename: 'Document', raw: false, compact: false, sourceOnly: false, page: undefined },
+  {
+    filename: 'Document',
+    raw: false,
+    compact: false,
+    sourceOnly: false,
+    page: undefined,
+    pageAs: undefined,
+  },
 )
 
 const view = ref<'markdown' | 'page' | 'raw'>(
@@ -52,6 +61,8 @@ const view = ref<'markdown' | 'page' | 'raw'>(
 )
 /** The page drawn is no longer this document, so its source would be another page's. */
 const left = ref(false)
+const pageKey = computed(() => `${props.page} ${props.pageAs}`)
+watch(pageKey, () => (left.value = false))
 const views = computed(() => [
   ...(props.page ? [{ value: 'page', label: 'Page', cy: 'doc-view-page' } as const] : []),
   ...(props.sourceOnly
@@ -84,7 +95,13 @@ const rendered = computed(() => renderMarkdown(props.source))
         />
       </div>
     </Teleport>
-    <SavedPage v-if="view === 'page' && page" :url="page" :name="filename" @left="left = true" />
+    <SavedPage
+      v-if="view === 'page' && page"
+      :key="pageKey"
+      :url="page"
+      :name="filename"
+      @left="left = true"
+    />
     <div v-else class="doc-content">
       <!-- eslint-disable-next-line vue/no-v-html -- markdown-it runs with `html: false`, so this
            string cannot contain markup from the source; see lib/markdown.ts. -->

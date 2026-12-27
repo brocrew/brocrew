@@ -252,6 +252,8 @@ export interface RuntimeCommandResults {
   documents: readonly import('../person-documents').PersonDocument[]
   /** A page opened in the browser, or why not. */
   openDocument: import('../person-documents').DocumentOpened
+  /** How an open document stands now, or why that can't be said. */
+  documentNow: import('../person-documents').DocumentNow
   /** The files kept in one scope, or the word for a scope that names nothing. */
   filesKept: FilesKeptForWindow
   filesLibrary: import('../files-library').FilesLibraryResult
