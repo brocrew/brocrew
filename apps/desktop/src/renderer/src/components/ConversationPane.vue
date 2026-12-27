@@ -31,8 +31,6 @@ import { usePanelPreview } from '../composables/usePanelPreview'
 import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
 import FilesLibraryProvenance from './FilesLibraryProvenance.vue'
 import { provideShownFiles } from '../composables/useShownFiles'
-import ChildWorkViewer from './ChildWorkViewer.vue'
-import ToolAnswerViewer from './ToolAnswerViewer.vue'
 import OverlayHost, { useModalDepth } from './OverlayHost.vue'
 import AgentInputPopup from './AgentInputPopup.vue'
 import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
@@ -42,7 +40,8 @@ import { DROP_TO_ATTACH } from '../composables/useComposerHanding'
 import { folderToShow } from '../lib/show-its-folder'
 import { useEscapeStopsTheTurn } from '../composables/useEscapeStopsTheTurn'
 import ConversationMain from './ConversationMain.vue'
-import ConversationRunPopup from './ConversationRunPopup.vue'
+import ConversationPanePopups from './ConversationPanePopups.vue'
+import { useConversationDrop } from '../composables/useConversationDrop'
 import DrawerDivider from './DrawerDivider.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
@@ -285,40 +284,7 @@ const messageBlocks = computed(() =>
 
 defineExpose({ openResource, focus, focusComposer: () => reach(() => composer.value?.focus()) })
 
-/**
- * A file dropped on the conversation outside the message box goes the box's way. The box keeps its
- * own drags, so one inside it is not passed on twice.
- */
-function dragOutsideTheBox(event: DragEvent): boolean {
-  const target = event.target
-  if (!(target instanceof Element) || target.closest('form.composer') !== null) return false
-  return target.closest('[data-cy="main-conversation"]') !== null
-}
-function dragOnTheConversation(
-  event: DragEvent,
-  pass: (box: NonNullable<typeof composer.value>) => void,
-) {
-  if (!dragOutsideTheBox(event)) return
-  if (composer.value) pass(composer.value)
-}
-/** Where the drag is now, so one surface shows the drop look: the box, or the conversation around it. */
-const dragIsOverTheConversation = ref(false)
-const dragsOnTheConversation = {
-  dragenter: (event: DragEvent) => {
-    dragIsOverTheConversation.value = dragOutsideTheBox(event)
-    dragOnTheConversation(event, (box) => box.onDragEnter(event))
-  },
-  dragover: (event: DragEvent) => {
-    dragIsOverTheConversation.value = dragOutsideTheBox(event)
-    dragOnTheConversation(event, (box) => box.onDragOver(event))
-  },
-  dragleave: (event: DragEvent) => dragOnTheConversation(event, (box) => box.onDragLeave()),
-  drop: (event: DragEvent) =>
-    dragOnTheConversation(event, (box) => {
-      event.preventDefault()
-      void box.onDrop(event)
-    }),
-}
+const { dragIsOverTheConversation, dragsOnTheConversation } = useConversationDrop(composer)
 
 /**
  * Drafts live on the record so they survive a card re-mounting; requestDraft creates on first use.
@@ -374,16 +340,6 @@ function openImage(file: { path?: string; prompt?: string }) {
   if (!file.path) return
   if (preview.available.value) preview.image({ path: file.path, prompt: file.prompt })
   else overlays.openImage(file)
-}
-
-async function refreshChildWork(): Promise<void> {
-  const read = props.onReadChildWork
-  const open = overlays.readingChild
-  if (!read || !open || open.agentId === null) return
-  const result = await read({ part: 'transcript', agentId: open.agentId })
-  const still = overlays.readingChild
-  if (!still || still.sessionId !== open.sessionId || still.agentId !== open.agentId) return
-  overlays.readingChild = { ...still, result }
 }
 
 useEscapeStopsTheTurn(
@@ -904,89 +860,37 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
       </SessionDrawer>
     </div>
 
-    <!-- Surfaces without a side panel still open images in the shared overlay. -->
-    <OverlayHost v-if="overlays.openFor" label="Image" @close="overlays.viewing = null">
-      <ImageViewer
-        :path="overlays.openFor.path"
-        :prompt="overlays.openFor.prompt"
-        @close="overlays.viewing = null"
-      />
-    </OverlayHost>
-
-    <ConversationRunPopup
+    <ConversationPanePopups
       :overlays="overlays"
       :paths="messagePaths"
       :tools="toolRowControls"
-      :can-open-child="!!props.onReadChildWork"
+      :transcript="transcript"
+      :can-read-tool-answers="canReadToolAnswers"
       :can-open-output="!!props.onReadWorkflowOutput"
-    />
-
-    <OverlayHost
-      v-if="overlays.outputFor"
-      label="Workflow output"
-      @close="overlays.readingOutput = null"
+      :can-open-child="!!props.onReadChildWork"
+      :on-read-child-state="props.onReadChildState"
+      :on-send-to-child="props.onSendToChild"
     >
-      <ChildWorkViewer
-        :output="overlays.outputFor.result"
-        :label="overlays.outputFor.workflow"
-        @close="overlays.readingOutput = null"
-      />
-    </OverlayHost>
-
-    <OverlayHost
-      v-if="overlays.inputsOpen"
-      label="Instructions, memory and tools"
-      @close="overlays.inputsFor = null"
-    >
-      <AgentInputPopup
-        :session-id="props.record.sessionId"
-        :provider="overlays.inputsOpen.provider"
-        :who="who"
-        :profile="profileItRunsAs(overlays.inputsOpen)"
-        :state="control"
-        :start-loaded="controlHoldsTheStart(props.record)"
-        :instructions="overlays.inputsOpen.instructions"
-        :relaunched="props.record.liveFrom !== null"
-        :on-read-instruction="props.onReadInstruction"
-        :on-reveal-path="revealPath"
+      <OverlayHost
+        v-if="overlays.inputsOpen"
+        label="Instructions, memory and tools"
         @close="overlays.inputsFor = null"
-      />
-    </OverlayHost>
-
-    <!-- What one tool answered (462), on the same paper and through the same host as the two above. -->
-    <OverlayHost v-if="overlays.answerFor" label="Tool answer" @close="overlays.closeToolAnswer">
-      <ToolAnswerViewer
-        :name="overlays.answerFor.name"
-        :answer="overlays.answerFor.answer"
-        :can-ask="canReadToolAnswers || overlays.answerFor.answer !== null"
-        :paths="messagePaths"
-        :short-form="overlays.answerFor.shortForm"
-        :call="overlays.answerFor.call"
-        @close="overlays.closeToolAnswer"
-      />
-    </OverlayHost>
-
-    <!-- What one sub-agent did (112), on the same paper and through the same host. -->
-    <OverlayHost
-      v-if="overlays.childFor"
-      label="What a sub-agent did"
-      @close="overlays.readingChild = null"
-    >
-      <ChildWorkViewer
-        :result="overlays.childFor.result"
-        :run="
-          overlays.childFor.agentId
-            ? transcript.subAgentCards.get(overlays.childFor.agentId)?.run
-            : undefined
-        "
-        :label="overlays.childFor.label"
-        :agent="overlays.childFor.agentId"
-        :on-refresh="refreshChildWork"
-        :on-read-state="onReadChildState"
-        :on-send="onSendToChild"
-        @close="overlays.readingChild = null"
-      />
-    </OverlayHost>
+      >
+        <AgentInputPopup
+          :session-id="props.record.sessionId"
+          :provider="overlays.inputsOpen.provider"
+          :who="who"
+          :profile="profileItRunsAs(overlays.inputsOpen)"
+          :state="control"
+          :start-loaded="controlHoldsTheStart(props.record)"
+          :instructions="overlays.inputsOpen.instructions"
+          :relaunched="props.record.liveFrom !== null"
+          :on-read-instruction="props.onReadInstruction"
+          :on-reveal-path="revealPath"
+          @close="overlays.inputsFor = null"
+        />
+      </OverlayHost>
+    </ConversationPanePopups>
   </section>
 </template>
 
