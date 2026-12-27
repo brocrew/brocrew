@@ -363,7 +363,10 @@ export class PersonDocuments {
       return { ok: false, reason: 'server-unavailable', why: errorMessage(error) } as const
     }
     if (read === 'gone') return { ok: false, reason: 'gone' } as const
-    if ('why' in read) return { ok: false, reason: 'unreadable' } as const
+    if ('why' in read) {
+      const reason = row.server === null ? 'unreadable' : 'not-readable-there'
+      return { ok: false, reason } as const
+    }
     return { ok: true, read } as const
   }
 
