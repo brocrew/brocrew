@@ -1,6 +1,23 @@
+<script lang="ts">
+/** Opens Settings where a press on the menu asks for it; false for every other destination. */
+export function openedFromMenu(
+  destination: string,
+  current: SettingsTab,
+  open: (tab: SettingsTab) => void,
+): destination is 'tools' | 'plugins' | 'providers' | 'settings' {
+  if (destination === 'tools' || destination === 'plugins' || destination === 'providers') {
+    open(destination)
+  } else if (destination === 'settings') {
+    // The Plugins row has its own tab, so Settings opens on another.
+    open(current === 'plugins' ? 'providers' : current)
+  } else return false
+  return true
+}
+</script>
+
 <script setup lang="ts">
 import { tabDestination } from '../lib/tab-destination'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
 import type { Provider, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import type { ProviderLimitsView } from '../lib/persons-queue'
@@ -54,23 +71,31 @@ const emit = defineEmits<{
 
 const client = useClientApi()
 const providerName = useProviderNames(useClientProviders())
-const pluginEnabled = ref(Boolean(props.plugins))
+/** Null until the app has answered whether there are plugins. */
+const pluginsHere = ref<boolean | null>(props.plugins ? true : null)
 let live = true
 onUnmounted(() => {
   live = false
 })
 onMounted(async () => {
   if (props.plugins) return
+  let available = false
   try {
     const answer = await client.plugins.request({ kind: 'availability' })
-    if (live) pluginEnabled.value = Boolean(answer?.ok && answer.available)
+    available = Boolean(answer?.ok && answer.available)
   } catch {
     /* keep the unavailable feature hidden */
   }
+  if (live) pluginsHere.value = available
 })
+// Until then a press on Plugins stays on Plugins, so Providers is never drawn on the way there.
 const activeTab = computed(() =>
-  props.tab === 'plugins' && !pluginEnabled.value ? 'providers' : props.tab,
+  props.tab === 'plugins' && pluginsHere.value === false ? 'providers' : props.tab,
 )
+// Where there are none, Providers is what shows, so it is what gets chosen and marked.
+watch([pluginsHere, () => props.tab], ([here, tab]) => {
+  if (here === false && tab === 'plugins') emit('update:tab', 'providers')
+})
 const allTabs: readonly { id: SettingsTab; label: string }[] = [
   { id: 'providers', label: 'Providers' },
   { id: 'tools', label: 'Tools' },
@@ -80,7 +105,11 @@ const allTabs: readonly { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'General' },
   { id: 'storage', label: 'Storage' },
 ]
-const tabs = computed(() => allTabs.filter((tab) => tab.id !== 'plugins' || pluginEnabled.value))
+const tabs = computed(() =>
+  allTabs.filter(
+    (tab) => tab.id !== 'plugins' || pluginsHere.value || activeTab.value === 'plugins',
+  ),
+)
 const attentionSignals = useAttentionSignals(client.desktop.attentionPreference)
 const logging = useLogging()
 const approvalSaving = ref(false)
@@ -209,7 +238,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
         :store="props.store"
         :capabilities="props.capabilities"
         :now="props.toolsNow"
-        :plugins-here="pluginEnabled"
+        :plugins-here="pluginsHere === true"
         @add-server="emit('addServer')"
         @open-plugins="openPlugins"
       />
@@ -230,7 +259,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
       role="tabpanel"
       aria-labelledby="settings-tab-plugins"
     >
-      <PluginsSection :client="props.plugins" />
+      <PluginsSection v-if="pluginsHere" :client="props.plugins" />
     </div>
     <div
       v-else-if="activeTab === 'themes'"

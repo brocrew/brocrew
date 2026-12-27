@@ -5,7 +5,6 @@ import type { HostedSession } from './hosted-session'
 import type { QueuedMessage } from '../queued-message'
 import { type TurnOrigin, THE_PERSON_AT_A_WINDOW } from '../turn-origin'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
-import { PREVIEW_CHARS } from '../../../shared/text-budgets'
 import {
   type Caller,
   THE_APP_ITSELF,
@@ -15,6 +14,7 @@ import {
 } from '../conversation-caller'
 import { didIt } from '../../../shared/who-did-it'
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import { headAndItsFiles } from '../send-overflow'
 import type { PieceEndings } from './piece-endings'
 
 interface SendNoticesHost {
@@ -71,8 +71,7 @@ export class SendNotices {
         ...(messageId === null ? {} : { messageId }),
         ...(about === null ? {} : { piece: about.piece, label: about.label }),
         onBehalfOfAPerson,
-        text: words.slice(0, this.host.headOf(words, PREVIEW_CHARS)),
-        ...(words.length > PREVIEW_CHARS ? { clipped: true as const } : {}),
+        ...headAndItsFiles(words, (text, limit) => this.host.headOf(text, limit)),
       })
   }
 

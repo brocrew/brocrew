@@ -8,7 +8,7 @@ export interface ConversationFolder {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { fullTime } from '../lib/clock'
 import {
   useFilesLibrary,
@@ -16,7 +16,7 @@ import {
   type FilesLibraryController,
 } from '../composables/useFilesLibrary'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
-import { useModalDepth } from './OverlayHost.vue'
+import { useSlashToSearch } from '../composables/useSlashToSearch'
 import { fileManagerWord, showName } from '../lib/message-paths'
 import CardEmpty from './CardEmpty.vue'
 import FilesTaskPicker from './FilesTaskPicker.vue'
@@ -53,7 +53,6 @@ async function showFolder(): Promise<void> {
 }
 const picker = ref(false),
   scroller = ref<HTMLElement | null>(null)
-const modalDepth = useModalDepth()
 const groups = computed(() => library?.page.value?.files ?? [])
 const files = computed(() => groups.value.map((group) => group.file))
 const matchingKeeps = computed(
@@ -91,25 +90,10 @@ watch(
     picker.value = false
   },
 )
-function onKey(event: KeyboardEvent): void {
-  if (
-    !props.active ||
-    event.key !== '/' ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.altKey ||
-    modalDepth.value > 0
-  )
-    return
-  const target = event.target
-  if (
-    target instanceof Element &&
-    target.closest('input, textarea, select, [contenteditable=true]')
-  )
-    return
-  event.preventDefault()
-  library?.searchElement.value?.focus()
-}
+useSlashToSearch(
+  () => props.active,
+  () => library?.searchElement.value,
+)
 async function view(value: 'icons' | 'list'): Promise<void> {
   if (library === null) return
   const top = scroller.value?.getBoundingClientRect().top ?? 0
@@ -145,9 +129,7 @@ watch(picker, (open) => {
 onMounted(() => {
   if (props.active) library?.ensure()
   if (scroller.value && library) scroller.value.scrollTop = library.state.scrollTop
-  window.addEventListener('keydown', onKey)
 })
-onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
