@@ -1,13 +1,7 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createRoutingParentIndex } from '../src/main/db/routing-parent-index'
 import { createSessionStore } from '../src/main/db/session-store'
-import { logInfo } from '../src/main/logging/log'
 import { fixtureStoreStatements } from './lib/host-fixture'
-
-vi.mock('../src/main/logging/log', async (original) => ({
-  ...(await original<typeof import('../src/main/logging/log')>()),
-  logInfo: vi.fn(),
-}))
 
 /**
  * After a start, the messages a previous run left waiting are found from the covering index, and
@@ -164,7 +158,14 @@ function settled(ledgers: Record<string, Ledger>, fromTheIndex: boolean) {
   prepared.mockRestore()
   const reads = vi.spyOn(inFull, 'get')
   const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const steps = store.settleStrandedMessagesInSteps(9, new Set(['live']))
+  const search: object[] = []
+  const steps = store.settleStrandedMessagesInSteps(
+    9,
+    new Set(['live']),
+    undefined,
+    undefined,
+    ({ steps, found }) => search.push({ steps, found }),
+  )
   let step = steps.next()
   while (!step.done) {
     step.value()
@@ -175,7 +176,7 @@ function settled(ledgers: Record<string, Ledger>, fromTheIndex: boolean) {
   const written = db
     .prepare('SELECT session_id, ordinal, payload FROM events WHERE rowid > ? ORDER BY rowid')
     .all(before) as { session_id: string; ordinal: number; payload: string }[]
-  return { count: step.value, written, skipped, readInFull: reads.mock.calls.length }
+  return { count: step.value, written, skipped, search, readInFull: reads.mock.calls.length }
 }
 
 it('finds the same messages as the full search, in every kind of conversation', () => {
@@ -226,10 +227,6 @@ it('reads no message in full that has had its ending', () => {
   const light = settled({ 'a-long-one': { rows: [...delivered, queued('last')] } }, true)
   expect(light.count).toBe(1)
   expect(light.readInFull).toBe(1)
-  // Through the log's own door: a plain console line never reaches its file.
-  expect(logInfo).toHaveBeenLastCalledWith(
-    'startup',
-    'looked for messages a previous run left waiting',
-    { ms: expect.any(Number), steps: 2, found: 1 },
-  )
+  // One step reads which conversations there are, and one each of them.
+  expect(light.search).toEqual([{ steps: 2, found: 1 }])
 })
