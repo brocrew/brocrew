@@ -339,7 +339,7 @@ const bars = computed(() => {
 }
 
 .list {
-  padding: var(--space-4) var(--space-5) var(--space-3);
+  padding: var(--space-4) 0 var(--space-3);
 }
 
 .file {
@@ -360,12 +360,12 @@ const bars = computed(() => {
   display: grid;
   width: 100%;
   align-items: center;
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-1);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-soft);
-  gap: var(--space-4);
+  gap: var(--space-2);
   /* The name always keeps some room; beside it the notes wrap. */
   grid-template-columns: 14px 18px minmax(7em, 1fr) minmax(0, auto);
   text-align: left;
