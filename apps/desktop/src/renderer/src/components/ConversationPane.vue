@@ -28,6 +28,7 @@ import { A_COMMAND_HAS_NOT_ANSWERED } from '../lib/session-store'
 import ActivityPill from './ActivityPill.vue'
 import ImageViewer from './ImageViewer.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
+import { provideShownFiles } from '../composables/useShownFiles'
 import WorkflowEntry from './WorkflowEntry.vue'
 import PlanEntry from './PlanEntry.vue'
 import ToolEntry from './ToolEntry.vue'
@@ -316,6 +317,7 @@ if (props.desktopActions !== false) {
 }
 
 const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
+provideShownFiles(props, documentOverlay)
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
