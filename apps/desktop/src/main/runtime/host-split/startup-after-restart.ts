@@ -84,27 +84,14 @@ interface StartupAfterRestartHost {
 }
 
 /** One piece of the repairs after a start. */
-export type StartupStep = () => void | Promise<void>
+export type StartupStep = () => void | Promise<unknown>
 
 /**
  * How long the repair of open questions waits at most for the list a window reads at a start. The
  * list ends or fails by itself, except when its worker hangs. After this long, reading every
  * conversation would have been the quicker way: 20 to 30 seconds at 23 GB.
  */
-const THE_FIRST_LIST_IS_WAITED_FOR_AT_MOST_MS = 30_000
-
-/** Settles once `list` has been read or has failed, or after the longest wait. It never rejects. */
-export function onceTheListIsRead(list: Promise<unknown>): Promise<void> {
-  return new Promise((resolve) => {
-    const longest = setTimeout(resolve, THE_FIRST_LIST_IS_WAITED_FOR_AT_MOST_MS)
-    longest.unref()
-    const done = (): void => {
-      clearTimeout(longest)
-      resolve()
-    }
-    void list.then(done, done)
-  })
-}
+export const THE_FIRST_LIST_IS_WAITED_FOR_AT_MOST_MS = 30_000
 
 /**
  * What the app does once after a start: the deferred startup steps, the wake-ups for what the quit
@@ -191,7 +178,7 @@ export class StartupAfterRestart {
               step = next.value
               this.host.setStartupStep(step)
             }
-            let waitsFor: void | Promise<void>
+            let waitsFor: void | Promise<unknown>
             this.host.setRepairingStartup(true)
             try {
               waitsFor = step()
@@ -200,7 +187,7 @@ export class StartupAfterRestart {
               this.host.setRepairingStartup(false)
             }
             if (waitsFor !== undefined) {
-              waitsFor.then(resolve, reject)
+              waitsFor.then(() => resolve(), reject)
               return
             }
           }

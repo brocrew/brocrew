@@ -614,7 +614,7 @@ import { ServiceStarts } from './host-split/service-starts'
 import { RestartCuts } from './host-split/restart-cuts'
 import {
   StartupAfterRestart,
-  onceTheListIsRead,
+  THE_FIRST_LIST_IS_WAITED_FOR_AT_MOST_MS,
   type StartupStep,
 } from './host-split/startup-after-restart'
 import { ChangeTracking } from './host-split/change-tracking'
@@ -1517,10 +1517,14 @@ export class RuntimeHost implements LiveHost {
         }
         let settled: ReadonlySet<string> | undefined
         // The window's first list says which conversations have nothing open. Reading them all beside
-        // it would keep both waiting for the disk, so this begins once the list has been read.
+        // it would keep both waiting for the disk, so this begins once the list has been read. A host
+        // without a window reader has no such list to wait for.
         yield () => {
-          if (host.windowReads.currentListing() === undefined)
-            return onceTheListIsRead(host.readForWindow(() => undefined, 'listing'))
+          if (deps.windowReader !== undefined && host.windowReads.currentListing() === undefined)
+            return settledWithin(
+              host.readForWindow(() => undefined, 'listing'),
+              THE_FIRST_LIST_IS_WAITED_FOR_AT_MOST_MS,
+            )
         }
         yield () => {
           settled = settledInTheListing()
