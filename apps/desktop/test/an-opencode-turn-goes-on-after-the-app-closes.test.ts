@@ -41,45 +41,67 @@ describe('an OpenCode turn after the app closes', () => {
 
   afterEach(() => models.close())
 
-  const open = () => scratch.host({
-    store: createSessionStore(scratch.db, () => clock++, undefined, theFirstFreeName),
-    statesMoved: () => {},
-    records: (removed ? ['oats'] : ['rye', 'oats']).map((name) => ({
-      id: `opencode:${name}`, provider: 'opencode', name, authMethod: 'api-key',
-      credentialSource: 'provider-api-key', enabled: true, baseUrl,
-    })),
-    turnsTheAppCut: turnsTheAppCutIn(scratch.db),
-    startGapMs: 1,
-    createRuntime: () => new OpencodeRuntime('/opt/opencode', {
-      baseUrl, apiKey: 'fictional-key',
-    }, () => {
-      const program = new ScriptedAcp()
-      programs.push(program)
-      return program
-    }),
-  })
+  const open = () =>
+    scratch.host({
+      store: createSessionStore(scratch.db, () => clock++, undefined, theFirstFreeName),
+      statesMoved: () => {},
+      records: (removed ? ['oats'] : ['rye', 'oats']).map((name) => ({
+        id: `opencode:${name}`,
+        provider: 'opencode',
+        name,
+        authMethod: 'api-key',
+        credentialSource: 'provider-api-key',
+        enabled: true,
+        baseUrl,
+      })),
+      turnsTheAppCut: turnsTheAppCutIn(scratch.db),
+      startGapMs: 1,
+      createRuntime: () =>
+        new OpencodeRuntime(
+          '/opt/opencode',
+          {
+            baseUrl,
+            apiKey: 'fictional-key',
+          },
+          () => {
+            const program = new ScriptedAcp()
+            programs.push(program)
+            return program
+          },
+        ),
+    })
 
-  const prompts = (program: ScriptedAcp) => program.requests.filter(
-    (one) => one.method === 'session/prompt',
-  )
+  const prompts = (program: ScriptedAcp) =>
+    program.requests.filter((one) => one.method === 'session/prompt')
 
   it.each([
-    ['quit', false, 'kept'], ['quit', true, 'kept'],
-    ['crash', false, 'kept'], ['crash', true, 'kept'],
-    ['quit', true, 'removed'], ['quit', true, 'moved'],
+    ['quit', false, 'kept'],
+    ['quit', true, 'kept'],
+    ['crash', false, 'kept'],
+    ['crash', true, 'kept'],
+    ['quit', true, 'removed'],
+    ['quit', true, 'moved'],
   ] as const)(
     'after a %s, waiting message: %s, connection: %s',
     async (how, waiting, connection) => {
       const host = open()
-      const { sessionId: id } = await host.createSession({
-        provider: 'opencode', connectionId: 'opencode:rye', model: 'small-model',
-        profileId: 'default', cwd: scratch.dir, approvalMode: 'auto',
-      }, window)
+      const { sessionId: id } = await host.createSession(
+        {
+          provider: 'opencode',
+          connectionId: 'opencode:rye',
+          model: 'small-model',
+          profileId: 'default',
+          cwd: scratch.dir,
+          approvalMode: 'auto',
+        },
+        window,
+      )
       await host.send(id, 'Count the rye.', window)
       const first = programs[0]!
       await expect.poll(() => prompts(first).length).toBe(1)
       first.update({
-        sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Counting' },
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Counting' },
       })
       await expect.poll(() => scratch.store.theOpenTurn(id)).not.toBeNull()
       if (how === 'crash') {
@@ -101,17 +123,20 @@ describe('an OpenCode turn after the app closes', () => {
       const reopened = open()
       await reopened.listConversations()
       if (connection === 'removed') {
-        await expect.poll(() => typeof turnsTheAppCutIn(scratch.db).read().cuts[id]?.state)
+        await expect
+          .poll(() => typeof turnsTheAppCutIn(scratch.db).read().cuts[id]?.state)
           .toBe('object')
         expect(programs).toHaveLength(1)
         expect(scratch.store.connectionOf(id)).toBe('opencode:rye')
         expect(scratch.store.messagesWaitingIn(id)).toHaveLength(1)
         return
       }
-      await expect.poll(() => ({
-        programs: programs.length,
-        cut: turnsTheAppCutIn(scratch.db).read().cuts[id]?.state,
-      })).toMatchObject({ programs: 2 })
+      await expect
+        .poll(() => ({
+          programs: programs.length,
+          cut: turnsTheAppCutIn(scratch.db).read().cuts[id]?.state,
+        }))
+        .toMatchObject({ programs: 2 })
       const second = programs[1]!
       await expect.poll(() => prompts(second).length).toBe(1)
       second.prompt!.resolve({ stopReason: 'end_turn' })
@@ -122,9 +147,11 @@ describe('an OpenCode turn after the app closes', () => {
         expect(words.join('\n')).toContain('Then count the oats.')
         expect(words.join('\n').split('Then count the oats.')).toHaveLength(2)
       }
-      expect(scratch.store.events(id).filter(({ event }) =>
-        event.type === 'user_turn' && event.text === 'Count the rye.',
-      )).toHaveLength(1)
+      expect(
+        scratch.store
+          .events(id)
+          .filter(({ event }) => event.type === 'user_turn' && event.text === 'Count the rye.'),
+      ).toHaveLength(1)
       expect(scratch.store.connectionOf(id)).toBe(
         connection === 'moved' ? 'opencode:oats' : 'opencode:rye',
       )
