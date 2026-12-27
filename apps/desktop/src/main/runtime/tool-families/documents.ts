@@ -342,6 +342,9 @@ export const pathSaid = (path: string): string =>
       )
     : path
 
+/** What an agent hears that takes a document of the person's Files, or any file, for a kept one. */
+const THAT_IS_A_PATH = 'That is a file path, not a resource id. Open it with your own file tools.'
+
 export function createReadDocumentTool(
   host: Pick<AgentToolHost, 'readResource'>,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
@@ -363,7 +366,8 @@ export function createReadDocumentTool(
       if (fieldRefusal !== null) return fieldRefusal
       const read = host.readResource(resource)
       if (!read.ok) {
-        return answer({ ...read.refusal }, `refused (${read.refusal.rail}): ${read.refusal.reason}`)
+        const reason = /[/\\]/.test(resource) ? THAT_IS_A_PATH : read.refusal.reason
+        return answer({ ...read.refusal, reason }, `refused (${read.refusal.rail}): ${reason}`)
       }
       const content = read.content
       return answer(

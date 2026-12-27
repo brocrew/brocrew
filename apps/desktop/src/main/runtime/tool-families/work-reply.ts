@@ -229,7 +229,7 @@ export function replyFields() {
       .string()
       .optional()
       .describe(
-        "The main result document's path, also listed in resources. Leave it out to hand back files without naming a main document.",
+        "The main file's path, also listed in resources. Leave it out to hand back files without naming a main one.",
       ),
     needs_user_action: z
       .boolean()

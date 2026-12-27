@@ -20,6 +20,13 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { personDocumentsIn } from '../src/main/database/sqlite/workspace/person-documents'
 import { documentsThere } from '../src/main/remote-server/documents-there'
 import { PersonDocuments, type DocumentServer } from '../src/main/runtime/person-documents'
+import { refuseResource } from '../src/main/resources/resources'
+import { createReadDocumentTool } from '../src/main/runtime/tool-families/documents'
+import { readerFields } from '../src/main/runtime/tool-families/reader-inputs'
+import {
+  createAddDocumentTool,
+  createFindDocumentsTool,
+} from '../src/main/runtime/tool-families/person-documents'
 
 const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.meta.url))
 const PNG = Buffer.from(
@@ -336,5 +343,59 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     expect(await documents.add('bread', name)).toEqual({ did: 'added', title: 'Odd' })
     expect(await documents.add('bread', 'a\nb.md')).toMatchObject({ did: 'not-added' })
     expect(existsSync(join(there, 'made'))).toBe(false)
+  })
+})
+
+describe('what agents are told', () => {
+  const said = async (conversation: string, tool: 'add' | 'find', args: Record<string, unknown>) =>
+    (
+      await (tool === 'add' ? createAddDocumentTool : createFindDocumentsTool)(
+        { personDocuments: documents },
+        conversation,
+      ).call(args)
+    ).text
+
+  it('says what became of a document, and where the ones there are', async () => {
+    const path = write(shop, 'progress.md', '# Website progress\n')
+    expect(await said('site', 'find', {})).toBe('No documents found.')
+    expect(await said('site', 'add', { path })).toBe('Added to Files: Website progress.')
+    expect(await said('menu', 'add', { path })).toBe(
+      'Already in Files: Website progress. Edit that file.',
+    )
+    expect(await said('menu', 'find', { words: 'PROGRESS web' })).toBe(`Website progress — ${path}`)
+    expect(await said('menu', 'find', { words: 'prices' })).toBe('No documents found.')
+    expect(await said('site', 'add', { path: 'none.md' })).toBe(
+      `refused (resource-unreadable): There is no file at ${join(shop, 'none.md')}, so nothing was added. Save it first, or check the path.`,
+    )
+  })
+
+  it.each(['/srv/shop/progress.md', 'C:\\shop\\progress.md'])(
+    'says that a path is not what read_document takes: %s',
+    async (path) => {
+      const { readerInputs, readerFieldRefusal } = readerFields()
+      const refusal = refuseResource('no-such-resource', { resource: path })
+      const reading = createReadDocumentTool(
+        { readResource: () => ({ ok: false, refusal }) },
+        readerInputs,
+        readerFieldRefusal,
+      )
+      expect((await reading.call({ resource: path })).text).toBe(
+        'refused (no-such-resource): That is a file path, not a resource id. Open it with your own file tools.',
+      )
+      expect((await reading.call({ resource: 'res_none' })).text).toContain('check the id')
+    },
+  )
+
+  it.skipIf(process.platform === 'win32')('names the machine when it is another one', async () => {
+    const here = write(shop, 'progress.md', '# Website progress\n', 2)
+    const list = write(there, 'list.md', '# Baking list\n', 1)
+    await documents.add('site', here)
+    await documents.add('bread', list)
+    expect(await said('site', 'find', {})).toBe(
+      `Website progress — ${here}\nBaking list — Oven: ${list}`,
+    )
+    expect(await said('rolls', 'find', {})).toBe(
+      `Website progress — the person's computer: ${here}\nBaking list — ${list}`,
+    )
   })
 })

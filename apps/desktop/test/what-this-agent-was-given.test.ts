@@ -282,7 +282,7 @@ describe('what an agent was given', () => {
       Date.now(),
     )
     const read = await host.whatThisAgentWasGiven(ordinary)
-    expect(read.tools.list).toHaveLength(36)
+    expect(read.tools.list).toHaveLength(38)
     const offered = read.tools.list.map((tool) => tool.name)
     expect(offered).toContain('write_agent_rules')
     expect(offered).toContain('compact_agent')
@@ -304,7 +304,7 @@ describe('what an agent was given', () => {
         .mockImplementation((asked) => (asked === id ? { ...row, profileId } : null))
       try {
         const read = await host.whatThisAgentWasGiven(id)
-        expect(read.tools.list).toHaveLength(36)
+        expect(read.tools.list).toHaveLength(38)
         expect(read.tools.list.map((tool) => tool.name)).toEqual(
           expect.arrayContaining(['read_agent_rules', 'propose_agent_rules', 'write_agent_rules']),
         )

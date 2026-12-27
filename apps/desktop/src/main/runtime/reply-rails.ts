@@ -111,7 +111,7 @@ export interface ReplyRefusal {
 
 const REPLY_SENTENCES: Readonly<Record<ReplyRail, string>> = {
   'result-document-not-returned':
-    'The main result document must be a Markdown file or page listed in resources. Nothing was recorded.',
+    'The main file must be a Markdown file or page listed in resources. Nothing was recorded.',
   'no-piece-by-that-name':
     'you hold no open piece by that name, so nothing was recorded. list_tasks names the pieces you hold, by label, and only one it names can be replied to; sending that name again will never succeed.',
   'a-person-gave-that-piece':

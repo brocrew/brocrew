@@ -29,6 +29,7 @@ import {
   createListSchedulesTool,
   createScheduleWorkTool,
 } from './tool-families/scheduled-work'
+import { createAddDocumentTool, createFindDocumentsTool } from './tool-families/person-documents'
 import {
   createCompactAgentTool,
   createInterruptAgentTool,
@@ -217,6 +218,8 @@ export function agentToolsFor(
       createScheduleWorkTool(host, by),
       createListSchedulesTool(host, by),
       createCancelScheduleTool(host, by),
+      createAddDocumentTool(host, me),
+      createFindDocumentsTool(host, me),
     ].map((definition) => {
       const tool = recordsWhatItRefused(definition)
       if (
