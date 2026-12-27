@@ -718,10 +718,12 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
         type="button"
         class="jump-latest"
         data-cy="jump-to-latest"
+        aria-label="Jump to latest"
+        title="Jump to latest"
         :disabled="jumping"
         @click="jumpBack()"
       >
-        Jump to latest
+        <svg class="icon" aria-hidden="true"><use href="#i-up" /></svg>
       </button>
     </div>
 
@@ -735,14 +737,16 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
 .stream[data-touch] {
   --transcript-message-display: block;
   --transcript-avatar-display: none;
-  padding: var(--space-4);
+  --edge: var(--space-4);
+  padding: var(--edge);
 }
 
 /* Break long paths and identifiers inside the transcript, not the whole window. */
 .stream {
+  --edge: var(--space-12);
   min-height: 0;
   flex: 1;
-  padding: var(--space-12);
+  padding: var(--edge);
   overflow: auto;
   overflow-wrap: anywhere;
   scrollbar-color: var(--scrollbar-thumb) transparent;
@@ -835,13 +839,15 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
   font-size: var(--type-caption);
 }
 
+/* In the corner above the end of the scroll bar, out in the padding, where no text runs. */
 .behind {
   position: sticky;
   z-index: 1;
-  bottom: 0;
+  bottom: calc(var(--space-2) - var(--edge));
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
+  margin-right: calc(-1 * var(--edge));
   padding-top: var(--space-4);
   gap: var(--space-2);
 }
@@ -859,20 +865,28 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
 }
 
 .jump-latest {
-  padding: var(--space-2) var(--space-5);
+  display: grid;
+  width: var(--space-12);
+  height: var(--space-12);
+  place-items: center;
+  padding: 0;
   border: var(--border-width) solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--panel-2);
   color: var(--text-soft);
   box-shadow: var(--shadow-float);
   cursor: pointer;
-  font-size: var(--type-caption);
+}
+
+.jump-latest .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  transform: rotate(180deg);
 }
 
 .stream[data-touch] .jump-latest {
-  min-height: 44px;
-  padding-inline: var(--space-7);
-  font-size: var(--type-small);
+  width: 44px;
+  height: 44px;
 }
 
 .jump-latest:hover {

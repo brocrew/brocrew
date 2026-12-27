@@ -129,7 +129,7 @@ describe('a window that has left the tail offers a way back (313 §1)', () => {
     // screen, because `behind` was 0 and always would be.
     expect(s.jump(), 'a window off the tail has no way back to it').not.toBeNull()
     // ⚑ And the label works without a count — it is a control, not a notification.
-    expect(s.jump()!.textContent?.trim()).toBe('Jump to latest')
+    expect(s.jump()!.getAttribute('aria-label')).toBe('Jump to latest')
 
     // ⚠️ The paired POSITIVE for the negative below (193): the same element, in the same mount,
     // proven present a line ago — so "absent at the tail" is a statement about a control that
@@ -196,7 +196,7 @@ describe('a window that has left the tail offers a way back (313 §1)', () => {
     // messages"* and climbed as an agent thought. ⚑ The view is no longer handed that count, and the
     // label is the control's name and nothing else.
     const s = stranded({ atTail: false, hasOlder: false })
-    expect(s.jump()!.textContent?.trim()).toBe('Jump to latest')
+    expect(s.jump()!.getAttribute('aria-label')).toBe('Jump to latest')
   })
 })
 

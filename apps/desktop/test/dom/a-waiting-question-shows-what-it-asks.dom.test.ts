@@ -87,7 +87,7 @@ it.each([
   await asks(codexs)
   for (const part of ['permission-top', 'permission-detail', 'permission-allow'])
     expect(shows(m.q(part)), part).toBe(1)
-  expect(m.host.textContent).not.toContain('Jump to latest')
+  expect(m.host.querySelector('[data-cy="jump-to-latest"]')).toBeNull()
 })
 
 it('one that fits rests at the end, as before', async () => {
@@ -136,7 +136,7 @@ it('something new under a waiting question: who rests at it stays, who has gone 
   applyEvent(talk.transcript, says('And another one. '.repeat(40)))
   await settles()
   expect(fromEnd()).toBeLessThanOrEqual(1)
-  expect(m.host.textContent).not.toContain('Jump to latest')
+  expect(m.host.querySelector('[data-cy="jump-to-latest"]')).toBeNull()
 })
 
 it('new text right after the question does not move Approve', async () => {
