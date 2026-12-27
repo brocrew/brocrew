@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { defineComponent, h, nextTick, shallowRef } from 'vue'
+import { defineComponent, h, nextTick, ref, shallowRef } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import {
   createFilesLibrary,
@@ -23,14 +23,9 @@ afterEach(() => {
   screenFacts().update({ cardFiles: null })
 })
 
-const FOREST = viewOf([
-  conv('brobot', null),
-  conv('sess_ada', 'brobot'),
-  task('sess_ada', 'work_1', 'W1.1', 'Read the plan', 'brobot'),
-])
-
-async function pane(read?: LibraryApi, narrow = false) {
-  const width = narrow ? 390 : 1180
+/** `taken` is the width of what stands beside the conversation. */
+async function pane(read?: LibraryApi, width = 1180, taken = 0) {
+  const beside = ref(taken)
   await page.viewport(width, 880)
   screenFacts().update({
     treeFiles: {
@@ -54,7 +49,7 @@ async function pane(read?: LibraryApi, narrow = false) {
       provideFilesLibrary(library)
       return () =>
         h('div', { style: 'display:flex;flex:1;min-width:0;min-height:0' }, [
-          ...(narrow ? [h('aside', { style: 'width:64px;flex:none' })] : []),
+          h('aside', { style: `width:${beside.value}px;flex:none` }),
           h(
             ConversationPane,
             paneProps({
@@ -82,6 +77,7 @@ async function pane(read?: LibraryApi, narrow = false) {
   library.reset()
   return {
     m,
+    beside,
     selected,
     shown,
     get library() {
@@ -92,7 +88,7 @@ async function pane(read?: LibraryApi, narrow = false) {
 }
 
 it('fits two icon columns and readable wrapping filters beside the collapsed rail at 390px', async () => {
-  const { m } = await pane(undefined, true)
+  const { m } = await pane(undefined, 390, 64)
   await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
   const files = m.all('library-file'),
     first = files[0]!.getBoundingClientRect(),
@@ -104,8 +100,57 @@ it('fits two icon columns and readable wrapping filters beside the collapsed rai
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
 })
 
-it('preserves library filters, loaded files, view and a pinned conversation across tab changes', async () => {
-  const { m, library, selected } = await pane()
+it('goes by the room it has in a wide window, and keeps the search and the cursor', async () => {
+  const { m, beside, library } = await pane(undefined, 1600, 796)
+  await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
+  const field = m.q('files-search') as HTMLInputElement
+  const search = () => field.closest('.search')!.getBoundingClientRect()
+  const page = m.q('conversation-files')
+  expect(search().width).toBe(804 - 2 * 22 - 2 * 16)
+
+  field.focus()
+  library.state.query = 'report'
+  await nextTick()
+  field.setSelectionRange(2, 4)
+  beside.value = 1040
+  await nextTick()
+  expect(page.getBoundingClientRect().width).toBe(560)
+  expect(search().width).toBe(560 - 2 * 16)
+  expect(page.scrollWidth).toBeLessThanOrEqual(560)
+  const buttons = [...page.querySelectorAll('header button, header select')]
+  for (const one of buttons) {
+    const box = one.getBoundingClientRect()
+    expect(box.right).toBeLessThanOrEqual(search().right)
+    expect(box.top >= search().bottom || box.bottom <= search().top).toBe(true)
+  }
+  expect(m.q('files-search')).toBe(field)
+  expect(document.activeElement).toBe(field)
+  expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(['report', 2, 4])
+})
+
+it('draws no zero count before the first complete worker reading', async () => {
+  let resolve!: (result: FilesLibraryResult) => void
+  const fixture = filesLibraryReplies()
+  const { m } = await pane(
+    () =>
+      new Promise<FilesLibraryResult>((done) => {
+        resolve = done
+      }),
+  )
+  expect(m.all('main-tab-files-count')).toHaveLength(0)
+  expect(m.all('files-empty')).toHaveLength(0)
+  resolve(
+    await fixture.read({
+      operation: 'query',
+      query: { scope: { type: 'workspace' }, query: '', kind: 'all', role: 'all', sort: 'newest' },
+    }),
+  )
+  await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
+  expect(m.q('main-tab-files-count').textContent).toContain('16')
+})
+
+it('preserves library filters, loaded files, view and a pinned conversation across rail and tab changes', async () => {
+  const { m, library, shown, selected } = await pane()
   await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
   m.q('files-scope-conversation').click()
   await vi.waitFor(() => expect(library.page.value?.totalFiles).toBe(11))
