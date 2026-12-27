@@ -270,7 +270,6 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       await executeRuntimeCommand(host, window, {
         kind: 'createAgent',
         slug: 'worker',
-        displayName: null,
         provider: null,
       })
       await expect(
@@ -470,7 +469,6 @@ describe('419 · creating an agent, and the provider it runs on', () => {
         executeRuntimeCommand(host, sink, {
           kind: 'createAgent',
           slug,
-          displayName: null,
           provider: null,
         })
       expect(await create('person-made', window)).toMatchObject({ createdBy: { by: 'a-person' } })
