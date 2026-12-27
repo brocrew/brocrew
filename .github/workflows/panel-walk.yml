@@ -1,0 +1,30 @@
+name: The right panel, on Linux
+on: { push: { branches: [scratch-right-panel-walk] } }
+permissions: { contents: read }
+env: { BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1', WALK_OUT: '${{ github.workspace }}/walk-out' }
+jobs:
+  keys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - run: |
+          (sudo apt-get update -qq; sudo apt-get install -y -qq xvfb xdotool openbox) 2>&1 | tail -1 &
+          pnpm install --frozen-lockfile 2>&1 | tail -1; pnpm --filter @brobot2/desktop run build 2>&1 | tail -1
+          version=$(node -p "require('./apps/desktop/src/main/providers/claude/claude-code-tested.json').newest"); npm install --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund "@anthropic-ai/claude-code@$version" 2>&1 | tail -1
+          wait; sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: |
+          export CLAUDE_PROGRAM="$RUNNER_TEMP/claude-code/node_modules/.bin/claude"
+          # the real services and their sign-in pages cannot be reached
+          H='auth.openai.com api.openai.com chatgpt.com openai.com platform.openai.com api.anthropic.com claude.ai claude.com platform.claude.com console.anthropic.com'
+          printf '127.0.0.1 %s\n::1 %s\n' "$H" "$H" | sudo tee -a /etc/hosts > /dev/null
+          for h in $H; do if curl -sk -m 4 -o /dev/null "https://$h/" || curl -s -m 4 -o /dev/null "http://$h/"; then echo "$h CAN BE REACHED, so nothing is started"; exit 9; fi; done; echo 'no provider can be reached'
+          export WALK_SEEN=1 WALK_NAME=claude WALK_APPDIR="$PWD/apps/desktop" WALK_NEW="$PWD/apps/desktop/node_modules/electron/dist/electron"
+          xvfb-run -a -s '-screen 0 1920x1200x24' bash -c 'openbox & sleep 1; node apps/desktop/smoke/walk/panel.mjs claude'
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: page-mac, path: walk-out, retention-days: 5 }

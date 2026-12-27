@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The bakery’s first month</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f6f4ef; color: #2c2a26; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 24px; }
+  h1 { font-size: 26px; margin: 0 0 4px; } .sub { color: #77716a; margin: 0 0 20px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .card { background: #fff; border-radius: 10px; padding: 14px 16px; } .card b { display: block; font-size: 24px; color: #a4501f; }
+  .panel { background: #fff; border-radius: 10px; padding: 16px; margin-top: 16px; }
+  .tabs button { font: inherit; border: 0; background: none; padding: 6px 12px; border-radius: 6px; }
+  .tabs button[aria-selected=true] { background: #a4501f; color: #fff; }
+  table { width: 100%; border-collapse: collapse; } td { padding: 6px 4px; border-bottom: 1px solid #eee7dc; } td:last-child { text-align: right; }
+  canvas { width: 100%; height: 200px; }
+</style>
+</head>
+<body><main>
+  <h1>The bakery’s first month</h1><p class="sub">A made-up report for a made-up bakery</p>
+  <div class="cards"><div class="card">Loaves sold<b>1,240</b></div><div class="card">Best day<b>Saturday</b></div><div class="card">Most liked<b>Rye</b></div></div>
+  <div class="panel"><strong>Loaves a day</strong><canvas id="chart" width="1400" height="400"></canvas></div>
+  <div class="panel"><div class="tabs" id="tabs"></div><div id="tab"></div></div>
+</main>
+<script>
+  const days = [32, 28, 35, 41, 52, 78, 60, 34, 30, 39, 44, 55, 84, 63]
+  const c = document.getElementById('chart').getContext('2d')
+  days.forEach((n, i) => { c.fillStyle = i % 7 === 5 ? '#a4501f' : '#dba37f'; c.fillRect(20 + i * 98, 390 - n * 4.3, 70, n * 4.3) })
+  const tabs = { Bread: [['Rye', 410], ['Spelt', 320], ['White', 290]], Cakes: [['Cheesecake', 96], ['Apple', 74]], 'Next month': [['Open on Sundays', 'from 8'], ['New oven', 'week 2']] }
+  const show = (name) => {
+    document.getElementById('tabs').innerHTML = Object.keys(tabs).map((t) => `<button aria-selected="${t === name}">${t}</button>`).join('')
+    document.getElementById('tab').innerHTML = `<table>${tabs[name].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`
+    document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => show(b.textContent)))
+  }
+  show('Bread')
+</script>
+</body></html>
