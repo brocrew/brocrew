@@ -523,7 +523,10 @@ it('focuses the exact approval named by a desktop notification', async () => {
     {
       needsYou: [neighbor, wanted],
       clock: NOW,
-      nativeDestination: { kind: 'approval', conversation: 'second', id: 'approval' },
+      nativeDestination: [
+        { kind: 'approval', conversation: 'settled', id: 'approval' },
+        { kind: 'approval', conversation: 'second', id: 'approval' },
+      ],
     },
     { width: 1180, height: 900 },
   )

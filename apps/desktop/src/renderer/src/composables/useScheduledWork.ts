@@ -20,7 +20,7 @@ export interface ScheduledWork {
   readonly rows: ShallowRef<readonly ScheduledWorkRow[] | null>
   /** The last read failed. */
   readonly failed: ShallowRef<boolean>
-  refresh(): Promise<void>
+  refresh(): Promise<boolean>
   cancel(id: string, reason: string): Promise<boolean>
   dismiss(id: string, dueAt: number): Promise<boolean>
 }
@@ -83,16 +83,18 @@ function scheduledWorkOver(
   }
 
   // Async so a client that throws as it is called fails the read like one that rejects.
-  async function refresh(): Promise<void> {
+  async function refresh(): Promise<boolean> {
     const asked = ++reads
     try {
       const list = await client.readScheduledWork()
-      if (asked !== reads) return
+      if (asked !== reads) return false
       rows.value = list
       failed.value = false
       claimToasts(list)
+      return true
     } catch {
       if (asked === reads) failed.value = true
+      return false
     }
   }
 

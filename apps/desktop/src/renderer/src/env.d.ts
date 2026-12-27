@@ -115,7 +115,9 @@ declare global {
        */
       pasteImage: (input?: { cwd?: string }) => Promise<DroppedPathVerdict>
       claimDesktopReminderToast: (occurrence: ScheduledOccurrence) => Promise<boolean>
-      onDesktopAttention: (listener: (target: DesktopAttentionTarget) => void) => () => void
+      onDesktopAttention: (
+        listener: (targets: readonly DesktopAttentionTarget[]) => void,
+      ) => () => void
       onNavigate: (listener: (direction: 'back' | 'forward') => void) => () => void
       /**
        * 🔴 **The app is closing** (271 §2) — subscribe, and unsubscribe with the returned function.
