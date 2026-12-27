@@ -1,6 +1,6 @@
-import { afterEach, expect, it } from 'vitest'
-import { nextTick } from 'vue'
+import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
+import { nextTick } from 'vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import { META, mount, unmountAll } from './harness'
 
@@ -209,6 +209,40 @@ it('trims the desktop header from 800 px while keeping its provider and focused 
     expect(getComputedStyle(header).paddingTop).toBe('20px')
     expect(document.activeElement).toBe(action)
     expect(shown.q('provider-chip')).toBe(provider)
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
+
+it.each([
+  [860, 560],
+  [1320, 1020],
+])('keeps rename and Check again pressable at a window width of %i px', async (width, room) => {
+  await page.viewport(width, 840)
+  try {
+    const onCheckStatus = vi.fn()
+    const shown = mount(
+      SessionHeader,
+      {
+        session: { ...META, liveness: { state: 'disconnected', since: 0 } },
+        status: 'idle',
+        fallbackTitle: 'Bakery opening hours, delivery collection and the weekend menu',
+        rename: async () => ({ ok: true as const }),
+        onCheckStatus,
+      },
+      { width: room, height: 250 },
+    )
+    shown.host.style.flexDirection = 'column'
+    await nextTick()
+
+    const rename = shown.q('conversation-title-rename')
+    const retry = page.getByRole('button', { name: 'Check again', exact: true })
+    const name = rename.getBoundingClientRect()
+    const button = retry.element().getBoundingClientRect()
+    expect(name.bottom).toBeLessThanOrEqual(button.top)
+    expect(rename.contains(document.elementFromPoint(name.left + 8, name.bottom - 2))).toBe(true)
+    await retry.click()
+    expect(onCheckStatus).toHaveBeenCalledOnce()
   } finally {
     await page.viewport(1200, 808)
   }
