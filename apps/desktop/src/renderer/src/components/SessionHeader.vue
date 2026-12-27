@@ -517,6 +517,9 @@ const panelToggleName = computed(() =>
   }
 }
 .session-header {
+  /* Inline size containment needs a width even when this header is a flex child. */
+  box-sizing: border-box;
+  width: 100%;
   container-type: inline-size;
   display: grid;
   height: auto;
