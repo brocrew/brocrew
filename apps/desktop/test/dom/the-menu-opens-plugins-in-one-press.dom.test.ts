@@ -56,7 +56,8 @@ it('Plugins stands between Team and Settings, and the keyboard opens the Setting
   await expect.poll(tab).toBe('Plugins')
   expect(m.all('plugins-section')).toHaveLength(1)
   expect(marked()).toEqual(['rail-plugins'])
-  expect(document.activeElement).toBe(plugins)
+  // The keyboard goes along, to the tab that says where one is.
+  await expect.poll(() => document.activeElement).toBe(m.q('settings-tab-plugins'))
 })
 
 it('only one of the two is marked, whichever way the tab was reached, and Settings leaves Plugins', async () => {
