@@ -33,6 +33,7 @@ const componentFiles = (names) =>
   `^apps/desktop/src/renderer/src/components/(${names.join('|')})\\.vue$`
 const pages = componentFiles([
   'ConversationPane',
+  'FilesPage',
   'LinkedHistory',
   'NewConversation',
   'ReadingPane',
@@ -68,11 +69,13 @@ const smallComponents = componentFiles([
   'PathsInText',
   'PrintedText',
   'ProgressBar',
+  'SavedPage',
   'SearchBox',
   'SegmentedControl',
   'SheetHistoryButton',
   'SheetShell',
   'SheetTab',
+  'TabStrip',
   'TitledSheet',
 ])
 
