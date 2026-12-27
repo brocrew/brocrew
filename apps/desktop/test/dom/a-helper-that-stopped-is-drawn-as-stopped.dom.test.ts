@@ -10,6 +10,8 @@ import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import PersonsQueue from '../../src/renderer/src/components/PersonsQueue.vue'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
+// The piece's label is a link, which has its look from the window around the conversation.
+import '../../src/renderer/src/components/MessageLinks.vue'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { clockTime } from '../../src/shared/clock'
 import type { StoppedPiece } from '../../src/shared/agent-state-contracts'
