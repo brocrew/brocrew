@@ -1869,6 +1869,7 @@ export class RuntimeHost implements LiveHost {
     markTheCutTurn: (...args) => this.restartCuts.markTheCutTurn(...args),
     moveTheCut: (conversation, state) => this.restartCuts.moveTheCut(conversation, state),
     now: () => this.now(),
+    personQueueMoved: () => this.theWorldMoved('persons'),
     publishOurs: (session, event) => this.publishOurs(session, event),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
@@ -5194,6 +5195,7 @@ export class RuntimeHost implements LiveHost {
       this.wakeUpArming.theWordsAboutItsJobsWereSent(conversation),
     theContinuationWasSent: (session, noticeId) =>
       this.cutTurnContinuations.theContinuationWasSent(session, noticeId),
+    aContinuationWasNotTaken: (batch) => this.cutTurnContinuations.aContinuationWasNotTaken(batch),
     acceptedWithoutReceipt: () => this.acceptedWithoutReceipt,
     askRecording: () => this.askRecording,
     heldQueue: () => this.heldQueue,
