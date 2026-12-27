@@ -72,6 +72,15 @@ it('an explicit Claude sign-in probe reaches the existing probe with its cancell
   expect(probeLogin).toHaveBeenCalledExactlyOnceWith(signal)
 })
 
+it('only a connection on the sign-in is asked which account it is, never one on a key', async () => {
+  const whoseLogin = vi.fn(async () => 'a fingerprint')
+  const auth = claudeAuth(paths, { whoseLogin })
+  const { signal } = new AbortController()
+  expect(await auth.whoseLogin!(signal, connection('claude', 'sign-in'))).toBe('a fingerprint')
+  expect(await auth.whoseLogin!(signal, connection('claude', 'api-key'))).toBeNull()
+  expect(whoseLogin).toHaveBeenCalledExactlyOnceWith(signal)
+})
+
 for (const method of ['check', 'probe'] as const) {
   it(`an explicit Claude sign-in ${method} ignores an unreadable saved key`, async () => {
     vi.spyOn(claude, 'defaultKeychainReaderForALaunch').mockResolvedValue(null)

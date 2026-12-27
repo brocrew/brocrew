@@ -5,6 +5,7 @@ import type { RowsUnread } from '../../../shared/rows-unread'
 import { theStoppedWork } from '../reply-rails'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import { clockTimeFrom } from '../../../shared/clock'
+import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import { type WakeAdmissionPlan } from '../../../shared/schedule-wake-admission'
 import { type CutKind } from '../../turns-the-app-cut-file'
 import {
@@ -80,6 +81,19 @@ export function backgroundStoppedOutOfReachText(stopped: readonly string[]): str
   return (
     `While BroCrew was not connected to your server, your background work there stopped: ` +
     `${theStoppedWork(stopped)}. Start it again if it’s still needed.`
+  )
+}
+
+/** What a conversation is told once a person moved it off the account it had before. */
+export function movedToTheCurrentAccountText(
+  provider: Provider,
+  stopped: readonly string[],
+): string {
+  const work = stopped.length === 0 ? '' : `: ${theStoppedWork(stopped)}`
+  return (
+    `The person moved you to the ${PROVIDER_NAME[provider]} account in use now. That stopped your ` +
+    `background work, finished or not${work}. Check where it stands, and start it again if it’s ` +
+    'still needed.'
   )
 }
 
