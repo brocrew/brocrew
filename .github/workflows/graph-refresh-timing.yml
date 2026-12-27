@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 4
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop
       - name: Check both Graphs and the explicit scope change
@@ -30,7 +30,7 @@ jobs:
           python3 "$kit/trace.py"
           sed -i "s/if (process.platform === 'win32') return claudeCredentialsFileReader/if (process.platform !== 'darwin') return claudeCredentialsFileReader/" packages/runtime/src/claude/auth.ts
           test "$(grep -c "!== 'darwin') return claudeCredentialsFileReader" packages/runtime/src/claude/auth.ts)" = 2
-          candidate=$(git rev-parse HEAD^)
+          candidate=0918257603cd8f1c3adb546a5db79db70ea2927c
           base=$(git rev-parse "$candidate^")
           bash "$kit/walk.sh" "$kit" "$GITHUB_WORKSPACE" "$scratch" "$base" "$candidate"
       - name: Summarize the worker and user waits

@@ -2,6 +2,7 @@ import { mkdirSync, statfsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { openDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
+import { createRoutingParentIndex } from '../../src/main/db/routing-parent-index'
 import { seedWindowWorkspacePieces } from './fictional-pieces'
 
 const [root, repo] = process.argv.slice(2)
@@ -18,6 +19,9 @@ try {
   // Only the disposable seed uses this mode. The app opens the finished ledger in WAL mode.
   db.pragma('journal_mode = DELETE')
   db.pragma('synchronous = OFF')
+  // Each copy starts warm with the same indexes as a workspace that has opened before.
+  // Build them on the empty seed before inserting events, using the normal production definitions.
+  createRoutingParentIndex(db, (line) => { throw new Error(line) }, console.log)
   const stats = seedWindowWorkspacePieces(db, root, {
     conversations: 1960, turnsPerConversation: 59, deltas: 80, pieces: 20,
   }, fullPayloads)
