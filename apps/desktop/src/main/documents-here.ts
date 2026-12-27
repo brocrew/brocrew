@@ -35,6 +35,11 @@ const notThere = (error: unknown): Exclude<Looked, Standing> =>
     ? 'gone'
     : { why: errorMessage(error) }
 
+/** A mounted drive can leave a file lookup waiting inside the OS. */
+const LOOK_LIMIT_MS = 1_000
+const LOOKS_AT_ONCE = 16
+const LOOK_TIMED_OUT = { why: 'It could not be looked at just now.' }
+
 /** The file's own full path. A link in the last place is kept: it is the name that was given. */
 async function fullPathOf(path: string): Promise<string> {
   const full = resolve(path)
@@ -58,10 +63,40 @@ async function look(path: string): Promise<Looked> {
   }
 }
 
+// A timeout does not cancel stat. Reuse the answer until that native lookup actually ends.
+const looking = new Map<string, Promise<Looked>>()
+
+function lookInTime(path: string): Promise<Looked> {
+  const pending = looking.get(path)
+  if (pending !== undefined) return pending
+  let timer: NodeJS.Timeout | undefined
+  const deadline = new Promise<Looked>((answer) => {
+    timer = setTimeout(answer, LOOK_LIMIT_MS, LOOK_TIMED_OUT).unref()
+  })
+  const lookup = look(path).finally(() => {
+    clearTimeout(timer)
+    looking.delete(path)
+  })
+  const answer = Promise.race([lookup, deadline])
+  looking.set(path, answer)
+  return answer
+}
+
 export const documentsHere: DocumentPlace = {
-  look: (paths) => Promise.all(paths.map(look)),
+  async look(paths) {
+    const found = new Array<Looked>(paths.length)
+    let next = 0
+    async function takeLooks() {
+      while (next < paths.length) {
+        const index = next++
+        found[index] = await lookInTime(paths[index]!)
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(LOOKS_AT_ONCE, paths.length) }, takeLooks))
+    return found
+  },
   async read(path, most) {
-    const found = await look(path)
+    const found = await lookInTime(path)
     if (!isStanding(found)) return found
     if (found.path.endsWith(sep)) return 'gone'
     try {
