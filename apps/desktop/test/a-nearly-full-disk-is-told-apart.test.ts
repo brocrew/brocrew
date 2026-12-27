@@ -4,10 +4,10 @@ import { diskNearlyFull, NEARLY_FULL_BYTES, usableFreeBytes } from '../src/main/
 const reads = (bytes: number | null) => vi.fn(async () => bytes)
 
 describe('a nearly full disk', () => {
-  it('is not asked about twice while there is room', async () => {
+  it('does not ask for the system estimate when there is room or the read fails', async () => {
     const room = reads(0)
     expect(await diskNearlyFull(reads(NEARLY_FULL_BYTES), room)).toBe(false)
-    expect(await diskNearlyFull(reads(null), room)).toBe(false)
+    expect(await diskNearlyFull(reads(null), room)).toBeNull()
     expect(room).not.toHaveBeenCalled()
   })
 

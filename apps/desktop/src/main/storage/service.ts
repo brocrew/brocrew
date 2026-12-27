@@ -76,7 +76,7 @@ export class StorageService {
     return storageFreeBytes(this.roots.data)
   }
 
-  nearlyFull(): Promise<boolean> {
+  nearlyFull(): Promise<boolean | null> {
     return diskNearlyFull(
       () => plainFreeBytes(this.roots.data),
       () => macRoom(this.roots.data),
