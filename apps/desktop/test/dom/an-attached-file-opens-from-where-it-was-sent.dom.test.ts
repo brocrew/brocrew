@@ -86,7 +86,7 @@ it.each([
   {
     who: 'the one who sent it',
     words: 'outgoing-message',
-    events: call('message_agent', { agent: 'W1.4', text: 'Here is the plan.' }, 'Delivered.', [
+    events: call('message_agent', { agent: 'sess_ayo', text: 'Here is the plan.' }, 'Delivered.', [
       {
         type: 'message_sent',
         to: 'sess_ayo',

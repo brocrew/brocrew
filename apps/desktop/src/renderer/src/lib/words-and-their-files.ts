@@ -1,7 +1,7 @@
 import type { QuestionFiles } from '../../../shared/question-contracts'
 import type { KeptFile } from '../../../shared/runtime-ipc'
 import { namedBy, type FilesOnScreen } from './files-kept'
-import { legacyQuestionFiles } from './legacy-question-files'
+import { legacyQuestionFiles, namedFile, tasklessFile } from './legacy-question-files'
 
 type NamedFile = QuestionFiles[number]
 
@@ -10,7 +10,7 @@ const LIST_ENDS = '. Read one with read_document.'
 
 /** The app's sentence about a long text whose start the words give, where more words follow it. */
 const POINTER =
-  /(?<= )The full text is attached as (res_[a-f0-9]{32}): read it with read_document\./g
+  /(?<= )The full text is (?:attached as (res_[a-f0-9]{32}): read it with read_document|saved at (\S.*?): read the file)\./g
 const FULL_TEXT = 'Full text'
 
 /** The files this app says it kept, in its own answer to one of its tools. */
@@ -46,12 +46,16 @@ export function wordsAndTheirFiles(
 ): { readonly text: string; readonly files: readonly (KeptFile | NamedFile)[] } {
   const listed = listedAtTheEnd(carried)
   const { text, files } = legacyQuestionFiles(listed.text, undefined, FULL_TEXT)
-  const pointed = [...text.matchAll(POINTER)].map(([, resource = '']) => ({
-    resource,
-    name: FULL_TEXT,
-  }))
+  // A question's or a notice's words go on after these lines, so there they stay in the words.
+  const pointed = [...text.matchAll(POINTER)].map(([, resource, path = '']) => {
+    const file = resource === undefined ? tasklessFile(path) : { resource }
+    return file === null ? null : { ...file, name: FULL_TEXT }
+  })
+  const between = [...pointed, ...text.split('\n').map((line) => namedFile(line))].filter(
+    (file) => file !== null,
+  )
   const shown = new Set(already.map((file) => file.resourceId))
-  const named = [...pointed, ...files, ...listed.files].flatMap((file): (KeptFile | NamedFile)[] =>
+  const named = [...between, ...files, ...listed.files].flatMap((file): (KeptFile | NamedFile)[] =>
     !('resource' in file)
       ? [file]
       : shown.has(file.resource)
