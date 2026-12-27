@@ -845,7 +845,6 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :session="props.record.meta"
         :state="control"
         :session-ref="control.ref"
-        :status="control.status"
         :capabilities="props.capabilities"
         :waiting="waitingOnYou"
         :work="props.work ?? null"
