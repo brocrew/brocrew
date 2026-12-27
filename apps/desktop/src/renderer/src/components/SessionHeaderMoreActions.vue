@@ -25,6 +25,7 @@ const handBack = computed(() =>
 
 const moreId = `conversation-more-${useId()}`
 
+const menu = ref<HTMLElement | null>(null)
 const archiving = ref(false)
 
 /** The menu closes on Delete, so the dialog is opened from the button that opened the menu. */
@@ -36,6 +37,8 @@ function askToDelete(): void {
 
 async function archiveIt(): Promise<void> {
   if (props.archive === undefined || archiving.value) return
+  // Closed here: the button is disabled from now on, and a disabled button closes no menu.
+  menu.value?.hidePopover()
   archiving.value = true
   emit('archiveRefusal', null)
   try {
@@ -65,6 +68,7 @@ async function archiveIt(): Promise<void> {
     </button>
     <div
       :id="moreId"
+      ref="menu"
       class="bb-menu more-menu"
       popover="auto"
       role="group"
@@ -87,8 +91,6 @@ async function archiveIt(): Promise<void> {
         <button
           class="bb-menu-item"
           type="button"
-          :popovertarget="moreId"
-          popovertargetaction="hide"
           :disabled="archiving"
           title="Stop and archive; history stays in All conversations."
           data-cy="archive-conversation"
