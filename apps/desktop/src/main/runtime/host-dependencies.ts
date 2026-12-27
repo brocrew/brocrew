@@ -135,8 +135,8 @@ export interface RuntimeHostDeps {
    * brought here until it is let go. Absent, or null for a connection that is gone: none are read.
    */
   filesOnServer?(connectionId: string, cwd: string): ServerFiles | null
-  /** The server of a connection, for the documents on it; null once it was removed. */
-  documentsOnServer?(connectionId: string): DocumentServer | null
+  /** A shown file can use another enabled connection to the same SSH address. */
+  documentsOnServer?(connectionId: string, shownFile?: boolean): DocumentServer | null
   removeKeptRule?(input: KeptRuleNamed): KeptRuleRemoved | Promise<KeptRuleRemoved>
   /**
    * One listing of this computer's processes, for measuring the ones this app started.
