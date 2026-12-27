@@ -23,9 +23,9 @@ function fixture(claim?: (target: DesktopAttentionTarget) => boolean) {
   let focused = false
   let now = 0
   const close = vi.fn()
-  const show = vi.fn(
-    (_title: string, _body: string, _click: () => void, _closed: () => void) => close,
-  )
+  const show = vi.fn<
+    (title: string, body: string, click: () => void, closed: () => void) => () => void
+  >(() => close)
   const open = vi.fn()
   const attention = new DesktopAttention(
     { canNotify: () => !focused, describe, show, open, claim },
