@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import TabStrip from './TabStrip.vue'
-import { computed, ref } from 'vue'
+import { computed, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import type { AgentStore } from '../lib/agent-store'
@@ -11,6 +11,7 @@ import ForestWindows from './ForestWindows.vue'
 import TeamProfileGraph from './TeamProfileGraph.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
 import type { ForestWindow } from '../../../shared/the-whole-forest'
+import { useTeamTab, type TeamTab } from '../composables/useMainTab'
 import { NEW_AGENT } from '../lib/where-agents-are-created'
 
 const props = withDefaults(
@@ -79,13 +80,20 @@ const emit = defineEmits<{
  * opposite of what `641` §4.3 asked for: *"A tab, not a replacement. The existing Team list
  * stays."*
  */
-const TEAM_VIEWS = [
-  { id: 'roster' as const, label: 'Directory' },
-  { id: 'forest' as const, label: 'Who called whom' },
-  { id: 'profile-graph' as const, label: 'Profile graph' },
+const TEAM_VIEWS: readonly { id: TeamTab; label: string }[] = [
+  { id: 'roster', label: 'Directory' },
+  { id: 'forest', label: 'Who called whom' },
+  { id: 'profile-graph', label: 'Profile graph' },
 ]
-type TeamView = (typeof TEAM_VIEWS)[number]['id']
-const showing = ref<TeamView>('roster')
+const showing = useTeamTab()
+// A link to a profile leads to the Directory, whichever tab was shown last.
+watch(
+  () => props.focusedIdentity,
+  (identity) => {
+    if (identity) showing.value = 'roster'
+  },
+  { immediate: true },
+)
 
 /**
  * What each tab is drawn from. A tab that is not shown keeps the last it was given, so nothing is

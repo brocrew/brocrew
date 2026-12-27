@@ -19,7 +19,7 @@ export interface Place {
   readonly conversation: string | null
   /** The Team profile it shows, by identity id. */
   readonly identity: string | null
-  /** The conversation's tab: Conversation, Graph or Files. */
+  /** The tab it shows: of a conversation, of the Team page or of Settings. */
   readonly tab: string | null
   /** The tab of the panel beside a conversation. */
   readonly panel?: DrawerTab
