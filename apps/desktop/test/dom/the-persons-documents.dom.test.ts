@@ -135,6 +135,38 @@ it('finds a document by its title, its file or its conversation', async () => {
   )
 })
 
+it('finds the files that say the words themselves before those of a conversation that does', async () => {
+  const listed = [
+    aDocument({ id: 'doc_oven', title: 'Oven times', name: 'oven.md' }),
+    aDocument({ id: 'doc_costs', title: 'Bakery costs', conversations: ['sess_2'] }),
+    aDocument({ id: 'doc_menu', title: 'Menu', name: 'menu.md' }),
+    aDocument({
+      id: 'doc_plan',
+      title: 'Plan',
+      about: 'For the bakery',
+      conversations: ['sess_2'],
+    }),
+    aDocument({ id: 'doc_shop', title: 'Shop', name: 'bakery.md', conversations: ['sess_2'] }),
+  ]
+  const { m, tab } = await pane(async () => listed)
+  const order = () => tab().map((row) => row.dataset.document)
+  const asListed = listed.map(({ id }) => id)
+  await vi.waitFor(() => expect(order()).toEqual(asListed))
+  const search = m.q('documents-search') as HTMLInputElement
+  const type = async (text: string) => {
+    search.value = text
+    search.dispatchEvent(new Event('input'))
+    await nextTick()
+  }
+  await type('bakery')
+  expect(order()).toEqual(['doc_costs', 'doc_plan', 'doc_shop', 'doc_oven', 'doc_menu'])
+  // Each has one of the words from its conversation, so none comes before the others.
+  await type('bakery menu')
+  expect(order()).toEqual(['doc_costs', 'doc_menu', 'doc_plan', 'doc_shop'])
+  await type('')
+  expect(order()).toEqual(asListed)
+})
+
 it('opens a document by its title, without an id, and says in its row when it is gone', async () => {
   let there: PersonDocument[] = [PROGRESS]
   const opened: string[] = []
