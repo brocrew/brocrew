@@ -4,6 +4,7 @@ import { renderChatMarkdown, renderChatMarkdownAsWritten } from '../lib/markdown
 import { headingLinkPressed } from '../lib/heading-links'
 import { documentClicked, documentsNamedIn } from '../lib/the-documents-a-reply-names'
 import { useClientMessagePaths, usePathsIn, type PathsHere } from '../composables/useMessagePaths'
+import PathFailure from './PathFailure.vue'
 
 const props = defineProps<{
   text: string
@@ -82,14 +83,7 @@ function clicked(event: MouseEvent): void {
       class="md-chat"
       v-html="rendered"
     ></div>
-    <p
-      v-if="marked.failure.value"
-      class="message-path-failure"
-      role="status"
-      data-cy="message-path-failure"
-    >
-      {{ marked.failure.value }}
-    </p>
+    <PathFailure :why="marked.failure.value" />
   </div>
 </template>
 

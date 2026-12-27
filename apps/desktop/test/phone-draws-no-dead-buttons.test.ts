@@ -5,7 +5,7 @@ import { oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
 import { askedOfAPerson, handover, routedProviderQuestion, SESSION } from './helpers/queue-fixtures'
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
-  "a to-do's file is plain text on the phone, and a memory row has no way to a store it lacks",
+  "a to-do's file can be pressed on the phone, and a memory row has no way to a store it lacks",
   async () => {
     const todo = routedProviderQuestion(
       askedOfAPerson({ requestId: 'req_fictional', askedBy: 'sess_fictional_asker' }),
@@ -35,8 +35,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         phone.setDefaultTimeout(8_000)
         await phone.goto(access.scanUrl)
         await phone.getByRole('button', { name: /^Waiting on you/ }).click()
-        await phone.getByText('menu-page.png', { exact: true }).waitFor()
-        expect(await phone.getByRole('button', { name: 'menu-page.png' }).count()).toBe(0)
+        await phone.getByRole('button', { name: 'menu-page.png' }).waitFor()
 
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()

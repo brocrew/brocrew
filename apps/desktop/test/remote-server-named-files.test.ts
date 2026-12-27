@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { namedFiles } from '../src/main/remote-server/named-files'
+import { bytesOf, namedFiles } from '../src/main/remote-server/named-files'
 
 /** The "server" is a folder, and `ssh` a stand-in that runs the command it is given in it. */
 let work: string
@@ -55,6 +55,13 @@ describe.skipIf(process.platform === 'win32')('files a conversation on a server 
     const answers = await Promise.all(asked)
     expect(answers.filter(([one]) => one !== null)).toHaveLength(20)
     expect(looks()).toBeLessThanOrEqual(2)
+  })
+
+  it('says how large a file is, whatever its name and the greeting before it', async () => {
+    expect(await bytesOf('e', join(home, 'shop/reports/check out.md'), ssh())).toBe(4)
+    await expect(bytesOf('e', join(home, 'none'), ssh())).rejects.toThrow()
+    writeFileSync(join(work, 'away'), '')
+    await expect(bytesOf('e', join(home, 'notes.txt'), ssh())).rejects.toThrow('timed out')
   })
 
   it('throws while the server is away, and answers once it is back', async () => {

@@ -236,6 +236,8 @@ export interface PathWords {
   readonly fileManager: string
   /** This window has a panel: a file of this computer that it can show opens there from its name. */
   readonly panel?: boolean
+  /** Web links are left as they are. */
+  readonly plainLinks?: boolean
 }
 
 /** The attribute the Open control carries the text on, and the Copy control's. */
@@ -408,9 +410,8 @@ export function markPathsIn(
       return out + run.slice(end)
     },
   })
-  return withAmpersandsBack(
-    shownAs(markLocalLinksIn(markWebLinksIn(marked, words), links, known, words)),
-  )
+  const web = words.plainLinks ? marked : markWebLinksIn(marked, words)
+  return withAmpersandsBack(shownAs(markLocalLinksIn(web, links, known, words)))
 }
 
 /** The attributes a web link's controls carry the address on. */

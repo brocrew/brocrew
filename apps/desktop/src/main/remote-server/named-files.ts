@@ -1,7 +1,7 @@
 import { posix } from 'node:path'
 import type { ProviderConnection } from '@brobot2/shared'
 import { serverFiles, type BroughtFile } from './files'
-import { asALine, askServer, FROM_HOME, type SshSeams } from './ssh'
+import { asALine, askServer, FROM_HOME, linkFailureOf, runSsh, type SshSeams } from './ssh'
 
 /** Reads one path a line, and answers each with the file's full path, or with an empty line. */
 const LOOK =
@@ -13,6 +13,17 @@ type Found = readonly (string | null)[]
 async function look(host: string, paths: readonly string[], ssh: SshSeams): Promise<Found> {
   const lines = (await askServer(host, LOOK, paths, ssh)).toString('utf8').split('\n')
   return paths.map((_, at) => lines[at] || null)
+}
+
+/** How large one of its files is, asked of the server without bringing it. */
+export async function bytesOf(host: string, path: string, ssh: SshSeams = {}): Promise<number> {
+  const said = await runSsh(host, `sh -c 'IFS= read -r p; wc -c < "$p"'`, ssh, {
+    stdin: Buffer.from(`${path}\n`),
+  })
+  const lost = linkFailureOf(said.code, said.stderr)
+  if (lost !== null) throw lost
+  if (said.code !== 0) throw new Error(said.stderr.trim())
+  return Number(said.stdout.trim().split('\n').at(-1))
 }
 
 /** For each server: what is asked while a look is out, which the next one answers together. */
@@ -55,6 +66,7 @@ export async function namedFiles(
 /** The files a conversation on a server names, and one of them brought here until it is let go. */
 export interface ServerFiles {
   named(texts: readonly string[]): Promise<Found>
+  bytes(path: string): Promise<number>
   bring(path: string): Promise<BroughtFile>
 }
 
@@ -65,6 +77,7 @@ export function filesOnServer(
   const host = sshHost!
   return {
     named: (texts) => namedFiles(host, cwd, texts),
+    bytes: (path) => bytesOf(host, path),
     bring: (path) => serverFiles({ host, connection: id, cwd }).bring(path),
   }
 }
