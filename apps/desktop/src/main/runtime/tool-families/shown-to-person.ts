@@ -37,7 +37,7 @@ export function createShowToPersonTool(
   return {
     name: 'show_to_person',
     description:
-      "Show the person something they would want to open again: a file such as a progress page, a folder, an image, a program or a web address. The first time, it joins their Files; a web address shows only in the conversation. Show it again only when a change is worth their attention or they ask. Not for one-off answers or evidence: attach those with resources. Before making a file for the person, look with find_shown and edit what is there, even another agent's. Save it where it will last, preferably in the project's folder, never in a temporary one. Files opens it as it is now; if it is deleted, moved or renamed, it leaves Files. The person starts a program themselves.",
+      "Show the person something they would want to open again: a file such as a progress page, a folder, an image, a program or a web address. The first time, it joins their Files; a web address shows only in the conversation. Show it again when something important changed, such as a finished step they are waiting for, or when they ask for it or where it is. Don't show it for small edits, even ones they asked for: Files opens it as it is now. Files for a question, including drafts or options to choose from, a one-off answer or evidence are not shown: attach those with resources. What you show needs no second copy with resources, unless another agent needs it. Before making a file for the person, look with find_shown and edit what is there, even another agent's. Save it where it will last, preferably in the project's folder, never in a temporary one. If it is deleted, moved or renamed, it leaves Files. The person starts a program themselves.",
     input: {
       target: z.string().describe('A path on the machine where you are working, or a web address.'),
       title: z
@@ -56,7 +56,7 @@ export function createShowToPersonTool(
         .string()
         .optional()
         .describe(
-          "If it changed: a few words for the person on what, such as 'Step 2 is done'. It then shows as Updated. Leave it out if nothing changed.",
+          "If something important changed: a few words for the person on what, such as 'Step 2 is done'. It then shows as Updated. Leave it out if they only asked for it.",
         ),
     },
     call: async (args) => {
