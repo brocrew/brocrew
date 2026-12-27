@@ -1,18 +1,19 @@
-name: Documents, type check and tests
+name: Pictures of scenes
 on: { push: { branches: [scratch-night] } }
 permissions: { contents: read }
 jobs:
-  quick:
+  look:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck', sha: '972d2ee96870fd092c5613f1b0e6b810992b3a92' }, { do: 'pnpm run lint', sha: '972d2ee96870fd092c5613f1b0e6b810992b3a92' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/conversation-title-rename.dom.test.ts apps/desktop/test/dom/back-and-forward-go-through-the-places-a-person-went.dom.test.ts', sha: '972d2ee96870fd092c5613f1b0e6b810992b3a92', dom: 1 }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/conversation-title-rename.dom.test.ts apps/desktop/test/dom/back-and-forward-go-through-the-places-a-person-went.dom.test.ts', sha: 'd6d32d21a07e708a2e7c0955e0ec5d5b2b72582b', dom: 1 } ] } }
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { scene: ['previous-account', 'previous-account-settings'] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '${{ matrix.sha }}', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: 'c4c8912fa89609fad65b35c8cdf1c95720fb970d', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
-      - run: pnpm install --frozen-lockfile 2>&1 | tail -2
-      - if: matrix.dom
-        run: pnpm run setup:browser 2>&1 | tail -2
-      - run: echo "AT ${{ matrix.sha }}"; ${{ matrix.do }}
+      - run: pnpm install --frozen-lockfile 2>&1 | tail -2; pnpm run setup:browser 2>&1 | tail -2
+      - run: mkdir -p shots; pnpm run look:capture -- ${{ matrix.scene }} shots/${{ matrix.scene }}.png --width 1440 --height 900 2>&1 | tail -40 | tee shots/walk.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'look-${{ matrix.scene }}', path: shots, retention-days: 5 }
