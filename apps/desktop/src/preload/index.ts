@@ -135,6 +135,7 @@ import {
   type RevealResult,
   type MessagePath,
   type MessagePathAsk,
+  type MessagePathPress,
   type MessagePathTarget,
   type OpenMessagePathResult,
   type ConfigFileResult,
