@@ -280,9 +280,13 @@ describe('the agent card lists the files its agent added', () => {
     )
     await drawnReady()
     expect(m.all('canonical-document-viewer')).toHaveLength(0)
-    m.all('card-file')
-      .find((row) => row.dataset.document === 'res_input')!
-      .click()
+    const input = m.q('card-files-filter') as HTMLInputElement
+    input.value = 'W1.3.1'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    const opener = m.all('card-file').find((row) => row.dataset.document === 'res_input')!
+    opener.focus()
+    opener.click()
     await nextTick()
     await nextTick()
     expect(visible(m.q('canonical-document-viewer'))).toBe(true)
@@ -293,6 +297,11 @@ describe('the agent card lists the files its agent added', () => {
       'Input for test 2 and 5 (W1.3)',
     )
     expect(m.q('canonical-document-from').textContent).toContain('Handed over by Ali for W1.3.1')
+    m.q('panel-preview').querySelector<HTMLButtonElement>('[data-cy="close-overlay"]')!.click()
+    await nextTick()
+    expect(document.activeElement).toBe(opener)
+    expect(m.q('card-files-filter')).toBe(input)
+    expect(input.value).toBe('W1.3.1')
     unmountAll()
 
     const none = mount(ConversationPane, paneProps({ drawerOpen: true, drawerTab: 'changes' }), {
