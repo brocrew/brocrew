@@ -23,7 +23,10 @@ describe('the current rules on the agent card', () => {
   it('says they go with every turn, their size against the bound, and who set them', async () => {
     const view = shown({ text: RULES, by: 'agent', at: Date.now() - 2 * 3_600_000 })
     await page.screenshot({ element: view.host, path: '__screenshots__/current-goal-label.png' })
-    expect(view.q('card-rules').textContent).toContain(`Current goal · ${RULES.length}/320`)
+    const goal = view.q('card-rules')
+    expect(goal.querySelector('.rules-heading')?.textContent).toBe('Current goal')
+    expect(goal.querySelector('.rules-note')?.textContent).toBe('sent with every turn')
+    expect(view.q('card-rules-size').textContent).toBe(`(${RULES.length}/320)`)
     expect(view.q('card-rules').getAttribute('aria-label')).toBe('Current goal')
     expect(view.q('card-rules-changed').textContent).toBe('Set by the agent · 2h ago')
     // Nothing to press where the window cannot write them.
