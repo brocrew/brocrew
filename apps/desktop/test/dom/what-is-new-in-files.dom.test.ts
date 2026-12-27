@@ -1,0 +1,203 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import { readLocalTimeFrom, type LocalZone } from '../../src/shared/local-time'
+import type { PersonDocument } from '../../src/shared/person-documents'
+import type { ResourceReading } from '../../src/shared/runtime-ipc'
+import { mount, paneProps, record, unmountAll } from './harness'
+import { aDocument, withDocuments } from './person-documents.fixture'
+
+const key = 'brocrew:files-attention:/fictional'
+const day = 86_400_000
+const initial = Date.UTC(2026, 4, 10, 12)
+const utc: LocalZone = { before: 0, changes: [], rule: null }
+const local = ref<LocalZone>(utc)
+
+beforeEach(() => {
+  localStorage.removeItem(key)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(initial)
+  local.value = utc
+  readLocalTimeFrom(() => local.value)
+})
+afterEach(() => {
+  unmountAll()
+  readLocalTimeFrom(() => null)
+  vi.useRealTimers()
+  localStorage.removeItem(key)
+})
+
+const older = aDocument({ id: 'doc_old', title: 'Counter sign', firstShownAt: initial - day })
+const fresh = aDocument({ id: 'doc_new', title: 'Bakery notes', firstShownAt: initial + 60 })
+const updated = aDocument({
+  id: 'doc_updated',
+  title: 'Weekend menu',
+  firstShownAt: initial - day,
+  changedShownAt: initial + 70,
+  conversations: ['sess_2'],
+})
+
+function windowWithFiles(
+  files: () => readonly PersonDocument[],
+  read = vi.fn<(id: string) => Promise<ResourceReading>>(async (resourceId) => ({
+    ok: true,
+    resourceId,
+    name: 'progress.md',
+    path: '/fictional/progress.md',
+    text: '# Progress',
+    form: 'markdown',
+    bytes: 10,
+  })),
+) {
+  const { Host, documents } = withDocuments(
+    ConversationPane,
+    () =>
+      paneProps({
+        onReadResource: read,
+        record: record([
+          { type: 'user_turn', text: 'Show me the bakery notes.' },
+          {
+            type: 'document_shown',
+            document: fresh.id,
+            path: fresh.path,
+            title: fresh.title,
+            name: fresh.name,
+            form: fresh.form,
+            opens: fresh.opens,
+            server: null,
+            isNew: true,
+          },
+          { type: 'assistant_message', text: 'Here are the bakery notes.' },
+        ]),
+      }),
+    async () => files(),
+  )
+  const m = mount(Host, {}, { width: 1260, height: 840 })
+  function enter() {
+    m.q('main-tab-files').click()
+    window.dispatchEvent(new Event('focus'))
+  }
+  const rows = () => [
+    ...m.q('documents-list').querySelectorAll<HTMLElement>('[data-cy="document-row"]'),
+  ]
+  const marks = () =>
+    rows().map((row) => [
+      row.dataset.document,
+      row.querySelector('[data-cy="document-mark"]')?.textContent?.trim() ?? null,
+    ])
+  return { m, documents, enter, marks, read, rows }
+}
+
+it('marks only qualifying shows after the first day and keeps them across a reload and filter', async () => {
+  let listed = [older, fresh, updated]
+  let w = windowWithFiles(() => listed)
+  w.enter()
+  await expect.poll(w.marks).toEqual([
+    ['doc_old', null],
+    ['doc_new', null],
+    ['doc_updated', null],
+  ])
+  window.dispatchEvent(new Event('blur'))
+  vi.setSystemTime(initial + 7 * day)
+  window.dispatchEvent(new Event('focus'))
+  await expect.poll(w.marks).toEqual([
+    ['doc_new', 'New'],
+    ['doc_updated', 'Updated'],
+    ['doc_old', null],
+  ])
+
+  w.m.q('documents-heading').click()
+  const bakery = () =>
+    w.m.all('documents-from-one').find((one) => one.dataset.conversation === 'sess_1')
+  await expect.poll(bakery).toBeDefined()
+  bakery()!.click()
+  await expect.poll(w.marks).toEqual([
+    ['doc_new', 'New'],
+    ['doc_old', null],
+  ])
+  w.m.q('documents-heading').click()
+  await expect.poll(() => w.m.all('documents-from-all').length).toBe(1)
+  w.m.q('documents-from-all').click()
+
+  listed = [older, { ...fresh, changedShownAt: Date.now() }, updated]
+  await w.documents().refresh()
+  await expect.poll(w.marks).toEqual([
+    ['doc_new', 'New'],
+    ['doc_updated', 'Updated'],
+    ['doc_old', null],
+  ])
+
+  w.m.q('main-tab-conversation').click()
+  w.m.q('shown-file-open').click()
+  await expect.poll(() => w.read.mock.calls).toEqual([['doc_new']])
+  expect(w.m.q('shown-file-mark').textContent?.trim()).toBe('New')
+  w.enter()
+  await expect.poll(w.marks).toEqual([
+    ['doc_updated', 'Updated'],
+    ['doc_old', null],
+    ['doc_new', null],
+  ])
+  unmountAll()
+
+  w = windowWithFiles(() => listed)
+  w.enter()
+  await expect.poll(w.marks).toEqual([
+    ['doc_updated', 'Updated'],
+    ['doc_old', null],
+    ['doc_new', null],
+  ])
+  w.read.mockResolvedValueOnce({ ok: false, reason: 'gone' })
+  w.rows()[0]!.click()
+  await expect.poll(() => w.rows()[0]!.textContent).toContain('File not found.')
+  expect(w.marks()[0]).toEqual(['doc_updated', 'Updated'])
+  w.rows()[0]!.click()
+  await expect.poll(w.marks).toEqual([
+    ['doc_old', null],
+    ['doc_new', null],
+    ['doc_updated', null],
+  ])
+})
+
+it('uses the local day after a zone change and marks only what arrived after the previous visit', async () => {
+  vi.setSystemTime(Date.UTC(2026, 4, 10, 22))
+  const w = windowWithFiles(() => [older, { ...fresh, firstShownAt: Date.UTC(2026, 4, 10, 22, 1) }])
+  w.enter()
+  await expect.poll(w.marks).toEqual([
+    ['doc_old', null],
+    ['doc_new', null],
+  ])
+  window.dispatchEvent(new Event('blur'))
+  vi.setSystemTime(Date.UTC(2026, 4, 10, 22, 2))
+  local.value = { before: 3 * 3_600_000, changes: [], rule: null }
+  window.dispatchEvent(new Event('focus'))
+  await expect.poll(w.marks).toEqual([
+    ['doc_new', 'New'],
+    ['doc_old', null],
+  ])
+  vi.setSystemTime(Date.UTC(2026, 4, 11, 21, 1))
+  window.dispatchEvent(new Event('focus'))
+  await expect.poll(w.marks).toEqual([
+    ['doc_old', null],
+    ['doc_new', null],
+  ])
+})
+
+it('does not count the clock ticking on an open, unattended Files list as another visit', async () => {
+  vi.useRealTimers()
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(initial)
+  const w = windowWithFiles(() => [older, fresh])
+  w.enter()
+  await expect.poll(w.marks).toEqual([
+    ['doc_old', null],
+    ['doc_new', null],
+  ])
+  vi.setSystemTime(initial + 600_000)
+  await vi.advanceTimersByTimeAsync(15_000)
+  vi.setSystemTime(initial + day)
+  await vi.advanceTimersByTimeAsync(15_000)
+  await expect.poll(w.marks).toEqual([
+    ['doc_new', 'New'],
+    ['doc_old', null],
+  ])
+})
