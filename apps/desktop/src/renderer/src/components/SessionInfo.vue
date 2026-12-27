@@ -59,7 +59,6 @@ const emit = defineEmits<{
 const config = computed(() => props.session.config)
 const kept = computed(() => props.kept ?? [])
 const grants = computed(() => notKeptHere(props.session.blanketGrants, kept.value).join(' · '))
-const agentRows = computed(() => props.session.liveness.agent ?? [])
 
 const cast = useWhoCalledWhom()
 const memory = computed(() => {
@@ -175,6 +174,7 @@ const fileManager = fileManagerHere()
             />
             <CopyButton
               v-if="session.cwd"
+              :key="JSON.stringify([session.sessionId, session.cwd])"
               icon
               :text="session.cwd"
               label="Copy the working folder path"
@@ -251,10 +251,6 @@ const fileManager = fileManagerHere()
         <dd data-cy="session-ref" :data-announced="sessionRef ? 'yes' : 'no'">
           {{ sessionRef ? sessionRef.sessionId : '— (not announced yet)' }}
         </dd>
-        <template v-for="row in agentRows" :key="row.label">
-          <dt>{{ row.label }}</dt>
-          <dd :data-cy="`session-agent-${row.label}`">{{ row.value }}</dd>
-        </template>
       </dl>
     </section>
 
