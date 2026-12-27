@@ -82,6 +82,7 @@ import CurrentRulesSection from './CurrentRulesSection.vue'
 import FileRows from './FileRows.vue'
 import RunFigures from './RunFigures.vue'
 import SessionBot from './SessionBot.vue'
+import ConversationTaskCounts from './ConversationTaskCounts.vue'
 import TaskList from './TaskList.vue'
 import ConversationTasks from './ConversationTasks.vue'
 import { useConversationTaskPage } from '../composables/useConversationTaskPage'
@@ -570,22 +571,7 @@ const sections = computed(() => {
             :briefs="briefs"
             @open-conversation="(conversation) => emit('openConversation', conversation)"
           />
-          <!-- Show work counts by state. -->
-          <p v-if="counts && counts.all > 0" class="task-counts" data-cy="card-task-counts">
-            <strong class="task-count-label">This conversation’s tasks</strong>
-            <span class="task-count active"
-              ><svg class="icon" aria-hidden="true"><use href="#i-play" /></svg
-              ><strong>{{ counts.active }}</strong> active</span
-            >
-            <span class="task-count open"
-              ><svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg
-              ><strong>{{ counts.open }}</strong> open</span
-            >
-            <span class="task-count closed"
-              ><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg
-              ><strong>{{ counts.closed }}</strong> closed</span
-            >
-          </p>
+          <ConversationTaskCounts v-if="counts && counts.all > 0" :counts="counts" />
           <!-- 🔴 **678 · F-R18a** — the walk behind it counted rows it could not read. -->
           <p v-if="props.tasksShort" class="bb-note-box" data-cy="cast-taken-short">
             <strong>{{ ROWS_UNREAD_LEAD }}</strong>
