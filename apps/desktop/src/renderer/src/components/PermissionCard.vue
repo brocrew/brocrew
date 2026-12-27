@@ -411,6 +411,9 @@ let pressedHere = false
 // line the card folds to.
 const settledLine = ref<HTMLButtonElement | null>(null)
 let pressedByKeys = false
+function pressedBy(keys: boolean): void {
+  pressedByKeys = keys
+}
 watch(
   answered,
   (now) => {
@@ -454,8 +457,8 @@ function decide(outcome: PermissionOutcome): void {
     :data-request-id="item.request.id"
     :data-outcome="answered ? tone : null"
     :data-open="answered ? open : null"
-    @keydown="pressedByKeys = true"
-    @pointerdown="pressedByKeys = false"
+    @keydown="pressedBy(true)"
+    @pointerdown="pressedBy(false)"
   >
     <!-- The whole of an answered card, until you ask for more. It carries what still matters —
          what was decided, what it was about, and when — and it is the element that says this card

@@ -12,11 +12,7 @@ import SessionPanel from '../src/renderer/src/components/SessionPanel.vue'
 import SideRail from '../src/renderer/src/components/SideRail.vue'
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import {
-  DEFAULT_PROFILE_ID,
-  DEFAULT_PROFILE_LABEL,
-  type CreatedSession,
-} from '../src/shared/runtime-ipc'
+import { DEFAULT_PROFILE_ID, type CreatedSession } from '../src/shared/runtime-ipc'
 
 // The window names providers as the catalogue supplies them.
 beforeAll(answerTheCatalogue)
