@@ -6,7 +6,7 @@ import {
   type DocumentPlace,
   type Looked,
 } from '../documents-here'
-import { asALine, askServer, FROM_HOME, type SshSeams } from './ssh'
+import { asALine, askServer, askServerForMore, FROM_HOME, type SshSeams } from './ssh'
 
 /** How long a server may take to say what its files are. */
 const LOOK_LIMIT_MS = 15_000
@@ -64,6 +64,18 @@ export function documentsThere(host: string, ssh: SshSeams = {}): DocumentPlace 
       const found = heard(answer.subarray(0, Math.max(end, 0)).toString('utf8'))
       if (!isStanding(found)) return found
       return found.path.endsWith('/') ? 'gone' : { ...found, head: answer.subarray(end + 1) }
+    },
+    async send(path) {
+      const { first, rest } = await askServerForMore(
+        host,
+        `${SAY}; IFS= read -r p; if [ -f "$p" ] && ! [ -r "$p" ]; then echo n; else say; [ ! -f "$p" ] || head -c "\${s##* }" -- "$p"; fi`,
+        [asALine(path)],
+        ssh,
+      )
+      const found = heard(first)
+      if (isStanding(found) && !found.path.endsWith('/')) return { ...found, body: rest }
+      rest.destroy()
+      return isStanding(found) ? 'gone' : found
     },
   }
 }

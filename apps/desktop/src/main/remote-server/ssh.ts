@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { PassThrough, type Readable } from 'node:stream'
 import { lastLineOf } from '@brobot2/shared/remote-server'
 
 /** Which `ssh` to run; a test names its own. */
@@ -116,6 +117,10 @@ export const FROM_HOME = 'case $p in "~/"*) p=$HOME/${p#??} ;; esac'
 /** A path as one line for a script to read; one with a line break would answer for the next. */
 export const asALine = (path: string): string => (/[\r\n\0]/.test(path) ? '' : path)
 
+const asking = (script: string): string => `sh -c 'echo ${ANSWERS}; ${script}'`
+const asLines = (lines: readonly string[]): Buffer =>
+  Buffer.from(lines.map((line) => `${line}\n`).join(''))
+
 /**
  * What a script on the server answers to the lines it reads, from the first byte on. The script
  * stands in single quotes. Throws while the server can't be reached.
@@ -127,13 +132,55 @@ export async function askServer(
   seams: SshSeams,
   signal?: AbortSignal,
 ): Promise<Buffer> {
-  const said = await runSsh(host, `sh -c 'echo ${ANSWERS}; ${script}'`, seams, {
-    stdin: Buffer.from(lines.map((line) => `${line}\n`).join('')),
-    signal,
-  })
+  const said = await runSsh(host, asking(script), seams, { stdin: asLines(lines), signal })
   const lost = linkFailureOf(said.code, said.stderr)
   if (lost !== null) throw lost
   const greeting = said.bytes.indexOf(`${ANSWERS}\n`)
   if (greeting < 0) throw new Error('The server did not answer.')
   return said.bytes.subarray(greeting + ANSWERS.length + 1)
+}
+
+/**
+ * As {@link askServer}, for an answer too large to hold: its first line, and the rest as it comes.
+ * The rest ends with an error when the link is lost before it is whole, and the script ends when
+ * nobody wants the rest any more.
+ */
+export function askServerForMore(
+  host: string,
+  script: string,
+  lines: readonly string[],
+  seams: SshSeams,
+): Promise<{ readonly first: string; readonly rest: Readable }> {
+  return new Promise((resolve, reject) => {
+    const child = spawnSsh(host, asking(script), seams)
+    const rest = new PassThrough()
+    let head = Buffer.alloc(0)
+    let stderr = ''
+    const begin = (chunk: Buffer): void => {
+      head = Buffer.concat([head, chunk])
+      const greeting = head.indexOf(`${ANSWERS}\n`)
+      const from = greeting + ANSWERS.length + 1
+      const end = greeting < 0 ? -1 : head.indexOf('\n', from)
+      if (end < 0) return
+      child.stdout!.off('data', begin)
+      rest.write(head.subarray(end + 1))
+      child.stdout!.pipe(rest, { end: false })
+      resolve({ first: head.subarray(from, end).toString('utf8'), rest })
+    }
+    child.stdout!.on('data', begin)
+    child.stderr!.on('data', (chunk) => (stderr += chunk))
+    child.once('error', reject)
+    child.once('close', (code) => {
+      const lost = linkFailureOf(code, stderr)
+      // Settled already when the first line has come.
+      reject(lost ?? new Error('The server did not answer.'))
+      if (code === 0) rest.end()
+      else rest.destroy(lost ?? new Error('The server stopped before the end.'))
+    })
+    // Whoever reads the rest hears of an error; one before that is said by the rejection.
+    rest.on('error', () => {})
+    rest.once('close', () => child.kill())
+    child.stdin!.on('error', () => {})
+    child.stdin!.end(asLines(lines))
+  })
 }

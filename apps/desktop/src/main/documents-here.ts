@@ -1,6 +1,7 @@
 import { constants } from 'node:fs'
 import { lstat, open, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve, sep } from 'node:path'
+import { Readable } from 'node:stream'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /** A file or folder as it stands: its full path, a folder's with a separator at its end. */
@@ -28,6 +29,11 @@ export interface DocumentPlace {
     path: string,
     most: number,
   ): Promise<(Standing & { readonly head: Buffer }) | Exclude<Looked, Standing>>
+  /**
+   * The whole file as it is now, without holding it in memory: `bytes` of it, or an error on the way
+   * when it can't be read to its end. A server that can't be reached throws.
+   */
+  send(path: string): Promise<(Standing & { readonly body: Readable }) | Exclude<Looked, Standing>>
 }
 
 const notThere = (error: unknown): Exclude<Looked, Standing> =>
@@ -79,6 +85,18 @@ export const documentsHere: DocumentPlace = {
       } finally {
         await file.close()
       }
+    } catch (error) {
+      return notThere(error)
+    }
+  },
+  async send(path) {
+    const found = await look(path)
+    if (!isStanding(found)) return found
+    if (found.path.endsWith(sep)) return 'gone'
+    if (found.bytes === 0) return { ...found, body: Readable.from([]) }
+    try {
+      const file = await open(path, constants.O_RDONLY)
+      return { ...found, body: file.createReadStream({ end: found.bytes - 1 }) }
     } catch (error) {
       return notThere(error)
     }

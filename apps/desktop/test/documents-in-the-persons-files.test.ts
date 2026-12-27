@@ -535,6 +535,51 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     }
   })
 
+  it('are handed over whole, from here and from there', async () => {
+    const large = Buffer.from(Array.from({ length: 700_000 }, (_, at) => at % 251))
+    for (const [who, folder] of [
+      ['site', shop],
+      ['bread', there],
+    ] as const) {
+      write(folder, 'large.bin', large, 5)
+      write(folder, 'empty.md', '')
+      await documents.show(who, 'large.bin')
+      await documents.show(who, 'empty.md')
+    }
+    for (const { id, name } of await documents.list()) {
+      const sent = await documents.send(id)
+      if (!sent.ok) throw new Error(sent.reason)
+      const whole = Buffer.concat(await sent.body.toArray())
+      expect([name, sent.bytes]).toEqual([name, whole.length])
+      expect(whole.equals(name === 'large.bin' ? large : Buffer.alloc(0))).toBe(true)
+    }
+  })
+
+  it('that can not be handed over say why, and one cut off is no whole one', async () => {
+    write(there, 'list.md', '# Baking list\n')
+    await documents.show('bread', 'list.md')
+    const id = await theFirst()
+    away(true)
+    const why = 'ssh: connect to host oven port 22: timed out'
+    expect(await documents.send(id)).toEqual({ ok: false, reason: 'server-unavailable', why })
+    away(false)
+    unlinkSync(join(there, 'list.md'))
+    expect(await documents.send(id)).toEqual({ ok: false, reason: 'gone' })
+    mkdirSync(join(there, 'list.md'))
+    expect(await documents.send(id)).toEqual({ ok: false, reason: 'gone' })
+    rmdirSync(join(there, 'list.md'))
+    write(there, 'list.md', '# Baking list\n')
+    // A `head` that stops half way, as when the link is lost.
+    writeFileSync(join(there, 'head'), '#!/bin/sh\nprintf half\nexit 255\n', { mode: 0o755 })
+    writeFileSync(
+      join(work, 'ssh'),
+      readFileSync(join(work, 'ssh'), 'utf8').replace('HOME=', `PATH="${there}:$PATH" HOME=`),
+    )
+    const sent = await documents.send(id)
+    if (!sent.ok) throw new Error(sent.reason)
+    await expect(sent.body.toArray()).rejects.toThrow()
+  })
+
   it('takes no path for a command', async () => {
     const name = 'x"; touch made; "$(touch made)`touch made`.md'
     write(there, name, '# Odd\n')

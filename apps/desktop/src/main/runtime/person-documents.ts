@@ -1,5 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import { basename, extname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
+import type { Readable } from 'node:stream'
 import { setTimeout as after } from 'node:timers/promises'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { formOfName } from '../../shared/documents'
@@ -72,6 +73,19 @@ export interface DocumentFound {
   /** The conversation that showed it last, and when; null once every one that did is deleted. */
   readonly shown: { readonly by: string; readonly at: number } | null
 }
+
+/** A file on its way, or why there is none: it is gone, or its server can't be reached (`why`). */
+export type DocumentSent =
+  | {
+      readonly ok: true
+      readonly name: string
+      readonly form: PersonDocumentForm
+      readonly bytes: number
+      readonly updatedAt: number
+      readonly body: Readable
+    }
+  | { readonly ok: false; readonly reason: 'gone' | 'unreadable' }
+  | { readonly ok: false; readonly reason: 'server-unavailable'; readonly why: string }
 
 type ItsPlace = Pick<Placed, 'path' | 'server'>
 
@@ -377,6 +391,22 @@ export class PersonDocuments {
     const text = hasText && bytes <= MAX_TEXT_RESOURCE_BYTES ? previewOf(head) : null
     const server = row.server === null ? {} : { server: row.server.name }
     return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, ...server }
+  }
+
+  /** A document as it is now, whole and of any size, for a phone's own browser. */
+  async send(id: string): Promise<DocumentSent> {
+    const row = this.one(id)
+    if (row === null) return { ok: false, reason: 'gone' }
+    const { name, form } = whatItIs(row)
+    let file: Awaited<ReturnType<DocumentPlace['send']>>
+    try {
+      file = await filesOf(row.server).send(row.path)
+    } catch (error) {
+      return { ok: false, reason: 'server-unavailable', why: errorMessage(error) }
+    }
+    if (file === 'gone') return { ok: false, reason: 'gone' }
+    if ('why' in file) return { ok: false, reason: 'unreadable' }
+    return { ok: true, name, form, bytes: file.bytes, updatedAt: file.updatedAt, body: file.body }
   }
 
   /** A picture or a PDF as it is now, for a window to draw. */
