@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import type { DesktopAttentionTarget } from '../../../shared/desktop-attention'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { useScheduledWork } from '../composables/useScheduledWork'
 import TabStrip from './TabStrip.vue'
@@ -21,6 +22,8 @@ import SheetEntry from './SheetEntry.vue'
  * what is due and upcoming, the other what was delivered. Upcoming rows can be cancelled, and a
  * reminder for the person stays under Due until they dismiss it.
  */
+const props = defineProps<{ nativeDestination?: readonly DesktopAttentionTarget[] }>()
+const emit = defineEmits<{ nativeDestinationOpened: []; nativeDestinationMissed: [] }>()
 const work = useScheduledWork()
 const now = useMinuteClock()
 const sections = computed(() => scheduledSections(work.rows.value ?? []))
@@ -51,6 +54,30 @@ function rowsOf(key: ScheduledSection, entries: readonly ScheduledEntry[]) {
 
 const busy = ref(new Set<string>())
 const opened = ref<{ entry: ScheduledEntry; section: ScheduledSection } | null>(null)
+function openDueDestination(): void {
+  const targets = props.nativeDestination?.filter((target) => target.kind === 'reminder') ?? []
+  if (targets.length === 0) return
+  const entry = targets.flatMap((target) =>
+    sections.value.due.filter(({ row, dueAt }) => row.id === target.id && dueAt === target.dueAt),
+  )[0]
+  if (entry === undefined) {
+    emit('nativeDestinationMissed')
+    return
+  }
+  tab.value = 'open'
+  opened.value = { entry, section: 'due' }
+  emit('nativeDestinationOpened')
+}
+watch(
+  () => props.nativeDestination,
+  async (targets) => {
+    if (!targets?.some((target) => target.kind === 'reminder')) return
+    const current = await work.refresh()
+    if (current && props.nativeDestination === targets) openDueDestination()
+  },
+  { immediate: true },
+)
+watch(work.rows, () => openDueDestination())
 /** The upcoming row whose Cancel was pressed, until the question is answered. */
 const cancelling = ref<ScheduledEntry | null>(null)
 const cancellingNow = computed(() =>
