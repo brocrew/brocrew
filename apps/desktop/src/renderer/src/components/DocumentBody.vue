@@ -24,6 +24,8 @@ const props = withDefaults(
     source: string
     /** What the document is called, shown on the paper's toolbar. */
     filename?: string
+    /** Move this same control to the viewer header when it supplies the filename. */
+    toolbarTarget?: string
     /** Start on the raw source instead of the rendered document. */
     raw?: boolean
     /** A short preview rather than a full read — caps the height and scrolls. */
@@ -63,10 +65,17 @@ const rendered = computed(() => renderMarkdown(props.source))
     data-cy="document-body"
     :data-view="view"
   >
-    <div class="doc-toolbar">
-      <span class="lbl">{{ filename }}</span>
-      <SegmentedControl v-model="view" class="views" tone="paper" :options="views" />
-    </div>
+    <Teleport :to="toolbarTarget ?? 'body'" :disabled="!toolbarTarget" :defer="!!toolbarTarget">
+      <div :class="{ 'doc-toolbar': !toolbarTarget }">
+        <span v-if="!toolbarTarget" class="lbl">{{ filename }}</span>
+        <SegmentedControl
+          v-model="view"
+          class="views"
+          :tone="toolbarTarget ? 'chrome' : 'paper'"
+          :options="views"
+        />
+      </div>
+    </Teleport>
     <div class="doc-content">
       <!-- eslint-disable-next-line vue/no-v-html -- markdown-it runs with `html: false`, so this
            string cannot contain markup from the source; see lib/markdown.ts. -->
