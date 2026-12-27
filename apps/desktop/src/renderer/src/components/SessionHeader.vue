@@ -47,6 +47,7 @@ const emit = defineEmits<{
   delete: []
 
   toggleDrawer: []
+  showFiles: []
   checkStatus: []
 }>()
 
@@ -267,7 +268,11 @@ const panelToggleName = computed(() =>
          person reaches for shrank at the same rate as a pill nobody presses, and an act lost its
          word to three letters on a window that is not narrow. Three groups now, and the priority
          is in the flex rather than in a comment. -->
-    <div class="header-state" :inert="props.inactive || undefined">
+    <div
+      class="header-state"
+      :class="{ single: !!props.session && !props.compact }"
+      :inert="props.inactive || undefined"
+    >
       <!-- One read while a launch is in flight, in place of the cluster rather than beside it (101
          §9). No Cancel up here: the slot is the composer foot, and two would be two. -->
       <!-- `role="status"` (implicit `aria-live="polite"`) because this is the only announcement a
@@ -294,7 +299,9 @@ const panelToggleName = computed(() =>
         ><ProviderLabel v-if="props.session" :provider="props.session.provider" /><template
           v-else
           >{{ providerChip }}</template
-        ><template v-if="connectionName"> · {{ connectionName }}</template>
+        ><span v-if="connectionName" class="connection-name" :title="connectionName">
+          · {{ connectionName }}</span
+        >
       </span>
 
       <!-- Requested, not in effect. Dashed and grey on purpose — see the computed above. -->
@@ -323,7 +330,7 @@ const panelToggleName = computed(() =>
         silent {{ silentFor }}s
       </span>
       <template v-if="liveness?.state === 'disconnected'">
-        <span class="liveness waiting">{{
+        <span class="liveness waiting disconnected">{{
           liveness.checking ? 'Checking…' : 'Disconnected.'
         }}</span>
         <button
@@ -428,6 +435,17 @@ const panelToggleName = computed(() =>
         :target="session.sessionId"
       />
 
+      <button
+        v-if="session && props.desktopActions !== false && !props.drawerOpen"
+        type="button"
+        class="bb-button bb-button--quiet files-here"
+        title="Files here"
+        aria-label="Files here"
+        data-cy="show-conversation-files"
+        @click="emit('showFiles')"
+      >
+        <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg><span>Files here</span>
+      </button>
       <!-- The drawer, and the badge that is the point of it. Attention trace #1: it is OUTSIDE the
          drawer, so a shut drawer hides the list and never the fact. -->
       <button
@@ -475,7 +493,25 @@ const panelToggleName = computed(() =>
 </template>
 
 <style scoped>
+.files-here {
+  gap: var(--space-3);
+  padding-inline: var(--space-4);
+  white-space: nowrap;
+}
+.files-here .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+@container (max-width: 584px) {
+  .files-here span {
+    display: none;
+  }
+}
 .session-header {
+  /* Inline size containment needs a width even when this header is a flex child. */
+  box-sizing: border-box;
+  width: 100%;
+  container-type: inline-size;
   display: grid;
   height: auto;
   flex: 0 0 auto;
@@ -588,6 +624,34 @@ const panelToggleName = computed(() =>
   grid-column: 1 / 3;
   grid-row: 2;
   flex-wrap: wrap;
+}
+
+/* A narrower header must not push the transcript down. Pending settings can
+   shorten to their tooltip. A very long account name can scroll with the row. */
+.header-state.single {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: thin;
+}
+
+.header-state.single .provider-chip {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.connection-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-state.single :is(.disconnected, .bb-button) {
+  flex: none;
+  order: -1;
+}
+
+.header-state.single:has(.bb-button) {
+  padding-block: var(--space-7);
+  margin-block: calc(-1 * var(--space-7));
 }
 
 /* Check again doesn't make the line taller, so the conversation below stays where it is. */

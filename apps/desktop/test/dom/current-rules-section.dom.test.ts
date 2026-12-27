@@ -23,9 +23,10 @@ describe('the current rules on the agent card', () => {
   it('says they go with every turn, their size against the bound, and who set them', async () => {
     const view = shown({ text: RULES, by: 'agent', at: Date.now() - 2 * 3_600_000 })
     await page.screenshot({ element: view.host, path: '__screenshots__/current-goal-label.png' })
-    expect(view.q('card-rules').textContent).toContain(
-      `Current goal · sent with every turn (${RULES.length}/320)`,
-    )
+    const goal = view.q('card-rules')
+    expect(goal.querySelector('.rules-heading')?.textContent).toBe('Current goal')
+    expect(goal.querySelector('.rules-note')?.textContent).toBe('sent with every turn')
+    expect(view.q('card-rules-size').textContent).toBe(`(${RULES.length}/320)`)
     expect(view.q('card-rules').getAttribute('aria-label')).toBe('Current goal')
     expect(view.q('card-rules-changed').textContent).toBe('Set by the agent · 2h ago')
     // Nothing to press where the window cannot write them.
@@ -44,7 +45,7 @@ describe('the current rules on the agent card', () => {
     expect(input.value).toBe(RULES)
     input.value = 'Keep the pace at two an hour.'
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    await vi.waitFor(() => expect(view.q('card-rules-size').textContent).toContain('(29/320)'))
+    await vi.waitFor(() => expect(view.q('card-rules-size').textContent).toContain('29/320'))
     await page.screenshot({ element: view.host, path: '__screenshots__/current-rules-editing.png' })
     // The panel re-reads on any work in the app: the same rules read again keep the edit open.
     view.rules.value = { ...view.rules.value }
@@ -76,4 +77,21 @@ describe('the current rules on the agent card', () => {
     )
     expect(save).toHaveBeenCalledExactlyOnceWith('')
   })
+})
+
+it('moves the note below the goal at narrow widths and keeps a single counter', async () => {
+  const { host, q } = shown({ text: RULES, by: 'agent', at: Date.now() })
+  host.style.container = 'agent-card / inline-size'
+  host.style.width = '380px'
+  const rect = (el: Element) => el.getBoundingClientRect()
+  const size = q('card-rules-size')
+  const note = q('card-rules').querySelector('.rules-note')!
+  expect(note.textContent).toBe('sent with every turn')
+  expect(rect(note).height).toBeGreaterThan(0)
+  expect(rect(note).top).toBeGreaterThanOrEqual(rect(q('card-rules-text')).bottom)
+  expect(rect(size).bottom).toBeLessThan(rect(q('card-rules-text')).top)
+  host.style.width = '500px'
+  expect(rect(note).bottom).toBeLessThan(rect(q('card-rules-text')).top)
+  expect(rect(note).right).toBeLessThanOrEqual(rect(size).left)
+  expect(size.textContent).toMatch(/^\(\d+\/320\)$/)
 })

@@ -134,7 +134,7 @@ interface WorkGivenOutRow extends WorkReading {
 export interface WorkGivenOutView {
   readonly rows: readonly WorkGivenOutRow[]
   /**
-   * ⛔ **How many of them are still somebody's to finish, or `null` when none are.**
+   * ⛔ **How many of them are still somebody's to finish, or `null` for zero or an unknown total.**
    *
    * 🔴 **The ONE thing this tab may put on the tab strip** (`092` §2's rule, inherited): a
    * `--muted` tally on its own icon, and nothing else. ⚠️ Work being open is not a question, so it
@@ -241,22 +241,14 @@ export function workGivenOutView(input: WorkGivenOutInput): WorkGivenOutView | n
   const rows = reading.walk.rows.map((row) => rowOf(row, input))
   const open = rows.filter((row) => row.open).length
 
+  const short = unreadSays(reading.walk.rowsUnread, reading.walk.ledgersSkipped)
+  const complete = doubt === null && short === null
   return {
     rows,
-    openCount: open === 0 ? null : open,
-    // ⛔ **678 · and never *"has not given anybody work"* over rows it could not read** — the same
-    // guard `working-together.ts` puts on the child list (547): the line under this one says a piece
-    // of work may be MISSING, and this one would say there is none. Found by `678`'s scout.
-    empty:
-      doubt === null &&
-      rows.length === 0 &&
-      !(reading.walk.rowsUnread > 0) &&
-      // ⚑ **D-017 · R8** — nor over a record it skipped whole.
-      !((reading.walk.ledgersSkipped ?? 0) > 0)
-        ? NOTHING_GIVEN_OUT
-        : null,
+    openCount: complete && open > 0 ? open : null,
+    empty: complete && !rows.length ? NOTHING_GIVEN_OUT : null,
     unread: reading.walk.rowsUnread,
-    short: unreadSays(reading.walk.rowsUnread, reading.walk.ledgersSkipped),
+    short,
     doubt,
     asOf: reading.answered ? null : agoWords(reading.at, input.now),
   }
