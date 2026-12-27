@@ -87,7 +87,11 @@ try {
     })
   }
 
-  const asker = await make()
+  // Prepare each question's own conversation outside the timed phases. Answering a question
+  // starts a follow-up turn, so reusing that conversation can queue the next sample.
+  const askers = new Map()
+  const rounds = preflight ? [0, 3, 4] : Array.from({ length: 12 }, (_, i) => i)
+  for (const round of rounds) askers.set(round, await make())
   const talker = await make()
   const worker = await make()
   const reporters = []
@@ -113,6 +117,7 @@ try {
         (label === 'open' && !value)) throw new Error(`Unqualified ${label} sample`)
   }
   async function question(round) {
+    const asker = askers.get(round)
     const prompt = `Fictional reader question ${round}`
     await send(asker, `BENCH-ASK-${round}`)
     const expires = Date.now() + 60_000
