@@ -18,7 +18,8 @@ export function useFocusThatStays(root: () => HTMLElement | null, rows: string):
   function pressed(): void {
     row = null
   }
-  const taken = new MutationObserver(() => {
+  let taken: MutationObserver | null = null
+  function onTaken(): void {
     const el = root()
     if (!el || row === null || row.isConnected) return
     row = null
@@ -29,17 +30,18 @@ export function useFocusThatStays(root: () => HTMLElement | null, rows: string):
       next?.querySelector<HTMLElement>('button:not([disabled]), a[href], [tabindex="0"]') ??
       el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
     stop?.focus({ preventScroll: true })
-  })
+  }
 
   onMounted(() => {
     const el = root()
     if (!el) return
     el.addEventListener('keydown', keyed, true)
     el.addEventListener('pointerdown', pressed, true)
+    taken = new MutationObserver(onTaken)
     taken.observe(el, { childList: true, subtree: true })
   })
   onBeforeUnmount(() => {
-    taken.disconnect()
+    taken?.disconnect()
     root()?.removeEventListener('keydown', keyed, true)
     root()?.removeEventListener('pointerdown', pressed, true)
   })
