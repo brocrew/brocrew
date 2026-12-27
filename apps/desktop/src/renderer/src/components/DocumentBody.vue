@@ -61,7 +61,7 @@ const rendered = computed(() => renderMarkdown(props.source))
   <PaperSheet
     flush
     class="doc-paper"
-    :class="{ compact }"
+    :class="{ compact, embedded: !!toolbarTarget }"
     data-cy="document-body"
     :data-view="view"
   >
@@ -92,6 +92,31 @@ const rendered = computed(() => renderMarkdown(props.source))
 </template>
 
 <style scoped>
+.doc-paper.embedded {
+  min-height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+
+.embedded .md-doc :deep(table) {
+  width: 100%;
+  margin-block: var(--space-5);
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.embedded .md-doc :deep(:is(th, td)) {
+  padding: var(--space-4) 0;
+  border-bottom: var(--border-width) solid var(--paper-line);
+  text-align: inherit;
+}
+
+.embedded .md-doc :deep(:is(th, td) + :is(th, td)) {
+  padding-inline-start: var(--space-5);
+}
+
 .doc-toolbar {
   display: flex;
   align-items: center;
@@ -165,7 +190,7 @@ const rendered = computed(() => renderMarkdown(props.source))
 }
 
 .md-doc :deep(strong) {
-  color: var(--paper-ink-strong);
+  color: var(--paper-ink);
 }
 
 .md-doc :deep(code) {
