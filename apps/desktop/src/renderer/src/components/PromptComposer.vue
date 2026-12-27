@@ -99,7 +99,7 @@ const props = withDefaults(
     canAttach?: boolean
     /** A touch screen: Send and Stop say their word, and no line names a key. */
     touch?: boolean
-    /** The single-row layout used in an opened conversation. */
+    /** The low box of an opened conversation: its buttons stand beside the text. */
     compact?: boolean
     sendLabel?: string
     reserveNotice?: boolean
@@ -198,9 +198,11 @@ const busyChoices = computed(
   () => props.state === 'busy' && !props.awaitingSend && canSendNow.value,
 )
 
+const phoneRow = computed(() => props.compact && props.touch)
+
 const queueHintInPlaceholder = computed(
   () =>
-    props.compact &&
+    phoneRow.value &&
     !props.awaitingSend &&
     !voiceActive.value &&
     props.state === 'busy' &&
@@ -731,7 +733,7 @@ defineExpose({
         <template
           v-else-if="state === 'busy' && props.interruptible && props.stopUnanswered !== null"
         >
-          <template v-if="compact">{{ props.stopUnanswered }}.</template>
+          <template v-if="phoneRow">{{ props.stopUnanswered }}.</template>
           <template v-else-if="touch"
             >{{ props.stopUnanswered }}. Type to queue a message.</template
           >
