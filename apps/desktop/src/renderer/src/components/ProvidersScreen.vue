@@ -177,7 +177,7 @@ const open = computed(() =>
 
 /* ------------------------------------------------------------------ provider-wide facts */
 
-const versions = shallowRef<Readonly<Record<Provider, ProviderProgramNow>> | null>(null)
+const versions = shallowRef<Readonly<Record<Provider, ProviderProgramNow | null>> | null>(null)
 /** ⚑ The window's one holder: the title bar reads the same answer, asked once, newest ask first. */
 const usage = useProviderUsage()
 const resources = shallowRef<Readonly<Record<Provider, ProviderResources>> | null>(null)
@@ -212,6 +212,12 @@ async function readVersions(tryStarting?: ProgramToTry): Promise<void> {
     ) as Record<Provider, ProviderProgramNow>
   }
   if (mine === versionsAsked) versions.value = read
+}
+
+/** Until the program is read again, nothing here calls it missing. */
+function programInstalled(provider: Provider): void {
+  if (versions.value?.[provider]?.program?.standing !== 'missing') return
+  versions.value = { ...versions.value, [provider]: null }
 }
 
 /** ⚑ How often what is running is sampled while a person is looking (the host lists at most this often). */
@@ -438,6 +444,7 @@ watch(
           @reveal="(part) => (openParts[part].value = true)"
           @auth-changed="(profileId) => emit('authChanged', profileId)"
           :read-versions="readVersions"
+          @installed="programInstalled(descriptor.id as Provider)"
           @listed="(count) => (listed = { ...listed, [descriptor.id]: count })"
         />
       </div>
