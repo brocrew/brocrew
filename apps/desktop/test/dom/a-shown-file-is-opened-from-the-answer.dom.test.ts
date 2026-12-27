@@ -1,0 +1,223 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import type { DocumentShownEvent } from '../../src/shared/person-documents'
+import type { ResourceReading, ResourceReveal } from '../../src/shared/runtime-ipc'
+import { drawnReady } from './drawn'
+import { mount, paneProps, record, unmountAll, type Mounted } from './harness'
+
+const here = vi.hoisted(() => ({ platform: 'MacIntel' }))
+vi.mock('../../src/renderer/src/lib/this-computer', async (original) => {
+  const { fileManagerWord } = await import('../../src/renderer/src/lib/message-paths')
+  return {
+    ...(await original<typeof import('../../src/renderer/src/lib/this-computer')>()),
+    platformHere: () => here.platform,
+    fileManagerHere: () => fileManagerWord(here.platform),
+  }
+})
+
+const shows = (document: string, over: Partial<DocumentShownEvent> = {}): DocumentShownEvent => ({
+  type: 'document_shown',
+  document,
+  title: 'Weekend menu',
+  name: 'menu.md',
+  path: '/fictional/menu.md',
+  form: 'markdown',
+  opens: 'preview',
+  server: null,
+  isNew: true,
+  about: 'Prices for Saturday',
+  ...over,
+})
+
+const reads = vi.fn<(id: string) => Promise<ResourceReading>>()
+const reveals = vi.fn<(id: string) => Promise<ResourceReveal>>()
+const openDocument = vi.fn(async () => ({ ok: true }) as const)
+
+beforeEach(() => {
+  here.platform = 'MacIntel'
+  reads.mockReset().mockImplementation(async (resourceId) => ({
+    ok: true,
+    form: 'markdown',
+    resourceId,
+    name: 'menu.md',
+    path: '/fictional/menu.md',
+    text: '# Weekend menu',
+    bytes: 14,
+  }))
+  reveals.mockReset().mockResolvedValue({ ok: true })
+  openDocument.mockClear()
+  window.api = { ...window.api, runtime: { ...window.api?.runtime, openDocument } } as never
+})
+afterEach(async () => {
+  unmountAll()
+  Reflect.deleteProperty(window, 'api')
+  await page.viewport(1200, 808)
+})
+
+async function answer(
+  files: DocumentShownEvent[],
+  over: Record<string, unknown> = {},
+  width = 1180,
+): Promise<Mounted> {
+  await page.viewport(Math.max(width, 360), 808)
+  const events: TranscriptEvent[] = [
+    { type: 'user_turn', text: 'Make the menu.' },
+    ...files,
+    { type: 'assistant_message', text: 'The menu is ready.' },
+  ]
+  const m = mount(
+    ConversationPane,
+    paneProps({
+      record: record(events),
+      onReadResource: reads,
+      onRevealResource: reveals,
+      ...over,
+    }),
+    { width, height: 780 },
+  )
+  await drawnReady()
+  return m
+}
+/** The words in the order they are read, one space between the parts of a line. */
+const said = (el: Element): string => {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  const words: string[] = []
+  while (walk.nextNode()) words.push(walk.currentNode.textContent!.trim())
+  return words.filter(Boolean).join(' ')
+}
+const presses = (m: Mounted) => [...m.q('shown-file').querySelectorAll('button')].map(said)
+
+it('stands under the words with its type, title, New and purpose, and both presses', async () => {
+  const m = await answer([shows('doc_menu')])
+  const row = m.q('shown-file')
+  expect(said(row)).toBe('MD Weekend menu New Prices for Saturday Preview Show in Finder')
+  expect(row.closest('.msg')).toBe(m.q('assistant-message').closest('.msg'))
+  expect(row.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    m.q('assistant-message').getBoundingClientRect().bottom,
+  )
+  m.q('shown-file-reveal').click()
+  await expect.poll(() => reveals.mock.calls).toEqual([['doc_menu']])
+  // The keyboard reaches each press once; the title is the same press for the pointer.
+  m.q('shown-file-open').focus()
+  await userEvent.keyboard('{Enter}')
+  await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
+  expect(reads.mock.calls).toEqual([['doc_menu']])
+  expect([...row.querySelectorAll('button')].filter((one) => one.tabIndex === 0)).toHaveLength(2)
+})
+
+it('its title opens it too, and on Windows its folder is in Explorer', async () => {
+  here.platform = 'Win32'
+  const m = await answer([shows('doc_menu')])
+  expect(presses(m)).toEqual(['Weekend menu', 'Preview', 'Show in Explorer'])
+  m.q('shown-file').querySelector<HTMLElement>('.title')!.click()
+  await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
+})
+
+it('says what can be done with each file: browser, folder, or where it is on a server', async () => {
+  const m = await answer([
+    shows('doc_page', { name: 'home.html', form: 'page', opens: 'browser' }),
+    shows('doc_zip', { name: 'print.zip', form: 'file', opens: 'folder' }),
+    shows('doc_there', { server: 'Bakery server' }),
+    shows('doc_zip_there', {
+      name: 'print.zip',
+      form: 'file',
+      opens: 'nowhere',
+      server: 'Bakery server',
+    }),
+  ])
+  const acts = m.all('shown-file').map((row) => said(row.querySelector('.acts')!))
+  expect(acts).toEqual([
+    'Open in browser Show in Finder',
+    'Show in Finder',
+    'Preview',
+    'Bakery server',
+  ])
+  m.q('shown-file-open').click()
+  await expect.poll(() => openDocument.mock.calls).toEqual([[{ id: 'doc_page' }]])
+  expect(reads).not.toHaveBeenCalled()
+})
+
+it('a web address is a link for the person’s own browser, and a folder opens in the file manager', async () => {
+  const m = await answer([
+    shows('doc_site', {
+      document: null,
+      title: 'bakery.example',
+      name: 'bakery.example',
+      path: 'https://bakery.example/',
+      form: 'address' as never,
+      opens: 'browser',
+    }),
+    shows('doc_photos', { name: 'photos', form: 'folder' as never, opens: 'folder' }),
+  ])
+  const link = m.q('shown-file-link') as HTMLAnchorElement
+  expect([link.href, link.target]).toEqual(['https://bakery.example/', '_blank'])
+  expect(m.all('shown-file').map(said)).toEqual([
+    'Link bakery.example New Prices for Saturday Open in browser',
+    'Folder Weekend menu New Prices for Saturday Open in Finder',
+  ])
+  m.q('shown-file-reveal').click()
+  await expect.poll(() => reveals.mock.calls).toEqual([['doc_photos']])
+})
+
+it('a file that is gone says so in its row, opens nothing, and works again once it is back', async () => {
+  reads.mockResolvedValueOnce({ ok: false, reason: 'gone' })
+  const m = await answer([shows('doc_menu')])
+  m.q('shown-file-open').click()
+  await expect
+    .poll(() => m.all('shown-file-failed').map(said))
+    .toEqual(['File not found. Ask the agent.'])
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+  expect(m.all('shown-file-again')).toHaveLength(0)
+  expect(said(m.q('shown-file'))).toContain('Weekend menu')
+  window.dispatchEvent(new Event('focus'))
+  await expect.poll(() => m.all('shown-file-open').length).toBe(1)
+  m.q('shown-file-open').click()
+  await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
+})
+
+it('a server that is away leaves the row in place, and Try again asks it once more', async () => {
+  reads.mockResolvedValueOnce({ ok: false, reason: 'server-unavailable' })
+  const m = await answer([shows('doc_menu', { server: 'Bakery server' })])
+  m.q('shown-file-open').click()
+  await expect.poll(() => m.all('shown-file-failed').map(said)).toEqual(['Server unavailable.'])
+  m.q('shown-file-again').click()
+  await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
+  expect(m.all('shown-file-failed')).toHaveLength(0)
+  expect(reads).toHaveBeenCalledTimes(2)
+})
+
+it('shown again: Updated with its note, or its title alone without one', async () => {
+  const m = await answer([
+    shows('doc_menu', { isNew: false, words: 'Until 3 pm' }),
+    shows('doc_photo', { isNew: false, title: 'Shop window', name: 'shop.png' }),
+  ])
+  expect(m.all('shown-file-mark').map(said)).toEqual(['Updated'])
+  expect(m.all('shown-file-words').map(said)).toEqual(['Until 3 pm'])
+})
+
+it.each([1180, 420, 300])('at %i px a long title stays inside, with its presses', async (width) => {
+  const title =
+    'Prices and opening hours for the whole weekend, with the holiday on Monday '.repeat(3)
+  const m = await answer([shows('doc_menu', { title, about: title })], {}, width)
+  const row = m.q('shown-file').getBoundingClientRect()
+  expect(m.q('shown-file').querySelector<HTMLElement>('.title')!.title).toBe(title)
+  for (const part of m.q('shown-file').querySelectorAll('.title, .mark, .words, button')) {
+    const box = part.getBoundingClientRect()
+    expect(box.width).toBeGreaterThan(0)
+    expect(box.right).toBeLessThanOrEqual(row.right + 0.5)
+    expect(box.bottom).toBeLessThanOrEqual(row.bottom + 0.5)
+  }
+})
+
+it('on the phone, which opens no files, it is the words alone', async () => {
+  const m = await answer([shows('doc_menu')], {
+    onReadResource: undefined,
+    onRevealResource: undefined,
+    desktopActions: false,
+    touch: true,
+  })
+  expect(said(m.q('shown-file'))).toBe('MD Weekend menu New Prices for Saturday')
+  expect(presses(m)).toEqual([])
+})
