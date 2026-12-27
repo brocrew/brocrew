@@ -11,6 +11,7 @@ import CREW_NIGHT from '../../resources/themes/crew-night/theme.json'
 import { inertDesktop } from '../lib/inert-window-api'
 import { listingOf } from '../lib/listing-of'
 import { shippedDefined } from '../themes/fixtures'
+import { drawnReady } from './drawn'
 import { conv, forestDrawn, viewOf } from './forest-fixture'
 import { mount, unmountAll } from './harness'
 import { identities, store, workerRows } from './parallel-workers-fixture'
@@ -97,6 +98,61 @@ it('names the server in the list, says it is disconnected, and never cuts that w
   const here = m.q('open-session-here')
   await vi.waitFor(() => expect(here.textContent).toContain('Claude · idle'))
   expect(here.textContent).not.toContain(SERVER)
+})
+
+it.each([
+  ['Claude box', true],
+  [SERVER, false],
+])('keeps the server %s beside a long wait, which ends in "…"', async (server, all) => {
+  const waiting = { is: 'waiting-on-an-answer', from: 'BroBot (the owner of W2)' } as const
+  const rows = [
+    row('waits', { server, state: waiting }),
+    row('works', { server, state: { is: 'active' } }),
+    row('rests', { server, state: { is: 'idle' } }),
+    row('waits-here', { state: waiting }),
+  ]
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      ...inertDesktop,
+      runtime: {
+        providerCatalogue: async () => PROVIDER_DESCRIPTORS,
+        listResumable: async () => rows,
+        listUnresumable: async () => [],
+        listConversations: listingOf(
+          async () => rows,
+          async () => [],
+        ),
+      },
+    },
+  })
+  // The narrowest the menu gets before it folds to its icons.
+  const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
+  await expect.poll(() => m.all('open-session-waits').length).toBe(1)
+  await drawnReady()
+  const part = (id: string, name: string) =>
+    m.q(`open-session-${id}`).querySelector<HTMLElement>(`[data-part='${name}']`)!
+  const cut = (box: HTMLElement) => box.scrollWidth > box.clientWidth
+  const inLine = (box: HTMLElement) =>
+    box.getBoundingClientRect().right <= box.closest('small')!.getBoundingClientRect().right + 0.5
+
+  const name = part('waits', 'provider')
+  const wait = part('waits', 'word')
+  expect(name.textContent).toBe(server)
+  expect(name.clientWidth).toBeGreaterThan(40)
+  expect(cut(name)).toBe(!all)
+  expect(wait.clientWidth).toBeGreaterThan(40)
+  expect(cut(wait) && inLine(wait)).toBe(true)
+  for (const box of [name, wait]) expect(getComputedStyle(box).textOverflow).toBe('ellipsis')
+  // A short state is whole, whatever the server is called.
+  for (const id of ['works', 'rests']) {
+    expect(cut(part(id, 'word')), id).toBe(false)
+    expect(inLine(part(id, 'word')), id).toBe(true)
+    expect(part(id, 'provider').clientWidth, id).toBeGreaterThan(40)
+  }
+  const here = m.q('open-session-waits-here').querySelector<HTMLElement>('small')!
+  expect(here.textContent).toMatch(/^Claude · waiting on/)
+  expect(cut(here) && getComputedStyle(here).textOverflow === 'ellipsis').toBe(true)
 })
 
 it('names it on a card of the graph, whose agent rests', async () => {
