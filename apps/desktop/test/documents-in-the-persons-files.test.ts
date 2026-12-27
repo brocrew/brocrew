@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
@@ -100,6 +100,7 @@ HOME="${there}" exec sh -c "$command"
     store: () => personDocumentsIn(db),
     server: (connection) => servers.get(connection) ?? null,
     worksIn: (conversation) => conversations.get(conversation) ?? { cwd: '', server: null },
+    idsOf: (id) => [id],
     conversationNow: (id) => (conversations.has(id) ? id : null),
     now: () => (clock += 1_000),
     changed: () => (changes += 1),
@@ -623,6 +624,42 @@ describe('a web address', () => {
       why: 'http:// is not a complete web address, so nothing was shown. Give the full address.',
     })
     expect(lines('site')).toEqual([])
+  })
+})
+
+describe('the reminder of what was shown', () => {
+  it('names the last three that are there, the latest first, as the agent writes their paths', async () => {
+    expect(await documents.lately('site')).toEqual([])
+    mkdirSync(join(shop, 'photos'))
+    for (const name of ['a.md', 'b.md', 'c.md']) write(shop, name, name)
+    const outside = write(work, 'plan.md', 'plan')
+    for (const target of ['a.md', 'b.md', 'photos', 'c.md', outside])
+      await documents.show('site', target)
+    await documents.show('site', 'https://bakery.example')
+    await documents.show('menu', 'b.md')
+    await documents.show('site', 'a.md', { title: 'The menu', about: 'today’s prices' })
+    const said = async (id = 'site') => (await documents.lately(id))?.map((one) => one.path)
+    expect((await documents.lately('site'))?.[0]).toEqual({
+      title: 'The menu',
+      about: 'today’s prices',
+      path: 'a.md',
+    })
+    expect(await said()).toEqual(['a.md', outside, 'c.md'])
+    unlinkSync(outside)
+    expect(await said()).toEqual(['a.md', 'c.md', `photos${sep}`])
+    expect(await said('menu')).toEqual(['b.md'])
+  })
+
+  it.skipIf(process.platform === 'win32')('asks no server', async () => {
+    write(there, 'list.md', '# Baking list\n')
+    await documents.show('bread', 'list.md')
+    unlinkSync(join(there, 'list.md'))
+    away(true)
+    const before = looksThere()
+    expect(await documents.lately('bread')).toEqual([
+      { title: 'Baking list', about: null, path: 'list.md' },
+    ])
+    expect(looksThere()).toBe(before)
   })
 })
 

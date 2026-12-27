@@ -46,6 +46,8 @@ export const NULL_SESSION_STORE: SessionStore = {
     find: () => undefined,
     describe: () => {},
     shown: () => [],
+    link: () => undefined,
+    lately: () => [],
   }),
   starredLibraryIds: () => new Set(),
   setStarredLibraryId: () => false,
