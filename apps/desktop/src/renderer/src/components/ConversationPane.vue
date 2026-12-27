@@ -30,7 +30,6 @@ import ImageViewer from './ImageViewer.vue'
 import { usePanelPreview } from '../composables/usePanelPreview'
 import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
 import FilesLibraryProvenance from './FilesLibraryProvenance.vue'
-import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
 import { provideShownFiles } from '../composables/useShownFiles'
 import ChildWorkViewer from './ChildWorkViewer.vue'
 import ToolAnswerViewer from './ToolAnswerViewer.vue'
@@ -324,10 +323,9 @@ if (props.desktopActions !== false) {
   )
 }
 
-const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
 const shownHere = provideShownFiles(
   props,
-  computed(() => (preview.available.value ? preview : documentOverlay.value)),
+  computed(() => (preview.available.value ? preview : null)),
 )
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
@@ -350,7 +348,6 @@ async function openResource(resourceId: string): Promise<void> {
       : null) ??
     null
   if (preview.available.value) await preview.open(resourceId, row)
-  else await documentOverlay.value?.open(resourceId, row)
 }
 
 function openImage(file: { path?: string; prompt?: string }) {
@@ -921,16 +918,6 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         @close="overlays.readingOutput = null"
       />
     </OverlayHost>
-
-    <!-- The shared document overlay uses this conversation for its open resource scope. -->
-    <CanonicalDocumentOverlay
-      v-if="!preview.available.value"
-      ref="documentOverlay"
-      :read="props.onReadResource"
-      :draw="props.onDrawResource"
-      :reveal="props.onRevealResource"
-      :scope="props.record.sessionId"
-    />
 
     <OverlayHost
       v-if="overlays.inputsOpen"

@@ -52,7 +52,6 @@ import type { ConversationIdentityBatchInput } from '../../../shared/conversatio
 import { createFilesLibrary, provideFilesLibrary } from '../composables/useFilesLibrary'
 import { createPersonDocuments, providePersonDocuments } from '../composables/usePersonDocuments'
 import { createTeamProfileGraph, provideTeamProfileGraph } from '../composables/useTeamProfileGraph'
-import FilesLibraryPreview from './FilesLibraryPreview.vue'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
 import { useSessionStore } from '../composables/useSessionStore'
 import { useSurface } from '../composables/useSurface'
@@ -956,14 +955,6 @@ onUnmounted(() => {
       <!-- A file an agent handed with a to-do, opened from Waiting on you or its corner. -->
       <CanonicalDocumentOverlay
         ref="todoDocument"
-        :read="readResourceForAnySurface"
-        :draw="store.drawResource"
-        :reveal="store.revealResource"
-      />
-      <FilesLibraryPreview
-        v-if="!pane"
-        :library="filesLibrary"
-        :workspace="info?.workspace.path ?? 'unread-workspace'"
         :read="readResourceForAnySurface"
         :draw="store.drawResource"
         :reveal="store.revealResource"
