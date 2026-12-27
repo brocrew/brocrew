@@ -556,6 +556,7 @@ export async function connectPluginSettings(options: {
                       ? 'list-tool-health'
                       : 'list-v2'
               : 'list',
+        ...(display && features.includes('updating-v1') ? { updating: true } : {}),
       })
     } catch (error) {
       throw new PluginStartupError(pluginStartupReason(error, 'catalogue-response'), error, 'rpc')
