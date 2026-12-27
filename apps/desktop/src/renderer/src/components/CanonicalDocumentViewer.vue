@@ -60,6 +60,8 @@ const props = defineProps<{
    */
   resourceId?: string
   result: ResourceReading
+  /** Fill the host box, including for short text or a refused preview. */
+  fillContainer?: boolean
   /**
    * 🔴 **D-032 · a kept picture or PDF, as main handed it to be drawn** — or why not. ⛔ `null` where
    * the file is text, or the surface gave no door to draw by: then the file is told about, not drawn.
@@ -224,6 +226,7 @@ const notes = computed(() =>
   <DocumentViewerFrame
     data-cy="canonical-document-viewer"
     :notes="notes"
+    :fill-container="fillContainer"
     :refusal="refusal"
     @close="emit('close')"
   >
@@ -277,7 +280,12 @@ const notes = computed(() =>
       />
     </div>
     <!-- 🔴 D-032 · a kept picture or PDF, drawn by the one component that may: see its docblock. -->
-    <KeptFileDrawing v-else-if="drawnFile" :drawing="drawnFile" :finder="reveal !== undefined" />
+    <KeptFileDrawing
+      v-else-if="drawnFile"
+      :class="{ 'fit-container': fillContainer }"
+      :drawing="drawnFile"
+      :finder="reveal !== undefined"
+    />
   </DocumentViewerFrame>
 </template>
 
