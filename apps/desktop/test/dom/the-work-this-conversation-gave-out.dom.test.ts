@@ -2,6 +2,7 @@ import type { WorkGivenOut } from '../../src/shared/task-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { DRAWER_TABS, DRAWER_W_MIN, type DrawerTab } from '../../src/renderer/src/lib/drawer'
 import type { WorkGivenOutReading } from '../../src/renderer/src/lib/work-given-out'
 
@@ -28,7 +29,10 @@ import { META, drawerProps, mount, parseColor, unmountAll } from './harness'
  * attention signal you cannot see, which is `079`'s own reason for refusing a *"more"* menu.
  */
 
-afterEach(unmountAll)
+afterEach(() => {
+  unmountAll()
+  screenFacts().update({ goTo: null })
+})
 
 const Harness = defineComponent({
   props: {
@@ -315,5 +319,42 @@ describe('§2 · the tab draws the work, and nothing about the worker', () => {
       ).toBeLessThanOrEqual(body.clientWidth + 1)
       m.unmount()
     }
+  })
+})
+
+describe('a card under Work', () => {
+  const show = async (row: WorkGivenOut) => {
+    const m = mount(
+      Harness,
+      { start: 'work', fit: 'docked', work: reading([row]) },
+      { width: 380, height: 700 },
+    )
+    await nextTick()
+    return m
+  }
+
+  it('opens the conversation doing the work, by a click anywhere on it and by its label', async () => {
+    const opened: string[] = []
+    screenFacts().update({ goTo: (id) => opened.push(id) })
+    const m = await show(workRow({ title: 'read [the brief](https://example.com) and report' }))
+    m.q('work-row-given').click()
+    expect(opened).toEqual(['sess_worker'])
+    const label = m.q('work-row-open')
+    expect(label.tagName).toBe('BUTTON')
+    expect(label.getAttribute('aria-label')).toMatch(/^W1\.4: open .+’s conversation$/)
+    label.click()
+    expect(opened).toEqual(['sess_worker', 'sess_worker'])
+    const said = m.q('work-row-said')
+    await expect.poll(() => said.querySelector('a, button')).not.toBeNull()
+    const link = said.querySelector<HTMLElement>('a, button')!
+    link.addEventListener('click', (event) => event.preventDefault())
+    link.click()
+    expect(opened).toHaveLength(2)
+  })
+
+  it('is no press where no conversation can be opened', async () => {
+    const m = await show(workRow())
+    expect(m.all('work-row-open')).toHaveLength(0)
+    expect(getComputedStyle(m.q('work-row-given')).cursor).not.toBe('pointer')
   })
 })
