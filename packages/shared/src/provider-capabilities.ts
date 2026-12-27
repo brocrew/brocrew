@@ -100,7 +100,7 @@ export interface ProviderCapabilities {
    * the note says what each mode buys, since `auto` means different things.
    */
   readonly approvals: CapabilityStatus & {
-    /** Where an agent in `ask` works in its own folders with no card; nowhere if absent. */
+    /** Where an agent in `ask` edits files in its own folders with no card; nowhere if absent. */
     readonly worksInItsFoldersUnasked?: readonly ('mac' | 'windows' | 'server')[]
   }
   /** Whether a person's registered MCP server can be granted to an identity on this provider. */
