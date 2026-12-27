@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { headingLinkPressed } from '../lib/heading-links'
 import { renderMarkdown } from '../lib/markdown'
 import PaperSheet from './PaperSheet.vue'
+import SavedPage from './SavedPage.vue'
 import SegmentedControl from './SegmentedControl.vue'
 
 /**
@@ -40,12 +41,17 @@ const props = withDefaults(
      * `a-closed-vocabulary-guards-what-a-member-says`, at a segmented control.
      */
     sourceOnly?: boolean
+    /** A saved web page's own address: it is drawn as a browser draws it, beside its source. */
+    page?: string
   }>(),
-  { filename: 'Document', raw: false, compact: false, sourceOnly: false },
+  { filename: 'Document', raw: false, compact: false, sourceOnly: false, page: undefined },
 )
 
-const view = ref<'markdown' | 'raw'>(props.raw || props.sourceOnly ? 'raw' : 'markdown')
+const view = ref<'markdown' | 'page' | 'raw'>(
+  props.raw ? 'raw' : props.page ? 'page' : props.sourceOnly ? 'raw' : 'markdown',
+)
 const views = computed(() => [
+  ...(props.page ? [{ value: 'page', label: 'Page', cy: 'doc-view-page' } as const] : []),
   ...(props.sourceOnly
     ? []
     : [{ value: 'markdown', label: 'Markdown', cy: 'doc-view-markdown' } as const]),
@@ -65,18 +71,12 @@ const rendered = computed(() => renderMarkdown(props.source))
     data-cy="document-body"
     :data-view="view"
   >
-    <Teleport :to="toolbarTarget ?? 'body'" :disabled="!toolbarTarget" :defer="!!toolbarTarget">
-      <div :class="{ 'doc-toolbar': !toolbarTarget }">
-        <span v-if="!toolbarTarget" class="lbl">{{ filename }}</span>
-        <SegmentedControl
-          v-model="view"
-          class="views"
-          :tone="toolbarTarget ? 'chrome' : 'paper'"
-          :options="views"
-        />
-      </div>
-    </Teleport>
-    <div class="doc-content">
+    <div class="doc-toolbar">
+      <span class="lbl">{{ filename }}</span>
+      <SegmentedControl v-model="view" class="views" tone="paper" :options="views" />
+    </div>
+    <SavedPage v-if="view === 'page' && page" :url="page" :name="filename" />
+    <div v-else class="doc-content">
       <!-- eslint-disable-next-line vue/no-v-html -- markdown-it runs with `html: false`, so this
            string cannot contain markup from the source; see lib/markdown.ts. -->
       <div
