@@ -65,9 +65,8 @@ describe('Current task, Files and Running now use the shared fold', () => {
       // Jobs is closed while it holds nothing, which this card does not.
       expect(fold!.getAttribute('aria-expanded')).toBe(cy === 'panel-agents' ? 'false' : 'true')
       // The button names the content it shows, and that content is this section's.
-      const body = document.getElementById(fold!.getAttribute('aria-controls')!)
-      expect(body).not.toBeNull()
-      expect(section.contains(body)).toBe(true)
+      const body = CSS.escape(fold!.getAttribute('aria-controls')!)
+      expect(section.querySelector(`#${body}`)).not.toBeNull()
     }
     // ⛔ The control: a section given no fold keeps its icon and has no button.
     const plain = mount(
