@@ -14,6 +14,7 @@ import { escaped } from '../lib/named-in-a-reply'
 import {
   LINK_COPY_ATTRIBUTE,
   markPathsIn,
+  namePressed,
   pathClicked,
   pathsNamedIn,
   type PathWords,
@@ -229,6 +230,24 @@ export function copyPressed(event: MouseEvent): Promise<string | null> | null {
   })
 }
 
+/** Whether this is the end of marking text rather than a press: a key's press has no `detail`. */
+const marksText = (event: MouseEvent): boolean =>
+  event.detail > 0 && window.getSelection()?.isCollapsed === false
+
+let namesHearEnter = false
+/** Enter opens a name as it opens a link. One listener for the window, whatever draws the names. */
+function hearEnterOnNames(): void {
+  if (namesHearEnter || typeof document === 'undefined') return
+  namesHearEnter = true
+  document.addEventListener('keydown', (event) => {
+    const { target } = event
+    if (event.key !== 'Enter' || event.repeat || event.defaultPrevented) return
+    if (!(target instanceof HTMLElement) || namePressed(target) !== target) return
+    event.preventDefault()
+    target.click()
+  })
+}
+
 /**
  * Asks about one message's paths once it has settled, and only again if its texts change.
  *
@@ -242,6 +261,7 @@ export function usePathsIn(
   htmls: () => readonly string[],
   bareNames: () => boolean = () => false,
 ): PathsInAMessage {
+  hearEnterOnNames()
   const failure = ref<string | null>(null)
   const texts = computed(() => {
     if (!paths()) return []
@@ -278,6 +298,7 @@ export function usePathsIn(
       const hit = here ? pathClicked(event.target) : null
       if (!here || hit === null) return
       event.preventDefault()
+      if (marksText(event) && namePressed(event.target)) return
       failure.value = null
       if (hit.pressed === 'copy') {
         void copyPressed(event)?.then((said) => {
