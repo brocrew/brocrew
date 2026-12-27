@@ -55,6 +55,7 @@ clock) D exec $2 bash -c 'grep -E "person messages|runs |answered|holding" /run/
 rate) if [ "$3" = off ]; then D exec $2 tc qdisc del dev eth0 root; else D exec $2 tc qdisc replace dev eth0 root tbf rate $3 burst 64kbit latency 800ms; fi; echo "line $3" ;;
 sent) D exec $2 cat /sys/class/net/eth0/statistics/tx_bytes ;;
 ls) D exec $2 bash -c 'ls -l --time-sort=yes /home/walk/w 2>/dev/null | tail -3 | paste -sd"|"' ;;
+turned-away) D exec $2 bash -c 'sshd -T 2>/dev/null | grep -iE "maxstartups|maxsessions" | paste -sd" "; echo "turned away: $(journalctl --no-pager -o cat 2>/dev/null | grep -ciE "MaxStartups|drop connection") lines"; journalctl --no-pager -o cat 2>/dev/null | grep -iE "MaxStartups|drop connection" | tail -3' ;;
 journal) D exec $2 bash -c 'journalctl --no-pager -o short-iso 2>/dev/null | grep -iE "brocrew|out of memory|heap|killed|oom" | tail -12 | cut -c1-260 | paste -sd"|"' ;;
 night) D exec $2 cat /run/user/1001/night.log ;;
 sizes) # one line: BroCrew's own program (memory, how long it runs, how often it was started again), all providers' programs, and the folders
