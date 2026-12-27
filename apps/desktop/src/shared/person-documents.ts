@@ -46,8 +46,10 @@ export interface PersonDocument {
  */
 export interface DocumentShownEvent {
   type: 'document_shown'
-  /** `doc_…` — {@link PersonDocument.id}. */
-  document: string
+  /** `doc_…` — {@link PersonDocument.id}; null for a web address, which is in no list. */
+  document: string | null
+  /** The web address shown, whole. */
+  address?: string
   title: string
   about?: string
   name: string
