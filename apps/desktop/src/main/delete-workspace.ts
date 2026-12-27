@@ -359,7 +359,7 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
   const outside = context.outOfReach(listedAs)
   if (outside !== null) return refused(outside)
 
-  // ⛔ The reset's own anchor: not a home, not a provider's folder, nothing that holds one.
+  // Refuse a home, a provider's folder, or a folder that contains one.
   const anchor = trustedAnchor(listedAs, {
     home: context.home,
     env: context.env,

@@ -13,14 +13,14 @@ export function isAncestor(parent, child) {
 }
 
 /**
- * The directories a reset must never be pointed at, whatever the caller typed: `$HOME` and every
+ * The directories workspace deletion must never target: `$HOME` and every
  * ancestor of it (so `--dir ~` and `--dir /Users` are refused), the conventional and redirected
  * provider homes BroBot reads for adoption, and the repository itself. Compared by what each
  * folder IS, never by how it is spelled ({@link whereItStands}).
  */
 export function forbiddenRoots({ home = homedir(), env = process.env, repoRoot = null } = {}) {
   const roots = [
-    // `inside: false` is the load-bearing exception. The userData this reset exists to empty is
+    // `inside: false` is the load-bearing exception. The default userData is
     // `~/Library/Application Support/@brobot2/desktop`, INSIDE `$HOME` by construction, so refusing
     // everything under `$HOME` would refuse every ordinary run.
     { path: home, why: 'your home directory', inside: false },
@@ -69,7 +69,7 @@ export function forbiddenRoots({ home = homedir(), env = process.env, repoRoot =
  * Three answers: `null` is "not there", `undefined` is "could not ask", and a string is an answer.
  * A caller that collapses the last two drops a guard on its own bad day.
  */
-export function realOrNull(path) {
+function realOrNull(path) {
   try {
     return realpathSync.native(path)
   } catch (error) {
@@ -83,7 +83,7 @@ export function realOrNull(path) {
  * folders into one. Three answers as in {@link realOrNull}: `null` is "nothing is there",
  * `undefined` is "could not ask".
  */
-export function identityOf(path) {
+function identityOf(path) {
   try {
     const stat = statSync(path, { bigint: true })
     return `${String(stat.dev)}:${String(stat.ino)}`
@@ -209,7 +209,7 @@ export function trustedAnchor(target, options = {}) {
     if (forbiddenReal === null) continue
     // Asked of the folders, never of their spellings ({@link whereItStands}): `realpath(3)` returns
     // the firmlink spelling as given, so `/System/Volumes/Data/Users/alex/.claude` would not equal
-    // `~/.claude` as a string and a reset anchored on it would be trusted.
+    // `~/.claude` as a string and a deletion anchored on it would be trusted.
     const where = whereItStands(real, forbiddenReal)
     // Could not compare: the guard is not dropped, per the rule above.
     if (where === undefined) {

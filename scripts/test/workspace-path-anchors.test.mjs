@@ -46,6 +46,16 @@ function fixture() {
 const elsewhere = (options = {}) => ({ home: fixture(), env: {}, ...options })
 
 describe('the anchor, which is the one directory everything else is proved against', () => {
+  it.skipIf(process.platform === 'win32')(
+    '⛔ an anchor owned by somebody else is refused before anything under it is walked',
+    () => {
+      const root = fixture()
+      const anchor = trustedAnchor(root, elsewhere({ uid: process.getuid() + 1 }))
+      expect(anchor.kind).toBe('refused')
+      expect(anchor.why).toContain('is owned by uid')
+    },
+  )
+
   /**
    * Unit calls, not a CLI run, on purpose. Every case below names a directory it would be a
    * catastrophe to remove (the filesystem root, the checkout, the working directory); a test that

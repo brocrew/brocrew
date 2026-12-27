@@ -51,7 +51,7 @@ docs/                   the guides (installing, API keys, Codex, the data folder
 `quit:check` → `notices:check`.
 
 `gate-only:check` includes the full-size workspace memory test.
-No other test run reaches them, and nobody runs them outside the whole gate.
+No other test run reaches it.
 
 > **`pnpm ci` (bare) does not work** — pnpm 10 reserves `ci` as a built-in (it errors
 > `ERR_PNPM_CI_NOT_IMPLEMENTED`). Use **`pnpm run ci`** (or the bare-safe alias **`pnpm gate`**).
