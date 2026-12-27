@@ -288,6 +288,41 @@ it.each([false, true])(
   },
 )
 
+it('leaves out the settled ones as soon as the list is there, also when it comes in between', async () => {
+  const world = filesLibraryFixture()
+  const settled = Array.from({ length: 300 }, (_, n) => `settled-${n}`)
+  for (const owner of [...settled, 'stranded']) {
+    world.owner(owner)
+    const add = (event: Parameters<typeof world.store.append>[2]) =>
+      world.store.append(owner, world.store.nextOrdinal(owner), event, 1)
+    add({ type: 'request_routed', requestId: owner, to: 'a-person' })
+    if (owner !== 'stranded') add({ type: 'request_resolved', id: owner })
+  }
+  const host = aLibraryHost(world.directory, {
+    store: world.store,
+    deferStartupUntilFirstList: true,
+    ...snapshotWindowReads(join(world.directory, 'fictional.sqlite'), world.db),
+  })
+  cleanups.push(async () => {
+    await host.closeAll()
+    world.close()
+  })
+  let listed: Promise<unknown> | undefined
+  const real = world.store.settleStrandedRequests.bind(world.store)
+  const repair = vi.spyOn(world.store, 'settleStrandedRequests').mockImplementation((...given) => {
+    // The conversation on screen began the repairs before the window had its list.
+    listed ??= host.listConversations()
+    return real(...given)
+  })
+  await host.look('stranded', new RecordingSink('window'), false)
+  expect(await listed).not.toHaveProperty('refused')
+  const stranded = (owner: string) =>
+    world.store.events(owner).filter(({ event }) => event.type === 'request_stranded').length
+  expect(stranded('stranded')).toBe(1)
+  expect(settled.map(stranded)).toEqual(settled.map(() => 0))
+  expect(repair.mock.calls.length).toBeLessThan(150)
+})
+
 it.each([
   { foreground: false, failFirst: false, parent: 'conversation-1' },
   { foreground: true, failFirst: false, parent: 'conversation-1' },

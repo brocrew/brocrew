@@ -1491,16 +1491,16 @@ export class RuntimeHost implements LiveHost {
           message = messages.next()
         }
         waiting += message.value
-        yield () => {
-          const routed = host.deps.store.startupRepairOwners('requests')
+        // The listing carries both folds, including unread rows. Missing or unread evidence
+        // leaves an owner in the writer's repair so it can check and report the ledger itself.
+        const settledInTheListing = (): ReadonlySet<string> | undefined => {
           const listing = host.windowReads.currentListing()
-          // The listing carries both folds, including unread rows. Missing or unread evidence
-          // leaves an owner in the writer's repair so it can check and report the ledger itself.
+          if (listing === undefined) return undefined
           const raisedRead = new Set(
-            listing?.work.raised.filter(([, fact]) => fact.skipped.length === 0).map(([id]) => id),
+            listing.work.raised.filter(([, fact]) => fact.skipped.length === 0).map(([id]) => id),
           )
-          const settled = new Set(
-            listing?.routes
+          return new Set(
+            listing.routes
               .filter(
                 (route) =>
                   raisedRead.has(route.sessionId) &&
@@ -1509,10 +1509,19 @@ export class RuntimeHost implements LiveHost {
               )
               .map((route) => route.sessionId),
           )
-          selected = routed.filter((one) => owners.has(one) && !settled.has(one))
+        }
+        let settled: ReadonlySet<string> | undefined
+        yield () => {
+          settled = settledInTheListing()
+          selected = host.deps.store
+            .startupRepairOwners('requests')
+            .filter((one) => owners.has(one) && settled?.has(one) !== true)
         }
         for (const owner of selected) {
           yield () => {
+            // The window may still be reading its first listing when this begins.
+            settled ??= settledInTheListing()
+            if (settled?.has(owner)) return
             asked += host.deps.store.settleStrandedRequests(
               repairTime(),
               openNow(),
