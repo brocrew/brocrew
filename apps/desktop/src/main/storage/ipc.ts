@@ -125,6 +125,9 @@ export function registerStorageIpc(
   ipc.handle(STORAGE_CHANNELS.freeSpace, (event) =>
     closed || !actions.isAppWindow(event) ? null : service.freeSpace(),
   )
+  ipc.handle(STORAGE_CHANNELS.nearlyFull, (event) =>
+    closed || !actions.isAppWindow(event) ? null : service.nearlyFull(),
+  )
   ipc.handle(STORAGE_CHANNELS.measure, async (event): Promise<StorageOverview> => {
     const result = await read(event, { kind: 'measure' })
     if (!result.ok) return failedOverview(result.error)
