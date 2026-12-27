@@ -78,6 +78,13 @@ it('floats below the header when a 912 px window also has the expanded rail and 
     { width: 912 - 251.68, height: 808 },
   )
   await nextTick()
+  const handle = m.q('drawer-divider')
+  const panel = () => m.q('session-drawer').getBoundingClientRect()
+  const edge = panel()
+  expect(document.elementFromPoint(edge.left, edge.top + edge.height / 2)).toBe(handle)
+  handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+  await nextTick()
+  expect(panel().width).toBe(560)
   const bar = m.q('session-header').getBoundingClientRect()
   expect(m.q('session-drawer').getBoundingClientRect().top).toBeGreaterThanOrEqual(bar.bottom)
   const retry = page.getByRole('button', { name: 'Check again', exact: true })
