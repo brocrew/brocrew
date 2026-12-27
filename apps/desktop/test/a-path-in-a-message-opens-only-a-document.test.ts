@@ -476,7 +476,9 @@ describe('through the host: a relative path is read from that conversation’s o
       const pressed = await press('site/index.html')
       const style = file(join(work, 'site', 'style.css'), 'h1 { color: brown }')
       if (!pressed.ok || pressed.did !== 'panel') throw new Error('no page')
-      expect(String(await host.personDocuments.beside(pressed.resourceId, style))).toContain('brown')
+      expect(String(await host.personDocuments.beside(pressed.resourceId, style))).toContain(
+        'brown',
+      )
       file(join(work, 'photo.png'), 'not a picture')
       expect(await read('photo.png')).toMatchObject({ form: 'image', text: null })
     })

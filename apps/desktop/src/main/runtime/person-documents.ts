@@ -92,11 +92,7 @@ function whatItIs(place: ItsPlace) {
   const form: PersonDocumentForm =
     isFolder(place) && !PROGRAM.test(name) ? 'folder' : formOfName(name)
   const opens: DocumentOpens =
-    form !== 'folder' && hasPreview(name)
-      ? 'preview'
-      : place.server === null
-        ? 'folder'
-        : 'nowhere'
+    form !== 'folder' && hasPreview(name) ? 'preview' : place.server === null ? 'folder' : 'nowhere'
   return { name, path: place.path, form, opens, server: place.server?.name ?? null }
 }
 
