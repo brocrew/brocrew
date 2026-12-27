@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * The Files tab: every document agents showed the person, the last changed first. In a search those
- * that say the words themselves come before those found only with their conversation's title.
+ * The documents agents showed the person, in every conversation or in the one chosen, the last
+ * changed first. In a search those that say the words themselves come before those found only with
+ * their conversation's title.
  */
 import { computed, inject, ref, watch } from 'vue'
 import { libraryMatches, libraryWords } from '../../../shared/files-library'
@@ -10,6 +11,7 @@ import { usePersonDocuments } from '../composables/usePersonDocuments'
 import { SHOWN_FILES } from '../lib/shown-files'
 import { useSlashToSearch } from '../composables/useSlashToSearch'
 import CardEmpty from './CardEmpty.vue'
+import DocumentsFrom from './DocumentsFrom.vue'
 import FileRows from './FileRows.vue'
 import LoadingCards from './LoadingCards.vue'
 import SearchBox from './SearchBox.vue'
@@ -19,13 +21,27 @@ const props = defineProps<{ active: boolean }>()
 const files = usePersonDocuments()
 const here = inject(SHOWN_FILES, null)
 const all = computed(() => files?.documents.value ?? [])
+/** The one conversation whose files are listed; null for every one. */
+const from = ref<string | null>(null)
+const listed = computed(() =>
+  from.value === null ? all.value : (files?.shownIn(from.value) ?? []),
+)
+// A conversation that was deleted or archived, or that has no file left, is offered no more.
+watch(
+  () => from.value !== null && (listed.value.length === 0 || files?.addressed(from.value) === null),
+  (gone) => {
+    if (gone) from.value = null
+  },
+)
+const results = ref<HTMLElement | null>(null)
+watch(from, () => results.value?.scrollTo({ top: 0 }), { flush: 'post' })
 const query = ref('')
 const search = ref<HTMLInputElement | null>(null)
 const shown = computed(() => {
   const words = libraryWords(query.value)
   const own: PersonDocument[] = []
   const byConversation: PersonDocument[] = []
-  for (const one of all.value) {
+  for (const one of listed.value) {
     const itsWords = [one.title, one.about ?? '', one.name]
     if (libraryMatches(itsWords, words)) own.push(one)
     else if (libraryMatches([...itsWords, files?.from(one) ?? ''], words)) byConversation.push(one)
@@ -37,8 +53,8 @@ function open(id: string): void {
   if (file) void here?.open(file)
 }
 const count = computed(() => {
-  const total = `${all.value.length} ${all.value.length === 1 ? 'file' : 'files'}`
-  return shown.value.length === all.value.length ? total : `${shown.value.length} of ${total}`
+  const total = `${listed.value.length} ${listed.value.length === 1 ? 'file' : 'files'}`
+  return shown.value.length === listed.value.length ? total : `${shown.value.length} of ${total}`
 })
 watch(
   () => props.active,
@@ -56,7 +72,7 @@ useSlashToSearch(
   <section class="documents-list" data-cy="documents-list">
     <header v-if="all.length > 0" class="documents-head">
       <div class="line">
-        <strong data-cy="documents-heading">From all conversations</strong>
+        <DocumentsFrom v-model="from" />
         <span class="count" role="status" data-cy="documents-count">{{ count }}</span>
       </div>
       <SearchBox>
@@ -74,7 +90,7 @@ useSlashToSearch(
       Couldn't read your files.
       <button type="button" data-cy="documents-retry" @click="files.refresh()">Retry</button>
     </p>
-    <div v-if="shown.length > 0" class="documents-results">
+    <div v-if="shown.length > 0" ref="results" class="documents-results">
       <FileRows
         class="documents-rows"
         collection="documents"
@@ -119,12 +135,13 @@ useSlashToSearch(
 }
 .line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
+  font-size: var(--type-reading);
   gap: var(--space-5);
 }
-.line strong {
-  font-size: var(--type-reading);
+.count {
+  flex: none;
 }
 .count,
 .said {
@@ -144,6 +161,11 @@ useSlashToSearch(
   padding: var(--space-8);
   overflow: auto;
   scrollbar-gutter: stable;
+}
+/* A list may be thousands of files long: a row out of sight takes its room without being laid out. */
+.documents-rows :deep(.file-row) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 95px;
 }
 .documents-rows {
   max-width: none;
