@@ -1,5 +1,11 @@
 import { computed, onScopeDispose, ref } from 'vue'
-import { standingOf, standingWord, STANDING_LABEL, STANDING_TONE } from '../lib/agent-state'
+import {
+  plateWord,
+  standingOf,
+  standingWord,
+  STANDING_LABEL,
+  STANDING_TONE,
+} from '../lib/agent-state'
 import { capitalise } from '../lib/agent-state-parts/standing'
 import { stillThinkingSays } from '../lib/still-thinking'
 import type { SessionHeaderProps } from '../lib/session-header-props'
@@ -48,13 +54,16 @@ export function useHeaderStanding(
           ? (namedWait.value ?? STANDING_LABEL[standing.value])
           : capitalise(holderWait.value.word))),
   )
-  const statusDetail = computed(
-    () =>
-      props.providerLimit?.detail ??
-      onPurpose.value?.whole ??
-      holderWait.value?.detail ??
-      namedWait.value,
-  )
+  // Keep the detail that used to sit under the panel avatar, including names and wake times.
+  const statusDetail = computed(() => {
+    if (props.providerLimit) return props.providerLimit.detail
+    if (onPurpose.value) return onPurpose.value.whole
+    if (holderWait.value) return holderWait.value.detail
+    if (namedWait.value) return namedWait.value
+    if (props.facets.being === 'starting') return undefined
+    const word = plateWord(props.facets, props.state)
+    return capitalise(word) === statusLabel.value ? undefined : word
+  })
   const statusTone = computed(() => STANDING_TONE[standing.value])
 
   /**

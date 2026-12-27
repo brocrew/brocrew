@@ -64,11 +64,8 @@ import AgentState from './AgentState.vue'
  * from both in the same tick, because there is only one fact and this is the second place it is
  * read. See `lib/session-panel.ts` for why that matters more than it sounds.
  *
- * ⚠️ **It said *"Everything on it is `sessionPanel(state)`"* until `547`, and that stopped being
- * true.** ⛔ The tab now also HOSTS two blocks it does not fold — `SessionBot` since `090` and
- * `WorkingTogether` since `547` — and both arrive as data and are placed rather than read. ⚑ **The
- * clause that matters is unchanged and is the one `506` §1.4 refused a band over**: *nothing here
- * subscribes to anything.* Every input is a prop, and a polled reading is somebody else's poll.
+ * The identity and related conversations arrive through props. Work owns the list of agents
+ * started here. This panel only needs parent navigation and incoming tasks.
  *
  * It is also strictly a way IN. Every row navigates and nothing else — no Allow, no Deny, no
  * answer field. Those live on the cards, under the disclosure rules 031/034 wrote for them, and a
@@ -87,17 +84,7 @@ const props = defineProps<{
    * sitting blocked on a permission the whole time.
    */
   state: TranscriptState
-  /**
-   * Which items the transcript is currently showing. Not used to decide what the panel LISTS —
-   * that is the state's business — only whether a row can be scrolled to, so the panel never
-   * offers a jump to somewhere that is not on screen.
-   */
-
-  /**
-   * Its name, for the line above the plate — handed in, never one this component invents.
-   *
-   * ⚑ **537 · the AGENT's name**, and it was the provider's. See `SessionBot`'s own note.
-   */
+  /** Display name of the conversation's agent. */
   who?: string
   /**
    * 🔴 **547 · who called whom** — the conversations around this one, and the work that passed
@@ -227,16 +214,6 @@ const panel = computed(() => sessionPanel(props.state))
 
 <template>
   <div class="session-panel" data-cy="session-panel" :data-waiting="panel.waiting">
-    <!-- ⚠️ **Outside `.panel-body`, which is the scroller** (090 §3). "It does not scroll away" is
-         this line as much as any CSS rule: the block is a sibling ABOVE the scroll container, so
-         there is no scroll position at which it can be anywhere else.
-         No SIZE condition and no state condition — the only question left is whether there is an
-         agent to draw at all, and when there is not, nothing is drawn rather than a faceless
-         plate. -->
-    <!-- 🔴 **The conversation on screen, as an agent card** — the selected agent's (UI-006; each
-         agent under it is a node on the Graph tab): the work given to it, its plate, then everything
-         open in it. ⚑ It fills the panel, so its tasks and plate stay put
-         and the rest scrolls (`090` §3), with the agents around it at the end of that scroller. -->
     <!-- Keep parent navigation above the card and outside its scroller: arrow, small plate and name select the parent. `parentCardOf` supplies the same fold as the band. A null parent, including before the reading arrives, draws nothing. -->
     <div v-if="parent" class="came-from" data-cy="panel-came-from">
       <button

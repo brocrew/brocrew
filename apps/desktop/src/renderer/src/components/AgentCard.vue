@@ -2,7 +2,6 @@
 import type { OwnWait } from '../lib/conversation-list'
 import type { CompactionFacts } from '../lib/compaction-offer'
 import type { OpenPanelRun } from '../lib/panel-runs'
-import type { ProviderLimitDisplay } from '../lib/provider-limit-status'
 import type { TranscriptState } from '../lib/transcript'
 import type { TaskPageSource } from '../composables/useConversationTaskPage'
 import type { TitleHistorySource } from './ConversationTitleHistory.vue'
@@ -20,7 +19,6 @@ export interface FromThePane {
   readonly shown?: TranscriptState | undefined
   /** While this conversation holds a piece with a typed wait: that wait, in place of its state. */
   readonly ownWait?: OwnWait | null | undefined
-  readonly providerLimit?: ProviderLimitDisplay | null | undefined
   readonly titleHistory?: TitleHistorySource | undefined
   readonly taskPageSource?: TaskPageSource | undefined
   /** ⚑ **UI-002** · `true` where a reader can open a file, so each file row is a press. */
@@ -88,12 +86,12 @@ import type { CapabilityStatus } from '../../../shared/runtime-ipc'
 import type { Fact } from '../lib/agent-panel'
 
 /**
- * Draw the agent card for the conversation on screen, using the shared avatar and available agent facts.
+ * Draw the agent card for the conversation on screen, using the available agent facts.
  *
  * List work given to this conversation. Agents below it appear as nodes in the main panel's Graph tab, with the work given to each.
  *
  * Draw three parts in order:
- * 1. `SessionBot` shows the plate, name, profile, state and the paired answer when available.
+ * 1. `SessionBot` shows the name, profile and the paired answer when available.
  * 2. Current task lists work given to the agent and its giver, with an empty section when none exists.
  * 3. Transcript facts show permissions, questions, provider sub-agents, workflows and checklist for the selected conversation.
  *
@@ -103,7 +101,7 @@ import type { Fact } from '../lib/agent-panel'
 const props = defineProps<{
   /** ⚑ What the pane knows for this card; absent draws none of it. */
   fromPane?: FromThePane | undefined
-  /** ⚑ The agent's plate — absent draws no plate rather than a faceless one. */
+  /** Show the identity and its actions only for a known agent. */
   facets?: AgentFacets
   who?: string
   profile?: string | null
@@ -125,10 +123,7 @@ const props = defineProps<{
   /** ⚑ What this window's transcript of the agent says is open. */
   panel: SessionPanelView
   state: TranscriptState
-  /**
-   * ⚑ **D-017 · R11 — this agent's ONE state** (the host's), for the word under its plate — the
-   * rail row's own, and `list_agents'`. Absent, the plate says the arm's plain word.
-   */
+  /** The host state determines whether to show the schedule. */
   agentState?: OneState
 
   conversation?: string
@@ -145,7 +140,7 @@ const props = defineProps<{
   modelPick?: ConversationModelPick | null
   /**
    * Its plan and approval mode and what is queued for its next message: the Plan chip, the
-   * approval mode beside the plate, and the queued changes under the run strip. Absent draws none.
+   * approval mode beside the name, and the queued changes under the run strip. Absent draws none.
    */
   controls?: ConversationControls | null
   /**
@@ -357,16 +352,7 @@ const sections = computed(() => {
 
 <template>
   <div class="agent-card" :class="{ scrolls: props.scrolls }">
-    <!-- ⚑ **2 · The agent**, one size wherever it is drawn. -->
-    <SessionBot
-      v-if="props.facets"
-      :facets="props.facets"
-      :who="props.who"
-      :profile="props.profile ?? null"
-      :state="props.agentState"
-      :wait="props.fromPane?.ownWait?.word"
-      :provider-limit="props.fromPane?.providerLimit"
-    >
+    <SessionBot v-if="props.facets" :who="props.who" :profile="props.profile ?? null">
       <template v-if="approval || props.profile" #head>
         <AgentBookButton
           compact

@@ -1,3 +1,6 @@
+import SessionHeader from '../src/renderer/src/components/SessionHeader.vue'
+import { createdSession } from './lib/created-session'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { withPaneFacts } from './lib/pane-facts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
@@ -72,31 +75,17 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
     const from = html.indexOf('data-cy="session-bot"')
     expect(from, 'nothing with data-cy="session-bot" was rendered').toBeGreaterThan(-1)
     const rest = html.slice(from)
-    // The block ends before the run strip that follows it under the plate, and so before the
+    // The block ends before the run strip below the name, and so before the
     // scroller whose rows draw marks of their own. Not at the first `</div>`: the name's row is a
     // `<div>` holding the approval mode and its panel.
     const end = rest.indexOf('data-cy="card-run"')
     expect(end, 'nothing follows the block to bound it').toBeGreaterThan(-1)
     const block = rest.slice(0, end)
-    // ⚠️ …and if the strip ever came first, this slice would hold nothing and every `not.toContain`
-    // below would pass over it. So the helper proves it reached the plate before returning.
-    expect(block, 'the block slice stopped before the plate').toContain('data-cy="agent-state"')
+    expect(block).toContain('data-cy="session-bot-name"')
     return block
   }
 
-  /** The underline span's own classes — `none` is the unpainted slot. Order-independent. */
-  const underlineClasses = (block: string): string[] =>
-    (/<span class="([^"]*)"[^>]*data-cy="agent-underline"/.exec(block)?.[1] ?? '').split(' ')
-
-  it('the bot is ONE size in ONE place, whatever is in the tab (090)', async () => {
-    // Keep the state control at a permanent, stable position at the top, with the same size
-    // whether items are present or absent. The Open tab still exposes attention items without
-    // shifting the control as its state changes.
-    //
-    // ⚠️ The three fixtures are the three shapes the deleted predicate distinguished: the empty tab
-    // it drew big, agents-with-nothing-waiting (the case 088's own review added, because the other
-    // two both have `waiting > 0` and a count-keyed predicate would have looked right), and
-    // everything open at once. If any branch survived anywhere, these three disagree.
+  it('keeps the name above the list without a second avatar in every panel state', async () => {
     const facets = { doing: 'thinking' as const, being: 'live' as const }
     const states = {
       empty: createTranscript(),
@@ -112,13 +101,9 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
     for (const [name, state] of Object.entries(states)) {
       const html = await render(state, { facets, who: 'project-manager' })
       const block = botBlock(html)
-      const size = /data-size="(\d+)"/.exec(block)?.[1] ?? ''
-      // ⚠️ Stated ABSOLUTELY, one fixture at a time — not by collecting the three and asserting they
-      // agree. "They agree" is satisfied by three blocks that all drew nothing, and a `Set` of one
-      // cannot fail once this line has already thrown. (The Set check was here; it could not fail
-      // independently of this, which is the definition of the vacuous assertion this repo tracks.
-      // Found in review.)
-      expect(size, `${name} drew the bot at ${size}px`).toBe('46')
+      expect(block, name).toContain('>project-manager<')
+      expect(block, name).not.toContain('data-cy="agent-state"')
+      expect(block, name).not.toContain('data-cy="session-bot-word"')
 
       // ⚠️ **"It does not scroll away" is structural, and this is the assertion for it.** The block
       // opens BEFORE the scroll container does, so it is a sibling above it and there is no scroll
@@ -139,52 +124,33 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
     )
   })
 
-  it('…and it draws the WHOLE composition, which is the point of pinning it (090 §4)', async () => {
-    // Assert all three composing axes inside the block. `agent-needing` and `agent-underline`
-    // also occur on row marks below, so whole-page `toContain` could pass even if the block
-    // drew neither.
-    const html = await render(busySession(), {
-      facets: { doing: 'tool' as const, being: 'live' as const, needing: 'permission' as const },
-      who: 'project-manager',
-    })
-    const block = botBlock(html)
-
-    expect(block).toContain('data-cy="agent-avatar"') // DOING — the illustration
-    expect(block).toContain('data-cy="agent-underline"') // BEING — the line beneath it
-    expect(underlineClasses(block), 'the BEING underline is present but unpainted').not.toContain(
-      'none',
-    )
-    expect(block).toContain('data-cy="agent-needing"') // NEEDING — the corner badge
-    // The block’s own name and state word sit beside the plate.
-    expect(block).toContain('data-cy="session-bot-name"')
-    expect(block).toContain('data-cy="session-bot-word"')
-    // ⚠️ The angle brackets matter. `accessibleName` puts the NAME and the DOING word into the
-    // root's `aria-label`, which is inside this slice — so a bare `toContain(…)` would pass with
-    // the `:title` binding deleted and no name drawn at all. Found in review.
-    //
-    // 🔴 **537 re-aimed this, and the FACT moved rather than its spelling** (standing rule 26).
-    // ⛔ The prop said `provider` and the plate drew `claude` about a conversation the rail, the
-    // PROFILE field and the AGENTS list all called `project-manager`. ⚑ It is `who` now and it
-    // carries the agent's name, which `SessionDrawer` derives through `agentName` — the app's one
-    // naming function (`449`). ⚠️ **The subject of this assertion never moved**: the plate draws
-    // the name it is HANDED, and the `:title` binding is what draws it.
+  it('keeps all three state cues beside the title while Agent keeps the name', async () => {
+    const facets = { doing: 'tool', being: 'live', needing: 'permission' } as const
+    const block = botBlock(await render(busySession(), { facets, who: 'project-manager' }))
     expect(block).toContain('>project-manager<')
-    // ⚑ **UI-008** — the plate's word, not a second reading: a person's permission outranks the
-    // DOING (F051), whose own word is the avatar's illustration above.
-    expect(block).toContain('>needs you: permission<')
-    expect(block).toContain('data-being="live"')
-
-    // Paired, because every assertion above is a presence check: the facets that are ABSENT draw
-    // nothing, so these hooks are reporting the props rather than always being there.
-    const bare = botBlock(await render(busySession(), { facets: { doing: 'idle' as const } }))
-    expect(bare).not.toContain('data-cy="agent-needing"')
-    expect(bare).not.toContain('data-being="live"')
-    // ⚠️ The underline slot is still THERE and merely unpainted — `visibility`, not `display`, so a
-    // BEING arriving cannot make the block taller and shift the list under it. (`data-being` itself
-    // is simply absent when the prop is: SSR omits an undefined attribute, so asserting on its
-    // presence would have been asserting on Vue.)
-    expect(bare).toContain('data-cy="agent-underline"')
-    expect(underlineClasses(bare)).toContain('none')
+    expect(block).not.toContain('data-cy="agent-state"')
+    const header = await renderToString(
+      ssrApp(SessionHeader, {
+        session: createdSession(),
+        status: 'idle',
+        facets,
+        drawerOpen: true,
+      }),
+    )
+    for (const cue of ['agent-avatar', 'agent-underline', 'agent-needing'])
+      expect(header).toContain('data-cy="' + cue + '"')
+    expect(header).toContain('data-being="live"')
+    expect(header).toContain('aria-description="needs you: permission"')
+    const idle = await renderToString(
+      ssrApp(SessionHeader, {
+        session: createdSession(),
+        status: 'idle',
+        facets: { doing: 'idle' },
+      }),
+    )
+    expect(idle).toContain('data-cy="agent-underline"')
+    expect(idle).not.toContain('data-being="live"')
+    expect(idle).not.toContain('data-cy="agent-needing"')
   })
 
   it('…and with no session behind it, it draws no agent at all rather than a faceless one', async () => {
@@ -278,7 +244,7 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
   })
 
   /**
-   * Show context beneath the plate when known, using the Context tab’s words. A percentage
+   * Show context beneath the name when known, using the Context tab’s words. A percentage
    * requires a known window size.
    */
   it('🔴 the card says how full its context is — a percentage only where a window is known', async () => {
