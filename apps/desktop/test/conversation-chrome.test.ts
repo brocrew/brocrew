@@ -11,7 +11,7 @@ import {
   TRANSCRIPT_MIN,
   type DrawerTab,
 } from '../src/renderer/src/lib/drawer'
-import { DRAWER_W_MAX, TRANSCRIPT_COMFORT } from './lib/drawer-widths'
+import { DRAWER_W_MAX } from './lib/drawer-widths'
 import {
   usePersistentChoice,
   usePersistentToggle,
@@ -173,33 +173,22 @@ describe('the squeeze: the transcript always wins (079 §4)', () => {
     expect(drawerSize(320, 560).width).toBe(320)
   })
 
-  it('is fluid between its floor and its ceiling, and never past either', () => {
-    expect(drawerSize(TRANSCRIPT_MIN + DRAWER_W_MIN).width).toBe(DRAWER_W_MIN)
-    expect(drawerSize(TRANSCRIPT_COMFORT + DRAWER_W_MIN).width).toBe(DRAWER_W_MIN)
-    expect(drawerSize(TRANSCRIPT_COMFORT + 463).width).toBe(463)
-    expect(drawerSize(TRANSCRIPT_COMFORT + 532).width).toBe(532)
-    expect(drawerSize(TRANSCRIPT_COMFORT + DRAWER_W_MAX).width).toBe(DRAWER_W_MAX)
+  it('starts at the normal, wide and floating widths before the first resize', () => {
+    expect(drawerSize(1068.33).width).toBe(440)
+    expect(drawerSize(1333.81).width).toBe(530)
+    expect(drawerSize(796)).toMatchObject({ width: 394, belowHeader: false })
+    expect(drawerSize(796, undefined, true)).toMatchObject({ width: 360, belowHeader: false })
     expect(drawerSize(2400).width).toBe(DRAWER_W_MAX)
   })
 
-  /**
-   * ⚑ **The conversation gets its width before the panel does**: the panel
-   * grows past its floor only once the transcript has its comfortable width, and below that it is
-   * the transcript that gives way, down to its own floor.
-   */
-  it('the panel grows past its floor only once the transcript is comfortable', () => {
-    for (let width = TRANSCRIPT_MIN + DRAWER_W_MIN; width < 2200; width += 7) {
-      const drawer = drawerSize(width).width
-      if (drawer > DRAWER_W_MIN) {
-        expect(width - drawer, `the panel grew at ${width}px first`).toBeGreaterThanOrEqual(
-          TRANSCRIPT_COMFORT,
-        )
-      } else {
-        expect(
-          width,
-          `the panel kept its floor at ${width}px with room to grow`,
-        ).toBeLessThanOrEqual(TRANSCRIPT_COMFORT + DRAWER_W_MIN)
-      }
+  it('shares extra space without shrinking either docked column as the pane grows', () => {
+    const floor = TRANSCRIPT_MIN + DRAWER_W_MIN
+    let previous = drawerSize(floor).width
+    expect(previous).toBe(DRAWER_W_MIN)
+    for (let width = floor + 1; width <= 1600; width++) {
+      const next = drawerSize(width).width
+      expect([0, 1]).toContain(next - previous)
+      previous = next
     }
   })
 
