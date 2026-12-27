@@ -202,6 +202,11 @@ export class ProviderLimitHold {
       session.provider,
       this.limitAccountOf(session.id, this.host.now()),
     )
+    if ((session.itsLimitHoldsUntil ?? null) !== until) {
+      if (until === null) delete session.itsLimitHoldsUntil
+      else session.itsLimitHoldsUntil = until
+      this.host.providerLimitReads().publishProviderLimitFactsSoon(session.id)
+    }
     if (until === null) return false
     this.goAtTheReset(session.provider, until)
     return true
