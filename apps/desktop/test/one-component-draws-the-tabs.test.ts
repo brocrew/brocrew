@@ -19,7 +19,6 @@ it('no other component draws its own tabs', () => {
     'ConversationMain.vue',
     'SessionDrawer.vue',
     'TabStrip.vue',
-    'ToolRun.vue',
     'WaitingOnYou.vue',
   ])
 })
