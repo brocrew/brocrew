@@ -65,10 +65,7 @@ export function createShowToPersonTool(
       const { target, title, about, what_changed: words } = asked.data
       const done = await host.personDocuments.show(me, target, { title, about, words })
       if (done.did === 'not-shown') {
-        const refusal = {
-          ...refuseResource('resource-unreadable', { path: target }),
-          reason: done.why,
-        }
+        const refusal = { ...refuseResource('resource-unreadable'), reason: done.why }
         return answer(refusal, `refused (${refusal.rail}): ${refusal.reason}`)
       }
       return answer(
