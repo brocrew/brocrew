@@ -60,6 +60,7 @@ function addPersonDocuments(sqlite: AppDatabase): void {
     connection text,
     path text NOT NULL,
     title text NOT NULL,
+    about text,
     added_at integer NOT NULL
   )`)
 }

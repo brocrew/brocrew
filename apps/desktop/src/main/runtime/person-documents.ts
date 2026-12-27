@@ -10,7 +10,7 @@ import type {
 } from '../../shared/person-documents'
 import type { ResourceDrawing, ResourceReading, ResourceReveal } from '../../shared/runtime-ipc'
 import type { SessionStore } from '../db/session-store'
-import { documentsHere, type DocumentPlace, type Looked } from '../documents-here'
+import { documentsHere, isStanding, type DocumentPlace, type Looked } from '../documents-here'
 import { expandHome } from '../expand-home'
 import { newDocumentId } from '../ids'
 import { resourceTitle } from '../resources/resource-title'
@@ -58,10 +58,16 @@ export type DocumentWasShown =
 
 export interface DocumentFound {
   readonly title: string
+  readonly about: string | null
   readonly path: string
   /** The machine it is on, when that is not the one who asked works on; null for this computer. */
   readonly elsewhere?: string | null
+  /** The conversation that showed it last, and when; null once every one that did is deleted. */
+  readonly shown: { readonly by: string; readonly at: number } | null
 }
+
+/** Something with a scheme, `https://…`; a Windows drive has one slash or none. */
+const WEB_ADDRESS = /^[a-z][a-z0-9+.-]+:\/\//i
 
 type ItsPlace = Pick<Placed, 'path' | 'server'>
 
@@ -84,7 +90,7 @@ function whatItIs(place: ItsPlace) {
         : here
           ? 'folder'
           : 'nowhere'
-  return { name, form, opens, server: place.server?.name ?? null }
+  return { name, path: place.path, form, opens, server: place.server?.name ?? null }
 }
 
 const filesOf = (server: DocumentServer | null): DocumentPlace => server?.files ?? documentsHere
@@ -131,39 +137,59 @@ export class PersonDocuments {
   /** The documents of the workspace, last changed first. */
   async list(): Promise<PersonDocument[]> {
     const rows = this.placed()
-    const shownIn = new Map(rows.map(({ id }) => [id, new Set<string>()]))
-    for (const { document, conversation } of this.over.store().shown()) {
-      const now = this.over.conversationNow(conversation)
-      if (now !== null) shownIn.get(document)?.add(now)
-    }
+    const shown = this.whoShowed()
     const here = await this.looked(rows.filter((row) => row.server === null))
     const now = new Map(here.map((one) => [one.row.id, one.now]))
     const listed = rows.flatMap((row) => {
       const file = now.get(row.id)
-      if (file === 'gone') return []
-      const updatedAt = file !== undefined && 'updatedAt' in file ? file.updatedAt : null
+      if (file === 'gone' || file === 'folder') return []
+      const updatedAt = file !== undefined && isStanding(file) ? file.updatedAt : null
+      const by = shown.get(row.id) ?? []
       const said: PersonDocument = {
         id: row.id,
         title: row.title,
+        about: row.about,
         ...whatItIs(row),
         updatedAt,
-        conversations: [...shownIn.get(row.id)!],
+        conversations: by.map(({ conversation }) => conversation),
+        shownAt: by[0]?.at ?? row.addedAt,
       }
       return [{ said, at: updatedAt ?? row.addedAt }]
     })
     return listed.sort((one, other) => other.at - one.at).map(({ said }) => said)
   }
 
+  /** The conversations that showed each document, the last one first. */
+  private whoShowed(): ReadonlyMap<string, readonly { conversation: string; at: number }[]> {
+    const shown = new Map<string, { conversation: string; at: number }[]>()
+    for (const { document, conversation: id, at } of this.over.store().shown()) {
+      const conversation = this.over.conversationNow(id)
+      if (conversation === null) continue
+      const by = shown.get(document) ?? []
+      if (!by.some((one) => one.conversation === conversation)) by.push({ conversation, at })
+      shown.set(document, by)
+    }
+    return shown
+  }
+
   /**
-   * Shows the person a file in a conversation. The first time, it joins their Files; later, a title
-   * given again takes the place of the one it had.
+   * Shows the person a file in a conversation. The first time, it joins their Files; later, a
+   * title or a purpose given again takes the place of the one it had.
    */
   async show(
     conversation: string,
     spelled: string,
-    { title, words }: { readonly title?: string; readonly words?: string } = {},
+    {
+      title,
+      about,
+      words,
+    }: { readonly title?: string; readonly about?: string; readonly words?: string } = {},
   ): Promise<DocumentWasShown> {
     const notShown = (why: string): DocumentWasShown => ({ did: 'not-shown', why })
+    if (WEB_ADDRESS.test(spelled))
+      return notShown(
+        'Only files can be shown, so nothing was shown. Write the address in your message to the person.',
+      )
     const place = this.over.worksIn(conversation)
     const server = place.server === null ? null : this.over.server(place.server)
     if (place.server !== null && server === null)
@@ -188,6 +214,10 @@ export class PersonDocuments {
       return notShown(
         `There is nothing at ${path}, so nothing was shown. Save it first, or check the path.`,
       )
+    if (found === 'folder')
+      return notShown(
+        `${path} is a folder, and only files can be shown, so nothing was shown. Write its path in your message to the person.`,
+      )
     if ('why' in found)
       return notShown(`${path} could not be read, so nothing was shown: ${found.why}`)
     const name = (server === null ? basename : posix.basename)(found.path)
@@ -196,6 +226,7 @@ export class PersonDocuments {
     // Nothing waits between this look and the writes, so one file does not join Files twice.
     const already = known ?? this.at(found.path, server)
     const itsTitle = title ?? already?.title ?? own
+    const purpose = about ?? already?.about ?? null
     const store = this.over.store()
     const document = already?.id ?? newDocumentId()
     if (already === undefined)
@@ -205,14 +236,16 @@ export class PersonDocuments {
         connection: place.server,
         path: found.path,
         title: itsTitle,
+        about: purpose,
         addedAt: this.over.now(),
       })
-    else if (title !== undefined) store.rename(document, title)
+    else store.describe(document, itsTitle, purpose)
     const shown = { path: found.path, server }
     this.over.tell(conversation, {
       type: 'document_shown',
       document,
       title: itsTitle,
+      ...(purpose === null ? {} : { about: purpose }),
       ...whatItIs(shown),
       isNew: already === undefined,
       ...(words === undefined ? {} : { words }),
@@ -231,30 +264,31 @@ export class PersonDocuments {
     const form = formOfName(name)
     if (form !== 'markdown' && form !== 'page') return name
     const read = await files.read(path, MAX_TEXT_RESOURCE_BYTES).catch(() => null)
-    return read === null || read === 'gone' || 'why' in read
-      ? name
-      : resourceTitle({ name, form, bytes: read.head })
+    return read !== null && typeof read === 'object' && 'head' in read
+      ? resourceTitle({ name, form, bytes: read.head })
+      : name
   }
 
-  /** The documents of the workspace whose title holds every word, for one agent. */
+  /** The documents whose title or purpose holds every word, for one agent, last shown first. */
   async find(conversation: string, words: string): Promise<DocumentFound[]> {
     const server = this.over.worksIn(conversation).server
     const mine = server === null ? null : (this.over.server(server)?.host ?? null)
     const asked = libraryWords(words)
-    const rows = this.placed().filter((row) => libraryMatches([row.title], asked))
-    return (await this.looked(rows)).flatMap(({ row, now }) =>
-      now === 'gone'
-        ? []
-        : [
-            {
-              title: row.title,
-              path: row.path,
-              ...((row.server?.host ?? null) === mine
-                ? {}
-                : { elsewhere: row.server?.name ?? null }),
-            },
-          ],
-    )
+    const shown = this.whoShowed()
+    const rows = this.placed().filter((row) => libraryMatches([row.title, row.about ?? ''], asked))
+    const found = (await this.looked(rows)).flatMap(({ row, now }) => {
+      if (now === 'gone' || now === 'folder') return []
+      const last = shown.get(row.id)?.[0]
+      const one: DocumentFound = {
+        title: row.title,
+        about: row.about,
+        path: row.path,
+        ...((row.server?.host ?? null) === mine ? {} : { elsewhere: row.server?.name ?? null }),
+        shown: last === undefined ? null : { by: last.conversation, at: last.at },
+      }
+      return [{ one, at: last?.at ?? row.addedAt }]
+    })
+    return found.sort((one, other) => other.at - one.at).map(({ one }) => one)
   }
 
   private one(id: string): Placed | null {
@@ -267,7 +301,7 @@ export class PersonDocuments {
   /** The file's first bytes now, or why there are none. */
   private async headOf(row: Placed, most: number) {
     const read = await filesOf(row.server).read(row.path, most).catch(notReached)
-    if (read === 'gone') return { ok: false, reason: 'gone' } as const
+    if (read === 'gone' || read === 'folder') return { ok: false, reason: 'gone' } as const
     if ('why' in read)
       return row.server === null
         ? ({ ok: false, reason: 'unreadable' } as const)
@@ -286,7 +320,8 @@ export class PersonDocuments {
     if (!found.ok) return found
     const { bytes, head } = found.read
     const text = hasText && bytes <= MAX_TEXT_RESOURCE_BYTES ? previewOf(head) : null
-    return { ok: true, resourceId: id, name, path: row.path, form, text, bytes }
+    const server = row.server === null ? {} : { server: row.server.name }
+    return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, ...server }
   }
 
   /** A picture or a PDF as it is now, for a window to draw. */
@@ -327,7 +362,7 @@ export class PersonDocuments {
     if (row.server !== null || formOfName(nameOf(row)) !== 'page')
       return { ok: false, reason: 'not-here' }
     const [found] = await documentsHere.look([row.path])
-    if (found === undefined || found === 'gone') return { ok: false, reason: 'gone' }
+    if (found === undefined || !isStanding(found)) return { ok: false, reason: 'gone' }
     const failed = await this.over.open(row.path).catch(errorMessage)
     return failed === '' ? { ok: true } : { ok: false, reason: 'failed' }
   }

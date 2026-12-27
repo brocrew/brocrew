@@ -1,6 +1,6 @@
 import { posix } from 'node:path'
 import { NO_ANSWER_IN_TIME } from '@brobot2/shared/remote-server'
-import type { DocumentPlace, Looked, Standing } from '../documents-here'
+import { isStanding, type DocumentPlace, type Looked } from '../documents-here'
 import { linkFailureOf, runSsh, type SshSeams } from './ssh'
 
 /** What the server says before its answers, after whatever its login greeting said. */
@@ -11,13 +11,13 @@ const LOOK_LIMIT_MS = 15_000
 
 /**
  * Says of the path `p`: `f`, its time, its size and its full path; `n` where it may not be looked
- * at; `g` where there is no file. Both ways of `stat` are asked, Linux's and the BSDs'.
+ * at; `d` where something else than a file is; `g` where nothing is. Both ways of `stat` are asked, Linux's and the BSDs'.
  */
 const SAY =
   'say() { case $p in "~/"*) p=$HOME/${p#??} ;; esac; if [ -f "$p" ]; then ' +
   's=$(stat -L -c "%Y %s" -- "$p" 2>/dev/null || stat -L -f "%m %z" -- "$p"); ' +
   'printf "f %s %s/%s\\n" "$s" "$(cd -P -- "$(dirname -- "$p")" && pwd -P)" "$(basename -- "$p")"; ' +
-  'else case $(LC_ALL=C ls -dL -- "$p" 2>&1) in *"ermission denied"*) echo n ;; *) echo g ;; esac; fi; }'
+  'else case $(LC_ALL=C ls -dL -- "$p" 2>&1) in *"ermission denied"*) echo n ;; *) if [ -e "$p" ]; then echo d; else echo g; fi ;; esac; fi; }'
 
 const NOT_ALLOWED = 'Permission denied'
 
@@ -30,6 +30,7 @@ function heard(line: string | undefined): Looked {
       path: posix.normalize(file[3]!),
     }
   if (line === 'g') return 'gone'
+  if (line === 'd') return 'folder'
   if (line === 'n') return { why: NOT_ALLOWED }
   throw new Error('The server did not answer.')
 }
@@ -71,9 +72,7 @@ export function documentsThere(host: string, ssh: SshSeams = {}): DocumentPlace 
       )
       const end = answer.indexOf('\n')
       const found = heard(answer.subarray(0, Math.max(end, 0)).toString('utf8'))
-      return found === 'gone' || 'why' in found
-        ? found
-        : { ...(found satisfies Standing), head: answer.subarray(end + 1) }
+      return isStanding(found) ? { ...found, head: answer.subarray(end + 1) } : found
     },
   }
 }
