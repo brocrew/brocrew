@@ -257,3 +257,14 @@ it('gives the Graph back when the person picks another conversation', async () =
   expect(m.all('attachments-back')).toHaveLength(0)
   expect(m.q('main-tab-graph').getAttribute('aria-selected')).toBe('true')
 })
+
+it('gives the Graph back when Graph is pressed while it is open', async () => {
+  const { m } = await pane()
+  expect(visible(m.q('files-library'))).toBe(true)
+  expect(m.q('main-tab-graph').getAttribute('aria-selected')).toBe('true')
+  m.q('main-tab-graph').click()
+  await nextTick()
+  expect(m.all('files-library')).toHaveLength(0)
+  expect(m.all('attachments-back')).toHaveLength(0)
+  expect(visible(m.q('conversation-graph'))).toBe(true)
+})
