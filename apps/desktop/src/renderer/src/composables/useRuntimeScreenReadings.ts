@@ -25,7 +25,7 @@ import { LOOK_EVERY_MS, type PersonsQueue } from '../lib/persons-queue'
 import { pickInAConversation } from '../lib/model-lists'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import type { ForestWindow } from '../../../shared/the-whole-forest'
-import { readForestPages, type ForestSnapshot } from '../lib/forest-reading'
+import { aWholeGraphStands, readForestPages, type ForestSnapshot } from '../lib/forest-reading'
 import { foldGraphReading } from '../lib/forest-graph-reading'
 import { ROSTER_EVERY_MS } from '../lib/team-roster'
 import type { WorkGivenOutReading } from '../lib/work-given-out'
@@ -226,6 +226,7 @@ export function useRuntimeScreenReadings({
   async function readWhoIsWorkingOnce(): Promise<void> {
     if (surface.value !== 'team') return
     const window = forestWindow.value
+    const scope = { is: 'the-workspace', window } as const
     const epoch = forestEpoch
     const current = () =>
       surface.value === 'team' && epoch === forestEpoch && window === forestWindow.value
@@ -233,25 +234,26 @@ export function useRuntimeScreenReadings({
     forestError.value = null
     let received = false
     const doing = atWorkNow()
-    const complete = await readForestPages(
-      store,
-      { is: 'the-workspace', window },
-      current,
-      (snapshot) => {
-        received = true
+    const complete = await readForestPages(store, scope, current, (snapshot) => {
+      received = true
+      if (snapshot.complete || !aWholeGraphStands(theForest.value, scope))
         theForest.value = snapshot
-      },
-    )
+    })
     const atWork = await doing
     if (!current()) return
     beingDone.value = atWork
+    if (!complete && aWholeGraphStands(theForest.value, scope)) {
+      void readWhoIsWorking(true)
+      return
+    }
     forestPending.value = false
     if (!complete) {
       forestError.value = 'Could not finish reading the graph.'
       if (!received) theForest.value = null
     }
   }
-  const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce)
+  /** Spaced for the next try after a refresh that failed; every other ask reads now. */
+  const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce, { spaced: true })
   function chooseForestWindow(window: ForestWindow): void {
     forestEpoch += 1
     forestWindow.value = window
@@ -262,12 +264,13 @@ export function useRuntimeScreenReadings({
     if (now === 'team') void readWhoIsWorking()
   })
 
-  const readOwnForest = oneReadAtATime(async () => {
+  async function readOwnForestOnce(): Promise<void> {
     const asked =
       surface.value === 'conversation' && mainTab.value === 'graph' ? activeId.value : null
     if (asked === null) return
     const epoch = ownForestEpoch
     const window = ownForestWindow.value
+    const scope = { is: 'the-tree-of', conversation: asked, window } as const
     const current = () =>
       epoch === ownForestEpoch &&
       window === ownForestWindow.value &&
@@ -279,23 +282,24 @@ export function useRuntimeScreenReadings({
     ownForestPending.value = true
     ownForestError.value = null
     let received = false
-    const complete = await readForestPages(
-      store,
-      { is: 'the-tree-of', conversation: asked, window },
-      current,
-      (snapshot) => {
-        received = true
-        ownForest.value = snapshot
-        castFacts.update({ forest: snapshot.forest })
-      },
-    )
+    const complete = await readForestPages(store, scope, current, (snapshot) => {
+      received = true
+      if (!snapshot.complete && aWholeGraphStands(ownForest.value, scope)) return
+      ownForest.value = snapshot
+      castFacts.update({ forest: snapshot.forest })
+    })
     if (!current()) return
+    if (!complete && aWholeGraphStands(ownForest.value, scope)) {
+      void readOwnForest(true)
+      return
+    }
     ownForestPending.value = false
     if (!complete) {
       ownForestError.value = 'Could not finish reading the graph.'
       if (!received) ownForest.value = null
     }
-  })
+  }
+  const readOwnForest = oneReadAtATime(readOwnForestOnce, { spaced: true })
   function chooseOwnForestWindow(window: ForestWindow): void {
     ownForestEpoch += 1
     ownForestWindow.value = window
@@ -773,7 +777,7 @@ export function useRuntimeScreenReadings({
         // Marks the shown page out of date rather than re-reading it.
         filesLibrary.markStale()
         // The conversation's graph counts each task's files.
-        void readOwnForest(true)
+        void readOwnForest()
       },
       // Marks the shown graph out of date rather than re-reading it.
       'team-graph': () => teamProfileGraph.markStale(),
