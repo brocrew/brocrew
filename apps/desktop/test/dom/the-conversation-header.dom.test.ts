@@ -851,7 +851,7 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
     const meta = {
       ...LOUD_TAKEN,
       pendingApprovalMode: 'ask' as const,
-      cwd: '/project/weekly-bakery-menu-and-delivery-plans',
+      cwd: '/project/' + 'weekly-bakery-menu-and-delivery-plans'.repeat(4),
       settings: {
         ...RUNNING.settings,
         pendingModel: { value: 'bakery-planning-model' },
@@ -862,6 +862,9 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
       await nextTick()
       await drawnReady()
       const height = m.q('reading-surface').getBoundingClientRect().height
+      const title = m.q('conversation-title')
+      expect(title.scrollWidth).toBeGreaterThan(title.clientWidth)
+      expect(title.title).toContain(title.textContent!.trim())
       const pending = m.q('live-settings-pending')
       expect(pending.title).toContain(meta.settings.pendingModel.value)
       assertDrawn(m.q('session-approval-indicator'), 'pending mode', m.q('session-header'))
