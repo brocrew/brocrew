@@ -4345,16 +4345,16 @@ export class RuntimeHost implements LiveHost {
     closeOffersWhenReplyIsRecorded: (handoff, by) => this.offersClosedWithTheReply.set(handoff, by),
     emit: (session, message) => this.emit(session, message),
     noteHeldNoticesSent: (session, notices) => this.noteHeldNoticesSent(session, notices),
-    readThreadLeads: (sessionId, before, signal) =>
-      this.conversationInspection.readThreadLeads(sessionId, before, signal),
+    readThreadLeads: (...asked) => this.conversationInspection.readThreadLeads(...asked),
     requestNativeCompaction: (session, requestedBy, run, typedHandover) =>
       this.compactionRequests.requestNativeCompaction(session, requestedBy, run, typedHandover),
     stampFor: (origin, handed) => this.turnWords.stampFor(origin, handed),
     theWorkFoldersFor: (session, carrying) => this.theWorkFoldersFor(session, carrying),
-    whereTheSenderStands: (sender, receiver, handing, drives, names, says) =>
-      this.turnWords.whereTheSenderStands(sender, receiver, handing, drives, names, says),
-    withWhatThisLifeOwes: (session, said, heldNotices, facts) =>
-      this.turnWords.withWhatThisLifeOwes(session, said, heldNotices, facts),
+    howItsTurnWasCut: (session) =>
+      this.signInReopening.howItsTurnWasCut(session) ??
+      this.cutTurnContinuations.howItsTurnWasCut(session.id),
+    whereTheSenderStands: (...asked) => this.turnWords.whereTheSenderStands(...asked),
+    withWhatThisLifeOwes: (...owed) => this.turnWords.withWhatThisLifeOwes(...owed),
     workThatNames: (conversation, unread) => this.serviceStarts.workThatNames(conversation, unread),
   })
 
@@ -7748,16 +7748,16 @@ export class RuntimeHost implements LiveHost {
     withProviderLaunch: (what, run) => this.withProviderLaunch(what, run),
     whatACarryOnWouldAnswer: (life, onlyAGive) =>
       whatACarryOnWouldAnswer(this.deps.store, this.livesWithUnrecordedWrites, life, onlyAGive),
+    theServicesPieceToGoOnWith: (...asked) =>
+      this.cutTurnContinuations.theServicesPieceToGoOnWith(...asked),
     startForWhatItHeld: (session) => this.finalizeAndArchive.startForWhatItHeld(session),
     somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
     resumeSession: (...args) => this.resumeSession(...args),
     refusedLoginOfSession: (session) => this.providerCredentials.refusedLoginOfSession(session),
     reconcileWork: (holders) => this.reconciliation.reconcileWork(holders),
-    letGoOfItsMissedJobs: (conversation, why, notice) =>
-      this.wakeUpRuns.letGoOfItsMissedJobs(conversation, why, notice),
+    letGoOfItsMissedJobs: (...jobs) => this.wakeUpRuns.letGoOfItsMissedJobs(...jobs),
     itsReopenDidNotHelp: (session) => this.itsReopenDidNotHelp(session),
-    holdUntilItStarts: (sessionId, text, facts, kind, kept, id, left) =>
-      this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
+    holdUntilItStarts: (...held) => this.ledgerWrites.holdUntilItStarts(...held),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
     carryOnAfterARepair: (...args) => this.carryOnAfterARepair(...args),

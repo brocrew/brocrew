@@ -47,6 +47,12 @@ import {
  * one reads the same database. Accounts are fictional.
  */
 
+/** The words of each turn as its provider got them, newest last. */
+const said = (id: string): string[] =>
+  ledger(id).flatMap((event) =>
+    event.type === 'user_turn' ? [(event as { sent?: string }).sent ?? event.text] : [],
+  )
+
 describe('a turn the app cut is continued once, on the account it ran on', () => {
   installCutFixture()
 
@@ -274,6 +280,64 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         expect(continuations(a)).toHaveLength(1)
       },
     )
+
+    it.each(['a person', 'an agent'] as const)(
+      'with a message of %s waiting, that turn says once that the quit cut the last one',
+      async (who) => {
+        const a = await aTurnRunsIn()
+        if (who === 'a person') await now.host.queueMessage(a, 'Water the beds', window)
+        else await callAs(now.host, a, 'message_agent', { agent: a, text: 'Water the beds' })
+        await settle()
+        await now.host.closeAll()
+        starts(SOON)
+        await waitFor(() => said(a).some((one) => one.includes('Water the beds')), 'the message')
+        await settle()
+        const cut = aTurnTheAppCutText('quit', CUT, clock, 'claude')
+        expect(said(a).filter((one) => one.includes(cut))).toEqual([
+          expect.stringContaining('Water the beds'),
+        ])
+        expect(
+          ledger(a)
+            .filter((event) => event.type === 'user_turn')
+            .at(-1),
+        ).toMatchObject({
+          text: 'Water the beds',
+        })
+        expect(continuations(a)).toEqual([])
+        await now.host.send(a, 'thanks', window)
+        await waitFor(() => said(a).at(-1)!.includes('thanks'), 'the turn after it')
+        expect(said(a).at(-1)).not.toContain('during your turn')
+      },
+    )
+
+    it.each(['quit', 'crash'] as const)(
+      'a person who writes before the continuation after a %s has the agent told in that turn',
+      async (how) => {
+        const a = await aTurnRunsIn()
+        if (how === 'quit') await now.host.closeAll()
+        starts(SOON, { account: 'never' })
+        await now.host.startAndSend(a, 'where were we?', window)
+        await waitFor(() => said(a).at(-1)!.includes('where were we?'), 'the words')
+        await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
+        expect(said(a).at(-1)).toContain('during your turn')
+        expect(continuations(a)).toEqual([])
+      },
+    )
+
+    it('⛔ a conversation a person closed before its continuation went is not told to go on', async () => {
+      const a = await aTurnRunsIn()
+      await now.host.closeAll()
+      const gate = aGate()
+      starts(SOON, { signInGate: gate })
+      await waitFor(() => stateOf(a) === 'queued', 'the words to be held')
+      await now.host.close(a, window)
+      gate.open()
+      await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
+      expect(stateOf(a)).toEqual({ ended: 'stopped' })
+      await now.host.startAndSend(a, 'something else', window)
+      await waitFor(() => said(a).at(-1)!.includes('something else'), 'the new words')
+      expect(said(a).at(-1)).not.toContain('during your turn')
+    })
 
     it('an idle conversation at the quit has no cut', async () => {
       starts(CUT - 60_000)
@@ -689,6 +753,9 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(stateOf(a)).toEqual({ ended: 'not-cut' })
+      await now.host.startAndSend(a, 'something else', window)
+      await waitFor(() => said(a).at(-1)!.includes('something else'), 'the new words')
+      expect(said(a).at(-1)).not.toContain('during your turn')
     })
 
     it('⛔ a turn waiting on a person is not continued, though the repair cleared its block', async () => {
