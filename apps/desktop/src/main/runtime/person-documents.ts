@@ -96,9 +96,6 @@ function whatItIs(place: ItsPlace) {
 
 const filesOf = (server: DocumentServer | null): DocumentPlace => server?.files ?? documentsHere
 
-/** What a server that throws leaves unsaid of every file on it. */
-const notReached = (error: unknown): { readonly why: string } => ({ why: errorMessage(error) })
-
 /**
  * The person's Files: documents agents put there. A place is kept for each and nothing of the file,
  * so whoever lists or opens one reads what stands there now.
@@ -118,33 +115,24 @@ export class PersonDocuments {
     return [...files.values()]
   }
 
-  /** What each file is now. A server that can't be reached leaves its documents with a reason. */
-  private async looked(
+  /** Those whose file is there, with what it is now. One on a server is not asked for: `null`. */
+  private async standing(
     rows: readonly Placed[],
-  ): Promise<{ readonly row: Placed; readonly now: Looked }[]> {
-    const hosts = new Set(rows.map((row) => row.server?.host ?? null))
-    const answers = await Promise.all(
-      [...hosts].map(async (host) => {
-        const there = rows.filter((row) => (row.server?.host ?? null) === host)
-        const found = await filesOf(there[0]!.server)
-          .look(there.map((row) => row.path))
-          .catch((error: unknown) => there.map(() => notReached(error)))
-        return there.map((row, at) => ({ row, now: found[at]! }))
-      }),
-    )
-    return answers.flat()
+  ): Promise<{ readonly row: Placed; readonly now: Looked | null }[]> {
+    const here = rows.filter((row) => row.server === null)
+    const looked = await documentsHere.look(here.map((row) => row.path))
+    const now = new Map(here.map((row, at) => [row.id, looked[at]!]))
+    return rows
+      .map((row) => ({ row, now: now.get(row.id) ?? null }))
+      .filter((one) => one.now !== 'gone' && one.now !== 'folder')
   }
 
   /** The documents of the workspace, last changed first. */
   async list(): Promise<PersonDocument[]> {
     const rows = this.placed()
     const shown = this.whoShowed()
-    const here = await this.looked(rows.filter((row) => row.server === null))
-    const now = new Map(here.map((one) => [one.row.id, one.now]))
-    const listed = rows.flatMap((row) => {
-      const file = now.get(row.id)
-      if (file === 'gone' || file === 'folder') return []
-      const updatedAt = file !== undefined && isStanding(file) ? file.updatedAt : null
+    const listed = (await this.standing(rows)).map(({ row, now }) => {
+      const updatedAt = now !== null && isStanding(now) ? now.updatedAt : null
       const by = shown.get(row.id) ?? []
       const said: PersonDocument = {
         id: row.id,
@@ -155,7 +143,7 @@ export class PersonDocuments {
         conversations: by.map(({ conversation }) => conversation),
         shownAt: by[0]?.at ?? row.addedAt,
       }
-      return [{ said, at: updatedAt ?? row.addedAt }]
+      return { said, at: updatedAt ?? row.addedAt }
     })
     return listed.sort((one, other) => other.at - one.at).map(({ said }) => said)
   }
@@ -233,7 +221,6 @@ export class PersonDocuments {
     if (already === undefined)
       store.add({
         id: document,
-        conversation,
         connection: place.server,
         path: found.path,
         title: itsTitle,
@@ -277,8 +264,7 @@ export class PersonDocuments {
     const asked = libraryWords(words)
     const shown = this.whoShowed()
     const rows = this.placed().filter((row) => libraryMatches([row.title, row.about ?? ''], asked))
-    const found = (await this.looked(rows)).flatMap(({ row, now }) => {
-      if (now === 'gone' || now === 'folder') return []
+    const found = (await this.standing(rows)).map(({ row }) => {
       const last = shown.get(row.id)?.[0]
       const one: DocumentFound = {
         title: row.title,
@@ -287,7 +273,7 @@ export class PersonDocuments {
         ...((row.server?.host ?? null) === mine ? {} : { elsewhere: row.server?.name ?? null }),
         shown: last === undefined ? null : { by: last.conversation, at: last.at },
       }
-      return [{ one, at: last?.at ?? row.addedAt }]
+      return { one, at: last?.at ?? row.addedAt }
     })
     return found.sort((one, other) => other.at - one.at).map(({ one }) => one)
   }
@@ -301,12 +287,14 @@ export class PersonDocuments {
 
   /** The file's first bytes now, or why there are none. */
   private async headOf(row: Placed, most: number) {
-    const read = await filesOf(row.server).read(row.path, most).catch(notReached)
+    let read: Awaited<ReturnType<DocumentPlace['read']>>
+    try {
+      read = await filesOf(row.server).read(row.path, most)
+    } catch (error) {
+      return { ok: false, reason: 'server-unavailable', why: errorMessage(error) } as const
+    }
     if (read === 'gone' || read === 'folder') return { ok: false, reason: 'gone' } as const
-    if ('why' in read)
-      return row.server === null
-        ? ({ ok: false, reason: 'unreadable' } as const)
-        : ({ ok: false, reason: 'server-unavailable', why: read.why } as const)
+    if ('why' in read) return { ok: false, reason: 'unreadable' } as const
     return { ok: true, read } as const
   }
 

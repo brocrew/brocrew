@@ -56,7 +56,6 @@ function addOwnNoteVersions(sqlite: AppDatabase): void {
 function addPersonDocuments(sqlite: AppDatabase): void {
   sqlite.exec(`CREATE TABLE IF NOT EXISTS person_document (
     id text PRIMARY KEY NOT NULL,
-    conversation text NOT NULL,
     connection text,
     path text NOT NULL,
     title text NOT NULL,

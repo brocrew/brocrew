@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -369,6 +370,7 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     away(true)
     const before = looksThere()
     const listed = await documents.list()
+    expect(await documents.find('site', 'prices')).toMatchObject([{ elsewhere: 'Oven' }])
     expect(looksThere()).toBe(before)
     expect(listed.map((row) => [row.title, row.opens, row.server, row.updatedAt])).toEqual([
       ['oven.zip', 'nowhere', 'Oven', null],
@@ -401,9 +403,8 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     })
     unlinkSync(join(there, 'list.md'))
     expect(await documents.read(id)).toEqual({ ok: false, reason: 'gone' })
-    expect(await documents.find('bread', '')).toEqual([])
     write(there, 'list.md', '# Baking list\n')
-    expect(await documents.find('bread', '')).toMatchObject([{ title: 'Baking list' }])
+    expect(await documents.read(id)).toMatchObject({ ok: true })
     expect(await documents.reveal(id)).toEqual({ ok: false, reason: 'on-a-server' })
   })
 
@@ -446,6 +447,32 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
       why: 'The server this conversation runs on was removed, so nothing on it can be shown.',
     })
     expect(personDocumentsIn(db).all()).toEqual([])
+  })
+
+  it('are not held up by an odd file beside them, or by one that may not be read', async () => {
+    const files = documentsThere('oven', { program: join(work, 'ssh') })
+    const good = write(there, 'list.md', '# Baking list\n', 7)
+    const old = write(there, 'old.md', '# Old\n', -60)
+    expect(await files.look([old, good])).toMatchObject([
+      { path: old, updatedAt: -3_600_000 },
+      { path: good, updatedAt: 420_000 },
+    ])
+    // A `stat` that answers nothing: the file was replaced while it was looked at.
+    writeFileSync(join(there, 'stat'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    writeFileSync(
+      join(work, 'ssh'),
+      readFileSync(join(work, 'ssh'), 'utf8').replace('HOME=', `PATH="${there}:$PATH" HOME=`),
+    )
+    expect(await files.look([good, join(there, 'none.md')])).toEqual([
+      { why: 'It could not be looked at just now.' },
+      'gone',
+    ])
+    unlinkSync(join(there, 'stat'))
+    await documents.show('bread', good)
+    chmodSync(good, 0o000)
+    // The superuser may read it all the same.
+    if (process.getuid?.() !== 0)
+      expect(await documents.read(await theFirst())).toEqual({ ok: false, reason: 'unreadable' })
   })
 
   it('tell a folder from nothing', async () => {
