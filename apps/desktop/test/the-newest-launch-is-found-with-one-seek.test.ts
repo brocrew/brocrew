@@ -103,7 +103,8 @@ it('gives the row the walk through the fold rows gave, in every conversation', (
       }
   expect(launches).toBeGreaterThan(200)
 
-  expect(
-    prepared.filter((sql) => sql.includes('events_fold_idx') && sql.includes("type = 'launched'")),
-  ).toEqual([])
+  const reads = prepared.filter(
+    (sql) => sql.startsWith('SELECT ordinal, payload, created_at') && sql.includes("= 'launched'"),
+  )
+  expect(reads).toEqual([])
 })

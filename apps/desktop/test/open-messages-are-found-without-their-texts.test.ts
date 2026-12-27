@@ -1,7 +1,13 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createRoutingParentIndex } from '../src/main/db/routing-parent-index'
 import { createSessionStore } from '../src/main/db/session-store'
+import { logInfo } from '../src/main/logging/log'
 import { fixtureStoreStatements } from './lib/host-fixture'
+
+vi.mock('../src/main/logging/log', async (original) => ({
+  ...(await original<typeof import('../src/main/logging/log')>()),
+  logInfo: vi.fn(),
+}))
 
 /**
  * After a start, the messages a previous run left waiting are found from the covering index, and
@@ -220,4 +226,10 @@ it('reads no message in full that has had its ending', () => {
   const light = settled({ 'a-long-one': { rows: [...delivered, queued('last')] } }, true)
   expect(light.count).toBe(1)
   expect(light.readInFull).toBe(1)
+  // Through the log's own door: a plain console line never reaches its file.
+  expect(logInfo).toHaveBeenLastCalledWith(
+    'startup',
+    'looked for messages a previous run left waiting',
+    { ms: expect.any(Number), steps: 2, found: 1 },
+  )
 })
