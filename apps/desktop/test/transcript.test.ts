@@ -613,7 +613,7 @@ describe('transcript fold', () => {
         },
         adds: 0,
       },
-      // What an agent showed stands with its answer, and is no row of its own.
+      // What an agent showed stands under the words of its answer, or alone until there are some.
       {
         event: {
           type: 'document_shown',
@@ -626,7 +626,7 @@ describe('transcript fold', () => {
           server: null,
           isNew: true,
         },
-        adds: 0,
+        adds: 1,
       },
       // 394: where a request was sent. `adds: 0` is the RULING — the card it names is already drawn
       // in this very transcript, and a routing decision beside it would read as an instruction about

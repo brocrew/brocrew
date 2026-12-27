@@ -1,3 +1,4 @@
+import { endAnswer } from './shown'
 import { nextStepAfter } from '../../../../shared/refusal-next-step'
 import { heldProviderName } from '../held-provider-names'
 import { A_RENEWED_SIGN_IN_SAYS } from '../../../../shared/a-renewed-sign-in'
@@ -147,6 +148,7 @@ export function foldEvent(
 
     case 'turn': {
       closeStreaming(state)
+      endAnswer(state)
       // The turn is over, so nothing is happening: the pill goes, and a reasoning block still
       // marked as growing is closed rather than left spinning forever.
       state.activity = null
