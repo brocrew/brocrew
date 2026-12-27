@@ -444,6 +444,7 @@ const panelToggleName = computed(() =>
       <ConversationStarButton
         v-if="session && props.desktopActions !== false"
         :target="session.sessionId"
+        :name="title"
       />
 
       <button

@@ -102,6 +102,8 @@ export interface ForestRow {
   readonly depth: number
   /** ⚑ **The name a person reads** — {@link agentName}, the app's one naming function. */
   readonly name: string
+  /** A conversation row's `W1 · title`, where the menu has named it. */
+  readonly title?: string
   /** ⛔ **The plate.** `unknown` where no live reading names this conversation — never `idle`. */
   readonly facets: AgentFacets
   /**
@@ -430,6 +432,7 @@ export function forestView(input: ForestViewInput): ForestView | null {
       key: node.conversation,
       depth,
       name: named(node.identity),
+      ...(railed?.title === undefined ? {} : { title: railed.title }),
       facets,
       says,
       identity: node.identity,

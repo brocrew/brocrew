@@ -36,6 +36,17 @@ const emit = defineEmits<{
   files: [on: FilesOnWork]
 }>()
 
+/**
+ * What a screen reader is told for the card's press: which conversation, then whose and how it
+ * stands. A group's press opens several, so it keeps the words it draws.
+ */
+const spoken = computed(() => {
+  const { row, members } = props.node
+  if (members || row.title === undefined) return undefined
+  const facts = [row.title, row.name, row.says, row.server, row.conversationRow?.whereSays]
+  return [...new Set(facts.filter(Boolean))].join(', ')
+})
+
 const rootFiles = computed(() =>
   props.countsFiles ? props.node.row.conversationRow?.rootFiles : undefined,
 )
@@ -78,6 +89,7 @@ const shown = computed(() =>
       type="button"
       class="head"
       data-cy="forest-open"
+      :aria-label="spoken"
       :title="props.node.members ? 'Show conversations' : OPEN_THE_CONVERSATION"
       :aria-expanded="props.node.members ? props.opened : undefined"
     >

@@ -225,7 +225,7 @@ const panel = computed(() => sessionPanel(props.state))
         @click="emit('openConversation', parent.conversation)"
       >
         <svg class="icon came-up" aria-hidden="true"><use href="#i-up" /></svg>
-        <AgentState size="compact" v-bind="parent.facets" :label="parent.name" />
+        <AgentState size="compact" v-bind="parent.facets" :label="parent.name" name-beside />
         <span class="came-name" :title="parent.name" data-cy="came-from-name">{{
           parent.name
         }}</span>
