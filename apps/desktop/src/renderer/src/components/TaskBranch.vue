@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { TaskLevel, TaskTree } from '../composables/useTaskTree'
+import { rowsUnreadSays } from '../lib/rows-unread'
 import { givenWorkRow } from '../lib/work-given-out'
 import GivenWorkRow from './GivenWorkRow.vue'
 import LoadingCards from './LoadingCards.vue'
@@ -39,6 +40,7 @@ const endedWords = computed(() => {
   if (!counts) return ''
   return `${counts.unread > 0 ? 'At least ' : ''}${String(counts.ended)} closed`
 })
+const missed = computed(() => rowsUnreadSays(level.value?.counts.unread ?? 0))
 const LISTS = ['open', 'ended'] as const
 </script>
 
@@ -116,6 +118,7 @@ const LISTS = ['open', 'ended'] as const
         </button>
       </li>
     </template>
+    <li v-if="missed" class="more" data-cy="task-tree-unread">{{ missed }}</li>
     <li v-if="level.failed" class="more" role="status" data-cy="task-tree-failed">
       Couldn’t read these tasks.
       <button type="button" class="bb-link" data-tree-stop @click="props.tree.retry(props.of)">

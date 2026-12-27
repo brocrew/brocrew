@@ -38,12 +38,33 @@ function piecesUnder(store: Store, parent: string, unread: RowsUnread): readonly
   })
 }
 
+/**
+ * What a conversation holds, each at its turn in the whole list. Work it took on itself stands under
+ * its own root or a piece it holds, and is that level's, not this one's.
+ */
+function piecesHeldBy(
+  store: Store,
+  holder: string,
+  root: string | undefined,
+  unread: RowsUnread,
+): readonly Placed[] {
+  const pieces = store.piecesOwnedBy(holder, unread)
+  const own = new Set([root, ...pieces.map((piece) => piece.piece)])
+  return pieces.flatMap((piece, at) => (own.has(piece.parent) ? [] : [{ at: at + 1, piece }]))
+}
+
 /** One level of given work; waits are looked up only for the rows of the page. */
 export function readWorkUnder(store: Store, asked: WorkUnderAsked, unread: RowsUnread): WorkUnder {
+  const root = asked.level === 'under' ? null : store.rootOf(asked.of)
   const level =
     asked.level === 'under'
       ? piecesUnder(store, asked.of, unread)
-      : store.piecesOwnedBy(asked.of, unread).map((piece, at) => ({ at: at + 1, piece }))
+      : piecesHeldBy(store, asked.of, root?.piece, unread)
+  // Counted before the waits are looked up, which can meet other conversations' unread rows.
+  const missed =
+    asked.level === 'under'
+      ? store.countChildrenAfter(asked.of, 0) - level.length
+      : unread.count + unread.ledgersSkipped
   const isOpen = asked.list === 'open'
   const listed = level.filter(({ piece }) => TASK_IS_OPEN[piece.state] === isOpen)
   const { past } = asked
@@ -67,12 +88,10 @@ export function readWorkUnder(store: Store, asked: WorkUnderAsked, unread: RowsU
     open: isOpen ? listed.length : level.length - listed.length,
     ended: isOpen ? level.length - listed.length : listed.length,
   }
-  if (asked.level === 'under')
-    return { ...answer, unread: store.countChildrenAfter(asked.of, 0) - level.length }
-  const root = store.rootOf(asked.of)
+  if (asked.level === 'under') return { ...answer, unread: missed }
   return {
     ...answer,
-    unread: 0,
+    unread: missed,
     root:
       root === null || store.countChildrenAfter(root.piece, 0) === 0
         ? null

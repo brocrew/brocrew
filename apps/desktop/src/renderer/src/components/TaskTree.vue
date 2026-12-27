@@ -39,7 +39,7 @@ const root = computed(() => top.value?.root ?? null)
 const nothing = computed(() => {
   const level = top.value
   if (!level || level.failed || level.root !== null) return false
-  return level.counts.open + level.counts.ended === 0
+  return level.counts.open + level.counts.ended + level.counts.unread === 0
 })
 /** The root by its label and the conversation's title, or the label alone where that is all. */
 const heading = computed(() => {
@@ -53,6 +53,7 @@ const says = computed(() => cast.railSays.value?.get(props.conversation)?.word ?
 const page = ref<HTMLElement | null>(null)
 function moved(event: KeyboardEvent): void {
   const here = event.target
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   if (!(here instanceof HTMLElement) || page.value === null) return
   const stops = [...page.value.querySelectorAll<HTMLElement>('[data-tree-stop], .heading')].filter(
     (stop) => stop instanceof HTMLButtonElement,
