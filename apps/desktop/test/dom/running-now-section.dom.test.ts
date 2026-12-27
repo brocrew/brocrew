@@ -103,9 +103,9 @@ it('matches neighboring cards and keeps the instructions-to-first-card spacing',
   const run = view.q('panel-agents')
   const task = view.q('card-task')
   const files = view.q('card-files')
-  const started = view.q('cast-sub-agents')
+  expect(view.all('cast-sub-agents')).toHaveLength(0)
   const style = getComputedStyle(task)
-  for (const other of [run, files, started]) {
+  for (const other of [run, files]) {
     const actual = getComputedStyle(other)
     for (const property of [
       'paddingTop',
@@ -123,9 +123,6 @@ it('matches neighboring cards and keeps the instructions-to-first-card spacing',
   expect(run.getBoundingClientRect().top - task.getBoundingClientRect().bottom).toBeCloseTo(gap)
   expect(files.getBoundingClientRect().top - run.getBoundingClientRect().bottom).toBeCloseTo(gap)
   expect(view.host.querySelector('[data-cy="card-agent"]')).toBeNull()
-  expect(started.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-    view.host.getBoundingClientRect().bottom,
-  )
   if (import.meta.env.VITE_RUNNING_SECTION_CAPTURE)
     await page.screenshot({
       element: view.host,
