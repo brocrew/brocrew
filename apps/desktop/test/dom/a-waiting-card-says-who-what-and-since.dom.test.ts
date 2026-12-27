@@ -1,3 +1,4 @@
+import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
 import { holdTheCatalogue } from '../lib/answered-catalogue'
 import {
   permissionDecisionRow,
@@ -512,4 +513,36 @@ describe('§7 · the corner’s copy still fits its 200px band', () => {
       expect(cutsOf(el, card), what).toEqual([])
     }
   })
+})
+
+it('focuses the exact approval named by a desktop notification', async () => {
+  await page.viewport(1180, 900)
+  const neighbor = literal('first:approval', { asked: 'Read the other file' })
+  const wanted = literal('second:approval', { asked: 'Read this file' })
+  const absent = async () => null
+  const nativeQueue = await combinedPersonsQueue({
+    questionsForAPerson: absent,
+    decisionsForAPerson: async () => walked([decision('second', 'approval', 1000)]),
+    stalledWorkForAPerson: absent,
+    stoppedWorkForAPerson: absent,
+    workIncidentsForAPerson: absent,
+    instructionAsksForAPerson: absent,
+    mcpServerRequestsForAPerson: absent,
+  })
+  const mounted = mount(
+    WaitingOnYou,
+    {
+      needsYou: [neighbor, wanted],
+      nativeQueue,
+      clock: NOW,
+      nativeDestination: [
+        { kind: 'approval', conversation: 'first', id: 'approval' },
+        { kind: 'approval', conversation: 'second', id: 'approval' },
+      ],
+    },
+    { width: 1180, height: 900 },
+  )
+  const exactCard = mounted.q('attention-request-second')
+  await expect.poll(() => document.activeElement).toBe(exactCard)
+  expect(mounted.q('waiting-pill-approvals').getAttribute('aria-selected')).toBe('true')
 })

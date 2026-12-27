@@ -185,10 +185,10 @@ describe('how much waits on a person, counted in main', () => {
   })
 
   it.each([
-    ['an instruction ask', 'instructionAsksNow'],
-    ['an MCP server request', 'mcpServerRequestsNow'],
-  ])('counts %s once', (_name, method) => {
-    privately(method).mockReturnValue([{ conversation: 'sess_asking' }])
+    ['an instruction ask', 'instructionAsksNow', { asked: { askId: 'instruction' } }],
+    ['an MCP server request', 'mcpServerRequestsNow', { requested: { requestId: 'server' } }],
+  ])('counts %s once', (_name, method, card) => {
+    privately(method).mockReturnValue([{ conversation: 'sess_asking', ...card }])
     expect(host.waitingOnAPerson()).toBe(1)
   })
 
@@ -222,6 +222,7 @@ describe('how much waits on a person, counted in main', () => {
       closing: null,
       finalizing: null,
       handle: { status: () => 'waiting_permission' },
+      openCards: new Map(),
     }
     slots.set(id, { phase: 'live', session })
     try {

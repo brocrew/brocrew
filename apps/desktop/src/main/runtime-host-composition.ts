@@ -1,3 +1,4 @@
+import { desktopRemindersChanged, desktopRequestsRead } from './attention-signals-ipc'
 import type { WaitingByConversation } from '../shared/attention-signals'
 import { toolRepliesFolder } from './runtime/tool-families/long-replies'
 import { makeTempFolder } from './temp-files/folder'
@@ -576,7 +577,11 @@ export async function composeRuntimeHost(
           { found: [], skipped: [] },
         ),
     readProviderConfig: agentFolders.readProviderConfig,
-    announce: (change) => windowChangeNotices.announce(change),
+    announce: (change) => {
+      if (change.what === 'scheduled-work') desktopRemindersChanged()
+      windowChangeNotices.announce(change)
+    },
+    desktopRequestsRead,
     waitingCountMoved,
     pause: pauseKeptIn(userData),
     leftOnServers: leftOnServersKeptIn(userData),
