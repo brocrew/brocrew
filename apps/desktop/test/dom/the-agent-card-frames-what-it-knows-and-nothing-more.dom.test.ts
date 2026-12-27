@@ -370,6 +370,7 @@ describe('every chip says the state of the plate beside it', () => {
         ['sess_a', railRow({ needing: 'permission', being: 'live' }, 'Waiting')],
         ['sess_b', railRow({ doing: 'idle', being: 'live' }, 'Idle')],
       ]),
+      { tab: 'work' },
     )
     await drawnReady()
     // ⚑ With no screen above the drawer a chip is no button (`f1fa1e2e`): found by its conversation.
@@ -416,13 +417,20 @@ describe('every chip says the state of the plate beside it', () => {
     )
     await drawnReady()
 
+    const work = show(
+      answer({ children: walk([spawn('sess_a')], 'every-conversation-this-one-spawned') }),
+      createTranscript(),
+      null,
+      { tab: 'work' },
+    )
+    await drawnReady()
     const sections = [
       { cy: 'card-task', title: 'Current task' },
       { cy: 'cast-sub-agents', title: 'Started here' },
       { cy: 'panel-assets', title: 'Images' },
     ]
     for (const one of sections) {
-      const box = m.q(one.cy)
+      const box = (one.cy === 'cast-sub-agents' ? work : m).q(one.cy)
       // ⚑ A drawn section — its title is read first, so the frame below belongs to it.
       expect(read(box.querySelector('.title')!), `${one.cy}’s title`).toBe(one.title)
       expect(visible(box)).toBe(true)

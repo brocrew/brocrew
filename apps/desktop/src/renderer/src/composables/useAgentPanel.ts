@@ -8,7 +8,6 @@ import { agentPanel, type AgentPanel } from '../lib/agent-panel'
 import type { TranscriptState } from '../lib/transcript'
 import type { CastReading } from '../lib/working-together'
 import { useMinuteClock } from './useMinuteClock'
-import { useWhoCalledWhom } from './useWhoCalledWhom'
 
 /**
  * 🔴 **The agent panel's facts and acts** — see {@link agentPanel} for the facts and their contract.
@@ -58,7 +57,6 @@ export interface AgentPanelActs {
 const FILE_TILES = 4
 
 export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
-  const cast = useWhoCalledWhom()
   const minute = useMinuteClock()
   const fileFilter = ref('')
   const briefOpen = ref(false)
@@ -86,10 +84,6 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
       named: sources.named(),
       cast: sources.cast(),
       identities: sources.identities(),
-      forest: cast.forest.value,
-      railSays: cast.railSays.value,
-      processMemory: cast.processMemory.value,
-      memoryUnmeasured: cast.memoryUnmeasured.value,
       files: sources.files(),
       fileFilter: fileFilter.value,
       fileTiles: FILE_TILES,
