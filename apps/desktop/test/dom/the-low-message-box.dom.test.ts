@@ -121,6 +121,12 @@ it('moves the buttons below when the text would keep less than half, and nothing
     }
   }
   await stays()
+  await page.viewport(799, 900)
+  await expect.poll(below).toBe(true)
+  await stays()
+  await page.viewport(860, 900)
+  await expect.poll(beside).toBe(true)
+  await stays()
   room.value = 560
   await stays()
   expect(below()).toBe(true)
