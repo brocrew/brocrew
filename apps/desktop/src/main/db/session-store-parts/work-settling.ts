@@ -411,26 +411,12 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
   )
 
   function* settleStrandedMessagesInSteps(
-    ...[at, running, unread, owners, onSearched]: Parameters<
-      SessionStore['settleStrandedMessagesInSteps']
-    >
+    at: number,
+    running: ReadonlySet<string>,
+    unread?: RowsUnread,
+    owners?: ReadonlySet<string>,
   ): Generator<() => void, number> {
-    const search = strandedMessageSteps(owners)
-    let took = 0
-    let searched = 0
-    let found = search.next()
-    while (!found.done) {
-      const step = found.value
-      yield () => {
-        const from = performance.now()
-        step()
-        took += performance.now() - from
-        searched += 1
-      }
-      found = search.next()
-    }
-    const { stranded, torn } = found.value
-    onSearched?.({ ms: Math.round(took), steps: searched, found: stranded.length })
+    const { stranded, torn } = yield* strandedMessageSteps(owners)
     for (const one of torn) yield () => noteUnreadRow(one.session_id, one.ordinal, undefined)
     let settled = 0
     for (const held of stranded) {

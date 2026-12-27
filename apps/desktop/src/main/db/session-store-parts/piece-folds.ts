@@ -199,8 +199,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       WHERE type = '${kind}' AND session_id = @session AND ${heldMessageEra}`
   const selectMessageRowsWithoutWords = inTheSchema(db, 'index', PIECES_COVER_INDEX.name)
     ? db.prepare(
-        `${WORKER_KEEPS_ITS_HINT}SELECT events.rowid AS row, held_type AS type,
-                held_ordinal AS ordinal, created_at,
+        `${WORKER_KEEPS_ITS_HINT}SELECT held_type AS type, held_ordinal AS ordinal, created_at,
                 json_valid(${PIECE_ROW_PAYLOAD}) AS valid,
                 CASE WHEN json_valid(${PIECE_ROW_PAYLOAD})
                      THEN json_extract(${PIECE_ROW_PAYLOAD}, '$.messageId') END AS message_id,
@@ -266,54 +265,6 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       ORDER BY ordinal`,
   )
   theFoldIndexHolds(selectHeldMessageRowsOf)
-  const selectHeldMessageInFull = db.prepare(
-    `SELECT json_extract(payload, '$.forItsNextStart') AS for_its_next_start,
-            json_extract(payload, '$.text') AS text, payload
-       FROM events WHERE rowid = ?`,
-  )
-  const selectNewestLaunchOf = db.prepare(
-    `SELECT max(ordinal) AS ordinal FROM events INDEXED BY events_kind_owner_idx
-      WHERE ${FOLD_TERM} AND type = 'launched' AND session_id = @session AND ${heldMessageEra}`,
-  )
-  theFoldIndexHolds(selectNewestLaunchOf)
-
-  interface HeldRow {
-    row: number
-    type: string
-    ordinal: number
-    valid: number
-    message_id: unknown
-    for_its_next_start: unknown
-    text: unknown
-    payload: string | null
-  }
-  /**
-   * A conversation's held messages, their endings and its launches. With the covering index, a
-   * message whose ending comes after its newest row stays without its payload, as it cannot be
-   * waiting, and only the others are read in full.
-   */
-  function heldRowsOf(session: string, itHasEnded: boolean): HeldRow[] {
-    if (selectMessageRowsWithoutWords === undefined)
-      return selectHeldMessageRowsOf.all({ session }) as HeldRow[]
-    const rows = selectMessageRowsWithoutWords.all({
-      session,
-      limit: Number.MAX_SAFE_INTEGER,
-    }) as HeldRow[]
-    if (itHasEnded) return rows
-    const newest = new Map<unknown, HeldRow>()
-    for (const one of rows) if (one.valid === 1) newest.set(one.message_id, one)
-    const mayWait = rows.filter(
-      (one) =>
-        one.type === 'message_queued' &&
-        one.valid === 1 &&
-        one.message_id !== null &&
-        newest.get(one.message_id)!.type === 'message_queued',
-    )
-    if (mayWait.length === 0) return rows
-    for (const one of mayWait) Object.assign(one, selectHeldMessageInFull.get(one.row))
-    const { ordinal } = selectNewestLaunchOf.get({ session }) as { ordinal: number | null }
-    return ordinal === null ? rows : [...rows, { ...rows[0]!, type: 'launched', ordinal }]
-  }
 
   function* strandedMessageSteps(
     owners?: ReadonlySet<string>,
@@ -335,10 +286,18 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       yield () => {
         const heldHere: typeof stranded = []
         const tornHere: typeof torn = []
-        const itHasEnded = conversation.status === 'ended' || conversation.status === 'errored'
-        const rows = heldRowsOf(conversation.id, itHasEnded)
+        const rows = selectHeldMessageRowsOf.all({ session: conversation.id }) as {
+          row: number
+          type: string
+          ordinal: number
+          valid: number
+          message_id: unknown
+          for_its_next_start: unknown
+          text: unknown
+          payload: string | null
+        }[]
         const ended = new Map<unknown, number>()
-        const lastQueued = new Map<unknown, HeldRow>()
+        const lastQueued = new Map<unknown, (typeof rows)[number]>()
         let lastTornEnding = -Infinity
         let lastStart = -Infinity
         for (const one of rows) {
@@ -350,7 +309,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           } else if (one.type === 'message_unqueued') ended.set(one.message_id, one.ordinal)
           else lastQueued.set(one.message_id, one)
         }
-        if (itHasEnded) {
+        if (conversation.status === 'ended' || conversation.status === 'errored') {
           torn.push(...tornHere)
           return
         }
