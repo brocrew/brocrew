@@ -205,13 +205,83 @@ it('shown again: Updated with its note, or its title alone without one', async (
   expect(m.all('shown-file-words').map(said)).toEqual(['Until 3 pm'])
 })
 
+it('keeps to one line: a purpose stands beside the presses where it fits, and is left out where not', async () => {
+  const long = 'Prices and opening hours for Saturday and Sunday, and for the holiday on Monday'
+  const m = await answer([
+    shows('doc_menu'),
+    shows('doc_long', { about: long, name: 'long.html', path: '/fictional/long.html' }),
+  ])
+  const [short, other] = m.all('shown-file')
+  const seen = (row: Element): boolean => {
+    const words = row.querySelector('.words')!.getBoundingClientRect()
+    return words.bottom <= row.querySelector('.purpose')!.getBoundingClientRect().bottom
+  }
+  expect([seen(short!), seen(other!)]).toEqual([true, false])
+  const height = (row: Element) => row.getBoundingClientRect().height
+  expect(height(other!)).toBe(height(short!))
+  const titleAt = (row: Element) => row.querySelector('.title')!.getBoundingClientRect().left
+  expect(titleAt(other!)).toBe(titleAt(short!))
+})
+
+it('keeps to one line for a web address and a note too, whose words are cut and whole under the pointer', async () => {
+  const long = 'Prices and opening hours for Saturday and Sunday, and for the holiday on Monday'
+  const address = 'https://bakery.example/menu'
+  const link = { document: null, name: address, path: address, title: address, form: 'address' }
+  const m = await answer(
+    [
+      shows('doc_menu'),
+      shows('', { ...link, about: long } as never),
+      shows('', { ...link, path: `${address}/2`, about: 'The way to the shop' } as never),
+      shows('doc_changed', { isNew: false, words: long }),
+    ],
+    {},
+    760,
+  )
+  const rows = m.all('shown-file')
+  const words = m.all('shown-file-words')
+  expect(new Set(rows.map((row) => row.getBoundingClientRect().height)).size).toBe(1)
+  for (const at of [1, 3]) {
+    expect(words[at]!.title).toBe(long)
+    expect(words[at]!.getBoundingClientRect().width).toBeGreaterThan(60)
+    expect(words[at]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      rows[at]!.getBoundingClientRect().bottom,
+    )
+  }
+})
+
+it.each([1180, 420, 300])('at %i px a long note of what changed stays inside', async (width) => {
+  const words = 'New prices and opening hours for the whole weekend, and for Monday '.repeat(3)
+  const m = await answer([shows('doc_menu', { isNew: false, words })], {}, width)
+  const row = m.q('shown-file').getBoundingClientRect()
+  const box = m.q('shown-file-words').getBoundingClientRect()
+  expect(m.q('shown-file-words').title).toBe(words)
+  expect(box.width).toBeGreaterThan(40)
+  expect(box.right).toBeLessThanOrEqual(row.right + 0.5)
+  expect(box.bottom).toBeLessThanOrEqual(row.bottom + 0.5)
+})
+
+it('cuts nothing of its mark when a theme makes the text larger', async () => {
+  const m = await answer([shows('doc_menu')])
+  for (const [name, size] of [
+    ['caption', '18px'],
+    ['small', '20px'],
+    ['body', '22px'],
+  ])
+    m.q('shown-file').style.setProperty(`--type-${name}`, size!)
+  const box = m.q('shown-file').querySelector('.purpose')!.getBoundingClientRect()
+  const mark = m.q('shown-file-mark').getBoundingClientRect()
+  expect(mark.top).toBeGreaterThanOrEqual(box.top)
+  expect(mark.bottom).toBeLessThanOrEqual(box.bottom)
+  expect(mark.right).toBeLessThanOrEqual(box.right)
+})
+
 it.each([1180, 420, 300])('at %i px a long title stays inside, with its presses', async (width) => {
   const title =
     'Prices and opening hours for the whole weekend, with the holiday on Monday '.repeat(3)
   const m = await answer([shows('doc_menu', { title, about: title })], {}, width)
   const row = m.q('shown-file').getBoundingClientRect()
   expect(m.q('shown-file').querySelector<HTMLElement>('.title')!.title).toBe(title)
-  for (const part of m.q('shown-file').querySelectorAll('.title, .mark, .words, button')) {
+  for (const part of m.q('shown-file').querySelectorAll('.title, .mark, button')) {
     const box = part.getBoundingClientRect()
     expect(box.width).toBeGreaterThan(0)
     expect(box.right).toBeLessThanOrEqual(row.right + 0.5)
