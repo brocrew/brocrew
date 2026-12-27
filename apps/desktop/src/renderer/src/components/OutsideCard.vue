@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CardJumpButton from './CardJumpButton.vue'
+import { useFocusAfterAnswer } from '../composables/useFocusKept'
 import { useCardJump } from '../composables/useCardJump'
 /**
  * # 🔴 658 · The card a row sits in when it is not the conversation's own two voices
@@ -88,6 +89,13 @@ function goToQuestion(): void {
     void navigation.go(target.sessionId, { kind: 'question', requestId: target.requestId })
   else if (props.exchange?.question) emit('focusItem', props.exchange.question)
 }
+const body = ref<HTMLElement | null>(null)
+const fold = ref<HTMLButtonElement | null>(null)
+useFocusAfterAnswer(
+  () => props.exchange?.kind === 'question',
+  () => body.value,
+  () => fold.value,
+)
 const bodyId = useId()
 const preview = computed(() => plainChatPreview(props.exchange?.text ?? ''))
 const heading = computed(() => {
@@ -115,13 +123,16 @@ const heading = computed(() => {
         data-cy="exchange-head"
       >
         <button
+          ref="fold"
           class="exchange-toggle"
           type="button"
           data-cy="exchange-toggle"
           :aria-expanded="expanded"
           :aria-controls="bodyId"
           :aria-label="`${expanded ? 'Hide' : 'Show'} ${heading}`"
-          :aria-description="exchange.stateDetail"
+          :aria-description="
+            exchange.stateDetail ?? (exchange.kind === 'question' ? exchange.state : undefined)
+          "
           @click="toggle"
         >
           <svg class="icon bb-chevron" :class="{ open: expanded }" aria-hidden="true">
@@ -183,6 +194,7 @@ const heading = computed(() => {
         </button>
       </header>
       <div
+        ref="body"
         v-show="!exchange || expanded"
         :id="bodyId"
         :class="{ 'exchange-body': exchange }"

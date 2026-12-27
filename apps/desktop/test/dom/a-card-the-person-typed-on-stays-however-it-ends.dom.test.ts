@@ -89,6 +89,7 @@ it.each([
     )
     // No new mark in the header, and nothing is counted.
     expect(view.all('question-state')).toHaveLength(0)
+    expect(view.q('question-card').getAttribute('aria-label')).toContain('Not answered')
     expect(view.all('question-send')).toHaveLength(0)
     expect(view.all('waiting-badge')).toHaveLength(0)
     expect(view.host.textContent).toContain('Nothing needs you.')

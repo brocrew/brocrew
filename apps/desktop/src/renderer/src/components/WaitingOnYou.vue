@@ -758,8 +758,14 @@ useFocusThatStays(() => page.value, '.one-card')
   gap: var(--space-6);
 }
 
+/* The row itself takes focus when its answer controls disappear. */
+.one-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
 .one-list,
-.one-card,
 .attention-list :deep(.persons-queue),
 .attention-list :deep(.pq-body),
 .attention-list :deep(.pq-rows),
