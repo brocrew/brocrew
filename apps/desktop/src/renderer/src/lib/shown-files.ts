@@ -31,6 +31,10 @@ export function withShown(files: readonly ShownFile[], next: ShownFile): readonl
   return files.map((one) => (one === before ? both : one))
 }
 
+/** A web address without a title of its own is told by its host and path. */
+export const shownTitle = (file: ShownFile): string =>
+  file.document === null ? file.title.replace(/^https?:\/\/|\/$/gi, '') : file.title
+
 /** New with what the file is for, Updated with what changed, or neither. */
 export function shownSays(file: ShownFile): { mark: string; words: string | undefined } | null {
   if (file.isNew) return { mark: 'New', words: file.about }
