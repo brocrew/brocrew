@@ -205,6 +205,29 @@ it('shows a file on a server without a way to its folder, and one here with it',
   expect(m.all('canonical-document-finder')).toHaveLength(0)
 })
 
+it('says a file on a server is being opened, until it is or could not be', async () => {
+  let answer!: (reading: ResourceReading) => void
+  const there = { ...PROGRESS, server: 'Studio', updatedAt: null }
+  const { m, tab } = await pane(
+    async () => [there, { ...PROGRESS, id: 'doc_here' }],
+    () => new Promise((done) => (answer = done)),
+  )
+  await vi.waitFor(() => expect(tab()).toHaveLength(2))
+  tab()[0]!.click()
+  await vi.waitFor(() => expect(words(tab()[0]!)).toContain('Opening…'))
+  answer({ ok: false, reason: 'server-unavailable', why: 'Timed out' })
+  await vi.waitFor(() => expect(visible(m.q('canonical-document-refusal'))).toBe(true))
+  expect(m.all('document-opening')).toHaveLength(0)
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(0))
+
+  // Another press takes the word with it, and a file of this computer needs none.
+  tab()[0]!.click()
+  await vi.waitFor(() => expect(m.all('document-opening').length).toBeGreaterThan(0))
+  tab()[1]!.click()
+  await vi.waitFor(() => expect(m.all('document-opening')).toHaveLength(0))
+})
+
 it('says a failed reading and reads again on Retry', async () => {
   let fails = true
   const { m, tab } = await pane(async () => {
@@ -232,7 +255,7 @@ it('says the day where it was not today', () => {
   const old = new Date(2026, 11, 20, 15, 28).getTime()
   const yesterday = now - 24 * 3_600_000
   expect(documentSays({ ...PROGRESS, shownAt: old, updatedAt: yesterday }, 'BroBot', now)).toMatch(
-    /^Shown by BroBot on [^ ]*20[^ ]* · Updated yesterday at /,
+    /^Shown by BroBot on [^ ]*20[^ ]* · Updated\u00a0yesterday\u00a0at\u00a0/,
   )
   const lastYear = new Date(2025, 11, 20).getTime()
   expect(documentSays({ ...PROGRESS, shownAt: lastYear, updatedAt: null }, null, now)).toContain(

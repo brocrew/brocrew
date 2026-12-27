@@ -16,9 +16,10 @@ export function provideShownFiles(
   async function pressed(id: string, go: () => Promise<ShownFailure | null>): Promise<void> {
     const mine = (presses.get(id) ?? 0) + 1
     presses.set(id, mine)
-    failures.delete(id)
     const failed = await go().catch((): ShownFailure => 'failed')
-    if (failed !== null && presses.get(id) === mine) failures.set(id, failed)
+    if (presses.get(id) !== mine) return
+    if (failed === null) failures.delete(id)
+    else failures.set(id, failed)
   }
 
   async function inBrowser(id: string): Promise<ShownFailure | null> {
