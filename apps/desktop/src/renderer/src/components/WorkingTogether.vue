@@ -32,7 +32,6 @@ import RunFigures from './RunFigures.vue'
 import CardEmpty from './CardEmpty.vue'
 import CardSection from './CardSection.vue'
 import LoadingCards from './LoadingCards.vue'
-import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
 /**
  * The conversations this one started or gave work to, one card per conversation, and the
@@ -634,19 +633,6 @@ function chipWord(card: CastCard): string | undefined {
           data-cy="cast-children-empty"
         />
       </CardSection>
-      <!-- Keep the panel focused on its own agent and Sub-agents strip. The main panel's Graph tab shows child plates, state words and their delegated work. -->
-      <!-- 🔴 **678 · F-R18a — the walk behind the work given out counted rows it could not read**,
-           and nothing drew them (`631` took the per-list hooks with the cards). ⚑ The one sentence
-           (`rows-unread.ts`), outside the list's `v-if`, so a list that lost every row still says so.
-           ⚠️ **The heading stays for this line alone**: it says *a piece of work may be missing
-           here*, and with no flat list left, *here* needs its name (`678`). -->
-      <p v-if="view.gaveOutShort" class="tgroup" data-cy="cast-tasks-heading">Assigned by it</p>
-      <p v-if="view.gaveOutShort" class="bb-note-box" data-cy="cast-given-short">
-        <strong>{{ ROWS_UNREAD_LEAD }}</strong>
-        {{ view.gaveOutShort }}
-      </p>
-      <!-- `SessionPanel` supplies the work given to this conversation separately from the child strip. -->
-
       <!-- Keep children in the strip and task navigation in work rows rather than repeat full child cards here. Retain `cast-children-empty`, `-doubt` and `-short`: they disclose whether an empty or shortened read can be trusted. -->
       <p v-if="view.childList.doubt" class="bb-note-box" data-cy="cast-children-doubt">
         <strong>The list of spawned conversations may not be current</strong>
@@ -676,19 +662,6 @@ function chipWord(card: CastCard): string | undefined {
 </template>
 
 <style scoped>
-/* ⚑ The register this band already used for a group label, kept so the two headings read as
-   siblings of everything else rather than as a new kind of thing. */
-.tgroup {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-/*
- * Use no top padding so children sit directly below the parent after the redundant heading is removed.
- */
 .cast {
   display: flex;
   flex-direction: column;
