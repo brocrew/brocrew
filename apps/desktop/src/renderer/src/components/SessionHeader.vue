@@ -211,6 +211,7 @@ const panelToggleName = computed(() =>
         status: {},
       }"
       :silent-seconds="liveness?.state === 'silent' ? silentFor : undefined"
+      name-beside
     >
       <template #title>
         <ConversationTitleEditor
