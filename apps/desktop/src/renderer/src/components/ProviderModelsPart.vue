@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
-import { modelListSays, newConversationModelWords } from '../lib/provider-card-says'
+import { lastPickWords, modelListSays } from '../lib/provider-card-says'
 import { withArticle, type ModelLists } from '../lib/model-lists'
 import DeleteModelButton from './DeleteModelButton.vue'
 import ErrorDetails from './ErrorDetails.vue'
@@ -52,9 +52,7 @@ const waitsOnSetup = computed(
   () => listSays.value !== null && 'retry' in listSays.value && listSays.value.retry === false,
 )
 
-const choiceWords = computed(() =>
-  list.value === null ? '' : newConversationModelWords(list.value),
-)
+const lastPick = computed(() => (list.value === null ? null : lastPickWords(list.value)))
 
 const adding = ref(false)
 const addName = ref('')
@@ -114,8 +112,8 @@ function readModelsAgain(): void {
       v-if="listSays && 'detail' in listSays && listSays.detail"
       :detail="listSays.detail"
     />
-    <p v-if="brief && list" class="line quiet" data-cy="provider-starts-on">
-      {{ choiceWords }}
+    <p v-if="brief && lastPick" class="line quiet" data-cy="provider-starts-on">
+      {{ lastPick }}
     </p>
     <ul v-if="list && list.models.length > 0" class="models" data-cy="provider-model-rows">
       <li
@@ -144,8 +142,8 @@ function readModelsAgain(): void {
         />
       </li>
     </ul>
-    <p v-if="!brief && list" class="line quiet" data-cy="provider-starts-on">
-      {{ choiceWords }}
+    <p v-if="!brief && lastPick" class="line quiet" data-cy="provider-starts-on">
+      {{ lastPick }}
     </p>
     <form v-if="adding && !brief" class="key-form" @submit.prevent="addModel">
       <input
