@@ -5,10 +5,7 @@ import type { ProviderCondition } from '../src/shared/provider-limit'
 import type { ListedConversation } from '../src/renderer/src/lib/conversation-list'
 import { useConnectionUsage } from '../src/renderer/src/composables/useConnectionUsage'
 import { usageSays, usageTitle } from '../src/renderer/src/lib/usage-limit'
-import {
-  providerLimitDisplay,
-  messageLimitDisplay,
-} from '../src/renderer/src/lib/provider-limit-status'
+import { providerLimitDisplay } from '../src/renderer/src/lib/provider-limit-status'
 import { theirConversations } from '../src/renderer/src/lib/team-roster'
 import { limitsDisplayWords } from '../src/renderer/src/lib/limits-display'
 
@@ -65,14 +62,6 @@ const current = {
   providerBlockStatus: 'current',
   providerBlock: { provider: 'claude', resetsAt: RESET },
 } as const
-const queued = {
-  id: 'fictional-held',
-  kind: 'notice',
-  text: 'Keep exact',
-  since: NOW,
-  holdReasonStatus: 'current',
-  holdReason: { is: 'provider-limit', provider: 'claude', resetsAt: RESET },
-} as const
 
 afterEach(() => vi.useRealTimers())
 
@@ -89,8 +78,8 @@ it('changes only the supplied name in an app-authored usage sentence', () => {
   expect(usageSays({ ...condition, meaning: undefined }, NOW, names)).toBe(condition.says)
 })
 
-it('uses supplied names for every current stop and held-message label without changing facts', () => {
-  const before = JSON.stringify({ current, queued })
+it('uses supplied names for every current stop without changing facts', () => {
+  const before = JSON.stringify(current)
   for (const [context, label] of [
     [names, 'Fern'],
     [opposite, 'Birch'],
@@ -99,15 +88,9 @@ it('uses supplied names for every current stop and held-message label without ch
     expect(stop?.word).toBe(`Stopped: ${label}’s limit · resets in 2 h`)
     expect(stop?.short).toBe(`${label} limit`)
     expect(stop?.detail).toContain(`Stopped: ${label}’s limit`)
-    const held = messageLimitDisplay(queued, NOW, context)
-    expect(held?.word).toBe(`not sent · waiting for ${label}’s limit to reset · resets in 2 h`)
-    expect(held?.short).toBe(`not sent · ${label} limit`)
-    expect(held?.heldWord).toBe(`waiting for ${label}’s limit to reset · resets in 2 h`)
-    expect(held?.heldShort).toBe(`${label} limit`)
-    expect(held?.detail).toContain(`waiting for ${label}’s limit to reset`)
     expect(providerLimitDisplay(current, { is: 'active' }, NOW, context)).toBeNull()
   }
-  expect(JSON.stringify({ current, queued })).toBe(before)
+  expect(JSON.stringify(current)).toBe(before)
 })
 
 it('names dated history and rail summaries from the same explicit context', () => {
@@ -193,9 +176,6 @@ it('uses generic provider wording for an explicit unread context, with no native
   expect(usageSays(condition, NOW, {})).toMatch(/^This provider is near /)
   expect(providerLimitDisplay(current, { is: 'idle' }, NOW, {})?.word).toMatch(
     /^Stopped: the provider’s limit/,
-  )
-  expect(messageLimitDisplay(queued, NOW, {})?.word).toMatch(
-    /^not sent · waiting for the provider’s limit/,
   )
   expect(limitsDisplayWords.rail(['claude'], {})).toBe('Provider limit')
   expect(

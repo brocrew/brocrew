@@ -32,6 +32,10 @@ type Episode = {
   readonly confirmed?: boolean
   readonly awaitingEnding?: boolean
   readonly historyCaptured?: boolean
+  /** When the limit ends by the reading that confirmed it, where the stop itself did not say. */
+  readonly readUntil?: number | null
+  /** Since this stop its end has passed, a reading failed or did not bear it out, or a sign-in changed. */
+  readonly doubted?: boolean
 }
 
 type History = {
@@ -51,6 +55,20 @@ const clear = { status: 'current', value: null } as const
 
 const matchesAccount = (wall: Wall, account: string | null) =>
   account === null || wall.account === undefined || wall.account === account
+
+/** When the limit a conversation stopped at ends, by its own word or else by what was read. */
+const endOf = (episode: Episode) => episode.wall?.resetsAt ?? episode.readUntil ?? null
+
+/** What a conversation's provider last said of its limit, while nothing speaks against it. */
+function itsOwnWord(episode: Episode, now: number): CurrentFact<ConversationProviderBlock> {
+  const until = endOf(episode)
+  return episode.wall !== undefined &&
+    episode.doubted !== true &&
+    now >= episode.wall.at &&
+    (until === null || now < until)
+    ? { status: 'current', value: { provider: episode.provider, resetsAt: until } }
+    : unavailable
+}
 
 function standingWall(walls: readonly Wall[] | undefined, window: string, account: string | null) {
   let held: Wall | undefined
@@ -112,6 +130,18 @@ export class CurrentProviderLimitFacts {
   }
 
   invalidate(): void {
+    this.toBeReadAgain()
+    for (const conversation of this.episodes.keys()) this.doubt(conversation)
+  }
+
+  /** What this conversation's provider last said of its limit no longer counts without a reading. */
+  private doubt(conversation: string): void {
+    const episode = this.episodes.get(conversation)
+    if (episode?.wall !== undefined) this.episodes.set(conversation, { ...episode, doubted: true })
+  }
+
+  /** The limits may have moved. Until they are read, a conversation's own last word on them stands. */
+  toBeReadAgain(): void {
     this.prepared = null
     this.preparedKey = null
     this.gates.clear()
@@ -178,7 +208,13 @@ export class CurrentProviderLimitFacts {
         const account = this.accounts.get(conversation)?.account ?? null
         const standing = standingWall(walls.get(episode.provider), episode.wall.window, account)
         if (standing?.standing === 'stopped' && standing.at >= episode.wall.at) {
-          this.episodes.set(conversation, { ...episode, confirmed: true, historyCaptured: true })
+          this.episodes.set(conversation, {
+            ...episode,
+            confirmed: true,
+            historyCaptured: true,
+            readUntil: standing.resetsAt,
+            doubted: false,
+          })
           if (
             episode.historyCaptured !== true &&
             (standing.resetsAt === null || standing.resetsAt > at) &&
@@ -238,6 +274,8 @@ export class CurrentProviderLimitFacts {
     const before = this.episodes.get(conversation)
     const previousHistory = this.history.get(conversation)
     this.observeEvent(conversation, life, provider, event, at)
+    if (event.type === 'turn' && event.state === 'completed' && event.wordOf !== 'this-app')
+      this.takesWorkAgain(conversation, provider, at)
     const after = this.episodes.get(conversation)
     const historical = this.history.get(conversation)
     if (
@@ -255,6 +293,19 @@ export class CurrentProviderLimitFacts {
       before?.awaitingEnding !== after?.awaitingEnding ||
       JSON.stringify(before?.wall) !== JSON.stringify(after?.wall)
     )
+  }
+
+  /** A turn that completed lifts the stops its account had before it, as it does in a reading. */
+  private takesWorkAgain(conversation: string, provider: Provider, at: number): void {
+    const account = this.accounts.get(conversation)?.account ?? null
+    for (const [other, episode] of this.episodes) {
+      if (episode.provider !== provider || episode.wall === undefined || episode.wall.at >= at)
+        continue
+      const theirs = this.accounts.get(other)?.account ?? null
+      if (account !== null && theirs !== null && theirs !== account) continue
+      this.history.delete(other)
+      this.episodes.set(other, { life: episode.life, provider, known: true })
+    }
   }
 
   private observeEvent(
@@ -282,10 +333,12 @@ export class CurrentProviderLimitFacts {
     if (event.type === 'turn') {
       if (event.limit?.provider === provider) {
         const window = event.limit.window ?? ''
-        const earlier = episode.wall
+        // Past the end of the stop before it, this is a new stop: nothing of the old one is its own.
+        const end = endOf(episode)
+        const earlier = end === null || end > at ? episode.wall : undefined
         const wall = {
           window,
-          resetsAt: event.limit.resetsAt ?? null,
+          resetsAt: event.limit.resetsAt ?? (earlier?.window === window ? earlier.resetsAt : null),
           standing: 'stopped' as const,
           at: earlier !== undefined && earlier.window === window ? earlier.at : at,
         }
@@ -297,6 +350,7 @@ export class CurrentProviderLimitFacts {
           wall,
           ...(same && episode.historyCaptured === true ? { historyCaptured: true } : {}),
           ...(same && episode.confirmed === true ? { confirmed: true } : {}),
+          ...(same && episode.readUntil != null ? { readUntil: episode.readUntil } : {}),
         })
       } else if (event.state === 'failed' && episode.awaitingEnding === true) {
         this.episodes.set(conversation, { ...episode, awaitingEnding: false })
@@ -367,6 +421,7 @@ export class CurrentProviderLimitFacts {
 
   nextChange(now: number): number | null {
     const instants = [
+      ...[...this.episodes.values()].flatMap((episode) => endOf(episode) ?? []),
       ...(this.prepared?.expires.map(({ at }) => at) ?? []),
       ...[...this.gates.values()].flatMap((gate) => (gate.until === null ? [] : [gate.until])),
       ...[...this.history.values()].map(
@@ -386,7 +441,9 @@ export class CurrentProviderLimitFacts {
       value: history.value,
       at: history.value.resetsAt ?? history.value.asOf + UNKNOWN_HISTORY_MS,
       retire: () => {
-        if (this.history.get(conversation) === history) this.history.delete(conversation)
+        if (this.history.get(conversation) !== history) return
+        this.history.delete(conversation)
+        if (history.value.resetsAt !== null) this.doubt(conversation)
       },
     }))
   }
@@ -417,20 +474,23 @@ export class CurrentProviderLimitFacts {
     )
       return false
     let changed = false
-    for (const [conversation, history] of this.history) {
-      if (pinStartedAt <= history.confirmedThrough) continue
+    for (const [conversation, episode] of this.episodes) {
+      const history = this.history.get(conversation)
+      const wall = history?.wall ?? (episode.confirmed === true ? episode.wall : undefined)
+      if (wall === undefined || pinStartedAt <= (history?.confirmedThrough ?? wall.at)) continue
+      const account = history?.account ?? this.accounts.get(conversation)?.account ?? null
       const supported = walk.rows.some(
         (row) =>
-          row.provider === history.provider &&
-          matchesAccount(row, history.account) &&
-          row.window === history.wall.window &&
+          row.provider === episode.provider &&
+          matchesAccount(row, account) &&
+          row.window === wall.window &&
           row.standing === 'stopped' &&
-          row.at >= history.wall.at,
+          row.at >= wall.at,
       )
-      if (!supported) {
-        this.history.delete(conversation)
-        changed = true
-      }
+      if (supported || (history === undefined && episode.doubted === true)) continue
+      this.history.delete(conversation)
+      this.doubt(conversation)
+      changed = true
     }
     return changed
   }
@@ -494,10 +554,13 @@ export class CurrentProviderLimitFacts {
     if (life === null || episode?.life !== life || episode.provider !== provider) return clear
     if (episode.wall === undefined) return clear
     if (!episode.known) return unavailable
+    if (this.prepared === null) return itsOwnWord(episode, now)
     const prepared = this.ready(provider, now, account, episode.wall.window)
     if (prepared === null || !prepared.complete || prepared.at < episode.wall.at) return unavailable
     const wall = standingWall(prepared.walls.get(provider), episode.wall.window, account)
-    if (wall?.standing !== 'stopped') return episode.confirmed === true ? clear : unavailable
+    // A stop that no reading ever knew is not lifted by one: only its provider spoke of it.
+    if (wall?.standing !== 'stopped' || (episode.confirmed !== true && wall.at < episode.wall.at))
+      return episode.confirmed === true ? clear : itsOwnWord(episode, now)
     if (wall.at < episode.wall.at) return unavailable
     return { status: 'current', value: { provider, resetsAt: wall.resetsAt } }
   }
