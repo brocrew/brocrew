@@ -3,7 +3,9 @@ import type { ActionFile, QuestionFiles } from '../../../shared/question-contrac
 function tasklessFile(path: string): QuestionFiles[number] | null {
   if (!/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(path)) return null
   const basename = path.split(/[\\/]/).at(-1) ?? ''
-  const name = /^brocrew-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-(.+)$/u.exec(basename)?.[1]
+  const name = /[\\/]sent[\\/][a-f0-9]{64}[\\/][^\\/]+$/.test(path)
+    ? basename
+    : /^brocrew-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-(.+)$/u.exec(basename)?.[1]
   return name === undefined ? null : { path, name }
 }
 
@@ -23,6 +25,8 @@ function namedFile(line: string, known: readonly ActionFile[] | undefined) {
 export function legacyQuestionFiles(
   text: string,
   known?: readonly ActionFile[],
+  /** What to call a long text's file where the words aren't a question. */
+  fullText?: string,
 ): { text: string; files: QuestionFiles } {
   const files: QuestionFiles[number][] = []
   const separator = text.lastIndexOf('\n\n')
@@ -43,7 +47,7 @@ export function legacyQuestionFiles(
     const resource = overflow[1]
     const file = known?.find((one) => one.resource === resource)
     if (file || !known) {
-      files.unshift(file ?? { name: 'question.txt', resource })
+      files.unshift(file ?? { name: fullText ?? 'question.txt', resource })
       text = text.slice(0, overflow.index)
     }
   }
@@ -51,8 +55,8 @@ export function legacyQuestionFiles(
     const saved = / The full text is saved at (.+): read the file\.$/u.exec(text)
     if (saved?.[1] !== undefined) {
       const file = tasklessFile(saved[1])
-      if (file?.name === 'question.txt') {
-        files.unshift(file)
+      if (file !== null && (fullText !== undefined || file.name === 'question.txt')) {
+        files.unshift({ ...file, name: fullText ?? file.name })
         text = text.slice(0, saved.index)
       }
     }
