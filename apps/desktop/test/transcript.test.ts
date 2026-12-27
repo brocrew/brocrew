@@ -613,6 +613,21 @@ describe('transcript fold', () => {
         },
         adds: 0,
       },
+      // What an agent showed stands with its answer, and is no row of its own.
+      {
+        event: {
+          type: 'document_shown',
+          document: 'doc_1',
+          title: 'Website progress',
+          name: 'progress.md',
+          path: '/bakery/progress.md',
+          form: 'markdown',
+          opens: 'preview',
+          server: null,
+          isNew: true,
+        },
+        adds: 0,
+      },
       // 394: where a request was sent. `adds: 0` is the RULING — the card it names is already drawn
       // in this very transcript, and a routing decision beside it would read as an instruction about
       // who should answer, which a person is never bound by.
@@ -913,6 +928,7 @@ describe('transcript fold', () => {
       work_closed: true,
       // ⚑ **D-047's**, and it arrived as a compile error like every one before it.
       work_sent: true,
+      document_shown: true,
       request_routed: true,
       message_sent: true,
       work_interrupted: true,

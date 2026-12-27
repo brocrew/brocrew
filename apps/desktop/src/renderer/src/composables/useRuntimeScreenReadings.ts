@@ -729,6 +729,7 @@ export function useRuntimeScreenReadings({
     stopListening = whenTheWorldMoves(titlesHear, {
       'starred-conversations': () => void refreshConversationStars(),
       'scheduled-work': () => undefined,
+      documents: () => undefined,
       conversations: () => {
         void rail.value?.refreshResumable().then(lookOncePerAnswer)
         void library.value?.reread()
