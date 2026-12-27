@@ -74,7 +74,7 @@ const says = (host: HTMLElement) =>
 it.each([
   [
     'codex',
-    `Asks for permission when needed. On a Mac or a Linux server, Codex edits files and runs most commands in the conversation's folder without asking.`,
+    `Asks when needed. On a Mac or a Linux server, Codex edits files and runs most commands in the conversation's folder without asking. Codex may do this on Windows too.`,
   ],
   ['claude', FIRST],
 ] as const)('says what Ask does for %s, wherever the computer is', async (provider, said) => {
