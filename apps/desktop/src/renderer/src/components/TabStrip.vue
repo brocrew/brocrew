@@ -48,7 +48,8 @@ const emit = defineEmits<{ 'update:modelValue': [id: Id] }>()
     >
       <svg v-if="tab.icon" class="icon" aria-hidden="true"><use :href="tab.icon" /></svg>
       <span class="tab-label">{{ tab.label }}</span>
-      <!-- A caller's own count or mark for this tab. -->
+      <!-- A caller's own count or mark for this tab, a word apart for a person who hears it. -->
+      {{ ' ' }}
       <slot :tab="tab" />
     </button>
   </div>
