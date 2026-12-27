@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - surface: header
-            source: 75356fa01f3f364717e22e31cd3721b8fe7ee7b3
+            source: a47c8efd9f86b4014fc46c3fe5df99d43abbeb2c
     steps:
       - uses: actions/checkout@v7
         with:
