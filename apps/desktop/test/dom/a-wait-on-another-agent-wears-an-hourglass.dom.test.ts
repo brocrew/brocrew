@@ -133,7 +133,8 @@ describe('a wait on another agent wears an hourglass', () => {
       { width: 520, height: 160 },
     )
     await nextTick()
-    expect(m.q('session-status').textContent).toContain('Waiting on Glint')
+    expect(m.q('session-status').textContent?.trim()).toBe('Waiting on W1.2')
+    expect(m.q('session-status').title).toBe(`Waiting on ${GLINT}`)
     expect(mark(m)).not.toBeNull()
     expect(description(m)).toBe(`Waiting on ${GLINT}.`)
   })

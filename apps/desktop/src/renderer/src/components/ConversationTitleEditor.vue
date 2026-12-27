@@ -187,11 +187,12 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-/* Editing still needs its own help and error lines. */
+/* The name, its number and task, and the state after them share the header's one line. Editing still
+   needs its own help and error lines. */
 .header-title.single {
-  --gap: var(--space-6);
+  --gap: var(--space-4);
 
-  flex-wrap: nowrap;
+  display: contents;
 }
 
 .single h1,
@@ -304,13 +305,6 @@ h1 {
 }
 
 @media (min-width: 800px) {
-  /* The name, its number and task, and the state after them share the header's one line. */
-  .header-title.single {
-    --gap: var(--space-4);
-
-    display: contents;
-  }
-
   .single .title-press {
     display: flex;
     align-items: baseline;

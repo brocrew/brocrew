@@ -1,0 +1,41 @@
+/* A wait said by a number stands whole or not at all: without room it wraps out of sight. The title
+   gives way for it, down to its first letters. */
+.session-header:not(.compact) .agent-standing.numbered {
+  min-width: 0;
+  min-height: 0;
+  max-height: 1lh;
+  align-items: baseline;
+  flex-shrink: 1;
+  flex-wrap: wrap;
+  overflow: clip;
+}
+
+.session-header:not(.compact) .agent-standing.numbered::before {
+  width: 0;
+  margin-right: calc(-1 * var(--space-4));
+  content: '\200b';
+}
+
+.session-header:not(.compact) .agent-standing.numbered .standing-word {
+  min-width: max-content;
+}
+
+.session-header:not(.compact):has(.agent-standing.numbered) :deep(h1) {
+  min-width: calc-size(max-content, min(size, 4em));
+  flex-shrink: 1e6;
+}
+
+.session-header:not(.compact) .agent-standing.numbered:has(:focus-visible) {
+  flex-shrink: 0;
+}
+
+@container (max-width: 450px) {
+  /* Here the title stays and the wait goes: the picture still says that the agent waits. */
+  .session-header:not(.compact) .agent-standing.numbered:not(:has(:focus-visible)) {
+    flex-shrink: 1e9;
+  }
+
+  .session-header:not(.compact):has(.agent-standing.numbered) :deep(h1) {
+    min-width: 0;
+  }
+}

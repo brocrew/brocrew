@@ -399,7 +399,7 @@ it.each([
           session: META,
           status: 'idle',
           facets: { doing: 'idle' },
-          ownWait: { word: wait, detail: wait },
+          ownWait: { label: 'W1', word: wait, brief: wait, detail: wait },
           identity: {
             conversation: META.sessionId,
             address: 'W1',
@@ -487,6 +487,90 @@ it.each(
   }
 })
 
+const WAITS_ON = 'Write the weekend menu for Saturday and Sunday'
+it.each(
+  ['W1.1', 'W4.1430.195.2347'].flatMap((number) =>
+    (['waiting-on-a-worker', 'waiting-on-an-answer'] as const).flatMap((is) =>
+      ['Bakery website', 'The new bakery website with its weekend menu and order form'].map(
+        (title) => ({ number, is, title }),
+      ),
+    ),
+  ),
+)('$is on $number beside "$title": whole or not at all, at every width', async (one) => {
+  await page.viewport(1320, 840)
+  try {
+    const on = `BroBot (the owner of ${one.number} · ${WAITS_ON})`
+    const answer = one.is === 'waiting-on-an-answer'
+    const shown = mount(
+      SessionHeader,
+      {
+        session: META,
+        status: 'idle',
+        facets: { doing: 'idle', waiting: one.is },
+        state: answer ? { is: one.is, from: on } : { is: one.is, on: [on] },
+        identity: {
+          conversation: META.sessionId,
+          address: one.number,
+          title: one.title,
+          author: { kind: 'agent' },
+        },
+        rename: vi.fn(),
+        archive: async () => null,
+      } as never,
+      { width: 1100, height: 250 },
+    )
+    shown.host.style.flexDirection = 'column'
+    await nextTick()
+    const box = (of: Element) => of.getBoundingClientRect()
+    const state = shown.q('session-status')
+    const standing = shown.q('agent-standing')
+    const says = answer ? `an answer from ${one.number}` : one.number
+    expect(state.textContent?.trim()).toBe(`Waiting on ${says}`)
+    expect(state.title).toBe(`Waiting on ${answer ? 'an answer from ' : ''}${on}`)
+    const height = box(shown.q('session-header')).height
+    const wrong: string[] = []
+    const stands: number[] = []
+    const gone: number[] = []
+    const words = shown.host.querySelector('.files-here span')!
+    let labelled = 0
+    for (let room = 330; room <= 1100; room += 11) {
+      shown.host.style.width = `${room}px`
+      const more = box(shown.q('conversation-more')).left
+      const number = box(shown.q('conversation-number'))
+      const there = box(state).top < box(standing).bottom - 1
+      if (there) stands.push(room)
+      else gone.push(room)
+      if (!labelled && box(words).width > 0) labelled = room
+      if (there && box(state).right > box(standing).right + 1) wrong.push(`${room}: cut`)
+      if (there && state.scrollWidth > state.clientWidth + 1) wrong.push(`${room}: shortened`)
+      if (there && number.right > box(state).left + 1) wrong.push(`${room}: on the number`)
+      if (Math.max(number.right, box(standing).right) > more + 1) wrong.push(`${room}: on the ⋯`)
+      if (box(shown.q('session-header')).height !== height) wrong.push(`${room}: taller`)
+    }
+    expect(wrong).toEqual([])
+    // Once there is room for it, it stays. Only the words "Files here" take room back, at the one
+    // width where they come in. Short numbers have room beside them at 700 px, two long ones in a wider header.
+    expect(labelled).toBeGreaterThan(600)
+    const icon = (room: number) => room < labelled
+    const worded = (room: number) => room >= labelled
+    for (const side of [icon, worded]) {
+      const first = stands.find(side) ?? Infinity
+      expect(gone.filter(side).filter((room) => room > first)).toEqual([])
+    }
+    expect(stands.find(worded)).toBeLessThanOrEqual(one.number === 'W1.1' ? 700 : 850)
+    expect(stands.at(-1)).toBeGreaterThan(1080)
+
+    // In a window under 800 px the header has its other layout, and is no taller for the wait either.
+    await page.viewport(760, 840)
+    shown.host.style.width = '476px'
+    const waits = box(shown.q('session-header')).height
+    standing.style.display = 'none'
+    expect(box(shown.q('session-header')).height).toBeCloseTo(waits, 0)
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
+
 it('cuts a long activity before the last report, and leaves no dot alone where neither fits', async () => {
   await page.viewport(1320, 840)
   try {
@@ -540,7 +624,12 @@ it('says in the narrowest header too that the agent waits on the person', async 
         session: META,
         status: 'idle',
         facets: { doing: 'idle' },
-        ownWait: { label: 'W1', word: 'waiting on you', detail: 'waiting on you: a price' },
+        ownWait: {
+          label: 'W1',
+          word: 'waiting on you',
+          brief: 'waiting on you',
+          detail: 'waiting on you: a price',
+        },
         fallbackTitle: 'Bakery opening hours and the weekend menu for the Market Street shop',
         rename: vi.fn(),
       } as never,

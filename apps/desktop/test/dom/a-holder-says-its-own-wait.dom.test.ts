@@ -100,6 +100,8 @@ const WAITS: readonly {
   readonly on: WaitOn
   readonly agentName?: string
   readonly says: string
+  /** What the header says, where that is another. */
+  readonly header?: string
 }[] = [
   {
     kind: 'time',
@@ -111,6 +113,7 @@ const WAITS: readonly {
     on: { kind: 'agent', piece: 'work_902', label: 'W90.2' },
     agentName: 'Noor',
     says: 'waiting on Noor',
+    header: 'Waiting on W90.2',
   },
   { kind: 'person', on: { kind: 'person', request: 'req_1' }, says: 'waiting on you' },
 ]
@@ -120,7 +123,7 @@ describe('a holder’s own page says its typed wait', () => {
     it(`a ${wait.kind} wait: header and Current task say it`, async () => {
       const m = await ownPage(wait.on, wait.agentName)
       const header = read(m.q('session-status'))
-      expect(header).toBe(wait.says.charAt(0).toUpperCase() + wait.says.slice(1))
+      expect(header).toBe(wait.header ?? wait.says.charAt(0).toUpperCase() + wait.says.slice(1))
       expect(read(m.q('cast-taken-work').querySelector('.tword')!)).toBe(wait.says)
       expect(m.all('cast-work-why')).toEqual([])
     })
