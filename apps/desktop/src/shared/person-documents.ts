@@ -72,3 +72,16 @@ export interface DocumentShownEvent {
 
 export type DocumentOpened =
   { readonly ok: true } | { readonly ok: false; readonly reason: 'gone' | 'not-here' | 'failed' }
+
+/**
+ * Whether a document is still what was read: the same `as` as its reading, or another. `at` is when
+ * its place was last asked, which for one on a server may be a while ago.
+ */
+export type DocumentNow =
+  | { readonly ok: true; readonly as: string; readonly at: number }
+  | {
+      readonly ok: false
+      readonly reason:
+        'no-such-resource' | 'gone' | 'unreadable' | 'not-readable-there' | 'server-unavailable'
+      readonly at: number
+    }

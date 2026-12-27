@@ -16,7 +16,9 @@ import { FORM_WORD, whereFrom } from '../lib/files-kept'
 import { sizeWords } from '../../../shared/byte-words'
 import type { ResourceRevealer } from '../lib/opening-a-document'
 import { SHOWN_FAILURE_SAYS, type ShownFailure } from '../lib/shown-files'
+import type { FileNow } from '../composables/useFollowedFile'
 import { copyPressed } from '../composables/useMessagePaths'
+import { useReadingPlace } from '../composables/useReadingPlace'
 import { escaped } from '../lib/named-in-a-reply'
 import { copyPathMarkup } from '../lib/the-paths-a-message-names'
 import DocumentBody from './DocumentBody.vue'
@@ -84,6 +86,8 @@ const props = defineProps<{
   file?: KeptFile | null
   /** The title of a document in the person's Files, which has no row of kept work. */
   title?: string
+  /** Why what is shown may not be what is in the file; null or absent while it is. */
+  now?: FileNow | null
 }>()
 
 /** ⚑ The row's facts — only while it names the file this panel read. */
@@ -115,7 +119,14 @@ const partlyDrawn = computed(
       .querySelector(ONLY_IN_A_BROWSER) !== null,
 )
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{
+  close: []
+  /** Show what is in the file now. */
+  renew: []
+}>()
+
+const stage = ref<HTMLElement | null>(null)
+useReadingPlace(() => (props.result.ok ? props.result.text : null), stage)
 
 /**
  * ⛔ **Why there is nothing to show — three causes, three sentences.**
@@ -264,7 +275,30 @@ async function copyPath(event: MouseEvent): Promise<void> {
   if ((await copyPressed(event)) !== null) revealSaid.value = "That path didn't copy. Try again."
 }
 
+const nowSays = computed(() => {
+  const cy = 'canonical-document-now'
+  switch (props.now?.is) {
+    case 'changed':
+      return [
+        {
+          text: 'This file has changed.',
+          cy,
+          press: { says: 'Show it', act: () => emit('renew') },
+        },
+      ]
+    case 'gone':
+      return [{ text: 'File not found. This is its last version.', cy }]
+    case 'unreadable':
+      return [{ text: "Couldn't read this file. This is its last version.", cy }]
+    case 'server-unavailable':
+      return [{ text: `Server unavailable. This is from ${clockTime(props.now.at)}.`, cy }]
+    default:
+      return []
+  }
+})
+
 const notes = computed(() => [
+  ...nowSays.value,
   ...(partlyDrawn.value
     ? [{ text: 'Some parts may only work in the browser.', cy: 'canonical-document-partly' }]
     : []),
@@ -353,7 +387,12 @@ const notes = computed(() => [
          person expects"*). ⛔ **And viewing never executes**: text is rendered by `DocumentBody`
          alone, whose renderer is `html: false` — *"the whole security story"* — so a page arrives
          as escaped text and its script is characters on paper. -->
-    <div v-if="result.ok && result.text !== null" class="stage" :class="{ embedded: panel }">
+    <div
+      v-if="result.ok && result.text !== null"
+      ref="stage"
+      class="stage"
+      :class="{ embedded: panel }"
+    >
       <DocumentBody
         :key="result.resourceId"
         :source="result.text"
@@ -361,6 +400,7 @@ const notes = computed(() => [
         :filename="result.name"
         :source-only="result.form !== 'markdown'"
         :page="page"
+        :page-as="result.as"
       />
     </div>
     <!-- 🔴 D-032 · a kept picture or PDF, drawn by the one component that may: see its docblock. -->

@@ -2180,6 +2180,11 @@ export class RuntimeHost implements LiveHost {
       const now = this.deliveryAndWindow.theOneInItsPlace(id)
       return this.deps.store.recordedOne(now) === null ? null : now
     },
+    eventsOn: (host) =>
+      [...this.slots.values()]
+        .flatMap(({ session }) => session ?? [])
+        .filter(({ connection }) => this.deps.documentsOnServer?.(connection.id)?.host === host)
+        .reduce((all, { ordinal }) => all + ordinal, 0),
     now: () => this.now(),
     tell: (conversation, event) => this.ledgerWrites.writeIntoItsLedger(conversation, event),
     changed: () => this.theWorldMoved('documents'),
@@ -2189,6 +2194,10 @@ export class RuntimeHost implements LiveHost {
 
   listDocuments(): ReturnType<PersonDocuments['list']> {
     return this.personDocuments.list()
+  }
+
+  documentNow(id: string): ReturnType<PersonDocuments['now']> {
+    return this.personDocuments.now(id)
   }
 
   openDocument(id: string): ReturnType<PersonDocuments['open']> {

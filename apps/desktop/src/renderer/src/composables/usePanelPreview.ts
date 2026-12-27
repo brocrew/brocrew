@@ -83,7 +83,9 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   }
 
   watch(
-    [picture, showing],
+    // Getters: a shallow ref here would call back each time the open file is renewed, and take the
+    // cursor from somebody who is writing meanwhile.
+    [() => picture.value, () => showing.value?.press],
     () => {
       if (!active.value) return
       pending = false
@@ -136,5 +138,6 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   )
   watch(available, () => close(false))
   onScopeDispose(() => close(false))
-  return { available, active, picture, showing, library, open, openOrSay, image, close }
+  const { now, renew } = documentView
+  return { available, active, picture, showing, now, renew, library, open, openOrSay, image, close }
 }
