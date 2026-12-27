@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { tabDestination } from '../lib/tab-destination'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import type { AgentStore } from '../lib/agent-store'
@@ -54,6 +54,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{
   forestWindow: [window: ForestWindow]
+  openForest: []
   create: []
   open: [slug: string]
   /**
@@ -86,6 +87,9 @@ const TEAM_VIEWS = [
 ]
 type TeamView = (typeof TEAM_VIEWS)[number]['key']
 const showing = ref<TeamView>('roster')
+watch(showing, (view) => {
+  if (view === 'forest') emit('openForest')
+})
 const strip = ref<HTMLElement | null>(null)
 
 /**

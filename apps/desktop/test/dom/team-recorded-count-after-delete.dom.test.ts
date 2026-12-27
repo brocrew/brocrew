@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { conv, readingOf } from './forest-fixture'
 import { mount } from './harness'
 import {
@@ -34,9 +34,14 @@ it('refreshes the Team recorded count when another window deletes a conversation
     screen.q('team-tab-forest').click()
     await expect.poll(() => screen.all('forest-drawn')[0]?.textContent).toBe('1 conversation')
 
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const reads = runtime.forestReading.mock.calls.length
     count = 0
     changed({ what: 'conversations' })
     changed({ what: 'work' })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(runtime.forestReading).toHaveBeenCalledTimes(reads)
+    await vi.advanceTimersByTimeAsync(5_000)
     await expect.poll(() => screen.all('forest-empty').length).toBe(1)
     screen.q('team-tab-roster').click()
     await expect

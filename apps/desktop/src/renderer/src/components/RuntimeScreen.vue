@@ -472,6 +472,7 @@ const {
   beingDone,
   chooseActivityWindow,
   chooseForestWindow,
+  openTeamForest,
   chooseOwnForestWindow,
   conversationIdentity,
   forestError,
@@ -752,6 +753,7 @@ onUnmounted(() => {
             :forest-pending="forestPending"
             :forest-error="forestError"
             @forest-window="chooseForestWindow"
+            @open-forest="openTeamForest"
             @create="overlays.open({ kind: 'newAgent' })"
             @open="(profileSlug) => openProfile(profileSlug, 'settings')"
             @open-shapes="(profileSlug) => openProfile(profileSlug, 'rules')"

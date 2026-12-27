@@ -247,7 +247,11 @@ export function useRuntimeScreenReadings({
       if (!received) theForest.value = null
     }
   }
-  const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce)
+  const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce, { spaced: true })
+  function openTeamForest(): void {
+    // Team prefetches its graph. Join that read if it is already in flight.
+    if (forestError.value === null) void readWhoIsWorking('scheduled')
+  }
   function chooseForestWindow(window: ForestWindow): void {
     forestEpoch += 1
     forestWindow.value = window
@@ -258,7 +262,7 @@ export function useRuntimeScreenReadings({
     if (now === 'team') void readWhoIsWorking()
   })
 
-  const readOwnForest = oneReadAtATime(async () => {
+  async function readOwnForestOnce(): Promise<void> {
     const asked =
       surface.value === 'conversation' && mainTab.value === 'graph' ? activeId.value : null
     if (asked === null) return
@@ -291,7 +295,8 @@ export function useRuntimeScreenReadings({
       ownForestError.value = 'Could not finish reading the graph.'
       if (!received) ownForest.value = null
     }
-  })
+  }
+  const readOwnForest = oneReadAtATime(readOwnForestOnce, { spaced: true })
   function chooseOwnForestWindow(window: ForestWindow): void {
     ownForestEpoch += 1
     ownForestWindow.value = window
@@ -458,7 +463,7 @@ export function useRuntimeScreenReadings({
     void readProcessMemory()
     if (surface.value === 'team') {
       // The Team graph's time window rolls, so it is re-read on this clock.
-      void readWhoIsWorking()
+      void readWhoIsWorking(true)
       return
     }
     const asked = surface.value === 'conversation' ? activeId.value : null
@@ -716,7 +721,7 @@ export function useRuntimeScreenReadings({
     stopHearingIdentityEvents = runtime().onEvent(savedTitles.heardEvent)
     stopHearingStates = listenProviderStates(runtime(), store, (message) => {
       rail.value?.hearStates(message)
-      void readWhoIsWorking()
+      void readWhoIsWorking(true)
       if (message.kept.length > 0) void readTheFiles()
     })
     // Files have no clock of their own, so a remount on an open conversation reads them here.
@@ -733,8 +738,8 @@ export function useRuntimeScreenReadings({
         void rail.value?.refreshResumable().then(lookOncePerAnswer)
         void library.value?.reread()
         void rereadTheCast()
-        void readOwnForest()
-        void readWhoIsWorking()
+        void readOwnForest(true)
+        void readWhoIsWorking(true)
         // A deleted conversation lowers its agent's count.
         refreshAgents()
         lookAfterAQueueNotice()
@@ -742,10 +747,10 @@ export function useRuntimeScreenReadings({
       work: () => {
         workRevision.value += 1
         void rereadTheCast()
-        void readOwnForest()
+        void readOwnForest(true)
         // The rail's rows name each conversation's work.
         void rail.value?.refreshResumable()
-        void readWhoIsWorking()
+        void readWhoIsWorking(true)
         void readTheWork()
         // File rows show each piece's current title, so a retitle re-reads them.
         void readTheFiles()
@@ -854,6 +859,7 @@ export function useRuntimeScreenReadings({
     chooseOwnForestWindow,
     ownGraph,
     chooseForestWindow,
+    openTeamForest,
     readOwnForest,
     work,
     castFacts,
