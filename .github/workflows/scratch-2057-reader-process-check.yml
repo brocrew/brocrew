@@ -4,6 +4,11 @@ on:
   push:
     branches: [scratch/2057-reader-process-check]
 
+concurrency:
+  group: filtered-reader-pressure
+  cancel-in-progress: true
+
+
 permissions:
   contents: read
 
@@ -81,7 +86,7 @@ jobs:
             sed -i 's/maxOldGenerationSizeMb: 64/maxOldGenerationSizeMb: 96/' "$test_file"
             trace
             run_cases traced-96 10
-            git show "HEAD^^:$reader_file" > "$reader_file"
+            git show "0d5214a559faff84f6aa166be4a88819a9d9e008:$reader_file" > "$reader_file"
             run_cases former-reader-96 1
           else
             sed -i '/resourceLimits: { maxOldGenerationSizeMb: 64 },/d' "$test_file"
