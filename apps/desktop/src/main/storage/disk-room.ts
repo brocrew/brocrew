@@ -50,8 +50,9 @@ export async function usableFreeBytes(
 export async function diskNearlyFull(
   free: () => Promise<number | null>,
   room: () => Promise<number | null>,
-): Promise<boolean> {
+): Promise<boolean | null> {
   const bytes = await free()
-  if (bytes === null || bytes >= NEARLY_FULL_BYTES) return false
+  if (bytes === null) return null
+  if (bytes >= NEARLY_FULL_BYTES) return false
   return Math.max(bytes, (await room()) ?? 0) < NEARLY_FULL_BYTES
 }
