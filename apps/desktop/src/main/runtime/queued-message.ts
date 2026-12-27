@@ -18,6 +18,8 @@ export interface QueuedMessage {
   cancelBeforeSend?: () => boolean
   /** Present on queued words that share a receipt with a Send held for plugin refresh. */
   sendInProgress?: boolean
+  /** A continuation whose automatic handover failed even if its words remain held. */
+  continuationSendFailed?: true
   /** Its durable queue ending was written before this move's provider handoff. */
   moveHandoverStarted?: true
   /** Held again after a usage-limit refusal that gave no reset time. */
