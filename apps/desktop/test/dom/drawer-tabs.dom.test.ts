@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { DRAWER_TABS, RESERVED_TABS, type DrawerTab } from '../../src/renderer/src/lib/drawer'
@@ -42,6 +43,18 @@ const Harness = defineComponent({
         },
       })
   },
+})
+
+it('keeps the chosen tab’s colour under the pointer, and lifts another one', async () => {
+  const view = mount(Harness, {}, { width: 440, height: 700 })
+  const colour = (cy: string) => getComputedStyle(view.q(cy)).color
+  const chosen = colour('drawer-tab-open')
+  const other = colour('drawer-tab-info')
+  await userEvent.hover(view.q('drawer-tab-open'))
+  expect(colour('drawer-tab-open')).toBe(chosen)
+  await userEvent.hover(view.q('drawer-tab-info'))
+  expect(colour('drawer-tab-info')).not.toBe(other)
+  await userEvent.unhover(view.q('drawer-tab-info'))
 })
 
 /** Every `data-cy` inside the drawer's BODY — the tab strip itself is on screen for all of them. */
