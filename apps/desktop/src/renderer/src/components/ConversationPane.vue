@@ -811,7 +811,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :has-queued="hasQueued"
           :stop-unanswered="stopUnansweredWords"
           :touch="props.touch"
-          :compact="props.touch"
+          compact
           @send="send"
           @interrupt="emit('interrupt')"
           @update:draft="(text) => emit('update:draft', text)"
