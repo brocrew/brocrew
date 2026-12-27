@@ -110,7 +110,8 @@ watch(renamable, stopRenaming, { flush: 'sync' })
         :aria-label="`Rename ${title}`"
         @click="startRenaming"
       >
-        {{ title }}<span class="title-edit-mark" aria-hidden="true"></span>
+        <span class="title-words">{{ title }}</span
+        ><span class="title-edit-mark" aria-hidden="true"></span>
       </button>
       <template v-else>{{ title }}</template>
     </h1>
@@ -230,6 +231,33 @@ h1 {
   color: var(--muted);
   content: '✎';
   font-size: var(--type-caption);
+}
+
+@media (min-width: 800px) {
+  /* Give the conversation name room before the scrollable address and task link. */
+  .single:has(> .title-detail) h1 {
+    max-width: 70%;
+    flex-shrink: 0;
+  }
+
+  .single .title-detail {
+    flex-shrink: 1;
+  }
+
+  .single .title-press {
+    display: flex;
+    align-items: baseline;
+  }
+
+  .single .title-words {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .single .title-edit-mark {
+    flex: none;
+  }
 }
 
 .title-press:focus-visible,
