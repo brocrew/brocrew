@@ -21,7 +21,7 @@ import { TASK_RECORD_SECTIONS } from '../task-record-pages'
 export const AGENT_TOOL_SERVER = 'brobot'
 
 export const AGENT_TOOL_INSTRUCTIONS =
-  'These tools reach the app you are running inside. A conversation’s address is the label of its first task (W1.2), or its existing id if it has no task; any of its task labels reaches it. Tools that act on a task take that task’s label. create_agent brings a new agent profile into existence, optionally with standing rules; give_work gives an existing profile a task in the conversation named by to, or starts a new conversation with to: "new"; for a service, use its address or give by profile alone; when the person asks for something to be done, take_on_work takes it on as a piece of your conversation’s own work, so the person can see it and what you give out for it hangs under it; update_work says where a piece stands and keeps files for it — any piece you hold, your own conversation’s work included, or one you gave — titles your own conversation’s work or a piece you gave, and changes the brief of a piece you gave or took on for the person; a root’s brief stays as recorded. Any conversation can close or withdraw a named open piece under a conversation’s own work. A refusal is a successful call whose answer says what stopped it and how to go on. Read it before trying again.'
+  'These tools reach the app you are running inside. A conversation’s address is the label of its first task (W1.2), or its existing id if it has no task; any of its task labels reaches it. Tools that act on a task take that task’s label. create_agent brings a new agent profile into existence, optionally with standing rules; give_work gives an existing profile a task in the conversation named by to, or starts a new conversation with to: "new"; for a service, use its address or give by profile alone; when the person asks for something to be done, take_on_work takes it on as a piece of your conversation’s own work, so the person can see it and what you give out for it hangs under it; update_work says where a piece stands and keeps files for it — any piece you hold, your own conversation’s work included, or one you gave — titles your own conversation’s work or a piece you gave, and changes the brief of a piece you gave or took on for the person; a root’s brief stays as recorded. Any conversation can close or withdraw a named open piece under a conversation’s own work. A refusal is a successful call whose answer says what stopped it and how to go on. Read it before trying again. If the person would want to open something again, such as a progress page, a folder, a program or a link, show it with show_to_person: it shows in this conversation and, unless it is a web address, joins their Files. Show it again when something important changed, such as a finished step they are waiting for, or when they ask for it or where it is; a path or link in your message doesn\'t replace this. Don\'t show it for small edits. Before making a file for them, or when you need its current version, look with find_shown and edit what is there. Files for a piece of work or a question, including drafts or options to choose from, are attached there, not shown; ask with ask_question.'
 
 /**
  * For a provider whose catalogue cannot hold the instructions (Codex), they go in the
@@ -84,6 +84,8 @@ export const TOOL_NAMES = [
   'schedule_work',
   'list_schedules',
   'cancel_schedule',
+  'show_to_person',
+  'find_shown',
 ] as const
 
 export type ToolName = (typeof TOOL_NAMES)[number]
@@ -113,7 +115,7 @@ const PROVIDER_INPUT = toolInputVocabulary(
 )
 
 export const FIND_WHERE_INPUT = toolInputVocabulary(['tree', 'everywhere'] as const, {
-  tree: "'tree', the default, is the work you hold or gave and everything under it — what the Files tab of your conversation shows.",
+  tree: "'tree', the default, is the work you hold or gave and everything under it.",
   everywhere: "'everywhere' is every piece this app keeps files for, whoever made the file.",
 })
 

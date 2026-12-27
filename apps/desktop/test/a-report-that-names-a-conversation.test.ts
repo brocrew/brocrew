@@ -2,7 +2,6 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import type { WorkReport } from '../src/shared/task-contracts'
 import { describe, expect, it } from 'vitest'
 import { workAnswered, workUndriven } from '../src/main/runtime/reply-rails'
-import { PANEL_EMPTY_WORDS } from '../src/renderer/src/lib/session-panel'
 import { OPEN_THE_CONVERSATION } from '../src/renderer/src/lib/taking-over'
 import {
   applyEvent,
@@ -142,31 +141,6 @@ describe('506 · a report that names a conversation, and will not take you there
       } as TranscriptEvent)
       expect(reportItem(state)?.text).toContain('sess_a')
       expect(workIsWith(reportItem(state)?.report ?? old, new Set())).toBeNull()
-    })
-  })
-
-  describe('§5 · the panel promised *agents* and meant sub-agents', () => {
-    it('🔴 the empty paragraph names the population the band actually lists', () => {
-      // ⚑ **Lowercased since `577`, because the noun became sentence-initial** — three of the five
-      // nouns moved up into the heading, so `sub-agents` is now the paragraph's first word. The
-      // claim is unchanged; only its position in the sentence is.
-      const body = PANEL_EMPTY_WORDS.quiet.body.toLowerCase()
-      expect(body).toContain('running sub-agents')
-      // ⛔ **The discriminator, and it is not the same assertion twice**: the old sentence said
-      // `running agents`, which a person reads as *the agents I started* while the app's own
-      // roster of them — a different population — is one press away. ⚠️ It was the left rail's
-      // AGENTS section until `EXT-008` §4.4 moved that list to the Team page at `570`; the word
-      // collision the sentence fixes is unchanged.
-      expect(body).not.toContain('running agents')
-      // ⚑ **Every noun in the pointer clause is still there, and `577` spread it over two lines.**
-      // ⛔ Read as ONE paragraph on purpose: the heading names what the column COUNTS (two since
-      // D-016 took the proposals out) and the body names the two it merely lists, so an assertion
-      // against the body alone would pass over a sentence that had silently dropped a heading noun.
-      const paragraph =
-        `${PANEL_EMPTY_WORDS.quiet.head} ${PANEL_EMPTY_WORDS.quiet.body}`.toLowerCase()
-      for (const named of ['questions', 'permissions', 'checklists']) {
-        expect(paragraph).toContain(named)
-      }
     })
   })
 })

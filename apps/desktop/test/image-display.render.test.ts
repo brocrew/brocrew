@@ -6,7 +6,7 @@ import { renderToString } from 'vue/server-renderer'
 import { ASSET_SCHEME } from '../src/shared/asset-url'
 import ImageEntry from '../src/renderer/src/components/ImageEntry.vue'
 import ImageViewer from '../src/renderer/src/components/ImageViewer.vue'
-import SessionPanel from '../src/renderer/src/components/SessionPanel.vue'
+import SessionFiles from '../src/renderer/src/components/SessionFiles.vue'
 import TranscriptView from '../src/renderer/src/components/TranscriptView.vue'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import {
@@ -88,15 +88,10 @@ describe('ImageEntry — the picture in the conversation (067 acceptance 2)', ()
 })
 
 describe('the review\u2019s renderer findings (067)', () => {
-  it('the panel draws no empty paragraph over a populated Assets list', async () => {
-    // Two true things that read as a contradiction: `empty` is a statement about WORK and stays
-    // true beside a list of assets, but the paragraph goes on to enumerate what appears here and
-    // assets are not in that list.
+  it('the panel lists a generated image', async () => {
     const state = withImage({ path: PATH })
-    expect(sessionPanel(state).empty).toBe(true)
-    const html = await render(SessionPanel, { state })
+    const html = await render(SessionFiles, { state, read: null, canOpen: false })
     expect(html).toContain('data-cy="panel-assets"')
-    expect(html).not.toContain('data-cy="session-panel-empty"')
   })
 })
 
@@ -131,7 +126,7 @@ describe('the Assets index (067 acceptance 3)', () => {
         prompt: PROMPT,
       },
     ])
-    const html = await render(SessionPanel, { state })
+    const html = await render(SessionFiles, { state, read: null, canOpen: false })
     expect(html).toContain('data-cy="panel-assets"')
     expect(html).toContain('exec-297ad8c6.png')
   })
@@ -145,9 +140,13 @@ describe('the Assets index (067 acceptance 3)', () => {
   })
 
   it('has no Assets section at all when the session made nothing', async () => {
-    const html = await render(SessionPanel, { state: createTranscript() })
+    const html = await render(SessionFiles, {
+      state: createTranscript(),
+      read: null,
+      canOpen: false,
+    })
     expect(html).not.toContain('data-cy="panel-assets"')
-    expect(html).toContain('data-cy="session-panel"')
+    expect(html).toContain('data-cy="session-files"')
   })
 
   it('assets do not count as things waiting on you', () => {
@@ -156,7 +155,6 @@ describe('the Assets index (067 acceptance 3)', () => {
     // to do for running agents.
     const panel = sessionPanel(withImage({ path: PATH }))
     expect(panel.waiting).toBe(0)
-    expect(panel.empty).toBe(true)
     expect(panel.assets).toHaveLength(1)
   })
 })
@@ -165,6 +163,8 @@ describe('the viewer, opened from either entrance (067)', () => {
   it('shows the file at its own name, on paper, with the whole prompt', async () => {
     const html = await render(ImageViewer, { path: PATH, prompt: PROMPT })
     expect(html).toContain('data-cy="image-viewer"')
+    expect(html).toContain('viewer-frame')
+    expect(html.match(/data-cy="close-overlay"/g)).toHaveLength(1)
     expect(html).toContain('exec-297ad8c6.png')
     expect(html).toContain(`src="${ASSET_SCHEME}://`)
     expect(html).toContain('data-cy="viewer-prompt"')

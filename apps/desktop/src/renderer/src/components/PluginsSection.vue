@@ -171,7 +171,8 @@ function actionFailure(action: string, answer: PluginSettingsReply, consent = fa
 }
 const current = (turn: number) => alive && turn === generation
 const failedRetries = ref(new Set<string>())
-const cannotStart = (card: PluginCard) => card.state === 'Unavailable'
+const updating = (card: PluginCard) => card.unavailableReason === 'updating'
+const cannotStart = (card: PluginCard) => card.state === 'Unavailable' && !updating(card)
 /** Whether installing or updating it is shown for a yes first. */
 const needsReview = (card: PluginCard) => !!card.preparationRequired && !card.mutationBlocked
 const retryable = (card: PluginCard) =>
@@ -620,7 +621,7 @@ onUnmounted(() => {
         <div class="plugin-card-copy">
           <h2>{{ card.name }}</h2>
           <p v-if="card.description" data-cy="plugin-description">{{ card.description }}</p>
-          <span class="plugin-state"
+          <span v-if="!updating(card)" class="plugin-state"
             ><span data-cy="plugin-state">{{ card.state }}</span
             ><span v-if="card.installed && card.installedVersion" data-cy="plugin-version">
               · {{ card.installedVersion }}</span
@@ -670,7 +671,7 @@ onUnmounted(() => {
           </p>
         </div>
         <div
-          v-if="starting === card.id"
+          v-if="starting === card.id || updating(card)"
           class="plugin-review-transfer"
           role="status"
           data-cy="plugin-starting"

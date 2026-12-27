@@ -54,7 +54,8 @@ describe('F071 · the ledger folds read through their own index', () => {
     )
     expect(reads.filter(isOwnerSchedule)).toHaveLength(1)
     // Include the failed turn's sent-message read, the two Stop reads that seek their own kinds,
-    // and a held notice's newest queue row (card 359).
+    // a held notice's newest queue row (card 359), and the newest launch, for messages held for the
+    // next start.
     expect([...reads.filter((sql) => !isOwnerSchedule(sql)), ...stopSeeks()]).toHaveLength(26)
     return reads
   }
@@ -74,9 +75,9 @@ describe('F071 · the ledger folds read through their own index', () => {
     it('⛔ every statement that names the index carries the same list', () => {
       const reads = throughTheIndex()
       const kindReads = reads.filter((sql) => sql.includes('events_kind_owner_idx'))
-      // The keyed schedule read joins the fifteen existing type-index reads.
+      // The keyed schedule read joins the sixteen existing type-index reads.
       expect(kindReads.filter(isOwnerSchedule)).toHaveLength(1)
-      expect(kindReads.filter((sql) => !isOwnerSchedule(sql))).toHaveLength(15)
+      expect(kindReads.filter((sql) => !isOwnerSchedule(sql))).toHaveLength(16)
       // The routed read sorts row ids through the index and reads each payload by row id (card
       // 397); both routed reads drop sent and given in the parse, not in SQL (card 801).
       expect(

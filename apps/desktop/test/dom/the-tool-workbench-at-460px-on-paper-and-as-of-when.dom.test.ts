@@ -31,6 +31,12 @@ afterEach(async () => {
 
 /* ──────────────────────────────────────────────── §7 · the narrow layout, and the way back ────── */
 
+/** The popup's Tools tab, whichever place in the row the provider's order gives it. */
+const toolsTab = (host: HTMLElement): HTMLElement | undefined =>
+  [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((tab) =>
+    /^\d Tools$/.test(tab.textContent?.trim() ?? ''),
+  )
+
 describe('§7 · at 460px it is a list OR a detail, with a Back (392 §5)', () => {
   it('⛔ one pane at a time, and Back returns to the list', async () => {
     const { m } = await open(CLAUDE, 460, 760)
@@ -132,14 +138,14 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
   const answered = async () => ({ ...givenAnswer(), sessionId: META.sessionId })
 
   /** The pane with the Agent panel open on its card, whose one button opens the popup. */
-  async function withTheCard(
+  async function withInfo(
     tools: ToolRegistry,
     whatThisAgentWasGiven: () => Promise<unknown> = answered,
   ): Promise<Mounted> {
     ;(window as { api?: unknown }).api = { runtime: { whatThisAgentWasGiven } }
     const m = mount(
       ConversationPane,
-      paneProps({ record: withTools(tools), drawerOpen: true, drawerTab: 'open' }),
+      paneProps({ record: withTools(tools), drawerOpen: true, drawerTab: 'info' }),
       { width: 1200, height: 808 },
     )
     await nextTick()
@@ -148,10 +154,10 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
 
   it('⛔ one button opens the popup, and its Tools tab draws the tools sheet', async () => {
     await page.viewport(1200, 808)
-    const m = await withTheCard(CLAUDE)
+    const m = await withInfo(CLAUDE)
 
-    // One button on the card, and no other way in: no Tools button and no count beside it.
-    const door = m.q('card-open-inputs')
+    // One button in Info, and no other way in: no Tools button and no count beside it.
+    const door = m.q('told-index')
     expect(visible(door)).toBe(true)
     expect(door.innerText.replace(/\s+/g, ' ').trim()).toBe('Instructions, memory and tools')
     expect(m.all('open-session-tools')).toHaveLength(0)
@@ -159,9 +165,8 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
     expect(m.all('session-tools')).toHaveLength(0)
 
     door.click()
-    const toolsTab = () => m.host.querySelector<HTMLElement>('[data-position="tools"]')
-    await expect.poll(toolsTab).not.toBeNull()
-    toolsTab()!.click()
+    await expect.poll(() => toolsTab(m.host)).toBeDefined()
+    toolsTab(m.host)!.click()
     await expect.poll(() => m.all('session-tools').length).toBe(1)
     expect(visible(m.q('session-tools'))).toBe(true)
     expect(m.q('tools-title').innerText).toBe('Tools')
@@ -177,22 +182,22 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
       ['failed', async () => Promise.reject(new Error('Fictional read failure.'))],
     ]
     for (const [state, read] of reads) {
-      const m = await withTheCard(CLAUDE, read)
-      m.q('card-open-inputs').click()
+      const m = await withInfo(CLAUDE, read)
+      m.q('told-index').click()
       await expect.poll(() => m.all('session-tools').length, { message: state }).toBe(1)
       expect(visible(m.q('session-tools')), state).toBe(true)
-      expect(m.host.querySelector('[data-position="tools"]'), state).toBeNull()
+      expect(toolsTab(m.host), state).toBeUndefined()
       if (state === 'failed')
         await expect.poll(() => m.q('input-popup-why').textContent).toContain('Try Read again.')
       unmountAll()
     }
   })
 
-  it('⛔ no count anywhere on the card, whatever the conversation reported', async () => {
+  it('⛔ no count anywhere in Info, whatever the conversation reported', async () => {
     await page.viewport(1200, 808)
     for (const tools of [CLAUDE, CODEX, UNTOLD]) {
-      const m = await withTheCard(tools)
-      expect(visible(m.q('card-open-inputs'))).toBe(true)
+      const m = await withInfo(tools)
+      expect(visible(m.q('told-index'))).toBe(true)
       expect(m.all('session-tools-count')).toHaveLength(0)
       unmountAll()
     }

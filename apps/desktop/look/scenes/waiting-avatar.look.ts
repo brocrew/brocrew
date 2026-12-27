@@ -3,7 +3,7 @@ import { settle, windowAtItsRailWidth } from '../fixtures/window'
 
 /**
  * 🎨 **The agent's plate while it waits on another agent** — its robot, and the hourglass in the
- * corner. Saves `5-waiting-after-<width>.png`, the plate with its name and word. Fake data:
+ * corner. Saves `5-waiting-after-<width>.png`, the plate with its title and status. Fake data:
  * `fixtures/window.ts`, idle with its work out with Glint.
  */
 scene('waiting-avatar', async (stage) => {
@@ -14,7 +14,7 @@ scene('waiting-avatar', async (stage) => {
     more: [[{ type: 'status', state: 'idle' }, Date.now() - 900_000]],
   })
   await settle()
-  const bot = document.querySelector<HTMLElement>('[data-cy="session-bot"]')!
-  const box = boxOf(bot, bot.querySelector('.bot-state')!)
+  const header = document.querySelector<HTMLElement>('[data-cy="session-header"]')!
+  const box = boxOf(header)
   await crop(`5-waiting-after-${stage.width}`, { ...box, height: Math.max(110, box.height) })
 })

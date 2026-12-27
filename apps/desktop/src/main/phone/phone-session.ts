@@ -17,6 +17,8 @@ export function phoneSession() {
     secret: randomBytes(32).toString('base64url'),
     resave: false,
     saveUninitialized: false,
+    // Another website open in the phone's browser asks without the pairing.
+    cookie: { sameSite: 'strict' },
   })
   return {
     scan: invitation,

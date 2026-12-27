@@ -1,4 +1,5 @@
 import type { LedgerWalk } from '../../../shared/question-contracts'
+import { openThenEnded } from '../../../shared/listed-work'
 import type { WorkGivenOut } from '../../../shared/task-contracts'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
@@ -82,7 +83,7 @@ export const WORK_DOUBT_WORDS: Readonly<Record<WorkDoubt, string>> = {
 }
 
 /** One piece of work this conversation gave out, as the tab draws it. */
-interface WorkGivenOutRow extends WorkReading {
+export interface WorkGivenOutRow extends WorkReading {
   /** The piece's id — the row's key, and never drawn: its label is what a person reads. */
   readonly piece: string
   /**
@@ -106,6 +107,8 @@ interface WorkGivenOutRow extends WorkReading {
    * it is drawn whole; an empty string draws nothing rather than a placeholder.
    */
   readonly said: string
+  /** The conversation that holds it — what a press on the row opens. */
+  readonly holder: string
   /** When it was handed out, in a person's words — `agoWords(givenAt, now)`. */
   readonly given: string
   /**
@@ -132,9 +135,10 @@ interface WorkGivenOutRow extends WorkReading {
  * and {@link doubt} then carries the reason.
  */
 export interface WorkGivenOutView {
+  /** Open work first, as it was given; what is over below it, newest first. */
   readonly rows: readonly WorkGivenOutRow[]
   /**
-   * ⛔ **How many of them are still somebody's to finish, or `null` when none are.**
+   * ⛔ **How many of them are still somebody's to finish, or `null` for zero or an unknown total.**
    *
    * 🔴 **The ONE thing this tab may put on the tab strip** (`092` §2's rule, inherited): a
    * `--muted` tally on its own icon, and nothing else. ⚠️ Work being open is not a question, so it
@@ -156,8 +160,7 @@ export interface WorkGivenOutView {
    *
    * ⚑ **A tab DOES draw this empty, unlike `ScheduleBar`, and the difference is the surface.** A
    * bar that does not render makes no claim; a tab a person deliberately opened and found blank
-   * reads as *a panel that failed to load* — `067`'s own finding, which
-   * {@link PANEL_EMPTY_WORDS} exists to answer one tab over.
+   * reads as *a panel that failed to load*.
    */
   readonly empty: string | null
   /**
@@ -238,31 +241,28 @@ export function workGivenOutView(input: WorkGivenOutInput): WorkGivenOutView | n
 
   const doubt: WorkDoubt | null = reading.answered ? null : 'the-read-did-not-answer'
 
-  const rows = reading.walk.rows.map((row) => rowOf(row, input))
-  const open = rows.filter((row) => row.open).length
+  const ordered = openThenEnded(
+    reading.walk.rows.map((row) => givenWorkRow(row, input)),
+    (row) => row.open,
+  )
+  const rows = [...ordered.open, ...ordered.ended]
+  const open = ordered.open.length
 
+  const short = unreadSays(reading.walk.rowsUnread, reading.walk.ledgersSkipped)
+  const complete = doubt === null && short === null
   return {
     rows,
-    openCount: open === 0 ? null : open,
-    // ⛔ **678 · and never *"has not given anybody work"* over rows it could not read** — the same
-    // guard `working-together.ts` puts on the child list (547): the line under this one says a piece
-    // of work may be MISSING, and this one would say there is none. Found by `678`'s scout.
-    empty:
-      doubt === null &&
-      rows.length === 0 &&
-      !(reading.walk.rowsUnread > 0) &&
-      // ⚑ **D-017 · R8** — nor over a record it skipped whole.
-      !((reading.walk.ledgersSkipped ?? 0) > 0)
-        ? NOTHING_GIVEN_OUT
-        : null,
+    openCount: complete && open > 0 ? open : null,
+    empty: complete && !rows.length ? NOTHING_GIVEN_OUT : null,
     unread: reading.walk.rowsUnread,
-    short: unreadSays(reading.walk.rowsUnread, reading.walk.ledgersSkipped),
+    short,
     doubt,
     asOf: reading.answered ? null : agoWords(reading.at, input.now),
   }
 }
 
-function rowOf(
+/** One piece of given work as a row: the Work tab's, and each one of the Tasks tab. */
+export function givenWorkRow(
   row: WorkGivenOut,
   input: Pick<WorkGivenOutInput, 'identities' | 'now'>,
 ): WorkGivenOutRow {
@@ -274,6 +274,7 @@ function rowOf(
     ...workReading(row),
     piece: row.piece,
     who: agentName(row.givenToProfile, input.identities ?? null),
+    holder: row.holder,
     said: row.title,
     given: agoWords(row.givenAt, input.now),
     open: TASK_IS_OPEN[row.state],

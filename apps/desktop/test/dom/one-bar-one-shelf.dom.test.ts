@@ -122,7 +122,7 @@ async function cardsWithUnreadWeeks() {
 }
 
 describe('§2 · the usage cells, and each one answers for itself', () => {
-  it('🔴 an empty answer keeps each running group unknown, then agents and memory; the shelf spans the transcript AND the companion', async () => {
+  it('keeps unknown usage in the title bar and the attention row with the conversation', async () => {
     await page.viewport(1200, 808)
     const usage = await cards(NO_USAGE)
     expect(connectionCards(usage).map((card) => card.dataset['cy'])).toEqual([
@@ -135,8 +135,6 @@ describe('§2 · the usage cells, and each one answers for itself', () => {
     expect(words(usage.q('usage-totals'))).toContain('of 2 agents open · memory not read yet')
     usage.unmount()
 
-    // ⛔ **The usage left the conversation for the title bar**, and the shelf that is left still
-    // spans both columns — the point of a SHARED shelf.
     const m = pane({ drawerOpen: true })
     await settled()
     const shelf = m.q('session-shelf')
@@ -144,8 +142,11 @@ describe('§2 · the usage cells, and each one answers for itself', () => {
     const shelfBox = shelf.getBoundingClientRect()
     const reading = m.q('reading-surface').getBoundingClientRect()
     const drawer = m.q('session-drawer').getBoundingClientRect()
-    expect(Math.round(shelfBox.width)).toBe(Math.round(reading.width + drawer.width))
-    expect(shelfBox.width).toBeGreaterThan(reading.width)
+    const header = m.q('session-header').getBoundingClientRect()
+    expect(shelfBox.width).toBeCloseTo(reading.width)
+    expect(header.right).toBeCloseTo(drawer.left)
+    expect(shelfBox.right).toBeCloseTo(drawer.left)
+    expect(header.top).toBeCloseTo(drawer.top)
     expect(shelfBox.bottom).toBeLessThanOrEqual(reading.top + 0.5)
   })
 
