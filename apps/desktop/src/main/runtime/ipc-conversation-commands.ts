@@ -325,6 +325,7 @@ export const conversationCommands = [
     resourceId: z.string().min(1).max(200),
   }),
   z.strictObject({ kind: z.literal('openDocument'), id: z.string().min(1).max(200) }),
+  z.strictObject({ kind: z.literal('documentNow'), id: z.string().min(1).max(200) }),
   z.strictObject({ kind: z.literal('documents') }),
   // Paths as a message wrote them; main resolves each.
   z.strictObject({
