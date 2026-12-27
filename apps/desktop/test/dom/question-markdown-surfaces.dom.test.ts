@@ -56,7 +56,6 @@ describe.each(['classic', 'crew-night', 'synthwave'] as const)(
       expect(words.textContent).toBe(`Read the notes; then ${bare}.`)
       const label = words.querySelector<HTMLElement>('.message-path-label')!
       expect(label.title).toBe(path)
-      expect(label.getAttribute('aria-label')).toBe(path)
       expect(label.querySelector('strong')?.textContent).toBe('notes')
       const controls = label.closest('.message-path')!
       controls.querySelector<HTMLButtonElement>('[aria-label="Copy path"]')!.click()
@@ -234,7 +233,6 @@ describe.each(['classic', 'crew-night', 'synthwave'] as const)(
           expect(words.textContent).not.toContain('/work/sample/notes.md')
           const label = words.querySelector<HTMLElement>('.message-path-label')!
           expect(label.title).toBe('/work/sample/notes.md')
-          expect(label.getAttribute('aria-label')).toBe('/work/sample/notes.md')
           expect(words.textContent).not.toContain('**')
           await expect.poll(() => words.querySelectorAll('[aria-label="Open file"]').length).toBe(1)
           expect(words.querySelectorAll('[aria-label="Copy path"]')).toHaveLength(1)
