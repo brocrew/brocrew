@@ -5,7 +5,7 @@ import { OFFERED_PROVIDERS, providerDescriptor } from '@brobot2/shared/providers
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { OfferedConnection } from '../../src/shared/provider-launch'
 import type { AuthState } from '../../src/shared/runtime-ipc'
-import { KEY_CANNOT_PAY } from '../../src/shared/api-key-error'
+import { KEY_CANNOT_PAY, KEY_REJECTED, SAVED_KEY_UNREADABLE } from '../../src/shared/api-key-error'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { asClient, desktopClient } from '../lib/desktop-client'
 import { resolveProviderLaunch } from '../../src/main/models/launch'
@@ -22,7 +22,7 @@ providerLaunchFixture()
 const NAMES = { claude: 'Claude', codex: 'Codex' } as const
 type Named = keyof typeof NAMES
 
-const REFUSED = { state: 'stale', reason: 'Key refused.' } as const
+const REFUSED = { state: 'stale', reason: KEY_REJECTED } as const
 const SIGNED_OUT: AuthState = {
   state: 'absent',
   reason: 'This fictional profile has no sign-in yet.',
@@ -136,7 +136,7 @@ it.each(providers)('%s: a refused key beside another connection leads to Provide
     connection(p, 'sign-in', { state: 'stale', reason: 'A fictional sign-in ended.' }),
   ])
   expect(all('send-blocked')).toHaveLength(1)
-  expect(m.q('send-blocked').textContent).toContain('Key refused.')
+  expect(m.q('send-prompt').getAttribute('title')).toBe(`${NAMES[p]}: ${KEY_REJECTED}`)
   expect(all('notice-fix')).toEqual(['Set up a provider'])
   m.q('notice-fix').click()
   expect(openProviders).toHaveBeenCalledExactlyOnceWith(p)
@@ -149,6 +149,7 @@ it.each(providers)('%s: a key without credit can be checked again above Send', a
   const { m, all, checkApiKey } = await frontDoor(p, key, [
     connection(p, 'sign-in', { state: 'stale', reason: 'A fictional sign-in ended.' }),
   ])
+  expect(m.q('send-prompt').getAttribute('title')).toBe(`${NAMES[p]}: ${KEY_CANNOT_PAY}`)
   expect(m.q('send-blocked').textContent).toContain(KEY_CANNOT_PAY)
   expect(all('notice-fix')).toEqual(['Set up a provider', 'Check again'])
 
@@ -186,6 +187,15 @@ it.each(providers)('%s: a key without credit alone can be checked again too', as
   m.q('server-check').click()
   await settle()
   expect(checkApiKey).toHaveBeenCalledExactlyOnceWith({ provider: p, connectionId: key.id })
+})
+
+it.each(providers)('%s: an unreadable key gives its reason on Send', async (p) => {
+  const key = connection(p, 'api-key', { state: 'absent', reason: SAVED_KEY_UNREADABLE })
+  const { m, all } = await frontDoor(p, key, [
+    connection(p, 'sign-in', { state: 'stale', reason: 'A fictional sign-in ended.' }),
+  ])
+  expect(m.q('send-prompt').getAttribute('title')).toBe(`${NAMES[p]}: ${SAVED_KEY_UNREADABLE}`)
+  expect(all('notice-fix')).toEqual(['Set up a provider'])
 })
 
 it('starts on the provider whose key was refused, not on one nobody set up', async () => {
@@ -231,16 +241,12 @@ it.each(
   },
 )
 
-const NO_CREDIT = {
-  state: 'absent',
-  reason: 'Key refused. Add credit or replace it.',
-} as const
 it.each(
   providers.flatMap(
     (p) =>
       [
         [p, 'refused', REFUSED],
-        [p, 'without credit', NO_CREDIT],
+        [p, 'without credit', CANNOT_PAY],
       ] as const,
   ),
 )('%s: a key %s, alone, is said as a key and not as a sign-in', async (p, _, auth) => {
@@ -261,10 +267,10 @@ it.each(providers)("%s: the other provider's key is said as a key too", async (p
     [],
     false,
     false,
-    connection(other, 'api-key', NO_CREDIT),
+    connection(other, 'api-key', CANNOT_PAY),
   )
   expect(all('provider-readiness-failure')).toContain(`${NAMES[p]} isn't signed in.`)
-  expect(all('provider-readiness-failure')).toContain(`${NAMES[other]}: ${NO_CREDIT.reason}`)
+  expect(all('provider-readiness-failure')).toContain(`${NAMES[other]}: ${CANNOT_PAY.reason}`)
 })
 
 it.each(providers)('%s: no sign-in is said in plain words beside a refused key', async (p) => {

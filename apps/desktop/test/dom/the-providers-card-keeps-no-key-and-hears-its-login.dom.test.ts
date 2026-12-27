@@ -172,7 +172,9 @@ describe('§1 · 25cca325 · the API key field — a refused key stays in its fi
     await open(m, 'API key')
     m.q('provider-key-check').click()
     await settled()
-    expect(text(m.q('provider-key-said'))).toBe('Key refused. Replace it.')
+    expect(text(m.q('provider-key-said'))).toBe(
+      'Key refused. Replace the key or switch connection.',
+    )
     expect(m.q('provider-key-wrong').textContent).toContain(reason)
   })
 
@@ -192,7 +194,7 @@ describe('§1 · 25cca325 · the API key field — a refused key stays in its fi
     await open(m, 'API key')
     m.q('provider-key-check').click()
     await settled()
-    expect(text(m.q('provider-key-refused'))).toBe('Key refused. Add credit or replace it.')
+    expect(text(m.q('provider-key-refused'))).toBe('Key out of credit or at its spending limit.')
     expect(m.all('provider-key-said')).toHaveLength(0)
   })
 
@@ -498,7 +500,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
     expect(standingShown(m, 'API key')).toBe('API key needs attention')
     const line = text(m.q('provider-key-refused'))
     expect(line).toBe(
-      'Key refused. Add credit or replace it. Or choose a sign-in connection for a new conversation.',
+      'Key out of credit or at its spending limit. Or choose a sign-in connection for a new conversation.',
     )
     expect(m.q('provider-key-replace').hasAttribute('disabled')).toBe(false)
     expect(m.q('provider-key-check').hasAttribute('disabled')).toBe(false)
@@ -511,7 +513,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
     })
     await settled()
     const line = text(m.q('provider-key-refused'))
-    expect(line).toBe('Key refused. Add credit or replace it.')
+    expect(line).toBe('Key out of credit or at its spending limit.')
     expect(line).not.toContain('remove it')
   })
 

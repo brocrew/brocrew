@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { compatibilityConnectionId, type ProviderConnection } from '@brobot2/shared'
+import { errorForDisplay } from '../src/main/error-presentation'
+import type { KeyAnswer } from '../src/main/connections/key-refusals'
+import { ApiKeyUnreadableError } from '../src/shared/api-key-error'
 import type { ApiKeyStatus } from '../src/shared/runtime-ipc'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { neutralHostDeps } from './lib/host-fixture'
@@ -56,9 +59,9 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-async function offered(refuse?: boolean) {
+async function offered(answer?: KeyAnswer) {
   const door = doorOver(deps)
-  if (refuse) door.keys.refusals.note(KEY, 1, 'unpaid', 2)
+  if (answer !== undefined) door.keys.refusals.note(KEY, 1, answer, 2)
   host = new RuntimeHost({ ...deps, door })
   vi.spyOn(host, 'modelList').mockResolvedValue({
     provider: 'claude',
@@ -89,13 +92,36 @@ it('keeps an unrecorded key connection whose saved key cannot be read', async ()
 })
 
 it('keeps an unrecorded key connection whose account cannot pay', async () => {
-  expect(await offered(true)).toEqual({
+  expect(await offered('unpaid')).toEqual({
     state: 'absent',
-    reason: 'Key refused. Add credit or replace it.',
+    reason: 'Key out of credit or at its spending limit.',
   })
+})
+
+it.each(['auth', 'auth_stale'] as const)('shares the rejected-key line for %s', async (cause) => {
+  const standing = await offered('rejected')
+  const shown = errorForDisplay({
+    type: 'error',
+    message: 'Fictional key diagnostic.',
+    fatal: true,
+    onAKey: true,
+    cause,
+  })
+  if (shown.type !== 'error') throw new Error('Expected a key notice')
+  expect(standing).toEqual({ state: 'stale', reason: shown.presentation?.message })
+})
+
+it('says the same thing when the saved key cannot be read before sending or starting', async () => {
+  const error = new ApiKeyUnreadableError('claude')
+  status = { ...status, setAt: null, inUse: false, readState: 'unreadable' }
+  expect(await offered()).toEqual({ state: 'absent', reason: error.message })
 })
 
 it('leaves out an unrecorded key connection with no key saved', async () => {
   status = { ...status, set: false, setAt: null, inUse: false }
   expect(await offered()).toBeUndefined()
+})
+
+it('offers a usable key without any refusal to say', async () => {
+  expect(await offered()).toEqual({ state: 'usable', login: 'api-key', expiresAt: null })
 })

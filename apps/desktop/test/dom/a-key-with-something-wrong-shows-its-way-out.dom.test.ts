@@ -151,7 +151,7 @@ it('a second check pressed while the first one’s key is still being read leave
   await expect.poll(() => answers).toHaveLength(2)
   door.answer()
   await expect.poll(() => m.all('provider-key-wrong').length).toBe(1)
-  expect(text(m.q('provider-key-said'))).toBe('Key refused. Replace it.')
+  expect(text(m.q('provider-key-said'))).toBe('Key refused. Replace the key or switch connection.')
 
   refused = false
   m.q('provider-key-check').click()
