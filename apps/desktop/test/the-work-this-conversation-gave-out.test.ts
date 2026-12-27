@@ -463,6 +463,7 @@ describe('508 · the work this conversation gave out', () => {
         'definitionOfDone',
         'givenAt',
         'givenToProfile',
+        'holder',
         'label',
         'piece',
         'state',
@@ -498,6 +499,7 @@ describe('508 · the work this conversation gave out', () => {
       title: 'the piece’s title',
       state: 'working',
       givenToProfile: 'worker',
+      holder: 'sess_worker',
       givenAt: AT - 60_000,
       ...over,
     })

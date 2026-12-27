@@ -43,7 +43,7 @@ import {
  *
  * ⛔ **TWO conversations of the SAME identity**, which is the case a slug cannot tell apart: v2.8's
  * own reason for making a card a CONVERSATION — *"a role-first list merges distinct conversations
- * made from one identity"* — and the exact shape `WorkGivenOut.givenToProfile` collapses.
+ * made from one identity"* — and the exact shape `WorkGivenOut.givenToProfile` alone collapses.
  *
  * ## ⚠️ What this file measures rather than asserts
  *

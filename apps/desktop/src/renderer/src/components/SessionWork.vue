@@ -10,8 +10,7 @@ import { workSearchQuery, type WorkSearchQuery } from '../../../shared/work-sear
 import type { AgentIdentity, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import { WORK_DOUBT_WORDS, type WorkGivenOutView } from '../lib/work-given-out'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
-import WorkFacts from './WorkFacts.vue'
-import MarkdownWords from './MarkdownWords.vue'
+import GivenWorkRow from './GivenWorkRow.vue'
 
 const props = defineProps<{
   /** The conversation this drawer is showing — what the reading is checked against. */
@@ -78,37 +77,12 @@ const assigned = computed(
         class="rows bb-plain-list bb-plain-list--wide"
         data-cy="work-rows"
       >
-        <li
-          v-for="row in view.rows"
-          :key="row.piece"
-          class="row bb-raised-item"
-          :data-cy="`work-row-${row.piece}`"
-        >
-          <div class="head">
-            <strong class="heading">{{ row.heading }}</strong>
-            <MarkdownWords
-              v-if="row.said"
-              class="said"
-              :title="row.said"
-              data-cy="work-row-said"
-              :text="row.said"
-              :session-id="props.conversation"
-            />
-            <!-- ⚑ **`agentName`'s answer, resolved from the identity the STORE carried** — so a
-                 conversation created since this window mounted is named by its own slug rather
-                 than by nothing (`472` F3). -->
-            <span class="who" data-cy="work-row-who">{{ row.who }}</span>
-            <span class="given" data-cy="work-row-given">{{ row.given }}</span>
-          </div>
-          <!-- ⛔ **The one line every surface draws for this fact** — see `WorkFacts.vue`. -->
-          <WorkFacts :reading="row" />
-          <MarkdownWords
-            v-if="row.definitionOfDone"
-            class="condition"
-            data-cy="work-row-done"
-            lead="Done when:"
-            :text="row.definitionOfDone"
-            :session-id="props.conversation"
+        <li v-for="row in view.rows" :key="row.piece" :data-cy="`work-row-${row.piece}`">
+          <GivenWorkRow
+            :row="row"
+            :conversation="props.conversation"
+            :can-open="cast.goTo.value !== null"
+            @open="cast.goTo.value?.($event)"
           />
         </li>
       </ol>
@@ -188,60 +162,6 @@ const assigned = computed(
   color: var(--muted);
   font-size: var(--type-caption);
   line-height: 1.5;
-}
-
-.head {
-  display: flex;
-  margin: 0;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-
-.heading {
-  /* ⚑ **718** — a heading with no place to break wraps anywhere, rather than being one word wider
-     than the column the row wraps inside. */
-  min-width: 0;
-  color: var(--text);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-bold);
-  overflow-wrap: anywhere;
-}
-
-.who {
-  color: var(--text-soft);
-  font-size: var(--type-caption);
-}
-
-/* The age sits to the right of everything else on the line, the way every meta row in this app
-   puts its clock. */
-.given {
-  margin-left: auto;
-  color: var(--faint);
-  font-size: var(--type-caption);
-}
-
-/* The work's first line. One line, clipped — the whole of it is on the `title`, and the row is a
-   record rather than a document. */
-.said {
-  min-width: 0;
-  flex: 1 1 120px;
-  overflow: hidden;
-  margin: 0;
-  color: var(--text);
-  font-size: var(--type-caption);
-  line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.condition {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .covers {

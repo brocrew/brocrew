@@ -58,6 +58,7 @@ const workRow = (): WorkGivenOut => ({
   title: 'read the brief',
   state: 'working',
   givenToProfile: 'worker',
+  holder: 'sess_worker',
   givenAt: 8_000_000,
 })
 

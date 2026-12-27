@@ -65,7 +65,6 @@ export function readWorkUnder(
   const answer = {
     rows: rows.map((piece) => ({
       ...workGivenOut(piece, store.conversationBinding(piece.owner)?.identity ?? null),
-      holder: piece.owner,
       under: store.countChildrenAfter(piece.piece, 0),
     })),
     next: from.length > page.length ? page.at(-1)!.at : null,
