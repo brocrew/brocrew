@@ -198,7 +198,15 @@ const busyChoices = computed(
   () => props.state === 'busy' && !props.awaitingSend && canSendNow.value,
 )
 
-const phoneRow = computed(() => props.compact && props.touch)
+const wideWindow =
+  typeof window === 'undefined' || typeof window.matchMedia !== 'function'
+    ? undefined
+    : window.matchMedia('(min-width: 800px)')
+const desktopRoom = ref(wideWindow?.matches ?? false)
+const readDesktopRoom = (event: MediaQueryListEvent) => (desktopRoom.value = event.matches)
+wideWindow?.addEventListener('change', readDesktopRoom)
+const compact = computed(() => props.compact && (props.touch || desktopRoom.value))
+const phoneRow = computed(() => compact.value && props.touch)
 
 const queueHintInPlaceholder = computed(
   () =>
@@ -235,6 +243,7 @@ const stopWordOnly = computed(
  */
 let mounted = true
 onBeforeUnmount(() => {
+  wideWindow?.removeEventListener('change', readDesktopRoom)
   mounted = false
   const waiting = sending.value
   if (waiting?.chosen === null && acquiringNow.value)
