@@ -1585,6 +1585,7 @@ export class RuntimeHost implements LiveHost {
           `runtime host could not read which conversations serve: ${errorMessage(error)}`,
         )
       }
+      this.restartCuts.sayWhichWait()
     }
     this.workReconciler = new WorkReconciler({
       holders: () => this.deps.store.reconciliationOwners(true),
@@ -1791,6 +1792,7 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     sparedAtTheLaunch: () => this.sparedAtTheLaunch,
     startComingAfterTheRestart: () => this.startComingAfterTheRestart,
+    startsForAJob: (one) => this.wakeUps.get(one)?.forATimeAhead === false,
     startsInFlight: () => this.startsInFlight,
     watchingTheCut: () => this.watchingTheCut,
   })
@@ -3436,6 +3438,7 @@ export class RuntimeHost implements LiveHost {
     theResetALimitsCutWaitsFor: (...args) => this.restartCuts.theResetALimitsCutWaitsFor(...args),
     theResetItWaitsFor: (...args) => this.limitHold.theResetItWaitsFor(...args),
     unsentCutOf: (owner) => this.restartCuts.unsentCutOf(owner),
+    waitsForAMessage: (one) => this.restartCuts.waitsForAMessage(one),
     wakeReconciliationRecipient: (...args) =>
       this.reconciliationNotices.wakeReconciliationRecipient(...args),
     whyItNoLongerGoes: (...args) => this.heldQueue.whyItNoLongerGoes(...args),
@@ -4393,21 +4396,20 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     now: () => this.now(),
-    aTurnIsHandedOver: (session, whose, askedForTheStop, nothingRuns) =>
-      this.pieceEndings.aTurnIsHandedOver(session, whose, askedForTheStop, nothingRuns),
+    aTurnIsHandedOver: (...turn) => this.pieceEndings.aTurnIsHandedOver(...turn),
     closeOffersWhenReplyIsRecorded: (handoff, by) => this.offersClosedWithTheReply.set(handoff, by),
     emit: (session, message) => this.emit(session, message),
     noteHeldNoticesSent: (session, notices) => this.noteHeldNoticesSent(session, notices),
-    readThreadLeads: (sessionId, before, signal) =>
-      this.conversationInspection.readThreadLeads(sessionId, before, signal),
+    readThreadLeads: (...asked) => this.conversationInspection.readThreadLeads(...asked),
     requestNativeCompaction: (session, requestedBy, run, typedHandover) =>
       this.compactionRequests.requestNativeCompaction(session, requestedBy, run, typedHandover),
     stampFor: (origin, handed) => this.turnWords.stampFor(origin, handed),
     theWorkFoldersFor: (session, carrying) => this.theWorkFoldersFor(session, carrying),
-    whereTheSenderStands: (sender, receiver, handing, drives, names, says) =>
-      this.turnWords.whereTheSenderStands(sender, receiver, handing, drives, names, says),
-    withWhatThisLifeOwes: (session, said, heldNotices, facts) =>
-      this.turnWords.withWhatThisLifeOwes(session, said, heldNotices, facts),
+    howItsTurnWasCut: (session) =>
+      this.signInReopening.howItsTurnWasCut(session) ??
+      this.cutTurnContinuations.howItsTurnWasCut(session.id),
+    whereTheSenderStands: (...asked) => this.turnWords.whereTheSenderStands(...asked),
+    withWhatThisLifeOwes: (...owed) => this.turnWords.withWhatThisLifeOwes(...owed),
     workThatNames: (conversation, unread) => this.serviceStarts.workThatNames(conversation, unread),
   })
 
@@ -5636,8 +5638,7 @@ export class RuntimeHost implements LiveHost {
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
     slots: () => this.slots,
     stopsOnTheirWay: () => this.stopsOnTheirWay,
-    aTurnIsHandedOver: (session, whose, askedForTheStop, nothingRuns) =>
-      this.pieceEndings.aTurnIsHandedOver(session, whose, askedForTheStop, nothingRuns),
+    aTurnIsHandedOver: (...turn) => this.pieceEndings.aTurnIsHandedOver(...turn),
     readyWithNoWords: (session) => this.turnGate.readyWithNoWords(session),
     ensureRunning: (sessionId, window) => this.deliveryAndWindow.ensureRunning(sessionId, window),
     flushQueued: (session) => this.flushQueued(session),
@@ -7806,18 +7807,17 @@ export class RuntimeHost implements LiveHost {
     withProviderLaunch: (what, run) => this.withProviderLaunch(what, run),
     whatACarryOnWouldAnswer: (life, onlyAGive) =>
       whatACarryOnWouldAnswer(this.deps.store, this.livesWithUnrecordedWrites, life, onlyAGive),
+    theServicesPieceToGoOnWith: (...asked) =>
+      this.cutTurnContinuations.theServicesPieceToGoOnWith(...asked),
     startForWhatItHeld: (session) => this.finalizeAndArchive.startForWhatItHeld(session),
     somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
     resumeSession: (...args) => this.resumeSession(...args),
     refusedLoginOfSession: (session) => this.providerCredentials.refusedLoginOfSession(session),
     reconcileWork: (holders) => this.reconciliation.reconcileWork(holders),
-    letGoOfItsMissedJobs: (conversation, why, notice) =>
-      this.wakeUpRuns.letGoOfItsMissedJobs(conversation, why, notice),
+    letGoOfItsMissedJobs: (...jobs) => this.wakeUpRuns.letGoOfItsMissedJobs(...jobs),
     itsReopenDidNotHelp: (session) => this.itsReopenDidNotHelp(session),
-    holdUntilItStarts: (sessionId, text, facts, kind, kept, id, left) =>
-      this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
-    forgetARefusedLogin: (key, provider) =>
-      this.providerCredentials.forgetARefusedLogin(key, provider),
+    holdUntilItStarts: (...held) => this.ledgerWrites.holdUntilItStarts(...held),
+    forgetARefusedLogin: (...one) => this.providerCredentials.forgetARefusedLogin(...one),
     carryOnAfterARepair: (...args) => this.carryOnAfterARepair(...args),
     aReopenIsDecided: (sessionId) => this.aReopenIsDecided(sessionId),
     close: (sessionId, by) => this.close(sessionId, by),

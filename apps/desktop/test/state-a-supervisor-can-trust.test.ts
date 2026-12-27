@@ -725,12 +725,11 @@ describe('484 · state a supervisor can trust', () => {
         'could_not_be_reopened',
         // ⚑ Its conversation ended while it waited on background work, which stopped with it.
         'background_stopped',
-        // ⚑ **F074** — its turn ended on its provider's usage limit.
         'provider_limited',
         // ⚑ **F076** — its turn failed on a login this Mac had moved on from.
         'login_refused',
-        // Its turn failed because its provider would not bill the account it ran on.
         'billing_refused',
+        'cut_off_in_a_row',
         'server_removed',
       ])
       // 🔴 **Which of them an ask to stop can ride beside, as a closed record** — so a sixth cause
@@ -742,6 +741,7 @@ describe('484 · state a supervisor can trust', () => {
         turn_ended: true,
         turn_interrupted: true,
         app_restarted: false,
+        cut_off_in_a_row: false,
         message_never_sent: false,
         could_not_be_reopened: false,
         background_stopped: false,

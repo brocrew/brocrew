@@ -61,7 +61,7 @@ import {
   neutralHostDeps,
   fixtureLaunches,
 } from './lib/host-fixture'
-import { CAUSES_A_LEDGER_WRITES } from './lib/causes-a-ledger-writes'
+import { aRestartRow, CAUSES_A_LEDGER_WRITES } from './lib/causes-a-ledger-writes'
 
 /**
  * 🔴 **463 · a night's backlog, rehearsed from the readers** (HO-024's second exit half).
@@ -429,8 +429,8 @@ describe("463 · a night's backlog, rehearsed", () => {
           at(id, endingAt, { type: 'turn', state: 'interrupted' })
           break
         case 'app_restarted':
-          // ⚑ D-016 · the row names the pieces the restart stalled.
-          at(id, endingAt, { type: 'work_restarted', pieces: [piece] })
+        case 'cut_off_in_a_row':
+          at(id, endingAt, aRestartRow(piece, cause))
           break
         case 'message_never_sent':
           at(id, endingAt, {
@@ -680,12 +680,12 @@ describe("463 · a night's backlog, rehearsed", () => {
     // cause of five. ⚑ **One more since `background_stopped`**: one stalled piece per cause of six.
     // ⚑ **And one more since F074's `provider_limited`**: one per cause of seven.
     // ⚑ **And one more since F076's `login_refused`**: one per cause of eight.
-    // And one more for `billing_refused`: one per cause of nine.
+    // And one more each for `billing_refused` and `cut_off_in_a_row`: one per cause of ten.
     // 🔴 **466 · the malformed `request_routed` row 463 planted for the QUEUE is in this window**,
     // so the digest discloses it too — the same damaged row, counted by a third reader. ⛔
     // `the-record-is-torn` outranks `it-says-what-happened` deliberately: with lines drawn it
     // changes no sentence, and with none it is the arm that forbids the false one.
-    expect(digest).toMatchObject({ sessions: 20 })
+    expect(digest).toMatchObject({ sessions: 21 })
     expect(
       digest.lines.map(({ register, kind, count, text, saidBy }) => ({
         register,
@@ -698,12 +698,12 @@ describe("463 · a night's backlog, rehearsed", () => {
       {
         register: 'observed',
         kind: 'work-handed-out',
-        // 3 in reports, 9 in operations (`provider_limited`, `login_refused` and `billing_refused`
+        // 3 in reports, 10 in operations (`provider_limited`, `login_refused` and `billing_refused`
         // are one more each), 4 in waiting —
         // and (D-016) the rumour worker's, which
         // it is now GIVEN to start it, at the night's newest moment.
-        count: 18,
-        text: `18 pieces of work were handed out — the most recent is ${pieceLine(agentAnswer.label, 'raise the question')}, to ${agentOf(agentAnswer.worker)}.`,
+        count: 19,
+        text: `19 pieces of work were handed out — the most recent is ${pieceLine(agentAnswer.label, 'raise the question')}, to ${agentOf(agentAnswer.worker)}.`,
         saidBy: null,
       },
       {
@@ -767,8 +767,8 @@ describe("463 · a night's backlog, rehearsed", () => {
       {
         register: 'observed',
         kind: 'work-restarted',
-        count: 1,
-        text: 'The app restarted while 1 conversation still held work nobody had finished; that work is stalled until somebody drives it.',
+        count: 2,
+        text: 'The app restarted while 2 conversations still held work nobody had finished; that work is stalled until somebody drives it.',
         saidBy: null,
       },
       {
@@ -946,10 +946,10 @@ describe("463 · a night's backlog, rehearsed", () => {
     // it could not read, counted. ⚑ D-016c · one stalled conversation fewer: five causes, not six.
     // ⚑ And one more since `background_stopped`: six causes again, each its own conversation.
     // ⚑ And one more since F074's `provider_limited`: seven. ⚑ And F076's `login_refused`: eight.
-    // And `billing_refused`: nine.
+    // And `billing_refused` and `cut_off_in_a_row`: ten.
     expect(digest.read).toEqual({
       walk: 'one-window-over-every-agents-conversation',
-      ledgers: 22,
+      ledgers: 23,
       rowsUnread: 2,
     })
     // ⚑ **The paired positive**: a window that really did record nothing reads whole and empty —

@@ -1,7 +1,7 @@
 import { RecordingSink } from './lib/host-fixture'
 import { FakeQuery, frame, GOES_ON, refused, REVOKED, Window } from './lib/a-window-over-a-host'
 import { sdkInit } from './lib/scripted-claude-query'
-import { pollUntil } from './helpers/test-timing'
+import { deferredRelease, pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,7 +12,7 @@ import {
   type ClaudeLoginRenewal,
   ClaudeRuntime,
 } from '@brobot2/runtime/claude'
-import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { SessionStore } from '../src/main/db/session-store'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
@@ -189,7 +189,6 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   async function killedMidTurn(
     renew: () => void,
     how: 'revoked' | 'the-stream-ended' = 'revoked',
-    earlier: readonly SDKMessage[] = [],
   ): Promise<{
     host: RuntimeHost
     window: Window
@@ -206,7 +205,6 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     announced.add('provider-A')
     const its = launches.at(-1)
     its?.fq.emit(frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd }))
-    for (const one of earlier) its?.fq.emit(one)
     its?.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
     await waitFor(
       () => eventsOf(sessionId).some((event) => event.type === 'turn'),
@@ -275,6 +273,21 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     return () => runs
   }
 
+  /** A rejected sign-in whose renewal waits until it is let go. */
+  function heldRenewal() {
+    rejectedRenewer()
+    const renews = renewal!
+    let entered = false
+    const { promise: letGo, release } = deferredRelease()
+    renewal = async (reason) => {
+      if (reason !== 'rejected') return 'not-needed'
+      entered = true
+      await letGo
+      return renews(reason)
+    }
+    return { entered: () => entered, release }
+  }
+
   it.each([false, true])(
     'renews a rejected token (expired=%s) and continues the exact session once without copying its accepted input',
     async (expired) => {
@@ -283,8 +296,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         if (expired) machineLogin = null
       })
       await waitFor(() => launches.length === 2, 'the same-session resume')
-      const first = launches[0]!,
-        retry = launches[1]!
+      const [first, retry] = [launches[0]!, launches[1]!]
       expect(retry.options.resume).toBe('provider-A')
       expect(retry.options.cwd).toBe(first.options.cwd)
       expect(retry.options.env?.['CLAUDE_CONFIG_DIR']).toBe(
@@ -293,11 +305,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       expect(retry.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-token-renewed')
       retry.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
       await waitFor(() => retry.fq.sent.length === 1, 'the app-authored continuation')
-      expect(retry.fq.sent).toEqual([
-        expect.objectContaining({
-          message: { role: 'user', content: GOES_ON },
-        }),
-      ])
+      expect(retry.fq.sent).toMatchObject([{ message: { role: 'user', content: GOES_ON } }])
       await decided(host, sessionId)
       expect(runs()).toBe(1)
       expect(inputsOf(sessionId, 'run the long job')).toHaveLength(1)
@@ -388,6 +396,9 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     expect(launches[1]!.fq.sent).toEqual([])
     expect(launches[1]!.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-moved-elsewhere')
     expect(runs()).toBe(0)
+    await host.send(sessionId, 'go on', new RecordingSink('webContents:1'))
+    const said = () => JSON.stringify(launches[1]!.fq.sent)
+    await waitFor(() => said().includes('Your turn was cut off'), 'the word about its cut turn')
   })
 
   it.each(['assistant', 'tool'] as const)(
@@ -487,21 +498,6 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     },
   )
 
-  it('a turn that did nothing hears of the background work that stopped with it', async () => {
-    rejectedRenewer()
-    const build = { task_id: 'one', task_type: 'local_bash', description: 'a fictional build' }
-    const { host, sessionId } = await killedMidTurn(() => {}, 'revoked', [
-      frame({ type: 'system', subtype: 'background_tasks_changed', tasks: [build] }),
-    ])
-    await waitFor(() => launches.length === 2, 'the reopened child')
-    launches[1]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
-    await waitFor(() => launches[1]!.fq.sent.length === 1, 'what it is told')
-    await decided(host, sessionId)
-    expect(JSON.stringify(launches[1]!.fq.sent)).toContain(
-      'Your background work stopped with it: a fictional build.',
-    )
-  })
-
   it('two conversations rejected together share one renewal and each keeps its exact resumed session', async () => {
     renewAfterRejection = true
     let runs = 0
@@ -529,8 +525,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     const renderer = createRendererStore(window.bridge())
     const sessionId = await renderer.create(launch())
     const second = await renderer.create(launch())
-    if (sessionId === null || second === null)
-      throw new Error('fictional conversations not created')
+    if (sessionId === null || second === null) throw new Error('not created')
     await host.send(sessionId, 'fictional initial first request', window.sink)
     await host.send(second, 'fictional initial second request', window.sink)
     announced.add('provider-A')
@@ -548,9 +543,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     )
     await host.send(sessionId, 'fictional failed first request', window.sink)
     await host.send(second, 'fictional failed second request', window.sink)
-    for (const at of [0, 1]) {
-      launches[at]!.fq.emit(refused())
-    }
+    launches.forEach(({ fq }) => fq.emit(refused()))
     await waitFor(() => runs === 1, 'the pending helper')
     try {
       await waitFor(
@@ -561,15 +554,11 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       release()
     }
     await waitFor(() => launches.length === 4, 'both exact resumes')
-    for (const launch of launches.slice(2)) {
+    for (const launch of launches.slice(2))
       launch.fq.emit(sdkInit(launch.options.resume!, join(dir, 'cwd')))
-    }
     await decided(host, sessionId)
     await decided(host, second)
-    await waitFor(
-      () => launches.slice(2).every((launch) => launch.fq.sent.length === 1),
-      'both continuations',
-    )
+    await waitFor(() => launches.slice(2).every(({ fq }) => fq.sent.length === 1), 'both to go on')
     expect(runs).toBe(1)
     expect(launches.slice(2).map((launch) => launch.options.resume)).toEqual([
       'provider-A',
@@ -577,59 +566,82 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     ])
     for (const launch of launches.slice(2)) {
       expect(launch.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-singleflight-token')
-      expect(launch.fq.sent).toEqual([
-        expect.objectContaining({
-          message: { role: 'user', content: GOES_ON },
-        }),
-      ])
+      expect(launch.fq.sent).toMatchObject([{ message: { role: 'user', content: GOES_ON } }])
     }
   })
 
-  it('newer human input during renewal wins over the automatic continuation', async () => {
-    renewAfterRejection = true
-    let release!: () => void
-    let entered = false
-    renewal = async (reason) => {
-      if (reason !== 'rejected') return 'not-needed'
-      entered = true
-      await new Promise<void>((resolve) => {
-        release = resolve
-      })
-      machineLogin = 'fictional-after-new-input'
-      return 'renewed'
-    }
-    const { host, window, sessionId } = await killedMidTurn(() => {})
-    await waitFor(() => entered, 'the pending helper')
-    try {
-      await host.send(sessionId, 'newer human request', window.sink)
-    } finally {
+  it.each(['nothing', 'other work', 'a message', "a person's message"] as const)(
+    'the next turn says once, first of all, that the last one was cut off, with %s waiting',
+    async (what) => {
+      const { entered, release } = heldRenewal()
+      const host = buildHost()
+      const { sink } = new Window(host)
+      const open = async () => (await host.createSession(launch(), sink)).sessionId
+      const [giver, other] = [await open(), await open()]
+      announced.add('provider-G').add('provider-O')
+      launches[0]!.fq.emit(sdkInit('provider-G', join(dir, 'cwd')))
+      launches[1]!.fq.emit(sdkInit('provider-O', join(dir, 'cwd')))
+      const { connectionId, model } = launch()
+      const work = newConversationGive('brobot', 'Count the spoons', 'Count them twice.')
+      const given = await callAs(host, giver, 'give_work', { ...work, connectionId, model })
+      const agent = String(given['agent'])
+      const text = 'And the forks?'
+      const writes = () =>
+        what === "a person's message"
+          ? host.send(agent, text, sink)
+          : what === 'a message'
+            ? callAs(host, other, 'message_agent', { agent, text })
+            : callAs(host, other, 'give_work', {
+                ...work,
+                title: 'Forks',
+                brief: text,
+                to: given['label'],
+              })
+      const cut = launches.at(-1)!
+      await waitFor(() => cut.fq.sent.length === 1, 'the brief')
+      announced.add('provider-A')
+      cut.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
+      const task = { task_id: 'one', task_type: 'local_bash', description: 'a build' }
+      if (what === 'other work') await writes()
+      // Without a build here: a giver hears of stopped background work before anything else.
+      else
+        cut.fq.emit(frame({ type: 'system', subtype: 'background_tasks_changed', tasks: [task] }))
+      cut.fq.emit(refused())
+      await waitFor(entered, 'the pending renewal')
+      if (what.endsWith('message')) await writes()
       release()
-    }
-    await decided(host, sessionId)
-    expect(launches).toHaveLength(2)
-    launches[1]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
-    await waitFor(() => launches[1]!.fq.sent.length === 1, 'the newer request')
-    expect(JSON.stringify(launches[1]!.fq.sent)).toContain('newer human request')
-    expect(JSON.stringify(launches[1]!.fq.sent)).not.toContain('Continue answering')
-  })
+      const again = () => launches.filter(({ options }) => options.resume === 'provider-A')
+      await waitFor(() => again().length > 0, 'the reopening')
+      const { fq } = again()[0]!
+      fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
+      await waitFor(() => fq.sent.length === 1, 'the next turn')
+      await decided(host, agent)
+      const said = JSON.stringify(fq.sent)
+      expect(said.split('Your turn was cut off')).toHaveLength(2)
+      const build = said.includes('Your background work stopped with it: a build.')
+      expect(build).toBe(what !== 'other work')
+      expect(inputsOf(agent, text)).toHaveLength(what === 'nothing' ? 0 : 1)
+      expect(said.split(text)[0]).toContain('Your turn was cut off')
+      const told = () => JSON.stringify(eventsOf(giver))
+      // A message goes back to the work the cut was on; other work leaves it, and its giver hears.
+      if (what === 'other work')
+        await waitFor(() => told().includes('since and is working again'), 'the giver to hear it')
+      else expect(told()).not.toContain('was sent again')
+      fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
+      await waitFor(() => endedTurns(agent, 'completed').length === 1, 'that turn to end')
+      await host.send(agent, 'Thanks.', sink)
+      const turns = () => again().flatMap((one) => one.fq.sent)
+      await waitFor(() => turns().length > 1, 'the turn after it')
+      expect(JSON.stringify(turns()[1])).not.toContain('was cut off')
+    },
+  )
 
   describe('while everything is paused, the carry-on waits for Resume', () => {
     /** The turn is refused and the renewal held: `whileRenewing` is pressed, then Resume if `early`. */
     async function pressed(whileRenewing: PauseAct, early = false, afterwards?: PauseAct) {
-      rejectedRenewer()
-      const renews = renewal!
-      let release!: () => void
-      let entered = false
-      renewal = async (reason) => {
-        if (reason !== 'rejected') return 'not-needed'
-        entered = true
-        await new Promise<void>((resolve) => {
-          release = resolve
-        })
-        return renews(reason)
-      }
+      const { entered, release } = heldRenewal()
       const { host, window, sessionId } = await killedMidTurn(() => {})
-      await waitFor(() => entered, 'the pending renewal')
+      await waitFor(entered, 'the pending renewal')
       await host.pause(whileRenewing, window.sink)
       if (early) await host.pause('resume', window.sink)
       release()
@@ -672,20 +684,9 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   it.each(['archive', 'delete', 'shutdown'] as const)(
     'a %s during renewal prevents a continuation',
     async (action) => {
-      renewAfterRejection = true
-      let release!: () => void
-      let entered = false
-      renewal = async (reason) => {
-        if (reason !== 'rejected') return 'not-needed'
-        entered = true
-        await new Promise<void>((resolve) => {
-          release = resolve
-        })
-        machineLogin = 'fictional-after-cancel'
-        return 'renewed'
-      }
+      const { entered, release } = heldRenewal()
       const { host, sessionId } = await killedMidTurn(() => {})
-      await waitFor(() => entered, 'the pending renewal')
+      await waitFor(entered, 'the pending renewal')
       let closing: Promise<void> | undefined
       try {
         if (action === 'archive') await host.archiveConversation(sessionId)
