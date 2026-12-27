@@ -255,7 +255,6 @@ describe('the composer of a view drawn from its ledger', () => {
     const control = view(liveWithACard())
     await settle()
     expect(control.m.all('permission-card')).toHaveLength(1)
-    expect((control.m.q('prompt-input') as HTMLTextAreaElement).disabled).toBe(true)
     // A frozen turn is one to abandon, so the slot Send holds is Stop's: the way out is drawn, and
     // the way to send is not.
     expect(visible(control.m.q('interrupt-session'))).toBe(true)

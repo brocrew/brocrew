@@ -3,7 +3,12 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 
 import type { SendIntent } from '../lib/session-store'
 import { hasSomethingToSend, nothingToSendYet } from '../../../shared/something-to-send'
-import { aTurnIsRunning, takesAMessage, type ComposerState } from '../lib/composer-state'
+import {
+  aTurnIsRunning,
+  takesAMessage,
+  takesWriting,
+  type ComposerState,
+} from '../lib/composer-state'
 
 /**
  * Plain Enter breaks the line because messages are multi-line.
@@ -139,8 +144,7 @@ const text = computed({
   get: () => props.draft ?? '',
   set: (value: string) => emit('update:draft', value),
 })
-/** Open while busy so the next message can be ready. */
-const canType = computed(() => takesAMessage(props.state))
+const canType = computed(() => takesWriting(props.state))
 const composer = useClientApi().composer
 const voice = useVoiceInput({
   bridge: composer.voice,
@@ -262,9 +266,19 @@ interface SendLatch {
 }
 
 const sending = shallowRef<SendLatch | null>(null)
+// A press that still waits for a file lapses when a card comes: writing goes on meanwhile, and the
+// file would send a sentence half written.
+watch(
+  () => props.state,
+  (state) => {
+    if (state === 'frozen' && sending.value?.chosen === null) sending.value = null
+  },
+  { flush: 'sync' },
+)
 
 function send(interrupting = false): Promise<void> {
-  if (voiceActive.value) return Promise.resolve()
+  // Refused at once while a card waits: a press kept for a file still on its way would send later.
+  if (voiceActive.value || props.state === 'frozen') return Promise.resolve()
   const already = sending.value
   if (already?.chosen === 'queue' && interrupting) {
     const pressedOn = text.value
@@ -307,6 +321,7 @@ async function emitOnce(latch: SendLatch): Promise<void> {
   // Leave the words and chips in the box if the send cannot go through.
   if (
     !mounted ||
+    sending.value !== latch ||
     voiceActive.value ||
     latch.voiceVersion !== voice.version.value ||
     !canSend(text.value, props.state, blockedWords.value, staged.value.length)
@@ -417,7 +432,8 @@ watch(
 const shownNotices = computed(() => (noticesOpen.value ? notices.value : notices.value.slice(0, 1)))
 
 const box = ref<HTMLTextAreaElement | null>(null)
-useMessageBoxOnScreen(box, () => canType.value)
+// While a card waits, the first Tab stop is the card's, not the box's.
+useMessageBoxOnScreen(box, () => takesAMessage(props.state))
 
 function onEnter(event: KeyboardEvent): void {
   if (isSendShortcut(event)) {
@@ -729,6 +745,7 @@ defineExpose({
         >
         <!-- The frozen hint names answering and, when available, Stop. -->
         <template v-else-if="state === 'frozen'">
+          <template v-if="text.trim()">Not sent yet · Answer above first. </template>
           <template v-if="canInterrupt && !touch"><strong>Esc</strong> stops the agent.</template>
         </template>
         <!-- Words typed during a turn stay in the box until Queue or Stop and send; the keys and
