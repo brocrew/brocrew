@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
-import { useTaskTree } from '../src/renderer/src/composables/useTaskTree'
+import { TASK_TREE_TOP, useTaskTree } from '../src/renderer/src/composables/useTaskTree'
 import type { WorkUnder, WorkUnderAsked } from '../src/shared/work-under'
 
 beforeEach(() => vi.useFakeTimers())
@@ -13,17 +13,20 @@ interface Piece {
 }
 
 /** A made-up store of given work, read the way the background reader answers. */
-function world(work: Record<string, Piece[]>) {
+function world(work: Record<string, Piece[]>, root: string | null = null) {
   const asked: WorkUnderAsked[] = []
   let fails = false
   const read = vi.fn(async (ask: WorkUnderAsked): Promise<WorkUnder> => {
     asked.push(ask)
     if (fails) throw new Error('fictional failure')
-    const level = work[ask.piece] ?? []
+    const level = work[ask.of] ?? []
     const from = level
       .filter((one) => !!one.ended === (ask.list === 'ended'))
-      .filter((one) => ask.before === undefined || one.number < ask.before)
-      .sort((a, b) => b.number - a.number)
+      .filter(
+        ({ number }) =>
+          ask.past === undefined || (ask.list === 'open' ? number > ask.past : number < ask.past),
+      )
+      .sort((a, b) => (ask.list === 'open' ? a.number - b.number : b.number - a.number))
     const rows = from.slice(0, ask.limit)
     return {
       rows: rows.map((one) => ({
@@ -40,6 +43,9 @@ function world(work: Record<string, Piece[]>) {
       open: level.filter((one) => !one.ended).length,
       ended: level.filter((one) => one.ended).length,
       unread: 0,
+      ...(ask.level === 'under'
+        ? {}
+        : { root: root === null ? null : { piece: root, label: 'W1', title: 'Fictional root' } }),
     }
   })
   const of = ref('sess_root')
@@ -77,14 +83,27 @@ const many = (count: number, ended = false): Piece[] =>
   Array.from({ length: count }, (_, i) => ({ name: `p${String(i + 1)}`, number: i + 1, ended }))
 
 describe('the tree of given work', () => {
-  it('reads nothing until a branch is opened, and then only that level', async () => {
+  it('starts with what the conversation holds, and its own root standing open', async () => {
+    const w = world({ sess_root: many(2), work_root: [{ name: 'given', number: 1 }] }, 'work_root')
+    await w.settle()
+    expect(w.names(TASK_TREE_TOP)).toEqual(['p1', 'p2'])
+    expect(w.tree.levels.value.get(TASK_TREE_TOP)!.root).toMatchObject({ piece: 'work_root' })
+    expect(w.names('work_root')).toEqual(['given'])
+    w.tree.toggle('work_root')
+    w.revision.value += 1
+    await w.settle(6_000)
+    expect(w.tree.levels.value.has('work_root')).toBe(false)
+  })
+
+  it('reads one more level for each branch that is opened, and no other', async () => {
     const w = world({ root: [{ name: 'a', number: 1 }], a: [{ name: 'b', number: 1 }] })
     await w.settle(20_000)
-    expect(w.asked).toEqual([])
+    const held = { level: 'held-by', of: 'sess_root', list: 'open', limit: 50 }
+    expect(w.asked).toEqual([held])
     w.tree.toggle('root')
     await w.settle()
     expect(w.names('root')).toEqual(['a'])
-    expect(w.asked).toEqual([{ piece: 'root', list: 'open', limit: 50 }])
+    expect(w.asked).toEqual([held, { level: 'under', of: 'root', list: 'open', limit: 50 }])
     expect(w.tree.levels.value.get('root')).toMatchObject({ ended: null, failed: false })
   })
 
@@ -103,8 +122,11 @@ describe('the tree of given work', () => {
     w.revision.value += 1
     await w.settle(6_000)
     expect(w.names('root')).toHaveLength(100)
-    expect(w.names('root')![0]).toBe('late')
     expect(w.names('root')).not.toContain('p100')
+    expect(w.names('root')!.at(-1)).toBe('p101')
+    w.tree.more('root', 'open')
+    await w.settle()
+    expect(w.names('root')!.at(-1)).toBe('late')
     expect(w.names('root', 'ended')).toEqual(['p100'])
     expect(w.tree.levels.value.get('root')!.counts).toEqual({ open: 120, ended: 1, unread: 0 })
   })
@@ -121,7 +143,12 @@ describe('the tree of given work', () => {
     expect(w.asked).toHaveLength(before)
     w.tree.toggle('a')
     await w.settle()
-    expect(w.asked.slice(before)).toContainEqual({ piece: 'a', list: 'open', limit: 50 })
+    expect(w.asked.slice(before)).toContainEqual({
+      level: 'under',
+      of: 'a',
+      list: 'open',
+      limit: 50,
+    })
     expect(w.names('a')).toEqual(['b'])
   })
 
@@ -143,7 +170,7 @@ describe('the tree of given work', () => {
     await w.settle()
     w.tree.toggle('a')
     await w.settle()
-    expect(w.names('root')).toEqual(['new', 'a'])
+    expect(w.names('root')).toEqual(['a', 'new'])
   })
 
   it('folds what was opened below a branch with it, and reads none of it any more', async () => {
@@ -152,13 +179,13 @@ describe('the tree of given work', () => {
       w.tree.toggle(piece)
       await w.settle()
     }
-    expect([...w.tree.levels.value.keys()]).toEqual(['root', 'a', 'b'])
+    expect([...w.tree.levels.value.keys()]).toEqual([TASK_TREE_TOP, 'root', 'a', 'b'])
     w.tree.toggle('a')
-    expect([...w.tree.levels.value.keys()]).toEqual(['root'])
+    expect([...w.tree.levels.value.keys()]).toEqual([TASK_TREE_TOP, 'root'])
     const before = w.asked.length
     w.revision.value += 1
     await w.settle(6_000)
-    expect(w.asked.slice(before).map((one) => one.piece)).toEqual(['root'])
+    expect(w.asked.slice(before).map((one) => one.of)).toEqual(['sess_root', 'root'])
   })
 
   it('reads nothing while it is not shown, and catches up when it is', async () => {
@@ -174,7 +201,7 @@ describe('the tree of given work', () => {
     expect(w.asked).toHaveLength(before)
     w.shown.value = true
     await w.settle()
-    expect(w.names('root')).toEqual(['c', 'a'])
+    expect(w.names('root')).toEqual(['a', 'c'])
   })
 
   it('keeps the last rows of a level that could not be read, and says so until it answers', async () => {
@@ -197,10 +224,11 @@ describe('the tree of given work', () => {
     w.tree.toggle('root')
     w.of.value = 'sess_other'
     await w.settle()
-    expect(w.tree.levels.value.size).toBe(0)
+    expect([...w.tree.levels.value.keys()]).toEqual([TASK_TREE_TOP])
+    expect(w.asked.at(-1)).toMatchObject({ level: 'held-by', of: 'sess_other' })
     w.tree.toggle('root')
     w.tree.toggle('root')
     await w.settle()
-    expect(w.tree.levels.value.size).toBe(0)
+    expect([...w.tree.levels.value.keys()]).toEqual([TASK_TREE_TOP])
   })
 })

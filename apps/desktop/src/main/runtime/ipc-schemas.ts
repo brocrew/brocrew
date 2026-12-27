@@ -139,9 +139,10 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('workUnder'),
-    piece: z.string().min(1).max(512),
+    level: z.enum(['under', 'held-by']),
+    of: z.string().min(1).max(512),
     list: z.enum(['open', 'ended']),
-    before: z.number().int().positive().optional(),
+    past: z.number().int().positive().optional(),
     limit: z.number().int().positive().max(WORK_UNDER_PAGE),
   }),
   z.object({ kind: z.literal('processMemory') }),
