@@ -128,7 +128,7 @@ function moved(event: KeyboardEvent): void {
         v-if="nothing"
         icon="#i-list"
         says="No tasks yet"
-        hint="Work given to this agent, and work it gives out, shows here."
+        hint="Work this agent gets or gives out shows here."
         data-cy="task-tree-empty"
       />
       <TaskBranch
