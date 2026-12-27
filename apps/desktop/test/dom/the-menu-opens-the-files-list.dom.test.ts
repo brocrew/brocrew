@@ -6,7 +6,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import type { PersonDocument } from '../../src/shared/person-documents'
-import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
+import type { ResourceReading, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { mount, visible } from './harness'
 import { aDocument } from './person-documents.fixture'
 
@@ -16,17 +16,22 @@ const { default: RuntimeScreen } =
 beforeEach(installRuntimeScreenFixture)
 afterEach(disposeRuntimeScreenFixture)
 
-async function screen(documents: PersonDocument[]) {
+const PROGRESS: ResourceReading = {
+  ok: true,
+  resourceId: 'doc_progress',
+  form: 'markdown',
+  name: 'progress.md',
+  path: '/fictional/bakery/progress.md',
+  text: '# Website progress',
+  bytes: 18,
+}
+
+async function screen(
+  documents: PersonDocument[],
+  read: RuntimeBridge['readResource'] = async () => PROGRESS,
+) {
   window.api.runtime.documents = vi.fn<RuntimeBridge['documents']>(async () => documents)
-  window.api.runtime.readResource = vi.fn<RuntimeBridge['readResource']>(async (resourceId) => ({
-    ok: true,
-    resourceId,
-    form: 'markdown',
-    name: 'progress.md',
-    path: '/fictional/bakery/progress.md',
-    text: '# Website progress',
-    bytes: 18,
-  }))
+  window.api.runtime.readResource = vi.fn<RuntimeBridge['readResource']>(read)
   await sessions.attachOpen()
   const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
   await expect.poll(() => m.all('rail-files').length).toBe(1)
@@ -53,6 +58,11 @@ it('the keyboard opens the list of all shown files from the menu, with no conver
   expect(marked()).toEqual(['rail-files'])
   expect(m.q('documents-heading').textContent).toBe('From all conversations')
   expect(m.all('documents-list')).toHaveLength(1)
+  // It stands on the same ground as the other pages, under its own title.
+  const page = m.q('files-page')
+  expect(page.querySelector('h1')?.textContent).toBe('Files')
+  expect(page.classList).toContain('bb-conversation-ground')
+  expect(page.dataset.chatTheme).toBe('light')
 })
 
 it('closing a file, and Back from another page, lead back to the list', async () => {
@@ -79,4 +89,35 @@ it('keeps the list’s own sentence where nothing was shown yet', async () => {
   m.q('rail-files').click()
   await expect.poll(() => m.all('documents-empty').length).toBe(1)
   expect(m.q('documents-empty').textContent).toContain('No files for you in this workspace yet.')
+})
+
+it('reads the list again each time the page is opened', async () => {
+  const { m, marked } = await screen([aDocument({ id: 'doc_progress' })])
+  m.q('rail-files').click()
+  await expect.poll(() => m.all('document-row').length).toBe(1)
+  m.q('rail-team').click()
+  await expect.poll(marked).toEqual(['rail-team'])
+  const reads = vi.mocked(window.api.runtime.documents).mock.calls.length
+  m.q('rail-files').click()
+  await expect
+    .poll(() => vi.mocked(window.api.runtime.documents).mock.calls.length)
+    .toBeGreaterThan(reads)
+})
+
+it('a file still being read does not open once the person has left the list', async () => {
+  let answer!: (reading: ResourceReading) => void
+  const { m, marked } = await screen(
+    [aDocument({ id: 'doc_progress' })],
+    () => new Promise<ResourceReading>((resolve) => (answer = resolve)),
+  )
+  m.q('rail-files').click()
+  await expect.poll(() => m.all('document-row').length).toBe(1)
+  m.q('document-row').click()
+  await expect.poll(() => vi.mocked(window.api.runtime.readResource).mock.calls.length).toBe(1)
+  m.q('rail-team').click()
+  await expect.poll(marked).toEqual(['rail-team'])
+
+  answer(PROGRESS)
+  await new Promise((done) => setTimeout(done, 50))
+  expect(document.querySelector('[data-cy="canonical-document-viewer"]')).toBeNull()
 })
