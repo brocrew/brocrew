@@ -3704,7 +3704,7 @@ export class RuntimeHost implements LiveHost {
   /** One page of the pieces given straight under a piece; see `WorkUnder`. */
   workUnder(asked: WorkUnderAsked): Promise<WorkUnder> {
     return this.forestRead(
-      { kind: 'work-under', ...asked },
+      { ...asked, kind: 'work-under' },
       (result) => {
         if (result.kind !== 'work-under') throw new WindowReadUnavailable()
         return result.level
