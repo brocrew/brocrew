@@ -200,6 +200,7 @@ const panelToggleName = computed(() =>
     <ConversationRow
       :inert="props.inactive || undefined"
       :form="props.compact && props.goBack ? 'stacked' : 'compact'"
+      :plate="unstarted || props.compact ? 'compact' : 'header'"
       id-prefix="header"
       :row="{
         id: props.session?.sessionId ?? 'new',
@@ -542,6 +543,41 @@ const panelToggleName = computed(() =>
 .session-header > .conversation-row {
   grid-column: 1 / 3;
   grid-row: 1;
+}
+
+/* The picture stands beside both lines of an opened conversation. The first line keeps the height
+   the small picture gave it, so the conversation below stays where it is. */
+.session-header.has-conversation:not(.compact) {
+  grid-template-rows: minmax(calc(24px * 1.09 + 3px), auto);
+}
+
+.session-header.has-conversation:not(.compact) > .conversation-row {
+  display: contents;
+}
+
+.session-header.has-conversation:not(.compact) :deep(.conversation-row > .agent-state) {
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+
+.session-header.has-conversation:not(.compact) :deep(.conversation-row > .rail-copy) {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.session-header.has-conversation:not(.compact) > .header-state {
+  grid-column: 2;
+}
+
+/* A narrow header gives the title the room of the gaps, and some of that at its two ends. */
+@container (max-width: 450px) {
+  .session-header.has-conversation:not(.compact) :deep(.conversation-row > .agent-state) {
+    margin-inline: calc(-1 * var(--space-4)) calc(-1 * var(--space-3));
+  }
+
+  .session-header.has-conversation:not(.compact) > .header-acts {
+    margin-inline: calc(-1 * var(--space-3)) calc(-1 * var(--space-4));
+  }
 }
 
 .session-header.with-back > .conversation-row,

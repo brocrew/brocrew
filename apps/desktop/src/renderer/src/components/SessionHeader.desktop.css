@@ -5,7 +5,7 @@
     row-gap: var(--border-width);
   }
 
-  /* The avatar keeps the line's height, so the state word stands on the title's baseline. */
+  /* The first line has its own height, so the state word stands on the title's baseline. */
   .session-header.has-conversation:not(.compact) .agent-standing {
     min-height: 0;
     max-height: 1lh;
@@ -23,7 +23,7 @@
   .session-header.has-conversation:not(.compact) .standing-word {
     min-width: 0;
     min-width: calc-size(max-content, min(size, 7em));
-    max-width: calc-size(max-content, min(size, 56ch));
+    max-width: calc-size(max-content, min(size, 52ch));
     flex: 1 1 0;
   }
 
