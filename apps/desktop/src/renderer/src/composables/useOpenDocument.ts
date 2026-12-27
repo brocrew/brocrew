@@ -6,11 +6,23 @@ import {
 } from '../lib/opening-a-document'
 import type { ShownFailure } from '../lib/shown-files'
 import type { KeptFile, ResourceDrawing, ResourceReading } from '../../../shared/runtime-ipc'
+import { useFollowedFile } from './useFollowedFile'
 import { usePersonDocuments } from './usePersonDocuments'
+
+/** Why there is no picture or PDF at all, rather than one that this window does not draw. */
+const WAS_NOT_READ: readonly string[] = [
+  'gone',
+  'no-such-resource',
+  'no-store',
+  'not-readable-there',
+  'server-unavailable',
+  'unreadable',
+]
 
 /** Owns the file shown by one surface, regardless of how that surface presents it. */
 export function useOpenDocument(options: { read?: ResourceReader; draw?: ResourceDrawer }) {
-  const attention = usePersonDocuments()?.attention
+  const documents = usePersonDocuments()
+  const attention = documents?.attention
   const reading = shallowRef<{
     resourceId: string
     result: ResourceReading
@@ -19,6 +31,8 @@ export function useOpenDocument(options: { read?: ResourceReader; draw?: Resourc
     title?: string
     /** Null unless the read is a picture or PDF and `draw` was given. */
     drawing: ResourceDrawing | null
+    /** The press that opened it: the same while the file is renewed. */
+    press: number
   } | null>(null)
 
   /** ⚑ Which open is the latest, so an answer that lands after a later press is dropped. */
@@ -37,15 +51,40 @@ export function useOpenDocument(options: { read?: ResourceReader; draw?: Resourc
     const asked = ++opens
     const result = await read(resourceId)
     if (!opensOn(result)) return result
-    const draw = options.draw
-    const drawn =
-      result.ok && result.text === null && (result.form === 'image' || result.form === 'pdf')
-    const drawing = drawn && draw !== undefined ? await draw(resourceId) : null
+    const asks = drawingOf(resourceId, result)
+    const drawing = asks && (await asks)
     if (asked !== opens) return result
-    reading.value = { resourceId, result, drawing, ...told }
+    reading.value = { resourceId, result, drawing, press: asked, ...told }
     if (result.ok && (drawing === null || drawing.ok)) attention?.opened(resourceId, at)
     return result
   }
+
+  /** Null at once for a file that is not drawn, so its text is shown without waiting. */
+  function drawingOf(id: string, result: ResourceReading): Promise<ResourceDrawing> | null {
+    const drawn =
+      result.ok && result.text === null && (result.form === 'image' || result.form === 'pdf')
+    return drawn && options.draw !== undefined ? options.draw(id) : null
+  }
+
+  /**
+   * Shows what is in the open file now, also that it can't be drawn any more. Answers whether it
+   * could be read: one that could not keeps what it showed.
+   */
+  async function readAgain(): Promise<boolean> {
+    const shown = reading.value
+    if (shown === null || !aSurfaceMayOpenADocument(options.read)) return true
+    const at = Date.now()
+    const result = await options.read(shown.resourceId)
+    if (!result.ok) return false
+    const drawing = await drawingOf(shown.resourceId, result)
+    if (reading.value !== shown) return true
+    if (drawing?.ok === false && WAS_NOT_READ.includes(drawing.reason)) return false
+    reading.value = { ...shown, result, drawing }
+    if (drawing === null || drawing.ok) attention?.opened(shown.resourceId, at)
+    return true
+  }
+
+  const { now, renew } = useFollowedFile(reading, documents?.now, readAgain)
 
   async function open(resourceId: string, file: KeptFile | null = null): Promise<void> {
     await show(resourceId, { file }, () => true)
@@ -77,5 +116,5 @@ export function useOpenDocument(options: { read?: ResourceReader; draw?: Resourc
     reading.value = null
   }
 
-  return { showing: reading, open, openOrSay, takeBack, close }
+  return { showing: reading, now, renew, open, openOrSay, takeBack, close }
 }

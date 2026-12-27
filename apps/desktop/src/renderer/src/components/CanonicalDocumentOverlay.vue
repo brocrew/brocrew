@@ -16,7 +16,7 @@ const props = defineProps<{
   reveal?: ResourceRevealer
 }>()
 
-const { showing, open, openOrSay, close } = useOpenDocument(props)
+const { showing, now, renew, open, openOrSay, close } = useOpenDocument(props)
 const here = inject(SHOWN_FILES, null)
 
 defineExpose({ open, openOrSay })
@@ -35,6 +35,8 @@ defineExpose({ open, openOrSay })
       :drawing="showing.drawing"
       :reveal="props.reveal"
       :browse="here?.openInBrowser"
+      :now="now"
+      @renew="renew"
       @close="close"
     />
   </OverlayHost>
