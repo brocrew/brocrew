@@ -1,0 +1,95 @@
+name: Filtered reader pressure check
+
+on:
+  push:
+    branches: [scratch/2057-reader-process-check]
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [original, traced]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Repeat the filtered read in separate processes
+        env:
+          LEG: ${{ matrix.leg }}
+        shell: bash
+        run: |
+          ulimit -c 0
+          mkdir -p "$HOME/.claude" "$HOME/.codex" receipts
+          test_file=apps/desktop/test/filtered-transcripts-keep-their-answers.test.ts
+          reader_file=apps/desktop/src/main/db/session-store-parts/questions-and-transcripts.ts
+          git rev-parse HEAD HEAD^ > receipts/source.txt
+          node --version >> receipts/source.txt
+          nproc >> receipts/source.txt
+          cp "$test_file" "$RUNNER_TEMP/original.test.ts"
+          pids=()
+          for ((worker = 1; worker < $(nproc); worker++)); do
+            yes > /dev/null &
+            pids+=("$!")
+          done
+          trap 'if (("${#pids[@]}")); then kill "${pids[@]}"; fi' EXIT
+          trace() {
+            python3 - "$test_file" <<'PY'
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          source = path.read_text()
+          source = "import { setFlagsFromString } from 'node:v8'\n" + source
+          anchor = '  const worker = new Worker(bundle, {'
+          assert source.count(anchor) == 1
+          source = source.replace(anchor, "  setFlagsFromString('--trace-gc-nvp')\n" + anchor)
+          path.write_text(source)
+          PY
+          }
+          run_cases() {
+            local label=$1 count=$2 result
+            for ((i = 1; i <= count; i++)); do
+              if timeout 90 pnpm exec vitest run --project desktop "$test_file" -t "answers a long filtered transcript" --maxWorkers=1 > "receipts/$label-$i.log" 2>&1; then
+                result=0
+              else
+                result=$?
+              fi
+              printf "%s\t%d\t%d\n" "$label" "$i" "$result" | tee -a receipts/results.tsv
+              if ((result)); then tail -n 35 "receipts/$label-$i.log"; fi
+            done
+          }
+          if [[ "$LEG" == traced ]]; then trace; fi
+          run_cases "$LEG-64" 25
+
+          cp "$RUNNER_TEMP/original.test.ts" "$test_file"
+          if [[ "$LEG" == traced ]]; then
+            sed -i 's/maxOldGenerationSizeMb: 64/maxOldGenerationSizeMb: 96/' "$test_file"
+            trace
+            run_cases traced-96 10
+            git show "HEAD^^:$reader_file" > "$reader_file"
+            run_cases former-reader-96 1
+          else
+            sed -i '/resourceLimits: { maxOldGenerationSizeMb: 64 },/d' "$test_file"
+            trace
+            run_cases traced-unlimited 10
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reader-pressure-${{ matrix.leg }}
+          path: receipts/
+          retention-days: 7
