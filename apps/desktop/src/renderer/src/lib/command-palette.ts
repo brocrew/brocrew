@@ -7,6 +7,7 @@ import type { ConversationIdentity } from '../../../shared/conversation-title'
 import { conversationTitle } from './conversation-list'
 import type { AgentFacets } from './agent-state'
 import type { ConversationRowView } from './conversation-row'
+import { WINDOW_PLACES, type MenuPlace } from './window-places'
 
 /** What All conversations holds, said by its palette row. */
 export function allConversationsHolds(nameOf?: ProviderNameLookup): string {
@@ -39,11 +40,7 @@ export function groupLabel(group: PaletteGroup, agent: PaletteAgent | null): str
 export type PaletteAction =
   | { readonly kind: 'select'; readonly sessionId: string }
   | { readonly kind: 'read-conversation'; readonly sessionId: string }
-  /** Must stay a subset of SideRail's `go` emit; fromPalette passes it straight through. */
-  | {
-      readonly kind: 'go'
-      readonly place: 'waiting' | 'away' | 'sessions' | 'tools' | 'team' | 'providers'
-    }
+  | { readonly kind: 'go'; readonly place: MenuPlace }
   /** The rail's `newConversation`. */
   | { readonly kind: 'new' }
   /** `ClientSessionApi.exportSession` — the only verb here that is not a rail emit. */
@@ -195,7 +192,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
 
   commands.push({
     id: 'go-new',
-    title: 'New conversation',
+    title: WINDOW_PLACES.new.name,
     detail: 'The surface a conversation starts on',
     group: 'go',
     keywords: ['start', 'launch', 'begin', 'cmd n'],
@@ -203,7 +200,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
   })
   commands.push({
     id: 'go-sessions',
-    title: 'All conversations',
+    title: WINDOW_PLACES.sessions.name,
     detail: allConversationsHolds(input.providerName),
     group: 'go',
     keywords: ['sessions', 'library', 'search', 'history', 'archive', 'find', 'export', 'import'],
@@ -211,7 +208,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
   })
   commands.push({
     id: 'go-waiting',
-    title: 'Waiting on you',
+    title: WINDOW_PLACES.waiting.name,
     detail: 'Everything still waiting for you',
     group: 'go',
     keywords: ['waiting', 'needs', 'attention', 'queue', 'permission', 'question', 'settle', 'owe'],
@@ -219,7 +216,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
   })
   commands.push({
     id: 'go-away',
-    title: 'Recent activity',
+    title: WINDOW_PLACES.away.name,
     detail: 'What changed in the chosen window, read from the ledger',
     group: 'go',
     keywords: [
@@ -237,7 +234,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
   })
   commands.push({
     id: 'go-tools',
-    title: 'Tools',
+    title: WINDOW_PLACES.tools.name,
     detail: 'Connect your own MCP servers',
     group: 'go',
     keywords: ['mcp', 'server', 'servers', 'external', 'registry', 'register', 'add server'],
@@ -245,7 +242,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
   })
   commands.push({
     id: 'go-team',
-    title: 'Team',
+    title: WINDOW_PLACES.team.name,
     detail: 'Every agent on this machine, run or not',
     group: 'go',
     keywords: ['agent', 'agents', 'identity', 'identities', 'roster', 'team', 'people', 'who'],
@@ -253,7 +250,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
   })
   commands.push({
     id: 'go-providers',
-    title: 'Providers',
+    title: WINDOW_PLACES.providers.name,
     detail: 'Readiness, sign-in, API keys, usage and models',
     group: 'go',
     keywords: [

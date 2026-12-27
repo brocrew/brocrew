@@ -1,5 +1,6 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import type { SessionSnapshot, SessionStore } from '../lib/session-store'
+import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../lib/window-places'
 
 /**
  * Which surface is on screen and who may change it. An election that finds no conversation
@@ -38,27 +39,10 @@ interface View {
 /** The launcher, as a place rather than as an absence. */
 export const LAUNCHER = 'new'
 
-/** The surface each place word draws; any other word draws the launcher. */
-const SURFACE_OF_PLACE = {
-  waiting: 'waiting',
-  scheduled: 'scheduled',
-  // `away` is limited to a recent-activity time window and `waiting` is not, so they stay separate.
-  away: 'away',
-  new: 'launcher',
-  sessions: 'sessions',
-  files: 'files',
-  reading: 'reading',
-  // Tools and Providers are Settings tabs, reached by their own words too.
-  tools: 'settings',
-  team: 'team',
-  providers: 'settings',
-  settings: 'settings',
-} as const
+type SurfaceName = (typeof WINDOW_PLACES)[PlaceWord]['page'] | 'reading' | 'conversation'
 
-type ReservedPlace = keyof typeof SURFACE_OF_PLACE
-type SurfaceName = (typeof SURFACE_OF_PLACE)[ReservedPlace] | 'conversation'
-
-export const RESERVED_PLACES = Object.keys(SURFACE_OF_PLACE) as readonly ReservedPlace[]
+/** `reading` is a saved conversation, called by its own title, so the list has no name for it. */
+export const RESERVED_PLACES: readonly string[] = [...Object.keys(WINDOW_PLACES), 'reading']
 
 export function useSurface(store: Pick<SessionStore, 'live' | 'get'>): Surface {
   const place = ref<string | null>(null)
@@ -83,7 +67,8 @@ export function useSurface(store: Pick<SessionStore, 'live' | 'get'>): Surface {
 
   const surface = computed<SurfaceName>(() => {
     if (place.value === null) return active.value?.meta ? 'conversation' : 'launcher'
-    return SURFACE_OF_PLACE[place.value as ReservedPlace] ?? 'launcher'
+    if (place.value === 'reading') return 'reading'
+    return isWindowPlace(place.value) ? WINDOW_PLACES[place.value].page : 'launcher'
   })
 
   const view = (): View => ({ place: place.value, activeId: activeId.value, launchersOpened })

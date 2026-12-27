@@ -27,6 +27,7 @@ import { provideMainTab, provideTeamTab, type MainTab, type TeamTab } from './us
 import { providePlaceNavigator } from './usePlaceNavigator'
 import type { AgentStore } from '../lib/agent-store'
 import type { SessionStore } from '../lib/session-store'
+import { isWindowPlace, WINDOW_PLACES } from '../lib/window-places'
 import type { DrawerTab } from '../lib/drawer'
 import type { SettingsTab } from '../components/SettingsScreen.vue'
 import type { Surface } from './useSurface'
@@ -321,16 +322,6 @@ export function useRuntimeNavigation({
    */
   let arrivals = 0
 
-  const SCREEN_NAME: Readonly<Record<string, string>> = {
-    waiting: 'Waiting on you',
-    away: 'Recent activity',
-    new: 'New conversation',
-    sessions: 'All conversations',
-    files: 'Files',
-    team: 'Team',
-    settings: 'Settings',
-  }
-
   // Every row of a long list asks for its conversation, so none of them walks through all of these.
   const listedById = computed(
     () =>
@@ -389,9 +380,9 @@ export function useRuntimeNavigation({
     }
     if (where !== null) {
       return {
-        key: `screen:${where === 'tools' || where === 'providers' ? 'settings' : where}`,
-        name:
-          SCREEN_NAME[where] ?? (where === 'tools' || where === 'providers' ? 'Settings' : where),
+        key: `screen:${where}`,
+        // Scheduled goes by its bare word.
+        name: where !== 'scheduled' && isWindowPlace(where) ? WINDOW_PLACES[where].name : where,
         conversation: null,
         identity: null,
         tab: where === 'settings' ? settingsTab.value : where === 'team' ? teamTab.value : null,
