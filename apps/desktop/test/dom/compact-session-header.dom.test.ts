@@ -344,7 +344,7 @@ it('keeps a task reached with the keyboard clear of the header’s buttons', asy
     expect(box.width).toBeGreaterThan(0)
     for (const x of [box.left + 3, box.right - 3]) {
       const there = document.elementFromPoint(x, box.top + box.height / 2)
-      expect(there === task, `covered or cut off at ${x}`).toBe(true)
+      expect(task.contains(there), `covered or cut off at ${x}`).toBe(true)
     }
   } finally {
     await page.viewport(1200, 808)
