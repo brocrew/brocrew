@@ -96,5 +96,7 @@ it('a handbook the agent only opens is never shown as the memory in the request'
     },
   })
 
-  expect(JSON.stringify(requestTabs(given, [], true, () => 'today'))).not.toContain(handbook.text)
+  const shown = JSON.stringify(requestTabs(given, [], true, () => 'today'))
+  expect(shown).toContain('The agent’s memory summary sits here')
+  expect(shown).not.toContain(handbook.text)
 })
