@@ -4,7 +4,7 @@ import { nextTick } from 'vue'
 import { page } from 'vitest/browser'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import type { ResourceReading } from '../../src/shared/runtime-ipc'
+import type { KeptFile, ResourceReading } from '../../src/shared/runtime-ipc'
 import { drawnReady } from './drawn'
 import { expandAgentCards, META, mount, paneProps, record, unmountAll } from './harness'
 import { kept } from './work-card-files.fixture'
@@ -47,9 +47,9 @@ const call = (tool: string, input: object, answer: string, between: object[] = [
 const said = (el: Element | undefined): string =>
   (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
 
-async function pane(events: object[]) {
+async function pane(events: object[], files: readonly KeptFile[] = [PLAN]) {
   screenFacts().update({
-    treeFiles: { conversation: META.sessionId, files: [PLAN], answered: true },
+    treeFiles: { conversation: META.sessionId, files, answered: true },
   })
   await page.viewport(1200, 808)
   const read = vi.fn(async (resourceId: string): Promise<ResourceReading> => ({
@@ -119,6 +119,44 @@ it('an answer between agents opens the files it brought', async () => {
   m.q('file-row').click()
   await nextTick()
   expect(read).toHaveBeenCalledExactlyOnceWith(id('a'))
+})
+
+it('a new brief and work taken on list the files they brought', async () => {
+  const brief = kept({ resourceId: id('d'), label: 'W1.4', title: 'New rules' })
+  const input = kept({ resourceId: id('e'), label: 'W1.5', title: 'Old report' })
+  const files = [PLAN, brief, input]
+  const rebriefed = await pane(
+    [
+      ...call(
+        'update_work',
+        { piece: 'W1.4', brief: 'Please use these rules.' },
+        `Done. Kept: ${id('d')}.`,
+        [
+          {
+            type: 'work_sent',
+            as: 'rebriefed',
+            piece: 'work_4',
+            label: 'W1.4',
+            to: 'sess_ayo',
+            title: 'Costs',
+            brief: 'Please use these rules.',
+          },
+        ],
+      ),
+    ],
+    files,
+  )
+  expect(rebriefed.m.all('file-row').map((row) => row.dataset.document)).toEqual([id('d')])
+  unmountAll()
+  const took = await pane(
+    call(
+      'take_on_work',
+      { title: 'A report', brief: 'As last year.' },
+      'Took on W1.5 under W1 for the person.',
+    ),
+    files,
+  )
+  expect(took.m.all('file-row').map((row) => row.dataset.document)).toEqual([id('e')])
 })
 
 it('the notice of added files lists them', async () => {
