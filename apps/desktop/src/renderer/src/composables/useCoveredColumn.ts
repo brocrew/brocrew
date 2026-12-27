@@ -9,16 +9,37 @@ export function useCoveredColumn(
   covered: () => boolean,
   closePanel: () => void,
 ) {
-  /**
-   * Called with a `focusout`, it looks at where the focus is going. One with no target can be the
-   * whole window losing the focus, and then the page's caret is still where it was.
-   */
+  const toggle = () =>
+    column()?.parentElement?.querySelector<HTMLElement>('[data-cy="toggle-session-panel"]')
+  const selectedTab = () =>
+    column()?.parentElement?.querySelector<HTMLElement>('.drawer-tabs [aria-selected="true"]')
+
+  // A resize can leave a caret in an editor. Only that editor can keep it, even if the
+  // next control would also be in this column. Window blur leaves activeElement alone.
   function keepOut(leaving?: FocusEvent): void {
     const el = column()
     if (!el) return
-    const to = leaving?.relatedTarget ?? document.activeElement
-    el.inert = covered() && !(to instanceof Node && el.contains(to))
+    const active = document.activeElement
+    const inside = active && el.contains(active)
+    const keepCaret =
+      !leaving?.relatedTarget && inside && active.matches('textarea, input[type="text"]')
+    el.inert = covered() && !keepCaret
+    if (el.inert && inside && !leaving) selectedTab()?.focus({ preventScroll: true })
   }
+
+  function keyInColumn(event: KeyboardEvent): void {
+    if (!covered()) return
+    if (event.key === 'Tab') {
+      event.preventDefault()
+      const target = event.shiftKey ? (toggle() ?? selectedTab()) : selectedTab()
+      target?.focus({ preventScroll: true })
+    } else if (event.key === 'Enter' && !event.isComposing) {
+      // A retained caret can still type a newline, but cannot submit a covered answer or message.
+      if (event.metaKey || event.ctrlKey) event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+
   watchPostEffect(() => keepOut())
 
   function reach(place: () => void): void {
@@ -34,14 +55,9 @@ export function useCoveredColumn(
     const pane = column()?.parentElement
     const within = pane?.querySelector('.session-drawer')?.contains(document.activeElement)
     closePanel()
-    if (within)
-      void nextTick(() =>
-        pane
-          ?.querySelector<HTMLElement>('[data-cy="toggle-session-panel"]')
-          ?.focus({ preventScroll: true }),
-      )
+    if (within) void nextTick(() => toggle()?.focus({ preventScroll: true }))
     return true
   }
 
-  return { keepOut, reach, uncover }
+  return { keepOut, keyInColumn, reach, uncover }
 }

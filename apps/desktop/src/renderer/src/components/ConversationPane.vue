@@ -240,7 +240,7 @@ const leavePlanTitle = LEAVE_PLAN_TITLE
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
-const { keepOut, reach, uncover } = useCoveredColumn(
+const { keepOut, keyInColumn, reach, uncover } = useCoveredColumn(
   () => main.value?.$el,
   () => panelShown.value && size.value.fit === 'overlay',
   togglePanel,
@@ -499,6 +499,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         ref="main"
         class="pane-main"
         @focusout="keepOut"
+        @keydown.capture="keyInColumn"
         v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
         data-cy="reading-surface"
         @dragenter="dragsOnTheConversation.dragenter"
