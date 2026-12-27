@@ -50,7 +50,7 @@ async function settle(): Promise<void> {
   await frame()
 }
 
-async function aCardAtTheEnd(atTail: boolean) {
+async function aCardAtTheEnd(atTail: boolean, width = 900) {
   const Host = defineComponent({
     name: 'PressHost',
     setup() {
@@ -62,14 +62,14 @@ async function aCardAtTheEnd(atTail: boolean) {
         })
     },
   })
-  const mounted = mount(Host, {}, { width: 900, height: 500 })
+  const mounted = mount(Host, {}, { width, height: 500 })
   await drawnReady()
   await settle()
   return mounted
 }
 
-async function scrolledUpFromTheCard() {
-  const mounted = await aCardAtTheEnd(true)
+async function scrolledUpFromTheCard(width?: number) {
+  const mounted = await aCardAtTheEnd(true, width)
   const box = mounted.q('transcript')
   expect(box.scrollTop, 'did not open at the end').toBeGreaterThan(0)
   box.scrollTop = 0
@@ -114,6 +114,18 @@ describe('Jump to latest where the newest messages are not loaded', () => {
     const last = mounted.host.querySelector<HTMLElement>('.entry[data-item="item_card"]')!
     const covered = last.getBoundingClientRect().bottom - jump!.getBoundingClientRect().top
     expect(covered, 'Jump to latest covers the last row').toBeLessThanOrEqual(0)
+  })
+})
+
+describe('Jump to latest while the reader is scrolled up', () => {
+  it('sits in the corner of the view, over no row, however narrow', async () => {
+    const { host, box } = await scrolledUpFromTheCard(500)
+    const view = box.getBoundingClientRect()
+    const jump = host.querySelector('[data-cy="jump-to-latest"]')!.getBoundingClientRect()
+    expect(view.bottom - jump.bottom, 'not at the bottom of the view').toBeLessThanOrEqual(8)
+    const rows = [...host.querySelectorAll('.entry')].map((row) => row.getBoundingClientRect())
+    expect(Math.max(...rows.map((row) => row.right))).toBeLessThanOrEqual(jump.left + 0.5)
+    expect(box.scrollWidth - box.clientWidth, 'the view now slides sideways').toBe(0)
   })
 })
 
