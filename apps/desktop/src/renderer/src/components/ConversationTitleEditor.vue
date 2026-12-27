@@ -13,6 +13,7 @@ const props = defineProps<{
   session: Pick<CreatedSession, 'sessionId' | 'cwd'> | null
   title: string
   compact?: boolean
+  besidePanel?: boolean
   task: string | null
   taskTitle: string | null
   identity: ConversationIdentity | null
@@ -75,8 +76,18 @@ watch(renamable, stopRenaming, { flush: 'sync' })
 </script>
 
 <template>
-  <div class="header-title" :class="{ compact: props.compact }">
-    <h1 :title="props.session?.cwd ?? ''" data-cy="conversation-title">
+  <div
+    class="header-title"
+    :class="{ compact: props.compact, single: props.besidePanel && !renaming }"
+  >
+    <h1
+      :title="
+        props.besidePanel
+          ? [title, props.session?.cwd].filter(Boolean).join(' · ')
+          : props.session?.cwd
+      "
+      data-cy="conversation-title"
+    >
       <template v-if="renamable && renaming">
         <input
           ref="titleInput"
@@ -162,6 +173,32 @@ h1 {
   line-height: var(--leading-tight);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Editing still needs its own help and error lines. Keep the task link
+   reachable when the address is longer than the room beside the title. */
+.header-title.single {
+  flex-wrap: nowrap;
+}
+
+.single h1,
+.single .title-press {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.single .title-detail {
+  overflow-x: auto;
+  max-width: 60%;
+  flex-shrink: 0;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.single .title-task {
+  max-width: none;
+  white-space: nowrap;
 }
 
 .header-title.compact h1 {
