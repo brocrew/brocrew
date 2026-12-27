@@ -8,8 +8,10 @@ import { realOrResolved } from '../internal/real-path'
  */
 export function readingRules(folders: readonly string[]): string[] {
   const spelled = folders.flatMap((folder) => [resolve(folder), realOrResolved(folder)])
-  return [...new Set(spelled)].map((folder) => `Read(/${inARule(folder)}/**)`)
+  return [...new Set(spelled)].map(readingRule)
 }
+
+export const readingRule = (folder: string): string => `Read(/${inARule(folder)}/**)`
 
 /** Rules write a Windows path as `/c/Users/me`. */
 export function inARule(path: string): string {

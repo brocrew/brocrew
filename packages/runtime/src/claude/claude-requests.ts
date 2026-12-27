@@ -88,7 +88,11 @@ class SessionGrants {
 
 export const WHY_THIS_GUARD_ASKS = {
   questions: 'BroCrew routes questions and plans to the user, in every mode',
+  files: 'BroCrew asks for a file it is handed where reading it would ask',
 } as const
+
+const NOT_HANDED_OVER =
+  'The person said no to handing this over, so nothing was sent or changed. You can do the same without the file.'
 
 const OUR_OWN_ASK_REASONS: readonly string[] = Object.values(WHY_THIS_GUARD_ASKS)
 
@@ -126,6 +130,8 @@ interface RequestSession {
   >
   readonly inventory: Pick<ClaudeToolInventory, 'isThisAppsTool'>
   readonly todoPlan: Pick<TodoPlan, 'document'>
+  filesToAskFor(input: Record<string, unknown>): Promise<string[]>
+  readonly allowRules: Set<string>
   isShuttingDown(): boolean
   emit(event: RuntimeEvent): void
 }
@@ -189,7 +195,9 @@ export class ClaudeRequests {
     this.userInputs.settleAll()
   }
 
-  private leavePlanIfTheModeDoes(updates: readonly PermissionUpdate[]): void {
+  private noteGranted(updates: readonly PermissionUpdate[]): void {
+    for (const whole of wholeToolsOf(updates)) this.sessionGrants.grantAll(whole)
+    for (const rule of allowRulesOf(updates)) this.session.allowRules.add(rule)
     const leaves = updates.some((update) => update.type === 'setMode' && update.mode !== 'plan')
     if (leaves && this.settings.planning) this.settings.settlePlan(false)
   }
@@ -291,13 +299,18 @@ export class ClaudeRequests {
     }
 
     const kind = FILE_TOOLS.has(toolName) ? 'file' : 'command'
-    const asks = ASKS_OF_TOOL.get(toolName)
     const { settled } = this
+    const ours = this.session.inventory.isThisAppsTool(toolName)
+    const handed = ours ? await this.session.filesToAskFor(input) : []
+    const asks = handed.length > 0 ? 'hand-over-files' : ASKS_OF_TOOL.get(toolName)
     const fileChanges = kind === 'file' ? await askedEditOf(toolName, input, this.cwd) : undefined
     if (this.session.isShuttingDown()) return { behavior: 'deny', message: 'session closed' }
     // A Stop came during the look: nobody is asked any more.
     if (this.settled !== null && this.settled !== settled)
       return { behavior: 'deny', message: this.settled.why }
+    // Asked for a file that the person has allowed in another question meanwhile.
+    if (handed.length === 0 && options.decisionReason?.includes(WHY_THIS_GUARD_ASKS.files))
+      return { behavior: 'allow' }
 
     const reservation = this.permissions.reserve(id, options.signal)
     if (!reservation.accepted) {
@@ -312,7 +325,7 @@ export class ClaudeRequests {
       input,
       marks.suppressAlwaysAllowRule === true ||
         (this.settings.planning && !offersAStandingRule(options)) ||
-        this.session.inventory.isThisAppsTool(toolName),
+        ours,
       row,
       this.settings.alwaysRulesFile,
       this.settings.answersFile === null ? 'this-folder' : 'this-agent',
@@ -329,7 +342,9 @@ export class ClaudeRequests {
 
       ...providerReasonOf(options, marks),
 
-      ...boundPermissionDetail(summarizeForDetail(toolName, input)),
+      ...boundPermissionDetail(
+        handed.length > 0 ? handed.join('\n') : summarizeForDetail(toolName, input),
+      ),
       ...(fileChanges === undefined ? {} : { fileChanges }),
 
       ...(options.title !== undefined && options.title.length <= MAX_PERMISSION_DETAIL_CHARS
@@ -337,6 +352,7 @@ export class ClaudeRequests {
         : {}),
       scope: {
         ...scope,
+        ...(handed.length > 0 && { paths: handed, underDisclosed: false }),
 
         approvalMode: isAutoApprove({ approvalMode: this.approvals.effective }) ? 'auto' : 'ask',
       },
@@ -359,8 +375,7 @@ export class ClaudeRequests {
 
         if (updates.length === 0) return { behavior: 'allow' }
 
-        for (const whole of wholeToolsOf(updates)) this.sessionGrants.grantAll(whole)
-        this.leavePlanIfTheModeDoes(updates)
+        this.noteGranted(updates)
         return {
           behavior: 'allow',
           updatedPermissions: updates,
@@ -372,8 +387,7 @@ export class ClaudeRequests {
         if (!row.some(keptByTheCli)) return { behavior: 'allow' }
         const updates = this.keptHere(row) ? sessionGrantOf(row) : alwaysGrantOf(row)
 
-        for (const kept of wholeToolsOf(updates)) this.sessionGrants.grantAll(kept)
-        this.leavePlanIfTheModeDoes(updates)
+        this.noteGranted(updates)
         return {
           behavior: 'allow',
           updatedPermissions: updates,
@@ -394,7 +408,10 @@ export class ClaudeRequests {
         this.session.machine.requestInterrupt()
         return { behavior: 'deny', message: 'cancelled by user', interrupt: true }
       default:
-        return { behavior: 'deny', message: decision.message ?? 'denied by user' }
+        return {
+          behavior: 'deny',
+          message: decision.message ?? (handed.length > 0 ? NOT_HANDED_OVER : 'denied by user'),
+        }
     }
   }
 

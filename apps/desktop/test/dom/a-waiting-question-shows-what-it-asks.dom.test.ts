@@ -227,10 +227,23 @@ describe('what the agent wants, in plain words', () => {
     ['write-a-file', 'BroBot wants to write a file'],
     ['change-files', 'BroBot wants to change files'],
     ['read-a-web-page', 'BroBot wants to read a web page'],
+    ['hand-over-files', 'BroBot wants to hand over a file'],
   ])('%s', async (asks, words) => {
     const { m } = await inAWindow(900, false, { ...claudes, asks } as Asked)
     expect(m.q('permission-wants').textContent).toBe(words)
     expect(m.host.querySelector('[data-cy="permission-action"]')).toBeNull()
+  })
+
+  it('hand-over-files, for several', async () => {
+    const paths = ['/tmp/a/note.md', '/tmp/a/list.md']
+    const { m } = await inAWindow(900, false, {
+      ...claudes,
+      asks: 'hand-over-files',
+      detail: paths.join('\n'),
+      scope: { ...claudes.scope, paths },
+    } as Asked)
+    expect(m.q('permission-wants').textContent).toBe('BroBot wants to hand over 2 files')
+    for (const path of paths) expect(m.host.textContent).toContain(path)
   })
 
   it.each([
