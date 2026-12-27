@@ -81,12 +81,12 @@ export interface GivenRecordFile {
   readonly heading?: string
 }
 
-/** One memory file a launch saw, with its text then. */
+/** One memory file a launch saw, with its text then where the agent was given it. */
 export interface GivenRecordMemory {
   readonly path: string
   readonly kind: InjectedInstructionKind
   readonly bytes: number
-  /** `null` on a record from a build that kept no text. */
+  /** `null` for a file the agent was not given, and on a record from a build that kept no text. */
   readonly text: string | null
 }
 
