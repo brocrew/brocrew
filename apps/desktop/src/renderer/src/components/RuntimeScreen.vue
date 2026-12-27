@@ -672,7 +672,11 @@ onUnmounted(() => {
             (destination) => {
               linkedIdentity = null
               libraryReveal = null
-              if (destination === 'tools' || destination === 'plugins' || destination === 'providers')
+              if (
+                destination === 'tools' ||
+                destination === 'plugins' ||
+                destination === 'providers'
+              )
                 openSettings(destination)
               // The Plugins row has its own tab, so Settings opens on another.
               else if (destination === 'settings')
