@@ -1,0 +1,37 @@
+name: Panel pictures
+on:
+  push:
+    branches: [floating-divider-pictures]
+permissions:
+  contents: read
+jobs:
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - run: git rev-parse HEAD^ > code-head.txt
+      - run: pnpm -C apps/desktop exec vitest run --config vitest.look.config.ts panel-window.look.ts --testTimeout=90000
+        env:
+          LOOK_OUT: pictures/last.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-pictures
+          path: |
+            code-head.txt
+            apps/desktop/pictures
+          retention-days: 2
+      - run: pnpm exec vitest run --project dom server-conversation-status.dom.test.ts drawer-resize.dom.test.ts
+      - run: pnpm exec vitest run conversation-chrome.test.ts
+      - run: pnpm run build
