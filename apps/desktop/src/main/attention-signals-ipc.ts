@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { createAppWindows } from './app-window'
 import { bringBackTheWindow } from './window-comes-back'
 import { DesktopAttention } from './desktop-attention'
+import { findDesktopAttentionDestination } from './desktop-attention-destination'
 import {
   CLAIM_DESKTOP_REMINDER,
   OPEN_DESKTOP_ATTENTION,
@@ -66,6 +67,7 @@ type AttentionHost = Pick<
   | 'readConversationIdentity'
   | 'whatToCallTheConversation'
   | 'questionsForAPerson'
+  | 'personsQueue'
 >
 
 /**
@@ -191,7 +193,13 @@ function driveAttentionSignals(
             notice.show()
             return () => notice.close()
           },
-          open: desktop.open,
+          open(targets) {
+            void findDesktopAttentionDestination(desktop.host, targets)
+              .then((target) => {
+                if (target !== undefined) desktop.open(target)
+              })
+              .catch(() => console.warn('Could not open the item from a desktop notification.'))
+          },
         })
   app.on('before-quit', () => native?.clear())
   app.on('browser-window-created', (_event, window) => {
