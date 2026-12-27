@@ -1,5 +1,6 @@
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import ConversationRow from '../../src/renderer/src/components/ConversationRow.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
@@ -153,6 +154,36 @@ it.each([
   const here = m.q('open-session-waits-here').querySelector<HTMLElement>('small')!
   expect(here.textContent).toMatch(/^Claude · waiting on/)
   expect(cut(here) && getComputedStyle(here).textOverflow === 'ellipsis').toBe(true)
+})
+
+it('keeps an agent’s name whole before its server, and cuts the words after the state', async () => {
+  const m = mount(
+    ConversationRow,
+    {
+      form: 'compact',
+      idPrefix: 'found',
+      row: {
+        id: 'found',
+        facets: null,
+        plateLabel: 'Recipe researcher',
+        head: 'plain',
+        title: 'Which flour keeps longest?',
+        status: {
+          profile: 'Recipe researcher',
+          server: 'Claude box',
+          word: 'idle',
+          tail: ['Find out which flour keeps longest in a warm kitchen. '.repeat(6)],
+        },
+      },
+    },
+    { width: 420 },
+  )
+  await drawnReady()
+  const cut = (part: string) => {
+    const box = m.host.querySelector<HTMLElement>(`[data-part='${part}']`)!
+    return box.scrollWidth > box.clientWidth
+  }
+  expect(['profile', 'provider', 'word', 'tail-0'].map(cut)).toEqual([false, false, false, true])
 })
 
 it('names it on a card of the graph, whose agent rests', async () => {

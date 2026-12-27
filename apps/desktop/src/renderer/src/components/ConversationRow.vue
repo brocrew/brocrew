@@ -411,8 +411,9 @@ const tailParts = computed(() =>
   min-width: 0;
   margin-top: 0;
 }
-/* With a server's name, what stands after the state gives way first. A short state is then whole and
-   the name gives way to it; a long one gives way itself, and the name keeps up to half the line. */
+/* With a server's name, what stands after the state gives way first, and an agent's name never. A
+   short state is then whole and the server's name gives way to it; a long one gives way itself, and
+   the server's name keeps up to half the line. */
 .rail-copy > small.names-a-server {
   display: flex;
   white-space: pre;
@@ -426,7 +427,7 @@ const tailParts = computed(() =>
 .names-a-server > .standing-part[data-part='provider'] {
   flex-shrink: 1;
 }
-.names-a-server > .standing-part[data-part='word'] {
+.names-a-server > .standing-part:is([data-part='profile'], [data-part='word']) {
   flex: none;
 }
 .names-a-server.says-much > .standing-part[data-part='provider'] {
