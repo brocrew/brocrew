@@ -246,6 +246,8 @@ export interface RuntimeCommandResults {
   drawResource: ResourceDrawing
   /** A kept file shown in the file manager by its id, or why not. */
   revealResource: ResourceReveal
+  /** The documents in the person's Files that are there now. */
+  documents: readonly import('../person-documents').PersonDocument[]
   /** The files kept in one scope, or the word for a scope that names nothing. */
   filesKept: FilesKeptForWindow
   filesLibrary: import('../files-library').FilesLibraryResult
