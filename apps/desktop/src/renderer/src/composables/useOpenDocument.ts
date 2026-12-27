@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch } from 'vue'
+import { shallowRef } from 'vue'
 import {
   aSurfaceMayOpenADocument,
   type ResourceDrawer,
@@ -8,13 +8,8 @@ import type { ShownFailure } from '../lib/shown-files'
 import type { KeptFile, ResourceDrawing, ResourceReading } from '../../../shared/runtime-ipc'
 
 /** Owns the file shown by one surface, regardless of how that surface presents it. */
-export function useOpenDocument(options: {
-  read?: ResourceReader
-  draw?: ResourceDrawer
-  scope?: string
-}) {
+export function useOpenDocument(options: { read?: ResourceReader; draw?: ResourceDrawer }) {
   const reading = shallowRef<{
-    scope: string | undefined
     resourceId: string
     result: ResourceReading
     file: KeptFile | null
@@ -29,20 +24,6 @@ export function useOpenDocument(options: {
   /** Ends the wait of a press that was taken back, so its row stops saying that it opens. */
   let giveUp = (): void => {}
 
-  const showing = computed(() =>
-    reading.value !== null && reading.value.scope === options.scope ? reading.value : null,
-  )
-
-  watch(
-    () => options.scope,
-    () => {
-      close()
-    },
-  )
-
-  /**
-   * Scope is captured before the await, so a late read is not shown on the surface it lands on.
-   */
   async function show(
     resourceId: string,
     told: { readonly file: KeptFile | null; readonly title?: string },
@@ -50,7 +31,6 @@ export function useOpenDocument(options: {
   ): Promise<ResourceReading | null> {
     const read = options.read
     if (!aSurfaceMayOpenADocument(read)) return null
-    const scope = options.scope
     const asked = ++opens
     const result = await read(resourceId)
     if (!opensOn(result)) return result
@@ -59,7 +39,7 @@ export function useOpenDocument(options: {
       result.ok && result.text === null && (result.form === 'image' || result.form === 'pdf')
     const drawing = drawn && draw !== undefined ? await draw(resourceId) : null
     if (asked !== opens) return result
-    reading.value = { scope, resourceId, result, drawing, ...told }
+    reading.value = { resourceId, result, drawing, ...told }
     return result
   }
 
@@ -93,5 +73,5 @@ export function useOpenDocument(options: {
     reading.value = null
   }
 
-  return { showing, open, openOrSay, takeBack, close }
+  return { showing: reading, open, openOrSay, takeBack, close }
 }

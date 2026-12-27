@@ -248,6 +248,24 @@ it('keeps the attached file when the person leaves the conversation before the s
   expect(m.all('files-provenance')).toHaveLength(1)
 })
 
+it('does not open a shown file over the conversation the person went on to', async () => {
+  let answer!: (reading: ResourceReading) => void
+  const { m, shown } = await pane(undefined, 1180, 0, () => new Promise((done) => (answer = done)))
+  shown.value = record(SHOWN, 'brobot')
+  m.q('main-tab-conversation').click()
+  await vi.waitFor(() => expect(m.all('shown-file-open')).toHaveLength(1))
+  m.q('shown-file-open').click()
+  await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
+  shown.value = record([], 'promo')
+  await nextTick()
+  answer(await aFile('doc_menu'))
+  await new Promise((done) => setTimeout(done, 50))
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+  shown.value = record(SHOWN, 'brobot')
+  await nextTick()
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+})
+
 it('gives the Graph back when the person picks another conversation', async () => {
   const { m, shown } = await pane()
   expect(visible(m.q('files-library'))).toBe(true)
