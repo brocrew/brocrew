@@ -341,13 +341,39 @@ describe('what was shown in a conversation', () => {
     const listed = await documents.list()
     expect(listed.map(({ name, opens }) => `${name} ${opens}`).sort()).toEqual([
       'a.md preview',
-      'b.html browser',
+      'b.html preview',
       'c.pdf preview',
       'd.png preview',
       'e.json preview',
       'f.zip folder',
       'g folder',
     ])
+  })
+
+  it('hands a page the files where it is, and none for a document it does not know', async () => {
+    const page = write(shop, 'prices.html', '<img src="shop.png">')
+    write(shop, 'shop.png', 'a picture')
+    await documents.show('site', page)
+    const id = await theFirst()
+    const beside = async (name: string) => (await documents.beside(id, name))?.toString() ?? null
+    expect(await beside(page)).toBe('<img src="shop.png">')
+    expect(await beside(join(shop, 'shop.png'))).toBe('a picture')
+    expect(await beside(join(shop, 'missing.png'))).toBeNull()
+    const look = write(work, 'look.css', 'h1{}')
+    expect(await beside(look)).toBe('h1{}')
+    expect(await documents.beside('doc_unknown', page)).toBeNull()
+  })
+
+  it('opens what a page links to as a path in a message: read in its app, or only shown', async () => {
+    const page = write(shop, 'prices.html', '<a href="notes.md">Notes</a>')
+    const notes = write(shop, 'notes.md', '# Notes')
+    const program = write(shop, 'run.command', 'echo no')
+    await documents.show('site', page)
+    const id = await theFirst()
+    for (const path of [notes, program, join(shop, 'missing.md')])
+      await documents.openBeside(id, path)
+    await documents.openBeside('doc_unknown', notes)
+    expect([opened, shown]).toEqual([[notes], [program]])
   })
 
   it('opens a page in the browser, and nothing else', async () => {
@@ -428,6 +454,17 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     const drawn = await documents.draw(id)
     expect(drawn.ok && Buffer.from(drawn.bytes).equals(all)).toBe(true)
     expect(existsSync(join(shop, 'loaf.png'))).toBe(false)
+  })
+
+  it('hand a page the files where it is there', async () => {
+    const page = write(there, 'prices.html', '<img src="loaf.png">')
+    write(there, 'loaf.png', 'a loaf')
+    await documents.show('bread', 'prices.html')
+    const id = await theFirst()
+    const beside = async (name: string) => (await documents.beside(id, name))?.toString() ?? null
+    expect(await beside(page)).toBe('<img src="loaf.png">')
+    expect(await beside(join(there, 'loaf.png'))).toBe('a loaf')
+    expect(await beside(join(there, 'missing.png'))).toBeNull()
   })
 
   it('are not said for a server that was removed, and are again once it is back', async () => {

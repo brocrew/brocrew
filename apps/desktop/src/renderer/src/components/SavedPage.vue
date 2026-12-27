@@ -1,0 +1,24 @@
+<script setup lang="ts">
+/**
+ * A web page an agent saved, drawn as a browser draws it, with the pictures and styles beside it.
+ * The policy it is served with runs no script. A link in it opens in the person's browser.
+ */
+defineProps<{ url: string; name: string }>()
+</script>
+
+<template>
+  <iframe class="saved-page" :src="url" :title="name" data-cy="saved-page" />
+</template>
+
+<style scoped>
+.saved-page {
+  display: block;
+  width: 100%;
+  /* What the viewer leaves it, so that only the page scrolls. */
+  height: calc(88vh - 180px);
+  border: 0;
+  /* White in every theme: what a browser puts behind a page that names no colours of its own. */
+  background: canvas;
+  color-scheme: light;
+}
+</style>

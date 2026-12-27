@@ -16,6 +16,7 @@ import type { SessionStore } from '../db/session-store'
 import { documentsHere, isStanding, type DocumentPlace, type Looked } from '../documents-here'
 import { expandHome } from '../expand-home'
 import { newDocumentId } from '../ids'
+import { openMessagePath, THIS_COMPUTER } from '../message-paths'
 import { resourceTitle } from '../resources/resource-title'
 import type { ShownLately } from './what-this-app-adds-to-a-turn'
 import {
@@ -92,15 +93,12 @@ function whatItIs(place: ItsPlace) {
   const name = nameOf(place)
   const form: PersonDocumentForm =
     isFolder(place) && !PROGRAM.test(name) ? 'folder' : formOfName(name)
-  const here = place.server === null
   const opens: DocumentOpens =
-    form === 'page' && here
-      ? 'browser'
-      : form !== 'folder' && (form !== 'file' || TEXT.test(name))
-        ? 'preview'
-        : here
-          ? 'folder'
-          : 'nowhere'
+    form !== 'folder' && (form !== 'file' || TEXT.test(name))
+      ? 'preview'
+      : place.server === null
+        ? 'folder'
+        : 'nowhere'
   return { name, path: place.path, form, opens, server: place.server?.name ?? null }
 }
 
@@ -378,6 +376,20 @@ export class PersonDocuments {
     return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, ...server }
   }
 
+  /** A page itself, or a file where it is that it is drawn with: a picture, a style. */
+  async beside(id: string, path: string): Promise<Buffer | null> {
+    const row = this.one(id)
+    if (row === null) return null
+    const read = await filesOf(row.server).read(path, MOST_BYTES_A_WINDOW_DRAWS)
+    const whole = typeof read === 'object' && 'head' in read && read.head.length === read.bytes
+    return whole ? read.head : null
+  }
+
+  /** A press on a link in a page of this computer to another file: as on a path in a message. */
+  async openBeside(id: string, path: string): Promise<void> {
+    if (this.one(id)?.server === null) await openMessagePath(path, null, THIS_COMPUTER, this.over)
+  }
+
   /** A picture or a PDF as it is now, for a window to draw. */
   async draw(id: string): Promise<ResourceDrawing> {
     const row = this.one(id)
@@ -415,11 +427,11 @@ export class PersonDocuments {
     return { ok: true }
   }
 
-  /** Opens a page of this computer in the browser. Any other form has a view in the window. */
+  /** Opens a page of this computer in the browser, and nothing else. */
   async open(id: string): Promise<DocumentOpened> {
     const row = this.one(id)
     if (row === null) return { ok: false, reason: 'gone' }
-    if (whatItIs(row).opens !== 'browser') return { ok: false, reason: 'not-here' }
+    if (whatItIs(row).form !== 'page') return { ok: false, reason: 'not-here' }
     if ((await this.standing([row])).length === 0) return { ok: false, reason: 'gone' }
     // What a link leads to is what opens, so that is judged: a page's name may lead to a program.
     const real = await realpath(row.path).catch(() => null)
