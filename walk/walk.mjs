@@ -181,6 +181,43 @@ try {
       })
     }
   }
+  if (process.env.FILES) {
+    const listed = () => page.evaluate(() => ({ menu: [...document.querySelectorAll('[data-cy=side-rail] .rail-item.active')].map((e) => e.dataset.cy), heading: document.querySelector('[data-cy=documents-heading]')?.textContent ?? null, rows: [...document.querySelectorAll('[data-cy=documents-list] [data-cy=document-row]')].filter((e) => e.checkVisibility()).length, empty: document.querySelector('[data-cy=documents-empty]')?.textContent?.trim() ?? null, viewer: Boolean(document.querySelector('[data-cy=canonical-document-viewer]')) }))
+    await inspector(`(() => { const { ipcMain } = require('electron'); const h = ipcMain._invokeHandlers; const f = h.get('runtime:command'); const now = Date.now(); globalThis.__docs = []; h.set('runtime:command', async (e, input, ...rest) => input?.kind === 'documents' ? __docs : f(e, input, ...rest)); return 1 })()`)
+    for (const theme of ['crew-night', 'classic']) {
+      await page.keyboard.press('Escape'); await page.evaluate((id) => window.api.themes.set(id), theme); await sleep(1500)
+      for (const [word, w, h] of [['1320', 1320, 840], ['860', 860, 840]]) await step(`files-empty-${theme}-${word}`, async () => {
+        await size(w, h); await rail('rail-team'); await rail('rail-files'); await sleep(900); await page.mouse.move(w - 2, h - 2)
+        await shot(page, `files-empty-${theme}-${word}`)
+        return listed()
+      })
+    }
+    await inspector(`(() => { const now = Date.now(); const one = (id, title, name, form, about, conversation, ago) => ({ id, title, name, about, path: '/fictional/bakery/' + name, form, opens: 'preview', updatedAt: now - ago, server: null, conversations: [conversation], shownAt: now - ago }); globalThis.__docs = [one('doc_1', 'Website progress', 'progress.md', 'markdown', 'What is done and what is left', '${ID.giver}', 600000), one('doc_2', 'Prices and opening hours', 'prices.html', 'page', 'For Saturday and Sunday', '${ID.baker}', 3600000), one('doc_3', 'Flour order', 'order.pdf', 'pdf', null, '${ID.quiet}', 86400000)]; return 1 })()`)
+    for (const theme of ['crew-night', 'classic']) {
+      await page.evaluate((id) => window.api.themes.set(id), theme); await sleep(1500)
+      for (const [word, w, h] of [['1320', 1320, 840], ['860', 860, 840]]) await step(`files-list-${theme}-${word}`, async () => {
+        await size(w, h); await rail('rail-team'); await rail('rail-files'); await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(1200); await page.mouse.move(w - 2, h - 2)
+        await shot(page, `files-list-${theme}-${word}`)
+        return listed()
+      })
+    }
+    await step('files-mouse-open-and-close', async () => {
+      await size(1320, 840); await rail('rail-files'); await page.locator('[data-cy=documents-list] [data-cy=document-row]').filter({ visible: true }).first().click(); await sleep(1500)
+      const open = await listed(); await shot(page, 'files-one-open'); await page.keyboard.press('Escape'); await sleep(900)
+      return { open, closed: await listed() }
+    })
+    await step('files-keyboard-no-conversation', async () => {
+      await size(1320, 840); await rail('rail-team'); await cy('rail-sessions').focus(); await page.keyboard.press('Tab')
+      const focus = await page.evaluate(() => document.activeElement?.dataset?.cy)
+      await page.keyboard.press('Enter'); await sleep(1200)
+      return { focus, ...(await listed()) }
+    })
+    await step('files-after-a-conversation', async () => {
+      await size(1320, 840); await open(ID.baker); await cy('main-tab-files').click(); await sleep(900); const tab = await listed(); await shot(page, 'files-tab-in-conversation'); await rail('rail-files'); await sleep(900); await cy('nav-back').click(); await sleep(900)
+      const back = await page.evaluate(() => [...document.querySelectorAll('[role=tab][aria-selected=true]')].map((e) => e.textContent.trim()))
+      return { tab, back }
+    })
+  }
   const SIZES = [['1600', 1600, 900], ['1320', 1320, 840], ['860', 860, 840]]
   for (const theme of ['crew-night', 'classic']) {
     await page.keyboard.press('Escape'); await page.evaluate((id) => window.api.themes.set(id), theme); await sleep(1500)

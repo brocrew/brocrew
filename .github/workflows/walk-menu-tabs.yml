@@ -16,9 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - state: menu
-            ref: 2a1fab8ae41ed9d728d13421ab8ce710db2bd935
-            menu: '1'
+          - state: files
+            ref: 39020eb0b1f271be8cc83b452711967478ed7d6c
+            menu: ''
             only: none
     steps:
       - uses: actions/checkout@v7
@@ -35,6 +35,7 @@ jobs:
           MENU: ${{ matrix.menu }}
           MANY: ${{ matrix.menu }}
           ONLY: ${{ matrix.only }}
+          FILES: '1'
           WALK_OUT: ${{ runner.temp }}/walk-out
         run: |
           cp -R kit/walk apps/desktop/zz-walk
