@@ -1,6 +1,6 @@
 import { CLAUDE_IMPLEMENTATION } from './fixtures/claude-implementation'
-import { CODEX_IMPLEMENTATION } from './fixtures/codex-implementation'
-import { readdirSync, readFileSync } from 'node:fs'
+import { CODEX_IMPLEMENTATION, codexImplementationLeaves } from './fixtures/codex-implementation'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { APPROVAL_PROFILES } from '../src/codex/codex-runtime'
 
@@ -42,15 +42,7 @@ describe('499 §3.2 · the mid-turn deferral, and which half of it is ours', () 
       .replace(/(^|[^:])\/\/.*$/gm, '$1')
 
   it('reads every owned Codex implementation leaf', () => {
-    const leaves = readdirSync(new URL('codex/runtime-parts/', RUNTIME_SRC))
-    expect(
-      [
-        'next-turn.ts',
-        'codex/codex-runtime.ts',
-        'codex/codex-transport.ts',
-        ...leaves.map((leaf) => `codex/runtime-parts/${leaf}`),
-      ].sort(),
-    ).toEqual([...CODEX_IMPLEMENTATION].sort())
+    expect(codexImplementationLeaves()).toEqual([...CODEX_IMPLEMENTATION].sort())
   })
 
   it('⛔ CODEX · the provider says *for subsequent turns*, in a GENERATED type we did not write', () => {

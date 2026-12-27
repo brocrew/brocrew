@@ -1,6 +1,9 @@
+import { readdirSync } from 'node:fs'
+
 export const CODEX_IMPLEMENTATION = [
   'next-turn.ts',
   'codex/codex-runtime.ts',
+  'codex/codex-session-settings.ts',
   'codex/runtime-parts/agent-tool-call.ts',
   'codex/runtime-parts/codex-runtime-class.ts',
   'codex/runtime-parts/initial-observations.ts',
@@ -22,3 +25,15 @@ export const CODEX_IMPLEMENTATION = [
   'codex/codex-transport.ts',
   'codex/runtime-parts/turn-state.ts',
 ] as const
+
+/** Discover the files checked by the independent implementation inventory. */
+export function codexImplementationLeaves(): string[] {
+  const leaves = readdirSync(new URL('../../src/codex/runtime-parts/', import.meta.url))
+  return [
+    'next-turn.ts',
+    'codex/codex-runtime.ts',
+    'codex/codex-session-settings.ts',
+    'codex/codex-transport.ts',
+    ...leaves.map((leaf) => `codex/runtime-parts/${leaf}`),
+  ].sort()
+}
