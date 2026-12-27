@@ -74,36 +74,57 @@ export function useTaskTree(source: {
     return { list: { rows, next: answer.next }, counts: answer }
   }
 
+  const rowsOf = (level: TaskLevel | undefined): readonly string[] => [
+    ...(level?.root ? [level.root.piece] : []),
+    ...(level?.open.rows ?? []).map((row) => row.piece),
+    ...(level?.ended?.rows ?? []).map((row) => row.piece),
+  ]
+
+  /** Folds a branch and every branch below it, so nothing is read that is not on screen. */
+  function fold(piece: string, left: Map<string, TaskLevel>): void {
+    const below = rowsOf(left.get(piece))
+    wanted.delete(piece)
+    left.delete(piece)
+    for (const row of below) if (wanted.has(row)) fold(row, left)
+  }
+
+  /** Shows a level, and folds the branches of rows that are no longer on it. */
   function put(piece: string, level: TaskLevel): void {
-    levels.value = new Map(levels.value).set(piece, level)
+    const left = new Map(levels.value)
+    const here = new Set(rowsOf(level))
+    for (const row of rowsOf(left.get(piece)))
+      if (!here.has(row) && wanted.has(row)) fold(row, left)
+    levels.value = left.set(piece, level)
   }
 
   async function readLevel(piece: string): Promise<void> {
     const want = wanted.get(piece)
     if (want === undefined) return
     const of = source.of()
-    const current = () => !closed && of === source.of() && wanted.has(piece)
+    // Folded, or folded and opened again, meanwhile: what comes is for a branch no longer there.
+    const current = () => !closed && of === source.of() && wanted.get(piece) === want
     try {
       const open = await load(piece, 'open', want.open)
       const ended = want.ended === 0 ? null : await load(piece, 'ended', want.ended)
       if (!current()) return
       const { open: opened, ended: over, unread, root = null } = (ended ?? open).counts
-      const isNew = !levels.value.has(piece)
+      const hadRoot = !!levels.value.get(piece)?.root
       put(piece, {
         open: open.list,
-        ended: ended?.list ?? null,
+        // The ended ones may have been folded while they were read.
+        ended: want.ended === 0 ? null : (ended?.list ?? null),
         counts: { open: opened, ended: over, unread },
         root,
         failed: false,
       })
       // What hangs on the conversation's own root is its first branch, and stands open.
-      if (isNew && root !== null && !wanted.has(root.piece)) unfold(root.piece)
+      if (!hadRoot && root !== null && !wanted.has(root.piece)) unfold(root.piece)
     } catch {
       if (!current()) return
       const last = levels.value.get(piece)
       put(piece, {
         open: last?.open ?? { rows: [], next: null },
-        ended: last?.ended ?? null,
+        ended: want.ended === 0 ? null : (last?.ended ?? null),
         counts: last?.counts ?? { open: 0, ended: 0, unread: 0 },
         root: last?.root ?? null,
         failed: true,
@@ -142,14 +163,6 @@ export function useTaskTree(source: {
     void refresh(patient)
   }
 
-  /** Folds a branch and every branch below it, so nothing is read that is not on screen. */
-  function fold(piece: string, left: Map<string, TaskLevel>): void {
-    const level = left.get(piece)
-    wanted.delete(piece)
-    left.delete(piece)
-    for (const row of [...(level?.open.rows ?? []), ...(level?.ended?.rows ?? [])])
-      if (wanted.has(row.piece)) fold(row.piece, left)
-  }
 
   watch(source.of, () => {
     wanted.clear()

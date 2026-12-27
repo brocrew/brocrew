@@ -113,6 +113,32 @@ it('starts at what a conversation holds, with its root only where work hangs on 
   expect(giver).toMatchObject({ rows: [], open: 0, root: { piece: root } })
 })
 
+it('leaves work a conversation took on itself to the piece it stands under', () => {
+  const { f, root } = fixture()
+  give(f, root, 'given', 'ada')
+  const own = f.store.ensurePersonalRoot('ada', 1).piece
+  give(f, own, 'taken-on', 'ada', 'ada')
+  give(f, 'given', 'part', 'ada', 'ada')
+  end(f, 'part', 'ada')
+  const read = reader(f)
+  const held = read({ level: 'held-by', of: 'ada', list: 'open', limit: 10 })
+  expect(named(held)).toEqual(['given'])
+  expect(held).toMatchObject({ open: 1, ended: 0, root: { piece: own } })
+  expect(named(read({ level: 'under', of: own, list: 'open', limit: 10 }))).toEqual(['taken-on'])
+  expect(named(read({ level: 'under', of: 'given', list: 'ended', limit: 10 }))).toEqual(['part'])
+})
+
+it('says that something is missing when a holder has a record nobody can read', () => {
+  const { f, root } = fixture()
+  give(f, root, 'torn', 'ben')
+  f.db
+    .prepare("UPDATE events SET payload = '{not json' WHERE session_id = 'ben' AND type = ?")
+    .run('work_given')
+  const held = reader(f)({ level: 'held-by', of: 'ben', list: 'open', limit: 10 })
+  expect(held).toMatchObject({ rows: [], open: 0, ended: 0 })
+  expect(held.unread).toBeGreaterThan(0)
+})
+
 it('pages the open pieces in the order they were given', () => {
   const { f, root } = fixture()
   for (let at = 1; at <= 5; at += 1) give(f, root, `p${String(at)}`, 'ada')
