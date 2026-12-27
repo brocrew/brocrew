@@ -25,6 +25,18 @@ export interface ForestReader {
   ): Promise<ForestNodesPage | null>
 }
 
+/**
+ * Whether `shown` is a whole graph of `scope`. While it is, a refresh takes its place only once it
+ * is whole too, so no card goes and comes back, and one that fails leaves it standing.
+ */
+export function aWholeGraphStands(shown: ForestSnapshot | null, scope: ForestScope): boolean {
+  if (shown?.complete !== true) return false
+  const of = shown.reading.scope
+  const conversation = (one: ForestScope): string | null =>
+    one.is === 'the-tree-of' ? one.conversation : null
+  return of.window === scope.window && conversation(of) === conversation(scope)
+}
+
 /** Publish each page with its original membership and clock; stop asking when the view moves. */
 export async function readForestPages(
   reader: ForestReader,
