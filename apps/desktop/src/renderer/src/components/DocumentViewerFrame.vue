@@ -79,6 +79,8 @@ const emit = defineEmits<{ close: [] }>()
   height: 100%;
   min-height: 0;
   max-height: none;
+  border: 0;
+  border-radius: 0;
   margin-left: 0;
 }
 

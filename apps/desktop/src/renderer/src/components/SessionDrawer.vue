@@ -285,7 +285,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
       role="tabpanel"
       :aria-labelledby="tabDomId('changes')"
       tabindex="-1"
-      class="drawer-body"
+      class="drawer-body preview"
       data-cy="panel-preview"
     >
       <slot name="preview" />
@@ -480,6 +480,10 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   height: 11px;
 }
 
+.preview:focus-visible {
+  outline: var(--border-accent-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--border-accent-width));
+}
 .drawer-body {
   display: flex;
   min-height: 0;
