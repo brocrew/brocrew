@@ -395,6 +395,10 @@ defineExpose({ showConversation, screen })
 .phone-companion :deep(:is(textarea, input, select)) {
   font-size: var(--type-touch-field);
 }
+/* The sentence under a message comes into view with the end of it, so no way to the end is offered. */
+.phone-companion :deep(.message-path-failure) {
+  scroll-margin-bottom: var(--space-20);
+}
 /* A file's whole name opens it, and is tall enough for a finger; copying its path is the Mac's. */
 .phone-companion :deep([data-message-path-copy]) {
   display: none;
@@ -407,6 +411,7 @@ defineExpose({ showConversation, screen })
 .phone-companion :deep([data-message-path]) {
   height: 1lh;
   align-self: flex-end;
+  font-size: var(--type-code-inline);
   color: var(--accent-text);
 }
 .phone-companion :deep([data-message-path]::after) {

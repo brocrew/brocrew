@@ -256,6 +256,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()
         const box = phone.getByRole('textbox')
+        // Empty, the box is one line high, with its buttons beside it.
+        expect((await box.boundingBox())!.height).toBeLessThan(40)
         await box.fill('Swap beds 2 and 3')
         // Under 16 px, Safari zooms in on the box and leaves Send cut off.
         const letters = await box.evaluate((area) => {
@@ -282,6 +284,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await line.waitFor()
         const [under, typing] = [await line.boundingBox(), await box.boundingBox()]
         expect(under!.y + under!.height).toBeLessThanOrEqual(typing!.y)
+        // Near enough to the end that no way to the end is laid over it.
+        expect(await phone.getByRole('button', { name: 'Jump to latest' }).count()).toBe(0)
         expect(context.pages()).toHaveLength(1)
 
         // The phone paused this page behind a file, and heard nothing: the next one opens at once.
