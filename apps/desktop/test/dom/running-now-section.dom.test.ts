@@ -80,7 +80,7 @@ it('keeps the running count on a saved fold and leaves agent information visible
   expect(visible(view.q('running-now-rows'))).toBe(false)
   expect(visible(view.q('session-bot'))).toBe(true)
   expect(view.all('told-index')).toHaveLength(0)
-  expect(visible(view.q('card-files'))).toBe(true)
+  expect(view.all('card-files')).toHaveLength(0)
   expect(storage.getItem(KEY)).toBe('true')
   const saved = storage.getItem(KEY)!
   unmountAll()
