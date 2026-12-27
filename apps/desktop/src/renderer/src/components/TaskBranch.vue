@@ -80,11 +80,7 @@ const LISTS = ['open', 'ended'] as const
           :aria-label="`Tasks given out for ${one.row.heading}`"
           @click="props.tree.toggle(one.row.piece)"
         >
-          <svg
-            class="icon bb-chevron"
-            :class="{ open: isOpen(one.row.piece) }"
-            aria-hidden="true"
-          >
+          <svg class="icon bb-chevron" :class="{ open: isOpen(one.row.piece) }" aria-hidden="true">
             <use href="#i-chevron" />
           </svg>
         </button>
