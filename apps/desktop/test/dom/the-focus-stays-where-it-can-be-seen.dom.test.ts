@@ -5,7 +5,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import ConversationTitleEditor from '../../src/renderer/src/components/ConversationTitleEditor.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import { conv, forestDrawn, viewOf } from './forest-fixture'
-import { META, mount, paneProps, unmountAll, type Mounted } from './harness'
+import { META, mount, paneProps, record, unmountAll, type Mounted } from './harness'
 
 /**
  * With the keyboard alone: one stop for one card of the graph, no stop behind the floating panel,
@@ -43,7 +43,12 @@ describe('the panel floating over the conversation', () => {
 
   async function paneAt(width: number): Promise<Mounted> {
     await page.viewport(width, 808)
-    const m = mount(ConversationPane, paneProps({ drawerOpen: true }), { width, height: 700 })
+    // An idle conversation, so that its message box takes the caret.
+    const idle = record([{ type: 'status', state: 'idle' } as never])
+    const m = mount(ConversationPane, paneProps({ drawerOpen: true, record: idle }), {
+      width,
+      height: 700,
+    })
     await nextTick()
     await nextTick()
     return m
@@ -60,6 +65,7 @@ describe('the panel floating over the conversation', () => {
     const m = await paneAt(1200)
     const box = m.q('prompt-input')
     box.focus()
+    expect(document.activeElement).toBe(box)
     m.host.style.width = '800px'
     await expect.poll(() => m.q('session-drawer').dataset.fit).toBe('overlay')
     await nextTick()
