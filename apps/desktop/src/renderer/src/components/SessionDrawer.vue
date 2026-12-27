@@ -349,7 +349,7 @@ const tabs = computed(() =>
 
 /* The row's ground is tinted here, so the chosen tab's words take some of the text colour. */
 .drawer-tabs > :deep([aria-selected='true']) {
-  color: color-mix(in oklab, var(--accent-text) 85%, var(--text));
+  color: var(--tab-chosen-ink);
 }
 
 .tab-attn {
