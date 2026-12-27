@@ -227,8 +227,8 @@ describe('what an agent was given', () => {
       const ordinary = await open(host, provider, 'wren')
       const ordinaryTools = runtimes.at(-1)?.handed.at(-1)
       for (const [id, expected, count] of [
-        [primary, primaryTools, 36],
-        [ordinary, ordinaryTools, 36],
+        [primary, primaryTools, 38],
+        [ordinary, ordinaryTools, 38],
       ] as const) {
         if (expected === undefined) throw new Error('no runtime toolset captured')
         expect(expected.tools).toHaveLength(count)
