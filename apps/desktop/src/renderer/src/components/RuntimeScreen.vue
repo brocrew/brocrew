@@ -41,7 +41,7 @@ import { draftSlot } from '../lib/drafts'
 import { appClosing } from '../lib/app-closing'
 import WaitingOnYou from './WaitingOnYou.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
-import DocumentsList from './DocumentsList.vue'
+import FilesPage from './FilesPage.vue'
 import RecentActivity from './RecentActivity.vue'
 import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import ScheduledPage from './ScheduledPage.vue'
@@ -177,7 +177,6 @@ provideOverlayLayer(overlayLayer)
 const sheetsOpen = useModalDepth()
 
 const todoDocument = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
-const openDoc = (id: string): void => void todoDocument.value?.open(id)
 
 async function readResourceForAnySurface(resourceId: string): Promise<ResourceReading> {
   return store.readResource(resourceId)
@@ -721,7 +720,7 @@ onUnmounted(() => {
           />
 
           <ScheduledPage v-else-if="surface === 'scheduled'" />
-          <DocumentsList v-else-if="surface === 'files'" active can-open @open-document="openDoc" />
+          <FilesPage v-else-if="surface === 'files'" :store="store" />
           <!-- Recent activity: what changed, in the chosen window. A line opens as a search result
                does, so an archived conversation opens in its read-only history. -->
           <RecentActivity
