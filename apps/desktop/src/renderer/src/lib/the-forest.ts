@@ -135,6 +135,7 @@ export interface ForestRow {
 
 /** ⚑ What only a CONVERSATION row carries. */
 interface ConversationRow {
+  readonly startedAt?: number
   readonly updatedAt?: number
   readonly context?: 'window' | 'limit'
   /**
@@ -438,6 +439,7 @@ export function forestView(input: ForestViewInput): ForestView | null {
       identity: node.identity,
       ...(railed?.server === undefined ? {} : { server: railed.server }),
       conversationRow: {
+        startedAt: node.startedAt,
         updatedAt: node.updatedAt,
         elsewhere,
         whereSays: elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,

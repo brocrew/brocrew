@@ -110,7 +110,11 @@ const forestTab = computed<ForestTab>((was) =>
   was && showing.value !== 'forest'
     ? was
     : {
-        drawn: { view: props.forest, pending: props.forestPending, error: props.forestError },
+        // Before it is first shown it is given nothing, so a kept graph isn't drawn behind a list.
+        drawn:
+          showing.value === 'forest'
+            ? { view: props.forest, pending: props.forestPending, error: props.forestError }
+            : { view: null, pending: true },
         filter: { window: props.forestWindow, counts: props.forestCounts },
       },
 )
