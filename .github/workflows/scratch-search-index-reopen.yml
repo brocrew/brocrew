@@ -1,0 +1,31 @@
+name: Measure search index reopen (scratch)
+on:
+  push:
+    branches: [scratch/search-index-reopen]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Measure on the large fictional workspace
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+          node apps/desktop/test/scratch/start-index-reopen.mjs "$RUNNER_TEMP/fixture" | tee "$RUNNER_TEMP/search-index-reopen.txt"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: search-index-reopen
+          path: ${{ runner.temp }}/search-index-reopen.txt
+          retention-days: 7
