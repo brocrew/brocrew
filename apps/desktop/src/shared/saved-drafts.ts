@@ -6,7 +6,8 @@ import type { HandedPath } from './attachment-contracts'
  * Save every draft slot and its attached paths in the app's userData shortly after changes and on quit. Restore them to the same slots on launch. Saving never sends the draft.
  *
  * ⚠️ **The slots are `drafts.ts`' key space, carried as it is**, beside the question and to-do
- * cards' own ({@link cardDraftSlot}): `new` for the launcher and
+ * cards' own ({@link cardDraftSlot}) and a goal being edited ({@link goalDraftSlot}): `new` for the
+ * launcher and
  * `session:<id>` for a conversation, a kept-open pane's included — one slot per conversation, so a
  * draft restored under its id cannot come back in any other conversation (`019`'s rule).
  * {@link conversationOfSlot} is main's reading of that key space, and
@@ -71,6 +72,12 @@ export function profileOfNewAgentSlot(slot: string): string | null {
 }
 
 const CONVERSATION_SLOT = 'session:'
+const GOAL_SLOT = 'goal:'
+
+/** A conversation's current goal while a person edits it on the agent card. */
+export function goalDraftSlot(sessionId: string): string {
+  return `${GOAL_SLOT}${sessionId}`
+}
 
 /** What is typed on a request's card: a question's answers, or a to-do's note. */
 type CardDraftKind = 'answer' | 'note'
@@ -91,7 +98,8 @@ export function cardOfSlot(slot: string): { kind: CardDraftKind; request: string
  */
 export function conversationOfSlot(slot: string): string | null | undefined {
   if (slot === LAUNCHER_SLOT || isNewAgentDraftSlot(slot) || cardOfSlot(slot) !== null) return null
-  if (!slot.startsWith(CONVERSATION_SLOT)) return undefined
-  const id = slot.slice(CONVERSATION_SLOT.length)
+  const kind = [CONVERSATION_SLOT, GOAL_SLOT].find((each) => slot.startsWith(each))
+  if (kind === undefined) return undefined
+  const id = slot.slice(kind.length)
   return id === '' ? undefined : id
 }

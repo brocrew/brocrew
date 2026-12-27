@@ -37,7 +37,7 @@ import {
   usePersistentToggle,
 } from '../composables/usePersistentToggle'
 import { DEFAULT_TAB, isDrawerTab, type DrawerTab } from '../lib/drawer'
-import { draftSlot } from '../lib/drafts'
+import { draftSlot, goalDraft } from '../lib/drafts'
 import { appClosing } from '../lib/app-closing'
 import WaitingOnYou from './WaitingOnYou.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
@@ -811,6 +811,7 @@ onUnmounted(() => {
               read: readTaskPage,
               readAll: readAllTasks,
               setRules,
+              goalDraft: (id) => goalDraft(drafts, id),
               revision: workRevision,
             }"
             :rename="renameConversation"

@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { type CurrentRules, type CurrentRulesResult } from '../../../shared/conversation-title'
 import { agoWords } from '../lib/clock'
+import type { GoalDraft } from '../lib/drafts'
 import { readableError } from '../lib/session-record'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import CardSection from './CardSection.vue'
@@ -10,32 +11,40 @@ import { CURRENT_RULES_CHARS } from '../../../shared/text-budgets'
 /**
  * A conversation's current rules on its agent card: the text every turn's footer carries, its size
  * against the bound, and who changed it last. Where `save` is handed, the person can edit the text
- * or delete it; each save is one more record, and the newest stands.
+ * or delete it; each save is one more record, and the newest stands. What the person has typed stays
+ * until they save or cancel, whoever writes meanwhile. With no rules and no edit it draws nothing.
  */
 const props = defineProps<{
-  rules: CurrentRules
+  rules: CurrentRules | null
   save?: (text: string) => Promise<CurrentRulesResult>
+  /** Where the typed words are kept while this is not drawn; for this section's whole life. */
+  unsaved?: GoalDraft
 }>()
 
 const minute = useMinuteClock()
-const editing = ref(false)
+// Held, so a save that ends after the section is gone still clears the words it saved.
+const unsaved = props.unsaved
+const draft = ref(unsaved?.text ?? '')
+const editing = ref(props.save !== undefined && draft.value !== '')
+/** The text an edit began with; null for words taken up again. */
+let began: string | null = null
 const deleting = ref(false)
-const draft = ref('')
 const busy = ref(false)
 const refused = ref<string | null>(null)
 const input = ref<HTMLTextAreaElement | null>(null)
 
 const limit = CURRENT_RULES_CHARS.toLocaleString('en-US')
 const size = computed(() =>
-  (editing.value ? draft.value.trim() : props.rules.text).length.toLocaleString('en-US'),
+  (editing.value ? draft.value.trim() : (props.rules?.text ?? '')).length.toLocaleString('en-US'),
 )
 const changed = computed(
   () =>
+    props.rules &&
     `Set by ${props.rules.by === 'person' ? 'you' : 'the agent'} · ${agoWords(props.rules.at, minute.value)}`,
 )
 
 function startEditing(): void {
-  draft.value = props.rules.text
+  began = draft.value = props.rules?.text ?? ''
   refused.value = null
   deleting.value = false
   editing.value = true
@@ -46,6 +55,7 @@ function stop(): void {
   editing.value = false
   deleting.value = false
   refused.value = null
+  unsaved?.keep('')
 }
 
 async function send(text: string): Promise<void> {
@@ -63,14 +73,35 @@ async function send(text: string): Promise<void> {
   }
 }
 
-// Another write, by the agent or another window, closes an open edit rather than saving over it.
-watch([() => props.rules.text, () => props.rules.at], () => {
-  if (!busy.value) stop()
+const typed = (): boolean => editing.value && draft.value !== began
+watch(
+  draft,
+  () => {
+    if (editing.value) unsaved?.keep(typed() ? draft.value : '')
+  },
+  { flush: 'sync' },
+)
+// Words of the last run may arrive after this is drawn, and a save may end that began before it was.
+watch(
+  () => unsaved?.text,
+  (kept) => {
+    if (kept === '' && typed() && draft.value !== '') editing.value = false
+    if (!kept || kept === draft.value) return
+    began = null
+    draft.value = kept
+    deleting.value = false
+    editing.value = true
+  },
+)
+// Another write, by the agent or another window, closes an edit in which nothing was typed.
+watch([() => props.rules?.text, () => props.rules?.at], () => {
+  if (!busy.value && !typed()) stop()
 })
 </script>
 
 <template>
   <CardSection
+    v-if="props.rules || editing"
     class="card-rules"
     icon="#i-list"
     accent
@@ -126,7 +157,7 @@ watch([() => props.rules.text, () => props.rules.at], () => {
         <button type="button" class="bb-button" :disabled="busy" @click="stop">Cancel</button>
       </p>
     </template>
-    <p v-else class="rules-text" data-cy="card-rules-text">{{ props.rules.text }}</p>
+    <p v-else class="rules-text" data-cy="card-rules-text">{{ props.rules?.text }}</p>
     <div
       v-if="deleting"
       role="alertdialog"
@@ -150,7 +181,9 @@ watch([() => props.rules.text, () => props.rules.at], () => {
     <p v-if="refused" class="bb-caption rules-refused" role="alert" data-cy="card-rules-refused">
       {{ refused }}
     </p>
-    <p class="bb-caption rules-changed" data-cy="card-rules-changed">{{ changed }}</p>
+    <p v-if="changed" class="bb-caption rules-changed" data-cy="card-rules-changed">
+      {{ changed }}
+    </p>
   </CardSection>
 </template>
 
