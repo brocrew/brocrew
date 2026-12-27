@@ -6,7 +6,6 @@ import { defineComponent, h, nextTick } from 'vue'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import FilesLibrary from '../../src/renderer/src/components/FilesLibrary.vue'
-import FilesLibraryPreview from '../../src/renderer/src/components/FilesLibraryPreview.vue'
 import {
   createFilesLibrary,
   provideFilesLibrary,
@@ -188,8 +187,12 @@ describe('the viewer says what a file is', () => {
         provideFilesLibrary(library)
         return () =>
           h('div', { style: 'display:flex;flex:1;min-height:0' }, [
-            h(FilesLibrary, { controller: library }),
-            h(FilesLibraryPreview, { library, workspace: 'fictional', read: async () => RESULT }),
+            h(
+              'div',
+              { style: 'width:300px;overflow:auto' },
+              h(FilesLibrary, { controller: library }),
+            ),
+            h(ConversationPane, paneProps({ onReadResource: async () => RESULT })),
           ])
       },
     })

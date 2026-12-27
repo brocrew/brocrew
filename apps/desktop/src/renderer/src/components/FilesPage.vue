@@ -2,6 +2,7 @@
 /** The list of all shown files on its own page, with its own viewer. */
 import { ref } from 'vue'
 import { usePersonDocuments } from '../composables/usePersonDocuments'
+import { provideShownFiles } from '../composables/useShownFiles'
 import type { SessionStore } from '../lib/session-store'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
 import DocumentsList from './DocumentsList.vue'
@@ -12,6 +13,13 @@ const props = defineProps<{
 
 // Leaving the page takes the viewer with it, so a file read late opens over no other page.
 const viewer = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
+provideShownFiles(
+  {
+    onReadResource: props.store.readResource,
+    onRevealResource: props.store.revealResource,
+  },
+  viewer,
+)
 void usePersonDocuments()?.refresh()
 </script>
 
@@ -20,7 +28,7 @@ void usePersonDocuments()?.refresh()
     <header class="page-head">
       <h1 class="bb-page-title">Files</h1>
     </header>
-    <DocumentsList active can-open @open-document="(id) => void viewer?.open(id)" />
+    <DocumentsList active />
     <CanonicalDocumentOverlay
       ref="viewer"
       :read="props.store.readResource"
@@ -41,6 +49,7 @@ void usePersonDocuments()?.refresh()
 
 /* The list keeps its look; on a page it starts where the title does. */
 :deep(.documents-head),
+:deep(.said),
 :deep(.documents-results) {
   padding-inline: var(--space-12);
 }

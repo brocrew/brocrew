@@ -46,6 +46,7 @@ function panel(tab: 'open' | 'changes'): {
     SessionDrawer,
     () =>
       drawerProps({
+        tab,
         session: { ...META, sessionId: shown.value },
         state: busy(shown.value),
         fromPane: { canOpenDocument: true, canStopBackgroundWork: true },
@@ -78,41 +79,28 @@ const FOLDS = [
 ] as const
 
 describe('a fold stays as it was left, in every conversation', () => {
-  it('🔴 each card fold, turned in one conversation, stays turned in another', async () => {
-    const { m, show } = panel()
-    await nextTick()
-    // The two sections start open, and the two blocks start folded.
-    expect(open(m)).toEqual([true, true])
-    for (const fold of FOLDS) fold.button(m).click()
-    await nextTick()
-    expect(open(m)).toEqual([false, false])
-
-    await show(OTHER)
-    // The panel really is on the other conversation: its rows are that one's.
-    expect(m.all(`panel-run-background:bg_${OTHER}`)).toHaveLength(1)
-    expect(m.all(`schedule-open-job_${OTHER}`)).toHaveLength(1)
-    expect(open(m)).toEqual([false, false])
-    expect(visible(m.q(`panel-run-background:bg_${OTHER}`))).toBe(true)
-    expect(visible(m.q(`schedule-open-job_${OTHER}`))).toBe(true)
-  })
-
-  it('🔴 …and after the panel is drawn again, each is as it was left', async () => {
-    const first = panel()
-    await nextTick()
-    // A section folded and a block opened, the other two left as they start.
-    FOLDS[0].button(first.m).click()
-    await nextTick()
-    expect(storage().getItem(FOLDS[0].key)).toBe('true')
-    expect(storage().getItem(FOLDS[1].key)).toBeNull()
-    unmountAll()
-
-    const again = panel()
-    await vi.waitFor(() => again.m.q('card-files'))
-    expect(open(again.m)).toEqual([false, true])
-    await again.show(OTHER)
-    expect(open(again.m)).toEqual([false, true])
-  })
-
+  for (const [index, fold] of FOLDS.entries()) {
+    const tab = index === 0 ? 'open' : 'changes'
+    it(fold.name + ' keeps its own fold on switch and remount', async () => {
+      const { m, show } = panel(tab)
+      await vi.waitFor(() => fold.button(m))
+      expect(fold.button(m).getAttribute('aria-expanded')).toBe('true')
+      fold.button(m).click()
+      await nextTick()
+      expect(storage().getItem(fold.key)).toBe('true')
+      expect(storage().getItem(FOLDS[1 - index]!.key)).toBeNull()
+      await show(OTHER)
+      expect(fold.button(m).getAttribute('aria-expanded')).toBe('false')
+      if (tab === 'open') {
+        expect(visible(m.q(`panel-run-background:bg_${OTHER}`))).toBe(true)
+        expect(visible(m.q(`schedule-open-job_${OTHER}`))).toBe(true)
+      }
+      unmountAll()
+      const again = panel(tab)
+      await vi.waitFor(() => fold.button(again.m))
+      expect(fold.button(again.m).getAttribute('aria-expanded')).toBe('false')
+    })
+  }
   it('⚑ one key for each fold, shared by every conversation', () => {
     expect(new Set(FOLDS.map((fold) => fold.key)).size).toBe(FOLDS.length)
     for (const fold of FOLDS) expect(fold.key).not.toContain('sess_')

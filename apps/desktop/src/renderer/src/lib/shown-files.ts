@@ -1,5 +1,5 @@
 import type { InjectionKey } from 'vue'
-import type { DocumentShownEvent } from '../../../shared/person-documents'
+import type { DocumentOpens, DocumentShownEvent } from '../../../shared/person-documents'
 
 /** A file, folder or web address an agent showed in one answer, with what it said of it then. */
 export type ShownFile = Omit<DocumentShownEvent, 'type'>
@@ -7,14 +7,31 @@ export type ShownFile = Omit<DocumentShownEvent, 'type'>
 /** Why a press on a shown file led nowhere. */
 export type ShownFailure = 'gone' | 'server-unavailable' | 'failed'
 
+/** What a press needs to know of a file, from an answer or from a list. */
+interface OpensHere {
+  readonly id: string
+  readonly title: string
+  readonly opens: DocumentOpens
+}
+
+export const SHOWN_FAILURE_SAYS: Readonly<Record<ShownFailure, string>> = {
+  gone: 'File not found. Ask the agent.',
+  'server-unavailable': 'Server unavailable.',
+  failed: "Couldn't open this file.",
+}
+
 /** What a conversation can do with the files shown in it. */
 export interface ShownFilesHere {
   readonly canOpen: boolean
   readonly canReveal: boolean
   /** By document, how the last press on it ended when it led nowhere. */
   readonly failures: ReadonlyMap<string, ShownFailure>
-  open(file: ShownFile): Promise<void>
+  /** The document a press is opening. */
+  readonly opening: string | null
+  open(file: OpensHere): Promise<void>
   reveal(document: string): Promise<void>
+  /** For a page already open here; answers why it did not open there. */
+  openInBrowser(document: string): Promise<ShownFailure | null>
 }
 
 export const SHOWN_FILES: InjectionKey<ShownFilesHere> = Symbol('the files shown here')
@@ -48,10 +65,14 @@ const GLYPHS: readonly (readonly [RegExp, string])[] = [
   [/\.(app|exe|msi|dmg|pkg|appimage|deb|rpm)$/i, 'cube'],
 ]
 
-/** The kind a line begins with: a word, and the sprite's symbol for it. */
-export function shownKind(file: ShownFile): { word: string; glyph: string } {
-  const form: string = file.form
-  if (form === 'folder') return { word: 'Folder', glyph: '#i-folder' }
+/** The kind a file's row begins with: a word, and the sprite's symbol for it. */
+export function fileKind(file: {
+  readonly form?: string | null
+  readonly name: string
+  /** Null for a web address, which is no document. */
+  readonly document?: string | null
+}): { word: string; glyph: string } {
+  if (file.form === 'folder') return { word: 'Folder', glyph: '#i-folder' }
   if (file.document === null) return { word: 'Link', glyph: '#i-open' }
   const dot = file.name.lastIndexOf('.')
   return {

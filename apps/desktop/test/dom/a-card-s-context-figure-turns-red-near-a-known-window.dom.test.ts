@@ -81,23 +81,6 @@ const READ: WhoCalledWhom = {
 async function band(): Promise<HTMLElement> {
   screenFacts().update({ railSays: null })
   const cast = { conversation: META.sessionId, read: READ, answered: true, atWork: null }
-  const panel = agentPanel({
-    conversation: META.sessionId,
-    session: null,
-    state: createTranscript(),
-    who: 'worker',
-    profile: null,
-    facets: {},
-    agentState: null,
-    named: null,
-    cast,
-    identities: null,
-    forest: null,
-    railSays: null,
-    processMemory: new Map(),
-    memoryUnmeasured: null,
-    now: NOW,
-  })
   const m = mount(
     WorkingTogether,
     {

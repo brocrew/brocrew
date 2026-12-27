@@ -9,13 +9,13 @@ import type {
 } from '../../../shared/runtime-ipc'
 import type { DocumentForm } from '../../../shared/documents'
 import { pageUrl } from '../../../shared/page-url'
-import { namesADocument, type DocumentOpened } from '../../../shared/person-documents'
+import { namesADocument } from '../../../shared/person-documents'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { FORM_WORD, whereFrom } from '../lib/files-kept'
 import { sizeWords } from '../../../shared/byte-words'
 import type { ResourceRevealer } from '../lib/opening-a-document'
-import { DOCUMENT_GONE } from '../lib/person-documents'
+import { SHOWN_FAILURE_SAYS, type ShownFailure } from '../lib/shown-files'
 import { copyPressed } from '../composables/useMessagePaths'
 import { escaped } from '../lib/named-in-a-reply'
 import { copyPathMarkup } from '../lib/the-paths-a-message-names'
@@ -75,7 +75,7 @@ const props = defineProps<{
   /** ⚑ **D-032 · Show in Finder**, by the id. ⛔ Absent, no button is drawn. */
   reveal?: ResourceRevealer
   /** Opens a page in the person's browser, by its id. Absent, no button is drawn. */
-  browse?: (id: string) => Promise<DocumentOpened>
+  browse?: (id: string) => Promise<ShownFailure | null>
   /**
    * ⚑ **UI-002 · the row the press was drawn from** (`07` §3) — its title, who made it or handed it
    * over, for which piece and when. ⛔ Absent where the press had no row: the header then says what
@@ -135,8 +135,6 @@ const REFUSAL: Record<string, string> = {
   'no-such-resource': 'This app is not keeping a file with that id.',
   'no-store': 'No saved-file store available.',
   unreadable: "Couldn't read this file.",
-  gone: DOCUMENT_GONE,
-  'server-unavailable': 'Server unavailable. Try again.',
 }
 
 /** Truthful fallback when this window received no supported preview. */
@@ -184,10 +182,7 @@ const refusal = computed(() => {
   const result = props.result
   if (!result.ok)
     return {
-      text:
-        result.reason === 'no-such-resource' && namesADocument(shownId.value ?? '')
-          ? DOCUMENT_GONE
-          : (REFUSAL[result.reason] ?? 'That file could not be opened.'),
+      text: REFUSAL[result.reason] ?? 'That file could not be opened.',
       cy: 'canonical-document-refusal',
     }
   if (result.text !== null || drawnFile.value !== null) return null
@@ -254,9 +249,9 @@ async function openInBrowser(): Promise<void> {
   if (!props.browse || !props.result.ok) return
   revealSaid.value = null
   const press = ++presses
-  const did = await props.browse(props.result.resourceId)
-  if (press !== presses || did.ok) return
-  revealSaid.value = did.reason === 'gone' ? DOCUMENT_GONE : "Couldn't open this file."
+  const failed = await props.browse(props.result.resourceId)
+  if (press !== presses || failed === null) return
+  revealSaid.value = SHOWN_FAILURE_SAYS[failed]
 }
 
 /** The message paths' own Copy control and "Copied" check; the path itself is never drawn. */
@@ -325,17 +320,18 @@ const notes = computed(() => [
       </component>
     </template>
     <template #actions>
-      <!-- eslint-disable-next-line vue/no-v-html -- the shared Copy path control; the path is escaped. -->
-      <span v-if="result.ok" class="copy-path" @click="copyPath" v-html="copyControl"></span>
+      <div v-if="panel && result.ok && result.text !== null" :id="toolbarId" />
       <button
         v-if="browse && page && result.ok && !result.server"
         type="button"
-        class="act finder"
+        class="act finder panel-action"
+        aria-label="Open in browser"
+        title="Open in browser"
         data-cy="canonical-document-browser"
         @click="openInBrowser"
       >
         <svg class="icon"><use href="#i-open" /></svg>
-        Open in browser
+        <span v-if="!panel">Open in browser</span>
       </button>
       <!-- ⚑ D-032 · Show in the file manager, for any kept file: the id goes to main. -->
       <FolderButton
@@ -367,7 +363,12 @@ const notes = computed(() => [
       />
     </div>
     <!-- 🔴 D-032 · a kept picture or PDF, drawn by the one component that may: see its docblock. -->
-    <KeptFileDrawing v-else-if="drawnFile" :drawing="drawnFile" :finder="finderOffered" />
+    <KeptFileDrawing
+      v-else-if="drawnFile"
+      :class="{ 'fit-container': fillContainer }"
+      :drawing="drawnFile"
+      :finder="finderOffered"
+    />
   </DocumentViewerFrame>
 </template>
 
