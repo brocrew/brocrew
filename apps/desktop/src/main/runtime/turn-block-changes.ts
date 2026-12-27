@@ -64,7 +64,6 @@ export interface PromptUpdate {
 export interface TurnBlockSnapshot {
   readonly promptUpdates?: PromptUpdateBaseline
   readonly personWait: { readonly signature: string; readonly at: number } | null
-  readonly hintedTurn: string | null
   readonly currentWork: { readonly signature: string; readonly at: number } | null
   readonly dueReminders?: { readonly signature: string; readonly at: number } | null
   readonly shown: { readonly signature: string; readonly at: number } | null
@@ -72,7 +71,6 @@ export interface TurnBlockSnapshot {
 
 export const EMPTY_TURN_BLOCK: TurnBlockSnapshot = {
   personWait: null,
-  hintedTurn: null,
   currentWork: null,
   shown: null,
 }
@@ -89,7 +87,6 @@ export function turnBlockChanges(
     readonly helpersIncomplete?: boolean
     readonly personWait: string | null
     readonly nobodyWaiting: boolean
-    readonly replyQuestionTurn: string | null
     readonly current: CurrentWorkInTheTurn
     readonly conversation: string
     readonly dueReminders?: readonly DueReminder[]
@@ -102,7 +99,6 @@ export function turnBlockChanges(
     profileChanges?: readonly string[]
     helpers?: ExtraTurnFacts['helpers']
     nobodyWaiting?: boolean
-    replyQuestion?: boolean
     currentWork?: CurrentWorkInTheTurn
     conversation?: string
     dueReminders?: readonly DueReminder[]
@@ -261,11 +257,6 @@ export function turnBlockChanges(
     (input.personWait !== '[]' &&
       input.now - before.personWait.at > WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS)
   if (input.personWait !== null && input.nobodyWaiting && due) extra.nobodyWaiting = true
-  const hint =
-    input.nobodyWaiting &&
-    input.replyQuestionTurn !== null &&
-    input.replyQuestionTurn !== before.hintedTurn
-  if (hint) extra.replyQuestion = true
   // The current work is said when the line it makes changes, and again once it has gone unsaid
   // for a while; an unchanged turn leaves it out.
   const currentWork = currentWorkLine(input.current, input.conversation)
@@ -307,7 +298,6 @@ export function turnBlockChanges(
           : due
             ? { signature: input.personWait, at: input.now }
             : before.personWait,
-      hintedTurn: hint ? input.replyQuestionTurn : before.hintedTurn,
       currentWork: currentDue ? { signature: currentWork, at: input.now } : before.currentWork,
       shown: shownDue ? { signature: shown, at: input.now } : before.shown,
     },
