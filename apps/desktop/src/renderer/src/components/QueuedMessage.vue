@@ -153,8 +153,12 @@ const emit = defineEmits<{
 }>()
 
 const waiting = (): boolean => props.item.outcome === null
-/** An agent's words: the files this app named under them stand as rows. */
-const said = computed(() => wordsAndTheirFiles(props.item.text, props.kept ?? null))
+/** An agent's words or the app's: the files named in them stand as rows. A person's stay as typed. */
+const said = computed(() =>
+  outside.value === null && props.item.appNotice === undefined
+    ? { text: props.item.text, files: [] }
+    : wordsAndTheirFiles(props.item.text, props.kept ?? null),
+)
 
 /** ⚑ **D-017 · R3** — see {@link withItsNextMessage}. */
 const withTheNextMessage = computed(
@@ -454,7 +458,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
               waiting() && !withTheNextMessage ? ' The agent hears about it after Resume.' : ''
             }}</template
           >
-          <template v-else>{{ item.text }}</template>
+          <template v-else>{{ said.text }}</template>
         </div>
         <!-- ⛔ **What BroBot would add, shown while it can still be undone** (216 §2, review). Same
            shape and same reasoning as the sent bubble: outside `queued-message`, attributed to
@@ -463,7 +467,6 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
            its attachments made the injection invisible in the one window that is still undoable. -->
         <AttachmentChips :attachments="item.attachments ?? []" presentation="queued" />
         <FileRows
-          v-if="outside"
           :files="said.files"
           :can-open="props.canOpenDocument ?? false"
           :paths="props.paths"
