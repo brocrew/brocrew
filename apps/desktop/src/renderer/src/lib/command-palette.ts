@@ -8,7 +8,7 @@ import { conversationTitle } from './conversation-list'
 import type { AgentFacets } from './agent-state'
 import type { ConversationRowView } from './conversation-row'
 
-/** What All conversations holds, said by the rail row and the palette alike. */
+/** What All conversations holds, said by its palette row. */
 export function allConversationsHolds(nameOf?: ProviderNameLookup): string {
   return `Includes chats from ${allProviderNames(nameOf)} on this computer.`
 }

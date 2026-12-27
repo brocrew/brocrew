@@ -649,7 +649,7 @@ onUnmounted(() => {
           :provider-blocks="store.providerBlocks"
           :active-id="activeId"
           :on-screen="active"
-          :place="place"
+          :place="place === 'settings' && settingsTab === 'plugins' ? 'plugins' : place"
           :needs-you="waitingCount ?? 0"
           :needs-you-partial="persons.looked.value && homeNeedsYou.unread"
           :queue-looked="persons.looked.value"
@@ -672,8 +672,11 @@ onUnmounted(() => {
             (destination) => {
               linkedIdentity = null
               libraryReveal = null
-              if (destination === 'tools' || destination === 'providers') openSettings(destination)
-              else if (destination === 'settings') openSettings(settingsTab)
+              if (destination === 'tools' || destination === 'plugins' || destination === 'providers')
+                openSettings(destination)
+              // The Plugins row has its own tab, so Settings opens on another.
+              else if (destination === 'settings')
+                openSettings(settingsTab === 'plugins' ? 'providers' : settingsTab)
               else place = destination
             }
           "
