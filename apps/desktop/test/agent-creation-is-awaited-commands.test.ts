@@ -74,7 +74,7 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
     const before = slugs().length
     await expect(
       host.createAgent({ slug: 'fictional-twin', provider: null }, window),
-    ).rejects.toThrow(/already an agent called fictional-twin/)
+    ).rejects.toThrow(/The role fictional-twin is taken/)
     expect(slugs()).toHaveLength(before)
   })
 }

@@ -278,7 +278,7 @@ describe('419 · creating an agent, and the provider it runs on', () => {
           slug: 'Worker',
           provider: null,
         }),
-      ).rejects.toThrow('There is already an agent called worker')
+      ).rejects.toThrow('The role worker is taken.')
     })
 
     it('⛔ a name that is not a path segment is refused, listing every problem at once', async () => {

@@ -96,7 +96,7 @@ const folded = computed(() => foldProfileName(slug.value.trim()))
  */
 const slugRefusal = computed<string | null>(() => {
   if (slug.value.trim() === '') return null
-  if (!isPathSegment(folded.value)) return `An agent's name must be ${PATH_SEGMENT_RULE}.`
+  if (!isPathSegment(folded.value)) return `A role must be ${PATH_SEGMENT_RULE}.`
   return null
 })
 
