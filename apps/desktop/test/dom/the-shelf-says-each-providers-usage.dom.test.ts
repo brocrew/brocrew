@@ -201,8 +201,10 @@ describe('the shelf says each provider’s usage', () => {
     expect(text(m.q('usage-cards'))).not.toContain('not read')
   })
 
-  it('waits through a delayed resize after an initially steady layout', async () => {
+  it.each([45, 80, 120, 200])('PROBE a delayed resize while each frame takes %i ms', async (each) => {
     await drawnReady()
+    const quick = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (done) => window.setTimeout(() => quick(done), each)
     const box = document.createElement('div')
     box.style.cssText = 'width: 100px; height: 10px'
     document.body.append(box)
@@ -217,6 +219,7 @@ describe('the shelf says each provider’s usage', () => {
     try {
       expect(await steadyHeight(box)).toBe(30)
     } finally {
+      window.requestAnimationFrame = quick
       cancelAnimationFrame(resize)
       box.remove()
     }
