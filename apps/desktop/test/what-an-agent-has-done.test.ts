@@ -34,6 +34,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { theFirstFreeName } from './lib/the-first-free-name'
 /**
  * 🔴 **F009 · what an agent has done, read when a caller chooses whom to give work to** —
  * `list_profiles` naming a profile, measured on a real host with the fake runtime.
@@ -130,7 +131,7 @@ describe('F009 · what an agent has done, read on demand', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 1_790_000_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     counter = 0
     hosts = []
     handles = []
@@ -545,7 +546,7 @@ describe('F009 · what an agent has done, read on demand', () => {
         `UPDATE events SET payload = '{' WHERE session_id = ? AND type = 'work_given'`,
       ).run(given.holder)
       // ⚑ Read by a host started on that record — a launch's — so no fold of it is remembered.
-      store = createSessionStore(db, tick)
+      store = createSessionStore(db, tick, undefined, theFirstFreeName)
       const after = buildHost()
       const record = await theRecordOf(agentToolsFor(after, brobot), 'tester')
       expect(record.structured, record.text).toMatchObject({

@@ -4,7 +4,6 @@ import SheetShell from './SheetShell.vue'
 import ModelPicker from './ModelPicker.vue'
 import { computed, ref, watch } from 'vue'
 import {
-  AGENT_DISPLAY_NAME_CHARS,
   DEFAULT_PROFILE_ID,
   PATH_SEGMENT_RULE,
   foldProfileName,
@@ -45,6 +44,7 @@ import { readableError } from '../lib/session-record'
  *  - **No folder.** A folder is chosen when a conversation starts. An identity's home is laid down
  *    by the first LAUNCH, which is what keeps `416`'s four `provider-homes` call sites harmless — see
  *    `RuntimeHost.createAgent` for why creation writes no locator at all.
+ *  - **No display name.** The app draws one at random; a person can rename the agent afterwards.
  *  - A service also records its standing conversation. Creation sends no work.
  *
  * ## ⚠️ The one sentence this file does NOT compose
@@ -64,7 +64,6 @@ const lists = useModelLists(providerApi)
 const names = computed(() => providerNamesIn(nameOf))
 
 const slug = ref('')
-const name = ref('')
 /**
  * ⚑ **`''` is *nobody has said* on the select, and it is folded to `null` on the way out.**
  * `NewAgent.provider` is `.nullable()` and never `.optional()` on the wire (339, HO-005 criterion
@@ -212,9 +211,6 @@ async function create(): Promise<void> {
   creating.value = true
   createRefusal.value = await store.create({
     slug: folded.value,
-    // ⚑ **A blank box is `null`, never `''`** — clearing a field says *there is nothing to say* —
-    // and the host folds a blank one again on the far side so it holds for every caller rather than only for this sheet.
-    displayName: name.value.trim() === '' ? null : name.value.trim(),
     provider: pick?.provider ?? (provider.value === '' ? null : provider.value),
     ...(pick === null
       ? {}
@@ -304,18 +300,6 @@ const providers = computed<Provider[]>(() => [...OFFERED_PROVIDERS])
         </p>
         <p v-else class="note" data-cy="new-agent-slug-note">Can’t be changed later.</p>
       </div>
-
-      <label class="field">
-        <span class="lbl">Display name</span>
-        <input
-          v-model="name"
-          type="text"
-          :maxlength="AGENT_DISPLAY_NAME_CHARS"
-          :placeholder="namingBroBot ? profileLabel(folded) : 'Blank: BroCrew picks a name'"
-          data-cy="new-agent-name"
-          @input="touched"
-        />
-      </label>
 
       <label v-if="!asAService" class="field">
         <span class="lbl">Provider</span>

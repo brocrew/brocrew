@@ -32,6 +32,7 @@ import {
   type Job,
   type ProviderControl,
 } from '../scheduled-jobs-provider-fixture'
+import { theFirstFreeName } from './the-first-free-name'
 
 /**
  * Scheduled conversations use one wake-up per newest ledger level at launch and stop.
@@ -159,7 +160,7 @@ export function aWakeUpWorld() {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = LISTED
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     counter = 0
     hosts = []
     handles = []

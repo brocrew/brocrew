@@ -114,7 +114,6 @@ describe('439 · BroBot asks a PM, and both conversations hold both halves', () 
       world.store.createAgentIdentity(
         {
           slug: PROJECT_MANAGER_PROFILE_ID,
-          displayName: null,
           provider: null,
         },
         { by: 'a-person' },

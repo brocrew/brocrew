@@ -275,7 +275,6 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
       store.createAgentIdentity(
         {
           slug: slug.replace(/@.*/, ''),
-          displayName: null,
           provider: slug.endsWith('@codex') ? 'codex' : null,
         },
         { by: 'a-person' },

@@ -11,6 +11,7 @@ import { NO_DISCOVERY } from '../../src/main/adopt/discover-sessions'
 import { RuntimeHost } from './test-host'
 import { filesExample } from '../fixtures/files-library-example'
 import type { FilesLibraryQuery, LibraryReadContext } from '../../src/shared/files-library'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 export const workspaceQuery: FilesLibraryQuery = {
   scope: { type: 'workspace' },
@@ -57,7 +58,7 @@ export function filesLibraryFixture(now?: () => number) {
   const file = join(directory, 'fictional.sqlite')
   const db = openDatabase(file)
   applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../../src/main/db/migrations'))
-  const store = createSessionStore(db)
+  const store = createSessionStore(db, Date.now, undefined, theFirstFreeName)
   const engine = new FilesLibraryEngine(file, now)
   const owner = (id: string, name = id) => {
     store.create({ id, provider: 'codex', profileId: id, cwd: directory, approvalMode: 'ask' })

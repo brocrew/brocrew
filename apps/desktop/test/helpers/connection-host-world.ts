@@ -25,6 +25,7 @@ import {
 import { neutralHostDeps } from '../lib/host-fixture'
 import { withADoor } from './a-door'
 import type { DoorPieces } from './a-door'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 export let db: AppDatabase
 export const saved = new Set<Provider>()
@@ -68,7 +69,7 @@ export function fixture(
     Pick<DoorPieces, 'askTheProvider' | 'providerAuth'> = {},
   namedConnections = true,
 ) {
-  const store = createSessionStore(db)
+  const store = createSessionStore(db, Date.now, undefined, theFirstFreeName)
   const sessions = new FakeProviderSessions()
   const state: {
     revision: number

@@ -612,7 +612,6 @@ export async function executeRuntimeCommand(
       const created = await host.createAgent(
         {
           slug: command.slug,
-          displayName: command.displayName,
           provider: command.provider,
           ...(command.asAService === true ? { asAService: true as const } : {}),
           ...(command.connectionId === undefined ? {} : { connectionId: command.connectionId }),

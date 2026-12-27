@@ -92,7 +92,7 @@ for (const provider of ['claude', 'codex'] as const) {
     it(`${provider}: give_work starts a fresh conversation on an explicit ${named ? 'connection name' : 'connection id'}`, async () => {
       const f = fixture()
       saved.add(provider)
-      f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
+      f.store.createAgentIdentity({ slug: 'fern', provider }, { by: 'a-person' })
       db.prepare('UPDATE provider_connection SET name = ? WHERE id = ?').run(
         'Fern plan',
         `${provider}:sign-in`,

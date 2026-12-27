@@ -120,27 +120,24 @@ describe('§0 · AgentStore.create — the caller 419 left for this dispatch', (
     fake = { created: [], reads: 0, list: roster([]), refuseWith: null, readFailsWith: null }
   })
 
-  it('⛔ puts exactly the three fields of NewAgent on the wire, and nothing of its own', async () => {
+  it('⛔ puts exactly the two fields of NewAgent on the wire, and nothing of its own', async () => {
     const store = storeOver(fake)
-    expect(await store.create({ slug: 'worker', displayName: 'W', provider: 'claude' })).toBeNull()
+    expect(await store.create({ slug: 'worker', provider: 'claude' })).toBeNull()
     // ⚠️ **`toEqual` on the WHOLE object, not three `toHaveProperty`s.** A fourth field — a
     // `projectSlug`, a `cwd`, a capability, a role — is precisely what `RuntimeHost.createAgent`'s
-    // docblock spends four paragraphs refusing, and only an equality can see one arrive.
-    expect(fake.created).toEqual([{ slug: 'worker', displayName: 'W', provider: 'claude' }])
+    // docblock spends four paragraphs refusing, and only an equality can see one arrive. A name is
+    // no longer one of them: the app draws it.
+    expect(fake.created).toEqual([{ slug: 'worker', provider: 'claude' }])
   })
 
-  it('⚑ a blank display name and provider are NULL on the wire and never absent', async () => {
+  it('⚑ a provider nobody chose is NULL on the wire and never absent', async () => {
     const store = storeOver(fake)
-    await store.create({ slug: 'worker', displayName: null, provider: null })
+    await store.create({ slug: 'worker', provider: null })
     // 339 / HO-005 criterion 10: an absent key and an explicit null are the same value to a
     // `Partial` and are not the same intent, so the schema takes `.nullable()` and never
     // `.optional()`. A payload that dropped them would fail by name — which is the point.
-    expect(Object.keys(fake.created[0] as object).sort()).toEqual([
-      'displayName',
-      'provider',
-      'slug',
-    ])
-    expect(fake.created[0]).toMatchObject({ displayName: null, provider: null })
+    expect(Object.keys(fake.created[0] as object).sort()).toEqual(['provider', 'slug'])
+    expect(fake.created[0]).toMatchObject({ provider: null })
   })
 
   it('⛔ re-reads the roster on success, so a sheet that closes closes over a list that has the row', async () => {
@@ -148,7 +145,7 @@ describe('§0 · AgentStore.create — the caller 419 left for this dispatch', (
     await store.load()
     expect(fake.reads).toBe(1)
     fake.list = roster([identity()])
-    expect(await store.create({ slug: 'worker', displayName: null, provider: null })).toBeNull()
+    expect(await store.create({ slug: 'worker', provider: null })).toBeNull()
     // ⚑ **Re-read and not pushed.** `listIdentities` is `ORDER BY slug`; appending the returned
     // row would make this store a second authority on where it goes.
     expect(fake.reads).toBe(2)
@@ -166,20 +163,20 @@ describe('§0 · AgentStore.create — the caller 419 left for this dispatch', (
     const store = storeOver(fake)
     await store.load()
     fake.readFailsWith = new Error('BroBot2 is shutting down, so agentIdentities was not asked')
-    const said = await store.create({ slug: 'archivist', displayName: null, provider: null })
+    const said = await store.create({ slug: 'archivist', provider: null })
     expect(said).toContain('archivist created')
     // Card 481 (T51): the creation is still said, but the raw re-read error is not shown.
     expect(said).not.toContain('BroBot2 is shutting down')
     // ⚑ The pairing: the same call with a re-read that works answers null.
     fake.readFailsWith = null
-    expect(await store.create({ slug: 'archivist', displayName: null, provider: null })).toBeNull()
+    expect(await store.create({ slug: 'archivist', provider: null })).toBeNull()
   })
 
   it('⛔ …and does NOT re-read when the door refused — the list has not changed', async () => {
     const store = storeOver(fake)
     await store.load()
     fake.refuseWith = new Error('There is already an agent called worker.')
-    expect(await store.create({ slug: 'worker', displayName: null, provider: null })).toBe(
+    expect(await store.create({ slug: 'worker', provider: null })).toBe(
       'There is already an agent called worker.',
     )
     expect(fake.reads).toBe(1)
@@ -218,7 +215,7 @@ describe('§1 · the refusal reaches a person as the app wrote it', () => {
     fake.refuseWith = new Error(
       `Error invoking remote method 'runtime:command': Error: ${hostSaid}`,
     )
-    expect(await store.create({ slug: 'Worker', displayName: null, provider: null })).toBe(hostSaid)
+    expect(await store.create({ slug: 'Worker', provider: null })).toBe(hostSaid)
   })
 
   it('⚑ …and the control: a sentence that was never wrapped is not trimmed', async () => {
@@ -234,7 +231,7 @@ describe('§1 · the refusal reaches a person as the app wrote it', () => {
     fake.refuseWith = new Error(
       'BroBot2 is shutting down, so createAgent was not asked of its database',
     )
-    expect(await store.create({ slug: 'worker', displayName: null, provider: null })).toBe(
+    expect(await store.create({ slug: 'worker', provider: null })).toBe(
       'BroBot2 is shutting down, so createAgent was not asked of its database',
     )
   })
@@ -424,7 +421,6 @@ describe('§3 · the identity’s default provider — every writer, measured', 
     const made = store.createAgentIdentity(
       {
         slug: DEFAULT_PROFILE_ID,
-        displayName: null,
         provider: 'claude',
       },
       { by: 'a-person' },
@@ -444,7 +440,6 @@ describe('§3 · the identity’s default provider — every writer, measured', 
     store.createAgentIdentity(
       {
         slug: DEFAULT_PROFILE_ID,
-        displayName: null,
         provider: null,
       },
       { by: 'a-person' },
@@ -456,7 +451,6 @@ describe('§3 · the identity’s default provider — every writer, measured', 
       store.createAgentIdentity(
         {
           slug: DEFAULT_PROFILE_ID,
-          displayName: null,
           provider: 'codex',
         },
         { by: 'a-person' },

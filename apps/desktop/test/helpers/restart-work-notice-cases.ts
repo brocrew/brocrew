@@ -8,6 +8,7 @@ import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
 import { createSessionStore } from '../../src/main/db/session-store'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 export function registerRestartWorkNoticeCases(world: RestartWorld): void {
   const {
@@ -138,7 +139,7 @@ export function registerRestartWorkNoticeCases(world: RestartWorld): void {
       // kept-open family: whether a process runs is never part of the row.
       // Keep this durable-state control independent of another reminder-driven turn.
       expect(
-        createSessionStore(world.db, tick)
+        createSessionStore(world.db, tick, undefined, theFirstFreeName)
           .workGivenOutBy(lead)
           .rows.find((row) => row.piece === theOpenPiece.get(children[0])),
       ).toMatchObject({ stalledBecause: 'turn_ended' })

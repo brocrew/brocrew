@@ -43,7 +43,7 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
     const { host, heldWhenTold } = aHost()
     const window = new RecordingSink('webContents:1')
     const created = await host.createAgent(
-      { slug: 'fictional-cartographer', displayName: null, provider: null },
+      { slug: 'fictional-cartographer', provider: null },
       window,
     )
     expect(created.slug).toBe('fictional-cartographer')
@@ -57,7 +57,7 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
     const { sessionId: me } = await host.createSession({ provider: 'claude' }, window)
     const outcome = await host.createAgentFor(
       me,
-      { slug: 'fictional-surveyor', displayName: null, provider: null },
+      { slug: 'fictional-surveyor', provider: null },
       { ownerId: `agent:${me}` },
       'Measure twice.',
     )
@@ -70,10 +70,10 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
   it('a name already taken is refused and writes nothing', async () => {
     const { host } = aHost()
     const window = new RecordingSink('webContents:1')
-    await host.createAgent({ slug: 'fictional-twin', displayName: null, provider: null }, window)
+    await host.createAgent({ slug: 'fictional-twin', provider: null }, window)
     const before = slugs().length
     await expect(
-      host.createAgent({ slug: 'fictional-twin', displayName: null, provider: null }, window),
+      host.createAgent({ slug: 'fictional-twin', provider: null }, window),
     ).rejects.toThrow(/already an agent called fictional-twin/)
     expect(slugs()).toHaveLength(before)
   })

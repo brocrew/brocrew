@@ -487,10 +487,7 @@ describe('the form starts on the last pick', () => {
     await aHost()
     await host.setApiKey('claude', 'fictional-key-not-real')
     store.aPersonPicked('claude:api-key', KEY, 2)
-    store.createAgentIdentity(
-      { slug: 'fern', displayName: null, provider: 'claude' },
-      { by: 'a-person' },
-    )
+    store.createAgentIdentity({ slug: 'fern', provider: 'claude' }, { by: 'a-person' })
     const parent = await host.createSession(
       {
         provider: 'claude',

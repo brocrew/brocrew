@@ -269,7 +269,7 @@ describe('§2 · standing rule 3 — the refusal, and the same gesture one lette
     await settled()
     expect(sheet.m.all('new-agent-refusal')).toHaveLength(0)
     expect(sheet.closed).toBe(1)
-    expect(answers.created).toEqual([{ slug: 'workers', displayName: null, provider: null }])
+    expect(answers.created).toEqual([{ slug: 'workers', provider: null }])
   })
 
   it('⚑ a refusal is cleared by the next keystroke, so it never describes the box as it is now', async () => {
@@ -283,10 +283,9 @@ describe('§2 · standing rule 3 — the refusal, and the same gesture one lette
     expect(sheet.m.all('new-agent-refusal')).toHaveLength(0)
   })
 
-  it('⛔ the two optional facts cross the wire as the person set them, and no role is asked', async () => {
+  it('⛔ the optional fact crosses the wire as the person set it, and no role is asked', async () => {
     const sheet = await openSheet()
     await type(sheet.m, 'new-agent-slug', 'archivist')
-    await type(sheet.m, 'new-agent-name', 'The Archivist')
     const provider = sheet.m.q('new-agent-provider') as HTMLSelectElement
     // ⛔ **D-014 · no roles** — the sheet that offers a provider offers no role beside it.
     expect(sheet.m.all('new-agent-role')).toHaveLength(0)
@@ -295,9 +294,7 @@ describe('§2 · standing rule 3 — the refusal, and the same gesture one lette
     await nextTick()
     sheet.m.q('new-agent-create').click()
     await settled()
-    expect(answers.created).toEqual([
-      { slug: 'archivist', displayName: 'The Archivist', provider: 'claude' },
-    ])
+    expect(answers.created).toEqual([{ slug: 'archivist', provider: 'claude' }])
   })
 })
 
@@ -312,7 +309,7 @@ describe('§3 · the fold, the alphabet, and the two names that mean something e
     expect(sheet.m.q('agent-slug-folded').textContent).toContain('worker')
     sheet.m.q('new-agent-create').click()
     await settled()
-    expect(answers.created).toEqual([{ slug: 'worker', displayName: null, provider: null }])
+    expect(answers.created).toEqual([{ slug: 'worker', provider: null }])
   })
 
   it('asks for no name: the sheet has no name box and sends none, so BroCrew picks one', async () => {
@@ -324,15 +321,6 @@ describe('§3 · the fold, the alphabet, and the two names that mean something e
     sheet.m.q('new-agent-create').click()
     await settled()
     expect(answers.created).toEqual([{ slug: 'archivist', provider: null }])
-  })
-
-  it('the empty display name says who names the agent, and BroBot keeps its own name', async () => {
-    const sheet = await openSheet()
-    const says = () => (sheet.m.q('new-agent-name') as HTMLInputElement).placeholder
-    await type(sheet.m, 'new-agent-slug', 'baker')
-    expect(says()).toBe('Blank: BroCrew picks a name')
-    await type(sheet.m, 'new-agent-slug', DEFAULT_PROFILE_ID)
-    expect(says()).toBe(DEFAULT_PROFILE_LABEL)
   })
 
   it('⚑ …and a name that needs no folding shows no such line', async () => {
