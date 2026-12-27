@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - state: files
-            ref: 39020eb0b1f271be8cc83b452711967478ed7d6c
+            ref: 9fb281eec5195565170182d4f5a73aae16cf2028
             menu: ''
             only: none
     steps:
