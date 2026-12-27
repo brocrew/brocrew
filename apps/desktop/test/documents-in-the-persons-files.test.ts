@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
@@ -371,10 +371,12 @@ describe('what was shown in a conversation', () => {
     await documents.show('site', page)
     const id = await theFirst()
     const more = write(shop, 'more.html', '<title>More</title>')
-    for (const path of [notes, program, more, join(shop, 'missing.md'), join(shop, 'missing.html')])
-      await documents.openBeside(id, path)
-    await documents.openBeside('doc_unknown', notes)
-    expect([opened, shown]).toEqual([[notes, more], [program]])
+    const missing = [join(shop, 'missing.md'), join(shop, 'missing.html')]
+    for (const path of [...missing, notes, program, more])
+      expect(documents.openBeside(id, path)).toBe(false)
+    expect(documents.openBeside('doc_unknown', notes)).toBe(false)
+    await vi.waitFor(() => expect([opened.length, shown]).toEqual([2, [program]]))
+    expect([...opened].sort()).toEqual([more, notes].sort())
   })
 
   it('opens a page in the browser, and nothing else', async () => {
@@ -466,6 +468,15 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     expect(await beside(page)).toBe('<img src="loaf.png">')
     expect(await beside(join(there, 'loaf.png'))).toBe('a loaf')
     expect(await beside(join(there, 'missing.png'))).toBeNull()
+  })
+
+  it('leave a link to another page there to the preview, and open nothing here', async () => {
+    const page = write(there, 'report.html', '<a href="week 2.html">Next week</a>')
+    await documents.show('bread', page)
+    const id = await theFirst()
+    expect(documents.openBeside(id, join(there, 'week 2.html'))).toBe(true)
+    expect(documents.openBeside(id, join(there, 'notes.md'))).toBe(false)
+    expect([opened, shown]).toEqual([[], []])
   })
 
   it('fetch the pictures of a page a few at once, so that the server turns none away', async () => {

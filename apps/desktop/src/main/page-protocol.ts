@@ -22,16 +22,24 @@ interface Pages {
   beside(document: string, path: string): Promise<Buffer | null>
 }
 
+/** What a link in a page meets where it leads to nothing. */
+const says = (words: string, status: number): Response =>
+  new Response(`<body style="margin: 24px; font: 14px system-ui">${words}</body>`, {
+    status,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', [CSP_HEADER]: AGENT_PAGE_POLICY },
+  })
+
 /** Answers from `pages`, which finds a file where the document itself is: here or on its server. */
 export function installPageProtocol(protocol: AssetProtocol, pages: () => Pages | undefined): void {
   protocol.handle(PAGE_SCHEME, async (request) => {
     const file = pageFile(request.url)
-    const bytes =
-      file &&
-      (await pages()
-        ?.beside(file.document, file.path)
-        .catch(() => null))
-    if (!file || !bytes) return new Response('File not found.', { status: 404 })
+    let bytes: Buffer | null | undefined
+    try {
+      bytes = file && (await pages()?.beside(file.document, file.path))
+    } catch {
+      return says('Server unavailable.', 503)
+    }
+    if (!file || !bytes) return says('File not found.', 404)
     const type = TYPES[extname(file.path).toLowerCase()]
     return new Response(new Uint8Array(bytes), {
       headers: {

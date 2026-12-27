@@ -1,0 +1,27 @@
+name: A saved page in its preview
+on: { push: { branches: [scratch-page-preview] } }
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: { PLAYWRIGHT_BROWSERS_PATH: '${{ github.workspace }}/.browsers', NO_COLOR: '1' }
+    strategy: { fail-fast: false, matrix: { part: [types, tests, render] } }
+    name: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - uses: ./.github/actions/setup-desktop
+      - if: matrix.part == 'types'
+        run: |
+          set +e; F=$(git diff --name-only --diff-filter=AM HEAD~1 -- apps packages | tr '\n' ' ')
+          pnpm exec prettier --write $F > /dev/null; echo "FORMAT-BEGIN"; git diff | base64 -w0; echo; echo "FORMAT-END"
+          pnpm exec eslint $F; echo "LINT $?"; pnpm run typecheck 2>&1 | grep -E 'error' | head -40; echo "TYPES ${PIPESTATUS[0]}"
+      - if: matrix.part == 'tests'
+        run: |
+          set +e; pnpm --filter @brobot2/desktop exec playwright install chromium > /dev/null
+          pnpm exec vitest run --project desktop $(git diff --name-only --diff-filter=AM HEAD~1 -- apps/desktop/test | grep -v /dom/ | grep 'test.ts$') apps/desktop/test/window-navigation.test.ts apps/desktop/test/the-pdf-frame apps/desktop/test/documents apps/desktop/test/asset-protocol.test.ts 2>&1 | grep -vE '^ +✓|stdout' | tail -80
+          pnpm exec vitest run --project dom $(git diff --name-only --diff-filter=AM HEAD~1 -- apps/desktop/test/dom) apps/desktop/test/dom/documents-hold-what-agents-produce.dom.test.ts apps/desktop/test/dom/a-kept-picture apps/desktop/test/dom/a-press-that-opens-the-document-it-names.dom.test.ts apps/desktop/test/dom/the-persons-documents.dom.test.ts apps/desktop/test/dom/the-viewer apps/desktop/test/dom/a-text-file-opens apps/desktop/test/dom/a-shown-file --maxWorkers=2 2>&1 | grep -vE '^ +✓|stdout' | tail -120
+      - if: matrix.part == 'render'
+        run: |
+          set +e; pnpm exec vitest run --project desktop apps/desktop/test/*render.test.ts apps/desktop/test/a-time*.test.ts 2>&1 | grep -vE '^ +✓|stdout' | tail -60

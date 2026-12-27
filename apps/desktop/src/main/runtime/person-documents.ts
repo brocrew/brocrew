@@ -409,12 +409,13 @@ export class PersonDocuments {
 
   /**
    * A press on a link in a page of this computer: another page opens in the browser, and any other
-   * file as from a path in a message.
+   * file as from a path in a message. True for a page on a server, which only the preview can show.
    */
-  async openBeside(id: string, path: string): Promise<void> {
-    if (this.one(id)?.server !== null) return
-    if (formOfName(basename(path)) === 'page') await this.openPage(path)
-    else await openMessagePath(path, null, THIS_COMPUTER, this.over)
+  openBeside(id: string, path: string): boolean {
+    const isPage = formOfName(basename(path)) === 'page'
+    if (this.one(id)?.server !== null) return isPage
+    void (isPage ? this.openPage(path) : openMessagePath(path, null, THIS_COMPUTER, this.over))
+    return false
   }
 
   /** A picture or a PDF as it is now, for a window to draw. */

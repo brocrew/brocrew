@@ -340,6 +340,7 @@ const notes = computed(() => [
          as escaped text and its script is characters on paper. -->
     <div v-if="result.ok && result.text !== null" class="stage">
       <DocumentBody
+        :key="result.resourceId"
         :source="result.text"
         :filename="result.name"
         :source-only="result.form !== 'markdown'"
