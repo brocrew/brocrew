@@ -22,8 +22,8 @@ import SheetEntry from './SheetEntry.vue'
  * what is due and upcoming, the other what was delivered. Upcoming rows can be cancelled, and a
  * reminder for the person stays under Due until they dismiss it.
  */
-const props = defineProps<{ nativeDestination?: DesktopAttentionTarget | null }>()
-const emit = defineEmits<{ nativeDestinationOpened: [] }>()
+const props = defineProps<{ nativeDestination?: readonly DesktopAttentionTarget[] }>()
+const emit = defineEmits<{ nativeDestinationOpened: []; nativeDestinationMissed: [] }>()
 const work = useScheduledWork()
 const now = useMinuteClock()
 const sections = computed(() => scheduledSections(work.rows.value ?? []))
@@ -55,22 +55,25 @@ function rowsOf(key: ScheduledSection, entries: readonly ScheduledEntry[]) {
 const busy = ref(new Set<string>())
 const opened = ref<{ entry: ScheduledEntry; section: ScheduledSection } | null>(null)
 function openDueDestination(): void {
-  const target = props.nativeDestination
-  if (target?.kind !== 'reminder') return
-  const entry = sections.value.due.find(
-    ({ row, dueAt }) => row.id === target.id && dueAt === target.dueAt,
-  )
-  if (entry === undefined) return
+  const targets = props.nativeDestination?.filter((target) => target.kind === 'reminder') ?? []
+  if (targets.length === 0) return
+  const entry = targets.flatMap((target) =>
+    sections.value.due.filter(({ row, dueAt }) => row.id === target.id && dueAt === target.dueAt),
+  )[0]
+  if (entry === undefined) {
+    emit('nativeDestinationMissed')
+    return
+  }
   tab.value = 'open'
   opened.value = { entry, section: 'due' }
   emit('nativeDestinationOpened')
 }
 watch(
   () => props.nativeDestination,
-  async (target) => {
-    if (target?.kind !== 'reminder') return
-    await work.refresh()
-    if (props.nativeDestination === target) openDueDestination()
+  async (targets) => {
+    if (!targets?.some((target) => target.kind === 'reminder')) return
+    const current = await work.refresh()
+    if (current && props.nativeDestination === targets) openDueDestination()
   },
   { immediate: true },
 )

@@ -1,4 +1,4 @@
-import { findDesktopAttentionDestination } from '../src/main/desktop-attention-destination'
+import { findDesktopAttentionDestinations } from '../src/main/desktop-attention-destination'
 import { combinedPersonsQueue } from './helpers/combined-persons-queue'
 import { permissionDecisionRow, routedPermission } from './helpers/queue-fixtures'
 import { routedLedgerWalk } from './helpers/routed-ledger-walk'
@@ -216,26 +216,42 @@ test('a click uses a fresh queue when the banner snapshot still contains an answ
   const second = item('second', 'approval')
   attention.updateRequests([first, second])
   // The first decision was answered, but the next scheduled count has not arrived.
-  const stillWaiting = permissionDecisionRow(
-    routedPermission(second.conversation, second.id, 1000, 'parent'),
-    (id) => id,
-  )
+  const decision = (target: DesktopAttentionTarget) =>
+    permissionDecisionRow(
+      routedPermission(target.conversation, target.id, 1000, 'parent'),
+      (id) => id,
+    )
   const absent = async () => null
+  const queue = (target: DesktopAttentionTarget) =>
+    combinedPersonsQueue({
+      questionsForAPerson: absent,
+      decisionsForAPerson: async () => routedLedgerWalk([decision(target)]),
+      stalledWorkForAPerson: absent,
+      stoppedWorkForAPerson: absent,
+      workIncidentsForAPerson: absent,
+      instructionAsksForAPerson: absent,
+      mcpServerRequestsForAPerson: absent,
+    })
+  const overtaken = await queue(first)
   const host = {
-    personsQueue: () =>
-      combinedPersonsQueue({
-        questionsForAPerson: absent,
-        decisionsForAPerson: async () => routedLedgerWalk([stillWaiting]),
-        stalledWorkForAPerson: absent,
-        stoppedWorkForAPerson: absent,
-        workIncidentsForAPerson: absent,
-        instructionAsksForAPerson: absent,
-        mcpServerRequestsForAPerson: absent,
-      }),
+    personsQueue: vi
+      .fn()
+      .mockResolvedValueOnce({
+        ...overtaken,
+        published: {
+          ...overtaken.published,
+          covers: {
+            ...overtaken.published.covers,
+            decisions: { ...overtaken.published.covers.decisions, behind: true },
+          },
+        },
+      })
+      .mockImplementationOnce(() => queue(second)),
     readScheduledWork: () => [],
   }
   click()
   expect(open).toHaveBeenCalledExactlyOnceWith([first, second])
   const candidates = open.mock.lastCall?.[0] as DesktopAttentionTarget[]
-  await expect(findDesktopAttentionDestination(host, candidates)).resolves.toEqual(second)
+  await expect(findDesktopAttentionDestinations(host, candidates)).resolves.toEqual([second])
+  expect(host.personsQueue).toHaveBeenCalledTimes(2)
 })

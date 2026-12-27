@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { createAppWindows } from './app-window'
 import { bringBackTheWindow } from './window-comes-back'
 import { DesktopAttention } from './desktop-attention'
-import { findDesktopAttentionDestination } from './desktop-attention-destination'
+import { findDesktopAttentionDestinations } from './desktop-attention-destination'
 import {
   CLAIM_DESKTOP_REMINDER,
   OPEN_DESKTOP_ATTENTION,
@@ -40,7 +40,7 @@ export interface AttentionDriver {
 }
 
 let driver: AttentionDriver | null = null
-const destinations = new WeakMap<Electron.WebContents, DesktopAttentionTarget>()
+const destinations = new WeakMap<Electron.WebContents, readonly DesktopAttentionTarget[]>()
 
 export function attentionCounted(
   count: number,
@@ -94,9 +94,9 @@ export function startAttentionSignals(
       ? null
       : {
           host,
-          open: (target) =>
+          open: (targets) =>
             openDesktopAttention(
-              target,
+              targets,
               (window) => windows.isSetupWindow(window.webContents),
               windows.createWindow,
             ),
@@ -116,7 +116,10 @@ function driveAttentionSignals(
     read(): boolean
     write(signals: boolean): void
   },
-  desktop: { host: AttentionHost; open: (target: DesktopAttentionTarget) => void } | null,
+  desktop: {
+    host: AttentionHost
+    open: (targets: readonly DesktopAttentionTarget[]) => void
+  } | null,
 ): AttentionDriver {
   const windows = (): BrowserWindow[] =>
     BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
@@ -194,9 +197,9 @@ function driveAttentionSignals(
             return () => notice.close()
           },
           open(targets) {
-            void findDesktopAttentionDestination(desktop.host, targets)
-              .then((target) => {
-                if (target !== undefined) desktop.open(target)
+            void findDesktopAttentionDestinations(desktop.host, targets)
+              .then((confirmed) => {
+                if (confirmed.length > 0) desktop.open(confirmed)
               })
               .catch(() => console.warn('Could not open the item from a desktop notification.'))
           },
@@ -273,7 +276,7 @@ function withNativeAttention(run: () => void): void {
 }
 
 function openDesktopAttention(
-  target: DesktopAttentionTarget,
+  targets: readonly DesktopAttentionTarget[],
   owns: (window: BrowserWindow) => boolean,
   create: () => void,
 ): void {
@@ -286,6 +289,6 @@ function openDesktopAttention(
   window.show()
   window.focus()
   const contents = window.webContents
-  destinations.set(contents, target)
+  destinations.set(contents, targets)
   contents.send(OPEN_DESKTOP_ATTENTION)
 }
