@@ -21,8 +21,11 @@ const drawnOrder = (m: Mounted): string[] =>
     .sort(([, a], [, b]) => a - b)
     .map(([id]) => id)
 
-async function drawn(rows: ForestNode[], current?: string) {
-  const view = shallowRef(viewOf(rows))
+/** What the left menu says of each conversation, its title with it. */
+type Said = Parameters<typeof viewOf>[2]
+
+async function drawn(rows: ForestNode[], current?: string, said?: Said) {
+  const view = shallowRef(viewOf(rows, null, said))
   const m = mount(
     defineComponent({ setup: () => () => h(TeamForest, { view: view.value, current }) }),
     {},
@@ -34,8 +37,8 @@ async function drawn(rows: ForestNode[], current?: string) {
   await calm()
   return {
     m,
-    now: async (next: ForestNode[]) => {
-      view.value = viewOf(next)
+    now: async (next: ForestNode[], said?: Said) => {
+      view.value = viewOf(next, null, said)
       await nextTick()
       await calm()
     },
@@ -64,6 +67,17 @@ it('keeps the cards that stay, and draws only the new one', async () => {
   await now(rows)
   expect(m.all('forest-row-third')).toHaveLength(0)
   expect(m.host.querySelectorAll('.vue-flow__edge')).toHaveLength(2)
+})
+
+it('says a line by the name its conversation has now, on the line already drawn', async () => {
+  const rows = [card('root', null, 1), card('first', 'root', 2)]
+  const called = (title: string) => new Map([['first', { facets: {}, word: 'idle', title }]])
+  const { m, now } = await drawn(rows, undefined, called('Plan the garden'))
+  const line = m.host.querySelector('.vue-flow__edge')!
+  expect(line.getAttribute('aria-label')).toBe('root called Plan the garden')
+  await now(rows, called('Order the seeds'))
+  expect(m.host.querySelector('.vue-flow__edge')).toBe(line)
+  expect(line.getAttribute('aria-label')).toBe('root called Order the seeds')
 })
 
 /** The card a person who is looking at the middle of the view sees. */

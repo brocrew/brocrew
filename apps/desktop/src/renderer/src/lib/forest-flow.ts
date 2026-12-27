@@ -59,8 +59,12 @@ export function keepFlowInStep(
     const fresh: Edge[] = []
     for (const edge of now) {
       const drawn = flow.findEdge(edge.id)
-      if (drawn === undefined || drawn.source !== edge.source) fresh.push(edge)
-      else if (drawn.animated !== edge.animated) drawn.animated = edge.animated
+      if (drawn === undefined || drawn.source !== edge.source) {
+        fresh.push(edge)
+        continue
+      }
+      if (drawn.animated !== edge.animated) drawn.animated = edge.animated
+      if (drawn.ariaLabel !== edge.ariaLabel) drawn.ariaLabel = edge.ariaLabel
     }
     if (fresh.length === 0 && flow.edges.value.length === now.length) return
     const again = new Set(fresh.map(({ id }) => id))
