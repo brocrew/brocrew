@@ -1,3 +1,4 @@
+import type { ScheduledOccurrence } from '../../shared/scheduled-work-contract'
 import type { DesktopAttentionTarget } from '../../shared/desktop-attention'
 import type { WaitingCountBridge } from '../../shared/attention-signals'
 import type { LoggingClient } from '../../shared/logging'
@@ -113,6 +114,7 @@ declare global {
        * `{ handed } | { refusal }` a drop gets.
        */
       pasteImage: (input?: { cwd?: string }) => Promise<DroppedPathVerdict>
+      claimDesktopReminderToast: (occurrence: ScheduledOccurrence) => Promise<boolean>
       onDesktopAttention: (listener: (target: DesktopAttentionTarget) => void) => () => void
       onNavigate: (listener: (direction: 'back' | 'forward') => void) => () => void
       /**
