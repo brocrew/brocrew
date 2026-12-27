@@ -39,11 +39,7 @@ function piecesUnder(store: Store, parent: string, unread: RowsUnread): readonly
 }
 
 /** One level of given work; waits are looked up only for the rows of the page. */
-export function readWorkUnder(
-  store: Store,
-  asked: WorkUnderAsked,
-  unread: RowsUnread,
-): WorkUnder {
+export function readWorkUnder(store: Store, asked: WorkUnderAsked, unread: RowsUnread): WorkUnder {
   const level =
     asked.level === 'under'
       ? piecesUnder(store, asked.of, unread)
