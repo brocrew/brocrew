@@ -669,6 +669,11 @@ const panelToggleName = computed(() =>
     row-gap: var(--border-width);
   }
 
+  /* The empty standing slot has no text baseline after a disconnection. */
+  .session-header.has-conversation:not(.compact) .agent-standing {
+    align-self: center;
+  }
+
   /* Reserve the retry button's line while the server is connected or checking. */
   .session-header.has-conversation:not(.compact) > .header-state.single {
     min-block-size: var(--space-12);
