@@ -114,18 +114,18 @@ describe('Recent activity', () => {
 
   it('a window read whole with nothing in it says so, and offers a longer window', () => {
     const { m } = page(reading([]))
-    expect(m.q('activity-empty').textContent).toContain(
-      'No tasks between agents in the last 12 hours.',
-    )
+    expect(m.q('activity-empty').textContent).toContain('No tasks in the last 12 hours.')
     expect(m.q('activity-empty').textContent).toContain('Try a longer time window.')
+    // An answer in a conversation is not among them, so the page names what it lists.
+    expect(m.q('recent-activity').textContent).toContain(
+      'Tasks your agents started, finished or stopped.',
+    )
     expect(m.all('activity-not-read')).toHaveLength(0)
   })
 
   it('offers no longer window when the longest one is chosen', () => {
     const { m } = page(reading([]), true, 7 * 24 * 3_600_000)
-    expect(m.q('activity-empty').textContent?.trim()).toBe(
-      'No tasks between agents in the last 7 days.',
-    )
+    expect(m.q('activity-empty').textContent?.trim()).toBe('No tasks in the last 7 days.')
   })
 
   it('a list longer than the page scrolls, down to its last line', () => {
