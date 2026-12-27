@@ -808,6 +808,17 @@ it.each([true, false])(
 )
 
 it.each([true, false])(
+  'a reopened conversation is told its folder as it was given (app host: %s)',
+  async (onTheAppsMachine) => {
+    const standIn = new StandIn()
+    const options = { cwd: '/as/given', providerHome: '/homes/claude' }
+    const handle = await throughTheLink(standIn, onTheAppsMachine).resume(REF, options)
+    expect(standIn.launched).toMatchObject({ cwd: '/as/given' })
+    await handle.close()
+  },
+)
+
+it.each([true, false])(
   'asks the app whether it keeps a notice, from a host on its machine or on a server (app host: %s)',
   async (onTheAppsMachine) => {
     const standIn = new StandIn()
