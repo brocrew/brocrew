@@ -997,6 +997,7 @@ describe('a web link in a message shows its text, then Copy and Open', () => {
   it('opens the address from its text, with a click or Enter', async () => {
     installMain()
     const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    opened.mockClear()
     const { view } = await transcript([said(`Read [the **guide**](${url}).`)])
     const text = view.q('message-link-text')
     text.querySelector('strong')!.click()
