@@ -1,0 +1,34 @@
+import type { WorkGivenOut } from './task-contracts'
+
+/** How many pieces one page of a level holds at most. */
+export const WORK_UNDER_PAGE = 100
+
+/** One page of the pieces given straight under a piece, newest first: the open ones, or the ended. */
+export interface WorkUnderAsked {
+  readonly piece: string
+  readonly list: 'open' | 'ended'
+  /** The `next` of the page before; the first page without it. */
+  readonly before?: number
+  readonly limit: number
+}
+
+export interface WorkUnderRow extends WorkGivenOut {
+  /** The conversation that holds the piece. */
+  readonly holder: string
+  /** How many pieces were given straight under this one. */
+  readonly under: number
+}
+
+export interface WorkUnder {
+  readonly rows: readonly WorkUnderRow[]
+  /** Where the next page starts, or null after the last. */
+  readonly next: number | null
+  /** Of the whole level, not of this page. */
+  readonly open: number
+  readonly ended: number
+  /**
+   * Pieces of the level whose state could not be read. They are in no list and in neither count, so
+   * a level that has some says "at least".
+   */
+  readonly unread: number
+}
