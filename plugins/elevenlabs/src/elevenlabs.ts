@@ -17,7 +17,7 @@ export class RefusedKey extends SpeechError {
 }
 
 /** The key permissions this plugin uses, by the names ElevenLabs gives them. */
-export const PERMISSIONS = ['text_to_speech', 'voices_read', 'user_read'] as const
+export const PERMISSIONS = ['text_to_speech', 'voices_read', 'user_read', 'speech_to_text'] as const
 export class MissingPermission extends SpeechError {
   constructor(readonly permission?: string) {
     super(
@@ -25,6 +25,24 @@ export class MissingPermission extends SpeechError {
         ? `ElevenLabs refused this key: it is missing the ${permission} permission.`
         : 'ElevenLabs refused this key: a permission is missing.',
     )
+  }
+}
+export class OutOfCredits extends SpeechError {
+  constructor() {
+    super(
+      'The ElevenLabs credits are used up.',
+      'The person can add credits in their ElevenLabs account.',
+    )
+  }
+}
+export class Unreachable extends SpeechError {
+  constructor() {
+    super('Could not reach ElevenLabs. Try again.')
+  }
+}
+export class TooSlow extends SpeechError {
+  constructor() {
+    super('ElevenLabs took too long to answer.')
   }
 }
 /** What a refusal by ElevenLabs means. Its names: elevenlabs.io/docs/eleven-api/resources/errors, and `status` before those. */
@@ -42,11 +60,7 @@ function refusedBy(status: number, text: string, speaking: boolean): SpeechError
     const named = /permission\s+([a-z_]+)/.exec(String(detail.message ?? ''))?.[1]
     return new MissingPermission(PERMISSIONS.find((one) => one === named))
   }
-  if (says('insufficient_credits', 'quota_exceeded'))
-    return new SpeechError(
-      'The ElevenLabs credits are used up.',
-      'The person can add credits in their ElevenLabs account.',
-    )
+  if (says('insufficient_credits', 'quota_exceeded')) return new OutOfCredits()
   if (status === 401 || (!speaking && status === 403)) return new RefusedKey()
   if (speaking && status === 404)
     return new SpeechError(
@@ -96,30 +110,39 @@ async function head(response: Response, limit = 2000) {
   return Buffer.concat(chunks).subarray(0, limit).toString('utf8')
 }
 
-export function elevenLabs(base = 'https://api.elevenlabs.io', request = fetch) {
+/** How long one recording may take to become text. The app waits longer than this. */
+const TRANSCRIBE_MS = 5 * 60_000
+
+export function elevenLabs(
+  base = 'https://api.elevenlabs.io',
+  request = fetch,
+  transcribeMs = TRANSCRIBE_MS,
+) {
   async function call(
     route: string,
     key: string,
     signal: AbortSignal,
-    body?: { text: string; voice_settings?: { speed: number } },
+    body?: { type: string; data: string | ArrayBuffer },
+    deadline = AbortSignal.timeout(45_000),
   ): Promise<Response> {
     try {
       const response = await request(new URL(route, base), {
         method: body ? 'POST' : 'GET',
         headers: {
           'xi-api-key': key,
-          ...(body && { 'content-type': 'application/json' }),
+          ...(body && { 'content-type': body.type }),
         },
-        body: body && JSON.stringify(body),
+        body: body?.data,
         redirect: 'error',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
+        signal: AbortSignal.any([signal, deadline]),
       })
       if (response.ok) return response
       // A refusal gives its reason at the start; a long body is never read.
-      throw refusedBy(response.status, await head(response), body !== undefined)
+      const speaking = route.startsWith('/v1/text-to-speech/')
+      throw refusedBy(response.status, await head(response), speaking)
     } catch (error) {
       if (error instanceof SpeechError) throw error
-      throw new SpeechError('Could not reach ElevenLabs. Try again.')
+      throw new Unreachable()
     }
   }
 
@@ -176,12 +199,44 @@ export function elevenLabs(base = 'https://api.elevenlabs.io', request = fetch) 
         throw new SpeechError('ElevenLabs could not list the voices.')
       }
     },
+    /** The words in a WebM recording, in whatever language they were spoken. */
+    async transcribe(key: string, recording: Blob, signal: AbortSignal) {
+      const form = new FormData()
+      form.set('model_id', 'scribe_v2')
+      // No "(laughter)" or "(background noise)" in somebody's message.
+      form.set('tag_audio_events', 'false')
+      form.set('file', recording, 'recording.webm')
+      const deadline = AbortSignal.timeout(transcribeMs)
+      try {
+        // Sent as one block: a fetch that fails while it streams a form throws an error nothing
+        // can catch (ReadableStream is already closed), which would stop the plugin.
+        const encoded = new Response(form)
+        const body = {
+          type: encoded.headers.get('content-type')!,
+          data: await encoded.arrayBuffer(),
+        }
+        const response = await call('/v1/speech-to-text', key, signal, body, deadline)
+        const { text } = (await response.json()) as { text?: unknown }
+        if (typeof text !== 'string') throw new SpeechError('No text in the answer.')
+        return text.trim()
+      } catch (error) {
+        if (deadline.aborted) throw new TooSlow()
+        if (error instanceof SpeechError) throw error
+        throw new Unreachable()
+      }
+    },
     async make(key: string, voiceId: string, text: string, signal: AbortSignal, speed?: number) {
       const response = await call(
         '/v1/text-to-speech/' + encodeURIComponent(voiceId) + '?output_format=mp3_44100_128',
         key,
         signal,
-        { text, ...(speed !== undefined && { voice_settings: { speed } }) },
+        {
+          type: 'application/json',
+          data: JSON.stringify({
+            text,
+            ...(speed !== undefined && { voice_settings: { speed } }),
+          }),
+        },
       )
       try {
         return Buffer.from(await response.arrayBuffer())

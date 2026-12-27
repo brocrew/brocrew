@@ -45,6 +45,9 @@ export async function fakeProvider() {
   const lists: Array<{ search: string | null; page: string | null }> = []
   const syntheses: Array<{ voice: string; text: string; speed?: number }> = []
   const holds = new Map<string, Promise<void>>()
+  const recordings: Array<{ model: unknown; events: unknown; name: string; bytes: string }> = []
+  let heard = ' What was said. '
+  let silent = false
   let listHold: { key: string; promise: Promise<void> } | undefined
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, 'http://fixture.invalid')
@@ -55,13 +58,15 @@ export async function fakeProvider() {
     if (!allowKey || ![KEY, OTHER_KEY].includes(String(req.headers['xi-api-key'])))
       return json(401, { detail: { message: KEY } })
     if (refusal) return json(refusal.status, { detail: refusal.detail })
-    const needs = url.pathname.startsWith('/v1/text-to-speech/')
-      ? 'text_to_speech'
-      : url.pathname === '/v1/user/subscription'
-        ? 'user_read'
-        : url.pathname === '/v2/voices'
-          ? 'voices_read'
-          : undefined
+    const needs = url.pathname.startsWith('/v1/speech-to-text')
+      ? 'speech_to_text'
+      : url.pathname.startsWith('/v1/text-to-speech/')
+        ? 'text_to_speech'
+        : url.pathname === '/v1/user/subscription'
+          ? 'user_read'
+          : url.pathname === '/v2/voices'
+            ? 'voices_read'
+            : undefined
     if (needs && revoked.has(needs))
       return json(401, {
         detail: {
@@ -95,6 +100,23 @@ export async function fakeProvider() {
         next_page_token: more ? (start === 0 ? 'second' : String(start + 2)) : null,
       })
     }
+    if (url.pathname === '/v1/speech-to-text') {
+      const sent = []
+      for await (const chunk of req) sent.push(chunk)
+      const form = await new Response(Buffer.concat(sent), {
+        headers: { 'content-type': req.headers['content-type']! },
+      }).formData()
+      const file = form.get('file') as File
+      recordings.push({
+        model: form.get('model_id'),
+        events: form.get('tag_audio_events'),
+        name: file.name,
+        bytes: await file.text(),
+      })
+      // A request never answered ends when the plugin drops it.
+      if (silent) return void res.once('close', () => (recordings.at(-1)!.bytes = 'dropped'))
+      return json(200, { language_code: 'en', text: heard, words: [] })
+    }
     const voice = decodeURIComponent(url.pathname.split('/').at(-1)!)
     if (req.method !== 'POST' || url.searchParams.get('output_format') !== 'mp3_44100_128')
       return json(400, {})
@@ -112,7 +134,13 @@ export async function fakeProvider() {
     res.end('fake-mp3:' + text)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  cleanup.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  cleanup.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve())
+        server.closeAllConnections()
+      }),
+  )
   return {
     baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     displayed,
@@ -120,6 +148,9 @@ export async function fakeProvider() {
     answered,
     lists,
     syntheses,
+    recordings,
+    hears: (text: string) => (heard = text),
+    neverAnswers: () => (silent = true),
     deny: () => (allowKey = false),
     /** Every answer from here on is this refusal, with a message that must never be passed on. */
     refuseWith: (status: number, code: string, legacy = code) =>
@@ -149,6 +180,7 @@ export async function boot({
   withKey = true,
   spareMs,
   progressMs,
+  transcribeMs,
 }: {
   home?: string
   provider?: Awaited<ReturnType<typeof fakeProvider>>
@@ -156,6 +188,7 @@ export async function boot({
   withKey?: boolean
   spareMs?: number
   progressMs?: number
+  transcribeMs?: number
 } = {}) {
   provider ??= await fakeProvider()
   const logs: string[] = []
@@ -169,6 +202,7 @@ export async function boot({
       openBrowser: async (url) => void opened.push(url),
       spareMs,
       progressMs,
+      transcribeMs,
     },
   )
   const url = `http://127.0.0.1:${(app.httpServer.address() as AddressInfo).port}`
@@ -242,6 +276,7 @@ export async function boot({
   if (withKey) expect((await apply({ action: 'save-key', key: KEY })).status).toBe(200)
   return {
     home,
+    url,
     provider,
     logs,
     opened,

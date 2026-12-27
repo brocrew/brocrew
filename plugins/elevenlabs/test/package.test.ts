@@ -134,7 +134,7 @@ it('shows the plan and characters used, and names a missing permission wherever 
     keyResult: 'works',
     balance: { plan: 'creator', used: 1234, limit: 100000 },
     balanceNote: null,
-    permissions: ['text_to_speech', 'voices_read', 'user_read'],
+    permissions: ['text_to_speech', 'voices_read', 'user_read', 'speech_to_text'],
   })
 
   f.provider.revoke('user_read')

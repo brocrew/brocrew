@@ -51,6 +51,8 @@ export function speechService(
   return {
     check: (signal: AbortSignal) => api.check(key(), signalFor(signal)),
     balance: (signal: AbortSignal) => api.subscription(key(), signalFor(signal)),
+    transcribe: (recording: Blob, signal: AbortSignal) =>
+      api.transcribe(key(), recording, signalFor(signal)),
     /** The settings page's sample: it answers once the speech is in line, without waiting for it. */
     async preview(voiceId: string, text: string, signal: AbortSignal) {
       const { ahead } = await make(voiceId, text, signal)

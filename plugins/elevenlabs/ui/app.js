@@ -116,7 +116,7 @@ async function refresh() {
         ? 'The balance could not be read. Try again.'
         : ''
   element('key-permissions').textContent =
-    `Key permissions used: ${view.permissions.join(', ')} (user_read is for the balance).`
+    `Key permissions used: ${view.permissions.join(', ')} (user_read is for the balance, speech_to_text for dictation).`
   element('intro-enabled').checked = view.intro.enabled
   element('intro-template').value = view.intro.template
   element('intro-template').required = view.intro.enabled

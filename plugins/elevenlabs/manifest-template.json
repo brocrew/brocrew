@@ -170,7 +170,7 @@
       },
       {
         "id": "privacy",
-        "text": "Text agents send goes to ElevenLabs. Speech uses your ElevenLabs credits."
+        "text": "Text agents send and recordings you dictate go to ElevenLabs, using your credits."
       },
       {
         "id": "key",
@@ -287,17 +287,27 @@
       {
         "id": "unavailable",
         "text": "Plugin unavailable. Try again."
+      },
+      {
+        "id": "dictation-note",
+        "text": "Recordings go to your ElevenLabs account, which keeps them and the text by default."
       }
     ]
   },
   "permissions": {
-    "description": "Text agents send goes to ElevenLabs to make speech. Speech uses your ElevenLabs credits and plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
+    "description": "Text agents send goes to ElevenLabs to make speech, and recordings you dictate go there to become text. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
     "resources": [
       {
         "id": "elevenlabs",
         "label": "Voice list and speech on your ElevenLabs account",
         "read": true,
         "write": true
+      },
+      {
+        "id": "dictation",
+        "label": "Recordings you dictate, sent to ElevenLabs",
+        "read": true,
+        "write": false
       }
     ]
   },
@@ -310,5 +320,13 @@
     "kind": "node",
     "entry": "server.mjs"
   },
-  "hooks": []
+  "hooks": [
+    {
+      "id": "dictation",
+      "kind": "speech.transcribe",
+      "api": 1,
+      "optional": true,
+      "inputs": ["audio"]
+    }
+  ]
 }

@@ -1,6 +1,15 @@
+import { openAsBlob } from 'node:fs'
 import type { Express } from 'express'
 import type { Logger } from '../../shared/logger.js'
-import { MissingPermission, PERMISSIONS, RefusedKey, SpeechError } from './elevenlabs.js'
+import {
+  MissingPermission,
+  OutOfCredits,
+  PERMISSIONS,
+  RefusedKey,
+  SpeechError,
+  TooSlow,
+  Unreachable,
+} from './elevenlabs.js'
 import type { speechService } from './speech.js'
 import type { voiceStore } from './state.js'
 
@@ -9,6 +18,19 @@ const nonBlank = (value: unknown): value is string =>
 
 /** ElevenLabs' own page for keys, as its quickstart links it. */
 export const KEYS_PAGE = 'https://elevenlabs.io/app/api/api-keys'
+
+const NO_KEY = 'Add your ElevenLabs key in Settings → Plugins.'
+/** Why dictation failed, said to the person who dictated; the app shows it as it is. */
+function dictationFailure(error: unknown) {
+  if (error instanceof MissingPermission) return 'Add Speech to Text to your ElevenLabs key.'
+  if (error instanceof RefusedKey)
+    return 'ElevenLabs refused your key. Check it in Settings → Plugins.'
+  if (error instanceof OutOfCredits) return 'Your ElevenLabs credits are used up.'
+  if (error instanceof Unreachable)
+    return "Couldn't reach ElevenLabs. Check your internet connection."
+  if (error instanceof TooSlow) return 'ElevenLabs took too long to answer.'
+  return "ElevenLabs couldn't turn this recording into text."
+}
 
 export function registerAdminRoutes(
   app: Express,
@@ -146,6 +168,22 @@ export function registerAdminRoutes(
       res.json(body)
     } catch {
       res.status(500).json({ error: 'unavailable' })
+    }
+  })
+  app.post('/v1/transcribe', async (req, res) => {
+    const request = new AbortController()
+    res.once('close', () => request.abort())
+    if (!store.key()) return res.status(409).json({ error: NO_KEY })
+    let recording: Blob
+    try {
+      recording = await openAsBlob(req.body?.file, { type: 'audio/webm' })
+    } catch {
+      return res.status(400).json({ error: "Couldn't read the recording." })
+    }
+    try {
+      return res.json({ text: await speech.transcribe(recording, request.signal) })
+    } catch (error) {
+      return res.status(502).json({ error: dictationFailure(error) })
     }
   })
   app.post('/v1/configuration', async (req, res) => {
