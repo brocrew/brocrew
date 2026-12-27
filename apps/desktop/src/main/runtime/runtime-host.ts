@@ -390,6 +390,7 @@ import {
   type RevealResult,
   type MessagePath,
   type MessagePathAsk,
+  type MessagePathPress,
   type MessagePathTarget,
   type OpenMessagePathResult,
   type ConfigFileResult,
@@ -1141,6 +1142,7 @@ export class RuntimeHost implements LiveHost {
       (row) => this.providerHomeFor(row),
       (sessionId) => this.runsOnAServer(sessionId),
       (sender, paths) => this.giveWorkDoors.prepareFilesForSend(sender, paths),
+      this.personDocuments,
     )
     this.signInReopens = new ReopenQueue(deps.mainThreadWork)
     if (deps.mainThreadWork !== undefined) {
@@ -6384,7 +6386,7 @@ export class RuntimeHost implements LiveHost {
     return this.locationAccess.resolveMessagePaths(ask)
   }
 
-  openMessagePath(target: MessagePathTarget): Promise<OpenMessagePathResult> {
+  openMessagePath(target: MessagePathPress): Promise<OpenMessagePathResult> {
     return this.locationAccess.openMessagePath(target)
   }
 

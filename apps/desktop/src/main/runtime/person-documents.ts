@@ -2,7 +2,7 @@ import { realpath } from 'node:fs/promises'
 import { basename, extname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
 import { setTimeout as after } from 'node:timers/promises'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { formOfName } from '../../shared/documents'
+import { formOfName, hasPreview } from '../../shared/documents'
 import { libraryMatches, libraryWords } from '../../shared/files-library'
 import type {
   DocumentOpened,
@@ -86,20 +86,13 @@ const isFolder = ({ path, server }: ItsPlace): boolean => path.endsWith(server =
 /** A Mac's program is a folder, and stands as the file a person takes it for. */
 const PROGRAM = /\.app$/i
 
-/** Other files a window shows as text, by their name. */
-const TEXT = /\.(txt|log|csv|tsv|jsonl?|ya?ml|toml|xml)$/i
-
 /** What a document is by its place, and what a press on it does. */
 function whatItIs(place: ItsPlace) {
   const name = nameOf(place)
   const form: PersonDocumentForm =
     isFolder(place) && !PROGRAM.test(name) ? 'folder' : formOfName(name)
   const opens: DocumentOpens =
-    form !== 'folder' && (form !== 'file' || TEXT.test(name))
-      ? 'preview'
-      : place.server === null
-        ? 'folder'
-        : 'nowhere'
+    form !== 'folder' && hasPreview(name) ? 'preview' : place.server === null ? 'folder' : 'nowhere'
   return { name, path: place.path, form, opens, server: place.server?.name ?? null }
 }
 
@@ -353,7 +346,33 @@ export class PersonDocuments {
     }
   }
 
+  /** Files a person pressed by name in a message: read as the documents are, and in no list. */
+  private readonly named = new Map<string, Placed>()
+
+  /**
+   * The id a window's panel reads a file of this computer by, or null for one it has no preview of or
+   * that is too large for it. One that was shown goes by its own. What a link leads to is judged too.
+   */
+  async forThePanel(path: string, real: string): Promise<string | null> {
+    const found = (await documentsHere.look([path]))[0]!
+    if (!isStanding(found)) return null
+    const place = { path: found.path, server: null }
+    const { name, form, opens } = whatItIs(place)
+    const drawn = form === 'image' || form === 'pdf'
+    const most = drawn ? MOST_BYTES_A_WINDOW_DRAWS : MAX_TEXT_RESOURCE_BYTES
+    if (opens !== 'preview' || !hasPreview(basename(real)) || found.bytes > most) return null
+    const known =
+      this.at(found.path, null) ?? [...this.named.values()].find((row) => row.path === found.path)
+    if (known !== undefined) return known.id
+    const id = newDocumentId()
+    const addedAt = this.over.now()
+    this.named.set(id, { ...place, id, connection: null, title: name, about: null, addedAt })
+    return id
+  }
+
   private one(id: string): Placed | null {
+    const named = this.named.get(id)
+    if (named !== undefined) return named
     const row = this.over.store().find(id)
     if (row === undefined) return null
     const server = row.connection === null ? null : this.over.server(row.connection)
