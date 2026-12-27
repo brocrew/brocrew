@@ -5,11 +5,13 @@ import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import AgentState from '../../src/renderer/src/components/AgentState.vue'
 import ConversationTitleEditor from '../../src/renderer/src/components/ConversationTitleEditor.vue'
 import ConversationStarButton from '../../src/renderer/src/components/ConversationStarButton.vue'
+import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
+import SubAgentEntry from '../../src/renderer/src/components/SubAgentEntry.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import { provideConversationStars } from '../../src/renderer/src/composables/useConversationStars'
 import { conv, forestDrawn, viewOf } from './forest-fixture'
-import { mount, unmountAll } from './harness'
+import { META, mount, unmountAll } from './harness'
 import { memoryStorage } from './memory-storage'
 import { workerRows } from './parallel-workers-fixture'
 
@@ -150,6 +152,24 @@ describe('a conversation', () => {
     const m = mount(Host, {})
     await expect.poll(() => m.all('conversation-star').length).toBe(1)
     expect(named(m.q('conversation-star'))).toBe('Star Landing page')
+  })
+
+  it('says only the state where the header writes the name', () => {
+    const m = mount(SessionHeader, { session: META, status: 'idle', facets: { doing: 'idle' } })
+    expect(named(m.q('agent-state'))).toBe('idle')
+  })
+
+  it('says only the state on a helper’s row, whose kind is written beside it', () => {
+    const card = {
+      agentId: 'agent-1',
+      kind: 'Explore',
+      running: false,
+      outcome: 'completed' as const,
+      body: [],
+    }
+    const m = mount(SubAgentEntry, { card: card as never })
+    expect(named(m.q('agent-state'))).not.toContain('Explore')
+    expect(m.q('subagent-kind').textContent).toBe('Explore')
   })
 
   it('has its title for a heading, with renaming a button on it', () => {
