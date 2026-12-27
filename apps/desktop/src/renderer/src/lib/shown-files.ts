@@ -1,5 +1,9 @@
 import type { InjectionKey } from 'vue'
-import type { DocumentOpens, DocumentShownEvent } from '../../../shared/person-documents'
+import {
+  notFoundSays,
+  type DocumentOpens,
+  type DocumentShownEvent,
+} from '../../../shared/person-documents'
 
 /** A file, folder or web address an agent showed in one answer, with what it said of it then. */
 export type ShownFile = Omit<DocumentShownEvent, 'type'>
@@ -15,7 +19,7 @@ interface OpensHere {
 }
 
 export const SHOWN_FAILURE_SAYS: Readonly<Record<ShownFailure, string>> = {
-  gone: 'File not found. Ask the agent.',
+  gone: notFoundSays(),
   'server-unavailable': 'Server unavailable.',
   'not-readable-there': "Couldn't read this file on its server. Ask the agent.",
   failed: "Couldn't open this file.",

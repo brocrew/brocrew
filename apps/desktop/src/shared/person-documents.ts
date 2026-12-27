@@ -85,3 +85,7 @@ export type DocumentNow =
         'no-such-resource' | 'gone' | 'unreadable' | 'not-readable-there' | 'server-unavailable'
       readonly at: number
     }
+
+/** What is said of a file or folder that is not there. One the person attached has no agent to ask. */
+export const notFoundSays = (kind: 'file' | 'folder' = 'file', attached = false): string =>
+  `${kind === 'file' ? 'File' : 'Folder'} not found.${attached ? '' : ' Ask the agent.'}`
