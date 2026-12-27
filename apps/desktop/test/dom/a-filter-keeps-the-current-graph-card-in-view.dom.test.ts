@@ -6,7 +6,7 @@ import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import type { ForestView } from '../../src/renderer/src/lib/the-forest'
 import type { ForestWindow } from '../../src/shared/the-whole-forest'
 import { drawnReady } from './drawn'
-import { conv, forestDrawn, readingOf, viewOf } from './forest-fixture'
+import { conv, forestDrawn, hand, readingOf, viewOf } from './forest-fixture'
 import { mount, unmountAll, type Mounted } from './harness'
 
 afterEach(unmountAll)
@@ -15,12 +15,19 @@ const upTo = (count: number, from = 0) => Array.from({ length: count }, (_, i) =
 
 /**
  * A root with these numbered children, as one time filter answers it, and a line of four more
- * under it, so the tree is wider than the drawing.
+ * under it, so the tree is wider than the drawing. The agent of `twinOf` has one more there,
+ * begun just before it.
  */
-function family(kids: readonly number[], window: ForestWindow): ForestView {
+function family(kids: readonly number[], window: ForestWindow, twinOf?: string): ForestView {
+  const child = (id: string, startedAt = Number(id.slice('sess_kid'.length))) =>
+    conv(id, 'sess_root', {
+      ...(twinOf ? { startedAt } : {}),
+      ...(twinOf && [twinOf, 'sess_twin'].includes(id) ? { identity: 'both' } : {}),
+    })
   const rows = [
     conv('sess_root', null),
-    ...kids.map((kid) => conv(`sess_kid${String(kid)}`, 'sess_root')),
+    ...kids.map((kid) => child(`sess_kid${String(kid)}`)),
+    ...(twinOf ? [child('sess_twin', Number(twinOf.slice('sess_kid'.length)) - 0.5)] : []),
     ...upTo(4).map((deep) =>
       conv(`sess_deep${String(deep)}`, deep === 0 ? 'sess_root' : `sess_deep${String(deep - 1)}`),
     ),
@@ -35,7 +42,7 @@ const box = (m: Mounted, id: string) => m.q(`forest-row-${id}`).getBoundingClien
 async function settled() {
   for (let i = 0; i < 4; i += 1) await forestDrawn()
 }
-async function draw(first: ForestView, current: string) {
+async function draw(first: ForestView, current?: string) {
   await page.viewport(1300, 1000)
   const view = shallowRef(first)
   const m = mount(
@@ -184,6 +191,83 @@ describe('another time filter on the Graph', () => {
     expect(drawing.style.transform).toBe(stood)
   })
 })
+
+/** The card nearest the middle of the view, and where it stands. */
+function looked(m: Mounted): { id: string; box: DOMRect } {
+  const pane = m.q('forest-rows').getBoundingClientRect()
+  const away = ({ box }: { box: DOMRect }) =>
+    Math.hypot(
+      box.left + box.width / 2 - pane.left - pane.width / 2,
+      box.top + box.height / 2 - pane.top - pane.height / 2,
+    )
+  return [...m.host.querySelectorAll<HTMLElement>('.vue-flow__node')]
+    .map((node) => ({ id: node.dataset.id!, box: node.getBoundingClientRect() }))
+    .sort((a, b) => away(a) - away(b))[0]!
+}
+const older = [...upTo(30), ...upTo(40, 100), ...upTo(30, 200)]
+
+describe('another time filter on the Team page, where no card is the current one', () => {
+  const drawing = (m: Mounted) =>
+    m.host.querySelector<HTMLElement>('.vue-flow__transformationpane')!.style.transform
+
+  it('keeps the card nearest the middle where it stood when cards come in around it', async () => {
+    const { m, view } = await draw(family(upTo(40, 100), 'day'))
+    const before = looked(m)
+    view.value = family(older, 'week')
+    await settled()
+    const after = box(m, before.id)
+    expect(Math.abs(after.top - before.box.top)).toBeLessThan(2)
+    expect(Math.abs(after.left - before.box.left)).toBeLessThan(2)
+  })
+
+  it('keeps it also when an older conversation of the same agent makes it a group', async () => {
+    const { m, view } = await draw(family(upTo(40, 100), 'day'))
+    const before = looked(m)
+    view.value = family(older, 'week', before.id)
+    await settled()
+    const group = m.host.querySelector('[data-id^="group:"]')!.getBoundingClientRect()
+    expect(Math.abs(group.top - before.box.top)).toBeLessThan(2)
+  })
+
+  it('stays where it is when the new filter does not show that card', async () => {
+    const { m, view } = await draw(family(upTo(60, 100), 'week'))
+    const before = looked(m)
+    const stood = drawing(m)
+    view.value = family(
+      upTo(60, 100).filter((kid) => `sess_kid${String(kid)}` !== before.id),
+      'day',
+    )
+    await settled()
+    expect(m.all(`forest-row-${before.id}`)).toHaveLength(0)
+    expect(drawing(m)).toBe(stood)
+  })
+})
+
+it.each([
+  ['on the Team page', undefined, false],
+  ['in a conversation', 'sess_kid120', false],
+  ['on the Team page, where it joins a group', undefined, true],
+])(
+  'leaves the card where a hand left it that held the drawing meanwhile, %s',
+  async (_, current, joins) => {
+    const { m, view } = await draw(family(upTo(40, 100), 'day'), current)
+    hand(m, 'down', 300)
+    hand(m, 'move', 340)
+    await settled()
+    // The current card is the one held, else the one nearest the middle.
+    const id = current ?? looked(m).id
+    view.value = family(older, 'week', joins ? id : undefined)
+    await settled()
+    hand(m, 'move', 370)
+    await settled()
+    const before = box(m, id)
+    hand(m, 'up', 370)
+    await settled()
+    const card = joins ? m.host.querySelector('[data-id^="group:"]')! : m.q(`forest-row-${id}`)
+    expect(m.all('forest-row-sess_kid0')).toHaveLength(1)
+    expect(Math.abs(card.getBoundingClientRect().top - before.top)).toBeLessThan(2)
+  },
+)
 
 it('takes the dot to the next line with the state', async () => {
   const m = mount(
