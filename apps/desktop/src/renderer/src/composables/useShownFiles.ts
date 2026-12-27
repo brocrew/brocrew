@@ -1,30 +1,43 @@
-import { onMounted, onUnmounted, provide, reactive, type Ref } from 'vue'
+import { onMounted, onUnmounted, provide, reactive, ref, type Ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import type { ResourceReader, ResourceRevealer } from '../lib/opening-a-document'
-import { shownKey, SHOWN_FILES, type ShownFailure, type ShownFile } from '../lib/shown-files'
+import { SHOWN_FILES, type ShownFailure, type ShownFilesHere } from '../lib/shown-files'
+import { usePersonDocuments } from './usePersonDocuments'
 
-/** Gives a conversation's answers what a press on a file shown in them does. */
+/** Gives a conversation's answers and lists what a press on a file an agent showed does. */
 export function provideShownFiles(
   doors: { readonly onReadResource?: ResourceReader; readonly onRevealResource?: ResourceRevealer },
-  viewer: Readonly<Ref<{ openOrSay(id: string): Promise<ShownFailure | null> } | null>>,
-): void {
+  viewer: Readonly<
+    Ref<{ openOrSay(id: string, title: string): Promise<ShownFailure | null> } | null>
+  >,
+): ShownFilesHere {
   const { sessions } = useClientApi()
+  const documents = usePersonDocuments()
   const failures = reactive(new Map<string, ShownFailure>())
   const presses = new Map<string, number>()
+  const opening = ref<string | null>(null)
 
   /** Only the latest press on a file says how it went. */
   async function pressed(id: string, go: () => Promise<ShownFailure | null>): Promise<void> {
     const mine = (presses.get(id) ?? 0) + 1
     presses.set(id, mine)
+    opening.value = id
     const failed = await go().catch((): ShownFailure => 'failed')
     if (presses.get(id) !== mine) return
+    if (opening.value === id) opening.value = null
     if (failed === null) failures.delete(id)
     else failures.set(id, failed)
   }
 
-  async function inBrowser(id: string): Promise<ShownFailure | null> {
-    const opened = await sessions.openDocument({ id })
+  async function openInBrowser(id: string): Promise<ShownFailure | null> {
+    const opened = await sessions.openDocument({ id }).catch(() => null)
+    if (opened === null) return 'failed'
     return opened.ok ? null : opened.reason === 'gone' ? 'gone' : 'failed'
+  }
+
+  async function inItsFolder(id: string): Promise<ShownFailure | null> {
+    const said = await doors.onRevealResource?.(id)
+    return said === undefined || said.ok ? null : said.reason === 'gone' ? 'gone' : 'failed'
   }
 
   // Back from the file manager, where a missing file may have been put in its place again.
@@ -34,7 +47,7 @@ export function provideShownFiles(
   onMounted(() => window.addEventListener('focus', lookAgain))
   onUnmounted(() => window.removeEventListener('focus', lookAgain))
 
-  provide(SHOWN_FILES, {
+  const here: ShownFilesHere = {
     get canOpen() {
       return doors.onReadResource !== undefined
     },
@@ -42,16 +55,21 @@ export function provideShownFiles(
       return doors.onRevealResource !== undefined
     },
     failures,
-    open: (file: ShownFile) =>
-      pressed(shownKey(file), async () =>
-        file.opens === 'browser'
-          ? inBrowser(shownKey(file))
-          : ((await viewer.value?.openOrSay(shownKey(file))) ?? null),
-      ),
-    reveal: (id) =>
+    get opening() {
+      return opening.value
+    },
+    open: ({ id, title, opens }) =>
       pressed(id, async () => {
-        const said = await doors.onRevealResource?.(id)
-        return said === undefined || said.ok ? null : said.reason === 'gone' ? 'gone' : 'failed'
+        if (opens === 'browser') return openInBrowser(id)
+        if (opens === 'folder') return inItsFolder(id)
+        const failed = (await viewer.value?.openOrSay(id, title)) ?? null
+        // Opened, it may have changed since the lists were read; one that failed keeps its row.
+        if (failed === null) void documents?.refresh()
+        return failed
       }),
-  })
+    reveal: (id) => pressed(id, () => inItsFolder(id)),
+    openInBrowser,
+  }
+  provide(SHOWN_FILES, here)
+  return here
 }

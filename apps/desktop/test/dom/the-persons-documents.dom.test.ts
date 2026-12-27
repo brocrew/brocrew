@@ -4,11 +4,14 @@ import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { documentSays } from '../../src/renderer/src/lib/person-documents'
 import type { PersonDocument } from '../../src/shared/person-documents'
-import type { ResourceReading } from '../../src/shared/runtime-ipc'
-import { mount, paneProps, unmountAll, visible } from './harness'
+import type { ResourceReading, ResourceReveal } from '../../src/shared/runtime-ipc'
+import { mount, paneProps, record, unmountAll, visible } from './harness'
 import { aDocument, withDocuments } from './person-documents.fixture'
 
-afterEach(unmountAll)
+afterEach(() => {
+  unmountAll()
+  Reflect.deleteProperty(window, 'api')
+})
 
 const PROGRESS = aDocument({ id: 'doc_progress' })
 const PRICES = aDocument({
@@ -34,7 +37,8 @@ async function pane(
     text: '# Website progress',
     bytes: 18,
   }),
-  opening: Parameters<typeof withDocuments>[3] = {},
+  reveal: (id: string) => Promise<ResourceReveal> = async () => ({ ok: true }),
+  more: Record<string, unknown> = {},
 ) {
   await page.viewport(1320, 840)
   const { Host } = withDocuments(
@@ -42,12 +46,12 @@ async function pane(
     () =>
       paneProps({
         drawerOpen: true,
-        drawerTab: 'open',
+        drawerTab: 'changes',
         onReadResource: open,
-        onRevealResource: async () => ({ ok: true }),
+        onRevealResource: reveal,
+        ...more,
       }),
     read,
-    opening,
   )
   const m = mount(Host, {}, { width: 1320, height: 840 })
   m.q('main-tab-files').click()
@@ -67,20 +71,22 @@ it('lists the workspace in the Files tab, and beside it only what this conversat
     /^MD ?Website progress ?Bakery website · Shown by BroBot at .+ · Updated /,
   )
   expect(words(tab()[1]!)).toMatch(
-    /^PAGE ?Prices and opening hours ?For Saturday and Sunday ?Weekend menu · Shown by Ada at /,
+    /^HTML ?Prices and opening hours ?For Saturday and Sunday ?Weekend menu · Shown by Ada at /,
   )
-  expect(words(m.q('card-files').querySelector('.head')!)).toMatch(/^Files here ?\(1\)/)
+  expect(words(m.q('card-files').querySelector('.head')!)).toBe('For you')
   expect(rows('card-files').map((row) => row.dataset.document)).toEqual(['doc_progress'])
   // Beside its own conversation a document doesn't name it again.
   expect(words(rows('card-files')[0]!)).toMatch(/^MD ?Website progress ?Shown by BroBot at /)
 })
 
-it('says so when there is nothing yet, and draws no empty box in the panel', async () => {
+it('says so when there is nothing yet, in the panel as well', async () => {
   const { m } = await pane(async () => [])
   await vi.waitFor(() => expect(visible(m.q('documents-empty'))).toBe(true))
   expect(words(m.q('documents-empty'))).toContain('Ask an agent to make a page for you.')
   expect(m.all('documents-search')).toHaveLength(0)
-  expect(m.all('card-files')).toHaveLength(0)
+  expect(words(m.q('card-files-empty'))).toMatch(
+    /^No files for you here yet\. ?Ask an agent to make a page for you\.$/,
+  )
 })
 
 it('finds a document by its title, its file or its conversation', async () => {
@@ -106,10 +112,10 @@ it('finds a document by its title, its file or its conversation', async () => {
   )
 })
 
-it('opens a document by its title, without an id, and takes a deleted one off both lists', async () => {
+it('opens a document by its title, without an id, and says in its row when it is gone', async () => {
   let there: PersonDocument[] = [PROGRESS]
   const opened: string[] = []
-  const { m, tab } = await pane(
+  const { m, rows, tab } = await pane(
     async () => there,
     async (resourceId) => {
       opened.push(resourceId)
@@ -136,27 +142,185 @@ it('opens a document by its title, without an id, and takes a deleted one off bo
 
   there = []
   tab()[0]!.click()
-  await vi.waitFor(() =>
-    expect(words(m.q('canonical-document-refusal'))).toBe('File not found. Ask the agent.'),
-  )
+  await vi.waitFor(() => expect(words(tab()[0]!)).toContain('File not found. Ask the agent.'))
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+  window.dispatchEvent(new Event('focus'))
   await vi.waitFor(() => expect(visible(m.q('documents-empty'))).toBe(true))
-  expect(m.all('card-files')).toHaveLength(0)
+  expect(rows('card-files')).toHaveLength(0)
   expect(opened).toEqual(['doc_progress', 'doc_progress'])
+})
+
+it('opens a file in the panel beside the conversation, and gives the keyboard back to its row', async () => {
+  const many = Array.from({ length: 30 }, (_, at) => aDocument({ id: `doc_${at}` }))
+  const { m, rows, tab } = await pane(async () => many)
+  await vi.waitFor(() => expect(rows('card-files')).toHaveLength(30))
+  const list = m.q('session-files')
+  list.scrollTop = 300
+  const place = list.scrollTop
+  expect(place).toBeGreaterThan(0)
+  for (const row of [rows('card-files')[8]!, tab()[1]!]) {
+    row.focus({ preventScroll: true })
+    row.click()
+    await vi.waitFor(() =>
+      expect(m.q('panel-preview').querySelector('[data-cy="canonical-document-viewer"]')).not.toBe(
+        null,
+      ),
+    )
+    expect(words(m.q('canonical-document-title'))).toBe('Website progress')
+    m.q('panel-preview').querySelector<HTMLElement>('[data-cy="close-overlay"]')!.click()
+    await vi.waitFor(() => expect(document.activeElement).toBe(row))
+    expect(m.q('session-files').scrollTop).toBe(place)
+  }
+})
+
+it.each([
+  { by: 'the panel button', drawerOpen: false },
+  // The conversation has a running turn, which Escape stops when nothing is open or being read.
+  { by: 'Escape', drawerOpen: true },
+])(
+  'leaves nothing waiting after a file could not be opened, and a late failure leaves the next one alone: $by',
+  async ({ by, drawerOpen }) => {
+    const answers: ((reading: ResourceReading) => void)[] = []
+    const acted = vi.fn()
+    const escape = by === 'Escape'
+    const { m, tab } = await pane(
+      async () => [PROGRESS, { ...PROGRESS, id: 'doc_second', server: 'Studio' }],
+      () => new Promise((done) => answers.push(done)),
+      undefined,
+      { drawerOpen, [escape ? 'onInterrupt' : 'onToggleDrawer']: acted },
+    )
+    await vi.waitFor(() => expect(tab()).toHaveLength(2))
+    const act = () =>
+      escape
+        ? window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+        : m.q('toggle-session-panel').click()
+
+    tab()[0]!.click()
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    answers[0]!({ ok: false, reason: 'gone' })
+    await vi.waitFor(() => expect(words(tab()[0]!)).toContain('File not found.'))
+    act()
+    expect(acted).toHaveBeenCalledTimes(1)
+
+    tab()[0]!.click()
+    tab()[1]!.focus()
+    tab()[1]!.click()
+    await vi.waitFor(() => expect(answers).toHaveLength(3))
+    answers[1]!({ ok: false, reason: 'gone' })
+    await nextTick()
+    await nextTick()
+    expect(document.activeElement).toBe(tab()[1])
+    // The second is still being read, so this takes it back and does nothing else.
+    act()
+    expect(acted).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(m.all('document-opening')).toHaveLength(0))
+    if (escape) expect(document.activeElement).toBe(tab()[1])
+    answers[2]!({
+      ok: true,
+      resourceId: 'doc_second',
+      form: 'markdown',
+      name: 'progress.md',
+      path: '/fictional/bakery/progress.md',
+      text: '# Website progress',
+      bytes: 18,
+    })
+    await new Promise((done) => setTimeout(done, 50))
+    expect(m.all('canonical-document-viewer')).toHaveLength(0)
+  },
+)
+
+it('keeps the open file while the next one is read, and where that one could not be', async () => {
+  const later = { ...PROGRESS, id: 'doc_later', title: 'Later' }
+  let answer!: (reading: ResourceReading) => void
+  const { m, tab } = await pane(
+    async () => [PROGRESS, later],
+    async (resourceId) =>
+      resourceId === 'doc_later'
+        ? new Promise((done) => (answer = done))
+        : {
+            ok: true,
+            resourceId,
+            form: 'markdown',
+            name: 'progress.md',
+            path: '/fictional/bakery/progress.md',
+            text: '# Website progress',
+            bytes: 18,
+          },
+  )
+  await vi.waitFor(() => expect(tab()).toHaveLength(2))
+  tab()[0]!.click()
+  await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
+  tab()[1]!.click()
+  await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
+  expect(words(m.q('canonical-document-title'))).toBe('Website progress')
+  answer({ ok: false, reason: 'gone' })
+  await vi.waitFor(() => expect(words(tab()[1]!)).toContain('File not found.'))
+  expect(words(m.q('canonical-document-title'))).toBe('Website progress')
+})
+
+it('opens a file in the place of a generated picture', async () => {
+  const drawn = record([{ type: 'image', imageId: 'image_1', path: '/fictional/sign.png' }])
+  const { m, tab } = await pane(async () => [PROGRESS], undefined, undefined, { record: drawn })
+  await vi.waitFor(() => expect(tab()).toHaveLength(1))
+  m.q('panel-assets').querySelector<HTMLElement>('.head > button')?.click()
+  await vi.waitFor(() => expect(visible(m.q('panel-asset'))).toBe(true))
+  m.q('panel-asset').click()
+  await vi.waitFor(() => expect(m.all('panel-preview')).toHaveLength(1))
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+  const row = tab()[0]!
+  row.focus({ preventScroll: true })
+  row.click()
+  await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
+  expect(m.q('panel-preview').querySelectorAll('.viewer-frame')).toHaveLength(1)
+  m.q('panel-preview').querySelector<HTMLElement>('[data-cy="close-overlay"]')!.click()
+  await vi.waitFor(() => expect(m.all('panel-preview')).toHaveLength(0))
+  expect(document.activeElement).toBe(row)
+})
+
+it('draws a saved page in the panel, over its whole height, with the browser one press away', async () => {
+  const openDocument = vi.fn(async () => ({ ok: true as const }))
+  window.api = { ...window.api, runtime: { ...window.api?.runtime, openDocument } } as never
+  const { m, tab } = await pane(
+    async () => [{ ...PRICES, opens: 'preview' }],
+    async (resourceId) => ({
+      ok: true,
+      resourceId,
+      form: 'page',
+      name: 'prices.html',
+      path: '/fictional/bakery/prices.html',
+      text: '<h1>Prices</h1>',
+      bytes: 15,
+    }),
+  )
+  await vi.waitFor(() => expect(tab()).toHaveLength(1))
+  tab()[0]!.click()
+  await vi.waitFor(() => expect(m.all('saved-page')).toHaveLength(1))
+  expect(m.q('panel-preview').contains(m.q('saved-page'))).toBe(true)
+  const stage = m.q('saved-page').closest('.stage')!.getBoundingClientRect()
+  const drawn = m.q('saved-page').getBoundingClientRect()
+  expect(stage.height).toBeGreaterThan(300)
+  expect(Math.abs(drawn.height - stage.height)).toBeLessThanOrEqual(2)
+  expect(m.q('canonical-document-browser').getAttribute('aria-label')).toBe('Open in browser')
+  m.q('canonical-document-browser').click()
+  await vi.waitFor(() => expect(openDocument).toHaveBeenCalledWith({ id: 'doc_prices' }))
 })
 
 it('opens a page in the browser and any other file in its folder, and says why it could not', async () => {
   const asked: string[] = []
   const zip = aDocument({ id: 'doc_zip', title: 'Photos', form: 'file', opens: 'folder' })
-  const { m, tab } = await pane(async () => [PRICES, zip], undefined, {
-    openDocument: async ({ id }) => {
-      asked.push(`browser ${id}`)
-      return { ok: true }
-    },
-    revealResource: async ({ resourceId }) => {
-      asked.push(`folder ${resourceId}`)
+  const openDocument = async ({ id }: { id: string }) => {
+    asked.push(`browser ${id}`)
+    return { ok: true as const }
+  }
+  window.api = { ...window.api, runtime: { ...window.api?.runtime, openDocument } } as never
+  const { m, tab } = await pane(
+    async () => [PRICES, zip],
+    undefined,
+    async (id) => {
+      asked.push(`folder ${id}`)
       return { ok: false, reason: 'gone' }
     },
-  })
+  )
   await vi.waitFor(() => expect(tab()).toHaveLength(2))
   tab()[0]!.click()
   tab()[1]!.click()
@@ -168,7 +332,7 @@ it('opens a page in the browser and any other file in its folder, and says why i
 
 it('names the server of a file, and only its place where nothing can open it', async () => {
   const there = { server: 'Studio', updatedAt: null, path: '/srv/bakery/photos.zip' }
-  const { m, tab } = await pane(
+  const { tab } = await pane(
     async () => [
       { ...PROGRESS, ...there },
       { ...PRICES, ...there, opens: 'nowhere' as const },
@@ -180,9 +344,7 @@ it('names the server of a file, and only its place where nothing can open it', a
   expect(words(tab()[1]!)).toMatch(/· On Studio: \/srv\/bakery\/photos\.zip$/)
   expect(tab().map((row) => row.tagName)).toEqual(['BUTTON', 'DIV'])
   tab()[0]!.click()
-  await vi.waitFor(() =>
-    expect(words(m.q('canonical-document-refusal'))).toBe('Server unavailable. Try again.'),
-  )
+  await vi.waitFor(() => expect(words(tab()[0]!)).toContain('Server unavailable. Select to retry.'))
 })
 
 it('shows a file on a server without a way to its folder, and one here with it', async () => {
@@ -220,10 +382,9 @@ it('says a file on a server is being opened, until it is or could not be', async
   tab()[0]!.click()
   await vi.waitFor(() => expect(words(tab()[0]!)).toContain('Opening…'))
   answer({ ok: false, reason: 'server-unavailable', why: 'Timed out' })
-  await vi.waitFor(() => expect(visible(m.q('canonical-document-refusal'))).toBe(true))
+  await vi.waitFor(() => expect(words(tab()[0]!)).toContain('Server unavailable.'))
   expect(m.all('document-opening')).toHaveLength(0)
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-  await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(0))
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
 
   // Another press takes the word with it, and a file of this computer needs none.
   tab()[0]!.click()

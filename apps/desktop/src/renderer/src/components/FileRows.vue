@@ -10,8 +10,9 @@ import { usePersonDocuments } from '../composables/usePersonDocuments'
 import { documentSays } from '../lib/person-documents'
 import { fullTime } from '../lib/clock'
 import {
+  fileKind,
   shownKey,
-  shownKind,
+  SHOWN_FAILURE_SAYS,
   shownSays,
   shownTitle,
   type ShownFailure,
@@ -48,6 +49,8 @@ const props = defineProps<{
   canReveal?: boolean
   /** By document, how the last press on it ended when it led nowhere. */
   failures?: ReadonlyMap<string, ShownFailure>
+  /** The document a press is opening. */
+  opening?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -114,15 +117,8 @@ const shortTime = localFormat({
   hour12: false,
 })
 
-const KIND_WORD: Readonly<Record<string, string>> = {
-  image: 'IMG',
-  markdown: 'MD',
-  address: 'LINK',
-}
-const KIND_ICON: Readonly<Record<string, string>> = { image: '#i-image', folder: '#i-folder' }
-const kindOf = (file: FileRow): string => ('form' in file && file.form) || ''
-const formatOf = (file: FileRow): string =>
-  KIND_WORD[kindOf(file)] ?? (kindOf(file).toUpperCase() || '?')
+const kindOf = (file: FileRow) =>
+  fileKind({ ...file, name: 'name' in file && file.name ? file.name : nameOf(file) })
 
 const fileManager = fileManagerHere()
 /** What a press on a shown file says it does; null where none can open it. */
@@ -133,12 +129,16 @@ const openSays = (file: ShownFile): string | null => {
 }
 const failureOf = (file: ShownFile): ShownFailure | undefined => props.failures?.get(shownKey(file))
 const folderSays = (file: ShownFile): string =>
-  `${kindOf(file) === 'folder' ? 'Open' : 'Show'} in ${fileManager}`
-const FAILURE_SAYS: Readonly<Record<ShownFailure, string>> = {
-  gone: 'File not found. Ask the agent.',
-  'server-unavailable': 'Server unavailable.',
-  failed: "Couldn't open this file.",
+  `${String(file.form) === 'folder' ? 'Open' : 'Show'} in ${fileManager}`
+/** Why the last press on a listed file led nowhere; the whole row is the press to try again. */
+const refusedSays = (file: PersonDocument): string | null => {
+  const failure = props.failures?.get(file.id)
+  if (failure === undefined) return null
+  return `${SHOWN_FAILURE_SAYS[failure]}${failure === 'gone' ? '' : ' Select to retry.'}`
 }
+/** Only a server keeps a person waiting long enough to say so. */
+const isOpening = (file: PersonDocument | ShownFile): boolean =>
+  file.server !== null && props.opening === ('id' in file ? file.id : shownKey(file))
 /** The shown file pressed last: its presses give way to why it led nowhere. */
 let pressed: HTMLElement | null = null
 function openShown(file: ShownFile, event: MouseEvent): void {
@@ -191,8 +191,8 @@ const itemHook = computed(() => {
       <div v-if="'document' in file" class="file-row flat shown" data-cy="shown-file">
         <span class="what">
           <span class="glyph" aria-hidden="true">
-            <svg class="icon"><use :href="shownKind(file).glyph" /></svg>
-            {{ shownKind(file).word }}
+            <svg class="icon"><use :href="kindOf(file).glyph" /></svg>
+            {{ kindOf(file).word }}
           </span>
           <!-- The title does what the first press on the right does, so the keyboard stops once. -->
           <component
@@ -221,11 +221,7 @@ const itemHook = computed(() => {
           >
         </span>
         <span class="acts">
-          <span
-            v-if="file.document !== null && documents?.opening.value === file.document"
-            class="failed"
-            role="status"
-            data-cy="shown-file-opening"
+          <span v-if="isOpening(file)" class="failed" role="status" data-cy="shown-file-opening"
             >Opening…</span
           >
           <span
@@ -233,13 +229,13 @@ const itemHook = computed(() => {
             class="failed"
             tabindex="-1"
             data-cy="shown-file-failed"
-            >{{ FAILURE_SAYS[failureOf(file)!] }}</span
+            >{{ SHOWN_FAILURE_SAYS[failureOf(file)!] }}</span
           >
           <button
             v-if="failureOf(file) && failureOf(file) !== 'gone'"
             type="button"
             data-cy="shown-file-again"
-            :aria-label="`${FAILURE_SAYS[failureOf(file)!]} Try again: ${file.title}`"
+            :aria-label="`${SHOWN_FAILURE_SAYS[failureOf(file)!]} Try again: ${file.title}`"
             @click="again(file, $event)"
           >
             Try again
@@ -315,9 +311,9 @@ const itemHook = computed(() => {
             aria-hidden="true"
           >
             <svg class="icon">
-              <use :href="KIND_ICON[kindOf(file)] ?? '#i-file'" />
+              <use :href="kindOf(file).glyph" />
             </svg>
-            <span v-if="collection && 'form' in file">{{ formatOf(file) }}</span>
+            <span v-if="collection && 'form' in file">{{ kindOf(file).word }}</span>
           </span>
           <span class="title file-title">{{ nameOf(file) }}</span>
           <span v-if="'role' in file && collection !== 'library'" class="role">{{
@@ -327,19 +323,12 @@ const itemHook = computed(() => {
         <template v-if="'opens' in file">
           <span v-if="file.about" class="meta file-about">{{ file.about }}</span>
           <span class="meta file-meta">{{ documentMeta(file) }}</span>
-          <span
-            v-if="documents?.opening.value === file.id"
-            class="meta"
-            role="status"
-            data-cy="document-opening"
+          <span v-if="isOpening(file)" class="meta" role="status" data-cy="document-opening"
             >Opening…</span
           >
-          <span
-            v-else-if="documents?.refused.value?.id === file.id"
-            class="meta file-refused"
-            role="status"
-            >{{ documents.refused.value.why }}</span
-          >
+          <span v-else-if="refusedSays(file)" class="meta file-refused" role="status">{{
+            refusedSays(file)
+          }}</span>
         </template>
         <span
           v-else-if="collection && 'resourceId' in file"
