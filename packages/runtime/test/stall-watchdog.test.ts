@@ -86,12 +86,12 @@ describe('StallWatchdog (074)', () => {
   })
 })
 
-describe('a silence after reasoning is said as thinking (F145)', () => {
+describe('a silence after reasoning says how long nothing came (F145)', () => {
   it("says whole minutes since the last reasoning, and keeps today's words otherwise", () => {
-    expect(stallNotice(120_000, true)).toBe('Still thinking (2 min).')
-    expect(stallNotice(179_999, true)).toBe('Still thinking (2 min).')
-    expect(stallNotice(180_000, true)).toBe('Still thinking (3 min).')
-    expect(stallNotice(300_000, true)).toBe('Still thinking (5 min).')
+    expect(stallNotice(120_000, true)).toBe('No activity for 2 min.')
+    expect(stallNotice(179_999, true)).toBe('No activity for 2 min.')
+    expect(stallNotice(180_000, true)).toBe('No activity for 3 min.')
+    expect(stallNotice(300_000, true)).toBe('No activity for 5 min.')
     expect(stallNotice(120_000, false)).toBe(
       'still working — no activity for 120s. The provider may be busy, rate-limited, or stalled; you can interrupt.',
     )

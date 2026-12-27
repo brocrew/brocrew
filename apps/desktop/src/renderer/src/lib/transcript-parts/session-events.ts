@@ -246,8 +246,8 @@ export function foldEvent(
 
     case 'error': {
       const sentence = errorFacts?.sentence ?? event.message
-      // The runtime's notice that the model is still thinking is drawn as one live line at the
-      // end, from the conversation's liveness, so it leaves no row behind once thinking ends.
+      // The runtime's notice that nothing followed the reasoning is drawn as one live line at the
+      // end, from the conversation's liveness, so it leaves no row behind once something comes.
       if (event.stall === true && event.thinking === true) return
       // It says what the line of that end must say now, wherever that line stands.
       if (event.programStopped !== undefined && !event.fatal) {
