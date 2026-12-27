@@ -15,6 +15,7 @@ export async function storageWindow(
     storage: {
       ...emptyStorageOperations,
       freeSpace: async () => overview.freeBytes,
+      nearlyFull: async () => false,
       measure: async () => overview,
       clearCache: async () => ({ ok: true, operation: { id: 1, status: 'complete' } }),
       watchCacheClear: () => () => {},

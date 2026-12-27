@@ -38,6 +38,7 @@ import { useSessionStore } from '../composables/useSessionStore'
 import { useSurface } from '../composables/useSurface'
 import AppTitleBar from './AppTitleBar.vue'
 import PausedStrip from './PausedStrip.vue'
+import DiskStrip from './DiskStrip.vue'
 import ConversationPane from './ConversationPane.vue'
 import MessageLinks from './MessageLinks.vue'
 import LinkedHistory from './LinkedHistory.vue'
@@ -503,7 +504,10 @@ onUnmounted(() => {
       </div>
 
       <AppTitleBar :info="info" :error="infoError" />
-      <PausedStrip />
+      <div class="window-notices">
+        <PausedStrip />
+        <DiskStrip @open="openSettings('storage')" />
+      </div>
 
       <div class="shell" :data-rail="railFold.collapsed.value ? 'collapsed' : 'open'">
         <!-- The rail and command palette share the roster for conversation names.
