@@ -4,7 +4,7 @@ let forestDrawings = 0
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowReactive, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from 'vue'
 import {
   Handle,
   Position,
@@ -24,7 +24,8 @@ import type { ForestWindow } from '../../../shared/the-whole-forest'
 import { forestNodes, waitsOnIt, type GraphNode } from '../lib/forest-graph'
 import { keepFlowInStep } from '../lib/forest-flow'
 import { rightwardForest, type PlacedCard } from '../lib/forest-layout'
-import { viewOfTree, type Box } from '../lib/forest-view'
+import { viewOfCard, viewOfTree, type Box } from '../lib/forest-view'
+import { useGraphPlaces, type GraphPlace } from '../composables/useGraphPlaces'
 import { keptIfSame, keptRowsIfSame } from '../lib/kept-if-same'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
@@ -187,11 +188,21 @@ function drawn(): void {
   void keepTheCard()
 }
 
+/** How each graph was left. Without a current conversation it is the Team page's. */
+const places = useGraphPlaces()
+const placeKey = (): string => props.current ?? 'team'
 let viewed = false
 async function firstView(): Promise<void> {
   if (viewed || nodes.value.length === 0) return
   viewed = true
   await nextTick()
+  const left = places?.get(placeKey())
+  const looked = left && keptNode(left)
+  if (looked && left.at) {
+    follow(looked.id)
+    await flow.setViewport(viewOfCard(boxOf(looked), left.at, flow.dimensions.value, left.zoom))
+    return
+  }
   await showTheTree(LEAST_ZOOM)
   const here = currentNode()
   if (here && flow.viewport.value.zoom <= LEAST_ZOOM + 0.001) {
@@ -256,13 +267,7 @@ const middleFor = (card: Box, zoom: number): { x: number; y: number } => ({
  * card: there the one nearest the middle is kept, if the new filter still shows it. A pan, a zoom
  * or Fit in between ends that. The zoom is kept too: a filter without cards takes the drawing down.
  */
-interface Kept {
-  /** The conversations of the card nearest the middle; `null` for the current card. */
-  readonly of: readonly string[] | null
-  readonly at: { readonly x: number; readonly y: number } | null
-  readonly zoom: number
-}
-let kept: Kept | null = null
+let kept: GraphPlace | null = null
 let keptMoves = 0
 let currentWas: Box | null = null
 /** What was drawn last: when a filter changes, the new cards are placed already. */
@@ -284,9 +289,14 @@ function whereItStood(card: Box | null): { x: number; y: number } | null {
   return inView ? at : null
 }
 
-function whatToKeep(): Kept {
+function whatToKeep(): GraphPlace {
+  if (!currentHere.value) return whatIsLookedAt()
+  return { of: null, at: whereItStood(currentWas), zoom: flow.viewport.value.zoom }
+}
+
+/** The card nearest the middle and where it stands. */
+function whatIsLookedAt(): GraphPlace {
   const { zoom } = flow.viewport.value
-  if (currentHere.value) return { of: null, at: whereItStood(currentWas), zoom }
   const node = nearestTheMiddle(drawnWas.nodes)
   const at = whereItStood(node ? boxOf(node) : null)
   const card = at && drawnWas.cards.find(({ row }) => row.conversation === node?.id)
@@ -294,7 +304,7 @@ function whatToKeep(): Kept {
 }
 
 /** The kept card's node now; a card can have joined others in a group, or left them. */
-function keptNode({ of }: Kept): Node | undefined {
+function keptNode({ of }: GraphPlace): Node | undefined {
   if (of === null) return currentNode()
   const card = cards.value?.find((one) => of.some((conversation) => isCardOf(one, conversation)))
   return nodes.value.find((node) => node.id === card?.row.conversation)
@@ -333,6 +343,12 @@ watch(
   },
   { flush: 'post', immediate: true },
 )
+
+// Another conversation, tab or page always takes this drawing down.
+onBeforeUnmount(() => {
+  const place = viewed ? whatIsLookedAt() : null
+  if (place?.at) places?.set(placeKey(), place)
+})
 
 /** A control the keyboard reaches outside the view is brought into it. */
 function bringIntoView(event: FocusEvent): void {
@@ -433,10 +449,14 @@ function whereEachStands(now: readonly Node[]): (was: Node) => Node | undefined 
   }
 }
 
+/** The card in this state: what a person is about to press is reached by the keyboard or pointed at. */
+const cardThat = (state: ':has(:focus-visible)' | ':hover'): string | undefined =>
+  flow.vueFlowRef.value?.querySelector<HTMLElement>(`.vue-flow__node${state}`)?.dataset.id
+
 /**
  * When cards move because others came, went or grew, the view moves with the card the person is
- * looking at: the one just pressed, else the current one while its middle is in view, else the one
- * nearest the middle. A filter's hold goes first.
+ * looking at: the one just pressed, else the one they aim at or the current one while its middle is
+ * in view, else the one nearest the middle. A filter's hold goes first.
  */
 watch(nodes, (now, was) => {
   // This runs before a new filter's hold is noted, and must not move the view under it.
@@ -444,7 +464,9 @@ watch(nodes, (now, was) => {
   const { x, y, zoom } = flow.viewport.value
   const nodeNow = whereEachStands(now)
   const current = drawnWas.cards.find(isCurrent)?.row.conversation
-  const held = followed ?? was.find((node) => node.id === current && inSight(node))?.id
+  const seen = (id: string | undefined) => was.find((node) => node.id === id && inSight(node))?.id
+  const aimedAt = seen(cardThat(':has(:focus-visible)')) ?? seen(cardThat(':hover'))
+  const held = followed ?? aimedAt ?? seen(current)
   const staying = was.filter((node) => nodeNow(node) !== undefined)
   const looked = staying.find(({ id }) => id === held) ?? nearestTheMiddle(staying)
   const to = looked && nodeNow(looked)
@@ -506,7 +528,18 @@ function toggle(conversation: string): void {
   >
     <div class="graph-toolbar" data-cy="forest-toolbar">
       <slot name="filters" />
+      <!-- In the count's place, and no taller than it: a line of its own would move the cards. -->
       <span
+        v-if="props.error && props.view"
+        class="compact-count failed"
+        role="status"
+        data-cy="forest-error"
+      >
+        <span class="words" :title="props.error">{{ props.error }}</span>
+        <button type="button" @click="emit('retry')">Try again</button>
+      </span>
+      <span
+        v-else
         class="compact-count"
         :role="props.pending ? 'status' : undefined"
         :data-cy="!props.pending && count !== null ? 'forest-drawn' : undefined"
@@ -548,7 +581,7 @@ function toggle(conversation: string): void {
       </div>
     </div>
 
-    <p v-if="props.error" class="quiet" role="status" data-cy="forest-error">
+    <p v-if="props.error && !props.view" class="quiet" role="status" data-cy="forest-error">
       {{ props.error }} <button type="button" @click="emit('retry')">Try again</button>
     </p>
     <LoadingCards
@@ -677,6 +710,25 @@ function toggle(conversation: string): void {
   color: var(--faint);
   font-size: var(--type-caption);
   white-space: nowrap;
+}
+
+/* Only the room the filters leave, so that they keep their one row. */
+.compact-count.failed {
+  display: flex;
+  min-width: 6em;
+  flex: 1 1 0;
+  justify-content: flex-end;
+  color: var(--muted);
+  gap: var(--space-2);
+}
+.compact-count.failed .words {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.compact-count.failed button {
+  flex: none;
+  padding-block: 0;
 }
 
 .context-parent {
