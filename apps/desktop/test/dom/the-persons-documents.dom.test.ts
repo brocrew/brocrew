@@ -264,6 +264,11 @@ it('says the day where it was not today', () => {
   expect(documentSays({ ...PROGRESS, shownAt: old, updatedAt: null }, null, now)).not.toContain(
     '2026',
   )
+  // Saved, then shown: that is no update. The next change is.
+  const just = { ...PROGRESS, shownAt: now }
+  expect(documentSays({ ...just, updatedAt: now }, null, now)).not.toContain('Updated')
+  expect(documentSays({ ...just, updatedAt: now - 5_000 }, null, now)).not.toContain('Updated')
+  expect(documentSays({ ...just, updatedAt: now + 5_000 }, null, now)).toContain('· Updated')
   expect(documentSays({ ...PROGRESS, shownAt: now, updatedAt: null }, null, now)).toMatch(
     /^Shown at [^·]*$/,
   )
