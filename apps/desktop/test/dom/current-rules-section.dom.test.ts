@@ -83,10 +83,12 @@ it('moves the note below the goal at narrow widths and keeps a single counter', 
   const rect = (el: Element) => el.getBoundingClientRect()
   const size = q('card-rules-size')
   const note = q('card-rules').querySelector('.rules-note')!
-  expect(note.textContent).toBe('Sent with every turn')
+  expect(note.textContent).toBe('sent with every turn')
   expect(rect(note).height).toBeGreaterThan(0)
   expect(rect(note).top).toBeGreaterThanOrEqual(rect(q('card-rules-text')).bottom)
   expect(rect(size).bottom).toBeLessThan(rect(q('card-rules-text')).top)
   host.style.width = '500px'
   expect(rect(note).bottom).toBeLessThan(rect(q('card-rules-text')).top)
+  expect(rect(note).right).toBeLessThanOrEqual(rect(size).left)
+  expect(size.textContent).toMatch(/^\(\d+\/320\)$/)
 })

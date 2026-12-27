@@ -78,11 +78,9 @@ watch([() => props.rules.text, () => props.rules.at], () => {
     data-cy="card-rules"
   >
     <template #title>
-      <span class="rules-heading"
-        >Current goal
-        <span class="rules-size" data-cy="card-rules-size">· {{ size }}/{{ limit }}</span></span
-      >
-      <span class="rules-note">Sent with every turn</span>
+      <span class="rules-heading">Current goal</span>
+      <span class="rules-note">sent with every turn</span>
+      <span class="rules-size" data-cy="card-rules-size">({{ size }}/{{ limit }})</span>
     </template>
     <template v-if="props.save && !editing && !deleting" #action>
       <button
@@ -173,7 +171,7 @@ watch([() => props.rules.text, () => props.rules.at], () => {
 @container agent-card (max-width:430px) {
   .card-rules {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
     align-items: center;
     column-gap: var(--space-3);
   }
@@ -182,17 +180,27 @@ watch([() => props.rules.text, () => props.rules.at], () => {
     display: contents;
   }
   .rules-heading {
+    grid-area: 1 / 2;
     white-space: nowrap;
+  }
+  .rules-size {
+    grid-area: 1 / 3;
+  }
+  .card-rules :deep(.action) {
+    grid-area: 1 / 4;
   }
   .rules-text,
   .rules-input,
   .rules-acts,
-  .rules-refused,
-  .rules-changed,
-  .rules-note {
+  .rules-refused {
     grid-column: 1/-1;
   }
+  .rules-changed {
+    grid-column: 1 / 4;
+  }
   .rules-note {
+    grid-column: 4;
+    justify-self: end;
     order: 1;
     margin: 0;
   }

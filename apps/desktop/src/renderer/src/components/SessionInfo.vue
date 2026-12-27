@@ -291,7 +291,7 @@ const fileManager = fileManagerHere()
           <!-- Label the home's display identity agent; reserve profile for its slug. The home path above already shows the directory spelling. -->
           <!-- ⚑ **D-017b · a conversation this app ran as nobody says where it came from**, in the
                library's words, and never *agent: BroBot* (154). -->
-          <div class="muted" data-cy="session-profile">
+          <div v-show="open.has('home')" class="muted" data-cy="session-profile">
             {{
               whereItCameFrom(session) ??
               `Agent: ${agentName(session.profileId, props.identities ?? null)}`
@@ -542,6 +542,13 @@ dt:first-child + dd {
   place-items: center;
 }
 
+.line :deep(.info-action .icon),
+.wide + dd :deep(.why.compact .icon),
+.refresh .icon {
+  width: var(--type-body);
+  height: var(--type-body);
+}
+
 .line :deep(.info-action:hover),
 .refresh:hover {
   background: var(--wash-2);
@@ -550,7 +557,8 @@ dt:first-child + dd {
 
 .wide + .config {
   display: grid;
-  margin-top: calc(-1 * var(--space-10));
+  margin-top: -26px;
+  align-items: center;
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
@@ -567,7 +575,8 @@ dt:first-child + dd {
 }
 
 .wide:has(+ .config) {
-  padding-right: 60px;
+  padding: var(--space-7) 60px 0 0;
+  line-height: 26px;
 }
 
 .index-entry {
