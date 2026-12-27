@@ -29,11 +29,11 @@ afterEach(() => {
 })
 
 describe('the frame takes a PDF', () => {
-  it('⚑ a PDF is a blob of exactly application/pdf, holding exactly its bytes', async () => {
+  it('⚑ a PDF is a blob of exactly application/pdf, its bytes, opened without the small pages', async () => {
     const { made, revoked } = watchBlobs()
     const bytes = bytesOf('%PDF-1.4\n%%EOF\n')
     const framed = pdfFrameUrl({ drawnAs: 'application/pdf', bytes })
-    expect(framed.url).toBe('blob:file:///kept-1')
+    expect(framed.url).toBe('blob:file:///kept-1#navpanes=0')
     expect(made).toHaveLength(1)
     expect(made[0]?.type).toBe('application/pdf')
     expect(new Uint8Array(await made[0]!.arrayBuffer())).toEqual(bytes)
