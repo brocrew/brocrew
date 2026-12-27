@@ -1,6 +1,7 @@
 import type { AppDatabase } from '../../../db/connection'
 import type { EventRow, PersistedEvent } from '../../../db/ledger-row-types'
 import { toPersistedEvents } from '../../../db/stored-event-codec'
+import { FOLD_TERM } from '../../../db/fold-index'
 import type { TranscriptEvent } from '../../../../shared/conversation-events'
 import { readAncestryContext, type AncestryContext } from './ancestry-read'
 import { createThreadLeadReader } from './thread-lead-reader'
@@ -29,6 +30,12 @@ export function createLedgerHistoryRead(
   const selectEventWindow = db.prepare(
     `SELECT ordinal, payload, created_at FROM events
       WHERE session_id = ? AND generation = ? AND ordinal >= ? ORDER BY ordinal LIMIT ?`,
+  )
+  const selectNewestLaunched = db.prepare(
+    `SELECT ordinal, payload, created_at FROM events INDEXED BY events_fold_idx
+      WHERE ${FOLD_TERM} AND session_id = ? AND generation = ? AND type = 'launched'
+        AND ordinal < ?
+      ORDER BY ordinal DESC LIMIT 1`,
   )
   const { threadLeadRows } = createThreadLeadReader(db, activeGeneration)
   const selectNewestOfType = db.prepare(
@@ -79,9 +86,11 @@ export function createLedgerHistoryRead(
       const generation = activeGeneration(sessionId)
       for (let below = before; ;) {
         const rows = (
-          type === 'tool_inventory'
-            ? selectToolsInForce.all(sessionId, generation, below)
-            : selectNewestOfType.all(sessionId, generation, type, from, below)
+          type === 'launched'
+            ? selectNewestLaunched.all(sessionId, generation, below)
+            : type === 'tool_inventory'
+              ? selectToolsInForce.all(sessionId, generation, below)
+              : selectNewestOfType.all(sessionId, generation, type, from, below)
         ) as EventRow[]
         const row = rows[0]
         if (row === undefined || row.ordinal < from) return null

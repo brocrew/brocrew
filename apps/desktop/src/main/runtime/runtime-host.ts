@@ -408,7 +408,6 @@ import type {
 import type { KeptPromptStart } from '../../shared/instruction-contracts'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { ledgersSkippedOf, oncePerAnswer } from '../db/session-store'
-import { logInfo } from '../logging/log'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type {
   ResumableSession,
@@ -1322,18 +1321,16 @@ export class RuntimeHost implements LiveHost {
     const store = this.deps.store
     const onItsServer = (id: string) => recordedServerLaunch(store, id) !== undefined
     const remoteStillOpen = new Set(store.startupRepairOwners('runs').filter(onItsServer))
-    const unfinished = store.startupRepairOwners('unfinished')
-    const askedAt = performance.now()
-    const unfinishedThere = unfinished.filter(onItsServer)
-    logInfo('startup', 'asked which conversations last ran on a server', {
-      ms: Math.round(performance.now() - askedAt),
-      asked: unfinished.length,
-      there: unfinishedThere.length,
-    })
     // What one left running in the background there goes on, until its server says otherwise.
     const behindThere = new Set(
       store
-        .backgroundTheRestartStopped(unfinishedThere, launchedAt, 0, undefined, [])
+        .backgroundTheRestartStopped(
+          store.startupRepairOwners('unfinished').filter(onItsServer),
+          launchedAt,
+          0,
+          undefined,
+          [],
+        )
         .map(({ conversation }) => conversation),
     )
     const leftRunning = this.restartCuts.whatACrashLeftRunning(
@@ -1480,7 +1477,6 @@ export class RuntimeHost implements LiveHost {
           open,
           messagesSkipped,
           owners,
-          (search) => logInfo('startup', 'looked for messages a previous run left waiting', search),
         )
         let message = messages.next()
         while (!message.done) {
@@ -1488,23 +1484,21 @@ export class RuntimeHost implements LiveHost {
           yield () => {
             open.clear()
             for (const owner of openNow()) open.add(owner)
-            const work = host.deps.mainThreadWork
-            if (work === undefined) apply()
-            else work.timed('startup held messages', apply)
+            apply()
           }
           message = messages.next()
         }
         waiting += message.value
-        // The listing carries both folds, including unread rows. Missing or unread evidence
-        // leaves an owner in the writer's repair so it can check and report the ledger itself.
-        const settledInTheListing = (): ReadonlySet<string> | undefined => {
+        yield () => {
+          const routed = host.deps.store.startupRepairOwners('requests')
           const listing = host.windowReads.currentListing()
-          if (listing === undefined) return undefined
+          // The listing carries both folds, including unread rows. Missing or unread evidence
+          // leaves an owner in the writer's repair so it can check and report the ledger itself.
           const raisedRead = new Set(
-            listing.work.raised.filter(([, fact]) => fact.skipped.length === 0).map(([id]) => id),
+            listing?.work.raised.filter(([, fact]) => fact.skipped.length === 0).map(([id]) => id),
           )
-          return new Set(
-            listing.routes
+          const settled = new Set(
+            listing?.routes
               .filter(
                 (route) =>
                   raisedRead.has(route.sessionId) &&
@@ -1513,19 +1507,10 @@ export class RuntimeHost implements LiveHost {
               )
               .map((route) => route.sessionId),
           )
-        }
-        let settled: ReadonlySet<string> | undefined
-        yield () => {
-          settled = settledInTheListing()
-          selected = host.deps.store
-            .startupRepairOwners('requests')
-            .filter((one) => owners.has(one) && settled?.has(one) !== true)
+          selected = routed.filter((one) => owners.has(one) && !settled.has(one))
         }
         for (const owner of selected) {
           yield () => {
-            // The window may still be reading its first listing when this begins.
-            settled ??= settledInTheListing()
-            if (settled?.has(owner)) return
             asked += host.deps.store.settleStrandedRequests(
               repairTime(),
               openNow(),
