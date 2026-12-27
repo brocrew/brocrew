@@ -13,10 +13,8 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - surface: composer
-            source: 8c4d2fa785747d9e4d9d0e725422a97fa15f3e29
           - surface: header
-            source: 490304d3793b6f8ee3ca9ab3939e9f5350c83c15
+            source: 7134670e133de22e06fe23f8b3666a9758a09cb5
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,6 +33,26 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brobot2/desktop exec playwright install --with-deps chromium
+        if: matrix.surface == 'header'
+      - name: Verify the header and its neighboring controls
+        id: focused
+        if: matrix.surface == 'header'
+        continue-on-error: true
+        shell: bash
+        run: |
+          pnpm exec vitest run --project dom apps/desktop/test/dom/compact-session-header.dom.test.ts apps/desktop/test/dom/the-conversation-header.dom.test.ts apps/desktop/test/dom/server-conversation-status.dom.test.ts apps/desktop/test/dom/an-agents-expired-sign-in-is-renewed-where-it-is-read.dom.test.ts apps/desktop/test/dom/conversation-title-rename.dom.test.ts | tee pictures/focused-tests.log
+      - name: Check formatting of the header changes
+        id: format
+        shell: bash
+        continue-on-error: true
+        run: pnpm exec prettier --check apps/desktop/src/renderer/src/components/SessionHeader.vue apps/desktop/src/renderer/src/components/ConversationTitleEditor.vue apps/desktop/test/dom/compact-session-header.dom.test.ts | tee pictures/format.log
+      - name: Typecheck the stacked header
+        id: types
+        if: matrix.surface == 'header'
+        continue-on-error: true
+        shell: bash
+        run: pnpm run typecheck 2>&1 | tee pictures/typecheck.log
       - run: pnpm --filter @brobot2/desktop run build
       - run: pnpm --filter @brobot2/desktop run rebuild:electron
       - run: xvfb-run -a -s "-screen 0 1920x1080x24" pnpm --filter @brobot2/desktop exec node tmp-compact-layout.mjs ../../pictures ${{ matrix.surface }}
@@ -43,3 +61,6 @@ jobs:
         with:
           name: compact-${{ matrix.surface }}
           path: pictures
+      - name: Report the header checks
+        if: always() && matrix.surface == 'header'
+        run: test "${{ steps.focused.outcome }}" = success && test "${{ steps.types.outcome }}" = success && test "${{ steps.format.outcome }}" = success
