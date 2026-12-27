@@ -1,5 +1,6 @@
 import { executeForestCommand } from './forest-command'
 import { MOVE_WORDS } from '../../shared/move-request'
+import { namesADocument } from '../../shared/person-documents'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import {
   RUNTIME_COMMAND_CHANNEL,
@@ -319,6 +320,8 @@ export async function executeRuntimeCommand(
     case 'forestReading':
     case 'forestNodes':
       return executeForestCommand(host, command)
+    case 'workUnder':
+      return host.workUnder(command) satisfies Answer<'workUnder'>
     case 'processMemory':
       return host.processMemory() satisfies Answer<'processMemory'>
     case 'claim':
@@ -369,11 +372,27 @@ export async function executeRuntimeCommand(
         command.toolCallId,
       )) satisfies Answer<'readToolAnswer'>
     case 'readResource':
-      return host.readResourceForAPerson(command.resourceId) satisfies Answer<'readResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await host.personDocuments.read(command.resourceId)
+          : host.readResourceForAPerson(command.resourceId)
+      ) satisfies Answer<'readResource'>
     case 'drawResource':
-      return host.drawResourceForAPerson(command.resourceId) satisfies Answer<'drawResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await host.personDocuments.draw(command.resourceId)
+          : host.drawResourceForAPerson(command.resourceId)
+      ) satisfies Answer<'drawResource'>
     case 'revealResource':
-      return host.revealResource(command.resourceId) satisfies Answer<'revealResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await host.personDocuments.reveal(command.resourceId)
+          : host.revealResource(command.resourceId)
+      ) satisfies Answer<'revealResource'>
+    case 'openDocument':
+      return (await host.openDocument(command.id)) satisfies Answer<'openDocument'>
+    case 'documents':
+      return (await host.listDocuments()) satisfies Answer<'documents'>
     case 'resolveMessagePaths':
       return (await host.resolveMessagePaths(command)) satisfies Answer<'resolveMessagePaths'>
     case 'openMessagePath':
@@ -457,11 +476,6 @@ export async function executeRuntimeCommand(
     case 'connectionKinds':
     case 'connectionViews':
       return executeConnectionCommand(host, command)
-    case 'reprovisionProviderHomes':
-      return (await host.reprovisionProviderHomes(
-        command.provider,
-        command.statusOnly,
-      )) satisfies Answer<'reprovisionProviderHomes'>
     case 'cancelProviderSignIn':
       return (await host.cancelProviderSignIn(
         command.provider,

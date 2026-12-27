@@ -2,20 +2,22 @@
 /**
  * The conversation stays mounted across tabs so its scroll and draft survive.
  * The Graph tab shows its top-level tree with the current conversation outlined.
- * The Files tab reads the workspace library independently of the selected conversation.
+ * A file count in the Graph opens the files attached to that work, in the Graph's place.
+ * The Files tab lists the documents agents showed the person, of the whole workspace.
  * The Waiting on you tab draws what its slot is given, and its count beside the tab's name.
  */
-import { computed, useId } from 'vue'
-import { filesPerPiece, rootFilesOf, type FilesRead } from '../lib/files-kept'
+import { computed, ref, useId, watch } from 'vue'
+import type { FilesOnWork } from '../lib/files-kept'
 import type { ForestView } from '../lib/the-forest'
 import { conversationForest } from '../lib/conversation-forest'
-import { moveHorizontalTab } from '../lib/tab-stops'
 import TeamForest from './TeamForest.vue'
 import ForestWindows from './ForestWindows.vue'
 import type { ForestCounts, ForestWindow } from '../../../shared/the-whole-forest'
+import DocumentsList from './DocumentsList.vue'
 import FilesLibrary, { type ConversationFolder } from './FilesLibrary.vue'
 import { useFilesLibrary } from '../composables/useFilesLibrary'
 import { useMainTab, type MainTab } from '../composables/useMainTab'
+import TabStrip from './TabStrip.vue'
 
 const props = defineProps<{
   conversation: string
@@ -27,8 +29,6 @@ const props = defineProps<{
   /** The graph's time window and each window's count; the Team page's filter, over one tree. */
   forestWindow?: ForestWindow
   forestCounts?: ForestCounts | null
-  /** Legacy per-piece counts for the Graph; absent or null means unread. */
-  files?: FilesRead | null
   /** ⚑ `true` where a reader can open a file, so the Files tab's lines are presses. */
   canOpenDocument?: boolean
   /** This conversation's folder, where this computer can show it. */
@@ -83,66 +83,48 @@ const TABS: readonly { id: MainTab; label: string; icon: string }[] = [
 ]
 const id = useId()
 
-/** ⚑ **UI-002 · each piece's file count, for the Graph tab** — none before the tree has been read. */
-const fileCounts = computed(() => (props.files ? filesPerPiece(props.files.files) : undefined))
-/** ⚑ …and the files on this conversation's own root, which is never a task line. */
-const rootFiles = computed(() =>
-  props.files ? rootFilesOf(props.conversation, props.files.files) : null,
+/** The attached files stand in the Graph's place until the person goes back or picks another conversation. */
+const attachments = ref(false)
+watch(
+  () => props.conversation,
+  () => (attachments.value = false),
 )
 
-/** A Graph count enters the library at that exact task. */
 function choose(one: MainTab): void {
+  if (one === 'graph' && tab.value === 'graph') attachments.value = false
   tab.value = one
 }
 
-function showFiles(piece: string): void {
-  const file = props.files?.files.find((one) => one.piece === piece)
-  library?.graphTask(piece, file?.label, file?.pieceTitle ?? null)
-  tab.value = 'files'
+/** A count in the Graph opens the attached files at that exact task, whoever holds it. */
+function showFiles({ id, label, title }: FilesOnWork): void {
+  library?.graphTask(id, label, title)
+  attachments.value = true
 }
-const fileCount = computed(() => library?.count.value ?? null)
 </script>
 
 <template>
   <div class="conversation-main">
-    <div
+    <TabStrip
       v-if="!props.conversationOnly"
+      :model-value="tab"
       class="main-tabs"
-      role="tablist"
-      aria-label="What the main panel shows"
+      :tabs="TABS"
+      label="What the main panel shows"
+      :tab-id="(one) => `${id}-tab-${one}`"
+      :panel-id="(one) => `${id}-panel-${one}`"
+      cy="main-tab-"
       data-cy="main-tabs"
+      @update:model-value="choose"
     >
-      <button
-        v-for="(one, index) in TABS"
-        :key="one.id"
-        :id="`${id}-tab-${one.id}`"
-        class="main-tab"
-        :class="{ on: tab === one.id }"
-        type="button"
-        role="tab"
-        :aria-selected="tab === one.id"
-        :aria-controls="`${id}-panel-${one.id}`"
-        :tabindex="tab === one.id ? 0 : -1"
-        :data-cy="`main-tab-${one.id}`"
-        @click="choose(one.id)"
-        @keydown="moveHorizontalTab($event, index)"
-      >
-        <svg class="icon" aria-hidden="true"><use :href="one.icon" /></svg>
-        {{ one.label }}
-        <span
-          v-if="one.id === 'files' && fileCount !== null"
-          class="count"
-          data-cy="main-tab-files-count"
-          >({{ fileCount }})</span
-        >
+      <template #default="{ tab: one }">
         <span
           v-if="one.id === 'waiting' && props.waitingCount !== undefined"
           class="count"
           data-cy="main-tab-waiting-count"
           >({{ props.waitingCount }})</span
         >
-      </button>
-    </div>
+      </template>
+    </TabStrip>
     <div
       v-show="tab === 'conversation'"
       :id="`${id}-panel-conversation`"
@@ -159,18 +141,19 @@ const fileCount = computed(() => library?.count.value ?? null)
       role="tabpanel"
       :aria-labelledby="`${id}-tab-graph`"
       class="main-graph"
+      :class="{ attached: attachments }"
       :data-cy="tab === 'graph' ? 'conversation-graph' : undefined"
     >
       <TeamForest
         v-if="tab === 'graph'"
+        v-show="!attachments"
         :key="graphTree"
         :view="graphView"
         :pending="props.forestPending"
         :error="props.forestError"
         @retry="emit('refreshForest')"
         :current="props.conversation"
-        :file-counts="fileCounts"
-        :root-files="rootFiles"
+        counts-files
         @press="(row) => emit('select', row.conversation)"
         @files="showFiles"
       >
@@ -182,6 +165,24 @@ const fileCount = computed(() => library?.count.value ?? null)
           />
         </template>
       </TeamForest>
+      <template v-if="attachments">
+        <div class="attachments-head">
+          <button
+            type="button"
+            class="bb-button"
+            data-cy="attachments-back"
+            @click="attachments = false"
+          >
+            Back to Graph
+          </button>
+          <strong>Attachments</strong>
+        </div>
+        <FilesLibrary
+          :can-open="props.canOpenDocument ?? false"
+          :active="tab === 'graph'"
+          :folder="props.folder"
+        />
+      </template>
     </div>
     <div
       v-show="tab === 'files'"
@@ -191,11 +192,7 @@ const fileCount = computed(() => library?.count.value ?? null)
       class="main-files"
       data-cy="conversation-files"
     >
-      <FilesLibrary
-        :can-open="props.canOpenDocument ?? false"
-        :active="tab === 'files'"
-        :folder="props.folder"
-      />
+      <DocumentsList :active="tab === 'files'" />
     </div>
     <div
       v-show="tab === 'waiting'"
@@ -219,45 +216,16 @@ const fileCount = computed(() => library?.count.value ?? null)
 }
 
 .main-tabs {
-  display: flex;
-  flex: 0 0 auto;
   padding: 0 var(--space-12);
-  border-bottom: var(--border-width) solid var(--line);
-  gap: var(--space-6);
   background: var(--panel);
 }
-
-.main-tab {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-6) var(--space-2);
-  border: 0;
-  border-bottom: var(--border-accent-width) solid transparent;
-  margin-bottom: -1px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--type-small);
-  font-weight: var(--fw-semibold);
-  gap: var(--space-3);
+/* In a desktop window the row starts where the header above it does. */
+@media (min-width: 800px) {
+  .main-tabs {
+    padding-left: var(--space-10);
+  }
 }
-
-.main-tab .icon {
-  width: var(--icon);
-  height: var(--icon);
-}
-
-.main-tab:hover {
-  color: var(--text-soft);
-}
-
-.main-tab.on {
-  border-bottom-color: var(--accent);
-  color: var(--accent-text);
-}
-
-.main-tab .count {
+.count {
   color: var(--muted);
   font-weight: var(--fw-normal);
 }
@@ -269,6 +237,19 @@ const fileCount = computed(() => library?.count.value ?? null)
   flex: 1;
   flex-direction: column;
   padding: var(--space-6) var(--space-11) var(--space-6);
+}
+
+/* The list runs to the window's edge. */
+.main-files {
+  padding-bottom: 0;
+}
+
+.attachments-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding-inline: var(--space-6);
+  gap: var(--space-6);
 }
 
 .main-waiting {
@@ -288,8 +269,30 @@ const fileCount = computed(() => library?.count.value ?? null)
 }
 
 @media (max-width: 650px) {
+  .main-graph.attached,
   .main-files {
     padding: 0;
+  }
+}
+@media (min-width: 800px) {
+  .main-files,
+  .main-graph.attached {
+    container-type: inline-size;
+    padding: 0;
+  }
+  .attachments-head {
+    padding: var(--space-6) var(--space-8) 0;
+  }
+  @container (width > 650px) {
+    .main-files > .documents-list {
+      padding: var(--space-6) var(--space-11) 0;
+    }
+    .main-graph > .files-library {
+      padding: 0 var(--space-11) var(--space-6);
+    }
+    .attachments-head {
+      padding-inline: calc(var(--space-11) + var(--space-8));
+    }
   }
 }
 </style>

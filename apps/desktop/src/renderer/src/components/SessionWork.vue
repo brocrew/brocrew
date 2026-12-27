@@ -3,79 +3,27 @@ import { computed, ref, watch } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import { WORK_SEARCH_WORDS } from '../../../shared/work-search-words'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
+import WorkingTogether from './WorkingTogether.vue'
 import CardEmpty from './CardEmpty.vue'
 import WorkSearchDialog from './WorkSearchDialog.vue'
 import { workSearchQuery, type WorkSearchQuery } from '../../../shared/work-search'
-import type { AgentIdentity } from '../../../shared/runtime-ipc'
-import { WORK_DOUBT_WORDS, workGivenOutView, type WorkGivenOutReading } from '../lib/work-given-out'
+import type { AgentIdentity, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
+import { WORK_DOUBT_WORDS, type WorkGivenOutView } from '../lib/work-given-out'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
-import { useMinuteClock } from '../composables/useMinuteClock'
 import WorkFacts from './WorkFacts.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
-/**
- * 🔴 **The work this conversation gave out** (508) — the seventh drawer tab, and the surface
- * `506` §1.4 declined to build inside the Open tab.
- *
- * ## ⛔ Why it is a tab and not a band beside the avatar
- *
- * Keep the polled work list separate from `SessionPanel`, which projects `TranscriptState` without subscriptions. Combining their independently timed reads can produce inconsistent views.
- *
- * ## ⚠️ 547 · a polled band DID land on that tab, and this paragraph is corrected rather than kept
- *
- * ⛔ **`547` put `WorkingTogether` on the Open tab**, and the sentence above would read as a rule it
- * broke. 🔴 **It did not.** What `506` §1.4 refused was a band THIS PANEL would have to fold —
- * a subscription inside a projection. ⚑ `547`'s band arrives as a PROP, `SessionPanel` forwards it
- * whole without looking at it, and the poll is `RuntimeScreen`'s like every other on that screen.
- * ⚠️ **What has changed is the reason this list is not there**, and it is now a smaller one: the
- * Work tab answers *what did this conversation hand out*, which is a question about pieces; the Open
- * tab's band answers *who is around this conversation*, which is a question about conversations.
- * ⛔ `547` §6 was told not to converge them and did not — see its F4.
- *
- * ⚑ **`258`'s method, with the location moved one tab rather than one screen.** That dispatch put
- * its LIST above the composer and gave the panel a SENTENCE plus a boolean; this one puts its list
- * in the same drawer the person is already looking at and gives the panel the same two things —
- * see `PANEL_EMPTY_WORDS.gaveWork`. ⚠️ The composer bar was the other candidate and it is further
- * from what is wanted: it is not the right panel at all.
- *
- * ## ⛔ Nothing is invented, and every blank is a different fact
- *
- *  - **nothing read yet** → the note and nothing else. ⚠️ Not a spinner and not *"loading"*: the
- *    first read goes out on mount, and a surface that announces its own round trip is a claim
- *    about work in flight that this tab has no way to keep honest.
- *  - **nothing given out** → `NOTHING_GIVEN_OUT`, with `081`'s faceless dashed ring, never a `0`.
- *    ⛔ Withheld while the reading is in doubt — see `WorkGivenOutView.empty`.
- *  - **the read did not answer** → the last good rows, marked. **a word this app cannot spell** →
- *    the rows, without the sentence that says what was covered. Two causes, two sentences.
- *  - **rows the walk could not read** → counted, once, and never per row.
- *
- * ## 🔴 What this tab may never draw
- *
- * ⛔ **Anything about whether the worker is alive.** `505` measured that the only thing this app
- * can say about a conversation it is not running is who is WATCHING it — *"a project manager that
- * is working and one that has been wedged for forty minutes are the SAME ROW"* — so there is no
- * plate here, no dot, and no word about the holder. ⚑ Every word on a row is about the PIECE, and
- * the piece's state is folded from events this app watched happen.
- *
- * ⛔ **And no control.** `withdraw_task` is an agent's door and stays one; `506` built the press
- * that reaches the conversation a work report names, and it lives on that report.
- */
 const props = defineProps<{
   /** The conversation this drawer is showing — what the reading is checked against. */
   conversation: string
   /** ⚑ `null` until the first read for this conversation lands. */
-  reading: WorkGivenOutReading | null
+  view: WorkGivenOutView | null
+  capabilities?: ProviderCapabilityMap | null
   /** ⚑ `null` until the identities read lands — a cold window names every row by its slug. */
   identities: readonly AgentIdentity[] | null
 }>()
 
-/**
- * ⛔ **A minute clock, never a mount-time constant** — `504`'s finding on the band one surface
- * over. The ages here are measured from when each question went out, so an instant frozen at mount
- * would make a row that was just re-read look older than the reading it came from.
- */
 const sessions = useClientApi().sessions
-const minute = useMinuteClock()
 const searchOpen = ref(false)
 const cast = useWhoCalledWhom()
 watch(
@@ -91,26 +39,25 @@ function searchWork(query: WorkSearchQuery) {
     : Promise.resolve({ ok: false as const, reason: 'invalid' as const })
 }
 
-const view = computed(() =>
-  workGivenOutView({
-    reading: props.reading,
-    forConversation: props.conversation,
-    identities: props.identities,
-    now: minute.value,
-  }),
+const assigned = computed(
+  () => new Map(props.view?.rows.map((row) => [row.heading, row.said] as const)),
 )
 </script>
 
 <template>
   <section class="work" data-cy="session-work">
-    <button
-      type="button"
-      class="search-action"
-      data-cy="work-search-open"
-      @click="searchOpen = true"
-    >
-      {{ WORK_SEARCH_WORDS.action }}
-    </button>
+    <header class="work-head">
+      <h3>Given out</h3>
+      <span v-if="view?.openCount" data-cy="work-open-count">{{ view.openCount }} open</span>
+      <button
+        type="button"
+        class="search-action"
+        data-cy="work-search-open"
+        @click="searchOpen = true"
+      >
+        {{ WORK_SEARCH_WORDS.action }}
+      </button>
+    </header>
     <WorkSearchDialog
       v-if="searchOpen"
       :conversation="props.conversation"
@@ -124,7 +71,6 @@ const view = computed(() =>
         }
       "
     />
-    <p class="note">Work given to other agents</p>
 
     <template v-if="view">
       <ol
@@ -138,14 +84,22 @@ const view = computed(() =>
           class="row bb-raised-item"
           :data-cy="`work-row-${row.piece}`"
         >
-          <p class="head">
+          <div class="head">
             <strong class="heading">{{ row.heading }}</strong>
+            <MarkdownWords
+              v-if="row.said"
+              class="said"
+              :title="row.said"
+              data-cy="work-row-said"
+              :text="row.said"
+              :session-id="props.conversation"
+            />
             <!-- ⚑ **`agentName`'s answer, resolved from the identity the STORE carried** — so a
                  conversation created since this window mounted is named by its own slug rather
                  than by nothing (`472` F3). -->
             <span class="who" data-cy="work-row-who">{{ row.who }}</span>
             <span class="given" data-cy="work-row-given">{{ row.given }}</span>
-          </p>
+          </div>
           <!-- ⛔ **The one line every surface draws for this fact** — see `WorkFacts.vue`. -->
           <WorkFacts :reading="row" />
           <MarkdownWords
@@ -154,14 +108,6 @@ const view = computed(() =>
             data-cy="work-row-done"
             lead="Done when:"
             :text="row.definitionOfDone"
-            :session-id="props.conversation"
-          />
-          <MarkdownWords
-            v-if="row.said"
-            class="said"
-            :title="row.said"
-            data-cy="work-row-said"
-            :text="row.said"
             :session-id="props.conversation"
           />
         </li>
@@ -195,12 +141,21 @@ const view = computed(() =>
            an answered list is read again on every move of its work, so it is the current one. -->
       <p v-if="view.asOf" class="covers" data-cy="work-age">Last updated {{ view.asOf }}</p>
     </template>
+    <WorkingTogether
+      :reading="cast.reading.value"
+      :conversation="conversation"
+      :identities="identities"
+      :assigned="assigned"
+      :can-open="cast.goTo.value !== null"
+      :capabilities="capabilities ?? null"
+      @open-conversation="(id) => cast.goTo.value?.(id)"
+    />
   </section>
 </template>
 
 <style scoped>
 .search-action {
-  align-self: flex-end;
+  margin-left: auto;
   padding: var(--space-2) var(--space-4);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
@@ -210,6 +165,7 @@ const view = computed(() =>
   cursor: pointer;
 }
 .work {
+  container: agent-card / inline-size;
   display: flex;
   min-height: 0;
   flex: 1;
@@ -219,7 +175,15 @@ const view = computed(() =>
   overflow-y: auto;
 }
 
-.note {
+.work-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.work-head h3 {
   margin: 0;
   color: var(--muted);
   font-size: var(--type-caption);
@@ -260,9 +224,11 @@ const view = computed(() =>
 /* The work's first line. One line, clipped — the whole of it is on the `title`, and the row is a
    record rather than a document. */
 .said {
+  min-width: 0;
+  flex: 1 1 120px;
   overflow: hidden;
   margin: 0;
-  color: var(--muted);
+  color: var(--text);
   font-size: var(--type-caption);
   line-height: 1.5;
   text-overflow: ellipsis;

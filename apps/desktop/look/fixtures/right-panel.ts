@@ -1,3 +1,4 @@
+import { DRAWER_W_MIN, DRAWER_W_MAX } from '../../src/renderer/src/lib/drawer'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { drawerProps, META } from '../../test/dom/harness'
@@ -108,21 +109,6 @@ const READ: WhoCalledWhom = {
   },
 }
 
-const FILES = Array.from({ length: 9 }, (_, at) => ({
-  resourceId: `res_${at}`,
-  title: ['icon-1024.png', 'palette.png', 'menu.pdf', 'logo.svg', 'copy-notes.md'][at % 5]!,
-  name: ['icon-1024.png', 'palette.png', 'menu.pdf', 'logo.svg', 'copy-notes.md'][at % 5]!,
-  form: null,
-  bytes: 1200,
-  role: 'made',
-  keptAt: NOW - at * 60_000,
-  sha256: 'a'.repeat(64),
-  addedBy: { conversation: META.sessionId, profile: 'default' },
-  piece: at < 5 ? 'work_1' : 'work_2',
-  label: at < 5 ? 'W1.2' : 'W1.3',
-  pieceTitle: at < 5 ? 'Landing page header' : 'Contact form',
-}))
-
 export const SESSION = {
   ...META,
   cwd: '/Users/someone/work/bakery',
@@ -203,9 +189,6 @@ export function setTheCast(): void {
     ]),
   })
   screenFacts().update({ goTo: () => {} })
-  screenFacts().update({
-    cardFiles: { conversation: META.sessionId, files: FILES, answered: true } as never,
-  })
 }
 
 /** ⚑ The conversation's own events, with their times, as the ledger replays them. */
@@ -282,8 +265,7 @@ export function rightPanelStage(over: Record<string, unknown> = {}): Component {
           'data-chat-theme': 'light',
           class: 'conversation-pane',
           // ⚑ The drawer's real width, whatever the picture's: 360–560 px, as the window docks it.
-          style:
-            'display:flex;width:clamp(var(--drawer-w-min),100%,var(--drawer-w-max));height:100%;background:var(--chat-bg)',
+          style: `display:flex;width:clamp(${DRAWER_W_MIN}px,100%,${DRAWER_W_MAX}px);height:100%;background:var(--chat-bg)`,
         },
         [
           h(

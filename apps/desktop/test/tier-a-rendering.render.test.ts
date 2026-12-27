@@ -67,8 +67,10 @@ describe('the policy the document is held to (069 finding 2)', () => {
     const imgSrc = policy.split('; ').find((d) => d.startsWith('img-src'))
     // D-032: `blob:` is a kept picture the document wrapped itself, which reaches no network.
     expect(imgSrc).toBe(`img-src 'self' brobot-asset: brobot-theme: data: blob:`)
-    expect(policy).not.toContain('https:')
-    expect(policy).not.toContain('http:')
+    // Only a frame may name the web: a link pressed in a saved page, which the browser takes over.
+    expect(policy.split('; ').filter((d) => d.includes('http'))).toEqual([
+      expect.stringMatching(/^frame-src /),
+    ])
   })
 
   it('the app’s own image scheme still loads — it is subject to the policy, not exempt from it', () => {
@@ -85,8 +87,10 @@ describe('the policy the document is held to (069 finding 2)', () => {
     expect(policy).toContain(`connect-src 'self'`)
     expect(policy).toContain(`form-action 'none'`)
     expect(policy).toContain(`base-uri 'none'`)
-    // D-032: a kept PDF's frame is a `blob:` the window minted, and the policy admits that alone.
-    expect(policy.split('; ').find((d) => d.startsWith('frame-src'))).toBe('frame-src blob:')
+    // A kept PDF's frame is a `blob:` the window minted; a saved page has a scheme of its own.
+    expect(policy.split('; ').find((d) => d.startsWith('frame-src'))).toBe(
+      'frame-src blob: brocrew-page: http: https:',
+    )
     expect(policy).toContain(`object-src 'none'`)
   })
 
