@@ -55,6 +55,7 @@ import { DISCONNECTED_BLOCK } from '../lib/send-refusals'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import SessionHeader from './SessionHeader.vue'
 import SessionShelf from './SessionShelf.vue'
+import TaskTree from './TaskTree.vue'
 import TranscriptView from './TranscriptView.vue'
 import { onAServer } from '@brobot2/shared'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
@@ -820,6 +821,15 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           @interrupt="emit('interrupt')"
           @update:draft="(text) => emit('update:draft', text)"
         />
+        <template #tasks="{ active }">
+          <TaskTree
+            :conversation="props.record.sessionId"
+            :profile="props.record.meta?.profileId ?? null"
+            :identities="props.identities ?? null"
+            :active="active"
+            :revision="props.taskPageSource?.revision ?? 0"
+          />
+        </template>
         <template #waiting><slot name="waiting" /></template>
       </ConversationMain>
 

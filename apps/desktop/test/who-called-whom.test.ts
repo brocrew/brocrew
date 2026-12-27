@@ -26,8 +26,8 @@ import { homesUnder } from './helpers/scratch-host'
 /**
  * Who called whom: the host's read of which conversation started which and what work passed
  * between them, by conversation rather than by profile slug, driven through the host on a real
- * database. `WorkGivenOut` carries only `givenToProfile`, which is why §0 shows two conversations
- * of one identity reading as one word there.
+ * database. `WorkGivenOut` names an identity by one word, so §0 shows two conversations of one
+ * identity told apart there only by their `holder`.
  *
  * The provider is a double and every directory is temporary.
  */
@@ -165,11 +165,9 @@ describe('543 · who called whom', () => {
 
       const given = await host.workGivenBy(pm)
       expect(given.rows.map((row) => row.piece)).toEqual(['work_a', 'work_b'])
-      // ⛔ **`540`'s line, in this app's own bytes**: *"`WorkGivenOut` exposes only `givenToProfile`
-      // and explicitly has no session id. The recipient CONVERSATION is dropped on the way to the
-      // renderer."* ⚠️ Two different conversations, one slug, and nothing on the row separates them.
+      // Two different conversations of one identity: one word, and only the holder separates them.
       expect(new Set(given.rows.map((row) => row.givenToProfile))).toEqual(new Set(['worker']))
-      expect(Object.keys(given.rows[0] ?? {})).not.toContain('to')
+      expect(new Set(given.rows.map((row) => row.holder)).size).toBe(2)
       // ⚑ **And the two conversations really are different** — the control that stops this reading
       // as *the fixture only made one*.
       expect(first).not.toBe(second)

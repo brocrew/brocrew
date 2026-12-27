@@ -1,4 +1,4 @@
-import { onScopeDispose, shallowRef, watch } from 'vue'
+import { onScopeDispose, shallowReactive, shallowRef, watch } from 'vue'
 import type { WorkUnder, WorkUnderAsked } from '../../../shared/work-under'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 
@@ -52,7 +52,7 @@ export function useTaskTree(source: {
   readonly revision: () => number
 }) {
   const levels = shallowRef<ReadonlyMap<string, TaskLevel>>(new Map())
-  const wanted = new Map<string, Wanted>()
+  const wanted = shallowReactive(new Map<string, Wanted>())
   let closed = false
 
   async function load(piece: string, list: List, count: number) {
@@ -165,6 +165,8 @@ export function useTaskTree(source: {
 
   return {
     levels,
+    /** Open on screen, its rows perhaps still on their way. */
+    isOpen: (piece: string): boolean => wanted.has(piece),
     toggle(piece: string): void {
       if (wanted.has(piece)) {
         const left = new Map(levels.value)
@@ -191,3 +193,5 @@ export function useTaskTree(source: {
     retry: ask,
   }
 }
+
+export type TaskTree = ReturnType<typeof useTaskTree>

@@ -56,6 +56,7 @@ const workRow = (over: Partial<WorkGivenOut> = {}): WorkGivenOut => ({
   title: 'read the brief and report',
   state: 'working',
   givenToProfile: 'worker',
+  holder: 'sess_worker',
   givenAt: AT - 120_000,
   ...over,
 })
