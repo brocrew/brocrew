@@ -334,6 +334,8 @@ const tailParts = computed(() =>
   flex-wrap: wrap;
   align-items: baseline;
   overflow: visible;
+  /* A long folder has few places to break, and none before a drive's or a name's end. */
+  overflow-wrap: anywhere;
   column-gap: var(--space-2);
   white-space: normal;
 }

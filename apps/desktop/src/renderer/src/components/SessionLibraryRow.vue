@@ -580,6 +580,7 @@ function provenance(): string {
   align-items: center;
   align-self: center;
   justify-content: flex-end;
+  max-width: 60%;
   gap: var(--space-3);
 }
 
@@ -659,6 +660,7 @@ function provenance(): string {
   }
   .row-act {
     flex: 1 0 100%;
+    max-width: none;
   }
 }
 </style>
