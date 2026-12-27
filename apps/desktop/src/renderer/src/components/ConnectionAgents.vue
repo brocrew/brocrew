@@ -63,8 +63,10 @@ const open = (conversation: string): void => cast.goTo.value?.(conversation)
   min-height: 0;
   font-size: var(--type-caption);
 }
+/* One column: each row makes its own below, and theirs would widen these to the longest row. */
 :deep(.working) {
   position: relative;
+  grid-template-columns: minmax(0, 1fr);
 }
 :deep(.row.beyond) {
   position: absolute;
