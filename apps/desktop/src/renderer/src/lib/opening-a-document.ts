@@ -51,12 +51,12 @@ export function aSurfaceMayOpenADocument(read: ResourceReader | undefined): read
 
 const A_MOMENT_MS = 500
 
-/** One that is written anew is away for a moment, so a file that was not there is looked for twice. */
-export async function lookedForTwice<Said extends { ok: boolean; reason?: string }>(
-  ask: () => Promise<Said>,
-): Promise<Said> {
-  const said = await ask()
-  if (said.ok || said.reason !== 'gone') return said
+/** Whether a file was not there, which one that is written anew is not for a moment. */
+export const wasAway = (said: { readonly ok: boolean; readonly reason?: string }): boolean =>
+  !said.ok && said.reason === 'gone'
+
+/** The second look for a file that {@link wasAway}; one that is there waits for nothing. */
+export async function afterAMoment<Said>(ask: () => Promise<Said>): Promise<Said> {
   await new Promise((later) => setTimeout(later, A_MOMENT_MS))
   return ask()
 }

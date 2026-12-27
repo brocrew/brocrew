@@ -1,7 +1,8 @@
 import { onScopeDispose, shallowRef } from 'vue'
 import {
+  afterAMoment,
   aSurfaceMayOpenADocument,
-  lookedForTwice,
+  wasAway,
   type ResourceDrawer,
   type ResourceReader,
 } from '../lib/opening-a-document'
@@ -50,7 +51,8 @@ export function useOpenDocument(options: { read?: ResourceReader; draw?: Resourc
     if (!aSurfaceMayOpenADocument(read)) return null
     const at = Date.now()
     const asked = ++opens
-    const result = await lookedForTwice(() => read(resourceId))
+    let result = await read(resourceId)
+    if (wasAway(result)) result = await afterAMoment(() => read(resourceId))
     if (!opensOn(result)) return result
     const asks = drawingOf(resourceId, result)
     const drawing = asks && (await asks)
