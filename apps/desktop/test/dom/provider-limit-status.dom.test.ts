@@ -683,7 +683,6 @@ describe('Child chips carry the rail’s provider stop and its full explanation'
           conversation: META.sessionId,
           identities: null,
           canOpen: true,
-          telemetry: new Map(),
         },
         { width: 400, height: 900 },
       )
@@ -696,12 +695,9 @@ describe('Child chips carry the rail’s provider stop and its full explanation'
       const line = () => m.host.querySelector<HTMLElement>('#cast-state-menu-child')!
       expect(read(word())).toBe(`${providerWord} limit`)
       expect(line().getAttribute('aria-description')).toBe(detail)
-      expect(line().title).toBe(`worker · ${detail}`)
+      expect(line().title).toBe(detail)
       const name = m.q('cast-tile-name-menu-child')
-      const profile = m.q('cast-tile-profile-menu-child')
-      expect(read(profile)).toBe('worker')
-      expect(visible(profile)).toBe(true)
-      assertDrawn(profile, 'the retained child profile with its current reason', m.host)
+      expect(m.all('cast-tile-profile-menu-child')).toHaveLength(0)
       expect(read(name)).toBe('worker')
       expect(visible(name)).toBe(true)
       assertDrawn(name, 'the child name with its current limit reason', m.host)
@@ -725,9 +721,6 @@ describe('Child chips carry the rail’s provider stop and its full explanation'
       expect(visible(name)).toBe(true)
       assertDrawn(name, 'the child name with its unavailable reason', m.host)
       expect(lineCount(name)).toBe(1)
-      expect(read(profile)).toBe('worker')
-      expect(visible(profile)).toBe(true)
-      assertDrawn(profile, 'the retained child profile', m.host)
       expect(line().title).not.toContain('Stopped')
       expect(line().getAttribute('aria-description')).not.toContain('Stopped')
       screenFacts().update({ railSays: rail('idle') })

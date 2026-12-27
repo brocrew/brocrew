@@ -159,10 +159,21 @@ describe('UI-004 · each chip says its profile and its state in words (F041)', (
           'every-conversation-this-one-spawned',
         ),
       }
-      const { band } = show(rail, read, null, DRAWER_W_MAX)
+      const { band } = show(
+        rail,
+        read,
+        [
+          {
+            id: 'aid:release-planning-and-integration',
+            slug: 'release-planning-and-integration',
+            displayName: 'Planner',
+          },
+        ],
+        DRAWER_W_MAX,
+      )
       await drawnReady()
       const ayo = chipOf(band, 'sess_ayo')
-      expect(profileOf(ayo)).toBe('worker')
+      expect(profileOf(ayo)).toBeNull()
       expect(wordEl(ayo)).toBeNull()
       const ana = chipOf(band, 'sess_ana')
       expect(wordOf(ana)).toBe(agentStateWords({ is: 'scheduled', dueAt }))
@@ -176,11 +187,14 @@ describe('UI-004 · each chip says its profile and its state in words (F041)', (
     },
   )
 
-  it('⛔ §3 · with no rail above the drawer, no chip says a word — every profile still drawn', () => {
+  it('⛔ §3 · with no rail above the drawer, no chip says a word — a name is not repeated as its own profile', () => {
     const { band } = show(null)
     for (const id of ['sess_ana', 'sess_ayo']) {
       expect(wordEl(chipOf(band, id)), id).toBeNull()
-      expect(profileOf(chipOf(band, id)), id).toBe('worker')
+      expect(profileOf(chipOf(band, id)), id).toBeNull()
+      expect(
+        chipOf(band, id).querySelector('[data-cy^=cast-tile-name-]')?.textContent?.trim(),
+      ).toBe('worker')
     }
   })
 
@@ -196,6 +210,6 @@ describe('UI-004 · each chip says its profile and its state in words (F041)', (
     const ana = chipOf(band, 'sess_ana')
     expect(profileEl(ana)).toBeNull()
     expect(wordOf(ana)).toBe(agentStateWords({ is: 'scheduled', dueAt: DUE }))
-    expect(profileOf(chipOf(band, 'sess_ayo'))).toBe('worker')
+    expect(profileOf(chipOf(band, 'sess_ayo'))).toBeNull()
   })
 })
