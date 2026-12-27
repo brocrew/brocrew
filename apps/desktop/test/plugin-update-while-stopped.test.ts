@@ -327,7 +327,9 @@ describe.skipIf(process.platform === 'win32')('plugin update while nothing runs 
     const { runtime } = f.opts
     const hanging = deferred<never>()
     hanging.promise.catch(() => {})
+    let now = 0
     const service = await f.restart({
+      now: () => now,
       runtime: {
         ...runtime,
         start: async (input) => ({
@@ -367,6 +369,11 @@ describe.skipIf(process.platform === 'win32')('plugin update while nothing runs 
       expect(await older.call({ kind: 'list-display' })).toMatchObject({
         cards: [{ installed: true, unavailableReason: 'operation-pending' }],
       })
+      // Also when it takes longer than an unfinished one waits for its next try.
+      for (let look = 0; look < 3; look++) {
+        now += 6_000
+        expect(await card()).toMatchObject({ unavailableReason: 'updating' })
+      }
       // The new release fails, and so does going back: the update stays unfinished.
       f.state.abort = () => {
         throw new Error('fictional write failure')
