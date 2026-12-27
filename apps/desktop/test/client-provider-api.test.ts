@@ -25,6 +25,8 @@ function fixture() {
   }
   const transport = {
     providerUsage: vi.fn<ClientProviderApi['providerUsage']>(),
+    keptOnThePreviousAccount: vi.fn<ClientProviderApi['keptOnThePreviousAccount']>(),
+    moveToTheCurrentAccount: vi.fn<ClientProviderApi['moveToTheCurrentAccount']>(),
     providerCatalogue: vi.fn(async () => [{ ...PROVIDER_DESCRIPTORS[0], displayName: 'Fable' }]),
     modelList: vi.fn(async () => list),
     providerLaunchChoices: vi.fn<ClientProviderApi['providerLaunchChoices']>(async () => ({

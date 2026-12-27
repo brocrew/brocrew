@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { ConnectionUsage } from '../composables/useConnectionUsage'
 import { usageWindowLine } from '../lib/usage-limit'
+import PreviousAccount from './PreviousAccount.vue'
 import ProviderLimitLines from './ProviderLimitLines.vue'
 import UsageWindows from './UsageWindows.vue'
 
 /**
  * What a connection reports of its own limits, or one line in the usage panel's words. Absent
- * until the running list is read: the line is held and nothing is said.
+ * until the running list is read: the line is held and nothing is said. Above it, who still uses
+ * the account its login had before.
  */
 const props = defineProps<{ group?: ConnectionUsage | undefined; clock: number }>()
 </script>
@@ -14,6 +16,11 @@ const props = defineProps<{ group?: ConnectionUsage | undefined; clock: number }
 <template>
   <div class="usage" data-cy="connection-usage">
     <template v-if="props.group">
+      <PreviousAccount
+        v-if="props.group.connectionId !== null && props.group.onThePreviousAccount.size > 0"
+        :connection-id="props.group.connectionId"
+        :count="props.group.onThePreviousAccount.size"
+      />
       <p v-if="props.group.windows.length === 0 && props.group.atItsLimit === null" class="none">
         {{ props.group.noWindows }}
       </p>

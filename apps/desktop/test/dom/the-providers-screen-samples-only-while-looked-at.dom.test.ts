@@ -359,9 +359,9 @@ describe('§1 · 25cca325 · what is running is sampled only while a person can 
   it('⛔ leaving the screen clears the timer, the listeners and the subscription', async () => {
     const { m, runtime, unsubscribe } = theScreen()
     await flush()
-    // The screen's own listener, the window's usage holder while this screen reads it, and each
-    // card's connections and their records.
-    const subscriptions = 2 + 2 * PROVIDER_DESCRIPTORS.length
+    // The screen's own listener, the window's holders of usage and of who uses the account before
+    // while this screen reads them, and each card's connections and their records.
+    const subscriptions = 3 + 2 * PROVIDER_DESCRIPTORS.length
     expect(runtime.onProvidersChanged).toHaveBeenCalledTimes(subscriptions)
     m.unmount()
     await vi.advanceTimersByTimeAsync(60_000)

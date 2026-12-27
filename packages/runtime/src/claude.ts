@@ -69,6 +69,8 @@ export {
   type ClaudeLoginRenewal,
 } from './claude/login-renewal'
 
+export { claudeLoginAccount } from './claude/login-account'
+
 export { refusalForDisplay } from './claude/refusal-presentation'
 
 export { toolInventoryForDisplay } from './claude/inventory-display'

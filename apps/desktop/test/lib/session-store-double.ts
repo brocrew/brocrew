@@ -539,6 +539,8 @@ function fakeBridge() {
     keptRules: async () => ({ claude: [], codex: [], opencode: [] }),
     removeKeptRule: async () => ({ removed: false, why: 'this test bridge keeps no rules' }),
     providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
+    keptOnThePreviousAccount: async () => [],
+    moveToTheCurrentAccount: async () => 0,
     providerResources: async () => ({
       claude: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },
       codex: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },

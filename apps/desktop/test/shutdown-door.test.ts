@@ -238,6 +238,8 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   providerVersions: { kind: 'providerVersions' },
   providerSetup: { kind: 'providerSetup' },
   providerUsage: { kind: 'providerUsage' },
+  keptOnThePreviousAccount: { kind: 'keptOnThePreviousAccount' },
+  moveToTheCurrentAccount: { kind: 'moveToTheCurrentAccount', connectionId: 'claude:sign-in' },
   providerResources: { kind: 'providerResources' },
   keptRules: { kind: 'keptRules' },
   removeKeptRule: {

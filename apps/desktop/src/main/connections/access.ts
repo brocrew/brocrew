@@ -12,6 +12,11 @@ export interface HomeAuthOperations {
     signal: AbortSignal | undefined,
     connection: ProviderConnection,
   ): Promise<AuthState>
+  /**
+   * A fingerprint of the account the program is signed in to, where its conversations can't say it.
+   * Null when it doesn't say, or when the connection isn't on that login.
+   */
+  whoseLogin?(signal: AbortSignal, connection: ProviderConnection): Promise<string | null>
   credentialHome(profileId: string): string
   check(
     profileId: string,

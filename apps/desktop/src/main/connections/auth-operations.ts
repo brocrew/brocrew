@@ -10,6 +10,12 @@ export interface ProviderAuthOps {
     signal: AbortSignal | undefined,
     connection: ProviderConnection,
   ): Promise<AuthState>
+  /** A fingerprint of the account the program is signed in to, where the provider can be asked. */
+  whoseLogin?(
+    provider: Provider,
+    signal: AbortSignal,
+    connection: ProviderConnection,
+  ): Promise<string | null> | undefined
   /**
    * Claim key for the sign-in a sign-in or re-copy changes. Synchronous and creates nothing,
    * so the claim is taken before either gesture awaits. Separate from the OAuth port claim;
