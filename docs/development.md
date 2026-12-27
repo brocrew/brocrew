@@ -50,7 +50,7 @@ docs/                   the guides (installing, API keys, Codex, the data folder
 → `lint` → `format:check` → `db:check` → `gate-only:check` → `test` → `build` → `window:check` →
 `quit:check` → `notices:check`.
 
-`gate-only:check` runs the tests that start `scripts/clean-base.mjs` (`vitest.gate-only.config.ts`).
+`gate-only:check` includes the full-size workspace memory test.
 No other test run reaches them, and nobody runs them outside the whole gate.
 
 > **`pnpm ci` (bare) does not work** — pnpm 10 reserves `ci` as a built-in (it errors

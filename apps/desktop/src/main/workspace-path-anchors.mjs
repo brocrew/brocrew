@@ -4,8 +4,7 @@ import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 
 /**
  * Where a path stands against the folders around it, by what each folder IS rather than how it is
- * spelled, and the anchors a removal may start from. Shared by the app's workspace deletion and the
- * reset script; nothing here removes anything.
+ * spelled, and the anchors workspace deletion may start from. These checks only read paths.
  */
 
 /** Is `parent` a strict ancestor of `child`? Separator-appended, so `/a/b` is not under `/a/bc`. */
@@ -65,9 +64,7 @@ export function forbiddenRoots({ home = homedir(), env = process.env, repoRoot =
  *
  * The `.native` binding asks the kernel and returns the spelling on disk. The forbidden-root checks
  * compare what the folders ARE ({@link whereItStands}), since even the on-disk spelling is not
- * unique: a firmlink's comes back as given. The spelling still matters where a spelling is all
- * there is to compare: a running BroBot is looked for by the target's spellings in its command line
- * (`brobot-liveness.mjs`), and every refusal names the folder by it.
+ * unique: a firmlink's comes back as given. The resolved spelling is also used in refusal messages.
  *
  * Three answers: `null` is "not there", `undefined` is "could not ask", and a string is an answer.
  * A caller that collapses the last two drops a guard on its own bad day.
