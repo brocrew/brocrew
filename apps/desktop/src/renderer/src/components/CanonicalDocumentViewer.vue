@@ -287,7 +287,7 @@ const notes = computed(() =>
          person expects"*). ⛔ **And viewing never executes**: text is rendered by `DocumentBody`
          alone, whose renderer is `html: false` — *"the whole security story"* — so a page arrives
          as escaped text and its script is characters on paper. -->
-    <div v-if="result.ok && result.text !== null" class="stage">
+    <div v-if="result.ok && result.text !== null" class="stage" :class="{ embedded: panel }">
       <DocumentBody
         :source="result.text"
         :toolbar-target="panel ? '#' + toolbarId : undefined"
@@ -306,6 +306,11 @@ const notes = computed(() =>
 </template>
 
 <style scoped>
+.stage.embedded {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+}
 .heading {
   display: flex;
   min-width: 0;
