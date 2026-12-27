@@ -36,7 +36,7 @@ function drawn(...events: TranscriptEvent[]) {
   const state = createTranscript()
   events.forEach((event, at) => applyEvent(state, event, 1_000 + at, at + 1))
   const words = visibleItems(state.items).filter(
-    (one): one is AssistantItem & { at?: number } => one.kind === 'assistant',
+    (one): one is AssistantItem & { at?: number; ordinal?: number } => one.kind === 'assistant',
   )
   return {
     state,
