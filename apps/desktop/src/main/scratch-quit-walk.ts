@@ -34,7 +34,13 @@ export function startQuitWalk(
     })
     db.transaction(() => {
       const add = (id: string) =>
-        store.create({ id, provider: 'codex', cwd: root, approvalMode: 'ask' })
+        store.create({
+          id,
+          provider: 'codex',
+          profileId: 'fictional-reader',
+          cwd: root,
+          approvalMode: 'ask',
+        })
       for (const id of [history, held, marked]) add(id)
       for (let n = 3; n < count; n++) add(`quit-walk-idle-${n}`)
       if (mode !== 'idle') {

@@ -148,6 +148,11 @@ import { composeRuntimeHost } from './runtime-host-composition'
 import { CHOOSE_WORKSPACE_OPTIONS, registerPickerIpc } from './desktop-pickers'
 import { attentionCounted, startAttentionSignals } from './attention-signals-ipc'
 
+if (process.env.SCRATCH_QUIT_WALK && process.env.APPDATA && process.env.HOME) {
+  app.setPath('appData', process.env.APPDATA)
+  app.setPath('home', process.env.HOME)
+}
+
 placeAPrivateBuildApart(app)
 const { settingsFile, updateReopenAtLaunch } = updateAtLaunch(app)
 if (updateReopenAtLaunch !== null && closesAfterAnUpdateThatOpensNone(settingsFile)) app.exit(0)
