@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { conv, readingOf } from './forest-fixture'
 import { mount } from './harness'
 import {
-  changed,
+  changedInItsTurn,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
   runtime,
@@ -35,8 +35,7 @@ it('refreshes the Team recorded count when another window deletes a conversation
     await expect.poll(() => screen.all('forest-drawn')[0]?.textContent).toBe('1 conversation')
 
     count = 0
-    changed({ what: 'conversations' })
-    changed({ what: 'work' })
+    await changedInItsTurn({ what: 'conversations' }, { what: 'work' })
     await expect.poll(() => screen.all('forest-empty').length).toBe(1)
     screen.q('team-tab-roster').click()
     await expect

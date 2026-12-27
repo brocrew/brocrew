@@ -59,6 +59,9 @@ import type { Surface } from './useSurface'
 import type { TeamProfileGraphController } from './useTeamProfileGraph'
 import type { useRuntimeAttention } from './useRuntimeAttention'
 
+/** While agents work, an open graph is read again after this many milliseconds at the earliest. */
+const GRAPH_SPACE_MS = 1_000
+
 export function useRuntimeScreenReadings({
   attention,
   screen,
@@ -252,8 +255,12 @@ export function useRuntimeScreenReadings({
       if (!received) theForest.value = null
     }
   }
-  /** Spaced for the next try after a refresh that failed; every other ask reads now. */
-  const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce, { spaced: true })
+  /**
+   * What agents do has the graph read again in its turn, {@link GRAPH_SPACE_MS} after the last time
+   * at the earliest: with several at work that is more than twice a second otherwise. What a person
+   * chooses reads now.
+   */
+  const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce, { spaced: GRAPH_SPACE_MS })
   function chooseForestWindow(window: ForestWindow): void {
     forestEpoch += 1
     forestWindow.value = window
@@ -299,7 +306,7 @@ export function useRuntimeScreenReadings({
       if (!received) ownForest.value = null
     }
   }
-  const readOwnForest = oneReadAtATime(readOwnForestOnce, { spaced: true })
+  const readOwnForest = oneReadAtATime(readOwnForestOnce, { spaced: GRAPH_SPACE_MS })
   function chooseOwnForestWindow(window: ForestWindow): void {
     ownForestEpoch += 1
     ownForestWindow.value = window
@@ -466,7 +473,7 @@ export function useRuntimeScreenReadings({
     void readProcessMemory()
     if (surface.value === 'team') {
       // The Team graph's time window rolls, so it is re-read on this clock.
-      void readWhoIsWorking()
+      void readWhoIsWorking(true)
       return
     }
     const asked = surface.value === 'conversation' ? activeId.value : null
@@ -724,7 +731,7 @@ export function useRuntimeScreenReadings({
     stopHearingIdentityEvents = runtime().onEvent(savedTitles.heardEvent)
     stopHearingStates = listenProviderStates(runtime(), store, (message) => {
       rail.value?.hearStates(message)
-      void readWhoIsWorking()
+      void readWhoIsWorking(true)
       if (message.kept.length > 0) void readTheFiles()
     })
     // Files have no clock of their own, so a remount on an open conversation reads them here.
@@ -742,8 +749,8 @@ export function useRuntimeScreenReadings({
         void rail.value?.refreshResumable().then(lookOncePerAnswer)
         void library.value?.reread()
         void rereadTheCast()
-        void readOwnForest()
-        void readWhoIsWorking()
+        void readOwnForest(true)
+        void readWhoIsWorking(true)
         // A deleted conversation lowers its agent's count.
         refreshAgents()
         lookAfterAQueueNotice()
@@ -751,10 +758,10 @@ export function useRuntimeScreenReadings({
       work: () => {
         workRevision.value += 1
         void rereadTheCast()
-        void readOwnForest()
+        void readOwnForest(true)
         // The rail's rows name each conversation's work.
         void rail.value?.refreshResumable()
-        void readWhoIsWorking()
+        void readWhoIsWorking(true)
         void readTheWork()
         // File rows show each piece's current title, so a retitle re-reads them.
         void readTheFiles()
