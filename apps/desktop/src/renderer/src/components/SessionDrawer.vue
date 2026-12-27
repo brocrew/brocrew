@@ -43,6 +43,7 @@ const props = defineProps<{
   /** How many things are blocked on the user — the same count the toggle's badge carries. */
   waiting: number
   tab: DrawerTab
+  preview?: boolean
 
   /** How the column sits in the width it was given. `overlay` floats it over the transcript. */
   fit: DrawerFit
@@ -73,12 +74,13 @@ const kept = computed(() => keptInThisConversation(props.state.items))
  * Only the tab dot and cross-tab bar are drawn here; the toggle badge and
  * top-bar pill sit outside, so a drawer cannot hide that something waits.
  */
+const selected = computed(() => (props.preview ? 'changes' : props.tab))
 const traces = computed(() =>
   attentionTraces({
     waiting: props.waiting,
     status: props.status,
     drawerOpen: true,
-    tab: props.tab,
+    tab: selected.value,
   }),
 )
 
@@ -88,7 +90,7 @@ const workView = computed(() =>
     reading: props.work,
     forConversation: props.session.sessionId,
     identities: props.identities,
-    now: props.tab === 'work' ? minute.value : (props.work?.at ?? 0),
+    now: selected.value === 'work' ? minute.value : (props.work?.at ?? 0),
   }),
 )
 
@@ -117,7 +119,7 @@ const tabDomId = (id: DrawerTab): string => `${idBase}-tab-${id}`
 
 /** The strip's one Tab stop: the selected tab. */
 const stop = computed<DrawerTab | null>(
-  () => DRAWER_TABS.find((entry) => entry.id === props.tab)?.id ?? DRAWER_TABS[0]?.id ?? null,
+  () => DRAWER_TABS.find((entry) => entry.id === selected.value)?.id ?? DRAWER_TABS[0]?.id ?? null,
 )
 
 /** What a person hears for a tab: its name, plus the count or the waiting mark drawn on it. */
@@ -153,7 +155,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
     class="session-drawer"
     :class="[`fit-${props.fit}`]"
     data-cy="session-drawer"
-    :data-tab="props.tab"
+    :data-tab="selected"
     :data-fit="props.fit"
     :data-waiting="props.waiting"
   >
@@ -162,16 +164,16 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         v-for="(entry, at) in DRAWER_TABS"
         :key="entry.id"
         class="tab"
-        :class="{ active: props.tab === entry.id }"
+        :class="{ active: selected === entry.id }"
         type="button"
         role="tab"
         :id="tabDomId(entry.id)"
-        :aria-selected="props.tab === entry.id"
+        :aria-selected="selected === entry.id"
         :aria-controls="panelId"
         :aria-label="tabName(entry.id, entry.label)"
         :tabindex="stop === entry.id ? 0 : -1"
         :data-cy="`drawer-tab-${entry.id}`"
-        :data-active="props.tab === entry.id"
+        :data-active="selected === entry.id"
         :title="entry.hint"
         @click="emit('update:tab', entry.id)"
         @keydown="
@@ -216,7 +218,8 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
     </div>
 
     <div
-      :id="panelId"
+      v-show="!preview"
+      :id="preview ? undefined : panelId"
       class="drawer-body"
       role="tabpanel"
       :aria-labelledby="stop ? tabDomId(stop) : undefined"
@@ -275,6 +278,17 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         @refresh-config="emit('refreshConfig')"
         @open-instructions="emit('openInputs')"
       />
+    </div>
+    <div
+      v-if="preview"
+      :id="panelId"
+      role="tabpanel"
+      :aria-labelledby="tabDomId('changes')"
+      tabindex="-1"
+      class="drawer-body"
+      data-cy="panel-preview"
+    >
+      <slot name="preview" />
     </div>
   </aside>
 </template>
