@@ -280,7 +280,7 @@ describe('§1 · the property — who started it, what it started, and what pass
     }
   })
 
-  it('🔴 a tile draws the big avatar’s facts as it does: the plate, and beside it the name, profile and word', async () => {
+  it('Agent keeps its name and profile while a graph tile keeps its own avatar and status', async () => {
     const m = await show({
       identities: [identity('project-manager', 'Project manager')],
       read: answer({
@@ -295,23 +295,12 @@ describe('§1 · the property — who started it, what it started, and what pass
       return el!.getBoundingClientRect()
     }
     const words = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
-    /**
-     * The plate sits on the left. Beside it, the name and profile share a line, with the
-     * state word underneath.
-     */
-    const laidOut = (block: Element): void => {
-      const plate = box(block.querySelector('[data-cy="agent-plate"]'))
-      const name = box(block.querySelector('[data-cy="session-bot-name"]'))
-      const profile = box(block.querySelector('[data-cy="session-bot-profile"]'))
-      const word = box(block.querySelector('[data-cy="session-bot-word"]'))
-      expect(plate.right, 'the name is not beside the plate').toBeLessThanOrEqual(name.left)
-      expect(name.right, 'the profile is not after the name').toBeLessThanOrEqual(profile.left)
-      expect(name.bottom, 'the word is not under the name').toBeLessThanOrEqual(word.top + 1)
-    }
-
     await m.select('open')
     const bot = m.q('session-bot')
-    laidOut(bot)
+    expect(bot.querySelector('[data-cy="agent-plate"]')).toBeNull()
+    expect(box(bot.querySelector('[data-cy="session-bot-name"]')).right).toBeLessThanOrEqual(
+      box(bot.querySelector('[data-cy="session-bot-profile"]')).left,
+    )
 
     // The descendant’s forest card in the graph draws its plate on the left, its name beside
     // it, and under the name its profile, then its standing in words on the same line.

@@ -1,94 +1,42 @@
 <script setup lang="ts">
-import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
-
-import type { ProviderLimitDisplay } from '../lib/provider-limit-status'
 import { computed } from 'vue'
 
-import { plateWord, priorityDotToken, standingOf, type AgentFacets } from '../lib/agent-state'
-import AgentState from './AgentState.vue'
-import ProviderLimitHistory from './ProviderLimitHistory.vue'
-
-/**
- * Drawn at one fixed size whatever the panel holds, so the plate does not resize as items arrive.
- */
 const props = defineProps<{
-  facets: AgentFacets
-  providerLimit?: ProviderLimitDisplay | null
   who?: string
   /** The profile slug the conversation ran under; `who` is the display name derived from it. */
   profile?: string | null
-  state?: OneState
-  /** A typed wait its holder is in, said in place of an idle word. */
-  wait?: string
 }>()
 
-const PLATE = 46
-
 const name = computed(() => props.who ?? 'agent')
-
-const subtitle = computed(() => {
-  const word = plateWord(props.facets, props.state)
-  return (
-    props.providerLimit?.word ?? (standingOf(props.facets) === 'idle' ? (props.wait ?? word) : word)
-  )
-})
-
-const dot = computed(() => priorityDotToken(props.facets))
 </script>
 
 <template>
   <!-- ⚑ **The whole name on the block's own title** — the name clips at its width, and an agent
        card draws a spawned agent's longer name here too. -->
   <div class="session-bot" data-cy="session-bot" :title="name">
-    <AgentState v-bind="props.facets" :size="PLATE" :label="name" :state="props.state" />
-    <div class="bot-copy">
-      <div class="bot-head">
-        <span class="bot-name" data-cy="session-bot-name">{{ name }}</span>
-        <span
-          v-if="props.profile"
-          class="bot-profile"
-          :title="props.profile"
-          data-cy="session-bot-profile"
-          >{{ props.profile }}</span
-        >
-        <!-- Whatever the card puts at the row's end: the agent panel's approval mode. -->
-        <slot name="head" />
-      </div>
-      <p class="bot-state">
-        <span class="bot-dot" :style="{ '--_c': `var(${dot})` }" aria-hidden="true"></span>
-        <span
-          class="bot-word"
-          data-cy="session-bot-word"
-          :title="props.providerLimit?.detail"
-          :aria-description="props.providerLimit?.detail"
-          :tabindex="props.providerLimit ? 0 : undefined"
-          >{{ subtitle }}</span
-        >
-      </p>
-      <ProviderLimitHistory :history="props.providerLimit?.history" />
-      <slot />
+    <div class="bot-head">
+      <span class="bot-name" data-cy="session-bot-name">{{ name }}</span>
+      <span
+        v-if="props.profile"
+        class="bot-profile"
+        :title="props.profile"
+        data-cy="session-bot-profile"
+        >{{ props.profile }}</span
+      >
+      <!-- Whatever the card puts at the row's end: the agent panel's approval mode. -->
+      <slot name="head" />
     </div>
+    <slot />
   </div>
 </template>
 
 <style scoped>
-/*
- * Keep the plate beside a column of words in a fixed header. `flex: 0 0 auto` prevents growth and shrinkage; the list scrolls below because the header is outside `.panel-body`.
- */
 .session-bot {
-  display: grid;
-  flex: 0 0 auto;
-  align-items: start;
-  padding: var(--space-7) var(--space-6) var(--space-5);
-  column-gap: var(--space-6);
-  grid-template-columns: auto minmax(0, 1fr);
-}
-
-.bot-copy {
   display: flex;
   min-width: 0;
+  flex: none;
   flex-direction: column;
-  padding-top: var(--space-3);
+  padding: var(--space-7) var(--space-6) var(--space-5);
   gap: var(--space-2);
 }
 
@@ -128,28 +76,5 @@ const dot = computed(() => priorityDotToken(props.facets))
   font-weight: var(--fw-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.bot-state {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  margin: 0;
-  font-size: var(--type-small);
-  gap: var(--space-1) var(--space-3);
-}
-
-.bot-dot {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--_c);
-}
-
-.bot-word {
-  color: var(--text-soft);
-  font-weight: var(--fw-medium);
 }
 </style>

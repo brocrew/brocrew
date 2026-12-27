@@ -29,7 +29,6 @@ import { useProviderConnections } from '../composables/useProviderConnections'
  */
 const props = withDefaults(defineProps<SessionHeaderProps>(), {
   desktopActions: true,
-  plate: true,
   drawerOpen: false,
   waiting: 0,
   defaultProvider: undefined,
@@ -197,7 +196,8 @@ const panelToggleName = computed(() =>
       id-prefix="header"
       :row="{
         id: props.session?.sessionId ?? 'new',
-        facets: props.plate && !(unstarted && props.starting) ? props.facets : null,
+        facets: unstarted && props.starting ? null : props.facets,
+        state: props.state,
         plateLabel: title,
         head: 'plain',
         title,
