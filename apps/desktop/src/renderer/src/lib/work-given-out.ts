@@ -160,8 +160,7 @@ export interface WorkGivenOutView {
    *
    * ⚑ **A tab DOES draw this empty, unlike `ScheduleBar`, and the difference is the surface.** A
    * bar that does not render makes no claim; a tab a person deliberately opened and found blank
-   * reads as *a panel that failed to load* — `067`'s own finding, which
-   * {@link PANEL_EMPTY_WORDS} exists to answer one tab over.
+   * reads as *a panel that failed to load*.
    */
   readonly empty: string | null
   /**
