@@ -7,6 +7,7 @@ import { localFormat } from '../../../shared/local-time'
 import type { PersonDocument } from '../../../shared/person-documents'
 import type { KeptFile } from '../../../shared/runtime-ipc'
 import { usePersonDocuments } from '../composables/usePersonDocuments'
+import type { FileMark } from '../composables/useFilesAttention'
 import { documentSays } from '../lib/person-documents'
 import { fullTime } from '../lib/clock'
 import {
@@ -44,6 +45,7 @@ const props = defineProps<{
    */
   collection?: 'library' | 'documents' | 'here' | 'answer'
   matchingKeeps?: ReadonlyMap<string, number>
+  marks?: ReadonlyMap<string, FileMark>
   /** ⚑ `true` where a reader can open a file, so each row is a press. */
   canOpen: boolean
   /** Every shown file opens beside this page, whatever a window does with it. */
@@ -317,6 +319,9 @@ const itemHook = computed(() => {
             <span v-if="collection && 'form' in file">{{ kindOf(file).word }}</span>
           </span>
           <span class="title file-title">{{ nameOf(file) }}</span>
+          <span v-if="'id' in file && marks?.has(file.id)" class="mark" data-cy="document-mark">{{
+            marks.get(file.id)
+          }}</span>
           <svg v-if="canOpen(file) && !collection" class="icon opens" aria-hidden="true">
             <use href="#i-open" />
           </svg>
