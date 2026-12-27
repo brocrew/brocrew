@@ -84,7 +84,7 @@ export class DesktopAttention {
   }
 
   private showWhenDue(): void {
-    if (this.pending.size === 0 || this.retry !== null) return
+    if (this.notice !== null || this.pending.size === 0 || this.retry !== null) return
     if (!this.effects.canNotify()) {
       this.pending.clear()
       return
@@ -99,7 +99,7 @@ export class DesktopAttention {
       return
     }
 
-    const keys = new Set([...(this.notice?.keys ?? []), ...this.pending])
+    const keys = new Set(this.pending)
     const [first, ...rest] = this.standing(keys)
     this.pending.clear()
     if (first === undefined) return
@@ -111,7 +111,6 @@ export class DesktopAttention {
   }
 
   private show(keys: ReadonlySet<string>, first: DesktopAttentionTarget, others: number): void {
-    this.dismiss()
     const single = others === 0 ? this.effects.describe(first) : null
     this.lastShow = this.now()
     const close = this.effects.show(
@@ -120,7 +119,7 @@ export class DesktopAttention {
       () => {
         if (this.notice?.keys !== keys) return
         const target = this.standing(keys)[0]
-        this.dismiss()
+        this.clear()
         if (target !== undefined) this.effects.open(target)
       },
     )
