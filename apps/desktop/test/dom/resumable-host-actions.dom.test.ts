@@ -151,6 +151,35 @@ describe('recorded conversations host actions', () => {
     expect(runtime.listLibrary).toHaveBeenCalledTimes(2)
   })
 
+  it.each([1400, 1100, 948, 780, 600, 460])(
+    'keeps a long folder clear of the row’s actions at %i px, in a narrow and a wide typeface',
+    async (width) => {
+      // As Windows writes one: no space, and a hyphen or two in all of it.
+      const folder =
+        'C:\\Users\\someone.with.a.long.name\\AppData\\Roaming\\BroCrew\\provider-homes\\default\\W1'
+      host([{ ...session(), cwd: folder }])
+      const view = mount(SessionLibrary, {}, { width, height: 900 })
+      await expect.poll(() => view.all('import-messages-fictional-one').length).toBe(1)
+      const row = view.q('library-row-fictional-one')
+      const written = row.querySelector<HTMLElement>('.rail-standing-tail > span')!
+      expect(written.textContent).toBe(folder)
+      for (const face of ['', 'monospace']) {
+        for (const line of row.querySelectorAll<HTMLElement>('small, strong, button'))
+          line.style.fontFamily = face
+        const words = row.querySelector('.row-body')!.getBoundingClientRect()
+        const acts = row.querySelector('.row-act')!.getBoundingClientRect()
+        for (const box of [written.getBoundingClientRect(), words]) {
+          const apart = box.right <= acts.left + 0.5 || box.bottom <= acts.top + 0.5
+          expect(apart, `${face || 'usual'}: ${JSON.stringify([box, acts])}`).toBe(true)
+          expect(box.right).toBeLessThanOrEqual(row.getBoundingClientRect().right)
+        }
+        expect(acts.right).toBeLessThanOrEqual(row.getBoundingClientRect().right)
+        // Room to read in, beside the actions or above them.
+        expect(words.width, `${face || 'usual'} typeface`).toBeGreaterThan(150)
+      }
+    },
+  )
+
   it('locks both export choices on the busy row while another row can still export', async () => {
     const runtime = host([session(), session('fictional-two')])
     const exporting = deferred<ExportedSession>()
