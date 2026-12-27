@@ -18,6 +18,8 @@ export function createPersonDocuments(options: {
   const failed = shallowRef(false)
   /** Why the last press opened nothing, for its row. */
   const refused = shallowRef<{ readonly id: string; readonly why: string } | null>(null)
+  /** A file on a server that is being read for a press, which can take a while. */
+  const opening = shallowRef<string | null>(null)
   let reads = 0
   let presses = 0
 
@@ -77,6 +79,7 @@ export function createPersonDocuments(options: {
     failed,
     refresh,
     refused,
+    opening,
     openOutside,
     find,
     /** The agent that last showed it, by name. */

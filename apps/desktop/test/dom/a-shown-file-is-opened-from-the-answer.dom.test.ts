@@ -164,10 +164,13 @@ it('a web address is a link for the person’s own browser, and a folder opens i
 it('a file that is gone says so in its row, opens nothing, and works again once it is back', async () => {
   reads.mockResolvedValueOnce({ ok: false, reason: 'gone' })
   const m = await answer([shows('doc_menu')])
-  m.q('shown-file-open').click()
+  m.q('shown-file-open').focus()
+  await userEvent.keyboard('{Enter}')
   await expect
     .poll(() => m.all('shown-file-failed').map(said))
     .toEqual(['File not found. Ask the agent.'])
+  // The keyboard stays in the row, where a screen reader then says why.
+  await expect.poll(() => document.activeElement).toBe(m.q('shown-file-failed'))
   expect(m.all('canonical-document-viewer')).toHaveLength(0)
   expect(m.all('shown-file-again')).toHaveLength(0)
   expect(said(m.q('shown-file'))).toContain('Weekend menu')
@@ -180,9 +183,14 @@ it('a file that is gone says so in its row, opens nothing, and works again once 
 it('a server that is away leaves the row in place, and Try again asks it once more', async () => {
   reads.mockResolvedValueOnce({ ok: false, reason: 'server-unavailable' })
   const m = await answer([shows('doc_menu', { server: 'Bakery server' })])
-  m.q('shown-file-open').click()
+  m.q('shown-file-open').focus()
+  await userEvent.keyboard('{Enter}')
   await expect.poll(() => m.all('shown-file-failed').map(said)).toEqual(['Server unavailable.'])
-  m.q('shown-file-again').click()
+  await expect.poll(() => document.activeElement).toBe(m.q('shown-file-again'))
+  expect(m.q('shown-file-again').getAttribute('aria-label')).toBe(
+    'Server unavailable. Try again: Weekend menu',
+  )
+  await userEvent.keyboard('{Enter}')
   await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
   expect(m.all('shown-file-failed')).toHaveLength(0)
   expect(reads).toHaveBeenCalledTimes(2)
