@@ -11,7 +11,6 @@ import {
   type ChangeRow,
 } from '../lib/changes'
 import { basenameOf } from '../lib/paths'
-import { counted } from '../../../shared/count-words'
 import type { TranscriptState } from '../lib/transcript'
 import CardSection from './CardSection.vue'
 import CardEmpty from './CardEmpty.vue'
@@ -138,7 +137,7 @@ const bars = computed(() => {
 <template>
   <CardSection
     icon="#i-diff"
-    :count="tabCount(set) ?? undefined"
+    :count="open && scope === 'turn' ? rows.length : (tabCount(set) ?? undefined)"
     :open="open"
     @toggle="open = !open"
     data-cy="files-changes"
@@ -146,16 +145,6 @@ const bars = computed(() => {
     <template #title>Changes</template>
     <section class="changes" data-cy="session-changes" :style="ROLE_PROPERTIES">
       <div v-if="!blank" class="head">
-        <div class="summary">
-          <span class="files" data-cy="changes-files">
-            {{ counted(rows.length, 'file') }}
-            <template v-if="showUndisclosed"> · {{ set.underDisclosed }} unknown </template>
-          </span>
-          <span class="agg" data-cy="changes-totals">
-            <span v-if="sum.added" class="pos">+{{ sum.added }}</span>
-            <span v-if="sum.removed" class="neg">−{{ sum.removed }}</span>
-          </span>
-        </div>
         <div class="scope" role="group" aria-label="Scope">
           <button
             type="button"
@@ -174,6 +163,10 @@ const bars = computed(() => {
             Whole conversation
           </button>
         </div>
+        <span class="agg" data-cy="changes-totals">
+          <span v-if="sum.added" class="pos">+{{ sum.added }}</span>
+          <span v-if="sum.removed" class="neg">−{{ sum.removed }}</span>
+        </span>
       </div>
 
       <!-- Rows the provider named beyond the cap. Stated, never silently truncated (092 §4). -->
@@ -287,30 +280,12 @@ const bars = computed(() => {
 }
 
 .head {
-  padding: var(--space-6) var(--space-7) var(--space-5);
-  border-bottom: var(--border-width) solid var(--line);
-}
-
-/*
- * ⛔ **The ONE size on this tab that is not a role** (541), and it is listed as such:
- * `CHANGES_OFF_THE_SCALE` in `test/lib/drawer-tab-roles.ts` names it, the roster test requires it to be
- * strictly larger than `prose`, and the completeness walk counts it — an escape hatch that is
- * enumerated is not an escape hatch. ⚠️ **`--text-lg` is the scale's own *panel / section H2***;
- * the five roles stop at `prose` and none of them is a heading, so the alternatives were to shrink
- * the count a person reads first or to add a role three other surfaces would inherit.
- */
-.summary {
   display: flex;
-  align-items: baseline;
-  color: var(--text);
-  font-size: var(--type-reading);
-  font-weight: var(--fw-semibold);
-  gap: var(--space-4);
-  letter-spacing: var(--tracking-tight);
-}
-
-.summary .files {
-  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: var(--border-width) solid var(--line);
 }
 
 .agg {
@@ -329,7 +304,6 @@ const bars = computed(() => {
 
 .scope {
   display: inline-flex;
-  margin-top: var(--space-5);
   padding: var(--space-1);
   border: var(--border-width) solid var(--line-strong);
   border-radius: var(--radius-md);
