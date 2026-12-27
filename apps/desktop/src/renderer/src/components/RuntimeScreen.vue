@@ -491,8 +491,8 @@ onUnmounted(() => {
       <IconSprite />
 
       <!-- Mount this polite announcement once in the shell, even when the queue is drawn twice.
-           It stays empty until a question or permission needs attention in a conversation
-           no surface in this window otherwise shows. -->
+           Only waiting questions and permissions are announced here, and only when no other
+           surface in this window shows their conversation. -->
       <div class="bb-only-for-a-reader" role="status" data-cy="persons-queue-announcement">
         {{ persons.view.value?.announcement ?? '' }}
       </div>
