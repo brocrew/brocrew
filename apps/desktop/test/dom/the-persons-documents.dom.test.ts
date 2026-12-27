@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { documentSays } from '../../src/renderer/src/lib/person-documents'
 import type { PersonDocument } from '../../src/shared/person-documents'
 import type { ResourceReading, ResourceReveal } from '../../src/shared/runtime-ipc'
@@ -10,6 +11,7 @@ import { aDocument, withDocuments } from './person-documents.fixture'
 
 afterEach(() => {
   unmountAll()
+  screenFacts().update({ goTo: null })
   Reflect.deleteProperty(window, 'api')
 })
 
@@ -76,6 +78,42 @@ it('lists the workspace in the Files tab, and beside it only what this conversat
   expect(rows('card-files').map((row) => row.dataset.document)).toEqual(['doc_progress'])
   // Beside its own conversation a document doesn't name it again.
   expect(words(rows('card-files')[0]!)).toMatch(/^MD ?Website progress ?Shown by BroBot at /)
+})
+
+it('leads from a file back to the conversation it was last shown in, by its name on the row', async () => {
+  const goTo = vi.fn()
+  screenFacts().update({ goTo })
+  const read = vi.fn(async (): Promise<ResourceReading> => ({ ok: false, reason: 'gone' }))
+  const archived = aDocument({ id: 'doc_old', title: 'Old', conversations: ['sess_archived'] })
+  const files = [{ ...PRICES, conversations: ['sess_2', 'sess_1'] }, archived]
+  const { m, tab } = await pane(async () => files, read)
+  await vi.waitFor(() => expect(tab()).toHaveLength(2))
+  const [row, old] = tab()
+  expect(words(row!)).toMatch(/For Saturday and Sunday ?Weekend menu · Shown by Ada at /)
+  const name = row!.querySelector<HTMLElement>('[data-cy="document-from"]')!
+  expect(words(name)).toBe('Weekend menu')
+  name.click()
+  expect(goTo.mock.calls).toEqual([['sess_2', 'conversation']])
+  expect(read).not.toHaveBeenCalled()
+
+  // Elsewhere the row opens the file, with the mouse as with the keyboard, which stops once at each.
+  row!.querySelector<HTMLElement>('.file-about')!.click()
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+  expect(words(document.activeElement!)).toBe('Prices and opening hours')
+  m.q('documents-search').focus()
+  await userEvent.keyboard('{Tab}')
+  expect(words(document.activeElement!)).toBe('Prices and opening hours')
+  await userEvent.keyboard('{Enter}')
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+  await userEvent.keyboard('{Tab}')
+  expect(document.activeElement).toBe(name)
+  await userEvent.keyboard('{Enter}')
+  expect(goTo).toHaveBeenCalledTimes(2)
+  expect(read).toHaveBeenCalledTimes(2)
+
+  // An archived one has no name on the row, so the row is one press as before.
+  expect(old!.querySelectorAll('[data-cy="document-from"]')).toHaveLength(0)
+  expect(old!.tagName).toBe('BUTTON')
 })
 
 it('says so when there is nothing yet, in the panel as well', async () => {
