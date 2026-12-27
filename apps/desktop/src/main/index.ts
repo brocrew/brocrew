@@ -466,7 +466,7 @@ function registerIpc(
     state: phoneAccess.state,
   })
   showPhoneAccess = phone.show
-  startAttentionSignals(presentation.hidden, appWindows.firstWindowLoad, runtimeHost)
+  startAttentionSignals(presentation.hidden, appWindows, runtimeHost)
   if (db === null) throw new Error('Database not initialised')
   appDrafts.register(drafts)
   ipcMain.handle('app:local-zone', () => localZone())
