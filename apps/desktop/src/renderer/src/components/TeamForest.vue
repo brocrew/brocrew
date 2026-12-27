@@ -58,6 +58,8 @@ const BAND = 48
 const UNMEASURED = 96
 /** ⚑ The smallest zoom the first view takes — below it a card cannot be read, so it centres instead. */
 const LEAST_ZOOM = 0.6
+/** The zoom a forest too large to read whole opens with. */
+const FIRST_ZOOM = 0.85
 
 /** A read in which a card did not change keeps that card. */
 const cards = computed<readonly GraphNode[] | null>((was) =>
@@ -152,7 +154,7 @@ const edges = computed<Edge[]>((was) =>
 
 /**
  * ⚑ **The first view**: the whole forest when it can be read at a glance, else the conversation a
- * person is in, centred. ⚠️ Taken once the cards are measured, and again when the forest first
+ * person is in, in the middle as far as the tree fills the room around it. ⚠️ Taken once the cards are measured, and again when the forest first
  * arrives — never on a re-read, so a person's own pan and zoom are theirs.
  */
 /** ⚑ D-034 · the conversation on screen, at its place: a replaced one is drawn as its stand-in. */
@@ -172,11 +174,11 @@ async function firstView(): Promise<void> {
   viewed = true
   await nextTick()
   await flow.fitView({ padding: 0.12, maxZoom: 1, minZoom: LEAST_ZOOM })
-  const current = currentHere.value ? cards.value?.find(isCurrent) : undefined
-  const here = nodes.value.find((node) => node.id === current?.row.conversation)
+  const here = currentNode()
   if (here && flow.viewport.value.zoom <= LEAST_ZOOM + 0.001) {
-    const height = heights.value.get(here.id) ?? UNMEASURED
-    await flow.setCenter(here.position.x + CARD / 2, here.position.y + height / 2, { zoom: 0.85 })
+    const card = boxOf(here)
+    const held = { card, at: middleFor(card, FIRST_ZOOM) }
+    await flow.setViewport(viewOfTree(treeBox(), flow.dimensions.value, FIRST_ZOOM, held))
   }
 }
 
