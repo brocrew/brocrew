@@ -82,7 +82,7 @@ export const WORK_DOUBT_WORDS: Readonly<Record<WorkDoubt, string>> = {
 }
 
 /** One piece of work this conversation gave out, as the tab draws it. */
-interface WorkGivenOutRow extends WorkReading {
+export interface WorkGivenOutRow extends WorkReading {
   /** The piece's id — the row's key, and never drawn: its label is what a person reads. */
   readonly piece: string
   /**
@@ -106,6 +106,8 @@ interface WorkGivenOutRow extends WorkReading {
    * it is drawn whole; an empty string draws nothing rather than a placeholder.
    */
   readonly said: string
+  /** The conversation that holds it — what a press on the row opens. */
+  readonly holder: string
   /** When it was handed out, in a person's words — `agoWords(givenAt, now)`. */
   readonly given: string
   /**
@@ -238,7 +240,7 @@ export function workGivenOutView(input: WorkGivenOutInput): WorkGivenOutView | n
 
   const doubt: WorkDoubt | null = reading.answered ? null : 'the-read-did-not-answer'
 
-  const rows = reading.walk.rows.map((row) => rowOf(row, input))
+  const rows = reading.walk.rows.map((row) => givenWorkRow(row, input))
   const open = rows.filter((row) => row.open).length
 
   const short = unreadSays(reading.walk.rowsUnread, reading.walk.ledgersSkipped)
@@ -254,7 +256,8 @@ export function workGivenOutView(input: WorkGivenOutInput): WorkGivenOutView | n
   }
 }
 
-function rowOf(
+/** One piece of given work as a row: the Work tab's, and each one of the Tasks tab. */
+export function givenWorkRow(
   row: WorkGivenOut,
   input: Pick<WorkGivenOutInput, 'identities' | 'now'>,
 ): WorkGivenOutRow {
@@ -266,6 +269,7 @@ function rowOf(
     ...workReading(row),
     piece: row.piece,
     who: agentName(row.givenToProfile, input.identities ?? null),
+    holder: row.holder,
     said: row.title,
     given: agoWords(row.givenAt, input.now),
     open: TASK_IS_OPEN[row.state],
