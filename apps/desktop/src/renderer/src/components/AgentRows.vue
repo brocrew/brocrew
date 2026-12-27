@@ -70,6 +70,7 @@ const rows = computed(() =>
       <span class="who">
         <strong>{{ row.who }}</strong> <code v-if="row.label">{{ row.label }}</code>
         <span v-if="row.standing" class="standing">{{ ` ${row.standing}` }}</span>
+        <span v-if="row.onThePreviousAccount" class="behind"> · previous account</span>
       </span>
       <code>{{ row.model ?? '—' }}</code>
       <span>{{ row.reasoningEffort ?? '—' }}</span>
@@ -79,6 +80,10 @@ const rows = computed(() =>
 </template>
 
 <style scoped>
+.behind {
+  color: var(--waiting);
+}
+
 .none {
   color: var(--muted);
   font-size: var(--type-caption);

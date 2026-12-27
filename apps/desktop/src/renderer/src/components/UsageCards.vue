@@ -8,6 +8,7 @@ import ProviderLabel from './ProviderLabel.vue'
 import ProviderLimitLines from './ProviderLimitLines.vue'
 import UsageWindows from './UsageWindows.vue'
 import AgentRows from './AgentRows.vue'
+import PreviousAccount from './PreviousAccount.vue'
 import WorkingCount from './WorkingCount.vue'
 
 /**
@@ -141,8 +142,19 @@ function toggled(key: string, event: Event): void {
             {{ fact(group) }}
           </span>
         </span>
+        <span
+          v-if="props.openKey !== group.key && group.agents.some((row) => row.onThePreviousAccount)"
+          class="behind"
+          >{{ group.agents.filter((row) => row.onThePreviousAccount).length }} still on the previous
+          account</span
+        >
       </summary>
 
+      <PreviousAccount
+        class="left-behind"
+        :agents="group.agents.filter((row) => row.onThePreviousAccount)"
+        provider="Claude"
+      />
       <ProviderLimitLines v-if="group.atItsLimit" :usage="null" :at-its-limit="group.atItsLimit" />
       <p v-else-if="group.windows.length === 0" class="quiet">{{ fact(group) }}</p>
       <UsageWindows
@@ -216,6 +228,15 @@ function toggled(key: string, event: Event): void {
   align-items: baseline;
   gap: var(--space-4);
   padding-bottom: var(--space-5);
+}
+
+.behind {
+  color: var(--waiting);
+  font-size: var(--type-caption);
+}
+
+.left-behind {
+  margin: var(--space-4) 0;
 }
 
 .quiet {

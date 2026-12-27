@@ -13,7 +13,9 @@ import type { ReadConversationIdentities } from './useConversationIdentities'
 
 export type RunningConversation = Readonly<
   Pick<ResumableSessionInfo, 'sessionId' | 'provider' | 'connectionId' | 'state'> &
-    Partial<Pick<ResumableSessionInfo, 'model' | 'reasoningEffort'>>
+    Partial<Pick<ResumableSessionInfo, 'model' | 'reasoningEffort'>> & {
+      readonly onThePreviousAccount?: true
+    }
 >
 
 /**

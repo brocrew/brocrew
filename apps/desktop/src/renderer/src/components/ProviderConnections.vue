@@ -31,6 +31,7 @@ import type { useProviderKey } from '../composables/useProviderKey'
 import { useConnectionUsage } from '../composables/useConnectionUsage'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import ConnectionActivity from './ConnectionActivity.vue'
+import PreviousAccount from './PreviousAccount.vue'
 import ConnectionAgents from './ConnectionAgents.vue'
 import ConnectionStatusBadge from './ConnectionStatusBadge.vue'
 import ErrorDetails from './ErrorDetails.vue'
@@ -598,6 +599,12 @@ function status(row: ConnectionView): string {
             </div>
           </div>
           <div class="side" :class="{ bare: !offers(row, 'sign-in') }">
+            <PreviousAccount
+              :agents="
+                (activity.get(row.id)?.agents ?? []).filter((one) => one.onThePreviousAccount)
+              "
+              provider="Claude"
+            />
             <ConnectionActivity :group="activity.get(row.id)" :clock="usage.clock.value" />
             <div class="agents" data-cy="connection-working">
               <ConnectionAgents

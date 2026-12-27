@@ -87,6 +87,11 @@ function leave(go: () => void): void {
         <span class="pill-name">
           <ProviderLabel :provider="group.provider" /> <strong>{{ group.connectionName }}</strong>
         </span>
+        <span
+          v-if="group.agents.some((row) => row.onThePreviousAccount)"
+          class="behind"
+          :title="`${group.agents.filter((row) => row.onThePreviousAccount).length} still on the previous account`"
+        ></span>
         <WorkingCount class="pill-count" :count="group.working.length" compact />
         <span
           v-if="!(group.onServer || group.unmetered) || group.tightest || group.atItsLimit"
@@ -210,6 +215,14 @@ function leave(go: () => void): void {
   overflow: hidden;
   min-width: 0;
   text-overflow: ellipsis;
+}
+
+.behind {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--waiting);
 }
 
 .pill-count {
