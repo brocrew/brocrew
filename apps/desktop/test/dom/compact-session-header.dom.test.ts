@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import { META, mount, unmountAll } from './harness'
 
@@ -221,20 +221,28 @@ it.each([
   await page.viewport(width, 840)
   try {
     const onCheckStatus = vi.fn()
-    const shown = mount(
-      SessionHeader,
-      {
-        session: { ...META, liveness: { state: 'disconnected', since: 0 } },
-        status: 'idle',
-        facets: { doing: 'idle', disconnected: true },
-        fallbackTitle: 'Bakery opening hours, delivery collection and the weekend menu',
-        rename: vi.fn(),
-        onCheckStatus,
-      },
-      { width: room, height: 250 },
-    )
+    const liveness = ref<typeof META.liveness>({ state: 'live', since: 0 })
+    const Fixture = defineComponent({
+      setup: () => () =>
+        h(SessionHeader, {
+          session: { ...META, liveness: liveness.value },
+          status: 'idle',
+          facets: { doing: 'idle', disconnected: liveness.value.state === 'disconnected' },
+          fallbackTitle: 'Bakery opening hours, delivery collection and the weekend menu',
+          rename: vi.fn(),
+          onCheckStatus,
+        }),
+    })
+    const shown = mount(Fixture, {}, { width: room, height: 250 })
     shown.host.style.flexDirection = 'column'
     await nextTick()
+    const header = shown.q('session-header')
+    const height = () => header.getBoundingClientRect().height
+    const connectedHeight = height()
+
+    liveness.value = { state: 'disconnected', since: 0 }
+    await nextTick()
+    expect(height()).toBe(connectedHeight)
 
     const rename = shown.q('conversation-title-rename')
     const retry = page.getByRole('button', { name: 'Check again', exact: true })
@@ -244,6 +252,11 @@ it.each([
     expect(rename.contains(document.elementFromPoint(name.left + 8, name.bottom - 2))).toBe(true)
     await retry.click()
     expect(onCheckStatus).toHaveBeenCalledOnce()
+
+    liveness.value = { state: 'disconnected', since: 0, checking: true }
+    await nextTick()
+    expect(height()).toBe(connectedHeight)
+    await expect.element(retry).not.toBeInTheDocument()
   } finally {
     await page.viewport(1200, 808)
   }
