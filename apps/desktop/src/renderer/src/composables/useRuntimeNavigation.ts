@@ -281,15 +281,19 @@ export function useRuntimeNavigation({
     away: 'Recent activity',
     new: 'New conversation',
     sessions: 'All conversations',
+    files: 'Files',
     team: 'Team',
     settings: 'Settings',
   }
 
+  const listedOne = (sessionId: string) =>
+    useWhoCalledWhom().listedConversations.value?.find((one) => one.sessionId === sessionId)
+
+  const agentIn = (sessionId: string): string | null => listedOne(sessionId)?.label ?? null
+
   // The name Back says: the conversation's saved title, as the listing carries it.
   function conversationName(sessionId: string): string {
-    const row = useWhoCalledWhom().listedConversations.value?.find(
-      (one) => one.sessionId === sessionId,
-    )
+    const row = listedOne(sessionId)
     if (row === undefined) return 'a conversation'
     const listed = listedConversationRow(row, null, null)
     return savedTitleOr(listed, listed.initialIdentity)
@@ -649,6 +653,7 @@ export function useRuntimeNavigation({
     archiveKey,
     closeReading,
     conversationName,
+    agentIn,
     conversationOpenerFromHere,
     go,
     historyKey,

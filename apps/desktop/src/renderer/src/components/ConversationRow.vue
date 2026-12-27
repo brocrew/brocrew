@@ -125,6 +125,7 @@ const tailParts = computed(() =>
         v-if="props.plate === 'row'"
         size="row"
         v-bind="props.row.facets"
+        :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
       />
@@ -132,6 +133,7 @@ const tailParts = computed(() =>
         v-else
         size="compact"
         v-bind="props.row.facets"
+        :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
       />
@@ -349,12 +351,6 @@ const tailParts = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A server's name has a line of its own and the state the next, with no dot between them. */
-.conversation-row[data-layout='own'][data-form='full']
-  .rail-standing-server
-  + .rail-standing-separator {
-  display: none;
-}
 .conversation-row[data-layout='own'][data-form='full'] .rail-standing-word {
   min-width: 0;
   flex: 0 1 auto;
@@ -368,6 +364,32 @@ const tailParts = computed(() =>
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+/* The dot before the state is drawn with the state, so both go to the next line together. */
+.conversation-row[data-layout='own'][data-form='full']
+  .rail-standing-prefix
+  > .rail-standing-separator {
+  display: none;
+}
+.conversation-row[data-layout='own'][data-form='full']
+  .rail-standing-prefix
+  > .rail-standing-separator
+  + .rail-standing-word {
+  display: flex;
+  column-gap: var(--space-2);
+}
+.conversation-row[data-layout='own'][data-form='full']
+  .rail-standing-prefix
+  > .rail-standing-separator
+  + .rail-standing-word::before {
+  content: '·';
+}
+/* A server's name has a line of its own and the state the next, with no dot between them. */
+.conversation-row[data-layout='own'][data-form='full']
+  .rail-standing-server
+  + .rail-standing-separator
+  + .rail-standing-word::before {
+  content: none;
 }
 /* The one-line form: the title, then the status after it, the status giving way first. */
 .conversation-row[data-form='compact'] {

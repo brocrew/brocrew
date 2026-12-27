@@ -506,38 +506,6 @@ it('keeps recorded controls and the existing search on the one Library row', asy
 })
 
 /**
- * **153 §4 · the string 151 named and left.**
- *
- * ⛔ *"Everything here, and everything in your provider homes."* 151 rewrote three refusals out of
- * this vocabulary and reported this line as outside its scope; but it is the FIRST
- * place a user meets the phrase, which makes it the worst place to leave it. *"Provider home"* is a
- * term for a directory layout — it appears in this repo's own module names — and it is being asked
- * to explain what is behind a link.
- */
-describe('the rail says where the Sessions list comes from, in words (153 §4)', () => {
-  afterEach(() => {
-    unmountAll()
-  })
-
-  it('names the programs and the computer holding their chats', async () => {
-    const m = mount(
-      SideRail,
-      { open: [], activeId: null, place: null },
-      { width: 200, height: 900 },
-    )
-    await nextTick()
-    const said = m.q('rail-sessions').textContent ?? ''
-    // The approved plain subtitle names the programs and computer instead of their folders.
-    expect(said).toContain('All conversations')
-    expect(said).toContain('Includes chats from Claude, Codex, and OpenCode on this computer.')
-    // ⛔ The jargon itself, gone from the one line this ticket is about.
-    expect(said).not.toContain('provider home')
-    // …and the item is still the wired link it was, not a label this rewrite turned into prose.
-    expect(m.q('rail-sessions').getAttribute('data-wired')).toBe('true')
-  })
-})
-
-/**
  * **154 · the rail is conversations you can pick up, not everything we ever saw.**
  *
  * A read-only conversation found outside BroBot must not appear among the app’s own

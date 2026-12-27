@@ -160,6 +160,59 @@ describe('562 · a press that opens the document it names', () => {
   // ─────────────────────────────────────────────────────────────────────────────────────────
 
   describe('§1 · an id this transcript was handed becomes a press', () => {
+    it.each([false, true])(
+      'returns to the previous panel and focus after Escape (open: %s)',
+      async (drawerOpen) => {
+        let interrupted = false
+        const m = await pane([handed(REAL), said(REAL)], {
+          drawerOpen,
+          drawerTab: 'info',
+          onInterrupt: () => {
+            interrupted = true
+          },
+        })
+        const link = m.q('open-the-document')
+        link.focus()
+        link.click()
+        await nextTick()
+        await nextTick()
+        const slot = m.q('panel-preview')
+        expect(document.activeElement).toBe(slot.querySelector('[data-cy="close-overlay"]'))
+        expect(m.all('overlay-host')).toHaveLength(0)
+        expect(m.q('drawer-tab-changes').getAttribute('aria-selected')).toBe('true')
+        expect(slot.querySelector('.viewer-head')?.contains(m.q('doc-view-raw'))).toBe(true)
+        m.q('doc-view-raw').click()
+        await nextTick()
+        expect(m.q('doc-raw').textContent).toContain('# The answer')
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        )
+        await nextTick()
+        expect(interrupted).toBe(false)
+        expect(document.activeElement).toBe(link)
+        expect(m.all('panel-preview')).toHaveLength(0)
+        expect(m.all('session-drawer')).toHaveLength(drawerOpen ? 1 : 0)
+        if (drawerOpen) expect(m.q('drawer-tab-info').getAttribute('aria-selected')).toBe('true')
+      },
+    )
+
+    it('a late read cannot open after the person has chosen another tab', async () => {
+      let release!: (result: ResourceReading) => void
+      const m = await pane([handed(REAL), said(REAL)], {
+        drawerOpen: true,
+        onReadResource: () =>
+          new Promise<ResourceReading>((resolve) => {
+            release = resolve
+          }),
+      })
+      m.q('open-the-document').click()
+      m.q('drawer-tab-work').click()
+      release(await OPENS(REAL))
+      await nextTick()
+      await nextTick()
+      expect(m.all('canonical-document-viewer')).toHaveLength(0)
+    })
+
     it('🔴 the headline: the id in a reply is a control, and pressing it opens the document', async () => {
       const m = await pane([handed(REAL), said(`I have written it up in ${REAL} for you.`)])
 
@@ -180,8 +233,7 @@ describe('562 · a press that opens the document it names', () => {
       // carried the wrong string.
       expect(m.q('canonical-document-id').textContent).toContain(REAL)
       expect(m.q('canonical-document-name').textContent?.trim()).toBe('4d2c-response.md')
-      // ⛔ **The conversation is still underneath** — the panel is an overlay inside the pane and
-      // the reply that named the document has not moved.
+      expect(m.q('panel-preview').contains(viewer)).toBe(true)
       expect(m.q('assistant-markdown').textContent).toContain(REAL)
     })
 
