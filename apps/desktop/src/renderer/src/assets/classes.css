@@ -697,10 +697,3 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rail-copy small.says {
-  display: -webkit-box;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
-}
