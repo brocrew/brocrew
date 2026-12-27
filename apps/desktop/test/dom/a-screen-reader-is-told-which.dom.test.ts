@@ -70,7 +70,7 @@ describe('the graph', () => {
 })
 
 describe('the left menu', () => {
-  async function folded() {
+  async function folded(partial = false) {
     vi.stubGlobal('localStorage', memoryStorage())
     const row = {
       ...workerRows(1)[0]!,
@@ -99,7 +99,14 @@ describe('the left menu', () => {
     })
     const m = mount(
       SideRail,
-      { open: [], activeId: null, place: null, collapsed: true, needsYou: 2 },
+      {
+        open: [],
+        activeId: null,
+        place: null,
+        collapsed: true,
+        needsYou: 2,
+        needsYouPartial: partial,
+      },
       { width: 70, height: 900 },
     )
     await expect.poll(() => m.all('rail-toggle-brobot').length).toBe(1)
@@ -111,6 +118,14 @@ describe('the left menu', () => {
     expect(named(m.q('rail-waiting'))).toBe('Waiting on you 2')
     expect(named(m.q('rail-toggle-brobot'))).toMatch(/^BroBot 1$/)
     expect(named(m.q('command-palette'))).toBe('Command palette')
+    expect(m.q('rail-waiting').getAttribute('aria-description')).toBeNull()
+  })
+
+  it('folded, says when the waiting count may be incomplete', async () => {
+    const m = await folded(true)
+    expect(m.q('rail-waiting').getAttribute('aria-description')).toBe(
+      'Count may be incomplete or old.',
+    )
   })
 })
 
