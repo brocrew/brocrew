@@ -1318,16 +1318,16 @@ export class RuntimeHost implements LiveHost {
     const store = this.deps.store
     const onItsServer = (id: string) => recordedServerLaunch(store, id) !== undefined
     const remoteStillOpen = new Set(store.startupRepairOwners('runs').filter(onItsServer))
+    const unfinished = store.startupRepairOwners('unfinished')
+    const askedAt = performance.now()
+    const unfinishedThere = unfinished.filter(onItsServer)
+    console.info(
+      `conversations: asked ${unfinished.length} whether they last ran on a server in ${Math.round(performance.now() - askedAt)} ms, ${unfinishedThere.length} did`,
+    )
     // What one left running in the background there goes on, until its server says otherwise.
     const behindThere = new Set(
       store
-        .backgroundTheRestartStopped(
-          store.startupRepairOwners('unfinished').filter(onItsServer),
-          launchedAt,
-          0,
-          undefined,
-          [],
-        )
+        .backgroundTheRestartStopped(unfinishedThere, launchedAt, 0, undefined, [])
         .map(({ conversation }) => conversation),
     )
     const leftRunning = this.restartCuts.whatACrashLeftRunning(

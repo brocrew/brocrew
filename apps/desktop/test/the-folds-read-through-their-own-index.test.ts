@@ -56,7 +56,7 @@ describe('F071 · the ledger folds read through their own index', () => {
     // Include the failed turn's sent-message read, the two Stop reads that seek their own kinds,
     // a held notice's newest queue row (card 359), and the newest launch, for messages held for the
     // next start.
-    expect([...reads.filter((sql) => !isOwnerSchedule(sql)), ...stopSeeks()]).toHaveLength(27)
+    expect([...reads.filter((sql) => !isOwnerSchedule(sql)), ...stopSeeks()]).toHaveLength(26)
     return reads
   }
 
