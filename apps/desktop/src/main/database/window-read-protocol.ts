@@ -80,6 +80,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
           insteadOf: z.array(z.tuple([conversationId, conversationId])),
         })
         .strict(),
+      reuse: foldReuse.optional(),
     })
     .strict(),
   z
@@ -88,6 +89,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       conversations: conversationIds.min(1).max(FOREST_PAGE),
       drawn: conversationIds,
       hidden: conversationIds,
+      reuse: foldReuse.optional(),
     })
     .strict(),
   z.object({ kind: z.literal('routes'), reuse: foldReuse.optional() }).strict(),
@@ -125,9 +127,10 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('work-under'),
-      piece: conversationId,
+      level: z.enum(['under', 'held-by']),
+      of: conversationId,
       list: z.enum(['open', 'ended']),
-      before: z.number().int().positive().safe().optional(),
+      past: z.number().int().positive().safe().optional(),
       limit: z.number().int().positive().max(WORK_UNDER_PAGE),
       reuse: foldReuse.optional(),
     })
@@ -202,8 +205,8 @@ export function keepsFoldsWithoutAToken(kind: WindowReadQuery['kind']): boolean 
 
 /**
  * Whether the worker keeps the folds this read makes: always for the kinds above; for the other
- * kinds that take a token (work, files, the reconciliation sweep and the link read, which read the
- * same piece folds) only when the read carries one.
+ * kinds that take a token (work, files, the Graph, the reconciliation sweep and the link read, which
+ * read the same folds) only when the read carries one.
  */
 export function keepsFolds(query: WindowReadQuery): boolean {
   return keepsFoldsWithoutAToken(query.kind) || ('reuse' in query && query.reuse !== undefined)
@@ -679,6 +682,11 @@ export const windowReadResult = z.discriminatedUnion('kind', [
           open: z.number().int().nonnegative(),
           ended: z.number().int().nonnegative(),
           unread: z.number().int().nonnegative(),
+          root: z
+            .object({ piece: z.string(), label: z.string(), title: z.string().nullable() })
+            .strict()
+            .nullable()
+            .optional(),
         })
         .strict(),
       deps: readDeps,

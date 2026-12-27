@@ -1,22 +1,10 @@
-import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
-
-import { agentStateWords } from '../../../shared/agent-state'
-import type { WorkThatNamesIt } from '../../../shared/piece-called'
-import type { AgentIdentity, ContextReading, CreatedSession } from '../../../shared/runtime-ipc'
+import type { ContextReading, CreatedSession } from '../../../shared/runtime-ipc'
 import type { LastReported, ReportedFrom } from '../../../shared/who-called-whom'
 import { clockTimeFrom } from '../../../shared/clock'
-import type { AgentFacets, RailSays } from './agent-state'
-import { formatTokens, groupTokens, isRedline, percentText } from './context-meter'
-import { FOR_A_PERSON } from './outgoing-card'
-import { briefsOf } from './piece-briefs'
+import type { RailSays } from './agent-state'
+import { formatTokens, isRedline } from './context-meter'
 import { processMemoryWords } from './process-memory'
-import type { TranscriptState } from './transcript'
-import {
-  type CastCard,
-  workingTogetherView,
-  type CastReading,
-  type CastTask,
-} from './working-together'
+import type { CastCard, CastReading } from './working-together'
 
 /**
  * Fold the agent panel's facts and actions from reads the window already owns: transcript, cast, forest, rail and memory. This data layer adds no styling or independent polling timer.
@@ -58,35 +46,6 @@ export function totalMemoryWords(
 }
 const missing = (why: string): Fact<never> => ({ value: null, why })
 
-export interface AgentPanelInput {
-  readonly conversation: string | null
-  /** The conversation's session — its folder and its settings. */
-  readonly session: CreatedSession | null
-  /** Its transcript fold — the context reading, the briefs. */
-  readonly state: TranscriptState
-  readonly who: string
-  readonly profile: string | null
-  readonly facets: AgentFacets
-  readonly agentState: OneState | null
-  /** The work that names it — its root, where a person gave it one. */
-  readonly named: WorkThatNamesIt | null
-  readonly cast: CastReading | null
-  readonly identities: readonly AgentIdentity[] | null
-  readonly now: number
-}
-
-interface AgentPanelTask {
-  readonly piece: string
-  readonly label: string
-  readonly title: string
-  /** Its state in the window's words — *being worked on*, *answered*, *replied*. */
-  readonly word: string
-  readonly status: 'active' | 'open' | 'closed'
-  /** Who gave it — *for you* where a person did. */
-  readonly from: string
-  readonly brief: string | null
-}
-
 export interface AgentPanelSubAgent {
   readonly model: Fact<string>
   readonly effort: Fact<string>
@@ -101,30 +60,10 @@ export interface AgentPanelSubAgent {
   readonly from: { readonly model?: string; readonly effort?: string; readonly context?: string }
 }
 
-export interface AgentPanel {
-  readonly header: {
-    readonly name: string
-    readonly profile: string | null
-    readonly facets: AgentFacets
-    /** Its one state, in the rail's words (`agentStateWords`), or null before the host has said. */
-    readonly status: string | null
-  }
-  readonly run: {
-    readonly model: Fact<string>
-    readonly effort: Fact<string>
-    /** How full its context is — `910k`, or `42%` where the window size is known. */
-    readonly context: Fact<string>
-  }
-  /** The piece it works on now — the newest open one it was given, else the root a person gave. */
-  readonly currentTask: AgentPanelTask | null
-  readonly taskCounts: {
-    readonly active: number
-    readonly open: number
-    readonly closed: number
-    readonly all: number
-  }
-  /** Every piece it was given, oldest first — the task-history dialog. */
-  readonly tasks: readonly AgentPanelTask[]
+/** What the conversation runs on, for the run strip. */
+export interface AgentRun {
+  readonly model: Fact<string>
+  readonly effort: Fact<string>
 }
 
 const ACTIVE_DOINGS: ReadonlySet<string> = new Set([
@@ -134,13 +73,6 @@ const ACTIVE_DOINGS: ReadonlySet<string> = new Set([
   'compacting',
   'replying',
 ])
-
-/** ⚑ A context reading in the run strip's words — `910k`, or `42% · 383,200 tokens`. */
-function contextOf(reading: ContextReading | null, why: string): Fact<string> {
-  if (reading === null || reading.kind === 'unknown') return missing(why)
-  if (reading.kind === 'tokens') return known(formatTokens(reading.used))
-  return known(`${percentText(reading) ?? '—'}% · ${groupTokens(reading.used)} tokens`)
-}
 
 // ⚑ Partial, so a source this window has no word for says nothing rather than failing the build.
 const MODEL_FROM: Readonly<Partial<Record<ReportedFrom, string>>> = {
@@ -184,75 +116,14 @@ function childFigures(
   }
 }
 
-/** ⚑ The panel, folded from what the window already holds. Pure: no read, no timer. */
-export function agentPanel(input: AgentPanelInput): AgentPanel {
-  const band = workingTogetherView({
-    reading: input.cast,
-    forConversation: input.conversation ?? '',
-    identities: input.identities,
-    now: input.now,
-  })
-
-  /* the run strip */
-  const settings = input.session?.settings
-  const reported = settings?.reported
-  const model = reported?.model ?? settings?.model ?? null
-  const effort = reported?.effort ?? settings?.reasoningEffort ?? null
-  const context = contextOf(
-    input.state.meter.reading,
-    'Not reported yet: the provider says it with its next turn.',
-  )
-  /* the tasks */
-  const briefs = briefsOf(input.state)
-  const tasks = (band?.taken ?? []).map((one) => taskOf(one, briefs))
-  const openTasks = tasks.filter((one) => one.status !== 'closed')
-  const root = input.named
-  const rootTask: AgentPanelTask | null =
-    root === null
-      ? null
-      : {
-          piece: root.label,
-          label: root.label,
-          title: root.title ?? '',
-          word: 'open',
-          status: 'open',
-          from: FOR_A_PERSON,
-          brief: briefs.get(root.label) ?? null,
-        }
-
+/** What it last reported, else what its settings ask for. */
+export function agentRun(session: CreatedSession | null): AgentRun {
+  const settings = session?.settings
+  const model = settings?.reported?.model ?? settings?.model ?? null
+  const effort = settings?.reported?.effort ?? settings?.reasoningEffort ?? null
   return {
-    header: {
-      name: input.who,
-      profile: input.profile,
-      facets: input.facets,
-      status: input.agentState === null ? null : agentStateWords(input.agentState),
-    },
-    run: {
-      model: model === null ? missing('Not named yet.') : known(model),
-      effort: effort === null ? missing('Not named for this model.') : known(effort),
-      context,
-    },
-    currentTask: openTasks.at(-1) ?? rootTask,
-    taskCounts: {
-      active: tasks.filter((one) => one.status === 'active').length,
-      open: tasks.filter((one) => one.status === 'open').length,
-      closed: tasks.filter((one) => one.status === 'closed').length,
-      all: tasks.length,
-    },
-    tasks,
-  }
-}
-
-function taskOf(one: CastTask, briefs: ReadonlyMap<string, string>): AgentPanelTask {
-  const { piece } = one
-  return {
-    piece: piece.piece,
-    label: piece.reading.heading,
-    title: piece.said,
-    word: piece.reading.word,
-    status: !piece.open ? 'closed' : piece.state === 'working' ? 'active' : 'open',
-    from: one.toName,
-    brief: briefs.get(piece.reading.heading) ?? null,
+    model: model === null ? missing('Not named yet.') : known(model),
+    effort: effort === null ? missing('Not named for this model.') : known(effort),
   }
 }
 

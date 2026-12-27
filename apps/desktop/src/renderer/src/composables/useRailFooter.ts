@@ -31,6 +31,8 @@ export function useRailFooter(props: RailFooterProps) {
   /** ⚑ Esc closes it from anywhere while it is open, wherever focus went after a press. */
   function escapeCloses(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || modalDepth.value > 0) return
+    // The key has done its work here, so it does not also stop the agent in the conversation.
+    event.preventDefault()
     if (updatesOpen.value) closeUpdates()
     else if (workspacesOpen.value) {
       workspacesOpen.value = false

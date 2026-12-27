@@ -12,7 +12,6 @@ import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { workGivenOut } from '../src/shared/piece-called'
 import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { DEFAULT_PROFILE_LABEL } from '../src/shared/runtime-ipc'
-import { PANEL_EMPTY_WORDS, panelEmptyWords } from '../src/renderer/src/lib/session-panel'
 import { WORK_STATE_WORD, workReading } from '../src/renderer/src/lib/work-report'
 import {
   NOTHING_GIVEN_OUT,
@@ -463,6 +462,7 @@ describe('508 · the work this conversation gave out', () => {
         'definitionOfDone',
         'givenAt',
         'givenToProfile',
+        'holder',
         'label',
         'piece',
         'state',
@@ -498,6 +498,7 @@ describe('508 · the work this conversation gave out', () => {
       title: 'the piece’s title',
       state: 'working',
       givenToProfile: 'worker',
+      holder: 'sess_worker',
       givenAt: AT - 60_000,
       ...over,
     })
@@ -671,50 +672,6 @@ describe('508 · the work this conversation gave out', () => {
       // verbatim — where it once cut a work message down to its first line.
       expect(view([rowOf()])?.rows[0]?.said).toBe('the piece’s title')
       expect(view([rowOf({ title: '' })])?.rows[0]?.said).toBe('')
-    })
-  })
-
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-  // §4 · the panel's fifth sentence
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-
-  describe('§4 · the Open tab names where the list is, and never lists it', () => {
-    const quiet = { stillRunning: false, runningNamed: false, scheduled: false }
-
-    it('🔴 a conversation that gave out work gets the fifth sentence', () => {
-      expect(panelEmptyWords(quiet, true)).toEqual(PANEL_EMPTY_WORDS.gaveWork)
-      expect(PANEL_EMPTY_WORDS.gaveWork.body).toContain('“Work” tab')
-      // ⛔ **It names WHERE** — `239`: a refusal states its own workaround.
-      expect(panelEmptyWords(quiet, false)).toEqual(PANEL_EMPTY_WORDS.quiet)
-    })
-
-    it('⛔ …and it ranks below both of the sentences about THIS conversation', () => {
-      // ⚠️ Running work is in flight here and has a Stop behind it; a schedule is a promise this
-      // conversation will keep itself; work handed out is somewhere else and nothing here can act
-      // on it. A conversation that is all three gets the running paragraph.
-      expect(panelEmptyWords({ ...quiet, scheduled: true }, true)).toEqual(
-        PANEL_EMPTY_WORDS.scheduled,
-      )
-      expect(
-        panelEmptyWords({ stillRunning: true, runningNamed: true, scheduled: true }, true),
-      ).toEqual(PANEL_EMPTY_WORDS.running)
-    })
-
-    it('⚠️ the heading is the same in all five, which is `250`’s ruling and not inertia', () => {
-      // ⚑ **577 changed the WORDS and left the ruling standing.** The arms differ in what else is
-      // going on — detached work, a schedule, work handed out — never in what is OPEN, and what is
-      // open is all the heading claims. ⛔ Derived from the constant rather than listed, so a sixth
-      // arm is covered by this block on the day it is written.
-      const heads = new Set(Object.values(PANEL_EMPTY_WORDS).map((words) => words.head))
-      expect([...heads]).toEqual(['No permissions or questions are on a card here'])
-    })
-
-    it('⛔ the Open tab’s words spell no piece of work and no task state', () => {
-      // 🔴 The boolean is all it is given, so there is nothing for it to describe — see
-      // `SessionPanel.vue`'s `gaveWork` prop. A census, because the temptation is a count.
-      const body = PANEL_EMPTY_WORDS.gaveWork.body
-      for (const word of Object.values(WORK_STATE_WORD)) expect(body).not.toContain(word)
-      expect(body).not.toMatch(/\d/)
     })
   })
 

@@ -480,10 +480,6 @@ const settingsReady = computed(
   display: contents;
 }
 
-.settings-panel :deep(.agent-model-label) {
-  width: calc(160px + var(--space-5) - var(--space-4));
-}
-
 .row {
   display: grid;
   align-items: baseline;

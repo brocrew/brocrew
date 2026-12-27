@@ -5,7 +5,7 @@
     row-gap: var(--border-width);
   }
 
-  /* The avatar keeps the line's height, so the state word stands on the title's baseline. */
+  /* The first line has its own height, so the state word stands on the title's baseline. */
   .session-header.has-conversation:not(.compact) .agent-standing {
     min-height: 0;
     max-height: 1lh;
@@ -23,7 +23,7 @@
   .session-header.has-conversation:not(.compact) .standing-word {
     min-width: 0;
     min-width: calc-size(max-content, min(size, 7em));
-    max-width: calc-size(max-content, min(size, 56ch));
+    max-width: calc-size(max-content, min(size, 52ch));
     flex: 1 1 0;
   }
 
@@ -38,6 +38,25 @@
   @container (max-width: 450px) {
     .session-header.has-conversation:not(.compact) .agent-standing.long:not(:has(:focus-visible)) {
       min-width: 0;
+    }
+
+    /* Beside the picture and "Check again" the closer row leaves the start of the provider's name. */
+    .session-header.has-conversation:not(.compact) > .header-state:has(.bb-button) {
+      column-gap: var(--space-2);
+    }
+
+    .session-header.has-conversation:not(.compact) > .header-state > .bb-button {
+      padding-inline: var(--space-3);
+    }
+
+    .session-header.has-conversation:not(.compact)
+      > .header-state:has(.bb-button)
+      > :is(.provider-chip, .liveness) {
+      gap: var(--space-2);
+    }
+
+    .session-header.has-conversation:not(.compact) > .header-state:has(.bb-button) ~ .header-acts {
+      gap: var(--space-2);
     }
   }
 

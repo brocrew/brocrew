@@ -286,8 +286,14 @@ export function useRuntimeNavigation({
     settings: 'Settings',
   }
 
-  const listedOne = (sessionId: string) =>
-    useWhoCalledWhom().listedConversations.value?.find((one) => one.sessionId === sessionId)
+  // Every row of a long list asks for its conversation, so none of them walks through all of these.
+  const listedById = computed(
+    () =>
+      new Map(
+        (useWhoCalledWhom().listedConversations.value ?? []).map((one) => [one.sessionId, one]),
+      ),
+  )
+  const listedOne = (sessionId: string) => listedById.value.get(sessionId)
 
   const agentIn = (sessionId: string): string | null => listedOne(sessionId)?.label ?? null
 

@@ -17,7 +17,8 @@ import {
 } from '../composables/useFilesLibrary'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
 import { useSlashToSearch } from '../composables/useSlashToSearch'
-import { fileManagerWord, showName } from '../lib/message-paths'
+import { showName } from '../lib/message-paths'
+import { fileManagerHere } from '../lib/this-computer'
 import CardEmpty from './CardEmpty.vue'
 import FilesTaskPicker from './FilesTaskPicker.vue'
 import FileRows from './FileRows.vue'
@@ -39,7 +40,7 @@ const paths = useClientMessagePaths(
   () => null,
   () => props.canOpen,
 )
-const fileManager = fileManagerWord(navigator.platform)
+const fileManager = fileManagerHere()
 const folderSaid = ref<string | null>(null)
 watch(
   () => props.folder?.name,

@@ -22,7 +22,7 @@ const props = withDefaults(
     form?: 'full' | 'compact' | 'stacked'
     /** The current minute, from the list's clock, for the age. */
     minute?: number
-    plate?: 'compact' | 'row'
+    plate?: 'compact' | 'row' | 'header'
     /** Prefix of the ids a list's own aria attributes point at. */
     idPrefix?: string
     /** `contents` lets the row's parts sit in the list's own grid. */
@@ -124,6 +124,14 @@ const tailParts = computed(() =>
       <AgentState
         v-if="props.plate === 'row'"
         size="row"
+        v-bind="props.row.facets"
+        :state="props.row.state"
+        :label="props.row.plateLabel"
+        :silent-seconds="props.silentSeconds"
+      />
+      <AgentState
+        v-else-if="props.plate === 'header'"
+        size="header"
         v-bind="props.row.facets"
         :state="props.row.state"
         :label="props.row.plateLabel"
