@@ -1,6 +1,7 @@
 import type { ActionFile, QuestionFiles } from '../../../shared/question-contracts'
 
-function tasklessFile(path: string): QuestionFiles[number] | null {
+/** A file this app kept for a sender without a task; any other path is just a path. */
+export function tasklessFile(path: string): QuestionFiles[number] | null {
   if (!/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(path)) return null
   const basename = path.split(/[\\/]/).at(-1) ?? ''
   const name = /[\\/]sent[\\/][a-f0-9]{64}[\\/][^\\/]+$/.test(path)
@@ -9,7 +10,8 @@ function tasklessFile(path: string): QuestionFiles[number] | null {
   return name === undefined ? null : { path, name }
 }
 
-function namedFile(line: string, known: readonly ActionFile[] | undefined) {
+/** The file a line this app wrote names for the agent; null for any other line. */
+export function namedFile(line: string, known?: readonly ActionFile[]) {
   const resource = /^Read (.+) with read_document using (res_[a-f0-9]{32})\.$/u.exec(line)
   if (resource?.[1] !== undefined && resource[2] !== undefined) {
     const file = { name: resource[1], resource: resource[2] }
