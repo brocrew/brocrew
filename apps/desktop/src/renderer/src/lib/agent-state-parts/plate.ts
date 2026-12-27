@@ -78,7 +78,7 @@ export function underlineFor(being: Being): Underline {
    --------------------------------------------------------------------------- */
 
 /**
- * Seven sizes, xl → dot. The name is what callers use; the number is what the CSS gets.
+ * Eight sizes, xl → dot. The name is what callers use; the number is what the CSS gets.
  *
  * Retain `xl` as an available size even though current callers use `hero`. An unused supported size is different from an impossible state.
  */
@@ -86,6 +86,8 @@ export const SIZES = {
   xl: 128,
   hero: 96,
   card: 60,
+  /** As tall as the two lines of a conversation's header, with its underline. */
+  header: 46,
   row: 40,
   avatar: 28,
   compact: 24,

@@ -892,6 +892,28 @@ describe('§6 · the current agent stays beside the conversation title', () => {
     expect(drawn.header).toBe(1)
   })
 
+  it.each([402, 796, 1180])(
+    'the avatar stands beside both lines at %i px, and the header is no taller for it',
+    async (width) => {
+      await page.viewport(Math.max(width, 800), PANE_H)
+      const m = withPanel(width, false)
+      await plates(m)
+      const header = m.q('session-header')
+      const box = (one: Element) => one.getBoundingClientRect()
+      const picture = header.querySelector<HTMLElement>('[data-cy="agent-plate"]')!
+      const avatar = header.querySelector<HTMLElement>('[data-cy="agent-state"]')!
+      const title = box(m.q('conversation-title'))
+      const below = box(header.querySelector('.header-state')!)
+      expect(box(picture).top).toBeLessThanOrEqual(title.top + 1)
+      expect(box(picture).bottom).toBeGreaterThan(below.top + below.height / 2)
+      expect(box(avatar).bottom).toBeLessThanOrEqual(below.bottom + 1)
+      expect(box(avatar).right).toBeLessThanOrEqual(Math.min(title.left, below.left))
+      const height = box(header).height
+      avatar.style.display = 'none'
+      expect(box(header).height).toBeCloseTo(height, 1)
+    },
+  )
+
   it('the status stays on the same line as the avatar', async () => {
     await page.viewport(PANE_WIDTHS[1], PANE_H)
     const m = withPanel(PANE_WIDTHS[1], true)
