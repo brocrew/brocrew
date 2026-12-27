@@ -8,7 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { filesNamedIn, TOOL_PATH_FIELDS, TOOL_PATH_LISTS } from '@brobot2/runtime'
 import { listEveryTool } from '@brobot2/runtime/external-mcp'
 import type { ForwardedServer, PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
-import { lastLineOf, agentHostFolder } from '@brobot2/shared/remote-server'
+import { lastLineOf, agentHostFolder, LOOKED_UP_DOCUMENTS } from '@brobot2/shared/remote-server'
 import { FILE_FIELDS_META } from '../../../../../plugins/shared/tool-dispatch'
 import { pathSaid } from '../runtime/tool-families/documents'
 import { CONNECTION_OPTIONS, type SshSeams } from './ssh'
@@ -110,12 +110,12 @@ export function serverFiles(
   const seams = options.ssh ?? {}
   const { host, connection, cwd } = target
 
-  async function put(localPath: string, signal = options.signal): Promise<string> {
+  async function put(localPath: string, signal = options.signal, into = 'files'): Promise<string> {
     const name = basename(localPath)
     try {
       // Each put has a folder of its own, so a copy that dies half-way is never named to anyone.
       // Relative to where sftp starts, which is the account's home folder.
-      const folder = `${agentHostFolder('.', connection).slice(2)}/files/${randomBytes(6).toString('hex')}`
+      const folder = `${agentHostFolder('.', connection).slice(2)}/${into}/${randomBytes(6).toString('hex')}`
       const parents = folder.split('/').map((_, i, all) => all.slice(0, i + 1).join('/'))
       const result = await runSftp(
         host,
@@ -212,7 +212,7 @@ export function serverFiles(
         ? (content as { path?: unknown }).path
         : undefined
     if (typeof local !== 'string') return answer
-    const remote = await put(local)
+    const remote = await put(local, undefined, LOOKED_UP_DOCUMENTS)
     return {
       ...answer,
       text: answer.text.split(pathSaid(local)).join(pathSaid(remote)),
