@@ -60,7 +60,7 @@ import {
   isRedline,
   percentText,
 } from '../lib/context-meter'
-import { FILES_DID_NOT_ANSWER } from '../lib/files-kept'
+import { usePersonDocuments } from '../composables/usePersonDocuments'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 import type { PanelAsset, PanelEntry, SessionPanel as SessionPanelView } from '../lib/session-panel'
 import type { PlanItem } from '../lib/transcript'
@@ -69,7 +69,6 @@ import { panelWords } from '../lib/latest-words'
 import { briefsOf } from '../lib/piece-briefs'
 
 import HumanAnswerDialog from './HumanAnswerDialog.vue'
-import SearchBox from './SearchBox.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import type { CastTask } from '../lib/working-together'
 import { useMinuteClock } from '../composables/useMinuteClock'
@@ -148,7 +147,7 @@ const props = defineProps<{
   /** ⚑ The card that fills the panel: parts 1–2 stay, part 3 and the slot scroll. */
   scrolls?: boolean
   /**
-   * Pass the facts and actions folded by `useAgentPanel` together: folder, run strip, task counts and files. When absent, draw none of them.
+   * Pass the facts and actions folded by `useAgentPanel` together: folder, run strip and task counts. When absent, draw none of them.
    */
   agent?: AgentPanelActs
   /**
@@ -161,8 +160,6 @@ const props = defineProps<{
    * approval mode beside the plate, and the queued changes under the run strip. Absent draws none.
    */
   controls?: ConversationControls | null
-  /** ⚑ The newest read of the files did not answer — they are the last that did, and say so. */
-  filesStale?: boolean
   /**
    * ⚑ **compaction, as `compaction-offer.ts` gates it** — the provider's capability and this
    * conversation's send facts. ⛔ Absent draws no door.
@@ -174,7 +171,7 @@ const emit = defineEmits<{
   navigate: [itemId: string]
   openAsset: [asset: PanelAsset]
   openConversation: [conversation: string]
-  /** ⚑ **UI-002 · show this file** — the surface above opens it, by its id. */
+  /** Show this document — the surface above opens it, by its id. */
   openDocument: [resourceId: string]
   /** ⚑ **F093 · open "What this agent receives"** — the pane above raises the popup. */
   openInputs: []
@@ -183,7 +180,6 @@ const emit = defineEmits<{
   compactNow: [intent: 'now' | 'queue']
 }>()
 
-/** ⚑ **UI-002 · the Files box**: by piece, the newest first (`07` §2 item 2). */
 /** ⚑ The folder and the run strip, from the v3 fold — nothing where it was not handed. */
 const run = computed(() => props.agent?.panel.value.run ?? null)
 const NOT_SAID = { value: null, why: 'Not reported yet.' } as const
@@ -212,7 +208,13 @@ function openThePicker(event: MouseEvent, at: 'model' | 'effort'): void {
   if (button instanceof HTMLElement) picker.value?.openedFrom(button, at)
 }
 const workspace = computed(() => props.agent?.panel.value.workspace ?? null)
-const files = computed(() => props.agent?.panel.value.files ?? null)
+const personDocuments = usePersonDocuments()
+const documents = computed(
+  () =>
+    personDocuments?.documents.value?.filter((one) =>
+      one.conversations.includes(props.conversation ?? ''),
+    ) ?? [],
+)
 const counts = computed(() => props.agent?.panel.value.taskCounts ?? null)
 const taskPage = useConversationTaskPage(
   () => props.fromPane?.taskPageSource,
@@ -752,71 +754,23 @@ const fileManager = fileManagerHere()
         @navigate="emit('navigate', $event)"
       />
 
-      <!-- 🔴 **UI-002 · what this agent made, and the inputs it handed over** — `07-where-resources-show`
-           §2 item 2: *"what has this agent made?"*, grouped by piece, the newest first. ⛔ Nothing
-           read draws no box, and neither does a real zero, as *Images* draws none. -->
-      <!-- Show a file filter, the four newest tiles and the remaining count. View all opens the complete list grouped by work, newest first. -->
+      <!-- The documents this conversation showed the person; without one there is no box. -->
       <CardSection
-        v-if="files && files.total > 0"
+        v-if="documents.length > 0"
         class="card-files"
         icon="#i-file"
-        :count="files.total"
+        :count="documents.length"
         fold="brobot2.cardFilesFolded"
         data-cy="card-files"
       >
-        <template #title>Files</template>
-        <template #action>
-          <button
-            type="button"
-            class="text-action"
-            aria-haspopup="dialog"
-            data-cy="card-files-all"
-            @click="props.agent?.openFiles()"
-          >
-            View all
-            <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
-          </button>
-        </template>
-        <SearchBox class="files-filter">
-          <input
-            v-if="props.agent"
-            :value="props.agent.fileFilter.value"
-            @input="props.agent.filterFiles(($event.target as HTMLInputElement).value)"
-            type="search"
-            placeholder="Filter files or task labels…"
-            aria-label="Filter this agent's files by name or task label"
-            data-cy="card-files-filter"
-          />
-        </SearchBox>
-        <p v-if="files.why" class="files-why" data-cy="card-files-why">{{ files.why }}</p>
-        <template v-else>
-          <FileRows
-            class="recent-files"
-            :files="files.tiles"
-            :can-open="props.fromPane?.canOpenDocument === true"
-            collection="card"
-            @open-document="emit('openDocument', $event)"
-          />
-          <p class="files-caption" data-cy="card-files-caption">
-            {{ files.tiles.length }} of {{ files.matching.length }}
-            {{ files.matching.length === 1 ? 'file' : 'files'
-            }}{{ files.matching.length < files.total ? ` · ${files.total} in all` : '' }}
-            <button
-              v-if="files.more > 0"
-              type="button"
-              class="files-all"
-              data-cy="card-files-more"
-              aria-haspopup="dialog"
-              @click="props.agent?.openFiles()"
-            >
-              +{{ files.more }} more
-            </button>
-          </p>
-        </template>
-        <!-- ⚠️ **A list kept from the last read that answered says so**, once, under it. -->
-        <p v-if="props.filesStale" class="files-stale bb-note-box" data-cy="card-files-stale">
-          {{ FILES_DID_NOT_ANSWER }}
-        </p>
+        <template #title>Files here</template>
+        <FileRows
+          class="card-documents"
+          :files="documents"
+          :can-open="props.fromPane?.canOpenDocument === true"
+          collection="here"
+          @open-document="emit('openDocument', $event)"
+        />
       </CardSection>
 
       <!-- Show generated images after open work so pending actions remain first. Each tile contains the image, filename and file kind, with the generation prompt in its title. Use Images for generated pictures and Files for artifacts kept on work. -->

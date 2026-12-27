@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { namesADocument, type PersonDocument } from '../../../shared/person-documents'
 import OverlayHost from './OverlayHost.vue'
 import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
 import {
@@ -8,6 +9,7 @@ import {
   type ResourceReader,
   type ResourceRevealer,
 } from '../lib/opening-a-document'
+import { usePersonDocuments } from '../composables/usePersonDocuments'
 import type { KeptFile, ResourceDrawing, ResourceReading } from '../../../shared/runtime-ipc'
 
 /** Shared by every surface that opens a resource: mount it and call `open`. */
@@ -44,6 +46,10 @@ const showing = computed(() =>
   reading.value !== null && reading.value.scope === props.scope ? reading.value : null,
 )
 
+const documents = usePersonDocuments()
+/** The document on show; its row may leave the lists while it is open. */
+const shown = shallowRef<PersonDocument | null>(null)
+
 watch(
   () => props.scope,
   () => {
@@ -56,6 +62,8 @@ watch(
  * Scope is captured before the await, so a late read is not shown on the surface it lands on.
  */
 async function open(resourceId: string, file: KeptFile | null = null): Promise<void> {
+  const row = documents?.find(resourceId) ?? null
+  if (row !== null && row.opens !== 'preview') return documents?.openOutside(row)
   const read = props.read
   if (!aSurfaceMayOpenADocument(read)) return
   const scope = props.scope
@@ -66,6 +74,9 @@ async function open(resourceId: string, file: KeptFile | null = null): Promise<v
     result.ok && result.text === null && (result.form === 'image' || result.form === 'pdf')
   const drawing = drawn && draw !== undefined ? await draw(resourceId) : null
   if (asked !== opens) return
+  // A document whose file is gone leaves the lists as well.
+  if (namesADocument(resourceId)) void documents?.refresh()
+  shown.value = row
   reading.value = { scope, resourceId, result, file, drawing }
 }
 
@@ -94,6 +105,7 @@ defineExpose({ open, close })
       :resource-id="showing.resourceId"
       :result="showing.result"
       :file="showing.file"
+      :title="shown?.title"
       :drawing="showing.drawing"
       :reveal="props.reveal"
       @close="close"

@@ -108,21 +108,6 @@ const READ: WhoCalledWhom = {
   },
 }
 
-const FILES = Array.from({ length: 9 }, (_, at) => ({
-  resourceId: `res_${at}`,
-  title: ['icon-1024.png', 'palette.png', 'menu.pdf', 'logo.svg', 'copy-notes.md'][at % 5]!,
-  name: ['icon-1024.png', 'palette.png', 'menu.pdf', 'logo.svg', 'copy-notes.md'][at % 5]!,
-  form: null,
-  bytes: 1200,
-  role: 'made',
-  keptAt: NOW - at * 60_000,
-  sha256: 'a'.repeat(64),
-  addedBy: { conversation: META.sessionId, profile: 'default' },
-  piece: at < 5 ? 'work_1' : 'work_2',
-  label: at < 5 ? 'W1.2' : 'W1.3',
-  pieceTitle: at < 5 ? 'Landing page header' : 'Contact form',
-}))
-
 export const SESSION = {
   ...META,
   cwd: '/Users/someone/work/bakery',
@@ -203,9 +188,6 @@ export function setTheCast(): void {
     ]),
   })
   screenFacts().update({ goTo: () => {} })
-  screenFacts().update({
-    cardFiles: { conversation: META.sessionId, files: FILES, answered: true } as never,
-  })
 }
 
 /** ⚑ The conversation's own events, with their times, as the ledger replays them. */
