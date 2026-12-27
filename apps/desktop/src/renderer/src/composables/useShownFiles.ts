@@ -1,7 +1,8 @@
 import { onMounted, onUnmounted, provide, reactive, ref, type Ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import {
-  lookedForTwice,
+  afterAMoment,
+  wasAway,
   type ResourceReader,
   type ResourceRevealer,
 } from '../lib/opening-a-document'
@@ -39,7 +40,9 @@ export function provideShownFiles(
   }
 
   async function openInBrowser(id: string): Promise<ShownFailure | null> {
-    const opened = await lookedForTwice(() => sessions.openDocument({ id })).catch(() => null)
+    const ask = () => sessions.openDocument({ id }).catch(() => null)
+    let opened = await ask()
+    if (opened !== null && wasAway(opened)) opened = await afterAMoment(ask)
     if (opened === null) return 'failed'
     return opened.ok ? null : opened.reason === 'gone' ? 'gone' : 'failed'
   }
@@ -47,7 +50,8 @@ export function provideShownFiles(
   async function inItsFolder(id: string): Promise<ShownFailure | null> {
     const at = Date.now()
     const reveal = doors.onRevealResource
-    const said = reveal && (await lookedForTwice(() => reveal(id)))
+    let said = await reveal?.(id)
+    if (reveal && said && wasAway(said)) said = await afterAMoment(() => reveal(id))
     if (
       said?.ok &&
       documents?.documents.value?.some((file) => file.id === id && file.opens === 'folder')
