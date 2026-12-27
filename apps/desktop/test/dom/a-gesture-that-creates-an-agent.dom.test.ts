@@ -325,6 +325,14 @@ describe('§3 · the fold, the alphabet, and the two names that mean something e
     expect(answers.created).toEqual([{ slug: 'archivist', provider: null }])
   })
 
+  it('does not say BroCrew picks the name when the short name is BroBot’s, which keeps its own', async () => {
+    const sheet = await openSheet()
+    await type(sheet.m, 'new-agent-slug', 'archivist')
+    expect(sheet.m.q('new-agent').textContent).toContain('BroCrew picks the name it goes by.')
+    await type(sheet.m, 'new-agent-slug', DEFAULT_PROFILE_ID)
+    expect(sheet.m.q('new-agent').textContent).not.toContain('BroCrew picks the name it goes by.')
+  })
+
   it('⚑ …and a name that needs no folding shows no such line', async () => {
     const sheet = await openSheet()
     await type(sheet.m, 'new-agent-slug', 'worker')

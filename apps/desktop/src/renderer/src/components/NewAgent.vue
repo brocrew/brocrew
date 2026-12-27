@@ -261,7 +261,7 @@ const providers = computed<Provider[]>(() => [...OFFERED_PROVIDERS])
   >
     <template #header>
       <strong data-cy="new-agent-title">New agent</strong>
-      <small>BroCrew picks the name it goes by.</small>
+      <small v-if="!namingBroBot">BroCrew picks the name it goes by.</small>
     </template>
 
     <template #body>
