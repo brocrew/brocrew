@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { fileManagerHere } from '../lib/this-computer'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import type {
   KeptFile,
   ResourceDrawing,
@@ -62,6 +62,7 @@ const props = defineProps<{
   result: ResourceReading
   /** Fill the host box, including for short text or a refused preview. */
   fillContainer?: boolean
+  panel?: boolean
   /**
    * 🔴 **D-032 · a kept picture or PDF, as main handed it to be drawn** — or why not. ⛔ `null` where
    * the file is text, or the surface gave no door to draw by: then the file is told about, not drawn.
@@ -98,6 +99,7 @@ const emit = defineEmits<{ close: [] }>()
  * ⚑ **An id written before D-016 names no resource**, and reads as `no-such-resource`: the
  * documents it named are not kept any more.
  */
+const toolbarId = useId()
 const fileManager = fileManagerHere()
 
 const REFUSAL: Record<string, string> = {
@@ -231,7 +233,15 @@ const notes = computed(() =>
     @close="emit('close')"
   >
     <template #head>
-      <div class="heading">
+      <component :is="panel && result.ok ? 'details' : 'div'" class="heading">
+        <summary
+          v-if="panel && result.ok"
+          class="name"
+          data-cy="canonical-document-name"
+          :title="result.name"
+        >
+          {{ result.name }}
+        </summary>
         <!-- ⚑ **UI-002 · the file's title, first** (`07` §3) — its first heading, or its name. -->
         <strong v-if="told" class="title" data-cy="canonical-document-title" :title="told.title">{{
           told.title
@@ -239,7 +249,9 @@ const notes = computed(() =>
         <!-- ⚑ **The FILE's name, its kind and size, and the id.** The path is not drawn, only
              copied by Copy path; the id is what a person can quote back into a conversation. -->
         <p v-if="result.ok" class="facts">
-          <strong class="name" data-cy="canonical-document-name">{{ result.name }}</strong>
+          <strong v-if="!panel" class="name" data-cy="canonical-document-name">{{
+            result.name
+          }}</strong>
           <span data-cy="canonical-document-kind"
             >{{ FORM_WORD[result.form] }} · {{ sizeWords(result.bytes) }}</span
           >
@@ -251,20 +263,23 @@ const notes = computed(() =>
           {{ whereFrom(told) }} ·
           <span :title="fullTime(told.keptAt)">{{ clockTime(told.keptAt) }}</span>
         </p>
-      </div>
+      </component>
     </template>
     <template #actions>
-      <!-- eslint-disable-next-line vue/no-v-html -- the shared Copy path control; the path is escaped. -->
-      <span v-if="result.ok" class="copy-path" @click="copyPath" v-html="copyControl"></span>
+      <div v-if="panel && result.ok && result.text !== null" :id="toolbarId" />
       <!-- ⚑ D-032 · Show in the file manager, for any kept file: the id goes to main. -->
       <FolderButton
         v-if="finderOffered"
         class="finder"
+        :aria-label="'Show in ' + fileManager"
+        :title="'Show in ' + fileManager"
         data-cy="canonical-document-finder"
         @click="showInFinder"
       >
-        Show in {{ fileManager }}
+        <span v-if="!panel">Show in {{ fileManager }}</span>
       </FolderButton>
+      <!-- eslint-disable-next-line vue/no-v-html -- the shared Copy path control; the path is escaped. -->
+      <span v-if="result.ok" class="copy-path" @click="copyPath" v-html="copyControl"></span>
     </template>
 
     <slot name="provenance" />
@@ -275,6 +290,7 @@ const notes = computed(() =>
     <div v-if="result.ok && result.text !== null" class="stage">
       <DocumentBody
         :source="result.text"
+        :toolbar-target="panel ? '#' + toolbarId : undefined"
         :filename="result.name"
         :source-only="result.form !== 'markdown'"
       />
@@ -297,6 +313,17 @@ const notes = computed(() =>
   gap: var(--space-1);
 }
 
+details.heading {
+  display: block;
+  max-height: 30vh;
+  overflow: auto;
+}
+summary.name {
+  overflow: hidden;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .title {
   overflow: hidden;
   color: var(--text);

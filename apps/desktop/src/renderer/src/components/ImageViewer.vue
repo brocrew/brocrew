@@ -6,7 +6,7 @@ import { assetUrl } from '../../../shared/asset-url'
 import { pathTail } from '../../../shared/path-tail'
 
 /** Generated images use the shared frame and retain the original prompt and paper ground. */
-const props = defineProps<{ path: string; prompt?: string }>()
+const props = defineProps<{ path: string; prompt?: string; fillContainer?: boolean }>()
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -17,7 +17,12 @@ const name = computed(() => pathTail(props.path))
 </script>
 
 <template>
-  <DocumentViewerFrame class="image-viewer" data-cy="image-viewer" @close="emit('close')">
+  <DocumentViewerFrame
+    :fill-container="fillContainer"
+    class="image-viewer"
+    data-cy="image-viewer"
+    @close="emit('close')"
+  >
     <template #head>
       <strong class="name" :title="path">{{ name }}</strong>
     </template>
