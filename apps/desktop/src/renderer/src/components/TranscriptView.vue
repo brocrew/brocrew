@@ -134,6 +134,65 @@ const faded = computed(() => {
 const dimmed = (row: TranscriptRow): boolean =>
   row.at < faded.value && !(row.kind === 'item' && isAwaitingAnswer(row.item))
 
+/**
+ * Plain messages already read their item reactively. Reuse their wrapper when its attributes
+ * and the values passed to the message are the same. Cards with live lookups still render on
+ * every pass so a change elsewhere in the transcript or in a callback can reach them.
+ */
+function messageRowMemo(row: TranscriptRow): unknown[] {
+  if (row.kind === 'item') {
+    const item = row.item
+    switch (item.kind) {
+      case 'user':
+        return [
+          item,
+          item.ordinal,
+          dimmed(row),
+          props.paths,
+          props.canOpenMoveSource,
+          props.openMoveSource,
+        ]
+      case 'assistant':
+        if (item.streaming) break
+        return [
+          item,
+          item.ordinal,
+          dimmed(row),
+          props.paths,
+          props.who,
+          documentsNamed.value,
+          props.canSendAnswers,
+          answeredAssistantIds.value.has(item.id),
+        ]
+      case 'relayed':
+        if (item.answeredQuestion !== undefined) break
+        return [
+          item,
+          item.ordinal,
+          dimmed(row),
+          heldIds.value,
+          props.identities,
+          props.ownAgent,
+          props.canOpenDocument,
+          kept.value,
+          props.takenIn,
+        ]
+      case 'workReport':
+        return [
+          item,
+          item.ordinal,
+          dimmed(row),
+          heldIds.value,
+          props.identities,
+          props.ownAgent,
+          props.canOpenDocument,
+          kept.value,
+        ]
+    }
+  }
+  return [Symbol()]
+}
+
 const keyOf = itemKey
 
 const latestSignInNotice = computed(() => {
@@ -388,7 +447,8 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
     <!-- Focus finds the row wrapper by item id. The wrapper gives every entry that target without
          requiring component attribute fallthrough. Scroll anchoring uses the ledger ordinal. Rows
          without one cannot be anchors. -->
-    <template v-for="row in rows" :key="rowKey(row, keyOf)">
+    <!-- eslint-disable-next-line vue/no-useless-template-attributes -- Vue memoizes each keyed loop fragment here. -->
+    <template v-for="row in rows" :key="rowKey(row, keyOf)" v-memo="messageRowMemo(row)">
       <!-- EXT-013: settled calls can share one row. Focus uses the first member's id and the scroll
            anchor uses the last member's ordinal, which stays stable when a prepend extends the run.
            A separate wrapper keeps the run and item types distinct. -->
