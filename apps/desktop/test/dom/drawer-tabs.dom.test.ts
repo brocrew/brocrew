@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import { userEvent } from 'vitest/browser'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { DRAWER_TABS, RESERVED_TABS, type DrawerTab } from '../../src/renderer/src/lib/drawer'
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
