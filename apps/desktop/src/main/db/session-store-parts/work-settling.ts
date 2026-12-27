@@ -416,7 +416,24 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     unread?: RowsUnread,
     owners?: ReadonlySet<string>,
   ): Generator<() => void, number> {
-    const { stranded, torn } = yield* strandedMessageSteps(owners)
+    const search = strandedMessageSteps(owners)
+    let took = 0
+    let searched = 0
+    let found = search.next()
+    while (!found.done) {
+      const step = found.value
+      yield () => {
+        const from = performance.now()
+        step()
+        took += performance.now() - from
+        searched += 1
+      }
+      found = search.next()
+    }
+    const { stranded, torn } = found.value
+    console.info(
+      `messages: looked for those a previous run left waiting in ${Math.round(took)} ms, ${searched} steps, found ${stranded.length}`,
+    )
     for (const one of torn) yield () => noteUnreadRow(one.session_id, one.ordinal, undefined)
     let settled = 0
     for (const held of stranded) {
