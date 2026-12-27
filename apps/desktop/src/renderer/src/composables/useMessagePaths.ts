@@ -68,9 +68,8 @@ export function runtimePathCalls(
 }
 
 /** Shows the file kept or read under an id in the panel of the pane around this; null without one. */
-export const OPENS_IN_THE_PANEL: InjectionKey<Ref<((resourceId: string) => void) | null>> = Symbol(
-  'opens in the panel',
-)
+export const OPENS_IN_THE_PANEL: InjectionKey<Ref<((resourceId: string) => void) | null>> =
+  Symbol('opens in the panel')
 
 /** Capture this client during setup; bind its path operations only when they are enabled. */
 export function useClientMessagePaths(
@@ -344,11 +343,11 @@ export function usePathsIn(
         return
       }
       const named = namePressed(event.target) !== null
-      void (
-        named ? here.press(hit.text, undefined, undefined, true) : here.press(hit.text)
-      ).then((said) => {
-        failure.value = said
-      })
+      void (named ? here.press(hit.text, undefined, undefined, true) : here.press(hit.text)).then(
+        (said) => {
+          failure.value = said
+        },
+      )
     },
   }
 }
