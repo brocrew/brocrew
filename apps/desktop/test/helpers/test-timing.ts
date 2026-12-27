@@ -118,6 +118,15 @@ export function deferred<T = void>() {
   return { promise, resolve, reject }
 }
 
+/** `waited`, or an error that says what never came, ahead of the whole test's own limit. */
+export function comes<T>(what: string, waited: Promise<T>, withinMs = 8_000): Promise<T> {
+  let giveUp: ReturnType<typeof setTimeout>
+  const late = new Promise<never>((_, reject) => {
+    giveUp = setTimeout(() => reject(new Error(`timed out waiting for ${what}`)), withinMs)
+  })
+  return Promise.race([waited, late]).finally(() => clearTimeout(giveUp))
+}
+
 /** A promise a test lets go by hand with `release()`, for the callers that name the verb. */
 export function deferredRelease(): { promise: Promise<void>; release: () => void } {
   const { promise, resolve } = deferred<void>()

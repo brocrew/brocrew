@@ -21,7 +21,7 @@ import {
   SESSION,
 } from './helpers/queue-fixtures'
 import { listed, servePhoneOver } from './helpers/phone-fixtures'
-import { deferred } from './helpers/test-timing'
+import { comes, deferred } from './helpers/test-timing'
 import { phoneStarredEntry } from './helpers/phone-starred-entry'
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
@@ -303,7 +303,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           approvalStarted = true
           deliver({ sessionId: approvalId, ...permission })
           access.publish({ kind: 'change', message: { what: 'persons' } })
-          await handoverSampled.promise
+          await comes('the phone to ask for the open conversation', handoverSampled.promise)
           deliver({
             sessionId: approvalId,
             ordinal: 2,
@@ -313,7 +313,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         } finally {
           releaseHandover.resolve()
         }
-        await paired.unrouteAll({ behavior: 'wait' })
+        await comes('the held reply to reach the phone', paired.unrouteAll({ behavior: 'wait' }))
         await paired.getByRole('button', { name: /^Waiting on you/ }).click()
         const openApproval = paired.locator(`[data-cy="persons-queue-go-${approvalId}:${REQUEST}"]`)
         await openApproval.click()
@@ -335,7 +335,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         try {
           const transcript = paired.locator('section[aria-label="Conversation"]')
           await transcript.locator('[data-permission-decision="allow"]').click()
-          await approvalSent.promise
+          await comes('the phone to send its answer to the permission', approvalSent.promise)
           await paired.getByRole('button', { name: 'Back', exact: true }).click()
           expect(await offered()).toBe(false)
           // A read that leaves the decisions out keeps the last ones and says newer may be missing.
@@ -353,7 +353,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         } finally {
           releaseApproval.resolve()
         }
-        await paired.unrouteAll({ behavior: 'wait' })
+        await comes('the held reply to reach the phone', paired.unrouteAll({ behavior: 'wait' }))
         await expect.poll(() => approved).toBe(true)
         const option = paired.getByRole('button', { name: 'Meet the crew', includeHidden: true })
         await option.waitFor()
@@ -380,7 +380,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
             window.dispatchEvent(new Event('online'))
           })()`)
           await reopened
-          await reloading.promise
+          await comes('the phone to list conversations after the lost link', reloading.promise)
           await paired.getByTitle('Computer · Connected', { exact: true }).waitFor()
           const held = option.locator('xpath=ancestor::*[@inert or @data-held-while-away]')
           expect(await held.count()).toBe(0)
