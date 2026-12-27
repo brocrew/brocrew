@@ -189,6 +189,7 @@ describe('documents on this computer', () => {
       opens: 'preview',
       conversations: ['site'],
       shownAt: clock,
+      firstShownAt: clock,
     }
     expect(await documents.list()).toEqual([row])
     expect(await titles('menu')).toEqual([])
