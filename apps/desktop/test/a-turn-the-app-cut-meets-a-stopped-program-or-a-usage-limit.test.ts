@@ -298,6 +298,9 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       itsProgramStops(a)
       try {
         await waitFor(() => stateOf(a) === 'starting', 'the restart to wait for teardown')
+        await settle()
+        expect(stateOf(a)).toBe('starting')
+        expect(askedFor(now, a)).toBe(1)
         expect(continuations(a)).toEqual([])
       } finally {
         teardown.open()
