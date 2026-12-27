@@ -106,8 +106,8 @@ export function windowStage(options: WindowStageOptions = {}): Component {
       sessionId: one.id,
       provider: 'claude',
       cwd: SESSION.cwd,
-      status: 'idle',
-      state: { is: 'idle' },
+      status: index === 1 ? 'running' : 'idle',
+      state: { is: index === 1 ? 'active' : 'idle' },
       label: one.label,
       profileId: one.profileId,
       named: { label: one.title.split(' · ')[0], title: one.title.split(' · ')[1] },
@@ -138,7 +138,7 @@ export function windowStage(options: WindowStageOptions = {}): Component {
   record.meta = SESSION as never
   record.phase = 'open'
   if (options.agentState !== undefined) record.agentState = options.agentState
-  ;[...panelEvents(), ...(options.more ?? [])].forEach(([event, at], index) =>
+  ;[...((options.pane?.work as {walk?:{rows?:unknown[]}} | undefined)?.walk?.rows?.length === 0 ? [] : panelEvents()), ...(options.more ?? [])].forEach(([event, at], index) =>
     applyEvent(record.transcript, event as never, at, index + 1),
   )
   const Window = defineComponent({

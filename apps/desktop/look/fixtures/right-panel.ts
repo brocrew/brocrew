@@ -111,8 +111,8 @@ const READ: WhoCalledWhom = {
 
 const FILES = Array.from({ length: 9 }, (_, at) => ({
   resourceId: `res_${at}`,
-  title: ['icon-1024.png', 'palette.png', 'menu.pdf', 'logo.svg', 'copy-notes.md'][at % 5]!,
-  name: ['icon-1024.png', 'palette.png', 'menu.pdf', 'logo.svg', 'copy-notes.md'][at % 5]!,
+  title: ['menu.md', 'palette.png', 'menu.pdf', 'logo.svg', 'copy-notes.md'][at % 5]!,
+  name: ['menu.md', 'palette.png', 'menu.pdf', 'logo.svg', 'copy-notes.md'][at % 5]!,
   form: null,
   bytes: 1200,
   role: 'made',
