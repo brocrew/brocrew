@@ -186,7 +186,11 @@ const panelToggleName = computed(() =>
 <template>
   <header
     class="session-header"
-    :class="{ compact: props.compact, 'with-back': props.goBack !== undefined }"
+    :class="{
+      compact: props.compact,
+      'with-back': props.goBack !== undefined,
+      'has-conversation': !unstarted,
+    }"
     :title="reportedAtFull || undefined"
     data-cy="session-header"
   >
@@ -663,6 +667,31 @@ const panelToggleName = computed(() =>
 /* Check again doesn't make the line taller, so the conversation below stays where it is. */
 .session-header:not(.compact) > .header-state > .bb-button {
   margin-block: calc(-1 * var(--space-7));
+}
+
+@media (min-width: 800px) {
+  .session-header.has-conversation:not(.compact) {
+    padding: var(--space-4) var(--space-10);
+    row-gap: var(--border-width);
+  }
+
+  /* The empty standing slot has no text baseline after a disconnection. */
+  .session-header.has-conversation:not(.compact) .agent-standing {
+    align-self: center;
+  }
+
+  /* Reserve the retry button's line while the server is connected or checking. */
+  .session-header.has-conversation:not(.compact) > .header-state.single {
+    min-block-size: var(--space-12);
+    padding-block: 0;
+    margin-block: 0;
+  }
+
+  .session-header.has-conversation:not(.compact) > .header-state > .bb-button {
+    min-block-size: var(--space-12);
+    padding-block: 0;
+    margin-block: 0;
+  }
 }
 
 /* Under its ⋯, ending where the ⋯ ends. */
