@@ -20,20 +20,23 @@ describe('an OpenCode turn after the app closes', () => {
   let models: Server
   let baseUrl: string
   let programs: ScriptedAcp[]
+  let removed: boolean
 
   beforeEach(async () => {
     clock = Date.UTC(2026, 9, 10, 3)
     programs = []
+    removed = false
     models = createServer((_request, response) => {
       response.end(JSON.stringify({ data: [{ id: 'small-model' }] }))
     })
     await new Promise<void>((resolve) => models.listen(0, '127.0.0.1', resolve))
     const { port } = models.address() as { port: number }
     baseUrl = `http://127.0.0.1:${String(port)}/v1`
-    scratch.db.prepare(
+    const insert = scratch.db.prepare(
       `INSERT INTO provider_connection(id, provider, name, auth_method, credential_source, base_url)
-       VALUES ('opencode:rye', 'opencode', 'Rye', 'api-key', 'provider-api-key', ?)`,
-    ).run(baseUrl)
+       VALUES (?, 'opencode', ?, 'api-key', 'provider-api-key', ?)`,
+    )
+    for (const name of ['rye', 'oats']) insert.run(`opencode:${name}`, name, baseUrl)
   })
 
   afterEach(() => models.close())
@@ -41,13 +44,15 @@ describe('an OpenCode turn after the app closes', () => {
   const open = () => scratch.host({
     store: createSessionStore(scratch.db, () => clock++, undefined, theFirstFreeName),
     statesMoved: () => {},
-    records: [{
-      id: 'opencode:rye', provider: 'opencode', name: 'Rye', authMethod: 'api-key',
+    records: (removed ? ['oats'] : ['rye', 'oats']).map((name) => ({
+      id: `opencode:${name}`, provider: 'opencode', name, authMethod: 'api-key',
       credentialSource: 'provider-api-key', enabled: true, baseUrl,
-    }],
+    })),
     turnsTheAppCut: turnsTheAppCutIn(scratch.db),
     startGapMs: 1,
-    createRuntime: () => new OpencodeRuntime('/opt/opencode', { baseUrl }, () => {
+    createRuntime: () => new OpencodeRuntime('/opt/opencode', {
+      baseUrl, apiKey: 'fictional-key',
+    }, () => {
       const program = new ScriptedAcp()
       programs.push(program)
       return program
@@ -59,10 +64,12 @@ describe('an OpenCode turn after the app closes', () => {
   )
 
   it.each([
-    ['quit', false], ['quit', true], ['crash', false], ['crash', true],
+    ['quit', false, 'kept'], ['quit', true, 'kept'],
+    ['crash', false, 'kept'], ['crash', true, 'kept'],
+    ['quit', true, 'removed'], ['quit', true, 'moved'],
   ] as const)(
-    'continues once after a %s, waiting message: %s',
-    async (how, waiting) => {
+    'after a %s, waiting message: %s, connection: %s',
+    async (how, waiting, connection) => {
       const host = open()
       const { sessionId: id } = await host.createSession({
         provider: 'opencode', connectionId: 'opencode:rye', model: 'small-model',
@@ -80,9 +87,24 @@ describe('an OpenCode turn after the app closes', () => {
         await host.closeAll()
         expect(turnsTheAppCutIn(scratch.db).read().cuts[id]?.state).toBe('pending')
       }
+      if (connection === 'removed') {
+        removed = true
+        scratch.db.prepare('DELETE FROM provider_connection WHERE id = ?').run('opencode:rye')
+      } else if (connection === 'moved') {
+        scratch.store.setModel(id, 'small-model', 'opencode:oats')
+        scratch.store.aPersonSetItsModelOrEffort(id, clock++)
+      }
       clock += 5 * 60_000
       const reopened = open()
       await reopened.listConversations()
+      if (connection === 'removed') {
+        await expect.poll(() => typeof turnsTheAppCutIn(scratch.db).read().cuts[id]?.state)
+          .toBe('object')
+        expect(programs).toHaveLength(1)
+        expect(scratch.store.connectionOf(id)).toBe('opencode:rye')
+        expect(scratch.store.messagesWaitingIn(id)).toHaveLength(1)
+        return
+      }
       await expect.poll(() => ({
         programs: programs.length,
         cut: turnsTheAppCutIn(scratch.db).read().cuts[id]?.state,
@@ -100,6 +122,9 @@ describe('an OpenCode turn after the app closes', () => {
       expect(scratch.store.events(id).filter(({ event }) =>
         event.type === 'user_turn' && event.text === 'Count the rye.',
       )).toHaveLength(1)
+      expect(scratch.store.connectionOf(id)).toBe(
+        connection === 'moved' ? 'opencode:oats' : 'opencode:rye',
+      )
       second.prompt?.resolve({ stopReason: 'end_turn' })
       await expect.poll(() => scratch.store.theOpenTurn(id)).toBeNull()
       await reopened.closeAll()
