@@ -100,6 +100,14 @@ const rendered = computed(() => renderMarkdown(props.source))
   overflow-wrap: anywhere;
 }
 
+.embedded .md-doc :deep(h1) {
+  font-size: var(--type-title);
+}
+
+.embedded .md-doc :deep(h2) {
+  font-size: var(--type-heading);
+}
+
 .embedded .md-doc :deep(table) {
   width: 100%;
   margin-block: var(--space-5);
