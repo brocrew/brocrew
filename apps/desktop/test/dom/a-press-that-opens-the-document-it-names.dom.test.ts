@@ -177,7 +177,7 @@ describe('562 · a press that opens the document it names', () => {
         await nextTick()
         await nextTick()
         const slot = m.q('panel-preview')
-        expect(document.activeElement).toBe(slot)
+        expect(document.activeElement).toBe(slot.querySelector('[data-cy="close-overlay"]'))
         expect(m.all('overlay-host')).toHaveLength(0)
         expect(m.q('drawer-tab-changes').getAttribute('aria-selected')).toBe('true')
         expect(slot.querySelector('.viewer-head')?.contains(m.q('doc-view-raw'))).toBe(true)
