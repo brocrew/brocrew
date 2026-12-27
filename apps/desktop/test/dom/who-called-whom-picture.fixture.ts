@@ -1,3 +1,4 @@
+import { defineComponent, h, ref, nextTick } from 'vue'
 import { expect } from 'vitest'
 import type { LedgerWalk, LedgerWalkKind } from '../../src/shared/question-contracts'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
@@ -165,9 +166,18 @@ export async function show(over: Shown) {
     goTo: over.press ? (conversation) => over.press!.push(conversation) : null,
     railSays: over.rail ?? null,
   })
+  const tab = ref<'open' | 'work'>('work')
   const drawer = mount(
-    SessionDrawer as never,
-    drawerProps({ identities: over.identities ?? null }),
+    defineComponent(
+      () => () =>
+        h(SessionDrawer as never, {
+          ...drawerProps({ tab: tab.value, identities: over.identities ?? null }),
+          'onUpdate:tab': (id: 'open' | 'work') => {
+            tab.value = id
+          },
+        }),
+    ),
+    {},
     {
       width: over.width ?? DRAWER_W_MIN,
       height: 900,
@@ -187,5 +197,12 @@ export async function show(over: Shown) {
   await forestDrawn()
   for (const toggle of graph.all('forest-group-toggle')) toggle.click()
   await forestDrawn()
-  return beside(drawer, graph)
+  return {
+    ...beside(drawer, graph),
+    async select(id: 'open' | 'work') {
+      drawer.q('drawer-tab-' + id).click()
+      await nextTick()
+      expect(drawer.q('drawer-tab-' + id).getAttribute('aria-selected')).toBe('true')
+    },
+  }
 }

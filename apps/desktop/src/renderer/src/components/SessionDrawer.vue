@@ -26,6 +26,7 @@ import SessionChanges from './SessionChanges.vue'
 import SessionInfo from './SessionInfo.vue'
 import { keptInThisConversation } from '../lib/standing-grants'
 import SessionPanel, { type PanelFromThePane } from './SessionPanel.vue'
+import { useMinuteClock } from '../composables/useMinuteClock'
 import SessionWork from './SessionWork.vue'
 
 /** One drawer, one width and one close toggle for the conversation's side views. */
@@ -88,13 +89,13 @@ const traces = computed(() =>
  */
 const changed = computed(() => tabCount(changeSet(props.state)))
 
-/** now is the reading's own time, not a clock: only openCount is used here. */
+const minute = useMinuteClock()
 const workView = computed(() =>
   workGivenOutView({
     reading: props.work,
     forConversation: props.session.sessionId,
     identities: props.identities,
-    now: props.work?.at ?? 0,
+    now: props.tab === 'work' ? minute.value : (props.work?.at ?? 0),
   }),
 )
 
@@ -166,9 +167,6 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
     :data-fit="props.fit"
     :data-waiting="props.waiting"
   >
-    <!-- One row, never scrolling, never spilling into a "more" menu — a tab behind an overflow is
-         an attention signal you cannot see. Only the ACTIVE tab carries its label (088), which is
-         what keeps all four on one row at every width without anything having to decide. -->
     <div ref="strip" class="drawer-tabs" role="tablist" data-cy="drawer-tabs">
       <button
         v-for="(entry, at) in DRAWER_TABS"
@@ -194,21 +192,13 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         "
       >
         <svg class="icon"><use :href="entry.icon" /></svg>
-        <!-- The active tab alone has a label; brighter `.tab.active` ink reinforces that marker. An underline would repeat the same state. -->
-        <span v-if="props.tab === entry.id" class="tab-label">{{ entry.label }}</span>
-        <!-- The dot rides the ICON, and since 088 that is not a precaution but the ordinary case:
-             three of the four tabs have no label at all, so a label-borne signal would be invisible
-             on every tab except the one you are already looking at. -->
+        <span class="tab-label">{{ entry.label }}</span>
         <span
           v-if="entry.id === 'open' && traces.tabDot"
           class="tab-attn"
           data-cy="drawer-tab-attention"
           aria-hidden="true"
         ></span>
-        <!-- ⚠️ **The maximum the Changes tab may put on the strip** (092 §2): a `--muted` count of
-             touched files on its OWN icon. Inline after the label when this tab is active, a corner
-             badge on `#i-diff` otherwise — which is the whole point, since 088 made every non-active
-             tab icon-only, so the count has to ride the icon to survive. Absent, never `0`. -->
         <span
           v-if="entry.id === 'changes' && changed"
           class="tab-count"
@@ -217,13 +207,6 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
           >{{ changed }}</span
         >
 
-        <!-- ⚠️ **The maximum the Work tab may put on the strip** (508 §2, inheriting 092 and 086):
-             a `--muted` count of OPEN work on its OWN icon, and nothing else. It may not light the
-             drawer toggle badge, raise the attention bar, dot any tab, animate, or touch the top
-             bar. Absent, never `0`.
-             ⛔ **Its own hook, and not `drawer-tab-count`.** That one is the Changes tab's and four
-             instruments address it; a second element wearing it would make every one of them read
-             whichever tab the query found first. -->
         <span
           v-if="entry.id === 'work' && working"
           class="tab-count"
@@ -232,7 +215,6 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
           >{{ working }}</span
         >
       </button>
-      <!-- The disabled placeholder tabs (078) went once Changes and Context were built. -->
     </div>
 
     <!-- A waiting card is never MERELY a dot. On any tab that is not where it lives, the drawer
@@ -289,7 +271,8 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
       <SessionWork
         v-else-if="props.tab === 'work'"
         :conversation="props.session.sessionId"
-        :reading="props.work"
+        :view="workView"
+        :capabilities="props.capabilities"
         :identities="props.identities"
       />
 
@@ -380,6 +363,8 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
 .drawer-tabs {
   display: flex;
   height: var(--tab-h);
+  overflow-x: auto;
+  scrollbar-width: thin;
   flex: 0 0 auto;
   align-items: stretch;
   padding: 0 var(--space-4);
@@ -401,13 +386,16 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 0 var(--space-5);
+  padding: 0 var(--space-3);
+  cursor: pointer;
   border: 0;
+  border-bottom: var(--border-accent-width) solid transparent;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: transparent;
   color: var(--muted);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-medium);
-  gap: var(--space-4);
+  font-size: var(--type-small);
+  font-weight: var(--fw-semibold);
+  gap: var(--space-3);
   white-space: nowrap;
 }
 
@@ -415,17 +403,15 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   color: var(--text-soft);
 }
 
-/*
- * Mark the active tab with its visible label, full text color and bold weight. No underline or reserved underline border is needed.
- */
 .tab.active {
-  color: var(--text);
+  border-bottom-color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--fw-bold);
 }
 
 .tab .icon {
-  width: 15px;
-  height: 15px;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
 }
 
 .tab-attn {
@@ -436,38 +422,20 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   height: 7px;
   border-radius: var(--radius-pill);
   background: var(--waiting);
-  /* A ring in the raised-fill token, so the dot reads as sitting ON the tab rather than merging
-     with the glyph behind it. `--panel-2` because it is opaque in BOTH themes — the tab strip's own
-     `--wash-1` is translucent and would let the icon show straight through the ring. */
   box-shadow: 0 0 0 2px var(--panel-2); /* raw: ring that separates a dot from what is under it */
 }
 
-/*
- * The Changes count (092 §2). `--muted` on a neutral chip, never `--waiting`: this is a tally, and
- * the amber attention channel stays the attention channel's alone. On the ACTIVE tab it sits inline after the label; on any other it is a
- * corner badge on the icon, because 088 left non-active tabs with no label to sit after.
- */
 .tab-count {
-  position: absolute;
-  top: 3px;
-  right: 2px;
-  display: inline-flex;
-  min-width: 14px;
-  height: 13px;
-  align-items: center;
-  justify-content: center;
-  padding: 0 3px;
-  border: var(--border-width) solid var(--line-strong);
+  display: inline-grid;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: var(--space-2);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-pill);
-  background: var(--drawer-bg);
-  color: var(--muted);
-  font: var(--fw-bold) var(--type-caption) / 1 var(--font-mono);
-}
-
-.tab.active .tab-count {
-  position: static;
-  margin-left: 1px;
   background: var(--wash-2);
+  color: inherit;
+  font-size: var(--type-caption);
+  place-items: center;
 }
 
 .attn-bar {
