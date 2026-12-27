@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, shallowRef } from 'vue'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
 import SavedPage from '../../src/renderer/src/components/SavedPage.vue'
 import type { ResourceReading } from '../../src/shared/runtime-ipc'
@@ -31,6 +31,37 @@ it('draws the page at its own address, with its source beside it', async () => {
   expect(m.all('saved-page')).toHaveLength(0)
   m.q('doc-view-page').click()
   await vi.waitFor(() => expect(m.all('saved-page')).toHaveLength(1))
+})
+
+it('offers no source once a link has led its frame to another page', async () => {
+  const frame = h(SavedPage, { url: 'data:text/html,one', name: 'one.html', onLeft: () => left() })
+  const left = vi.fn()
+  const m = mount(defineComponent({ setup: () => () => frame }), {}, { width: 600, height: 600 })
+  const inner = m.q('saved-page') as unknown as HTMLIFrameElement
+  const loaded = () => new Promise((on) => inner.addEventListener('load', on, { once: true }))
+  await loaded()
+  expect(left).not.toHaveBeenCalled()
+  inner.src = 'data:text/html,two'
+  await loaded()
+  expect(left).toHaveBeenCalledTimes(1)
+
+  const seen = viewer(reading())
+  expect(seen.all('doc-view-raw')).toHaveLength(1)
+  for (let load = 0; load < 2; load += 1) seen.q('saved-page').dispatchEvent(new Event('load'))
+  await vi.waitFor(() => expect(seen.all('doc-view-raw')).toHaveLength(0))
+})
+
+it('offers the source of the next page shown in the same viewer', async () => {
+  const shown = shallowRef(reading())
+  const m = mount(
+    defineComponent({ setup: () => () => h(CanonicalDocumentViewer, { result: shown.value }) }),
+    {},
+    { width: 900, height: 700 },
+  )
+  for (let load = 0; load < 2; load += 1) m.q('saved-page').dispatchEvent(new Event('load'))
+  await vi.waitFor(() => expect(m.all('doc-view-raw')).toHaveLength(0))
+  shown.value = reading({ resourceId: 'doc_next', name: 'next.html' })
+  await vi.waitFor(() => expect(m.all('doc-view-raw')).toHaveLength(1))
 })
 
 it('says that parts of a page may only work in the browser: its scripts, another page in it', () => {

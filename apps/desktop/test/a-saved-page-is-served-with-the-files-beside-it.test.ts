@@ -64,12 +64,14 @@ describe('a saved page is served with the files beside it', () => {
     expect((await get(pageUrl('doc_1', 'C:\\bakery\\home.html')))[0]).toBe(200)
   })
 
-  it('says 404 for a file that is not there, one that can’t be read, and an address that is none', async () => {
+  it('says so of a file that is not there, a server that is away, and an address that is none', async () => {
     const { read, get } = door({})
-    expect((await get(PAGE))[0]).toBe(404)
-    read.mockRejectedValueOnce(new Error('the server is away'))
-    expect((await get(PAGE))[0]).toBe(404)
-    expect((await get('brocrew-page://doc_1/%E0%A4%A'))[0]).toBe(404)
+    const html = 'text/html; charset=utf-8'
+    const notFound = [404, html, expect.stringContaining('>File not found.<')]
+    expect(await get(PAGE)).toEqual(notFound)
+    expect(await get('brocrew-page://doc_1/%E0%A4%A')).toEqual(notFound)
+    read.mockRejectedValueOnce(new Error('ssh: connect to host oven port 22: timed out'))
+    expect(await get(PAGE)).toEqual([503, html, expect.stringContaining('>Server unavailable.<')])
   })
 })
 
@@ -89,7 +91,7 @@ describe('the window lets a saved page into a frame, and nothing else with it', 
       setWindowOpenHandler: (take: typeof openNew) => (openNew = take),
     } as unknown as WebContents
     const outside = vi.fn()
-    const beside = vi.fn()
+    const beside = vi.fn<(document: string, path: string) => boolean>().mockReturnValue(false)
     installNavigationGuard(contents, OURS, outside, beside)
     const window = { url: 'file:///index.html', parent: null }
     const press = (href: string, from = PAGE): boolean => {
@@ -102,11 +104,15 @@ describe('the window lets a saved page into a frame, and nothing else with it', 
     expect([press(PAGE, ''), press(PAGE, 'about:blank')]).toEqual([false, false])
     expect([press('more.html'), press('price%20list.pdf')]).toEqual([true, true])
     expect(press('https://bakery.example/')).toBe(true)
+    // A page on a server, which nothing else can show.
+    beside.mockReturnValueOnce(true)
+    expect(press('week 2.html')).toBe(false)
     expect(openNew!({ url: new URL('notes.md', PAGE).href })).toEqual({ action: 'deny' })
     expect(outside.mock.calls).toEqual([['https://bakery.example/']])
     expect(beside.mock.calls).toEqual([
       ['doc_1', '/Users/ada/my bakery/more.html'],
       ['doc_1', '/Users/ada/my bakery/price list.pdf'],
+      ['doc_1', '/Users/ada/my bakery/week 2.html'],
       ['doc_1', '/Users/ada/my bakery/notes.md'],
     ])
   })

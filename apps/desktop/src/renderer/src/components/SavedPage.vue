@@ -5,10 +5,25 @@
  * Each page has a frame of its own: what loads in one that holds a page is taken for a link in it.
  */
 defineProps<{ url: string; name: string }>()
+
+/** The frame shows another page than its own: on a server a link leads there. */
+const emit = defineEmits<{ left: [] }>()
+let loads = 0
+const loaded = (): void => {
+  loads += 1
+  if (loads > 1) emit('left')
+}
 </script>
 
 <template>
-  <iframe :key="url" class="saved-page" :src="url" :title="name" data-cy="saved-page" />
+  <iframe
+    :key="url"
+    class="saved-page"
+    :src="url"
+    :title="name"
+    data-cy="saved-page"
+    @load="loaded"
+  />
 </template>
 
 <style scoped>

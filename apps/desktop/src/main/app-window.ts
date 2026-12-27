@@ -109,7 +109,7 @@ export function createAppWindows({ hidden, themes, host, phone }: AppWindowReade
       window.webContents,
       entry,
       (url) => void shell.openExternal(url),
-      (id, path) => void host()?.personDocuments.openBeside(id, path),
+      (id, path) => host()?.personDocuments.openBeside(id, path) ?? false,
     )
     installRightClickMenu(window.webContents, (menu) =>
       Menu.buildFromTemplate(menu).popup({ window }),
