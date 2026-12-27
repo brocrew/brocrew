@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { setTimeout as after } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
@@ -80,6 +80,7 @@ it.runIf(process.env.SHOWN_PROBE === 'scale')(
             const title = `Document ${i}`
             const path = join(f.root, `${id}.md`)
             writeFileSync(path, '# Fictional\n')
+            utimesSync(path, 1_700_000_000 + i, 1_700_000_000 + i)
             f.rows.add({ id, path, title, about: null, addedAt: i, connection: null })
             f.store.append(
               owners[i % owners.length]!,
@@ -113,10 +114,8 @@ it.runIf(process.env.SHOWN_PROBE === 'scale')(
           expect(
             answer.every((file) => file.updatedAt !== null && file.conversations.length === 1),
           ).toBe(true)
-          const sorted = answer
-            .map((file) => [file.id, file.title, file.shownAt, file.conversations])
-            .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
-          digest = createHash('sha256').update(JSON.stringify(sorted)).digest('hex')
+          const comparable = answer.map(({ path, ...row }) => ({ ...row, path: basename(path) }))
+          digest = createHash('sha256').update(JSON.stringify(comparable)).digest('hex')
           if (round >= 2) rounds.push({ synchronous, elapsed, lookups, ...phases })
         }
         console.log(

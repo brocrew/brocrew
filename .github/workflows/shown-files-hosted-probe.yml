@@ -5,13 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
+  scale:
+    runs-on: macos-15
+    timeout-minutes: 12
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
@@ -24,21 +20,22 @@ jobs:
           node-version-file: '.nvmrc'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Apply the independent metadata lookup draft
+      - name: Compare the ordered list and time it in both drafts
         shell: bash
         run: |
-          fixed=14c1382b67dc8d0d90a24dee582a196a9f2adce5
-          git fetch --depth=1 origin "$fixed"
-          git show "$fixed:apps/desktop/src/main/documents-here.ts" > apps/desktop/src/main/documents-here.ts
-      - name: Pause the mounted NFS share
-        if: runner.os == 'macOS'
-        env:
-          SHOWN_REMOTE_COUNT: '4'
-          UV_THREADPOOL_SIZE: '4'
-        run: bash .github/shown-files-probe/macos.sh
-      - name: Pause the mapped SMB share
-        if: runner.os == 'Windows'
-        env:
-          SHOWN_REMOTE_COUNT: '4'
-          UV_THREADPOOL_SIZE: '4'
-        run: ./.github/shown-files-probe/windows.ps1
+          set -euo pipefail
+          base=2dcb52e10c6731e027213e3c8f78834448127531
+          final=2c3b8aeba73205f86f2744b063551bbbd24881d8
+          git fetch --depth=1 origin "$base" "$final"
+          for variant in before after; do
+            source="$base"
+            if [[ "$variant" = after ]]; then source="$final"; fi
+            for file in apps/desktop/src/main/runtime/person-documents.ts apps/desktop/src/main/documents-here.ts; do
+              git show "$source:$file" > "$file"
+            done
+            SHOWN_PROBE=scale SHOWN_VARIANT="$variant" pnpm exec vitest run --project desktop apps/desktop/test/shown-files-hosted.probe.test.ts | tee "$RUNNER_TEMP/shown-$variant.log"
+            sed -nE 's/.*"digest":"([a-f0-9]+)".*/\1/p' "$RUNNER_TEMP/shown-$variant.log" > "$RUNNER_TEMP/shown-$variant.digest"
+            test "$(wc -l < "$RUNNER_TEMP/shown-$variant.digest")" -eq 2
+          done
+          diff -u "$RUNNER_TEMP/shown-before.digest" "$RUNNER_TEMP/shown-after.digest"
+          pnpm exec vitest run --project desktop apps/desktop/test/documents-in-the-persons-files.test.ts
