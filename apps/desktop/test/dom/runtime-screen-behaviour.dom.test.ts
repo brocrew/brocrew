@@ -443,9 +443,16 @@ it('Back from archived history returns to the working conversation without inter
   await expect.poll(() => screen.all('linked-history').length).toBe(0)
   expect(runtime.interrupt).not.toHaveBeenCalled()
   expect(runtime.send).not.toHaveBeenCalled()
-  window.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-  )
+  const escape = () =>
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    )
+  // The window is narrow here: the panel lies over the conversation, and the first Escape is its.
+  expect(screen.q('session-drawer').dataset.fit).toBe('overlay')
+  escape()
+  await expect.poll(() => screen.all('session-drawer').length).toBe(0)
+  expect(runtime.interrupt).not.toHaveBeenCalled()
+  escape()
   await expect.poll(() => runtime.interrupt.mock.calls.length).toBe(1)
   expect(runtime.interrupt).toHaveBeenCalledWith({ sessionId: 'fictional-source' })
 })
