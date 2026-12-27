@@ -21,6 +21,7 @@ import { recentActivity } from './recent-activity'
 import { createSessionStore, type SessionStore } from './session-store'
 import { rowsUnreadOnce, type RowsUnread } from '../../shared/rows-unread'
 import { readTheForestFirst } from '../database/forest-first-read'
+import { readWorkUnder } from './work-under'
 import type { PieceRow, StatusLine } from '../../shared/task-contracts'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import { countedBy, howAPieceEnded, listedOf } from '../../shared/listed-work'
@@ -735,6 +736,11 @@ export class WindowReadEngine {
       } else if (query.kind === 'work-given-edges') {
         const { value: work, deps } = this.bound(() => store.workThisOneGaveOut(query.sessionId))
         result = { kind: 'work-given-edges', work, ...(deps === undefined ? {} : { deps }) }
+      } else if (query.kind === 'work-under') {
+        const { value: level, deps } = this.bound(() =>
+          readWorkUnder(store, query, rowsUnreadOnce()),
+        )
+        result = { kind: 'work-under', level, ...(deps === undefined ? {} : { deps }) }
       } else if (query.kind === 'pieces-given') {
         // Each giver's pieces fold every owner it gave to: here, not on the main thread. Open
         // work only, without briefs, as the start notice reads it.
