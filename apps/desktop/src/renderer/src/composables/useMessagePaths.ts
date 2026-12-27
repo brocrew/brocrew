@@ -1,6 +1,15 @@
 import { useClientApi } from '../client-provider/injection'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
-import { computed, ref, shallowReactive, watch, type ComputedRef, type Ref } from 'vue'
+import {
+  computed,
+  inject,
+  ref,
+  shallowReactive,
+  watch,
+  type ComputedRef,
+  type InjectionKey,
+  type Ref,
+} from 'vue'
 import { copyText } from '../lib/copy-text'
 import { keptIfSame } from '../lib/kept-if-same'
 import {
@@ -37,8 +46,14 @@ export interface PathsHere {
   /**
    * Opens the path a text names, or shows it where main will not open it or the window may not.
    * Resolves to the line to show when it did not work; `yours` is a file the person attached.
+   * `inThePanel`: a file the window's panel can show opens there instead.
    */
-  press(text: string, kindHint?: 'file' | 'folder', yours?: boolean): Promise<string | null>
+  press(
+    text: string,
+    kindHint?: 'file' | 'folder',
+    yours?: boolean,
+    inThePanel?: boolean,
+  ): Promise<string | null>
 }
 
 /** The captured client's path calls. */
@@ -52,6 +67,11 @@ export function runtimePathCalls(
   }
 }
 
+/** Shows the file kept or read under an id in the panel of the pane around this; null without one. */
+export const OPENS_IN_THE_PANEL: InjectionKey<Ref<((resourceId: string) => void) | null>> = Symbol(
+  'opens in the panel',
+)
+
 /** Capture this client during setup; bind its path operations only when they are enabled. */
 export function useClientMessagePaths(
   sessionId: () => string | null,
@@ -59,6 +79,7 @@ export function useClientMessagePaths(
   onServer: ServerPaths = {},
 ): ComputedRef<PathsHere | null> {
   const client = useClientApi()
+  const around = inject(OPENS_IN_THE_PANEL, null)
   let calls: PathCalls | undefined
   if (enabled()) calls = runtimePathCalls(client.sessions)
   return useMessagePaths(
@@ -68,7 +89,7 @@ export function useClientMessagePaths(
       if (calls === undefined) calls = runtimePathCalls(client.sessions)
       return calls
     },
-    onServer,
+    { panel: () => around?.value ?? null, ...onServer },
   )
 }
 
@@ -76,8 +97,8 @@ export function useClientMessagePaths(
 interface ServerPaths {
   /** Whether its server is away. Once it is back, what it could not answer is asked again. */
   readonly away?: () => boolean
-  /** Opens the copy of a server's file, kept under this id. */
-  readonly open?: (resourceId: string) => void
+  /** Shows a file in the panel by its id: a server's as the copy kept of it. Null without a panel. */
+  readonly panel?: () => ((resourceId: string) => void) | null
   /** A web link stays the link it is, which a phone's browser opens beside the page. */
   readonly plainLinks?: boolean
 }
@@ -108,8 +129,10 @@ export function useMessagePaths(
     if (here === null) return null
     const session = itsId.value
     const away = itsServerIsAway.value
+    const panel = onServer.panel?.() ?? null
     const words: PathWords = {
       canOpen: here.open !== null,
+      panel: panel !== null,
       fileManager,
       plainLinks: onServer.plainLinks,
     }
@@ -148,20 +171,21 @@ export function useMessagePaths(
           },
         )
       },
-      async press(text, kindHint = 'file', yours = false) {
+      async press(text, kindHint = 'file', yours = false, inThePanel = false) {
         if (text === '') return null
         const answer = known(text)
         const kind = answer?.found === true ? answer.kind : kindHint
         const opening = here.open !== null
         try {
           if (here.open !== null) {
-            const did = await here.open({ sessionId: session, text })
+            const asked = { sessionId: session, text }
+            const did = await here.open(
+              inThePanel && panel !== null ? { ...asked, panel: true } : asked,
+            )
             if (did.ok) {
-              if (did.did !== 'kept') return null
-              onServer.open?.(did.resourceId)
-              return onServer.open === undefined
-                ? 'Copy saved. Find it in Graph, under Attachments.'
-                : null
+              if (did.did !== 'kept' && did.did !== 'panel') return null
+              panel?.(did.resourceId)
+              return panel === null ? 'Copy saved. Find it in Graph, under Attachments.' : null
             }
             return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
           }
@@ -312,7 +336,10 @@ export function usePathsIn(
         window.open(hit.text, '_blank', 'noopener')
         return
       }
-      void here.press(hit.text).then((said) => {
+      const named = namePressed(event.target) !== null
+      void (
+        named ? here.press(hit.text, undefined, undefined, true) : here.press(hit.text)
+      ).then((said) => {
         failure.value = said
       })
     },

@@ -57,7 +57,7 @@ import SessionShelf from './SessionShelf.vue'
 import TaskTree from './TaskTree.vue'
 import TranscriptView from './TranscriptView.vue'
 import { onAServer } from '@brobot2/shared'
-import { useClientMessagePaths } from '../composables/useMessagePaths'
+import { OPENS_IN_THE_PANEL, useClientMessagePaths } from '../composables/useMessagePaths'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import { useConversationSignIn } from '../composables/useConversationSignIn'
 import { useConversationOverlays } from '../composables/useConversationOverlays'
@@ -330,9 +330,14 @@ const shownHere = provideShownFiles(
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
+const opensInThePanel = computed(() =>
+  preview.available.value ? (resourceId: string) => void openResource(resourceId) : null,
+)
+provide(OPENS_IN_THE_PANEL, opensInThePanel)
+
 const messagePaths = useClientMessagePaths(() => props.record.sessionId, undefined, {
   away,
-  open: (resourceId) => void openResource(resourceId),
+  panel: () => opensInThePanel.value,
   plainLinks: props.desktopActions === false,
 })
 

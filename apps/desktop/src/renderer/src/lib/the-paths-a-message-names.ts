@@ -12,6 +12,7 @@ import {
   REMOVED_BACKSLASH,
 } from './markdown'
 import type { FoundMessagePath } from './message-paths'
+import { hasPreview } from '../../../shared/documents'
 
 /**
  * Path-like text in a rendered message. A prose path becomes a control only once main
@@ -235,15 +236,17 @@ export interface PathWords {
   readonly fileManager: string
   /** On a phone: web links are left as they are, and a file's Open control lies over its name. */
   readonly plainLinks?: boolean
+  /** This window has a panel: a file of this computer that it can show opens there from its name. */
+  readonly panel?: boolean
 }
 
 /** The attribute the Open control carries the text on, and the Copy control's. */
 const PATH_ATTRIBUTE = 'data-message-path'
 const COPY_ATTRIBUTE = 'data-message-path-copy'
 /**
- * A name that a press opens: it does what the Open control beside it does, so that control is left
- * out for the keyboard and for a screen reader. It has no `href`: Chromium lets nobody begin to
- * select text in a link that has one, or in a button.
+ * A name that a press opens. Where the Open control beside it does the same, that control is left out
+ * for the keyboard and for a screen reader. It has no `href`: Chromium lets nobody begin to select
+ * text in a link that has one, or in a button.
  */
 const NAME_ATTRIBUTE = 'data-message-name'
 const PRESSABLE = `role="link" tabindex="0" ${NAME_ATTRIBUTE}`
@@ -313,10 +316,12 @@ function pathMarkup(
   if (found.onServer && !opens)
     return pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label) + '</span>'
   const pressable = words.plainLinks !== true
+  const inThePanel =
+    words.panel === true && !found.onServer && found.kind === 'file' && hasPreview(found.name)
   return (
     pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label, pressable) +
     `<button type="button" class="message-path-icon" data-cy="message-path" ` +
-    `${pressable ? BESIDE_ITS_NAME : ''} ${PATH_ATTRIBUTE}="${escaped(found.text)}" data-opens="${opens ? 'true' : 'false'}" ` +
+    `${pressable && !inThePanel ? BESIDE_ITS_NAME : ''} ${PATH_ATTRIBUTE}="${escaped(found.text)}" data-opens="${opens ? 'true' : 'false'}" ` +
     `title="${name}" aria-label="${name}">${icon(opens ? '#i-open' : '#i-folder')}</button></span>`
   )
 }
@@ -523,7 +528,7 @@ export function namePressed(target: EventTarget | null): Element | null {
   return (target as Partial<Element> | null)?.closest?.(`[${NAME_ATTRIBUTE}]`) ?? null
 }
 
-/** Which control a click landed on, and the text it names; a name is its own Open control. */
+/** Which control a click landed on, and the text it names; a name has it from the control beside it. */
 export function pathClicked(
   target: EventTarget | null,
 ): { text: string; pressed: 'open' | 'copy'; link: boolean } | null {

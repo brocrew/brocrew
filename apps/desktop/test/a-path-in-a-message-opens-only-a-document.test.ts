@@ -435,6 +435,71 @@ describe('through the host: a relative path is read from that conversation’s o
       )[0],
     ).toEqual({ text: 'reports/notes.md', found: false })
   })
+
+  describe('for a window’s panel', () => {
+    let sessionId: string
+    beforeEach(async () => {
+      ;({ sessionId } = await host.createSession({ provider: 'codex', cwd: work }, new NullSink()))
+    })
+    const press = (text: string) => host.openMessagePath({ sessionId, text, panel: true })
+    /** What the panel reads of a file named so. */
+    async function read(text: string) {
+      const pressed = await press(text)
+      if (!pressed.ok || pressed.did !== 'panel') throw new Error(JSON.stringify(pressed))
+      return host.personDocuments.read(pressed.resourceId)
+    }
+
+    it('reads a file as it stands at each press, opens nothing and lists nothing', async () => {
+      const at = file(join(work, 'reports', 'notes.md'), 'First words')
+      expect(await read('reports/notes.md')).toMatchObject({ path: at, text: 'First words' })
+      const before = await press('reports/notes.md')
+      file(at, 'Later words')
+      expect(await read(at)).toMatchObject({ form: 'markdown', text: 'Later words' })
+      expect(await press(at)).toEqual(before)
+      expect([opened, shown]).toEqual([[], []])
+      expect(await host.listDocuments()).toEqual([])
+      rmSync(at)
+      expect(await press(at)).toEqual({ ok: false, reason: 'gone' })
+    })
+
+    it.each(['my notes.md', 'notes #2.md', '100% sure.txt', "the baker's.csv", 'say "hello".md'])(
+      'reads %s by its whole name',
+      async (name) => {
+        file(join(work, 'reports', name), name)
+        expect(await read(`reports/${name}`)).toMatchObject({ name, text: name })
+      },
+    )
+
+    it('gives a page to it, and its picture to draw', async () => {
+      file(join(work, 'site', 'index.html'), '<h1>Bread</h1>')
+      expect(await read('site/index.html')).toMatchObject({ form: 'page', text: '<h1>Bread</h1>' })
+      const pressed = await press('site/index.html')
+      const style = file(join(work, 'site', 'style.css'), 'h1 { color: brown }')
+      if (!pressed.ok || pressed.did !== 'panel') throw new Error('no page')
+      expect(String(await host.personDocuments.beside(pressed.resourceId, style))).toContain('brown')
+      file(join(work, 'photo.png'), 'not a picture')
+      expect(await read('photo.png')).toMatchObject({ form: 'image', text: null })
+    })
+
+    it('leaves what it has no preview of, or what is too large, to where Open leads', async () => {
+      const plan = file(join(work, 'plan.docx'))
+      const large = file(join(work, 'large.txt'), 'a'.repeat(1_048_577))
+      const script = file(join(work, 'bake.sh'))
+      for (const at of [plan, large, script, join(work, 'reports')]) await press(at)
+      expect(opened).toEqual([plan, large])
+      expect(shown).toEqual([script, join(work, 'reports')])
+    })
+
+    it.skipIf(process.platform === 'win32')('judges what a link leads to', async () => {
+      symlinkSync(file(join(work, 'bake.sh')), join(work, 'harmless.md'))
+      expect(await press('harmless.md')).toEqual({ ok: true, did: 'shown' })
+    })
+
+    it.skipIf(process.platform === 'win32')('says that a file could not be read', async () => {
+      chmodSync(file(join(work, 'closed.md')), 0o000)
+      expect(await read('closed.md')).toEqual({ ok: false, reason: 'unreadable' })
+    })
+  })
 })
 
 describe('the recovery window: a restored copy’s paths are read and shown, never opened', () => {
