@@ -12,6 +12,7 @@ import {
   REMOVED_BACKSLASH,
 } from './markdown'
 import type { FoundMessagePath } from './message-paths'
+import { hasPreview } from '../../../shared/documents'
 
 /**
  * Path-like text in a rendered message. A prose path becomes a control only once main
@@ -233,18 +234,32 @@ export interface PathWords {
   readonly canOpen: boolean
   /** "Finder", "Explorer" or "your file manager". */
   readonly fileManager: string
+  /** This window has a panel: a file of this computer that it can show opens there from its name. */
+  readonly panel?: boolean
 }
 
 /** The attribute the Open control carries the text on, and the Copy control's. */
 const PATH_ATTRIBUTE = 'data-message-path'
 const COPY_ATTRIBUTE = 'data-message-path-copy'
+/**
+ * A name that a press opens. Where the Open control beside it does the same, that control is left out
+ * for the keyboard and for a screen reader. It has no `href`: Chromium lets nobody begin to select
+ * text in a link that has one, or in a button.
+ */
+const NAME_ATTRIBUTE = 'data-message-name'
+const PRESSABLE = `role="link" tabindex="0" ${NAME_ATTRIBUTE}`
+const BESIDE_ITS_NAME = 'tabindex="-1" aria-hidden="true"'
 
 /** A sprite glyph, named by its whole fragment (`#i-copy`). */
 const icon = (fragment: string): string =>
   `<svg class="icon" aria-hidden="true"><use href="${fragment}"></use></svg>`
 
 /** A rendered label keeps its destination available on hover and to assistive technology. */
-function pathText(display: string, absolute: string, label?: string): string {
+function pathText(display: string, absolute: string, label?: string, pressable = false): string {
+  if (pressable)
+    return label === undefined
+      ? `<a class="message-path-text" data-cy="message-path-text" ${PRESSABLE} title="${absolute}">${display}</a>`
+      : `<a class="message-path-label" ${PRESSABLE} title="${absolute}">${label}</a>`
   return label === undefined
     ? `<span class="message-path-text" data-cy="message-path-text" title="${absolute}">${display}</span>`
     : `<span class="message-path-label" role="group" title="${absolute}" aria-label="${absolute}">${label}</span>`
@@ -263,10 +278,16 @@ export function copyPathMarkup(absolute: string, cy = 'message-path-copy'): stri
 }
 
 /** The path as text a person can read and select, then its Copy control. Values arrive escaped. */
-function pathAndCopy(kind: string, display: string, absolute: string, label?: string): string {
+function pathAndCopy(
+  kind: string,
+  display: string,
+  absolute: string,
+  label?: string,
+  pressable = false,
+): string {
   return (
     `<span class="message-path" data-kind="${kind}">` +
-    pathText(display, absolute, label) +
+    pathText(display, absolute, label, pressable) +
     copyPathMarkup(absolute)
   )
 }
@@ -287,10 +308,12 @@ function pathMarkup(
   // This window can't bring a server's file here, and there is nothing of it to show.
   if (found.onServer && !opens)
     return pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label) + '</span>'
+  const inThePanel =
+    words.panel === true && !found.onServer && found.kind === 'file' && hasPreview(found.name)
   return (
-    pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label) +
+    pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label, true) +
     `<button type="button" class="message-path-icon" data-cy="message-path" ` +
-    `${PATH_ATTRIBUTE}="${escaped(found.text)}" data-opens="${opens ? 'true' : 'false'}" ` +
+    `${inThePanel ? '' : BESIDE_ITS_NAME} ${PATH_ATTRIBUTE}="${escaped(found.text)}" data-opens="${opens ? 'true' : 'false'}" ` +
     `title="${name}" aria-label="${name}">${icon(opens ? '#i-open' : '#i-folder')}</button></span>`
   )
 }
@@ -395,19 +418,19 @@ const LINK_ATTRIBUTE = 'data-message-link'
 const A_WEB_ANCHOR = /<a href="(https?:\/\/[^"]*)"[^>]*>((?:(?!<a[\s>])[\s\S])*?)<\/a>/gi
 
 /**
- * Every web link in a message: its text, which is not a control, then Copy and Open. Anything
- * that is not http or https stays the link it is.
+ * Every web link in a message: its text, which opens it, then Copy and Open. Anything that is not
+ * http or https stays the link it is.
  */
 function markWebLinksIn(html: string): string {
   return html.replace(
     A_WEB_ANCHOR,
     (_whole, href: string, label: string) =>
       `<span class="message-path message-web" data-kind="link">` +
-      `<span class="message-path-text message-web-text" data-cy="message-link-text" title="${href}">${label}</span>` +
+      `<a class="message-path-text message-web-text" data-cy="message-link-text" ${PRESSABLE} title="${href}">${label}</a>` +
       `<button type="button" class="message-path-icon" data-cy="message-link-copy" ` +
       `${LINK_COPY_ATTRIBUTE}="${href}" title="Copy link" aria-label="Copy link">${icon('#i-copy')}</button>` +
       `<button type="button" class="message-path-icon" data-cy="message-link-open" ` +
-      `${LINK_ATTRIBUTE}="${href}" title="Open link" aria-label="Open link">${icon('#i-open')}</button></span>`,
+      `${BESIDE_ITS_NAME} ${LINK_ATTRIBUTE}="${href}" title="Open link" aria-label="Open link">${icon('#i-open')}</button></span>`,
   )
 }
 
@@ -491,7 +514,17 @@ function markLocalLinksIn(
   return out
 }
 
-/** Which control a click landed on, and the text it names. */
+interface InAMessage {
+  closest(selector: string): InAMessage | null
+  querySelector(selector: string): EventTarget | null
+}
+
+/** The name a press landed on, for a press that opens. */
+export function namePressed(target: EventTarget | null): InAMessage | null {
+  return (target as Partial<InAMessage> | null)?.closest?.(`[${NAME_ATTRIBUTE}]`) ?? null
+}
+
+/** Which control a click landed on, and the text it names; a name has it from the control beside it. */
 export function pathClicked(
   target: EventTarget | null,
 ): { text: string; pressed: 'open' | 'copy'; link: boolean } | null {
@@ -501,6 +534,10 @@ export function pathClicked(
   if (linkOpened !== null) return { text: linkOpened, pressed: 'open', link: true }
   const copied = markedValueAt(target, COPY_ATTRIBUTE)
   if (copied !== null) return { text: copied, pressed: 'copy', link: false }
+  const beside = namePressed(target)
+    ?.closest('.message-path')
+    ?.querySelector(`[${PATH_ATTRIBUTE}], [${LINK_ATTRIBUTE}]`)
+  if (beside) return pathClicked(beside)
   const opened = markedValueAt(target, PATH_ATTRIBUTE)
   return opened === null ? null : { text: opened, pressed: 'open', link: false }
 }

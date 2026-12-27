@@ -1,6 +1,7 @@
 import type {
   MessagePath,
   MessagePathAsk,
+  MessagePathPress,
   MessagePathTarget,
   OpenMessagePathResult,
   RevealResult,
@@ -21,7 +22,7 @@ export interface PathCalls {
   resolve(ask: MessagePathAsk): Promise<MessagePath[]>
   reveal(target: MessagePathTarget): Promise<RevealResult>
   /** Null in a window that only shows. */
-  open: ((target: MessagePathTarget) => Promise<OpenMessagePathResult>) | null
+  open: ((target: MessagePathPress) => Promise<OpenMessagePathResult>) | null
 }
 
 /** What the computer's file manager is called, from `navigator.platform`. */
