@@ -229,6 +229,11 @@ export interface RuntimeHostDeps {
   afterFirstWindowLoad?: Promise<void>
   /** Production startup repairs wait until the first full list has been served. */
   deferStartupUntilFirstList?: boolean
+  /**
+   * Reads the provider limits ahead, in small steps, and settles once they are read. Asked once,
+   * when the deferred startup repairs have ended.
+   */
+  readTheLimitsAhead?: () => Promise<void>
   windowReader?: WindowStoreReader
   /** Reads the ledger for the once-only model link off the main thread. */
   modelLinkReader?: ModelLinkReader

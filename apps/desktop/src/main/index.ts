@@ -215,10 +215,6 @@ const pluginSupervisor = new PluginSupervisorAttachment()
 let updates: ReturnType<typeof startUpdates> | null = null
 let eventRetention: ReturnType<typeof startEventRetention> | undefined
 let firstListAcceptedAt: number | undefined
-let signalFirstListAccepted!: () => void
-const firstListAccepted = new Promise<void>((resolve) => {
-  signalFirstListAccepted = resolve
-})
 const recoveryCopies = createRetainedRecoveryCopies(
   startupRecovery.theBuildsMigrations,
   () => startupRecovery.ownership,
@@ -303,7 +299,6 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
   return composeRuntimeHost(database, {
     firstWindowLoad: appWindows.firstWindowLoad,
     appOverTheLast: appWindows.appOverTheLast,
-    firstListAccepted,
     mainThreadWork,
     pluginController,
     pluginSupervisor,
@@ -492,7 +487,6 @@ function registerIpc(
               const refused = 'refused' in listing
               if (!refused) {
                 firstListAcceptedAt ??= performance.now()
-                signalFirstListAccepted()
                 eventRetention?.firstListAccepted(firstListAcceptedAt)
               }
               finishFirstList?.(refused ? 'refused' : undefined)

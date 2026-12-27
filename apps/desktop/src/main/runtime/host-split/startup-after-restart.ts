@@ -20,6 +20,7 @@ import {
   backgroundTheRestartStoppedText,
 } from './wakes-and-restarts'
 import { type SessionSlot } from './session-slot'
+import { settledWithin } from './host-waits'
 import type { HeldQueue } from './held-queue'
 import type { Reconciliation } from './reconciliation'
 import type { StallNotices } from './stall-notices'
@@ -30,7 +31,10 @@ import type { WakeUpArming } from './wake-up-arming'
 /** How long after the last quit a message that waited then still goes by itself. */
 const A_WAITING_MESSAGE_GOES_WITHIN_MS = 7 * 24 * 60 * 60_000
 
-type StartupAfterRestartDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store'>
+type StartupAfterRestartDeps = Pick<
+  RuntimeHostDeps,
+  'profileExecution' | 'readTheLimitsAhead' | 'store'
+>
 
 /** What StartupAfterRestart reaches in RuntimeHost, each read only when called. */
 interface StartupAfterRestartHost {
@@ -94,6 +98,13 @@ export type StartupStep = () => void | Promise<unknown>
 export const THE_FIRST_LIST_IS_WAITED_FOR_AT_MOST_MS = 30_000
 
 /**
+ * How long what goes on by itself waits at most for the provider limits. The read begins again when
+ * another connection writes to the database, so it has no end of its own. It takes about 8 seconds
+ * at 23 GB that are not in memory.
+ */
+export const THE_LIMITS_ARE_WAITED_FOR_AT_MOST_MS = 30_000
+
+/**
  * What the app does once after a start: the deferred startup steps, the wake-ups for what the quit
  * or crash left, and the waits before a conversation is used.
  */
@@ -135,10 +146,21 @@ export class StartupAfterRestart {
     }
   }
 
+  /**
+   * The repairs first: the conversation on screen waits for them. Then the provider limits, which
+   * hold this thread for seconds on a cold start. Then what goes on by itself, which would read
+   * them in one go if they were not read yet.
+   */
   async finishTheDeferredStartup(): Promise<void> {
     try {
-      while (this.host.startupSteps() !== undefined && !this.host.launches().closed) {
-        await this.advanceStartup()
+      try {
+        while (this.host.startupSteps() !== undefined && !this.host.launches().closed) {
+          await this.advanceStartup()
+        }
+      } finally {
+        const readAhead = this.deps.readTheLimitsAhead
+        if (readAhead !== undefined && !this.host.launches().closed)
+          await settledWithin(readAhead(), THE_LIMITS_ARE_WAITED_FOR_AT_MOST_MS)
       }
       if (this.host.launches().closed) return
       const finish = this.host.finishStartup()

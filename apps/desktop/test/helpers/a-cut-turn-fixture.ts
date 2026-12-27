@@ -213,6 +213,9 @@ export const starts = (
     host: new RuntimeHost({
       store,
       deferStartupUntilFirstList: deferred,
+      ...(stops.limitsAhead === undefined
+        ? {}
+        : { readTheLimitsAhead: () => stops.limitsAhead!.promise }),
       ...fixtureHostPaths(() => folder),
       createRuntime: (provider: Provider) => new ProviderOfALife(provider, stops, asked, startedAt),
       newSessionId: () => `sess_${++counter}`,

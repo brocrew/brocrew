@@ -54,6 +54,8 @@ export interface Stops {
   programWaitMs?: number
   /** Its provider's close waits for this gate: a life's teardown held. */
   closeWaitsFor?: Gate
+  /** Reading the provider limits ahead ends with this gate. */
+  limitsAhead?: Gate
 }
 
 interface CutAccountContext {

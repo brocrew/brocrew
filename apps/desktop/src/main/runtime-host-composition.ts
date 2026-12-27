@@ -127,7 +127,6 @@ export interface RuntimeHostWiring {
   firstWindowLoad: Promise<void>
   /** What the app was doing over the last so many ms, for a slow read's line. */
   appOverTheLast?: Parameters<typeof startWindowReader>[1]
-  firstListAccepted: Promise<void>
   mainThreadWork: MainThreadWork
   pluginController: ReturnType<typeof productionPluginController>
   pluginSupervisor: PluginSupervisorAttachment
@@ -166,7 +165,6 @@ export async function composeRuntimeHost(
 ): Promise<RuntimeHost> {
   const {
     firstWindowLoad,
-    firstListAccepted,
     mainThreadWork,
     pluginController,
     pluginSupervisor,
@@ -229,9 +227,17 @@ export async function composeRuntimeHost(
       return true
     }
   }
-  void firstListAccepted.then(() => {
-    keepTheWallsReadAhead(readTheWallsAhead, (heard) => committed.listen(() => heard()))
-  })
+  const readTheLimitsAhead = () =>
+    new Promise<void>((caughtUp) => {
+      keepTheWallsReadAhead(
+        () => {
+          const read = readTheWallsAhead()
+          if (read) caughtUp()
+          return read
+        },
+        (heard) => committed.listen(() => heard()),
+      )
+    })
   const agentsRuleFolders = (provider: Provider) =>
     agentsOwnRuleFolders(provider, listProviderHomes(userData))
   /** The folders to look in for kept rules, on this computer or on one connection's server. */
@@ -430,6 +436,7 @@ export async function composeRuntimeHost(
     writeDirectAgentRules: (...args) => store.writeDirectAgentRules(...args),
     afterFirstWindowLoad: firstWindowLoad,
     deferStartupUntilFirstList: true,
+    readTheLimitsAhead,
     workSearchReader: startWorkSearch(database.name),
     pastWorkSearchReader,
     readAgentTranscript: (session, query) => pastWorkSearchReader.readTranscript(session, query),
