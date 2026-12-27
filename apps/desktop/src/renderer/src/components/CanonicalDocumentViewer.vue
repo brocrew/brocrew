@@ -103,8 +103,8 @@ const page = computed(() =>
     : undefined,
 )
 
-/** What a page may be drawn without here: scripts, or another page in it. */
-const ONLY_IN_A_BROWSER = 'script:not([type$="json"]), [onclick], iframe, object, embed'
+/** What a page may be drawn without here: scripts, another page in it, a long film. */
+const ONLY_IN_A_BROWSER = 'script:not([type$="json"]), [onclick], iframe, object, embed, video'
 
 const partlyDrawn = computed(
   () =>

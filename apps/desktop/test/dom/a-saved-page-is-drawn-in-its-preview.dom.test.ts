@@ -43,7 +43,8 @@ it('says that parts of a page may only work in the browser: its scripts, another
   expect(said('<button onclick="order()">Order</button>')).toEqual(LINE)
   expect(said('<iframe src="https://bakery.example/map"></iframe>')).toEqual(LINE)
   expect(said('<object data="price-list.pdf"></object>')).toEqual(LINE)
-  expect(said('<img src="https://bakery.example/shop.png"><video src="shop.mp4">')).toEqual([])
+  expect(said('<video src="shop.mp4"></video>')).toEqual(LINE)
+  expect(said('<img src="https://bakery.example/shop.png">')).toEqual([])
   expect(
     said('<h1>Bakery</h1><img src="shop.png"><a href="https://bakery.example">Shop</a>'),
   ).toEqual([])
