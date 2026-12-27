@@ -27,6 +27,9 @@ import { aSurfaceMayOpenADocument } from '../lib/opening-a-document'
 import { A_COMMAND_HAS_NOT_ANSWERED } from '../lib/session-store'
 import ActivityPill from './ActivityPill.vue'
 import ImageViewer from './ImageViewer.vue'
+import { usePanelPreview } from '../composables/usePanelPreview'
+import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
+import FilesLibraryProvenance from './FilesLibraryProvenance.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
 import ChildWorkViewer from './ChildWorkViewer.vue'
 import ToolAnswerViewer from './ToolAnswerViewer.vue'
@@ -74,7 +77,13 @@ const emit = defineEmits<ConversationPaneEmits>()
 
 const away = () => props.record.meta?.liveness.state === 'disconnected'
 const { paneBody, size, preferred } = useDrawerFit(away)
-const panelShown = computed(() => props.drawerOpen && !!props.record.meta)
+const preview = usePanelPreview(props, paneBody)
+const { active: previewing, picture, showing, library } = preview
+const panelShown = computed(() => (props.drawerOpen || previewing.value) && !!props.record.meta)
+
+function togglePanel() {
+  if (!preview.close(false) || props.drawerOpen) emit('toggleDrawer')
+}
 
 const errorWords = computed(() => recordFailureWords(props.record))
 
@@ -105,6 +114,7 @@ const { cast, treeFiles, gaveOut, waitsOnPurpose, ownWait, takenIn, goToConversa
   useConversationCast(props)
 
 function showPanel(tab: DrawerTab): void {
+  preview.close(false)
   emit('update:drawerTab', tab)
   if (!props.drawerOpen) emit('toggleDrawer')
 }
@@ -217,6 +227,7 @@ const {
 const theCardShowsTheAgent = computed(
   () =>
     props.drawerOpen &&
+    !previewing.value &&
     props.record.meta !== null &&
     size.value.fit === 'docked' &&
     props.drawerTab === 'open',
@@ -268,7 +279,7 @@ const messageBlocks = computed(() =>
     : sendBlocked.value,
 )
 
-defineExpose({ focus, focusComposer: () => composer.value?.focus() })
+defineExpose({ openResource, focus, focusComposer: () => composer.value?.focus() })
 
 /**
  * A file dropped on the conversation outside the message box goes the box's way. The box keeps its
@@ -340,9 +351,18 @@ async function openResource(resourceId: string): Promise<void> {
   // The tree or card row, when either lists this resource, gives the viewer its header details.
   const row =
     treeFiles.value?.files.find((file) => file.resourceId === resourceId) ??
-    cast.cardFiles.value?.files.find((file) => file.resourceId === resourceId) ??
+    (cast.cardFiles.value?.conversation === props.record.sessionId
+      ? cast.cardFiles.value.files.find((file) => file.resourceId === resourceId)
+      : null) ??
     null
-  await documentOverlay.value?.open(resourceId, row)
+  if (preview.available.value) await preview.open(resourceId, row)
+  else await documentOverlay.value?.open(resourceId, row)
+}
+
+function openImage(file: { path?: string; prompt?: string }) {
+  if (!file.path) return
+  if (preview.available.value) preview.image({ path: file.path, prompt: file.prompt })
+  else overlays.openImage(file)
 }
 
 async function refreshChildWork(): Promise<void> {
@@ -362,6 +382,7 @@ useEscapeStopsTheTurn(
     modalDepth.value > 0 ||
     !!(overlays.openFor || overlays.outputFor || overlays.childFor || overlays.answerFor),
   () => emit('interrupt'),
+  () => preview.close(),
 )
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
@@ -474,7 +495,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           "
           :session="props.record.meta"
           :status="control.status"
-          :drawer-open="props.drawerOpen"
+          :drawer-open="panelShown"
           :waiting="waitingOnYou"
           :facets="agentFacets"
           :state="agentState"
@@ -494,7 +515,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           @hand-back="emit('handBack')"
           @delete="emit('delete')"
           @show-files="showFiles"
-          @toggle-drawer="emit('toggleDrawer')"
+          @toggle-drawer="togglePanel"
           @check-status="emit('checkStatus')"
         />
         <SessionShelf
@@ -605,7 +626,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           @move="(id, decision) => emit('move', id, decision)"
           @respond="(id, response, ordinal) => emit('respond', id, response, ordinal)"
           @take-it-over="emit('takeItOver')"
-          @open-image="overlays.openImage"
+          @open-image="openImage"
           @open-conversation="(sessionId, briefOf) => emit('openConversation', sessionId, briefOf)"
           @open-document="(resourceId) => void openResource(resourceId)"
           @open-workflow-output="overlays.openWorkflowOutput"
@@ -823,7 +844,8 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
            controls that apply to the live conversation. -->
       <SessionDrawer
         :from-pane="fromPane"
-        v-if="props.drawerOpen && props.record.meta"
+        v-if="panelShown && props.record.meta"
+        :preview="previewing"
         @open-document="(resourceId) => void openResource(resourceId)"
         :session="props.record.meta"
         :state="control"
@@ -835,10 +857,10 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
         :fit="size.fit"
-        @update:tab="(tab) => emit('update:drawerTab', tab)"
+        @update:tab="showPanel"
         @navigate="focus"
         @compact-now="(intent) => emit('compactNow', intent)"
-        @open-asset="overlays.openImage"
+        @open-asset="openImage"
         :on-reveal-path="revealPath"
         :on-read-config-file="props.onReadConfigFile"
         @refresh-config="emit('refreshConfig')"
@@ -846,7 +868,33 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         @open-book="(profile) => emit('openBook', profile)"
         @set-approval-mode="(mode) => emit('setApprovalMode', mode)"
         @set-session-setting="(body) => emit('setSessionSetting', body)"
-      />
+      >
+        <template #preview>
+          <ImageViewer
+            v-if="picture"
+            fill-container
+            :path="picture.path"
+            :prompt="picture.prompt"
+            @close="preview.close()"
+          />
+          <CanonicalDocumentViewer
+            v-else-if="showing"
+            :key="showing.resourceId"
+            fill-container
+            panel
+            :resource-id="showing.resourceId"
+            :result="showing.result"
+            :file="showing.file"
+            :drawing="showing.drawing"
+            :reveal="props.onRevealResource"
+            @close="preview.close()"
+          >
+            <template #provenance>
+              <FilesLibraryProvenance v-if="library && library.opened.value" :library="library" />
+            </template>
+          </CanonicalDocumentViewer>
+        </template>
+      </SessionDrawer>
     </div>
 
     <!-- One image, from either entrance. `OverlayHost` owns the chrome — Esc, the backdrop,
@@ -881,6 +929,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
 
     <!-- The shared document overlay uses this conversation for its open resource scope. -->
     <CanonicalDocumentOverlay
+      v-if="!preview.available.value"
       ref="documentOverlay"
       :read="props.onReadResource"
       :draw="props.onDrawResource"
