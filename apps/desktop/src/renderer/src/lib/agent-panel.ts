@@ -13,11 +13,8 @@ import type { TheWholeForest } from '../../../shared/the-whole-forest'
 import type { LastReported, ReportedFrom } from '../../../shared/who-called-whom'
 import { clockTimeFrom } from '../../../shared/clock'
 import type { AgentFacets, RailSays } from './agent-state'
-import { agoWords } from './clock'
 import { formatTokens, groupTokens, isRedline, percentText } from './context-meter'
-import { panelWords } from './latest-words'
 import { FOR_A_PERSON } from './outgoing-card'
-import { basenameOf } from './paths'
 import { briefsOf } from './piece-briefs'
 import { processMemoryWords } from './process-memory'
 import type { TranscriptState } from './transcript'
@@ -72,7 +69,7 @@ export interface AgentPanelInput {
   readonly conversation: string | null
   /** The conversation's session — its folder and its settings. */
   readonly session: CreatedSession | null
-  /** Its transcript fold — the latest words, the context reading, the briefs. */
+  /** Its transcript fold — the context reading, the briefs. */
   readonly state: TranscriptState
   readonly who: string
   readonly profile: string | null
@@ -136,25 +133,11 @@ export interface AgentPanel {
     /** Its one state, in the rail's words (`agentStateWords`), or null before the host has said. */
     readonly status: string | null
   }
-  readonly workspace: {
-    /** The folder it works in, or why not. */
-    readonly path: Fact<string>
-    /** The folder's own name, for the menu's label. */
-    readonly name: string | null
-  }
-  /** Its latest words: one paragraph, when and how long ago, and the transcript item to go to. */
-  readonly latest: {
-    readonly text: string
-    readonly at: number | null
-    readonly ago: string | null
-    readonly itemId: string
-  } | null
   readonly run: {
     readonly model: Fact<string>
     readonly effort: Fact<string>
     /** How full its context is — `910k`, or `42%` where the window size is known. */
     readonly context: Fact<string>
-    readonly memory: Fact<string>
   }
   /** The piece it works on now — the newest open one it was given, else the root a person gave. */
   readonly currentTask: AgentPanelTask | null
@@ -251,8 +234,6 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
   })
 
   /* the header and the folder */
-  const cwd = input.session?.cwd ?? null
-  const latest = panelWords(input.state)
 
   /* the run strip */
   const settings = input.session?.settings
@@ -267,9 +248,6 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
   const childContext = new Map(
     (input.cast?.atWork?.conversations ?? []).map((one) => [one.conversation, one.context]),
   )
-  const bytes =
-    input.conversation === null ? undefined : input.processMemory.get(input.conversation)
-
   /* the tasks */
   const briefs = briefsOf(input.state)
   const tasks = (band?.taken ?? []).map((one) => taskOf(one, briefs))
@@ -335,28 +313,10 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
       facets: input.facets,
       status: input.agentState === null ? null : agentStateWords(input.agentState),
     },
-    workspace: {
-      path:
-        cwd === null ? missing('This conversation has not said where it works yet.') : known(cwd),
-      name: cwd === null ? null : basenameOf(cwd) || cwd,
-    },
-    latest:
-      latest === null
-        ? null
-        : {
-            text: latest.text,
-            at: latest.at,
-            ago: latest.at == null ? null : agoWords(latest.at, input.now),
-            itemId: latest.itemId,
-          },
     run: {
       model: model === null ? missing('Not named yet.') : known(model),
       effort: effort === null ? missing('Not named for this model.') : known(effort),
       context,
-      memory:
-        bytes === undefined
-          ? missing(input.memoryUnmeasured ?? NOT_RUNNING_NOW)
-          : known(processMemoryWords(bytes)),
     },
     currentTask: openTasks.at(-1) ?? rootTask,
     taskCounts: {
