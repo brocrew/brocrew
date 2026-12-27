@@ -79,8 +79,9 @@ watch([() => props.rules.text, () => props.rules.at], () => {
   >
     <template #title>
       Current goal
-      <span class="rules-size" data-cy="card-rules-size"
-        >· sent with every turn ({{ size }}/{{ limit }})</span
+      <span class="rules-size" data-cy="card-rules-size" title="Sent with every turn"
+        >· <span class="rules-note">sent with every turn </span
+        ><span>{{ size }}/{{ limit }}</span></span
       >
     </template>
     <template v-if="props.save && !editing && !deleting" #action>
@@ -166,17 +167,8 @@ watch([() => props.rules.text, () => props.rules.at], () => {
 }
 
 @container agent-card (max-width: 430px) {
-  .card-rules :deep(.head) {
-    flex-wrap: wrap;
-  }
-
-  .card-rules :deep(.title) {
-    display: contents;
-  }
-
-  .rules-size {
-    flex-basis: 100%;
-    order: 1;
+  .rules-note {
+    display: none;
   }
 }
 
