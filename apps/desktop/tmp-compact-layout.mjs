@@ -29,6 +29,8 @@ const db = new DatabaseSync(join(data, 'brobot2.sqlite'))
 const now = Date.now()
 const id = 'sess_layout'
 const empty = 'sess_empty_layout'
+const away = 'sess_away_layout'
+const awayTitle = 'Bakery orders on an unavailable server'
 const title = 'Bakery website – opening hours, delivery collection and the weekend menu for the shop on Market Street'
 const create = db.prepare("INSERT INTO provider_session (id, provider, cwd, status, model, connection_id, created_at, updated_at) VALUES (?, 'codex', ?, 'idle', 'gpt-5.4', 'codex:sign-in', ?, ?)")
 create.run(id, home, now - 500, now)
@@ -54,8 +56,23 @@ for (let n = 0; n < rows.length; n += 2) {
   const opened = now - (rows.length - n) * 60_000
   const closed = opened + 30_000
   addTurn.run(turn, id, n / 2, rows[n][1], opened, closed)
-  addEvent.run('event_layout_' + n, id, n, 'user_turn', JSON.stringify({ text: rows[n][1] }), opened, turn)
-  addEvent.run('event_layout_' + (n + 1), id, n + 1, 'assistant_message', JSON.stringify({ text: rows[n + 1][1], phase: 'final' }), closed, turn)
+  addEvent.run('event_layout_' + n, id, n, 'user_turn', JSON.stringify({ type: 'user_turn', text: rows[n][1] }), opened, turn)
+  addEvent.run('event_layout_' + (n + 1), id, n + 1, 'assistant_message', JSON.stringify({ type: 'assistant_message', text: rows[n + 1][1], phase: 'final' }), closed, turn)
+}
+if (surface === 'header') {
+  create.run(away, home, now - 500, now - 200)
+  db.prepare(
+    "INSERT INTO work (id, number, owner_session_id, title, created_at) VALUES ('work_layout_away', 3, ?, ?, ?)",
+  ).run(away, awayTitle, now)
+  addEvent.run(
+    'event_layout_away',
+    away,
+    0,
+    'launched',
+    JSON.stringify({ type: 'launched', onServer: { connectionId: 'fixture-unavailable', serverSessionKey: 'fictional' } }),
+    now - 50_000,
+    null,
+  )
 }
 const keep = db.prepare("INSERT INTO work_resource (id, work_id, role, title, name, sha256, bytes, created_at) VALUES (?, 'work_layout', 'made', ?, ?, ?, ?, ?)")
 for (const [n,name] of ['Opening hours','Menu and prices','Ordering notes','Bread photos','Pastry photos','Weekend collection','Sign lettering','Front page text','Staff checklist','Window display','Summer offers','Price notes','Opening times for holidays','Delivery rounds','Cards and receipts','Updates for the team'].entries()) {
@@ -107,6 +124,20 @@ try {
   const setDrawer = async (open) => {
     if (await drawer.getAttribute('aria-pressed') !== String(open)) await drawer.click()
   }
+  const sizeDrawer = async (width) => {
+    const divider = cy('drawer-divider')
+    if (!await divider.isVisible()) return
+    const desired = width === 1600 ? 544 : 440
+    const current = Number(await divider.getAttribute('aria-valuenow'))
+    const bounds = await divider.boundingBox()
+    if (!bounds || current === desired) return
+    const x = bounds.x + bounds.width / 2
+    const y = bounds.y + bounds.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + current - desired, y, { steps: 4 })
+    await page.mouse.up()
+  }
   const setSurface = async () => {
     if (surface === 'files' && await cy('main-tab-files').getAttribute('aria-selected') !== 'true')
       await cy('main-tab-files').click()
@@ -118,6 +149,7 @@ try {
     for (const width of [1600,1320,860]) {
       await resize(width)
       await setDrawer(width >= 1320)
+      if (width >= 1320) await sizeDrawer(width)
       await page.screenshot({path:join(out,`${surface}-${variant}-${width}.png`),animations:'disabled'})
       dimensions.push(await page.evaluate(({width,variant}) => {
         const rect = (sel) => {
@@ -126,6 +158,7 @@ try {
         }
         return {width,variant,field:rect('[data-cy="prompt-input"]'),composer:rect('[data-cy="composer-band"]'),header:rect('[data-cy="session-header"]'),search:rect('.search'),files:rect('.files-library'),drawer:rect('.session-drawer')}
       },{width,variant}))
+      writeFileSync(join(out,'geometry.json'),JSON.stringify(dimensions,null,2))
       await setDrawer(false)
       await select(empty, 'New bakery notes')
       await setSurface()
@@ -134,6 +167,11 @@ try {
         await cy('files-empty').waitFor()
       }
       await page.screenshot({path:join(out,`${surface}-${variant}-${width}-empty.png`),animations:'disabled'})
+      if (surface === 'header' && width === 860) {
+        await select(away, awayTitle)
+        await page.getByRole('button', { name: 'Check again', exact: true }).waitFor()
+        await page.screenshot({ path: join(out, `header-${variant}-${width}-disconnected.png`), animations: 'disabled' })
+      }
       await select(id, title)
       await setSurface()
       if (surface === 'files') {

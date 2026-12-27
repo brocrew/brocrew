@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - surface: header
-            source: 0f20ff3fb8e2b4bd27399f5f0056f37d7a31cde6
+            source: 665d1644daea87abf5e39ffe4519be1d28c238f4
           - surface: composer
             source: 8c4d2fa785747d9e4d9d0e725422a97fa15f3e29
           - surface: files
@@ -47,7 +47,7 @@ jobs:
           git fetch --depth=1 origin "$base"
           git checkout --detach "$base"
           set +e
-          pnpm exec vitest run --project dom apps/desktop/test/dom/the-conversation-header.dom.test.ts > pictures/base-header.log 2>&1
+          pnpm exec vitest run --project dom apps/desktop/test/dom/the-conversation-header.dom.test.ts apps/desktop/test/dom/server-conversation-status.dom.test.ts > pictures/base-header.log 2>&1
           status=$?
           set -e
           printf '%s exit %s\n' "$base" "$status" > pictures/base-header-status.txt
