@@ -14,6 +14,7 @@ import { usePersonsQueue } from '../lib/persons-queue'
 import { bandSays, usageTitle } from '../lib/usage-limit'
 import { limitsDisplayLabel, limitsDisplayWords } from '../lib/limits-display'
 import { moveHorizontalTab } from '../lib/tab-stops'
+import { useFocusThatStays } from '../composables/useFocusThatStays'
 import { usePersistentChoice } from '../composables/usePersistentToggle'
 import type { AttentionDecision, AttentionRequest } from '../lib/attention'
 import LoadingCards from './LoadingCards.vue'
@@ -311,10 +312,14 @@ const noticed = computed(
   () =>
     !!(props.sinceLastHere || limitsDisplay.value || walls.value.length > 0 || wallsUnread.value),
 )
+
+const page = ref<HTMLElement | null>(null)
+useFocusThatStays(() => page.value, '.one-card')
 </script>
 
 <template>
   <section
+    ref="page"
     class="waiting-surface bb-conversation-ground"
     data-wired="true"
     data-cy="waiting-on-you"

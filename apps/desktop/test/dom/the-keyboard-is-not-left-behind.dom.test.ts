@@ -4,6 +4,7 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import PermissionCard from '../../src/renderer/src/components/PermissionCard.vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
+import { useFocusThatStays } from '../../src/renderer/src/composables/useFocusThatStays'
 import type { PermissionItem, PermissionOutcome } from '../../src/renderer/src/lib/transcript'
 import { conv, forestDrawn, viewOf } from './forest-fixture'
 import { META, mount, permission, unmountAll } from './harness'
@@ -96,4 +97,54 @@ it('a card of the graph reached with Tab is brought into view', async () => {
     await userEvent.tab()
     await expect.poll(() => inView(document.activeElement!)).toBe(true)
   }
+})
+
+describe('a list whose answered row goes', () => {
+  function list(...ids: string[]) {
+    const rows = ref(ids)
+    const Host = defineComponent({
+      name: 'ListHost',
+      setup() {
+        const root = ref<HTMLElement | null>(null)
+        useFocusThatStays(() => root.value, '.one-card')
+        const answer = (id: string) => (rows.value = rows.value.filter((one) => one !== id))
+        return () =>
+          h('section', { ref: root }, [
+            h('button', { role: 'tab', 'aria-selected': 'true' }, 'Approvals'),
+            ...rows.value.map((id) =>
+              h('div', { class: 'one-card', key: id }, [
+                h('button', { 'data-row': id, onClick: () => answer(id) }, `Answer ${id}`),
+              ]),
+            ),
+          ])
+      },
+    })
+    const m = mount(Host, {})
+    const row = (id: string) => m.host.querySelector<HTMLElement>(`[data-row="${id}"]`)!
+    return { m, row }
+  }
+
+  async function press(one: HTMLElement): Promise<void> {
+    one.focus()
+    await userEvent.keyboard('{Enter}')
+    await nextTick()
+  }
+
+  it('leaves the keyboard on the row that now stands there, then on the chosen tab', async () => {
+    const { m, row } = list('a', 'b', 'c')
+    await press(row('b'))
+    await expect.poll(() => document.activeElement).toBe(row('c'))
+    await press(row('c'))
+    await expect.poll(() => document.activeElement).toBe(row('a'))
+    await press(row('a'))
+    await expect.poll(() => document.activeElement).toBe(m.host.querySelector('[role="tab"]'))
+  })
+
+  it('moves no focus for the mouse', async () => {
+    const { row } = list('a', 'b')
+    await userEvent.click(row('a'))
+    await nextTick()
+    await nextTick()
+    expect(document.activeElement).not.toBe(row('b'))
+  })
 })
