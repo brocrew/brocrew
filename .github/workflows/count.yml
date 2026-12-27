@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts' } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'node --test scripts/code-health/provider-branches.test.mjs scripts/code-health/provider-boundaries.test.mjs' }, { do: 'pnpm exec vitest run --project runtime packages/runtime/test/whose-claude-login-is-here.test.ts && pnpm exec vitest run --project desktop apps/desktop/test/an-agent-kept-on-the-previous-account-is-said-and-moved.test.ts apps/desktop/test/a-moved-sign-in-holds-what-agents-send.test.ts apps/desktop/test/a-conversation-reopens-on-a-renewed-sign-in.test.ts apps/desktop/test/provider-connection-auth.test.ts apps/desktop/test/provider-connection-host.test.ts apps/desktop/test/each-provider-keeps-its-facts-in-one-object.test.ts apps/desktop/test/a-turn-the-app-cut-is-continued-once.test.ts apps/desktop/test/client-provider-api.test.ts apps/desktop/test/the-bridge-that-clones-nothing.test.ts apps/desktop/test/shutdown-door.test.ts apps/desktop/test/usage-helpers-use-supplied-names.render.test.ts' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/a-line-says-who-stays-on-the-previous-account.dom.test.ts apps/desktop/test/dom/usage-card-at-limit.dom.test.ts apps/desktop/test/dom/provider-card-injected-operations.dom.test.ts apps/desktop/test/dom/provider-screen-injected-reads.dom.test.ts apps/desktop/test/dom/the-providers-screen-samples-only-while-looked-at.dom.test.ts', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '39af0e32fa402fe37749a3722054424c46e77a27', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '7f8163e2c7bda5c161f56c56f6423d2ab61843d2', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
