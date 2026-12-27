@@ -13,6 +13,7 @@ import {
   type Edge,
   type Node,
   type NodeChange,
+  type ViewportTransform,
 } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import ForestCard from './ForestCard.vue'
@@ -221,6 +222,8 @@ const conversationsOf = (card: GraphNode): readonly string[] =>
   (card.members ?? [card]).map(({ row }) => row.conversation)
 const isCurrent = (node: GraphNode): boolean => isCardOf(node, currentHere.value)
 
+type Size = { readonly width: number; readonly height: number }
+
 const boxOf = (node: Node): Box => ({
   ...node.position,
   width: CARD,
@@ -239,15 +242,21 @@ const treeBox = (): Box => {
 }
 /** The whole tree in the middle, also while its last cards are still being made. */
 function showTheTree(leastZoom: number): Promise<boolean> {
+  const size = flow.dimensions.value
+  return flow.setViewport(treeInTheMiddle(size, Math.min(1, Math.max(leastZoom, zoomForAll(size)))))
+}
+/** The zoom that shows the whole tree in a room of this size. */
+function zoomForAll({ width, height }: Size): number {
   const tree = treeBox()
-  const { width, height } = flow.dimensions.value
-  const whole = Math.min(width / tree.width, height / tree.height) / (1 + AROUND)
-  const zoom = Math.min(1, Math.max(leastZoom, whole))
-  return flow.setViewport({
+  return Math.min(width / tree.width, height / tree.height) / (1 + AROUND)
+}
+function treeInTheMiddle({ width, height }: Size, zoom: number): ViewportTransform {
+  const tree = treeBox()
+  return {
     x: width / 2 - (tree.x + tree.width / 2) * zoom,
     y: height / 2 - (tree.y + tree.height / 2) * zoom,
     zoom,
-  })
+  }
 }
 /** The current card's node, or that of the group it stands in. */
 const currentNode = (): Node | undefined => {
@@ -332,6 +341,7 @@ watch([filter, pressing], ([now], [was, held]) => {
   filterNoted = now
   // One that came while a hand held the drawing: the card stays where the hand left it.
   if (viewed && !held) kept ??= whatToKeep()
+  before = null
 })
 watch(
   [nodes, () => props.view],
@@ -369,19 +379,18 @@ function bringIntoView(event: FocusEvent): void {
 }
 
 /** The place in the drawing a person sees in the middle, or will once it opens. */
-function middleInView(): { x: number; y: number } {
+function middleInView({ width, height }: Size = flow.dimensions.value): { x: number; y: number } {
   if (!viewed) {
-    const { x, y, width, height } = treeBox()
-    return currentNode()?.position ?? { x: x + width / 2, y: y + height / 2 }
+    const tree = treeBox()
+    return currentNode()?.position ?? { x: tree.x + tree.width / 2, y: tree.y + tree.height / 2 }
   }
   const { x, y, zoom } = flow.viewport.value
-  const { width, height } = flow.dimensions.value
   return { x: (width / 2 - x) / zoom, y: (height / 2 - y) / zoom }
 }
 
 /** The one of these a person who looks at the middle of the view sees. */
-function nearestTheMiddle(among: readonly Node[]): Node | undefined {
-  const middle = middleInView()
+function nearestTheMiddle(among: readonly Node[], size?: Size): Node | undefined {
+  const middle = middleInView(size)
   let nearest: { readonly node: Node; readonly away: number } | undefined
   for (const node of among) {
     const { x, y, width, height } = boxOf(node)
@@ -392,10 +401,9 @@ function nearestTheMiddle(among: readonly Node[]): Node | undefined {
 }
 
 /** Whether a card's middle is in view; an edge of it alone is not what a person looks at. */
-function inSight(node: Node): boolean {
+function inSight(node: Node, { width, height }: Size = flow.dimensions.value): boolean {
   const card = boxOf(node)
   const { x, y, zoom } = flow.viewport.value
-  const { width, height } = flow.dimensions.value
   const at = {
     x: (card.x + card.width / 2) * zoom + x,
     y: (card.y + card.height / 2) * zoom + y,
@@ -453,20 +461,30 @@ function whereEachStands(now: readonly Node[]): (was: Node) => Node | undefined 
 const cardThat = (state: ':has(:focus-visible)' | ':hover'): string | undefined =>
   flow.vueFlowRef.value?.querySelector<HTMLElement>(`.vue-flow__node${state}`)?.dataset.id
 
+/** The card the person aims at, else the current one, while its middle is in view. */
+function aimedAt(among: readonly Node[], size?: Size): string | undefined {
+  const seen = (id: string | undefined) =>
+    among.find((node) => node.id === id && inSight(node, size))?.id
+  return (
+    seen(cardThat(':has(:focus-visible)')) ??
+    seen(cardThat(':hover')) ??
+    seen(drawnWas.cards.find(isCurrent)?.row.conversation)
+  )
+}
+
 /**
  * When cards move because others came, went or grew, the view moves with the card the person is
  * looking at: the one just pressed, else the one they aim at or the current one while its middle is
  * in view, else the one nearest the middle. A filter's hold goes first.
  */
 watch(nodes, (now, was) => {
+  // Drawn at its own zoom, the tree as it is now is what the next change of room begins from.
+  if (before?.place.zoom === flow.viewport.value.zoom) before = null
   // This runs before a new filter's hold is noted, and must not move the view under it.
   if (!viewed || filter.value !== filterNoted || kept !== null || was.length === 0) return
   const { x, y, zoom } = flow.viewport.value
   const nodeNow = whereEachStands(now)
-  const current = drawnWas.cards.find(isCurrent)?.row.conversation
-  const seen = (id: string | undefined) => was.find((node) => node.id === id && inSight(node))?.id
-  const aimedAt = seen(cardThat(':has(:focus-visible)')) ?? seen(cardThat(':hover'))
-  const held = followed ?? aimedAt ?? seen(current)
+  const held = followed ?? aimedAt(was)
   const staying = was.filter((node) => nodeNow(node) !== undefined)
   const looked = staying.find(({ id }) => id === held) ?? nearestTheMiddle(staying)
   const to = looked && nodeNow(looked)
@@ -476,11 +494,69 @@ watch(nodes, (now, was) => {
   if (followed === null) follow(to.id)
   void flow.setViewport({ x: x - moved.x * zoom, y: y - moved.y * zoom, zoom })
 })
-keepFlowInStep(flow, nodes, edges, middleInView)
+keepFlowInStep(flow, nodes, edges, () => middleInView())
+
+/**
+ * The room for the drawing changes with the window, the panel beside it and the size of the text.
+ * A tree that was in view whole stays whole, drawn smaller if need be; where it would become too
+ * small to read, or was not whole, the card the person looked at stays in view. Each step is
+ * reckoned from how things stood before the first, so pulling back ends where it began. A move by
+ * hand is a new beginning.
+ */
+let before: { readonly size: Size; readonly whole: boolean; readonly place: GraphPlace } | null =
+  null
+watch(
+  () => [flow.dimensions.value.width, flow.dimensions.value.height] as const,
+  ([width, height], [widthWas, heightWas]) => {
+    if (!viewed || pressing.value || kept !== null || nodes.value.length === 0) return
+    // The card looked at can be gone meanwhile; then this is a new beginning.
+    if (!before || !keptNode(before.place))
+      before = howItStood({ width: widthWas, height: heightWas })
+    const looked = keptNode(before.place)
+    if (!looked || !before.place.at) return
+    const size = { width, height }
+    const { zoom, at } = before.place
+    const roomAgain = width >= before.size.width && height >= before.size.height
+    const asBefore = viewOfCard(boxOf(looked), at, ENDLESS, zoom)
+    const smaller = Math.min(zoom, zoomForAll(size))
+    void flow.setViewport(
+      roomAgain || (before.whole && showsAll(asBefore, size))
+        ? asBefore
+        : before.whole && smaller >= Math.min(zoom, LEAST_ZOOM)
+          ? treeInTheMiddle(size, smaller)
+          : viewOfCard(boxOf(looked), at, size, zoom),
+    )
+  },
+)
+const ENDLESS: Size = { width: Infinity, height: Infinity }
+function howItStood(size: Size): NonNullable<typeof before> {
+  const { x, y, zoom } = flow.viewport.value
+  const aimed = aimedAt(nodes.value, size)
+  const node = nodes.value.find(({ id }) => id === aimed) ?? nearestTheMiddle(nodes.value, size)
+  const card = cards.value?.find(({ row }) => row.conversation === node?.id)
+  const at = node ? { x: node.position.x * zoom + x, y: node.position.y * zoom + y } : null
+  const place = { of: card ? conversationsOf(card) : [], at, zoom }
+  return { size, whole: showsAll({ x, y, zoom }, size), place }
+}
+/** Whether no part of the tree is past an edge; a pixel is lost to rounding. */
+function showsAll({ x, y, zoom }: ViewportTransform, { width, height }: Size): boolean {
+  const tree = treeBox()
+  return (
+    tree.x * zoom + x >= -1 &&
+    tree.y * zoom + y >= -1 &&
+    (tree.x + tree.width) * zoom + x <= width + 1 &&
+    (tree.y + tree.height) * zoom + y <= height + 1
+  )
+}
+
+function movedByHand(): void {
+  kept = null
+  before = null
+}
 
 /** A press on the zoom buttons or Fit: from then on the view is the person's. */
 function byHand(move: () => Promise<boolean>): void {
-  kept = null
+  movedByHand()
   void move()
 }
 
@@ -618,7 +694,7 @@ function toggle(conversation: string): void {
           :max-zoom="1.5"
           @nodes-change="measured"
           @nodes-initialized="drawn"
-          @move-start="({ event }) => event && (kept = null)"
+          @move-start="({ event }) => event && movedByHand()"
           @node-click="({ node }) => pressNode(node.id)"
         >
           <template #node-agent="{ id }">
