@@ -19,7 +19,7 @@ const askedOnly = [
   ['reconciliation-folds', { holders: [] }],
   ['work-given', { sessionId: 'fictional' }],
   ['work-given-edges', { sessionId: 'fictional' }],
-  ['work-under', { piece: 'fictional', list: 'open', limit: 20 }],
+  ['work-under', { level: 'under', of: 'fictional', list: 'open', limit: 20 }],
   ['pieces-given', { givers: ['fictional'] }],
   ['board-given', { givers: ['fictional'], listing: 'open', limit: 20, kept: [] }],
   ['files', { sessionId: 'fictional', givers: [] }],
