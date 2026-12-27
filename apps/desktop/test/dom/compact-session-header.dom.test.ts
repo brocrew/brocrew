@@ -302,7 +302,7 @@ it('keeps a short desktop name and its edit pencil beside long conversation deta
     await userEvent.keyboard('{Escape}')
 
     await page.viewport(1600, 840)
-    shown.host.style.width = '1060px'
+    shown.host.style.width = '1200px'
     const wideTitle = shown
       .q('conversation-title-rename')
       .querySelector<HTMLElement>('.title-words')!
