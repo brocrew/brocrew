@@ -79,7 +79,8 @@ watch([() => props.rules.text, () => props.rules.at], () => {
   >
     <template #title>
       <span class="rules-heading">Current goal</span>
-      <span class="rules-note">sent with every turn</span>
+      <!-- Its spaces stand inside it: between elements on lines of their own none is kept. -->
+      <span class="rules-note"><span class="rules-dot"> · </span>sent with every turn </span>
       <span class="rules-size" data-cy="card-rules-size">({{ size }}/{{ limit }})</span>
     </template>
     <template v-if="props.save && !editing && !deleting" #action>
@@ -164,9 +165,6 @@ watch([() => props.rules.text, () => props.rules.at], () => {
   font-size: var(--type-caption);
   font-weight: normal;
 }
-.rules-note {
-  margin-left: var(--space-3);
-}
 /* The note moves below the goal without copying it or hiding it behind hover. */
 @container agent-card (max-width:430px) {
   .card-rules {
@@ -202,7 +200,10 @@ watch([() => props.rules.text, () => props.rules.at], () => {
     grid-column: 4;
     justify-self: end;
     order: 1;
-    margin: 0;
+  }
+
+  .rules-dot {
+    display: none;
   }
 }
 
