@@ -296,7 +296,7 @@ describe('the drawer: one row, and never amber (108)', () => {
 
   it('a running workflow is not "nothing is happening", even though it needs nothing', () => {
     // The asymmetry stated: counted as HAPPENING, never as WAITING.
-    expect(sessionPanel(busy()).empty).toBe(false)
+    expect(sessionPanel(busy()).workflows.length).toBeGreaterThan(0)
     expect(sessionPanel(busy()).waiting).toBe(0)
   })
 
