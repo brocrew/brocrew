@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { DesktopAttentionTarget } from '../../../shared/desktop-attention'
+import { desktopRequestIsCurrent } from '../../../shared/desktop-attention-queue'
+import type { PersonsQueue } from '../../../shared/persons-published'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WaitingList } from '../lib/lists-behind'
@@ -34,6 +36,7 @@ const props = withDefaults(
     /** The cards on this window's conversations that no host read lists, built by `RuntimeScreen`. */
     needsYou?: AttentionRequest[]
     nativeDestination?: readonly DesktopAttentionTarget[]
+    nativeQueue?: PersonsQueue | null
     /** The queue summary shared with the rail when mounted in the runtime screen. */
     attention?: HomeAttention
     /** The clock the ages are measured against; it ticks only while something is waiting. */
@@ -281,24 +284,26 @@ function matchesDestination(one: WaitingCardEntry, target: DesktopAttentionTarge
   return one.from === 'persons' && one.key === key && !persons.endedQuestions.value.has(key)
 }
 watch(
-  [() => props.nativeDestination, aged, persons.listsBehind],
-  async ([targets, cards, behind]) => {
+  [() => props.nativeDestination, () => props.nativeQueue, aged],
+  async ([targets, queue, cards]) => {
     const requests = targets?.filter((target) => target.kind !== 'reminder') ?? []
     if (requests.length === 0) return
-    const choice = requests.flatMap((target) =>
-      PILLS.filter(
-        ({ id }) =>
-          !behind.includes(id) && cards[id].some((one) => matchesDestination(one, target)),
-      ).map(({ id }) => ({ target, pill: id })),
-    )[0]
+    if (queue === undefined) return
+    const choice = requests
+      .filter((target) => queue !== null && desktopRequestIsCurrent(queue, target))
+      .flatMap((target) =>
+        PILLS.filter(({ id }) => cards[id].some((one) => matchesDestination(one, target))).map(
+          ({ id }) => ({ target, pill: id }),
+        ),
+      )[0]
     if (choice === undefined) {
-      if (behind.every((pill) => pill === 'work')) emit('nativeDestinationMissed')
+      emit('nativeDestinationMissed')
       return
     }
     const { target, pill } = choice
     pick(pill)
     await nextTick()
-    if (props.nativeDestination !== targets) return
+    if (props.nativeDestination !== targets || props.nativeQueue !== queue) return
     const index = drawn.value[pill].findIndex((one) => matchesDestination(one, target))
     const card = list.value?.querySelector(`[data-cy="waiting-list-${pill}"]`)?.children[index]
     if (card instanceof HTMLElement) {
