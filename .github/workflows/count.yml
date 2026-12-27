@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project desktop apps/desktop/test/a-moved-sign-in-holds-what-agents-send.test.ts' } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm exec vitest run --project desktop apps/desktop/test/provider-limit-facts-share-reads-and-publish-clears.test.ts apps/desktop/test/a-moved-sign-in-holds-what-agents-send.test.ts' } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '520ab8e537b942d64275916aa01060d0a88fbd2f', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: 'b9bc8024fe868da75e8c68fdc5382a68e54ffc9e', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
