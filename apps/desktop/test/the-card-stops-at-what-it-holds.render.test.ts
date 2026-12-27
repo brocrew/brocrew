@@ -6,7 +6,6 @@ import { h } from 'vue'
 import { detachedTurnOver } from './helpers/detached-turn.render.fixture'
 import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
-import type { AgentFacets } from '../src/renderer/src/lib/agent-state'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import SessionBot from '../src/renderer/src/components/SessionBot.vue'
 import SessionPanel from '../src/renderer/src/components/SessionPanel.vue'
@@ -53,21 +52,19 @@ function tag(html: string, cy: string): string {
 }
 
 describe('the card stops at what it holds (bb5ab496)', () => {
-  it("SessionBot puts the agent's whole name on its own wrapper's title, not just on the plate's own (clipping) title", async () => {
-    const bot = (props: { facets: AgentFacets; who?: string }): Promise<string> =>
+  it('SessionBot keeps the whole name on the wrapper when it clips', async () => {
+    const bot = (props: { who?: string }): Promise<string> =>
       renderToString(ssrApp({ render: () => h(SessionBot, props) }))
 
     const longName = 'a name long enough to clip at the big plate width'
-    const named = await bot({ facets: { doing: 'idle' }, who: longName })
+    const named = await bot({ who: longName })
     const wrapper = tag(named, 'session-bot')
-    // ⚠️ The WHOLE name, off the wrapper's own `title` — not the plate's separately-clipped one,
-    // which `AgentState` owns and draws further inside this same block.
     expect(/title="([^"]*)"/.exec(wrapper)?.[1]).toBe(longName)
 
     // The paired positive: with `who` omitted, the wrapper's title falls back to the component's
     // own default word — proving the attribute tracks the prop rather than being a static string
     // that happened to match the first fixture.
-    const fallback = await bot({ facets: { doing: 'idle' } })
+    const fallback = await bot({})
     expect(/title="([^"]*)"/.exec(tag(fallback, 'session-bot'))?.[1]).toBe('agent')
   })
 

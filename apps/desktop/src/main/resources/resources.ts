@@ -164,7 +164,7 @@ export function refuseResource(
  * kept. ⚠️ Tests write the literal, because a test that spells this constant plus one moves with
  * it and pins nothing.
  */
-const MAX_TEXT_RESOURCE_BYTES = 1_048_576
+export const MAX_TEXT_RESOURCE_BYTES = 1_048_576
 
 /** SHA-256, lowercase hex — what `work_resource_sha256_ck` is written to admit. */
 export function sha256Hex(bytes: Buffer): string {
@@ -673,12 +673,17 @@ export function keptPictureOrPdf(
   if (!read.ok) {
     return { ok: false, reason: 'unreadable' }
   }
-  const drawnAs = drawnAsOfBytes(form, read.bytes)
+  return pictureOrPdfOf(form, read.bytes)
+}
+
+/** The bytes of a file named as a picture or a PDF, for a window to draw. */
+export function pictureOrPdfOf(form: 'image' | 'pdf', bytes: Buffer): KeptPicture {
+  const drawnAs = drawnAsOfBytes(form, bytes)
   if (drawnAs === null) return { ok: false, reason: 'not-what-its-name-says' }
   // ⚑ A picture decoded whole is held to a number of pixels; an SVG is drawn at the size it is
   // shown, and a PDF page by its viewer.
   if (drawnAs !== 'image/svg+xml' && drawnAs !== 'application/pdf') {
-    const size = pictureSize(drawnAs, read.bytes)
+    const size = pictureSize(drawnAs, bytes)
     if (size === null) return { ok: false, reason: 'not-what-its-name-says' }
     if (size.width * size.height > MOST_PIXELS_A_WINDOW_DRAWS) {
       return { ok: false, reason: 'too-many-pixels', width: size.width, height: size.height }
@@ -686,7 +691,7 @@ export function keptPictureOrPdf(
   }
   // ⚑ A copy the size of the file, owning its whole buffer: what crosses to the window is exactly
   // these bytes, typed as a window's `Blob` takes them.
-  return { ok: true, drawnAs, bytes: new Uint8Array(read.bytes) }
+  return { ok: true, drawnAs, bytes: new Uint8Array(bytes) }
 }
 
 /**
@@ -706,7 +711,7 @@ export const keptFilePath = (root: string, row: KeptResource): string =>
   join(resolve(root), row.sha256, row.name)
 
 /** The text of bytes that are UTF-8, or `null`: this viewer cannot draw a preview of the rest. */
-function previewOf(bytes: Buffer): string | null {
+export function previewOf(bytes: Buffer): string | null {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {

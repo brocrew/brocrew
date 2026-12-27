@@ -2,6 +2,7 @@ import type { WorkGivenOut } from '../../src/shared/task-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { DRAWER_TABS, DRAWER_W_MIN, type DrawerTab } from '../../src/renderer/src/lib/drawer'
 import type { WorkGivenOutReading } from '../../src/renderer/src/lib/work-given-out'
 
@@ -28,7 +29,10 @@ import { META, drawerProps, mount, parseColor, unmountAll } from './harness'
  * attention signal you cannot see, which is `079`'s own reason for refusing a *"more"* menu.
  */
 
-afterEach(unmountAll)
+afterEach(() => {
+  unmountAll()
+  screenFacts().update({ goTo: null })
+})
 
 const Harness = defineComponent({
   props: {
@@ -56,6 +60,7 @@ const workRow = (over: Partial<WorkGivenOut> = {}): WorkGivenOut => ({
   title: 'read the brief and report',
   state: 'working',
   givenToProfile: 'worker',
+  holder: 'sess_worker',
   givenAt: AT - 120_000,
   ...over,
 })
@@ -79,6 +84,22 @@ describe('§1 · the strip still fits the column it lives in', () => {
    * the drawer, so 320 is the smallest box the strip is ever laid out in — a fit at 380 would prove
    * nothing about the state a person reaches by narrowing the window.
    */
+  it.each([{ rowsUnread: 1 }, { ledgersSkipped: 1 }])(
+    'keeps known rows but withholds a partial count for %o',
+    async (gap) => {
+      const work = reading([workRow()])
+      const m = mount(
+        Harness,
+        { start: 'work', fit: 'docked', work: { ...work, walk: { ...work.walk, ...gap } } },
+        { width: 380, height: 700 },
+      )
+      await nextTick()
+      expect(m.all('work-row-work_one')).toHaveLength(1)
+      expect(m.all('work-short')).toHaveLength(1)
+      expect(m.all('work-open-count')).toHaveLength(0)
+      expect(m.all('drawer-tab-work-count')).toHaveLength(0)
+    },
+  )
   it('shows a complete multiline condition at narrow width, and distinguishes legacy absence from unread knowledge', async () => {
     const condition = `${'A long fictional result must be recorded. '.repeat(8)}\nA separate check must pass.`
     const show = (row: WorkGivenOut) =>
@@ -106,7 +127,7 @@ describe('§1 · the strip still fits the column it lives in', () => {
     expect(unread.host.textContent).not.toContain('Not recorded')
   })
 
-  it('🔴 every tab fits at the narrow floor, whichever one is carrying its label', () => {
+  it('🔴 every tab fits at the narrow floor, whichever one is active', () => {
     const widths: { tab: DrawerTab; client: number; scroll: number }[] = []
     for (const active of DRAWER_TABS) {
       const m = mount(Harness, { start: active.id, fit: 'docked' }, { width: DRAWER_W_MIN })
@@ -128,33 +149,21 @@ describe('§1 · the strip still fits the column it lives in', () => {
     }
   })
 
-  /**
-   * 🔴 **And the headroom, because *it fits* is not the fact the next dispatch needs.**
-   *
-   * ⛔ **This is the number that says the strip is FULL.** It is derived rather than typed: the
-   * widest layout's spare pixels, against the width of the narrowest tab there is plus the gap it
-   * would bring. ⚑ An eighth tab is therefore a dispatch about the strip — a drop to icon-only
-   * padding, a smaller glyph, or the *"more"* menu `079` refused — and not a line in `drawer.ts`.
-   */
-  it('⛔ …and one more would not — the headroom, measured against the narrowest tab', () => {
-    const m = mount(Harness, { start: 'changes', fit: 'docked' }, { width: DRAWER_W_MIN })
-    const strip = m.q('drawer-tabs')
-    const buttons = [...strip.querySelectorAll<HTMLElement>('button')]
-    expect(buttons).toHaveLength(DRAWER_TABS.length)
-
-    const widest = Math.max(...buttons.map((b) => b.getBoundingClientRect().width))
-    const narrowest = Math.min(...buttons.map((b) => b.getBoundingClientRect().width))
-    // ⚠️ The label is what makes the active tab the widest, so the two numbers must differ — a strip
-    // whose buttons were all one width would make the headroom below meaningless.
-    expect(widest).toBeGreaterThan(narrowest)
-
-    const gap = Number.parseFloat(getComputedStyle(strip).columnGap || '0')
-    const headroom = strip.clientWidth - strip.scrollWidth
-    expect(headroom).toBeGreaterThanOrEqual(0)
-    // 🔴 **The claim**: there is not room for one more icon-only tab and its gap.
-    expect(headroom, `one more tab would still fit — headroom ${headroom}px`).toBeLessThan(
-      narrowest + gap,
+  it('keeps every label and a three digit count visible at the minimum width', () => {
+    const rows = Array.from({ length: 100 }, (_, i) => workRow({ piece: 'work_' + i }))
+    const m = mount(
+      Harness,
+      { start: 'open', fit: 'docked', work: reading(rows) },
+      { width: DRAWER_W_MIN },
     )
+    const strip = m.q('drawer-tabs')
+    expect(m.q('drawer-tab-work-count').textContent?.trim()).toBe('100')
+    for (const tab of DRAWER_TABS) {
+      const label = m.q('drawer-tab-' + tab.id).querySelector<HTMLElement>('.tab-label')!
+      expect(label.checkVisibility()).toBe(true)
+      expect(label.textContent).toBe(tab.label)
+    }
+    expect(strip.scrollWidth).toBe(strip.clientWidth)
   })
 })
 
@@ -229,34 +238,32 @@ describe('§2 · the tab draws the work, and nothing about the worker', () => {
     )
   })
 
-  it('⚑ the tally rides the Work icon, is muted, and is absent when nothing is open', async () => {
+  it('uses panel text for the Work count in both tab states and hides it when nothing is open', async () => {
     const open = mount(
       Harness,
       { start: 'open', fit: 'docked', work: reading([workRow()]) },
       { width: 380, height: 700 },
     )
-    const tally = open.q('drawer-tab-work-count')
-    expect(tally.textContent?.trim()).toBe('1')
-    // ⛔ **Its own hook, and not `drawer-tab-count`** — that one is the Changes tab's and four
-    // instruments address it.
-    expect(open.all('drawer-tab-count')).toEqual([])
-    // ⛔ **`--muted`, and never the amber attention colour**: work being open is not a question, so
-    // this tally may not spend the channel `063`/`080` built for *"something is waiting on you"*.
-    //
-    // ⚠️ **Both sides are resolved through `parseColor`, and the first draft compared the computed
-    // `color` to the raw token string** — `rgb(…)` against `#…`, which can never be equal and made
-    // the negative pass over any colour at all. ⛔ The POSITIVE is what makes this measure something:
-    // it is `--muted`, and `--muted` and `--waiting` are shown to differ in the same sample.
+    // Open work is a count. The attention colour is reserved for requests.
+    const tab = open.q('drawer-tab-work')
     const tokens = getComputedStyle(document.documentElement)
-    const amber = parseColor(tokens.getPropertyValue('--waiting').trim())
-    const muted = parseColor(tokens.getPropertyValue('--muted').trim())
-    const drawn = parseColor(getComputedStyle(tally).color)
-    expect(amber, 'the --waiting token did not resolve').not.toBeNull()
-    expect(muted, 'the --muted token did not resolve').not.toBeNull()
-    expect(amber).not.toEqual(muted)
-    expect(drawn).toEqual(muted)
-    // ⚠️ …and it rides the ICON, so it survives the six tabs that have no label.
-    expect(tally.closest('[data-cy="drawer-tab-work"]')).not.toBeNull()
+    const ink = parseColor(tokens.getPropertyValue('--text').trim())
+    const attention = parseColor(tokens.getPropertyValue('--waiting').trim())
+    expect(ink).not.toBeNull()
+    expect(attention).not.toBeNull()
+    expect(ink).not.toEqual(attention)
+    function checkCount(selected: boolean) {
+      const tally = open.q('drawer-tab-work-count')
+      expect(tab.getAttribute('aria-selected')).toBe(String(selected))
+      expect(tab.contains(tally)).toBe(true)
+      expect(tally.textContent?.trim()).toBe('1')
+      expect(parseColor(getComputedStyle(tally).color)).toEqual(ink)
+      expect(open.all('drawer-tab-count')).toEqual([])
+    }
+    checkCount(false)
+    tab.click()
+    await nextTick()
+    checkCount(true)
     open.unmount()
 
     // ⛔ **Absent, never `0`** — `081`'s rule, on a strip with no room for the sentence that would
@@ -312,5 +319,72 @@ describe('§2 · the tab draws the work, and nothing about the worker', () => {
       ).toBeLessThanOrEqual(body.clientWidth + 1)
       m.unmount()
     }
+  })
+})
+
+it('shows open work first as it was given, and finished work below it, newest first', async () => {
+  const given = (at: number, state: WorkGivenOut['state']) =>
+    workRow({
+      piece: `p${String(at)}`,
+      label: `W1.${String(at)}`,
+      state,
+      givenAt: AT - 600_000 + at,
+    })
+  const work = (second: WorkGivenOut['state']) =>
+    reading([given(1, 'closed'), given(2, second), given(3, 'answered'), given(4, 'working')])
+  const shown = ref(work('working'))
+  const m = mount(
+    defineComponent({
+      setup: () => () => h(Harness, { start: 'work', fit: 'docked', work: shown.value }),
+    }),
+    {},
+    { width: 380, height: 700 },
+  )
+  await nextTick()
+  const labels = () =>
+    [...m.q('work-rows').querySelectorAll('.heading')].map((label) => label.textContent?.trim())
+  expect(labels()).toEqual(['W1.2', 'W1.4', 'W1.3', 'W1.1'])
+  // One is finished while a person looks: it goes to the finished ones, and no row is drawn anew.
+  const drawn = m.q('work-row-p2')
+  shown.value = work('answered')
+  await nextTick()
+  expect(labels()).toEqual(['W1.4', 'W1.3', 'W1.2', 'W1.1'])
+  expect(m.q('work-row-p2')).toBe(drawn)
+})
+
+describe('a card under Work', () => {
+  const show = async (row: WorkGivenOut) => {
+    const m = mount(
+      Harness,
+      { start: 'work', fit: 'docked', work: reading([row]) },
+      { width: 380, height: 700 },
+    )
+    await nextTick()
+    return m
+  }
+
+  it('opens the conversation doing the work, by a click anywhere on it and by its label', async () => {
+    const opened: string[] = []
+    screenFacts().update({ goTo: (id) => opened.push(id) })
+    const m = await show(workRow({ title: 'read [the brief](https://example.com) and report' }))
+    m.q('work-row-given').click()
+    expect(opened).toEqual(['sess_worker'])
+    const label = m.q('work-row-open')
+    expect(label.tagName).toBe('BUTTON')
+    expect(label.getAttribute('aria-label')).toMatch(/^W1\.4: open .+’s conversation$/)
+    label.click()
+    expect(opened).toEqual(['sess_worker', 'sess_worker'])
+    const said = m.q('work-row-said')
+    await expect.poll(() => said.querySelector('a, button')).not.toBeNull()
+    const link = said.querySelector<HTMLElement>('a, button')!
+    link.addEventListener('click', (event) => event.preventDefault())
+    link.click()
+    expect(opened).toHaveLength(2)
+  })
+
+  it('is no press where no conversation can be opened', async () => {
+    const m = await show(workRow())
+    expect(m.all('work-row-open')).toHaveLength(0)
+    expect(getComputedStyle(m.q('work-row-given')).cursor).not.toBe('pointer')
   })
 })

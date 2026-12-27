@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import CopyButton from './CopyButton.vue'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
+import { processMemoryWords } from '../lib/process-memory'
 import { fileManagerHere } from '../lib/this-computer'
 import { computed, ref, watch } from 'vue'
 import type {
@@ -11,7 +14,7 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import { useDiskFileReading } from '../composables/useDiskFileReading'
-import { whereItCameFrom } from '../lib/session-record'
+import { readableError, whereItCameFrom } from '../lib/session-record'
 import DiskFileRow from './DiskFileRow.vue'
 import FolderButton from './FolderButton.vue'
 import WhatThisIs from './WhatThisIs.vue'
@@ -56,7 +59,12 @@ const emit = defineEmits<{
 const config = computed(() => props.session.config)
 const kept = computed(() => props.kept ?? [])
 const grants = computed(() => notKeptHere(props.session.blanketGrants, kept.value).join(' · '))
-const agentRows = computed(() => props.session.liveness.agent ?? [])
+
+const cast = useWhoCalledWhom()
+const memory = computed(() => {
+  const bytes = cast.processMemory.value.get(props.session.sessionId)
+  return bytes === undefined ? null : processMemoryWords(bytes)
+})
 
 const open = ref<Set<string>>(new Set())
 
@@ -66,9 +74,7 @@ function toggle(row: string): void {
   open.value = next
 }
 
-type RevealRefusal = Extract<RevealResult, { ok: false }>['reason']
-
-const revealRefusal = ref<{ row: string; reason: RevealRefusal } | null>(null)
+const revealRefusal = ref<{ row: string; reason: string } | null>(null)
 const { reading, clearReading, toggleReading } = useDiskFileReading(() => props.onReadConfigFile)
 
 const REVEAL_WORDS: Record<string, string> = {
@@ -99,8 +105,12 @@ async function reveal(row: string, target: SessionPathTarget): Promise<void> {
   revealRefusal.value = null
   // The press made last wins, and a conversation change forgets the presses before it.
   const mine = (revealed += 1)
-  const said = await ask(target)
-  if (!said.ok && mine === revealed) revealRefusal.value = { row, reason: said.reason }
+  try {
+    const said = await ask(target)
+    if (!said.ok && mine === revealed) revealRefusal.value = { row, reason: said.reason }
+  } catch (cause) {
+    if (mine === revealed) revealRefusal.value = { row, reason: readableError(cause) }
+  }
 }
 
 /**
@@ -132,35 +142,52 @@ const fileManager = fileManagerHere()
        ⚠️ **The index may list both; the surfaces may not mix them.** Both groups are here, which
        the ruling allows in as many words, and each one carries `data-subject` so the rail is an
        assertion rather than a convention — see `what-survives-the-conversation.ts`. -->
-  <div class="session-info" data-cy="session-info">
+  <div class="session-info panel-actions" data-cy="session-info">
+    <button
+      class="index-entry"
+      type="button"
+      data-cy="told-index"
+      data-subject="agent"
+      @click="emit('openInstructions')"
+    >
+      <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>
+      <span data-cy="told-index-title">Instructions, memory and tools</span>
+      <svg class="icon go" aria-hidden="true"><use href="#i-arrow" /></svg>
+    </button>
     <!-- ⛔ **Everything here dies with the conversation**, and `HO-009` §5 names the first row by
          name: *cwd is a property of the session*. -->
     <section class="group" data-cy="session-subject-conversation" data-subject="conversation">
       <h3 class="group-title">{{ SUBJECT_WORDS.conversation.title }}</h3>
       <p class="group-says">{{ SUBJECT_WORDS.conversation.says }}</p>
       <dl>
-        <template v-for="row in agentRows" :key="row.label">
-          <dt>{{ row.label }}</dt>
-          <dd :data-cy="`session-agent-${row.label}`">{{ row.value }}</dd>
-        </template>
-
-        <dt>cwd</dt>
+        <dt class="wide">Working folder</dt>
         <dd>
           <div class="line">
             <span class="path" data-cy="session-cwd">{{ session.cwd }}</span>
             <FolderButton
-              v-if="props.onRevealPath"
+              v-if="props.onRevealPath && session.cwd"
+              :title="'Show the working folder in ' + fileManager"
+              :aria-label="'Show the working folder in ' + fileManager"
+              class="panel-action"
               data-cy="info-reveal-cwd"
               @click="reveal('cwd', { of: 'cwd' })"
-            >
-              {{ fileManager }}
-            </FolderButton>
+            />
+            <CopyButton
+              v-if="session.cwd"
+              :key="JSON.stringify([session.sessionId, session.cwd])"
+              icon
+              :text="session.cwd"
+              label="Copy the working folder path"
+              refused="Select the path and copy it."
+              class="panel-action"
+              data-cy="info-copy-cwd"
+            />
           </div>
           <!-- 🔴 **357's one required change, and it is a LABEL rather than a path** (356 §3). The
                instruction files a provider finds on this chain are the PROJECT's — *"it must never be
                presented as proof that the selected profile owns it"* — and the row that names the
                directory is where that belongs, because the directory is the reason. -->
-          <WhatThisIs row="cwd" :open="open" @toggle="toggle">
+          <WhatThisIs row="cwd" label="About the working folder" :open="open" @toggle="toggle">
             Working folder. Instruction files found here are the project's.
           </WhatThisIs>
           <div v-if="revealRefusal?.row === 'cwd'" class="absent" data-cy="info-refusal">
@@ -201,7 +228,7 @@ const fileManager = fileManagerHere()
              names no verb on purpose — `395` corrected this copy once for reading as a complete
              list of what a commander can do. The argument is in `lib/standing-grants.ts`. -->
         <template v-if="session.hasACommander">
-          <dt>other callers</dt>
+          <dt>Other callers</dt>
           <dd>
             <span class="says" data-cy="info-has-a-commander">{{ ANOTHER_CALLER_IS_ON_IT }}</span>
             <WhatThisIs row="commander" :open="open" @toggle="toggle">
@@ -210,7 +237,13 @@ const fileManager = fileManagerHere()
           </dd>
         </template>
 
-        <dt>ref</dt>
+        <template v-if="memory">
+          <dt>Process memory</dt>
+          <dd data-cy="session-process-memory" title="Agent process memory, excluding commands">
+            {{ memory }}
+          </dd>
+        </template>
+        <dt>Provider reference</dt>
         <!-- ⛔ **`data-announced` says which of the two this is, because the TEXT cannot** (163). The
              placeholder is a non-empty string, so `textContent.length > 0` is true from the moment
              this row exists. A test that asks "has the ref been announced" gets an answer that is not a
@@ -232,17 +265,18 @@ const fileManager = fileManagerHere()
       <h3 class="group-title">{{ SUBJECT_WORDS.agent.title }}</h3>
       <p class="group-says">{{ SUBJECT_WORDS.agent.says }}</p>
       <dl>
-        <dt>home</dt>
+        <dt class="wide">Agent home</dt>
         <dd>
           <div class="line">
             <span class="path" data-cy="session-home">{{ config.home }}</span>
             <FolderButton
               v-if="props.onRevealPath"
+              :title="'Show the agent home in ' + fileManager"
+              :aria-label="'Show the agent home in ' + fileManager"
+              class="panel-action"
               data-cy="info-reveal-home"
               @click="reveal('home', { of: 'home' })"
-            >
-              {{ fileManager }}
-            </FolderButton>
+            />
           </div>
           <!-- The home IS the memory boundary, so say whose it is right next to it (085).
                ⚠️ **The same three things the launcher names, and the same label for `default`** (167
@@ -257,7 +291,7 @@ const fileManager = fileManagerHere()
           <!-- Label the home's display identity agent; reserve profile for its slug. The home path above already shows the directory spelling. -->
           <!-- ⚑ **D-017b · a conversation this app ran as nobody says where it came from**, in the
                library's words, and never *agent: BroBot* (154). -->
-          <div class="muted" data-cy="session-profile">
+          <div v-show="open.has('home')" class="muted" data-cy="session-profile">
             {{
               whereItCameFrom(session) ??
               `Agent: ${agentName(session.profileId, props.identities ?? null)}`
@@ -270,7 +304,7 @@ const fileManager = fileManagerHere()
                `the-layer-a-file-belongs-to.test.ts` says it exists for. ⚠️ **The trailing clause is this
                surface's own** — the launcher has no variable beside it — so it stays a sibling
                sentence rather than being folded into the shared one. -->
-          <WhatThisIs row="home" :open="open" @toggle="toggle">
+          <WhatThisIs row="home" label="About the agent home" :open="open" @toggle="toggle">
             {{ PROFILE_OWNS }} The variable beside it is what pins that home.
           </WhatThisIs>
           <div v-if="revealRefusal?.row === 'home'" class="absent" data-cy="info-refusal">
@@ -278,7 +312,7 @@ const fileManager = fileManagerHere()
           </div>
         </dd>
 
-        <dt>config</dt>
+        <dt class="wide">Configuration files</dt>
         <dd class="config" data-cy="session-config">
           <DiskFileRow
             v-for="file in config.files"
@@ -316,16 +350,21 @@ const fileManager = fileManagerHere()
           <!-- ⚑ **Each file's sentence stays WITH its name inside the fold** (356 §1). The prose is
                moved, not deleted, and a note detached from the file it explains would be the same
                merged blob 086 rules against — so the fold repeats the name rather than the path. -->
-          <WhatThisIs row="config" :open="open" @toggle="toggle">
+          <WhatThisIs row="config" label="About configuration files" :open="open" @toggle="toggle">
             <div>{{ config.model }}</div>
             <div v-for="file in config.files" :key="file.path" class="note-file">
               <span class="mono">{{ file.name }}</span> — {{ file.note }}
             </div>
             <div v-if="config.authNote">{{ config.authNote }}</div>
           </WhatThisIs>
-          <button class="act refresh" data-cy="refresh-config" @click="emit('refreshConfig')">
+          <button
+            class="icon-button refresh panel-action"
+            title="Read configuration files again"
+            aria-label="Read configuration files again"
+            data-cy="refresh-config"
+            @click="emit('refreshConfig')"
+          >
             <svg class="icon"><use href="#i-refresh" /></svg>
-            re-read
           </button>
         </dd>
 
@@ -347,123 +386,103 @@ const fileManager = fileManagerHere()
           </dd>
         </template>
       </dl>
-
-      <!-- 🔴 **The index ENTRY, and the whole of `527` §2.2 is in this button** (`HO-050` §1.2).
-
-           ⛔ **It opens wide; it does not navigate.** *"A person reading a transcript who
-           has to leave it to find out what the agent was told has lost the thread… an index entry
-           that opens wide satisfies both; a separate screen he has to navigate to does not."* The
-           pane, the transcript and this drawer stay mounted underneath — see
-           `AgentInputPopup.vue`, and `the-thread-a-person-does-not-leave.dom.test.ts`, which
-           asserts it rather than describing it.
-
-           ⚠️ **It states what opens and counts nothing.** A tally here would be a second derivation
-           of the sheet's own layer list, and two answers to one question is how they come to
-           disagree — `425`'s rule, and `525` F3's finding that scroll length was never the defect. -->
-      <button
-        class="index-entry"
-        type="button"
-        data-cy="told-index"
-        @click="emit('openInstructions')"
-      >
-        <span class="index-copy">
-          <span class="index-title" data-cy="told-index-title">What this agent was told</span>
-          <span class="index-says" data-cy="told-index-says">
-            Instructions, memory and provider-reported files
-          </span>
-        </span>
-        <svg class="icon go"><use href="#i-arrow" /></svg>
-      </button>
     </section>
   </div>
 </template>
 
 <style scoped>
-/* 🔴 **9 px, and it is the token file's own floor** (`527` §4; `526` F9 named this panel).
- *
- * ⛔ **It was `--text-4xs` — 8.5 px — and it set EVERYTHING**: the paths, the values, and (until
- * this dispatch moved them) four `DocumentBody` mounts and a 253-character paragraph, all
- * inheriting a size `tokens.css` §9 reserves for *"micro-labels/badges/table-heads only"*.
- * ⚠️ **Measured on the tree this branch started from: 65 of 65 visible text elements on the shut
- * Info tab were under 9 px**, and 15 of them were under 8.5.
- *
- * ⚑ **9 px mono is corroborated twice over** — the mock's smallest mono BODY (9 px/1.7) and this
- * token file's declared floor — which is the same pair
- * `526` §7.1 landed the Events detail on. ⛔ **Not one token VALUE moved**: the names are here and
- * the pixels are in `tokens.css`. */
 .session-info {
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-6) var(--space-7);
+  padding: 0 var(--space-9) var(--space-7);
   color: var(--text-soft);
-  font-family: var(--font-mono);
-  font-size: var(--type-caption);
-  gap: var(--space-7);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
 }
 
-/* 🔴 **The two piles, each headed with what its own lifetime IS** (`HO-050` §1.1).
- *
- * ⛔ **`data-subject` is on this element and the rail is asserted against it** — see
- * `what-survives-the-conversation.ts`. A group is the smallest thing that can be *headed with a
- * fact*, so it is the thing that carries the claim. */
 .group {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-4);
+  padding-top: var(--space-10);
 }
 
-/* *Tiny uppercase field labels* is `--text-6xs`'s own line in `tokens.css`, and this is one. */
+.group + .group {
+  border-top: var(--border-width) solid var(--line);
+}
+
 .group-title {
   margin: 0;
-  color: var(--muted);
-  font-family: var(--font-sans);
-  font-size: var(--type-caption);
+  color: var(--text);
+  font-size: var(--type-reading);
   font-weight: var(--fw-section);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
-/* ⚑ **The sentence that TEACHES the split**, which is *"the grouping in the index is
-   where the distinction gets taught"*. It is prose, so it takes a prose size and the sans face —
-   `525` measured the mock's compact prose at 10 px. */
 .group-says {
-  margin: 0;
+  margin: var(--space-4) 0 var(--space-7);
   color: var(--muted);
-  font-family: var(--font-sans);
   font-size: var(--type-small);
-  line-height: 1.5;
 }
 
 dl {
   display: grid;
   margin: 0;
-  gap: var(--space-3) var(--space-6);
-  grid-template-columns: auto minmax(0, 1fr);
-}
-
-dt {
-  color: var(--muted);
-}
-
-dd {
-  margin: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
 
-/* ⚠️ **`wrap` rather than a fixed two-column row**, and the drawer's 292px narrow width is why: a
-   path and a button side by side on one line push the column into a horizontal scrollbar the
-   moment the path is long, and `min-width: 0` on the path alone would ellipsise the one thing
-   this panel exists to show. The button drops under the path instead. */
-.line {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-4);
+dt,
+dd {
+  margin: 0;
+  padding-block: var(--space-7);
+  border-top: var(--border-width) solid var(--line);
 }
 
-/* Click-select the whole path — these exist to be pasted into a terminal. */
+dt {
+  font-weight: var(--fw-medium);
+}
+
+dd {
+  color: var(--text);
+  text-align: end;
+}
+
+dt:first-child,
+dt:first-child + dd {
+  border: 0;
+}
+
+.wide,
+.wide + dd {
+  grid-column: 1 / -1;
+  text-align: start;
+}
+
+.wide {
+  padding-bottom: var(--space-2);
+}
+
+.wide + dd {
+  padding-top: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.wide + dd > :deep(.note),
+.wide + dd > .muted,
+.wide + dd > .absent {
+  flex-basis: 100%;
+  order: 1;
+}
+
+.line {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-4);
+}
+
 .path {
+  min-width: 0;
+  flex: 1;
   cursor: text;
   overflow-wrap: anywhere;
   user-select: all;
@@ -499,6 +518,7 @@ dd {
 }
 
 .muted {
+  font-size: var(--type-caption);
   color: var(--muted);
 }
 
@@ -510,67 +530,60 @@ dd {
   margin-top: var(--space-2);
 }
 
-.act {
-  --disk-file-action-size: var(--type-caption);
-  font-family: var(--font-sans);
+.wide + dd :deep(.why.compact .icon) {
+  width: var(--type-body);
+  height: var(--type-body);
+}
+
+.wide + .config {
+  display: grid;
+  margin-top: -26px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.config > :deep(:not(.why, .refresh)) {
+  grid-column: 1 / -1;
+}
+
+.config > :deep(.why) {
+  grid-area: 1 / 3;
 }
 
 .refresh {
-  margin-top: var(--space-3);
+  grid-area: 1 / 2;
 }
 
-/* 🔴 **The index entry — the one thing on this panel that NAVIGATES** (`HO-050` §1.1's *"a
-   narrow index that navigates, wide sheets that read"*).
+.wide:has(+ .config) {
+  padding: var(--space-7) 60px 0 0;
+  line-height: 26px;
+}
 
-   ⛔ **It looks like a row you press, because that is what it is.** The rows above it are facts
-   with an affordance beside them; this one is a door, and the mock draws its rail cards the same
-   way — a title, a line saying what is behind it, and a chevron on the right. ⚑ `--text-base` is
-   `tokens.css`'s own *rail item titles*. */
 .index-entry {
   display: flex;
   width: 100%;
   align-items: center;
-  padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--wash-2);
-  color: var(--text-soft);
-  font-family: var(--font-sans);
+  padding: var(--space-9) 0;
+  border: 0;
+  border-bottom: var(--border-width) solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: var(--type-body);
+  font-weight: var(--fw-medium);
   gap: var(--space-5);
   text-align: left;
 }
 
 .index-entry:hover {
-  border-color: var(--line-strong);
-  background: var(--wash-5);
-}
-
-.index-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.index-title {
-  color: var(--text);
-  font-size: var(--type-body);
-  font-weight: var(--fw-medium);
-}
-
-.index-says {
-  color: var(--muted);
-  font-size: var(--type-small);
-  line-height: 1.45;
+  text-decoration: underline;
 }
 
 .index-entry .go {
-  width: 11px;
-  height: 11px;
-  flex: none;
-  color: var(--muted);
+  margin-left: auto;
 }
 </style>
 
 <style scoped src="../styles/disk-file-action.css"></style>
+
+<style scoped src="./PanelActions.css"></style>

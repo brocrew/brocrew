@@ -21,9 +21,9 @@ import StateBadge from './StateBadge.vue'
  * markup, and the markup is the thing this component exists to keep from diverging.
  *
  * ⚑ **The words are still {@link workReading}'s and there is still one of them.** What moved is
- * WHERE it is called: at each caller, over whatever carrier that caller holds. ⚠️ That is the same
- * shape `panelEmptyWords` has — a words function the surface calls — and it is what let
- * `work-given-out.ts` spread the reading onto its row instead of re-deriving it in a template.
+ * WHERE it is called: at each caller, over whatever carrier that caller holds. That is
+ * what let `work-given-out.ts` spread the reading onto its row instead of re-deriving it in a
+ * template.
  *
  * ## 🔴 What is on it, and what may never be
  *
