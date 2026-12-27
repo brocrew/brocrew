@@ -7,7 +7,7 @@ export const DOCUMENT_GONE = 'File not found. Ask the agent.'
 
 const dayFormat = localFormat({ day: 'numeric', month: 'short' })
 const dayAndYearFormat = localFormat({ day: 'numeric', month: 'short', year: 'numeric' })
-/** A time or a date never breaks in two. */
+/** Words that stay on one line, so a row breaks at its dots. */
 const whole = (words: string): string => words.replace(/\s/g, '\u00a0')
 
 /** "at 3:28 PM" today, "yesterday at 3:28 PM", or "on" its date, with the year unless it is this one. */
@@ -27,8 +27,8 @@ export function documentSays(
   const shown = `Shown${shownBy === null ? '' : ` by ${shownBy}`} ${moment(one.shownAt, now)}`
   // Without a preview, where it is on its server is all the window can offer.
   if (one.server !== null)
-    return `${shown} · On ${one.server}${one.opens === 'nowhere' ? `: ${one.path}` : ''}`
+    return `${shown} · ${whole(`On ${one.server}`)}${one.opens === 'nowhere' ? `: ${one.path}` : ''}`
   return one.updatedAt === null
     ? shown
-    : `${shown} · Updated ${moment(one.updatedAt, now).replace(/^(at|on) /, '')}`
+    : `${shown} · ${whole(`Updated ${moment(one.updatedAt, now).replace(/^(at|on) /, '')}`)}`
 }
