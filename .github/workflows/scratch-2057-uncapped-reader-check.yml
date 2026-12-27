@@ -1,0 +1,38 @@
+name: Uncapped filtered reader check
+
+on:
+  push:
+    branches: [scratch/2057-uncapped-reader-check]
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        runner: [macos-latest, windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.24.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: node scripts/scratch/uncapped-transcript-check.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: uncapped-reader-${{ matrix.runner }}
+          path: receipts/
+          retention-days: 7
