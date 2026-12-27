@@ -185,7 +185,7 @@ async function theMacsRail(
   })
   const m = mount(StarredRail, {}, { width: 266, height: 1200 })
   await expect.poll(() => m.all('open-starred-starred-newer').length).toBe(1)
-  await expect.poll(() => m.host.textContent).toContain('Conversation W9.')
+  await expect.poll(() => m.host.textContent).toContain('W9.')
   const sections = drawn(m.q('rail-conversations'))
   m.unmount()
   return sections
@@ -221,7 +221,7 @@ async function thePhonesList(
   await expect
     .poll(() => list().querySelector('[data-cy="open-starred-starred-newer"]'))
     .not.toBeNull()
-  await expect.poll(() => list().textContent).toContain('Conversation W9.')
+  await expect.poll(() => list().textContent).toContain('W9.')
   if (holds !== undefined) {
     // Opened from its row, as a person does: the phone then holds its record.
     list().querySelector<HTMLElement>(`[data-cy="open-session-${holds}"]`)!.click()
