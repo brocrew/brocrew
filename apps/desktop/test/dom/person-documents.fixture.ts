@@ -16,7 +16,8 @@ export const aDocument = (
   path: '/fictional/bakery/progress.md',
   form: 'markdown',
   opens: 'preview',
-  updatedAt: Date.now(),
+  // Changed again just after it was shown.
+  updatedAt: Date.now() + 1_000,
   server: null,
   conversations: ['sess_1'],
   shownAt: Date.now(),
