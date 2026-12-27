@@ -2169,15 +2169,24 @@ export class RuntimeHost implements LiveHost {
         : null
       return { cwd, server }
     },
-    idsOf: (conversation) => this.deliveryAndWindow.theIdsItStandsFor(conversation),
     conversationNow: (id) => {
       const now = this.deliveryAndWindow.theOneInItsPlace(id)
       return this.deps.store.recordedOne(now) === null ? null : now
     },
     now: () => this.now(),
+    tell: (conversation, event) => this.ledgerWrites.writeIntoItsLedger(conversation, event),
     changed: () => this.theWorldMoved('documents'),
     reveal: (path) => this.deps.revealPath?.(path),
+    open: async (path) => (await this.deps.openPath?.(path)) ?? '',
   })
+
+  listDocuments(): ReturnType<PersonDocuments['list']> {
+    return this.personDocuments.list()
+  }
+
+  openDocument(id: string): ReturnType<PersonDocuments['open']> {
+    return this.personDocuments.open(id)
+  }
 
   schedulesOf(by: Caller): AgentSchedules | null {
     const sender = sessionSpeakingAs(by)

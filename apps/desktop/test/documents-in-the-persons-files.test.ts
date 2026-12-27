@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
+import { createSessionStore } from '../src/main/db/session-store'
 import { personDocumentsIn } from '../src/main/database/sqlite/workspace/person-documents'
 import { documentsThere } from '../src/main/remote-server/documents-there'
 import { PersonDocuments, type DocumentServer } from '../src/main/runtime/person-documents'
@@ -35,6 +36,9 @@ let db: AppDatabase
 let servers: Map<string, DocumentServer>
 let changes: number
 let shown: string[]
+let opened: string[]
+/** What was written into the conversations, and where. */
+let store: ReturnType<typeof createSessionStore>
 /** The conversations there are, each with where it works. */
 let conversations: Map<string, { cwd: string; server: string | null }>
 let documents: PersonDocuments
@@ -75,16 +79,26 @@ HOME="${there}" exec sh -c "$command"
   ])
   changes = 0
   shown = []
+  opened = []
+  store = createSessionStore(db)
+  for (const id of ['site', 'menu', 'bread', 'rolls', 'nowhere'])
+    store.create({ id, provider: 'codex', cwd: work, approvalMode: 'ask', profileId: 'default' })
   let now = 1_000
   documents = new PersonDocuments({
     store: () => personDocumentsIn(db),
     server: (connection) => servers.get(connection) ?? null,
     worksIn: (conversation) => conversations.get(conversation) ?? { cwd: '', server: null },
-    idsOf: (conversation) => [conversation],
     conversationNow: (id) => (conversations.has(id) ? id : null),
     now: () => (now += 1_000),
     changed: () => (changes += 1),
+    tell: (id, event) => {
+      store.append(id, store.nextOrdinal(id), event, 1)
+    },
     reveal: (path) => shown.push(path),
+    open: async (path) => {
+      opened.push(path)
+      return ''
+    },
   })
 })
 afterEach(() => {
@@ -99,21 +113,17 @@ const write = (folder: string, name: string, text: string | Buffer, minute = 0):
   return path
 }
 /** The id of the document that stands first in the workspace's list. */
-const theFirst = async () => (await documents.list({ scope: 'workspace' }))[0]!.id
+const theFirst = async () => (await documents.list())[0]!.id
 const titles = async (conversation?: string) =>
-  (
-    await documents.list(
-      conversation === undefined
-        ? { scope: 'workspace', servers: true }
-        : { scope: 'conversation', conversation, servers: true },
-    )
-  ).map(({ title }) => title)
+  (await documents.list())
+    .filter((one) => conversation === undefined || one.conversations.includes(conversation))
+    .map(({ title }) => title)
 
 describe('documents on this computer', () => {
-  it('are none at first, and stand in both lists once an agent added one', async () => {
+  it('are none at first, and stand in both lists once an agent showed one', async () => {
     expect(await titles()).toEqual([])
     write(shop, 'progress.md', '# Website progress\n', 5)
-    expect(await documents.add('site', 'progress.md')).toEqual({
+    expect(await documents.show('site', 'progress.md')).toEqual({
       did: 'added',
       title: 'Website progress',
     })
@@ -125,39 +135,39 @@ describe('documents on this computer', () => {
       form: 'markdown',
       updatedAt: 300_000,
       server: null,
-      state: 'ready',
-      conversation: 'site',
+      opens: 'preview',
+      conversations: ['site'],
     }
-    expect(await documents.list({ scope: 'workspace' })).toEqual([row])
-    expect(await documents.list({ scope: 'conversation', conversation: 'site' })).toEqual([row])
-    expect(await documents.list({ scope: 'conversation', conversation: 'menu' })).toEqual([])
+    expect(await documents.list()).toEqual([row])
+    expect(await titles('menu')).toEqual([])
   })
 
   it('take the title given, the page’s own, or the file name', async () => {
     write(shop, 'a.md', '# Its own\n')
     write(shop, 'b.html', '<title>Prices and opening hours</title>')
     write(shop, 'c.csv', 'bread,3\n')
-    await documents.add('site', 'a.md', 'The one given')
-    await documents.add('site', 'b.html')
-    await documents.add('site', 'c.csv')
+    await documents.show('site', 'a.md', { title: 'The one given' })
+    await documents.show('site', 'b.html')
+    await documents.show('site', 'c.csv')
     expect((await titles()).sort()).toEqual(['Prices and opening hours', 'The one given', 'c.csv'])
   })
 
-  it('stand once, whoever adds the file again and however its path is written', async () => {
+  it('stand once, whoever shows the file again and however its path is written', async () => {
     write(shop, 'progress.md', '# Website progress\n')
     symlinkSync(shop, join(work, 'the shop'))
     const [first, second] = await Promise.all([
-      documents.add('site', 'progress.md'),
-      documents.add('menu', join(work, 'the shop', '.', 'progress.md')),
+      documents.show('site', 'progress.md'),
+      documents.show('menu', join(work, 'the shop', '.', 'progress.md')),
     ])
-    expect([first.did, second.did].sort()).toEqual(['added', 'already'])
+    expect([first.did, second.did].sort()).toEqual(['added', 'again'])
     expect(await titles()).toEqual(['Website progress'])
-    expect(changes).toBe(1)
+    expect(await titles('site')).toEqual(['Website progress'])
+    expect(await titles('menu')).toEqual(['Website progress'])
   })
 
   it('leave with their file, and come back with it', async () => {
     const path = write(shop, 'progress.md', '# Website progress\n')
-    await documents.add('site', path)
+    await documents.show('site', path)
     renameSync(path, join(shop, 'moved.md'))
     expect(await titles()).toEqual([])
     const id = personDocumentsIn(db).all()[0]!.id
@@ -169,18 +179,16 @@ describe('documents on this computer', () => {
 
   it('stay in the workspace when the conversation is deleted', async () => {
     write(shop, 'progress.md', '# Website progress\n')
-    await documents.add('site', 'progress.md')
+    await documents.show('site', 'progress.md')
     conversations.delete('site')
-    expect(await documents.list({ scope: 'workspace' })).toMatchObject([
-      { title: 'Website progress', conversation: null },
-    ])
+    expect(await documents.list()).toMatchObject([{ title: 'Website progress', conversations: [] }])
   })
 
   it('come last changed first, and open as they are now', async () => {
     write(shop, 'old.md', '# Old\n', 1)
     write(shop, 'new.md', '# New\n', 2)
-    await documents.add('site', 'new.md')
-    await documents.add('site', 'old.md')
+    await documents.show('site', 'new.md')
+    await documents.show('site', 'old.md')
     expect(await titles()).toEqual(['New', 'Old'])
     write(shop, 'old.md', '# Old\nThe menu is ready.\n', 3)
     expect(await titles()).toEqual(['Old', 'New'])
@@ -201,8 +209,8 @@ describe('documents on this computer', () => {
   it('draw a picture, and only what is one', async () => {
     write(shop, 'loaf.png', PNG)
     write(shop, 'not.png', 'words')
-    await documents.add('site', 'loaf.png')
-    await documents.add('site', 'not.png')
+    await documents.show('site', 'loaf.png')
+    await documents.show('site', 'not.png')
     const drawn = await Promise.all(
       personDocumentsIn(db)
         .all()
@@ -220,60 +228,124 @@ describe('documents on this computer', () => {
   it('are not made of a folder or of nothing', async () => {
     mkdirSync(join(shop, 'folder'))
     for (const path of ['folder', 'none.md'])
-      expect(await documents.add('site', path)).toEqual({
-        did: 'not-added',
-        why: `There is no file at ${join(shop, path)}, so nothing was added. Save it first, or check the path.`,
+      expect(await documents.show('site', path)).toEqual({
+        did: 'not-shown',
+        why: `There is nothing at ${join(shop, path)}, so nothing was shown. Save it first, or check the path.`,
       })
     expect(personDocumentsIn(db).all()).toEqual([])
   })
 
   it('need a full path where a conversation has no folder', async () => {
     const path = write(shop, 'progress.md', '# Website progress\n')
-    expect(await documents.add('nowhere', 'progress.md')).toEqual({
-      did: 'not-added',
-      why: 'This conversation has no folder, so nothing was added. Give the full path.',
+    expect(await documents.show('nowhere', 'progress.md')).toEqual({
+      did: 'not-shown',
+      why: 'This conversation has no folder, so nothing was shown. Give the full path.',
     })
-    expect(await documents.add('nowhere', path)).toMatchObject({ did: 'added' })
+    expect(await documents.show('nowhere', path)).toMatchObject({ did: 'added' })
+  })
+})
+
+/** The lines written into a conversation, in their order. */
+const lines = (conversation: string) =>
+  (
+    db
+      .prepare(
+        "SELECT payload FROM events WHERE session_id = ? AND type = 'document_shown' ORDER BY ordinal",
+      )
+      .all(conversation) as { payload: string }[]
+  ).map(({ payload }) => JSON.parse(payload) as unknown)
+
+describe('what was shown in a conversation', () => {
+  it('is written there, new the first time, in the words of then', async () => {
+    write(shop, 'progress.md', '# Website progress\n')
+    await documents.show('site', 'progress.md')
+    const document = await theFirst()
+    await documents.show('site', 'progress.md', { words: 'Step 2 is done' })
+    await documents.show('site', 'progress.md', { title: 'The new website' })
+    await documents.show('menu', 'progress.md', { words: 'Prices are in' })
+    const line = {
+      type: 'document_shown',
+      document,
+      name: 'progress.md',
+      form: 'markdown',
+      opens: 'preview',
+      server: null,
+      isNew: false,
+    }
+    expect(lines('site')).toEqual([
+      { ...line, title: 'Website progress', isNew: true },
+      { ...line, title: 'Website progress', words: 'Step 2 is done' },
+      { ...line, title: 'The new website' },
+    ])
+    expect(lines('menu')).toEqual([{ ...line, title: 'The new website', words: 'Prices are in' }])
+    expect(await titles()).toEqual(['The new website'])
+    expect(await titles('menu')).toEqual(['The new website'])
+    expect(await titles('bread')).toEqual([])
+  })
+
+  it('says what a press does', async () => {
+    const files = ['a.md', 'b.html', 'c.pdf', 'd.png', 'e.json', 'f.zip', 'g']
+    for (const name of files) await documents.show('site', write(shop, name, name))
+    const listed = await documents.list()
+    expect(listed.map(({ name, opens }) => `${name} ${opens}`).sort()).toEqual([
+      'a.md preview',
+      'b.html browser',
+      'c.pdf preview',
+      'd.png preview',
+      'e.json preview',
+      'f.zip folder',
+      'g folder',
+    ])
+  })
+
+  it('opens a page in the browser, and nothing else', async () => {
+    const page = write(shop, 'prices.html', '<title>Prices</title>')
+    await documents.show('site', page)
+    const id = await theFirst()
+    expect(await documents.open(id)).toEqual({ ok: true })
+    expect(opened).toEqual([page])
+    unlinkSync(page)
+    expect(await documents.open(id)).toEqual({ ok: false, reason: 'gone' })
+    write(shop, 'run.command', 'echo no')
+    await documents.show('site', 'run.command')
+    expect(await documents.open(await theFirst())).toEqual({ ok: false, reason: 'not-here' })
+    expect(opened).toEqual([page])
   })
 })
 
 describe.skipIf(process.platform === 'win32')('documents on a server', () => {
-  it('are listed at once, and with their time when the server was asked', async () => {
+  it('are listed without asking the server', async () => {
     write(there, 'baking list.md', '# Baking list – Brötchen\n', 7)
-    write(shop, 'progress.md', '# Website progress\n', 5)
-    await documents.add('bread', 'baking list.md')
-    await documents.add('site', 'progress.md')
+    write(there, 'prices.html', '<title>Prices</title>')
+    write(there, 'oven.zip', 'zip')
+    for (const name of ['baking list.md', 'prices.html', 'oven.zip'])
+      await documents.show('bread', name)
+    away(true)
     const before = looksThere()
-    const atOnce = await documents.list({ scope: 'workspace' })
+    const listed = await documents.list()
     expect(looksThere()).toBe(before)
-    expect(atOnce.map(({ title, state, updatedAt }) => [title, state, updatedAt])).toEqual([
-      ['Website progress', 'ready', 300_000],
-      ['Baking list – Brötchen', 'asking', null],
+    expect(listed.map((row) => [row.title, row.opens, row.server, row.updatedAt])).toEqual([
+      ['oven.zip', 'nowhere', 'Oven', null],
+      ['Prices', 'preview', 'Oven', null],
+      ['Baking list – Brötchen', 'preview', 'Oven', null],
     ])
-    expect(await documents.list({ scope: 'workspace', servers: true })).toMatchObject([
-      { title: 'Baking list – Brötchen', server: 'Oven', state: 'ready', updatedAt: 420_000 },
-      { title: 'Website progress', server: null },
-    ])
-    expect(looksThere()).toBe(before + 1)
   })
 
   it('stand once for the agents of both providers on it', async () => {
     write(there, 'list.md', '# Baking list\n')
-    expect(await documents.add('bread', '~/list.md')).toMatchObject({ did: 'added' })
-    expect(await documents.add('rolls', 'list.md')).toMatchObject({ did: 'already' })
+    expect(await documents.show('bread', '~/list.md')).toMatchObject({ did: 'added' })
+    expect(await documents.show('rolls', 'list.md')).toMatchObject({ did: 'again' })
     // The same path on this computer is another file.
     expect(await titles()).toEqual(['Baking list'])
   })
 
   it('stay listed while the server is away, and open again when it is back', async () => {
     write(there, 'list.md', '# Baking list\nrye\n')
-    await documents.add('bread', 'list.md')
+    await documents.show('bread', 'list.md')
     const id = await theFirst()
     away(true)
     const why = 'ssh: connect to host oven port 22: timed out'
-    expect(await documents.list({ scope: 'workspace', servers: true })).toMatchObject([
-      { title: 'Baking list', state: 'unavailable', why },
-    ])
+    expect(await titles()).toEqual(['Baking list'])
     expect(await documents.read(id)).toEqual({ ok: false, reason: 'server-unavailable', why })
     away(false)
     write(there, 'list.md', '# Baking list\nrye, spelt\n')
@@ -282,10 +354,10 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
       text: '# Baking list\nrye, spelt\n',
     })
     unlinkSync(join(there, 'list.md'))
-    expect(await titles()).toEqual([])
     expect(await documents.read(id)).toEqual({ ok: false, reason: 'gone' })
+    expect(await documents.find('bread', '')).toEqual([])
     write(there, 'list.md', '# Baking list\n')
-    expect(await titles()).toEqual(['Baking list'])
+    expect(await documents.find('bread', '')).toMatchObject([{ title: 'Baking list' }])
     expect(await documents.reveal(id)).toEqual({ ok: false, reason: 'on-a-server' })
   })
 
@@ -295,7 +367,7 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
       Buffer.from(Array.from({ length: 70_000 }, (_, at) => at % 256)),
     ])
     write(there, 'loaf.png', all)
-    await documents.add('bread', 'loaf.png')
+    await documents.show('bread', 'loaf.png')
     const id = await theFirst()
     const drawn = await documents.draw(id)
     expect(drawn.ok && Buffer.from(drawn.bytes).equals(all)).toBe(true)
@@ -304,28 +376,28 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
 
   it('are not said for a server that was removed, and are again once it is back', async () => {
     write(there, 'list.md', '# Baking list\n')
-    await documents.add('bread', 'list.md')
+    await documents.show('bread', 'list.md')
     const oven = servers.get('claude-oven')!
     servers.delete('claude-oven')
     expect(await titles()).toEqual([])
-    await documents.add('rolls', 'list.md')
+    await documents.show('rolls', 'list.md')
     expect(await titles()).toEqual(['Baking list'])
     servers.set('claude-oven', oven)
     expect(await titles()).toEqual(['Baking list'])
   })
 
-  it('say why nothing was added: the server is away, or was removed', async () => {
+  it('say why nothing was shown: the server is away, or was removed', async () => {
     write(there, 'list.md', '# Baking list\n')
     away(true)
-    expect(await documents.add('bread', 'list.md')).toEqual({
-      did: 'not-added',
-      why: 'The server this conversation runs on cannot be reached just now, so nothing was added. Make the same call again in a minute or two, and tell a person if it stays unreachable.',
+    expect(await documents.show('bread', 'list.md')).toEqual({
+      did: 'not-shown',
+      why: 'The server this conversation runs on cannot be reached just now, so nothing was shown. Make the same call again in a minute or two, and tell the person if it stays unreachable.',
     })
     away(false)
     servers.delete('claude-oven')
-    expect(await documents.add('bread', 'list.md')).toEqual({
-      did: 'not-added',
-      why: "The server this conversation runs on was removed, so its files can't be added.",
+    expect(await documents.show('bread', 'list.md')).toEqual({
+      did: 'not-shown',
+      why: 'The server this conversation runs on was removed, so nothing on it can be shown.',
     })
     expect(personDocumentsIn(db).all()).toEqual([])
   })
@@ -333,8 +405,8 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
   it('takes no path for a command', async () => {
     const name = 'x"; touch made; "$(touch made)`touch made`.md'
     write(there, name, '# Odd\n')
-    expect(await documents.add('bread', name)).toEqual({ did: 'added', title: 'Odd' })
-    expect(await documents.add('bread', 'a\nb.md')).toMatchObject({ did: 'not-added' })
+    expect(await documents.show('bread', name)).toEqual({ did: 'added', title: 'Odd' })
+    expect(await documents.show('bread', 'a\nb.md')).toMatchObject({ did: 'not-shown' })
     expect(existsSync(join(there, 'made'))).toBe(false)
   })
 })

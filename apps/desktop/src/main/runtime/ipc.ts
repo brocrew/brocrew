@@ -387,8 +387,10 @@ export async function executeRuntimeCommand(
           ? await host.personDocuments.reveal(command.resourceId)
           : host.revealResource(command.resourceId)
       ) satisfies Answer<'revealResource'>
+    case 'openDocument':
+      return (await host.openDocument(command.id)) satisfies Answer<'openDocument'>
     case 'documents':
-      return (await host.personDocuments.list(command.asked)) satisfies Answer<'documents'>
+      return (await host.listDocuments()) satisfies Answer<'documents'>
     case 'resolveMessagePaths':
       return (await host.resolveMessagePaths(command)) satisfies Answer<'resolveMessagePaths'>
     case 'openMessagePath':
