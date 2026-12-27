@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { EMPTY_TURN_BLOCK, turnBlockChanges } from '../src/main/runtime/turn-block-changes'
 import {
   WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS,
   whatThisAppAddsToATurn,
 } from '../src/main/runtime/what-this-app-adds-to-a-turn'
 import type { DueReminder } from '../src/shared/scheduled-work-contract'
+import { schedulingOver } from './lib/an-agents-scheduling-calls'
 import { aWakeUpWorld } from './lib/wake-up-world'
 import { waitFor } from './scheduled-jobs-provider-fixture'
 
@@ -13,15 +13,7 @@ const HOUR = 3_600_000
 
 describe('an agent sees its reminders for the person that came due, and takes one back', () => {
   const world = aWakeUpWorld()
-  const read = () => world.host.readScheduledWork()
-  const check = () =>
-    (
-      world.host as unknown as { workReconciler: { checkScheduledWork(): void } }
-    ).workReconciler.checkScheduledWork()
-  const call = (conversation: string, name: string, args: Record<string, unknown>) =>
-    agentToolsFor(world.host, conversation)
-      .tools.find((one) => one.name === name)!
-      .call(args)
+  const { read, check, call } = schedulingOver(world)
   const handle = (id: string, dueAt: number) => `${id}@${new Date(dueAt).toISOString()}`
   type Listed = {
     outcome: string
