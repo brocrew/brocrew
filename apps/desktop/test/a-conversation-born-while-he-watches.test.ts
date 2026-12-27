@@ -322,7 +322,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
 
       const made = await host.createAgentFor(
         brobot,
-        { slug: 'archivist', displayName: null, provider: null },
+        { slug: 'archivist', provider: null },
         { ownerId: `agent:${brobot}` },
         // ⚑ **618 · *no rules* said explicitly** — the parameter is required, so no call site can
         // fall through to a default nobody chose (`a-default-no-call-site-reaches`).
@@ -339,13 +339,13 @@ describe('534 · a conversation that is born while he is looking at the rail', (
     it('⛔ a refused creation announces nothing, at either door', async () => {
       const window1 = new WindowSink('webContents:1')
       const brobot = await personOpens(window1)
-      await host.createAgent({ slug: 'archivist', displayName: null, provider: null })
+      await host.createAgent({ slug: 'archivist', provider: null })
       said = []
 
       // The agent's door, refused on the name.
       const again = await host.createAgentFor(
         brobot,
-        { slug: 'archivist', displayName: null, provider: null },
+        { slug: 'archivist', provider: null },
         { ownerId: `agent:${brobot}` },
         // ⚑ **618 · *no rules* said explicitly** — the parameter is required, so no call site can
         // fall through to a default nobody chose (`a-default-no-call-site-reaches`).
@@ -353,9 +353,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       )
       expect(again).toMatchObject({ ok: false, rail: 'agent-name-taken' })
       // The person's door, refused on the same name — which throws rather than answering.
-      await expect(
-        host.createAgent({ slug: 'archivist', displayName: null, provider: null }),
-      ).rejects.toThrow()
+      await expect(host.createAgent({ slug: 'archivist', provider: null })).rejects.toThrow()
 
       expect(said, 'a refusal wrote no row, so there was nothing to announce').toEqual([])
     })
@@ -412,7 +410,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
           async () =>
             await host.createAgentFor(
               mine,
-              { slug: 'archivist', displayName: null, provider: null },
+              { slug: 'archivist', provider: null },
               { ownerId: `agent:${mine}` },
               null,
             ),
@@ -422,14 +420,14 @@ describe('534 · a conversation that is born while he is looking at the rail', (
           async () =>
             await host.createAgentFor(
               mine,
-              { slug: 'archivist', displayName: null, provider: null },
+              { slug: 'archivist', provider: null },
               { ownerId: `agent:${mine}` },
               null,
             ),
         ],
         [
           'a person creates an identity',
-          () => host.createAgent({ slug: 'auditor', displayName: null, provider: null }),
+          () => host.createAgent({ slug: 'auditor', provider: null }),
         ],
         ['the spawned conversation ends', () => host.close(child, THE_APP_ITSELF)],
       ]

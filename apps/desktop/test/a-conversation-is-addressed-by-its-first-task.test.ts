@@ -127,10 +127,8 @@ describe("a conversation's first task", () => {
   })
 
   it('uses a recorded conversation title, then the first rootless task title, then the profile', () => {
-    store.createAgentIdentity(
-      { slug: 'fictional-reader', displayName: 'Fictional Reader', provider: 'claude' },
-      null,
-    )
+    store.createAgentIdentity({ slug: 'fictional-reader', provider: 'claude' }, null)
+    store.setAgentDisplayName('fictional-reader', 'Fictional Reader')
     conversation('sess_without_tasks', 'sess_pm', 'fictional-reader')
     expect(describeConversationForRead(store, 'sess_without_tasks').title).toBe('Fictional Reader')
     const address = given('sess_pm', 'sess_dev', 'work_first', AT + 20)
@@ -160,10 +158,8 @@ describe("a conversation's first task", () => {
   })
 
   it('uses the current person root title in preference to later held tasks', () => {
-    store.createAgentIdentity(
-      { slug: 'fictional-project', displayName: 'Fictional Project', provider: 'claude' },
-      null,
-    )
+    store.createAgentIdentity({ slug: 'fictional-project', provider: 'claude' }, null)
+    store.setAgentDisplayName('fictional-project', 'Fictional Project')
     conversation('sess_project', undefined, 'fictional-project')
     const root = store.rootOf('sess_project')!
 

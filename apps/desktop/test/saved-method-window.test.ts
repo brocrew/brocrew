@@ -99,10 +99,7 @@ beforeEach(async () => {
   db = openDatabase(join(root, 'app.sqlite'))
   applyMigrations(db, migrations)
   store = createSessionStore(db)
-  store.createAgentIdentity(
-    { slug: 'lark', displayName: null, provider: 'codex' },
-    { by: 'a-person' },
-  )
+  store.createAgentIdentity({ slug: 'lark', provider: 'codex' }, { by: 'a-person' })
   const homes = join(root, 'homes')
   folder = join(homes, 'lark', 'runbooks')
   mkdirSync(folder, { recursive: true })

@@ -18,6 +18,7 @@ import { archivedConversationsIn } from '../../src/main/archived-file'
 import { RuntimeHost } from './test-host'
 import { agentToolsFor } from '../../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 function deferred() {
   let release!: () => void
@@ -94,7 +95,7 @@ export function mcpRequestWorld() {
   let clock = 6_000_000
   let db = openDatabase(join(folder, 'fixture.sqlite'))
   applyMigrations(db, migrations)
-  let store = createSessionStore(db, () => clock++)
+  let store = createSessionStore(db, () => clock++, undefined, theFirstFreeName)
   const hosts: RuntimeHost[] = []
   const oldDatabases: (typeof db)[] = []
   const servers: Awaited<ReturnType<typeof mcpRequestServer>>[] = []
@@ -237,7 +238,7 @@ export function mcpRequestWorld() {
       oldDatabases.push(db)
       db = openDatabase(snapshot)
       applyMigrations(db, migrations)
-      store = createSessionStore(db, () => clock++)
+      store = createSessionStore(db, () => clock++, undefined, theFirstFreeName)
       return world.host()
     },
     async restart() {
@@ -245,7 +246,7 @@ export function mcpRequestWorld() {
       db.close()
       db = openDatabase(join(folder, 'fixture.sqlite'))
       applyMigrations(db, migrations)
-      store = createSessionStore(db, () => clock++)
+      store = createSessionStore(db, () => clock++, undefined, theFirstFreeName)
       return world.host()
     },
     async cleanup() {

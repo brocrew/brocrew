@@ -12,6 +12,7 @@ import {
   numberedFixtureHostPaths,
   RecordingSink,
 } from './host-fixture'
+import { theFirstFreeName } from './the-first-free-name'
 
 export interface TurnEnds {
   held: Promise<void> | null
@@ -55,7 +56,7 @@ export function heldTurnHostFixture(prefix: string, idleStopAfterMs: number) {
   const db = fixtureDatabase(userData)
   let clock = 9_000_000
   const tick = () => clock++
-  const store = createSessionStore(db, tick)
+  const store = createSessionStore(db, tick, undefined, theFirstFreeName)
   const handles: FakeSessionHandle[] = []
   const pushed: RuntimeStatesMessage[] = []
   const turnEnds: TurnEnds = { held: null, release: () => undefined }

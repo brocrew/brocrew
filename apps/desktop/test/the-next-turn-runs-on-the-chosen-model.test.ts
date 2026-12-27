@@ -121,7 +121,7 @@ describe('the turn after a model pick', () => {
 
   /** A worker on `fern-first`, running or stopped, and the agent that writes to it. */
   const aWorker = async (state: 'running' | 'stopped') => {
-    const agent = { slug: 'worker', displayName: null, provider: 'claude' as const }
+    const agent = { slug: 'worker', provider: 'claude' as const }
     expect(scratch.store.createAgentIdentity(agent, { by: 'a-person' })).not.toBeNull()
     const other = await start('brobot')
     const worker = await start('worker')

@@ -252,10 +252,8 @@ describe('713 §1 · R59 — the host, over the REAL Codex adapter', () => {
     'waits for native confirmation and delivers the compaction notice (%s) with the next input once',
     async (given) => {
       const { id, codex } = await aPersonOpensCodex()
-      app.store.createAgentIdentity(
-        { slug: 'director', displayName: 'Ada', provider: 'claude' },
-        { by: 'a-person' },
-      )
+      app.store.createAgentIdentity({ slug: 'director', provider: 'claude' }, { by: 'a-person' })
+      app.store.setAgentDisplayName('director', 'Ada')
       const { sessionId: caller } = await app.host.createSession(
         { provider: 'claude', profileId: 'director', approvalMode: 'auto', cwd: app.root },
         app.window,
@@ -560,10 +558,7 @@ describe('713 §1 · R59 — the host, over the REAL Codex adapter', () => {
   it('⛔ the control: an AGENT’s `/compact` to a Codex worker is framed words — an agent compacts nobody', async () => {
     const workerProfile = 'worker-713'
     // ⚑ An identity whose OWN provider is Codex — what a spawn launches it on.
-    app.store.createAgentIdentity(
-      { slug: workerProfile, displayName: null, provider: 'codex' },
-      { by: 'a-person' },
-    )
+    app.store.createAgentIdentity({ slug: workerProfile, provider: 'codex' }, { by: 'a-person' })
     // ⚠️ `ask`: a parent in `auto` may not start a Codex child, whose `auto` would also drop the
     // sandbox (`wider-than-its-parent`) — so the worker runs the prompting profile it inherits.
     const { sessionId: pm } = await app.host.createSession(

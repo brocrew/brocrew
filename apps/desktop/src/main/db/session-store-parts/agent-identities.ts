@@ -319,7 +319,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
         slug,
         at,
         {
-          displayName: blankToNull(said.displayName) ?? nameForANewIdentity(slug),
+          displayName: nameForANewIdentity(slug),
           provider: said.provider,
         },
         broughtIntoBeingBy,

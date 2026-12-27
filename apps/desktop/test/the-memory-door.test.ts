@@ -160,7 +160,7 @@ const plantTheNight = (profileId: string): { note: string; index: string } => {
 
 const identity = (slug: string): void => {
   const made = createSessionStore(db).createAgentIdentity(
-    { slug, displayName: null, provider: 'claude' },
+    { slug, provider: 'claude' },
     { by: 'a-person' },
   )
   expect(made, `no identity row for ${slug}`).not.toBeNull()

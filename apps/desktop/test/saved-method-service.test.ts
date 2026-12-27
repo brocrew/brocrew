@@ -124,7 +124,7 @@ beforeEach(() => {
   applyMigrations(db, migrations)
   const store = createSessionStore(db)
   identities = ['lark', 'wren'].map((slug) =>
-    store.createAgentIdentity({ slug, displayName: null, provider: 'codex' }, { by: 'a-person' })!,
+    store.createAgentIdentity({ slug, provider: 'codex' }, { by: 'a-person' })!,
   )
   changes = createMethodChangeStore(db, () => clock++)
   clock = 5000

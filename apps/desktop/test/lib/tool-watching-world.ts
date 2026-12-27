@@ -27,6 +27,7 @@ import { newConversationGive } from './give-fixture'
 import type { ToolWatchingRuntime } from './provider-double'
 import type { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 import { anUnblockingWait } from '../helpers/permission-card-on'
+import { theFirstFreeName } from './the-first-free-name'
 
 /** What a test reads off its world; every field is filled again before each test. */
 export interface ToolWatchingWorld {
@@ -256,6 +257,8 @@ export function aToolWatchingWorld(options: {
     world.store = createSessionStore(
       world.db,
       options.clockStart === undefined ? undefined : world.tick,
+      undefined,
+      theFirstFreeName,
     )
     world.handed = []
     world.issued = new FakeProviderSessions()
