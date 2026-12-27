@@ -134,6 +134,7 @@ interface ListingsAndWindowReadsHost {
   reconciliationReceiptsFor(
     pieces: readonly ReconciliationPiece[],
   ): ReadonlyMap<string, readonly ReconciliationReceipt[]>
+  resumesTheInterruptedPiece(owner: string, piece: string, stalledAt: number | null): boolean
   runningStateOf(sessionId: string): RunningState
   shown<Row>(walk: LedgerWalk<Row>, conversationOf: (row: Row) => string): LedgerWalk<Row>
   theIdsItStandsFor(sessionId: string): readonly string[]
@@ -330,6 +331,12 @@ export class ListingsAndWindowReads {
         if (piece.stalledBecause === 'turn_ended') return []
         // What a restart left is the agents' to settle: the giver is told when it next runs.
         if (piece.stalledBecause === 'app_restarted') return []
+        if (
+          piece.stalledBecause === 'turn_interrupted' &&
+          piece.stalledBy === null &&
+          this.host.resumesTheInterruptedPiece(piece.owner, piece.piece, piece.stalledAt)
+        )
+          return []
         return [
           {
             piece: piece.piece,

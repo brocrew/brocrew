@@ -42,6 +42,7 @@ type RestartCutsDeps = Pick<RuntimeHostDeps, 'store' | 'turnsTheAppCut'>
 
 /** What RestartCuts reaches in RuntimeHost, each read only when called. */
 interface RestartCutsHost {
+  personQueueMoved(): void
   aProgramsWakeComes(conversation: string, noticeId: string | undefined): boolean
   askItsGiversAgain(conversation: string): void
   continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void>
@@ -209,6 +210,24 @@ export class RestartCuts {
       this.host.cutsThisLaunchContinues().has(conversation) &&
       this.host.cutsKept().cuts[conversation]?.state === 'pending'
     )
+  }
+
+  /** A quit's interruption waits on the app while the turn that drove it is queued to resume. */
+  resumesTheInterruptedPiece(owner: string, piece: string, stalledAt: number | null): boolean {
+    if (!this.host.cutsAreReadable() || !this.host.startComingAfterTheRestart().has(owner))
+      return false
+    const cut = this.host.cutsKept().cuts[owner]
+    if (cut?.kind !== 'quit' || isFinal(cut.state) || stalledAt === null || stalledAt < cut.cutAt)
+      return false
+    try {
+      return (
+        this.deps.store.theNewestTurn(owner) === cut.turn &&
+        this.deps.store.reconciliationDrivenByTurn(owner, cut.turn).includes(piece)
+      )
+    } catch {
+      // Without the turn's evidence, leave the work visible.
+      return false
+    }
   }
 
   whatACrashLeftRunning(elsewhere: ReadonlySet<string>): readonly LeftRunning[] {
@@ -481,7 +500,9 @@ export class RestartCuts {
   aPacedStartEnded(conversation: string, noticeId: string | undefined): void {
     this.host.setLastPacedStart(performance.now())
     if (this.host.aProgramsWakeComes(conversation, noticeId)) return
-    this.host.startComingAfterTheRestart().delete(conversation)
+    const wasPlanned = this.host.startComingAfterTheRestart().delete(conversation)
+    if (wasPlanned && this.host.cutsKept().cuts[conversation]?.kind === 'quit')
+      this.host.personQueueMoved()
     this.host.askItsGiversAgain(conversation)
   }
 
