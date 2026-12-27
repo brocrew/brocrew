@@ -4,6 +4,8 @@ import { moveHorizontalTab } from '../lib/tab-stops'
 interface StripTab<Id> {
   readonly id: Id
   readonly label: string
+  /** Drawn in the waiting colour: something here did not go the ordinary way. */
+  readonly amiss?: boolean
 }
 
 /** The app's one row of tabs: one stop for the Tab key, then the arrow keys, Home and End. */
@@ -27,6 +29,7 @@ const chosen = defineModel<Id>({ required: true })
       :key="tab.id"
       type="button"
       role="tab"
+      :class="{ amiss: tab.amiss }"
       :aria-selected="tab.id === chosen"
       :aria-controls="props.panelId(tab.id)"
       :tabindex="tab.id === chosen ? 0 : -1"
@@ -48,7 +51,9 @@ const chosen = defineModel<Id>({ required: true })
   border-bottom: var(--border-width) solid var(--line);
 }
 button {
+  max-width: 100%;
   min-height: var(--tab-h);
+  overflow: hidden;
   padding: 0 var(--space-3);
   border: 0;
   border-bottom: var(--border-accent-width) solid transparent;
@@ -59,6 +64,7 @@ button {
   font: inherit;
   font-size: var(--type-small);
   font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 button:hover {
@@ -68,5 +74,8 @@ button[aria-selected='true'] {
   border-bottom-color: var(--accent);
   color: var(--accent-text);
   font-weight: var(--fw-bold);
+}
+button.amiss {
+  color: var(--waiting);
 }
 </style>
