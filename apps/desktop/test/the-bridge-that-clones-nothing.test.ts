@@ -416,6 +416,9 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   providerVersions: { how: 'nothing' },
   providerSetup: { how: 'nothing' },
   providerUsage: { how: 'nothing' },
+  keptOnThePreviousAccount: { how: 'nothing' },
+  // One string, which the preload writes into the literal.
+  moveToTheCurrentAccount: { how: 'plain-by-construction' },
   providerResources: { how: 'nothing' },
   // ⚑ The kept rules: the list carries no payload; a removal, three strings the preload writes.
   keptRules: { how: 'nothing' },
@@ -516,11 +519,11 @@ function preloadSurface(): Map<string, string> {
     surface.set(name, body.replace('ipc.invoke', 'ipcRenderer.invoke'))
   expect(surface.get('storage')).toMatch(/^ {2}storage: storageBridge\(ipcRenderer\),/)
   surface.delete('storage')
-  const storage = membersOf(
-    withoutProse(source('src/preload/storage.ts'))
-      .split('return Object.freeze({')[1]!
-      .replace(/^ {4}(?=\w)/gm, '  '),
-  )
+  const frozenMembers = (path: string): Map<string, string> => {
+    const members = withoutProse(source(path)).split('return Object.freeze({')[1]!
+    return membersOf(members.replace(/^ {4}(?=\w)/gm, '  '))
+  }
+  const storage = frozenMembers('src/preload/storage.ts')
   expect([...storage.keys()].sort()).toEqual([
     'checkOwnFolders',
     'children',
@@ -538,11 +541,7 @@ function preloadSurface(): Map<string, string> {
     surface.set(`storage.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
   expect(surface.get('voice')).toMatch(/^ {2}voice: voiceBridge\(ipcRenderer, process.platform\),/)
   surface.delete('voice')
-  const voice = membersOf(
-    withoutProse(source('src/preload/voice.ts'))
-      .split('return Object.freeze({')[1]!
-      .replace(/^ {4}(?=\w)/gm, '  '),
-  )
+  const voice = frozenMembers('src/preload/voice.ts')
   expect([...voice.keys()].sort()).toEqual([
     'cancel',
     'onState',
