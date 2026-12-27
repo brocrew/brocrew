@@ -45,6 +45,18 @@ export function createHumanAnswerReader(
      WHERE session_id = ? AND generation = ? AND (${HUMAN_CONTEXT_TERM}) AND type = 'user_turn'
      ORDER BY ordinal DESC LIMIT 1`,
   )
+  const earlierAnsweredPrompts = db.prepare(
+    `SELECT ordinal, payload, created_at, turn_id FROM events AS prompt
+     INDEXED BY events_human_prompt_idx
+     WHERE session_id = ? AND generation = ? AND (${HUMAN_CONTEXT_TERM}) AND type = 'user_turn'
+       AND ordinal < ?
+       AND EXISTS (
+         SELECT 1 FROM events AS final INDEXED BY events_human_final_idx
+         WHERE final.session_id = prompt.session_id AND final.generation = prompt.generation
+           AND final.turn_id = prompt.turn_id AND final.ordinal > prompt.ordinal AND ${HUMAN_FINAL_TERM}
+       )
+     ORDER BY ordinal DESC`,
+  )
   const humanBoundary = db.prepare(
     `SELECT ordinal FROM events INDEXED BY events_human_prompt_idx
      WHERE session_id = ? AND generation = ? AND (${HUMAN_CONTEXT_TERM}) AND type = ?
@@ -103,6 +115,24 @@ export function createHumanAnswerReader(
     }
   }
 
+  function lastFinalBefore(
+    sessionId: string,
+    generation: number,
+    before: number,
+  ): HumanTurnAnswer | null {
+    // Both seeks use partial indexes. Only prompts whose own turn has a candidate final need
+    // decoding and the same boundary check as the latest prompt.
+    for (const row of earlierAnsweredPrompts.iterate(
+      sessionId,
+      generation,
+      before,
+    ) as Iterable<HumanPromptRow>) {
+      const answer = humanTurnAt(sessionId, generation, row)?.answer
+      if (answer?.final != null) return answer
+    }
+    return null
+  }
+
   return {
     firstPersonOpening(sessionId, generation) {
       const row = firstPersonOpening(sessionId, generation)
@@ -114,13 +144,19 @@ export function createHumanAnswerReader(
     latestHumanAnswers(sessionId) {
       const generation = activeGeneration(sessionId)
       const row = latestHumanPrompt.get(sessionId, generation) as HumanPromptRow | undefined
-      const human = row === undefined ? null : humanTurnAt(sessionId, generation, row)
-      if (human === null) return { latest: null, active: null }
+      if (row === undefined) return { latest: null, active: null, lastFinal: null }
+      const human = humanTurnAt(sessionId, generation, row)
+      const lastFinal =
+        human?.answer.final != null
+          ? human.answer
+          : lastFinalBefore(sessionId, generation, row.ordinal)
+      if (human === null) return { latest: null, active: null, lastFinal }
       const current = selectLastTurn.get(sessionId, generation) as { id: string } | undefined
       return {
         latest: human.answer,
+        lastFinal,
         active:
-          current?.id === row?.turn_id && human.boundedAt === Number.MAX_SAFE_INTEGER
+          current?.id === row.turn_id && human.boundedAt === Number.MAX_SAFE_INTEGER
             ? { promptOrdinal: human.answer.promptOrdinal, prompt: human.answer.prompt }
             : null,
       }
