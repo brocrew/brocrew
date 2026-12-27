@@ -1,3 +1,4 @@
+import { startQuitWalk } from './scratch-quit-walk'
 import type { WaitingByConversation } from '../shared/attention-signals'
 import { toolRepliesFolder } from './runtime/tool-families/long-replies'
 import { makeTempFolder } from './temp-files/folder'
@@ -612,5 +613,6 @@ export async function composeRuntimeHost(
   void askingAs('first listing', () => runtimeHost.readForWindow(() => undefined, 'listing')).catch(
     () => {},
   )
+  startQuitWalk(database, originalStore, pastWorkSearchReader)
   return runtimeHost
 }

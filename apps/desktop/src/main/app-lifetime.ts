@@ -207,6 +207,10 @@ export function createAppLifetime(deps: AppLifetimeDeps): AppLifetime {
         if (shutdown !== null) armForcedExit()
       }
       try {
+        if (closesDatabase && process.env.SCRATCH_QUIT_MODE === 'database-stall') {
+          deps.log('Scratch walk: holding database close after the normal deadline was armed')
+          await new Promise((done) => setTimeout(done, 30_000))
+        }
         await run()
         if (closesDatabase) databaseClosed = true
       } catch (error) {

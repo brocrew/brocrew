@@ -1,0 +1,38 @@
+name: Built-app quit deadline walk
+
+on:
+  push:
+    branches: [scratch/2072-quit-deadline-walk]
+
+permissions:
+  contents: read
+
+jobs:
+  walk:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile ${{ runner.os == 'Windows' && '--config.package-import-method=copy' || '' }}
+      - run: pnpm --filter @brobot2/desktop build
+      - name: Walk ordinary quit and the two deadline paths
+        env:
+          SCRATCH_EVIDENCE: ${{ runner.temp }}/quit-deadline-evidence
+        run: node scripts/scratch/quit-deadline-walk.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quit-deadline-${{ matrix.os }}
+          path: ${{ runner.temp }}/quit-deadline-evidence
+          retention-days: 7
