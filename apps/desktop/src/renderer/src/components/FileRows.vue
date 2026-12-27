@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { QuestionFiles } from '../../../shared/question-contracts'
 import type { PathsHere } from '../composables/useMessagePaths'
 import { clockTime } from '../../../shared/clock'
@@ -138,11 +138,33 @@ const FAILURE_SAYS: Readonly<Record<ShownFailure, string>> = {
   'server-unavailable': 'Server unavailable.',
   failed: "Couldn't open this file.",
 }
-/** A failed press is made again: the one that opens, or the folder for a file that has none. */
-function again(file: ShownFile, event: MouseEvent): void {
-  if (openSays(file) === null) emit('revealDocument', shownKey(file))
-  else emit('openDocument', shownKey(file), event.currentTarget as HTMLElement)
+/** The shown file pressed last: its presses give way to why it led nowhere. */
+let pressed: HTMLElement | null = null
+function openShown(file: ShownFile, event: MouseEvent): void {
+  pressed = event.currentTarget as HTMLElement
+  emit('openDocument', shownKey(file), pressed)
 }
+function revealShown(file: ShownFile, event: MouseEvent): void {
+  pressed = event.currentTarget as HTMLElement
+  emit('revealDocument', shownKey(file))
+}
+/** A failed press is made again: the one that opens, or the folder for a file that has none. */
+const again = (file: ShownFile, event: MouseEvent): void =>
+  openSays(file) === null ? revealShown(file, event) : openShown(file, event)
+// Found before the press is gone, so the keyboard, and what is read aloud, stay in its row.
+watch(
+  () => props.failures && [...props.failures],
+  () => {
+    const acts = pressed === document.activeElement ? pressed?.closest('.acts') : null
+    pressed = null
+    if (!acts) return
+    void nextTick(() => {
+      // Not once the viewer has opened over it and holds the keyboard.
+      if (document.activeElement === document.body)
+        acts.querySelector<HTMLElement>('button, .failed')?.focus()
+    })
+  },
+)
 
 const itemHook = computed(() => {
   if (props.collection === 'library') return 'library-file'
@@ -164,23 +186,22 @@ const itemHook = computed(() => {
       :data-hash="collection === 'library' && 'sha256' in file ? file.sha256 : undefined"
     >
       <div v-if="'document' in file" class="file-row shown" data-cy="shown-file">
-        <span class="glyph" aria-hidden="true">
-          <svg class="icon"><use :href="shownKind(file).glyph" /></svg>
-          {{ shownKind(file).word }}
+        <span class="what">
+          <span class="glyph" aria-hidden="true">
+            <svg class="icon"><use :href="shownKind(file).glyph" /></svg>
+            {{ shownKind(file).word }}
+          </span>
+          <!-- The title does what the first press on the right does, so the keyboard stops once. -->
+          <component
+            :is="openSays(file) ? 'button' : 'span'"
+            v-bind="openSays(file) ? { type: 'button', tabindex: -1 } : {}"
+            class="title"
+            :title="file.title"
+            @click="openSays(file) && openShown(file, $event)"
+            >{{ file.title }}</component
+          >
         </span>
-        <!-- The title does what the first press beside it does, so the keyboard stops there once. -->
-        <component
-          :is="openSays(file) ? 'button' : 'span'"
-          v-bind="openSays(file) ? { type: 'button', tabindex: -1 } : {}"
-          class="title"
-          :title="file.title"
-          @click="
-            openSays(file) &&
-            emit('openDocument', shownKey(file), $event.currentTarget as HTMLElement)
-          "
-          >{{ file.title }}</component
-        >
-        <template v-if="shownSays(file)">
+        <span v-if="shownSays(file)" class="what">
           <span class="mark" data-cy="shown-file-mark">{{ shownSays(file)!.mark }}</span>
           <span
             v-if="shownSays(file)!.words"
@@ -189,16 +210,27 @@ const itemHook = computed(() => {
             data-cy="shown-file-words"
             >{{ shownSays(file)!.words }}</span
           >
-        </template>
+        </span>
         <span class="acts">
-          <span v-if="failureOf(file)" class="failed" role="status" data-cy="shown-file-failed">{{
-            FAILURE_SAYS[failureOf(file)!]
-          }}</span>
+          <span
+            v-if="file.document !== null && documents?.opening.value === file.document"
+            class="failed"
+            role="status"
+            data-cy="shown-file-opening"
+            >Opening…</span
+          >
+          <span
+            v-else-if="failureOf(file)"
+            class="failed"
+            tabindex="-1"
+            data-cy="shown-file-failed"
+            >{{ FAILURE_SAYS[failureOf(file)!] }}</span
+          >
           <button
             v-if="failureOf(file) && failureOf(file) !== 'gone'"
             type="button"
             data-cy="shown-file-again"
-            :aria-label="`Try again: ${file.title}`"
+            :aria-label="`${FAILURE_SAYS[failureOf(file)!]} Try again: ${file.title}`"
             @click="again(file, $event)"
           >
             Try again
@@ -221,7 +253,7 @@ const itemHook = computed(() => {
               type="button"
               data-cy="shown-file-open"
               :aria-label="`${openSays(file)}: ${file.title}`"
-              @click="emit('openDocument', shownKey(file), $event.currentTarget as HTMLElement)"
+              @click="openShown(file, $event)"
             >
               <svg class="icon">
                 <use :href="file.opens === 'browser' ? '#i-open' : '#i-eye'" />
@@ -233,7 +265,7 @@ const itemHook = computed(() => {
               type="button"
               data-cy="shown-file-reveal"
               :aria-label="`${folderSays(file)}: ${file.title}`"
-              @click="emit('revealDocument', shownKey(file))"
+              @click="revealShown(file, $event)"
             >
               <svg class="icon"><use href="#i-folder" /></svg>
               {{ folderSays(file) }}
@@ -287,7 +319,14 @@ const itemHook = computed(() => {
           <span v-if="file.about" class="meta file-about">{{ file.about }}</span>
           <span class="meta file-meta">{{ documentMeta(file) }}</span>
           <span
-            v-if="documents?.refused.value?.id === file.id"
+            v-if="documents?.opening.value === file.id"
+            class="meta"
+            role="status"
+            data-cy="document-opening"
+            >Opening…</span
+          >
+          <span
+            v-else-if="documents?.refused.value?.id === file.id"
             class="meta file-refused"
             role="status"
             >{{ documents.refused.value.why }}</span
@@ -471,9 +510,15 @@ const itemHook = computed(() => {
   gap: 0 var(--space-3);
 }
 
-.shown > .title {
+.what {
+  display: flex;
+  min-width: 0;
   max-width: 100%;
-  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.what > .title {
   padding: 0;
   border: 0;
   background: none;
@@ -483,11 +528,11 @@ const itemHook = computed(() => {
   text-align: left;
 }
 
-.shown > button.title {
+.what > button.title {
   cursor: pointer;
 }
 
-.shown > button.title:hover {
+.what > button.title:hover {
   color: var(--accent-text-soft);
 }
 
@@ -524,6 +569,7 @@ const itemHook = computed(() => {
   align-items: center;
   padding: var(--space-1) var(--space-4);
   border: 0;
+  border-radius: 0;
   background: none;
   color: var(--accent-text-soft);
   cursor: pointer;
