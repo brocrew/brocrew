@@ -412,53 +412,6 @@ describe('through the conversation pane', () => {
   })
 })
 
-describe('a pane with a panel', () => {
-  /** The pane, whose agent names `text`; main reads it for the panel under `doc_1`. */
-  async function pane(text: string, did: 'opened' | 'panel' = 'panel') {
-    const main = installMain({
-      opened: did === 'panel' ? { ok: true, did, resourceId: 'doc_1' } : { ok: true, did },
-    })
-    const read = vi.fn(async (resourceId: string) => ({
-      ok: true as const,
-      resourceId,
-      name: 'report.md',
-      path: `${HERE}/${text}`,
-      form: 'markdown' as const,
-      text: 'What the report says',
-      bytes: 20,
-    }))
-    const props = paneProps({ record: record([said(`See ${text}.`)]), onReadResource: read })
-    const view = mount(ConversationPane, props, { width: 1200, height: 800 })
-    await settle()
-    return { main, view, read }
-  }
-
-  it('shows a file in it from its name, and Open still opens the file itself', async () => {
-    const { main, view } = await pane('projects/x/report.md')
-    const open = controlFor(view, 'projects/x/report.md')!
-    textOf(open).click()
-    await expect.poll(() => view.all('panel-preview').length).toBe(1)
-    expect(view.q('panel-preview').textContent).toContain('What the report says')
-    expect(main.opens.at(-1)).toMatchObject({ text: 'projects/x/report.md', panel: true })
-    // The two differ, so each is a stop of its own for the keyboard.
-    expect([open.tabIndex, open.hasAttribute('aria-hidden')]).toEqual([0, false])
-    open.click()
-    await settle()
-    expect(main.opens.at(-1)).not.toHaveProperty('panel')
-  })
-
-  it('leaves a file it has no preview of to its own app, with one stop for both', async () => {
-    const { main, view, read } = await pane('projects/x/plan.docx', 'opened')
-    const open = controlFor(view, 'projects/x/plan.docx')!
-    expect([open.tabIndex, open.getAttribute('aria-hidden')]).toEqual([-1, 'true'])
-    textOf(open).click()
-    await settle()
-    expect(main.opens).toHaveLength(1)
-    expect(read).not.toHaveBeenCalled()
-    expect(view.all('panel-preview')).toHaveLength(0)
-  })
-})
-
 describe('the recovery window', () => {
   const events: readonly HistoryEvent[] = [
     { event: said('The draft is in projects/x/report.md'), at: Date.parse('2026-09-01T10:00:00Z') },

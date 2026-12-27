@@ -45,7 +45,10 @@ async function shown(pressed: OpenMessagePathResult) {
       const paths = useClientMessagePaths(
         () => 'sess_1',
         () => true,
-        { away: () => away.value, panel: () => (id) => void opened.push(id) },
+        {
+          away: () => away.value,
+          panel: () => ({ open: (id) => opened.push(id), inSight: () => true }),
+        },
       )
       return () => h(TranscriptView, { items, who: 'BroBot', paths: paths.value })
     },
