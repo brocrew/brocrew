@@ -5,7 +5,7 @@ import type { DocumentOpens, DocumentShownEvent } from '../../../shared/person-d
 export type ShownFile = Omit<DocumentShownEvent, 'type'>
 
 /** Why a press on a shown file led nowhere. */
-export type ShownFailure = 'gone' | 'server-unavailable' | 'failed'
+export type ShownFailure = 'gone' | 'server-unavailable' | 'not-readable-there' | 'failed'
 
 /** What a press needs to know of a file, from an answer or from a list. */
 interface OpensHere {
@@ -17,8 +17,13 @@ interface OpensHere {
 export const SHOWN_FAILURE_SAYS: Readonly<Record<ShownFailure, string>> = {
   gone: 'File not found. Ask the agent.',
   'server-unavailable': 'Server unavailable.',
+  'not-readable-there': "Couldn't read this file on its server. Ask the agent.",
   failed: "Couldn't open this file.",
 }
+
+/** Whether only the agent can help: pressing again would lead nowhere. */
+export const isForTheAgent = (failure: ShownFailure): boolean =>
+  failure === 'gone' || failure === 'not-readable-there'
 
 /** What a conversation can do with the files shown in it. */
 export interface ShownFilesHere {

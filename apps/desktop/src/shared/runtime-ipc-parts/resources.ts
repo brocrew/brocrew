@@ -93,12 +93,12 @@ export type ResourceReading =
   | DocumentNotRead
 
 /**
- * Why a document in the person's Files could not be opened: no file is there now, or its server
- * could not be reached (`why`, as ssh said it).
+ * Why a document in the person's Files could not be opened: no file is there now, its server
+ * could not be reached (`why`, as ssh said it), or its server does not let it be read.
  */
 type DocumentNotRead = {
   ok: false
-  reason: 'gone' | 'server-unavailable'
+  reason: 'gone' | 'server-unavailable' | 'not-readable-there'
   why?: string
 }
 

@@ -598,7 +598,10 @@ echo look`,
     chmodSync(good, 0o000)
     // The superuser may read it all the same.
     if (process.getuid?.() !== 0)
-      expect(await documents.read(await theFirst())).toEqual({ ok: false, reason: 'unreadable' })
+      expect(await documents.read(await theFirst())).toEqual({
+        ok: false,
+        reason: 'not-readable-there',
+      })
   })
 
   it('bring only the start of one that is too large, here and there', async () => {

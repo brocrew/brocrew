@@ -1,7 +1,12 @@
 import { onMounted, onUnmounted, provide, reactive, ref, type Ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import type { ResourceReader, ResourceRevealer } from '../lib/opening-a-document'
-import { SHOWN_FILES, type ShownFailure, type ShownFilesHere } from '../lib/shown-files'
+import {
+  isForTheAgent,
+  SHOWN_FILES,
+  type ShownFailure,
+  type ShownFilesHere,
+} from '../lib/shown-files'
 import { usePersonDocuments } from './usePersonDocuments'
 
 /** Gives a conversation's answers and lists what a press on a file an agent showed does. */
@@ -40,9 +45,9 @@ export function provideShownFiles(
     return said === undefined || said.ok ? null : said.reason === 'gone' ? 'gone' : 'failed'
   }
 
-  // Back from the file manager, where a missing file may have been put in its place again.
+  // Back in the app: a missing file may have been put in its place again, or may be read by now.
   const lookAgain = (): void => {
-    for (const [id, failure] of failures) if (failure === 'gone') failures.delete(id)
+    for (const [id, failure] of failures) if (isForTheAgent(failure)) failures.delete(id)
   }
   onMounted(() => window.addEventListener('focus', lookAgain))
   onUnmounted(() => window.removeEventListener('focus', lookAgain))
