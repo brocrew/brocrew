@@ -450,7 +450,9 @@
 .compact:where(:not(.touch)) .composer > textarea {
   --pad-block: var(--space-4);
   min-height: var(--space-20);
-  padding-inline: var(--space-4);
+  /* Keep the inset outside the scrollport so only complete lines show at its limit. */
+  padding: 0 var(--space-4);
+  border-block: var(--pad-block) solid transparent;
   flex: 9999 1 calc(50% - var(--space-4) / 2);
 }
 
