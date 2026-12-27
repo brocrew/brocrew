@@ -1,0 +1,23 @@
+name: Restart focused
+on:
+  push:
+    branches: [resume-after-close]
+permissions:
+  contents: read
+jobs:
+  restart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run --project desktop apps/desktop/test/an-opencode-turn-goes-on-after-the-app-closes.test.ts --maxWorkers=1 --reporter=verbose
