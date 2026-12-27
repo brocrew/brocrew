@@ -1,17 +1,17 @@
 import { constants } from 'node:fs'
 import { lstat, open, realpath, stat } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 
-/** A file as it stands: its full path, and what it is now. */
+/** A file or folder as it stands: its full path, a folder's with a separator at its end. */
 export interface Standing {
   readonly path: string
   readonly updatedAt: number
   readonly bytes: number
 }
 
-/** `gone`: nothing is there. `folder`: something else than a file is. `why`: it could not be looked at, which does not say that it is gone. */
-export type Looked = Standing | 'gone' | 'folder' | { readonly why: string }
+/** `gone`: neither is there. `why`: it could not be looked at, which does not say that it is gone. */
+export type Looked = Standing | 'gone' | { readonly why: string }
 
 export const isStanding = (found: Looked): found is Standing =>
   typeof found === 'object' && 'path' in found
@@ -43,8 +43,13 @@ async function fullPathOf(path: string): Promise<string> {
 async function look(path: string): Promise<Looked> {
   try {
     const found = await stat(path)
-    if (!found.isFile()) return 'folder'
-    return { path: await fullPathOf(path), updatedAt: found.mtimeMs, bytes: found.size }
+    if (!found.isFile() && !found.isDirectory()) return 'gone'
+    const full = await fullPathOf(path)
+    return {
+      path: found.isDirectory() && !full.endsWith(sep) ? full + sep : full,
+      updatedAt: found.mtimeMs,
+      bytes: found.size,
+    }
   } catch (error) {
     return notThere(error)
   }
@@ -55,6 +60,7 @@ export const documentsHere: DocumentPlace = {
   async read(path, most) {
     const found = await look(path)
     if (!isStanding(found)) return found
+    if (found.path.endsWith(sep)) return 'gone'
     try {
       const file = await open(path, constants.O_RDONLY)
       try {
