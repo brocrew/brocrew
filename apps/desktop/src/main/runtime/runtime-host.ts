@@ -928,7 +928,7 @@ export class RuntimeHost implements LiveHost {
   private readonly windowIncidentReads = this.windowReading.incidents
   private readonly windowReads = this.windowReading.cache
 
-  private readonly locationAccess: LocationAccess
+  readonly locationAccess: LocationAccess
   private readonly workReads: WorkReads
   private readonly giveWorkRunner: GiveWork
   private readonly schedulePlanning: SchedulePlanning

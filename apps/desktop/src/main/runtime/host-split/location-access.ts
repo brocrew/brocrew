@@ -62,7 +62,7 @@ export class LocationAccess {
   ) {}
 
   /** The files of the server a conversation runs on. */
-  private filesThere(sessionId: string): ServerFiles | null {
+  filesThere(sessionId: string): ServerFiles | null {
     const connection = this.deps.store.connectionOf(sessionId)
     const cwd = this.liveSession(sessionId)?.cwd ?? this.deps.store.find(sessionId)?.cwd
     if (connection == null || !cwd) return null
