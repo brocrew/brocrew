@@ -1,6 +1,6 @@
-import { Worker } from 'node:worker_threads'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
-import { PastWorkSearchReader } from '../src/main/database/past-work-search-reader'
 import type { TranscriptRead } from '../src/shared/last-exchange'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 import { world } from './profile-past-work-search-fixtures'
@@ -55,7 +55,7 @@ it('keeps the old pages and counts for sender, piece and search filters', () => 
   }
 })
 
-it('answers a long filtered transcript in the real reader with a 64 MiB old-generation heap', async () => {
+it('answers a long filtered transcript in the real reader within the heap budget', async () => {
   const { db, directory, file, create } = world()
   create(session)
   const turns = 12_000
@@ -74,17 +74,22 @@ it('answers a long filtered transcript in the real reader with a 64 MiB old-gene
     directory,
     'transcript-reader.cjs',
   )
-  const worker = new Worker(bundle, {
-    workerData: { file },
-    resourceLimits: { maxOldGenerationSizeMb: 64 },
+  // V8 can terminate a capped worker during a native call. A native abort must only
+  // fail this test, so the worker belongs to a separate process.
+  const child = await bundleAWorker(
+    'test/fixtures/filtered-transcript.child.ts',
+    directory,
+    'transcript-check.cjs',
+  )
+  const query: TranscriptRead = { back: 2, search: null, from }
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [child, bundle, file, session, JSON.stringify(query)],
+    { timeout: 25_000, killSignal: 'SIGKILL' },
+  )
+  expect(JSON.parse(stdout)).toEqual({
+    matched: turns,
+    older: true,
+    ordinals: [turns - 2, turns - 1],
   })
-  const reader = new PastWorkSearchReader(() => worker)
-  try {
-    const page = await reader.readTranscript(session, { back: 2, search: null, from })
-    expect(page.matched).toBe(turns)
-    expect(page.older).toBe(true)
-    expect(page.turns.map((turn) => turn.at)).toEqual([turns - 2, turns - 1])
-  } finally {
-    await reader.close()
-  }
 }, 30_000)
