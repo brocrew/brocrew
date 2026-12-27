@@ -22,7 +22,7 @@ const SAY =
 const NOT_ALLOWED = 'Permission denied'
 
 function heard(line: string | undefined): Looked {
-  const file = /^f (\d+) (\d+) (.+)$/.exec(line ?? '')
+  const file = /^f (-?\d+) (\d+) (.+)$/.exec(line ?? '')
   if (file !== null)
     return {
       updatedAt: Number(file[1]) * 1000,
@@ -32,7 +32,9 @@ function heard(line: string | undefined): Looked {
   if (line === 'g') return 'gone'
   if (line === 'd') return 'folder'
   if (line === 'n') return { why: NOT_ALLOWED }
-  throw new Error('The server did not answer.')
+  if (!line) throw new Error('The server did not answer.')
+  // Such as a file that was replaced while it was looked at.
+  return { why: 'It could not be looked at just now.' }
 }
 
 /** A line break would answer for the next path. */
