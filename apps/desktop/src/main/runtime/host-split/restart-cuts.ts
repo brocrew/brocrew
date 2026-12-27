@@ -42,9 +42,9 @@ type RestartCutsDeps = Pick<RuntimeHostDeps, 'store' | 'turnsTheAppCut'>
 
 /** What RestartCuts reaches in RuntimeHost, each read only when called. */
 interface RestartCutsHost {
-  personQueueMoved(): void
   aProgramsWakeComes(conversation: string, noticeId: string | undefined): boolean
   askItsGiversAgain(conversation: string): void
+  continuationLife(): ReadonlyMap<string, HostedSession>
   continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   writeIntoItsLedger: LedgerWrites['writeIntoItsLedger']
@@ -52,6 +52,7 @@ interface RestartCutsHost {
   forgetTheAccountsOf(gone: ReadonlySet<string>): void
   keptStopped(sessionId: string): boolean
   notContinued(conversation: string, why: NotContinuedBecause): void
+  personQueueMoved(): void
   /** Reads the provider limits for the hold; undefined when the read failed. */
   readTheWalls(now: number): LedgerWalk<ProviderLimitSeen> | undefined
   releaseTheFirstBatch(conversation: string): void
@@ -88,6 +89,8 @@ interface RestartCutsHost {
   sparedAtTheLaunch(): Map<string, string>
   startComingAfterTheRestart(): Set<string>
   startsInFlight(): Map<string, Promise<string>>
+  startupAwaitingActivation(): boolean
+  upSince(): number
   watchingTheCut(): Map<string, RuntimeEventSink>
 }
 
@@ -212,15 +215,15 @@ export class RestartCuts {
     )
   }
 
-  /** A quit's interruption waits on the app while the turn that drove it is queued to resume. */
+  /** A quit's interruption waits on the app while the turn that drove it is due to resume. */
   resumesTheInterruptedPiece(owner: string, piece: string, stalledAt: number | null): boolean {
-    if (!this.host.cutsAreReadable() || !this.host.startComingAfterTheRestart().has(owner))
-      return false
+    if (!this.host.cutsAreReadable()) return false
     const cut = this.host.cutsKept().cuts[owner]
     if (cut?.kind !== 'quit' || isFinal(cut.state) || stalledAt === null || stalledAt < cut.cutAt)
       return false
     try {
       return (
+        this.isResumingCut(owner, cut) &&
         this.deps.store.theNewestTurn(owner) === cut.turn &&
         this.deps.store.reconciliationDrivenByTurn(owner, cut.turn).includes(piece)
       )
@@ -228,6 +231,46 @@ export class RestartCuts {
       // Without the turn's evidence, leave the work visible.
       return false
     }
+  }
+
+  private isResumingCut(owner: string, cut: CutRecord): boolean {
+    if (cut.state === 'queued') {
+      const slot = this.host.slots().get(owner)
+      const session = this.host.continuationLife().get(owner)
+      return (
+        session !== undefined &&
+        slot?.phase === 'live' &&
+        slot.session === session &&
+        session.liveness.current.state !== 'disconnected' &&
+        session.mailbox.some(
+          (message) =>
+            message.id === cut.noticeId &&
+            message.continuationSendFailed !== true &&
+            message.retryAfterUsageRefusal === undefined,
+        )
+      )
+    }
+    if (this.host.startComingAfterTheRestart().has(owner)) return true
+    // The first queue read can precede startup activation. Use the same eligibility decision
+    // as the repair, and only while the startup plan can still be registered.
+    return (
+      cut.state === 'pending' &&
+      this.host.startupAwaitingActivation() &&
+      !this.host.archived().has(owner) &&
+      !this.host.keptStopped(owner) &&
+      (this.host.runsOrStartsHere(owner) || this.host.startable(owner) !== null) &&
+      this.pendingVerdict(owner, cut, this.host.upSince()).continues
+    )
+  }
+
+  private pendingVerdict(conversation: string, record: CutRecord, launchedAt: number) {
+    return pendingCutVerdict({
+      record,
+      launchedAt,
+      turn: () => this.deps.store.howATurnEnded(conversation, record.turn),
+      newestTurn: () => this.deps.store.theNewestTurn(conversation),
+      service: this.host.cutTurnContinuations().serviceFacts(conversation),
+    })
   }
 
   whatACrashLeftRunning(elsewhere: ReadonlySet<string>): readonly LeftRunning[] {
@@ -364,13 +407,7 @@ export class RestartCuts {
       for (const [conversation, record] of Object.entries(cuts)) {
         if (owners !== undefined && !owners.has(conversation)) continue
         if (record.state !== 'pending') continue
-        const verdict = pendingCutVerdict({
-          record,
-          launchedAt,
-          turn: () => this.deps.store.howATurnEnded(conversation, record.turn),
-          newestTurn: () => this.deps.store.theNewestTurn(conversation),
-          service: this.host.cutTurnContinuations().serviceFacts(conversation),
-        })
+        const verdict = this.pendingVerdict(conversation, record, launchedAt)
         if (!verdict.continues) {
           end(conversation, verdict.ended)
           continue
