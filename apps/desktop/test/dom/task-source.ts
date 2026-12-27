@@ -21,7 +21,8 @@ let revision = 0
 /**
  * The panel's tasks as the app reads them, by its own reader, over what a test put in
  * `screenFacts().reading`: so which task is current, and what is counted, is never a fixture's
- * choice. A read stays under way until the test supplies a reading for that conversation.
+ * choice. A read stays under way until the test supplies a reading for that conversation: here the
+ * tasks and the names around them land together, where the app reads them apart.
  */
 export function taskSource(about: {
   readonly named?: WorkThatNamesIt | null | undefined
