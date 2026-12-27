@@ -22,7 +22,7 @@ import type { ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import { platformHere } from './this-computer'
 
 const ASKS_FIRST = 'Asks before acting.'
-const ASKS_OUTSIDE = 'Works in this folder without asking. Asks before most changes outside it.'
+const ASKS_OUTSIDE = 'Edits this folder without asking. Asks before most other changes.'
 
 const PLACES = { mac: 'a Mac', windows: 'Windows', server: 'a Linux server' } as const
 

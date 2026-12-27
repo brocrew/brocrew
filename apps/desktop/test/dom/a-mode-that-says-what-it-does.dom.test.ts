@@ -188,7 +188,7 @@ describe('§2 · wherever a session in that mode appears — the mark NAMES it a
     Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
     const codex = header(SESSION({ provider: 'codex', approvalMode: 'ask' }))
     expect(codex.q('session-approval-indicator').title).toBe(
-      'Works in this folder without asking. Asks before most changes outside it. Change it in Agent.',
+      'Edits this folder without asking. Asks before most other changes. Change it in Agent.',
     )
     codex.unmount()
     if (mac) Object.defineProperty(navigator, 'platform', mac)

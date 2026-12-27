@@ -5,7 +5,7 @@ import { askMeans, askMeansByDefault } from '../src/renderer/src/lib/approval-mo
 const MAC = 'MacIntel'
 const WINDOWS = 'Win32'
 const FIRST = 'Asks before acting.'
-const OUTSIDE = 'Works in this folder without asking. Asks before most changes outside it.'
+const OUTSIDE = 'Edits this folder without asking. Asks before most other changes.'
 
 afterEach(() => vi.unstubAllGlobals())
 
