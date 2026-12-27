@@ -71,7 +71,8 @@ const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopAction
 
 const emit = defineEmits<ConversationPaneEmits>()
 
-const { paneBody, fit, belowHeader } = useDrawerFit()
+const away = () => props.record.meta?.liveness.state === 'disconnected'
+const { paneBody, fit, belowHeader } = useDrawerFit(away)
 
 const errorWords = computed(() => recordFailureWords(props.record))
 
@@ -320,7 +321,7 @@ const messagePaths = useClientMessagePaths(
   () => props.record.sessionId,
   () => props.desktopActions !== false,
   {
-    away: () => props.record.meta?.liveness.state === 'disconnected',
+    away,
     open: (resourceId) => void openResource(resourceId),
   },
 )
