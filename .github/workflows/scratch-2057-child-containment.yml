@@ -1,0 +1,60 @@
+name: Filtered transcript child containment
+
+on:
+  push:
+    branches: [scratch/2057-child-containment]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.24.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Compare the same isolated test on both readers
+        shell: bash
+        env:
+          NO_COLOR: '1'
+          FORCE_COLOR: '0'
+        run: |
+          ulimit -c 0
+          mkdir -p "$HOME/.claude" "$HOME/.codex" receipts
+          git rev-parse HEAD HEAD^ > receipts/source.txt
+          node --version >> receipts/source.txt
+          test_file=apps/desktop/test/filtered-transcripts-keep-their-answers.test.ts
+          reader_file=apps/desktop/src/main/db/session-store-parts/questions-and-transcripts.ts
+          check() {
+            pnpm exec vitest run --project desktop "$test_file" --maxWorkers=1
+          }
+          for i in 1 2 3; do
+            check 2>&1 | tee "receipts/streaming-$i.log"
+            grep -Eq 'Tests +2 passed' "receipts/streaming-$i.log"
+          done
+          git show "0d5214a559faff84f6aa166be4a88819a9d9e008:$reader_file" > "$reader_file"
+          for i in 1 2 3; do
+            log="receipts/former-$i.log"
+            if check > "$log" 2>&1; then cat "$log"; exit 1; fi
+            cat "$log"
+            grep -Eq 'Tests +1 failed \| 1 passed' "$log"
+            grep -Fq 'transcript-check.cjs' "$log"
+            if grep -Fq 'Worker exited unexpectedly' "$log"; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: child-containment
+          path: receipts/
+          retention-days: 7
