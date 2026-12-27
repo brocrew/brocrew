@@ -63,6 +63,7 @@ import type {
 import type { SkillsReply, SkillsRequest } from '../skills-window'
 import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-contracts'
 import type { ForestListed, ForestNodesPage, ForestReading, ForestScope } from '../the-whole-forest'
+import type { WorkUnder, WorkUnderAsked } from '../work-under'
 import type { WhatIsBeingDone } from '../what-is-being-done'
 import type { WhatTheModelGot, WhatThisAgentWasGiven } from '../what-this-agent-was-given'
 import type { HeldMessage, HeldMessageFate } from '../held-messages'
@@ -276,6 +277,8 @@ export interface RuntimeBridge extends ProviderBridge {
   forestReading(scope: ForestScope): Promise<ForestReading>
   /** Nodes for up to `FOREST_PAGE` of a reading's `unfolded` conversations. */
   forestNodes(reading: ForestListed, conversations: readonly string[]): Promise<ForestNodesPage>
+  /** One page of the pieces given straight under a piece, with the counts of the whole level. */
+  workUnder(asked: WorkUnderAsked): Promise<WorkUnder>
   /**
    * Memory of each running conversation's provider process, by pid, measured when asked;
    * a conversation with no figure is left out.
