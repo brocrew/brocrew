@@ -5,14 +5,19 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck', sha: '9d91aacde3dd1d028f99dbeda82bcd0dbb3398b3' }, { do: 'pnpm run lint', sha: '9d91aacde3dd1d028f99dbeda82bcd0dbb3398b3' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-persons-documents.dom.test.ts', sha: '9d91aacde3dd1d028f99dbeda82bcd0dbb3398b3', dom: 1 }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/the-persons-documents.dom.test.ts', sha: 'b57e5b6a56d1a17fa6b27f706f1b11671c90bb5a', dom: 1 } ] } }
+    env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '${{ matrix.sha }}', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '9d91aacde3dd1d028f99dbeda82bcd0dbb3398b3', fetch-depth: 0 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
-      - run: pnpm install --frozen-lockfile 2>&1 | tail -2
-      - if: matrix.dom
-        run: pnpm run setup:browser 2>&1 | tail -2
-      - run: echo "AT ${{ matrix.sha }}"; ${{ matrix.do }}
+      - run: |
+          pnpm install --frozen-lockfile 2>&1 | tail -2
+          for plugin in plugins/*/; do if [ -f "$plugin/package-lock.json" ]; then npm ci --ignore-scripts --no-audit --no-fund --prefix "$plugin" 2>&1 | tail -1; fi; done
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/code-health 2>&1 | tail -1
+      - run: node --test scripts/code-health/gate.test.mjs 2>&1 | tail -30; exit ${PIPESTATUS[0]}
+        shell: bash
+      - if: always()
+        run: node scripts/code-health/gate.mjs --clone-base ab6b745878bec8d3b9dc7be9ca376302dbfd6507 --out "$RUNNER_TEMP/health"; s=$?; sed 's/^/HEALTH /' "$RUNNER_TEMP/health/report.md" | head -80; exit $s
+        shell: bash {0}
