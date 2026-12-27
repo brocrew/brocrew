@@ -196,6 +196,7 @@ export class ServiceStarts {
       toProfile,
       text,
       this.theReceiverOf(to, facts),
+      facts.sentFileSuffix,
     )
     return { to, kept, noteSending }
   }

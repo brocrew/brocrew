@@ -802,6 +802,7 @@ export class QueuedDeliveries {
           toProfile,
           text,
           receiver,
+          facts.sentFileSuffix,
         )?.('sent')
       }
       return { outcome: 'sent' }
@@ -837,6 +838,7 @@ export class QueuedDeliveries {
         toProfile,
         text,
         receiver,
+        facts.sentFileSuffix,
       )?.('queued')
     }
     this.host.publishStateIfChanged(session)
