@@ -20,6 +20,7 @@ import { useConnectionKinds } from './useConnectionKinds'
 import { runsOnSignIn, takesAKey } from '../lib/connection-kinds'
 import type { ConnectionView } from '../../../shared/connection-views'
 import { useProviderUsage } from './useProviderUsage'
+import { useKeptOnThePreviousAccount } from './useKeptOnThePreviousAccount'
 import { useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
 
 /**
@@ -65,6 +66,8 @@ export interface ConnectionUsage {
   /** Every agent open on it. */
   readonly agents: readonly RunningConversation[]
   readonly working: readonly RunningConversation[]
+  /** Those of them that their background work keeps on the account its login had before. */
+  readonly onThePreviousAccount: ReadonlySet<string>
   /** All of it in words, for a hover and an accessible name. */
   readonly words: string
 }
@@ -98,6 +101,10 @@ function usedWords(reading: ProviderUsageReading | null, now: number): string {
   return amount.startsWith('was ') ? amount : `${amount} used`
 }
 
+/** "3 still on the previous account", where a card or a button has no room for the whole line. */
+export const stillOnThePreviousAccount = (count: number): string =>
+  `${String(count)} still on the previous account`
+
 export type { UsageTotals }
 
 export function useConnectionUsage(
@@ -108,6 +115,7 @@ export function useConnectionUsage(
 ) {
   const nameOf = (provider: Provider): string => usageProviderName(provider, names?.(), 'Provider')
   const usage = useProviderUsage()
+  const kept = useKeptOnThePreviousAccount()
   const cast = useWhoCalledWhom()
   const kinds = useConnectionKinds()
   const minute = useMinuteClock()
@@ -179,6 +187,9 @@ export function useConnectionUsage(
             )[0] ?? null
           const agents = theirs.filter((row) => (row.connectionId ?? null) === connectionId)
           const working = agents.filter((agent) => isWorking(agent.state))
+          const onThePreviousAccount = new Set(
+            kept.value?.find((one) => one.connectionId === connectionId)?.conversations,
+          )
           const label = `${nameOf(provider)} · ${connectionName}`
           const saying =
             kind === 'API key' || unmetered
@@ -206,8 +217,12 @@ export function useConnectionUsage(
             tightest,
             agents,
             working,
+            onThePreviousAccount,
             words: [
               `${label}: ${workingWords(working.length)}`,
+              ...(onThePreviousAccount.size === 0
+                ? []
+                : [`${label}: ${stillOnThePreviousAccount(onThePreviousAccount.size)}`]),
               ...(atItsLimit === null ? [] : [`${label}: ${atItsLimit}`]),
               ...saying,
             ].join('. '),

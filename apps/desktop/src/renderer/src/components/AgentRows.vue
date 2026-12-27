@@ -14,6 +14,8 @@ const props = defineProps<{
   heading: string
   /** What the line says when there is none. */
   none: string
+  /** Those kept on the account their login had before. */
+  onThePreviousAccount?: ReadonlySet<string> | undefined
 }>()
 const emit = defineEmits<{ open: [conversation: string] }>()
 
@@ -69,6 +71,9 @@ const rows = computed(() =>
     >
       <span class="who">
         <strong>{{ row.who }}</strong> <code v-if="row.label">{{ row.label }}</code>
+        <span v-if="props.onThePreviousAccount?.has(row.sessionId)" class="previous-account">
+          previous account
+        </span>
         <span v-if="row.standing" class="standing">{{ ` ${row.standing}` }}</span>
       </span>
       <code>{{ row.model ?? '—' }}</code>
@@ -110,6 +115,10 @@ const rows = computed(() =>
 
 button.row:hover:enabled {
   background: var(--wash-4);
+}
+
+.previous-account {
+  color: var(--waiting);
 }
 
 .standing {
