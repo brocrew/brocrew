@@ -38,38 +38,38 @@ try {
   const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   const rows = page.locator('[data-cy=transcript] .entry')
   const results = []
-  for (const size of [500, 2000, 5000]) {
-    const start = size - 20
-    await page.evaluate(n => window.seedTranscript(n), start)
-    await rows.first().waitFor()
-    if (await rows.count() !== start) throw new Error('Expected ' + start + ' initial rows, got ' + await rows.count())
-    await page.evaluate(() => document.fonts.ready)
-    await page.waitForTimeout(300)
-    await cdp.send('Profiler.enable')
-    await cdp.send('Profiler.setSamplingInterval', { interval: 500 })
-    await cdp.send('Profiler.start')
-    const samples = []
-    for (let index = 0; index < 20; index++) {
-      const idleStart = await metrics()
-      await frames()
-      const before = await metrics()
-      await page.evaluate(() => window.addTranscriptLine())
-      await frames()
-      const after = await metrics()
-      samples.push({
-        beforeRows: start + index,
-        taskMs: (after.TaskDuration - before.TaskDuration) * 1000,
-        idleTaskMs: (before.TaskDuration - idleStart.TaskDuration) * 1000,
-        scriptMs: (after.ScriptDuration - before.ScriptDuration) * 1000,
-        layoutMs: (after.LayoutDuration - before.LayoutDuration) * 1000,
-      })
+  for (const size of [1000, 2000, 5000]) {
+    for (const kind of ['append', 'delta', 'tool']) {
+      const initial = size - 24
+      const expected = initial + (kind === 'append' ? 0 : 1)
+      await page.evaluate(input => window.seedTranscript(input), { size: initial, kind })
+      await rows.first().waitFor()
+      if (await rows.count() !== expected) throw new Error('Expected ' + expected + ' initial rows, got ' + await rows.count())
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(300)
+      const samples = []
+      for (let index = 0; index < 20; index++) {
+        const idleStart = await metrics()
+        await frames()
+        const before = await metrics()
+        await page.evaluate(input => window.changeTranscript(input), { kind, index })
+        await frames()
+        const after = await metrics()
+        samples.push({
+          beforeRows: expected + (kind === 'append' ? index : 0),
+          taskMs: (after.TaskDuration - before.TaskDuration) * 1000,
+          idleTaskMs: (before.TaskDuration - idleStart.TaskDuration) * 1000,
+          layoutMs: (after.LayoutDuration - before.LayoutDuration) * 1000,
+        })
+      }
+      const finalCount = expected + (kind === 'append' ? 20 : 0)
+      if (await rows.count() !== finalCount) throw new Error('Expected ' + finalCount + ' final rows, got ' + await rows.count())
+      if (kind === 'delta' && !(await rows.last().innerText()).includes('Report fragment 19.')) throw new Error('The last delta never rendered')
+      if (kind === 'tool' && !(await rows.last().innerText()).includes('Review the map')) throw new Error('The tool row never rendered')
+      const result = { size, kind, samples }
+      console.log(JSON.stringify(result))
+      results.push(result)
     }
-    const { profile } = await cdp.send('Profiler.stop')
-    await writeFile(`${out}/${size}.cpuprofile`, JSON.stringify(profile))
-    if (await rows.count() !== size) throw new Error('Expected ' + size + ' final rows, got ' + await rows.count())
-    const result = { size, samples }
-    console.log(JSON.stringify(result))
-    results.push(result)
   }
   await writeFile(`${out}/measurements.json`, JSON.stringify(results, null, 2))
 } finally {
