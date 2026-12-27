@@ -1,6 +1,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import type { ConversationTaskPageResult } from '../../../shared/conversation-task-page'
 import type { RuntimeBridge } from '../../../shared/runtime-ipc'
+import type { GoalDraft } from '../lib/drafts'
 import { readableError } from '../lib/session-record'
 
 export interface TaskPageSource {
@@ -8,6 +9,8 @@ export interface TaskPageSource {
   readonly readAll?: RuntimeBridge['readAllConversationTasks']
   /** A person's edit or delete of a conversation's current rules; absent where none can be made. */
   readonly setRules?: RuntimeBridge['setCurrentRules']
+  /** The rules a person has typed for a conversation and not saved. */
+  readonly goalDraft?: (conversation: string) => GoalDraft
   readonly revision: number
 }
 
