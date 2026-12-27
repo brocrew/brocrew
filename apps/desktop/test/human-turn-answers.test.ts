@@ -219,6 +219,63 @@ describe('human turns keep their own final answers', () => {
     expect(record.control.humanAnswers.latest?.final?.text).toBe('A outside page')
   })
 
+  it('keeps the last final answer while later questions wait for theirs', () => {
+    const answered = fold([human('Q1'), final('A1'), ended, human('Q2')])
+    expect(answered.humanAnswers.latest).toMatchObject({ prompt: 'Q2', final: null })
+    expect(answered.humanAnswers.lastFinal).toMatchObject({ prompt: 'Q1', final: { text: 'A1' } })
+    // A turn whose author isn't known takes no answer, and leaves the one there is.
+    applyEvent(answered, { type: 'user_turn', text: 'Who asks?' }, 2000, 4)
+    applyEvent(answered, final('Not for the person'), 2001, 5)
+    expect(answered.humanAnswers.latest).toBeNull()
+    expect(answered.humanAnswers.lastFinal).toMatchObject({ prompt: 'Q1', final: { text: 'A1' } })
+    applyEvent(answered, human('Q3'), 2002, 6)
+    applyEvent(answered, final('A3'), 2003, 7)
+    expect(answered.humanAnswers.lastFinal).toMatchObject({ prompt: 'Q3', final: { text: 'A3' } })
+  })
+
+  it('keeps it when a page that says only the waiting question is read, not for another history', () => {
+    const entries = [human('Q1'), final('A1'), ended, human('Q2')].map((event, ordinal) => ({
+      event,
+      ordinal,
+      at: 2000 + ordinal,
+      sessionId: 's',
+    }))
+    const waiting = { promptOrdinal: 3, prompt: 'Q2' }
+    const humanAnswers = { latest: { ...waiting, final: null }, active: waiting }
+    const page = { from: 3, hasOlder: true, turnAligned: true, humanAnswers }
+    const record = createSessionRecord('s')
+    openWindow(record, { ...page, from: 0, entries })
+    entries.forEach((row) => acceptEvent(record, row))
+    expect(record.control.humanAnswers.lastFinal?.final?.text).toBe('A1')
+    reopenAtLatest(record, { ...page, entries: entries.slice(3) })
+    expect(record.control.humanAnswers.lastFinal?.final?.text).toBe('A1')
+    openWindow(record, { ...page, entries: entries.slice(3) })
+    expect(record.control.humanAnswers.lastFinal).toBeNull()
+
+    // A page may name the pair only at its row, and a reading that says there is none is believed.
+    const named = entries.map((row) =>
+      row.ordinal === 1 ? { ...row, humanFinal: { promptOrdinal: 0, prompt: 'Q1' } } : row,
+    )
+    reopenAtLatest(record, { ...page, from: 1, entries: named.slice(1) })
+    expect(record.control.humanAnswers.lastFinal).toMatchObject({
+      prompt: 'Q1',
+      final: { text: 'A1' },
+    })
+    const older = { promptOrdinal: -2, prompt: 'Q0', final: { ordinal: 0, text: 'A0', at: null } }
+    reopenAtLatest(record, {
+      ...page,
+      entries: entries.slice(3),
+      humanAnswers: { latest: older, active: null },
+    })
+    expect(record.control.humanAnswers.lastFinal?.final?.text).toBe('A1')
+    reopenAtLatest(record, {
+      ...page,
+      entries: entries.slice(3),
+      humanAnswers: { ...humanAnswers, lastFinal: null },
+    })
+    expect(record.control.humanAnswers.lastFinal).toBeNull()
+  })
+
   it('does not pair a page-leading old final with a later human prompt from the context', () => {
     const record = createSessionRecord('s')
     const entries = [final('Old app final'), ended, human('New pending')].map((event, n) => ({
