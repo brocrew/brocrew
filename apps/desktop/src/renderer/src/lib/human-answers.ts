@@ -38,6 +38,15 @@ export function startHumanAnswer(
     (event.type === 'status' && (event.state === 'ended' || event.state === 'errored'))
   ) {
     answers.active = null
+  } else if (
+    event.type === 'turn' &&
+    event.state === 'completed' &&
+    answers.active !== null &&
+    ordinal > answers.active.promptOrdinal &&
+    answers.latest?.promptOrdinal === answers.active.promptOrdinal &&
+    answers.latest.final === null
+  ) {
+    answers.latest.unanswered = true
   }
 }
 

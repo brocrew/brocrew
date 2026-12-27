@@ -12,6 +12,7 @@ import {
   createSessionRecord,
   openWindow,
 } from '../src/renderer/src/lib/session-record'
+import { standingAnswerOf } from '../src/shared/human-turn-answer'
 import { visibleItems } from '../src/renderer/src/lib/transcript-mode'
 import { normalizeNotification } from '../../../packages/runtime/src/codex/normalize'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -111,6 +112,29 @@ describe('indexed human answer history', () => {
         scratch.alsoClose(openDatabase(join(directory, 'brobot2.sqlite'))),
       )
       expect(restarted.latestHumanAnswers('s')).toMatchObject({ lastFinal: expected })
+    },
+  )
+
+  it.each(['completed', 'interrupted', 'failed'] as const)(
+    'reads the same standing answer as the window after a %s turn without words',
+    (state) => {
+      human('Previous question')
+      final('Previous answer')
+      const live = createSessionRecord('s')
+      openWindow(live, host.latestHistory('s'))
+      const from = ordinal
+      human('Next question')
+      feed({ type: 'turn', state })
+      store
+        .events('s')
+        .filter((row) => row.ordinal >= from)
+        .forEach((row) => acceptEvent(live, { ...row, sessionId: 's' }))
+      const read = standingAnswerOf(store.latestHumanAnswers('s'))
+      expect(read?.final?.text).toBe(state === 'completed' ? undefined : 'Previous answer')
+      expect(standingAnswerOf(live.control.humanAnswers)).toEqual(read)
+      const opened = createSessionRecord('s')
+      openWindow(opened, host.latestHistory('s'))
+      expect(standingAnswerOf(opened.control.humanAnswers)).toEqual(read)
     },
   )
 
