@@ -9,13 +9,13 @@ import { computed, useId } from 'vue'
 import { filesPerPiece, rootFilesOf, type FilesRead } from '../lib/files-kept'
 import type { ForestView } from '../lib/the-forest'
 import { conversationForest } from '../lib/conversation-forest'
-import { moveHorizontalTab } from '../lib/tab-stops'
 import TeamForest from './TeamForest.vue'
 import ForestWindows from './ForestWindows.vue'
 import type { ForestCounts, ForestWindow } from '../../../shared/the-whole-forest'
 import FilesLibrary, { type ConversationFolder } from './FilesLibrary.vue'
 import { useFilesLibrary } from '../composables/useFilesLibrary'
 import { useMainTab, type MainTab } from '../composables/useMainTab'
+import TabStrip from './TabStrip.vue'
 
 const props = defineProps<{
   conversation: string
@@ -105,30 +105,19 @@ const fileCount = computed(() => library?.count.value ?? null)
 
 <template>
   <div class="conversation-main">
-    <div
+    <TabStrip
       v-if="!props.conversationOnly"
+      :model-value="tab"
       class="main-tabs"
-      role="tablist"
-      aria-label="What the main panel shows"
+      :tabs="TABS"
+      label="What the main panel shows"
+      :tab-id="(one) => `${id}-tab-${one}`"
+      :panel-id="(one) => `${id}-panel-${one}`"
+      cy="main-tab-"
       data-cy="main-tabs"
+      @update:model-value="choose"
     >
-      <button
-        v-for="(one, index) in TABS"
-        :key="one.id"
-        :id="`${id}-tab-${one.id}`"
-        class="main-tab"
-        :class="{ on: tab === one.id }"
-        type="button"
-        role="tab"
-        :aria-selected="tab === one.id"
-        :aria-controls="`${id}-panel-${one.id}`"
-        :tabindex="tab === one.id ? 0 : -1"
-        :data-cy="`main-tab-${one.id}`"
-        @click="choose(one.id)"
-        @keydown="moveHorizontalTab($event, index)"
-      >
-        <svg class="icon" aria-hidden="true"><use :href="one.icon" /></svg>
-        {{ one.label }}
+      <template #default="{ tab: one }">
         <span
           v-if="one.id === 'files' && fileCount !== null"
           class="count"
@@ -141,8 +130,8 @@ const fileCount = computed(() => library?.count.value ?? null)
           data-cy="main-tab-waiting-count"
           >({{ props.waitingCount }})</span
         >
-      </button>
-    </div>
+      </template>
+    </TabStrip>
     <div
       v-show="tab === 'conversation'"
       :id="`${id}-panel-conversation`"
@@ -219,45 +208,10 @@ const fileCount = computed(() => library?.count.value ?? null)
 }
 
 .main-tabs {
-  display: flex;
-  flex: 0 0 auto;
   padding: 0 var(--space-12);
-  border-bottom: var(--border-width) solid var(--line);
-  gap: var(--space-6);
   background: var(--panel);
 }
-
-.main-tab {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-6) var(--space-2);
-  border: 0;
-  border-bottom: var(--border-accent-width) solid transparent;
-  margin-bottom: -1px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--type-small);
-  font-weight: var(--fw-semibold);
-  gap: var(--space-3);
-}
-
-.main-tab .icon {
-  width: var(--icon);
-  height: var(--icon);
-}
-
-.main-tab:hover {
-  color: var(--text-soft);
-}
-
-.main-tab.on {
-  border-bottom-color: var(--accent);
-  color: var(--accent-text);
-}
-
-.main-tab .count {
+.count {
   color: var(--muted);
   font-weight: var(--fw-normal);
 }

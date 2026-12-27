@@ -15,10 +15,5 @@ it('no other component draws its own tabs', () => {
     .filter((file) => /role="tab(list)?"/.test(readFileSync(join(RENDERER, file), 'utf8')))
     .map((file) => basename(file))
     .sort()
-  expect(drawing).toEqual([
-    'ConversationMain.vue',
-    'SessionDrawer.vue',
-    'TabStrip.vue',
-    'WaitingOnYou.vue',
-  ])
+  expect(drawing).toEqual(['SessionDrawer.vue', 'TabStrip.vue', 'WaitingOnYou.vue'])
 })
