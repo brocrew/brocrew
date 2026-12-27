@@ -17,12 +17,8 @@ import {
   type PhonePressLost,
   type PhoneThemeCommand,
 } from '../../../shared/phone-commands'
-import {
-  OPEN_ON_YOUR_COMPUTER,
-  phoneFileUrl,
-  shownOnThePhoneAs,
-  type PhoneFile,
-} from '../../../shared/phone-files'
+import { phoneFileUrl, shownOnThePhoneAs, type PhoneFile } from '../../../shared/phone-files'
+import { SHOWN_FAILURE_SAYS, type ShownFailure } from '../lib/shown-files'
 import type { ThemeReading, ThemeRefused } from '../../../shared/theme-library'
 import type {
   CreateSessionInput,
@@ -98,6 +94,11 @@ export function phoneClient() {
     if (Date.now() - heardAt > silentFor / 2) return 'Connection lost.'
     window.open(phoneFileUrl(file), '_blank', 'noopener')
     return null
+  }
+  /** Opens a file by its path, or answers why not: a kind no browser shows, or a silent Mac. */
+  function openNamed(file: { conversation: string; path: string }): ShownFailure | null {
+    if (shownOnThePhoneAs(file.path) === null) return 'on-your-computer'
+    return openFile(file) === null ? null : 'silent'
   }
   const post = (path: string, body: unknown, press?: string) =>
     fetch(path, {
@@ -351,11 +352,9 @@ export function phoneClient() {
               : { text: path.text, found: false },
         ),
       openMessagePath: async ({ sessionId, text }): Promise<OpenMessagePathResult> => {
-        const why =
-          shownOnThePhoneAs(text) === null
-            ? OPEN_ON_YOUR_COMPUTER
-            : openFile({ conversation: sessionId ?? '', path: text })
-        return why === null ? { ok: true, did: 'opened' } : { ok: false, reason: 'failed', why }
+        const failed = openNamed({ conversation: sessionId ?? '', path: text })
+        if (failed === null) return { ok: true, did: 'opened' }
+        return { ok: false, reason: 'failed', why: SHOWN_FAILURE_SAYS[failed] }
       },
     } satisfies Pick<
       ClientApi['sessions'],
@@ -400,6 +399,7 @@ export function phoneClient() {
     themeFileUrl,
     sentPictureUrl,
     openFile,
+    openNamed,
     wentOn: () => void (heardAt = Date.now()),
     messagesOnTheirWay: () => [...messages.values()],
     whatBecameOf,
