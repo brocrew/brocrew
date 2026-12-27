@@ -32,8 +32,9 @@ export interface WorkUnder {
   readonly open: number
   readonly ended: number
   /**
-   * Pieces of the level whose state could not be read. They are in no list and in neither count, so
-   * a level that has some says "at least".
+   * Pieces of the level whose state could not be read; for what a conversation holds, the records of
+   * its own that could not be read, each of which may be a piece. They are in no list and in neither
+   * count, so a level that has some says "at least".
    */
   readonly unread: number
   /**
