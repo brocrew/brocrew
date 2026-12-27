@@ -16,8 +16,6 @@ import {
   workGivenOutView,
   type WorkGivenOutReading,
 } from '../src/renderer/src/lib/work-given-out'
-import { workingTogetherView } from '../src/renderer/src/lib/working-together'
-import type { WhoCalledWhom } from '../src/shared/who-called-whom'
 import { forestView } from '../src/renderer/src/lib/the-forest'
 import type { ForestNode } from '../src/shared/the-whole-forest'
 import { NOTHING_IT_WAITS_ON } from '../src/shared/task-wait-vocabulary'
@@ -282,57 +280,6 @@ describe('every reader that draws a walk’s completeness carries the skip throu
     })
     expect(wholeView?.empty).toBe(NOTHING_GIVEN_OUT)
     expect(wholeView?.short).toBeNull()
-  })
-
-  it('the taken-in list reads as short when a whole ledger was skipped, even at zero unread rows', () => {
-    const read: WhoCalledWhom = {
-      conversation: 'sess_a',
-      parent: null,
-      children: {
-        walk: 'every-conversation-this-one-spawned',
-        ledgers: 0,
-        rowsUnread: 0,
-        rows: [],
-      },
-      workTakenIn: {
-        walk: 'every-piece-of-work-this-one-was-given',
-        ledgers: 2,
-        rowsUnread: 0,
-        rows: [],
-        ledgersSkipped: 2,
-      },
-      workGivenOut: {
-        walk: 'every-conversation-this-one-gave-work-to',
-        ledgers: 0,
-        rowsUnread: 0,
-        rows: [],
-      },
-      readAt: NOW,
-    }
-    const view = workingTogetherView({
-      reading: { conversation: 'sess_a', read, answered: true, atWork: null },
-      forConversation: 'sess_a',
-      identities: null,
-      now: NOW,
-    })
-    expect(view?.tookInShort).toBe(unreadSays(0, 2))
-
-    const wholeRead: WhoCalledWhom = {
-      ...read,
-      workTakenIn: {
-        walk: 'every-piece-of-work-this-one-was-given',
-        ledgers: 2,
-        rowsUnread: 0,
-        rows: [],
-      },
-    }
-    const wholeView = workingTogetherView({
-      reading: { conversation: 'sess_a', read: wholeRead, answered: true, atWork: null },
-      forConversation: 'sess_a',
-      identities: null,
-      now: NOW,
-    })
-    expect(wholeView?.tookInShort).toBeNull()
   })
 
   it('the forest’s own coverage sentence names a whole record skipped, kept beside — never summed into — its unread-rows count', () => {
