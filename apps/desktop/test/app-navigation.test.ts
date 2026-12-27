@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { installAppNavigation } from '../src/main/app-navigation'
+import { installAppNavigation, installEscapeFromFrames } from '../src/main/app-navigation'
 import { APP_NAVIGATE_CHANNEL } from '../src/shared/app-navigation'
 
 const ipc = vi.hoisted(() => ({
@@ -54,6 +54,30 @@ describe('native history gestures', () => {
     }
     expect(window.webContents.send).not.toHaveBeenCalled()
   })
+})
+
+it('hands the window an Escape pressed inside a frame, and no other key', () => {
+  const run = vi.fn<(script: string) => Promise<void>>()
+  const mainFrame = { executeJavaScript: run }
+  const contents = Object.assign(new EventEmitter(), {
+    mainFrame,
+    focusedFrame: {} as object | null,
+  })
+  installEscapeFromFrames(contents as unknown as Parameters<typeof installEscapeFromFrames>[0])
+  const press = (key: string, type = 'keyDown') =>
+    contents.emit('before-input-event', {}, { type, key })
+  press('a')
+  press('Escape', 'keyUp')
+  expect(run).not.toHaveBeenCalled()
+  press('Escape')
+  expect(run).toHaveBeenCalledTimes(1)
+  expect(run.mock.calls[0]![0]).toContain("key: 'Escape', bubbles: true")
+  // In the window itself the key arrives without help.
+  for (const frame of [mainFrame, null]) {
+    contents.focusedFrame = frame
+    press('Escape')
+  }
+  expect(run).toHaveBeenCalledTimes(1)
 })
 
 it('the actual preload validates pushes, hides the event and unsubscribes independently', async () => {
