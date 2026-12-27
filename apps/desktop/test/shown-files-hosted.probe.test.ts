@@ -52,6 +52,19 @@ it.runIf(process.env.SHOWN_PROBE === 'scale')(
     for (const count of [2_000, 10_000]) {
       const f = fixture()
       try {
+        const phases: Record<string, number> = {}
+        const methods = f.documents as unknown as Record<string, (...args: unknown[]) => unknown>
+        for (const name of ['placed', 'whoShowed', 'standing']) {
+          const before = methods[name]!.bind(f.documents)
+          methods[name] = (...args) => {
+            const start = performance.now()
+            try {
+              return before(...args)
+            } finally {
+              phases[name] = performance.now() - start
+            }
+          }
+        }
         const owners = Array.from({ length: 20 }, (_, i) => `fictional-${i}`)
         f.db.transaction(() => {
           for (const id of owners)
@@ -104,7 +117,7 @@ it.runIf(process.env.SHOWN_PROBE === 'scale')(
             .map((file) => [file.id, file.title, file.shownAt, file.conversations])
             .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
           digest = createHash('sha256').update(JSON.stringify(sorted)).digest('hex')
-          if (round >= 2) rounds.push({ synchronous, elapsed, lookups })
+          if (round >= 2) rounds.push({ synchronous, elapsed, lookups, ...phases })
         }
         console.log(
           'SHOWN_SCALE ' +
@@ -151,24 +164,37 @@ it.runIf(process.env.SHOWN_PROBE === 'share')(
         .read('local')
         .then((result) => ({ result, at: performance.now() - start }))
       const first = await Promise.race([reading, after(1_800, 'pending')])
+      const listAt = performance.now() - start
       const localAnswer = await Promise.race([localRead, after(1_000, 'pending')])
       const heldTraffic = existsSync(held)
+      const remoteAnswer = await Promise.race([f.documents.read('remote'), after(500, 'pending')])
+      expect(first).toEqual([
+        expect.objectContaining({ id: 'local', updatedAt: expect.any(Number) }),
+        expect.objectContaining({ id: 'remote', updatedAt: null }),
+      ])
+      expect(remoteAnswer).toEqual({ ok: false, reason: 'unreadable' })
       unlinkSync(paused)
-      const recovered = await reading
+      await expect
+        .poll(async () => (await f.documents.list()).find(({ id }) => id === 'remote')?.updatedAt, {
+          timeout: 8_000,
+        })
+        .toEqual(expect.any(Number))
+      const recovered = await f.documents.list()
       console.log(
         'SHOWN_SHARE ' +
           JSON.stringify({
             platform: process.platform,
             listAfter1800: first,
+            listAt,
             heldTraffic,
             localAnswer,
+            remoteAnswer,
             recovered,
             total: performance.now() - start,
           }),
       )
       expect(heldTraffic).toBe(true)
       expect(localAnswer).toMatchObject({ result: { ok: true, text: '# Local unaffected\n' } })
-      expect(first).toBe('pending')
       expect(recovered.map(({ id }) => id).sort()).toEqual(['local', 'remote'])
       expect(recovered.every(({ updatedAt }) => updatedAt !== null)).toBe(true)
     } finally {
