@@ -825,6 +825,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         <template #tasks="{ active }">
           <TaskTree
             :conversation="props.record.sessionId"
+            :title="props.identity?.title ?? null"
             :profile="props.record.meta?.profileId ?? null"
             :identities="props.identities ?? null"
             :active="active"
