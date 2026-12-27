@@ -433,7 +433,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--wash-2);
-  color: inherit;
+  color: var(--text);
   font-size: var(--type-caption);
   place-items: center;
 }
