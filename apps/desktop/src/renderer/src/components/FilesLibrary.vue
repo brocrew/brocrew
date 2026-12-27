@@ -402,12 +402,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   min-height: 0;
   color: var(--text);
   font-size: var(--type-body);
+  container-type: inline-size;
 }
 .compact-toolbar {
   display: grid;
   gap: 10px;
   flex: none;
-  padding: 12px;
+  padding: 16px;
   border-bottom: var(--border-width) solid var(--line);
 }
 .toolbar-row {
@@ -477,12 +478,9 @@ button:hover:not(:disabled) {
   margin-left: auto;
   gap: 3px;
 }
-.filter-row {
-  flex-wrap: nowrap;
-}
 .search {
-  flex: 1;
-  min-width: 120px;
+  flex: 1 0 100%;
+  min-width: 0;
 }
 .filter-row select {
   max-width: 180px;
@@ -490,6 +488,7 @@ button:hover:not(:disabled) {
   font-size: var(--type-small);
 }
 .count {
+  margin-left: auto;
   white-space: nowrap;
   font-size: var(--type-small);
   color: var(--muted);
@@ -498,7 +497,7 @@ button:hover:not(:disabled) {
   flex: none;
 }
 .reading-status p {
-  margin: 8px 12px;
+  margin: 8px 16px;
   font-size: var(--type-small);
   color: var(--muted);
 }
@@ -517,11 +516,11 @@ button:hover:not(:disabled) {
 .file-items {
   max-width: none;
   margin: 0;
-  padding: var(--space-5);
+  padding: 16px;
 }
 .view-icons {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(178px, 45%), 1fr));
   align-content: start;
 }
 .empty {
@@ -550,61 +549,20 @@ button:hover:not(:disabled) {
 }
 .read-at {
   margin: 0;
-  padding: 6px 12px;
+  padding: 6px 16px;
   font-size: var(--type-small);
   color: var(--muted);
   border-top: var(--border-width) solid var(--line);
 }
-@media (max-width: 1050px) {
-  .filter-row {
-    flex-wrap: wrap;
-  }
-  .search {
-    flex-basis: 230px;
-  }
-  .scope-conversation,
-  .scope-task {
-    max-width: 200px;
-  }
-  .count {
-    margin-left: auto;
-  }
-}
-@media (max-width: 650px) {
-  .compact-toolbar {
-    padding: 10px;
-  }
-  .scope-buttons {
-    width: 100%;
-  }
+@container (max-width: 650px) {
   .scope-conversation,
   .scope-task {
     max-width: 100%;
-  }
-  .depth {
-    width: 100%;
-  }
-  .view-switch {
-    margin-left: auto;
-  }
-  .search {
-    flex-basis: 100%;
-    min-width: 0;
   }
   .filter-row select {
     flex: 1 1 140px;
     min-width: min(100%, 140px);
     max-width: none;
-  }
-  .filter-row .count {
-    margin-left: auto;
-  }
-  .file-items {
-    padding: 8px;
-    gap: 6px;
-  }
-  .view-icons {
-    grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
   }
   .load-more {
     flex-wrap: wrap;
