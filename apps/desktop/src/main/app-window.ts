@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { BrowserWindow, Menu, powerMonitor, shell, type WebContents } from 'electron'
 import { installRightClickMenu } from './app-menu'
-import { installAppNavigation } from './app-navigation'
+import { installAppNavigation, installEscapeFromFrames } from './app-navigation'
 import { keepOutOfSight } from './launch-presentation'
 import { logWarn } from './logging/log'
 import { windowAsksSays } from './window-read-askers'
@@ -102,6 +102,7 @@ export function createAppWindows({ hidden, themes, host, phone }: AppWindowReade
     window.on('blur', sight)
     window.on('closed', () => whatTheAppWasDoing.outOfSight())
     installAppNavigation(window)
+    installEscapeFromFrames(window.webContents)
     logWhenThePageStopsAnswering(window, intoTheStallLog)
     const entry = appDocument()
     installNavigationGuard(
