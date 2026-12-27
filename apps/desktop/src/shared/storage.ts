@@ -122,7 +122,8 @@ export type UnsavedReply =
 export interface StorageBridge {
   freeSpace(): Promise<number | null>
   /** Whether the disk BroCrew saves to has too little room left. */
-  nearlyFull(): Promise<boolean>
+  /** Null when there is no reading. */
+  nearlyFull(): Promise<boolean | null>
   measure(): Promise<StorageOverview>
   children(location: StorageLocation): Promise<StorageDirectory>
   reveal(location?: StorageLocation): Promise<StorageAction>

@@ -8,10 +8,13 @@ const LOOK_AGAIN_MS = 60_000
 const emit = defineEmits<{ open: [] }>()
 const storage = useClientApi().storage
 const nearlyFull = ref(false)
+let latestLook = 0
 
 async function look(): Promise<void> {
+  const lookId = ++latestLook
   try {
-    nearlyFull.value = await storage.nearlyFull()
+    const reading = await storage.nearlyFull()
+    if (lookId === latestLook && reading !== null) nearlyFull.value = reading
   } catch {
     // Where the room cannot be read, what was last known stays.
   }
