@@ -626,7 +626,7 @@ describe('transcript fold', () => {
           server: null,
           isNew: true,
         },
-        adds: 0,
+        adds: 1,
       },
       // 394: where a request was sent. `adds: 0` is the RULING — the card it names is already drawn
       // in this very transcript, and a routing decision beside it would read as an instruction about
