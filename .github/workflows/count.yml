@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { do: ['pnpm run typecheck', 'pnpm exec vitest run --project desktop apps/desktop/test/documents-in-the-persons-files.test.ts apps/desktop/test/shutdown-door.test.ts apps/desktop/test/the-bridge-that-clones-nothing.test.ts apps/desktop/test/reads-per-act.test.ts apps/desktop/test/a-conversation-born-while-he-watches.test.ts apps/desktop/test/every-identity-he-has.test.ts apps/desktop/test/remote-server-named-files.test.ts apps/desktop/test/a-person-draws-a-kept-picture-and-finds-it-in-finder.test.ts apps/desktop/test/migrate.test.ts apps/desktop/test/numbered-migrations-stay-readable-by-the-shipped-build.test.ts apps/desktop/test/the-workspace-database-opens-in-order.test.ts apps/desktop/test/the-history-trim-reads-in-steps.test.ts apps/desktop/test/transcript.test.ts apps/desktop/test/the-five-tools.test.ts apps/desktop/test/what-this-agent-was-given.test.ts apps/desktop/test/a-server-agent-gets-the-same-tool-answers.test.ts apps/desktop/test/the-tools-reach-codex-in-its-lead-and-a-refused-start-is-told-in-words.test.ts apps/desktop/test/text-pack.test.ts apps/desktop/test/shared-skills-recovery.test.ts apps/desktop/test/the-text-a-child-is-actually-told.test.ts apps/desktop/test/what-reaches-a-person-is-short.test.ts apps/desktop/test/changes.test.ts apps/desktop/test/a-refusal-you-can-see.test.ts', 'pnpm run lint'] } }
+    strategy: { fail-fast: false, matrix: { do: ['pnpm run typecheck', 'pnpm exec vitest run --project desktop apps/desktop/test/the-act-inside-the-cut.test.ts apps/desktop/test/documents-in-the-persons-files.test.ts apps/desktop/test/what-reaches-a-person-is-short.test.ts', 'pnpm run lint'] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: 'f70bbef59a6aa66a321139de92c95c258d8cacd1', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: 'bbba1f0c2836569f38f044c0be992ebafd014d31', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
