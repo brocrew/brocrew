@@ -180,6 +180,18 @@ it('a file that is gone says so in its row, opens nothing, and works again once 
   await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
 })
 
+it('a file its server does not let be read is for the agent, and is tried again later', async () => {
+  reads.mockResolvedValueOnce({ ok: false, reason: 'not-readable-there' })
+  const m = await answer([shows('doc_menu', { server: 'Bakery server' })])
+  m.q('shown-file-open').click()
+  await expect
+    .poll(() => m.all('shown-file-failed').map(said))
+    .toEqual(["Couldn't read this file on its server. Ask the agent."])
+  expect(m.all('shown-file-again')).toHaveLength(0)
+  window.dispatchEvent(new Event('focus'))
+  await expect.poll(() => m.all('shown-file-open').length).toBe(1)
+})
+
 it('a server that is away leaves the row in place, and Try again asks it once more', async () => {
   reads.mockResolvedValueOnce({ ok: false, reason: 'server-unavailable' })
   const m = await answer([shows('doc_menu', { server: 'Bakery server' })])
