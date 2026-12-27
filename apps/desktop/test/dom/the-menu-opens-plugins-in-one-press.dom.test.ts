@@ -114,8 +114,8 @@ it('stays on Plugins, and never draws Providers, while the app has not answered 
 
 it('marks Settings, on Providers, where there are no plugins', async () => {
   window.api.plugins!.request = vi.fn<PluginsClient['request']>(async () => ({
-    ok: false,
-    error: 'fictional unavailable plugins',
+    ok: true,
+    available: false,
   }))
   const { m, marked, tab } = await screen()
 
