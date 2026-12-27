@@ -486,6 +486,8 @@ import {
   type ForestReading,
   type ForestScope,
 } from '../../shared/the-whole-forest'
+import type { WorkUnder, WorkUnderAsked } from '../../shared/work-under'
+import { readWorkUnder } from '../db/work-under'
 
 import { type WorkIncident } from '../../shared/work-incidents'
 import type { PublicationEpoch } from '../../shared/data-version'
@@ -3697,6 +3699,18 @@ export class RuntimeHost implements LiveHost {
     conversations: readonly string[],
   ): Promise<ForestNodesPage> {
     return this.listingsAndWindowReads.forestNodes(drawn, conversations)
+  }
+
+  /** One page of the pieces given straight under a piece; see `WorkUnder`. */
+  workUnder(asked: WorkUnderAsked): Promise<WorkUnder> {
+    return this.forestRead(
+      { ...asked, kind: 'work-under' },
+      (result) => {
+        if (result.kind !== 'work-under') throw new WindowReadUnavailable()
+        return result.level
+      },
+      () => readWorkUnder(this.deps.store, asked, rowsUnreadOnce()),
+    )
   }
 
   private async forestRead<T>(
