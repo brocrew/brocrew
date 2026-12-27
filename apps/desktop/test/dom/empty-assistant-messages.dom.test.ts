@@ -125,7 +125,7 @@ describe('empty Codex messages in the conversation', () => {
     },
   )
 
-  it('uses the original panel navigation after a new human turn has an empty final', async () => {
+  it('does not offer a stale answer after a new human turn has an empty final', async () => {
     const state = stateOf([
       { type: 'user_turn', text: 'Earlier question', humanInitiated: true },
       { type: 'assistant_message', text: 'Earlier answer', phase: 'final' },
@@ -149,12 +149,8 @@ describe('empty Codex messages in the conversation', () => {
       },
       { width: 360, height: 800 },
     )
-    expect(m.q('card-latest-words').textContent).toBe('Earlier answer')
-    m.q('card-latest').click()
-    await nextTick()
-    expect(navigated).toEqual([
-      state.items.find((item) => item.kind === 'assistant' && item.text === 'Earlier answer')!.id,
-    ])
+    expect(m.all('card-human-answer')).toHaveLength(0)
+    expect(navigated).toEqual([])
     expect(m.all('human-answer-dialog')).toHaveLength(0)
   })
 

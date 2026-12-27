@@ -7,6 +7,8 @@ export const newWorkId = (): string => `work_${randomUUID()}`
 
 export const newResourceId = (): string => `res_${randomUUID().replaceAll('-', '')}`
 
+export const newDocumentId = (): string => `doc_${randomUUID().replaceAll('-', '')}`
+
 export const newAskedQuestionId = (): string => `req_${randomUUID()}`
 
 export const newInstructionAskId = (): string => `iprop_${randomUUID()}`

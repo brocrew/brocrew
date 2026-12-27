@@ -425,7 +425,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
       await expect(
         ops().check('codex', 'writer', undefined, aSignInRecord('codex')),
       ).rejects.toThrow(/there is no profile "writer"/)
-      expect(() => ops().reprovision('codex', 'writer', undefined, aSignInRecord('codex'))).toThrow(
+      expect(() => ops().reprovision('codex', 'writer', aSignInRecord('codex'))).toThrow(
         /no profile/,
       )
       await expect(
@@ -474,9 +474,9 @@ describe('a profile name is unique at the boundary — since 417, the only place
       // Claude keeps no credential in the profile home — `claudeKeychainTokenProvider` re-reads the
       // machine login per launch — and these two arms refuse before `homeFor` is called. Asserted
       // through the arms that touch neither the Keychain nor the disk.
-      expect(() =>
-        ops().reprovision('claude', 'writer', undefined, aSignInRecord('claude')),
-      ).toThrow(/machine login/)
+      expect(() => ops().reprovision('claude', 'writer', aSignInRecord('claude'))).toThrow(
+        /machine login/,
+      )
       expect(spellings()).toEqual([])
     })
   })

@@ -48,6 +48,7 @@ export { MISSING_ON_RESTORE } from './AttachmentChips.vue'
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useMessageBoxOnScreen } from '../composables/useMessageBoxOnScreen'
 import { createAttachmentBook, type DraftHanding, type DraftAttachmentVerdict } from '../lib/drafts'
 import ErrorDetails from './ErrorDetails.vue'
 import { A_STOP_ASKS_THE_TURN } from '../lib/stop-unanswered'
@@ -99,7 +100,7 @@ const props = withDefaults(
     canAttach?: boolean
     /** A touch screen: Send and Stop say their word, and no line names a key. */
     touch?: boolean
-    /** The single-row layout used in an opened conversation. */
+    /** The low box of an opened conversation: its buttons stand beside the text. */
     compact?: boolean
     sendLabel?: string
     reserveNotice?: boolean
@@ -198,9 +199,19 @@ const busyChoices = computed(
   () => props.state === 'busy' && !props.awaitingSend && canSendNow.value,
 )
 
+const wideWindow =
+  typeof window === 'undefined' || typeof window.matchMedia !== 'function'
+    ? undefined
+    : window.matchMedia('(min-width: 800px)')
+const desktopRoom = ref(wideWindow?.matches ?? false)
+const readDesktopRoom = (event: MediaQueryListEvent) => (desktopRoom.value = event.matches)
+wideWindow?.addEventListener('change', readDesktopRoom)
+const compact = computed(() => props.compact && (props.touch || desktopRoom.value))
+const phoneRow = computed(() => compact.value && props.touch)
+
 const queueHintInPlaceholder = computed(
   () =>
-    props.compact &&
+    phoneRow.value &&
     !props.awaitingSend &&
     !voiceActive.value &&
     props.state === 'busy' &&
@@ -233,6 +244,7 @@ const stopWordOnly = computed(
  */
 let mounted = true
 onBeforeUnmount(() => {
+  wideWindow?.removeEventListener('change', readDesktopRoom)
   mounted = false
   const waiting = sending.value
   if (waiting?.chosen === null && acquiringNow.value)
@@ -405,6 +417,7 @@ watch(
 const shownNotices = computed(() => (noticesOpen.value ? notices.value : notices.value.slice(0, 1)))
 
 const box = ref<HTMLTextAreaElement | null>(null)
+useMessageBoxOnScreen(box, () => canType.value)
 
 function onEnter(event: KeyboardEvent): void {
   if (isSendShortcut(event)) {
@@ -731,7 +744,7 @@ defineExpose({
         <template
           v-else-if="state === 'busy' && props.interruptible && props.stopUnanswered !== null"
         >
-          <template v-if="compact">{{ props.stopUnanswered }}.</template>
+          <template v-if="phoneRow">{{ props.stopUnanswered }}.</template>
           <template v-else-if="touch"
             >{{ props.stopUnanswered }}. Type to queue a message.</template
           >

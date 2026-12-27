@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tabDestination } from '../lib/tab-destination'
+import TabStrip from './TabStrip.vue'
 import { computed, ref } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
@@ -80,13 +80,12 @@ const emit = defineEmits<{
  * stays."*
  */
 const TEAM_VIEWS = [
-  { key: 'roster' as const, label: 'Directory' },
-  { key: 'forest' as const, label: 'Who called whom' },
-  { key: 'profile-graph' as const, label: 'Profile graph' },
+  { id: 'roster' as const, label: 'Directory' },
+  { id: 'forest' as const, label: 'Who called whom' },
+  { id: 'profile-graph' as const, label: 'Profile graph' },
 ]
-type TeamView = (typeof TEAM_VIEWS)[number]['key']
+type TeamView = (typeof TEAM_VIEWS)[number]['id']
 const showing = ref<TeamView>('roster')
-const strip = ref<HTMLElement | null>(null)
 
 /**
  * What each tab is drawn from. A tab that is not shown keeps the last it was given, so nothing is
@@ -117,25 +116,6 @@ const forestTab = computed<ForestTab>((was) =>
 )
 
 /**
- * ⛔ **A `role="tablist"` PROMISES arrow keys** — `SessionInstructions.vue`'s own rule, copied with
- * its behaviour rather than with its look: *"a promise a control does not keep is worse than a
- * plainer control"*. ⚑ Roving tabindex with it, so the strip is ONE stop in the page's tab order.
- */
-function steer(event: KeyboardEvent, at: number): void {
-  const keys = TEAM_VIEWS.map((one) => one.key)
-  const keyPressed =
-    event.key === 'ArrowDown' ? 'ArrowRight' : event.key === 'ArrowUp' ? 'ArrowLeft' : event.key
-  const to = tabDestination(keyPressed, at, keys.length)
-  if (to === null || to < 0) return
-  event.preventDefault()
-  const key = keys[to]
-  if (key === undefined) return
-  showing.value = key
-  // Focus follows the selected tab. The profile graph reads on its first entry.
-  strip.value?.querySelector<HTMLButtonElement>(`[data-cy="team-tab-${key}"]`)?.focus()
-}
-
-/**
  * Open a pressed forest node in its full conversation view, whatever its current state.
  */
 function pressForest(row: ForestRow): void {
@@ -162,31 +142,16 @@ function pressForest(row: ForestRow): void {
       </button>
     </header>
 
-    <div
-      ref="strip"
+    <TabStrip
+      v-model="showing"
       class="team-tabs"
-      role="tablist"
-      aria-label="How to read the team"
+      :tabs="TEAM_VIEWS"
+      label="How to read the team"
+      :tab-id="(one) => `team-tab-${one}`"
+      :panel-id="(one) => `team-panel-${one}`"
+      cy="team-tab-"
       data-cy="team-tabs"
-    >
-      <button
-        v-for="(one, at) in TEAM_VIEWS"
-        :key="one.key"
-        type="button"
-        role="tab"
-        class="team-tab"
-        :class="{ on: one.key === showing }"
-        :id="`team-tab-${one.key}`"
-        :aria-selected="one.key === showing"
-        :aria-controls="`team-panel-${one.key}`"
-        :tabindex="one.key === showing ? 0 : -1"
-        :data-cy="`team-tab-${one.key}`"
-        @click="showing = one.key"
-        @keydown="steer($event, at)"
-      >
-        {{ one.label }}
-      </button>
-    </div>
+    />
 
     <div
       v-show="showing === 'forest'"

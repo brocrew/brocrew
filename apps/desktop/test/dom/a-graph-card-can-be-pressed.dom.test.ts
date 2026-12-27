@@ -5,8 +5,8 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { ForestRow } from '../../src/renderer/src/lib/the-forest'
-import type { AgentIdentity, KeptFile } from '../../src/shared/runtime-ipc'
-import { conv, forestDrawn, task, viewOf } from './forest-fixture'
+import type { AgentIdentity } from '../../src/shared/runtime-ipc'
+import { conv, forestDrawn, task, viewOf, withFiles } from './forest-fixture'
 import { META, mount, paneProps, unmountAll, visible, type Mounted } from './harness'
 
 /**
@@ -28,7 +28,6 @@ import { META, mount, paneProps, unmountAll, visible, type Mounted } from './har
 
 afterEach(async () => {
   unmountAll()
-  screenFacts().update({ treeFiles: null })
   screenFacts().update({ goTo: null })
   await page.viewport(1200, 808)
 })
@@ -45,31 +44,19 @@ const IDS = [
   displayName,
 })) as unknown as AgentIdentity[]
 
-/** ⚑ Ada started this conversation; it started Ana and Arjun, and gave Ana five pieces. */
+/** ⚑ Ada started this conversation; it started Ana and Arjun, and gave Ana five pieces, one with a file. */
 const ROWS = () => [
   conv('sess_boss', null, { identity: 'project-manager' }),
   conv(ID, 'sess_boss', { identity: 'brobot' }),
   conv('sess_ana', ID, { identity: 'inspector' }),
   conv('sess_arjun', ID, { identity: 'dev' }),
   ...[1, 2, 3, 4, 5].map((n) =>
-    task('sess_ana', `work_${String(n)}`, `W1.${String(n)}`, `Piece ${String(n)}`, ID),
+    withFiles(
+      task('sess_ana', `work_${String(n)}`, `W1.${String(n)}`, `Piece ${String(n)}`, ID),
+      n === 5 ? 1 : undefined,
+    ),
   ),
 ]
-
-const kept = (piece: string, label: string): KeptFile => ({
-  resourceId: `res_${piece}`,
-  title: piece,
-  name: `${piece}.md`,
-  form: 'markdown',
-  bytes: 10,
-  role: 'made',
-  keptAt: 1,
-  sha256: piece.padEnd(64, '0'),
-  addedBy: null,
-  piece,
-  label,
-  pieceTitle: null,
-})
 
 const card = (m: Mounted, id: string): HTMLElement => m.q(`forest-row-${id}`)
 
@@ -100,13 +87,6 @@ async function doubleAt(el: Element): Promise<void> {
 
 async function graph(opened: string[] = [], band: string[] = []): Promise<Mounted> {
   screenFacts().update({ goTo: (conversation) => opened.push(conversation) })
-  screenFacts().update({
-    treeFiles: {
-      conversation: ID,
-      files: [kept('work_5', 'W1.5')],
-      answered: true,
-    },
-  })
   await page.viewport(1200, 808)
   const m = mount(
     ConversationPane,
@@ -178,10 +158,10 @@ describe('a card on the Graph can be pressed', () => {
     await pressAt(more)
     expect(more.getAttribute('aria-expanded')).toBe('true')
     expect(opened).toEqual([])
-    // ⚑ The file count: the Files tab, at W1.5, and no agent selected.
+    // ⚑ The file count: the files attached to W1.5, and no agent selected.
     const count = ana.querySelector<HTMLElement>('[data-cy="forest-task-files"]')!
     await pressAt(count)
-    expect(m.q('main-tab-files').getAttribute('aria-selected')).toBe('true')
+    expect(visible(m.q('attachments-back'))).toBe(true)
     expect(opened).toEqual([])
     // ⛔ …and neither showed the right panel, as a press on a card does.
     expect(band).toEqual([])

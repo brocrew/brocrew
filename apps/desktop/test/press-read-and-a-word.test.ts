@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { capabilitiesFor } from '@brobot2/runtime'
 import { COMPACT_LINE, compactionOffer } from '../src/renderer/src/lib/compaction-offer'
 import { ROLE_PROPERTIES, ROLE_SIZE } from '../src/renderer/src/lib/text-roles'
-import {
-  CHANGES_OFF_THE_SCALE,
-  CHANGES_TEXT,
-  DROPPED_OFF_THE_SCALE,
-  DROPPED_TEXT,
-} from './lib/drawer-tab-roles'
+import { CHANGES_TEXT, DROPPED_OFF_THE_SCALE, DROPPED_TEXT } from './lib/drawer-tab-roles'
 // Read through the namespace inside each test, so a missing export fails by assertion rather
 // than at collection.
 import * as grants from '../src/renderer/src/lib/standing-grants'
@@ -139,7 +134,7 @@ describe('the role vocabulary names tokens that exist', () => {
       }
     }
     // ⛔ …and every off-scale list is an exemption with a reason, never a bare selector.
-    for (const entry of [...DROPPED_OFF_THE_SCALE, ...CHANGES_OFF_THE_SCALE]) {
+    for (const entry of DROPPED_OFF_THE_SCALE) {
       expect(entry.why.length).toBeGreaterThan(40)
       expect(ROLE_ORDER).toContain(entry.largerThan)
     }
