@@ -83,20 +83,25 @@ const text = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' '
 const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()))
 
 /**
- * Read the strip after its font has loaded and both dimensions stay unchanged for at least 150 ms.
+ * Read the strip after its font has loaded and both dimensions stay unchanged for at least 150 ms
+ * and ten frames: on a slow machine 150 ms can pass within two or three.
  * Width changes can wrap a cell even when an intervening height returns to the earlier value.
  */
 async function steadyHeight(el: Element): Promise<number> {
   await drawnReady()
   let before = el.getBoundingClientRect()
   let steadySince = performance.now()
+  let steadyFrames = 0
   const sizes: string[] = []
   for (let i = 0; i < 180; i += 1) {
     await frame()
     const now = el.getBoundingClientRect()
     sizes.push(`${now.width} × ${now.height}`)
-    if (now.width !== before.width || now.height !== before.height) steadySince = performance.now()
-    if (performance.now() - steadySince >= 150) return now.height
+    if (now.width !== before.width || now.height !== before.height) {
+      steadySince = performance.now()
+      steadyFrames = 0
+    } else steadyFrames += 1
+    if (steadyFrames >= 10 && performance.now() - steadySince >= 150) return now.height
     before = now
   }
   throw new Error(`the strip size never settled; last reads ${sizes.slice(-6).join(', ')}`)

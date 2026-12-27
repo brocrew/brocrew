@@ -1,5 +1,5 @@
 import { listingOf } from '../lib/listing-of'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import { SUPPORTED_PROVIDERS, providerDescriptor } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -23,9 +23,11 @@ import type {
 } from '../../src/shared/runtime-ipc'
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
 import { META, mount, unmountAll, type Mounted } from './harness'
+import { standAtAFullMinute } from './full-minute'
 import { deferred, settleTicks } from '../helpers/test-timing'
 import { emptyStateReads } from '../lib/listing-of'
 
+standAtAFullMinute()
 const NOW = Date.now()
 const current = {
   providerBlockStatus: 'current',
@@ -34,8 +36,12 @@ const current = {
 const clear = { providerBlockStatus: 'current', providerBlock: null } as const
 const unavailable = { providerBlockStatus: 'unavailable' } as const
 const cleanups: (() => void)[] = []
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+})
 afterEach(() => {
   unmountAll()
+  vi.useRealTimers()
   for (const clean of cleanups.splice(0)) clean()
   delete (window as { api?: unknown }).api
 })

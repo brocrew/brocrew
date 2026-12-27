@@ -79,7 +79,7 @@ describe('a reopen reads its thread leads on main, a page at a time', () => {
   it('no page holds main for more than a few milliseconds on a long conversation', async () => {
     aLongConversation(60_000)
     const page = store.threadLeadRows!.bind(store)
-    const pages: number[] = []
+    let pages: number[] = []
     store.threadLeadRows = (...args) => {
       const started = performance.now()
       try {
@@ -90,16 +90,22 @@ describe('a reopen reads its thread leads on main, a page at a time', () => {
     }
     let turns = 0
     const ticking = setInterval(() => turns++, 0)
-    const read = await inspection(() => new Promise<never>(() => {})).readThreadLeads(
-      'alpha',
-      EVERYTHING,
-    )
+    const reading = inspection(() => new Promise<never>(() => {}))
+    // A machine that pauses makes any one page look slow, but not the same page in every read.
+    const reads: number[][] = []
+    let read: Awaited<ReturnType<typeof reading.readThreadLeads>> | undefined
+    for (let n = 0; n < 3; n++) {
+      pages = []
+      read = await reading.readThreadLeads('alpha', EVERYTHING)
+      reads.push(pages)
+    }
     clearInterval(ticking)
     store.threadLeadRows = page
     expect(read).toEqual(whole())
     expect(pages.length).toBeGreaterThan(200)
     expect(turns).toBeGreaterThan(0)
-    expect(Math.max(...pages)).toBeLessThan(25)
+    const quickest = pages.map((_, at) => Math.min(...reads.map((one) => one[at]!)))
+    expect(Math.max(...quickest)).toBeLessThan(25)
   })
 
   it('a reopen that is given up stops reading at once', async () => {
