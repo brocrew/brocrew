@@ -24,12 +24,13 @@ try {
   if (!browser) throw new Error('Built app never opened')
   const context = browser.contexts()[0]
   let page
-  for (let i = 0; i < 60; i++) {
+  const deadline = Date.now() + 240_000
+  while (Date.now() < deadline && app.exitCode === null) {
     page = context.pages().find(p => p.url().includes('/index.html'))
     if (page) break
     await new Promise(r => setTimeout(r, 1000))
   }
-  if (!page) throw new Error('Built renderer never opened')
+  if (!page) throw new Error('Built renderer never opened: ' + context.pages().map(p => p.url()).join(', '))
   await page.setViewportSize({ width: 1420, height: 900 })
   await page.waitForFunction(() => typeof window.api?.runtime?.earlierHistory === 'function')
   const sessionId = 'fictional-scale-0'

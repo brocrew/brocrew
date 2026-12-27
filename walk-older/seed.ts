@@ -15,11 +15,15 @@ const file = join(root, 'brobot2.sqlite')
 const db = openDatabase(file)
 try {
   applyMigrations(db, join(repo, 'apps/desktop/src/main/db/migrations'))
+  // Only the disposable seed uses this mode. The app opens the finished ledger in WAL mode.
+  db.pragma('journal_mode = DELETE')
+  db.pragma('synchronous = OFF')
   const stats = seedWindowWorkspacePieces(db, root, {
     conversations: 1960, turnsPerConversation: 59, deltas: 80, pieces: 20,
   }, fullPayloads)
   db.prepare('UPDATE provider_session SET updated_at = ? WHERE id = ?')
     .run(Date.now(), 'fictional-scale-0')
+  db.pragma('journal_mode = WAL')
   console.log(JSON.stringify({ ...stats, fixtureBytes: statSync(file).size, freeGiB, fullPayloads }))
 } finally {
   db.close()
