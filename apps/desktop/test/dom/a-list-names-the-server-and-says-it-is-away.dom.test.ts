@@ -1,5 +1,6 @@
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { h } from 'vue'
 import ConversationRow from '../../src/renderer/src/components/ConversationRow.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
@@ -221,26 +222,24 @@ it.each([
   [135, false],
   [320, true],
 ])('at %i px, who named it is drawn whole or not at all: %s', async (width, drawn) => {
-  const m = mount(
-    ConversationRow,
-    {
-      layout: 'contents',
-      idPrefix: 'one',
-      row: {
-        id: 'one',
-        facets: null,
-        plateLabel: 'Ada',
-        head: 'plain',
-        canonical: true,
-        title: 'Weigh the flour',
-        status: { profile: 'Ada', word: 'idle' },
-        address: 'W14.62.3',
-        addressServer: 'Claude box',
-        namedByYou: true,
-      },
+  const held = h(ConversationRow, {
+    layout: 'contents',
+    idPrefix: 'one',
+    row: {
+      id: 'one',
+      facets: null,
+      plateLabel: 'Ada',
+      head: 'plain',
+      canonical: true,
+      title: 'Weigh the flour',
+      status: { profile: 'Ada', word: 'idle' },
+      address: 'W14.62.3',
+      addressServer: 'Claude box',
+      namedByYou: true,
     },
-    { width },
-  )
+  })
+  // As in the menu, the row has all of its width whatever it says.
+  const m = mount(() => h('div', { style: { width: `${width}px` } }, [held]), {}, { width })
   await drawnReady()
   const line = m.host.querySelector<HTMLElement>('.row-address')!
   const named = line.lastElementChild!.getBoundingClientRect()
