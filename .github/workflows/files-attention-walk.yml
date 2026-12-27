@@ -18,6 +18,11 @@ jobs:
           node-version-file: '.nvmrc'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Run the Files marks browser regression
+        shell: bash
+        run: |
+          pnpm --filter @brobot2/desktop exec playwright install chromium
+          pnpm exec vitest run --project dom apps/desktop/test/dom/what-is-new-in-files.dom.test.ts
       - name: Measure the 2,000-file list on both exact sources
         shell: bash
         run: |

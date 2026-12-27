@@ -135,7 +135,7 @@ try {
   )
   await page.keyboard.press('Escape')
   await test('canonical-document-viewer').waitFor({ state: 'hidden' })
-  await test('documents-from').click()
+  await test('documents-heading').click()
   const choices = page.locator('[data-cy="documents-from-one"]:visible')
   const choicesText = await choices.allTextContents()
   console.log('Conversation filter choices:', choicesText.map((word) => word.trim()).join(' | '))
