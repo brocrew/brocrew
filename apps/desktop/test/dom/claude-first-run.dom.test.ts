@@ -1,3 +1,4 @@
+import { providerLaunchChoices } from '../../src/main/models/launch'
 import { createModelLists } from '../lib/provider-launch-fixture'
 import { providerDescriptor } from '@brobot2/shared'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
@@ -362,8 +363,12 @@ it('automatically re-reads the program after installation and reveals connection
   expect(m.all('provider-band-facts')).toHaveLength(1)
 })
 
-it('says one thing about the program while an installation ends and its version is still read', async () => {
-  const { publish } = fixture()
+/** The Providers screen without Claude, and an installation that ends before its version is read. */
+function installingOnTheScreen(auth: AuthState = ABSENT, models?: () => ModelList) {
+  const { m: card, publish } = fixture(false, false, false, true, auth)
+  card.unmount()
+  if (models)
+    window.api.runtime.providerLaunchChoices = async () => providerLaunchChoices(models(), auth)
   let answer!: () => void
   const read = vi.fn<RuntimeBridge['providerVersions']>()
   read.mockResolvedValue({ claude: MISSING, codex: PROGRAM, opencode: PROGRAM })
@@ -380,6 +385,25 @@ it('says one thing about the program while an installation ends and its version 
     opencode: null,
   })
   const m = mount(ProvidersScreen, { capabilities: null, warnings: null, clock: Date.now() })
+  const ended = async (): Promise<void> => {
+    m.q('install-program').click()
+    await settle()
+    read.mockClear()
+    read.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ claude: PROGRAM, codex: PROGRAM, opencode: PROGRAM })
+        }),
+    )
+    publish({ phase: 'installed', available: true, progress: 'Claude Code is installed.' })
+    await expect.poll(() => read.mock.calls.length).toBeGreaterThan(0)
+    await settle()
+  }
+  return { m, ended, answer: () => answer() }
+}
+
+it('says one thing about the program while an installation ends and its version is still read', async () => {
+  const { m, ended, answer } = installingOnTheScreen()
   const says = () => {
     const page = (m.host.textContent ?? '').replace(/\s+/g, ' ')
     return {
@@ -393,18 +417,7 @@ it('says one thing about the program while an installation ends and its version 
   const watching = new MutationObserver(() => drawn.push(says()))
   watching.observe(m.host, { childList: true, characterData: true, subtree: true })
 
-  m.q('install-program').click()
-  await settle()
-  read.mockClear()
-  read.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        answer = () => resolve({ claude: PROGRAM, codex: PROGRAM, opencode: PROGRAM })
-      }),
-  )
-  publish({ phase: 'installed', available: true, progress: 'Claude Code is installed.' })
-  await expect.poll(() => read.mock.calls.length).toBeGreaterThan(0)
-  await settle()
+  await ended()
   expect(says()).toEqual({ missing: false, installed: true })
   expect(m.all('install-program')).toHaveLength(0)
 
@@ -415,6 +428,26 @@ it('says one thing about the program while an installation ends and its version 
   expect(drawn.length).toBeGreaterThan(0)
   expect(drawn.filter(({ missing, installed }) => missing && installed)).toEqual([])
   watching.disconnect()
+})
+
+it('has the models after an installation whose program is slow at first, without leaving the page', async () => {
+  let started = false
+  const list = vi.fn(() => (started ? GOOD : WARMING))
+  const { m, ended, answer } = installingOnTheScreen(SIGNED_IN, list)
+  await expect.poll(() => m.all('install-program').length).toBe(1)
+  await settle()
+  list.mockClear()
+  await ended()
+  await expect.poll(() => list.mock.calls.length).toBeGreaterThan(0)
+  started = true
+  answer()
+  const all = () =>
+    m.host.querySelector<HTMLElement>(
+      '[data-cy="provider-card"][data-provider="claude"] [data-cy="provider-models-all"]',
+    )
+  await expect.poll(all).not.toBeNull()
+  all()!.click()
+  await expect.poll(() => m.q('provider-models-sheet').textContent).toContain('Harbor')
 })
 
 it('says only that the program is missing when it is gone after an installation', async () => {
