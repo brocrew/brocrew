@@ -221,18 +221,6 @@ const {
   props.desktopActions === false ? () => emit('checkStatus') : undefined,
 )
 
-/**
- * Docked on the Open tab, the card's plate already names the agent, so the header drops its own.
- */
-const theCardShowsTheAgent = computed(
-  () =>
-    props.drawerOpen &&
-    !previewing.value &&
-    props.record.meta !== null &&
-    size.value.fit === 'docked' &&
-    props.drawerTab === 'open',
-)
-
 const goAheadLabel = GO_AHEAD_LABEL
 const goAheadNote = GO_AHEAD_NOTE
 const goAheadMessage = GO_AHEAD_MESSAGE
@@ -435,9 +423,6 @@ const fromPane: PanelFromThePane = {
   get ownWait() {
     return ownWait.value
   },
-  get providerLimit() {
-    return providerLimit.value
-  },
   get titleHistory() {
     return props.titleHistory
   },
@@ -511,7 +496,6 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :archive="props.archive"
           :activity="activity"
           :last-report-at="lastReport"
-          :plate="!theCardShowsTheAgent"
           @hand-back="emit('handBack')"
           @delete="emit('delete')"
           @show-files="showFiles"

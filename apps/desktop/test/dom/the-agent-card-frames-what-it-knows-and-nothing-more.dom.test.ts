@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import SessionPanel from '../../src/renderer/src/components/SessionPanel.vue'
 import { type RailSays, screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import { plateWord } from '../../src/renderer/src/lib/agent-state'
 import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 
@@ -191,8 +190,6 @@ function cornersOf(within: HTMLElement): string {
   return radius
 }
 
-const paintedBy = (el: Element): string => getComputedStyle(el).backgroundColor
-
 /* ------------------------------------------------------------------ the bubble */
 
 it('leaves the latest ordinary response in the transcript alone', () => {
@@ -203,62 +200,19 @@ it('leaves the latest ordinary response in the transcript alone', () => {
   expect(view.all('card-human-answer')).toHaveLength(0)
 })
 
-describe('the dot and the words beside the plate are the agent’s own', () => {
-  it('🔴 the dot before the word is the colour of the plate’s own priority, one token per state', () => {
-    const cases = [
-      { name: 'idle and live', facets: { doing: 'idle', being: 'live' }, token: '--accent' },
-      {
-        name: 'live and needing a permission',
-        facets: { needing: 'permission', being: 'live' },
-        token: '--waiting',
-      },
-      { name: 'errored', facets: { being: 'errored' }, token: '--danger' },
-    ] as const
-
-    const drawn: string[] = []
-    for (const one of cases) {
-      const m = panel(createTranscript(), { facets: one.facets })
-      const dot = m.q('session-bot').querySelector<HTMLElement>('.bot-dot')
-      expect(dot, `${one.name} drew no dot`).not.toBeNull()
-      expect(visible(dot!), `${one.name}’s dot was not drawn`).toBe(true)
-      const box = dot!.getBoundingClientRect()
-      expect([box.width, box.height]).toEqual([7, 7])
-      const colour = paintedBy(dot!)
-      expect(colour, `${one.name}’s dot`).toBe(fillOf(m.host, one.token))
-      // ⚑ The reading beside the dot: the word it colours is the plate's own word for that state.
-      expect(m.q('session-bot-word').textContent?.trim(), `${one.name}’s word`).toBe(
-        plateWord(one.facets),
-      )
-      drawn.push(colour)
-      m.unmount()
-    }
-    // ⚑ Three states, three colours: a dot of one fixed colour could not pass all three.
-    expect(new Set(drawn).size).toBe(3)
-  })
-
-  it('⛔ an agent with no profile draws no pill — one with a profile draws it, then the dot and the word in order', () => {
-    // The folder appears in “Workspace ⌄” below the avatar. The state line contains only the
-    // dot and word.
-    const facets = { doing: 'idle', being: 'live' }
-    const bare = panel(createTranscript(), { facets, profile: null })
-    expect(visible(bare.q('session-bot-word'))).toBe(true)
-    expect(read(bare.q('session-bot-word'))).not.toBe('')
-    expect(bare.all('session-bot-profile')).toHaveLength(0)
-    bare.unmount()
-
-    // ⚑ THE PAIR — the same card with a profile: the pill, and the dot before the word.
-    const full = panel(createTranscript(), { facets, profile: 'brobot' })
-    const profile = full.q('session-bot-profile')
-    const dot = full.host.querySelector<HTMLElement>('.bot-dot')
-    const word = full.q('session-bot-word')
-    expect(dot, 'the dot before the word was not drawn').not.toBeNull()
-    expect(read(profile)).toBe('brobot')
-    for (const drawn of [profile, word, dot!]) expect(visible(drawn)).toBe(true)
-    expect(dot!.getBoundingClientRect().right).toBeLessThanOrEqual(
-      word.getBoundingClientRect().left,
-    )
-    expect(full.all('session-bot-place')).toHaveLength(0)
-  })
+it('keeps the name and optional profile in Agent without repeating the header status', () => {
+  for (const profile of [null, 'brobot']) {
+    const m = panel(createTranscript(), { facets: { doing: 'idle', being: 'live' }, profile })
+    expect(visible(m.q('session-bot-name'))).toBe(true)
+    const identity = m.q('session-bot')
+    expect(identity.querySelector('[data-cy="agent-state"], .bot-dot, .bot-word')).toBeNull()
+    if (profile) {
+      expect(visible(m.q('session-bot-profile'))).toBe(true)
+      expect(read(m.q('session-bot-profile'))).toBe(profile)
+    } else expect(m.all('session-bot-profile')).toHaveLength(0)
+    expect(m.all('session-bot-place')).toHaveLength(0)
+    m.unmount()
+  }
 })
 
 /* ------------------------------------------------------------------ the current task */

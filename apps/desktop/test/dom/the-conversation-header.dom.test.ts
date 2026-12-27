@@ -792,7 +792,7 @@ describe('§5 · the strip below the bar says usage; the settings are the Agent 
 
 /* ------------------------------------------- §6 · one plate says who it is, and never none */
 
-describe('§6 · the small plate is drawn only where the panel’s card does not show the agent', () => {
+describe('§6 · the current agent stays beside the conversation title', () => {
   /** The pane with its panel in a given state, at a width that docks it or floats it. */
   function withPanel(
     width: number,
@@ -882,21 +882,34 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
     }
   }
 
-  it('🔴 docked open on its Open tab, the card’s plate is the one plate', async () => {
+  it('with Agent docked, only the header draws the avatar', async () => {
     await page.viewport(PANE_WIDTHS[1], PANE_H)
     const drawn = await plates(withPanel(PANE_WIDTHS[1], true))
     expect(drawn.fit, 'the panel does not dock at this width — this measures nothing').toBe(
       'docked',
     )
-    expect(drawn.panel).toBeGreaterThanOrEqual(1)
-    expect(drawn.header).toBe(0)
+    expect(drawn.panel).toBe(0)
+    expect(drawn.header).toBe(1)
   })
 
-  it('⛔ …and the standing still reads, beside where the plate was', async () => {
+  it('the status stays on the same line as the avatar', async () => {
     await page.viewport(PANE_WIDTHS[1], PANE_H)
     const m = withPanel(PANE_WIDTHS[1], true)
     await plates(m)
-    assertDrawn(m.q('session-status'), 'the standing with no plate beside it')
+    const status = m.q('session-status')
+    assertDrawn(status, 'the standing')
+    const box = status.getBoundingClientRect()
+    const title = m.q('conversation-title').getBoundingClientRect()
+    expect(title.width).toBeGreaterThan(0)
+    expect(title.top).toBeLessThan(box.bottom)
+    expect(title.bottom).toBeGreaterThan(box.top)
+    const avatar = m
+      .q('session-header')
+      .querySelector('[data-cy="agent-state"]')!
+      .getBoundingClientRect()
+    expect(avatar.right).toBeLessThanOrEqual(box.left)
+    expect(avatar.top).toBeLessThan(box.bottom)
+    expect(avatar.bottom).toBeGreaterThan(box.top)
   })
 
   it.each([
@@ -908,10 +921,10 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
     const drawn = await plates(withPanel(width, open, tab))
     expect(drawn.header).toBe(1)
     if (width === 760) expect(drawn.fit).toBe('overlay')
-    if (tab !== 'open' || !open) expect(drawn.panel).toBe(0)
+    expect(drawn.panel).toBe(0)
   })
 
-  it('🔴 the header keeps its height whether the plate is drawn or not — nothing under it moves', async () => {
+  it('the header and reading surface stay put as the panel changes', async () => {
     await page.viewport(PANE_WIDTHS[1], PANE_H)
     const measured: Array<{ state: string; header: number; plate: number; bodyAt: number }> = []
     for (const [state, open, tab] of [
@@ -930,8 +943,7 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
       })
       m.unmount()
     }
-    // ⚑ The premise: the plate really is drawn in one state and left out in another.
-    expect(measured.map((one) => one.plate)).toEqual([1, 0, 1])
+    expect(measured.map((one) => one.plate)).toEqual([1, 1, 1])
     const [first] = measured
     for (const one of measured) {
       expect(one.header, `${one.state}: the header changed height`).toBeCloseTo(first!.header, 1)
