@@ -224,6 +224,7 @@ it.each([
   const m = mount(
     ConversationRow,
     {
+      layout: 'contents',
       idPrefix: 'one',
       row: {
         id: 'one',
