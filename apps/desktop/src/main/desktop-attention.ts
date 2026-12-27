@@ -25,12 +25,18 @@ function words(item: DesktopAttentionItem): string {
   }
 }
 
-/** One standing notification, with only still-open destinations eligible on click. */
+interface StandingNotice {
+  readonly keys: ReadonlySet<string>
+  readonly close: () => void
+}
+
+/** One standing notification. Its click always belongs to the items it announced. */
 export class DesktopAttention {
   private requests: readonly DesktopAttentionTarget[] | null = null
   private reminders: readonly DesktopAttentionTarget[] = []
-  private readonly arrivals = new Set<string>()
-  private closeNotice: (() => void) | null = null
+  private readonly pending = new Set<string>()
+  private notice: StandingNotice | null = null
+  private retry: ReturnType<typeof setTimeout> | null = null
   private lastShow = -Infinity
 
   constructor(
@@ -51,13 +57,15 @@ export class DesktopAttention {
   }
 
   clear(): void {
-    this.arrivals.clear()
+    this.pending.clear()
+    if (this.retry !== null) clearTimeout(this.retry)
+    this.retry = null
     this.dismiss()
   }
 
-  private standing(): DesktopAttentionTarget[] {
+  private standing(keys: ReadonlySet<string>): DesktopAttentionTarget[] {
     return [...(this.requests ?? []), ...this.reminders].filter((item) =>
-      this.arrivals.has(desktopAttentionKey(item)),
+      keys.has(desktopAttentionKey(item)),
     )
   }
 
@@ -66,38 +74,62 @@ export class DesktopAttention {
     next: readonly DesktopAttentionTarget[],
   ) {
     const old = new Set(previous.map(desktopAttentionKey))
-    const standing = new Set(next.map(desktopAttentionKey))
-    for (const key of old) if (!standing.has(key)) this.arrivals.delete(key)
-    if (this.arrivals.size === 0) this.dismiss()
+    const current = new Set(next.map(desktopAttentionKey))
+    for (const key of old) if (!current.has(key)) this.pending.delete(key)
+    if (this.notice !== null && this.standing(this.notice.keys).length === 0) this.dismiss()
     if (!this.effects.canNotify()) return
 
-    const fresh = next.filter((item) => !old.has(desktopAttentionKey(item)))
-    if (fresh.length === 0) return
-    for (const item of fresh) this.arrivals.add(desktopAttentionKey(item))
-    if (this.closeNotice !== null && this.now() - this.lastShow < ATTENTION_SIGNAL_INTERVAL_MS)
-      return
+    for (const key of current) if (!old.has(key)) this.pending.add(key)
+    this.showWhenDue()
+  }
 
-    this.dismiss()
-    const [first, ...rest] = this.standing()
+  private showWhenDue(): void {
+    if (this.pending.size === 0 || this.retry !== null) return
+    if (!this.effects.canNotify()) {
+      this.pending.clear()
+      return
+    }
+    const remaining = ATTENTION_SIGNAL_INTERVAL_MS - (this.now() - this.lastShow)
+    if (remaining > 0) {
+      this.retry = setTimeout(() => {
+        this.retry = null
+        this.showWhenDue()
+      }, remaining)
+      this.retry.unref?.()
+      return
+    }
+
+    const keys = new Set([...(this.notice?.keys ?? []), ...this.pending])
+    const [first, ...rest] = this.standing(keys)
+    this.pending.clear()
     if (first === undefined) return
+    try {
+      this.show(keys, first, rest.length)
+    } catch {
+      console.warn('Could not show a desktop notification.')
+    }
+  }
+
+  private show(keys: ReadonlySet<string>, first: DesktopAttentionTarget, others: number): void {
+    this.dismiss()
+    const single = others === 0 ? this.effects.describe(first) : null
     this.lastShow = this.now()
-    const single = rest.length === 0 ? this.effects.describe(first) : null
     const close = this.effects.show(
       single?.title ?? 'BroCrew',
-      single === null ? `${rest.length + 1} items need you.` : words(single),
+      single === null ? `${others + 1} items need you.` : words(single),
       () => {
-        if (this.closeNotice !== close) return
-        const target = this.standing()[0]
-        this.clear()
+        if (this.notice?.keys !== keys) return
+        const target = this.standing(keys)[0]
+        this.dismiss()
         if (target !== undefined) this.effects.open(target)
       },
     )
-    this.closeNotice = close
+    this.notice = { keys, close }
   }
 
   private dismiss(): void {
-    const close = this.closeNotice
-    this.closeNotice = null
-    close?.()
+    const notice = this.notice
+    this.notice = null
+    notice?.close()
   }
 }
