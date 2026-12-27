@@ -62,7 +62,7 @@ it('the menu lists its places in order, and Back names each one a person left', 
   }
   expect(left).toEqual({
     'new-conversation': 'Back to New conversation',
-    'rail-scheduled': 'Back to scheduled',
+    'rail-scheduled': 'Back to Scheduled',
     'rail-away': 'Back to Recent activity',
     'rail-sessions': 'Back to All conversations',
     'rail-files': 'Back to Files',
