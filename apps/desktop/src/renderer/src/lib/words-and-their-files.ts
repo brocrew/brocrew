@@ -8,6 +8,15 @@ type NamedFile = QuestionFiles[number]
 const LISTS = [' Its new inputs: ', ' Its inputs: ', ' Its resources: ']
 const LIST_ENDS = '. Read one with read_document.'
 
+/** The app's sentence about a long text whose start the words give, where more words follow it. */
+const POINTER =
+  /(?<= )The full text is attached as (res_[a-f0-9]{32}): read it with read_document\./g
+const FULL_TEXT = 'Full text'
+
+/** The files this app says it kept, in its own answer to one of its tools. */
+export const filesKeptSaid = (answer: string | undefined): readonly string[] =>
+  answer?.match(/\bres_[a-f0-9]{32}\b/g) ?? []
+
 /** The app's own list of files at the end of a notice: `Its new inputs: res_… (plan.md), …`. */
 function listedAtTheEnd(text: string): { text: string; files: readonly NamedFile[] } {
   const none = { text, files: [] }
@@ -36,9 +45,13 @@ export function wordsAndTheirFiles(
   already: readonly KeptFile[] = [],
 ): { readonly text: string; readonly files: readonly (KeptFile | NamedFile)[] } {
   const listed = listedAtTheEnd(carried)
-  const { text, files } = legacyQuestionFiles(listed.text, undefined, 'Full text')
+  const { text, files } = legacyQuestionFiles(listed.text, undefined, FULL_TEXT)
+  const pointed = [...text.matchAll(POINTER)].map(([, resource = '']) => ({
+    resource,
+    name: FULL_TEXT,
+  }))
   const shown = new Set(already.map((file) => file.resourceId))
-  const named = [...files, ...listed.files].flatMap((file): (KeptFile | NamedFile)[] =>
+  const named = [...pointed, ...files, ...listed.files].flatMap((file): (KeptFile | NamedFile)[] =>
     !('resource' in file)
       ? [file]
       : shown.has(file.resource)
