@@ -87,7 +87,7 @@ describe('499 §3.2 · the mid-turn deferral, and which half of it is ours', () 
     // thunk, and the callback off the switch — so an immediately-adopted change would be picked up
     // by the running turn's very next tool call.
     expect(claude).toContain('() => handle.approval.effective')
-    expect(claude).toContain('if (isAutoApprove({ approvalMode: effectiveMode() })) return')
+    expect(claude).toContain('!isAutoApprove({ approvalMode: effectiveMode() }) &&')
     expect(claude).toContain(
       'if (isAutoApprove({ approvalMode: this.approvals.effective }) && !this.settings.planning) {',
     )

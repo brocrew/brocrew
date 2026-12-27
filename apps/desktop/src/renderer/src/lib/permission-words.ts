@@ -23,6 +23,7 @@ const WANTS: Readonly<Record<NonNullable<PermissionRequestEvent['asks']>, string
   'write-a-file': 'write a file',
   'change-files': 'change files',
   'read-a-web-page': 'read a web page',
+  'hand-over-files': 'hand over a file',
 }
 
 /** "BroBot wants to run a command", or null where nothing sure can be said. */
@@ -36,6 +37,9 @@ export function whatTheAgentWants(
   if (request.mcpToolCall !== undefined)
     return `${agent} wants to use a tool of ${request.mcpToolCall.server}`
   if (request.asks === undefined) return null
+  const { length } = request.scope.paths
+  if (request.asks === 'hand-over-files' && length > 1)
+    return `${agent} wants to hand over ${String(length)} files`
   return `${agent} wants to ${filesWanted(request.fileChanges ?? []) ?? WANTS[request.asks]}`
 }
 
