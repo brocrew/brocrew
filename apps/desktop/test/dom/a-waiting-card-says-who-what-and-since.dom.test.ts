@@ -513,3 +513,21 @@ describe('§7 · the corner’s copy still fits its 200px band', () => {
     }
   })
 })
+
+it('focuses the exact approval named by a desktop notification', async () => {
+  await page.viewport(1180, 900)
+  const neighbor = literal('first:approval', { asked: 'Read the other file' })
+  const wanted = literal('second:approval', { asked: 'Read this file' })
+  const mounted = mount(
+    WaitingOnYou,
+    {
+      needsYou: [neighbor, wanted],
+      clock: NOW,
+      nativeDestination: { kind: 'approval', conversation: 'second', id: 'approval' },
+    },
+    { width: 1180, height: 900 },
+  )
+  await expect.poll(() => document.activeElement?.textContent).toContain('Read this file')
+  expect(document.activeElement?.textContent).not.toContain('Read the other file')
+  expect(mounted.q('waiting-pill-approvals').getAttribute('aria-selected')).toBe('true')
+})
