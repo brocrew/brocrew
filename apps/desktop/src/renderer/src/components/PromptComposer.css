@@ -427,42 +427,82 @@
   visibility: hidden;
 }
 
+/* The buttons stand beside the last line while the text keeps half of the room; otherwise the row
+   wraps and they take one of their own. The text's far larger share of the spare width leaves the
+   buttons their natural size beside it, and the whole row below it. */
+.composer-wrap.compact:where(:not(.touch)) {
+  padding: var(--space-6) var(--space-10) var(--space-5);
+}
+
+.compact:where(:not(.touch)) .composer {
+  display: flex;
+  min-height: 0;
+  align-items: flex-end;
+  padding: var(--space-4) var(--space-5);
+  flex-wrap: wrap;
+}
+
+.compact:where(:not(.touch)) .composer > * {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.compact:where(:not(.touch)) .composer > textarea {
+  --pad-block: var(--space-4);
+  min-height: var(--space-20);
+  /* Keep the inset outside the scrollport so only complete lines show at its limit. */
+  padding: 0 var(--space-4);
+  border-block: var(--pad-block) solid transparent;
+  flex: 9999 1 calc(50% - var(--space-4) / 2);
+}
+
+.compact:where(:not(.touch)) .composer > .actions {
+  width: auto;
+  min-height: var(--space-20);
+  flex: 1 0 auto;
+  gap: var(--space-3);
+}
+
+.compact:where(:not(.touch)) .composer-hint {
+  margin-top: var(--space-3);
+}
+
 /* A touch screen keeps the box and its buttons on one row, and Queue only once there is something
    to queue, so the messages keep the height. */
-.composer-wrap.compact {
+.composer-wrap.compact:where(.touch) {
   padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
-.compact .composer {
+.compact:where(.touch) .composer {
   min-height: 0;
   padding: var(--space-3) var(--space-4);
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
 }
 
-.compact .composer > * {
+.compact:where(.touch) .composer > * {
   grid-column: 1 / -1;
 }
 
-.compact .composer > textarea {
+.compact:where(.touch) .composer > textarea {
   min-height: 40px;
   grid-column: 1;
   grid-row: 1;
 }
 
-.compact .composer > .actions {
+.compact:where(.touch) .composer > .actions {
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
   flex-wrap: wrap;
 }
 
-.compact .queue-button:disabled {
+.compact:where(.touch) .queue-button:disabled {
   display: none;
 }
 
 /* A short screen is usually the keyboard: four lines of draft keep Send in view. */
 @media (max-height: 600px) {
-  .compact .composer textarea {
+  .compact:where(.touch) .composer textarea {
     max-height: calc(4 * var(--line) + 2 * var(--pad-block));
   }
 }

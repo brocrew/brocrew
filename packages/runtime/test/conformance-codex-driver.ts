@@ -291,8 +291,6 @@ const codexDriver: Driver = {
       providerCommands:
         'Codex has no `/` commands to ask about — its list is `$` skills, published at thread ' +
         'start and on `skills/changed` (279, 708)',
-      signInRenewedHere:
-        'Codex renews its own sign-in, and its copies carry a tag that names the account',
       // A gap by design: nothing more needs asking to tell one Codex account from another.
       account:
         'its sign-in tag is already of its account, which a renewal keeps, so a reading is told ' +

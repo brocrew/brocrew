@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { headingLinkPressed } from '../lib/heading-links'
 import { renderMarkdown } from '../lib/markdown'
 import PaperSheet from './PaperSheet.vue'
+import SavedPage from './SavedPage.vue'
 import SegmentedControl from './SegmentedControl.vue'
 
 /**
@@ -24,6 +25,8 @@ const props = withDefaults(
     source: string
     /** What the document is called, shown on the paper's toolbar. */
     filename?: string
+    /** Move this same control to the viewer header when it supplies the filename. */
+    toolbarTarget?: string
     /** Start on the raw source instead of the rendered document. */
     raw?: boolean
     /** A short preview rather than a full read — caps the height and scrolls. */
@@ -38,12 +41,17 @@ const props = withDefaults(
      * `a-closed-vocabulary-guards-what-a-member-says`, at a segmented control.
      */
     sourceOnly?: boolean
+    /** A saved web page's own address: it is drawn as a browser draws it, beside its source. */
+    page?: string
   }>(),
-  { filename: 'Document', raw: false, compact: false, sourceOnly: false },
+  { filename: 'Document', raw: false, compact: false, sourceOnly: false, page: undefined },
 )
 
-const view = ref<'markdown' | 'raw'>(props.raw || props.sourceOnly ? 'raw' : 'markdown')
+const view = ref<'markdown' | 'page' | 'raw'>(
+  props.raw ? 'raw' : props.page ? 'page' : props.sourceOnly ? 'raw' : 'markdown',
+)
 const views = computed(() => [
+  ...(props.page ? [{ value: 'page', label: 'Page', cy: 'doc-view-page' } as const] : []),
   ...(props.sourceOnly
     ? []
     : [{ value: 'markdown', label: 'Markdown', cy: 'doc-view-markdown' } as const]),
@@ -59,15 +67,23 @@ const rendered = computed(() => renderMarkdown(props.source))
   <PaperSheet
     flush
     class="doc-paper"
-    :class="{ compact }"
+    :class="{ compact, embedded: !!toolbarTarget, page: view === 'page' }"
     data-cy="document-body"
     :data-view="view"
   >
-    <div class="doc-toolbar">
-      <span class="lbl">{{ filename }}</span>
-      <SegmentedControl v-model="view" class="views" tone="paper" :options="views" />
-    </div>
-    <div class="doc-content">
+    <Teleport :to="toolbarTarget ?? 'body'" :disabled="!toolbarTarget" :defer="!!toolbarTarget">
+      <div :class="{ 'doc-toolbar': !toolbarTarget }">
+        <span v-if="!toolbarTarget" class="lbl">{{ filename }}</span>
+        <SegmentedControl
+          v-model="view"
+          class="views"
+          :tone="toolbarTarget ? 'chrome' : 'paper'"
+          :options="views"
+        />
+      </div>
+    </Teleport>
+    <SavedPage v-if="view === 'page' && page" :url="page" :name="filename" />
+    <div v-else class="doc-content">
       <!-- eslint-disable-next-line vue/no-v-html -- markdown-it runs with `html: false`, so this
            string cannot contain markup from the source; see lib/markdown.ts. -->
       <div
@@ -83,6 +99,45 @@ const rendered = computed(() => renderMarkdown(props.source))
 </template>
 
 <style scoped>
+.doc-paper.embedded {
+  min-height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+
+/* In the panel the page takes the room there is, and scrolls by itself. */
+.doc-paper.embedded.page,
+.embedded .saved-page {
+  height: 100%;
+}
+
+.embedded .md-doc :deep(h1) {
+  font-size: var(--type-title);
+}
+
+.embedded .md-doc :deep(h2) {
+  font-size: var(--type-heading);
+}
+
+.embedded .md-doc :deep(table) {
+  width: 100%;
+  margin-block: var(--space-5);
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.embedded .md-doc :deep(:is(th, td)) {
+  padding: var(--space-4) 0;
+  border-bottom: var(--border-width) solid var(--paper-line);
+  text-align: inherit;
+}
+
+.embedded .md-doc :deep(:is(th, td) + :is(th, td)) {
+  padding-inline-start: var(--space-5);
+}
+
 .doc-toolbar {
   display: flex;
   align-items: center;
@@ -156,7 +211,7 @@ const rendered = computed(() => renderMarkdown(props.source))
 }
 
 .md-doc :deep(strong) {
-  color: var(--paper-ink-strong);
+  color: var(--paper-ink);
 }
 
 .md-doc :deep(code) {

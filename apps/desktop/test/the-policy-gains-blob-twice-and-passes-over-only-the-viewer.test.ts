@@ -55,8 +55,9 @@ describe('D-032 · `blob:` is in two directives and no third', () => {
       // so a `blob:` worker is held to `'self'`.
       expect(directives.has('worker-src')).toBe(false)
       expect(directives.has('child-src')).toBe(false)
-      // The frame admits a blob and nothing else: no data: URL, no extension, not the app's own pages.
-      expect(directives.get('frame-src')).toEqual(['blob:'])
+      // A blob, a saved page, and a link pressed in it, which the navigation guard hands to the
+      // browser: no data: URL, no extension, not the app's own pages.
+      expect(directives.get('frame-src')).toEqual(['blob:', 'brocrew-page:', 'http:', 'https:'])
     },
   )
 })

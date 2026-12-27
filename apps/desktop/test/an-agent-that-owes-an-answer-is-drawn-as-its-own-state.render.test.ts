@@ -181,7 +181,7 @@ describe('§5 · the pane of a conversation this window holds says it owes, off 
   })
 })
 
-describe('§6 · the agent card names the asker, and a schedule still shows under *owes*', () => {
+describe('§6 · the agent card still shows a schedule under *owes*', () => {
   const JOB: TranscriptEvent = {
     type: 'scheduled_work',
     jobs: [{ id: 'j1', schedule: '*/5 * * * *', recurring: true, prompt: 'check the build' }],
@@ -199,17 +199,14 @@ describe('§6 · the agent card names the asker, and a schedule still shows unde
       agentState,
     })
   }
-  const subtitleOf = (html: string): string | null =>
-    /<span [^>]*data-cy="session-bot-word"[^>]*>([\s\S]*?)<\/span>/.exec(html)?.[1]?.trim() ?? null
-
-  it('the card’s word names the asker, and the schedule bar is drawn: `owes` ranks above the schedule', async () => {
+  it('Agent keeps the schedule without a second avatar or status', async () => {
     const owing = visible(await cardOf({ doing: 'idle', owes: [ADA], scheduled: true }, OWES_ONE))
-    expect(subtitleOf(owing)).toBe(OWES_ADA)
-    expect(owing).toContain('data-cy="schedule-open-j1"')
+    expect(owing).toContain('data-cy="session-bot-name"')
+    expect(owing).not.toContain('data-cy="session-bot-word"')
     expect(owing).toContain('data-cy="schedule-open-j1"')
 
     const idle = visible(await cardOf({ doing: 'idle', scheduled: true }, { is: 'idle' }))
     expect(idle).not.toContain('data-cy="schedule-open-j1"')
-    expect(subtitleOf(idle) ?? '').not.toContain('owes')
+    expect(idle).not.toContain('data-cy="session-bot-word"')
   })
 })
