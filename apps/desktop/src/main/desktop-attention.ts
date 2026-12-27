@@ -10,7 +10,7 @@ interface Effects {
   describe(target: DesktopAttentionTarget): DesktopAttentionItem
   claim?(target: DesktopAttentionTarget): boolean
   show(title: string, body: string, click: () => void, closed: () => void): () => void
-  open(target: DesktopAttentionTarget): void
+  open(targets: readonly DesktopAttentionTarget[]): void
 }
 
 function words(item: DesktopAttentionItem): string {
@@ -112,9 +112,9 @@ export class DesktopAttention {
       single === null ? `${others + 1} items need you.` : words(single),
       () => {
         if (this.notice?.keys !== keys) return
-        const target = this.standing(keys)[0]
+        const targets = this.standing(keys)
         this.clear()
-        if (target !== undefined) this.effects.open(target)
+        if (targets.length > 0) this.effects.open(targets)
       },
       () => {
         if (this.notice?.keys !== keys) return
