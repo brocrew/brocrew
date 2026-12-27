@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -13,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
@@ -241,23 +242,27 @@ describe('documents on this computer', () => {
     ])
   })
 
-  it('are not made of a folder, of nothing, or of a web address', async () => {
-    mkdirSync(join(shop, 'Oven.app'))
-    const why = async (target: string) => {
-      const done = await documents.show('site', target)
-      return done.did === 'not-shown' ? done.why : done
-    }
-    expect(await why('none.md')).toBe(
-      `There is nothing at ${join(shop, 'none.md')}, so nothing was shown. Save it first, or check the path.`,
-    )
-    expect(await why('Oven.app')).toBe(
-      `${join(shop, 'Oven.app')} is a folder, and only files can be shown, so nothing was shown. Write its path in your message to the person.`,
-    )
-    expect(await why('https://bakery.example/menu')).toBe(
-      'Only files can be shown, so nothing was shown. Write the address in your message to the person.',
-    )
+  it('are not made of nothing', async () => {
+    expect(await documents.show('site', 'none.md')).toEqual({
+      did: 'not-shown',
+      why: `There is nothing at ${join(shop, 'none.md')}, so nothing was shown. Save it first, or check the path.`,
+    })
     expect(personDocumentsIn(db).all()).toEqual([])
     expect(lines('site')).toEqual([])
+  })
+
+  it('are gone where a folder took their place', async () => {
+    const page = write(shop, 'prices.html', '<title>Prices</title>')
+    await documents.show('site', page)
+    const id = await theFirst()
+    unlinkSync(page)
+    mkdirSync(page)
+    const gone = { ok: false, reason: 'gone' }
+    expect(await titles()).toEqual([])
+    expect(await documents.find('site', '')).toEqual([])
+    for (const act of ['read', 'reveal', 'open'] as const)
+      expect(await documents[act](id)).toEqual(gone)
+    expect([shown, opened]).toEqual([[], []])
   })
 
   it('need a full path where a conversation has no folder', async () => {
@@ -478,19 +483,146 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
       expect(await documents.read(await theFirst())).toEqual({ ok: false, reason: 'unreadable' })
   })
 
-  it('tell a folder from nothing', async () => {
-    mkdirSync(join(there, 'pictures'))
-    expect(await documents.show('bread', 'pictures')).toMatchObject({
-      why: expect.stringContaining('pictures is a folder, and only files can be shown'),
-    })
-  })
-
   it('takes no path for a command', async () => {
     const name = 'x"; touch made; "$(touch made)`touch made`.md'
     write(there, name, '# Odd\n')
     expect(await documents.show('bread', name)).toEqual({ did: 'added', title: 'Odd' })
     expect(await documents.show('bread', 'a\nb.md')).toMatchObject({ did: 'not-shown' })
     expect(existsSync(join(there, 'made'))).toBe(false)
+  })
+})
+
+/** What the workspace's list says of each: its title, form, what a press does, and its server. */
+const rows = async () =>
+  (await documents.list())
+    .map((one) => [one.title, one.name, one.form, one.opens, one.server].join(' | '))
+    .sort()
+
+describe('a folder', () => {
+  it('stands in Files by its name, and a press opens it in the file manager', async () => {
+    mkdirSync(join(shop, 'photos'))
+    expect(await documents.show('site', 'photos/')).toEqual({ did: 'added', title: 'photos' })
+    expect(await documents.show('menu', join(shop, 'photos'))).toMatchObject({ did: 'again' })
+    expect(await rows()).toEqual(['photos | photos | folder | folder | '])
+    const id = await theFirst()
+    expect(await documents.reveal(id)).toEqual({ ok: true })
+    expect([opened.map((path) => resolve(path)), shown]).toEqual([[join(shop, 'photos')], []])
+    expect(await documents.read(id)).toEqual({ ok: false, reason: 'gone' })
+    expect(await documents.open(id)).toEqual({ ok: false, reason: 'not-here' })
+  })
+
+  it('that a program may open is only shown: nothing is ever started', async () => {
+    for (const name of ['Oven Timer.app', 'prices.html', 'Shop.xcodeproj']) {
+      mkdirSync(join(shop, name))
+      await documents.show('site', name)
+    }
+    expect(await rows()).toEqual([
+      'Oven Timer.app | Oven Timer.app | file | folder | ',
+      'Shop.xcodeproj | Shop.xcodeproj | folder | folder | ',
+      'prices.html | prices.html | folder | folder | ',
+    ])
+    for (const { id } of await documents.list()) {
+      expect(await documents.open(id)).toEqual({ ok: false, reason: 'not-here' })
+      expect(await documents.reveal(id)).toEqual({ ok: true })
+    }
+    expect(opened).toEqual([])
+    expect(shown).toHaveLength(3)
+  })
+
+  it('that is a link to a program is only shown too', async () => {
+    mkdirSync(join(shop, 'Oven Timer.app'))
+    symlinkSync(join(shop, 'Oven Timer.app'), join(shop, 'photos'), 'junction')
+    await documents.show('site', 'photos')
+    expect(await documents.reveal(await theFirst())).toEqual({ ok: true })
+    expect([opened, shown.length]).toEqual([[], 1])
+  })
+
+  it('leaves when it is deleted or a file takes its place, and comes back', async () => {
+    const photos = join(shop, 'photos')
+    mkdirSync(photos)
+    await documents.show('site', 'photos')
+    rmdirSync(photos)
+    expect(await titles()).toEqual([])
+    writeFileSync(photos, 'a file now')
+    expect(await titles()).toEqual([])
+    unlinkSync(photos)
+    mkdirSync(photos)
+    expect(await titles()).toEqual(['photos'])
+  })
+
+  it.skipIf(process.platform === 'win32')('is shown from a server too', async () => {
+    mkdirSync(join(there, 'photos of bread'))
+    expect(await documents.show('bread', '~/photos of bread')).toMatchObject({ did: 'added' })
+    expect(await documents.show('rolls', 'photos of bread/')).toMatchObject({ did: 'again' })
+    expect(await rows()).toEqual(['photos of bread | photos of bread | folder | nowhere | Oven'])
+    expect(await documents.find('site', 'bread')).toMatchObject([
+      { title: 'photos of bread', path: `${join(there, 'photos of bread')}/`, elsewhere: 'Oven' },
+    ])
+    write(there, 'list.md', '# Baking list\n')
+    await documents.show('bread', 'list.md', { title: 'The list' })
+    unlinkSync(join(there, 'list.md'))
+    mkdirSync(join(there, 'list.md'))
+    const list = (await documents.list()).find(({ title }) => title === 'The list')!
+    expect(await documents.read(list.id)).toEqual({ ok: false, reason: 'gone' })
+  })
+})
+
+describe('a web address', () => {
+  it('stands in the answer alone, new the first time', async () => {
+    const menu = 'https://bakery.example/menu?day=5#bread'
+    expect(await documents.show('nowhere', menu)).toEqual({ did: 'again', title: menu })
+    await documents.show('bread', 'HTTPS://Bakery.example/menu?day=5#bread', { title: 'The menu' })
+    await documents.show('bread', menu, { words: 'Prices are in' })
+    const line = {
+      type: 'document_shown',
+      document: null,
+      path: menu,
+      name: 'bakery.example',
+      form: 'address',
+      opens: 'browser',
+      server: null,
+      isNew: false,
+    }
+    expect(lines('nowhere')).toEqual([{ ...line, title: menu, isNew: true }])
+    expect(lines('bread')).toEqual([
+      { ...line, title: 'The menu' },
+      { ...line, title: 'The menu', words: 'Prices are in' },
+    ])
+    expect(looksThere()).toBe(0)
+    expect(await documents.list()).toEqual([])
+    expect(await documents.find('bread', '')).toEqual([])
+    expect(personDocumentsIn(db).all()).toEqual([])
+  })
+
+  it('of this computer is shown from here, and not from a server', async () => {
+    for (const address of [
+      'http://localhost:3000',
+      'http://127.0.0.1:3000/a',
+      'http://[::1]:3000',
+    ]) {
+      expect(await documents.show('bread', address)).toEqual({
+        did: 'not-shown',
+        why: `${address} only works on the server, so nothing was shown. Show an address the person can open, or the file itself.`,
+      })
+      expect(await documents.show('site', address)).toMatchObject({ did: 'again' })
+    }
+    expect(lines('bread')).toEqual([])
+    expect(await documents.show('bread', 'http://localhost.example')).toMatchObject({
+      did: 'again',
+    })
+  })
+
+  it('is http or https, and complete', async () => {
+    for (const address of ['file:///etc/hosts', 'ms-msdt://x', 'ssh://oven'])
+      expect(await documents.show('site', address)).toEqual({
+        did: 'not-shown',
+        why: 'Only addresses that start with http or https can be shown, so nothing was shown. For a file or folder, give its path.',
+      })
+    expect(await documents.show('site', 'http://')).toEqual({
+      did: 'not-shown',
+      why: 'http:// is not a complete web address, so nothing was shown. Give the full address.',
+    })
+    expect(lines('site')).toEqual([])
   })
 })
 
@@ -519,6 +651,12 @@ describe('what agents are told', () => {
     const line = `Website progress — what's next — ${target} · shown by Mira in conversation W1 · `
     expect(await find('menu')).toContain(line)
     expect(await find('menu', 'NEXT progress')).toContain(line)
+    expect(await find('menu', 'prices')).toBe('Nothing found.')
+    const menu = 'https://bakery.example/menu'
+    const link = { target: menu, title: 'The menu', about: 'today’s prices' }
+    expect(await show('site', link)).toBe('Shown: The menu.')
+    await show('menu', { target: menu })
+    expect(lines('menu').at(-1)).toMatchObject({ title: 'The menu', about: 'today’s prices' })
     expect(await find('menu', 'prices')).toBe('Nothing found.')
     expect(await show('site', { target: 'none.md' })).toBe(
       `refused (resource-unreadable): There is nothing at ${join(shop, 'none.md')}, so nothing was shown. Save it first, or check the path.`,

@@ -1,6 +1,9 @@
 import type { AppDatabase } from '../../../db/connection'
 
-/** One file an agent put in the person's Files: where it is, never what is in it. */
+/**
+ * One file or folder an agent put in the person's Files: where it is, never what is in it. A
+ * folder's path ends with a separator.
+ */
 export interface DocumentRow {
   readonly id: string
   /** The connection of the server it is on; null for this computer. */
@@ -31,7 +34,15 @@ export function personDocumentsIn(db: AppDatabase) {
       json_extract(payload, '$.document') AS document, max(created_at) AS at
     FROM events INDEXED BY events_kind_owner_idx
     WHERE type = 'document_shown' AND json_valid(payload)
+      AND json_extract(payload, '$.document') IS NOT NULL
     GROUP BY session_id, document ORDER BY at DESC`)
+
+  const link = db.prepare(`SELECT json_extract(payload, '$.title') AS title,
+      json_extract(payload, '$.about') AS about
+    FROM events INDEXED BY events_kind_owner_idx
+    WHERE type = 'document_shown' AND json_valid(payload)
+      AND json_extract(payload, '$.document') IS NULL AND json_extract(payload, '$.path') = ?
+    ORDER BY created_at DESC, ordinal DESC LIMIT 1`)
 
   return {
     add: (row: DocumentRow): void => {
@@ -43,6 +54,9 @@ export function personDocumentsIn(db: AppDatabase) {
     describe: (id: string, title: string, about: string | null): void => {
       describe.run(title, about, id)
     },
+    /** What was said last of a web address; undefined if it was never shown. */
+    link: (address: string) =>
+      link.get(address) as Pick<DocumentRow, 'title' | 'about'> | undefined,
     /** Each document with each conversation it was shown in and when it last was, newest first. */
     shown: () => shown.all() as ShownIn[],
   }
