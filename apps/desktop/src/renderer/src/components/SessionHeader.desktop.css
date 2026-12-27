@@ -39,6 +39,11 @@
     .session-header.has-conversation:not(.compact) .agent-standing.long:not(:has(:focus-visible)) {
       min-width: 0;
     }
+
+    /* Beside "Check again" the closer row leaves the provider its whole name. */
+    .session-header.has-conversation:not(.compact) > .header-state:has(.bb-button) {
+      column-gap: var(--space-4);
+    }
   }
 
   /* A long activity is cut first. The last report stands whole or not at all: without room it
