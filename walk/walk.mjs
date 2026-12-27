@@ -237,7 +237,7 @@ try {
       }
       // Keyboard and mouse, once a place: arrows, Home, End and the wrap, one Tab stop, a click.
       if (theme === 'crew-night' && name !== 'waiting') {
-        await size(1320, 840); await go()
+        await page.keyboard.press('Escape'); await sleep(300); await page.keyboard.press('Escape'); await size(1320, 840); await go()
         const row = strip(hook)
         const facts = () => row.evaluate((e) => { const t = [...e.querySelectorAll('[role=tab]')]; return `${t.findIndex((x) => x.getAttribute('aria-selected') === 'true')}/${t.indexOf(document.activeElement)}/${t.filter((x) => x.tabIndex === 0).length} of ${t.length}` })
         const keys = []
