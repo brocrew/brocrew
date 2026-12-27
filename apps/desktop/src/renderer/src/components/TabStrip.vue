@@ -4,6 +4,7 @@ import { moveHorizontalTab } from '../lib/tab-stops'
 interface StripTab<Id> {
   readonly id: Id
   readonly label: string
+  readonly icon?: string
   /** Drawn in the waiting colour: something here did not go the ordinary way. */
   readonly amiss?: boolean
 }
@@ -37,7 +38,10 @@ const chosen = defineModel<Id>({ required: true })
       @click="chosen = tab.id"
       @keydown="moveHorizontalTab($event, at)"
     >
-      {{ tab.label }}
+      <svg v-if="tab.icon" class="icon" aria-hidden="true"><use :href="tab.icon" /></svg>
+      <span class="tab-label">{{ tab.label }}</span>
+      <!-- A caller's own count or mark for this tab. -->
+      <slot :tab="tab" />
     </button>
   </div>
 </template>
@@ -51,9 +55,11 @@ const chosen = defineModel<Id>({ required: true })
   border-bottom: var(--border-width) solid var(--line);
 }
 button {
+  display: inline-flex;
   max-width: 100%;
   min-height: var(--tab-h);
-  overflow: hidden;
+  align-items: center;
+  gap: var(--space-3);
   padding: 0 var(--space-3);
   border: 0;
   border-bottom: var(--border-accent-width) solid transparent;
@@ -64,6 +70,14 @@ button {
   font: inherit;
   font-size: var(--type-small);
   font-weight: var(--fw-semibold);
+}
+.icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+}
+.tab-label {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
