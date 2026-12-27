@@ -83,6 +83,7 @@ describe('D-032 · through the installed guard, in the position the admitted fra
 
   it('⚑ the admitted shape: the window’s blob, and the PDF frame under the viewer under it', () => {
     expect(frameNavigates(BLOB, frameUnder(BLOB))).toBe(false)
+    expect(frameNavigates(`${BLOB}#navpanes=0`, frameUnder(BLOB))).toBe(false)
     expect(frameNavigates(PDF_FRAME, frameUnder(BLOB, VIEWER_PAGE, PDF_FRAME))).toBe(false)
   })
 

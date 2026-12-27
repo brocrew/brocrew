@@ -167,7 +167,7 @@ describe('D-032 · a URL is let go when the file shown changes and when the pane
     await open('res_pdf')
     const [pdfUrl] = urls.made()
     expect(pdfUrl).toMatch(/^blob:/)
-    expect(m.q('kept-file-pdf').getAttribute('src')).toBe(pdfUrl)
+    expect(m.q('kept-file-pdf').getAttribute('src')).toBe(`${pdfUrl}#navpanes=0`)
     // ⚑ The positive half: while it is shown, nothing is let go.
     expect(urls.revoked()).toEqual([])
 
@@ -198,7 +198,7 @@ describe('D-032 · a URL is let go when the file shown changes and when the pane
     expect(urls.revoked()).toEqual([first])
     // ⚑ One frame, the second file's.
     expect(m.all('kept-file-pdf')).toHaveLength(1)
-    expect(m.q('kept-file-pdf').getAttribute('src')).toBe(second)
+    expect(m.q('kept-file-pdf').getAttribute('src')).toBe(`${second}#navpanes=0`)
     expect(m.q('kept-file-pdf').getAttribute('title')).toBe('appendix.pdf')
   })
 
@@ -350,7 +350,7 @@ describe('D-032 · the PDF frame is exactly what it was written as', () => {
     expect(frame.getAttribute('class')).toBe('pdf-frame')
     expect(frame.getAttribute('data-cy')).toBe('kept-file-pdf')
     expect(frame.getAttribute('title')).toBe('brief.pdf')
-    expect(frame.getAttribute('src')).toBe(urls.made()[0])
+    expect(frame.getAttribute('src')).toBe(`${urls.made()[0]}#navpanes=0`)
     expect(frame.getAttribute('src')).toMatch(/^blob:/)
     expect(urls.types()).toEqual(['application/pdf'])
     for (const absent of [
