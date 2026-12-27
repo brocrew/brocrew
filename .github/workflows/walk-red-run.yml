@@ -1,0 +1,37 @@
+name: A new test against main without its change
+
+on:
+  push:
+    branches: [walk-red-run]
+
+permissions:
+  contents: read
+
+jobs:
+  red:
+    name: the test should fail here
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 1fc841898b47cafeb71214be4658a71b7fad501e
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 18a536665312e81e8d42cbc6600ae6650adb04a7
+          path: change
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Run the new test on main
+        run: |
+          set -u
+          test=test/a-start-keeps-only-the-given-memorys-text.test.ts
+          cp "change/apps/desktop/$test" "apps/desktop/$test"
+          rm -rf change
+          if pnpm --filter @brobot2/desktop exec vitest run "$test"; then
+            echo 'The test passed without the change: it proves nothing.'; exit 1
+          fi
+          echo 'The test failed without the change, as it should.'
