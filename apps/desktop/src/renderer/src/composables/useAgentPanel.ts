@@ -6,7 +6,6 @@ import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type {
   AgentIdentity,
   CreatedSession,
-  KeptFile,
   RevealResult,
   SessionPathTarget,
 } from '../../../shared/runtime-ipc'
@@ -34,7 +33,6 @@ export interface AgentPanelSources {
   readonly named: () => WorkThatNamesIt | null
   readonly cast: () => CastReading | null
   readonly identities: () => readonly AgentIdentity[] | null
-  readonly files: () => readonly KeptFile[] | null
   /** The screen's door to show a path in Finder — absent, Open folder is not offered. */
   readonly revealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** Select another agent (a sub agent's card) — the right panel's own `openConversation`. */
@@ -48,12 +46,9 @@ export interface AgentPanelSources {
 export interface AgentPanelActs {
   /** The panel's facts, folded again whenever a source moves. */
   readonly panel: ComputedRef<AgentPanel>
-  /** The files filter's text. */
-  readonly fileFilter: Ref<string>
   /** Whether the current task's brief is shown whole ("Show more"). */
   readonly briefOpen: Ref<boolean>
   readonly tasksDialogOpen: Ref<boolean>
-  readonly filesDialogOpen: Ref<boolean>
   /** ⚑ the Context popup, opened from the context figure. */
   readonly contextDialogOpen: Ref<boolean>
   /** What the last folder act said, a refusal, or null. */
@@ -66,32 +61,23 @@ export interface AgentPanelActs {
   openFile(resourceId: string): void
   /** Open one of the panel's popups. The card calls these rather than writing its prop's refs. */
   openTasks(): void
-  openFiles(): void
   openContext(): void
-  /** Set the files filter's text. */
-  filterFiles(text: string): void
   showLatest(): void
 }
-
-const FILE_TILES = 4
 
 export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
   const cast = useWhoCalledWhom()
   const minute = useMinuteClock()
-  const fileFilter = ref('')
   const briefOpen = ref(false)
   const tasksDialogOpen = ref(false)
-  const filesDialogOpen = ref(false)
   const contextDialogOpen = ref(false)
   const folderSaid = ref<string | null>(null)
   /** Which Open folder press is the current one: the last press wins, and moving on forgets them. */
   let revealed = 0
   // The panel is reused when the selection moves, so what belongs to one conversation is cleared.
   watch(sources.conversation, () => {
-    fileFilter.value = ''
     briefOpen.value = false
     tasksDialogOpen.value = false
-    filesDialogOpen.value = false
     contextDialogOpen.value = false
     folderSaid.value = null
     revealed += 1
@@ -113,9 +99,6 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
       railSays: cast.railSays.value,
       processMemory: cast.processMemory.value,
       memoryUnmeasured: cast.memoryUnmeasured.value,
-      files: sources.files(),
-      fileFilter: fileFilter.value,
-      fileTiles: FILE_TILES,
       now: minute.value,
     }),
   )
@@ -134,10 +117,8 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
 
   return {
     panel,
-    fileFilter,
     briefOpen,
     tasksDialogOpen,
-    filesDialogOpen,
     contextDialogOpen,
     folderSaid,
     mayOpenFolder,
@@ -147,14 +128,8 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     openTasks: () => {
       tasksDialogOpen.value = true
     },
-    openFiles: () => {
-      filesDialogOpen.value = true
-    },
     openContext: () => {
       contextDialogOpen.value = true
-    },
-    filterFiles: (text) => {
-      fileFilter.value = text
     },
     showLatest: () => {
       const latest = panel.value.latest

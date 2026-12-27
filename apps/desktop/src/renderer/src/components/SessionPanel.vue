@@ -34,7 +34,6 @@ import type { TranscriptState } from '../lib/transcript'
 import type {
   AgentIdentity,
   CreatedSession,
-  KeptFile,
   ProviderCapabilityMap,
   RevealResult,
   SessionPathTarget,
@@ -53,7 +52,6 @@ import {
 } from '../lib/working-together'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import AgentCard from './AgentCard.vue'
-import AllFilesDialog from './AllFilesDialog.vue'
 import AllTasksDialog from './AllTasksDialog.vue'
 import ContextDialog from './ContextDialog.vue'
 import OverlayHost from './OverlayHost.vue'
@@ -143,10 +141,6 @@ const props = defineProps<{
   onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** ⚑ `false` where no caller can act on a press, so the band draws none (`118`). */
   canOpenConversation?: boolean
-  /** ⚑ **UI-002 · the files the card's agent added** — absent is *not read*. */
-  files?: readonly KeptFile[]
-  /** ⚑ The newest read of {@link files} did not answer — they are the last that did. */
-  filesStale?: boolean
 }>()
 
 const minute = useMinuteClock()
@@ -212,7 +206,6 @@ const agent = useAgentPanel({
   named: () => props.fromPane?.named ?? null,
   cast: () => props.cast ?? null,
   identities: () => props.identities ?? null,
-  files: () => props.files ?? null,
   get revealPath() {
     return props.onRevealPath
   },
@@ -303,7 +296,6 @@ const panel = computed(() => sessionPanel(props.state))
       :panel="panel"
       :state="props.state"
       :conversation="props.conversation"
-      :files-stale="props.filesStale"
       :compact-capability="capability?.compact"
       @navigate="(itemId) => emit('navigate', itemId)"
       @open-asset="(asset) => emit('openAsset', asset)"
@@ -342,7 +334,7 @@ const panel = computed(() => sessionPanel(props.state))
         @open-conversation="(conversation) => emit('openConversation', conversation)"
       />
     </AgentCard>
-    <!-- Use the shared overlay host for All tasks and View all. The card retains current work and four files; popups expose their complete collections. -->
+    <!-- Use the shared overlay host for All tasks. The card retains the current work; the popup shows every task. -->
     <OverlayHost
       v-if="agent.tasksDialogOpen.value"
       label="All tasks"
@@ -364,20 +356,6 @@ const panel = computed(() => sessionPanel(props.state))
             emit('openConversation', conversation)
           }
         "
-      />
-    </OverlayHost>
-    <OverlayHost
-      v-if="agent.filesDialogOpen.value"
-      label="All files"
-      @close="agent.filesDialogOpen.value = false"
-    >
-      <AllFilesDialog
-        :files="props.files ?? []"
-        :can-open="props.fromPane?.canOpenDocument ?? false"
-        :query="agent.fileFilter.value"
-        :stale="props.filesStale"
-        @close="agent.filesDialogOpen.value = false"
-        @open-document="(resourceId) => emit('openDocument', resourceId)"
       />
     </OverlayHost>
     <!-- 🔴 **"Context", in a popup** — what the Context tab drew, opened from the card's
