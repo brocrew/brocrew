@@ -89,7 +89,6 @@ describe('Current provider stop in the real conversation header and panel', () =
       await drawnReady()
       const name = provider === 'claude' ? 'Claude' : 'Codex'
       expect(read(m.q('session-status'))).toContain(`Stopped: ${name}’s limit`)
-      expect(read(m.q('session-bot-word'))).toBe(read(m.q('session-status')))
       expect(m.q('session-status').title).toContain('Reported reset:')
       expect(m.q('session-status').tabIndex).toBe(0)
       m.q('session-status').focus()
@@ -104,7 +103,6 @@ describe('Current provider stop in the real conversation header and panel', () =
       acceptLiveness(one, liveness({ ...CURRENT, providerBlock: { provider: 'claude', resetsAt } }))
       await nextTick()
       expect(read(m.q('session-status'))).toBe('Stopped: Claude’s limit')
-      expect(read(m.q('session-bot-word'))).toBe('Stopped: Claude’s limit')
       expect(m.q('session-status').title.includes('(passed)')).toBe(resetsAt !== null)
     }
   })
@@ -122,7 +120,6 @@ describe('Current provider stop in the real conversation header and panel', () =
     acceptProviderBlock(one, { providerBlockStatus: 'current', providerBlock: null })
     await nextTick()
     expect(read(m.q('session-status'))).toBe('Idle')
-    expect(read(m.q('session-bot-word'))).toBe('idle')
     expect(m.q('session-status').title).toBe('')
   })
   it('a person permission remains the priority on both surfaces', async () => {
@@ -130,12 +127,10 @@ describe('Current provider stop in the real conversation header and panel', () =
     await nextTick()
     expect(read(m.q('session-status'))).not.toContain('limit')
     expect(read(m.q('session-status'))).toBe('Needs you')
-    expect(read(m.q('session-bot-word'))).not.toContain('limit')
   })
   it('an active retry remains active while the older block field is still present', () => {
     const { m } = pane([{ type: 'status', state: 'working' } as TranscriptEvent])
     expect(read(m.q('session-status'))).not.toContain('limit')
-    expect(read(m.q('session-bot-word'))).not.toContain('limit')
   })
   it('a recorded scheduled conversation uses its listed current fact, then its explicit clear', async () => {
     const listed = reactive({ ...CURRENT })
@@ -168,7 +163,6 @@ describe('The minute clock changes only the relative reset words', () => {
     await nextTick()
     expect(read(m.q('session-status'))).toBe('Stopped: Claude’s limit')
     expect(m.q('session-status').title).toContain('(passed)')
-    expect(read(m.q('session-bot-word'))).toBe('Stopped: Claude’s limit')
     expect(one.meta!.providerBlock).toEqual({ provider: 'claude', resetsAt: NOW + 10000 })
   })
 })
@@ -681,7 +675,6 @@ describe('Child chips carry the rail’s provider stop and its full explanation'
           conversation: META.sessionId,
           identities: null,
           canOpen: true,
-          telemetry: new Map(),
         },
         { width: 400, height: 900 },
       )
@@ -694,12 +687,9 @@ describe('Child chips carry the rail’s provider stop and its full explanation'
       const line = () => m.host.querySelector<HTMLElement>('#cast-state-menu-child')!
       expect(read(word())).toBe(`${providerWord} limit`)
       expect(line().getAttribute('aria-description')).toBe(detail)
-      expect(line().title).toBe(`worker · ${detail}`)
+      expect(line().title).toBe(detail)
       const name = m.q('cast-tile-name-menu-child')
-      const profile = m.q('cast-tile-profile-menu-child')
-      expect(read(profile)).toBe('worker')
-      expect(visible(profile)).toBe(true)
-      assertDrawn(profile, 'the retained child profile with its current reason', m.host)
+      expect(m.all('cast-tile-profile-menu-child')).toHaveLength(0)
       expect(read(name)).toBe('worker')
       expect(visible(name)).toBe(true)
       assertDrawn(name, 'the child name with its current limit reason', m.host)
@@ -723,9 +713,6 @@ describe('Child chips carry the rail’s provider stop and its full explanation'
       expect(visible(name)).toBe(true)
       assertDrawn(name, 'the child name with its unavailable reason', m.host)
       expect(lineCount(name)).toBe(1)
-      expect(read(profile)).toBe('worker')
-      expect(visible(profile)).toBe(true)
-      assertDrawn(profile, 'the retained child profile', m.host)
       expect(line().title).not.toContain('Stopped')
       expect(line().getAttribute('aria-description')).not.toContain('Stopped')
       screenFacts().update({ railSays: rail('idle') })

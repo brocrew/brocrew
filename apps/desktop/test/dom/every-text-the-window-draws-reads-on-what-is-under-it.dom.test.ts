@@ -99,6 +99,8 @@ async function aChangedFileOpen(): Promise<HTMLElement> {
     { width: 1200, height: 820 },
   )
   await settle()
+  await mustPress(m.host, '[data-cy="files-changes"] .fold')
+  await settle()
   await mustPress(m.host, '[data-cy="changes-row-pages/hours.md"]')
   await pause(300)
   return m.host
@@ -182,8 +184,8 @@ const STATES: readonly [string, () => Promise<Element>][] = [
   [
     'a dialog open',
     async () => {
-      const m = await stackingWindow()
-      await mustPress(m.host, '.files-all')
+      const m = await stackingWindow(1180, [], { drawerTab: 'changes' })
+      await mustPress(m.host, '[data-cy="card-files-all"]')
       await pause()
       // The dialog is drawn in the overlay, outside the window's own element.
       return document.body

@@ -106,7 +106,9 @@ describe('nothing inside the pane is left behind when the light comes on', () =>
    * between this test covering the historical defect and merely claiming to.
    */
   it('…including the image viewer, which is the one that was forgotten', async () => {
-    const m = mount(ConversationPane, busy(), { width: 1200 })
+    const m = mount(ConversationPane, { ...busy(), drawerTab: 'changes' }, { width: 1200 })
+    m.q('panel-assets').querySelector<HTMLButtonElement>('.head > button')!.click()
+    await nextTick()
     const asset = m.all('panel-asset')[0]
     expect(
       asset,

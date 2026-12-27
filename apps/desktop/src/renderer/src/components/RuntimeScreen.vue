@@ -951,6 +951,7 @@ onUnmounted(() => {
         :reveal="store.revealResource"
       />
       <FilesLibraryPreview
+        v-if="!pane"
         :library="filesLibrary"
         :workspace="info?.workspace.path ?? 'unread-workspace'"
         :read="readResourceForAnySurface"

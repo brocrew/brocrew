@@ -9,7 +9,7 @@ import { NOT_MEASURED, NOT_RUNNING_NOW, type Fact } from '../lib/agent-panel'
 const props = defineProps<{
   model: Fact<string>
   effort: Fact<string>
-  memory: Fact<string>
+  memory?: Fact<string>
   /** Where the model and effort came from, added to their titles. */
   from?: { readonly model?: string; readonly effort?: string }
   /** The picker to open, or none where the run cannot be looked at here. A picker that
@@ -21,7 +21,7 @@ const props = defineProps<{
     choose(event: MouseEvent, at: 'model' | 'effort'): void
   } | null
   /** The card's words: a missing figure is left out, except a model that can be picked, which
-   * offers "Choose model"; memory keeps the card's title; plain figures carry only a title. */
+   * offers "Choose model"; plain figures carry only a title. */
   cardWords?: boolean
   /** The test hook for a figure, by its key. */
   cy?: (key: 'model' | 'effort' | 'memory') => string | undefined
@@ -34,9 +34,10 @@ const FIGURES = [
 ] as const
 
 const figures = computed(() =>
-  FIGURES.map(([key, label, icon]) => {
+  FIGURES.flatMap(([key, label, icon]) => {
     const canChange = props.pick?.canChange !== false
     const fact = props[key]
+    if (!fact) return []
     const from = key === 'memory' ? undefined : props.from?.[key]
     const choose = key === 'model' && fact.value === null && !!props.pick && props.cardWords
     const hidden = !!props.cardWords && fact.value === null && !choose
@@ -50,9 +51,7 @@ const figures = computed(() =>
             : NOT_MEASURED))
     const title = choose
       ? 'No model named yet'
-      : props.cardWords && key === 'memory'
-        ? 'Agent process memory; commands excluded'
-        : `${label}: ${fact.value === null ? fact.why : `${fact.value}${from ? ` (${from})` : ''}`}`
+      : `${label}: ${fact.value === null ? fact.why : `${fact.value}${from ? ` (${from})` : ''}`}`
     const pick = props.pick
     const pickable = key === 'model' ? !!pick : key === 'effort' && !!pick && canChange
     return {
