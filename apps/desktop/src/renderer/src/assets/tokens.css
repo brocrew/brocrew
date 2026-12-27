@@ -187,6 +187,7 @@
   --type-md-h3: 1.05em;
   --type-md-h4: 1em;
   --type-code-inline: max(var(--type-caption), 0.88em);
+  --type-touch-field: max(16px, var(--type-body));
   --space-13: 26px;
   --space-16: 32px;
   --space-20: 40px;
