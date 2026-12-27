@@ -647,7 +647,7 @@ function decide(outcome: PermissionOutcome): void {
           v-for="outcome in offered"
           v-show="!folded || !isWider(outcome)"
           :key="outcome"
-          class="btn"
+          class="btn bb-says"
           :class="{
             approve: outcome === 'allow' && offer.primary === 'allows',
             'approve-quiet':
