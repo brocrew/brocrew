@@ -25,6 +25,8 @@ const props = defineProps<{
 const sessions = useClientApi().sessions
 const searchOpen = ref(false)
 const cast = useWhoCalledWhom()
+/** Pressed here to see what that agent is doing, so its conversation shows, whichever tab was open. */
+const open = (conversation: string): void => cast.goTo.value?.(conversation, 'conversation')
 watch(
   () => props.conversation,
   () => {
@@ -66,7 +68,7 @@ const assigned = computed(
       @open-work="
         (hit) => {
           searchOpen = false
-          cast.goTo.value?.(hit.owner.conversation)
+          open(hit.owner.conversation)
         }
       "
     />
@@ -82,7 +84,7 @@ const assigned = computed(
             :row="row"
             :conversation="props.conversation"
             :can-open="cast.goTo.value !== null"
-            @open="cast.goTo.value?.($event)"
+            @open="open"
           />
         </li>
       </ol>
@@ -122,7 +124,7 @@ const assigned = computed(
       :assigned="assigned"
       :can-open="cast.goTo.value !== null"
       :capabilities="capabilities ?? null"
-      @open-conversation="(id) => cast.goTo.value?.(id)"
+      @open-conversation="open"
     />
   </section>
 </template>

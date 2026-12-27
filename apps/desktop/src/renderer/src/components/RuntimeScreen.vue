@@ -473,7 +473,7 @@ const readings = useRuntimeScreenReadings({
   deletedHere,
   draftedConversations,
   resolveMessageLink,
-  goToTheWork: (sessionId) => goToTheWork(sessionId),
+  openConversation,
 })
 const {
   activityRead,
