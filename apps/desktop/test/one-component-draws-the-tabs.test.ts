@@ -6,8 +6,8 @@ import { expect, it } from 'vitest'
 const RENDERER = join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/src')
 
 /**
- * One row of tabs looks and works the same everywhere, so `TabStrip` draws it. "Waiting on you"
- * keeps its big totals; the other names here have still to move over.
+ * One row of tabs looks and works the same everywhere, so `TabStrip` draws it. Only "Waiting on
+ * you" keeps its own, with its big totals.
  */
 it('no other component draws its own tabs', () => {
   const drawing = readdirSync(RENDERER, { recursive: true, encoding: 'utf8' })
@@ -15,5 +15,5 @@ it('no other component draws its own tabs', () => {
     .filter((file) => /role="tab(list)?"/.test(readFileSync(join(RENDERER, file), 'utf8')))
     .map((file) => basename(file))
     .sort()
-  expect(drawing).toEqual(['SessionDrawer.vue', 'TabStrip.vue', 'WaitingOnYou.vue'])
+  expect(drawing).toEqual(['TabStrip.vue', 'WaitingOnYou.vue'])
 })
