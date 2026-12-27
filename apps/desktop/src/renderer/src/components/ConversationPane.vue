@@ -3,7 +3,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { SendIntent } from '../lib/session-store-contract'
 import { agentName } from '../../../shared/runtime-ipc'
 
-import { computed, nextTick, provide, reactive, ref } from 'vue'
+import { computed, nextTick, provide, reactive, ref, watch } from 'vue'
 
 import { attachmentsNotRestored, joiningTheBox, withTheseToo } from '../lib/drafts'
 import { DEFAULT_TAB, type DrawerTab } from '../lib/drawer'
@@ -80,10 +80,29 @@ const away = () => props.record.meta?.liveness.state === 'disconnected'
 const { paneBody, size, remember } = useDrawerFit(away)
 const preview = usePanelPreview(props, paneBody)
 const { active: previewing, picture, showing, library } = preview
-const panelShown = computed(() => (props.drawerOpen || previewing.value) && !!props.record.meta)
+// Moving the caret out from under the panel leaves the person's saved choice alone.
+const hiddenForTyping = ref(false)
+watch(
+  () => size.value.fit,
+  (fit) => {
+    if (fit === 'docked') hiddenForTyping.value = false
+  },
+)
+const panelShown = computed(
+  () => ((props.drawerOpen && !hiddenForTyping.value) || previewing.value) && !!props.record.meta,
+)
 
 function togglePanel() {
-  if (!preview.close(false) || props.drawerOpen) emit('toggleDrawer')
+  const reveal = hiddenForTyping.value && !previewing.value
+  hiddenForTyping.value = false
+  const closedPreview = preview.close(false)
+  if (reveal) return
+  if (!closedPreview || props.drawerOpen) emit('toggleDrawer')
+}
+
+function showInstructions() {
+  hiddenForTyping.value = false
+  emit('showInstructions')
 }
 
 const errorWords = computed(() => recordFailureWords(props.record))
@@ -115,6 +134,7 @@ const { cast, treeFiles, gaveOut, waitsOnPurpose, ownWait, takenIn, goToConversa
   useConversationCast(props)
 
 function showPanel(tab: DrawerTab): void {
+  hiddenForTyping.value = false
   preview.close(false)
   emit('update:drawerTab', tab)
   if (!props.drawerOpen) emit('toggleDrawer')
@@ -240,10 +260,14 @@ const leavePlanTitle = LEAVE_PLAN_TITLE
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
-const { keepOut, keyInColumn, uncover } = useCoveredColumn(
+const { keepOut, keyInColumn, dismiss, uncover } = useCoveredColumn(
   () => main.value?.$el,
   () => panelShown.value && size.value.fit === 'overlay',
   togglePanel,
+  () => {
+    preview.close(false)
+    hiddenForTyping.value = props.drawerOpen
+  },
 )
 
 function focus(itemId: string, behavior?: ScrollBehavior): boolean {
@@ -355,7 +379,7 @@ useEscapeStopsTheTurn(
     modalDepth.value > 0 ||
     !!(overlays.openFor || overlays.outputFor || overlays.childFor || overlays.answerFor),
   () => emit('interrupt'),
-  () => preview.close() || uncover(),
+  () => preview.close() || dismiss(),
 )
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
@@ -599,7 +623,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           @open-tool-answer="(callId, name) => void overlays.openToolAnswer(callId, name)"
           @cancel-queued="(messageId) => emit('cancelQueued', messageId)"
           @stop-queued="(messageId) => emit('stopQueued', messageId)"
-          @open-instructions="emit('showInstructions')"
+          @open-instructions="showInstructions"
           @restore-queued="restoreQueued"
           @send-answer="(text) => send(text, 'now', [])"
           @sign-in="signInAgain()"
@@ -825,7 +849,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
         :fit="size.fit"
-        @close="uncover"
+        @close="dismiss"
         @update:tab="showPanel"
         @navigate="focus"
         @compact-now="(intent) => emit('compactNow', intent)"
