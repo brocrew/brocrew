@@ -1,0 +1,30 @@
+name: Shown to a person, on a Mac
+on: { push: { branches: [scratch-shown-mac] } }
+permissions: { contents: read }
+jobs:
+  walk:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env: { WALK_OUT: "${{ github.workspace }}/walk-out", BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - run: |
+          pnpm install --frozen-lockfile 2>&1 | tail -2
+          CSC_IDENTITY_AUTO_DISCOVERY=false pnpm --filter @brobot2/desktop package:mac-beta --dir -c.extraMetadata.version=0.2.99 --publish never 2>&1 | tail -3
+      - run: |
+          version=$(node -p "require('./apps/desktop/src/main/providers/claude/claude-code-tested.json').newest"); npm install --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund "@anthropic-ai/claude-code@$version" 2>&1 | tail -1
+          export CLAUDE_PROGRAM="$RUNNER_TEMP/claude-code/node_modules/.bin/claude"; ls -la "$CLAUDE_PROGRAM"
+          sudo mkdir -p /etc/codex; printf 'openai_base_url = "http://127.0.0.1:18765/v1"\n' | sudo tee /etc/codex/config.toml > /dev/null
+          # the real services and their sign-in pages cannot be reached
+          H='auth.openai.com api.openai.com chatgpt.com openai.com platform.openai.com api.anthropic.com claude.ai claude.com platform.claude.com console.anthropic.com'
+          printf '127.0.0.1 %s\n::1 %s\n' "$H" "$H" | sudo tee -a /etc/hosts > /dev/null; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true; sleep 2
+          for h in $H; do if curl -sk -m 4 -o /dev/null "https://$h/" || curl -s -m 4 -o /dev/null "http://$h/"; then echo "$h CAN BE REACHED, so nothing is started"; exit 9; fi; done; echo 'no provider can be reached'
+          export WALK_NEW="$(ls -d "$PWD"/apps/desktop/dist/mac-arm64/*.app | head -1)/Contents/MacOS/BroCrew"; ls -la "$WALK_NEW"; bad=0
+          for p in codex claude; do WALK_NAME=$p node apps/desktop/smoke/walk/shown.mjs $p || bad=1; done; exit $bad
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: shown-mac, path: walk-out, retention-days: 5 }
