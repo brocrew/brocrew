@@ -197,9 +197,9 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     `SELECT type AS held_type, ordinal AS held_ordinal
        FROM events INDEXED BY events_kind_owner_idx
       WHERE type = '${kind}' AND session_id = @session AND ${heldMessageEra}`
-  const selectMessageRowsWithoutWords = inTheSchema(db, 'index', PIECES_COVER_INDEX.name)
-    ? db.prepare(
-        `${WORKER_KEEPS_ITS_HINT}SELECT events.rowid AS row, held_type AS type,
+  const messageRowsWithoutWords = (limit: '' | 'LIMIT @limit') =>
+    db.prepare(
+      `${WORKER_KEEPS_ITS_HINT}SELECT events.rowid AS row, held_type AS type,
                 held_ordinal AS ordinal, created_at,
                 json_valid(${PIECE_ROW_PAYLOAD}) AS valid,
                 CASE WHEN json_valid(${PIECE_ROW_PAYLOAD})
@@ -209,12 +209,15 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
                    ${heldOrdinals('message_queued')}
                    UNION ALL
                    ${heldOrdinals('message_unqueued')}
-                 ) ORDER BY held_ordinal LIMIT @limit)
+                 ) ORDER BY held_ordinal ${limit})
            CROSS JOIN events INDEXED BY ${PIECES_COVER_INDEX.name}
              ON session_id = @session AND ${heldMessageEra}
             AND ordinal = held_ordinal AND type = held_type AND ${PIECE_ROW_TERM}
           ORDER BY held_ordinal`,
-      )
+    )
+  // With a limit, whatever its number, SQLite sorts these rows two to three times slower.
+  const selectMessageRowsWithoutWords = inTheSchema(db, 'index', PIECES_COVER_INDEX.name)
+    ? { every: messageRowsWithoutWords(''), upTo: messageRowsWithoutWords('LIMIT @limit') }
     : undefined
   const selectHeldMessageWords = db.prepare(
     `SELECT payload FROM events
@@ -295,10 +298,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   function heldRowsOf(session: string, itHasEnded: boolean): HeldRow[] {
     if (selectMessageRowsWithoutWords === undefined)
       return selectHeldMessageRowsOf.all({ session }) as HeldRow[]
-    const rows = selectMessageRowsWithoutWords.all({
-      session,
-      limit: Number.MAX_SAFE_INTEGER,
-    }) as HeldRow[]
+    const rows = selectMessageRowsWithoutWords.every.all({ session }) as HeldRow[]
     if (itHasEnded) return rows
     const newest = new Map<unknown, HeldRow>()
     for (const one of rows) if (one.valid === 1) newest.set(one.message_id, one)
@@ -572,10 +572,11 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     noteSkip: SkipNote | undefined,
     maximumRows?: number,
   ): ReturnType<SessionStore['messagesWaitingIn']> {
-    const bound = maximumRows === undefined ? Number.MAX_SAFE_INTEGER : maximumRows + 1
-    const read = (selectMessageRowsWithoutWords ?? selectMessagesWaitingIn).all({
+    const withoutWords =
+      selectMessageRowsWithoutWords?.[maximumRows === undefined ? 'every' : 'upTo']
+    const read = (withoutWords ?? selectMessagesWaitingIn).all({
       session: sessionId,
-      limit: bound,
+      limit: maximumRows === undefined ? Number.MAX_SAFE_INTEGER : maximumRows + 1,
     }) as {
       type: string
       ordinal: number

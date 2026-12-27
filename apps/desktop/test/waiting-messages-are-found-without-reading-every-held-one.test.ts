@@ -165,7 +165,9 @@ it('answers as the table read did for every kind of ledger, and reads the words 
       one.source.includes('SELECT payload FROM events') &&
       one.source.includes('ordinal = @ordinal'),
   )
-  expect(light).toHaveLength(1)
+  // One for all the messages, and one that stops at a limit.
+  expect(light.filter((one) => one.source.includes('LIMIT @limit'))).toHaveLength(1)
+  expect(light).toHaveLength(2)
   expect(words).toHaveLength(1)
   const wordsRead = new Map<string, number>()
   const get = words[0]!.get.bind(words[0])
@@ -185,11 +187,13 @@ it('answers as the table read did for every kind of ledger, and reads the words 
     ),
   )
 
-  const plan = db
-    .prepare(`EXPLAIN QUERY PLAN ${light[0]!.source}`)
-    .all({ session: 'a', limit: 100 })
   // The messages are found through the kind index, so a long conversation is not walked, and each
   // is looked up by its ordinal in the covering index, so no table row is read for it.
-  expect(JSON.stringify(plan)).toContain('USING COVERING INDEX events_kind_owner_idx')
-  expect(JSON.stringify(plan)).toContain(`USING COVERING INDEX ${PIECES_COVER_INDEX.name}`)
+  for (const { source } of light) {
+    const plan = JSON.stringify(
+      db.prepare(`EXPLAIN QUERY PLAN ${source}`).all({ session: 'a', limit: 100 }),
+    )
+    expect(plan).toContain('USING COVERING INDEX events_kind_owner_idx')
+    expect(plan).toContain(`USING COVERING INDEX ${PIECES_COVER_INDEX.name}`)
+  }
 })

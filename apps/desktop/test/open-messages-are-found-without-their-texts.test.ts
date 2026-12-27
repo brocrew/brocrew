@@ -152,9 +152,20 @@ function settled(ledgers: Record<string, Ledger>, fromTheIndex: boolean) {
   if (fromTheIndex) createRoutingParentIndex(db)
   const prepared = vi.spyOn(db, 'prepare')
   const store = createSessionStore(db, () => 1)
-  const inFull = prepared.mock.results
-    .map(({ value }) => value as { source: string; get: (...given: unknown[]) => unknown })
-    .find((one) => one.source.includes('$.forItsNextStart') && one.source.includes('rowid = ?'))!
+  const statements = prepared.mock.results.map(
+    ({ value }) =>
+      value as {
+        source: string
+        get: (...given: unknown[]) => unknown
+        all: (...given: unknown[]) => unknown
+      },
+  )
+  const inFull = statements.find(
+    (one) => one.source.includes('$.forItsNextStart') && one.source.includes('rowid = ?'),
+  )!
+  const withALimit = statements
+    .filter((one) => /\bLIMIT @limit\b/.test(one.source))
+    .map((one) => vi.spyOn(one, 'all'))
   prepared.mockRestore()
   const reads = vi.spyOn(inFull, 'get')
   const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -176,7 +187,14 @@ function settled(ledgers: Record<string, Ledger>, fromTheIndex: boolean) {
   const written = db
     .prepare('SELECT session_id, ordinal, payload FROM events WHERE rowid > ? ORDER BY rowid')
     .all(before) as { session_id: string; ordinal: number; payload: string }[]
-  return { count: step.value, written, skipped, search, readInFull: reads.mock.calls.length }
+  return {
+    count: step.value,
+    written,
+    skipped,
+    search,
+    readInFull: reads.mock.calls.length,
+    askedWithALimit: withALimit.flatMap((one) => one.mock.calls).length,
+  }
 }
 
 it('finds the same messages as the full search, in every kind of conversation', () => {
@@ -227,6 +245,8 @@ it('reads no message in full that has had its ending', () => {
   const light = settled({ 'a-long-one': { rows: [...delivered, queued('last')] } }, true)
   expect(light.count).toBe(1)
   expect(light.readInFull).toBe(1)
+  // A limit in the statement, whatever its number, makes SQLite sort the rows the slow way.
+  expect(light.askedWithALimit).toBe(0)
   // One step reads which conversations there are, and one each of them.
   expect(light.search).toEqual([{ steps: 2, found: 1 }])
 })
