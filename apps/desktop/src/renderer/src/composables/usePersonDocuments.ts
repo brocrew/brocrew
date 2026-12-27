@@ -63,6 +63,10 @@ export function createPersonDocuments(options: {
 
   const named = (one: ListedConversation): string => addressedTitle(one, one.called)
 
+  // One that is not listed, as an archived one, has no name to say.
+  const conversationTitle = (id: string): string | null =>
+    options.agentIn(id) === null ? null : options.conversationName(id)
+
   return {
     documents,
     failed,
@@ -88,11 +92,11 @@ export function createPersonDocuments(options: {
     /** The agent that last showed it, by name. */
     shownBy: (one: PersonDocument): string | null =>
       one.conversations[0] === undefined ? null : options.agentIn(one.conversations[0]),
+    conversationTitle,
     /** The conversation it was last shown in, as the lists name it. */
     from: (one: PersonDocument): string | null => {
       const id = one.conversations[0]
-      // One that is not listed, as an archived one, has no name to say.
-      return id === undefined || options.agentIn(id) === null ? null : options.conversationName(id)
+      return id === undefined ? null : conversationTitle(id)
     },
   }
 }

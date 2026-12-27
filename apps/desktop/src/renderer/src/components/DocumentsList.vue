@@ -58,7 +58,13 @@ const shown = computed(() => {
   for (const one of listed.value) {
     const itsWords = [one.title, one.about ?? '', one.name]
     if (libraryMatches(itsWords, words)) own.push(one)
-    else if (libraryMatches([...itsWords, files?.from(one) ?? ''], words)) byConversation.push(one)
+    else if (
+      one.conversations.some((id) =>
+        libraryMatches([...itsWords, files?.conversationTitle(id) ?? ''], words),
+      )
+    ) {
+      byConversation.push(one)
+    }
   }
   const matching = [...own, ...byConversation]
   if (marks.value.size === 0) return matching
