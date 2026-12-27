@@ -51,6 +51,13 @@ async function draw(first: ForestView, current: string) {
   return { m, view, inView }
 }
 
+it('opens a large tree at its left edge when the first card is the current one', async () => {
+  const { m, inView } = await draw(family(upTo(40), 'day'), 'sess_root')
+  const pane = m.q('forest-rows').getBoundingClientRect()
+  expect(inView('sess_root')).toBe(true)
+  expect(box(m, 'sess_root').left - pane.left).toBeLessThan(pane.width / 4)
+})
+
 describe('another time filter on the Graph', () => {
   it('keeps the current card where it stood when cards come in above it', async () => {
     const { m, view, inView } = await draw(family(upTo(40, 100), 'day'), 'sess_kid120')
