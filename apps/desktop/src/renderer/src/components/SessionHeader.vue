@@ -185,7 +185,11 @@ const panelToggleName = computed(() =>
 <template>
   <header
     class="session-header"
-    :class="{ compact: props.compact, 'with-back': props.goBack !== undefined }"
+    :class="{
+      compact: props.compact,
+      'with-back': props.goBack !== undefined,
+      'has-conversation': !unstarted,
+    }"
     :title="reportedAtFull || undefined"
     data-cy="session-header"
   >
@@ -524,13 +528,6 @@ const panelToggleName = computed(() =>
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
-@media (min-width: 800px) {
-  .session-header:not(.compact) {
-    padding: var(--space-4) var(--space-10);
-    row-gap: var(--border-width);
-  }
-}
-
 .session-header.compact {
   min-height: 0;
   padding: var(--space-6) var(--space-7);
@@ -664,6 +661,23 @@ const panelToggleName = computed(() =>
 /* Check again doesn't make the line taller, so the conversation below stays where it is. */
 .session-header:not(.compact) > .header-state > .bb-button {
   margin-block: calc(-1 * var(--space-7));
+}
+
+@media (min-width: 800px) {
+  .session-header.has-conversation:not(.compact) {
+    padding: var(--space-4) var(--space-10);
+    row-gap: var(--border-width);
+  }
+
+  /* Give the retry button its own space in the shorter header. */
+  .session-header.has-conversation:not(.compact) > .header-state.single:has(> .bb-button) {
+    padding-block: 0;
+    margin-block: 0;
+  }
+
+  .session-header.has-conversation:not(.compact) > .header-state > .bb-button {
+    margin-block: 0;
+  }
 }
 
 /* Under its ⋯, ending where the ⋯ ends. */
