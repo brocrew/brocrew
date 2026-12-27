@@ -278,7 +278,7 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     const tabs = m.q('main-tabs')
     expect(
       [...tabs.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim()),
-    ).toEqual(['Conversation', 'Graph', 'Files', 'Waiting on you'])
+    ).toEqual(['Conversation', 'Tasks', 'Graph', 'Files', 'Waiting on you'])
     expect(m.q('main-tab-conversation').getAttribute('aria-selected')).toBe('true')
     expect(visible(m.q('main-conversation'))).toBe(true)
     expect(m.all('conversation-graph')).toHaveLength(0)
