@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
+import { shownKey, SHOWN_FILES } from '../lib/shown-files'
+import FileRows from './FileRows.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import QuestionCard from './QuestionCard.vue'
 import type { UserInputResponse } from '../../../shared/runtime-ipc'
@@ -119,6 +121,13 @@ function answer(question: AskedWithoutWaiting, response: UserInputResponse): voi
   if (typeof first === 'string') choose(question, first)
 }
 
+/** What a press on a file shown in this answer does; absent on a surface that opens none. */
+const shownHere = inject(SHOWN_FILES, null)
+function openShown(key: string): void {
+  const file = props.item.shown?.find((one) => shownKey(one) === key)
+  if (file) void shownHere?.open({ id: key, title: file.title, opens: file.opens })
+}
+
 /** Distinct per message, so each choice group names the note that explains it. */
 const noteId = computed(() => `asked-note-${props.item.id}`)
 </script>
@@ -144,6 +153,7 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
         <span v-else class="time">{{ clockTime(item.at) }}</span>
       </div>
       <div
+        v-if="item.streaming || item.text !== '' || !item.shown"
         class="msg-body"
         data-cy="assistant-message"
         :data-streaming="item.streaming ? 'true' : 'false'"
@@ -161,6 +171,17 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
         />
         <span v-if="item.streaming" class="stream-caret" aria-hidden="true"></span>
       </div>
+      <FileRows
+        v-if="item.shown"
+        collection="answer"
+        :files="item.shown"
+        :can-open="shownHere?.canOpen ?? false"
+        :can-reveal="shownHere?.canReveal ?? false"
+        :failures="shownHere?.failures"
+        :opening="shownHere?.opening"
+        @open-document="openShown"
+        @reveal-document="(document) => void shownHere?.reveal(document)"
+      />
       <div
         v-if="displayedQuestions.length > 0"
         class="asked"

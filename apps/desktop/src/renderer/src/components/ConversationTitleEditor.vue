@@ -116,11 +116,11 @@ watch(renamable, stopRenaming, { flush: 'sync' })
       <template v-else>{{ title }}</template>
     </h1>
     <small v-if="!props.compact && (identity || (renaming && task))" class="title-detail">
-      <template v-if="identity">
+      <span v-if="identity" class="title-address">
         <template v-if="identity.author?.kind === 'person'">Named by you · </template>
         <span data-cy="conversation-address">Conversation {{ identity.address }}</span>
-      </template>
-      <template v-if="task">
+      </span>
+      <span v-if="task" class="title-work">
         <template v-if="identity"> · </template>
         <button
           v-if="props.openTask"
@@ -132,7 +132,7 @@ watch(renamable, stopRenaming, { flush: 'sync' })
           Task {{ task }}
         </button>
         <span v-else data-cy="conversation-linked-task">Task {{ task }}</span>
-      </template>
+      </span>
     </small>
     <small v-if="renaming" id="conversation-title-help" class="title-detail title-help">
       Name it after the job. Renaming keeps its address.
@@ -234,19 +234,56 @@ h1 {
 }
 
 @media (min-width: 800px) {
-  /* Give the conversation name room before the scrollable address and task link. */
-  .single:has(> .title-detail) {
-    --detail-min-width: var(--space-20);
+  /* The name, its address and task, and the state after them share the header's one line. What
+     gives way first is the task, then the address, then the state, and the name last. */
+  .header-title.single {
+    display: contents;
   }
 
-  .single:has(> .title-detail) h1 {
-    max-width: calc(100% - var(--space-6) - var(--detail-min-width));
-    flex-shrink: 0;
-  }
-
+  /* The address stands whole or not at all: without room it wraps out of sight. Its space before it
+     goes with it, so the row's gap is taken back here and given to what is in view. */
   .single .title-detail {
-    min-width: var(--detail-min-width);
-    flex-shrink: 1;
+    display: flex;
+    max-width: none;
+    max-height: 1lh;
+    align-items: baseline;
+    flex: 0 1e12 auto;
+    flex-wrap: wrap;
+    margin-left: calc(-1 * var(--space-4));
+    overflow: clip;
+  }
+
+  .single .title-detail::before {
+    width: 0;
+    content: '\200b';
+  }
+
+  .single .title-detail > :first-child {
+    margin-left: var(--space-6);
+  }
+
+  .single .title-work {
+    display: flex;
+    min-width: 0;
+    max-width: max-content;
+    align-items: baseline;
+    flex: 1 1 5em;
+    gap: 0.3em;
+  }
+
+  .single .title-address + .title-work {
+    margin-left: 0.3em;
+  }
+
+  .single .title-work > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Reached with the keyboard, the task is in view, whatever the name leaves it. */
+  .single .title-detail:has(:focus-visible) {
+    flex-shrink: 0;
   }
 
   .single .title-press {
@@ -266,6 +303,7 @@ h1 {
 }
 
 .title-press:focus-visible,
+.title-task:focus-visible,
 .title-input:focus {
   outline-offset: calc(-1 * var(--focus-ring-width));
 }

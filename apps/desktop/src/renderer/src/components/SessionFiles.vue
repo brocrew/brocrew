@@ -1,25 +1,31 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { assetUrl } from '../../../shared/asset-url'
-import { filterKeptFiles, FILES_DID_NOT_ANSWER, type FilesRead } from '../lib/files-kept'
+import { usePersonDocuments } from '../composables/usePersonDocuments'
 import { sessionPanel, type PanelAsset } from '../lib/session-panel'
+import { SHOWN_FILES } from '../lib/shown-files'
 import type { TranscriptState } from '../lib/transcript'
-import AllFilesDialog from './AllFilesDialog.vue'
+import CardEmpty from './CardEmpty.vue'
 import FileRows from './FileRows.vue'
-import OverlayHost from './OverlayHost.vue'
-import SearchBox from './SearchBox.vue'
 import CardSection from './CardSection.vue'
 import SessionChanges from './SessionChanges.vue'
 
-const props = defineProps<{ state: TranscriptState; read: FilesRead | null; canOpen: boolean }>()
-const emit = defineEmits<{ openDocument: [resourceId: string]; openAsset: [asset: PanelAsset] }>()
-const query = ref('')
-const all = ref(false)
+const props = defineProps<{ state: TranscriptState; conversation: string }>()
+const emit = defineEmits<{ openAsset: [asset: PanelAsset] }>()
 const images = ref(false)
 const unloaded = ref(new Set<string>())
-const kept = computed(() => [...(props.read?.files ?? [])].sort((a, b) => b.keptAt - a.keptAt))
-const matching = computed(() => filterKeptFiles(kept.value, query.value))
-const tiles = computed(() => matching.value.slice(0, 4))
+const here = inject(SHOWN_FILES, null)
+const documents = usePersonDocuments()
+/** What this conversation showed the person; null until the first reading. */
+const shown = computed(
+  () =>
+    documents?.documents.value?.filter((one) => one.conversations.includes(props.conversation)) ??
+    null,
+)
+function open(id: string): void {
+  const file = shown.value?.find((one) => one.id === id)
+  if (file) void here?.open(file)
+}
 const assets = computed(() => sessionPanel(props.state).assets)
 </script>
 <template>
@@ -27,56 +33,27 @@ const assets = computed(() => sessionPanel(props.state).assets)
     <CardSection
       class="card-files"
       icon="#i-file"
-      :count="read ? kept.length : undefined"
       fold="brobot2.cardFilesFolded"
       data-cy="card-files"
     >
-      <template #title>Conversation files</template>
-      <template #action>
-        <button
-          v-if="kept.length"
-          type="button"
-          class="text-action"
-          aria-haspopup="dialog"
-          data-cy="card-files-all"
-          @click="all = true"
-        >
-          View all
-          <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
-        </button>
-      </template>
-      <SearchBox v-if="kept.length" class="files-filter">
-        <input
-          v-model="query"
-          type="search"
-          placeholder="Filter files or task labels…"
-          aria-label="Filter conversation files by name or task label"
-          data-cy="card-files-filter"
-        />
-      </SearchBox>
-      <p v-if="!read" class="files-why">Files unavailable. Try reopening this conversation.</p>
-      <p v-else-if="!kept.length && read.answered" class="files-why">
-        No files yet. Added files will appear here.
-      </p>
-      <p v-else-if="kept.length && !matching.length" class="files-why" data-cy="card-files-why">
-        No matching files. Try another name or task label.
-      </p>
-      <template v-else-if="kept.length">
-        <FileRows
-          class="recent-files"
-          :files="tiles"
-          :can-open="canOpen"
-          collection="card"
-          @open-document="emit('openDocument', $event)"
-        />
-        <p class="files-caption" data-cy="card-files-caption">
-          {{ tiles.length }} of {{ matching.length }} {{ matching.length === 1 ? 'file' : 'files'
-          }}{{ matching.length < kept.length ? ` · ${kept.length} in all` : '' }}
-        </p>
-      </template>
-      <p v-if="read && !read.answered" class="files-stale bb-note-box" data-cy="card-files-stale">
-        {{ FILES_DID_NOT_ANSWER }}
-      </p>
+      <template #title>For you</template>
+      <FileRows
+        v-if="shown?.length"
+        class="shown-rows"
+        :files="shown"
+        :can-open="here?.canOpen ?? false"
+        :failures="here?.failures"
+        :opening="here?.opening"
+        collection="here"
+        @open-document="open"
+      />
+      <CardEmpty
+        v-else-if="shown"
+        icon="#i-file"
+        says="No files for you here yet."
+        hint="Ask an agent to make a page for you."
+        data-cy="card-files-empty"
+      />
     </CardSection>
 
     <CardSection
@@ -116,19 +93,8 @@ const assets = computed(() => sessionPanel(props.state).assets)
       </ul>
     </CardSection>
     <SessionChanges :state="state" />
-    <OverlayHost v-if="all" label="All files" @close="all = false">
-      <AllFilesDialog
-        :files="kept"
-        :can-open="canOpen"
-        :query="query"
-        :stale="read !== null && !read.answered"
-        @close="all = false"
-        @open-document="(resourceId) => emit('openDocument', resourceId)"
-      />
-    </OverlayHost>
   </div>
 </template>
-<style scoped src="./SectionAction.css"></style>
 <style scoped>
 .session-files {
   display: flex;
@@ -143,32 +109,8 @@ const assets = computed(() => sessionPanel(props.state).assets)
   flex: none;
   min-width: 0;
 }
-/* The Files box: a filter, four tiles, a caption. */
-.files-filter {
-  margin-top: var(--space-4);
-  --search-font-size: var(--type-caption);
-}
-
-.files-why {
-  margin: var(--space-4) 0 0;
-  color: var(--faint);
-  font-size: var(--type-caption);
-}
-
-.recent-files {
+.shown-rows {
   max-width: none;
-}
-
-.files-caption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  margin: var(--space-4) 0 0;
-  color: var(--text-soft);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-semibold);
-  gap: var(--space-3);
 }
 
 /* ⚑ **One tile per file** — as many to a row as the column holds, never narrower than a name. */

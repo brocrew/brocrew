@@ -184,6 +184,8 @@ export type RuntimeCommand =
   // its row.
   | { kind: 'drawResource'; resourceId: string }
   | { kind: 'revealResource'; resourceId: string }
+  | { kind: 'documents' }
+  | { kind: 'openDocument'; id: string }
   // Each takes the message's text, not a path; main resolves it on every call.
   | ({ kind: 'resolveMessagePaths' } & MessagePathAsk)
   | ({ kind: 'openMessagePath' } & MessagePathTarget)

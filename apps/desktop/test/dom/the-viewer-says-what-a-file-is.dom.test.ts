@@ -5,6 +5,7 @@ import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick } from 'vue'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import FilesLibrary from '../../src/renderer/src/components/FilesLibrary.vue'
 import {
   createFilesLibrary,
   provideFilesLibrary,
@@ -166,7 +167,7 @@ describe('the viewer says what a file is', () => {
     expect((window as unknown as Record<string, unknown>).__brobot_owned).toBeUndefined()
   })
 
-  it('🔴 a press in the pane carries its row to the panel — ⛔ the same file opened with no row says only the read', async () => {
+  it('🔴 a press in the library carries its row to the panel — ⛔ the same file opened with no row says only the read', async () => {
     screenFacts().update({
       treeFiles: {
         conversation: META.sessionId,
@@ -186,6 +187,11 @@ describe('the viewer says what a file is', () => {
         provideFilesLibrary(library)
         return () =>
           h('div', { style: 'display:flex;flex:1;min-height:0' }, [
+            h(
+              'div',
+              { style: 'width:300px;overflow:auto' },
+              h(FilesLibrary, { controller: library }),
+            ),
             h(ConversationPane, paneProps({ onReadResource: async () => RESULT })),
           ])
       },
@@ -198,7 +204,6 @@ describe('the viewer says what a file is', () => {
         height: 780,
       },
     )
-    m.q('main-tab-files').click()
     await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(1))
     m.q('library-file').click()
     await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
