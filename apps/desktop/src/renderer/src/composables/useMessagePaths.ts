@@ -67,9 +67,16 @@ export function runtimePathCalls(
   }
 }
 
-/** Shows the file kept or read under an id in the panel of the pane around this; null without one. */
-export const OPENS_IN_THE_PANEL: InjectionKey<Ref<((resourceId: string) => void) | null>> =
-  Symbol('opens in the panel')
+/** The panel beside a conversation, as a press on a file's name uses it. */
+export interface FilePanel {
+  /** Shows the file kept or read under an id. */
+  open(resourceId: string): void
+  /** Whether a person sees it now: a popup covers it. Asked at the press, so no message waits on it. */
+  inSight(): boolean
+}
+
+/** The panel of the pane around this; null without one. */
+export const FILE_PANEL: InjectionKey<Ref<FilePanel | null>> = Symbol('the panel for files')
 
 /** Capture this client during setup; bind its path operations only when they are enabled. */
 export function useClientMessagePaths(
@@ -78,7 +85,7 @@ export function useClientMessagePaths(
   onServer: ServerPaths = {},
 ): ComputedRef<PathsHere | null> {
   const client = useClientApi()
-  const around = inject(OPENS_IN_THE_PANEL, null)
+  const around = inject(FILE_PANEL, null)
   let calls: PathCalls | undefined
   if (enabled()) calls = runtimePathCalls(client.sessions)
   return useMessagePaths(
@@ -97,7 +104,7 @@ interface ServerPaths {
   /** Whether its server is away. Once it is back, what it could not answer is asked again. */
   readonly away?: () => boolean
   /** Shows a file in the panel by its id: a server's as the copy kept of it. Null without a panel. */
-  readonly panel?: () => ((resourceId: string) => void) | null
+  readonly panel?: () => FilePanel | null
   /** A web link stays the link it is, which a phone's browser opens beside the page. */
   readonly plainLinks?: boolean
 }
@@ -175,16 +182,17 @@ export function useMessagePaths(
         const answer = known(text)
         const kind = answer?.found === true ? answer.kind : kindHint
         const opening = here.open !== null
+        const seen = panel?.inSight() ? panel : null
         try {
           if (here.open !== null) {
             const asked = { sessionId: session, text }
             const did = await here.open(
-              inThePanel && panel !== null ? { ...asked, panel: true } : asked,
+              inThePanel && seen !== null ? { ...asked, panel: true } : asked,
             )
             if (did.ok) {
               if (did.did !== 'kept' && did.did !== 'panel') return null
-              panel?.(did.resourceId)
-              return panel === null ? 'Copy saved. Find it in Graph, under Attachments.' : null
+              seen?.open(did.resourceId)
+              return seen === null ? 'Copy saved. Find it in Graph, under Attachments.' : null
             }
             return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
           }
