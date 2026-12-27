@@ -187,7 +187,13 @@ it('brings a file of a server to be read, and keeps nothing of it', async () => 
     const cookie = await paired(access.scanUrl)
     const ask = async (path: string) => {
       const asked = new URL(phoneFileUrl({ conversation: SESSION, path }), access.scanUrl)
-      return (await fetch(asked, { headers: { cookie } })).text()
+      // A server may take its time, so a page says so at once, and asks again by itself.
+      const calls = resolve.mock.calls.length
+      const first = await (await fetch(asked, { headers: { cookie } })).text()
+      expect(first).toContain('Opening…')
+      expect(resolve).toHaveBeenCalledTimes(calls)
+      const next = /url=([^"]+)"/.exec(first)![1]!.replaceAll('&amp;', '&')
+      return (await fetch(new URL(next, asked), { headers: { cookie } })).text()
     }
     expect(await ask('notes.txt')).toContain('Peas ')
     expect(bring).toHaveBeenCalledWith('/srv/notes.txt')

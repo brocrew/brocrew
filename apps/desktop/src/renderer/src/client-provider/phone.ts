@@ -343,12 +343,13 @@ export function phoneClient() {
         command<'decideMoveRequest'>({ kind: 'decideMoveRequest', ...input }),
       answerAction: (input) => command<'answerAction'>({ kind: 'answerAction', ...input }),
       resolveLink: (target) => command<'resolveLink'>({ kind: 'resolveLink', target }),
-      // A folder has nothing to show on a phone, so its path stays plain words.
+      // A folder has nothing to show on a phone, so its path stays plain words. A server's file is
+      // opened like any other: no copy of it is kept.
       resolveMessagePaths: async (ask) =>
         (await command<'resolveMessagePaths'>({ kind: 'resolveMessagePaths', ...ask })).map(
           (path): MessagePath =>
             path.found && path.kind === 'file'
-              ? { ...path, opens: true }
+              ? { ...path, opens: true, onServer: undefined }
               : { text: path.text, found: false },
         ),
       openMessagePath: async ({ sessionId, text }): Promise<OpenMessagePathResult> => {

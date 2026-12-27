@@ -9,8 +9,11 @@ import type { RuntimeHost } from '../runtime/runtime-host'
 
 const GONE = 'That file is gone. Ask the agent where it is.'
 
+/** It is on a server, which may take ten seconds to answer, or to turn out to be away. */
+const ON_A_SERVER = Symbol('on a server')
+
 /** A file on this computer; `release` lets go of one brought from a server for this reading only. */
-export interface GivenFile {
+interface GivenFile {
   readonly path: string
   release?(): void
 }
@@ -27,17 +30,22 @@ export function givenFiles(
     readonly locationAccess: Pick<RuntimeHost['locationAccess'], 'filesThere'>
   },
 ) {
-  return async (file: PhoneFile): Promise<GivenFile | string> => {
+  /** `waiting`: the phone shows a page that says it is opening, so the server may take its time. */
+  return async (
+    file: PhoneFile,
+    waiting: boolean,
+  ): Promise<GivenFile | string | typeof ON_A_SERVER> => {
     if ('kept' in file) {
       const reading = host.readResourceForAPerson(file.kept)
       return reading.ok ? reading : GONE
     }
     const { conversation: sessionId, path } = file
+    const there = host.locationAccess.filesThere(sessionId)
+    if (there !== null && !waiting) return ON_A_SERVER
     try {
       const [found] = await host.resolveMessagePaths({ sessionId, texts: [path] })
       if (!found?.found || found.kind !== 'file') return GONE
       if (!found.onServer) return { path: found.absolute }
-      const there = host.locationAccess.filesThere(sessionId)
       if (there === null) return GONE
       if (
         shownOnThePhoneAs(found.name) === null ||
@@ -58,8 +66,8 @@ export function givenFiles(
 const asText = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 
 /** A page of plain words, in letters a phone shows at a readable size. */
-const words = (said: string, title = 'BroCrew'): string =>
-  `<!doctype html><meta charset="utf-8"><title>${asText(title)}</title>` +
+const words = (said: string, title = 'BroCrew', head = ''): string =>
+  `<!doctype html><meta charset="utf-8"><title>${asText(title)}</title>${head}` +
   '<meta name="viewport" content="width=device-width, initial-scale=1">' +
   '<style>:root{color-scheme:light dark}body{padding:12px;font:16px/1.5 system-ui}</style>' +
   `<pre style="font:inherit;white-space:pre-wrap;overflow-wrap:anywhere">\n${asText(said)}</pre>`
@@ -71,12 +79,18 @@ const words = (said: string, title = 'BroCrew'): string =>
  * Chromium does not show it with a lock.
  */
 export async function sendGivenFile(
-  file: GivenFile | string | undefined,
+  file: Awaited<ReturnType<ReturnType<typeof givenFiles>>> | undefined,
   assets: string,
   response: Response,
 ): Promise<void> {
   response.set({ 'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff' })
   const say = (said: string): void => void response.status(404).type('html').send(words(said))
+  if (file === ON_A_SERVER) {
+    // The browser keeps this page until the next answer begins, and it leaves no step to go back to.
+    const next = asText(`${response.req.originalUrl}&waiting=1`).replaceAll('"', '&quot;')
+    const go = `<meta http-equiv="refresh" content="0;url=${next}">`
+    return void response.send(words('Opening…', 'Opening…', go))
+  }
   if (typeof file === 'string') return say(file)
   const there = file && (await stat(file.path).catch(() => null))
   if (!file || !there?.isFile()) return say(GONE)
