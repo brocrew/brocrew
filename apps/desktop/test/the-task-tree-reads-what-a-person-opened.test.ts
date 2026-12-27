@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { effectScope, nextTick, ref } from 'vue'
+import { useTaskTree } from '../src/renderer/src/composables/useTaskTree'
+import type { WorkUnder, WorkUnderAsked } from '../src/shared/work-under'
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+
+interface Piece {
+  readonly name: string
+  readonly number: number
+  ended?: boolean
+}
+
+/** A made-up store of given work, read the way the background reader answers. */
+function world(work: Record<string, Piece[]>) {
+  const asked: WorkUnderAsked[] = []
+  let fails = false
+  const read = vi.fn(async (ask: WorkUnderAsked): Promise<WorkUnder> => {
+    asked.push(ask)
+    if (fails) throw new Error('fictional failure')
+    const level = work[ask.piece] ?? []
+    const from = level
+      .filter((one) => !!one.ended === (ask.list === 'ended'))
+      .filter((one) => ask.before === undefined || one.number < ask.before)
+      .sort((a, b) => b.number - a.number)
+    const rows = from.slice(0, ask.limit)
+    return {
+      rows: rows.map((one) => ({
+        piece: one.name,
+        label: `W1.${String(one.number)}`,
+        title: one.name,
+        state: one.ended ? 'answered' : 'working',
+        givenToProfile: 'ada',
+        givenAt: one.number,
+        holder: 'sess_ada',
+        under: work[one.name]?.length ?? 0,
+      })),
+      next: from.length > rows.length ? rows.at(-1)!.number : null,
+      open: level.filter((one) => !one.ended).length,
+      ended: level.filter((one) => one.ended).length,
+      unread: 0,
+    }
+  })
+  const of = ref('sess_root')
+  const shown = ref(true)
+  const revision = ref(0)
+  const scope = effectScope()
+  const tree = scope.run(() =>
+    useTaskTree({
+      read,
+      of: () => of.value,
+      shown: () => shown.value,
+      revision: () => revision.value,
+    }),
+  )!
+  const settle = async (ms = 0) => {
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(ms)
+  }
+  const names = (piece: string, list: 'open' | 'ended' = 'open') =>
+    tree.levels.value.get(piece)?.[list]?.rows.map((row) => row.piece)
+  return {
+    asked,
+    names,
+    of,
+    revision,
+    scope,
+    settle,
+    shown,
+    tree,
+    work,
+    fail: (now: boolean) => (fails = now),
+  }
+}
+const many = (count: number, ended = false): Piece[] =>
+  Array.from({ length: count }, (_, i) => ({ name: `p${String(i + 1)}`, number: i + 1, ended }))
+
+describe('the tree of given work', () => {
+  it('reads nothing until a branch is opened, and then only that level', async () => {
+    const w = world({ root: [{ name: 'a', number: 1 }], a: [{ name: 'b', number: 1 }] })
+    await w.settle(20_000)
+    expect(w.asked).toEqual([])
+    w.tree.toggle('root')
+    await w.settle()
+    expect(w.names('root')).toEqual(['a'])
+    expect(w.asked).toEqual([{ piece: 'root', list: 'open', limit: 50 }])
+    expect(w.tree.levels.value.get('root')).toMatchObject({ ended: null, failed: false })
+  })
+
+  it('reads the pages that are loaded again after a change, so a row moves lists and none is lost', async () => {
+    const w = world({ root: many(120) })
+    w.tree.toggle('root')
+    await w.settle()
+    w.tree.more('root', 'open')
+    await w.settle()
+    w.tree.toggleEnded('root')
+    await w.settle()
+    expect(w.names('root')).toHaveLength(100)
+    expect(w.names('root', 'ended')).toEqual([])
+    w.work['root']!.find((one) => one.name === 'p100')!.ended = true
+    w.work['root']!.push({ name: 'late', number: 121 })
+    w.revision.value += 1
+    await w.settle(6_000)
+    expect(w.names('root')).toHaveLength(100)
+    expect(w.names('root')![0]).toBe('late')
+    expect(w.names('root')).not.toContain('p100')
+    expect(w.names('root', 'ended')).toEqual(['p100'])
+    expect(w.tree.levels.value.get('root')!.counts).toEqual({ open: 120, ended: 1, unread: 0 })
+  })
+
+  it('spaces its own refreshes, and lets a press read at once', async () => {
+    const w = world({ root: [{ name: 'a', number: 1 }], a: [{ name: 'b', number: 1 }] })
+    w.tree.toggle('root')
+    await w.settle()
+    const before = w.asked.length
+    for (let i = 0; i < 5; i += 1) {
+      w.revision.value += 1
+      await w.settle(100)
+    }
+    expect(w.asked).toHaveLength(before)
+    w.tree.toggle('a')
+    await w.settle()
+    expect(w.asked.slice(before)).toContainEqual({ piece: 'a', list: 'open', limit: 50 })
+    expect(w.names('a')).toEqual(['b'])
+  })
+
+  it('reads both branches when two are pressed one after the other', async () => {
+    const w = world({ a: many(1), b: many(2) })
+    w.tree.toggle('a')
+    w.tree.toggle('b')
+    await w.settle()
+    expect(w.names('a')).toHaveLength(1)
+    expect(w.names('b')).toHaveLength(2)
+  })
+
+  it('a press does not swallow the refresh the other branches were waiting for', async () => {
+    const w = world({ root: [{ name: 'a', number: 1 }], a: many(1) })
+    w.tree.toggle('root')
+    await w.settle()
+    w.work['root']!.push({ name: 'new', number: 2 })
+    w.revision.value += 1
+    await w.settle()
+    w.tree.toggle('a')
+    await w.settle()
+    expect(w.names('root')).toEqual(['new', 'a'])
+  })
+
+  it('folds what was opened below a branch with it, and reads none of it any more', async () => {
+    const w = world({ root: [{ name: 'a', number: 1 }], a: [{ name: 'b', number: 1 }], b: many(1) })
+    for (const piece of ['root', 'a', 'b']) {
+      w.tree.toggle(piece)
+      await w.settle()
+    }
+    expect([...w.tree.levels.value.keys()]).toEqual(['root', 'a', 'b'])
+    w.tree.toggle('a')
+    expect([...w.tree.levels.value.keys()]).toEqual(['root'])
+    const before = w.asked.length
+    w.revision.value += 1
+    await w.settle(6_000)
+    expect(w.asked.slice(before).map((one) => one.piece)).toEqual(['root'])
+  })
+
+  it('reads nothing while it is not shown, and catches up when it is', async () => {
+    const w = world({ root: [{ name: 'a', number: 1 }] })
+    w.tree.toggle('root')
+    await w.settle()
+    w.shown.value = false
+    await w.settle()
+    const before = w.asked.length
+    w.work['root']!.push({ name: 'c', number: 2 })
+    w.revision.value += 1
+    await w.settle(20_000)
+    expect(w.asked).toHaveLength(before)
+    w.shown.value = true
+    await w.settle()
+    expect(w.names('root')).toEqual(['c', 'a'])
+  })
+
+  it('keeps the last rows of a level that could not be read, and says so until it answers', async () => {
+    const w = world({ root: [{ name: 'a', number: 1 }] })
+    w.tree.toggle('root')
+    await w.settle()
+    w.fail(true)
+    w.revision.value += 1
+    await w.settle(6_000)
+    expect(w.names('root')).toEqual(['a'])
+    expect(w.tree.levels.value.get('root')!.failed).toBe(true)
+    w.fail(false)
+    w.tree.retry('root')
+    await w.settle()
+    expect(w.tree.levels.value.get('root')!.failed).toBe(false)
+  })
+
+  it('starts folded for another conversation, and drops an answer that comes too late', async () => {
+    const w = world({ root: [{ name: 'a', number: 1 }] })
+    w.tree.toggle('root')
+    w.of.value = 'sess_other'
+    await w.settle()
+    expect(w.tree.levels.value.size).toBe(0)
+    w.tree.toggle('root')
+    w.tree.toggle('root')
+    await w.settle()
+    expect(w.tree.levels.value.size).toBe(0)
+  })
+})
