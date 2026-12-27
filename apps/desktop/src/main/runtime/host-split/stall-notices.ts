@@ -532,6 +532,11 @@ export class StallNotices {
     })
   }
 
+  private worksAgain(holder: string): boolean {
+    const session = this.host.slots().get(holder)?.session ?? null
+    return session !== null && (session.flushing !== null || this.host.aTurnRunsIn(session))
+  }
+
   private async tellOneParent(
     parent: HostedSession,
     piece: PieceAConversationGave,
@@ -570,6 +575,7 @@ export class StallNotices {
           this.theRestartEnded(piece.owner, cause),
           this.host.whatStillRunsIn(piece.owner),
           this.host.slots().get(piece.owner)?.session?.lastStopEnded ?? [],
+          this.worksAgain(piece.owner),
         ),
         THE_APP_ITSELF,
         [],

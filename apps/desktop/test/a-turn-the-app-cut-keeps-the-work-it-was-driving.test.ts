@@ -10,6 +10,7 @@ import {
   installCutFixture,
   CUT,
   SOON,
+  TOO_LATE,
   GAP,
   waitFor,
   settle,
@@ -271,6 +272,25 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(piecesAt(service)[1]).toEqual(['Two', 'waiting'])
     })
 
+    /** The words its newest turn began with, as its provider got them. */
+    const lastSaid = (id: string): string => {
+      const turn = ledger(id)
+        .filter((event) => event.type === 'user_turn')
+        .at(-1)
+      return (turn as { sent?: string } | undefined)?.sent ?? ''
+    }
+
+    it('⛔ an agent whose cut task was taken back is not told to go on with it by its next message', async () => {
+      const { lead, worker } = await aGivenPieceIsCut('quit')
+      starts(TOO_LATE)
+      await waitFor(() => typeof stateOf(worker) === 'object', 'the cut to end')
+      const piece = now.store.piecesOwnedBy(worker)[0]!.label
+      expect((await callOn(lead, 'withdraw_task', { piece }))['outcome']).toBe('ok')
+      await now.host.startAndSend(worker, 'paint it blue', window)
+      await waitFor(() => lastSaid(worker).includes('paint it blue'), 'the message')
+      expect(lastSaid(worker)).not.toContain('during your turn')
+    })
+
     it('⛔ a service whose piece had ended before the crash goes on with nothing, stalls nothing, and hands the next over', async () => {
       const { service, one } = await aServicesPieceIsCut()
       const answered = await callOn(service, 'reply_to_parent', {
@@ -287,6 +307,8 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(restarted(service)).toBe(0)
       await waitFor(() => handedOverAt(service) === 2, 'the next piece to be handed over')
       expect(piecesAt(service)[0]).toEqual(['One', 'answered'])
+      await waitFor(() => lastSaid(service) !== '', 'its words')
+      expect(lastSaid(service)).not.toContain('during your turn')
     })
 
     it('⛔ a service’s continuation whose piece is taken back while its account is asked is dropped, and never attached to the next', async () => {

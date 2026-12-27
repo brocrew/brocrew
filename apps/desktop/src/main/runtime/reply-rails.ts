@@ -378,9 +378,10 @@ const undrivenNotice = (
   by: TheAskNamed | null,
   limit: TheLimitSaid | undefined,
   login: StoppedOnALogin | undefined,
-): string => `${theStallAndItsAsk(cause, by, limit, login)}.`
+  worksAgain: boolean,
+): string => `${theStallAndItsAsk(cause, by, limit, login, worksAgain)}.`
 
-function theLoginSentence(login: StoppedOnALogin): string {
+function theLoginSentence(login: StoppedOnALogin, worksAgain: boolean): string {
   // Older records without a provider retain the original login wording.
   const descriptor = providerDescriptor(login.provider ?? DEFAULT_IDENTITY_PROVIDER)
   const words = descriptor.words.loginRefusal
@@ -394,7 +395,9 @@ function theLoginSentence(login: StoppedOnALogin): string {
       ? words.key
       : (onTheServer ?? (login.reopened ? words.signInAfterReopen : words.signIn))
   if (login.reopened) {
-    return `${refused}; its conversation has been reopened since, and nothing from that turn was sent again`
+    return worksAgain
+      ? `${refused}; its conversation has been reopened since and is working again, though nothing from that turn was sent again`
+      : `${refused}; its conversation has been reopened since, and nothing from that turn was sent again`
   }
   return `${refused}${onTheServer === null ? words.notReopened : ''}`
 }
@@ -442,12 +445,13 @@ export function theStallAndItsAsk(
   by: TheAskNamed | null,
   limit?: TheLimitSaid,
   login?: StoppedOnALogin,
+  worksAgain = false,
 ): string {
   const stall =
     cause === 'provider_limited' && limit !== undefined
       ? theLimitSentence(limit)
       : cause === 'login_refused' && login !== undefined
-        ? theLoginSentence(login)
+        ? theLoginSentence(login, worksAgain)
         : undrivenSentence(cause)
   if (by?.byTheReader === true) return `${stall}; ${YOU_ASKED_IT_TO_STOP}`
   const ask = by === null ? null : { by: by.by, asker: by.called }
@@ -485,10 +489,12 @@ export function undrivenWorkText(
   stillRunning: readonly string[],
   /** What the last turn's stop ended; said only on `turn_interrupted`. */
   endedByTheStop: readonly string[],
+  /** Whether the holder runs a turn again, or is about to. */
+  worksAgain = false,
 ): string {
   const limit = cause === 'provider_limited' ? theLimitItStoppedOn(piece) : undefined
   const login = cause === 'login_refused' ? piece.stoppedOnALogin : undefined
-  const said = undrivenNotice(cause, askedToStop, limit, login)
+  const said = undrivenNotice(cause, askedToStop, limit, login, worksAgain)
   // On provider_limited the limit sentence says what happened, so there is no state word.
   const stateWord = workStateWord('stalled', cause)
   const notWorkedOn =
