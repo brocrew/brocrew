@@ -189,6 +189,7 @@ describe('documents on this computer', () => {
       opens: 'preview',
       conversations: ['site'],
       shownAt: clock,
+      firstShownAt: clock,
     }
     expect(await documents.list()).toEqual([row])
     expect(await titles('menu')).toEqual([])
@@ -276,6 +277,21 @@ describe('documents on this computer', () => {
     })
     expect(await documents.reveal(id)).toEqual({ ok: true })
     expect(shown).toEqual([join(shop, 'old.md')])
+  })
+
+  it('lists the latest show that was new or said what changed, regardless of later saves', async () => {
+    const path = write(shop, 'progress.md', '# Website progress\n')
+    await documents.show('site', path)
+    const first = clock
+    writeFileSync(path, '# Website progress, saved again\n')
+    await documents.show('menu', path)
+    expect(await documents.list()).toMatchObject([{ firstShownAt: first }])
+    expect((await documents.list())[0]).not.toHaveProperty('changedShownAt')
+
+    await documents.show('menu', path, { words: 'Added the menu.' })
+    const changed = clock
+    await documents.show('site', path)
+    expect(await documents.list()).toMatchObject([{ firstShownAt: first, changedShownAt: changed }])
   })
 
   it('draw a picture, and only what is one', async () => {
