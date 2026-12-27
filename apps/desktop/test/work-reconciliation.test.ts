@@ -6,7 +6,11 @@ import {
   type ReconciliationPiece,
   type ReminderProgress,
 } from '../src/main/runtime/work-reconciliation'
-import { reconciliationReceipt } from '../src/shared/work-reconciliation'
+import {
+  reconciliationReceipt,
+  ITS_SERVER_LOST_ITS_TURN,
+  providerFailureDiagnosis,
+} from '../src/shared/work-reconciliation'
 import { deferred } from './helpers/quit-open-list-cases'
 
 function fixture() {
@@ -572,4 +576,15 @@ describe('the incident ladder follows observed outcomes', () => {
     await machine.run(new Set(['B']))
     expect(f.receipts[0]).toMatchObject({ piece: original.piece, target: 'A', step: 'holder' })
   })
+})
+
+it('does not tell a giver that work could not run when its server only lost the turn', () => {
+  const said =
+    'Conversation W5 may have finished, but its server no longer has its last turn, so its answer is missing. ' +
+    'Ask it what it did before you give the work again.'
+  for (const advice of [true, false])
+    expect(providerFailureDiagnosis('Conversation W5', ITS_SERVER_LOST_ITS_TURN, advice)).toBe(said)
+  expect(providerFailureDiagnosis('Conversation W5', 'Claude stopped unexpectedly.', false)).toBe(
+    "Conversation W5 couldn't run: Claude stopped unexpectedly.",
+  )
 })

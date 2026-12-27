@@ -24,9 +24,11 @@ export interface PersonTodo {
 /**
  * Why the app cut a turn and picks it back up, as the host puts it on a recovery incident
  * (`recovery`), with when it starts (`null` when no time is known).
- * ⚑ `app-restart`: BroCrew quit or crashed, and restarted.
+ * ⚑ `app-restart`: BroCrew quit or crashed, and restarted. `server-restart`: its server no longer
+ * has the turn, which may have finished there; the app never picks that one up.
  */
-export type RecoveryBecause = 'usage-limit' | 'sign-in' | 'program' | 'app-restart'
+export type RecoveryBecause =
+  'usage-limit' | 'sign-in' | 'program' | 'server-restart' | 'app-restart'
 export interface RecoveryDetail {
   readonly because: RecoveryBecause
   readonly resumesAt: number | null

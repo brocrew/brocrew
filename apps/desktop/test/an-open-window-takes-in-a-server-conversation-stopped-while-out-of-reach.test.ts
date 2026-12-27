@@ -89,7 +89,7 @@ it.each(['codex', 'claude'] as const)(
       // The page is read again and marks the turn that got no answer.
       await vi.waitFor(() =>
         expect(JSON.stringify(window.get(id)?.control.items)).toContain(
-          'stopped unexpectedly. Send a message to carry on.',
+          'Some steps may be missing here, and the work may already be done. Ask the agent what it did.',
         ),
       )
     } finally {
