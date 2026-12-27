@@ -431,6 +431,24 @@ defineExpose({ showConversation, screen })
   color: var(--accent-text);
   font-size: var(--type-small);
 }
+.phone-companion :deep(.file-row.shown .acts :is(button, a)) {
+  min-height: 44px;
+}
+/* What a shown file is for stands whole under its title: the phone has no Files page that says it. */
+.phone-companion :deep(.file-row.shown > .what + .what:has(.words)) {
+  order: 1;
+  height: auto;
+  flex: 1 0 100%;
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+.phone-companion :deep(.file-row.shown > .what + .what:has(.words)::before) {
+  content: none;
+}
+.phone-companion :deep(.file-row.shown .words) {
+  flex: 0 1 auto;
+  white-space: normal;
+}
 .phone-companion :deep(.file-row .opens) {
   display: block;
   color: var(--accent-text);
