@@ -63,6 +63,8 @@ const emit = defineEmits<{
   setApprovalMode: [mode: 'ask' | 'auto']
   setSessionSetting: [body: SetSessionSettingInput['body']]
   openDocument: [resourceId: string]
+  /** A press beside the floating panel. */
+  close: []
 }>()
 
 const kept = computed(() => keptInThisConversation(props.state.items))
@@ -120,7 +122,14 @@ const tabs = computed(() =>
        A sibling of the panel rather than a child so it can sit UNDER it, and rendered here rather
        than by the pane because it is the drawer's own behaviour — the pane should not have to know
        that this column sometimes stops being one. -->
-  <div v-if="props.fit === 'overlay'" class="drawer-scrim" aria-hidden="true"></div>
+  <div
+    v-if="props.fit === 'overlay'"
+    class="drawer-scrim"
+    data-cy="drawer-scrim"
+    aria-hidden="true"
+    @mousedown.prevent
+    @click="emit('close')"
+  ></div>
 
   <aside
     class="session-drawer"

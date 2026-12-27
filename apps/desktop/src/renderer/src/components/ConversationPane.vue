@@ -232,9 +232,10 @@ const leavePlanTitle = LEAVE_PLAN_TITLE
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
-const { keepOut, reach } = useCoveredColumn(
+const { keepOut, reach, uncover } = useCoveredColumn(
   () => main.value?.$el,
   () => panelShown.value && size.value.fit === 'overlay',
+  togglePanel,
 )
 
 function focus(itemId: string, behavior?: ScrollBehavior): boolean {
@@ -382,7 +383,7 @@ useEscapeStopsTheTurn(
     modalDepth.value > 0 ||
     !!(overlays.openFor || overlays.outputFor || overlays.childFor || overlays.answerFor),
   () => emit('interrupt'),
-  () => preview.close(),
+  () => preview.close() || uncover(),
 )
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
@@ -858,6 +859,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
         :fit="size.fit"
+        @close="uncover"
         @update:tab="showPanel"
         @navigate="focus"
         @compact-now="(intent) => emit('compactNow', intent)"
