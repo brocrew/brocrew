@@ -7,6 +7,7 @@ import { openDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore } from '../../src/main/db/session-store'
 import { WorkSearch } from '../../src/main/runtime/work-search'
+const MB = 1024 * 1024
 const CONVERSATIONS = 3_860
 const PROFILES = 60
 /** Message turns of the longest conversations. The first four are counts read off a real workspace. */
