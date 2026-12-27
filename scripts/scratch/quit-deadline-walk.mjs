@@ -8,7 +8,11 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { freePort } from '../lib/free-port.mjs'
 import { createOwnedProcessLifecycle } from '../lib/owned-process.mjs'
 import { descendantsOf } from '../lib/owned-teardown.mjs'
-import { createWindowsLifecycle } from '../lib/windows-owned-launch.mjs'
+import {
+  createWindowsLifecycle,
+  parseProcessTable,
+  whoHoldsPortOnWindows,
+} from '../lib/windows-owned-launch.mjs'
 import { RendererCdp } from '../lib/renderer-cdp.mjs'
 
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted')
@@ -30,6 +34,22 @@ async function until(probe, maxMs, description) {
     await pause(40)
   }
   throw new Error(`Timed out waiting for ${description}`)
+}
+
+function windowsProcessTable() {
+  const ask = [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,@{n='Created';e={$_.CreationDate.ToFileTimeUtc()}} | ConvertTo-Json -Compress",
+  ]
+  const r = spawnSync('powershell.exe', ask, {
+    encoding: 'utf8',
+    timeout: 5_000,
+    windowsHide: true,
+  })
+  if (r.status !== 0) throw new Error(r.stderr ?? String(r.error))
+  return parseProcessTable(r.stdout)
 }
 
 async function launch(root, data, control, mode, log) {
@@ -78,7 +98,10 @@ async function launch(root, data, control, mode, log) {
   })
   let output = ''
   for (const channel of [child.stdout, child.stderr])
-    channel.on('data', (chunk) => (output += chunk))
+    channel.on('data', (chunk) => {
+      output += chunk
+      appendFileSync(log, chunk)
+    })
   let life
   try {
     life = await until(
@@ -87,7 +110,11 @@ async function launch(root, data, control, mode, log) {
           throw new Error(`App exited while taking ownership: ${JSON.stringify(outcome)}`)
         try {
           return windows
-            ? createWindowsLifecycle({ launcherPid: child.pid })
+            ? createWindowsLifecycle({
+                launcherPid: child.pid,
+                readTable: windowsProcessTable,
+                attempts: 4,
+              })
             : createOwnedProcessLifecycle({
                 launcherPid: child.pid,
                 discoverDescendants: descendantsOf,
@@ -115,6 +142,7 @@ async function launch(root, data, control, mode, log) {
       return life.kill9()
     },
     refresh: () => life.refreshDescendants(),
+    owns: (pids) => pids.every((pid) => life.identities.some((item) => item.pid === pid)),
   }
 }
 
@@ -190,6 +218,7 @@ function desktopPicture(folder, name) {
     'powershell.exe',
     [
       '-NoProfile',
+      '-NonInteractive',
       '-Command',
       [
         'Add-Type -AssemblyName System.Windows.Forms',
@@ -207,14 +236,36 @@ function desktopPicture(folder, name) {
 }
 
 async function renderer(app) {
-  const cdp = await RendererCdp.attach(app.port, { launchMs: 85_000, pollMs: 250 })
-  app.refresh()
-  await pause(1_500)
-  return cdp
+  const untilAt = Date.now() + 30_000
+  while (Date.now() < untilAt) {
+    if (app.outcome())
+      throw new Error(`App exited before its renderer opened: ${JSON.stringify(app.outcome())}`)
+    let target
+    try {
+      const response = await fetch(`http://127.0.0.1:${app.port}/json/list`, {
+        signal: AbortSignal.timeout(1_000),
+      })
+      const targets = await response.json()
+      target = targets.find(
+        (item) => item.type === 'page' && item.url && item.url !== 'about:blank',
+      )
+    } catch {}
+    if (target?.webSocketDebuggerUrl) {
+      app.refresh()
+      const port = whoHoldsPortOnWindows(app.port)
+      if (port.state !== 'held' || !app.owns(port.pids))
+        throw new Error('The renderer port is not owned by this launch.')
+      const cdp = await RendererCdp.connect(target.webSocketDebuggerUrl, { boundMs: 3_000 })
+      await pause(1_500)
+      return cdp
+    }
+    await pause(200)
+  }
+  throw new Error('Renderer did not open within 30 seconds')
 }
 
-for (const scenario of ['reader-boundary-one', 'reader-boundary-two']) {
-  const mode = 'reader-boundary'
+for (const mode of ['idle', 'long', 'reader-stall', 'database-stall', 'reader-boundary']) {
+  const scenario = mode
   const root = mkdtempSync(join(tmpdir(), 'bbqt-'))
   const data = join(root, 'd')
   const first = join(root, 'initial')
@@ -222,6 +273,7 @@ for (const scenario of ['reader-boundary-one', 'reader-boundary-two']) {
   const folder = join(evidence, scenario)
   mkdirSync(folder, { recursive: true })
   const row = { scenario }
+  console.log('Starting ' + scenario)
   let firstApp
   let nextApp
   try {
@@ -231,13 +283,13 @@ for (const scenario of ['reader-boundary-one', 'reader-boundary-two']) {
     row.seed = marker(first, 'seeded')
     writeFileSync(join(first, 'begin'), '')
     row.began = await until(() => marker(first, 'begun'), 20_000, 'committed fixture messages')
-    if (mode === 'reader-boundary') {
+    if (mode !== 'idle') {
       row.reading = await until(() => marker(first, 'reading'), 20_000, 'the SQLite transaction')
     }
     writeFileSync(join(first, 'first-quit'), '')
     row.first = await until(() => marker(first, 'first-quit'), 4_000, 'the first quit request')
-    if (mode === 'reader-boundary') {
-      await pause(300)
+    if (mode === 'reader-boundary' || mode === 'reader-stall') {
+      await pause(mode === 'reader-stall' ? 22_000 : 300)
       row.aliveAfterOneQuit = firstApp.outcome() === null
       if (row.aliveAfterOneQuit) {
         await Promise.race([picture(cdp, folder, 'first-quit-still-waiting'), pause(1_500)])
@@ -249,6 +301,7 @@ for (const scenario of ['reader-boundary-one', 'reader-boundary-two']) {
         )
       }
     }
+    cdp.close()
     row.exit = await until(firstApp.outcome, 35_000, 'the built app to exit')
     row.readResult = marker(first, 'read-result')
     row.forcedEnter = marker(first, 'forced-enter')
@@ -283,6 +336,7 @@ for (const scenario of ['reader-boundary-one', 'reader-boundary-two']) {
     await pause(1_000)
     await picture(next, folder, 'held-after-reopen')
 
+    next.close()
     writeFileSync(join(reopen, 'first-quit'), '')
     row.reopenExit = await until(nextApp.outcome, 20_000, 'the reopened app to quit')
   } catch (error) {

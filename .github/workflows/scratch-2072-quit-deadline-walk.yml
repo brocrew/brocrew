@@ -1,8 +1,8 @@
-name: Built-app exit at the SQLite boundary
+name: Built Windows app quit deadline
 
 on:
   push:
-    branches: [scratch/2072-quit-exit-boundary]
+    branches: [scratch/2072-windows-quit-walk]
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2022]
+        os: [windows-2022]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,13 +26,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile ${{ runner.os == 'Windows' && '--config.package-import-method=copy' || '' }}
       - run: pnpm --filter @brobot2/desktop build
-      - name: Walk forced exit as the SQLite statement returns
+      - name: Walk quit and both forced exit paths
+        timeout-minutes: 12
         env:
           SCRATCH_EVIDENCE: ${{ runner.temp }}/quit-deadline-evidence
         run: node scripts/scratch/quit-deadline-walk.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: quit-boundary-${{ matrix.os }}
+          name: quit-windows-bounded
           path: ${{ runner.temp }}/quit-deadline-evidence
           retention-days: 7
