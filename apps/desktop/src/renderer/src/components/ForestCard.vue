@@ -46,7 +46,8 @@ const spoken = computed(() => {
   if (members || row.title === undefined) return undefined
   // Every mark its picture draws, and the card's own word where the picture doesn't say it.
   const picture = accessibleName({ ...row.facets, nameBeside: true })
-  const word = row.says !== null && picture.includes(row.says) ? null : row.says
+  const word =
+    row.says !== null && picture.toLowerCase().includes(row.says.toLowerCase()) ? null : row.says
   const facts = [row.title, row.name, picture, word, row.server, row.conversationRow?.whereSays]
   return [...new Set(facts.filter(Boolean))].join(', ')
 })

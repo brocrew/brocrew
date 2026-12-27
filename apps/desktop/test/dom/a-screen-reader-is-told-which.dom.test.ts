@@ -36,8 +36,11 @@ describe('the graph', () => {
     ]),
   )
 
-  async function drawn() {
-    const view = viewOf([conv('sess_boss', null), conv('sess_ana', 'sess_boss')], [], said)
+  async function drawn(words: string[] = []) {
+    const worded = new Map(
+      [...said].map(([id, one], at) => [id, { ...one, word: words[at] ?? one.word }]),
+    )
+    const view = viewOf([conv('sess_boss', null), conv('sess_ana', 'sess_boss')], [], worded)
     const m = mount(TeamForest, { view }, { width: 1100, height: 700 })
     await forestDrawn()
     await forestDrawn()
@@ -51,6 +54,11 @@ describe('the graph', () => {
       expect.stringMatching(/^W1 · Bakery website, .*idle$/),
       expect.stringMatching(/^W2 · Landing page, .*idle$/),
     ])
+  })
+
+  it('says a card’s state once, however the word is written', async () => {
+    const card = (await drawn(['Idle', 'Idle'])).q('forest-open')
+    expect(named(card)!.match(/idle/gi)).toHaveLength(1)
   })
 
   it('says which two a line joins, and no identifier', async () => {
