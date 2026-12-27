@@ -1,6 +1,10 @@
 import { onMounted, onUnmounted, provide, reactive, ref, type Ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
-import type { ResourceReader, ResourceRevealer } from '../lib/opening-a-document'
+import {
+  lookedForTwice,
+  type ResourceReader,
+  type ResourceRevealer,
+} from '../lib/opening-a-document'
 import {
   isForTheAgent,
   SHOWN_FILES,
@@ -35,14 +39,15 @@ export function provideShownFiles(
   }
 
   async function openInBrowser(id: string): Promise<ShownFailure | null> {
-    const opened = await sessions.openDocument({ id }).catch(() => null)
+    const opened = await lookedForTwice(() => sessions.openDocument({ id })).catch(() => null)
     if (opened === null) return 'failed'
     return opened.ok ? null : opened.reason === 'gone' ? 'gone' : 'failed'
   }
 
   async function inItsFolder(id: string): Promise<ShownFailure | null> {
     const at = Date.now()
-    const said = await doors.onRevealResource?.(id)
+    const reveal = doors.onRevealResource
+    const said = reveal && (await lookedForTwice(() => reveal(id)))
     if (
       said?.ok &&
       documents?.documents.value?.some((file) => file.id === id && file.opens === 'folder')
