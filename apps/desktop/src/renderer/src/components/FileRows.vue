@@ -13,6 +13,7 @@ import {
   shownKey,
   shownKind,
   shownSays,
+  shownTitle,
   type ShownFailure,
   type ShownFile,
 } from '../lib/shown-files'
@@ -200,10 +201,16 @@ const itemHook = computed(() => {
             class="title"
             :title="file.title"
             @click="openSays(file) && openShown(file, $event)"
-            >{{ file.title }}</component
+            >{{ shownTitle(file) }}</component
           >
         </span>
-        <span v-if="shownSays(file)" class="what">
+        <!-- A purpose too long to stand beside the presses is left to Files, which has it too. A web
+             address and a note of what changed stand only here, so their words are cut instead. -->
+        <span
+          v-if="shownSays(file)"
+          class="what"
+          :class="props.canOpen && (file.isNew && file.document !== null ? 'purpose' : 'only-here')"
+        >
           <span class="mark" data-cy="shown-file-mark">{{ shownSays(file)!.mark }}</span>
           <span
             v-if="shownSays(file)!.words"
@@ -512,6 +519,11 @@ const itemHook = computed(() => {
   gap: 0 var(--space-3);
 }
 
+/* Titles under one another begin at one place, whatever their kind. */
+.shown .glyph {
+  min-width: 4.5em;
+}
+
 .what {
   display: flex;
   min-width: 0;
@@ -546,6 +558,33 @@ const itemHook = computed(() => {
   color: var(--accent-text);
   font-size: var(--type-caption);
   font-weight: var(--fw-semibold);
+}
+
+/* One line high: words that don't fit beside the mark wrap out of sight. */
+.purpose {
+  overflow: hidden;
+  min-width: 3.1em;
+  height: 1.85em;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  font-size: var(--type-small);
+  row-gap: 1.85em;
+}
+
+.only-here {
+  min-width: 8em;
+  flex: 1 1 0;
+}
+
+/* The first line fills the box, so the mark stands level with the title when its words are gone. */
+.purpose::before {
+  height: 1.85em;
+  margin-right: calc(-1 * var(--space-3));
+  content: '';
+}
+
+.purpose > .words {
+  flex: none;
 }
 
 .words {
