@@ -19,7 +19,7 @@ import {
 } from '../../../shared/conversation-title'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import type { PaletteAgent, PaletteNavigation } from '../lib/command-palette'
-import { WINDOW_PLACES, type MenuPlace, type WindowPlace } from '../lib/window-places'
+import { WINDOW_PLACES, type MenuPlace, type PlaceWord } from '../lib/window-places'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 import { providerStopNotice } from '../lib/live-signal'
 import WaitingBadge from './WaitingBadge.vue'
@@ -170,7 +170,7 @@ const FIND: Destination = {
   glyph: 'search',
   label: 'Find a conversation',
 }
-const destinations: readonly Destination[] = (Object.keys(WINDOW_PLACES) as WindowPlace[]).flatMap(
+const destinations: readonly Destination[] = (Object.keys(WINDOW_PLACES) as PlaceWord[]).flatMap(
   (go) => {
     const place = WINDOW_PLACES[go]
     if (go === 'new' || !('menuIcon' in place)) return []

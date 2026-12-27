@@ -29,9 +29,8 @@ export const WINDOW_PLACES = {
   providers: { name: 'Providers', page: 'settings' },
 } as const satisfies Readonly<Record<string, WindowPlaceEntry>>
 
-export type WindowPlace = keyof typeof WINDOW_PLACES
+export type PlaceWord = keyof typeof WINDOW_PLACES
 /** Where a press in the left menu or in search can lead; New conversation has a press of its own. */
-export type MenuPlace = Exclude<WindowPlace, 'new'>
+export type MenuPlace = Exclude<PlaceWord, 'new'>
 
-export const isWindowPlace = (word: string): word is WindowPlace =>
-  Object.hasOwn(WINDOW_PLACES, word)
+export const isWindowPlace = (word: string): word is PlaceWord => Object.hasOwn(WINDOW_PLACES, word)

@@ -341,15 +341,10 @@ export function useRuntimeNavigation({
       }
     }
     if (where !== null) {
-      // A Settings tab with a word of its own is still Settings. Scheduled goes by its bare word.
-      const listed = !isWindowPlace(where)
-        ? null
-        : WINDOW_PLACES[where].page === 'settings'
-          ? 'settings'
-          : where
       return {
-        key: `screen:${listed ?? where}`,
-        name: listed === null || listed === 'scheduled' ? where : WINDOW_PLACES[listed].name,
+        key: `screen:${where}`,
+        // Scheduled goes by its bare word.
+        name: where !== 'scheduled' && isWindowPlace(where) ? WINDOW_PLACES[where].name : where,
         conversation: null,
         identity: null,
         tab: where === 'settings' ? settingsTab.value : where === 'team' ? teamTab.value : null,

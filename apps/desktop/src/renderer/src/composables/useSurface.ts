@@ -1,6 +1,6 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import type { SessionSnapshot, SessionStore } from '../lib/session-store'
-import { isWindowPlace, WINDOW_PLACES, type WindowPlace } from '../lib/window-places'
+import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../lib/window-places'
 
 /**
  * Which surface is on screen and who may change it. An election that finds no conversation
@@ -39,7 +39,7 @@ interface View {
 /** The launcher, as a place rather than as an absence. */
 export const LAUNCHER = 'new'
 
-type SurfaceName = (typeof WINDOW_PLACES)[WindowPlace]['page'] | 'reading' | 'conversation'
+type SurfaceName = (typeof WINDOW_PLACES)[PlaceWord]['page'] | 'reading' | 'conversation'
 
 /** `reading` is a saved conversation, called by its own title, so the list has no name for it. */
 export const RESERVED_PLACES: readonly string[] = [...Object.keys(WINDOW_PLACES), 'reading']
