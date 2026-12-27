@@ -20,6 +20,7 @@ import ForestGroupCard from './ForestGroupCard.vue'
 import LoadingCards from './LoadingCards.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
 import type { FilesOnWork } from '../lib/files-kept'
+import type { ForestWindow } from '../../../shared/the-whole-forest'
 import { forestNodes, waitsOnIt, type GraphNode } from '../lib/forest-graph'
 import { keepFlowInStep } from '../lib/forest-flow'
 import { rightwardForest, type PlacedCard } from '../lib/forest-layout'
@@ -66,12 +67,20 @@ const SMALLEST_ZOOM = 0.2
 /** The room left around a tree shown whole, as a share of it. */
 const AROUND = 0.12
 
+/**
+ * A finger or a button is down on the drawing: until it lets go the drawing follows the hand and
+ * nothing else, and what came in meanwhile waits. A drag reckons from where it began, so the view
+ * could not move along with cards that find new places.
+ */
+const pressing = ref(false)
+
 /** A read in which a card did not change keeps that card. */
-const cards = computed<readonly GraphNode[] | null>((was) =>
-  props.view === null
+const cards = computed<readonly GraphNode[] | null>((was) => {
+  if (pressing.value && was) return was
+  return props.view === null
     ? null
-    : keptRowsIfSame(was, forestNodes(props.view, true), (node) => node.row.conversation),
-)
+    : keptRowsIfSame(was, forestNodes(props.view, true), (node) => node.row.conversation)
+})
 
 /** Each card by its conversation, read one by one, so a change of one draws that one. */
 const cardOf = shallowReactive(new Map<string, GraphNode>())
@@ -119,7 +128,8 @@ const placed = computed<readonly PlacedCard[]>((was) =>
 )
 
 /** Place measured cards, one column per generation, left to right. */
-const nodes = computed((): Node[] => {
+const nodes = computed<readonly Node[]>((was) => {
+  if (pressing.value && was) return was
   const coordinates = rightwardForest(placed.value, heights.value, CARD, BAND, GUTTER, UNMEASURED)
   return placed.value.map(({ row }) => ({
     id: row.conversation,
@@ -174,7 +184,7 @@ const currentHere = computed(() =>
 /** Every card of a drawing is measured: its first view, or the place a filter has to keep. */
 function drawn(): void {
   void firstView()
-  void keepTheCurrentCard()
+  void keepTheCard()
 }
 
 let viewed = false
@@ -195,6 +205,9 @@ async function firstView(): Promise<void> {
 const isCardOf = (node: GraphNode, conversation: string | null | undefined): boolean =>
   node.row.conversation === conversation ||
   node.members?.some((member) => member.row.conversation === conversation) === true
+/** The conversations a card stands for: a group's members, else its own. */
+const conversationsOf = (card: GraphNode): readonly string[] =>
+  (card.members ?? [card]).map(({ row }) => row.conversation)
 const isCurrent = (node: GraphNode): boolean => isCardOf(node, currentHere.value)
 
 const boxOf = (node: Node): Box => ({
@@ -239,33 +252,61 @@ const middleFor = (card: Box, zoom: number): { x: number; y: number } => ({
 /**
  * Another time filter draws other cards, which moves the ones that stay. The current card is then
  * kept where the person saw it, or brought to the middle if it was out of view, until the new
- * reading is whole and measured, whether or not it changed a card. A pan, a zoom or Fit in between
- * ends that. The zoom is kept too: a filter without cards takes the drawing down.
+ * reading is whole and measured, whether or not it changed a card. The Team page has no current
+ * card: there the one nearest the middle is kept, if the new filter still shows it. A pan, a zoom
+ * or Fit in between ends that. The zoom is kept too: a filter without cards takes the drawing down.
  */
-let kept: { readonly at: { x: number; y: number } | null; readonly zoom: number } | null = null
+interface Kept {
+  /** The conversations of the card nearest the middle; `null` for the current card. */
+  readonly of: readonly string[] | null
+  readonly at: { readonly x: number; readonly y: number } | null
+  readonly zoom: number
+}
+let kept: Kept | null = null
 let keptMoves = 0
 let currentWas: Box | null = null
-const filter = computed(() => props.view?.reading?.reading.scope.window)
+/** What was drawn last: when a filter changes, the new cards are placed already. */
+let drawnWas: { readonly cards: readonly GraphNode[]; readonly nodes: readonly Node[] } = {
+  cards: [],
+  nodes: [],
+}
+const filter = computed<ForestWindow | undefined>((was) =>
+  pressing.value ? was : props.view?.reading?.reading.scope.window,
+)
 
-function whereItStood(): { x: number; y: number } | null {
-  if (currentWas === null) return null
+function whereItStood(card: Box | null): { x: number; y: number } | null {
+  if (card === null) return null
   const { x, y, zoom } = flow.viewport.value
   const { width, height } = flow.dimensions.value
-  const at = { x: currentWas.x * zoom + x, y: currentWas.y * zoom + y }
+  const at = { x: card.x * zoom + x, y: card.y * zoom + y }
   const inView =
-    at.x < width &&
-    at.y < height &&
-    at.x + currentWas.width * zoom > 0 &&
-    at.y + currentWas.height * zoom > 0
+    at.x < width && at.y < height && at.x + card.width * zoom > 0 && at.y + card.height * zoom > 0
   return inView ? at : null
 }
 
-async function keepTheCurrentCard(): Promise<void> {
+function whatToKeep(): Kept {
+  const { zoom } = flow.viewport.value
+  if (currentHere.value) return { of: null, at: whereItStood(currentWas), zoom }
+  const node = nearestTheMiddle(drawnWas.nodes)
+  const at = whereItStood(node ? boxOf(node) : null)
+  const card = at && drawnWas.cards.find(({ row }) => row.conversation === node?.id)
+  return { of: card ? conversationsOf(card) : [], at, zoom }
+}
+
+/** The kept card's node now; a card can have joined others in a group, or left them. */
+function keptNode({ of }: Kept): Node | undefined {
+  if (of === null) return currentNode()
+  const card = cards.value?.find((one) => of.some((conversation) => isCardOf(one, conversation)))
+  return nodes.value.find((node) => node.id === card?.row.conversation)
+}
+
+async function keepTheCard(): Promise<void> {
   await nextTick()
-  if (kept === null || nodes.value.length === 0 || !flow.areNodesInitialized.value) return
+  if (kept === null || pressing.value) return
+  if (nodes.value.length === 0 || !flow.areNodesInitialized.value) return
   const { x, y } = flow.viewport.value
   const { zoom } = kept
-  const node = currentNode()
+  const node = keptNode(kept)
   const card = node && boxOf(node)
   const held = card ? { card, at: kept.at ?? middleFor(card, zoom) } : null
   const move = ++keptMoves
@@ -276,18 +317,21 @@ async function keepTheCurrentCard(): Promise<void> {
   if (move === keptMoves) kept = null
 }
 let filterNoted = filter.value
-watch(filter, (now) => {
+watch([filter, pressing], ([now], [was, held]) => {
+  if (now === was) return
   filterNoted = now
-  if (viewed) kept ??= { at: whereItStood(), zoom: flow.viewport.value.zoom }
+  // One that came while a hand held the drawing: the card stays where the hand left it.
+  if (viewed && !held) kept ??= whatToKeep()
 })
 watch(
   [nodes, () => props.view],
   () => {
     const node = currentNode()
     if (node) currentWas = boxOf(node)
-    void keepTheCurrentCard()
+    drawnWas = { cards: cards.value ?? [], nodes: nodes.value }
+    void keepTheCard()
   },
-  { flush: 'post' },
+  { flush: 'post', immediate: true },
 )
 
 /** A control the keyboard reaches outside the view is brought into it. */
@@ -319,6 +363,18 @@ function middleInView(): { x: number; y: number } {
   return { x: (width / 2 - x) / zoom, y: (height / 2 - y) / zoom }
 }
 
+/** The one of these a person who looks at the middle of the view sees. */
+function nearestTheMiddle(among: readonly Node[]): Node | undefined {
+  const middle = middleInView()
+  let nearest: { readonly node: Node; readonly away: number } | undefined
+  for (const node of among) {
+    const { x, y, width, height } = boxOf(node)
+    const away = Math.hypot(x + width / 2 - middle.x, y + height / 2 - middle.y)
+    if (nearest === undefined || away < nearest.away) nearest = { node, away }
+  }
+  return nearest?.node
+}
+
 /** Whether a card's middle is in view; an edge of it alone is not what a person looks at. */
 function inSight(node: Node): boolean {
   const card = boxOf(node)
@@ -331,56 +387,71 @@ function inSight(node: Node): boolean {
   return at.x >= 0 && at.y >= 0 && at.x <= width && at.y <= height
 }
 
-/** The card a person just opened or closed, until its new size is drawn. */
-let pressed: string | null = null
 /**
- * A finger or a button is down: a drag reckons from where it began, so the view must not move under
- * it. Each turn of the wheel reckons from the view as it is.
+ * The card the view moves with until new sizes are drawn: the one a person just opened or closed, or
+ * the one held when cards came, which are placed first by a guess at their height.
  */
-let pressing = false
-function pressBegan(): void {
+let followed: string | null = null
+function follow(id: string | null): void {
+  followed = id
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (followed === id) followed = null
+    }),
+  )
+}
+/** What ends a press; a menu or another window in front can swallow the letting go. */
+const LETS_GO = ['pointerup', 'pointercancel', 'contextmenu', 'blur'] as const
+let letGo: ReturnType<typeof setTimeout> | undefined
+function pressBegan({ button }: PointerEvent): void {
+  // The right button drags nothing.
+  if (button === 2) return
   const ended = (): void => {
-    pressing = false
-    window.removeEventListener('pointerup', ended)
-    window.removeEventListener('pointercancel', ended)
+    for (const name of LETS_GO) window.removeEventListener(name, ended)
+    // The click comes after this event, and must still find its card under the pointer.
+    letGo = setTimeout(() => (pressing.value = false))
   }
-  pressing = true
-  window.addEventListener('pointerup', ended)
-  window.addEventListener('pointercancel', ended)
+  clearTimeout(letGo)
+  pressing.value = true
+  for (const name of LETS_GO) window.addEventListener(name, ended)
+}
+
+/** Finds a card drawn before among these, also where it has joined others in a group or left them. */
+function whereEachStands(now: readonly Node[]): (was: Node) => Node | undefined {
+  const byId = new Map(now.map((node) => [node.id, node]))
+  const cardWas = new Map(drawnWas.cards.map((card) => [card.row.conversation, card]))
+  const byConversation = new Map<string, Node>()
+  for (const card of cards.value ?? []) {
+    const node = byId.get(card.row.conversation)
+    if (node)
+      for (const conversation of conversationsOf(card)) byConversation.set(conversation, node)
+  }
+  return ({ id }) => {
+    const card = cardWas.get(id)
+    const stays = card && conversationsOf(card).find((one) => byConversation.has(one))
+    return byId.get(id) ?? (stays === undefined ? undefined : byConversation.get(stays))
+  }
 }
 
 /**
  * When cards move because others came, went or grew, the view moves with the card the person is
  * looking at: the one just pressed, else the current one while its middle is in view, else the one
- * nearest the middle. A filter's hold goes first, and a drag in progress is left alone.
+ * nearest the middle. A filter's hold goes first.
  */
 watch(nodes, (now, was) => {
   // This runs before a new filter's hold is noted, and must not move the view under it.
-  if (!viewed || filter.value !== filterNoted || kept !== null || pressing || was.length === 0)
-    return
+  if (!viewed || filter.value !== filterNoted || kept !== null || was.length === 0) return
   const { x, y, zoom } = flow.viewport.value
-  const middle = middleInView()
-  const away = (node: Node): number =>
-    Math.hypot(
-      node.position.x + CARD / 2 - middle.x,
-      node.position.y + boxOf(node).height / 2 - middle.y,
-    )
-  const places = new Map(now.map(({ id, position }) => [id, position]))
-  const current = currentNode()?.id
-  const held = pressed ?? was.find((node) => node.id === current && inSight(node))?.id
-  let looked: Node | undefined
-  for (const node of was) {
-    if (!places.has(node.id)) continue
-    if (node.id === held) {
-      looked = node
-      break
-    }
-    if (looked === undefined || away(node) < away(looked)) looked = node
-  }
-  const to = looked && places.get(looked.id)
+  const nodeNow = whereEachStands(now)
+  const current = drawnWas.cards.find(isCurrent)?.row.conversation
+  const held = followed ?? was.find((node) => node.id === current && inSight(node))?.id
+  const staying = was.filter((node) => nodeNow(node) !== undefined)
+  const looked = staying.find(({ id }) => id === held) ?? nearestTheMiddle(staying)
+  const to = looked && nodeNow(looked)
   if (!looked || !to) return
-  const moved = { x: to.x - looked.position.x, y: to.y - looked.position.y }
+  const moved = { x: to.position.x - looked.position.x, y: to.position.y - looked.position.y }
   if (moved.x === 0 && moved.y === 0) return
+  if (followed === null) follow(to.id)
   void flow.setViewport({ x: x - moved.x * zoom, y: y - moved.y * zoom, zoom })
 })
 keepFlowInStep(flow, nodes, edges, middleInView)
@@ -422,13 +493,7 @@ function toggle(conversation: string): void {
   if (next.has(conversation)) next.delete(conversation)
   else next.add(conversation)
   opened.value = next
-  const card = cards.value?.find((node) => isCardOf(node, conversation))?.row.conversation ?? null
-  pressed = card
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      if (pressed === card) pressed = null
-    }),
-  )
+  follow(cards.value?.find((node) => isCardOf(node, conversation))?.row.conversation ?? null)
 }
 </script>
 

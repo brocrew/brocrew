@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import type { ForestNode } from '../../src/shared/the-whole-forest'
-import { conv, forestDrawn, task, viewOf } from './forest-fixture'
+import { conv, forestDrawn, hand, task, viewOf } from './forest-fixture'
 import { mount, unmountAll, type Mounted } from './harness'
 
 afterEach(unmountAll)
@@ -292,4 +292,70 @@ it('holds what is in the middle also for a card that comes in while the wheel is
   }
   await forestDrawn()
   expect(Math.abs(middle(turning, looked) - before)).toBeLessThan(2)
+})
+
+const withOneAbove = () => [...children(), card('kid-0', 'root', 500)]
+
+it('moves only with the hand while it is dragged, and takes in what came once the hand lets go', async () => {
+  const { m, now } = await drawn(children())
+  const looked = nearestTheMiddle(m)
+  const stood = middle(m, looked)
+  hand(m, 'down', 300)
+  for (const y of [310, 320, 330]) hand(m, 'move', y)
+  await forestDrawn()
+  expect(middle(m, looked) - stood).toBe(30)
+  await now(withOneAbove())
+  expect(middle(m, looked) - stood).toBe(30)
+  expect(m.all('forest-row-kid-0')).toHaveLength(0)
+  hand(m, 'move', 340)
+  await forestDrawn()
+  expect(middle(m, looked) - stood).toBe(40)
+  hand(m, 'up', 340)
+  const seen = nearestTheMiddle(m)
+  const before = middle(m, seen)
+  await expect.poll(() => m.all('forest-row-kid-0').length).toBe(1)
+  for (let frame = 0; frame < 3; frame++) await forestDrawn()
+  expect(Math.abs(middle(m, seen) - before)).toBeLessThan(2)
+})
+
+it('leaves a pressed card under the pointer until its click has come', async () => {
+  const { m, now } = await drawn(children())
+  const cards = inView(m)
+  const top = () => middle(m, cards.at(-1)!)
+  const before = top()
+  hand(m, 'down', 300)
+  // It stands between the card in the middle and the pressed one.
+  await now([
+    ...children(),
+    card('kid-between', 'root', 1_000 + (+cards.at(-1)!.slice(4) - 10) * 10 - 5),
+  ])
+  hand(m, 'up', 300)
+  await nextTick()
+  expect(top()).toBe(before)
+  await expect.poll(() => m.all('forest-row-kid-between').length).toBe(1)
+  await forestDrawn()
+  expect(top()).toBeGreaterThan(before)
+})
+
+it.each([
+  ['the right button', (m: Mounted) => hand(m, 'down', 300, 2)],
+  [
+    'a press that ended in a menu',
+    (m: Mounted) => {
+      hand(m, 'down', 300)
+      paneOf(m).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    },
+  ],
+  [
+    'a press that ended with another window in front',
+    (m: Mounted) => {
+      hand(m, 'down', 300)
+      window.dispatchEvent(new FocusEvent('blur'))
+    },
+  ],
+])('goes on drawing what comes after %s', async (_, act) => {
+  const { m, now } = await drawn(children())
+  act(m)
+  await now(withOneAbove())
+  await expect.poll(() => m.all('forest-row-kid-0').length).toBe(1)
 })
