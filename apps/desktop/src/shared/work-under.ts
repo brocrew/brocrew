@@ -3,7 +3,11 @@ import type { WorkGivenOut } from './task-contracts'
 /** How many pieces one page of a level holds at most. */
 export const WORK_UNDER_PAGE = 100
 
-/** One page of the pieces given straight under a piece, newest first: the open ones, or the ended. */
+/**
+ * One page of the pieces given straight under a piece, newest first: the open ones, or the ended.
+ * Each page is read at its own moment. A piece can be recorded after one with a higher number, or
+ * end between two pages, so after a change the pages already loaded are read again.
+ */
 export interface WorkUnderAsked {
   readonly piece: string
   readonly list: 'open' | 'ended'
