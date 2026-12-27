@@ -19,6 +19,7 @@ withDefaults(
     notes?: readonly { text: string; cy: string }[]
     refusal?: { text: string; cy: string } | null
     fill?: boolean
+    fillContainer?: boolean
   }>(),
   { notes: () => [], refusal: null, fill: false },
 )
@@ -27,7 +28,7 @@ const emit = defineEmits<{ close: [] }>()
 </script>
 
 <template>
-  <div class="viewer-frame" :class="{ fill }">
+  <div class="viewer-frame" :class="{ fill, 'fill-container': fillContainer }">
     <header class="viewer-head">
       <slot name="head" />
       <div class="head-end">
@@ -68,6 +69,17 @@ const emit = defineEmits<{ close: [] }>()
     max-width: calc(100% - var(--lane-clear) - var(--space-5));
     margin-left: var(--lane-clear);
   }
+}
+
+/* A panel supplies its own bounds. The overlay's viewport and corner are irrelevant here. */
+.fill-container {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  margin-left: 0;
 }
 
 .viewer-head {

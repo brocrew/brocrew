@@ -179,6 +179,7 @@ describe('§1 · the property — who started it, what it started, and what pass
     // it stood. ⚑ `show()` mounts the whole `SessionDrawer`, so the row is in this tree and these
     // are the same assertions re-pointed rather than dropped.
     expect(m.all('cast-parent-name'), 'the band stopped drawing the parent').toHaveLength(0)
+    await m.select('open')
     expect(m.q('came-from-name').textContent?.trim()).toBe('BroBot')
     // ⚑ **D-016 · the parent row carries no reason and no age** — the spawn edge says only who
     // started whom (the brief is the piece's own row), so the `came-from-reason` and
@@ -189,17 +190,13 @@ describe('§1 · the property — who started it, what it started, and what pass
     // whole `SessionDrawer`, so the bot is in this tree.
     const bot = m.q('session-bot')
     expect(bot.querySelector('[data-cy="session-bot-name"]')?.textContent?.trim()).toBe('BroBot')
-    // ⚠️ **…and the picture is read top to bottom, in PIXELS** — who called it, this conversation,
-    // then what it called. ⚑ **UI-006 (F045)** — the way UP is its own row at the top of the
-    // panel, above the card and outside the card's scroller: never in the card, never below it.
-    const band = m.q('working-together')
+    expect(m.all('working-together')).toHaveLength(0)
     const up = m.q('panel-came-from')
     expect(bot.contains(up), 'the way up is still in the card’s header').toBe(false)
     expect(up.getBoundingClientRect().bottom).toBeLessThanOrEqual(bot.getBoundingClientRect().top)
-    // ⛔ The pair: the band is inside the card's scroller, and the way up is not.
-    expect(band.closest('[data-cy="panel-body"]'), 'the band left the scroller').not.toBeNull()
-    expect(up.closest('[data-cy="panel-body"]'), 'the way up scrolls away').toBeNull()
-    expect(bot.getBoundingClientRect().top).toBeLessThan(band.getBoundingClientRect().top)
+    expect(up.closest('[data-cy="panel-body"]')).toBeNull()
+    await m.select('work')
+    expect(m.q('working-together').closest('[data-cy="session-work"]')).not.toBeNull()
     // 🔴 **631 · the child is a TILE, addressed by its conversation** — the card and its name row
     // were replaced, the id and the name were not.
     expect(m.q('cast-tile-name-sess_pm').textContent?.trim()).toBe('Project manager')
@@ -258,7 +255,7 @@ describe('§1 · the property — who started it, what it started, and what pass
     expect(press).toEqual(['sess_busy', 'sess_busy', 'sess_busy'])
     // ⛔ …and no card opens under the strip: the panel is this agent's card alone.
     expect(m.drawer.host.querySelectorAll('.agent')).toHaveLength(0)
-    expect(m.drawer.all('session-bot')).toHaveLength(1)
+    expect(m.drawer.all('session-bot')).toHaveLength(0)
   })
 
   it('⚑ THE CONTROL — with nothing above the drawer to open one, a chip is not a control', async () => {
@@ -312,6 +309,7 @@ describe('§1 · the property — who started it, what it started, and what pass
       expect(name.bottom, 'the word is not under the name').toBeLessThanOrEqual(word.top + 1)
     }
 
+    await m.select('open')
     const bot = m.q('session-bot')
     laidOut(bot)
 
@@ -377,6 +375,7 @@ describe('§1 · the property — who started it, what it started, and what pass
       })
 
     const told = await seen({ atWork: doing })
+    await told.select('open')
     const plate = told.q('panel-came-from').querySelector<HTMLElement>('[data-cy="agent-state"]')
     expect(plate, 'the parent row drew no plate at all').not.toBeNull()
     // ⛔ **The reading reaches the PARENT's card**, through `parentCardOf` — the one derivation
@@ -395,6 +394,7 @@ describe('§1 · the property — who started it, what it started, and what pass
     // the same parent wears the faceless ring, so the green above is a fact about `atWork` and not
     // about a component that draws `thinking` for everybody.
     const untold = await seen({ atWork: null })
+    await untold.select('open')
     const cold = untold.q('panel-came-from').querySelector<HTMLElement>('[data-cy="agent-state"]')
     expect(cold!.dataset.doing).toBe('unknown')
     // Missing state reads `unknown`, never `idle`; absence cannot establish inactivity.
@@ -421,6 +421,7 @@ describe('§1 · the property — who started it, what it started, and what pass
     expect(given(m), 'work received drew a given-out row').toHaveLength(0)
     // ⛔ **The work itself is still on the band, in the other list** — `cast-taken-in`'s section
     // became `cast-taken`, one line per piece, and each line carries the GIVER's conversation.
+    await m.select('open')
     expect(m.q('cast-taken').textContent).toContain('W1.4')
     const taken = m.all('cast-taken-work')
     expect(taken).toHaveLength(1)
@@ -428,6 +429,7 @@ describe('§1 · the property — who started it, what it started, and what pass
     // The heading conveys work direction because both lists share row markup. On the agent
     // card, it is “Current task”.
     expect(m.q('cast-taken-heading').textContent?.trim()).toBe('Current task')
+    await m.select('work')
     // ⛔ …and the empty child list still says what it is, rather than being hidden by the work.
     expect(m.q('cast-children-empty').textContent).toContain('No conversations started')
     expect(m.q('cast-children-empty').textContent).toContain(
@@ -508,7 +510,9 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
     expect(agentRows(m.q('cast-children-strip'))).toHaveLength(1)
     expect(m.q('cast-tile-name-sess_child').textContent?.trim()).toBe('worker')
     expect(given(m)).toHaveLength(1)
+    await m.select('open')
     expect(m.all('cast-taken-work')).toHaveLength(1)
+    await m.select('work')
     expect(m.all('cast-refusal')).toHaveLength(1)
     expect(m.q('cast-refusal').textContent).toContain("Couldn't refresh")
     // ⛔ **And not once per list** — three lists, one sentence. ⚠️ **Only the CHILD list's doubt is
@@ -571,6 +575,7 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
     const m = await show({ read: answer() })
     expect(m.all('cast-parent-empty'), 'the band stopped drawing the sentence').toHaveLength(0)
     expect(m.q('working-together').textContent).not.toContain(NOBODY_IN_THIS_APP_SPAWNED_IT)
+    await m.select('open')
     expect(m.all('panel-came-from'), 'nothing spawned it, so no row is drawn').toHaveLength(0)
     m.unmount()
 
@@ -580,6 +585,7 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
       identities: [identity('default', 'BroBot')],
       read: answer({ parent: spawn({ conversation: 'sess_parent', identity: 'default' }) }),
     })
+    await withParent.select('open')
     expect(withParent.q('came-from-name').textContent?.trim()).toBe('BroBot')
   })
 })
@@ -731,6 +737,7 @@ describe('§3 · four children, no fact about where any of them is, and the pres
     expect(agentRows(m.q('cast-children-strip'))).toHaveLength(4)
 
     // ⚑ **The other direction names the GIVER**, which is the only id that row knows.
+    await m.select('open')
     m.q('cast-taken-work').click()
     await nextTick()
     expect(pressed).toEqual(['sess_unwatched', 'sess_parent'])
@@ -770,6 +777,7 @@ describe('§3 · four children, no fact about where any of them is, and the pres
 
     const top = (cy: string): number => m.q(cy).getBoundingClientRect().top
 
+    await m.select('open')
     // ⛔ **Where it CAME FROM is the way up, at the top of the panel** — UI-006 (F045), where 631
     // had put the row above the big avatar: never below the agent it is about.
     expect(top('panel-came-from'), 'the way up fell below the big avatar').toBeLessThan(
@@ -780,11 +788,9 @@ describe('§3 · four children, no fact about where any of them is, and the pres
       top('cast-taken-heading'),
     )
     expect(top('cast-taken-heading')).toBeLessThan(top('cast-taken'))
-    // ⚑ **…and the children are immediately below it** — *"the children should be immediately
-    // below the parent."*
-    expect(top('session-bot'), 'the strip rose above the big avatar').toBeLessThan(
-      top('cast-children-strip'),
-    )
+    expect(m.all('cast-children-strip')).toHaveLength(0)
+    await m.select('work')
+    expect(top('work-search-open')).toBeLessThan(top('cast-children-strip'))
     // Each descendant’s graph card draws its plate before the work given to it. The forest
     // piece is one line beneath its holder’s plate.
     const line = given(m)[0]!

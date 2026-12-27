@@ -1,3 +1,4 @@
+import { expect } from 'vitest'
 import { nextTick, type Component } from 'vue'
 import { sessions, runtime } from './runtime-screen-fixture'
 import { idlePanel } from './sub-agents-idle-fixture'
@@ -35,4 +36,11 @@ export async function openPanel(screen: Component, withSecond = false) {
 export function panelRead(count = 1) {
   const read = idlePanel(count).reading.read
   return { ...read, conversation: 'fictional-source' }
+}
+
+export async function openWorkPanel(root: Component, withSecond = false) {
+  const screen = await openPanel(root, withSecond)
+  await expect.poll(() => screen.all('drawer-tab-work').length).toBe(1)
+  screen.q('drawer-tab-work').click()
+  return screen
 }

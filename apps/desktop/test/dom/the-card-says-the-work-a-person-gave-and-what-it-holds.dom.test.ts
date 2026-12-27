@@ -97,6 +97,7 @@ const identity = (slug: string, displayName: string | null = null): AgentIdentit
 })
 
 interface Shown {
+  tab?: 'info' | 'open'
   /** ⚑ The work that names the conversation — absent is *nothing names it*. */
   named?: WorkThatNamesIt | null
   /** ⚑ Absent is no screen above the drawer, so the card draws no press at all. */
@@ -119,6 +120,7 @@ function show(read: WhoCalledWhom | null, over: Shown = {}): Mounted {
   return mount(
     SessionDrawer as never,
     drawerProps({
+      tab: over.tab ?? 'open',
       named: over.named ?? null,
       ...(over.facets === undefined ? {} : { facets: over.facets }),
       identities: over.identities ?? null,
@@ -492,43 +494,43 @@ describe('the word under the plate says what is owed it', () => {
   })
 })
 
-describe('the agent card says what its process holds', () => {
+describe('Info says what the process holds', () => {
   const MIB = 1024 ** 2
 
-  it('⚑ D-018 · the run strip draws the memory of a conversation whose process runs, and of no other', async () => {
+  it('⚑ D-018 · Info draws the memory of a conversation whose process runs, and of no other', async () => {
     const memoryOf = (host: HTMLElement): HTMLElement | null =>
-      host.querySelector<HTMLElement>('[data-cy="card-run-memory"]')
+      host.querySelector<HTMLElement>('[data-cy="session-process-memory"]')
 
     // ⛔ Another conversation's figure is not this one's.
     screenFacts().update({ processMemory: new Map([['sess_other', 900 * MIB]]) })
-    const other = show(null)
+    const other = show(null, { tab: 'info' })
     await drawnReady()
-    expect(visible(other.q('session-bot')), 'the card did not draw').toBe(true)
+    expect(visible(other.q('session-info')), 'Info did not draw').toBe(true)
     expect(memoryOf(other.host)).toBeNull()
     unmountAll()
 
     // ⛔ …and nor is the absence of any figure.
     screenFacts().update({ processMemory: new Map() })
-    const empty = show(null)
+    const empty = show(null, { tab: 'info' })
     await drawnReady()
-    expect(visible(empty.q('session-bot')), 'the card did not draw').toBe(true)
+    expect(visible(empty.q('session-info')), 'Info did not draw').toBe(true)
     expect(memoryOf(empty.host)).toBeNull()
     unmountAll()
 
     // ⚑ The control, the same card one fact over: the map holds THIS conversation.
     screenFacts().update({ processMemory: new Map([[META.sessionId, 300 * MIB]]) })
-    const mine = show(null)
+    const mine = show(null, { tab: 'info' })
     await drawnReady()
     const item = memoryOf(mine.host)!
     expect(item, 'a running process drew no memory figure').not.toBeNull()
     expect(visible(item)).toBe(true)
     expect(said(item)).toBe('300 MB')
-    expect(item.getAttribute('title')).toBe('Agent process memory; commands excluded')
+    expect(item.getAttribute('title')).toBe('Agent process memory, excluding commands')
     unmountAll()
 
     // ⚑ A measured zero is a figure; an absent one is not.
     screenFacts().update({ processMemory: new Map([[META.sessionId, 0]]) })
-    const zero = show(null)
+    const zero = show(null, { tab: 'info' })
     await drawnReady()
     expect(said(memoryOf(zero.host)!)).toBe('0 MB')
   })
