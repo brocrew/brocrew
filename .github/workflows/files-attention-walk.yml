@@ -1,0 +1,61 @@
+name: Files marks built app and list timing
+on:
+  push:
+    branches: [walk-files-attention]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Measure the 2,000-file list on both exact sources
+        shell: bash
+        run: |
+          base=c73c9ba93d1934daaaba72a32f64a15ef7e6b57e
+          git fetch --depth=1 origin "$base"
+          cp .github/files-attention-walk/scale.test.ts apps/desktop/test/files-attention-scale.probe.test.ts
+          for variant in before after; do
+            source="$base"
+            [[ "$variant" == before ]] || source=HEAD
+            for file in apps/desktop/src/main/runtime/person-documents.ts apps/desktop/src/main/database/sqlite/workspace/person-documents.ts; do
+              git show "$source:$file" > "$file"
+            done
+            SHOWN_PROBE=scale SHOWN_VARIANT="$variant" pnpm exec vitest run --project desktop apps/desktop/test/files-attention-scale.probe.test.ts
+          done
+      - name: Build and seed the built app
+        shell: bash
+        run: |
+          kit="$GITHUB_WORKSPACE/.github/files-attention-walk"
+          desktop="$GITHUB_WORKSPACE/apps/desktop"
+          cp "$kit/seed.ts" "$desktop/test/helpers/seed-files-attention.ts"
+          cp "$kit/drive.mjs" "$desktop/test/helpers/drive-files-attention.mjs"
+          pnpm run build
+          pnpm --dir "$desktop" exec esbuild test/helpers/seed-files-attention.ts --bundle --platform=node --format=cjs --external:better-sqlite3 --outfile=out/seed-files-attention.cjs
+          node "$desktop/out/seed-files-attention.cjs" "$RUNNER_TEMP/files-fixture" "$desktop/src/main/db/migrations" "$RUNNER_TEMP/files-proof"
+          pnpm run rebuild:electron
+      - name: Walk days in the real app on an isolated display and network
+        shell: bash
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          desktop="$GITHUB_WORKSPACE/apps/desktop"
+          sudo unshare --net bash -c '
+            set -euo pipefail
+            ip link set lo up
+            test -z "$(ip route show default)"
+            runuser -u "$1" -- timeout 210 xvfb-run -a -s "-screen 0 1500x1050x24" "$2" "$3/test/helpers/drive-files-attention.mjs" "$3" "$4/files-fixture" "$4/files-proof"
+          ' probe "$(id -un)" "$(command -v node)" "$desktop" "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: files-attention-proof
+          path: ${{ runner.temp }}/files-proof/
