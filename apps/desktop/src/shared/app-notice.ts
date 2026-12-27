@@ -100,6 +100,9 @@ export const APP_NOTICES = [
   // 🔴 Restarting the app, or its server out of reach, stopped background work this conversation
   // was running, and this app started it again to tell it what stopped.
   'background-work-a-restart-stopped',
+  // A person moved this conversation off the account its login had before, which stopped its
+  // background work.
+  'background-work-an-account-move-stopped',
   // Background work this conversation started ended while everything was paused.
   'background-work-that-ended-in-a-pause',
   // 🔴 **F076** — Claude refused the login this conversation was started with while a turn of its own
@@ -235,6 +238,10 @@ export const NOTICE_MEANS: Readonly<Record<AppNotice, string>> = {
     'This app put these words here because background work this conversation was running stopped, ' +
     'as the app restarted or while its server was out of reach. You did not write them, and they ' +
     'were not sent on anybody’s behalf.',
+  'background-work-an-account-move-stopped':
+    'This app put these words here because a person moved this conversation to the account in use ' +
+    'now, which stopped its background work. You did not write them, and they were not sent on ' +
+    'anybody’s behalf.',
   'background-work-that-ended-in-a-pause':
     'This app put these words here because background work this conversation started ended while ' +
     'everything was paused. You did not write them, and they were not sent on anybody’s behalf.',

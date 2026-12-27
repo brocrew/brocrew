@@ -499,6 +499,9 @@ const runtime: RuntimeBridge = Object.freeze({
     }),
   providerSetup: () => command({ kind: 'providerSetup' }),
   providerUsage: () => command({ kind: 'providerUsage' }),
+  keptOnThePreviousAccount: () => command({ kind: 'keptOnThePreviousAccount' }),
+  moveToTheCurrentAccount: (input: { readonly connectionId: string }) =>
+    command({ kind: 'moveToTheCurrentAccount', connectionId: input.connectionId }),
   providerResources: () => command({ kind: 'providerResources' }),
   removeAgent: (input: { profileId: string }) => command({ kind: 'removeAgent', ...input }),
   archiveConversation: (input: { sessionId: string }) =>
