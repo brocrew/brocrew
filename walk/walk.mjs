@@ -235,6 +235,19 @@ try {
         await shot(page, `cut-${name}-${theme}-${word}`, { clip: { x, y, width: Math.min(w - x, b.width + 48), height: Math.min(h - y, b.height + 150) } })
         got[word] = await s.evaluate((e) => { const r = e.getBoundingClientRect(); const tabs = [...e.querySelectorAll('[role=tab]')].map((t) => t.getBoundingClientRect()); return { box: [Math.round(r.width), Math.round(r.height)], rows: new Set(tabs.map((t) => Math.round(t.top))).size, cutOff: tabs.filter((t) => t.right > Math.min(innerWidth, r.right) + 1).length, slidesBy: e.scrollWidth - e.clientWidth } })
       }
+      // Keyboard and mouse, once a place: arrows, Home, End and the wrap, one Tab stop, a click.
+      if (theme === 'crew-night' && name !== 'waiting') {
+        await size(1320, 840); await go()
+        const row = strip(hook)
+        const facts = () => row.evaluate((e) => { const t = [...e.querySelectorAll('[role=tab]')]; return `${t.findIndex((x) => x.getAttribute('aria-selected') === 'true')}/${t.indexOf(document.activeElement)}/${t.filter((x) => x.tabIndex === 0).length} of ${t.length}` })
+        const keys = []
+        await row.locator('[role=tab][aria-selected=true]').focus()
+        for (const key of ['Home', 'ArrowRight', 'End', 'ArrowRight', 'ArrowLeft', 'ArrowDown', 'Home']) { await page.keyboard.press(key); await sleep(350); keys.push(`${key} ${await facts()}`) }
+        await page.keyboard.press('Tab'); await sleep(200); keys.push(`Tab leaves ${await facts()}`)
+        await page.keyboard.press('Shift+Tab'); await sleep(200); keys.push(`Shift+Tab returns ${await facts()}`)
+        await row.locator('[role=tab]').nth(1).click(); await sleep(500); keys.push(`click second ${await facts()}`)
+        got.keys = keys
+      }
       return got
     })
   }
