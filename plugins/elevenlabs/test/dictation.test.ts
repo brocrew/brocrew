@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import manifest from '../manifest-template.json'
@@ -63,7 +63,7 @@ it('tells the person in a sentence why there is no text', async () => {
   f.provider.refuseWith(403, 'forbidden')
   await refused(f, 'ElevenLabs refused your key. Check it in Settings → Plugins.')
   f.provider.refuseWith(500, 'server_error')
-  await refused(f, "ElevenLabs couldn't turn this recording into text.")
+  await refused(f, "Couldn't turn this recording into text.")
 })
 
 it('says when ElevenLabs cannot be reached', async () => {
@@ -74,13 +74,32 @@ it('says when ElevenLabs cannot be reached', async () => {
   await refused(f, "Couldn't reach ElevenLabs. Check your internet connection.")
 })
 
+it('stays up when the saved key cannot be read', async () => {
+  const f = await boot({ withKey: false })
+  // A folder where the key file belongs: reading it fails, as an unreadable file does.
+  mkdirSync(join(f.home, 'api-key'))
+  await refused(f, "Couldn't turn this recording into text.")
+  rmSync(join(f.home, 'api-key'), { recursive: true })
+  await f.apply({ action: 'save-key', key: KEY })
+  expect((await transcribe(f)).status).toBe(200)
+})
+
+it.each(['<html>Bad gateway</html>', '{}', 'null'])(
+  'does not blame the connection for an answer with no text in it: %s',
+  async (answer) => {
+    const f = await boot()
+    f.provider.answers(answer)
+    await refused(f, "Couldn't turn this recording into text.")
+  },
+)
+
 it('gives up on an answer that never comes', async () => {
   const f = await boot({ transcribeMs: 200 })
   f.provider.neverAnswers()
   await refused(f, 'ElevenLabs took too long to answer.')
 })
 
-it('stops sending when the app gives up on the request', async () => {
+it('drops its request to ElevenLabs when the app gives up', async () => {
   const f = await boot()
   f.provider.neverAnswers()
   const cancel = new AbortController()

@@ -48,6 +48,7 @@ export async function fakeProvider() {
   const recordings: Array<{ model: unknown; events: unknown; name: string; bytes: string }> = []
   let heard = ' What was said. '
   let silent = false
+  let raw: string | undefined
   let listHold: { key: string; promise: Promise<void> } | undefined
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, 'http://fixture.invalid')
@@ -115,6 +116,7 @@ export async function fakeProvider() {
       })
       // A request never answered ends when the plugin drops it.
       if (silent) return void res.once('close', () => (recordings.at(-1)!.bytes = 'dropped'))
+      if (raw !== undefined) return void res.writeHead(200).end(raw)
       return json(200, { language_code: 'en', text: heard, words: [] })
     }
     const voice = decodeURIComponent(url.pathname.split('/').at(-1)!)
@@ -151,6 +153,7 @@ export async function fakeProvider() {
     recordings,
     hears: (text: string) => (heard = text),
     neverAnswers: () => (silent = true),
+    answers: (body: string) => (raw = body),
     deny: () => (allowKey = false),
     /** Every answer from here on is this refusal, with a message that must never be passed on. */
     refuseWith: (status: number, code: string, legacy = code) =>

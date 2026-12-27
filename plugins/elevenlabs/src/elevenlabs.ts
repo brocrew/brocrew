@@ -27,6 +27,13 @@ export class MissingPermission extends SpeechError {
     )
   }
 }
+export class MissingKey extends SpeechError {
+  constructor() {
+    super(
+      'The ElevenLabs key is missing. The person can add it in Settings → Plugins → ElevenLabs.',
+    )
+  }
+}
 export class OutOfCredits extends SpeechError {
   constructor() {
     super(
@@ -209,19 +216,24 @@ export function elevenLabs(
       // No "(laughter)" or "(background noise)" in somebody's message.
       form.set('tag_audio_events', 'false')
       form.set('file', recording, 'recording.webm')
+      // Sent as one block: a fetch that fails while it streams a form throws an error nothing
+      // can catch (ReadableStream is already closed), which would stop the plugin.
+      const encoded = new Response(form)
+      const body = {
+        type: encoded.headers.get('content-type')!,
+        data: await encoded.arrayBuffer(),
+      }
       const deadline = AbortSignal.timeout(transcribeMs)
       try {
-        // Sent as one block: a fetch that fails while it streams a form throws an error nothing
-        // can catch (ReadableStream is already closed), which would stop the plugin.
-        const encoded = new Response(form)
-        const body = {
-          type: encoded.headers.get('content-type')!,
-          data: await encoded.arrayBuffer(),
-        }
         const response = await call('/v1/speech-to-text', key, signal, body, deadline)
-        const { text } = (await response.json()) as { text?: unknown }
-        if (typeof text !== 'string') throw new SpeechError('No text in the answer.')
-        return text.trim()
+        const answer = await response.text()
+        try {
+          const { text } = JSON.parse(answer) as { text?: unknown }
+          if (typeof text === 'string') return text.trim()
+        } catch {
+          // Not the answer asked for, as with one that has no text.
+        }
+        throw new SpeechError('ElevenLabs answered without a text.')
       } catch (error) {
         if (deadline.aborted) throw new TooSlow()
         if (error instanceof SpeechError) throw error

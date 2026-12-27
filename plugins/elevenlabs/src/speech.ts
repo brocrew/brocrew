@@ -1,5 +1,5 @@
 import type { CallerAgent } from '../../shared/conversation-messages.js'
-import { SpeechError, type elevenLabs } from './elevenlabs.js'
+import { MissingKey, SpeechError, type elevenLabs } from './elevenlabs.js'
 import type { systemPlayer } from './player.js'
 import type { playQueue } from './playQueue.js'
 import type { voiceStore } from './state.js'
@@ -15,10 +15,7 @@ export function speechService(
 ) {
   const key = () => {
     const saved = store.key()
-    if (!saved)
-      throw new SpeechError(
-        'The ElevenLabs key is missing. The person can add it in Settings → Plugins → ElevenLabs.',
-      )
+    if (!saved) throw new MissingKey()
     return saved
   }
   const signalFor = (signal: AbortSignal) => AbortSignal.any([signal, queue.signal])
@@ -51,7 +48,7 @@ export function speechService(
   return {
     check: (signal: AbortSignal) => api.check(key(), signalFor(signal)),
     balance: (signal: AbortSignal) => api.subscription(key(), signalFor(signal)),
-    transcribe: (recording: Blob, signal: AbortSignal) =>
+    transcribe: async (recording: Blob, signal: AbortSignal) =>
       api.transcribe(key(), recording, signalFor(signal)),
     /** The settings page's sample: it answers once the speech is in line, without waiting for it. */
     async preview(voiceId: string, text: string, signal: AbortSignal) {
