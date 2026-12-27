@@ -329,6 +329,20 @@ describe('the provider walls, kept between reads', () => {
     expect(store.readAheadProviderWalls(NOW, 0)).toBe(true)
   })
 
+  it('the finished turns are read ahead a thousand at a time', () => {
+    conversation('a')
+    walled('a')
+    db.transaction(() => {
+      for (let n = 0; n < 3_500; n++) aTurn('a', NOW - 2 * HOUR + n)
+    })()
+    let steps = 0
+    while (!store.readAheadProviderWalls(NOW, 0)) steps += 1
+    expect(steps).toBeGreaterThanOrEqual(3)
+    expect(store.providerLimitsSeen(NOW)).toEqual(
+      readAgain((fresh) => fresh.providerLimitsSeen(NOW)),
+    )
+  })
+
   const queued = () =>
     (db.prepare('SELECT count(*) AS n FROM temp.provider_wall_added').get() as { n: number }).n
   const queueReads = () =>

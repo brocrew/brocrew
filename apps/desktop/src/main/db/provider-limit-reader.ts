@@ -89,8 +89,11 @@ interface WallsRead {
 }
 const wallsReadOn = new WeakMap<object, WallsRead>()
 const WALLS_READ_AT_ONCE = 256
-/** A span of turn rowids, not a row count. */
-const TURNS_READ_AT_ONCE = 10_000
+/**
+ * A span of turn rowids, not a row count. The read-ahead can stop only between two spans: one of
+ * 10,000 held the main thread for up to a second when the turns were not in memory.
+ */
+const TURNS_READ_AT_ONCE = 1_000
 /** A read that starts up to this much earlier can still reuse a kept walls read. */
 const WALLS_KEPT_BEFORE_MS = 60 * 60 * 1000
 const WALL_QUEUE_EMPTIED_FROM = 1024
