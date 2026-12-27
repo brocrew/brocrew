@@ -8,7 +8,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { include: [ { do: 'f=0; for g in 1 2 3 4; do pnpm exec vitest run --project dom --shard=$g/16 || f=1; done; exit $f', dom: 1 }, { do: 'f=0; for g in 5 6 7 8; do pnpm exec vitest run --project dom --shard=$g/16 || f=1; done; exit $f', dom: 1 }, { do: 'f=0; for g in 13 14 15 16; do pnpm exec vitest run --project dom --shard=$g/16 || f=1; done; exit $f', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '91c6027c66c506f5ddfcd7ece427d27d43e253ed', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: 'a79d3f104e67d14182d1064f4612ea2da9346f33', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
