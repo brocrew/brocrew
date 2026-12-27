@@ -19,9 +19,9 @@ describe('where the Graph stands', () => {
   })
 
   it('shows the whole card although it stood partly outside', () => {
-    const view = viewOfTree(tree, pane, 0.5, { card: card(800, 1400), at: { x: 960, y: -80 } })
-    expect(view.x + 800 * 0.5 + 300 * 0.5).toBe(pane.width - 24)
-    expect(view.y + 1400 * 0.5).toBe(24)
+    const view = viewOfTree(tree, pane, 1, { card: card(800, 1400), at: { x: 960, y: -80 } })
+    expect(view.x + 800 + 300).toBe(pane.width - 24)
+    expect(view.y + 1400).toBe(24)
   })
 
   it('centres a tree that fits, whatever was asked for', () => {
@@ -31,7 +31,8 @@ describe('where the Graph stands', () => {
   })
 
   it('stays where it is without a card, as long as the tree fills the pane', () => {
-    expect(viewOfTree(tree, pane, 1, null, { x: -300, y: -900 })).toMatchObject({ x: -300, y: -900 })
+    const from = { x: -300, y: -900 }
+    expect(viewOfTree(tree, pane, 1, null, from)).toEqual({ ...from, zoom: 1 })
     expect(viewOfTree(tree, pane, 1, null, { x: -300, y: -9000 }).y).toBe(600 - 24 - 3000)
   })
 })
