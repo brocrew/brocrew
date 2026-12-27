@@ -319,14 +319,11 @@ const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
-const messagePaths = useClientMessagePaths(
-  () => props.record.sessionId,
-  () => props.desktopActions !== false,
-  {
-    away: () => props.record.meta?.liveness.state === 'disconnected',
-    open: (resourceId) => void openResource(resourceId),
-  },
-)
+const messagePaths = useClientMessagePaths(() => props.record.sessionId, undefined, {
+  away: () => props.record.meta?.liveness.state === 'disconnected',
+  open: (resourceId) => void openResource(resourceId),
+  plainLinks: props.desktopActions === false,
+})
 
 async function openResource(resourceId: string): Promise<void> {
   // The tree or card row, when either lists this resource, gives the viewer its header details.
