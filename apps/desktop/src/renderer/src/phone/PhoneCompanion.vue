@@ -10,6 +10,7 @@ import ToastStack from '../components/ToastStack.vue'
 import WaitingBadge from '../components/WaitingBadge.vue'
 import WorkingCount from '../components/WorkingCount.vue'
 import { NOT_MEASURED } from '../lib/agent-panel'
+import { PARTIAL_WAITING_COUNT } from '../lib/live-signal'
 import { agentTotals } from '../lib/agents-open'
 import { screenFacts, useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { readOrNull } from '../lib/read-or-null'
@@ -351,6 +352,10 @@ defineExpose({ showConversation, screen })
         type="button"
         :aria-current="screen === 'waiting' ? 'page' : undefined"
         @click="go('waiting')"
+        :aria-label="
+          waitingPartial ? ['Waiting on you', waitingCount || ''].join(' ').trim() : undefined
+        "
+        :aria-description="waitingPartial ? PARTIAL_WAITING_COUNT : undefined"
       >
         <svg class="icon" aria-hidden="true"><use href="#i-bang" /></svg>
         Waiting on you

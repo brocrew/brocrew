@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { useConversationStars, type StarTarget } from '../composables/useConversationStars'
 
-const props = defineProps<{ target: StarTarget }>()
+/** `name` is the conversation's, so that one star is told from the next by ear. */
+const props = defineProps<{ target: StarTarget; name?: string }>()
 const stars = useConversationStars()
 const starred = computed(() => stars?.isStarred(props.target))
 </script>
@@ -12,7 +13,7 @@ const starred = computed(() => stars?.isStarred(props.target))
     v-if="starred !== undefined"
     class="conversation-star"
     type="button"
-    aria-label="Star conversation"
+    :aria-label="`Star ${props.name ?? 'conversation'}`"
     :aria-pressed="starred"
     :title="starred ? 'Unstar conversation' : 'Star conversation'"
     data-cy="conversation-star"

@@ -51,6 +51,8 @@ export interface RailSays {
   readonly detail?: string
   readonly facets: AgentFacets
   readonly word: string
+  /** The conversation as the menu names it: `W1 · Bakery website`. */
+  readonly title?: string
   /** The server it runs on, by its connection's name; absent on this computer. */
   readonly server?: string
   /** Open in another window; never on a conversation this window holds. */

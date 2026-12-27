@@ -81,6 +81,12 @@ const title = computed(() => {
 
 /** An archive in flight, and main's words when it refused one. */
 const archiving = ref(false)
+/** The menu closes on Delete, so the dialog is opened from the button that opened the menu. */
+const moreButton = ref<HTMLButtonElement | null>(null)
+function askToDelete(): void {
+  moreButton.value?.focus()
+  emit('delete')
+}
 const archiveRefused = ref<string | null>(null)
 
 async function archiveIt(): Promise<void> {
@@ -379,6 +385,7 @@ const panelToggleName = computed(() =>
            screen supplies an archive. Archive keeps everything; Delete… opens a confirmation. -->
       <template v-if="handBack || (session && props.archive)">
         <button
+          ref="moreButton"
           class="icon-button"
           type="button"
           :popovertarget="moreId"
@@ -429,7 +436,7 @@ const panelToggleName = computed(() =>
               popovertargetaction="hide"
               title="See what deleting this conversation would remove, and choose"
               data-cy="delete-conversation"
-              @click="emit('delete')"
+              @click="askToDelete"
             >
               Delete…
             </button>
@@ -441,6 +448,7 @@ const panelToggleName = computed(() =>
       <ConversationStarButton
         v-if="session && props.desktopActions !== false"
         :target="session.sessionId"
+        :name="title"
       />
 
       <button

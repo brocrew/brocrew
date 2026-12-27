@@ -128,6 +128,7 @@ const tailParts = computed(() =>
         :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
+        :name-beside="props.row.plateLabel === props.row.title"
       />
       <AgentState
         v-else-if="props.plate === 'header'"
@@ -136,6 +137,7 @@ const tailParts = computed(() =>
         :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
+        :name-beside="props.row.plateLabel === props.row.title"
       />
       <AgentState
         v-else
@@ -144,6 +146,7 @@ const tailParts = computed(() =>
         :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
+        :name-beside="props.row.plateLabel === props.row.title"
       />
     </template>
     <slot name="lead" />
@@ -304,7 +307,11 @@ const tailParts = computed(() =>
       </template>
     </div>
     <slot name="aside" />
-    <ConversationStarButton v-if="starTarget !== undefined" :target="starTarget" />
+    <ConversationStarButton
+      v-if="starTarget !== undefined"
+      :target="starTarget"
+      :name="props.row.title"
+    />
   </div>
 </template>
 
