@@ -20,15 +20,24 @@ export interface PersonDocument {
   /** `doc_…` — what `readResource`, `drawResource`, `revealResource` and `openDocument` take. */
   readonly id: string
   readonly title: string
+  /** What it is for, in an agent's words. */
+  readonly about: string | null
   readonly name: string
+  /** Its full path, on the computer or server it is on. */
+  readonly path: string
   readonly form: DocumentForm
   readonly opens: DocumentOpens
   /** When the file last changed, epoch ms; null for one on a server. */
   readonly updatedAt: number | null
   /** The server it is on, by its connection's name; null for this computer. */
   readonly server: string | null
-  /** The conversations it was shown in, the first one first, without those deleted since. */
+  /**
+   * The conversations it was shown in, the one that showed it last first. One deleted since is not
+   * among them.
+   */
   readonly conversations: readonly string[]
+  /** When it was last shown, epoch ms. */
+  readonly shownAt: number
 }
 
 /**
@@ -40,13 +49,15 @@ export interface DocumentShownEvent {
   /** `doc_…` — {@link PersonDocument.id}. */
   document: string
   title: string
+  about?: string
   name: string
+  path: string
   form: DocumentForm
   opens: DocumentOpens
   server: string | null
   /** It came into the person's Files with this one. */
   isNew: boolean
-  /** What the agent said had changed. */
+  /** What the agent said had changed. Without it, one shown again is not called updated. */
   words?: string
 }
 

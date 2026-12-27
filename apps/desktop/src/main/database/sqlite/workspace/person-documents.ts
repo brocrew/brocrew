@@ -9,23 +9,31 @@ export interface DocumentRow {
   readonly connection: string | null
   readonly path: string
   readonly title: string
+  /** What it is for, as an agent said it. */
+  readonly about: string | null
   readonly addedAt: number
+}
+
+interface ShownIn {
+  readonly document: string
+  readonly conversation: string
+  readonly at: number
 }
 
 export function personDocumentsIn(db: AppDatabase) {
   const insert = db.prepare(`INSERT INTO person_document
-    (id, conversation, connection, path, title, added_at)
-    VALUES (@id, @conversation, @connection, @path, @title, @addedAt)`)
-  const read = `SELECT id, conversation, connection, path, title, added_at AS addedAt
+    (id, conversation, connection, path, title, about, added_at)
+    VALUES (@id, @conversation, @connection, @path, @title, @about, @addedAt)`)
+  const read = `SELECT id, conversation, connection, path, title, about, added_at AS addedAt
     FROM person_document`
   const all = db.prepare(`${read} ORDER BY added_at, id`)
   const byId = db.prepare(`${read} WHERE id = ?`)
-  const rename = db.prepare('UPDATE person_document SET title = ? WHERE id = ?')
+  const describe = db.prepare('UPDATE person_document SET title = ?, about = ? WHERE id = ?')
   const shown = db.prepare(`SELECT session_id AS conversation,
-      json_extract(payload, '$.document') AS document
+      json_extract(payload, '$.document') AS document, max(created_at) AS at
     FROM events INDEXED BY events_kind_owner_idx
     WHERE type = 'document_shown' AND json_valid(payload)
-    GROUP BY session_id, document ORDER BY min(created_at)`)
+    GROUP BY session_id, document ORDER BY at DESC`)
 
   return {
     add: (row: DocumentRow): void => {
@@ -33,11 +41,12 @@ export function personDocumentsIn(db: AppDatabase) {
     },
     all: () => all.all() as DocumentRow[],
     find: (id: string) => byId.get(id) as DocumentRow | undefined,
-    rename: (id: string, title: string): void => {
-      rename.run(title, id)
+    /** Its title and what it is for, as said last. */
+    describe: (id: string, title: string, about: string | null): void => {
+      describe.run(title, about, id)
     },
-    /** Each document with each conversation it was shown in, the earliest first. */
-    shown: () => shown.all() as { readonly conversation: string; readonly document: string }[],
+    /** Each document with each conversation it was shown in and when it last was, newest first. */
+    shown: () => shown.all() as ShownIn[],
   }
 }
 

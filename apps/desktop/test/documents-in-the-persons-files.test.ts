@@ -21,6 +21,13 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { personDocumentsIn } from '../src/main/database/sqlite/workspace/person-documents'
 import { documentsThere } from '../src/main/remote-server/documents-there'
 import { PersonDocuments, type DocumentServer } from '../src/main/runtime/person-documents'
+import { refuseResource } from '../src/main/resources/resources'
+import { createReadDocumentTool } from '../src/main/runtime/tool-families/documents'
+import { readerFields } from '../src/main/runtime/tool-families/reader-inputs'
+import {
+  createFindShownTool,
+  createShowToPersonTool,
+} from '../src/main/runtime/tool-families/shown-to-person'
 
 const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.meta.url))
 const PNG = Buffer.from(
@@ -35,6 +42,8 @@ let there: string
 let db: AppDatabase
 let servers: Map<string, DocumentServer>
 let changes: number
+/** The app's clock: a second on with each document added. */
+let clock: number
 let shown: string[]
 let opened: string[]
 /** What was written into the conversations, and where. */
@@ -83,16 +92,16 @@ HOME="${there}" exec sh -c "$command"
   store = createSessionStore(db)
   for (const id of ['site', 'menu', 'bread', 'rolls', 'nowhere'])
     store.create({ id, provider: 'codex', cwd: work, approvalMode: 'ask', profileId: 'default' })
-  let now = 1_000
+  clock = 1_000
   documents = new PersonDocuments({
     store: () => personDocumentsIn(db),
     server: (connection) => servers.get(connection) ?? null,
     worksIn: (conversation) => conversations.get(conversation) ?? { cwd: '', server: null },
     conversationNow: (id) => (conversations.has(id) ? id : null),
-    now: () => (now += 1_000),
+    now: () => (clock += 1_000),
     changed: () => (changes += 1),
     tell: (id, event) => {
-      store.append(id, store.nextOrdinal(id), event, 1)
+      store.append(id, store.nextOrdinal(id), event, clock)
     },
     reveal: (path) => shown.push(path),
     open: async (path) => {
@@ -131,12 +140,15 @@ describe('documents on this computer', () => {
     const row = {
       id: expect.stringMatching(/^doc_[0-9a-f]{32}$/),
       title: 'Website progress',
+      about: null,
       name: 'progress.md',
+      path: join(shop, 'progress.md'),
       form: 'markdown',
       updatedAt: 300_000,
       server: null,
       opens: 'preview',
       conversations: ['site'],
+      shownAt: clock,
     }
     expect(await documents.list()).toEqual([row])
     expect(await titles('menu')).toEqual([])
@@ -225,14 +237,23 @@ describe('documents on this computer', () => {
     ])
   })
 
-  it('are not made of a folder or of nothing', async () => {
-    mkdirSync(join(shop, 'folder'))
-    for (const path of ['folder', 'none.md'])
-      expect(await documents.show('site', path)).toEqual({
-        did: 'not-shown',
-        why: `There is nothing at ${join(shop, path)}, so nothing was shown. Save it first, or check the path.`,
-      })
+  it('are not made of a folder, of nothing, or of a web address', async () => {
+    mkdirSync(join(shop, 'Oven.app'))
+    const why = async (target: string) => {
+      const done = await documents.show('site', target)
+      return done.did === 'not-shown' ? done.why : done
+    }
+    expect(await why('none.md')).toBe(
+      `There is nothing at ${join(shop, 'none.md')}, so nothing was shown. Save it first, or check the path.`,
+    )
+    expect(await why('Oven.app')).toBe(
+      `${join(shop, 'Oven.app')} is a folder, and only files can be shown, so nothing was shown. Write its path in your message to the person.`,
+    )
+    expect(await why('https://bakery.example/menu')).toBe(
+      'Only files can be shown, so nothing was shown. Write the address in your message to the person.',
+    )
     expect(personDocumentsIn(db).all()).toEqual([])
+    expect(lines('site')).toEqual([])
   })
 
   it('need a full path where a conversation has no folder', async () => {
@@ -267,6 +288,7 @@ describe('what was shown in a conversation', () => {
       type: 'document_shown',
       document,
       name: 'progress.md',
+      path: join(shop, 'progress.md'),
       form: 'markdown',
       opens: 'preview',
       server: null,
@@ -281,6 +303,26 @@ describe('what was shown in a conversation', () => {
     expect(await titles()).toEqual(['The new website'])
     expect(await titles('menu')).toEqual(['The new website'])
     expect(await titles('bread')).toEqual([])
+  })
+
+  it('keeps the title and the purpose said last, and leaves what is not said', async () => {
+    write(shop, 'progress.md', '# Website progress\n')
+    await documents.show('site', 'progress.md', { about: 'What is next' })
+    await documents.show('menu', 'progress.md', { title: 'The new website' })
+    clock += 5_000
+    await documents.show('site', 'progress.md', { about: 'What is done' })
+    expect(await documents.list()).toMatchObject([
+      {
+        title: 'The new website',
+        about: 'What is done',
+        conversations: ['site', 'menu'],
+        shownAt: clock,
+      },
+    ])
+    expect(lines('site')).toMatchObject([
+      { title: 'Website progress', about: 'What is next' },
+      { title: 'The new website', about: 'What is done' },
+    ])
   })
 
   it('says what a press does', async () => {
@@ -402,6 +444,13 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     expect(personDocumentsIn(db).all()).toEqual([])
   })
 
+  it('tell a folder from nothing', async () => {
+    mkdirSync(join(there, 'pictures'))
+    expect(await documents.show('bread', 'pictures')).toMatchObject({
+      why: expect.stringContaining('pictures is a folder, and only files can be shown'),
+    })
+  })
+
   it('takes no path for a command', async () => {
     const name = 'x"; touch made; "$(touch made)`touch made`.md'
     write(there, name, '# Odd\n')
@@ -409,4 +458,64 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     expect(await documents.show('bread', 'a\nb.md')).toMatchObject({ did: 'not-shown' })
     expect(existsSync(join(there, 'made'))).toBe(false)
   })
+})
+
+describe('what agents are told', () => {
+  const host = () => ({
+    personDocuments: documents,
+    whatToCallTheConversation: () => 'Mira',
+    nameByItsWork: (id: string) => `conversation W1 · ${id}`,
+  })
+  const show = async (conversation: string, args: Record<string, unknown>) =>
+    (await createShowToPersonTool(host(), conversation).call(args)).text
+  const find = async (conversation: string, words?: string) =>
+    (await createFindShownTool(host(), conversation).call(words === undefined ? {} : { words }))
+      .text
+
+  it('says what became of a file, and where the ones shown are', async () => {
+    const target = write(shop, 'progress.md', '# Website progress\n')
+    expect(await find('site')).toBe('Nothing found.')
+    expect(await show('site', { target, about: "what's\n next" })).toBe(
+      'Shown and added to Files: Website progress.',
+    )
+    expect(await show('menu', { target, what_changed: 'Step 2 is done' })).toBe(
+      'Shown: Website progress.',
+    )
+    expect(lines('menu')).toMatchObject([{ words: 'Step 2 is done', about: "what's next" }])
+    const line = `Website progress — what's next — ${target} · shown by Mira in conversation W1 · `
+    expect(await find('menu')).toContain(line)
+    expect(await find('menu', 'NEXT progress')).toContain(line)
+    expect(await find('menu', 'prices')).toBe('Nothing found.')
+    expect(await show('site', { target: 'none.md' })).toBe(
+      `refused (resource-unreadable): There is nothing at ${join(shop, 'none.md')}, so nothing was shown. Save it first, or check the path.`,
+    )
+    expect(await show('site', {})).toContain('refused (malformed-request)')
+  })
+
+  it.skipIf(process.platform === 'win32')('names the machine when it is another one', async () => {
+    const here = write(shop, 'progress.md', '# Website progress\n')
+    const list = write(there, 'list.md', '# Baking list\n')
+    await show('site', { target: here })
+    await show('bread', { target: list })
+    expect(await find('site')).toContain(`Baking list — Oven: ${list} · shown by`)
+    expect(await find('rolls')).toContain(`Baking list — ${list} · shown by`)
+    expect(await find('rolls')).toContain(`Website progress — the person's computer: ${here} · `)
+  })
+
+  it.each(['/srv/shop/progress.md', 'C:\\shop\\progress.md'])(
+    'says that a path is not what read_document takes: %s',
+    async (path) => {
+      const { readerInputs, readerFieldRefusal } = readerFields()
+      const refusal = refuseResource('no-such-resource', { resource: path })
+      const reading = createReadDocumentTool(
+        { readResource: () => ({ ok: false, refusal }) },
+        readerInputs,
+        readerFieldRefusal,
+      )
+      expect((await reading.call({ resource: path })).text).toBe(
+        'refused (no-such-resource): That is a file path, not a resource id. Open it with your own file tools.',
+      )
+      expect((await reading.call({ resource: 'res_none' })).text).toContain('check the id')
+    },
+  )
 })
