@@ -330,6 +330,31 @@ describe('F084 · a Codex stop ends the commands its turn started', () => {
     await asked
   }
 
+  it('says what a turn left running before it says the turn ended, also if closed then', async () => {
+    const s = await aSession()
+    const turn = await aTurnRuns(s, 'start the server')
+    await aCommandStarts(s, turn, 'item_1', '101')
+    const answer = s.terminals.holdTheLists()
+    s.server.notification(
+      'turn/completed',
+      turnCompletedNotification(THREAD, completedTurn(turn, { status: 'completed' })),
+    )
+    await vi.waitFor(() =>
+      expect(s.server.count('thread/backgroundTerminals/list')).toBeGreaterThan(0),
+    )
+    const closed = s.handle.close()
+    answer()
+    await closed
+    await s.consumer
+    expect(endingsIn(s.events)).toMatchObject([{ outcome: 'completed' }])
+    // The app may close the program at a turn's end: by then it knows that a command runs.
+    const said = s.events.flatMap((event) => {
+      if (event.type === 'turn') return ['the turn ended']
+      return event.type === 'background_work' && event.running?.length ? ['a command runs'] : []
+    })
+    expect(said.slice(0, 2)).toEqual(['a command runs', 'the turn ended'])
+  })
+
   describe('§1 · which commands a stop ends', () => {
     it('🔴 an explicit stop ends EVERY command its turn started — the one it moved on from too', async () => {
       const s = await aSession()
@@ -850,31 +875,6 @@ const endingsOf = (events: readonly RuntimeEvent[]) =>
   )
 
 describe('F084 · `BackgroundTerminals.endTheseCommands`', () => {
-  it('says what a turn left running before it says the turn ended, also if closed then', async () => {
-    const s = await aSession()
-    const turn = await aTurnRuns(s, 'start the server')
-    await aCommandStarts(s, turn, 'item_1', '101')
-    const answer = s.terminals.holdTheLists()
-    s.server.notification(
-      'turn/completed',
-      turnCompletedNotification(THREAD, completedTurn(turn, { status: 'completed' })),
-    )
-    await vi.waitFor(() =>
-      expect(s.server.count('thread/backgroundTerminals/list')).toBeGreaterThan(0),
-    )
-    const closed = s.handle.close()
-    answer()
-    await closed
-    await s.consumer
-    expect(endingsIn(s.events)).toMatchObject([{ outcome: 'completed' }])
-    // The app may close the program at a turn's end: by then it knows that a command runs.
-    const said = s.events.flatMap((event) => {
-      if (event.type === 'turn') return ['the turn ended']
-      return event.type === 'background_work' && event.running?.length ? ['a command runs'] : []
-    })
-    expect(said.slice(0, 2)).toEqual(['a command runs', 'the turn ended'])
-  })
-
   it('🔴 ends only the rows the turn names, and returns only those Codex said it ended', async () => {
     const { wire, terminals } = terminalsOn({
       'thread/backgroundTerminals/list': [
