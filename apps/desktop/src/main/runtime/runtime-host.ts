@@ -4502,6 +4502,7 @@ export class RuntimeHost implements LiveHost {
   private makeSendBlock(): SendBlock {
     const readHost = (): RuntimeHost => this
     return new SendBlock({
+      theScreenWasTold: (...told) => this.assistant.wasTold(...told),
       takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
       aPersonsWindowTakesIt: (...args) => this.deliveryAndWindow.aPersonsWindowTakesIt(...args),
       sendAs: (...args) => this.sendBlock.sendAs(...args),
@@ -6609,13 +6610,27 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
   })
 
-  readonly assistant = new TheAssistant({
+  assistantConversation(): string | null {
+    return this.assistant.conversation()
+  }
+
+  chooseAssistant(sessionId: string | null): string | null {
+    return this.assistant.choose(sessionId)
+  }
+
+  assistantSees(sessionId: string, onScreen: string): void {
+    this.assistant.sees(sessionId, onScreen)
+  }
+
+  private readonly assistant = new TheAssistant({
     kept: () => this.deps.assistant,
     now: (conversation) => {
       const now = this.deliveryAndWindow.theOneInItsPlace(conversation)
       return this.deps.store.recordedOne(now) === null ? null : now
     },
-    stopNowIfIdle: (...asked) => this.conversationIdle.stopNow(...asked),
+    stopOnceIdle: (conversation, why) => {
+      if (this.slots.has(conversation)) this.conversationIdle.stopOnceIdle(conversation, why)
+    },
   })
 
   private agentToolsForSession(sessionId: string): AgentToolset {
@@ -6625,7 +6640,9 @@ export class RuntimeHost implements LiveHost {
       this.agentBookAndModels.theListsAsLastRead(sessionId),
       () => this.agentBookAndModels.connectionsForAgents(sessionId),
       (one) => this.modelCatalogues.theListsAsLastRead(one.provider, one.id)[one.provider],
-      this.assistant.isIt(sessionId) ? this.deps.askWindow : undefined,
+      this.deps.askWindow && this.assistant.isIt(sessionId)
+        ? this.assistant.asking(sessionId, this.deps.askWindow)
+        : undefined,
     )
   }
 

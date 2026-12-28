@@ -135,6 +135,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
   private whatThisAppAddsAtItsEnd(session: HostedSession, facts: TurnBlockFacts): string {
     const now = this.host.now()
     const aPersonStartedIt = session.aPersonsWordsOpenedIt
+    const onScreen = aPersonStartedIt ? this.host.onScreenFor(session.id) : null
     const changed = turnBlockChanges(
       {
         ...facts,
@@ -153,6 +154,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     session.pendingTurnBlock = {
       next: changed.next,
       words: '',
+      onScreen,
     }
     return whatThisAppAddsToATurn({
       now,
@@ -165,7 +167,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
           : facts.waiting,
       extra: {
         ...changed.extra,
-        onScreen: this.host.onScreenFor(session.id),
+        onScreen,
         openHeldCount: facts.openHeldCount,
         currentRules: currentRulesIn(this.deps.store, session.id),
         currentContext: this.host.contextSizeOf(session.id)?.percentUsed ?? null,

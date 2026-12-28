@@ -316,3 +316,37 @@ it('never says that nothing waits before everything was read', async () => {
     .poll(async () => (await answers({ kind: 'waiting' })).says)
     .toBe('Nothing waits for the person.')
 })
+
+it('does not say that it sent an answer to a question that had just ended', async () => {
+  await screen()
+  respondUserInput.mockImplementation(async () => {
+    runtime.questionsForAPerson.mockImplementation(async () => walk() as never)
+    return { outcome: 'refused', reason: 'a fictional reason', stillOpen: false }
+  })
+  await expect(answers({ kind: 'answer', target: 'req_q1', words: 'neither' })).resolves.toEqual({
+    done: false,
+    says: 'It had just ended, so nothing was sent.',
+  })
+})
+
+it('opens whatever it lists, and says what each takes', async () => {
+  const m = await screen()
+  const { says } = await answers({ kind: 'waiting' })
+  const stopped = /W5\.1.*\(id ([^,)]+)/.exec(says)![1]!
+  await expect(answers({ kind: 'answer', target: stopped, words: 'yes' })).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('a press'),
+  })
+  await expect(asks('question', stopped)).resolves.toEqual({
+    done: true,
+    says: 'The conversation it waits in is open.',
+  })
+  expect(runtime.look.mock.lastCall![0]).toMatchObject({ sessionId: 'sess_ada' })
+  await expect(
+    answers({ kind: 'to-do', target: 'req_q1', done: true, words: '' }),
+  ).resolves.toMatchObject({ done: false, says: expect.stringContaining('in words') })
+  await expect(
+    answers({ kind: 'answer', target: 'req_todo', words: 'yes' }),
+  ).resolves.toMatchObject({ done: false, says: expect.stringContaining('to-do') })
+  expect(m.all('assistant')).toHaveLength(1)
+})
