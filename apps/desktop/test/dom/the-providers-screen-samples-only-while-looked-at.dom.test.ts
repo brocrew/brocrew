@@ -149,7 +149,7 @@ function theScreen(
   const listeners: ((message: ProvidersChangedMessage) => void)[] = []
   const unsubscribe = vi.fn()
   const runtime = {
-    providerConnections: async () => providerConnectionFixtures(),
+    providerConnections: vi.fn(async () => providerConnectionFixtures()),
     providerCatalogue: async () => PROVIDER_DESCRIPTORS,
     providerVersions: vi.fn(async () => versions),
     providerSetup: vi.fn(async () => ({})),
