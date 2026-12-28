@@ -37,6 +37,7 @@ export function engineStore(
       return bavail * bsize
     },
     silenceMs = SILENCE_MS,
+    onWhole = () => {},
   } = {},
 ) {
   const engines = path.join(home, 'engines')
@@ -122,6 +123,7 @@ export function engineStore(
       for (const other of fs.readdirSync(engines))
         if (other !== engine.id)
           await fs.promises.rm(path.join(engines, other), { recursive: true, force: true })
+      onWhole()
     } catch (error) {
       if (stop.aborted) return
       if (error instanceof Damaged) {

@@ -104,6 +104,16 @@ export function engineProgram(
     throw new EngineFailed('did not start')
   }
 
+  const started = () =>
+    (running ??= start().catch((error) => {
+      running = undefined
+      throw error
+    }))
+  const rest = () => {
+    clearTimeout(idle)
+    if (asking === 0) idle = setTimeout(() => void stop(), idleMs).unref()
+  }
+
   async function stop() {
     clearTimeout(idle)
     const current = await running?.catch(() => undefined)
@@ -114,16 +124,17 @@ export function engineProgram(
 
   return {
     stop,
+    /**
+     * Starts it once ahead of need. The very first start on a computer takes about 17 seconds, later
+     * ones one, and nobody should wait for that with a recording in hand.
+     */
+    prepare: () => void started().then(rest, () => undefined),
     /** Sends one request to the engine and gives back its answer. */
     async ask(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {
       clearTimeout(idle)
       asking++
       try {
-        running ??= start().catch((error) => {
-          running = undefined
-          throw error
-        })
-        const { address, key } = await running
+        const { address, key } = await started()
         signal.throwIfAborted()
         const response = await fetch(address + path, {
           method: 'POST',
@@ -138,7 +149,8 @@ export function engineProgram(
         signal.throwIfAborted()
         throw error instanceof EngineFailed ? error : new EngineFailed('gave no answer')
       } finally {
-        if (--asking === 0) idle = setTimeout(() => void stop(), idleMs).unref()
+        asking--
+        rest()
       }
     },
   }

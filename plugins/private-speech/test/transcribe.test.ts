@@ -23,7 +23,7 @@ async function ready(options: Parameters<typeof plugin>[0] = {}) {
       .filter((line) => line.startsWith('start'))
       .map((line) => Number(line.split(' ')[1]))
   const heard = () => one.program.notes().filter((line) => line.startsWith('piece'))
-  return { ...one, starts, heard }
+  return { ...one, starts, heard, latest: () => starts().at(-1)! }
 }
 
 // The stand-in for the engine's program is a script, which Windows doesn't start.
@@ -98,13 +98,19 @@ describe.skipIf(process.platform === 'win32')('a recording', () => {
 })
 
 describe.skipIf(process.platform === 'win32')('the engine’s program', () => {
+  it('starts once after the download, before anybody records', async () => {
+    const one = await ready()
+    while (!one.starts().length) await new Promise((resolve) => setTimeout(resolve, 10))
+    await one.transcribe(recording('short.webm'))
+    expect(one.starts()).toHaveLength(1)
+  })
   it('is let go after a while, and starts again for the next recording', async () => {
     const one = await ready({ idleMs: 50 })
     await one.transcribe(recording('short.webm'))
-    const [first] = one.starts()
+    const first = one.latest()
     while (alive(first)) await new Promise((resolve) => setTimeout(resolve, 10))
     expect((await one.transcribe(recording('short.webm'))).status).toBe(200)
-    expect(one.starts()).toHaveLength(2)
+    expect(one.latest()).not.toBe(first)
   })
   it('ends with the plugin', async () => {
     const one = await ready()

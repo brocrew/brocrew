@@ -39,8 +39,12 @@ export async function startPrivateSpeech(
   // A crash can leave a converted recording behind.
   for (const left of fs.readdirSync(scratch))
     fs.rmSync(path.join(scratch, left), { recursive: true, force: true })
-  const store = engineStore(home, engine, logger, { freeBytes, silenceMs })
-  const running = engineProgram(
+  const store = engineStore(home, engine, logger, {
+    freeBytes,
+    silenceMs,
+    onWhole: () => running.prepare(),
+  })
+  const running: ReturnType<typeof engineProgram> = engineProgram(
     { program: program.path, sha256: program.sha256, home, bin, scratch },
     store.files,
     logger,
