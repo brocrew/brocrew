@@ -10,7 +10,7 @@ export function shown({ speech, uses }, asking) {
   const states = {
     none: () => ({
       says: [
-        'fihrIA, made for Darija mixed with French and English. It makes more mistakes in plain English.',
+        'fihrIA, made for Darija mixed with French and English.',
         `Uses about ${uses} GB of memory while it works.`,
       ],
       buttons: [download(`Download ${size}`)],

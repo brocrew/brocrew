@@ -17,7 +17,7 @@ Only the download, which comes from this plugin’s own release page. Recordings
 
 The plugin follows [the page about dictation](../../docs/plugins/dictation.md) and brings no tools for agents. They use the app’s own.
 
-On an M1 Max, 85 seconds of speech took 3.7 seconds, and the engine held about 1.9 GB of memory besides its file of 1 GB. It has not been run on Windows or on a Mac with little memory yet.
+On an M1 Max, 85 seconds of speech took 3.7 seconds, and the engine held about 1.9 GB of memory besides its file of 1 GB. In public recordings read aloud it got 7 of 100 words wrong in English and 12 in French (100 clips each). Now and then it writes a few words of plain French or English in Darija. It has not been run on Windows or on a Mac with little memory yet.
 
 ## Build and test
 

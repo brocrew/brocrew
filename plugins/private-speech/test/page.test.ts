@@ -9,7 +9,7 @@ describe('the settings page', () => {
   it('says the size on the button before anything is downloaded', () => {
     const state = shown(view({ state: 'none' }), false)
     expect(state.says).toEqual([
-      'fihrIA, made for Darija mixed with French and English. It makes more mistakes in plain English.',
+      'fihrIA, made for Darija mixed with French and English.',
       'Uses about 3 GB of memory while it works.',
     ])
     expect(state.buttons).toEqual([['Download 1.6 GB', 'download']])
