@@ -10,6 +10,7 @@ import { OPEN_REQUEST_MISSED, type AttentionRequest } from '../lib/attention'
 import { type PersonsQueue, type PersonsQueueRow } from '../lib/persons-queue'
 import { OPEN_BRIEF_MISSED } from '../lib/outgoing-card'
 import type { SessionStore } from '../lib/session-store'
+import { useModalDepth } from '../components/OverlayHost.vue'
 import type CanonicalDocumentOverlay from '../components/CanonicalDocumentOverlay.vue'
 import type ConversationPane from '../components/ConversationPane.vue'
 import type SideRail from '../components/SideRail.vue'
@@ -58,6 +59,7 @@ export function useRuntimeQueueActions({
     decision: 'move' | 'here',
   ) => Promise<string | null>
 }) {
+  const modalDepth = useModalDepth()
   const {
     needsYou,
     pendingCards,
@@ -184,7 +186,8 @@ export function useRuntimeQueueActions({
             readableError,
           ),
         openFile: (resource) => {
-          if (pane.value) void pane.value.openResource(resource)
+          // The queue also lives inside dialogs. A panel behind one cannot receive the file.
+          if (pane.value && modalDepth.value === 0) void pane.value.openResource(resource)
           else void todoDocument.value?.open(resource)
         },
         closeWork: async (piece) => {
