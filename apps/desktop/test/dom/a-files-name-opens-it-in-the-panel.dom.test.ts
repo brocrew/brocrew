@@ -38,7 +38,7 @@ async function pane(
   ]
   const view = mount(Screen, {}, { width: 1200, height: 800 })
   await settle()
-  const open = controlFor(view, text)!
+  const open = controlFor(view, text.split(' and ')[0]!)!
   const press = async (control: HTMLElement) => {
     control.click()
     await settle()
@@ -142,3 +142,73 @@ it.each(['a message', 'the side panel'])(
     expect(shown()).toEqual([])
   },
 )
+
+/** Names in the pane whose answers come as they are given. */
+async function slowly(texts: readonly string[]) {
+  const world = await pane(texts.join(' and '), { ok: true, did: 'opened' })
+  const answers = new Map<string, (did: OpenMessagePathResult) => void>()
+  const openMessagePath = ({ text }: { text: string }) =>
+    new Promise<OpenMessagePathResult>((done) => answers.set(text, done))
+  Object.assign(window.api.runtime, { openMessagePath })
+  return {
+    ...world,
+    pressName: (text: string) => world.press(textOf(controlFor(world.view, text)!)),
+    async answer(
+      text: string,
+      did: OpenMessagePathResult = { ok: true, did: 'panel', resourceId: `doc_${text}` },
+    ) {
+      answers.get(text)!(did)
+      await settle()
+    },
+  }
+}
+
+it('keeps the file pressed last, whichever is found first', async () => {
+  const { answer, pressName, read, shown } = await slowly(['a/one.md', 'b/two.md'])
+  await pressName('a/one.md')
+  await pressName('b/two.md')
+  await answer('b/two.md')
+  await expect.poll(shown).toHaveLength(1)
+  await answer('a/one.md')
+  expect(read.mock.calls).toEqual([['doc_b/two.md']])
+})
+
+it('opens nothing found after the person has left, also not when they are back', async () => {
+  const { answer, pressName, read, shown, shownNow } = await slowly(['a/one.md'])
+  const here = shownNow.value
+  await pressName('a/one.md')
+  shownNow.value = record([said('Another conversation.')], 'sess_2')
+  await settle()
+  shownNow.value = here
+  await settle()
+  await answer('a/one.md')
+  expect(read).not.toHaveBeenCalled()
+  expect(shown()).toEqual([])
+})
+
+it('reads nothing once the pane itself is gone', async () => {
+  const { answer, pressName, read } = await slowly(['a/one.md'])
+  await pressName('a/one.md')
+  unmountAll()
+  await answer('a/one.md')
+  expect(read).not.toHaveBeenCalled()
+})
+
+it('says nothing of an earlier name that is not found once a later one was pressed', async () => {
+  const gone = { ok: false, reason: 'gone' } as const
+  const { answer, pressName, shown, view } = await slowly(['a/one.md', 'b/two.md'])
+  const said = () => view.all('message-path-failure').map((one) => one.textContent?.trim())
+  await pressName('a/one.md')
+  await pressName('b/two.md')
+  await answer('b/two.md')
+  await expect.poll(shown).toHaveLength(1)
+  await answer('a/one.md', gone)
+  expect(said()).toEqual([])
+
+  await pressName('a/one.md')
+  await pressName('b/two.md')
+  await answer('b/two.md', gone)
+  expect(said()).toEqual(['File not found. Ask the agent.'])
+  await answer('a/one.md', { ok: true, did: 'opened' })
+  expect(said()).toEqual(['File not found. Ask the agent.'])
+})

@@ -3,7 +3,7 @@ import { page, userEvent } from 'vitest/browser'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { DocumentOpened, DocumentShownEvent } from '../../src/shared/person-documents'
-import type { ResourceReading, ResourceReveal } from '../../src/shared/runtime-ipc'
+import type { ResourceDrawing, ResourceReading, ResourceReveal } from '../../src/shared/runtime-ipc'
 import { drawnReady } from './drawn'
 import { mount, paneProps, record, unmountAll, type Mounted } from './harness'
 
@@ -161,32 +161,8 @@ it('a web address is a link for the person’s own browser, and a folder opens i
 })
 
 const GONE = { ok: false, reason: 'gone' } as const
-/** Longer than a file that is not there is looked for. */
-const LATER = { timeout: 3000 }
 
-it('opens a file that was away only for the moment in which it is written anew, and says nothing', async () => {
-  reads.mockResolvedValueOnce(GONE)
-  const m = await answer([shows('doc_menu')])
-  const told: number[] = []
-  const look = new MutationObserver(() => told.push(m.all('shown-file-failed').length))
-  look.observe(m.q('shown-file'), { childList: true, subtree: true })
-  m.q('shown-file-open').click()
-  await expect.poll(() => m.all('canonical-document-viewer').length, LATER).toBe(1)
-  look.disconnect()
-  expect(told.filter(Boolean)).toEqual([])
-  expect(reads).toHaveBeenCalledTimes(2)
-})
-
-it('shows a file in its folder too when it was away only for a moment', async () => {
-  reveals.mockResolvedValueOnce(GONE)
-  const m = await answer([shows('doc_menu')])
-  m.q('shown-file-reveal').click()
-  await expect.poll(() => reveals.mock.calls.length, LATER).toBe(2)
-  await drawnReady()
-  expect(m.all('shown-file-failed')).toHaveLength(0)
-})
-
-it('opens a page in the browser too when it was away only for a moment, and says when it is gone', async () => {
+it('says of a page that is open when it is gone as its browser is asked for', async () => {
   reads.mockImplementation(async (resourceId) => ({
     ok: true,
     form: 'page',
@@ -196,18 +172,17 @@ it('opens a page in the browser too when it was away only for a moment, and says
     text: '<h1>Weekend menu</h1>',
     bytes: 21,
   }))
-  openDocument.mockResolvedValueOnce(GONE)
   const m = await answer([shows('doc_page', { name: 'menu.html', form: 'page' })])
   m.q('shown-file-open').click()
   await expect.poll(() => m.all('canonical-document-browser').length).toBe(1)
   m.q('canonical-document-browser').click()
-  await expect.poll(() => openDocument.mock.calls.length, LATER).toBe(2)
+  await expect.poll(() => openDocument.mock.calls.length).toBe(1)
   await drawnReady()
   expect(m.all('canonical-document-revealed')).toHaveLength(0)
-  openDocument.mockResolvedValueOnce(GONE).mockResolvedValueOnce(GONE)
+  openDocument.mockResolvedValueOnce(GONE)
   m.q('canonical-document-browser').click()
   await expect
-    .poll(() => m.all('canonical-document-revealed').map(said), LATER)
+    .poll(() => m.all('canonical-document-revealed').map(said))
     .toEqual(['File not found. Ask the agent.'])
 })
 
@@ -239,12 +214,12 @@ it('gives the keyboard back to the row whose Try again opened the file', async (
 })
 
 it('a file that is gone says so in its row, opens nothing, and works again once it is back', async () => {
-  reads.mockResolvedValueOnce(GONE).mockResolvedValueOnce(GONE)
+  reads.mockResolvedValueOnce(GONE)
   const m = await answer([shows('doc_menu')])
   m.q('shown-file-open').focus()
   await userEvent.keyboard('{Enter}')
   await expect
-    .poll(() => m.all('shown-file-failed').map(said), LATER)
+    .poll(() => m.all('shown-file-failed').map(said))
     .toEqual(['File not found. Ask the agent.'])
   // The keyboard stays in the row, where a screen reader then says why.
   await expect.poll(() => document.activeElement).toBe(m.q('shown-file-failed'))
@@ -283,6 +258,50 @@ it('a server that is away leaves the row in place, and Try again asks it once mo
   await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
   expect(m.all('shown-file-failed')).toHaveLength(0)
   expect(reads).toHaveBeenCalledTimes(2)
+})
+
+it('a picture whose server goes away between its two reads opens nothing, and opens on Try again', async () => {
+  reads.mockImplementation(async (resourceId) => ({
+    ok: true,
+    form: 'image',
+    resourceId,
+    name: 'shop.svg',
+    path: '/fictional/shop.svg',
+    text: null,
+    bytes: 60,
+  }))
+  const draws = vi
+    .fn<(id: string) => Promise<ResourceDrawing>>()
+    .mockResolvedValueOnce({ ok: false, reason: 'server-unavailable' })
+    .mockImplementation(async (resourceId) => ({
+      ok: true,
+      resourceId,
+      name: 'shop.svg',
+      drawnAs: 'image/svg+xml',
+      bytes: new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>',
+      ),
+    }))
+  const picture = { name: 'shop.svg', form: 'image', server: 'Bakery server' } as const
+  const m = await answer([shows('doc_shop', picture)], { onDrawResource: draws })
+  m.q('shown-file-open').click()
+  await expect.poll(() => m.all('shown-file-failed').map(said)).toEqual(['Server unavailable.'])
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+  m.q('shown-file-again').click()
+  await expect.poll(() => m.all('kept-file-picture').length).toBe(1)
+  expect(m.all('shown-file-failed')).toHaveLength(0)
+})
+
+it('says the same of a file that is gone in its row and where it is open', async () => {
+  const m = await answer([shows('doc_menu')])
+  m.q('shown-file-open').click()
+  await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
+  reveals.mockResolvedValue(GONE)
+  m.q('canonical-document-finder').click()
+  m.q('shown-file-reveal').click()
+  const gone = ['File not found. Ask the agent.']
+  await expect.poll(() => m.all('shown-file-failed').map(said)).toEqual(gone)
+  await expect.poll(() => m.all('canonical-document-revealed').map(said)).toEqual(gone)
 })
 
 it('shown again: Updated with its note, or its title alone without one', async () => {

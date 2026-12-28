@@ -74,7 +74,7 @@ it('says in its row why a file could not be opened, and that nothing matches und
   await expect.poll(() => m.all('document-row').length).toBe(1)
   m.q('document-row').click()
   await expect
-    .poll(() => m.q('document-row').textContent, { timeout: 3000 })
+    .poll(() => m.q('document-row').textContent)
     .toContain('File not found. Ask the agent.')
   expect(m.all('canonical-document-viewer')).toHaveLength(0)
 
