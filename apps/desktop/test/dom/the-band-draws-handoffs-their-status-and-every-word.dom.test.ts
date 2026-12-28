@@ -658,7 +658,7 @@ describe('§7 · what the band deliberately does not say', () => {
         atWork: null,
       },
     })
-    const m = mount(SessionDrawer as never, drawerProps({ tab: 'work' }), {
+    const m = mount(SessionDrawer as never, drawerProps({ tab: 'open' }), {
       width: DRAWER_W_MIN,
       height: 900,
     })
@@ -703,16 +703,24 @@ describe('§7 · what the band deliberately does not say', () => {
  * ordering the empty state.
  */
 describe('§8 · the pane draws no empty answer, and every word of the band is on screen', () => {
-  it('⛔ the empty paragraph is gone, and the band follows given work', async () => {
-    const m = await show({ read: answer({ readAt: NOW - 600_000 }) })
+  it('⛔ the empty paragraph is gone, and the agents stand above the current task', async () => {
+    const m = await show({
+      read: answer({
+        readAt: NOW - 600_000,
+        children: walk(
+          [spawn({ conversation: 'sess_child' })],
+          'every-conversation-this-one-spawned',
+        ),
+      }),
+    })
     // The empty “No permissions, questions or proposals are on a card here” section is
     // absent.
     expect(m.all('session-panel-empty')).toEqual([])
     expect(m.host.textContent).not.toContain('are on a card here')
     const band = m.q('working-together')
     expect(band.checkVisibility()).toBe(true)
-    expect(m.q('work-search-open').getBoundingClientRect().top).toBeLessThan(
-      band.getBoundingClientRect().top,
+    expect(band.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      m.q('card-task').getBoundingClientRect().top,
     )
   })
 
@@ -722,11 +730,6 @@ describe('§8 · the pane draws no empty answer, and every word of the band is o
     // omission — see the describe above. ⚠️ Asserted as an absence AND paired with the reading of
     // every sentence that would have gone behind one.
     expect(m.all('cast-why')).toHaveLength(0)
-    expect(m.q('cast-children-empty').checkVisibility()).toBe(true)
-    expect(m.q('cast-children-empty').textContent).toContain('No conversations started')
-    expect(m.q('cast-children-empty').textContent).toContain(
-      'Conversations this agent starts appear here.',
-    )
     // ⚑ an answered band says no age, however old: it is read again on every move of its
     // work (D-033). The age line, kept after a refusal, is drawn in the open — see the age test.
     expect(m.all('cast-age')).toHaveLength(0)

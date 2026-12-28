@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { useWhoCalledWhom } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
-import { openWorkPanel } from './conversation-panel-screen'
+import { openAgentPanel } from './conversation-panel-screen'
 import {
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
@@ -34,7 +34,7 @@ async function onTheGraph(holder: string) {
     rowsUnread: 0,
   })
   Object.assign(window.api.runtime, { workGivenBy })
-  const m = await openWorkPanel(RuntimeScreen, true)
+  const m = await openAgentPanel(RuntimeScreen, true)
   await expect.poll(() => m.all('work-row-open').length).toBe(1)
   m.q('main-tab-graph').click()
   await settle()

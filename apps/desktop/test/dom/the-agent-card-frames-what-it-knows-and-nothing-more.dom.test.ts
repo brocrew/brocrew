@@ -324,7 +324,7 @@ describe('every chip says the state of the plate beside it', () => {
         ['sess_a', railRow({ needing: 'permission', being: 'live' }, 'Waiting')],
         ['sess_b', railRow({ doing: 'idle', being: 'live' }, 'Idle')],
       ]),
-      { tab: 'work' },
+      { tab: 'open' },
     )
     await drawnReady()
     // ⚑ With no screen above the drawer a chip is no button (`f1fa1e2e`): found by its conversation.
@@ -375,7 +375,7 @@ describe('every chip says the state of the plate beside it', () => {
       answer({ children: walk([spawn('sess_a')], 'every-conversation-this-one-spawned') }),
       createTranscript(),
       null,
-      { tab: 'work' },
+      { tab: 'open' },
     )
     await drawnReady()
     const images = show(

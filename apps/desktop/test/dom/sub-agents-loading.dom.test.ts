@@ -4,7 +4,7 @@ import WorkingTogether from '../../src/renderer/src/components/WorkingTogether.v
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { CastReading } from '../../src/renderer/src/lib/working-together'
 import { mount, unmountAll } from './harness'
-import { assertDrawn, drawnReady } from './drawn'
+import { drawnReady } from './drawn'
 import { idlePanel, OWNER } from './sub-agents-idle-fixture'
 
 afterEach(() => {
@@ -36,36 +36,24 @@ it('shows loading for the selected conversation, then its empty or loaded answer
     { width: 480, height: 650 },
   )
   await drawnReady()
-  expect(view.q('cast-loading').querySelector('[role="status"]')?.textContent).toBe('Loading')
-  assertDrawn(
-    view.q('cast-loading'),
-    'the first relationship reading is visibly in flight',
-    view.host,
-  )
-  expect(view.all('cast-not-read')).toHaveLength(0)
-  expect(view.all('cast-sub-agents')).toHaveLength(0)
+  // Nothing stands in the panel for a list most conversations don't have.
+  expect(view.all('working-together')).toHaveLength(0)
   state.reading = data.reading
   screenFacts().update({ loadingFor: null })
   await nextTick()
-  expect(view.all('cast-loading')).toHaveLength(0)
   expect(view.q('cast-sub-agents').querySelector('.count')?.textContent).toBe('(1)')
   // A refresh keeps the last good cards instead of replacing them with a loading placeholder.
   screenFacts().update({ loadingFor: OWNER })
   await nextTick()
-  expect(view.all('cast-loading')).toHaveLength(0)
   expect(view.all('cast-sub-agents')).toHaveLength(1)
   state.conversation = 'fictional-next'
   screenFacts().update({ loadingFor: 'fictional-next' })
   await nextTick()
-  expect(view.all('cast-loading')).toHaveLength(1)
-  expect(view.all('cast-sub-agents')).toHaveLength(0)
-  expect(view.all('cast-not-read')).toHaveLength(0)
+  expect(view.all('working-together')).toHaveLength(0)
   state.reading = { ...idlePanel(0).reading, conversation: 'fictional-next' }
   screenFacts().update({ loadingFor: null })
   await nextTick()
-  expect(view.all('cast-loading')).toHaveLength(0)
-  expect(view.all('cast-not-read')).toHaveLength(0)
-  expect(view.all('cast-children-empty')).toHaveLength(1)
+  expect(view.all('working-together')).toHaveLength(0)
 })
 
 it('does not borrow another conversation’s in-flight state or claim a refused read is empty', async () => {
@@ -77,10 +65,8 @@ it('does not borrow another conversation’s in-flight state or claim a refused 
     canOpen: false,
   })
   await nextTick()
-  expect(view.all('cast-loading')).toHaveLength(0)
   expect(view.all('cast-not-read')).toHaveLength(1)
   screenFacts().update({ loadingFor: null })
   await nextTick()
   expect(view.all('cast-not-read')).toHaveLength(1)
-  expect(view.all('cast-children-empty')).toHaveLength(0)
 })

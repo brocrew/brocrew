@@ -462,6 +462,7 @@ const sections = computed(() => {
     <!-- ⚑ **3 · Whatever else is known about it**, and the caller's slot at the end. ⚠️ On the
          scrolling card this is `090` §3's scroller: parts 1–2 above it never scroll away. -->
     <div class="panel-body" data-cy="panel-body">
+      <slot name="agents" />
       <!-- The conversation's current rules, absent when it has none. -->
       <CurrentRulesSection
         v-if="currentRules || saveRules"

@@ -66,7 +66,7 @@ function show(
     reading: { conversation: META.sessionId, read, answered: true, atWork: AT_WORK },
   })
   screenFacts().update({ railSays: rail })
-  const drawer = mount(SessionDrawer as never, drawerProps({ tab: 'work', identities }), {
+  const drawer = mount(SessionDrawer as never, drawerProps({ tab: 'open', identities }), {
     width,
     height: 900,
   })

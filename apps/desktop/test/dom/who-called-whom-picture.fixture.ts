@@ -166,7 +166,7 @@ export async function show(over: Shown) {
     goTo: over.press ? (conversation) => over.press!.push(conversation) : null,
     railSays: over.rail ?? null,
   })
-  const tab = ref<'open' | 'work'>('work')
+  const tab = ref<'open' | 'work'>('open')
   const drawer = mount(
     defineComponent(
       () => () =>

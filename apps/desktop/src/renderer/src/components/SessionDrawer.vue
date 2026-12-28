@@ -94,7 +94,7 @@ const cast = useWhoCalledWhom()
 watch(
   [selected, () => props.session.sessionId, cast.readProcessMemory],
   ([tab, , read]) => {
-    if (tab === 'info' || tab === 'work') read?.()
+    if (tab === 'info' || tab === 'open') read?.()
   },
   { immediate: true },
 )
@@ -227,8 +227,6 @@ const tabs = computed(() =>
         v-else-if="props.tab === 'work'"
         :conversation="props.session.sessionId"
         :view="workView"
-        :capabilities="props.capabilities"
-        :identities="props.identities"
       />
 
       <SessionFiles

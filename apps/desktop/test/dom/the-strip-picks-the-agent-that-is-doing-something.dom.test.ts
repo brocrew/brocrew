@@ -104,7 +104,7 @@ function show(over: Shown) {
   })
   return mount(
     SessionDrawer as never,
-    drawerProps({ tab: 'work', identities: over.identities ?? null }),
+    drawerProps({ tab: 'open', identities: over.identities ?? null }),
     {
       width: over.width ?? DRAWER_W_MIN,
       height: 900,
@@ -157,7 +157,6 @@ describe('the strip picks the agent that is doing something', () => {
     expect(box.querySelector('.title')?.textContent?.trim()).toBe('Started here')
     expect(box.querySelector('.count')?.textContent?.trim()).toBe('(2)')
     expect(box.contains(m.q('cast-children-strip'))).toBe(true)
-    expect(m.all('cast-children-empty')).toHaveLength(0)
     // Near the panel’s 360px floor, each sub-agent occupies one row.
     const [one, two] = agentRows(m.q('cast-children-strip'))
     expect(two!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
