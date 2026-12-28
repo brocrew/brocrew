@@ -555,11 +555,15 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
       expect(body.split('sayWhenItsWorkMoved(').length - 1).toBe(1)
       // ⚑ And cleared as it is read, so one turn compares once.
       expect(body.slice(flag, compare)).toContain('session.itsWorkWasReadBeforeItsWords = false')
-      // ⚑ **The callers, pinned**: `tellWhoeverGaveTheWork` (after a `turn` or `status` row),
-      // `sayWhetherALevelMovedItsWork` (a background level), and this one.
+      // Status notices, background levels and words share one comparison; all three still ask it.
       const notices = codeOf('main/runtime/host-split/stall-notices.ts')
       const callers = (code: string): number => code.split('.sayWhenItsWorkMoved(').length - 1
-      expect(callers(host_) + callers(notices)).toBe(3)
+      expect(callers(host_) + callers(notices)).toBe(1)
+      const compact = notices.replace(/\s+/g, '')
+      expect(compact).toContain('this.readWhatItHolds(holder,{compare:true,tell:true})')
+      expect(compact).toContain('this.readWhatItHolds(holder,{compare:true,tell:false})')
+      expect(compact).toContain('this.sayWhatMoved(session.id)')
+      expect(compact).toContain('wanted.compare&&this.sayWhenItsWorkMoved(holder,pieces)')
     })
   })
 })
