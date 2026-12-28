@@ -167,7 +167,11 @@ export class Reconciliation {
       if (before === undefined) return undefined
       // Do not write notices before knowing the expensive given-work facts are present.
       const recorded = new Set(before.reads?.map((one) => one.key))
-      if ([...holders].some((holder) => !recorded.has(recordedReadKey(['piecesGivenBy', holder, 'open']))))
+      if (
+        [...holders].some(
+          (holder) => !recorded.has(recordedReadKey(['piecesGivenBy', holder, 'open'])),
+        )
+      )
         return undefined
       try {
         this.host

@@ -333,9 +333,13 @@ export class WorkReconciler {
       }
       if (!this.closed && complete) {
         const present = new Set(all)
-        this.forgetWatches(new Set(
-          [...this.watching.values()].flatMap((owners) => [...owners]).filter((owner) => !present.has(owner)),
-        ))
+        this.forgetWatches(
+          new Set(
+            [...this.watching.values()]
+              .flatMap((owners) => [...owners])
+              .filter((owner) => !present.has(owner)),
+          ),
+        )
         this.settle(this.judgeTheCircles(swept, held), 'judged')
       }
       return

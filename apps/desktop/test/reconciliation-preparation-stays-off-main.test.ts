@@ -7,8 +7,18 @@ import { settle } from './helpers/persisted-wait-revision-cases'
 import { waitFor } from './lib/f093-host'
 import { registerOrphanedFailurePlanCase } from './helpers/provider-failure-fallback-cases'
 import {
-  installWorkWaitFixture, host, store, userData, build, setHost, setFirstLoad,
-  create, tick, cycle, notices, receipts,
+  installWorkWaitFixture,
+  host,
+  store,
+  userData,
+  build,
+  setHost,
+  setFirstLoad,
+  create,
+  tick,
+  cycle,
+  notices,
+  receipts,
 } from './helpers/a-work-wait-fixture'
 
 describe('reconciliation preparation stays off main', () => {
@@ -19,12 +29,24 @@ describe('reconciliation preparation stays off main', () => {
     async (missing) => {
       const { owner, work } = await create()
       await host.closeAll()
-      store.append(owner, store.nextOrdinal(owner), {
-        type: 'work_status_set', piece: work.piece, line: 'Waiting for a fictional result',
-        by: owner, waiting: true,
-      }, tick())
+      store.append(
+        owner,
+        store.nextOrdinal(owner),
+        {
+          type: 'work_status_set',
+          piece: work.piece,
+          line: 'Waiting for a fictional result',
+          by: owner,
+          waiting: true,
+        },
+        tick(),
+      )
       let loaded!: () => void
-      setFirstLoad(new Promise<void>((resolve) => { loaded = resolve }))
+      setFirstLoad(
+        new Promise<void>((resolve) => {
+          loaded = resolve
+        }),
+      )
       const engine = new WindowReadEngine(join(userData, 'brobot2.sqlite'))
       let ready = false
       let asked = 0
@@ -35,8 +57,7 @@ describe('reconciliation preparation stays off main', () => {
             if (!ready && missing === 'busy') throw new WindowReadUnavailable('busy')
           }
           const result = engine.read(query)
-          if (!ready && result.kind === 'reconciliation-folds')
-            return { ...result, reads: [] }
+          if (!ready && result.kind === 'reconciliation-folds') return { ...result, reads: [] }
           return result
         },
         close: () => engine.close(),
@@ -47,8 +68,11 @@ describe('reconciliation preparation stays off main', () => {
       const given = vi.spyOn(store, 'piecesGivenBy').mockImplementation((...args) => {
         const limit = Error.stackTraceLimit
         Error.stackTraceLimit = 40
-        try { stacks.push(new Error('main given-work read').stack ?? '') }
-        finally { Error.stackTraceLimit = limit }
+        try {
+          stacks.push(new Error('main given-work read').stack ?? '')
+        } finally {
+          Error.stackTraceLimit = limit
+        }
         return originalGiven(...args)
       })
       const providerNotices = vi.spyOn(host['reconciliation'], 'reconcileProviderFailureNotices')
@@ -75,19 +99,28 @@ describe('reconciliation preparation stays off main', () => {
     setFirstLoad(new Promise(() => {}))
     const engine = new WindowReadEngine(join(userData, 'brobot2.sqlite'))
     const reader: WindowStoreReader = {
-      read: async (query) => engine.read(query), close: () => engine.close(),
+      read: async (query) => engine.read(query),
+      close: () => engine.close(),
     }
     setHost(build(reader))
     const check = host['reconciliation']
     const given = vi.spyOn(store, 'piecesGivenBy')
-    const idleBefore = store.events(owner).filter(({ event }) => event.type === 'status' && event.state === 'idle').length
+    const idleBefore = store
+      .events(owner)
+      .filter(({ event }) => event.type === 'status' && event.state === 'idle').length
     let written = false
     const effects = vi.spyOn(check, 'reconcileProviderFailureNotices').mockImplementation(() => {
       if (written) return
       written = true
-      store.append(owner, store.nextOrdinal(owner), {
-        type: 'status', state: 'idle',
-      }, tick())
+      store.append(
+        owner,
+        store.nextOrdinal(owner),
+        {
+          type: 'status',
+          state: 'idle',
+        },
+        tick(),
+      )
     })
     const first = await check.preparePieces(new Set([owner]))
     expect(first).toBeTypeOf('function')
@@ -96,33 +129,47 @@ describe('reconciliation preparation stays off main', () => {
     const second = await check.preparePieces(new Set([owner]), true)
     expect(second!()).toEqual(expect.any(Array))
     expect(effects).toHaveBeenCalledTimes(2)
-    expect(store.events(owner).filter(({ event }) => event.type === 'status' && event.state === 'idle')).toHaveLength(idleBefore + 1)
+    expect(
+      store.events(owner).filter(({ event }) => event.type === 'status' && event.state === 'idle'),
+    ).toHaveLength(idleBefore + 1)
     expect(given).not.toHaveBeenCalled()
   })
 
-  registerOrphanedFailurePlanCase({
-    host: () => host,
-    replaceHost: setHost,
-    create,
-    store: () => store,
-    build: () => {
-      const engine = new WindowReadEngine(join(userData, 'brobot2.sqlite'))
-      let first = true
-      return build({
-        read: async (query) => {
-          const result = engine.read(query)
-          if (first && query.kind === 'reconciliation-folds' && result.kind === 'reconciliation-folds') {
-            first = false
-            return {
-              ...result,
-              reads: result.reads?.filter((read) =>
-                !query.holders.some((id) => read.key === recordedReadKey(['piecesGivenBy', id, 'open']))),
+  registerOrphanedFailurePlanCase(
+    {
+      host: () => host,
+      replaceHost: setHost,
+      create,
+      store: () => store,
+      build: () => {
+        const engine = new WindowReadEngine(join(userData, 'brobot2.sqlite'))
+        let first = true
+        return build({
+          read: async (query) => {
+            const result = engine.read(query)
+            if (
+              first &&
+              query.kind === 'reconciliation-folds' &&
+              result.kind === 'reconciliation-folds'
+            ) {
+              first = false
+              return {
+                ...result,
+                reads: result.reads?.filter(
+                  (read) =>
+                    !query.holders.some(
+                      (id) => read.key === recordedReadKey(['piecesGivenBy', id, 'open']),
+                    ),
+                ),
+              }
             }
-          }
-          return result
-        },
-        close: () => engine.close(),
-      })
+            return result
+          },
+          close: () => engine.close(),
+        })
+      },
     },
-  }, tick, cycle)
+    tick,
+    cycle,
+  )
 })

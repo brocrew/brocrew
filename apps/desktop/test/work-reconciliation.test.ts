@@ -113,22 +113,26 @@ describe('ordinary reconciliation with worker preparation', () => {
     const held = deferred()
     f.gate(held.promise)
     const holders = Array.from({ length: 101 }, (_, at) => `holder-${at}`)
-    f.pieces(holders.map((holder, at) => ({
-      piece: `piece-${at}`,
-      label: `W1.${at + 1}`,
-      holder,
-      giver: 'giver',
-      disposition: 'waiting',
-      issue: null,
-      ...(at === 0 || at === 100 ? {
-        links: {
-          driving: false,
-          waitsOnPiece: at === 0 ? 'piece-100' : 'piece-0',
-          line: { key: `wait-${at}`, at: 1 },
-          childKeyStem: `child-${at}:`,
-        },
-      } : {}),
-    })))
+    f.pieces(
+      holders.map((holder, at) => ({
+        piece: `piece-${at}`,
+        label: `W1.${at + 1}`,
+        holder,
+        giver: 'giver',
+        disposition: 'waiting',
+        issue: null,
+        ...(at === 0 || at === 100
+          ? {
+              links: {
+                driving: false,
+                waitsOnPiece: at === 0 ? 'piece-100' : 'piece-0',
+                line: { key: `wait-${at}`, at: 1 },
+                childKeyStem: `child-${at}:`,
+              },
+            }
+          : {}),
+      })),
+    )
     let incomplete = false
     let mainReads = 0
     const machine = new WorkReconciler({
