@@ -60,7 +60,7 @@ describe('reconciliation preparation stays off main', () => {
           if (!ready && result.kind === 'reconciliation-folds') return { ...result, reads: [] }
           return result
         },
-        close: () => engine.close(),
+        close: async () => engine.close(),
       }
       setHost(build(reader))
       const given = vi.spyOn(store, 'piecesGivenBy')
@@ -93,7 +93,7 @@ describe('reconciliation preparation stays off main', () => {
     const engine = new WindowReadEngine(join(userData, 'brobot2.sqlite'))
     const reader: WindowStoreReader = {
       read: async (query) => engine.read(query),
-      close: () => engine.close(),
+      close: async () => engine.close(),
     }
     setHost(build(reader))
     const check = host['reconciliation']
@@ -161,7 +161,7 @@ describe('reconciliation preparation stays off main', () => {
             }
             return result
           },
-          close: () => engine.close(),
+          close: async () => engine.close(),
         })
       },
     },
