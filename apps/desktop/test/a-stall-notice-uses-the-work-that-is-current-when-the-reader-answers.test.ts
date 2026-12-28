@@ -13,12 +13,13 @@ async function aDelayedRead() {
   const f = filesLibraryFixture()
   const runtime = new FakeRuntime('codex')
   const engine = new WindowReadEngine(f.file)
-  for (const id of ['fictional-giver', 'fictional-holder']) f.owner(id)
+  for (const id of ['fictional-giver', 'fictional-holder'])
+    f.store.create({ id, provider: 'codex', model: 'fake-codex-a', profileId: 'fictional-profile', cwd: f.directory, approvalMode: 'ask' })
   const root = f.store.ensurePersonalRoot('fictional-giver', 1)
   const piece = { piece: 'fictional-piece', parent: root.piece, givenBy: 'fictional-giver', title: 'Fictional work', brief: 'Return a fictional result.' }
   f.store.recordGive({ ...piece, owner: 'fictional-holder', number: 1, folder: null, inputs: [] }, 1, { ...piece, type: 'work_given', label: root.label + '.1' }, 2)
   for (const id of ['fictional-giver', 'fictional-holder']) {
-    const issued = await runtime.start({ providerHome: f.directory, cwd: f.directory, approvalMode: 'ask' })
+    const issued = await runtime.start({ providerHome: f.directory, cwd: f.directory, approvalMode: 'ask', model: 'fake-codex-a' })
     f.store.append(id, f.store.nextOrdinal(id), { type: 'session', state: 'started', ref: issued.ref }, 3)
     await issued.close()
   }
