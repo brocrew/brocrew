@@ -49,7 +49,7 @@ Promise.all(tried).then(() => (document.title = 'Ran, and managed: ' + got.join(
 function garden() {
   const at = fixtureFolder('fictional-given-file-')
   const named = (name: string): PhoneFile => ({ conversation: SESSION, path: join(at, name) })
-  writeFileSync(join(at, 'frost.md'), '# Frost dates\n\n- Bed 1: **12 April**\n\n<b>raw</b>')
+  writeFileSync(join(at, 'frost.md'), '# Frost dates\n\n- Bed 1: **12 April**\n- [x] Sown\n- [ ] Watered\n\n<b>raw</b>')
   const [notes, bed] = ['notes.txt', 'bed.png'].map((name) => phoneFileUrl(named(name)))
   writeFileSync(join(at, 'plan.html'), A_PAGE_THAT_TRIES(notes!, bed!))
   writeFileSync(join(at, 'bed.png'), PICTURE)
@@ -294,6 +294,16 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await report.getByRole('heading', { name: 'Frost dates' }).waitFor()
         expect(await report.title()).toBe('frost.md')
         expect(await report.locator('body').innerHTML()).toContain('&lt;b&gt;raw')
+        // A checklist has its boxes, and the tick is drawn inside the ticked one.
+        const drawn = `[...document.querySelectorAll('.md-task-box')].map((box) => {
+          const { width, height } = box.getBoundingClientRect()
+          const tick = box.querySelector('use')?.getBBox().width ?? 0
+          return [box.getAttribute('aria-label'), width < 20 && height < 20, tick > 0]
+        })`
+        expect(await report.evaluate(drawn)).toEqual([
+          ['done', true, true],
+          ['not done', true, false],
+        ])
         await report.close()
 
         // What an agent shows opens from its row, whatever a window would do with it.
