@@ -267,7 +267,9 @@ describe('185 · a credential gesture owns its app-server from the spawn', () =>
       expect((await first).state).toBe('unknown')
       expect(spawned[0]!.closes).toBe(1)
       expect(spawned, 'no second process while the first can still renew').toHaveLength(1)
-      expect((await second).state).toBe('unknown')
+      expect(await second).toMatchObject({ state: 'unknown', timedOut: true })
+      const otherHome = join(root, 'other-codex')
+      expect((await probeCodexAuthInHome(factory, otherHome, otherHome)).state).toBe('usable')
     } finally {
       gone()
       await first
@@ -276,7 +278,7 @@ describe('185 · a credential gesture owns its app-server from the spawn', () =>
     }
     // Once the old process has gone, this same home can be checked again.
     expect((await probeCodexAuthInHome(factory, home, home)).state).toBe('usable')
-    expect(spawned).toHaveLength(2)
+    expect(spawned).toHaveLength(3)
   })
 
   it('⛔ B · a sign-in whose handshake never answers closes the child rather than stranding it', async () => {

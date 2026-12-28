@@ -213,7 +213,10 @@ export async function probeCodexAuthInHome(
     askCodexInHome(transports, providerHome, cwd, signal, limitMs, ended)
   const ahead = runningChecks.get(home)
   if (ahead !== undefined) {
-    if ((await waitAtMost(ahead.ended, limitMs, signal)) === 'abandoned') return ask(() => {})
+    const waited = await waitAtMost(ahead.ended, limitMs, signal)
+    if (waited === 'abandoned') return ask(() => {})
+    if (waited === 'gave-up')
+      return { state: 'unknown', reason: signInNotCheckedInTime('Codex'), timedOut: true }
     const next = runningChecks.get(home)
     if (next !== undefined && next !== ahead) return next.answer
   }
