@@ -305,7 +305,8 @@ describe('a submitted draft releases its pending owner', () => {
   it.each([
     ['Hello', 'Hello\nand the pots', 'and the pots'],
     ['Hello ', 'Hello and the pots', 'and the pots'],
-    ['Hello', 'Helloes', 'Helloes'],
+    // Letters typed right behind it are new words too: nothing tells them from a correction.
+    ['Hello', 'Helloes', 'es'],
     ['Hello', 'Something else', 'Something else'],
   ])('once %j went, a box holding %j keeps %j', async (sent, typed, kept) => {
     const book = createDraftBook()
