@@ -249,6 +249,9 @@ it('uncovers the message box after starting from an agent’s profile at 800 px'
     await expect.poll(() => view.all('conversation-pane').length).toBe(1)
     expect(view.all('session-drawer')).toHaveLength(0)
     await expect.poll(() => document.activeElement).toBe(view.q('prompt-input'))
+    await page.viewport(1400, 900)
+    await expect.poll(() => view.all('session-drawer')[0]?.dataset.fit).toBe('docked')
+    expect(document.activeElement).toBe(view.q('prompt-input'))
   } finally {
     send.mockRestore()
   }
