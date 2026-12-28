@@ -487,5 +487,7 @@ export function phoneClient() {
   }
 }
 
+export type PhoneWire = ReturnType<typeof phoneClient>
+
 // The same injection as desktop. Only the domains used by the phone entry are provided.
-export const PHONE_CLIENT: InjectionKey<ReturnType<typeof phoneClient>['client']> = CLIENT_PROVIDERS
+export const PHONE_CLIENT: InjectionKey<PhoneWire['client']> = CLIENT_PROVIDERS

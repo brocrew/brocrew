@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { followLaunchChanges } from './follow-launch-changes'
+import { keepTheWords } from './kept-words'
+import { usePhoneLink } from './phone-link'
 import { createAgentStore } from '../lib/agent-store'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import { heldStandingWord, theWorkIn } from '../lib/conversation-waits'
@@ -13,7 +15,6 @@ import LaunchChoicesStatus from '../components/LaunchChoicesStatus.vue'
 
 import {
   computed,
-  onMounted,
   onUnmounted,
   provide,
   ref,
@@ -22,8 +23,7 @@ import {
   watch,
   watchEffect,
 } from 'vue'
-import { PHONE_CLIENT, phoneClient, type PhoneMessageOnItsWay } from '../client-provider/phone'
-import type { SavedDrafts } from '../../../shared/saved-drafts'
+import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
 import NewConversation from '../components/NewConversation.vue'
 import SessionHeader from '../components/SessionHeader.vue'
 import { LAUNCHER_FACETS } from '../lib/new-conversation-props'
@@ -32,6 +32,7 @@ import type {
   ConversationStartChoice,
   CreateSessionInput,
   ProviderCapabilityMap,
+  RuntimeChangeMessage,
 } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import ConversationPane from '../components/ConversationPane.vue'
@@ -65,14 +66,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
 import type { SessionSnapshot } from '../lib/session-store-contract'
 import { drawnWhileNothingRanIt, readableError } from '../lib/session-record'
-import {
-  createDraftBook,
-  draftSlot,
-  joiningTheBox,
-  sendPastTheBox,
-  takenOutOfTheBox,
-} from '../lib/drafts'
-import { draftsToSave, restoreDrafts, withCardDrafts } from '../lib/kept-drafts'
+import { createDraftBook, draftSlot, joiningTheBox, sendPastTheBox } from '../lib/drafts'
 import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { sendFromConversation } from '../lib/send-from-conversation'
 import { closeWorkThrough } from '../lib/close-work'
@@ -84,14 +78,15 @@ provide(PHONE_CLIENT, wire.client)
 const { sessions } = wire.client
 const { recordRows: starredEntries, refresh: refreshStars } = provideConversationStars(sessions)
 const persons = usePersonsQueue()
-/** Why the phone has no link to the Mac, or null while it has one. */
-const linkError = ref<string | null>(null)
-const connected = ref(false)
-/**
- * No link for longer than a computer that is there takes, so scanning again may be what helps. The
- * page can't tell a BroCrew that was restarted from one that is asleep.
- */
-const staysAway = ref(false)
+const { connected, linkError, staysAway, holding } = usePhoneLink(wire, {
+  ready: readOnANewLink,
+  theme: () => void followTheme(),
+  moved: readWhatMoved,
+  states(message) {
+    conversationStore.value?.hearProviderStates(message)
+    hearStates(message)
+  },
+})
 const conversationWaits = shallowRef<WhatEachConversationIsWaitingOn | null>(null)
 const pressed = ref(new Map<string, CardPress>())
 const nameOf = (slug: string) => agentName(slug, agentStore.identities.value?.identities ?? null)
@@ -178,50 +173,7 @@ const agentStore = createAgentStore(wire.client.agents as ClientAgentApi)
 const identities = agentStore.identities
 const starting = ref(false)
 const newDraft = draftSlot(null)
-/**
- * What is typed and not sent, kept by this tab for when the phone's browser loads the page again.
- * The tab's own storage is not shared with another workspace's page or another tab.
- */
-interface KeptWords extends SavedDrafts {
-  messages: PhoneMessageOnItsWay[]
-}
-const KEPT_WORDS = 'brocrew.phone.words'
-const typed = withCardDrafts(drafts, persons)
-bringBackTheWords(sessionStorage.getItem(KEPT_WORDS))
-watch(
-  () =>
-    JSON.stringify({
-      drafts: draftsToSave(typed).drafts,
-      messages: wire.messagesOnTheirWay(),
-    } satisfies KeptWords),
-  (words) => sessionStorage.setItem(KEPT_WORDS, words),
-)
-function bringBackTheWords(words: string | null): void {
-  if (words === null) return
-  const kept = JSON.parse(words) as KeptWords
-  restoreDrafts(typed, kept)
-  // One that was on its way is still being sent until the Mac says what became of it.
-  for (const sessionId of new Set(kept.messages.map((message) => message.sessionId))) {
-    const messages = kept.messages.filter((message) => message.sessionId === sessionId)
-    void drafts.send(draftSlot(sessionId), async () => {
-      await Promise.all(messages.map(settle))
-      // Each that went has left the box already.
-      return false
-    })
-  }
-}
-async function settle(message: PhoneMessageOnItsWay): Promise<void> {
-  const { went, said } = await wire.whatBecameOf(message)
-  if (said !== null) saidLate.set(message.sessionId, said)
-  if (!went) return
-  const slot = draftSlot(message.sessionId)
-  drafts.write(slot, takenOutOfTheBox(drafts.read(slot), message.text))
-  const sent = new Set(message.attachments.map((file) => file.path))
-  drafts.paths.write(
-    slot,
-    drafts.paths.read(slot).filter((file) => !sent.has(file.path)),
-  )
-}
+keepTheWords(drafts, persons, wire, (sessionId, why) => saidLate.set(sessionId, why))
 const modelLists = useModelLists(wire.client)
 const firstChoice = useFirstConversationChoice(active, modelLists)
 const stopLaunchChanges = followLaunchChanges(wire.client, modelLists)
@@ -299,26 +251,6 @@ async function start(
   }
 }
 const draftKey = computed(() => draftSlot(selected.value))
-let socket: WebSocket | undefined
-const isCurrentOpen = (readingFrom: WebSocket | undefined): readingFrom is WebSocket =>
-  readingFrom === socket && readingFrom?.readyState === WebSocket.OPEN
-let stopped = false
-/** The computer took this phone's code, now or before this page was loaded. */
-let paired = false
-/** An attempt given up because the phone is back, until its end is heard and the next begins. */
-let dropped: WebSocket | null = null
-let retry = 0
-let retryTimer: ReturnType<typeof setTimeout> | undefined
-const STAYS_AWAY_AFTER_MS = 20_000
-let awayTimer: ReturnType<typeof setTimeout> | undefined
-/** Counts from the moment the link is lost, and anew each time the phone is looked at again. */
-function countTheWait(): void {
-  staysAway.value = false
-  clearTimeout(awayTimer)
-  awayTimer = setTimeout(() => (staysAway.value = true), STAYS_AWAY_AFTER_MS)
-}
-// The last delay repeats while the page is open, so the phone finds the Mac when it is back.
-const retryDelays = [0, 500, 1_000, 2_000, 5_000]
 
 const minute = useMinuteClock()
 /** The time now, for what says how long ago something was; whatever reads it is drawn again each minute. */
@@ -564,20 +496,20 @@ const doors: Required<PersonsQueueDoors> = {
 }
 
 const refreshWork = oneReadAtATime(async () => {
-  const readingFrom = socket
+  const stillHeld = holding()
   const store = conversationStore.value
-  if (!isCurrentOpen(readingFrom) || !store) return
+  if (!stillHeld() || !store) return
   const waits = await store.whatEachConversationIsWaitingOn()
-  if (!isCurrentOpen(readingFrom)) return
+  if (!stillHeld()) return
   if (waits !== null) conversationWaits.value = waits
 })
 
 const refreshQueue = oneReadAtATime(async () => {
-  const readingFrom = socket
+  const stillHeld = holding()
   const store = conversationStore.value
-  if (!isCurrentOpen(readingFrom) || !store) return
+  if (!stillHeld() || !store) return
   const queue = await store.personsQueue()
-  if (!isCurrentOpen(readingFrom)) return
+  if (!stillHeld()) return
   queueReading.take(queue !== null && !('refused' in queue) ? queue : null)
   queueLooked.value = true
 })
@@ -603,111 +535,44 @@ const followTheme = oneReadAtATime(async () => {
   const reading = await wire.readTheme().catch(() => null)
   if (reading) applyReading(reading, undefined, wire.themeFileUrl)
 })
-function connect(): void {
-  if (stopped || (socket && socket.readyState < WebSocket.CLOSING)) return
-  clearTimeout(retryTimer)
-  connected.value = false
-  const next = wire.subscribe({
-    ready: () => {
-      connected.value = true
-      linkError.value = null
-      staysAway.value = false
-      clearTimeout(awayTimer)
-      paired = true
-      retry = 0
-      const showing = selected.value
-      // One the phone held is taken back, as his tap took it: a new window lets go of it. So is one
-      // drawn while nothing ran it, which may have started while the phone was away.
-      const shown = showing === null ? null : (conversationStore.value?.get(showing) ?? null)
-      const takes = shown !== null && (shown.phase === 'open' || drawnWhileNothingRanIt(shown))
-      conversationStore.value?.dispose()
-      const freshStore = createSessionStore(sessions as ClientSessionApi)
-      conversationStore.value = freshStore
-      screenFacts().update({ heldMessages: freshStore.heldMessages })
-      if (showing !== null)
-        void freshStore.look(showing, takes ? 'press' : 'again').then((restored) => {
-          if (socket === next && selected.value === showing) selected.value = restored
-        })
-      void refresh()
-      void refreshWork()
-      void refreshStars()
-      void refreshIdentities()
-      void readCapabilities()
-      savedTitles.connectedAgain()
-      void readChoices()
-      void followTheme()
-    },
-    theme: () => void followTheme(),
-    isCurrent: () => socket === next,
-    moved: (message) => {
-      savedTitles.heardChange(message.what)
-      if (message.what === 'work') void refreshWork()
-      // The list names each conversation's work and agent, so the rail reads it again for both.
-      if (message.what === 'work' || message.what === 'agents') void refreshListed()
-      if (message.what === 'persons' || message.what === 'conversations') void refresh()
-      if (message.what === 'persons') conversationStore.value?.heldMessages.mayHaveMoved()
-      if (message.what === 'conversations' || message.what === 'starred-conversations')
-        void refreshStars()
-      if (message.what === 'agents') void refreshIdentities()
-    },
-    states: (message) => {
-      conversationStore.value?.hearProviderStates(message)
-      hearStates(message)
-    },
-    closed: () => {
-      if (socket !== next) return
-      dropped = null
-      if (connected.value) countTheWait()
-      connected.value = false
-      linkError.value = 'Connection lost.'
-      if (!paired) {
-        staysAway.value = true
-        return
-      }
-      retryTimer = setTimeout(connect, retryDelays[Math.min(retry, retryDelays.length - 1)])
-      retry += 1
-    },
-  })
-  socket = next
+/** Everything on screen is read again on a new link, in this order. */
+function readOnANewLink(isCurrent: () => boolean): void {
+  const showing = selected.value
+  // One the phone held is taken back, as his tap took it: a new window lets go of it. So is one
+  // drawn while nothing ran it, which may have started while the phone was away.
+  const shown = showing === null ? null : (conversationStore.value?.get(showing) ?? null)
+  const takes = shown !== null && (shown.phase === 'open' || drawnWhileNothingRanIt(shown))
+  conversationStore.value?.dispose()
+  const freshStore = createSessionStore(sessions as ClientSessionApi)
+  conversationStore.value = freshStore
+  screenFacts().update({ heldMessages: freshStore.heldMessages })
+  if (showing !== null)
+    void freshStore.look(showing, takes ? 'press' : 'again').then((restored) => {
+      if (isCurrent() && selected.value === showing) selected.value = restored
+    })
+  void refresh()
+  void refreshWork()
+  void refreshStars()
+  void refreshIdentities()
+  void readCapabilities()
+  savedTitles.connectedAgain()
+  void readChoices()
+  void followTheme()
 }
-function wake(): void {
-  wire.wentOn()
-  retry = 0
-  // One still opening began while the phone was away and may hang until it is given up. The next
-  // begins once it is closed: a browser lets a second one to the same place wait for the first.
-  if (paired && socket?.readyState === WebSocket.CONNECTING) {
-    dropped = socket
-    socket.close()
-  }
-  if (!connected.value && paired) countTheWait()
-  if (dropped === null) connect()
+function readWhatMoved(message: RuntimeChangeMessage): void {
+  savedTitles.heardChange(message.what)
+  if (message.what === 'work') void refreshWork()
+  // The list names each conversation's work and agent, so the rail reads it again for both.
+  if (message.what === 'work' || message.what === 'agents') void refreshListed()
+  if (message.what === 'persons' || message.what === 'conversations') void refresh()
+  if (message.what === 'persons') conversationStore.value?.heldMessages.mayHaveMoved()
+  if (message.what === 'conversations' || message.what === 'starred-conversations')
+    void refreshStars()
+  if (message.what === 'agents') void refreshIdentities()
 }
-const onVisible = (): void => {
-  if (document.visibilityState === 'visible') wake()
-}
-onMounted(async () => {
-  try {
-    if (await wire.scan()) {
-      paired = true
-      countTheWait()
-      connect()
-    } else linkError.value = 'Could not pair with your computer.'
-  } catch (error) {
-    linkError.value = readableError(error)
-  }
-  staysAway.value = linkError.value !== null
-  window.addEventListener('online', wake)
-  document.addEventListener('visibilitychange', onVisible)
-})
 onUnmounted(() => {
-  stopped = true
   stopLaunchChanges()
   stopHearingIdentityEvents()
-  clearTimeout(retryTimer)
-  clearTimeout(awayTimer)
-  window.removeEventListener('online', wake)
-  document.removeEventListener('visibilitychange', onVisible)
-  socket?.close()
   conversationStore.value?.dispose()
   clearTimeout(noticeTimer)
   persons.forget()
