@@ -44,7 +44,11 @@ const briefOf = (one: CastTask): string | null =>
 const briefOpen = ref(false)
 const briefCut = ref(false)
 let watching: ResizeObserver | undefined
+let watched: unknown
+/** Asked at every drawing. Watching the same brief anew while it is measured is told a frame late. */
 function watchBrief(el: unknown): void {
+  if (el === watched) return
+  watched = el
   watching?.disconnect()
   watching = undefined
   if (!(el instanceof HTMLElement) || typeof ResizeObserver === 'undefined') return
