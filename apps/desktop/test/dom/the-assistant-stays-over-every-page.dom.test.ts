@@ -307,6 +307,7 @@ it('answers its own card there', async () => {
   expect(respondPermission.mock.lastCall).toMatchObject([
     { sessionId: DESK, requestId: 'req_desk' },
   ])
+  expect(document.activeElement, 'its button goes away with the card').toBe(box(m))
 })
 
 it('stays open with its words while pages change', async () => {
