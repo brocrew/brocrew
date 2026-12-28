@@ -10,6 +10,7 @@ import {
   type TranscriptItem,
   type UserInputItem,
 } from '../lib/transcript'
+import { useAssistantTimes } from './useAssistantTimes'
 
 /** Which conversation is the person's assistant, for the menu a person chooses it in. */
 interface AssistantChoice {
@@ -38,7 +39,7 @@ const comesFromOthers = (item: TranscriptItem): boolean =>
 /**
  * The conversation the person chose as their assistant, as the floating window shows it: what they
  * said to it there last, what it does now, its answer and its cards. Its program starts with the
- * window, so that the first words don't wait for it.
+ * window, and again as the person turns to it, so that their words don't wait for it.
  */
 export function useAssistantConversation(options: {
   runtime: () => Pick<ClientScreenApi, 'assistantConversation' | 'chooseAssistant'>
@@ -58,6 +59,14 @@ export function useAssistantConversation(options: {
   const record = computed(() => (sessionId.value === null ? null : store.get(sessionId.value)))
   const items = computed(() => record.value?.control.items ?? [])
 
+  let start: Promise<unknown> = Promise.resolve()
+  /** Has its program running; one that can't start says why once there are words for it. */
+  function getReady(): Promise<unknown> {
+    const id = sessionId.value
+    if (id !== null && !store.isLive(id) && !store.isLaunching(id)) start = store.resume(id)
+    return start
+  }
+
   /** Takes over what main says stands, and has its program running. */
   async function standsNow(answer: Promise<string | null>, words: string | null): Promise<void> {
     const chosen = await answer
@@ -65,7 +74,7 @@ export function useAssistantConversation(options: {
     sessionId.value = chosen
     said.value = words
     isRead.value = false
-    if (chosen !== null) await store.resume(chosen)
+    await getReady()
   }
   async function readWhatStands(words: string | null = null): Promise<void> {
     try {
@@ -153,6 +162,13 @@ export function useAssistantConversation(options: {
     if (now) isStopped.value = false
   })
 
+  const askedNow = useAssistantTimes({
+    isTaken: () => heardAt.value !== -1,
+    isAnswering: () => heardAt.value !== -1 && since.value.some(({ kind }) => kind !== 'notice'),
+    isAtRest: () =>
+      !record.value || record.value.control.ended || record.value.control.status === 'idle',
+  })
+
   /** What it does now, or null while it waits for words or is already answering in them. */
   const doing = computed(() => {
     if (cards.value.length > 0) return null
@@ -198,10 +214,15 @@ export function useAssistantConversation(options: {
     /** The documents its links may open, as in the conversation itself. */
     documents: computed(() => everyResourceAReportNames(items.value, true)),
 
-    /** False where the words didn't go; they are the caller's to keep. */
-    async send(words: string): Promise<boolean> {
+    getReady,
+    /**
+     * False where the words didn't go; they are the caller's to keep. Spoken ones say when the
+     * person let go of the button.
+     */
+    async send(words: string, letGoAt?: number): Promise<boolean> {
       const id = sessionId.value
       if (id === null) return false
+      askedNow(letGoAt)
       said.value = words
       after.value = items.value.at(-1)?.id
       isRead.value = record.value !== null && record.value.meta !== null
@@ -209,6 +230,7 @@ export function useAssistantConversation(options: {
       sending.value = true
       isStopped.value = false
       try {
+        await start.catch(() => null)
         // It hears them now, not after what it was doing.
         const intent = working.value ? 'interrupt' : 'now'
         const went = await options.submitTo(id, words, intent, options.onScreen())
