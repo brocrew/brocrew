@@ -320,10 +320,10 @@ export class PersonDocuments {
     if ('why' in found)
       return notShown(`${path} could not be read, so nothing was shown: ${found.why}`)
     const name = nameOf({ path: found.path, server })
-    const known = this.at(found.path, server, place.server)
+    const known = this.at(found.path, server)
     const own = title ?? known?.title ?? (await this.titleIn(files, found.path, name))
     // Nothing waits between this look and the writes, so one file does not join Files twice.
-    const already = known ?? this.at(found.path, server, place.server)
+    const already = known ?? this.at(found.path, server)
     const itsTitle = title ?? already?.title ?? own
     const purpose = about ?? already?.about ?? null
     const store = this.over.store()
@@ -359,18 +359,14 @@ export class PersonDocuments {
   }
 
   /** The document a file is, once it was shown. */
-  private at(
-    path: string,
-    server: DocumentServer | null,
-    showingThrough: string | null = null,
-  ): Placed | undefined {
+  private at(path: string, server: DocumentServer | null): Placed | undefined {
     const history = this.placed().get(placeKey({ path, server }))
     if (history === undefined || history.length === 1) return history?.[0]
     const described = this.described([history]).rows[0]!
-    // A second id already used by an older build must keep receiving shows on that route.
-    const direct =
-      history.find((row) => row.connection === showingThrough) ??
-      history.find((row) => row.connection !== null && this.over.server(row.connection) !== null)
+    // Use the same record an older build would list, even when the show came through another route.
+    const direct = history.find(
+      (row) => row.connection !== null && this.over.server(row.connection) !== null,
+    )
     return direct === undefined
       ? described
       : { ...direct, title: described.title, about: described.about }
