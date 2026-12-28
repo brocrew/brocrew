@@ -15,6 +15,7 @@ import type { PluginSettingsController } from './settings'
 import type { PluginInstructionSource, PluginInstructionEntry } from './instructions'
 import { loadRepoPluginList, savedRepoPluginList } from './catalogue/repo-list'
 import { devPluginSource, type DevPluginSource } from './catalogue/dev-source'
+import { localPluginArchive } from './catalogue/local'
 import { pluginPersonCapability } from './catalogue/capability'
 import { connectPluginSettings } from './lifecycle/settings-client'
 import { createPluginSupervisorLauncher } from './supervisor/launcher'
@@ -690,6 +691,10 @@ export function productionPluginController() {
               attempt = candidate
               peer = candidate
               const connection = await connectPluginSettings({
+                // The review before an install reads the private folder too, as the install does.
+                ...(options.fixtureSource && {
+                  download: (release) => localPluginArchive(options.fixtureSource!, release),
+                }),
                 message: (pluginId, message) => {
                   if (!receiveMessage) throw new Error('Conversation messaging is unavailable.')
                   return receiveMessage(pluginId, message)
