@@ -94,6 +94,7 @@ interface StallNoticesHost {
 }
 
 type StallNoticesDeps = {
+  readonly windowReader?: RuntimeHostDeps['windowReader']
   readonly store: Pick<
     SessionStore,
     | 'piecesGivenBy'
@@ -209,11 +210,11 @@ export class StallNotices {
    * 🔴 **D-033 · its one read decides the windows' push too** — every window hears, once, when a
    * piece it holds moved ({@link sayWhenItsWorkMoved}).
    */
-  tellWhoeverGaveTheWork(holder: string, happened?: number): void {
+  async tellWhoeverGaveTheWork(holder: string, happened?: number): Promise<void> {
     if (happened !== undefined && !this.toldLateFrom.has(holder))
       this.toldLateFrom.set(holder, happened)
     try {
-      const composed = this.whatItHolds(holder)
+      const composed = await this.whatItHolds(holder)
       this.sayWhenItsWorkMoved(holder, composed)
       for (const piece of composed) this.tellIfNobodyHasYet(piece)
     } catch (error) {
@@ -228,7 +229,7 @@ export class StallNotices {
   async tellOfARemovedServer(connectionId: string): Promise<void> {
     for (const holder of this.deps.store.holdersOfGivenWorkOn(connectionId)) {
       this.aPersonRemovedItsServer.add(holder)
-      this.tellWhoeverGaveTheWork(holder)
+      await this.tellWhoeverGaveTheWork(holder)
       // A server can have held a lot of work: other things go on between two of its conversations.
       await new Promise((next) => setImmediate(next))
     }
@@ -292,18 +293,22 @@ export class StallNotices {
     const ended = event.type === 'background_work' ? event.ended?.id : undefined
     const running = session.background.running.filter((one) => one.id !== ended)
     if (running.length > 0 || session.scheduled.jobs.length > 0) return
+    void this.sayWhatMoved(session.id)
+  }
+
+  async sayWhatMoved(holder: string): Promise<void> {
     try {
-      this.sayWhenItsWorkMoved(session.id, this.whatItHolds(session.id))
+      this.sayWhenItsWorkMoved(holder, await this.whatItHolds(holder))
     } catch (error) {
-      console.warn(
-        `runtime host could not read what ${session.id} holds as its background moved: ${errorMessage(error)}`,
-      )
+      console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
     }
   }
 
   takeWhatItHolds(holder: string): void {
+    // The next status read establishes this baseline without making registration wait for it.
+    if (this.deps.windowReader !== undefined) return
     try {
-      this.host.heldAsLastRead().set(holder, howItsWorkIsDrawn(this.whatItHolds(holder)))
+      this.host.heldAsLastRead().set(holder, howItsWorkIsDrawn(this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder))))
     } catch (error) {
       console.warn(
         `runtime host could not read what ${holder} holds as it started: ${errorMessage(error)}`,
@@ -319,8 +324,9 @@ export class StallNotices {
    * ⚠️ **676 · F1 — no `RowsUnread` here, on purpose**: a push has no payload to carry a count in, and
    * a torn row it meets is warned where it is skipped — see {@link oneWaitReadPerAnswer}.
    */
-  whatItHolds(holder: string): readonly PieceRow[] {
-    return this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder))
+  private async whatItHolds(holder: string): Promise<readonly PieceRow[]> {
+    const given = await this.host.openWorkOfEach([holder])
+    return this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder), given)
   }
 
   /** `pieces` as a stall notice reads them: as an archive left each, with what its holder waits on. */
@@ -603,9 +609,9 @@ export class StallNotices {
     }
   }
 
-  settleTheNoticesFor(session: HostedSession): void {
+  async settleTheNoticesFor(session: HostedSession): Promise<void> {
     try {
-      for (const piece of this.composedForItsGiver(this.deps.store.piecesOwnedBy(session.id))) {
+      for (const piece of await this.whatItHolds(session.id)) {
         if (aStallItsGiverCanBeToldOf(piece)) this.tellIfNobodyHasYet(piece)
       }
     } catch (error) {

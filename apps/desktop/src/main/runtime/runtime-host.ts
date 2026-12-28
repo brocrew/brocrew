@@ -3099,11 +3099,7 @@ export class RuntimeHost implements LiveHost {
     isAskedOfItsServer: (sessionId) => this.serverConversations.isAskedOfItsServer(sessionId),
     closeOffersForRecordedHandoff: (session, handoff) =>
       this.movesAndAnswers.closeOffersForRecordedHandoff(session, handoff),
-    sayWhenItsWorkMoved: (conversation) =>
-      this.stallNotices.sayWhenItsWorkMoved(
-        conversation,
-        this.stallNotices.whatItHolds(conversation),
-      ),
+    sayWhenItsWorkMoved: (conversation) => this.stallNotices.sayWhatMoved(conversation),
     askOnceTheQueueLeftItUndriven: (session) =>
       this.askRecording.askOnceTheQueueLeftItUndriven(session),
     grantsOf: (conversation) => this.grantsOf(conversation),
