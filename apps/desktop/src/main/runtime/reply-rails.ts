@@ -468,7 +468,15 @@ export function undrivenWorkText(
   /** Picks no conversation id, so the piece adds none to the text. */
   piece: Pick<PieceRow, 'label' | 'title' | 'questionLostAtRestart'> &
     Partial<
-      Pick<PieceRow, 'stalledAt' | 'stoppedInTheBackground' | 'stoppedOnALimit' | 'stoppedOnALogin'>
+      Pick<
+        PieceRow,
+        | 'stalledAt'
+        | 'stoppedInTheBackground'
+        | 'stoppedOnALimit'
+        | 'stoppedOnALogin'
+        | 'messageId'
+        | 'briefHandedOver'
+      >
     >,
   cause: TaskStallCause,
   /** Read by the caller; this module has no store. */
@@ -503,7 +511,14 @@ export function undrivenWorkText(
       : cause === 'turn_ended'
         ? ` has ${stateWord}`
         : ` is ${stateWord}`
-  const lines = [`${pieceLine(piece.label, piece.title)} with ${holder}${notWorkedOn}: ${said}`]
+  const task = pieceLine(piece.label, piece.title)
+  const firstBriefHeld =
+    cause === 'app_restarted' && piece.messageId != null && piece.briefHandedOver !== true
+  const lines = [
+    firstBriefHeld
+      ? `${task} is held after the restart. Send ${holder} a message to start it.`
+      : `${task} with ${holder}${notWorkedOn}: ${said}`,
+  ]
   // A message sent meanwhile waits for the reset (RuntimeHost.itWaitsForItsLimit).
   if (limit !== undefined && limit.resetsAt !== null) {
     lines.push(`A message to ${holder} waits until then.`)
