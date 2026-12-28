@@ -149,7 +149,7 @@ it.each([
 })
 
 it.each([
-  ['a short state is cut before the server’s name', 'Build box', 'disconnected', undefined, 150],
+  ['a short state is cut before the server’s name', 'Build box', 'in background', undefined, 130],
   [
     '“needs you” stays readable beside a long name',
     SERVER,
