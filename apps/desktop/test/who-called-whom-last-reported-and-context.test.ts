@@ -271,6 +271,29 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
       })
     })
 
+    it('reads past a damaged context record without hiding reports from the other holders', async () => {
+      const owner = conversation('sess_owner', 'owner')
+      const damaged = conversation('sess_damaged', 'worker', { parent: owner })
+      const intact = conversation('sess_intact', 'worker', { parent: owner })
+      readingAt(damaged, 100, NOW + 1)
+      readingAt(intact, 200, NOW + 2)
+      db.prepare(
+        `INSERT INTO events (id, session_id, ordinal, type, payload, created_at, generation)
+         VALUES ('damaged-context', ?, ?, 'context_reading', '{', ?, 0)`,
+      ).run(damaged, store.nextOrdinal(damaged), NOW + 3)
+
+      const first = await host.whoCalledWhom(owner)
+      expect(first.lastReported?.[damaged]?.context).toEqual({
+        reading: { kind: 'tokens', used: 100 },
+        at: NOW + 1,
+      })
+      expect(first.lastReported?.[intact]?.context).toEqual({
+        reading: { kind: 'tokens', used: 200 },
+        at: NOW + 2,
+      })
+      expect((await host.whoCalledWhom(owner)).lastReported).toEqual(first.lastReported)
+    })
+
     it('🔴 ⚑ a reading found before still stands after exactly 2,000 rows with none — ⛔ after 2,001 it is a first read again', async () => {
       // ⚑ Exactly 2,000 rows since: every one of them is inside the look-back, so nothing was missed
       // and the earlier reading still stands (`kept.through >= floor`, equal here).

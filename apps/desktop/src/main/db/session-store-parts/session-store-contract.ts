@@ -1,3 +1,4 @@
+import type { prepareConversationReports } from '../../database/sqlite/agents/conversation-reports'
 import type { PersonsQuestionsWalk } from '../../../shared/persons-questions-read'
 import type { AppNotice } from '../../../shared/app-notice'
 import type { HeldMessage, HeldMessageFate } from '../../../shared/held-messages'
@@ -133,6 +134,7 @@ import type { ScheduledWorkStore } from '../../database/sqlite/workspace/schedul
 
 export interface SessionStore
   extends OwnNotesStore, WorkLedgerRead, ForestStore, AgentKnowledgeShared, SessionModelsStore {
+  conversationReports: ReturnType<typeof prepareConversationReports>
   scheduledWork(): ScheduledWorkStore
   personDocuments(): PersonDocumentStore
   starredLibraryIds(): ReadonlySet<string>

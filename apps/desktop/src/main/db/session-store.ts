@@ -1,3 +1,4 @@
+import { prepareConversationReports } from '../database/sqlite/agents/conversation-reports'
 export type {
   ResumableSession,
   LiveSessionRow,
@@ -216,10 +217,17 @@ export function createSessionStore(
   ]) {
     theFoldIndexHolds(read)
   }
+  let conversationReports: ReturnType<typeof prepareConversationReports> | undefined
   let scheduledWork: ReturnType<typeof scheduledWorkIn> | undefined
   let personDocuments: ReturnType<typeof personDocumentsIn> | undefined
   return {
     ...ownNotesStore,
+    conversationReports(asked, lookback) {
+      return (conversationReports ??= prepareConversationReports(db, turnReads.newestOfType))(
+        asked,
+        lookback,
+      )
+    },
     scheduledWork() {
       return (scheduledWork ??= scheduledWorkIn(connection))
     },

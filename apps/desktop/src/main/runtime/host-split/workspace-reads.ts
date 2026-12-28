@@ -50,22 +50,13 @@ export class WorkspaceReads {
 
   lastReportedOf(conversations: Iterable<string>): Record<string, LastReported> {
     const reported: Record<string, LastReported> = {}
-    for (const conversation of conversations) {
-      const runsOn = this.host.deps().store.whatItRunsOn(conversation)
-      if (runsOn === null) continue
-      reported[conversation] = {
-        ...(runsOn.reportedModel !== null
-          ? { model: runsOn.reportedModel, modelFrom: 'its-provider' as const }
-          : runsOn.model !== null
-            ? { model: runsOn.model, modelFrom: 'its-setting' as const }
-            : { model: null, modelFrom: null }),
-        ...(runsOn.reportedEffort !== null
-          ? { effort: runsOn.reportedEffort, effortFrom: 'its-provider' as const }
-          : runsOn.reasoningEffort !== null
-            ? { effort: runsOn.reasoningEffort, effortFrom: 'its-setting' as const }
-            : { effort: null, effortFrom: null }),
-        context: this.lastContextOf(conversation),
-      }
+    const kept = this.host.contextAsLastRead()
+    const asked = Array.from(conversations, (id) => [id, kept.get(id)?.through ?? null] as const)
+    for (const row of this.host.deps().store.conversationReports(asked, CONTEXT_LOOKBACK_ROWS)) {
+      const context = row.latest ?? (row.reuseContext ? kept.get(row.conversation)?.context : null)
+      const reading = { through: row.through, context: context ?? null }
+      kept.set(row.conversation, reading)
+      reported[row.conversation] = { ...row.report, context: reading.context }
     }
     return reported
   }
