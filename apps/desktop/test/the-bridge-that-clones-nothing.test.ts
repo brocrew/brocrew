@@ -523,26 +523,26 @@ function preloadSurface(): Map<string, string> {
   expect(plugins.get('onReviewProgress')).not.toContain('ipc.invoke')
   for (const [name, body] of plugins)
     surface.set(name, body.replace('ipc.invoke', 'ipcRenderer.invoke'))
-  expect(surface.get('storage')).toMatch(/^ {2}storage: storageBridge\(ipcRenderer\),/)
-  surface.delete('storage')
-  const storage = frozenBridge('storage')
-  expect(namesOf(storage)).toBe(
-    'checkOwnFolders children clearCache freeSpace measure nearlyFull ownFolders pruneBackups reveal trashOwnFolders watchCacheClear',
-  )
-  for (const [name, body] of storage)
-    surface.set(`storage.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
+  for (const [part, members] of [
+    [
+      'storage',
+      'checkOwnFolders children clearCache freeSpace measure nearlyFull ownFolders pruneBackups reveal trashOwnFolders watchCacheClear',
+    ],
+    ['dictation', 'cancel choose microphone onChanged read transcribe'],
+    ['speaking', 'choose onChanged onPhase read speak stop'],
+  ] as const) {
+    expect(surface.get(part)).toMatch(new RegExp(`^ {2}${part}: ${part}Bridge\\(ipcRenderer\\),`))
+    surface.delete(part)
+    const bridge = frozenBridge(part)
+    expect(namesOf(bridge)).toBe(members)
+    for (const [name, body] of bridge)
+      if (name.startsWith('on')) expect(body).not.toContain('ipc.invoke')
+      else surface.set(`${part}.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
+  }
   expect(surface.get('voice')).toMatch(/^ {2}voice: voiceBridge\(ipcRenderer, process.platform\),/)
   surface.delete('voice')
   const voice = frozenBridge('voice')
   expect(namesOf(voice)).toBe('cancel onState openSettings start stop supported')
-  expect(surface.get('dictation')).toMatch(/^ {2}dictation: dictationBridge\(ipcRenderer\),/)
-  surface.delete('dictation')
-  const dictation = frozenBridge('dictation')
-  expect(namesOf(dictation)).toBe('cancel choose microphone onChanged read transcribe')
-  expect(dictation.get('onChanged')).not.toContain('ipc.invoke')
-  dictation.delete('onChanged')
-  for (const [name, body] of dictation)
-    surface.set(`dictation.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
   expect(voice.get('supported')).toContain("platform === 'darwin'")
   expect(voice.get('onState')).toContain('ipc.on(VOICE_CHANNELS.state, receive)')
   expect(voice.get('onState')).toContain('ipc.removeListener(VOICE_CHANNELS.state, receive)')

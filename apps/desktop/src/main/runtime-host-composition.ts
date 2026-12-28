@@ -6,6 +6,7 @@ import { keepTheWallsReadAhead } from './provider-walls-ahead'
 import { wholeOpenRequests, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { providerKnowledge } from './providers/index'
 import { WorkspacePluginAttachments } from './plugins/attachments'
+import { withoutToolsOf } from './plugins/instructions'
 import { pluginWorkspaceIdentity } from './plugins/supervisor/client'
 import { productionPluginController } from './plugins/production'
 import { PluginSupervisorAttachment } from './plugins/supervisor/client'
@@ -148,6 +149,8 @@ export interface RuntimeHostWiring {
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
   textOfRecording?: TextOfRecording
+  /** The plugins that speak while a person has someone else do it. */
+  silentPlugins?: () => readonly string[]
   soleAtThisLaunch: () => boolean
   databaseClosed: () => boolean
   assertStarting?: (database: AppDatabase) => void
@@ -185,6 +188,7 @@ export async function composeRuntimeHost(
     migrationsAppliedOrNull,
     themes,
     textOfRecording,
+    silentPlugins,
     soleAtThisLaunch,
     databaseClosed,
     keepDraftLookups,
@@ -423,12 +427,13 @@ export async function composeRuntimeHost(
   )
   const pastWorkSearchReader = startPastWorkSearch(database.name)
   const runtimeHost = new RuntimeHost({
-    plugins: pluginController,
+    plugins: silentPlugins ? withoutToolsOf(silentPlugins, pluginController) : pluginController,
     pluginAttachments: {
       agent: (occupied, caller) =>
         new WorkspacePluginAttachments(
           pluginSupervisor,
           pluginWorkspaceIdentity(app.getPath('userData')),
+          silentPlugins,
         ).agent(occupied, caller),
     },
     skillImports: (from, to) => sharedSkills.recentImports(from, to),

@@ -23,7 +23,7 @@ import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
 import { clearHttpCache } from './storage/cache'
 import { registerStorageIpc } from './storage/ipc'
 import { ownFoldersOf } from './storage/own-folders-in-the-app'
-import { startDictation, startVoice } from './voice/start'
+import { startSpeech, startVoice } from './voice/start'
 import { databaseFile } from './recovery/layout'
 import { aListingAsk, theListingAnswered } from './runtime/window-listing-postings'
 import { createRetainedRecoveryCopies } from './retained-recovery-copies'
@@ -238,7 +238,7 @@ let stopThemeIpc: (() => void) | undefined
 let stopProviderSetup: (() => Promise<void>) | undefined
 let stopStorageIpc: (() => void) | undefined
 let stopVoiceIpc: (() => void) | undefined
-let dictation: ReturnType<typeof startDictation> | undefined
+let speech: ReturnType<typeof startSpeech> | undefined
 const appDockLabel = createDockLabelLifetime(() => presentation.hidden)
 
 let soleAtThisLaunch = false
@@ -309,7 +309,7 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     phoneNotices: phoneAccess,
     migrationsAppliedOrNull,
     themes: () => themes,
-    textOfRecording: dictation?.textOf,
+    ...speech?.forAgents,
     soleAtThisLaunch: () => soleAtThisLaunch,
     databaseClosed: () => db === null,
     keepMemoryJournal: memoryJournal.acquire,
@@ -445,7 +445,7 @@ function registerIpc(
   }
   stopVoiceIpc = startVoice(
     ipcMain,
-    dictation!,
+    speech!,
     (event) =>
       appWindows.isStorageWindow(event.sender) &&
       !event.sender.isDestroyed() &&
@@ -795,7 +795,7 @@ function start(ownership: HostGateVerdict): void {
       })
       await startupRecovery.openTheDatabaseOffMain()
       if (memoryJournal.closing || recoveryWindow.closedWhileChecking) return
-      dictation = startDictation(pluginController, presentation.hidden)
+      speech = startSpeech(pluginController, presentation.hidden)
       const database = initDatabase()
       const drafts = createSqliteDraftStorage(database)
       host = await createRuntimeHost(database)

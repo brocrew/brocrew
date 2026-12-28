@@ -7,6 +7,7 @@ import {
   QUIT_RELEASE,
   REQUIRED_OWNER_FEATURES,
   SERVICE_DICTATION_V1,
+  SERVICE_READ_ALOUD_V1,
 } from '../src/main/plugins/supervisor/protocol'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import { interpose } from './helpers/supervisor-interpose'
@@ -75,11 +76,11 @@ export function registerSupervisorContinuityTests({
     features: OWNER_WIRE.features.filter((feature) => !REQUIRED_OWNER_FEATURES.includes(feature)),
   }
 
-  /** The service of a version from before dictation through a plugin. */
-  const beforeDictation = {
+  /** The service of a version that did not know one feature yet. */
+  const without = (missing: string) => ({
     ...OWNER_WIRE,
-    features: OWNER_WIRE.features.filter((feature) => feature !== SERVICE_DICTATION_V1),
-  }
+    features: OWNER_WIRE.features.filter((feature) => feature !== missing),
+  })
 
   async function leaveUnmarkedOwner(root: string, workspaceRoot: string, wire = unmarkedWire) {
     owners.push(
@@ -266,7 +267,8 @@ export function registerSupervisorContinuityTests({
   })
   it.each([
     ['required by a fix', unmarkedWire],
-    ['from before dictation', beforeDictation],
+    ['from before dictation', without(SERVICE_DICTATION_V1)],
+    ['from before reading aloud', without(SERVICE_READ_ALOUD_V1)],
   ])('replaces an idle service %s and lets an older app rejoin it', async (_, wire) => {
     const { root, workspaces } = fixture()
     const oldEpoch = await leaveUnmarkedOwner(root, workspaces[0]!, wire)

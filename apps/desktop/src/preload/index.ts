@@ -41,6 +41,7 @@ import { pluginsBridge } from './plugins'
 import { storageBridge } from './storage'
 import { voiceBridge } from './voice'
 import { dictationBridge } from './dictation'
+import { speakingBridge } from './speaking'
 import type { SkillsRequest, SkillsReply } from '../shared/skills-window'
 import { attentionBridge } from './attention'
 import { phoneAccessBridge } from './phone-access'
@@ -791,6 +792,7 @@ const api = Object.freeze({
   storage: storageBridge(ipcRenderer),
   voice: voiceBridge(ipcRenderer, process.platform),
   dictation: dictationBridge(ipcRenderer),
+  speaking: speakingBridge(ipcRenderer),
   updates: Object.freeze({
     read: (): Promise<UpdatesSnapshot> =>
       ipcRenderer.invoke(UPDATES_CHANNELS.read) as Promise<UpdatesSnapshot>,
