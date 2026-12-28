@@ -564,9 +564,7 @@ describe('§4 · where the read is made, asked for and drawn', () => {
     expect(reading).toContain('await store.processMemory()')
     // An unanswered read contributes an empty map, so the screen cannot keep old figures.
     expect(reading).toContain('held?.conversations ?? []')
-    expect(reading).toContain(
-      'processMemory: keptIfSame(cast.processMemory.value, runningMeasurements(measured))',
-    )
+    expect(reading).toContain('processMemory: keptIfSame(cast.processMemory.value, measured)')
     const guard = 'if (memoryClosed || !canSeeMemory()) return'
     expect(reading.split(guard)).toHaveLength(3)
     expect(reading.replaceAll(guard, '')).not.toMatch(/\bif\s*\(|\breturn\b/)

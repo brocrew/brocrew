@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
 import {
   runtime,
   changed,
@@ -47,12 +46,29 @@ it('reads memory on arrival and focus while no conversation or graph is open', a
   expect(useWhoCalledWhom().forest.value).toBeNull()
   expect(runtime.forestReading).not.toHaveBeenCalled()
 
+  // A new agent starts while the window is behind. On refocus the sample reaches the
+  // window first, while the list still describes only the original agent.
+  vi.mocked(document.hasFocus).mockReturnValue(false)
   runtime.processMemory.mockResolvedValue({
-    conversations: [{ conversation: 'fictional-worker', bytes: 360 * MB }],
+    conversations: [
+      { conversation: 'fictional-worker', bytes: 360 * MB },
+      { conversation: 'fictional-new-worker', bytes: 120 * MB },
+    ],
   })
+  runtime.processMemory.mockClear()
+  vi.mocked(document.hasFocus).mockReturnValue(true)
   window.dispatchEvent(new Event('focus'))
-  await nextTick()
   await expect.poll(() => screen.all('app-usage-memory')[0]?.textContent).toContain('360 MB')
+  expect(runtime.processMemory).toHaveBeenCalledTimes(1)
+
+  const rows = await window.api.runtime.listResumable()
+  window.api.runtime.listResumable = async () => [
+    ...rows,
+    { ...rows[0]!, sessionId: 'fictional-new-worker' },
+  ]
+  changed({ what: 'conversations' })
+  await expect.poll(() => screen.all('app-usage-memory')[0]?.textContent).toContain('480 MB')
+  expect(runtime.processMemory).toHaveBeenCalledTimes(1)
   expect(runtime.forestReading).not.toHaveBeenCalled()
 })
 
