@@ -16,8 +16,16 @@ on:
 permissions:
   contents: read
 
+# An explicit baseline is part of the identity of a manual code-health run.
 concurrency:
-  group: code-health-${{ github.ref }}
+  group: >-
+    code-health-${{
+      github.event_name == 'pull_request' && github.ref ||
+      (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main') && github.ref ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main') &&
+        format('manual-{0}-{1}-{2}', github.ref, github.sha, inputs.clone_base) ||
+      format('run-{0}-{1}', github.run_id, github.run_attempt)
+    }}
   cancel-in-progress: true
 
 jobs:

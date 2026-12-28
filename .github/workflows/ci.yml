@@ -21,12 +21,16 @@ on:
 permissions:
   contents: read
 
-# Each pushed commit has a group of its own, so a later landing never replaces the run that has to
-# check an earlier one. Runs started by hand go one per branch at a time: a new one waits, and
-# replaces any already waiting. A pull request's new head cancels its older head's run (card 1413).
+# Keep every main push. A manual retry replaces only a run for the same branch and commit.
 concurrency:
-  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: >-
+    ci-${{
+      github.event_name == 'pull_request' && github.ref ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main') &&
+        format('manual-{0}-{1}', github.ref, github.sha) ||
+      format('run-{0}-{1}', github.run_id, github.run_attempt)
+    }}
+  cancel-in-progress: true
 
 jobs:
   plugins:

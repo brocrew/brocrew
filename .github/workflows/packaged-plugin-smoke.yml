@@ -13,8 +13,15 @@ permissions:
 # A pull request's new head cancels its older head's run; every other run has a group of its own,
 # as before (card 1413).
 concurrency:
-  group: packaged-plugin-smoke-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: >-
+    packaged-plugin-smoke-${{
+      github.event_name == 'pull_request' && github.ref ||
+      (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main') && github.ref ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main') &&
+        format('manual-{0}-{1}', github.ref, github.sha) ||
+      format('run-{0}-{1}', github.run_id, github.run_attempt)
+    }}
+  cancel-in-progress: true
 jobs:
   packaged-plugin-smoke:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft

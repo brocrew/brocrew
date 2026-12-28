@@ -28,10 +28,17 @@ on:
 permissions:
   contents: read
 
-# A pull request's new head cancels its older head's run; other runs keep waiting (card 1413).
+# Keep explicit ref and path requests independent, even when dispatched from the same branch.
 concurrency:
-  group: prepare-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: >-
+    prepare-${{
+      github.event_name == 'pull_request' && github.ref ||
+      (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main') && github.ref ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && !inputs.ref && !inputs.paths) &&
+        format('manual-{0}-{1}', github.ref, github.sha) ||
+      format('run-{0}-{1}', github.run_id, github.run_attempt)
+    }}
+  cancel-in-progress: true
 
 jobs:
   prepare:

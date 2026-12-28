@@ -32,9 +32,16 @@ on:
 permissions:
   contents: read
 
+# Keep nightly measurements and explicit commit or branch requests independent.
 concurrency:
-  group: coverage-${{ github.ref }}
-  cancel-in-progress: false
+  group: >-
+    coverage-${{
+      (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main') && github.ref ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && !inputs.commit) &&
+        format('manual-{0}-{1}', github.ref, github.sha) ||
+      format('run-{0}-{1}', github.run_id, github.run_attempt)
+    }}
+  cancel-in-progress: true
 
 env:
   # What to measure: the input, else COVERAGE_BRANCH or the default branch for nightly, else the triggering commit.
