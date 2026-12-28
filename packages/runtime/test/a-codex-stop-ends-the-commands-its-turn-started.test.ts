@@ -850,7 +850,7 @@ const endingsOf = (events: readonly RuntimeEvent[]) =>
   )
 
 describe('F084 · `BackgroundTerminals.endTheseCommands`', () => {
-  it('says what a turn left running before it says that the turn ended', async () => {
+  it('says what a turn left running before it says the turn ended, also if closed then', async () => {
     const s = await aSession()
     const turn = await aTurnRuns(s, 'start the server')
     await aCommandStarts(s, turn, 'item_1', '101')
@@ -862,9 +862,11 @@ describe('F084 · `BackgroundTerminals.endTheseCommands`', () => {
     await vi.waitFor(() =>
       expect(s.server.count('thread/backgroundTerminals/list')).toBeGreaterThan(0),
     )
+    const closed = s.handle.close()
     answer()
-    await vi.waitFor(() => expect(endingsIn(s.events)).toHaveLength(1))
-
+    await closed
+    await s.consumer
+    expect(endingsIn(s.events)).toMatchObject([{ outcome: 'completed' }])
     // The app may close the program at a turn's end: by then it knows that a command runs.
     const said = s.events.flatMap((event) => {
       if (event.type === 'turn') return ['the turn ended']
