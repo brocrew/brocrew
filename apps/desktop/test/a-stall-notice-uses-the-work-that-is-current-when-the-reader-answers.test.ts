@@ -257,8 +257,13 @@ it('a failed window refresh is reported without rejecting the notice read', asyn
     })
     const reading = f.notices.sayWhatMoved('fictional-holder')
     await Promise.resolve()
+    const later = f.notices.tellWhoeverGaveTheWork('fictional-holder')
     f.answer(0)
-    await expect(Promise.resolve(reading)).resolves.toBeUndefined()
+    await waitFor(() => f.reads.length === 2, 'the next batch despite the failed refresh')
+    f.answer(1)
+    await expect(Promise.all([reading, later])).resolves.toEqual([undefined, undefined])
+    await f.parent.telling
+    expect(f.queued).toHaveBeenCalledTimes(1)
     expect(warning).toHaveBeenCalledWith(expect.stringContaining('Fictional window refresh failed'))
   } finally {
     await f.close()
