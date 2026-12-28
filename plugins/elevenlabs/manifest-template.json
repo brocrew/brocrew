@@ -290,7 +290,7 @@
       },
       {
         "id": "read-aloud-note",
-        "text": "What your agents say, and answers from agents with a voice here, go to ElevenLabs and use your credits. Your computer reads the others."
+        "text": "Agents with an ElevenLabs voice are spoken there, using your credits. Others are read by your computer, and nothing is sent."
       },
       {
         "id": "dictation-note",

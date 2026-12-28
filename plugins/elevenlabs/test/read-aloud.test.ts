@@ -67,9 +67,8 @@ it('offers reading aloud, with inputs no older app refuses and the sentence abou
     optional: true,
     inputs: [],
   })
-  expect(manifest.ui.texts.find(({ id }) => id === 'read-aloud-note')!.text).toMatch(
-    /agents with a voice here.*credits.*computer reads the others/,
-  )
+  const note = manifest.ui.texts.find(({ id }) => id === 'read-aloud-note')!.text
+  expect(note).toMatch(/your credits.*read by your computer, and nothing is sent/)
 })
 
 it('cuts a long text into parts that keep every word and no broken character', () => {
