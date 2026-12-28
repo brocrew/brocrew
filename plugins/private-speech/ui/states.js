@@ -43,7 +43,11 @@ export function shown({ speech, uses }, asking) {
   }
   if (asking && ['ready', 'stopped', 'damaged'].includes(speech.state))
     return {
-      says: ['Delete the download? Private Speech stops working until you download it again.'],
+      says: [
+        speech.state === 'ready'
+          ? 'Delete the download? Private Speech stops working until you download it again.'
+          : 'Delete the download?',
+      ],
       buttons: [
         [`Delete ${gb(speech.state === 'ready' ? speech.total : speech.done)} GB`, 'delete'],
         ['Cancel', 'keep'],

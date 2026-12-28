@@ -29,7 +29,9 @@ export function buildEngineProgram(work, out) {
   const source = path.join(work, 'llama.cpp')
   const build = path.join(work, 'build')
   const run = (command, args, cwd = work) => execFileSync(command, args, { cwd, stdio: 'inherit' })
-  fs.mkdirSync(source, { recursive: true })
+  // Fails on a folder used before, where changed sources could be left.
+  fs.mkdirSync(work, { recursive: true })
+  fs.mkdirSync(source)
   run('git', ['init', '--quiet'], source)
   const from = 'https://github.com/ggml-org/llama.cpp.git'
   run('git', ['fetch', '--quiet', '--depth', '1', from, LLAMA_COMMIT], source)

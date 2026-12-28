@@ -39,6 +39,11 @@ describe('the settings page', () => {
       ['Cancel', 'keep'],
     ])
   })
+  it('does not say that something stops which never worked', () => {
+    const asked = shown(view({ state: 'stopped', done: 0.9e9, lost: false }), true)
+    expect(asked.says).toEqual(['Delete the download?'])
+    expect(labels(asked)).toEqual(['Delete 0.9 GB', 'Cancel'])
+  })
   it('says how much room is missing', () => {
     const state = shown(view({ state: 'no-room', missing: 1.2e9 }), false)
     expect(state.says).toEqual(['Not enough disk space. Free up 1.2 GB.'])
