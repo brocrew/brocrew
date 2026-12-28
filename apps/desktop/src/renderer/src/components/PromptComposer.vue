@@ -215,6 +215,15 @@ function cancelVoice(): void {
 }
 const voiceError = voice.error
 const heardNothing = computed(() => voiceError.value === VOICE_ERRORS.empty)
+// The window around a box aside says so itself, and a recording without a word isn't worth keeping.
+watch(
+  () => props.aside && recording.value.failure === VOICE_ERRORS.empty,
+  (isEmpty) => {
+    if (!isEmpty) return
+    recording.value.discard()
+    voice.heardNothing()
+  },
+)
 const voiceSettingsPane = voice.settingsPane
 const blockedWords = computed(() => props.blocked[0]?.words ?? null)
 

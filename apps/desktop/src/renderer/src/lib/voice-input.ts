@@ -97,6 +97,11 @@ export function useVoiceInput(options: {
     level.value = 0
     void current.bridge.stop(current.id).catch(() => cancel())
   }
+  /** A recording was written down elsewhere, and no word was in it. */
+  function heardNothing(): void {
+    failure.value = 'empty'
+    phase.value = 'error'
+  }
   function dismiss(): void {
     failure.value = null
     if (phase.value === 'error') phase.value = 'idle'
@@ -131,6 +136,7 @@ export function useVoiceInput(options: {
     start,
     stop,
     cancel,
+    heardNothing,
     dismiss,
     openSettings,
   }
