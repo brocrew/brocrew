@@ -83,10 +83,8 @@ it('reads memory on arrival and focus while no conversation or graph is open', a
 
 it('counts memory samples over ten minutes of work notices and samples a drawer on opening', async () => {
   const bytes = 240 * 1024 ** 2
-  const ids = [
-    'fictional-source',
-    ...Array.from({ length: 5 }, (_, i) => `fictional-worker-${i}`),
-  ]
+  const workers = Array.from({ length: 5 }, (_, i) => `fictional-worker-${i}`)
+  const ids = ['fictional-source', ...workers]
   const rows = ids.map((sessionId) => ({
     ...openableRow('/fictional/work', 1),
     sessionId,
