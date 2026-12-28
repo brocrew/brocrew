@@ -1,5 +1,6 @@
 import { shallowReactive } from 'vue'
-import type { DictationClient, DictationPlugin } from '../../../shared/dictation'
+import type { DictationClient } from '../../../shared/dictation'
+import type { SpeechPlugin } from '../../../shared/speech-choice'
 import { VOICE_ERRORS } from '../../../shared/voice'
 
 /** What was said into one draft and is not its text yet. */
@@ -9,7 +10,7 @@ export interface KeptRecording {
   /** Why it is not text, in words for the person, or null. */
   readonly failure: string | null
   /** Has the plugin turn a recording into text, which then joins this draft. */
-  take(recording: Blob, plugin: DictationPlugin, client: DictationClient): void
+  take(recording: Blob, plugin: SpeechPlugin, client: DictationClient): void
   again(): void
   /** Forgets the recording, also one that is on its way. */
   discard(): void
@@ -17,7 +18,7 @@ export interface KeptRecording {
 
 interface Held {
   readonly recording: Blob
-  readonly plugin: DictationPlugin
+  readonly plugin: SpeechPlugin
   readonly client: DictationClient
   /** The try on its way, or null after one that failed. */
   readonly trying: string | null
@@ -31,7 +32,7 @@ interface Held {
  */
 export async function wordsSoFar(
   sound: ArrayBuffer,
-  plugin: DictationPlugin,
+  plugin: SpeechPlugin,
   client: DictationClient,
   signal: AbortSignal,
 ): Promise<string | null> {

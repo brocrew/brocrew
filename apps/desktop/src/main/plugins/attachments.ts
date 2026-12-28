@@ -45,12 +45,32 @@ function parsed(reply: {
   }
 }
 
+/** The same reply with these plugins off. A reply that names no plugin stays as it is. */
+function without(
+  silent: readonly string[],
+  reply: Omit<ManagedPluginAttachment, 'revision'>,
+): Omit<ManagedPluginAttachment, 'revision'> {
+  const { servers, plugins } = reply
+  if (!plugins || silent.length === 0) return reply
+  const heard = (id: string | undefined) => id === undefined || !silent.includes(id)
+  return {
+    servers: servers.filter((one) => heard(one.pluginId)),
+    plugins: {
+      ...plugins,
+      pending: plugins.pending.filter(heard),
+      none: [...new Set([...plugins.none, ...silent])],
+    },
+  }
+}
+
 /** One fresh source per runtime incarnation. The supervisor owns all broker and private authority. */
 export class WorkspacePluginAttachments {
   constructor(
     private readonly owner: Pick<PluginSupervisorAttachment, 'agentRoutes'> &
       Partial<Pick<PluginSupervisorAttachment, 'recordTrace'>>,
     private readonly workspaceId: string,
+    /** The plugins agents get nothing of, although they run. */
+    private readonly silent: () => readonly string[] = () => [],
   ) {}
   agent(
     occupied: readonly string[],
@@ -124,7 +144,7 @@ export class WorkspacePluginAttachments {
       },
       read: async () => {
         if (closed) throw new Error('Plugin unavailable. Try again.')
-        const attachment = parsed(await this.owner.agentRoutes(input))
+        const attachment = without(this.silent(), parsed(await this.owner.agentRoutes(input)))
         if (closed) throw new Error('Plugin unavailable. Try again.')
         return {
           revision: createHash('sha256').update(JSON.stringify(attachment)).digest('hex'),
