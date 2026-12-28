@@ -1,18 +1,25 @@
 import { z } from 'zod'
 import {
   type AConversation,
+  capped,
   type Exchange,
+  LAST_ANSWER_CHARACTERS,
   type Received,
   type ReceivedInATurn,
   TURNS_BACK_DEFAULT,
   TURNS_BACK_MAX,
   previewOf,
+  type TranscriptAnswer,
   type TranscriptTurn,
   WORDS_CAP,
   type WhoSentIt,
   type Words,
 } from '../../../shared/last-exchange'
-import { type AgentToolDefinition, toolArgumentsAtHandler } from '@brobot2/runtime'
+import {
+  type AgentToolAnswer,
+  type AgentToolDefinition,
+  toolArgumentsAtHandler,
+} from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
 import { type MadeByItsProfile } from '../work-records'
 import { type Caller } from '../conversation-caller'
@@ -391,6 +398,50 @@ export function createReadDocumentTool(
   }
 }
 
+/** The latest words it said, whole; past the limit they are cut here and whole in the temp file. */
+function lastAnswerAnswer(
+  read: Extract<TranscriptAnswer, { ok: true }>,
+  agent: string,
+  head: string,
+  named: (who: AConversation) => string,
+): AgentToolAnswer {
+  const { name, lastAnswer, lastExchange, readAt } = read
+  const received = lastExchange.received
+  const since =
+    lastAnswer == null || received === null || lastExchange.answer !== null
+      ? []
+      : [
+          `It has said nothing yet to the last message it received, from ${fromClause(received.from, named)}.`,
+        ]
+  const words = lastAnswer?.words ?? null
+  const text = words === null ? '' : wordsBlock(words)
+  const reply = (said: string): string =>
+    [
+      head,
+      lastAnswer == null
+        ? `${name} has said nothing yet.`
+        : `${name}'s latest words, ${clockTimeFrom(lastAnswer.at, readAt)}:\n${said}`,
+      ...since,
+    ].join('\n\n')
+  return answer(
+    {
+      outcome: 'ok',
+      agent,
+      name,
+      last_answer:
+        words === null
+          ? null
+          : wordsPayload('text' in words ? capped(words.text, LAST_ANSWER_CHARACTERS) : words),
+    },
+    reply(text),
+    text.length <= LAST_ANSWER_CHARACTERS
+      ? undefined
+      : reply(
+          `${text.slice(0, LAST_ANSWER_CHARACTERS)}\n(cut at ${String(LAST_ANSWER_CHARACTERS)} of ${String(text.length)} characters; the full reply has the rest)`,
+        ),
+  )
+}
+
 export function createReadTranscriptTool(
   host: Pick<
     AgentToolHost,
@@ -459,6 +510,15 @@ export function createReadTranscriptTool(
       if (kind !== undefined && kind !== 'received' && kind !== 'answers') {
         problems.push('kind, when given, must be one of received, answers')
       }
+      const lastAnswer = args.last_answer === true
+      if (
+        lastAnswer &&
+        Object.entries(args).some(
+          ([key, value]) => key !== 'agent' && key !== 'last_answer' && value !== undefined,
+        )
+      ) {
+        problems.push('last_answer goes with agent alone')
+      }
       if (problems.length > 0 || typeof agent !== 'string' || typeof turnsBack !== 'number') {
         return readerFieldRefusal('read_transcript', args, problems)!
       }
@@ -474,6 +534,7 @@ export function createReadTranscriptTool(
         ...(typeof before === 'number' ? { before } : {}),
         ...(about === undefined ? {} : { about }),
         ...(kind === 'received' || kind === 'answers' ? { kind } : {}),
+        ...(lastAnswer ? { lastAnswer } : {}),
       })
       if (!read.ok) {
         return refusalAnswer(
@@ -497,6 +558,7 @@ export function createReadTranscriptTool(
       const called = namedByItsWorkOnce(host)
       const named = (who: AConversation): string => called(who.conversation, who.about ?? null)
       const head = host.nameByItsWork(addressed)
+      if (lastAnswer) return lastAnswerAnswer(read, addressed, head, named)
       const whole = [
         head,
         filtered

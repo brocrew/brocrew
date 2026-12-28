@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { LAST_ANSWER_CHARACTERS } from '../src/shared/last-exchange'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { SHORT_REPLY_CHARACTERS } from '../src/main/runtime/tool-families/long-replies'
 import { answerOn } from './helpers/call-tool'
@@ -226,6 +227,43 @@ describe('read_transcript filters, and a long answer kept in a temp file', () =>
     const answer = await read({ from: 'a-person' })
     expect(answer.text).toContain('a person asks for the budget')
     expect(answer.text).not.toContain('Full reply:')
+  })
+
+  it('last_answer reads its latest words whole, in the reply itself, also after a new message', async () => {
+    const report = `${'The survey goes well. '.repeat(260)}Two halls are left.`
+    expect(report.length).toBeGreaterThan(SHORT_REPLY_CHARACTERS)
+    turn(AT + 5 * HOUR, { text: 'how far is the survey?' }, report)
+    const answer = await read({ last_answer: true })
+    expect(answer.text).toContain(report)
+    expect(fullReplyPath(answer.text)).toBeNull()
+    expect(answer.text).not.toContain('how far is the survey?')
+    expect(answer.text).not.toContain('said nothing')
+
+    write({ type: 'user_turn', text: 'and the chairs?' }, AT + 6 * HOUR)
+    const later = await read({ last_answer: true })
+    expect(later.text).toContain(report)
+    expect(later.text).toContain(
+      'It has said nothing yet to the last message it received, from a person.',
+    )
+  })
+
+  it('last_answer says where it cut a longer one, and the whole of it is in the file', async () => {
+    const report = `${'x'.repeat(LAST_ANSWER_CHARACTERS)}${' and more'.repeat(100)} and the end`
+    turn(AT + 5 * HOUR, { text: 'how far is the survey?' }, report)
+    const { text } = await read({ last_answer: true })
+    expect(text).toContain(
+      `(cut at ${String(LAST_ANSWER_CHARACTERS)} of ${String(report.length)} characters; the full reply has the rest)`,
+    )
+    expect(text).not.toContain('and the end')
+    expect(readFileSync(fullReplyPath(text)!, 'utf8')).toContain(report)
+  })
+
+  it('last_answer goes with no filter, and says so of a conversation that has said nothing', async () => {
+    const refused = await read({ last_answer: true, search: 'budget' })
+    expect(refused.structured).toMatchObject({ outcome: 'refused' })
+    expect(refused.text).toContain('last_answer goes with agent alone')
+    const silent = await read({ last_answer: true, agent: other })
+    expect(silent.text).toContain('has said nothing yet.')
   })
 
   it('a Claude reader and a Codex reader get the same words, short or long', async () => {

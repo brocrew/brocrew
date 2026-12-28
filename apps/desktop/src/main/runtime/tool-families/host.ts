@@ -186,6 +186,8 @@ export interface AgentToolHost {
   tookItsPlace(sessionId: string): string | null
   whyWhatIsHeldWaits(sessionId: string, itsStopIsSaid?: boolean): string | null
   profilesVisibleTo(after?: string): ProfileReading
+  /** The profile with this slug, or else each one whose agent goes by this name. */
+  profilesCalled(called: string): readonly string[]
   agentRecord(profile: string, by: Caller, me: string | null): AgentRecordReading
   replyToParent(
     input: {

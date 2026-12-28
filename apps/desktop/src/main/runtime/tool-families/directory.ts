@@ -15,7 +15,7 @@ import {
   toolArgumentsAtHandler,
 } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
-import { readDirectoryCursor } from '../agent-directory'
+import { CONVERSATIONS_LISTED, readDirectoryCursor } from '../agent-directory'
 import { type Caller } from '../conversation-caller'
 import { EVERY_AGENT_THIS_APP_HOLDS } from '../../../shared/capabilities'
 import { isPathSegment } from '../../../shared/profile-name'
@@ -408,7 +408,10 @@ function agentRecordPayload(record: AgentRecord): Readonly<Record<string, unknow
 }
 
 export function createListAgentsTool(
-  host: Pick<AgentToolHost, 'agentsVisibleTo' | 'archivedVisibleTo' | 'nameByItsWork'>,
+  host: Pick<
+    AgentToolHost,
+    'agentsVisibleTo' | 'archivedVisibleTo' | 'nameByItsWork' | 'profilesCalled'
+  >,
   by: Caller,
   me: string,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
@@ -420,7 +423,7 @@ export function createListAgentsTool(
     handlerOwnsMissingInput: true,
 
     description:
-      "List conversations, the most recently active first, a page at a time. Filter by profile and by last-active date. Each row: conversation <address> · <title>; its agent (the name a person gave it, and the profile slug give_work takes); its state — working, waiting on the person, waiting on another conversation's answer, owing an answer (and to whom), running in the background (and what), scheduled (and when it next wakes), waiting on work it gave, or idle; its provider, model and effort; and the labels and states of the tasks it holds. get_agent_status shows context, activity and task titles. archived: true lists archived conversations instead, each with when it was archived and by whom. An archived conversation can still be read. A message or a question starts it again and brings it back, as new work given to it brings it back into the person's lists. list_profiles names every agent. Being listed doesn't promise that a message will be taken: message_agent's answer says what happened. A row marked newly active was active since the previous page and may repeat.",
+      "List conversations, the most recently active first, a page at a time. Filter by agent and by last-active date. Each row: conversation <address> · <title>; its agent (the name a person gave it, and the profile slug give_work takes); its state — working, waiting on the person, waiting on another conversation's answer, owing an answer (and to whom), running in the background (and what), scheduled (and when it next wakes), waiting on work it gave, or idle; its provider, model and effort; and the labels and states of the tasks it holds. get_agent_status shows context, activity and task titles. archived: true lists archived conversations instead, each with when it was archived and by whom. An archived conversation can still be read. A message or a question starts it again and brings it back, as new work given to it brings it back into the person's lists. list_profiles names every agent. Being listed doesn't promise that a message will be taken: message_agent's answer says what happened. A row marked newly active was active since the previous page and may repeat.",
     input: agentToolInput(readerInputs.list_agents),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
@@ -429,11 +432,19 @@ export function createListAgentsTool(
         return (
           readerFieldRefusal('list_agents', args) ??
           readerFieldRefusal('list_agents', args, [
-            'use a profile slug, calendar dates in YYYY-MM-DD, and a cursor from list_agents',
+            `use an agent's name or profile slug, a limit from 1 to ${String(CONVERSATIONS_LISTED)}, calendar dates in YYYY-MM-DD, and a cursor from list_agents`,
           ])!
         )
       }
-      const filters = parsed.data
+      const asked = parsed.data
+      const profiles = asked.profile === undefined ? [] : host.profilesCalled(asked.profile)
+      if (profiles.length > 1) {
+        return readerFieldRefusal('list_agents', args, [
+          `profile: several agents go by that name; use one of ${profiles.join(', ')}`,
+        ])!
+      }
+      const [profile = asked.profile] = profiles
+      const filters = { ...asked, profile }
       const archivedOnly = filters.archived === true
       if (filters.from !== undefined && filters.to !== undefined && filters.from > filters.to) {
         return readerFieldRefusal('list_agents', args, ['from must be on or before to'])!

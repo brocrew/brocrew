@@ -26,10 +26,11 @@ import {
   type ConversationOnARecord,
   type WhoStartedIt,
 } from '../agent-records'
-import type {
-  AgentIdentity,
-  ProviderUsageReading,
-  UsageWindowSeen,
+import {
+  type AgentIdentity,
+  agentNamer,
+  type ProviderUsageReading,
+  type UsageWindowSeen,
 } from '../../../shared/runtime-ipc'
 import { kindOf, type ProfileExecutionRead } from '../../profile-execution-file'
 import type { RowsUnread } from '../../../shared/rows-unread'
@@ -292,6 +293,16 @@ export class AgentDirectoryReads {
       (reach === 'messaging' && this.host.itGaveItToAService(row, by)) ||
       reach === 'reading'
     return admitted ? owner : address
+  }
+
+  /** The profile with this slug, or else each one whose agent goes by this name. */
+  profilesCalled(called: string): readonly string[] {
+    if (this.deps.store.knowsProfile(called)) return [called]
+    const identities = this.deps.store.agentIdentities()
+    const nameOf = agentNamer(identities)
+    return identities
+      .map((one) => one.slug)
+      .filter((slug) => nameOf(slug).localeCompare(called, 'en', { sensitivity: 'base' }) === 0)
   }
 
   profilesVisibleTo(after = ''): ProfileReading {
