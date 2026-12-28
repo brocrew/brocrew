@@ -47,7 +47,8 @@ export async function downloadServer() {
     const until = faults.breakAfter ?? faults.hangAfter
     if (until === undefined || until >= rest.length) return res.end(rest)
     res.write(rest.subarray(0, until), () => {
-      if (faults.breakAfter !== undefined) res.destroy()
+      // A little later, so that what was sent has arrived, as on a real connection.
+      if (faults.breakAfter !== undefined) setTimeout(() => res.destroy(), 100)
     })
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -122,7 +123,9 @@ export async function plugin(options: Parameters<typeof startPrivateSpeech>[2] =
     freeBytes: () => 1e12,
     ...options,
   })
-  cleanup.push(() => running.close())
+  let closed: Promise<void> | undefined
+  const close = () => (closed ??= running.close())
+  cleanup.push(close)
   const at = `http://127.0.0.1:${(running.httpServer.address() as AddressInfo).port}`
   const headers = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }
   const send = (route: string, body: unknown, signal?: AbortSignal) =>
@@ -131,7 +134,7 @@ export async function plugin(options: Parameters<typeof startPrivateSpeech>[2] =
   return {
     folders,
     program,
-    close: () => running.close(),
+    close,
     /** An agent's side of the plugin. */
     agent: () =>
       connectClient(
