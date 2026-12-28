@@ -724,6 +724,8 @@ it('closes the launching sheet before the parent continues into the opened conve
       'Read this in the opened conversation.',
       'now',
       [],
+      undefined,
+      undefined,
     )
     await expect.poll(() => m.all('conversation-pane').length).toBe(1)
     expect(m.all('overlay-host')).toHaveLength(0)
