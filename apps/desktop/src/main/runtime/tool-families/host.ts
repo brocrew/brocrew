@@ -203,6 +203,7 @@ export interface AgentToolHost {
   ): Promise<{ board: PieceBoard; endedNotListed: Readonly<Record<string, number>> }>
   answersHeldFor(sessionId: string): ReadonlySet<string>
   pieceRecord(sessionId: string, spelled: string, selection?: TaskRecordSelection): PieceRecord
+  pieceRecordForRead(sessionId: string, spelled: string, selection?: TaskRecordSelection): Promise<PieceRecord>
   pieceIdForAddress(spelled: string): string | null
   listConversationTasks(input: ConversationTasksInput): ConversationTasksResult
   madeByItsProfile(sessionId: string): MadeByItsProfile
