@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm exec vitest run --project desktop apps/desktop/test/measure-launch-choices.test.ts' }, { do: 'pnpm exec vitest run packages/runtime/test/measure-codex-checks.test.ts' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/measure-slow-lists.dom.test.ts apps/desktop/test/dom/measure-running-picker.dom.test.ts', dom: 1 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm exec vitest run --project desktop apps/desktop/test/a-list-read-again-stays-usable.test.ts' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/a-start-while-the-lists-are-read-again.dom.test.ts', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: 'e650df4a662b46eba9e9dc16fde653760642cd18', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '6a8bad2480b44901aec905d8561547ea35feab88', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
