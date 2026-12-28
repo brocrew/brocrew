@@ -28,6 +28,8 @@ import { HELD_WHILE_AWAY } from '../lib/held-while-away'
 const props = defineProps<{
   mac: string
   connected: boolean
+  /** Not connected for so long that scanning again may be what helps. */
+  staysAway?: boolean
   coverageComplete: boolean
   minute: number
   waitingCount: number | null
@@ -229,7 +231,11 @@ defineExpose({ showConversation, screen })
       </button>
     </header>
     <p v-if="!connected" class="phone-stale" role="status">
-      Not connected. If this stays, press Show QR code on your computer and scan it.
+      {{
+        staysAway
+          ? 'Not connected. If this lasts, scan the QR code again from your computer.'
+          : 'Not connected. Trying again…'
+      }}
     </p>
     <div ref="pages" class="phone-pages">
       <section

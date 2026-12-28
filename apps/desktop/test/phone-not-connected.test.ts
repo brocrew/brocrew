@@ -3,7 +3,8 @@ import { expect, it } from 'vitest'
 import { oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
 import { askedOfAPerson, handover, routedProviderQuestion, SESSION } from './helpers/queue-fixtures'
 
-const NEXT_STEP = 'Not connected. If this stays, press Show QR code on your computer and scan it.'
+const TRYING = 'Not connected. Trying again…'
+const NEXT_STEP = 'Not connected. If this lasts, scan the QR code again from your computer.'
 
 const todo = routedProviderQuestion(
   askedOfAPerson({ requestId: 'req_fictional', askedBy: 'sess_fictional_asker' }),
@@ -24,7 +25,7 @@ async function selectedIn(phone: Page, box: string): Promise<string> {
 }
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1').each(['restarted', 'asleep'] as const)(
-  'with BroCrew %s the phone says what to do, and what was typed can still be copied but not sent',
+  'with BroCrew %s the phone says what to do once it stays away, and what was typed can still be copied but not sent',
   async (gone) => {
     const host = oneConversationHost(handover([]), 'fictional-not-connected')
     const queue = host.personsQueue()
@@ -37,6 +38,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1').each(['restarted', 'asleep'] a
       try {
         const phone = await browser.newPage({ viewport: { width: 390, height: 844 } })
         phone.setDefaultTimeout(8_000)
+        await phone.clock.install()
         await phone.goto(access.scanUrl)
         await phone.locator('[data-cy="waiting-todo-add-note-req_fictional"]').click()
         const note = '[data-cy="waiting-todo-note-req_fictional"]'
@@ -53,6 +55,16 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1').each(['restarted', 'asleep'] a
         })
         if (gone === 'restarted') await access.stop()
         else access.endLinks()
+        // A computer that is only gone for a moment asks nobody to scan again.
+        await phone.getByText(TRYING).waitFor()
+        await phone.clock.fastForward(15_000)
+        expect(await phone.getByText(NEXT_STEP).count()).toBe(0)
+        await phone.clock.fastForward(6_000)
+        await phone.getByText(NEXT_STEP).waitFor()
+        // Looked at again, it may be back at once, so the wait counts anew.
+        await phone.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        await phone.getByText(TRYING).waitFor()
+        await phone.clock.fastForward(21_000)
         await phone.getByText(NEXT_STEP).waitFor()
 
         expect(await selectedIn(phone, box)).toBe('Half a thought')
@@ -67,7 +79,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1').each(['restarted', 'asleep'] a
 
         access.wake()
         await phone.getByTitle('Computer · Connected', { exact: true }).waitFor()
-        expect(await phone.getByText(NEXT_STEP).count()).toBe(0)
+        expect(await phone.locator('.phone-stale').count()).toBe(0)
         expect(await phone.locator(note).inputValue()).toBe('Half a note')
       } finally {
         await browser.close()
