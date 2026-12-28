@@ -230,7 +230,8 @@ it('keeps the message box in sight under a long answer', async () => {
   )
   await expect.poll(() => m.all('assistant-answer').length).toBe(1)
   const popup = m.q('assistant').getBoundingClientRect()
-  expect(popup.top).toBeGreaterThanOrEqual(0)
+  expect(popup.top).toBeGreaterThanOrEqual(m.q('app-titlebar').getBoundingClientRect().bottom)
+  expect(popup.bottom).toBeLessThan(m.q('assistant-button').getBoundingClientRect().top)
   expect(box(m).getBoundingClientRect().bottom).toBeLessThan(popup.bottom)
   expect(m.q('assistant-heard').getBoundingClientRect().top).toBeGreaterThan(popup.top)
   const answer = m.q('assistant-answer')
@@ -333,11 +334,12 @@ it('keeps a notice in sight above it, also where it was moved by hand', async ()
 })
 
 it('stays whole in the window from every corner', async () => {
-  for (const place of ['0 0', '1 0', '0 1', '1 1']) {
+  for (const place of ['0 0', '1 0', '0 1', '1 1', '0 0.55', '0.5 0.5']) {
     localStorage.setItem('brobot2.assistantPlace', place)
     const { m } = await screen(820)
     await openIt(m)
-    const { left, top, right, bottom } = m.q('assistant').getBoundingClientRect()
+    const { left, top, right, bottom, width } = m.q('assistant').getBoundingClientRect()
+    expect(width, place).toBeCloseTo(380, 0)
     expect(Math.min(left, top), place).toBeGreaterThanOrEqual(0)
     expect(right, place).toBeLessThanOrEqual(820)
     expect(bottom, place).toBeLessThanOrEqual(800)

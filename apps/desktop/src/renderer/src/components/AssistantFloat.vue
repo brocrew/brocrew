@@ -120,13 +120,14 @@ function shutMicrophone(): void {
   if (look.value !== 'writing') box.value?.dropDictation()
 }
 
-async function close(): Promise<void> {
+async function close(event: MouseEvent | KeyboardEvent): Promise<void> {
   shutMicrophone()
   isOpen.value = false
   await nextTick()
   if (cameFrom?.isConnected && cameFrom !== document.body && cameFrom.checkVisibility())
     cameFrom.focus()
-  else button.value?.focus()
+  // A hand at the mouse needs no ring around the button.
+  else if (event.detail === 0) button.value?.focus()
 }
 
 /** It comes out of its button, wherever that stands. */
@@ -226,7 +227,7 @@ const chord = chordSaid(platformHere(), 'J')
       v-bind="grip"
       @pointerdown="press"
       @mousedown.prevent
-      @click="endsADrag($event) || endsAHold($event) || (isOpen ? close() : openUp())"
+      @click="endsADrag($event) || endsAHold($event) || (isOpen ? close($event) : openUp())"
     >
       <svg class="sign" viewBox="-28 -28 56 56" aria-hidden="true">
         <rect x="-3.6" y="-12.5" width="7.2" height="14.5" rx="3.6" />
@@ -421,9 +422,10 @@ const chord = chordSaid(platformHere(), 'J')
 .popup {
   position: fixed;
   display: flex;
-  width: 380px;
-  max-width: 100%;
-  max-height: calc(100% - 18px);
+  /* Never less for want of room on one side of the button: it opens to the other. */
+  width: min(380px, 100vw);
+  /* Clear of its button and of the title bar. */
+  max-height: calc(100% - 2 * 18px - var(--titlebar-h));
   box-sizing: border-box;
   flex-direction: column;
   flex-shrink: 0;
@@ -448,6 +450,8 @@ const chord = chordSaid(platformHere(), 'J')
 
 /* Lifted off a dark page, where a shadow alone doesn't show. */
 :root[data-content-scheme='dark'] .popup {
+  --panel-2: color-mix(in oklab, var(--panel), var(--assistant-rest) 18%);
+  --number: var(--assistant-rest-high);
   background: color-mix(in oklab, var(--panel), var(--assistant-rest) 10%);
 }
 
@@ -485,8 +489,8 @@ const chord = chordSaid(platformHere(), 'J')
 }
 
 .close .icon {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
 }
 
 .heard,
@@ -590,10 +594,19 @@ const chord = chordSaid(platformHere(), 'J')
   counter-increment: row;
 }
 
+/* What stands under a row's title is less than the title. */
+.answer :deep(ol > li:has(br)) {
+  color: var(--muted);
+}
+
+.answer :deep(ol > li strong) {
+  color: var(--text);
+}
+
 .answer :deep(ol > li)::before {
   position: absolute;
   left: 12px;
-  color: var(--assistant-rest);
+  color: var(--number, var(--assistant-rest));
   content: counter(row);
   font-weight: var(--fw-semibold);
 }
