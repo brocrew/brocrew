@@ -49,9 +49,11 @@ import {
   type CastReading,
 } from '../lib/working-together'
 import { useMinuteClock } from '../composables/useMinuteClock'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import AgentCard from './AgentCard.vue'
 import AllTasksDialog from './AllTasksDialog.vue'
 import ContextDialog from './ContextDialog.vue'
+import WorkingTogether from './WorkingTogether.vue'
 import OverlayHost from './OverlayHost.vue'
 import AgentState from './AgentState.vue'
 
@@ -64,8 +66,7 @@ import AgentState from './AgentState.vue'
  * from both in the same tick, because there is only one fact and this is the second place it is
  * read. See `lib/session-panel.ts` for why that matters more than it sounds.
  *
- * The identity and related conversations arrive through props. Work owns the list of agents
- * started here. This panel only needs parent navigation and incoming tasks.
+ * The identity and related conversations arrive through props.
  *
  * It is also strictly a way IN. Every row navigates and nothing else — no Allow, no Deny, no
  * answer field. Those live on the cards, under the disclosure rules 031/034 wrote for them, and a
@@ -119,6 +120,7 @@ const props = defineProps<{
 }>()
 
 const minute = useMinuteClock()
+const { goTo } = useWhoCalledWhom()
 
 /** What this conversation's provider declares for the card's doors; nothing without a conversation. */
 const capability = computed(() => {
@@ -241,7 +243,21 @@ const panel = computed(() => sessionPanel(props.state))
       @open-document="(resourceId) => emit('openDocument', resourceId)"
       @open-book="(profile) => emit('openBook', profile)"
       @compact-now="(intent) => emit('compactNow', intent)"
-    />
+    >
+      <!-- First, so nobody scrolls to see them. A press shows what that agent is doing, so its
+           conversation shows, whichever tab was open. -->
+      <template v-if="props.conversation" #agents>
+        <WorkingTogether
+          class="its-agents"
+          :reading="props.cast ?? null"
+          :conversation="props.conversation"
+          :identities="props.identities ?? null"
+          :can-open="props.canOpenConversation ?? false"
+          :capabilities="props.capabilities ?? null"
+          @open-conversation="(conversation) => goTo?.(conversation, 'conversation')"
+        />
+      </template>
+    </AgentCard>
     <OverlayHost
       v-if="agent.tasksDialogOpen.value"
       label="All tasks"
@@ -364,5 +380,9 @@ const panel = computed(() => sessionPanel(props.state))
      goes: without it, the invariant was a comment claiming `.drawer-body` never fires, with nothing
      making that so. */
   overflow: hidden;
+}
+
+.its-agents {
+  margin: 0 var(--space-5) var(--space-5);
 }
 </style>

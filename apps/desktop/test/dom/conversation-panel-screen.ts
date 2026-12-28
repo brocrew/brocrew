@@ -38,9 +38,9 @@ export function panelRead(count = 1) {
   return { ...read, conversation: 'fictional-source' }
 }
 
-export async function openWorkPanel(root: Component, withSecond = false) {
+export async function openAgentPanel(root: Component, withSecond = false) {
   const screen = await openPanel(root, withSecond)
-  await expect.poll(() => screen.all('drawer-tab-work').length).toBe(1)
-  screen.q('drawer-tab-work').click()
+  await expect.poll(() => screen.all('drawer-tab-open').length).toBe(1)
+  screen.q('drawer-tab-open').click()
   return screen
 }

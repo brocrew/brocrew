@@ -404,8 +404,6 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     await press(m, 'sess_arjun')
     screenFacts().update({ reading: readOf('sess_arjun', ID, ['sess_amara']) })
     await nextTick()
-    m.q('drawer-tab-work').click()
-    await nextTick()
     // A child opens its conversation.
     m.q('cast-children-strip')
       .querySelector<HTMLElement>('[role="button"][data-conversation="sess_amara"]')!

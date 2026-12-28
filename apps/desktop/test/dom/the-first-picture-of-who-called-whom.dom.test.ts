@@ -190,13 +190,11 @@ describe('§1 · the property — who started it, what it started, and what pass
     // whole `SessionDrawer`, so the bot is in this tree.
     const bot = m.q('session-bot')
     expect(bot.querySelector('[data-cy="session-bot-name"]')?.textContent?.trim()).toBe('BroBot')
-    expect(m.all('working-together')).toHaveLength(0)
     const up = m.q('panel-came-from')
     expect(bot.contains(up), 'the way up is still in the card’s header').toBe(false)
     expect(up.getBoundingClientRect().bottom).toBeLessThanOrEqual(bot.getBoundingClientRect().top)
     expect(up.closest('[data-cy="panel-body"]')).toBeNull()
-    await m.select('work')
-    expect(m.q('working-together').closest('[data-cy="session-work"]')).not.toBeNull()
+    expect(m.q('working-together').closest('[data-cy="panel-body"]')).not.toBeNull()
     // 🔴 **631 · the child is a TILE, addressed by its conversation** — the card and its name row
     // were replaced, the id and the name were not.
     expect(m.q('cast-tile-name-sess_pm').textContent?.trim()).toBe('Project manager')
@@ -255,7 +253,7 @@ describe('§1 · the property — who started it, what it started, and what pass
     expect(press).toEqual(['sess_busy', 'sess_busy', 'sess_busy'])
     // ⛔ …and no card opens under the strip: the panel is this agent's card alone.
     expect(m.drawer.host.querySelectorAll('.agent')).toHaveLength(0)
-    expect(m.drawer.all('session-bot')).toHaveLength(0)
+    expect(m.drawer.all('session-bot')).toHaveLength(1)
   })
 
   it('⚑ THE CONTROL — with nothing above the drawer to open one, a chip is not a control', async () => {
@@ -418,12 +416,8 @@ describe('§1 · the property — who started it, what it started, and what pass
     // The heading conveys work direction because both lists share row markup. On the agent
     // card, it is “Current task”.
     expect(m.q('cast-taken-heading').textContent?.trim()).toBe('Current task')
-    await m.select('work')
-    // ⛔ …and the empty child list still says what it is, rather than being hidden by the work.
-    expect(m.q('cast-children-empty').textContent).toContain('No conversations started')
-    expect(m.q('cast-children-empty').textContent).toContain(
-      'Conversations this agent starts appear here.',
-    )
+    // ⛔ …and an empty child list takes no room above it.
+    expect(m.all('working-together')).toHaveLength(0)
   })
 })
 
@@ -431,15 +425,9 @@ describe('§1 · the property — who started it, what it started, and what pass
 
 describe('§2 · the three empties, and none of them is “0 spawned”', () => {
   /** ⚑ **A complete, empty child list** — the only state that may draw the sentence. */
-  it('⚑ a complete empty list says No conversations started, and says it once', async () => {
+  it('⚑ a complete empty list takes no room on the panel', async () => {
     const m = await show({ read: answer() })
-    expect(m.q('cast-children-empty').textContent).toContain('No conversations started')
-    expect(m.q('cast-children-empty').textContent).toContain(
-      'Conversations this agent starts appear here.',
-    )
-    expect(m.all('cast-children-doubt')).toHaveLength(0)
-    expect(m.all('cast-children-short')).toHaveLength(0)
-    expect(m.q('working-together').textContent).not.toContain('0 spawned')
+    expect(m.all('working-together')).toHaveLength(0)
   })
 
   /**
@@ -452,7 +440,6 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
         children: walk<SpawnEdge>([], 'no-such-conversation'),
       }),
     })
-    expect(m.all('cast-children-empty')).toHaveLength(0)
     expect(m.q('cast-children-doubt').textContent).toContain('Conversation details unavailable')
     // ⚑ …and it is the LIST's doubt, not the read's: the round trip answered perfectly well.
     expect(m.all('cast-refusal')).toHaveLength(0)
@@ -467,7 +454,6 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
         children: walk([spawn()], 'every-conversation-this-one-spawned', { rowsUnread: 2 }),
       }),
     })
-    expect(m.all('cast-children-empty')).toHaveLength(0)
     expect(m.q('cast-children-short').textContent).toContain('Couldn’t read 2 rows')
     // 🔴 **631 · "still not empty" is measured on the STRIP now** — the child cards went and the
     // row of medium plates replaced them, so the one child the walk DID read is a tile rather than
@@ -499,9 +485,7 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
     expect(agentRows(m.q('cast-children-strip'))).toHaveLength(1)
     expect(m.q('cast-tile-name-sess_child').textContent?.trim()).toBe('worker')
     expect(given(m)).toHaveLength(1)
-    await m.select('open')
     expect(m.all('cast-taken-work')).toHaveLength(1)
-    await m.select('work')
     expect(m.all('cast-refusal')).toHaveLength(1)
     expect(m.q('cast-refusal').textContent).toContain("Couldn't refresh")
     // ⛔ **And not once per list** — three lists, one sentence. ⚠️ **Only the CHILD list's doubt is
@@ -511,7 +495,6 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
     expect(m.all('cast-children-doubt')).toHaveLength(0)
     // ⚑ **The kept moment is the read's OWN**, not the moment of the refusal.
     expect(m.q('cast-age').textContent).toContain('10m ago')
-    expect(m.all('cast-children-empty')).toHaveLength(0)
   })
 
   /**
@@ -526,7 +509,6 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
         children: walk<SpawnEdge>([], 'every-conversation-this-one-spawned', { rowsUnread: 3 }),
       }),
     })
-    expect(m.all('cast-children-empty')).toHaveLength(0)
     expect(m.q('cast-children-short').textContent).toContain('Couldn’t read 3 rows')
     expect(m.q('working-together').textContent).not.toContain('No conversations started')
   })
@@ -537,7 +519,6 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
    */
   it('⛔ a refused read holding no cards still never says No conversations started', async () => {
     const m = await show({ answered: false, read: answer() })
-    expect(m.all('cast-children-empty')).toHaveLength(0)
     // 🔴 **The positive control, and `631` had emptied it.** ⛔ With `cast-refusal` unrendered this
     // band draws NOTHING in this state — no strip, no task list, no empty sentence, no age — so the
     // line above was passing over a blank `<section>` rather than over a withheld claim.
@@ -549,7 +530,6 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
   it('⛔ nothing read yet draws one line and no list treatment at all', async () => {
     const m = await show({ read: null })
     expect(m.q('cast-not-read').textContent).toContain('Conversation details unavailable')
-    expect(m.all('cast-children-empty')).toHaveLength(0)
     expect(m.all('cast-children-doubt')).toHaveLength(0)
     expect(m.all('cast-root')).toHaveLength(0)
   })
@@ -563,8 +543,7 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
   it('⚑ a conversation nothing spawned draws no parent row, and never the removed sentence', async () => {
     const m = await show({ read: answer() })
     expect(m.all('cast-parent-empty'), 'the band stopped drawing the sentence').toHaveLength(0)
-    expect(m.q('working-together').textContent).not.toContain(NOBODY_IN_THIS_APP_SPAWNED_IT)
-    await m.select('open')
+    expect(m.host.textContent).not.toContain(NOBODY_IN_THIS_APP_SPAWNED_IT)
     expect(m.all('panel-came-from'), 'nothing spawned it, so no row is drawn').toHaveLength(0)
     m.unmount()
 
@@ -777,9 +756,7 @@ describe('§3 · four children, no fact about where any of them is, and the pres
       top('cast-taken-heading'),
     )
     expect(top('cast-taken-heading')).toBeLessThan(top('cast-taken'))
-    expect(m.all('cast-children-strip')).toHaveLength(0)
-    await m.select('work')
-    expect(top('work-search-open')).toBeLessThan(top('cast-children-strip'))
+    expect(top('cast-children-strip')).toBeLessThan(top('cast-taken-heading'))
     // Each descendant’s graph card draws its plate before the work given to it. The forest
     // piece is one line beneath its holder’s plate.
     const line = given(m)[0]!
