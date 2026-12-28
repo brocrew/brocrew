@@ -25,14 +25,16 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
   screenFacts().update({ railSays: data.rail(), pickModel: async () => null })
   const listeners = new Set<Parameters<RuntimeBridge['onProvidersChanged']>[0]>()
   let name = 'First connection name'
-  const read = vi.fn(async () => [{
-    id: 'fixture_connection',
-    provider: 'codex',
-    name,
-    authMethod: 'sign-in',
-    credentialSource: 'provider-sign-in',
-    enabled: true,
-  }])
+  const read = vi.fn(async () => [
+    {
+      id: 'fixture_connection',
+      provider: 'codex',
+      name,
+      authMethod: 'sign-in',
+      credentialSource: 'provider-sign-in',
+      enabled: true,
+    },
+  ])
   const client = {
     providerConnections: read,
     providerCatalogue: async () => PROVIDER_DESCRIPTORS,
@@ -49,11 +51,12 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
     },
   })
   const visible = ref(true)
+  const readers = ref(0)
   const m = mount(defineComponent({
     setup() {
       provide(CLIENT_PROVIDERS, client)
       return () => h('div', [
-        h(Reader),
+        Array.from({ length: readers.value }, (_, key) => h(Reader, { key })),
         visible.value
           ? h(WorkingTogether, {
               conversation: OWNER,
@@ -67,8 +70,13 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
     },
   }), {}, { width: 560, height: 700 })
 
-  await vi.waitFor(() => expect(m.q('held-connections').textContent).toBe(name))
   expect(m.all('model-picker')).toHaveLength(50)
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(listeners.size).toBe(1)
+  await vi.waitFor(() => expect(read).toHaveResolvedTimes(1))
+  readers.value = 1
+  await nextTick()
+  expect(m.q('held-connections').textContent).toBe(name)
   expect(read).toHaveBeenCalledTimes(1)
   expect(listeners.size).toBe(1)
 
@@ -84,6 +92,19 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
   await nextTick()
   expect(m.all('model-picker')).toHaveLength(50)
   expect(read).toHaveBeenCalledTimes(2)
+  const lastName = name
+  name = 'Connection name after retry'
+  read.mockRejectedValueOnce(new Error('Temporarily unavailable'))
+  for (const hear of listeners) hear({ what: 'connections', provider: 'codex', metadataOnly: true })
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3))
+  expect(m.q('held-connections').textContent).toBe(lastName)
+
+  readers.value = 4
+  await vi.waitFor(() =>
+    expect(m.all('held-connections').map((output) => output.textContent)).toEqual(Array(4).fill(name)),
+  )
+  expect(read).toHaveBeenCalledTimes(4)
+  expect(listeners.size).toBe(1)
   m.unmount()
   expect(listeners.size).toBe(0)
 })

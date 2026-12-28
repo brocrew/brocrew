@@ -37,6 +37,7 @@ function connectionReading(client: ClientProviderApi) {
       stopListening = client.onProvidersChanged((message) => {
         if (message.what !== 'connections') return
         asked++
+        answered = false
         void read()
       })
       void read()
