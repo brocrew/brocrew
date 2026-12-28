@@ -75,6 +75,25 @@ async function flush(machine: WorkReconciler) {
   for (let at = 0; at < 4; at++) await new Promise((resolve) => setImmediate(resolve))
 }
 
+function aCircleAcrossGroups() {
+  const f = fixture()
+  const held = deferred()
+  f.gate(held.promise)
+  const holders = Array.from({ length: 101 }, (_, at) => `holder-${at}`)
+  const rows: ReconciliationPiece[] = holders.map((holder, at) => ({
+    piece: `piece-${at}`, label: `W1.${at + 1}`, holder, giver: 'giver',
+    disposition: 'waiting', issue: null,
+    ...(at === 0 || at === 100 ? {
+      links: {
+        driving: false, waitsOnPiece: at === 0 ? 'piece-100' : 'piece-0',
+        line: { key: `wait-${at}`, at: 1 }, childKeyStem: `child-${at}:`,
+      },
+    } : {}),
+  }))
+  f.pieces(rows)
+  return { f, held, holders, rows }
+}
+
 describe('ordinary reconciliation with worker preparation', () => {
   it.each(['unavailable', 'moved'] as const)(
     'defers an %s preparation without reading or settling on main, then tells once',
@@ -109,30 +128,7 @@ describe('ordinary reconciliation with worker preparation', () => {
   )
 
   it('defers an incomplete full sweep without forgetting a standing circle', async () => {
-    const f = fixture()
-    const held = deferred()
-    f.gate(held.promise)
-    const holders = Array.from({ length: 101 }, (_, at) => `holder-${at}`)
-    f.pieces(
-      holders.map((holder, at) => ({
-        piece: `piece-${at}`,
-        label: `W1.${at + 1}`,
-        holder,
-        giver: 'giver',
-        disposition: 'waiting',
-        issue: null,
-        ...(at === 0 || at === 100
-          ? {
-              links: {
-                driving: false,
-                waitsOnPiece: at === 0 ? 'piece-100' : 'piece-0',
-                line: { key: `wait-${at}`, at: 1 },
-                childKeyStem: `child-${at}:`,
-              },
-            }
-          : {}),
-      })),
-    )
+    const { f, held } = aCircleAcrossGroups()
     let incomplete = false
     let mainReads = 0
     const machine = new WorkReconciler({
@@ -154,6 +150,44 @@ describe('ordinary reconciliation with worker preparation', () => {
       await machine.run()
       expect(mainReads).toBe(0)
       expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
+      expect(f.receipts).toEqual(before)
+    } finally {
+      machine.close()
+      held.resolve()
+    }
+  })
+
+  it('invalidates a standing circle when a read member changed its link during an incomplete sweep', async () => {
+    const { f, held, rows } = aCircleAcrossGroups()
+    let incomplete = false
+    const read: string[] = []
+    const machine = new WorkReconciler({
+      ...f.reads,
+      preparePieces: async (group) => () => {
+        if (incomplete && group.has('holder-100')) return undefined
+        read.push(...group)
+        return f.reads.pieces(group)
+      },
+      pieces: () => { throw new Error('a missing preparation must not read on main') },
+    })
+    try {
+      await flush(machine)
+      await flush(machine)
+      expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
+      expect(machine.howItStands('piece-100', 'wait-100')).toBe('standing')
+      const before = [...f.receipts]
+      rows[0] = {
+        ...rows[0]!,
+        links: { driving: false, line: { key: 'unrelated-wait', at: 200 }, childKeyStem: 'new-child:' },
+      }
+      f.pieces(rows)
+      incomplete = true
+      read.length = 0
+      await flush(machine)
+      expect(read).toContain('holder-0')
+      expect(read).not.toContain('holder-100')
+      expect(machine.howItStands('piece-0', 'wait-0')).toBe('broken')
+      expect(machine.howItStands('piece-100', 'wait-100')).toBe('broken')
       expect(f.receipts).toEqual(before)
     } finally {
       machine.close()

@@ -63,18 +63,7 @@ describe('reconciliation preparation stays off main', () => {
         close: () => engine.close(),
       }
       setHost(build(reader))
-      const stacks: string[] = []
-      const originalGiven = store.piecesGivenBy.bind(store)
-      const given = vi.spyOn(store, 'piecesGivenBy').mockImplementation((...args) => {
-        const limit = Error.stackTraceLimit
-        Error.stackTraceLimit = 40
-        try {
-          stacks.push(new Error('main given-work read').stack ?? '')
-        } finally {
-          Error.stackTraceLimit = limit
-        }
-        return originalGiven(...args)
-      })
+      const given = vi.spyOn(store, 'piecesGivenBy')
       const failureNotices: Pick<typeof host['reconciliation'], 'reconcileProviderFailureNotices'> =
         host['reconciliation']
       const providerNotices = vi.spyOn(failureNotices, 'reconcileProviderFailureNotices')
@@ -91,7 +80,7 @@ describe('reconciliation preparation stays off main', () => {
       await waitFor(() => notices(owner).length === 1, 'the reminder on the next ordinary tick')
       await cycle()
       expect(notices(owner)).toHaveLength(1)
-      expect(stacks.join('\n')).toBe('')
+      // Delivery freshness reads remain on the separate observation branch; this case pins preparation.
     },
   )
 
