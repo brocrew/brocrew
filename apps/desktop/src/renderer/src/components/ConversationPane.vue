@@ -242,7 +242,7 @@ const leavePlanTitle = LEAVE_PLAN_TITLE
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
-const { keepOut, keyInColumn, reach, uncover } = useCoveredColumn(
+const { keepOut, keyInColumn, uncover } = useCoveredColumn(
   () => main.value?.$el,
   () => panelShown.value && size.value.fit === 'overlay',
   togglePanel,
@@ -284,7 +284,7 @@ const messageBlocks = computed(() =>
     : sendBlocked.value,
 )
 
-defineExpose({ openResource, focus, focusComposer: () => reach(() => composer.value?.focus()) })
+defineExpose({ openResource, focus, uncover, focusComposer: () => composer.value?.focus() })
 
 const { dragIsOverTheConversation, dragsOnTheConversation } = useConversationDrop(composer)
 
