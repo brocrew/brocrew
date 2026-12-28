@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
+import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { answerOn } from './helpers/call-tool'
@@ -85,6 +86,47 @@ it.each(['board', 'piece', 'invalid wait'] as const)(
     } finally {
       for (const host of hosts) await host.closeAll()
       engine.close()
+      vi.restoreAllMocks()
+      f.close()
+    }
+  },
+)
+
+
+it.each(['given', 'board', 'piece'] as const)(
+  '%s leaves an unavailable worker read unavailable instead of folding on main',
+  async (read) => {
+    const f = filesLibraryFixture()
+    f.owner('fictional-giver')
+    const root = f.store.ensurePersonalRoot('fictional-giver', 1)
+    f.owner('fictional-holder')
+    const piece = { piece: 'fictional-child', parent: root.piece, givenBy: 'fictional-giver', title: 'Fictional child', brief: 'Return a fictional result.' }
+    f.store.recordGive(
+      { ...piece, owner: 'fictional-holder', number: 1, folder: null, inputs: [] },
+      1,
+      { ...piece, type: 'work_given', label: root.label + '.1' },
+      2,
+    )
+    const host = aLibraryHost(f.directory, {
+      store: f.store,
+      windowWriterStamp: windowWriterSampler(f.db, () => true),
+      afterFirstWindowLoad: new Promise<void>(() => {}),
+      windowReader: {
+        read: async () => { throw new WindowReadUnavailable('busy') },
+        close: async () => {},
+      },
+    })
+    try {
+      const folded = vi.spyOn(f.store, 'piecesGivenBy')
+      const answer = read === 'given'
+        ? host.openWorkGivenBy(['fictional-giver'])
+        : read === 'board'
+          ? host.listedBoard('fictional-giver', { listing: 'open', limit: 50 }, new Set())
+          : host.pieceRecordForRead('fictional-giver', root.label)
+      await expect(answer).rejects.toBeInstanceOf(WindowReadUnavailable)
+      expect(folded).not.toHaveBeenCalled()
+    } finally {
+      await host.closeAll()
       vi.restoreAllMocks()
       f.close()
     }
