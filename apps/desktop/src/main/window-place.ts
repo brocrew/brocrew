@@ -79,6 +79,10 @@ interface PlacedWindow {
   on(event: 'resized', listener: () => void): unknown
   on(event: 'moved', listener: () => void): unknown
   on(event: 'close', listener: () => void): unknown
+  on(event: 'maximize', listener: () => void): unknown
+  on(event: 'unmaximize', listener: () => void): unknown
+  on(event: 'enter-full-screen', listener: () => void): unknown
+  on(event: 'leave-full-screen', listener: () => void): unknown
 }
 
 interface ShownWindow {
@@ -145,6 +149,11 @@ export function windowPlace(
       window.on('resized', keep)
       window.on('moved', keep)
       window.on('close', keep)
+      // Filling a window on Windows sends neither of the first two.
+      window.on('maximize', keep)
+      window.on('unmaximize', keep)
+      window.on('enter-full-screen', keep)
+      window.on('leave-full-screen', keep)
     },
   }
 }

@@ -84,6 +84,27 @@ describe('a window comes back where it was', () => {
   })
 
   it.each([
+    ['maximized', 'maximize', 'unmaximize', ['maximize', 'show']],
+    ['fullscreen', 'enter-full-screen', 'leave-full-screen', ['show', 'full screen on']],
+  ] as const)('is %s, minimized and closed: it still knows', (filled, fills, empties, asked) => {
+    const window = aWindow({ x: 200, y: 60, width: 1100, height: 760 })
+    const place = () => windowPlace(workspace('home'), onScreens(SCREEN))
+    place().follow(window)
+    window.filled = filled
+    window.emit(fills)
+    window.minimized = true
+    window.emit('close')
+    expect(shown(place())).toEqual(asked)
+
+    const again = aWindow(window.bounds)
+    place().follow(again)
+    again.emit(empties)
+    again.minimized = true
+    again.emit('close')
+    expect(shown(place())).toEqual(['show'])
+  })
+
+  it.each([
     ['maximized', ['maximize', 'show']],
     ['fullscreen', ['show', 'full screen on']],
   ] as const)('comes back %s, and goes back to its own size from there', (filled, asked) => {
