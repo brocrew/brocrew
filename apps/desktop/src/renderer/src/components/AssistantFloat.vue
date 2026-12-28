@@ -42,6 +42,34 @@ const { place, grip, letBe, isMoving, endsADrag } = useDraggedPlace(
 )
 
 const hearing = computed(() => box.value?.hearing ?? null)
+/** It records already, and doesn't say so: the press can still become a click or a drag. */
+const isEarly = ref(false)
+const { isHeld, press, release, endsAHold } = useHoldToSpeak({
+  // The first word is often said with the press.
+  press() {
+    if (hearing.value?.active !== false) return
+    isEarly.value = true
+    void box.value?.dictateEarly(() => isEarly.value || isHeld.value)
+  },
+  noHold() {
+    if (isEarly.value) box.value?.cancelDictating()
+    isEarly.value = false
+  },
+  begin() {
+    isEarly.value = false
+    letBe()
+    void openUp().then(() => {
+      if (hearing.value?.ready && !box.value?.hearing.active) void box.value?.dictate()
+    })
+  },
+  end() {
+    // Let go before it listened: nothing was said yet.
+    if (hearing.value?.phase === 'listening') box.value?.stopDictating()
+    else shutMicrophone()
+  },
+  drop: shutMicrophone,
+})
+const phase = computed(() => (isEarly.value ? 'idle' : (hearing.value?.phase ?? 'idle')))
 const paths = useClientMessagePaths(() => props.assistant.sessionId.value)
 const {
   record,
@@ -57,9 +85,8 @@ const {
 type Look = 'rest' | 'opening' | 'listening' | 'writing' | 'working'
 const LOOK = { permission: 'opening', listening: 'listening', transcribing: 'writing' } as const
 const look = computed<Look>(() => {
-  const phase = hearing.value?.phase
-  if (phase === 'permission' || phase === 'listening' || phase === 'transcribing')
-    return LOOK[phase]
+  const now = phase.value
+  if (now === 'permission' || now === 'listening' || now === 'transcribing') return LOOK[now]
   return itsWork.value === null ? 'rest' : 'working'
 })
 const isHearing = computed(() => look.value !== 'rest' && look.value !== 'working')
@@ -137,20 +164,6 @@ function fromItsButton(): void {
   to.style.transformOrigin = `${x - to.offsetLeft}px ${y - to.offsetTop}px`
 }
 
-const { press, release, endsAHold } = useHoldToSpeak({
-  begin() {
-    letBe()
-    void openUp().then(() => {
-      if (hearing.value?.ready && hearing.value.phase !== 'listening') void box.value?.dictate()
-    })
-  },
-  end() {
-    // Let go before it listened: nothing was said yet.
-    if (hearing.value?.phase === 'listening') box.value?.stopDictating()
-    else shutMicrophone()
-  },
-  drop: shutMicrophone,
-})
 watch(isMoving, (moving) => moving && release())
 /** The microphone in the window is held the same way; a short press there starts and stops. */
 function pressIn(event: PointerEvent): void {
@@ -162,12 +175,7 @@ function clickIn(event: MouseEvent): void {
   event.preventDefault()
 }
 // Whoever speaks to it is heard now, not after what it was doing.
-watch(
-  () => hearing.value?.phase,
-  (phase) => {
-    if (phase === 'permission') void props.assistant.stop()
-  },
-)
+watch(isHearing, (now) => now && void props.assistant.stop())
 
 async function send(words: string): Promise<void> {
   draft.value = ''

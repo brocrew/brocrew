@@ -16,7 +16,7 @@ afterEach(() => {
 })
 
 /** The assistant's button with a microphone that says what the test tells it to. */
-function floating(dictation?: DictationClient) {
+function floating(dictation?: DictationClient, isAllowed?: boolean) {
   let end!: (result: VoiceResult) => void
   let news: ((state: VoiceState) => void) | undefined
   let id = ''
@@ -29,7 +29,8 @@ function floating(dictation?: DictationClient) {
     stop: vi.fn(async () => {}),
     cancel: vi.fn(async () => {}),
     openSettings: vi.fn(async () => {}),
-    onState(next) {
+    ...(isAllowed === undefined ? {} : { isAllowed: async () => isAllowed }),
+    onState(next: (state: VoiceState) => void) {
       news = next
       return () => {}
     },
@@ -199,6 +200,48 @@ it('is moved by a drag, which neither speaks nor opens it', async () => {
   expect(f.voice.start).not.toHaveBeenCalled()
   expect(f.isOpen()).toBe(false)
   await expect.poll(() => localStorage.getItem('brobot2.assistantPlace')).not.toBeNull()
+})
+
+it('records from the press, and says so once it is held', async () => {
+  const f = floating(undefined, true)
+  f.down()
+  await isSpokenTo(f)
+  await f.tell({ phase: 'listening', level: 0.8, heard: 'What' })
+  expect(f.look(), 'it can still become a click').toBe('rest')
+  expect(f.isOpen()).toBe(false)
+  expect(f.assistant.stop).not.toHaveBeenCalled()
+  await expect.poll(f.look).toBe('listening')
+  expect(f.m.q('assistant-heard').textContent).toContain('What')
+  expect(f.assistant.stop).toHaveBeenCalledOnce()
+  f.up()
+  await f.finish({ ok: true, text: 'What is on the menu?' })
+  expect(f.voice.start).toHaveBeenCalledOnce()
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('What is on the menu?')
+})
+
+it.each(['click', 'drag'])('forgets what it recorded when the press was a %s', async (what) => {
+  const f = floating(undefined, true)
+  f.down()
+  await isSpokenTo(f)
+  await f.tell({ phase: 'listening', heard: 'What' })
+  if (what === 'drag') f.move(-60)
+  else f.up()
+  await nextTick()
+  expect(f.voice.cancel).toHaveBeenCalledOnce()
+  expect(f.look()).toBe('rest')
+  expect(f.m.all('assistant-heard')).toHaveLength(0)
+  expect(f.assistant.stop).not.toHaveBeenCalled()
+  expect(f.assistant.send).not.toHaveBeenCalled()
+})
+
+it('asks for the microphone only for a real hold', async () => {
+  const f = floating(undefined, false)
+  await userEvent.click(f.button())
+  await new Promise((resolve) => setTimeout(resolve, 450))
+  expect(f.voice.start).not.toHaveBeenCalled()
+  f.down()
+  await isSpokenTo(f)
+  expect(f.look()).toBe('opening')
 })
 
 it('stays where it is while the hand that holds it moves, and still ends at letting go', async () => {

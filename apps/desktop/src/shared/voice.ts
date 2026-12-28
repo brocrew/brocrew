@@ -42,6 +42,8 @@ export interface VoiceBridge {
   stop(id: string): Promise<void>
   cancel(id: string): Promise<void>
   openSettings(pane: VoiceSettingsPane): Promise<void>
+  /** Whether the microphone would open without a question to the person; left out where it isn't known. */
+  isAllowed?(): Promise<boolean>
   onState(listener: (state: VoiceState) => void): () => void
 }
 export function isVoiceId(id: unknown): id is string {
