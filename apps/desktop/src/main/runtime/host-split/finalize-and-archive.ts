@@ -168,7 +168,7 @@ export class FinalizeAndArchive {
       if (!(error instanceof RecordWriteFailed)) throw error
     }
 
-    await this.host.settleTheNoticesFor(session)
+    void this.host.settleTheNoticesFor(session)
 
     // Whatever ended the stream, stop watching for silence in it — and let go. These two are the
     // steps that MUST happen: a session left in the map is one `closeAll()` will wait on forever,
