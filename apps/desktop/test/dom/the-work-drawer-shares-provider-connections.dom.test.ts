@@ -52,23 +52,28 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
   })
   const visible = ref(true)
   const readers = ref(0)
-  const m = mount(defineComponent({
-    setup() {
-      provide(CLIENT_PROVIDERS, client)
-      return () => h('div', [
-        Array.from({ length: readers.value }, (_, key) => h(Reader, { key })),
-        visible.value
-          ? h(WorkingTogether, {
-              conversation: OWNER,
-              reading: data.reading,
-              identities: data.identities,
-              canOpen: true,
-              capabilities: null,
-            })
-          : null,
-      ])
-    },
-  }), {}, { width: 560, height: 700 })
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, client)
+        return () =>
+          h('div', [
+            Array.from({ length: readers.value }, (_, key) => h(Reader, { key })),
+            visible.value
+              ? h(WorkingTogether, {
+                  conversation: OWNER,
+                  reading: data.reading,
+                  identities: data.identities,
+                  canOpen: true,
+                  capabilities: null,
+                })
+              : null,
+          ])
+      },
+    }),
+    {},
+    { width: 560, height: 700 },
+  )
 
   expect(m.all('model-picker')).toHaveLength(50)
   expect(read).toHaveBeenCalledTimes(1)
@@ -101,7 +106,9 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
 
   readers.value = 4
   await vi.waitFor(() =>
-    expect(m.all('held-connections').map((output) => output.textContent)).toEqual(Array(4).fill(name)),
+    expect(m.all('held-connections').map((output) => output.textContent)).toEqual(
+      Array(4).fill(name),
+    ),
   )
   expect(read).toHaveBeenCalledTimes(4)
   expect(listeners.size).toBe(1)
