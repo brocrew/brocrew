@@ -762,14 +762,14 @@ export function useRuntimeScreenReadings({
     const titlesHear = (listener: (message: RuntimeChangeMessage) => void) =>
       runtime().onChanged((message) => {
         savedTitles.heardChange(message.what)
+        if (message.stopped !== undefined && !appClosing.value) retireMemory(message.stopped)
         listener(message)
       })
     stopListening = whenTheWorldMoves(titlesHear, {
       'starred-conversations': () => void refreshConversationStars(),
       'scheduled-work': () => undefined,
       documents: () => void personDocuments.refresh(),
-      conversations: (message) => {
-        if (message.stopped !== undefined) retireMemory(message.stopped)
+      conversations: () => {
         void rail.value?.refreshResumable().then(lookOncePerAnswer)
         void library.value?.reread()
         void rereadTheCast()
