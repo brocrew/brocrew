@@ -37,11 +37,3 @@ export const HookDeclaration = z
       context.addIssue({ code: 'custom', message: 'Unsupported hook inputs' })
   })
 export type HookDeclaration = z.infer<typeof HookDeclaration>
-export function hookSupport(hook: HookDeclaration) {
-  // Recognition of a declaration never enables its transport or grants a capability.
-  return Object.freeze({
-    ...hook,
-    inputs: Object.freeze([...hook.inputs]),
-    supported: false as const,
-  })
-}

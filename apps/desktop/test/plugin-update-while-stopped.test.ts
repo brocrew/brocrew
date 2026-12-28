@@ -17,7 +17,7 @@ import {
   projection,
   reopenLifecycleFixture,
 } from './plugin-lifecycle-fixtures'
-import { catalogueBytes, hookOnlyFields, packageFixture } from './plugin-package-fixtures'
+import { catalogueBytes, packageFixture } from './plugin-package-fixtures'
 import { logInfo } from '../src/main/logging/log'
 
 vi.mock('../src/main/logging/log', async (original) => ({
@@ -52,8 +52,10 @@ async function installed(
         JSON.stringify({
           ...f.pkg.manifest,
           id,
-          ...hookOnlyFields(),
+          format: 2,
+          authors: ['brocrew'],
           executor: { kind: 'node', entry: f.pkg.manifest.server!.entry },
+          hooks: [],
           version,
         }),
       ),

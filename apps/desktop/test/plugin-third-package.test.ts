@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { createPluginNodeHost, type PluginNodeProcess } from '../src/main/plugins/node-host'
 import { createPluginToolBroker } from '../src/main/plugins/tool-broker'
+import { pluginBrokerBinding } from '../src/main/plugins/lifecycle/broker-binding'
 import { cleanupLifecycleFixtures, fixture } from './plugin-lifecycle-fixtures'
 import { manifestFor, packageFixture } from './plugin-package-fixtures'
 import { thirdPartyMcpSource } from './fixtures/third-party-mcp-source'
@@ -76,9 +77,8 @@ it.each([1, 2] as const)(
       expect(ready.serverPid).not.toBe(process.pid)
       const [view] = f.controller.agentAttachments(f.local.sink.workspaceId)
       expect(view?.installation.pluginId).toBe(manifest.id)
-      const entry = f.controller.contributions(f.handle, manifest.id)
-      expect(entry.contributions.configuration).toBeNull()
-      const binding = await entry.contributions.tools!(view!)
+      expect(view?.package.manifest.ui).toBeNull()
+      const binding = await pluginBrokerBinding(view!)
       broker = createPluginToolBroker({
         ...binding,
         binding: {

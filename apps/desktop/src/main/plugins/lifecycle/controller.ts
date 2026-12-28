@@ -11,7 +11,6 @@ import {
   pluginStartupStderr,
 } from '../startup-failure'
 import type { PluginStartupDiagnostic } from '../../../shared/plugin-settings'
-import { createContributionRegistry } from '../contributions'
 import { logInfo } from '../../logging/log'
 import { disclosureChanges, releaseDisclosure } from '../mutation-disclosure'
 import { pluginNodePolicy } from '../node-policy'
@@ -110,7 +109,6 @@ export class PluginLifecycleController {
   private retrying: Promise<void> | undefined
   private retryAt = 0
   private retryDelay = 5_000
-  private readonly registrations = createContributionRegistry()
   private readonly profiles: PluginProfiles
   private readonly preparation: MutationPreparation
   private readonly views: AgentViews
@@ -144,11 +142,9 @@ export class PluginLifecycleController {
       this.runs,
       this.blocks,
       this.startFailures,
-      this.registrations,
       this.admittedCatalogues,
       {
         workspace: (handle) => this.workspace(handle),
-        current: (id) => this.current(id),
         admitted: (handle, id, installId, observer) =>
           this.admitted(handle, id, installId, observer),
         admittedIn: (workspace, id, installId, read, observer) =>
@@ -212,7 +208,6 @@ export class PluginLifecycleController {
     )
   }
   private block(id: string): symbol {
-    this.registrations.revoke(id)
     this.profiles.abort(id)
     const token = Symbol()
     this.blocks.set(id, token)
@@ -439,7 +434,6 @@ export class PluginLifecycleController {
   async detach(handle: LifecycleWorkspace): Promise<void> {
     const workspace = this.workspace(handle)
     workspace.live = false
-    this.registrations.detach(workspace.sink.workspaceId)
     // The leaving workspace is told; its answers are a notice and never refuse the detach.
     const results = await Promise.allSettled(
       [...workspace.installs].map(([pluginId, installId]) =>
@@ -1248,9 +1242,6 @@ export class PluginLifecycleController {
   }
   agentAttachments(workspaceId: string) {
     return this.views.agentAttachments(workspaceId)
-  }
-  contributions(handle: LifecycleWorkspace, id: string, switchRevision = 0) {
-    return this.views.contributions(handle, id, switchRevision)
   }
   screen(handle: LifecycleWorkspace, id: string) {
     return this.views.screen(handle, id)

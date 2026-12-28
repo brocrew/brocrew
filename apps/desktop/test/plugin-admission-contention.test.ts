@@ -121,10 +121,11 @@ it.each(['writer-fence', 'sqlite-exclusive'] as const)(
   },
 )
 
-it('does not permanently revoke a contribution during another lifecycle writer lease', async () => {
+it('keeps the agent attachment current during another lifecycle writer lease', async () => {
   const f = await fixture()
   await f.controller.install(f.handle, 'chrome')
-  const entry = f.controller.contributions(f.handle, 'chrome')
+  const [view] = f.controller.agentAttachments(f.local.sink.workspaceId)
+  expect(view?.installation.pluginId).toBe('chrome')
   const entered = deferred<void>(),
     release = deferred<void>()
   const writer = f.state.withExclusive(async () => {
@@ -133,12 +134,12 @@ it('does not permanently revoke a contribution during another lifecycle writer l
   })
   await entered.promise
   try {
-    expect(entry.current()).toBe(true)
+    expect(view?.current()).toBe(true)
   } finally {
     release.resolve()
     await writer
   }
-  expect(entry.current()).toBe(true)
+  expect(view?.current()).toBe(true)
 })
 
 it('recovers once after host exit and stays usable during subsequent writer contention', async () => {
