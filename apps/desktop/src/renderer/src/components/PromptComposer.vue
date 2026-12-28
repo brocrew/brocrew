@@ -268,6 +268,15 @@ interface SendLatch {
 }
 
 const sending = shallowRef<SendLatch | null>(null)
+// A press that still waits for a file lapses when a card comes: writing goes on meanwhile, and the
+// file would send a sentence half written.
+watch(
+  () => props.state,
+  (state) => {
+    if (state === 'frozen' && sending.value?.chosen === null) sending.value = null
+  },
+  { flush: 'sync' },
+)
 
 function send(interrupting = false): Promise<void> {
   // Refused at once while a card waits: a press kept for a file still on its way would send later.
@@ -314,6 +323,7 @@ async function emitOnce(latch: SendLatch): Promise<void> {
   // Leave the words and chips in the box if the send cannot go through.
   if (
     !mounted ||
+    sending.value !== latch ||
     voiceActive.value ||
     latch.voiceVersion !== voice.version.value ||
     !canSend(text.value, props.state, blockedWords.value, staged.value.length)
