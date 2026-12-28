@@ -33,7 +33,7 @@ interface TeardownHost {
   runFinalize(session: HostedSession, ending: SessionEnding): Promise<void>
   deliver(session: HostedSession, event: RuntimeEvent): void
   stateMayHaveMoved(conversation: string): void
-  theWorldMoved(what: RuntimeChangeMessage['what']): void
+  theWorldMoved(what: RuntimeChangeMessage['what'], stopped?: string): void
   settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean>
 }
 
@@ -201,7 +201,7 @@ export class Teardown {
     }
     slot.phase = 'closing'
     this.host.stateMayHaveMoved(sessionId)
-    this.host.theWorldMoved('conversations')
+    this.host.theWorldMoved('conversations', sessionId)
     return (slot.session.closing ??= this.tearDown(
       slot.session,
       archiving || by !== THE_APP_ITSELF,

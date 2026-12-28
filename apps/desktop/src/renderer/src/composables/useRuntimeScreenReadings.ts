@@ -472,20 +472,15 @@ export function useRuntimeScreenReadings({
     })
   })
 
-  watch(cast.runningConversations, (running, before) => {
-    if (before === null || running === null) return
-    // The process sample can know about a start before the rail does. Retire only agents this
-    // list has actually seen leave, including from a sample that has yet to reach the window.
-    const ids = new Set(running.map((row) => row.sessionId))
+  function retireMemory(stopped: readonly string[]): void {
     const kept = cast.processMemory.value
     const measured = new Map(kept)
-    for (const { sessionId } of before) {
-      if (ids.has(sessionId)) continue
-      stoppedDuringSample?.add(sessionId)
-      measured.delete(sessionId)
+    for (const conversation of stopped) {
+      stoppedDuringSample?.add(conversation)
+      measured.delete(conversation)
     }
     if (measured.size !== kept.size) castFacts.update({ processMemory: measured })
-  })
+  }
 
   /**
    * Reads what no push carries (what each agent is doing, process memory) and retries
@@ -773,7 +768,8 @@ export function useRuntimeScreenReadings({
       'starred-conversations': () => void refreshConversationStars(),
       'scheduled-work': () => undefined,
       documents: () => void personDocuments.refresh(),
-      conversations: () => {
+      conversations: (message) => {
+        if (message.stopped !== undefined) retireMemory(message.stopped)
         void rail.value?.refreshResumable().then(lookOncePerAnswer)
         void library.value?.reread()
         void rereadTheCast()
