@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run typecheck' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/a-start-does-not-wait-for-the-one-before.dom.test.ts apps/desktop/test/dom/a-start-while-the-lists-are-read-again.dom.test.ts', dom: 1 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '833906488aa6ec466100ceb416442bd6dd70c91f', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: '440f20d768cb3a40a280160eafd257a995955c64', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
