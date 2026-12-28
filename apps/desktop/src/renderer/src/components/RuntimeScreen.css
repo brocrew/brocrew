@@ -74,7 +74,7 @@
   top: var(--titlebar-h);
   right: 0;
   /* Over the messages; what stands between them and the message box can be pressed. */
-  bottom: anchor(--messages bottom, anchor(--composer top, 0px));
+  bottom: var(--notices-held-at, anchor(--messages bottom, anchor(--composer top, 0px)));
   z-index: 100;
   display: flex;
   width: calc(300px + 2 * var(--space-9));
@@ -86,4 +86,10 @@
   gap: var(--space-4);
   overflow-y: auto;
   pointer-events: none;
+}
+
+/* Also over an assistant that was dragged to where they stand. */
+.notice-region > .toast-stack {
+  position: relative;
+  z-index: 1;
 }

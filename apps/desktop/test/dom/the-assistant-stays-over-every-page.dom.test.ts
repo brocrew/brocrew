@@ -3,6 +3,7 @@ import {
   installRuntimeScreenFixture,
   runtime,
   sessions,
+  walk,
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -11,6 +12,7 @@ import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
 import { waitingCardReaders } from './a-waiting-page-with-every-card'
 import { META, mount, permission, windowCleanup, type Mounted } from './harness'
+import { standInForMainsCount } from './mains-waiting-count'
 import { settleFrames as settle } from './settle-dom'
 
 const { default: RuntimeScreen } =
@@ -25,12 +27,16 @@ afterEach(async () => {
 
 const HERE = 'fictional-market'
 
-async function screen(width = 1200, asks = true): Promise<Mounted> {
+async function screen(
+  width = 1200,
+  asks = true,
+  readers: Partial<ReturnType<typeof waitingCardReaders>> = waitingCardReaders(),
+): Promise<Mounted> {
   await page.viewport(width, 800)
-  const readers = waitingCardReaders()
   Object.assign(window.api.runtime, { ...readers })
-  runtime.questionsForAPerson.mockImplementation(readers.questionsForAPerson as never)
-  runtime.decisionsForAPerson.mockImplementation(readers.decisionsForAPerson as never)
+  const none = async () => walk()
+  runtime.questionsForAPerson.mockImplementation((readers.questionsForAPerson ?? none) as never)
+  runtime.decisionsForAPerson.mockImplementation((readers.decisionsForAPerson ?? none) as never)
   runtime.attachOpen.mockResolvedValueOnce([
     {
       ...META,
@@ -109,6 +115,66 @@ it('stays while pages change, with the keyboard in it after each it opens', asyn
   await userEvent.click(second)
   await expect.poll(() => runtime.look.mock.calls.length).toBe(1)
   await expect.poll(() => m.q('assistant-said').textContent).toContain(`Opened ${name}.`)
+  await settle()
+  expect(document.activeElement).toBe(box(m))
+})
+
+it('says that nothing waits only once the page of Waiting on you would', async () => {
+  const main = standInForMainsCount(0)
+  runtime.decisionsForAPerson.mockResolvedValue(walk())
+  let answer!: (read: ReturnType<typeof walk>) => void
+  runtime.questionsForAPerson.mockReturnValue(new Promise((done) => (answer = done)))
+  const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
+  await expect.poll(() => m.all('assistant-pill').length).toBe(1)
+  await ask(m, 'Who needs me?')
+  expect(m.q('assistant-said').textContent).toContain('Still reading')
+
+  answer(walk())
+  main.push(1)
+  await settle()
+  await ask(m, 'Who needs me?')
+  expect(m.q('assistant-said').textContent).toContain('Still reading')
+  main.push(0)
+  await settle()
+  await ask(m, 'Who needs me?')
+  expect(m.q('assistant-said').textContent).toContain('Nothing needs you.')
+})
+
+it('keeps a notice in sight above it, also under the pointer and moved by hand', async () => {
+  const m = await screen()
+  await userEvent.hover(m.q('assistant-pill'))
+  await settle()
+  useOverlays().notify('Couldn’t reach that question.')
+  await settle()
+  const [over] = m.all('toast')
+  expect(over!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    m.q('assistant').getBoundingClientRect().top,
+  )
+  localStorage.setItem('brobot2.assistantPlace', '1 1')
+  m.unmount()
+  const again = await screen()
+  const toast = again.all('toast')[0]!.getBoundingClientRect()
+  const hit = document.elementFromPoint(toast.right - 20, toast.top + toast.height / 2)
+  expect(hit?.closest('[data-cy="toast"]')).not.toBeNull()
+})
+
+it('does not say that it opened a card it could not reach', async () => {
+  const { questionsForAPerson } = waitingCardReaders()
+  const m = await screen(1200, false, { questionsForAPerson })
+  await ask(m, 'Who needs me?')
+  await ask(m, 'Open the first')
+  await expect.poll(() => m.all('toast')[0]?.textContent).toContain('Couldn')
+  expect(m.q('assistant-said').textContent).not.toContain('Opened')
+})
+
+it('closes a sheet before it opens something behind it', async () => {
+  const m = await screen()
+  await ask(m, 'Who needs me?')
+  useOverlays().open({ kind: 'newAgent' })
+  await settle()
+  await ask(m, 'Open the first')
+  await expect.poll(() => m.q('assistant-said').textContent).toContain('Opened')
+  expect(useOverlays().overlay.value).toBeNull()
   await settle()
   expect(document.activeElement).toBe(box(m))
 })

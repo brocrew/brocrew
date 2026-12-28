@@ -4,6 +4,7 @@ import { useDraggedPlace } from '../composables/useDraggedPlace'
 import { assistantRequest } from '../lib/assistant-requests'
 import { chordHeld, chordSaid, platformHere } from '../lib/this-computer'
 import type { WaitingLine } from '../lib/waiting-lines'
+import { leaveEverySheet } from './OverlayHost.vue'
 import PromptComposer from './PromptComposer.vue'
 
 /**
@@ -50,10 +51,16 @@ function whoNeedsMe(): void {
 async function openLine(line: WaitingLine): Promise<void> {
   if (!props.waiting.some((one) => one.key === line.key))
     said.value = { words: `${line.name}’s request has ended.`, listAgain: true }
-  else if (await props.open(line)) said.value = { words: `Opened ${line.name}.`, listAgain: true }
-  // The page it opened may have moved the keyboard; what is typed next belongs in here.
+  else if (!(await leaveEverySheet())) said.value = { words: 'Close what is open in front first.' }
+  else {
+    box.value?.focus()
+    if (await props.open(line)) said.value = { words: `Opened ${line.name}.`, listAgain: true }
+  }
+  // The page it opened may have moved the keyboard; what is typed next belongs in here. Whoever has
+  // gone on to a field there meanwhile is left in it.
   await nextTick()
-  box.value?.focus()
+  const on = document.activeElement
+  if (!on?.matches('input, textarea') || root.value?.contains(on)) box.value?.focus()
 }
 
 async function ask(text: string): Promise<void> {
@@ -111,25 +118,31 @@ const style = computed(() => {
   // Put somewhere by hand, it would get shorter at both ends.
   const tall = place.value ? height.value : (held?.reach ?? 0)
   return {
-    ...(place.value ?? (held && { bottom: `${held.bottom}px` })),
+    ...place.value,
     ...(held && isOpen.value && { minHeight: `${tall}px` }),
   }
 })
 
 let measured: ResizeObserver | null = null
 const ROOM = '--assistant-room'
+const HELD_AT = '--notices-held-at'
 onMounted(() => {
   window.addEventListener('keydown', onKey)
   measured = new ResizeObserver(() => (height.value = root.value?.offsetHeight ?? 0))
   measured.observe(root.value!)
-  watchEffect(() =>
-    document.documentElement.style.setProperty(ROOM, `${place.value ? 0 : height.value}px`),
-  )
+  const page = document.documentElement.style
+  watchEffect(() => page.setProperty(ROOM, `${place.value ? 0 : height.value}px`))
+  // The whole column is held, so that a notice still stacks above it.
+  watchEffect(() => {
+    const held = place.value ? null : underThePointer.value
+    if (held) page.setProperty(HELD_AT, `calc(${held.bottom}px - var(--space-9))`)
+    else page.removeProperty(HELD_AT)
+  })
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   measured?.disconnect()
-  document.documentElement.style.removeProperty(ROOM)
+  for (const one of [ROOM, HELD_AT]) document.documentElement.style.removeProperty(one)
 })
 
 const more = computed(() => (list.value ? list.value.total - list.value.lines.length : 0))
@@ -141,7 +154,7 @@ const chord = chordSaid(platformHere(), 'J')
   <section
     ref="root"
     class="assistant"
-    :class="{ open: isOpen, 'by-hand': place, held: underThePointer && !place }"
+    :class="{ open: isOpen, 'by-hand': place }"
     :style="style"
     aria-label="Assistant"
     data-cy="assistant"
@@ -225,12 +238,6 @@ const chord = chordSaid(platformHere(), 'J')
 
 .assistant.open {
   width: 300px;
-}
-
-/* Where it stood in the column when the pointer came. */
-.assistant.held {
-  position: fixed;
-  right: var(--space-9);
 }
 
 /* A share of the room left, across and down: whole in the window, whatever its size. */

@@ -31,7 +31,12 @@ import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import ScheduledPage from './ScheduledPage.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
-import { COULD_NOT_READ_ALL, waitingLines, type WaitingLine } from '../lib/waiting-lines'
+import {
+  COULD_NOT_READ_ALL,
+  STILL_READING,
+  waitingLines,
+  type WaitingLine,
+} from '../lib/waiting-lines'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
@@ -431,14 +436,19 @@ const waiting = computed(() =>
   waitingLines(persons, agentStore.identities.value, waitingHere.value, agentHeadingFor),
 )
 
+const waitingMayBeShort = computed(() => {
+  if (persons.looked.value && homeNeedsYou.value.quiet) return null
+  return persons.looked.value && homeNeedsYou.value.unread ? COULD_NOT_READ_ALL : STILL_READING
+})
+
 async function openWaiting({ opens }: WaitingLine): Promise<boolean> {
   if ('settingsOf' in opens) {
     openProfile(opens.settingsOf, 'settings')
     return true
   }
   const { sessionId, requestId } = opens
-  if (requestId === undefined) await goToTheWork(sessionId)
-  else await goToCard(sessionId, { kind: 'question', requestId })
+  if (requestId !== undefined) return goToCard(sessionId, { kind: 'question', requestId })
+  await goToTheWork(sessionId)
   return onScreenNow.value === sessionId
 }
 
@@ -843,11 +853,7 @@ onUnmounted(() => {
 
       <div class="notice-region">
         <ToastStack :notice="notice" />
-        <AssistantFloat
-          :waiting="waiting"
-          :short="homeNeedsYou.unread ? COULD_NOT_READ_ALL : null"
-          :open="openWaiting"
-        />
+        <AssistantFloat :waiting="waiting" :short="waitingMayBeShort" :open="openWaiting" />
       </div>
       <!-- Every open popup is drawn here, newest last. -->
       <div ref="overlayLayer" class="overlay-layer" data-cy="overlay-layer"></div>

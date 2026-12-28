@@ -45,9 +45,13 @@ function float(lines: readonly WaitingLine[], short: string | null = null) {
           h('div', { class: 'approval', style: 'position: fixed; inset: 200px auto auto 300px' }, [
             h('button', { style: 'width: 260px; height: 160px', onClick: approve }, 'Approve'),
           ]),
-        h('div', { style: `position: fixed; right: 18px; bottom: ${bottom.value}px` }, [
-          h(AssistantFloat, { waiting: waiting.value, short, open }),
-        ]),
+        h(
+          'div',
+          {
+            style: `position: fixed; right: 18px; bottom: calc(var(--notices-held-at, ${bottom.value - 18}px) + 18px)`,
+          },
+          [h(AssistantFloat, { waiting: waiting.value, short, open })],
+        ),
       ]),
   )
   return { m: mount(App, {}), waiting, open, approve, approval, bottom }
@@ -169,6 +173,28 @@ it('says that nothing waits only where everything was read', async () => {
   const short = float([], 'Not everything was read.')
   await ask(short.m, 'Who needs me?')
   expect(said(short.m)).toBe('Not everything was read.')
+})
+
+it('leaves whoever has gone on to a field of the page there', async () => {
+  const { m, open } = float([IDA])
+  let opened!: (did: boolean) => void
+  open.mockReturnValue(new Promise((done) => (opened = done)))
+  await ask(m, 'Who needs me?')
+  await userEvent.click(m.q('assistant-lines').querySelector('button')!)
+  expect(document.activeElement).toBe(box(m))
+  await userEvent.click(m.q('field'))
+  opened(true)
+  await expect.poll(() => said(m)).toContain('Opened Ida.')
+  await settle()
+  expect(document.activeElement).toBe(m.q('field'))
+})
+
+it('does not say that it opened what it could not reach', async () => {
+  const { m, open } = float([IDA])
+  open.mockResolvedValue(false)
+  await ask(m, 'Who needs me?')
+  await ask(m, 'Open the first')
+  expect(said(m)).toBe('1 waiting')
 })
 
 it('leaves in the box what it does not know', async () => {

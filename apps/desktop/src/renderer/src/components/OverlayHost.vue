@@ -1,5 +1,13 @@
 <script lang="ts">
-import { computed, provide, ref, type ComputedRef, type InjectionKey, type Ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  provide,
+  ref,
+  type ComputedRef,
+  type InjectionKey,
+  type Ref,
+} from 'vue'
 
 /**
  * The hosts on screen, in the order they opened; their count is the modal depth. Two can be up at
@@ -33,6 +41,16 @@ function onTop(element: HTMLElement): boolean {
   )
 }
 
+/** Each open host's own way to close, oldest first. */
+const closers: (() => void)[] = []
+
+/** Closes what is open in front, as its ✕ would. False where something stays open. */
+export async function leaveEverySheet(): Promise<boolean> {
+  for (const close of [...closers].reverse()) close()
+  await nextTick()
+  return layers.value.length === 0
+}
+
 /** ⛔ Whether ANY modal dialog is up — every one in this app is an `OverlayHost` (249). */
 export function useModalDepth(): ComputedRef<number> {
   return computed(() => layers.value.length)
@@ -40,7 +58,7 @@ export function useModalDepth(): ComputedRef<number> {
 </script>
 
 <script setup lang="ts">
-import { inject, nextTick, onMounted, onUnmounted, ref as aRef, watch } from 'vue'
+import { inject, onMounted, onUnmounted, ref as aRef, watch } from 'vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { TAB_STOPS, isLaidOut, tabStopsIn } from '../lib/tab-stops'
 import PersonsQueue from './PersonsQueue.vue'
@@ -174,14 +192,18 @@ watch(
  * Registered here, the first `.render.test.ts` that opens an overlay finds a component instead of a
  * `ReferenceError`. The `onUnmounted` below is its pair, and now both ends run in the same phase.
  */
+const close = (): void => emit('close')
+
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  closers.push(close)
   layer = panel.value
   if (layer) layers.value.push(layer)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
+  closers.splice(closers.indexOf(close), 1)
   // `layer` rather than `panel`: the template ref is already cleared by the time this runs.
   const at = layer ? layers.value.indexOf(layer) : -1
   if (at >= 0) layers.value.splice(at, 1)
