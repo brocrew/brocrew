@@ -2,7 +2,7 @@ import { ORDINALS } from './persons-queue-rows'
 
 /** What the assistant was asked for; `null` for anything it doesn't know. */
 export type AssistantRequest =
-  | { readonly is: 'who-needs-me' }
+  | { readonly is: 'who-needs-me' | 'settings' }
   | { readonly is: 'open' | 'pick' | 'stop-number'; readonly number: number }
   /** `name` is an agent's own name where one is known by it, else what was said. */
   | { readonly is: 'stop'; readonly name: string }
@@ -65,6 +65,7 @@ export const isNamed = (name: string, asked: string): boolean => plain(name) ===
 export function assistantRequest(text: string, names: readonly string[]): AssistantRequest {
   const words = plain(text).replace(/^please | please$/g, '')
   if (WHO.test(words)) return { is: 'who-needs-me' }
+  if (/^(open )?(the )?settings$/.test(words)) return { is: 'settings' }
   const [first = ''] = words.split(' ', 1)
   const after = words.slice(first.length + 1)
   // Where the words after the first one begin, in the text as it was written.

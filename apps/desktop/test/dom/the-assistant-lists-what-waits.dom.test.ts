@@ -435,27 +435,95 @@ async function speak(m: Mounted, words: string): Promise<void> {
   if (m.all('assistant-pill').length > 0) await userEvent.click(m.q('assistant-pill'))
   heard.words = words
   await userEvent.click(m.q('voice-mic'))
-  await expect.poll(() => box(m).value).toContain(words)
+  await settle()
 }
 
-it('marks as dictated what was spoken, also in part or corrected, until the box is empty', async () => {
-  const { m, acts } = float([], null, [NORA[0]!])
-  await speak(m, 'Tell Nora')
-  await userEvent.fill(box(m), 'Tell Nora we take nine')
-  await userEvent.click(m.q('send-prompt'))
-  await settle()
-  expect(acts.tell).toHaveBeenLastCalledWith('Canal', 'we take nine', true)
+it('carries out what is spoken without a press on Send, and says what it did', async () => {
+  const { m, acts, open } = float([IDA, EMIL], null, [NORA[0]!])
+  await speak(m, 'Who needs me')
+  expect(said(m)).toBe('2 waiting')
+  await speak(m, 'Open the second')
+  expect(open).toHaveBeenLastCalledWith(EMIL)
+  await speak(m, 'Tell Nora we take nine')
+  expect(acts.tell.mock.calls).toEqual([['Canal', 'we take nine', true]])
+  expect(said(m)).toBe('Sent to Nora.')
+  await speak(m, 'Answer yes')
+  expect(acts.answer.mock.calls).toEqual([['yes', true]])
+  await speak(m, 'Stop Nora')
+  expect(acts.stop.mock.calls).toEqual([['Canal']])
+  expect(box(m).value).toBe('')
+  await speak(m, 'Settings')
+  expect(said(m)).toBe('There’s nothing to set yet.')
+})
 
+it.each([
+  'Tell nor we take nine',
+  'Tell Nora',
+  'Stop nor',
+  'Stop Nora and then the others',
+  'Nora stop',
+  'I wonder who needs me',
+])('does nothing for “%s”, and leaves the words to be corrected', async (words) => {
+  const { m, acts } = float([], null, [NORA[0]!, agent('Emil', 'Shop')])
+  await speak(m, words)
+  for (const act of [acts.tell, acts.stop, acts.answer]) expect(act).not.toHaveBeenCalled()
+  expect(box(m).value).toBe(words)
+  expect(said(m)).not.toBe('')
+})
+
+it('takes what is said next as the rest of a request, or as a new one', async () => {
+  const { m, acts } = float([], null, [NORA[0]!, agent('Emil', 'Shop')])
+  await speak(m, 'Tell Nora')
+  expect(said(m)).toBe('Tell Nora what?')
+  await speak(m, 'stop ordering')
+  expect(acts.tell).toHaveBeenLastCalledWith('Canal', 'stop ordering', true)
+  expect(acts.stop).not.toHaveBeenCalled()
+
+  await speak(m, 'Tell nor yes')
+  await speak(m, 'Tell Nora yes')
+  expect(acts.tell).toHaveBeenLastCalledWith('Canal', 'yes', true)
+  expect(box(m).value).toBe('')
+
+  // What couldn't go never takes the next request along as words.
+  acts.tell.mockClear()
+  acts.tell.mockResolvedValue('waits-for-you')
+  await speak(m, 'Tell Nora yes')
+  await speak(m, 'Stop Emil')
+  expect(acts.stop.mock.calls).toEqual([['Shop']])
+  expect(acts.tell).toHaveBeenCalledOnce()
+  expect(box(m).value).toBe('Tell Nora yes')
+
+  // Nor what someone has typed and not sent.
+  await userEvent.fill(box(m), 'Tell Nora we take')
+  await speak(m, 'Stop Emil')
+  expect(acts.stop).toHaveBeenCalledTimes(2)
+  expect(acts.tell).toHaveBeenCalledOnce()
+  expect(box(m).value).toBe('Tell Nora we take')
+})
+
+it('goes on by number where two fit, and keeps the words if they can’t go', async () => {
+  const { m, acts } = float([], null, NORA)
+  await speak(m, 'Tell Nora yes')
+  expect(said(m)).toBe('Which one?')
+  expect(box(m).value).toBe('Tell Nora yes')
+  acts.tell.mockResolvedValueOnce('failed')
+  await speak(m, 'The first')
+  expect(acts.tell.mock.calls).toEqual([['Canal', 'yes', true]])
+  expect(box(m).value).toBe('Tell Nora yes')
+  await speak(m, 'Stop Nora')
+  await speak(m, 'The second')
+  expect(acts.stop.mock.calls).toEqual([['Seats']])
+  expect(acts.tell).toHaveBeenCalledOnce()
+})
+
+it('marks as dictated what was spoken in part or corrected, until the box is empty', async () => {
+  const { m, acts } = float([], null, [NORA[0]!])
+  await speak(m, 'Tell nor we take nine')
+  await ask(m, 'Tell Nora we take nine')
+  expect(acts.tell).toHaveBeenLastCalledWith('Canal', 'we take nine', true)
   await ask(m, 'Tell Nora typed')
   expect(acts.tell).toHaveBeenLastCalledWith('Canal', 'typed', false)
-
-  await speak(m, 'Answer yes')
-  await userEvent.fill(box(m), 'Answer no')
-  await userEvent.click(m.q('send-prompt'))
-  await settle()
-  expect(acts.answer).toHaveBeenLastCalledWith('no', true)
-
-  await speak(m, 'Answer yes')
+  await speak(m, 'Tell nor yes')
   await userEvent.clear(box(m))
   await ask(m, 'Answer no')
   expect(acts.answer).toHaveBeenLastCalledWith('no', false)
@@ -472,15 +540,6 @@ it('tells the recogniser whom it may hear, and how a request begins', async () =
     'Tell Zubeyr',
     'Tell Nora',
   ])
-})
-
-it('keeps that mark while it asks to whom', async () => {
-  const { m, acts } = float([], null, NORA)
-  await speak(m, 'Tell Nora yes')
-  await userEvent.click(m.q('send-prompt'))
-  await settle()
-  await ask(m, 'The first')
-  expect(acts.tell).toHaveBeenLastCalledWith('Canal', 'yes', true)
 })
 
 it('sends no command', async () => {

@@ -43,6 +43,7 @@ it.each([
   ['Stop Nora when he’s done', { is: 'stop-later', name: 'Nora' }],
   ['Stop Nora and Anne', { is: 'stop-later', name: 'Nora' }],
   ['The second', { is: 'pick', number: 2 }],
+  ['Settings.', { is: 'settings' }],
 ])('reads “%s”', (text, request) => expect(assistantRequest(text, NAMES)).toEqual(request))
 
 it.each([

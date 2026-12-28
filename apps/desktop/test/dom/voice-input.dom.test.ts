@@ -123,7 +123,7 @@ it('says that words were spoken once they stand in the box, not when none came',
   expect(c.dictated).not.toHaveBeenCalled()
   await click(c.m.q('voice-mic'))
   await c.finish({ ok: true, text: 'and more' })
-  expect(c.dictated).toHaveBeenCalledOnce()
+  expect(c.dictated).toHaveBeenCalledExactlyOnceWith('and more')
   expect(c.draft.value).toBe('Keep my draft and more')
 })
 

@@ -140,7 +140,7 @@ const emit = defineEmits<{
   interrupt: []
   'update:draft': [text: string]
   /** Spoken words now stand in the draft. */
-  dictated: []
+  dictated: [words: string]
 }>()
 
 const text = computed({
@@ -158,7 +158,7 @@ const voice = useVoiceInput({
   identity: () => props.handing,
   allowed: () => canType.value,
   expected: () => props.expectedWords,
-  heard: () => emit('dictated'),
+  heard: (words) => emit('dictated', words),
 })
 const voiceActive = voice.active
 const voicePhase = voice.phase
@@ -445,6 +445,8 @@ defineExpose({
   focus(): void {
     box.value?.focus()
   },
+  /** As a press on Send. */
+  send: () => send(),
   dropping,
   /** The conversation pane hands the drags that happen outside the box to the box's own gesture. */
   onDragEnter,

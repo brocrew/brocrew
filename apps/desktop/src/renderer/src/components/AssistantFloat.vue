@@ -61,6 +61,18 @@ async function keepTheCaret(doing: Promise<void>): Promise<void> {
   if (!on?.matches('input, textarea') || root.value?.contains(on)) box.value?.focus()
 }
 
+/** The words the Mac heard last, while they go. */
+let justSpoken = ''
+
+/** What is spoken goes by itself; what is typed waits for Send. */
+async function carryOutWhatWasSaid(words: string): Promise<void> {
+  isDictated.value = true
+  justSpoken = words
+  await nextTick()
+  await box.value?.send()
+  justSpoken = ''
+}
+
 let cameFrom: HTMLElement | null = null
 
 async function openUp(): Promise<void> {
@@ -225,8 +237,8 @@ const chord = chordSaid(platformHere(), 'J')
         placeholder="Ask the assistant…"
         aside
         :expected-words="words"
-        @dictated="isDictated = true"
-        :submit="(text) => keepTheCaret(ask(text))"
+        @dictated="carryOutWhatWasSaid"
+        :submit="(text) => keepTheCaret(ask(text, justSpoken))"
       />
     </div>
   </section>
