@@ -69,6 +69,8 @@ export interface ProviderAuthPolicy {
   }
   readonly copy: {
     readonly carriesAcceptedAfterAccountChange: boolean
+    /** A resumed interrupted turn must name the same account as its previous life. */
+    readonly continuationNeedsAccount?: true
     /** Its running program may still work on the sign-in it started with once its account signs in again. */
     readonly outlivesASignInOfItsAccount?: true
   }
