@@ -104,6 +104,7 @@ async function aDelayedRead() {
     holder,
     announced,
     restoreHeldRead: () => heldRead.mockRestore(),
+    restoreWorkerRead: () => workerReads.mockRestore(),
     notices: host['stallNotices'],
     move(state: 'working' | 'answered') {
       held = held.map((row) => ({ ...row, state, stalledBecause: null, stalledAt: null }))
@@ -170,6 +171,7 @@ it('a final notice completes after its holder has released its slot', async () =
     expect(f.reads).toHaveLength(1)
     await f.host.close(f.holder.id, THE_APP_ITSELF)
     expect(f.host['slots'].has(f.holder.id)).toBe(false)
+    f.restoreWorkerRead()
     for (let index = 0; index < f.reads.length; index++) f.answer(index)
     await reading
     await f.parent.telling
@@ -301,6 +303,7 @@ it('held words that start the next life do not send a false stall notice', async
       const session = f.host['slots'].get(f.holder.id)?.session
       return session !== undefined && session !== null && session !== f.holder
     }, 'the held words to start another life')
+    f.restoreWorkerRead()
     for (let index = 0; index < f.reads.length; index++) f.answer(index)
     await reading
     await f.parent.telling
