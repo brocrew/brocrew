@@ -11,9 +11,13 @@ const share = (part: number, room: number): string =>
 /**
  * The place in the window the person dragged something to, kept across a restart; `null` while it
  * was never dragged. It is a share of the room there is, across and down, so the whole thing stays
- * inside a window of any size.
+ * inside a window of any size, `gap` away from its edges and below its `top`.
  */
-export function useDraggedPlace(thing: Ref<HTMLElement | null>, key: string, top: () => number) {
+export function useDraggedPlace(
+  thing: Ref<HTMLElement | null>,
+  key: string,
+  room: () => { top: number; gap: number },
+) {
   const kept = usePersistentChoice<string>(
     key,
     '',
@@ -47,8 +51,13 @@ export function useDraggedPlace(thing: Ref<HTMLElement | null>, key: string, top
     if (!dragged && Math.hypot(x, y) < A_DRAG) return
     dragged = true
     const { width, height } = thing.value.getBoundingClientRect()
-    const across = share(held.left + x, window.innerWidth - width)
-    moving.value = `${across} ${share(held.top + y - top(), window.innerHeight - top() - height)}`
+    const { top, gap } = room()
+    const across = share(held.left + x - gap, window.innerWidth - width - 2 * gap)
+    const down = share(
+      held.top + y - top - gap,
+      window.innerHeight - top - height - 2 * gap,
+    )
+    moving.value = `${across} ${down}`
   }
 
   function onPointerup(): void {
