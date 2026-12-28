@@ -125,7 +125,7 @@ describe('empty Codex messages in the conversation', () => {
     },
   )
 
-  it('does not offer a stale answer after a new human turn has an empty final', async () => {
+  it('keeps the earlier answer, with its own question, when the next one is empty', async () => {
     const state = stateOf([
       { type: 'user_turn', text: 'Earlier question', humanInitiated: true },
       { type: 'assistant_message', text: 'Earlier answer', phase: 'final' },
@@ -149,9 +149,12 @@ describe('empty Codex messages in the conversation', () => {
       },
       { width: 360, height: 800 },
     )
-    expect(m.all('card-human-answer')).toHaveLength(0)
+    expect(m.q('card-latest-words').textContent?.trim()).toBe('Earlier answer')
+    m.q('card-human-answer').click()
+    await nextTick()
+    expect(m.q('human-answer-prompt').textContent?.trim()).toBe('Earlier question')
+    expect(m.q('human-answer-final').textContent?.trim()).toBe('Earlier answer')
     expect(navigated).toEqual([])
-    expect(m.all('human-answer-dialog')).toHaveLength(0)
   })
 
   it('does not repeat a structured title when nonempty prose already supplies it', () => {
