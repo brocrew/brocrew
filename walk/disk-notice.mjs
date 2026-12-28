@@ -208,8 +208,10 @@ async function notice() {
     const [line] = document.querySelectorAll('[data-cy=disk-strip]')
     const button = line?.querySelector('[data-cy=disk-open]')
     const title = document.querySelector('[data-cy=app-titlebar]')
+    const pause = document.querySelector('[data-cy=paused-strip]')
+    const shell = document.querySelector('.app > .shell')
     const words = line?.querySelector('span')
-    if (!line || !button || !title || !words) return null
+    if (!line || !button || !title || !shell || !words) return null
     const b = button.getBoundingClientRect()
     const range = document.createRange()
     range.selectNodeContents(words)
@@ -219,7 +221,8 @@ async function notice() {
       text: words.textContent.trim(),
       action: button.textContent.trim(),
       fits: [b, ...textRects].every(rect => rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth + 1),
-      belowTitle: line.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1,
+      joinsHeader: Math.abs(line.getBoundingClientRect().top - (pause ?? title).getBoundingClientRect().bottom) <= 1,
+      aboveWorkspace: Math.abs(shell.getBoundingClientRect().top - line.getBoundingClientRect().bottom) <= 1,
       colour: getComputedStyle(line).backgroundColor,
       theme: document.documentElement.dataset.theme,
     }
@@ -232,7 +235,8 @@ async function notice() {
   )
   assert.equal(state.action, 'Open Storage')
   assert.equal(state.fits, true)
-  assert.equal(state.belowTitle, true)
+  assert.equal(state.joinsHeader, true)
+  assert.equal(state.aboveWorkspace, true)
   return state
 }
 
