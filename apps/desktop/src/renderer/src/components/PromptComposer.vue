@@ -112,6 +112,10 @@ const props = withDefaults(
     touch?: boolean
     /** The low box of an opened conversation: its buttons stand beside the text. */
     compact?: boolean
+    /** Another box than the page's own, in a narrow window over it: one line, and nothing around it. */
+    aside?: boolean
+    /** Words that may well be dictated into it, such as names. */
+    expectedWords?: readonly string[]
     sendLabel?: string
     reserveNotice?: boolean
     /** The drop look is shown elsewhere (over the conversation), so the box keeps its own plain. */
@@ -130,6 +134,8 @@ const props = withDefaults(
     canAttach: false,
     touch: false,
     compact: false,
+    aside: false,
+    expectedWords: () => [],
     sendLabel: 'Send',
     reserveNotice: false,
   },
@@ -141,6 +147,8 @@ const emit = defineEmits<{
   /** Stops the turn when busy or frozen, the launch when starting. */
   interrupt: []
   'update:draft': [text: string]
+  /** Spoken words now stand in the draft. */
+  dictated: [words: string]
 }>()
 
 const text = computed({
@@ -168,6 +176,8 @@ const voice = useVoiceInput({
   draft: text,
   identity: () => props.handing,
   allowed: () => canType.value,
+  expected: () => props.expectedWords,
+  heard: (words) => emit('dictated', words),
 })
 async function dictate(): Promise<void> {
   const { handing } = props
@@ -239,7 +249,7 @@ const wideWindow =
 const desktopRoom = ref(wideWindow?.matches ?? false)
 const readDesktopRoom = (event: MediaQueryListEvent) => (desktopRoom.value = event.matches)
 wideWindow?.addEventListener('change', readDesktopRoom)
-const compact = computed(() => props.compact && (props.touch || desktopRoom.value))
+const compact = computed(() => props.aside || (props.compact && (props.touch || desktopRoom.value)))
 const phoneRow = computed(() => compact.value && props.touch)
 
 const queueHintInPlaceholder = computed(
@@ -475,7 +485,7 @@ const shownNotices = computed(() => (noticesOpen.value ? notices.value : notices
 
 const box = ref<HTMLTextAreaElement | null>(null)
 // While a card waits, the first Tab stop is the card's, not the box's.
-useMessageBoxOnScreen(box, () => takesAMessage(props.state))
+useMessageBoxOnScreen(box, () => takesAMessage(props.state) && !props.aside)
 
 function onEnter(event: KeyboardEvent): void {
   if (isSendShortcut(event)) {
@@ -491,6 +501,8 @@ defineExpose({
   focus(): void {
     box.value?.focus()
   },
+  /** As a press on Send. */
+  send: () => send(),
   dropping,
   /** The conversation pane hands the drags that happen outside the box to the box's own gesture. */
   onDragEnter,
@@ -503,7 +515,7 @@ defineExpose({
 <template>
   <!-- The BAND the composer sits in. It and the header are the bottom and top edges of one reading
        surface, so both are painted on the same ground. -->
-  <div class="composer-wrap" :class="{ touch, compact }" data-cy="composer-band">
+  <div class="composer-wrap" :class="{ touch, compact, aside }" data-cy="composer-band">
     <!-- Call send() so Vue does not pass the SubmitEvent as a truthy interrupt request. -->
     <!-- The whole composer accepts drops when canStage, matching the paperclip's opt-in. -->
     <!-- The form's frozen colour follows the visible reason. -->
@@ -767,7 +779,12 @@ defineExpose({
       <!-- A blocking reason replaces the send hint. The launcher keeps its in-flight feedback,
            and a frozen or ended conversation keeps its more actionable state. -->
       <p
-        v-if="(props.awaitingSend || blockedWords === null) && !onlyKeys && !queueHintInPlaceholder"
+        v-if="
+          (props.awaitingSend || blockedWords === null) &&
+          !aside &&
+          !onlyKeys &&
+          !queueHintInPlaceholder
+        "
         class="composer-hint"
         :class="{ frozen: frozenLook }"
         :role="props.awaitingSend ? 'status' : undefined"

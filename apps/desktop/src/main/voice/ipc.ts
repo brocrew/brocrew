@@ -1,6 +1,7 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron'
 import {
   VOICE_CHANNELS,
+  expectedWords,
   isVoiceId,
   isVoiceSettingsPane,
   type VoiceResult,
@@ -25,18 +26,27 @@ export function registerVoiceIpc(
   openSettings: (url: string) => Promise<void>,
 ): () => void {
   let closed = false
-  ipc.handle(VOICE_CHANNELS.start, async (event, id: unknown): Promise<VoiceResult> => {
-    if (closed || !isAppWindow(event) || !isVoiceId(id)) return { ok: false, error: 'unavailable' }
-    const sender = event.sender
-    return whileTheWindowLasts(
-      sender,
-      () => service.cancel(sender, id),
-      () =>
-        service.start(sender, id, (phase) => {
-          if (!sender.isDestroyed()) sender.send(VOICE_CHANNELS.state, { id, phase })
-        }),
-    )
-  })
+  ipc.handle(
+    VOICE_CHANNELS.start,
+    async (event, id: unknown, expected: unknown): Promise<VoiceResult> => {
+      if (closed || !isAppWindow(event) || !isVoiceId(id))
+        return { ok: false, error: 'unavailable' }
+      const sender = event.sender
+      return whileTheWindowLasts(
+        sender,
+        () => service.cancel(sender, id),
+        () =>
+          service.start(
+            sender,
+            id,
+            (phase) => {
+              if (!sender.isDestroyed()) sender.send(VOICE_CHANNELS.state, { id, phase })
+            },
+            expectedWords(expected),
+          ),
+      )
+    },
+  )
   ipc.handle(VOICE_CHANNELS.stop, (event, id: unknown) => {
     if (!closed && isAppWindow(event) && isVoiceId(id)) service.stop(event.sender, id)
   })

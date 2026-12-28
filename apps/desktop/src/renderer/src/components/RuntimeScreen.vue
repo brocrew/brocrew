@@ -5,6 +5,7 @@ import type { AppInfo } from '@brobot2/shared'
 import type { Provider, ProviderCapabilityMap, ResourceReading } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import { useAgentStore } from '../composables/useAgentStore'
+import { useAssistantActs } from '../composables/useAssistantActs'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useRuntimeConversations } from '../composables/useRuntimeConversations'
 import { useFirstConversationChoice } from '../composables/useFirstConversationChoice'
@@ -31,12 +32,19 @@ import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import ScheduledPage from './ScheduledPage.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
+import {
+  COULD_NOT_READ_ALL,
+  STILL_READING,
+  waitingLines,
+  type WaitingLine,
+} from '../lib/waiting-lines'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
 import { useSessionStore } from '../composables/useSessionStore'
 import { useSurface } from '../composables/useSurface'
 import AppTitleBar from './AppTitleBar.vue'
+import AssistantFloat from './AssistantFloat.vue'
 import PausedStrip from './PausedStrip.vue'
 import DiskStrip from './DiskStrip.vue'
 import ConversationPane from './ConversationPane.vue'
@@ -270,6 +278,7 @@ const {
   reopenSignIn,
   compactNow,
   stopIt,
+  submitTo,
   cancelQueued,
   stopQueued,
   sendAnswer,
@@ -396,25 +405,27 @@ const {
   work,
   workRevision,
 } = readings
-const { decideFromOverview, openRequest, heldHere, goToTheWork } = useRuntimeQueueActions({
-  store,
-  attention,
-  castFacts: readings.castFacts,
-  persons,
-  agentStore,
-  agentHeadingFor,
-  rail,
-  pane,
-  todoDocument,
-  openConversation,
-  conversationOpenerFromHere,
-  onScreenNow,
-  stayAtThisNavigation,
-  runtime,
-  say,
-  moveRequest,
-  takeBackForAPerson,
-})
+const { decideFromOverview, openRequest, heldHere, goToCard, goToTheWork } = useRuntimeQueueActions(
+  {
+    store,
+    attention,
+    castFacts: readings.castFacts,
+    persons,
+    agentStore,
+    agentHeadingFor,
+    rail,
+    pane,
+    todoDocument,
+    openConversation,
+    conversationOpenerFromHere,
+    onScreenNow,
+    stayAtThisNavigation,
+    runtime,
+    say,
+    moveRequest,
+    takeBackForAPerson,
+  },
+)
 
 provide(WAITING_CORNER, {
   total: computed(() => homeNeedsYou.value.total),
@@ -431,6 +442,39 @@ const { nativeDestination, finishNativeDestination, nextNativeDestination } =
     place.value = target.kind === 'reminder' ? 'scheduled' : 'waiting'
     if (target.kind !== 'reminder') return lookForWhatIsYours('action')
   })
+
+const waiting = computed(() =>
+  waitingLines(persons, agentStore.identities.value, waitingHere.value, agentHeadingFor),
+)
+
+const waitingMayBeShort = computed(() => {
+  if (persons.looked.value && homeNeedsYou.value.quiet) return null
+  return persons.looked.value && homeNeedsYou.value.unread ? COULD_NOT_READ_ALL : STILL_READING
+})
+
+const assistantActs = useAssistantActs({
+  listed: () => useWhoCalledWhom().listedConversations.value,
+  persons,
+  live: waitingHere,
+  store,
+  pane,
+  shown: onScreenNow,
+  goTo: goToTheWork,
+  stopIt,
+  submitTo: (sessionId, text, intent) => submitTo(sessionId, text, intent, []),
+})
+
+async function openWaiting({ opens }: WaitingLine): Promise<boolean> {
+  if ('settingsOf' in opens) {
+    openProfile(opens.settingsOf, 'settings')
+    return true
+  }
+  const { sessionId, requestId } = opens
+  if (requestId !== undefined) return goToCard(sessionId, { kind: 'question', requestId })
+  await goToTheWork(sessionId)
+  return onScreenNow.value === sessionId
+}
+
 function onKey(event: KeyboardEvent): void {
   // Back and Forward: ⌘[ and ⌘] on a Mac, Alt+← and Alt+→ elsewhere.
   const step = historyKey(event)
@@ -712,7 +756,7 @@ onUnmounted(() => {
             @move="moveFromConversation"
             @open-conversation="goToTheWork"
             @open-book="(profileSlug) => openProfile(profileSlug, 'rules')"
-            @interrupt="stopIt"
+            @interrupt="stopIt()"
             @reopen-sign-in="activeId && reopenSignIn(activeId)"
             @open-providers="(provider) => openProviderSettings(provider, true)"
             @cancel-queued="cancelQueued"
@@ -835,6 +879,12 @@ onUnmounted(() => {
 
       <div class="notice-region">
         <ToastStack :notice="notice" />
+        <AssistantFloat
+          :waiting="waiting"
+          :short="waitingMayBeShort"
+          :open="openWaiting"
+          :acts="assistantActs"
+        />
       </div>
       <!-- Every open popup is drawn here, newest last. -->
       <div ref="overlayLayer" class="overlay-layer" data-cy="overlay-layer"></div>

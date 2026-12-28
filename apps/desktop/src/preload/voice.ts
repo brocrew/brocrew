@@ -15,7 +15,8 @@ export function voiceBridge(
 ): VoiceBridge {
   return Object.freeze({
     supported: platform === 'darwin',
-    start: (id: string) => ipc.invoke(VOICE_CHANNELS.start, id) as Promise<VoiceResult>,
+    start: (id: string, expected?: readonly string[]) =>
+      ipc.invoke(VOICE_CHANNELS.start, id, expected && [...expected]) as Promise<VoiceResult>,
     stop: async (id: string) => {
       await ipc.invoke(VOICE_CHANNELS.stop, id)
     },
