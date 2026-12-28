@@ -1,4 +1,6 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -23,19 +25,22 @@ if (capability.authorization !== 'authorized') {
   )
   process.exit(77)
 }
-const run = spawnSync(binary, ['--fixture', fixture], {
-  encoding: 'utf8',
-  timeout: 20_000,
-  maxBuffer: 32_768,
-})
-if (run.error || run.status !== 0) throw new Error('Local fixture recognition failed.')
-const result = run.stdout
-  .trim()
-  .split('\n')
-  .map((line) => JSON.parse(line))
-  .find((item) => typeof item.text === 'string')
-if (!result || !/purple robot/i.test(result.text) || !/paper stars/i.test(result.text)) {
-  throw new Error('The local fixture did not recognize the fictional phrase.')
+const folder = mkdtempSync(join(tmpdir(), 'brocrew-voice-fixture-'))
+const text = join(folder, 'text.txt')
+try {
+  // Its input stays open while it works: the helper ends with whoever started it.
+  const run = spawn(binary, ['--file', fixture, text, 'en-US'], {
+    stdio: ['pipe', 'pipe', 'inherit'],
+    timeout: 60_000,
+  })
+  let said = ''
+  for await (const part of run.stdout) said += part
+  if (!said.includes('"written"')) throw new Error(`Local fixture recognition failed: ${said}`)
+  const heard = readFileSync(text, 'utf8')
+  if (!/purple robot/i.test(heard) || !/paper stars/i.test(heard))
+    throw new Error('The local fixture did not recognize the fictional phrase.')
+} finally {
+  rmSync(folder, { recursive: true, force: true })
 }
 console.log(
   'PASS: Apple on-device recognition transcribed the fictional WAV; no microphone opened.',

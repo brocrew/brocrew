@@ -183,6 +183,7 @@ describe.skipIf(process.platform === 'win32')('a BroCrew tool call from the serv
         resource_paths: [report],
         inputs: [notes],
         result_document: report,
+        recording: report,
       },
       async (args) => {
         seen = args
@@ -194,6 +195,7 @@ describe.skipIf(process.platform === 'win32')('a BroCrew tool call from the serv
     const [first, second] = seen['resources'] as string[]
     expect(first).not.toBe(report)
     expect(seen['result_document']).toBe(first)
+    expect(seen['recording']).toBe(first)
     expect(seen['resource_paths']).toEqual([first])
     expect(seen['inputs']).toEqual([second])
     expect(seen['piece']).toBe('W1.2')

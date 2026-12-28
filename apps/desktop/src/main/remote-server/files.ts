@@ -60,6 +60,9 @@ function withCopies(value: unknown, copies: ReadonlyMap<string, string>): unknow
   )
 }
 
+/** The tools that can name a file on this computer in their answer, under `content`. */
+const ANSWERS_WITH_A_FILE = new Set(['read_document', 'transcribe_recording'])
+
 /** sftp reads a command line: a path in double quotes, with `\` and `"` escaped. */
 const quoted = (path: string): string => `"${path.replace(/["\\]/g, '\\$&')}"`
 
@@ -172,7 +175,7 @@ export function serverFiles(
 
   /**
    * Runs a BroCrew tool for an agent on the server. The files it names there are brought onto this
-   * Mac for the length of the call, and the path a read_document answer gives is one on the server.
+   * Mac for the length of the call, and the path an answer gives is one on the server.
    * A file that cannot be copied stops the call before the tool runs.
    */
   async function aroundToolCall<T extends ToolAnswer>(
@@ -199,7 +202,7 @@ export function serverFiles(
       }
       for (const field of TOOL_PATH_FIELDS) if (field in args) inside[field] = swap(args[field])
       const answer = await run(inside)
-      return toolName === 'read_document' ? await withServerPath(answer) : answer
+      return ANSWERS_WITH_A_FILE.has(toolName) ? await withServerPath(answer) : answer
     } finally {
       for (const file of brought.values()) file.release()
     }
