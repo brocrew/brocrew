@@ -78,11 +78,13 @@ describe('705 · R38 — the receipts a model and a person both read', () => {
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     // These receipts describe ended work; the automatic holder reminder must not start a new turn.
-    host = declineTurnEndReminders(scratch.host({
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      ...syntheticHomesUnder(() => userData),
-      now: tick,
-    }))
+    host = declineTurnEndReminders(
+      scratch.host({
+        createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
+        ...syntheticHomesUnder(() => userData),
+        now: tick,
+      }),
+    )
     window = new RecordingSink('webContents:1')
   })
 

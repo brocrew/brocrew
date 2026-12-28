@@ -49,14 +49,21 @@ describe('a label names the conversation that owns the piece, and no more', () =
   const { ledger, latestHandle } = world
 
   const changeCards = (
-    change: (card: ReturnType<RuntimeHost['agentCard']>, id: string) => ReturnType<RuntimeHost['agentCard']>,
+    change: (
+      card: ReturnType<RuntimeHost['agentCard']>,
+      id: string,
+    ) => ReturnType<RuntimeHost['agentCard']>,
   ): (() => void) => {
     const one = world.host.agentCard.bind(world.host)
     const many = world.host.agentCards.bind(world.host)
-    const single = vi.spyOn(world.host, 'agentCard').mockImplementation((id, by, me) => change(one(id, by, me), id))
-    const batch = vi.spyOn(world.host, 'agentCards').mockImplementation(async (ids) =>
-      new Map([...(await many(ids))].map(([id, card]) => [id, change(card, id)])),
-    )
+    const single = vi
+      .spyOn(world.host, 'agentCard')
+      .mockImplementation((id, by, me) => change(one(id, by, me), id))
+    const batch = vi
+      .spyOn(world.host, 'agentCards')
+      .mockImplementation(
+        async (ids) => new Map([...(await many(ids))].map(([id, card]) => [id, change(card, id)])),
+      )
     return () => {
       single.mockRestore()
       batch.mockRestore()
