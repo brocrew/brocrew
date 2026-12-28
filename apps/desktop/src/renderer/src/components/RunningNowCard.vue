@@ -12,6 +12,7 @@ import ScheduleBar from './ScheduleBar.vue'
 import OverlayHost from './OverlayHost.vue'
 import PlanEntry from './PlanEntry.vue'
 import { useOpenStep } from '../composables/useOpenSteps'
+import { SERVER_UNAVAILABLE } from '../lib/open-steps'
 
 const props = withDefaults(
   defineProps<{
@@ -165,9 +166,15 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
         @open="void open(run)"
         @stop="void stop(run.stopId!)"
       />
-      <CardEmpty v-if="!runs.active.length && !checklist" icon="#i-check" says="Nothing running." />
+      <CardEmpty
+        v-if="!runs.active.length && !checklist"
+        icon="#i-check"
+        :says="away ? SERVER_UNAVAILABLE : 'Nothing running.'"
+      />
     </div>
-    <p v-if="state.background.dropped" class="note">{{ droppedNote(state.background.dropped) }}</p>
+    <p v-if="state.background.dropped && !away" class="note">
+      {{ droppedNote(state.background.dropped) }}
+    </p>
     <template v-if="showSchedule && (runs.coming.length || state.schedule.dropped)">
       <p class="subheading">Coming up</p>
       <ScheduleBar :registry="state.schedule" embedded />
