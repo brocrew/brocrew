@@ -31,6 +31,10 @@ export type VoiceResult = { ok: true; text: string } | { ok: false; error: Voice
 export interface VoiceState {
   id: string
   phase: VoicePhase
+  /** While listening: how loud the voice is now, from 0 to 1, about ten times a second. */
+  level?: number
+  /** While listening: all the words so far, never the text itself. */
+  heard?: string
 }
 export interface VoiceBridge {
   readonly supported: boolean

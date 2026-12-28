@@ -52,7 +52,7 @@ export { MISSING_ON_RESTORE } from './AttachmentChips.vue'
 </script>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useMessageBoxOnScreen } from '../composables/useMessageBoxOnScreen'
 import { createAttachmentBook, type DraftHanding, type DraftAttachmentVerdict } from '../lib/drafts'
 import ErrorDetails from './ErrorDetails.vue'
@@ -61,6 +61,7 @@ import { A_STOP_THEN_THIS_IS_SENT } from '../lib/stop-unanswered'
 import { isOnlyAStopWord } from '../lib/a-stop-word'
 import { useVoiceInput } from '../lib/voice-input'
 import { voiceRecorder } from '../lib/voice-recorder'
+import { wordsSoFar } from '../lib/kept-recording'
 import { appendDictation } from '../../../shared/voice'
 import { useDictationChoice } from '../composables/useDictationChoice'
 import { attachedForSend } from '../lib/send-after-attaching'
@@ -115,6 +116,11 @@ const props = withDefaults(
     compact?: boolean
     /** Another box than the page's own, in a narrow window over it: one line, and nothing around it. */
     aside?: boolean
+    /**
+     * Whether a plugin also hears the words while one speaks: then the recording so far goes to it
+     * before Stop, as its sentence at the microphone says.
+     */
+    hearsAlong?: boolean
     sendLabel?: string
     reserveNotice?: boolean
     /** The drop look is shown elsewhere (over the conversation), so the box keeps its own plain. */
@@ -133,6 +139,7 @@ const props = withDefaults(
     touch: false,
     compact: false,
     aside: false,
+    hearsAlong: false,
     sendLabel: 'Send',
     reserveNotice: false,
   },
@@ -171,7 +178,13 @@ const recording = computed(() => handing.value.recording)
 const recorder = voiceRecorder(
   () => {
     const [kept, plugin, client] = [recording.value, speechPlugin.value, composer.dictation]
-    return (sound) => plugin && client && kept.take(sound, plugin, client)
+    return {
+      take: (sound) => plugin && client && kept.take(sound, plugin, client),
+      soFar:
+        props.hearsAlong && plugin && client
+          ? (sound, signal) => wordsSoFar(sound, plugin, client, signal)
+          : undefined,
+    }
   },
   async () => (await composer.dictation?.microphone()) ?? false,
   (pane) => composer.voice.openSettings(pane),
@@ -507,6 +520,12 @@ defineExpose({
   },
   /** As a press on Send. */
   send: () => send(),
+  /** What the microphone hears now, while a recording lasts and until its text is in. */
+  hearing: reactive({
+    level: voice.level,
+    heard: computed(() => (voiceActive.value ? voice.heard.value : '')),
+    active: voiceActive,
+  }),
   dropping,
   /** The conversation pane hands the drags that happen outside the box to the box's own gesture. */
   onDragEnter,

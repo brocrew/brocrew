@@ -30,6 +30,8 @@ export const dictationFolder = (userData: string): string => join(userData, 'dic
  */
 export class DictationService {
   private readonly running = new Map<string, AbortController>()
+  /** The running ones that are the beginning of a recording still going on. */
+  private readonly soFar = new Set<string>()
   /** The plugins there were to choose from when that was last known. */
   private known: readonly DictationPlugin[] | null = null
   private asking: Promise<void> | undefined
@@ -106,11 +108,26 @@ export class DictationService {
     return this.now()
   }
 
-  async transcribe(id: string, plugin: string, recording: Uint8Array): Promise<DictationResult> {
+  /**
+   * `soFar`: the beginning of a recording still going on, for the words while one speaks. It goes
+   * only when nothing else is on its way, and a whole recording takes its place at once.
+   */
+  async transcribe(
+    id: string,
+    plugin: string,
+    recording: Uint8Array,
+    soFar = false,
+  ): Promise<DictationResult> {
+    if (soFar && this.running.size > 0) return { ok: false, error: null }
+    for (const early of soFar ? [] : this.soFar) {
+      this.running.get(early)?.abort()
+      this.running.delete(early)
+    }
     if (this.running.size >= AT_ONCE)
       return { ok: false, error: 'Other recordings are still on their way. Try again later.' }
     const abort = new AbortController()
     this.running.set(id, abort)
+    if (soFar) this.soFar.add(id)
     let folder: string | undefined
     try {
       mkdirSync(this.folder, { recursive: true, mode: 0o700 })
@@ -125,7 +142,8 @@ export class DictationService {
       if (!abort.signal.aborted) console.warn(`Dictation through ${plugin} failed.`, error)
       return { ok: false, error: null }
     } finally {
-      this.running.delete(id)
+      if (this.running.get(id) === abort) this.running.delete(id)
+      this.soFar.delete(id)
       if (folder)
         await rm(folder, { recursive: true, force: true, maxRetries: 5 }).catch((error: unknown) =>
           console.warn('A recording could not be deleted.', error),
