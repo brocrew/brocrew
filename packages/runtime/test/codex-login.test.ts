@@ -281,6 +281,32 @@ describe('185 · a credential gesture owns its app-server from the spawn', () =>
     expect(spawned).toHaveLength(3)
   })
 
+  it('keeps the home until process exit even when close has already answered', async () => {
+    const home = join(root, 'codex')
+    let gone!: () => void
+    const exited = new Promise<void>((resolve) => {
+      gone = resolve
+    })
+    const factory = ({ providerHome }: { providerHome: string }): CodexTransport => {
+      const first = spawned.length === 0
+      const transport = transports(answering(providerHome))({ providerHome })
+      if (first) Object.assign(transport, { exited })
+      return transport
+    }
+    // An answer is not held up by a late exit, but this home stays occupied.
+    expect((await probeCodexAuthInHome(factory, home, home)).state).toBe('usable')
+    expect(spawned[0]!.closes).toBe(1)
+    const second = probeCodexAuthInHome(factory, home, home)
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(spawned).toHaveLength(1)
+    } finally {
+      gone()
+      expect((await second).state).toBe('usable')
+    }
+    expect(spawned).toHaveLength(2)
+  })
+
   it('⛔ B · a sign-in whose handshake never answers closes the child rather than stranding it', async () => {
     const home = join(root, 'codex')
 
