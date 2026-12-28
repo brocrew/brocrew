@@ -84,7 +84,7 @@ describe('a sent file outlives its sender’s delete', () => {
     const peer = await world.personOpens('peer')
     const names = Array.from(
       { length: 10 },
-      (_, index) => `${String(index)}-${'notes'.repeat(10)}.md`,
+      (_, index) => `${String(index)}-${'notes'.repeat(11)}.md`,
     )
     const result = await world.toolsOf(peer).call('message_agent', {
       agent: worker,
