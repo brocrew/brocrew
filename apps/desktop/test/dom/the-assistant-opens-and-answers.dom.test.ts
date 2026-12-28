@@ -11,7 +11,9 @@ import { page, userEvent } from 'vitest/browser'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import type { AskedOfWindow, AsksWindow } from '../../src/shared/asked-of-window'
+import type { PersonsQuestion } from '../../src/shared/question-contracts'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
+import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
 import { waitingCardReaders } from './a-waiting-page-with-every-card'
 import { META, mount, permission, windowCleanup, type Mounted } from './harness'
 import { settleFrames as settle } from './settle-dom'
@@ -54,11 +56,17 @@ afterEach(async () => {
   await cleanUp()
 })
 
-async function screen(more: readonly RuntimeEvent[] = []): Promise<Mounted> {
+async function screen(
+  more: readonly RuntimeEvent[] = [],
+  offered: readonly PersonsQuestion[] = [],
+): Promise<Mounted> {
   await page.viewport(1200, 800)
   const readers = waitingCardReaders()
   Object.assign(window.api.runtime, { ...readers })
-  runtime.questionsForAPerson.mockImplementation(readers.questionsForAPerson as never)
+  runtime.questionsForAPerson.mockImplementation((async () => {
+    const read = await readers.questionsForAPerson()
+    return { ...read, rows: [...read.rows, ...offered] }
+  }) as never)
   runtime.decisionsForAPerson.mockImplementation(async () => walk())
   runtime.workIncidentsForAPerson.mockImplementation(readers.workIncidentsForAPerson as never)
   runtime.attachOpen.mockResolvedValueOnce([
@@ -288,6 +296,66 @@ it('leaves approvals to the person, and says which questions it cannot pass on y
     expect(door).not.toHaveBeenCalled()
   expect(m.all('permission-card')).toHaveLength(1)
 })
+
+const OFFER = routedProviderQuestion(
+  askedOfAPerson({ requestId: 'req_move', askedBy: 'sess_ada' }),
+  () => 'Ada',
+  undefined,
+  {
+    raisedBy: 'this-app',
+    asked: {
+      move: {
+        destination: THERE,
+        destinationName: 'Harbour log',
+        sourceTurnId: 'fictional-turn',
+      },
+      prompt: 'The harbour conversation has the answer.',
+      context: null,
+      passedUp: false,
+      parts: [
+        { id: 'answer', prompt: '', options: [{ label: 'Move it' }, { label: 'Do it here' }] },
+      ],
+    },
+  },
+)
+
+it.each([
+  [
+    'Move it',
+    'move',
+    { outcome: 'moved', sessionId: THERE, messageId: 'm' },
+    'Moved to Harbour log.',
+  ],
+  ['do it here', 'here', { outcome: 'here' }, 'The request stays where it is.'],
+  ['Move it', 'move', { outcome: 'refused', reason: 'a fictional reason' }, 'a fictional reason'],
+] as const)(
+  'settles an offer to move a request: %s, %s, %o',
+  async (words, decision, ack, says) => {
+    const m = await screen([], [OFFER])
+    const decideMoveRequest = vi.fn().mockResolvedValue(ack)
+    Object.assign(window.api.runtime, { decideMoveRequest })
+    expect((await answers({ kind: 'waiting' })).says).toMatch(
+      /\(id req_move, .*\)\n.*\n {3}Moves to: Harbour log\n {3}Choices: Move it, Do it here\n {3}You can pass on/,
+    )
+    await expect(answers({ kind: 'answer', target: 'req_move', words: 'yes' })).resolves.toEqual({
+      done: false,
+      says: 'It takes one of: Move it, Do it here.',
+    })
+    expect(decideMoveRequest).not.toHaveBeenCalled()
+
+    await userEvent.click(m.q('assistant-pill'))
+    const itsBox = document.activeElement
+    await expect(answers({ kind: 'answer', target: 'req_move', words })).resolves.toEqual({
+      done: ack.outcome !== 'refused',
+      says,
+    })
+    expect(decideMoveRequest.mock.calls).toEqual([
+      [{ sessionId: 'sess_ada', requestId: 'req_move', decision }],
+    ])
+    expect(respondUserInput).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(itsBox)
+  },
+)
 
 it('tells a plan to approve from a question the agent’s own program asks', async () => {
   const asked = { type: 'user_input_request', prompt: 'A fictional prompt' } as const

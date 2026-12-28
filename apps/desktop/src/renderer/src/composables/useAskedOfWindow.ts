@@ -8,6 +8,7 @@ import type { WaitingLine } from '../lib/waiting-lines'
 import { parseLinkTarget } from '../../../shared/link-resolution'
 import type { AskedOfWindow, AsksWindow, WindowDid } from '../../../shared/asked-of-window'
 import type { LinkResolution } from '../../../shared/runtime-ipc'
+import { MOVE_IT } from '../../../shared/move-request'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 
 type Asked<Kind extends AskedOfWindow['kind']> = Extract<AskedOfWindow, { kind: Kind }>
@@ -30,7 +31,7 @@ function takesWords(row: PersonsQueueRow | undefined) {
   const [part] = asks?.parts ?? []
   if (row?.kind !== 'a-question' || !asks || !part) return null
   const takesMore = asks.parts.length > 1 || (part.multiSelect && part.options.length > 0)
-  return asks.move || part.providerPart || takesMore ? null : part
+  return part.providerPart || takesMore ? null : part
 }
 
 /**
@@ -88,6 +89,7 @@ export function useAskedOfWindow({
       return [
         `${String(at + 1)}. ${name}${rest} (id ${id}${where})`,
         ...(words ? [`   In full: ${words.prompt}`] : []),
+        ...(words?.move ? [`   Moves to: ${words.move.destinationName}`] : []),
         ...(part?.options.length
           ? [`   Choices: ${part.options.map(({ label }) => label).join(', ')}`]
           : []),
@@ -145,10 +147,16 @@ export function useAskedOfWindow({
   async function open(asked: ToOpen): Promise<WindowDid> {
     const way = await theWayTo(asked)
     if (typeof way !== 'function') return way
+    return keepingTheKeyboard(async () =>
+      (await leaveEverySheet())
+        ? way()
+        : not('Something the person has written in is open in front, so nothing was opened.'),
+    )
+  }
+
+  async function keepingTheKeyboard<Did>(act: () => Promise<Did>): Promise<Did> {
     const keyboard = document.activeElement
-    if (!(await leaveEverySheet()))
-      return not('Something the person has written in is open in front, so nothing was opened.')
-    const said = await way()
+    const said = await act()
     await nextTick()
     const now = document.activeElement
     if (
@@ -172,6 +180,14 @@ export function useAskedOfWindow({
     const choice = part.options.find(({ label }) => label.toLowerCase() === words.toLowerCase())
     if (choice === undefined && !part.typed)
       return not(`It takes one of: ${part.options.map(({ label }) => label).join(', ')}.`)
+    const { move } = row.question?.words ?? {}
+    if (move && choice) {
+      const moves = choice.label === MOVE_IT
+      await keepingTheKeyboard(() => persons.move(row, moves ? 'move' : 'here'))
+      const press = persons.presses.get(row.key)
+      if (press?.is === 'refused') return not(press.said)
+      return did(moves ? `Moved to ${move.destinationName}.` : 'The request stays where it is.')
+    }
     const said =
       choice === undefined ? [`${words}\n\n${VIA_ASSISTANT}`] : [choice.label, VIA_ASSISTANT]
     let taken = false

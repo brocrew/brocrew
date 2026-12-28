@@ -69,7 +69,7 @@ export function createAnswerForPersonTool(
   return {
     name: 'answer_for_person',
     description:
-      "Give the person's own answer to a question an agent asked them, or mark a to-do an agent gave them, when they tell you to. Pass on what they said, and nothing they did not say. It goes out at once as their answer, marked as sent by you, so tell them afterwards what you sent. Approvals and choices such as Ask or Auto stay with them: this cannot give those.",
+      'Settle something an agent asked of the person, when they tell you to: give their own answer to a question, mark a to-do, or, where an agent offers to move their request, move it or leave it where it is. Pass on what they said, and nothing they did not say. It goes out at once as theirs, and an answer or a note is marked as sent by you. Tell them afterwards what you did. Approvals and choices such as Ask or Auto stay with them: this cannot give those.',
     input: {
       question: z.string().describe("The question's or the to-do's id."),
       answer: z
