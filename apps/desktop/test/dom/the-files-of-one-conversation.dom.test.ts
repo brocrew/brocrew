@@ -111,14 +111,20 @@ it('searches the files of the one chosen, and keeps it where nothing matches', a
   expect(heading()).toBe('From W1 · Bakery website')
 })
 
-it('goes back to all once the chosen conversation has no file left, or is listed no more', async () => {
-  const { files, heading, listed, open, choose, now } = await list()
+it('stays with the chosen conversation while its files are away, and goes back to all once it is listed no more', async () => {
+  const { m, files, heading, listed, open, choose, now } = await list()
   await open()
   await choose(0)
   await expect.poll(heading).toBe('From W1.3 · Contact form')
+  // Also where they are all the files there are.
+  for (const left of [[MENU, PROGRESS, OLD], []]) {
+    await now(left)
+    await expect.poll(() => m.all('documents-no-match').length).toBe(1)
+    expect(heading()).toBe('From W1.3 · Contact form')
+  }
+  await now([MENU, PROGRESS, ORDER, OLD])
+  await expect.poll(files).toEqual(['doc_order'])
   await now([MENU, PROGRESS, OLD])
-  await expect.poll(heading).toBe('From all conversations')
-  expect(files()).toEqual(['doc_menu', 'doc_progress', 'doc_old'])
 
   await open()
   await choose(0)

@@ -179,7 +179,7 @@ describe('saved methods in the book', () => {
     expect(view.q('methods-items').textContent).toContain('Review a patch')
     expect(view.q('methods-items').textContent).toContain('Checked')
     expect(view.q('methods-items').textContent).toContain('Not in the index')
-    expect(view.q('methods-items').textContent).toContain('File missing')
+    expect(view.q('methods-items').textContent).toContain('File not found')
     expect(view.q('methods-items').textContent).toContain('Before handing it back')
     // The index is the last row.
     expect(view.all('methods-item').at(-1)!.textContent).toContain('Index file')

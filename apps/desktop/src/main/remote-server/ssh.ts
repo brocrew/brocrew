@@ -29,6 +29,12 @@ const SSH_FAILED = 255
 /** ssh could not reach the server; the message is ssh's own. */
 export class SshFailed extends Error {}
 
+/** Why a file was not brought, in words. A link lost while it is copied isn't told apart. */
+export const notBroughtSays = (error: unknown): string =>
+  error instanceof SshFailed
+    ? 'Server unavailable. Try again.'
+    : "Couldn't read this file on its server. Ask the agent."
+
 /**
  * The link's own failure, from how ssh ended; null when the server ended it. A connection killed
  * under ssh (a dropped link) ends it by a signal, with no exit code.

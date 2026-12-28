@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import { fileManagerHere } from '../lib/this-computer'
 import { computed, ref, useId, watch } from 'vue'
-import type {
-  KeptFile,
-  ResourceDrawing,
-  ResourceReading,
-  ResourceReveal,
-} from '../../../shared/runtime-ipc'
+import type { KeptFile, ResourceDrawing, ResourceReading } from '../../../shared/runtime-ipc'
 import type { DocumentForm } from '../../../shared/documents'
 import { pageUrl } from '../../../shared/page-url'
-import { namesADocument } from '../../../shared/person-documents'
+import { namesADocument, notFoundSays } from '../../../shared/person-documents'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { FORM_WORD, whereFrom } from '../lib/files-kept'
@@ -238,10 +233,9 @@ watch(
   },
 )
 
-const REVEAL_SAYS: Record<Extract<ResourceReveal, { ok: false }>['reason'], string> = {
+const REVEAL_SAYS = {
   'no-such-resource': REFUSAL['no-such-resource'] ?? '',
   'no-store': REFUSAL['no-store'] ?? '',
-  gone: 'The file is no longer where this app kept it.',
   'on-a-server': 'This file is on a server.',
 }
 
@@ -253,9 +247,9 @@ async function showInFinder(): Promise<void> {
   const press = ++presses
   const said = await reveal(asked)
   if (press !== presses) return
-  // BroCrew keeps no copy of a file an agent showed, so its row and this say the same of it.
-  const isGone = !said.ok && said.reason === 'gone' && namesADocument(asked)
-  revealSaid.value = said.ok ? null : isGone ? SHOWN_FAILURE_SAYS.gone : REVEAL_SAYS[said.reason]
+  // Of a copy the app keeps no agent knows where it is.
+  const words = { ...REVEAL_SAYS, gone: notFoundSays('file', !namesADocument(asked)) }
+  revealSaid.value = said.ok ? null : words[said.reason]
 }
 
 async function openInBrowser(): Promise<void> {
