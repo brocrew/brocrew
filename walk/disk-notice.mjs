@@ -164,11 +164,22 @@ async function close() {
   cdp = undefined
   if (child?.pid && child.exitCode === null && child.signalCode === null) {
     const ended = new Promise((done) => child.once('exit', done))
-    if (windows)
-      execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
-    else child.kill('SIGTERM')
+    let stopError
+    try {
+      if (windows)
+        execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+      else child.kill('SIGTERM')
+    } catch (error) {
+      // The process may already have exited between checking it and asking Windows to stop it.
+      stopError = error
+    }
     await Promise.race([ended, delay(10_000)])
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGKILL')
+      await Promise.race([ended, delay(10_000)])
+    }
+    if (child.exitCode === null && child.signalCode === null)
+      throw stopError ?? new Error('The test app did not exit.')
   }
   child = undefined
   if (log !== undefined) closeSync(log)
