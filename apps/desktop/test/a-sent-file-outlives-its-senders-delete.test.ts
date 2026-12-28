@@ -104,10 +104,7 @@ describe('a sent file outlives its sender’s delete', () => {
   it('keeps the start of a long message with file instructions and no attachments', async () => {
     const worker = await aBusyReader()
     const peer = await world.personOpens('peer')
-    const instructions = Array.from(
-      { length: 10 },
-      () => `Read the file ${'notes'.repeat(30)}.md.`,
-    )
+    const instructions = Array.from({ length: 10 }, () => `Read the file ${'notes'.repeat(30)}.md.`)
     const text = `Instructions for later.\n\n${instructions.join('\n')}`
     const result = await world.toolsOf(peer).call('message_agent', { agent: worker, text })
     expect(result).toMatchObject({ outcome: 'ok', delivery: 'queued' })
