@@ -13,7 +13,6 @@ import {
 } from '../resources/resources'
 import type { SendReceipt } from '../../shared/tool-outcome'
 import { INLINE_TEXT_CHARS, PREVIEW_CHARS } from '../../shared/text-budgets'
-import type { SentFileSuffix } from './message-records'
 
 export interface SendOverflow {
   readonly field: string
@@ -297,6 +296,13 @@ const ITS_FILES = new RegExp(
     'saved at [^\\n]+: read the file)\\.)?(?:\\n\\n(?:Read (?:the file [^\\n]+|' +
     '[^\\n]+ with read_document using res_[a-f0-9]{32})\\.(?:\\n(?=Read )|$))+)?$',
 )
+
+/** Boundaries of the generated suffix in a message_agent send. */
+export interface SentFileSuffix {
+  readonly wordsEnd: number
+  readonly filesStart: number
+  readonly fileCount: number
+}
 
 /** A sent message's record keeps its start and, when known, its files or their count. */
 export function headAndItsFiles(

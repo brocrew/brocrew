@@ -14,9 +14,8 @@ import {
 } from '../conversation-caller'
 import { didIt } from '../../../shared/who-did-it'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { headAndItsFiles } from '../send-overflow'
+import { headAndItsFiles, type SentFileSuffix } from '../send-overflow'
 import type { PieceEndings } from './piece-endings'
-import type { SentFileSuffix } from '../message-records'
 
 interface SendNoticesHost {
   readonly slots: ReadonlyMap<string, SessionSlot>
