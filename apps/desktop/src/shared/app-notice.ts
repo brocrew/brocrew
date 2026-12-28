@@ -115,6 +115,8 @@ export const APP_NOTICES = [
   'an-mcp-server-request-decided',
   'a-conversation-was-compacted',
   'a-queued-message-was-cancelled',
+  // The turn that took words the person's assistant had passed on has ended: the assistant is told.
+  'what-was-passed-on-was-answered',
 ] as const
 
 /** One of {@link APP_NOTICES}. */
@@ -257,6 +259,7 @@ export const NOTICE_MEANS: Readonly<Record<AppNotice, string>> = {
     'You did not write them, and they were not sent on anybody’s behalf.',
   'a-queued-message-was-cancelled':
     'This app reports a cancellation. These words were not sent on anybody’s behalf.',
+  'what-was-passed-on-was-answered': 'BroCrew passed on an agent’s answer to what you said.',
 }
 
 /** ⛔ **Is this a member of the vocabulary, asked of a value that has crossed the LEDGER?** */

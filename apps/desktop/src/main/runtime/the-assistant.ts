@@ -1,4 +1,8 @@
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import type { TranscriptEvent } from '../../shared/conversation-events'
 import type { AsksWindow } from '../../shared/asked-of-window'
+import type { Exchange } from '../../shared/last-exchange'
+import { wordsBlock } from './tool-families/documents'
 
 interface TheAssistantHost {
   kept(): { read(): string | null; write(sessionId: string | null): void } | undefined
@@ -6,6 +10,10 @@ interface TheAssistantHost {
   now(conversation: string): string | null
   /** Ends its program, if one runs, as soon as it is idle. */
   stopOnceIdle(conversation: string, why: string): void
+  /** The agent and its conversation: "Ada (W2.1 · Weekly report)". */
+  named(conversation: string): string
+  lastExchange(conversation: string): Exchange
+  tellNow(conversation: string, words: string): Promise<void>
 }
 
 /** Which conversation the person chose as their assistant. It alone may ask things of the window. */
@@ -44,6 +52,26 @@ export class TheAssistant {
       this.isIt(conversation)
         ? askWindow(asked)
         : { done: false, says: 'This conversation is no longer the person’s assistant.' }
+  }
+
+  /** The turn that took what the assistant passed on has ended: the assistant hears how, once. */
+  whatWasPassedOnEnded(conversation: string, ending: TranscriptEvent): void {
+    const assistant = this.conversation()
+    if (assistant === null || ending.type !== 'turn' || this.isIt(conversation)) return
+    const who = this.host.named(conversation)
+    const { answer } = this.host.lastExchange(conversation)
+    const how = {
+      completed: `${who} ${answer === null ? 'is done with' : 'has answered'} what you passed on.`,
+      interrupted: `${who} was stopped while on what you passed on.`,
+      failed: `${who} could not finish what you passed on${
+        ending.providerFailure ? `: ${ending.providerFailure.message}` : '.'
+      }`,
+    }[ending.state]
+    const words =
+      answer === null ? 'They wrote nothing back.' : `Their last words:\n\n${wordsBlock(answer)}`
+    this.host.tellNow(assistant, `${how}\n\n${words}`).catch((error: unknown) => {
+      console.warn(`Could not tell the assistant of an answer: ${errorMessage(error)}`)
+    })
   }
 
   /** An agent is handed its tools when its program starts, so one that runs starts again with them. */

@@ -33,6 +33,25 @@ class ToolsHanded extends CapturingRuntime {
   }
 }
 
+/** The person opens one more conversation in this window. */
+const opensOne = async (
+  host: ReturnType<typeof world.host>,
+  window: RecordingSink,
+  provider: 'claude' | 'codex' = 'claude',
+): Promise<string> =>
+  (
+    await host.createSession(
+      {
+        provider,
+        profileId: 'default',
+        approvalMode: 'auto',
+        cwd: world.dir,
+        model: `fake-${provider}-a`,
+      },
+      window,
+    )
+  ).sessionId
+
 /** Main and one window on one wire; the page answers as `page` does, or never listens. */
 function oneWindow(page?: AsksWindow) {
   const ipcMain = new EventEmitter()
@@ -93,19 +112,7 @@ it.each(['claude', 'codex'] as const)(
       assistant: assistantKeptIn(world.dir),
     })
     const window = new RecordingSink('webContents:1')
-    const start = async () => {
-      const { sessionId } = await host.createSession(
-        {
-          provider,
-          profileId: 'default',
-          approvalMode: 'auto',
-          cwd: world.dir,
-          model: `fake-${provider}-a`,
-        },
-        window,
-      )
-      return sessionId
-    }
+    const start = () => opensOne(host, window, provider)
     const last = () => runtime.tools.at(-1)!
     const has = () =>
       ['waiting_for_person', 'open_in_window', 'answer_for_person', 'write_for_person'].every(
@@ -188,19 +195,7 @@ it('tells the assistant what was on the screen as the person wrote, once and nob
     assistant: assistantKeptIn(world.dir),
   })
   const window = new RecordingSink('webContents:1')
-  const start = async () =>
-    (
-      await host.createSession(
-        {
-          provider: 'claude',
-          profileId: 'default',
-          approvalMode: 'auto',
-          cwd: world.dir,
-          model: 'fake-claude-a',
-        },
-        window,
-      )
-    ).sessionId
+  const start = () => opensOne(host, window)
   const chosen = await start()
   host.chooseAssistant(chosen)
   await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
@@ -242,19 +237,7 @@ it('shows the assistant everything under Scheduled, and any other agent only its
     assistant: assistantKeptIn(world.dir),
   })
   const window = new RecordingSink('webContents:1')
-  const start = async () =>
-    (
-      await host.createSession(
-        {
-          provider: 'claude',
-          profileId: 'default',
-          approvalMode: 'auto',
-          cwd: world.dir,
-          model: 'fake-claude-a',
-        },
-        window,
-      )
-    ).sessionId
+  const start = () => opensOne(host, window)
   const toolOf = (at: number, name: string) =>
     runtime.tools.at(at)!.tools.find((one) => one.name === name)!
   await start()
@@ -312,16 +295,7 @@ it('keeps that the assistant passed the words on, and they stay the person’s o
   const runtime = new CapturingRuntime('claude')
   const host = world.host({ createRuntime: () => runtime })
   const window = new RecordingSink('webContents:1')
-  const { sessionId } = await host.createSession(
-    {
-      provider: 'claude',
-      profileId: 'default',
-      approvalMode: 'auto',
-      cwd: world.dir,
-      model: 'fake-claude-a',
-    },
-    window,
-  )
+  const sessionId = await opensOne(host, window)
   for (const [at, kind] of (['queueMessage', 'send', 'send'] as const).entries()) {
     await executeRuntimeCommand(host, window, {
       kind,
@@ -343,6 +317,55 @@ it('keeps that the assistant passed the words on, and they stay the person’s o
     expect(TURN_ATTRIBUTION_KEYS.filter((key) => turn[key] !== undefined)).toEqual([])
     expect(aPersonsOwnWords(turn)).toBe(true)
   }
+})
+
+it('tells the assistant once what an agent said to words it passed on, and of no other turn', async () => {
+  const runtime = new CapturingRuntime('claude')
+  const host = world.host({
+    createRuntime: () => runtime,
+    assistant: assistantKeptIn(world.dir),
+  })
+  const window = new RecordingSink('webContents:1')
+  const agent = await opensOne(host, window)
+  const chosen = await opensOne(host, window)
+  host.chooseAssistant(chosen)
+  const heard = () =>
+    world.store
+      .events(chosen)
+      .flatMap(({ event }) =>
+        event.type === 'user_turn' && event.appNotice === 'what-was-passed-on-was-answered'
+          ? [event.text]
+          : [],
+      )
+  const says = async (sessionId: string, text: string, viaAssistant?: true) => {
+    const ended = () =>
+      world.store.events(sessionId).filter(({ event }) => event.type === 'turn').length
+    const before = ended()
+    await executeRuntimeCommand(host, window, {
+      kind: 'queueMessage',
+      sessionId,
+      text,
+      ...(viaAssistant && { viaAssistant }),
+    })
+    await waitFor(() => ended() > before, 'the turn to end')
+  }
+  await says(agent, 'typed by the person')
+  await says(agent, 'read the menu', true)
+  await waitFor(() => heard().length === 1, 'the assistant to hear')
+  const answered = world.store
+    .events(agent)
+    .flatMap(({ event }) => (event.type === 'assistant_message' ? [event.text] : []))
+    .at(-1)!
+  expect(heard()[0]).toContain('has answered what you passed on.')
+  expect(heard()[0]).toContain(host.addressOf(agent))
+  expect(heard()[0]).toContain(answered.slice(0, 200))
+
+  await says(agent, 'typed again')
+  await says(chosen, 'to the assistant itself', true)
+  host.chooseAssistant(null)
+  await says(agent, 'with nobody chosen', true)
+  await new Promise((next) => setTimeout(next, 50))
+  expect(heard()).toHaveLength(1)
 })
 
 it('ends a program at work once it has nothing left to do, not before', () => {
