@@ -51,7 +51,7 @@ const isEarly = ref(false)
 const { isHeld, press, release, endsAHold } = useHoldToSpeak({
   // The first word is often said with the press.
   press() {
-    if (hearing.value?.active !== false) return
+    if (!hearing.value?.ready || hearing.value.active) return
     isEarly.value = true
     void box.value?.dictateEarly(() => isEarly.value || isHeld.value)
   },
@@ -128,11 +128,12 @@ const glow = computed(() => {
   return { '--inner': 1.09 + voice * 0.42, '--outer': 1.09 + voice * 0.51 }
 })
 
-/** Where the keyboard was before it came into the window. */
+/** Where the keyboard was on the page before it came into the window. */
 let cameFrom: HTMLElement | null = null
 function keyboardComes({ relatedTarget }: FocusEvent): void {
-  if (!popup.value?.contains(relatedTarget as Node | null))
-    cameFrom = relatedTarget as HTMLElement | null
+  // Coming back from another program it comes from nowhere, and the place on the page still counts.
+  if (relatedTarget && !popup.value?.contains(relatedTarget as Node))
+    cameFrom = relatedTarget as HTMLElement
 }
 
 async function openUp(): Promise<void> {
@@ -152,7 +153,9 @@ async function close(byMouse: boolean): Promise<void> {
   isOpen.value = false
   await nextTick()
   if (!hadKeyboard) return
-  if (cameFrom?.isConnected && cameFrom.checkVisibility()) cameFrom.focus()
+  const back = cameFrom
+  cameFrom = null
+  if (back?.isConnected && back.checkVisibility()) back.focus()
   // A hand at the mouse needs no ring around the button.
   else if (!byMouse) button.value?.focus()
 }

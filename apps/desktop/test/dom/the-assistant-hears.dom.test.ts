@@ -340,7 +340,7 @@ async function spokenToAPlugin() {
   await new Promise((resolve) => setTimeout(resolve, 150))
   await userEvent.click(f.m.q('voice-mic'))
   await expect.poll(() => transcribe.mock.calls.length).toBe(1)
-  return { f, cancel, answer: (result: DictationResult) => answer(result) }
+  return { f, transcribe, cancel, answer: (result: DictationResult) => answer(result) }
 }
 
 it('keeps what a plugin is still writing down when it is closed, and sends it', async () => {
@@ -361,6 +361,30 @@ it('says that a plugin heard nothing, and is ready for the next word', async () 
   await userEvent.click(f.m.q('voice-mic'))
   await expect.poll(f.look).toBe('listening')
   expect(f.assistant.send).not.toHaveBeenCalled()
+})
+
+it('keeps a recording that failed when it is held again, and sends it at Try again', async () => {
+  const { f, transcribe, answer } = await spokenToAPlugin()
+  answer({ ok: false, error: 'Fictional Speech is away.' })
+  await expect.poll(() => f.m.host.textContent).toContain('Fictional Speech is away.')
+  await userEvent.click(f.m.q('assistant-close'))
+
+  const microphone = vi.mocked(navigator.mediaDevices.getUserMedia).mockClear()
+  f.down()
+  await expect.poll(f.isOpen).toBe(true)
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  expect(f.look()).toBe('rest')
+  f.up()
+  expect(microphone).not.toHaveBeenCalled()
+  expect(f.m.host.textContent).toContain('Fictional Speech is away.')
+
+  const again = [...f.m.host.querySelectorAll('button')].find(
+    (one) => one.textContent?.trim() === 'Try again',
+  )!
+  await userEvent.click(again)
+  await expect.poll(() => transcribe.mock.calls.length).toBe(2)
+  answer({ ok: true, text: 'What is on the menu?' })
+  await expect.poll(() => f.assistant.send.mock.calls).toEqual([['What is on the menu?']])
 })
 
 it('tells its work by its colour also while it is closed', async () => {
