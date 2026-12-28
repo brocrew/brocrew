@@ -1,0 +1,157 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import type { ServerResponse } from 'node:http'
+import type { SpeakingPhase } from '../src/shared/speaking'
+import { speak, speakingNote, speakWith } from '../src/main/plugins/lifecycle/speaking'
+import { parsePluginManifest, type PluginManifest } from '../src/main/plugins/package-schema'
+import { deferred, fixture } from './plugin-lifecycle-fixtures'
+import {
+  cleanupSpeechPlugins,
+  connectedPlugin,
+  json,
+  type PluginAnswer,
+} from './speech-plugin-fixtures'
+
+const ID = 'fictional-voice'
+const NOTE = 'Text goes to a fictional service, which forgets it.'
+const AGENT = { slug: 'fictional-baker', name: 'Mira' }
+const HOOK = { id: 'aloud', kind: 'speech.speak', api: 1, optional: true, inputs: [] }
+afterEach(cleanupSpeechPlugins)
+
+/** The fixture's package as a plugin that speaks. */
+function voiced(manifest: PluginManifest, change: Record<string, unknown> = {}): PluginManifest {
+  const ui = { ...manifest.ui, texts: [{ id: 'read-aloud-note', text: NOTE }] }
+  const executor = { kind: 'node', entry: manifest.server!.entry }
+  const whole = { ...manifest, format: 2, authors: ['brocrew'], executor, ui, hooks: [HOOK] }
+  return parsePluginManifest(Buffer.from(JSON.stringify({ ...whole, ...change })))
+}
+const lines = (response: ServerResponse, ...said: unknown[]) => {
+  for (const one of said) response.write(JSON.stringify(one) + '\n')
+}
+
+it('is offered with the sentence of its own, and not without one or in a later version', async () => {
+  const { manifest } = (await fixture()).pkg
+  expect(speakingNote(voiced(manifest))).toBe(NOTE)
+  expect(speakingNote(voiced(manifest, { ui: { ...manifest.ui, texts: [] } }))).toBeNull()
+  expect(speakingNote(voiced(manifest, { hooks: [{ ...HOOK, api: 2 }] }))).toBeNull()
+})
+
+it('says that a plugin that is not running was given nothing', async () => {
+  const { signal } = new AbortController()
+  const text = { file: 'fictional.txt', agent: AGENT }
+  const notStarted = Promise.reject(new Error('fictional end'))
+  expect(await speak(notStarted, text, signal, 'fictional', () => {})).toEqual({ off: true })
+  const controller = {
+    screen: () => {
+      throw new Error('fictional: not running')
+    },
+  }
+  expect(await speakWith(controller, {} as never, ID, text, signal, () => {})).toEqual({
+    off: true,
+  })
+})
+
+describe('a text over the line to the plugins', () => {
+  async function connected(answer: PluginAnswer) {
+    const f = await connectedPlugin(ID, voiced, answer)
+    const phases: SpeakingPhase[] = []
+    const signal = new AbortController()
+    const send = () =>
+      f.client.speak!(ID, '/fictional/text.txt', AGENT, signal.signal, (now) => phases.push(now))
+    return { ...f, phases, signal, send }
+  }
+
+  it('tells how far it is while it is read, and that it was played to the end', async () => {
+    const answering = deferred<ServerResponse>()
+    const f = await connected((_, response) => {
+      response.writeHead(200)
+      lines(response, { state: 'waiting' })
+      answering.resolve(response)
+    })
+    const sent = f.send()
+    const response = await answering.promise
+    await expect.poll(() => f.phases).toEqual(['waiting'])
+    // A line can arrive in two parts.
+    response.write('{"state":"pla')
+    response.write('ying"}\n')
+    await expect.poll(() => f.phases).toEqual(['waiting', 'playing'])
+    lines(response, { state: 'played' })
+    response.end()
+    expect(await sent).toEqual({ error: null })
+    expect(f.plugin.asked).toEqual([
+      {
+        url: '/v1/speak',
+        authorization: 'Bearer fictional',
+        file: '/fictional/text.txt',
+        agent: AGENT,
+      },
+    ])
+    await f.lineStands()
+  })
+
+  it.each([
+    ['before it begins', (r: ServerResponse) => json(r, 400, { error: 'Add a fictional key.' })],
+    [
+      'while it is read',
+      (r: ServerResponse) => {
+        lines(r, { state: 'playing' }, { error: 'Add a fictional key.' })
+        r.end()
+      },
+    ],
+  ])('brings the plugin’s own sentence %s', async (_, answer) => {
+    const f = await connected((_request, response) => answer(response))
+    expect(await f.send()).toEqual({ error: 'Add a fictional key.' })
+    await f.lineStands()
+  })
+
+  it('ends a text whose plugin answers something else, and keeps the other plugins going', async () => {
+    const closed = deferred<void>()
+    const f = await connected((_, response) => {
+      response.on('close', () => closed.resolve())
+      response.write('fictional trouble\n')
+    })
+    await expect(f.send()).rejects.toThrow()
+    await closed.promise
+    await f.lineStands()
+  })
+
+  it('refuses an answer that ends without saying how it went', async () => {
+    const f = await connected((_, response) => {
+      lines(response, { state: 'playing' })
+      response.end()
+    })
+    await expect(f.send()).rejects.toThrow()
+    await f.lineStands()
+  })
+
+  it('ends the request to the plugin when the person stops it', async () => {
+    const closed = deferred<void>()
+    const f = await connected((_, response) => {
+      response.on('close', () => closed.resolve())
+      lines(response, { state: 'playing' })
+    })
+    const sent = f.send()
+    await expect.poll(() => f.phases).toEqual(['playing'])
+    f.signal.abort()
+    await expect(sent).rejects.toThrow()
+    await closed.promise
+    await f.lineStands()
+  })
+
+  it.each([
+    ['that agents speak through it', 200, { used: true }, true, true],
+    ['that none does', 200, { used: false }, false, true],
+    ['that it cannot speak yet', 200, { used: false, ready: false }, false, false],
+    ['nothing of it', 404, {}, null, true],
+  ])('lists the plugin when it says %s', async (_, status, body, used, ready) => {
+    const f = await connected((_request, response) => json(response, status, body))
+    const one = { id: ID, name: 'Fictional Speech', note: NOTE }
+    const list = (used: boolean | null, ready: boolean) => ({
+      complete: true,
+      installed: [ID],
+      plugins: [{ ...one, used, ready }],
+    })
+    expect(await f.client.speakingPlugins!([])).toEqual(list(used, ready))
+    expect(await f.client.speakingPlugins!([ID])).toEqual(list(null, true))
+    expect(f.plugin.asked).toHaveLength(1)
+  })
+})

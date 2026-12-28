@@ -16,6 +16,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { filesToAskFor } from '../../../packages/runtime/src/claude/handed-files'
 import { transcribeRecordingTool } from '../src/main/dictation/agent-tool'
 import { DictationService, type OwnWay } from '../src/main/dictation/service'
+import { SpeechFiles } from '../src/main/speech/on-its-way'
 import type { Transcribed } from '../src/main/plugins/lifecycle/dictation'
 import { hearFile } from '../src/main/voice/file'
 import { undoneBy } from '../src/renderer/src/lib/own-call'
@@ -50,7 +51,7 @@ function computer(
   const folder = join(home, 'dictation')
   const plugins = [SPEECH, OTHER]
   const service = new DictationService(
-    folder,
+    new SpeechFiles(folder),
     settings,
     {
       dictationPlugins: async () => ({

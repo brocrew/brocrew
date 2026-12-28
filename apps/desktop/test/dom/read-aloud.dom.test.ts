@@ -1,0 +1,361 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { defineComponent, h, nextTick, ref } from 'vue'
+import AssistantMessage from '../../src/renderer/src/components/AssistantMessage.vue'
+import SpeakingSection from '../../src/renderer/src/components/SpeakingSection.vue'
+import { provideReadAloud } from '../../src/renderer/src/composables/useReadAloud'
+import type { AssistantItem } from '../../src/renderer/src/lib/transcript'
+import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import type { SpeakingPhase, SpeakingState, SpokenResult } from '../../src/shared/speaking'
+import { mount, unmountAll } from './harness'
+
+const VOICE = { id: 'fictional-voice', name: 'Fictional Voice', note: 'Text goes to a service.' }
+const nobody: SpeakingState = { chosen: null, plugins: [], decided: false }
+
+/** The computer's own voice, which says what it was given and ends when it is told to. */
+function ownVoice() {
+  const said: {
+    text: string
+    lang: string
+    onstart?(): void
+    onend?(): void
+    onerror?(event: { error: string }): void
+  }[] = []
+  vi.stubGlobal(
+    'SpeechSynthesisUtterance',
+    class {
+      lang = ''
+      constructor(readonly text: string) {}
+    },
+  )
+  const cancel = vi.fn()
+  vi.stubGlobal('speechSynthesis', { speak: (one: (typeof said)[0]) => said.push(one), cancel })
+  return { said, cancel }
+}
+function plugins(state: SpeakingState) {
+  const now = { state }
+  const readings: { text: string; agent: unknown; id: string; end(result: SpokenResult): void }[] =
+    []
+  let hear: (id: string, phase: SpeakingPhase) => void = () => {}
+  let changed = (): void => {}
+  const client = {
+    read: vi.fn(async () => now.state),
+    choose: vi.fn(async (id: string | null) => {
+      now.state = { ...now.state, chosen: id ? VOICE : null, decided: true }
+      return now.state
+    }),
+    onChanged: (listener: () => void) => {
+      changed = listener
+      return () => {}
+    },
+    speak: vi.fn(
+      (id: string, _plugin: string, text: string, agent: unknown) =>
+        new Promise<SpokenResult>((end) => readings.push({ id, text, agent, end })),
+    ),
+    onPhase: (listener: typeof hear) => {
+      hear = listener
+      return () => {}
+    },
+    stop: vi.fn(async (id: string) => {
+      readings.find((one) => one.id === id)?.end({ ok: false, error: null })
+    }),
+  }
+  vi.stubGlobal('api', { ...window.api, speaking: client })
+  return {
+    client,
+    readings,
+    phase: (id: string, phase: SpeakingPhase) => hear(id, phase),
+    quietlyTo(state: SpeakingState) {
+      now.state = state
+    },
+    async turnsTo(state: SpeakingState) {
+      now.state = state
+      changed()
+      await settled()
+    },
+  }
+}
+const settled = async () => {
+  for (let i = 0; i < 16; i++) await nextTick()
+}
+function conversation(...items: AssistantItem[]) {
+  const Pane = defineComponent(() => {
+    provideReadAloud(
+      () => ({ sessionId: 'fictional-session', meta: { profileId: 'Baker' } }),
+      ref('Mira'),
+    )
+    return () => items.map((item) => h(AssistantMessage, { item: { ...item, at: 1000 } as never }))
+  })
+  return mount(Pane, {}, { width: 900, height: 700 })
+}
+const words = (text: string, more: Partial<AssistantItem> = {}): AssistantItem => ({
+  kind: 'assistant',
+  id: `fictional-${text}`,
+  text,
+  streaming: false,
+  endsTurn: true,
+  ...more,
+})
+const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-cy="read-aloud"]')]
+const says = () => buttons().map((one) => one.textContent!.trim())
+
+beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => {}))
+afterEach(() => {
+  unmountAll()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('knows the words a turn ended with, whoever they are for', () => {
+  const state = createTranscript()
+  const events: TranscriptEvent[] = [
+    { type: 'user_turn', text: 'Fictional question', humanInitiated: false },
+    { type: 'assistant_message', text: 'I look first.' },
+    { type: 'tool_call', callId: 'one', name: 'Read', input: {} } as never,
+    { type: 'tool_result', callId: 'one', output: 'fictional', isError: false } as never,
+    { type: 'assistant_message', text: 'It opens at eight.' },
+    { type: 'turn', state: 'completed' },
+    { type: 'user_turn', text: 'Once more', humanInitiated: false },
+    { type: 'assistant_message', text: 'I look again.' },
+    { type: 'tool_call', callId: 'two', name: 'Read', input: {} } as never,
+    { type: 'turn', state: 'interrupted' },
+  ]
+  events.forEach((event, ordinal) => applyEvent(state, event, 1000 + ordinal, ordinal))
+  const ends = state.items.flatMap((one) =>
+    one.kind === 'assistant' && one.endsTurn ? [one.text] : [],
+  )
+  expect(ends).toEqual(['It opens at eight.'])
+})
+
+it('is there on the text that ends a turn, and nowhere else', async () => {
+  ownVoice()
+  plugins(nobody)
+  conversation(
+    words('The middle.', { endsTurn: undefined }),
+    words('The end.'),
+    words('```\nonly code\n```'),
+  )
+  await settled()
+  expect(says()).toEqual(['Read aloud'])
+})
+
+it('asks main again with each conversation that is opened', async () => {
+  const p = plugins(nobody)
+  conversation(words('One.'))
+  await settled()
+  p.quietlyTo({ chosen: VOICE, plugins: [VOICE], decided: true })
+  conversation(words('Two.'))
+  await settled()
+  expect(p.client.read).toHaveBeenCalledTimes(2)
+})
+
+it('is not there where the window has no way to the sound', async () => {
+  ownVoice()
+  conversation(words('The end.'))
+  await settled()
+  expect(says()).toEqual([])
+})
+
+it('reads with the computer’s own voice, without code and tables, and stops', async () => {
+  const { said, cancel } = ownVoice()
+  plugins(nobody)
+  conversation(
+    words(
+      '# Bread\n\nIt **rises** in `one` hour.\n\n```\nbake()\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- خبز طازج\n',
+    ),
+  )
+  await settled()
+  buttons()[0]!.click()
+  await settled()
+  // The newest text ends whatever another window reads, and hands over one part at a time.
+  expect(cancel).toHaveBeenCalledOnce()
+  const handed = () => said.map(({ text, lang }) => [text, lang])
+  expect(handed()).toEqual([['Bread', '']])
+  expect(says()).toEqual(['Stop'])
+  said[0]!.onstart!()
+  await settled()
+  expect(buttons()[0]!.className).toContain('sounding')
+  said[0]!.onend!()
+  await settled()
+  expect(handed().slice(1)).toEqual([['It rises in one hour.', '']])
+  said[1]!.onend!()
+  await settled()
+  expect(handed().slice(2)).toEqual([['خبز طازج', 'ar']])
+  buttons()[0]!.click()
+  await settled()
+  expect(cancel).toHaveBeenCalledTimes(2)
+  expect(says()).toEqual(['Read aloud'])
+  buttons()[0]!.click()
+  await settled()
+  // The ended voice reports itself late: it must not end the next text.
+  said[2]!.onerror!({ error: 'interrupted' })
+  await settled()
+  expect(says()).toEqual(['Stop'])
+  // Another window's text ends this one, quietly.
+  said[3]!.onerror!({ error: 'interrupted' })
+  await settled()
+  expect(says()).toEqual(['Read aloud'])
+  expect(document.querySelector('[data-cy="read-aloud-why"]')).toBeNull()
+  expect(cancel).toHaveBeenCalledTimes(3)
+  buttons()[0]!.click()
+  await settled()
+  said[4]!.onerror!({ error: 'audio-hardware' })
+  await settled()
+  expect(document.querySelector('[data-cy="read-aloud-why"]')?.textContent).toContain(
+    'sound settings',
+  )
+})
+
+it('reads through the chosen plugin in the agent’s name, and says whom it waits for', async () => {
+  const p = plugins({ chosen: VOICE, plugins: [VOICE], decided: true })
+  conversation(words('First.\n\nThen more.'))
+  await settled()
+  buttons()[0]!.click()
+  await settled()
+  const [reading] = p.readings
+  expect(reading).toMatchObject({
+    text: 'First.\n\nThen more.',
+    agent: { slug: 'baker', name: 'Mira' },
+  })
+  const waits = () => document.querySelector('[data-cy="read-aloud-waits"]')?.textContent
+  expect(waits()).toBeUndefined()
+  p.phase(reading!.id, 'waiting')
+  await settled()
+  expect(waits()).toBe('Waiting for an agent to finish speaking')
+  p.phase(reading!.id, 'playing')
+  await settled()
+  expect(waits()).toBeUndefined()
+  reading!.end({ ok: true })
+  await settled()
+  expect(says()).toEqual(['Read aloud'])
+})
+
+it.each([
+  [{ ok: false, error: 'Add your fictional key.' }, 'Add your fictional key.'],
+  [{ ok: false, error: null }, 'Fictional Voice didn’t answer. Try again.'],
+  [{ ok: false, error: null, off: true }, 'Fictional Voice isn’t running. See Settings → Plugins.'],
+] as const)('says why it did not work, and reads with no other voice', async (result, why) => {
+  const { said } = ownVoice()
+  const p = plugins({ chosen: VOICE, plugins: [VOICE], decided: true })
+  conversation(words('The end.'))
+  await settled()
+  buttons()[0]!.click()
+  await settled()
+  p.readings[0]!.end(result)
+  await settled()
+  const shown = () => document.querySelector('[data-cy="read-aloud-why"]')?.textContent?.trim()
+  expect(shown()).toBe(why)
+  expect(said).toEqual([])
+  buttons()[0]!.click()
+  await settled()
+  expect(shown()).toBeUndefined()
+  expect(p.readings).toHaveLength(2)
+  p.readings[1]!.end({ ok: true })
+  await settled()
+})
+
+it('reads with whom another BroCrew on this computer has chosen meanwhile', async () => {
+  const { said } = ownVoice()
+  const p = plugins({ chosen: VOICE, plugins: [VOICE], decided: true })
+  conversation(words('The end.'))
+  await settled()
+  // Nobody tells this window of it.
+  p.quietlyTo({ chosen: null, plugins: [VOICE], decided: true })
+  buttons()[0]!.click()
+  await settled()
+  expect(p.client.speak).not.toHaveBeenCalled()
+  expect(said.map(({ text }) => text)).toEqual(['The end.'])
+  said[0]!.onend!()
+  await settled()
+})
+
+it('waits for the newest choice when main tells of a change before it has answered', async () => {
+  const { said } = ownVoice()
+  const chosen: SpeakingState = { chosen: VOICE, plugins: [VOICE], decided: true }
+  const p = plugins(chosen)
+  conversation(words('The end.'))
+  await settled()
+  const answers: ((state: SpeakingState) => void)[] = []
+  p.client.read.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  buttons()[0]!.click()
+  await settled()
+  await p.turnsTo(nobody)
+  answers[0]!(chosen)
+  await settled()
+  expect(p.client.speak).not.toHaveBeenCalled()
+  answers[1]!({ ...chosen, chosen: null })
+  await settled()
+  expect(p.client.speak).not.toHaveBeenCalled()
+  expect(said.map(({ text }) => text)).toEqual(['The end.'])
+  said[0]!.onend!()
+  await settled()
+})
+
+it('ends the first text when another one is pressed, before the second begins', async () => {
+  const p = plugins({ chosen: VOICE, plugins: [VOICE], decided: true })
+  let ended = (): void => {}
+  p.client.stop.mockImplementation(async (id) => {
+    ended = () => p.readings.find((one) => one.id === id)!.end({ ok: false, error: null })
+  })
+  conversation(words('One.'), words('Two.'))
+  await settled()
+  buttons()[0]!.click()
+  await settled()
+  buttons()[1]!.click()
+  await settled()
+  expect(says()).toEqual(['Read aloud', 'Stop'])
+  expect(p.readings.map(({ text }) => text)).toEqual(['One.'])
+  ended()
+  await settled()
+  expect(p.readings.map(({ text }) => text)).toEqual(['One.', 'Two.'])
+  expect(says()).toEqual(['Read aloud', 'Stop'])
+  expect(document.querySelector('[data-cy="read-aloud-why"]')).toBeNull()
+  p.readings[1]!.end({ ok: true })
+  await settled()
+  expect(says()).toEqual(['Read aloud', 'Read aloud'])
+})
+
+const card = () => document.querySelector('[data-cy="speaking"]')
+const marked = () =>
+  [...document.querySelectorAll<HTMLInputElement>('[data-cy="speaking"] input')].map((one) => [
+    one.dataset.cy!.replace('speaking-choose-', ''),
+    one.checked,
+  ])
+
+it('shows the card only while there is something to choose', async () => {
+  const p = plugins(nobody)
+  mount(SpeakingSection, {}, { width: 900, height: 700 })
+  await settled()
+  expect(card()).toBeNull()
+  await p.turnsTo({ chosen: null, plugins: [VOICE], decided: false })
+  expect(marked()).toEqual([
+    ['own', false],
+    [VOICE.id, false],
+  ])
+  expect(card()!.textContent).toContain(VOICE.note)
+  expect(card()!.textContent).toContain('Agents can’t speak.')
+  await p.turnsTo({ chosen: VOICE, plugins: null, decided: true })
+  expect(marked()).toEqual([
+    ['own', false],
+    [VOICE.id, true],
+  ])
+  await p.turnsTo({ chosen: null, plugins: [], decided: true })
+  expect(card()).toBeNull()
+})
+
+it('keeps what the person chooses', async () => {
+  const p = plugins({ chosen: VOICE, plugins: [VOICE], decided: true })
+  mount(SpeakingSection, {}, { width: 900, height: 700 })
+  await settled()
+  expect(marked()).toEqual([
+    ['own', false],
+    [VOICE.id, true],
+  ])
+  document.querySelector<HTMLInputElement>('[data-cy="speaking-choose-own"]')!.click()
+  await settled()
+  expect(p.client.choose).toHaveBeenCalledWith(null)
+  expect(marked()).toEqual([
+    ['own', true],
+    [VOICE.id, false],
+  ])
+})

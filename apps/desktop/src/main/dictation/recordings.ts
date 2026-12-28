@@ -3,7 +3,8 @@ import { constants, createReadStream } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import type { DictationPlugin, DictationResult } from '../../shared/dictation'
+import type { DictationResult } from '../../shared/dictation'
+import type { SpeechPlugin } from '../../shared/speech-choice'
 import type { HeardOnThisMac } from '../voice/file'
 import { inTurn } from './in-turn'
 
@@ -33,7 +34,7 @@ export type RecordingText =
     }
 
 export interface WaysToText {
-  chosen(): DictationPlugin | null
+  chosen(): SpeechPlugin | null
   /** Has a plugin turn a file in a folder of the app's own into text. */
   through(plugin: string, file: string): Promise<DictationResult>
   /** Where this computer has a way of its own. */
@@ -91,7 +92,7 @@ export function createRecordings(ways: WaysToText) {
   // The Mac's recognition does two at once no faster than one after the other.
   const mac = inTurn(1)
 
-  async function throughPlugin(plugin: DictationPlugin, file: string): Promise<RecordingText> {
+  async function throughPlugin(plugin: SpeechPlugin, file: string): Promise<RecordingText> {
     const came = await ways.through(plugin.id, file)
     if (came.ok) return { text: came.text, by: plugin.name }
     if (came.off) return { none: 'plugin-off', name: plugin.name }

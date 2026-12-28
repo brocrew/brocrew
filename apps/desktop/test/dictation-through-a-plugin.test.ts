@@ -14,7 +14,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron'
 import { registerDictationIpc } from '../src/main/dictation/ipc'
 import { DictationService } from '../src/main/dictation/service'
-import type { DictationList, Transcribed } from '../src/main/plugins/lifecycle/dictation'
+import { SpeechFiles } from '../src/main/speech/on-its-way'
+import type { Transcribed } from '../src/main/plugins/lifecycle/dictation'
+import type { SpeechPlugins } from '../src/main/plugins/lifecycle/speech'
 import { DICTATION_CHANNELS } from '../src/shared/dictation'
 
 const homes: string[] = []
@@ -27,7 +29,7 @@ const sound = new TextEncoder().encode('fictional sound')
 
 function service(
   plugins: {
-    list?: () => Promise<Omit<DictationList, 'installed'> & Partial<DictationList>>
+    list?: () => Promise<Omit<SpeechPlugins, 'installed'> & Partial<SpeechPlugins>>
     transcribe?: (id: string, file: string, signal: AbortSignal) => Promise<Transcribed>
   } = {},
 ) {
@@ -36,14 +38,19 @@ function service(
   const folder = join(home, 'dictation')
   const settings = join(home, 'settings.json')
   const given = plugins.list ?? (async () => ({ complete: true, plugins: [SPEECH] }))
-  const list = vi.fn(async (): Promise<DictationList> => {
+  const list = vi.fn(async (): Promise<SpeechPlugins> => {
     const said = await given()
     return { installed: said.plugins.map(({ id }) => id), ...said }
   })
   const transcribe = vi.fn(plugins.transcribe ?? (async () => ({ error: null })))
   const changed = vi.fn()
   const open = () =>
-    new DictationService(folder, settings, { dictationPlugins: list, transcribe }, changed)
+    new DictationService(
+      new SpeechFiles(folder),
+      settings,
+      { dictationPlugins: list, transcribe },
+      changed,
+    )
   return { folder, settings, list, transcribe, changed, open, service: open() }
 }
 const left = (folder: string) => (existsSync(folder) ? readdirSync(folder) : [])
@@ -136,7 +143,7 @@ it('does not count in another workspace of this computer, which has no such plug
   // The same settings for the whole computer, and plugins of its own.
   const list = vi.fn(async () => ({ complete: true, installed: ['fictional-other'], plugins: [] }))
   const other = new DictationService(
-    join(s.folder, '..', 'other'),
+    new SpeechFiles(join(s.folder, '..', 'other')),
     s.settings,
     { dictationPlugins: list, transcribe: s.transcribe },
     vi.fn(),
@@ -187,7 +194,7 @@ it('opens although a recording left behind cannot be deleted', () => {
     expect(
       () =>
         new DictationService(
-          'fictional\0folder',
+          new SpeechFiles('fictional\0folder'),
           s.settings,
           { transcribe: s.transcribe },
           vi.fn(),
