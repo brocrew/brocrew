@@ -293,6 +293,19 @@ export function installRuntimeScreenFixture(): void {
   agentStore = createAgentStore(window.api.runtime)
 }
 
+/** One conversation without a line in it, open as the window starts. */
+export async function openTheFictionalSource(): Promise<void> {
+  runtime.attachOpen.mockResolvedValueOnce([
+    {
+      ...META,
+      sessionId: 'fictional-source',
+      handover: 'attached',
+      history: { entries: [], from: 0, hasOlder: false, turnAligned: true },
+    },
+  ])
+  await sessions.attachOpen()
+}
+
 export function disposeRuntimeScreenFixture(): void {
   applyTheme(null)
   unmountAll()
