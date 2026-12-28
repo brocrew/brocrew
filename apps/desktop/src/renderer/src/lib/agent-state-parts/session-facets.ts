@@ -1,3 +1,4 @@
+import { WAITING_FOR_YOU } from '../open-steps'
 import type { ConversationWait, HeldWork } from '../../../../shared/task-contracts'
 import type { LivenessState, SessionStatus } from '../../../../shared/runtime-ipc'
 import type { SessionPhase } from '../session-record'
@@ -129,6 +130,9 @@ export function activityLine(input: SessionFacetInput): ActivityLine | null {
   if (!activity) return null
   const doing = sessionDoing(input)
   if (doing === 'idle' || doing === 'unknown') return null
+  // What asked for a person's answer does not run until it has one.
+  if (input.status === 'waiting_permission')
+    return { doing: 'tool', word: WAITING_FOR_YOU, tone: 'waiting' }
   // Drop the detail once the doing has moved past the phase that wrote it, or
   // the pill reads "replying Bash".
   const current = DOING_OF_PHASE[activity.phase] === doing

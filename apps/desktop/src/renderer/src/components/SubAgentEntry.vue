@@ -2,6 +2,7 @@
 import MarkdownWords from './MarkdownWords.vue'
 import type { PathsHere } from '../composables/useMessagePaths'
 import { computed } from 'vue'
+import { useOpenStep } from '../composables/useOpenSteps'
 import { subAgentFacets, type AgentFacets } from '../lib/agent-state'
 import type { SubAgentCard } from '../lib/transcript'
 import type { ChildWorkInput } from '../../../shared/runtime-ipc'
@@ -31,8 +32,12 @@ const openLabel = computed(() => props.card.title || props.card.kind || anonymou
 const status = computed(() =>
   props.card.running ? 'running' : (props.card.outcome ?? 'unreported'),
 )
+const openStep = useOpenStep()
 const statusLabel = computed(
-  () => props.suppliedStatus ?? (status.value === 'unreported' ? 'ended' : status.value),
+  () =>
+    (props.card.running ? openStep(props.card.agentId) : null) ??
+    props.suppliedStatus ??
+    (status.value === 'unreported' ? 'ended' : status.value),
 )
 const facets = computed(() => props.suppliedFacets ?? subAgentFacets(props.card))
 const detail = computed(() => {

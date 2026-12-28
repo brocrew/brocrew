@@ -3,6 +3,7 @@ import { backgroundState, BACKGROUND_WORD } from './background-work'
 import { cardHomes, type TranscriptState, type WorkflowRunCard } from './transcript'
 import { durationWords, toolTook, toolOutcome, TOOL_OUTCOME_WORD } from './tool-outcome'
 import type { ScheduledRow } from '../../../shared/agent-state-contracts'
+import type { OpenStepSays } from './open-steps'
 
 export type RunGroup =
   'Agents' | 'Commands' | 'Workflows' | 'Jobs & monitors' | 'Checklists' | 'Runs'
@@ -38,7 +39,12 @@ export interface PanelRuns {
 }
 
 /** Project only facts already held by this conversation's renderer. */
-export function panelRuns(state: TranscriptState): PanelRuns {
+export function panelRuns(state: TranscriptState, openStep: OpenStepSays = () => null): PanelRuns {
+  /** A row still open says "Running", unless that is not so or not known. */
+  const stillOpen = (callId: string): string => {
+    const said = openStep(callId)
+    return said === null ? 'Running' : said.charAt(0).toUpperCase() + said.slice(1)
+  }
   const rows: PanelRun[] = []
   const live = state.background.running
   const claimed = new Set<string>()
@@ -58,7 +64,7 @@ export function panelRuns(state: TranscriptState): PanelRuns {
       labelIsProse: !!card.title,
       group: 'Runs',
       status: active
-        ? 'Running'
+        ? stillOpen(card.agentId)
         : card.outcome === 'completed'
           ? 'Done'
           : card.outcome === 'failed'
@@ -113,7 +119,7 @@ export function panelRuns(state: TranscriptState): PanelRuns {
         detailIsProse: true,
         group: 'Runs',
         status: active
-          ? 'Running'
+          ? stillOpen(run.taskId)
           : run.outcome === 'completed'
             ? 'Done'
             : run.outcome === 'failed'
@@ -150,7 +156,7 @@ export function panelRuns(state: TranscriptState): PanelRuns {
         detailIsProse: true,
         run: { ...background?.run, ...item.run },
         group: 'Runs',
-        status: active ? 'Running' : TOOL_OUTCOME_WORD[toolOutcome(item)],
+        status: active ? stillOpen(item.callId) : TOOL_OUTCOME_WORD[toolOutcome(item)],
         active,
         failed: !active && (work?.outcome === 'failed' || item.result?.ok === false),
         ...((background?.id ?? item.stopKey) === undefined
@@ -173,7 +179,7 @@ export function panelRuns(state: TranscriptState): PanelRuns {
       detail: work.command?.name || '',
       group: 'Runs',
       run: work.run,
-      status: 'Running',
+      status: stillOpen(work.toolCallId ?? work.id),
       active: true,
       failed: false,
       icon: '#i-terminal',
