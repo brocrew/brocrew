@@ -625,6 +625,8 @@ describe('624 · a message says who wrote it', () => {
           )
         } else if (notice === 'a-scheduled-reminder') {
           expect(sentence).toBe('BroCrew delivered a scheduled reminder to this conversation.')
+        } else if (notice === 'what-was-passed-on-was-answered') {
+          expect(sentence).toBe('BroCrew passed on an agent’s answer to what you said.')
         } else if (notice === 'a-plugin-message') {
           expect(sentence).toBe('A plugin sent these words to this conversation through the app.')
         } else {

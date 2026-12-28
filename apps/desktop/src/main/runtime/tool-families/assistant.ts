@@ -109,7 +109,7 @@ export function createWriteForPersonTool(
   return {
     name: 'write_for_person',
     description:
-      'Write to an agent for the person you are talking with, when they tell you to: in a conversation, or in a new one with the agent they name. Write what they said, a yes included, and nothing they did not say. It goes out at once as their message, marked as sent by you. Tell them afterwards what you did. For anything you ask or say yourself, use message_agent. Approval cards and choices such as Ask or Auto stay with them: this cannot settle those.',
+      'Write to an agent for the person you are talking with, when they tell you to: in a conversation, or in a new one with the agent they name. Write what they said, a yes included, and nothing they did not say. It goes out at once as their message, marked as sent by you. Tell them afterwards what you did; once the agent has answered, this app tells you what they said. For anything you ask or say yourself, use message_agent. Approval cards and choices such as Ask or Auto stay with them: this cannot settle those.',
     input: {
       to: z
         .string()

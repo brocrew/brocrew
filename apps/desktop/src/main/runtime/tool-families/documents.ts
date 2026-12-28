@@ -126,7 +126,7 @@ const ISO_DATE_TIME = z.iso.datetime({ offset: true })
 /** How many background endings a provider-started turn's block quotes (the newest). */
 const SUMMARIES_SHOWN = 5
 
-function wordsBlock(words: Words): string {
+export function wordsBlock(words: Words): string {
   if ('unreadable' in words) return '(this app could not read these words from its record)'
   return words.clipped
     ? `${words.text}\n(cut at ${String(WORDS_CAP)} units — there was more)`

@@ -2129,10 +2129,7 @@ export class RuntimeHost implements LiveHost {
     },
     currentConversation: (id) => this.deliveryAndWindow.theOneInItsPlace(id),
     name: (id) => this.whatToCallTheConversation(id),
-    named: (id) => {
-      const { address, title } = this.perAnswerReads.conversationForRead(id)
-      return `${address} · ${title}`
-    },
+    named: (id) => this.asItsHeaderNames(id),
     held: (id) => {
       if (this.finalizeAndArchive.keptStopped(id)) return 'archived'
       if (this.deps.store.recordedOne(id) === null) return 'unavailable'
@@ -2150,18 +2147,7 @@ export class RuntimeHost implements LiveHost {
     checkSchedule: () => this.workReconciler?.checkScheduledWork(),
     ledger: () => this.ledgerWrites,
     tell: (...args) => this.pieceEndings.holdANoticeForItsNextInput(...args),
-    tellNow: async (conversation, words, facts) => {
-      try {
-        await this.queueMessage(conversation, words, THE_APP_ITSELF, [], 'notice', facts)
-      } catch (error) {
-        // Kept already: it goes when its start is tried again. What may have arrived is not said
-        // twice.
-        if (error instanceof AStartAfterItsWordsWereKept || mayHaveArrived(error)) return
-        if (aServerNotReached(error) === null) throw error
-        // Held, it goes by itself once the server is met again.
-        await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
-      }
-    },
+    tellNow: (...args) => this.tellNow(...args),
     isArchived: (conversation) => this.isArchivedOrBeing(conversation),
     brief: (...args) => this.givenWork.briefForTheNextStart(...args),
     give: (target, ...args) =>
@@ -6627,6 +6613,30 @@ export class RuntimeHost implements LiveHost {
     this.assistant.sees(sessionId, onScreen)
   }
 
+  /** "W2.1 · Weekly report". */
+  private asItsHeaderNames(id: string): string {
+    const { address, title } = this.perAnswerReads.conversationForRead(id)
+    return `${address} · ${title}`
+  }
+
+  /** A notice that starts a turn there, or goes as its next. */
+  private async tellNow(
+    conversation: string,
+    words: string,
+    facts: FactsAQueueCarries,
+  ): Promise<void> {
+    try {
+      await this.queueMessage(conversation, words, THE_APP_ITSELF, [], 'notice', facts)
+    } catch (error) {
+      // Kept already: it goes when its start is tried again. What may have arrived is not said
+      // twice.
+      if (error instanceof AStartAfterItsWordsWereKept || mayHaveArrived(error)) return
+      if (aServerNotReached(error) === null) throw error
+      // Held, it goes by itself once the server is met again.
+      await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
+    }
+  }
+
   private readonly assistant = new TheAssistant({
     kept: () => this.deps.assistant,
     now: (conversation) => {
@@ -6636,6 +6646,10 @@ export class RuntimeHost implements LiveHost {
     stopOnceIdle: (conversation, why) => {
       if (this.slots.has(conversation)) this.conversationIdle.stopOnceIdle(conversation, why)
     },
+    named: (id) => `${this.whatToCallTheConversation(id)} (${this.asItsHeaderNames(id)})`,
+    lastExchange: (id) => this.deps.store.lastExchange(id),
+    tellNow: (conversation, words) =>
+      this.tellNow(conversation, words, { appNotice: 'what-was-passed-on-was-answered' }),
   })
 
   private agentToolsForSession(sessionId: string): AgentToolset {
@@ -8260,6 +8274,7 @@ export class RuntimeHost implements LiveHost {
     wakeForOwedQuestions: (session, terminal) =>
       this.questionDelivery.wakeForOwedQuestions(session, terminal),
     whatItsTurnWasFor: (session) => this.whatItsTurnWasFor(session),
+    whatWasPassedOnEnded: (...args) => this.assistant.whatWasPassedOnEnded(...args),
   })
 
   private deliver(session: HostedSession, given: RuntimeEvent): void {

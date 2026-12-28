@@ -193,6 +193,8 @@ interface HostedSession extends LiveHistoryState {
   /** The committed turn whose recorded parts contain the person's request. */
   personalWorkTurn: string | null
   aPersonsWordsOpenedIt: boolean
+  /** The running turn took words the person's assistant passed on. */
+  passedOnWordsOpenedIt?: boolean
   /** The exact committed pure person turn; absent during a provider handoff. */
   moveRequestTurn: { id: string } | null
   moveRequestRowPending: boolean
