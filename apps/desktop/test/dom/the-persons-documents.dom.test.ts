@@ -173,6 +173,7 @@ it('finds a document by its title, its file or its conversation', async () => {
 })
 
 it('finds a shared file by either conversation that showed it', async () => {
+  screenFacts().update({ goTo: vi.fn() })
   const shared = { ...PRICES, conversations: ['sess_2', 'sess_1'] }
   const { m, tab } = await pane(async () => [shared])
   await vi.waitFor(() => expect(tab()).toHaveLength(1))
@@ -182,9 +183,9 @@ it('finds a shared file by either conversation that showed it', async () => {
     search.dispatchEvent(new Event('input'))
     await nextTick()
     expect(tab().map((row) => row.dataset.document)).toEqual(['doc_prices'])
+    // The label still names the most recent showing.
+    expect(words(tab()[0]!.querySelector('[data-cy="document-from"]')!)).toBe('Weekend menu')
   }
-  // The label still names the most recent showing.
-  expect(words(tab()[0]!.querySelector('[data-cy="document-from"]')!)).toBe('Weekend menu')
 })
 
 it('finds the files that say the words themselves before those of a conversation that does', async () => {
