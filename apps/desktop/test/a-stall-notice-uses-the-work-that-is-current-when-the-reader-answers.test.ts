@@ -200,24 +200,66 @@ it('a genuinely failed reader sends the notice by the old read once', async () =
   }
 })
 
-it('a busy reader keeps the notice for the next batch and never folds on main', async () => {
+it('a busy reader retries without another status and never folds on main', async () => {
   const f = await aDelayedRead()
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.useFakeTimers()
   try {
-    const first = f.notices.tellWhoeverGaveTheWork('fictional-holder')
+    const reading = f.notices.tellWhoeverGaveTheWork('fictional-holder')
     await Promise.resolve()
     f.reads[0]!.reject(new WindowReadUnavailable('busy'))
-    await first
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(f.reads).toHaveLength(2)
+    f.reads[1]!.reject(new WindowReadUnavailable('busy'))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(f.reads).toHaveLength(3)
     expect(f.queued).not.toHaveBeenCalled()
     expect(f.folded).not.toHaveBeenCalled()
     expect(warning).toHaveBeenCalledWith(expect.stringContaining('worker-busy'))
-    const later = f.notices.tellWhoeverGaveTheWork('fictional-holder')
-    await Promise.resolve()
-    f.answer(1)
-    await later
+    f.answer(2)
+    await reading
     await f.parent.telling
     expect(f.queued).toHaveBeenCalledTimes(1)
     expect(f.folded).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+    await f.close()
+  }
+})
+
+it('a busy notice stops retrying when the app closes', async () => {
+  const f = await aDelayedRead()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.useFakeTimers()
+  try {
+    const reading = f.notices.tellWhoeverGaveTheWork('fictional-holder')
+    await Promise.resolve()
+    f.reads[0]!.reject(new WindowReadUnavailable('busy'))
+    await vi.advanceTimersByTimeAsync(0)
+    await f.host.closeAll()
+    await vi.advanceTimersByTimeAsync(1000)
+    await reading
+    expect(f.reads).toHaveLength(1)
+    expect(f.queued).not.toHaveBeenCalled()
+    expect(f.folded).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+    await f.close()
+  }
+})
+
+it('a failed window refresh is reported without rejecting the notice read', async () => {
+  const f = await aDelayedRead()
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    vi.spyOn(f.host, 'theWorldMoved').mockImplementation(() => {
+      throw new Error('Fictional window refresh failed')
+    })
+    const reading = f.notices.sayWhatMoved('fictional-holder')
+    await Promise.resolve()
+    f.answer(0)
+    await expect(Promise.resolve(reading)).resolves.toBeUndefined()
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('Fictional window refresh failed'))
   } finally {
     await f.close()
   }

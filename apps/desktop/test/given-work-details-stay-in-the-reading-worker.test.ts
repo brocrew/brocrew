@@ -100,7 +100,7 @@ it.each(['board', 'piece', 'invalid wait'] as const)(
 )
 
 it.each(['given', 'board', 'piece'] as const)(
-  '%s leaves an unavailable worker read unavailable instead of folding on main',
+  '%s keeps answering through main when the reader is full',
   async (read) => {
     const f = filesLibraryFixture()
     f.owner('fictional-giver')
@@ -138,8 +138,8 @@ it.each(['given', 'board', 'piece'] as const)(
           : read === 'board'
             ? host.listedBoard('fictional-giver', { listing: 'open', limit: 50 }, new Set())
             : host.pieceRecordForRead('fictional-giver', root.label)
-      await expect(answer).rejects.toBeInstanceOf(WindowReadUnavailable)
-      expect(folded).not.toHaveBeenCalled()
+      await expect(Promise.resolve(answer)).resolves.toBeDefined()
+      expect(folded).toHaveBeenCalled()
     } finally {
       await host.closeAll()
       vi.restoreAllMocks()
