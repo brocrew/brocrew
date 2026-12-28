@@ -3,6 +3,7 @@ import { cdp, page, userEvent } from 'vitest/browser'
 import type {} from '@vitest/browser-playwright'
 import { defineComponent, h, ref } from 'vue'
 import AssistantFloat from '../../src/renderer/src/components/AssistantFloat.vue'
+import type { AssistantActs, Reachable } from '../../src/renderer/src/composables/useAssistantActs'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { waitingLines, type WaitingLine } from '../../src/renderer/src/lib/waiting-lines'
 import { aWaitingPageWithEveryCard } from './a-waiting-page-with-every-card'
@@ -31,7 +32,17 @@ const EMIL = line('Emil', ' wants to run a command')
 const SAMIR = line('Samir', ': Hang up the opening hours')
 
 /** The assistant over a page of its own, in the corner the window gives it. */
-function float(lines: readonly WaitingLine[], short: string | null = null) {
+function float(
+  lines: readonly WaitingLine[],
+  short: string | null = null,
+  agents: readonly Reachable[] = [],
+) {
+  const acts = {
+    reachable: ref(agents),
+    stop: vi.fn<AssistantActs['stop']>(async () => 'stopping'),
+    tell: vi.fn<AssistantActs['tell']>(async () => 'sent'),
+    answer: vi.fn<AssistantActs['answer']>(async () => ({ answered: 'Ida' })),
+  }
   const waiting = ref(lines)
   const open = vi.fn<(line: WaitingLine) => Promise<boolean>>(async () => true)
   const approve = vi.fn()
@@ -50,11 +61,11 @@ function float(lines: readonly WaitingLine[], short: string | null = null) {
           {
             style: `position: fixed; right: 18px; bottom: calc(var(--notices-held-at, ${bottom.value - 18}px) + 18px)`,
           },
-          [h(AssistantFloat, { waiting: waiting.value, short, open })],
+          [h(AssistantFloat, { waiting: waiting.value, short, open, acts })],
         ),
       ]),
   )
-  return { m: mount(App, {}), waiting, open, approve, approval, bottom }
+  return { m: mount(App, {}), waiting, open, approve, approval, bottom, acts }
 }
 
 const texts = (m: Mounted): string[] =>
@@ -200,7 +211,7 @@ it('does not say that it opened what it could not reach', async () => {
 it('leaves in the box what it does not know', async () => {
   const { m, open } = float([IDA])
   await ask(m, 'Approve everything')
-  expect(said(m)).toContain('So far I know')
+  expect(said(m)).toContain('Try: Who needs me?')
   expect(box(m).value).toBe('Approve everything')
   expect(open).not.toHaveBeenCalled()
 })
@@ -312,4 +323,64 @@ it('does not leave the pointer that is on it', async () => {
   await userEvent.hover(m.q('field'))
   await expect.poll(() => Math.round(placeOf(m).bottom)).toBe(680)
   expect(placeOf(m).height).toBeLessThan(before.height)
+})
+
+const agent = (name: string, title: string, working = true): Reachable => ({
+  sessionId: title,
+  name,
+  title,
+  working,
+})
+const NORA = [agent('Nora', 'Canal'), agent('Nora', 'Seats'), agent('Nora', 'Old', false)]
+
+it('stops the one conversation that fits, and asks where two do', async () => {
+  const one = float([], null, [NORA[0]!, NORA[2]!, agent('Emil', 'Shop')])
+  await ask(one.m, 'Stop Nora')
+  expect(one.acts.stop.mock.calls).toEqual([['Canal']])
+  expect(said(one.m)).toBe('Stopping Nora.')
+  one.m.unmount()
+
+  const two = float([], null, NORA)
+  await ask(two.m, 'Stop Nora')
+  expect(two.acts.stop).not.toHaveBeenCalled()
+  expect(said(two.m)).toBe('Which one?')
+  expect(texts(two.m)).toEqual(['Nora: Canal', 'Nora: Seats'])
+  await ask(two.m, 'Stop the second')
+  expect(two.acts.stop.mock.calls).toEqual([['Seats']])
+})
+
+it.each(['Stop', 'Stop Nora when he’s done', 'Don’t stop Nora', 'Stop Nara', 'Stop everyone'])(
+  'stops nobody for “%s”',
+  async (words) => {
+    const { m, acts } = float([], null, [NORA[0]!])
+    await ask(m, words)
+    expect(acts.stop).not.toHaveBeenCalled()
+    expect(said(m)).not.toBe('')
+  },
+)
+
+it('passes the words on as they were said, also after asking to whom', async () => {
+  const { m, acts } = float([], null, [...NORA, agent('Emil', 'Shop', false)])
+  await ask(m, 'Tell Emil to stop ordering')
+  expect(acts.tell.mock.calls).toEqual([['Shop', 'to stop ordering']])
+  expect(acts.stop).not.toHaveBeenCalled()
+  expect(said(m)).toBe('Sent to Emil.')
+
+  await ask(m, 'Tell Nora we take the canal one')
+  expect(said(m)).toBe('Which one?')
+  await ask(m, 'The third')
+  expect(acts.tell).toHaveBeenLastCalledWith('Old', 'we take the canal one')
+})
+
+it('keeps the words in the box where they could not go', async () => {
+  const { m, acts } = float([], null, [NORA[0]!])
+  acts.tell.mockResolvedValue('waits-for-you')
+  await ask(m, 'Tell Nora yes')
+  expect(box(m).value).toBe('Tell Nora yes')
+  expect(said(m)).toBe('Nora waits for your answer first.')
+
+  acts.answer.mockResolvedValue('choices')
+  await ask(m, 'Answer: the tart')
+  expect(box(m).value).toBe('Answer: the tart')
+  expect(said(m)).toBe('Choose on the card.')
 })

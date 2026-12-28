@@ -284,7 +284,18 @@ const messageBlocks = computed(() =>
     : sendBlocked.value,
 )
 
-defineExpose({ openResource, focus, uncover, focusComposer: () => composer.value?.focus() })
+defineExpose({
+  openResource,
+  focus,
+  uncover,
+  focusComposer: () => composer.value?.focus(),
+  /** What the message box and its Stop would do now, for a send or a stop from outside it. */
+  messageBox: () => ({
+    state: composerState.value,
+    blocked: messageBlocks.value[0]?.words ?? null,
+    stops: interruptible.value,
+  }),
+})
 
 const { dragIsOverTheConversation, dragsOnTheConversation } = useConversationDrop(composer)
 

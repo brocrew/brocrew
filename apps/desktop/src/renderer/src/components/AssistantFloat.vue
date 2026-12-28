@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import type { AssistantActs } from '../composables/useAssistantActs'
+import { useAssistantAnswers } from '../composables/useAssistantAnswers'
 import { useDraggedPlace } from '../composables/useDraggedPlace'
-import { assistantRequest } from '../lib/assistant-requests'
 import { chordHeld, chordSaid, platformHere } from '../lib/this-computer'
 import type { WaitingLine } from '../lib/waiting-lines'
 import { leaveEverySheet } from './OverlayHost.vue'
 import PromptComposer from './PromptComposer.vue'
 
 /**
- * A small window over every page that lists what waits for the person and opens it. It never
- * answers, approves or writes anywhere else. What it said and what is typed live only in here.
+ * A small window over every page. It lists what waits for the person and opens it, stops an agent,
+ * passes words on and answers a question that takes only words. It never approves or chooses. What
+ * it said and what is typed live only in here.
  */
 const props = defineProps<{
   /** Everything that waits now, the longest waiting first. */
@@ -18,18 +20,11 @@ const props = defineProps<{
   short: string | null
   /** Opens what a line leads to; false where it didn't open. */
   open: (line: WaitingLine) => Promise<boolean>
+  acts: AssistantActs
 }>()
-
-/** As many lines as it shows; a number always belongs to a line that was shown. */
-const MOST_LINES = 5
 
 const isOpen = ref(false)
 const draft = ref('')
-/** The list as it was last shown: its numbers stay with their lines, whatever comes meanwhile. */
-const list = shallowRef<{ lines: readonly WaitingLine[]; total: number } | null>(null)
-/** What it says instead of the list, and whether the list can be shown again from there. */
-const said = ref<{ words: string; listAgain?: boolean } | null>(null)
-
 const root = ref<HTMLElement | null>(null)
 const pill = ref<HTMLButtonElement | null>(null)
 const box = ref<InstanceType<typeof PromptComposer> | null>(null)
@@ -37,44 +32,30 @@ const underTheTitleBar = (): number =>
   parseFloat(getComputedStyle(root.value!).getPropertyValue('--titlebar-h')) || 0
 const { place, grip, endsADrag } = useDraggedPlace(root, 'brobot2.assistantPlace', underTheTitleBar)
 
-function whoNeedsMe(): void {
-  const { waiting, short } = props
-  if (waiting.length === 0) {
-    list.value = null
-    said.value = { words: short ?? 'Nothing needs you.' }
-    return
-  }
-  list.value = { lines: waiting.slice(0, MOST_LINES), total: waiting.length }
-  said.value = null
+const { list, said, ask, pick, showListAgain } = useAssistantAnswers(draft, {
+  waiting: () => props.waiting,
+  short: () => props.short,
+  open: (line) => props.open(line),
+  clearTheWay,
+  acts: props.acts,
+})
+
+/** Closes a sheet in front, and has the caret in here before anything opens. */
+async function clearTheWay(): Promise<boolean> {
+  if (!(await leaveEverySheet())) return false
+  box.value?.focus()
+  return true
 }
 
-async function openLine(line: WaitingLine): Promise<void> {
-  if (!props.waiting.some((one) => one.key === line.key))
-    said.value = { words: `${line.name}’s request has ended.`, listAgain: true }
-  else if (!(await leaveEverySheet())) said.value = { words: 'Close what is open in front first.' }
-  else {
-    box.value?.focus()
-    if (await props.open(line)) said.value = { words: `Opened ${line.name}.`, listAgain: true }
-  }
-  // The page it opened may have moved the keyboard; what is typed next belongs in here. Whoever has
-  // gone on to a field there meanwhile is left in it.
+/**
+ * The page it opened may have moved the keyboard; what is typed next belongs in here. Whoever has
+ * gone on to a field there meanwhile is left in it.
+ */
+async function keepTheCaret(doing: Promise<void>): Promise<void> {
+  await doing
   await nextTick()
   const on = document.activeElement
   if (!on?.matches('input, textarea') || root.value?.contains(on)) box.value?.focus()
-}
-
-async function ask(text: string): Promise<void> {
-  const request = assistantRequest(text)
-  if (request === null) {
-    said.value = { words: 'So far I know “Who needs me?” and “Open the second”.' }
-    return
-  }
-  draft.value = ''
-  if (request.is === 'who-needs-me' || list.value === null) return whoNeedsMe()
-  const line = list.value.lines[request.number - 1]
-  // A number that isn't in the list: the list itself says so.
-  if (line === undefined) said.value = null
-  else await openLine(line)
 }
 
 let cameFrom: HTMLElement | null = null
@@ -145,7 +126,6 @@ onBeforeUnmount(() => {
   for (const one of [ROOM, HELD_AT]) document.documentElement.style.removeProperty(one)
 })
 
-const more = computed(() => (list.value ? list.value.total - list.value.lines.length : 0))
 const chord = chordSaid(platformHere(), 'J')
 </script>
 
@@ -187,12 +167,12 @@ const chord = chordSaid(platformHere(), 'J')
               type="button"
               class="bb-link"
               data-cy="assistant-list-again"
-              @click="said = null"
+              @click="showListAgain"
             >
               Show the list
             </button>
           </template>
-          <strong v-else-if="list">{{ list.total }} waiting</strong>
+          <strong v-else-if="list">{{ list.head }}</strong>
         </p>
         <button
           type="button"
@@ -208,20 +188,25 @@ const chord = chordSaid(platformHere(), 'J')
       <ol v-if="list && !said" class="lines" data-cy="assistant-lines">
         <li v-for="line in list.lines" :key="line.key">
           <span class="line"
-            ><button type="button" class="name" @mousedown.prevent @click="openLine(line)">
+            ><button
+              type="button"
+              class="name"
+              @mousedown.prevent
+              @click="keepTheCaret(pick(line))"
+            >
               {{ line.name }}</button
             >{{ line.rest }}</span
           >
         </li>
       </ol>
-      <p v-if="more > 0 && !said" class="more">{{ more }} more in Waiting on you</p>
+      <p v-if="list?.more && !said" class="more">{{ list.more }}</p>
       <PromptComposer
         ref="box"
         v-model:draft="draft"
         state="idle"
         placeholder="Ask the assistant…"
         aside
-        :submit="ask"
+        :submit="(text) => keepTheCaret(ask(text))"
       />
     </div>
   </section>
@@ -254,7 +239,8 @@ const chord = chordSaid(platformHere(), 'J')
 .window {
   border: var(--border-width) solid var(--accent-border);
   background: var(--panel);
-  box-shadow: var(--shadow-menu);
+  /* Small enough for the room its column leaves around it, which cuts off the rest. */
+  box-shadow: var(--shadow-float);
   color: var(--text);
 }
 

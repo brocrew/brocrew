@@ -5,6 +5,7 @@ import type { AppInfo } from '@brobot2/shared'
 import type { Provider, ProviderCapabilityMap, ResourceReading } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import { useAgentStore } from '../composables/useAgentStore'
+import { useAssistantActs } from '../composables/useAssistantActs'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useRuntimeConversations } from '../composables/useRuntimeConversations'
 import { useFirstConversationChoice } from '../composables/useFirstConversationChoice'
@@ -275,6 +276,7 @@ const {
   reopenSignIn,
   compactNow,
   stopIt,
+  submitTo,
   cancelQueued,
   stopQueued,
   sendAnswer,
@@ -439,6 +441,18 @@ const waiting = computed(() =>
 const waitingMayBeShort = computed(() => {
   if (persons.looked.value && homeNeedsYou.value.quiet) return null
   return persons.looked.value && homeNeedsYou.value.unread ? COULD_NOT_READ_ALL : STILL_READING
+})
+
+const assistantActs = useAssistantActs({
+  listed: () => useWhoCalledWhom().listedConversations.value,
+  persons,
+  live: waitingHere,
+  store,
+  pane,
+  shown: onScreenNow,
+  goTo: goToTheWork,
+  stopIt,
+  submitTo: (sessionId, text, intent) => submitTo(sessionId, text, intent, []),
 })
 
 async function openWaiting({ opens }: WaitingLine): Promise<boolean> {
@@ -730,7 +744,7 @@ onUnmounted(() => {
             @move="moveFromConversation"
             @open-conversation="goToTheWork"
             @open-book="(profileSlug) => openProfile(profileSlug, 'rules')"
-            @interrupt="stopIt"
+            @interrupt="stopIt()"
             @reopen-sign-in="activeId && reopenSignIn(activeId)"
             @open-providers="(provider) => openProviderSettings(provider, true)"
             @cancel-queued="cancelQueued"
@@ -853,7 +867,12 @@ onUnmounted(() => {
 
       <div class="notice-region">
         <ToastStack :notice="notice" />
-        <AssistantFloat :waiting="waiting" :short="waitingMayBeShort" :open="openWaiting" />
+        <AssistantFloat
+          :waiting="waiting"
+          :short="waitingMayBeShort"
+          :open="openWaiting"
+          :acts="assistantActs"
+        />
       </div>
       <!-- Every open popup is drawn here, newest last. -->
       <div ref="overlayLayer" class="overlay-layer" data-cy="overlay-layer"></div>
