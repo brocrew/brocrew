@@ -48,6 +48,8 @@ const { place, grip, letBe, isMoving, endsADrag } = useDraggedPlace(
 const hearing = computed(() => box.value?.hearing ?? null)
 /** It records already, and doesn't say so: the press can still become a click or a drag. */
 const isEarly = ref(false)
+/** When the button was let go, for the words being written down now. */
+let letGoAt: number | undefined
 const { isHeld, press, release, endsAHold } = useHoldToSpeak({
   // The first word is often said with the press.
   press() {
@@ -64,9 +66,11 @@ const { isHeld, press, release, endsAHold } = useHoldToSpeak({
     letBe()
     // The keyboard stays where it is: the person may be in the middle of a sentence there.
     isOpen.value = true
+    void props.assistant.getReady()
     if (hearing.value?.ready && !hearing.value.active) void box.value?.dictate()
   },
   end() {
+    letGoAt = performance.now()
     // Let go before it listened: nothing was said yet.
     if (hearing.value?.phase === 'listening') box.value?.stopDictating()
     else shutMicrophone()
@@ -138,6 +142,7 @@ function keyboardComes({ relatedTarget }: FocusEvent): void {
 
 async function openUp(): Promise<void> {
   isOpen.value = true
+  void props.assistant.getReady()
   await nextTick()
   box.value?.focus()
 }
@@ -184,11 +189,19 @@ function clickIn(event: MouseEvent): void {
   event.preventDefault()
 }
 // Whoever speaks to it is heard now, not after what it was doing.
-watch(isHearing, (now) => now && void props.assistant.stop())
+watch(isHearing, (now) => {
+  if (!now) return
+  letGoAt = undefined
+  void props.assistant.stop()
+})
 
-async function send(words: string): Promise<void> {
+// The window can stand open longer than a program waits for words.
+watch(draft, (_, before) => before === '' && void props.assistant.getReady())
+
+async function send(words: string, spokenUntil?: number): Promise<void> {
   draft.value = ''
-  if (!(await props.assistant.send(words))) draft.value = joiningTheBox(draft.value, words)
+  if (!(await props.assistant.send(words, spokenUntil)))
+    draft.value = joiningTheBox(draft.value, words)
 }
 /** Send goes away with the words, so the keyboard returns to the field. */
 function sendTyped(words: string): Promise<void> {
@@ -197,7 +210,7 @@ function sendTyped(words: string): Promise<void> {
 }
 /** Spoken words go by themselves, unless something else stood in the box or a card waits first. */
 function spoken(words: string): void {
-  if (draft.value.trim() === words && cards.value.length === 0) void send(words)
+  if (draft.value.trim() === words && cards.value.length === 0) void send(words, letGoAt)
 }
 /** Whoever begins to type has stopped speaking. */
 function typed(event: Event): void {

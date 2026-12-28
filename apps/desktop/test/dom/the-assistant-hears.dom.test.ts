@@ -58,6 +58,7 @@ function floating(dictation?: DictationClient, isAllowed?: boolean) {
     trouble: ref(null),
     hasStopped: ref(false),
     documents: ref([]),
+    getReady: vi.fn(async () => {}),
     send: vi.fn(async () => true),
     /** The turn takes its time to end; nobody who speaks waits for it. */
     stop: vi.fn(() => new Promise<void>(() => {})),
@@ -124,6 +125,7 @@ it('opens and listens while it is held, and sends the words by themselves', asyn
   await isSpokenTo(f)
   expect(f.isOpen()).toBe(true)
   expect(f.look()).toBe('opening')
+  expect(f.assistant.getReady).toHaveBeenCalled()
   expect(f.assistant.stop, 'whoever speaks is heard now').toHaveBeenCalledOnce()
 
   await f.tell({ phase: 'listening', level: 0.8, heard: 'What is on' })
@@ -141,7 +143,10 @@ it('opens and listens while it is held, and sends the words by themselves', asyn
   await nextTick()
   expect(f.look()).toBe('writing')
   await f.finish({ ok: true, text: 'What is on the menu?' })
-  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('What is on the menu?')
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith(
+    'What is on the menu?',
+    expect.any(Number),
+  )
   expect(f.box().value).toBe('')
   expect(f.isOpen(), 'letting go is no press').toBe(true)
 })
@@ -236,12 +241,16 @@ it('records from the press, and says so once it is held', async () => {
   expect(f.isOpen()).toBe(false)
   expect(f.assistant.stop).not.toHaveBeenCalled()
   await expect.poll(f.look).toBe('listening')
+  expect(f.assistant.getReady).toHaveBeenCalled()
   expect(f.m.q('assistant-heard').textContent).toContain('What')
   expect(f.assistant.stop).toHaveBeenCalledOnce()
   f.up()
   await f.finish({ ok: true, text: 'What is on the menu?' })
   expect(f.voice.start).toHaveBeenCalledOnce()
-  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('What is on the menu?')
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith(
+    'What is on the menu?',
+    expect.any(Number),
+  )
 })
 
 it.each(['click', 'drag'])('forgets what it recorded when the press was a %s', async (what) => {
@@ -279,7 +288,10 @@ it('stays where it is while the hand that holds it moves, and still ends at lett
   f.up()
   expect(f.voice.stop).toHaveBeenCalledOnce()
   await f.finish({ ok: true, text: 'What is on the menu?' })
-  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('What is on the menu?')
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith(
+    'What is on the menu?',
+    expect.any(Number),
+  )
   expect(localStorage.getItem('brobot2.assistantPlace')).toBeNull()
 })
 
@@ -308,7 +320,10 @@ it('keeps what is being written down when it is closed, and sends it', async () 
   expect(f.isOpen()).toBe(false)
   expect(f.look()).toBe('writing')
   await f.finish({ ok: true, text: 'What is on the menu?' })
-  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('What is on the menu?')
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith(
+    'What is on the menu?',
+    expect.any(Number),
+  )
 })
 
 /** Speaks into the window's own microphone; a plugin writes it down once `answer` is called. */
@@ -363,7 +378,10 @@ it('keeps what a plugin is still writing down when it is closed, and sends it', 
   await userEvent.click(f.m.q('assistant-close'))
   expect(f.isOpen()).toBe(false)
   answer({ ok: true, text: 'What is on the menu?' })
-  await expect.poll(() => f.assistant.send.mock.calls).toEqual([['What is on the menu?']])
+  // Started and stopped by a click: nobody let go of anything.
+  await expect
+    .poll(() => f.assistant.send.mock.calls)
+    .toEqual([['What is on the menu?', undefined]])
   expect(cancel).not.toHaveBeenCalled()
 })
 
@@ -399,7 +417,9 @@ it('keeps a recording that failed when it is held again, and sends it at Try aga
   await userEvent.click(again)
   await expect.poll(() => transcribe.mock.calls.length).toBe(2)
   answer({ ok: true, text: 'What is on the menu?' })
-  await expect.poll(() => f.assistant.send.mock.calls).toEqual([['What is on the menu?']])
+  await expect
+    .poll(() => f.assistant.send.mock.calls)
+    .toEqual([['What is on the menu?', undefined]])
 })
 
 it('tells its work by its colour also while it is closed', async () => {
