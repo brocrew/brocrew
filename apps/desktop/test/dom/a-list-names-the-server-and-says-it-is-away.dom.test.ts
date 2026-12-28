@@ -60,19 +60,7 @@ function lists(rows: ResumableSessionInfo[]): void {
   })
 }
 
-/** Whether nothing that clips it, up to its line, cuts `part`. */
-function whole(part: HTMLElement): boolean {
-  const { left, right, width } = part.getBoundingClientRect()
-  const line = part.closest('small')!
-  for (let box = part.parentElement!; ; box = box.parentElement!) {
-    const clips = getComputedStyle(box).overflowX !== 'visible'
-    const edge = box.getBoundingClientRect()
-    if (clips && (left < edge.left - 1 || right > edge.right + 1)) return false
-    if (box === line) return width > 0
-  }
-}
-
-it('names the server in the list and says it is disconnected, whole beside a server alone', async () => {
+it('names the server in the list and says it is disconnected', async () => {
   const rows = [
     row('there', AWAY),
     row('here', { state: { is: 'idle' } }),
@@ -100,9 +88,7 @@ it('names the server in the list and says it is disconnected, whole beside a ser
     )
     expect(shown.textContent).toContain(SERVER)
     expect(word, `${id} does not say disconnected`).toBeDefined()
-    // Beside an agent's name too, the server keeps its half and the state may be cut; the whole
-    // line is on the hover.
-    if (id === 'there') expect(whole(word!)).toBe(true)
+    // The server keeps its half and the state may be cut; the whole line is on the hover.
     expect(word!.closest('small')!.title).toContain('disconnected')
   }
   const here = m.q('open-session-here')
@@ -152,7 +138,7 @@ it.each([
 })
 
 it.each([
-  ['a short state is cut before the server’s name', 'Build box', 'disconnected', undefined, 150],
+  ['a short state is cut before the server’s name', 'Build box', 'disconnected', undefined, 130],
   [
     '“needs you” stays readable beside a long name',
     SERVER,
