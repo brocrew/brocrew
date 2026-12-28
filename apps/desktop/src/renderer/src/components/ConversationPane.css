@@ -23,6 +23,7 @@
 
 /* In a narrow pane only the header gives up width. Keep the scrim off the toggle. */
 .pane-body[data-drawer='true'][data-fit='overlay'][data-below-header='false'] > .pane-top {
+  --panel-beside: var(--drawer-width);
   margin-right: var(--drawer-width);
 }
 
