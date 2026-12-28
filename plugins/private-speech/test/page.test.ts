@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { shown } from '../ui/states.js'
 
 const total = 1_641_718_560
-const view = (speech: object, more = {}) => ({ speech: { total, ...speech }, uses: 3, ...more })
+const view = (speech: object) => ({ speech: { total, ...speech }, uses: 3 })
 const labels = (state: { buttons?: string[][] }) => (state.buttons ?? []).map(([label]) => label)
 
 describe('the settings page', () => {
   it('says the size on the button before anything is downloaded', () => {
     const state = shown(view({ state: 'none' }), false)
     expect(state.says).toEqual([
-      'fihrIA, made for Darija mixed with French and English.',
+      'fihrIA, made for Darija mixed with French and English. It makes more mistakes in plain English.',
       'Uses about 3 GB of memory while it works.',
     ])
     expect(state.buttons).toEqual([['Download 1.6 GB', 'download']])
@@ -46,23 +46,6 @@ describe('the settings page', () => {
   })
   it('offers a damaged download again', () => {
     expect(labels(shown(view({ state: 'damaged' }), false))).toEqual(['Download again'])
-  })
-  it('offers nothing where it can’t run, and warns where memory is short', () => {
-    const none = shown(
-      view({ state: 'none' }, { memory: { enough: false, needed: 8, here: 4 } }),
-      false,
-    )
-    expect(none).toEqual({
-      says: [
-        "Private Speech can't run on this computer. It needs 8 GB of memory, and this one has 4.",
-      ],
-    })
-    const tight = shown(
-      view({ state: 'none' }, { memory: { enough: true, needed: 8, here: 12 } }),
-      false,
-    )
-    expect(tight.says.at(-1)).toBe('This computer has 12, so other programs may get slow.')
-    expect(labels(tight)).toEqual(['Download 1.6 GB'])
   })
   it('has something to say in every state', () => {
     for (const state of ['checking', 'deleting'])

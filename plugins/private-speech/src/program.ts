@@ -8,6 +8,8 @@ import type { Logger } from '../../shared/logger.js'
 
 /** The engine's program could not do its work. */
 export class EngineFailed extends Error {}
+/** It did not even start, for example because there is too little memory. */
+export class NotStarted extends EngineFailed {}
 
 /** On a Mac the program may be reached from this computer only, and reaches nothing itself. */
 const CLOSED_OFF =
@@ -110,7 +112,7 @@ export function engineProgram(
     logger.warn('engine did not start', { gone })
     child.kill('SIGKILL')
     await exited
-    throw new EngineFailed('did not start')
+    throw new NotStarted('did not start')
   }
 
   const started = () =>

@@ -1,44 +1,31 @@
 import { stat } from 'node:fs/promises'
 import type { Express } from 'express'
 import type { engineStore } from './download.js'
-import type { Engine } from './engine.js'
+import { NotStarted } from './program.js'
 import { Unreadable } from './recording.js'
 import type { transcriber } from './transcriber.js'
-
-/** Computers report a little less than the memory they are sold with. */
-const enough = (memory: number, gb: number) => memory >= (gb - 1) * 1e9
 
 export function registerAdminRoutes(
   app: Express,
   {
     store,
-    memory,
-    needs,
     letGo,
     transcribe,
     version,
   }: {
     store: ReturnType<typeof engineStore>
-    memory: number
-    needs: Engine['memory']
     /** Ends the engine's program, so that its files can be deleted. */
     letGo: () => Promise<void>
     transcribe: ReturnType<typeof transcriber>
     version: string
   },
 ) {
-  const tooSmall = !enough(memory, needs.least)
-  const tight = !enough(memory, needs.easy)
   app.get('/healthz', (_req, res) => res.json({ ok: true, version }))
   app.get('/v1/configuration', (_req, res) =>
     res.json({
       speech: { ...store.state(), total: store.total },
       // Without a graphics chip to work on, the engine takes more.
       uses: process.platform === 'darwin' ? 3 : 4.5,
-      // Said only where memory is short.
-      ...(tight && {
-        memory: { enough: !tooSmall, needed: needs.least, here: Math.round(memory / 2 ** 30) },
-      }),
     }),
   )
   app.post('/v1/configuration', async (req, res) => {
@@ -48,7 +35,6 @@ export function registerAdminRoutes(
     try {
       switch (payload?.action) {
         case 'download':
-          if (tooSmall) break
           // It goes on behind the page, which reads how far it is.
           store.download()
           return res.json({ applied: true })
@@ -83,8 +69,10 @@ export function registerAdminRoutes(
       return res.json({ text: await transcribe(file, request.signal) })
     } catch (error) {
       if (request.signal.aborted) return
-      return error instanceof Unreadable
-        ? failed(415, "Private Speech can't read this kind of recording.")
+      if (error instanceof Unreadable)
+        return failed(415, "Private Speech can't read this kind of recording.")
+      return error instanceof NotStarted
+        ? failed(503, "Private Speech couldn't start. Close other programs and try again.")
         : failed(502, "Couldn't turn this recording into text. Try again.")
     }
   })

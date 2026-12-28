@@ -66,7 +66,6 @@ export async function downloadServer() {
   const engine: Engine = {
     id: 'made-up',
     files: [file('model'), file('sound')],
-    memory: { least: 8, easy: 16 },
   }
   return { engine, asked, faults, close: () => server.closeAllConnections() }
 }
@@ -75,13 +74,14 @@ export async function downloadServer() {
  * Stands in for the engine's program: it takes the same options, wants the same key, and answers
  * with what it was given. `notes` collects one line for each start and each piece.
  */
-export function standInProgram(folder: string) {
+export function standInProgram(folder: string, script?: string) {
   const notes = path.join(folder, 'notes')
   fs.writeFileSync(notes, '')
   const file = path.join(folder, 'speech-engine')
   fs.writeFileSync(
     file,
-    `#!${process.execPath}
+    script ??
+      `#!${process.execPath}
 const fs = require('node:fs')
 const { createServer } = require('node:http')
 const option = (name) => process.argv[process.argv.indexOf(name) + 1]
@@ -110,16 +110,18 @@ createServer(async (req, res) => {
 }
 
 /** The whole plugin on made-up files, spoken to the way the app does. */
-export async function plugin(options: Parameters<typeof startPrivateSpeech>[2] = {}) {
+export async function plugin(
+  options: Parameters<typeof startPrivateSpeech>[2] = {},
+  script?: string,
+) {
   const root = temporary()
-  const program = standInProgram(root)
+  const program = standInProgram(root, script)
   const folders = { home: path.join(root, 'home'), bin: '', scratch: '' }
   folders.bin = path.join(folders.home, 'bin')
   folders.scratch = path.join(folders.home, 'scratch')
   for (const folder of Object.values(folders)) fs.mkdirSync(folder, { recursive: true })
   const running = await startPrivateSpeech({ ...folders, port: 0, token, adminToken }, program, {
     logger: silentLogger,
-    memory: 32e9,
     freeBytes: () => 1e12,
     ...options,
   })

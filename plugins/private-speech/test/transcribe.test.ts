@@ -52,6 +52,24 @@ describe.skipIf(process.platform === 'win32')('a recording', () => {
     expect(fs.readdirSync(one.folders.scratch)).toEqual([])
   })
 
+  it('may be the beginning of one that is still being recorded', async () => {
+    const one = await ready()
+    const whole = fs.readFileSync(recording('long.webm'))
+    const begun = path.join(one.folders.home, 'begun.webm')
+    // Wherever it is cut: all sound up to there is heard. The whole one is 84.5 seconds long.
+    for (const part of [0.05, 0.0703, 0.1117]) {
+      const before = one.heard().length
+      fs.writeFileSync(begun, whole.subarray(0, Math.floor(whole.length * part)))
+      expect((await one.transcribe(begun)).status).toBe(200)
+      const seconds = one
+        .heard()
+        .slice(before)
+        .map((line) => Number(line.split(' ')[1]))
+      expect(seconds).toHaveLength(1)
+      expect(Math.abs(seconds[0] - 84.5 * part)).toBeLessThan(1.5)
+    }
+  })
+
   it('that isn’t one is told in a sentence', async () => {
     const one = await ready()
     const file = path.join(one.folders.home, 'letter.webm')
@@ -127,6 +145,15 @@ describe.skipIf(process.platform === 'win32')('the engine’s program', () => {
     await one.act('delete')
     expect(alive(first)).toBe(false)
     expect((await one.view()).speech.state).toBe('none')
+  })
+  it('that doesn’t start is told in a sentence', async () => {
+    const { engine } = await downloadServer()
+    const one = await plugin({ engine }, '#!/bin/sh\nexit 1\n')
+    await one.act('download')
+    await one.until('ready')
+    const answer = await one.transcribe(recording('short.webm'))
+    expect(answer.status).toBe(503)
+    expect((await answer.json()).error).toContain("couldn't start")
   })
   it('is started afresh after it died', async () => {
     const one = await ready()

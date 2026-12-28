@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
@@ -22,14 +21,12 @@ export async function startPrivateSpeech(
   {
     engine = FIHRIA,
     logger = createLogger('private-speech'),
-    memory = os.totalmem(),
     freeBytes,
     silenceMs,
     idleMs,
   }: {
     engine?: Engine
     logger?: ReturnType<typeof createLogger>
-    memory?: number
     /** Set by tests only. */
     freeBytes?: (folder: string) => number
     silenceMs?: number
@@ -56,8 +53,6 @@ export async function startPrivateSpeech(
     setupRoutes: (app) =>
       registerAdminRoutes(app, {
         store,
-        memory,
-        needs: engine.memory,
         letGo: running.stop,
         transcribe: transcriber(running, scratch),
         version: manifest.version,
