@@ -165,6 +165,9 @@ export function createLifecycleAgentBridge(options: {
     )
   const routes = new Map<string, Route>()
   const rebuilding = new Set<string>()
+  /** The run in which a plugin turned out to offer agents no tools: it works, and nothing is opened. */
+  const toolless = new Map<string, string>()
+  const offersNone = (view: View) => toolless.get(view.installation.pluginId) === identityOf(view)
   const recoveries = new Map<Entry, Promise<boolean>>()
   const hostExitNotifications = new WeakMap<Entry, Promise<void>>()
   const limited = new WeakSet<Entry>()
@@ -223,12 +226,14 @@ export function createLifecycleAgentBridge(options: {
       automaticRestarts.push(at)
     }
     let hostProven = false
+    // Without tools there is no route to wait for once it runs again.
+    const hadNone = toolless.get(id) === entry.identity
     const work = Promise.resolve()
       .then(async () => {
         if (closed || (!manual && !hostGone && liveEntries.get(id) !== entry)) return false
         if (completed && !manual && !hostGone) {
           const closing = deny(id)
-          rebuilding.add(id)
+          if (!hadNone) rebuilding.add(id)
           await Promise.all(closing)
           reportPluginToolFailure(diagnostic(id), 'recovery-broker-completed')
         } else {
@@ -255,6 +260,7 @@ export function createLifecycleAgentBridge(options: {
           // new install or a revoke starts clean.
           if (
             !usable &&
+            !hadNone &&
             options.controller
               .agentAttachments(entry.view.workspaceId)
               .some(
@@ -451,6 +457,15 @@ export function createLifecycleAgentBridge(options: {
           workspace,
           `${request.incarnation}:${randomUUID()}`,
         )
+        if (entry.broker.agent.discover(agent).length === 0) {
+          toolless.set(id, identity)
+          // That holds for every agent, so none of them has a failure left.
+          for (const [one, plugin] of failedRoutes) if (plugin === id) failedRoutes.delete(one)
+          lastCause.delete(id)
+          rebuilding.delete(id)
+          return
+        }
+        toolless.delete(id)
         const source = sourceTrace(lease, request)
         const trace = traceFor({
           ...source.context,
@@ -590,7 +605,11 @@ export function createLifecycleAgentBridge(options: {
           .map((one) => one.pluginId) ?? [],
       none:
         scope
-          ?.filter((one) => !served.has(one.pluginId) && one.is === 'off')
+          ?.filter(
+            (one) =>
+              !served.has(one.pluginId) &&
+              (one.is === 'off' || (one.is === 'admitted' && offersNone(one.view))),
+          )
           .map((one) => one.pluginId) ?? [],
       unknown: scope === null,
     }
@@ -695,7 +714,7 @@ export function createLifecycleAgentBridge(options: {
                   taken.has(item.route.server.name.toLowerCase())),
             ),
             views: scope.entries.flatMap((one) => {
-              if (one.is !== 'admitted' || !current(one.view)) return []
+              if (one.is !== 'admitted' || !current(one.view) || offersNone(one.view)) return []
               const key = `${caller}:${one.pluginId}:${identityOf(one.view)}`
               return routes.get(`${caller}:${one.pluginId}`)?.current(current) ||
                 failedHere.has(key)
