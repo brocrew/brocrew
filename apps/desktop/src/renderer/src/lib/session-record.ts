@@ -562,7 +562,10 @@ export function reopenAtLatest(record: SessionRecord, page: HistoryWindow): void
     page.toolsInForce ?? null,
   )
   if (page.humanAnswers !== undefined && since.length === 0)
-    record.transcript.humanAnswers = copyHumanAnswers(page.humanAnswers)
+    record.transcript.humanAnswers = copyHumanAnswers(
+      page.humanAnswers,
+      record.transcript.humanAnswers.lastFinal,
+    )
   if (liveIsNewer) record.transcript.status = carry.status
   // Back on the tail, so the two projections are ONE object again and the separate tail goes.
   record.control = record.transcript
