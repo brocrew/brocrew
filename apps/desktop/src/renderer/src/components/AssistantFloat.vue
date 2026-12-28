@@ -141,21 +141,6 @@ onBeforeUnmount(() => {
   for (const one of [ROOM, HELD_AT]) document.documentElement.style.removeProperty(one)
 })
 
-/**
- * What may be said into it: whom the person may name, those of the newest conversations first, and
- * then how a request begins with each. The recogniser finds a name far better with the word before
- * it, and writes only its own language's letters, so the names go without accents.
- */
-const words = computed(() => {
-  const names = [
-    ...new Set(
-      (props.acts.reachable.value ?? []).map(({ name }) =>
-        name.normalize('NFD').replace(/\p{M}/gu, ''),
-      ),
-    ),
-  ]
-  return [...names, ...names.map((name) => `Stop ${name}`), ...names.map((name) => `Tell ${name}`)]
-})
 const chord = chordSaid(platformHere(), 'J')
 </script>
 
@@ -236,7 +221,6 @@ const chord = chordSaid(platformHere(), 'J')
         state="idle"
         placeholder="Ask the assistant…"
         aside
-        :expected-words="words"
         @dictated="carryOutWhatWasSaid"
         :submit="(text) => keepTheCaret(ask(text, justSpoken))"
       />

@@ -14,7 +14,7 @@ afterEach(() => {
   delete (window as unknown as { api?: unknown }).api
 })
 
-function composer(supported = true, expectedWords?: readonly string[]) {
+function composer(supported = true) {
   let resolve!: (value: VoiceResult) => void
   let listener: ((value: VoiceState) => void) | undefined
   let id = ''
@@ -83,7 +83,6 @@ function composer(supported = true, expectedWords?: readonly string[]) {
             draft.value = value
           },
           onSend: send,
-          expectedWords,
           onDictated: dictated,
         })
     },
@@ -125,16 +124,6 @@ it('says that words were spoken once they stand in the box, not when none came',
   await c.finish({ ok: true, text: 'and more' })
   expect(c.dictated).toHaveBeenCalledExactlyOnceWith('and more')
   expect(c.draft.value).toBe('Keep my draft and more')
-})
-
-it('hands on the names it was given, and only then', async () => {
-  const page = composer()
-  await click(page.m.q('voice-mic'))
-  expect(page.bridge.start).toHaveBeenCalledExactlyOnceWith(expect.any(String))
-  unmountAll()
-  const named = composer(true, ['Nora'])
-  await click(named.m.q('voice-mic'))
-  expect(named.bridge.start).toHaveBeenCalledExactlyOnceWith(expect.any(String), ['Nora'])
 })
 
 it('records, preserves live edits and requires a fresh Send', async () => {

@@ -12,21 +12,16 @@ export interface VoiceSession {
   stop(): void
   cancel(): void
 }
-export type VoiceEngine = (
-  state: (phase: VoicePhase) => void,
-  expected: readonly string[],
-) => VoiceSession
+export type VoiceEngine = (state: (phase: VoicePhase) => void) => VoiceSession
 
 /** The child pipe carries bounded status and final text, never framework diagnostics. */
 export function runVoiceHelper(
   binary: string,
   state: (phase: VoicePhase) => void,
-  launch: (binary: string, args: string[]) => ChildProcessWithoutNullStreams = (binary, args) =>
-    spawn(binary, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }),
-  expected: readonly string[] = [],
+  launch: (binary: string) => ChildProcessWithoutNullStreams = (binary) =>
+    spawn(binary, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }),
 ): VoiceSession {
-  // The names go through the pipe: anyone on this Mac can read a program's arguments.
-  const child = launch(binary, expected.length > 0 ? ['--expect'] : [])
+  const child = launch(binary)
   let answer: VoiceResult | undefined
   let cancelled = false
   let closed = false
@@ -59,7 +54,6 @@ export function runVoiceHelper(
   }
   bound(120_000)
   child.stdin.on('error', () => fail('protocol'))
-  if (expected.length > 0) child.stdin.write(`${JSON.stringify(expected)}\n`)
   child.stderr.on('data', (chunk: Buffer) => {
     bytes += chunk.length
     if (bytes > 32_768) fail('protocol')

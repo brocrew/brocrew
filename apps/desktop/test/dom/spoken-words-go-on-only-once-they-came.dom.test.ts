@@ -12,8 +12,8 @@ import { inertVoice } from '../lib/inert-window-api'
 import { mount, unmountAll } from './harness'
 
 /**
- * The floating assistant's box hands the names of agents to the recogniser. They stay on this
- * computer: with a plugin chosen to write down speech, the plugin gets none of them.
+ * The floating assistant's box says that words were spoken once they stand in it, whichever way
+ * they were written down, and never before a plugin's words have come.
  */
 
 const SPEECH = { id: 'fictional-speech', name: 'Fictional Speech', note: 'Made up.' }
@@ -43,9 +43,9 @@ async function box(chosen: DictationState['chosen']) {
   const voice = {
     ...inertVoice,
     supported: true,
-    start: vi.fn<(id: string, expected?: readonly string[]) => Promise<VoiceResult>>(async () => ({
+    start: vi.fn<(id: string) => Promise<VoiceResult>>(async () => ({
       ok: true,
-      text: 'Stop Nora',
+      text: 'Hello there',
     })),
   }
   const unused = (): never => {
@@ -87,7 +87,6 @@ async function box(chosen: DictationState['chosen']) {
               draft: draft.value,
               handing: drafts.paths.handing('assistant'),
               aside: true,
-              expectedWords: ['Nora', 'Stop Nora'],
               'onUpdate:draft': (text: string) => (draft.value = text),
               onDictated: dictated,
             }),
@@ -102,22 +101,19 @@ async function box(chosen: DictationState['chosen']) {
   return { m, mic, voice, dictation, dictated, draft }
 }
 
-it('hands the names to the recogniser where this computer listens itself', async () => {
+it('says the words this computer wrote down', async () => {
   const b = await box(null)
   b.mic().click()
-  await expect.poll(() => b.voice.start.mock.calls.length).toBe(1)
-  expect(b.voice.start.mock.calls[0]![1]).toEqual(['Nora', 'Stop Nora'])
-  await expect.poll(() => b.dictated.mock.calls).toEqual([['Stop Nora']])
+  await expect.poll(() => b.dictated.mock.calls).toEqual([['Hello there']])
 })
 
-it('gives a chosen plugin no names, and carries nothing out before its words have come', async () => {
+it("says nothing before a plugin's words have come", async () => {
   const b = await box(SPEECH)
   b.mic().click()
   await expect.poll(() => b.mic().ariaLabel).toBe('Stop recording')
   await new Promise((resolve) => setTimeout(resolve, 150))
   b.mic().click()
   await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(1)
-  expect(JSON.stringify(b.dictation.transcribe.mock.calls[0])).not.toContain('Nora')
   expect(b.voice.start).not.toHaveBeenCalled()
   await nextTick()
   expect(b.dictated).not.toHaveBeenCalled()

@@ -9,12 +9,11 @@ export class VoiceService {
     owner: object,
     id: unknown,
     state: (phase: VoicePhase) => void,
-    expected: readonly string[] = [],
   ): Promise<VoiceResult> {
     if (!isVoiceId(id)) return { ok: false, error: 'protocol' }
     if (this.active) return { ok: false, error: 'busy' }
     try {
-      const session = this.engine(state, expected)
+      const session = this.engine(state)
       const active = { owner, id, session }
       this.active = active
       try {

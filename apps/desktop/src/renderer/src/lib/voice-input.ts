@@ -14,8 +14,6 @@ export function useVoiceInput(options: {
   draft: Ref<string>
   identity: () => object
   allowed: () => boolean
-  /** Words that may well be said into this box. */
-  expected?: () => readonly string[]
   /** Spoken words now stand in the draft. */
   heard?: (words: string) => void
 }) {
@@ -53,10 +51,7 @@ export function useVoiceInput(options: {
       phase.value = state.phase
     })
     try {
-      const names = options.expected?.() ?? []
-      const result = await (names.length > 0
-        ? bridge.start(request.id, names)
-        : bridge.start(request.id))
+      const result = await bridge.start(request.id)
       if (current !== request || options.identity() !== request.identity || !options.allowed())
         return
       if (result.ok) {

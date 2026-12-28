@@ -12,8 +12,6 @@ final class LocalVoice {
     private var ended = false
     private var finalLimit: DispatchWorkItem?
     private var transcript = Transcript()
-    /// Names that may be said, which the recogniser would otherwise write as ordinary words.
-    private var expected: [String] = []
 
     private func emit(_ object: [String: String]) {
         guard let data = try? JSONSerialization.data(withJSONObject: object),
@@ -74,7 +72,6 @@ final class LocalVoice {
         recognition.requiresOnDeviceRecognition = true
         recognition.shouldReportPartialResults = true
         recognition.taskHint = .dictation
-        recognition.contextualStrings = expected
         task = recognizer.recognitionTask(with: recognition) { result, error in
             DispatchQueue.main.async {
                 guard !self.ended else { return }
@@ -137,14 +134,7 @@ final class LocalVoice {
         let args = Array(CommandLine.arguments.dropFirst())
         let fixture = args.count == 2 && args[0] == "--fixture" ? args[1] : nil
         let preflight = args == ["--preflight"]
-        let expects = args == ["--expect"]
-        guard args.isEmpty || fixture != nil || preflight || expects else { finish(error: "protocol"); return }
-        if expects {
-            guard let line = readLine(),
-                  let names = try? JSONDecoder().decode([String].self, from: Data(line.utf8))
-            else { finish(error: "protocol"); return }
-            expected = names
-        }
+        guard args.isEmpty || fixture != nil || preflight else { finish(error: "protocol"); return }
         recognizer = SFSpeechRecognizer(locale: fixture != nil || preflight ? Locale(identifier: "en-US") : Locale.current)
         guard recognizer?.supportsOnDeviceRecognition == true else { finish(error: "local"); return }
         if preflight {

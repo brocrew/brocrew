@@ -58,13 +58,7 @@ it('rejects foreign/subframe senders and cancels on renderer loss, navigation an
     await run
     expect(sender.listenerCount(name)).toBe(0)
   }
-  const run = handlers.get(VOICE_CHANNELS.start)!(event, 'fictional-session-12345', [
-    'Nora',
-    7,
-    'two\nlines',
-    'x'.repeat(61),
-  ])
-  expect(engine).toHaveBeenLastCalledWith(expect.any(Function), ['Nora'])
+  const run = handlers.get(VOICE_CHANNELS.start)!(event, 'fictional-session-12345')
   release()
   expect(handlers.size).toBe(0)
   expect(cancel).toHaveBeenCalledTimes(4)
@@ -91,8 +85,7 @@ it('exposes narrow platform-aware operations and rejects malformed status events
   })
   release()
   expect(emitter.listenerCount(VOICE_CHANNELS.state)).toBe(0)
-  await bridge.start('fictional-session-12345', ['Nora'])
-  expect(invoke).toHaveBeenLastCalledWith(VOICE_CHANNELS.start, 'fictional-session-12345', ['Nora'])
+  await bridge.start('fictional-session-12345')
   await bridge.stop('fictional-session-12345')
   await bridge.cancel('fictional-session-12345')
   expect(invoke.mock.calls.map(([name]) => name)).toEqual([
