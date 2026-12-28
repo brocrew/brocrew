@@ -60,10 +60,13 @@ import { A_STOP_ASKS_THE_TURN } from '../lib/stop-unanswered'
 import { A_STOP_THEN_THIS_IS_SENT } from '../lib/stop-unanswered'
 import { isOnlyAStopWord } from '../lib/a-stop-word'
 import { useVoiceInput } from '../lib/voice-input'
+import { voiceRecorder } from '../lib/voice-recorder'
+import { useDictationChoice } from '../composables/useDictationChoice'
 import { attachedForSend } from '../lib/send-after-attaching'
 import { useClientApi } from '../client-provider/injection'
 import type { SendBlock } from '../lib/composer-notice'
 import AttachmentChips from './AttachmentChips.vue'
+import DictationControl from './DictationControl.vue'
 import { DROP_TO_ATTACH, useComposerHanding } from '../composables/useComposerHanding'
 import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
 
@@ -148,14 +151,37 @@ const text = computed({
 })
 const canType = computed(() => takesWriting(props.state))
 const composer = useClientApi().composer
+/** The plugin that turns speech into text here, or null for this computer's own way. */
+const dictation = useDictationChoice(composer.dictation)
+const speechPlugin = computed(() => dictation.state.value.chosen)
+const recording = computed(() => props.handing.recording)
+const recorder = voiceRecorder(
+  () => {
+    const [kept, plugin, client] = [recording.value, speechPlugin.value, composer.dictation]
+    return (sound) => plugin && client && kept.take(sound, plugin, client)
+  },
+  async () => (await composer.dictation?.microphone()) ?? false,
+  (pane) => composer.voice.openSettings(pane),
+)
 const voice = useVoiceInput({
-  bridge: composer.voice,
+  bridge: () => (speechPlugin.value ? recorder : composer.voice),
   draft: text,
   identity: () => props.handing,
   allowed: () => canType.value,
 })
-const voiceActive = voice.active
-const voicePhase = voice.phase
+async function dictate(): Promise<void> {
+  const { handing } = props
+  // Another BroCrew on this computer may have changed the choice, and doesn't tell this one.
+  await dictation.read()
+  // Meanwhile the person may have left this message box, or it holds another draft.
+  if (mounted && props.handing === handing) await voice.start()
+}
+const voiceActive = computed(() => voice.active.value || recording.value.sending)
+const voicePhase = computed(() => (recording.value.sending ? 'transcribing' : voice.phase.value))
+function cancelVoice(): void {
+  if (recording.value.sending) recording.value.discard()
+  else voice.cancel()
+}
 const voiceError = voice.error
 const voiceSettingsPane = voice.settingsPane
 const blockedWords = computed(() => props.blocked[0]?.words ?? null)
@@ -187,6 +213,7 @@ const sendRefusal = computed<string | null>(() => {
 })
 // SSR-safe: the render tests run in node, where there is no navigator to ask.
 const platform = typeof navigator === 'undefined' ? '' : navigator.platform
+const openSettingsWords = /win/i.test(platform) ? 'Open Windows Settings' : 'Open System Settings'
 const sendKey = sendKeyLabel(platform)
 const interruptKey = interruptKeyLabel(platform)
 
@@ -413,8 +440,21 @@ const notices = computed<ComposerNotice[]>(() => [
           fixes:
             voiceSettingsPane.value === null
               ? []
-              : [{ label: 'Open System Settings', press: () => voice.openSettings() }],
+              : [{ label: openSettingsWords, press: () => voice.openSettings() }],
           dismiss: () => voice.dismiss(),
+        },
+      ]),
+  ...(recording.value.failure === null
+    ? []
+    : [
+        {
+          key: 'recording-kept',
+          words: recording.value.failure,
+          answer: true,
+          fixes: [
+            { label: 'Try again', press: () => recording.value.again() },
+            { label: 'Discard', press: () => recording.value.discard() },
+          ],
         },
       ]),
   ...props.blocked.map((block, index) => ({
@@ -614,34 +654,23 @@ defineExpose({
           class="voice-cancel"
           title="Stop and discard what was heard"
           data-cy="voice-cancel"
-          @click="voice.cancel()"
+          @click="cancelVoice()"
         >
           Cancel
         </button>
-        <button
-          v-if="composer.voice.supported"
-          type="button"
-          class="voice-button"
-          :class="{ listening: voicePhase === 'listening' }"
-          :disabled="!canType || (voiceActive && voicePhase !== 'listening')"
-          :aria-label="voicePhase === 'listening' ? 'Stop recording' : 'Dictate'"
-          :aria-pressed="voicePhase === 'listening'"
-          title="Speech becomes text on this Mac."
-          data-cy="voice-mic"
-          @click="voicePhase === 'listening' ? voice.stop() : voice.start()"
-        >
-          <svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-          >
-            <rect x="9" y="2" width="6" height="12" rx="3" />
-            <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" />
-          </svg>
-        </button>
+        <DictationControl
+          v-if="composer.voice.supported || composer.dictation"
+          :state="dictation.state.value"
+          :own="composer.voice.supported"
+          :listening="voicePhase === 'listening'"
+          :disabled="
+            !canType || recording.failure !== null || (voiceActive && voicePhase !== 'listening')
+          "
+          :locked="voiceActive || recording.failure !== null"
+          @press="voicePhase === 'listening' ? voice.stop() : dictate()"
+          @look="dictation.read()"
+          @choose="(plugin) => dictation.choose(plugin)"
+        />
         <template v-if="state === 'busy' && !props.awaitingSend">
           <button
             class="queue-button"

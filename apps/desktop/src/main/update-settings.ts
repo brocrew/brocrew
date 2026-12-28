@@ -3,6 +3,7 @@ import { providerSchema } from '@brobot2/shared'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import type { DictationPlugin } from '../shared/dictation'
 import type { LeftOnServersKept } from './runtime/host-dependencies'
 
 /**
@@ -77,6 +78,14 @@ export function readAttentionPreference(file: string): boolean {
 
 export function writeAttentionPreference(file: string, signals: boolean): void {
   writeSettingsObject(file, { ...settingsToKeep(file), attention: { signals } })
+}
+
+/** The plugin that turns speech into text on this computer; none is this computer's own way. */
+export function writeDictationChoice(file: string, plugin: DictationPlugin | null): void {
+  const settings = settingsToKeep(file)
+  if (plugin) settings.dictation = plugin
+  else delete settings.dictation
+  writeSettingsObject(file, settings)
 }
 
 /** The person's pause, kept in this data folder so each workspace keeps its own. */
