@@ -190,6 +190,25 @@ it('forgets a hold that ended before it listened, and says when it heard nothing
   expect(f.assistant.send).not.toHaveBeenCalled()
 })
 
+it('leaves the keyboard where it was while one speaks, and takes it at a click', async () => {
+  const f = floating()
+  const elsewhere = document.body.appendChild(document.createElement('textarea'))
+  elsewhere.focus()
+  f.down()
+  await isSpokenTo(f)
+  await f.tell({ phase: 'listening', heard: 'What' })
+  expect(document.activeElement).toBe(elsewhere)
+  f.up()
+  await f.finish({ ok: true, text: 'What is on the menu?' })
+  expect(f.isOpen()).toBe(true)
+  expect(document.activeElement).toBe(elsewhere)
+  await userEvent.click(f.button())
+  expect(f.isOpen()).toBe(false)
+  await userEvent.click(f.button())
+  await expect.poll(() => document.activeElement).toBe(f.box())
+  elsewhere.remove()
+})
+
 it('is moved by a drag, which neither speaks nor opens it', async () => {
   localStorage.setItem('brobot2.assistantPlace', '0.5 0.5')
   const f = floating()
