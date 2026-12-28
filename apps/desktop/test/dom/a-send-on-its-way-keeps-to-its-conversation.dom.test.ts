@@ -43,14 +43,15 @@ it('an accepted send clears only A', async () => {
   await s.open(B, 'Words for B')
 })
 
-it('words added in A while its send is pending survive the send being accepted', async () => {
+it('words added in A while its send is pending stay, and the sent ones leave', async () => {
   const { s, gate } = await sendingFromA('First message')
   await s.open(B, '')
   await s.open(A, 'First message')
   s.type('First message, and an afterthought')
+  await expect.poll(() => s.box()!.value).toBe(', and an afterthought')
   gate.resolve(wentTo(A.sessionId))
   await s.answered()
-  expect(s.box()!.value).toBe('First message, and an afterthought')
+  expect(s.box()!.value).toBe(', and an afterthought')
 })
 
 it('pressing send again after switching away and back sends the message once', async () => {

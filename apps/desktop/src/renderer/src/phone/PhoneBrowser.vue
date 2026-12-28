@@ -198,11 +198,7 @@ function bringBackTheWords(words: string | null): void {
   // One that was on its way is still being sent until the Mac says what became of it.
   for (const sessionId of new Set(kept.messages.map((message) => message.sessionId))) {
     const messages = kept.messages.filter((message) => message.sessionId === sessionId)
-    void drafts.send(draftSlot(sessionId), async () => {
-      await Promise.all(messages.map(settle))
-      // Each that went has left the box already.
-      return false
-    })
+    drafts.holdFor(draftSlot(sessionId), Promise.all(messages.map(settle)))
   }
 }
 async function settle(message: PhoneMessageOnItsWay): Promise<void> {
