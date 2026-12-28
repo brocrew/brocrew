@@ -1,7 +1,10 @@
 import { afterEach, expect, it } from 'vitest'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 import AttentionQueue from '../../src/renderer/src/components/AttentionQueue.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import RunningNowCard from '../../src/renderer/src/components/RunningNowCard.vue'
+import SubAgentEntry from '../../src/renderer/src/components/SubAgentEntry.vue'
+import { provideOpenSteps } from '../../src/renderer/src/composables/useOpenSteps'
 import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { openStepSays } from '../../src/renderer/src/lib/open-steps'
 import { panelRuns } from '../../src/renderer/src/lib/panel-runs'
@@ -92,4 +95,39 @@ it('names the server on a request’s card, and nothing for this computer', asyn
   })
   await nextTick()
   expect(head()).toContain('Build box')
+})
+
+it('says it too of an empty list of jobs and of a sub-agent’s picture', () => {
+  const card = {
+    agentId: 'agent_1',
+    kind: 'explorer',
+    title: 'Read the recipes',
+    running: true,
+    lastTool: 'Read',
+    body: [],
+  }
+  const Away = defineComponent({
+    setup() {
+      provideOpenSteps(
+        () => [],
+        () => true,
+      )
+      return () =>
+        h('div', [
+          h('div', { 'data-cy': 'jobs' }, [
+            h(RunningNowCard, { state: record([]).transcript } as never),
+          ]),
+          h(SubAgentEntry, { card } as never),
+        ])
+    },
+  })
+  // Jobs open by the person's own choice, as an empty list is folded otherwise.
+  localStorage.setItem('brobot2.cardRunningNowChoice', 'false')
+  const view = mount(Away, {}, { width: 600 })
+  localStorage.removeItem('brobot2.cardRunningNowChoice')
+  expect(view.q('jobs').textContent).toContain('Server unavailable.')
+  expect(view.q('jobs').textContent).not.toContain('Nothing running')
+  expect(view.q('subagent-status').textContent).toBe('Server unavailable.')
+  const picture = view.host.querySelector('[data-cy="subagent-head"] [aria-label]')!
+  expect(picture.getAttribute('aria-label')).toContain('disconnected')
 })
