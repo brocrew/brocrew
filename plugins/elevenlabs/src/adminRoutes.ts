@@ -20,33 +20,31 @@ const nonBlank = (value: unknown): value is string =>
 /** ElevenLabs' own page for keys, as its quickstart links it. */
 export const KEYS_PAGE = 'https://elevenlabs.io/app/api/api-keys'
 
-/** Why dictation failed, said to the person who dictated; the app shows it as it is. */
-function dictationFailure(error: unknown) {
+/** What both of the person's own requests can fail on, said to the person. */
+function accountFailure(error: unknown) {
   if (error instanceof MissingKey) return 'Add your ElevenLabs key in Settings → Plugins.'
-  if (error instanceof MissingPermission) return 'Add Speech to Text to your ElevenLabs key.'
   if (error instanceof RefusedKey)
     return 'ElevenLabs refused your key. Check it in Settings → Plugins.'
   if (error instanceof OutOfCredits) return 'Your ElevenLabs credits are used up.'
   if (error instanceof Unreachable)
     return "Couldn't reach ElevenLabs. Check your internet connection."
+}
+
+/** Why dictation failed, said to the person who dictated; the app shows it as it is. */
+function dictationFailure(error: unknown) {
+  if (error instanceof MissingPermission) return 'Add Speech to Text to your ElevenLabs key.'
   if (error instanceof TooSlow) return 'ElevenLabs took too long to answer.'
-  return "Couldn't turn this recording into text."
+  return accountFailure(error) ?? "Couldn't turn this recording into text."
 }
 
 /** Why an answer could not be read aloud, said to the person who pressed the button. */
 function readingFailure(error: unknown) {
-  if (error instanceof MissingKey) return 'Add your ElevenLabs key in Settings → Plugins.'
   if (error instanceof MissingPermission) return 'Add Text to Speech to your ElevenLabs key.'
-  if (error instanceof RefusedKey)
-    return 'ElevenLabs refused your key. Check it in Settings → Plugins.'
-  if (error instanceof OutOfCredits) return 'Your ElevenLabs credits are used up.'
-  if (error instanceof Unreachable)
-    return "Couldn't reach ElevenLabs. Check your internet connection."
   if (error instanceof SpeechError && /audio player|built-in voice/.test(error.message))
     return "Couldn't play the sound on this computer."
   if (error instanceof SpeechError && /voice is unavailable/.test(error.message))
     return "This agent's ElevenLabs voice is no longer available."
-  return "Couldn't read this aloud."
+  return accountFailure(error) ?? "Couldn't read this aloud."
 }
 
 export function registerAdminRoutes(

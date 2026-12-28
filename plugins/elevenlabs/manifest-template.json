@@ -290,7 +290,7 @@
       },
       {
         "id": "read-aloud-note",
-        "text": "Text goes to ElevenLabs and uses your credits. Each agent has its own voice."
+        "text": "What your agents say, and answers from agents with a voice here, go to ElevenLabs and use your credits. Your computer reads the others."
       },
       {
         "id": "dictation-note",
@@ -299,7 +299,7 @@
     ]
   },
   "permissions": {
-    "description": "Text agents send, and answers you have read aloud, go to ElevenLabs to make speech, and recordings you dictate or your agents transcribe go there to become text. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
+    "description": "Text agents send, and answers you have read aloud in an agent’s voice, go to ElevenLabs to make speech, and recordings you dictate or your agents transcribe go there to become text. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
     "resources": [
       {
         "id": "elevenlabs",
