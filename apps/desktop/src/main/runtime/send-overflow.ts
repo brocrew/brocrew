@@ -13,6 +13,7 @@ import {
 } from '../resources/resources'
 import type { SendReceipt } from '../../shared/tool-outcome'
 import { INLINE_TEXT_CHARS, PREVIEW_CHARS } from '../../shared/text-budgets'
+import type { SentFileSuffix } from './message-records'
 
 export interface SendOverflow {
   readonly field: string
@@ -293,26 +294,32 @@ export function outboundOverflowSaid(overflow: ReadableSendOverflow): string {
 /** What {@link sendOverflowPointer} and {@link sendFilesSaid} put under a message's words. */
 const ITS_FILES = new RegExp(
   '(?: The full text is (?:attached as res_[a-f0-9]{32}: read it with read_document|' +
-    'saved at [^\\n]+: read the file)\\.)?(?:\\n\\n((?:Read (?:the file [^\\n]+|' +
-    '[^\\n]+ with read_document using res_[a-f0-9]{32})\\.(?:\\n(?=Read )|$))+))?$',
+    'saved at [^\\n]+: read the file)\\.)?(?:\\n\\n(?:Read (?:the file [^\\n]+|' +
+    '[^\\n]+ with read_document using res_[a-f0-9]{32})\\.(?:\\n(?=Read )|$))+)?$',
 )
 
-/** A sent message's record: the start of its words, and always the files it took along. */
+/** A sent message's record keeps its start and, when known, its files or their count. */
 export function headAndItsFiles(
   words: string,
   headOf: (text: string, limit: number) => number,
+  sentFileSuffix?: SentFileSuffix,
 ): { readonly text: string; readonly clipped?: true } {
   if (words.length <= PREVIEW_CHARS) return { text: words }
-  const suffix = ITS_FILES.exec(words)
-  const itsFiles = suffix?.[0] ?? ''
-  const own = words.slice(0, words.length - itsFiles.length)
-  const head = own.slice(0, headOf(own, PREVIEW_CHARS))
-  if (itsFiles.length <= PREVIEW_CHARS) return { text: head + itsFiles, clipped: true }
-  const files = suffix?.[1]
-  if (files === undefined) return { text: head, clipped: true }
-  const count = files.split('\n').length
-  const summary = `\n\n${count === 1 ? '1 file attached.' : `${String(count)} files attached.`}`
-  const overflow = itsFiles.slice(0, -(files.length + 2))
-  const pointer = overflow.length + summary.length <= PREVIEW_CHARS ? overflow : ''
-  return { text: head + pointer + summary, clipped: true }
+  if (sentFileSuffix !== undefined) {
+    const { wordsEnd, filesStart, fileCount } = sentFileSuffix
+    const own = words.slice(0, wordsEnd)
+    const head = own.slice(0, headOf(own, PREVIEW_CHARS))
+    const suffix = words.slice(wordsEnd)
+    if (suffix.length <= PREVIEW_CHARS) return { text: head + suffix, clipped: true }
+
+    const summary =
+      fileCount === 0 ? '' : `\n\n${String(fileCount)} ${fileCount === 1 ? 'file' : 'files'} attached.`
+    const overflow = words.slice(wordsEnd, filesStart)
+    const pointer = overflow.length + summary.length <= PREVIEW_CHARS ? overflow : ''
+    return { text: head + pointer + summary, clipped: true }
+  }
+  const itsFiles = ITS_FILES.exec(words)?.[0] ?? ''
+  const kept = itsFiles.length <= PREVIEW_CHARS ? itsFiles : ''
+  const own = words.slice(0, words.length - kept.length)
+  return { text: own.slice(0, headOf(own, PREVIEW_CHARS)) + kept, clipped: true }
 }

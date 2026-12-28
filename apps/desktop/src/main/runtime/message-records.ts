@@ -92,7 +92,15 @@ export interface OneMessageOfATurn {
  * Everything about a turn except its words. Named fields so that two `string | undefined` facts
  * cannot be swapped by position.
  */
+/** Boundaries of the generated suffix in a message_agent send. */
+export interface SentFileSuffix {
+  readonly wordsEnd: number
+  readonly filesStart: number
+  readonly fileCount: number
+}
+
 export interface TurnFacts {
+  readonly sentFileSuffix?: SentFileSuffix
   /**
    * A work report the app sends. It makes the turn app-authored, even from a window, and is
    * carried as `work`.

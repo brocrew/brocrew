@@ -16,6 +16,7 @@ import { didIt } from '../../../shared/who-did-it'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { headAndItsFiles } from '../send-overflow'
 import type { PieceEndings } from './piece-endings'
+import type { SentFileSuffix } from '../message-records'
 
 interface SendNoticesHost {
   readonly slots: ReadonlyMap<string, SessionSlot>
@@ -55,6 +56,7 @@ export class SendNotices {
       readonly addressedAs?: string
       readonly toLabel?: string
     },
+    sentFileSuffix?: SentFileSuffix,
   ): ((delivery: 'sent' | 'queued') => void) | undefined {
     if (origin?.who !== 'a-caller-with-an-id') return
     const slot = this.host.slots.get(origin.caller)
@@ -71,7 +73,7 @@ export class SendNotices {
         ...(messageId === null ? {} : { messageId }),
         ...(about === null ? {} : { piece: about.piece, label: about.label }),
         onBehalfOfAPerson,
-        ...headAndItsFiles(words, (text, limit) => this.host.headOf(text, limit)),
+        ...headAndItsFiles(words, (text, limit) => this.host.headOf(text, limit), sentFileSuffix),
       })
   }
 
