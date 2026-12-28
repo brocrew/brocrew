@@ -391,10 +391,12 @@ export class StallNotices {
             console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
           }
         }
-        if (moved) this.host.theWorldMoved('work')
+        try {
+          if (moved) this.host.theWorldMoved('work')
+        } catch (error) {
+          console.warn(`runtime host could not announce held work: ${errorMessage(error)}`)
+        }
       }
-    } catch (error) {
-      console.warn(`runtime host could not read held work: ${errorMessage(error)}`)
     } finally {
       this.readingHeld = undefined
       if (this.host.launches().closed) this.heldToRead.clear()
