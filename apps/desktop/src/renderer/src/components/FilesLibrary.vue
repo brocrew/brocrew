@@ -213,7 +213,9 @@ onMounted(() => {
             <input
               :ref="
                 (element) => {
-                  library!.searchElement.value = element as HTMLInputElement | null
+                  library!.searchElement.value = props.active
+                    ? (element as HTMLInputElement | null)
+                    : null
                 }
               "
               v-model="library.state.query"
