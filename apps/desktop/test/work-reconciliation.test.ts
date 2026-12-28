@@ -76,6 +76,38 @@ async function flush(machine: WorkReconciler) {
 }
 
 describe('ordinary reconciliation with worker preparation', () => {
+  it.each(['unavailable', 'moved'] as const)(
+    'defers an %s preparation without reading or settling on main, then tells once',
+    async (why) => {
+      const f = fixture()
+      let ready = false
+      let mainReads = 0
+      const machine = new WorkReconciler({
+        ...f.reads,
+        preparePieces: async (holders) =>
+          ready ? () => f.reads.pieces(holders) : why === 'moved' ? () => undefined : undefined,
+        pieces: (holders) => {
+          mainReads++
+          return f.reads.pieces(holders)
+        },
+      })
+      try {
+        await machine.run(new Set(['holder']))
+        expect(mainReads).toBe(0)
+        expect(f.receipts).toEqual([])
+        expect(f.deliveries).toEqual([])
+        ready = true
+        await flush(machine)
+        expect(f.deliveries.map((one) => one.target)).toEqual(['holder'])
+        await flush(machine)
+        expect(f.deliveries.map((one) => one.target)).toEqual(['holder'])
+        expect(mainReads).toBe(0)
+      } finally {
+        machine.close()
+      }
+    },
+  )
+
   it.each([
     ['a busy reply', 'busy', ['worker']],
     ['two moved replies', 'moved', ['worker', 'worker partly']],

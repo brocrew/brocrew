@@ -46,6 +46,23 @@ function fixture() {
 }
 
 describe('window incident dependency reuse', () => {
+  it('does not fold given work missing from a reconciliation snapshot on main', () => {
+    const f = fixture()
+    const given = vi.fn<SessionStore['piecesGivenBy']>(() => [])
+    const store = f.cache.store({ piecesGivenBy: given } as unknown as SessionStore)
+    expect(() =>
+      f.cache.run(() => store.piecesGivenBy('fictional-giver', undefined, 'open'), {
+        kind: 'reconciliation-folds',
+        owners: [],
+        reads: [],
+      }),
+    ).toThrow(WindowReadUnavailable)
+    expect(given).not.toHaveBeenCalled()
+    // Without a worker snapshot, the existing local read remains available.
+    expect(f.cache.run(() => store.piecesGivenBy('fictional-giver', undefined, 'open'))).toEqual([])
+    expect(given).toHaveBeenCalledOnce()
+  })
+
   it('uses only the scoped worker facts and replays each dependency’s unread rows', async () => {
     const f = fixture()
     const row = { piece: 'work_one', label: 'W1.1', title: 'Fictional piece' }
