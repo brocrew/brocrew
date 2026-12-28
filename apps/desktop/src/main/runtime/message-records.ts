@@ -13,6 +13,7 @@ import type { InterruptRefusal } from './interrupt-rails'
 import type { BytesToKeep } from './kept-files'
 import type { AnswerOutcome } from './question-rails'
 import type { QueuedMessage } from './queued-message'
+import type { SentFileSuffix } from './send-overflow'
 
 /**
  * TurnFacts without giving/rebriefing. The `?: never` keys matter: excess-property checks apply
@@ -92,13 +93,6 @@ export interface OneMessageOfATurn {
  * Everything about a turn except its words. Named fields so that two `string | undefined` facts
  * cannot be swapped by position.
  */
-/** Boundaries of the generated suffix in a message_agent send. */
-export interface SentFileSuffix {
-  readonly wordsEnd: number
-  readonly filesStart: number
-  readonly fileCount: number
-}
-
 export interface TurnFacts {
   readonly sentFileSuffix?: SentFileSuffix
   /**
