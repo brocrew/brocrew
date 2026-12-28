@@ -176,7 +176,8 @@ const voice = useVoiceInput({
   draft: text,
   identity: () => props.handing,
   allowed: () => canType.value,
-  expected: () => props.expectedWords,
+  // The words a person may name stay on this computer: a plugin gets none.
+  expected: () => (speechPlugin.value ? [] : props.expectedWords),
   heard: (words) => emit('dictated', words),
 })
 async function dictate(): Promise<void> {
