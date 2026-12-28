@@ -261,7 +261,7 @@ export function useAskedOfWindow({
         !question && 'requestId' in opens && opens.requestId && opens.sessionId === sessionId,
     )
     return did(
-      `It waits in line in ${name} and goes when its present turn ends.${
+      `It waits in line in ${name}.${
         approval ? ' An approval is open there, and stays for the person.' : ''
       }`,
     )
