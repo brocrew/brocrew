@@ -148,6 +148,49 @@ it.each([
   expect(cut(here) && getComputedStyle(here).textOverflow === 'ellipsis').toBe(true)
 })
 
+it.each([
+  ['a short state is cut before the server’s name', 'Build box', 'disconnected', undefined, 150],
+  [
+    '“needs you” stays readable beside a long name',
+    SERVER,
+    'needs you: permission',
+    'permission',
+    190,
+  ],
+] as const)('%s', async (_, server, word, needing, width) => {
+  // As the menu draws it: the row's parts in a line of their own, under the title.
+  const held = h(ConversationRow, {
+    layout: 'contents',
+    idPrefix: 'one',
+    row: {
+      id: 'one',
+      facets: null,
+      plateLabel: 'Ada',
+      head: 'brobot',
+      title: 'Which flour keeps longest?',
+      status: { server, word, ...(needing ? { needing } : {}), place: 'bakery' },
+    },
+  })
+  const m = mount(() => h('div', { style: { width: `${width}px` } }, [held]), {}, { width })
+  await drawnReady()
+  const part = (name: string) => m.host.querySelector<HTMLElement>(`[data-part='${name}']`)!
+  const cut = (box: HTMLElement) => box.scrollWidth > box.clientWidth
+  if (needing === undefined) {
+    expect([cut(part('provider')), cut(part('word'))]).toEqual([false, true])
+  } else {
+    // Whatever is cut after them, the words “needs you” are drawn.
+    const said = part('word').querySelector('span')!.firstChild!
+    const needsYou = document.createRange()
+    needsYou.setStart(said, 0)
+    needsYou.setEnd(said, 'needs you'.length)
+    expect(needsYou.getBoundingClientRect().right).toBeLessThanOrEqual(
+      part('word').getBoundingClientRect().right + 0.5,
+    )
+    expect(cut(part('provider'))).toBe(true)
+  }
+  expect(m.host.querySelector('small')!.title).toBe(`${server} · ${word} · bakery`)
+})
+
 it('keeps an agent’s name whole before its server, and cuts the words after the state', async () => {
   const m = mount(
     ConversationRow,
