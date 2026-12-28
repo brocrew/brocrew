@@ -5,10 +5,10 @@ jobs:
   quick:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm exec vitest run --project desktop apps/desktop/test/a-list-read-again-stays-usable.test.ts' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/a-start-while-the-lists-are-read-again.dom.test.ts apps/desktop/test/dom/a-switch-here-does-not-wait-for-a-server.dom.test.ts', dom: 1 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { do: 'pnpm run typecheck' }, { do: 'pnpm run lint' }, { do: 'pnpm exec vitest run --project desktop apps/desktop/test/a-list-read-again-stays-usable.test.ts' }, { do: 'pnpm exec vitest run --project dom apps/desktop/test/dom/a-start-while-the-lists-are-read-again.dom.test.ts apps/desktop/test/dom/a-switch-here-does-not-wait-for-a-server.dom.test.ts', dom: 1 } ] } }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: '75c501260d90cf072509b3d6f1138cd484b410b2', fetch-depth: 1 }
+        with: { persist-credentials: false, ref: 'efb9af9958e529c244a9951c342dedd8629d2319', fetch-depth: 1 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
