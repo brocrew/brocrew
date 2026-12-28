@@ -125,6 +125,9 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     if (restore)
       void nextTick(() => {
         if (session !== props.record.sessionId || pending || active.value || !pane.value) return
+        // The focus of somebody in the file is gone with it. Anybody else keeps theirs, as in the
+        // message box they write in.
+        if (document.activeElement !== document.body) return
         const fallback = wasLibrary ? library?.searchElement.value : null
         const target =
           previous?.isConnected && previous !== document.body
