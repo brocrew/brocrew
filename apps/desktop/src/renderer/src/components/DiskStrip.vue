@@ -2,34 +2,36 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import NoticeStrip from './NoticeStrip.vue'
+import { oneReadAtATime } from '../lib/one-read-at-a-time'
 
 const LOOK_AGAIN_MS = 60_000
 
 const emit = defineEmits<{ open: [] }>()
 const storage = useClientApi().storage
 const nearlyFull = ref(false)
-let latestLook = 0
-
-async function look(): Promise<void> {
-  const lookId = ++latestLook
+const look = oneReadAtATime(async () => {
   try {
     const reading = await storage.nearlyFull()
-    if (lookId === latestLook && reading !== null) nearlyFull.value = reading
+    if (reading !== null) nearlyFull.value = reading
   } catch {
     // Where the room cannot be read, what was last known stays.
   }
+})
+
+function refresh(): void {
+  void look()
 }
 
 let again: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  void look()
-  again = setInterval(() => void look(), LOOK_AGAIN_MS)
+  refresh()
+  again = setInterval(refresh, LOOK_AGAIN_MS)
   // Somebody who just made room comes back to the window.
-  window.addEventListener('focus', look)
+  window.addEventListener('focus', refresh)
 })
 onBeforeUnmount(() => {
   clearInterval(again)
-  window.removeEventListener('focus', look)
+  window.removeEventListener('focus', refresh)
 })
 </script>
 
