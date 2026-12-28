@@ -3,6 +3,8 @@ import fs from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach } from 'vitest'
 import { silentLogger } from '../../shared/logger.js'
 import { packageTestHelpers } from '../../shared/test/package-helpers.mjs'
@@ -12,7 +14,7 @@ import type { Engine } from '../src/engine.js'
 const token = 'fictional-tool-token-'.repeat(4)
 const adminToken = 'fictional-settings-token-'.repeat(4)
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
-const { cleanup, temporary } = packageTestHelpers('fictional-private-speech-')
+const { cleanup, temporary, connectClient } = packageTestHelpers('fictional-private-speech-')
 export { temporary }
 
 afterEach(async () => {
@@ -130,6 +132,14 @@ export async function plugin(options: Parameters<typeof startPrivateSpeech>[2] =
     folders,
     program,
     close: () => running.close(),
+    /** An agent's side of the plugin. */
+    agent: () =>
+      connectClient(
+        new Client({ name: 'fixture', version: '1' }),
+        new StreamableHTTPClientTransport(new URL(`${at}/mcp`), {
+          requestInit: { headers: { Authorization: `Bearer ${token}` } },
+        }),
+      ),
     view,
     act: (action: string) => send('/v1/configuration', { configRevision: 0, payload: { action } }),
     transcribe: (file: string, signal?: AbortSignal) => send('/v1/transcribe', { file }, signal),

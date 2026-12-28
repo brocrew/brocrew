@@ -8,6 +8,12 @@ const kept = (home: string) =>
     ? fs.readdirSync(path.join(home, 'engines'), { recursive: true }).map(String).sort()
     : []
 
+it('tells agents that it has no tools for them', async () => {
+  const { engine } = await downloadServer()
+  const agent = await (await plugin({ engine })).agent()
+  expect(await agent.listTools()).toEqual({ tools: [] })
+})
+
 describe('the download', () => {
   it('starts only when the person presses, and stands whole at the end', async () => {
     const { engine, asked } = await downloadServer()

@@ -6,6 +6,7 @@ A plugin can turn what a person dictates into text. The app records, the plugin 
 
 - A hook in the manifest: `{ "id": "dictation", "kind": "speech.transcribe", "api": 1, "optional": true, "inputs": ["audio"] }`. The plugin needs a server.
 - A text in `ui.texts` with the id `dictation-note`. It stands under your plugin's name in that menu, so the person reads before they choose it where their recordings go and who keeps them. The app cuts it after 200 characters. Without it the plugin isn't offered.
+- Agents transcribe with the app's own tool, so a plugin that only does this brings no tools. Its server still has to answer `tools/list`, with `{ tools: [] }`; any other answer, an error too, shows the plugin as failing.
 - Add nothing to `requiredFeatures` for this: an app without dictation through plugins can then still install the plugin.
 - Say in the plugin's permissions that recordings are sent, and where. An update that changes them asks the person first.
 
