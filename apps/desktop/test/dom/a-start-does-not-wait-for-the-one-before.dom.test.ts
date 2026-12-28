@@ -227,7 +227,8 @@ it.each([
     const first = picked === 'before Send' ? await pick() : usual
     q('send-prompt').click()
     await expect.poll(() => runtime.createSession.mock.calls.length).toBe(1)
-    let second = usual
+    // What a conversation was started on is what the next one starts on.
+    let second = first
     if (again === 'pressed') {
       q('new-conversation').click()
       expect(face()).toBe(first)

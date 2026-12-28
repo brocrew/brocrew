@@ -752,12 +752,12 @@ it('immediately disowns an old account model reply when another login notice joi
       'the disowned account must never become launchable',
     ).toEqual([[], []])
     for (const route of routes) {
-      expect(lists.choices('claude', DEFAULT_PROFILE_ID, route)).toBeNull()
+      expect(lists.choices('claude', DEFAULT_PROFILE_ID, route)?.ready).toBeNull()
       expect(lists.readiness('claude', DEFAULT_PROFILE_ID, route).state).toBe('pending')
       expect(lists.held('claude', DEFAULT_PROFILE_ID, route)).toMatchObject({
         state: 'answered',
         list: { models: known.models },
-        refreshing: true,
+        refreshing: 'sign-ins',
       })
       replies.get(route)![1]!(accountModels('latest-account-only'))
     }
