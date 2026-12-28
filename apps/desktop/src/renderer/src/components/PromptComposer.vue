@@ -528,6 +528,9 @@ function onEnter(event: KeyboardEvent): void {
   // Plain Enter falls through to the textarea's default: a newline, focus kept.
 }
 
+/** The recordings begun when the last early one was asked for. */
+let beforeEarly = 0
+
 /** Exposed rather than done on mount so the mounting view picks when the caret lands. */
 defineExpose({
   focus(): void {
@@ -537,12 +540,17 @@ defineExpose({
   /** Records before it is certain that the person wants to speak, where that asks them nothing. */
   async dictateEarly(isStillWanted: () => boolean): Promise<void> {
     const bridge = speechPlugin.value ? recorder : composer.voice
+    beforeEarly = voice.version.value
     if (!voiceActive.value && (await bridge.isAllowed?.()) && isStillWanted()) await dictate()
   },
   /** Ends the recording and has it written down. */
   stopDictating: () => voice.stop(),
-  /** Ends it and forgets what was said; what an earlier one ended with still stands. */
-  cancelDictating: () => cancelVoice(),
+  /** Nobody wanted to speak: forgets the early recording, and that it failed if it did. */
+  cancelEarly(): void {
+    cancelVoice()
+    // Without a recording of its own, what the last one ended with still stands.
+    if (voice.version.value !== beforeEarly) voice.dismiss()
+  },
   /** Ends it and forgets what was said. */
   dropDictation(): void {
     cancelVoice()

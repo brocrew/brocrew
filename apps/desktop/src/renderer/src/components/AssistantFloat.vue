@@ -58,7 +58,7 @@ const { isHeld, press, release, endsAHold } = useHoldToSpeak({
     void box.value?.dictateEarly(() => isEarly.value || isHeld.value)
   },
   noHold() {
-    if (isEarly.value) box.value?.cancelDictating()
+    if (isEarly.value) box.value?.cancelEarly()
     isEarly.value = false
   },
   begin() {

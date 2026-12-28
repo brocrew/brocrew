@@ -5,7 +5,12 @@ import AssistantFloat from '../../src/renderer/src/components/AssistantFloat.vue
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import type { ClientComposerApi } from '../../src/shared/client-composer-api'
 import type { DictationClient, DictationResult } from '../../src/shared/dictation'
-import type { VoiceBridge, VoiceResult, VoiceState } from '../../src/shared/voice'
+import {
+  VOICE_ERRORS,
+  type VoiceBridge,
+  type VoiceResult,
+  type VoiceState,
+} from '../../src/shared/voice'
 import { desktopClient } from '../lib/desktop-client'
 import { mount, permission, record, unmountAll } from './harness'
 
@@ -326,8 +331,8 @@ it('keeps what is being written down when it is closed, and sends it', async () 
   )
 })
 
-/** Speaks into the window's own microphone; a plugin writes it down once `answer` is called. */
-async function speakingToAPlugin() {
+/** The window's own microphone; a plugin writes it down once `answer` is called. */
+async function openWithAPlugin() {
   const audio = new AudioContext()
   onTestFinished(() => audio.close())
   // Each recording closes the microphone it was given.
@@ -350,9 +355,14 @@ async function speakingToAPlugin() {
   })
   await userEvent.click(f.button())
   await expect.poll(() => f.m.all('dictation-who').length).toBe(1)
-  await userEvent.click(f.m.q('voice-mic'))
-  await expect.poll(f.look).toBe('listening')
   return { f, transcribe, cancel, answer: (result: DictationResult) => answer(result) }
+}
+
+async function speakingToAPlugin() {
+  const opened = await openWithAPlugin()
+  await userEvent.click(opened.f.m.q('voice-mic'))
+  await expect.poll(opened.f.look).toBe('listening')
+  return opened
 }
 
 async function spokenToAPlugin() {
@@ -394,6 +404,26 @@ it('says that a plugin heard nothing, and is ready for the next word', async () 
   await userEvent.click(f.m.q('voice-mic'))
   await expect.poll(f.look).toBe('listening')
   expect(f.assistant.send).not.toHaveBeenCalled()
+})
+
+it('says nothing of a microphone it cannot open to somebody who only clicks', async () => {
+  const { f } = await openWithAPlugin()
+  await userEvent.click(f.m.q('assistant-close'))
+  const microphone = vi
+    .mocked(navigator.mediaDevices.getUserMedia)
+    .mockClear()
+    .mockRejectedValue(new DOMException('None here.', 'NotFoundError'))
+  f.down()
+  await expect.poll(() => microphone.mock.calls.length).toBe(1)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  f.up()
+  await expect.poll(f.isOpen).toBe(true)
+  expect(f.m.host.textContent).not.toContain(VOICE_ERRORS.audio)
+
+  f.down()
+  // A real hold says it.
+  await expect.poll(() => f.m.host.textContent).toContain(VOICE_ERRORS.audio)
+  f.up()
 })
 
 it('keeps a recording that failed when it is held again, and sends it at Try again', async () => {
