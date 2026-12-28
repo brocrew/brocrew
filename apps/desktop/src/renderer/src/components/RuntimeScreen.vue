@@ -495,7 +495,6 @@ const {
   readAllTasks,
   setRules,
   ownGraph,
-  readOwnForest,
   readTaskPage,
   readTheCast,
   readTitleHistory,
@@ -805,7 +804,7 @@ onUnmounted(() => {
             v-bind="ownGraph"
             :waiting-count="waitingInActive"
             @forest-window="chooseOwnForestWindow"
-            @refresh-forest="readOwnForest"
+            @refresh-forest="chooseOwnForestWindow(ownGraph.forestWindow)"
             :drawer-open="drawerOpen"
             :drawer-tab="drawerTab"
             :pick-model="pickModelForActive"
