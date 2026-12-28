@@ -52,7 +52,7 @@ export function useComposerHanding(input: {
    * enter and leave in pairs, and a flag would flicker off over the field.
    */
   const dragDepth = ref(0)
-  /** A conversation can freeze mid-drag; then the composer stops offering the drop. */
+  /** A conversation can be opened again mid-drag; then the composer stops offering the drop. */
   const dropping = computed(() => canStage.value && dragDepth.value > 0)
 
   /** Only the types are readable during a drag; the files themselves arrive with the drop. */

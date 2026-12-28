@@ -69,22 +69,28 @@ it('whoever is writing goes on through two approvals, and no key answers or send
   await expect.poll(() => done).toEqual(['sent: Rye and/or spelt\nfor Sunday, please!'])
 })
 
-it('a send pressed while an approval waits does not go later, once a file is attached', async () => {
-  const { events, done, handing, box, draft } = conversation([
-    WORKING,
-    permission('req_1'),
-    WAITING,
-  ])
-  let attached!: (verdicts: null) => void
-  const attaching = handing.acquire(() => new Promise<null>((resolve) => (attached = resolve)))
-  box().focus()
-  await userEvent.keyboard('With a picture')
-  for (const keys of SEND_KEYS) await userEvent.keyboard(keys)
-  events.value = [WORKING]
-  await nextTick()
-  attached(null)
-  await attaching
-  await settleFrames()
-  expect(done).toEqual([])
-  expect(draft.value).toBe('With a picture')
-})
+it.each(['before the approval came', 'while it waits'])(
+  'a send pressed %s does not go later, once a file is attached',
+  async (when) => {
+    const { events, done, handing, box, draft } = conversation([WORKING])
+    const approval = async () => {
+      events.value = [WORKING, permission('req_1'), WAITING]
+      await nextTick()
+    }
+    let attached!: (verdicts: null) => void
+    const attaching = handing.acquire(() => new Promise<null>((resolve) => (attached = resolve)))
+    box().focus()
+    if (when === 'while it waits') await approval()
+    await userEvent.keyboard('With a picture')
+    for (const keys of SEND_KEYS) await userEvent.keyboard(keys)
+    if (when !== 'while it waits') await approval()
+    await userEvent.keyboard(' of the')
+    events.value = [WORKING]
+    await nextTick()
+    attached(null)
+    await attaching
+    await settleFrames()
+    expect(done).toEqual([])
+    expect(draft.value).toBe('With a picture of the')
+  },
+)
