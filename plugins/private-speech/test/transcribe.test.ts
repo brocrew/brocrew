@@ -1,0 +1,133 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { downloadServer, plugin } from './fixture.js'
+
+const recording = (name: string) => fileURLToPath(new URL(`recordings/${name}`, import.meta.url))
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
+async function ready(options: Parameters<typeof plugin>[0] = {}) {
+  const { engine } = await downloadServer()
+  const one = await plugin({ engine, ...options })
+  await one.act('download')
+  await one.until('ready')
+  const starts = () =>
+    one.program
+      .notes()
+      .filter((line) => line.startsWith('start'))
+      .map((line) => Number(line.split(' ')[1]))
+  const heard = () => one.program.notes().filter((line) => line.startsWith('piece'))
+  return { ...one, starts, heard }
+}
+
+// The stand-in for the engine's program is a script, which Windows doesn't start.
+describe.skipIf(process.platform === 'win32')('a recording', () => {
+  it('becomes text, from the microphone and from a voice message', async () => {
+    const one = await ready()
+    for (const [name, text] of [
+      ['short.webm', 'piece 1'],
+      ['short.ogg', 'piece 2'],
+    ]) {
+      const answer = await one.transcribe(recording(name))
+      expect(await answer.json()).toEqual({ text })
+      expect(answer.status).toBe(200)
+    }
+    // One start for both, with both files of the engine in place.
+    expect(one.program.notes().filter((line) => line.startsWith('start'))).toEqual([
+      expect.stringMatching(/^start \d+ true true$/),
+    ])
+    const seconds = one.heard().map((line) => Number(line.split(' ')[1]))
+    for (const length of seconds) expect(length).toBeCloseTo(3, 0)
+  })
+
+  it.runIf(process.platform === 'darwin')('may be any kind macOS plays', async () => {
+    const one = await ready()
+    expect(await (await one.transcribe(recording('short.m4a'))).json()).toEqual({ text: 'piece 1' })
+    expect(fs.readdirSync(one.folders.scratch)).toEqual([])
+  })
+
+  it('that isn’t one is told in a sentence', async () => {
+    const one = await ready()
+    const file = path.join(one.folders.home, 'letter.webm')
+    fs.writeFileSync(file, 'Dear reader')
+    const answer = await one.transcribe(file)
+    expect(answer.status).toBe(415)
+    expect(await answer.json()).toEqual({
+      error: "Private Speech can't read this kind of recording.",
+    })
+    expect((await one.transcribe(path.join(one.folders.home, 'nothing.webm'))).status).toBe(400)
+  })
+
+  it('before the download says what to do', async () => {
+    const { engine } = await downloadServer()
+    const one = await plugin({ engine })
+    const answer = await one.transcribe(recording('short.webm'))
+    expect(answer.status).toBe(409)
+    expect((await answer.json()).error).toContain('Download speech to text first')
+    expect(one.program.notes()).toEqual([])
+  })
+
+  it('takes turns with a long one, piece by piece', async () => {
+    const one = await ready()
+    const long = one.transcribe(recording('long.webm'))
+    while (one.heard().length < 1) await new Promise((resolve) => setTimeout(resolve, 5))
+    const short = await (await one.transcribe(recording('short.webm'))).json()
+    const all = (await (await long).json()).text
+    // The short one was heard while pieces of the long one were still waiting.
+    expect(all.split('piece ').filter(Boolean).length).toBeGreaterThan(2)
+    expect(Number(short.text.split(' ')[1])).toBeLessThan(Number(all.trim().split(' ').at(-1)))
+  })
+
+  it('stops when the person cancels', async () => {
+    const one = await ready()
+    const cancel = new AbortController()
+    const long = one.transcribe(recording('long.webm'), cancel.signal).catch(() => 'cancelled')
+    while (one.heard().length < 1) await new Promise((resolve) => setTimeout(resolve, 5))
+    cancel.abort()
+    expect(await long).toBe('cancelled')
+    const until = one.heard().length + 1
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(one.heard().length).toBeLessThanOrEqual(until)
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('the engine’s program', () => {
+  it('is let go after a while, and starts again for the next recording', async () => {
+    const one = await ready({ idleMs: 50 })
+    await one.transcribe(recording('short.webm'))
+    const [first] = one.starts()
+    while (alive(first)) await new Promise((resolve) => setTimeout(resolve, 10))
+    expect((await one.transcribe(recording('short.webm'))).status).toBe(200)
+    expect(one.starts()).toHaveLength(2)
+  })
+  it('ends with the plugin', async () => {
+    const one = await ready()
+    await one.transcribe(recording('short.webm'))
+    const [first] = one.starts()
+    expect(alive(first)).toBe(true)
+    await one.close()
+    expect(alive(first)).toBe(false)
+  })
+  it('ends before its files are deleted', async () => {
+    const one = await ready()
+    await one.transcribe(recording('short.webm'))
+    const [first] = one.starts()
+    await one.act('delete')
+    expect(alive(first)).toBe(false)
+    expect((await one.view()).speech.state).toBe('none')
+  })
+  it('is started afresh after it died', async () => {
+    const one = await ready()
+    await one.transcribe(recording('short.webm'))
+    process.kill(one.starts()[0], 'SIGKILL')
+    while (alive(one.starts()[0])) await new Promise((resolve) => setTimeout(resolve, 5))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect((await one.transcribe(recording('short.webm'))).status).toBe(200)
+  })
+})

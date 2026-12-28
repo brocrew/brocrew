@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
@@ -7,7 +7,7 @@ import type { WhatsAppConfig } from './config.js'
 import { privateDirectory } from './config.js'
 import type { Logger } from './logger.js'
 import { GROUP_ID } from './settings.js'
-import { writeAtomicallySync } from '../../shared/atomic-file.js'
+import { installProgram, programEnvironment } from '../../shared/installed-program.js'
 
 export type BridgeState =
   'starting' | 'unlinked' | 'pairing' | 'connecting' | 'linked' | 'unavailable'
@@ -67,7 +67,6 @@ const REPLY_BYTES = 8 * 1024 * 1024
 const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000]
 const EXIT_UNLINKED = 3
 const STATES: readonly string[] = ['unlinked', 'pairing', 'connecting', 'linked']
-const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 const unavailableStatus = (state: BridgeState): BridgeStatus => ({
   state,
   expired: false,
@@ -127,47 +126,6 @@ async function readBounded(response: Response): Promise<unknown> {
     await reader.cancel().catch(() => undefined)
   }
   return JSON.parse(Buffer.concat(parts).toString('utf8'))
-}
-
-// Keep the executable extension so Windows can start the installed program.
-async function installProgram(program: string, expected: string, bin: string): Promise<string> {
-  const bytes = await fs.promises.readFile(program)
-  const target = path.join(bin, `whatsapp-bridge-${expected.slice(0, 16)}${path.extname(program)}`)
-  const present = fs.lstatSync(target, { throwIfNoEntry: false })
-  if (present?.isFile() && sha256(await fs.promises.readFile(target)) === expected) {
-    fs.chmodSync(target, 0o755)
-    return target
-  }
-  writeAtomicallySync(target, bytes, 0o700)
-  // Windows refuses to delete a program that is still running; an old copy goes at a later start.
-  for (const name of fs.readdirSync(bin))
-    if (name !== path.basename(target))
-      try {
-        fs.rmSync(path.join(bin, name), { force: true })
-      } catch {
-        /* Left for the next start. */
-      }
-  return target
-}
-
-/**
- * The bridge's whole environment. On Windows it also needs the system folder and PATH the host gave
- * this server (sockets cannot start without SystemRoot), and finds its temporary folder in TEMP and TMP.
- */
-function bridgeEnvironment(config: WhatsAppConfig): NodeJS.ProcessEnv {
-  if (process.platform !== 'win32')
-    return { HOME: config.home, TMPDIR: config.scratch, PATH: '/usr/bin:/bin', LC_ALL: 'C' }
-  const system = ['SystemRoot', 'windir', 'SystemDrive', 'PATH'].flatMap((name) => {
-    const value = process.env[name]
-    return value ? [[name, value]] : []
-  })
-  return {
-    ...Object.fromEntries(system),
-    HOME: config.home,
-    TEMP: config.scratch,
-    TMP: config.scratch,
-    LC_ALL: 'C',
-  }
 }
 
 export function startBridge(options: {
@@ -352,7 +310,7 @@ export function startBridge(options: {
     if (status.state !== 'unlinked') status = unavailableStatus('starting')
     let program: string
     try {
-      program = await installProgram(options.program, options.sha256, config.bin)
+      program = await installProgram('whatsapp-bridge', options.program, options.sha256, config.bin)
     } catch {
       logger.error('bridge program refused')
       if (wipeOnExit) {
@@ -368,7 +326,7 @@ export function startBridge(options: {
     token = randomBytes(32).toString('hex')
     const started = spawn(program, [], {
       cwd: config.bridgeData,
-      env: bridgeEnvironment(config),
+      env: programEnvironment(config.home, config.scratch),
       stdio: ['pipe', 'pipe', 'ignore'],
       // Windows would otherwise open a console window for the program.
       windowsHide: true,

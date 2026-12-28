@@ -1,0 +1,142 @@
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import path from 'node:path'
+import { afterEach } from 'vitest'
+import { silentLogger } from '../../shared/logger.js'
+import { packageTestHelpers } from '../../shared/test/package-helpers.mjs'
+import { startPrivateSpeech } from '../src/app.js'
+import type { Engine } from '../src/engine.js'
+
+const token = 'fictional-tool-token-'.repeat(4)
+const adminToken = 'fictional-settings-token-'.repeat(4)
+const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+const { cleanup, temporary } = packageTestHelpers('fictional-private-speech-')
+export { temporary }
+
+afterEach(async () => {
+  for (const finish of cleanup.splice(0).reverse()) await finish()
+})
+
+/** Whoever keeps the engine: gives out two small made-up files, and can fail in every way. */
+export async function downloadServer() {
+  const files = { model: Buffer.alloc(300_000, 'model '), sound: Buffer.alloc(200_000, 'sound ') }
+  const asked: Array<{ name: string; range?: string }> = []
+  /** Bytes after which an answer breaks off or stands still. */
+  const faults: {
+    breakAfter?: number
+    hangAfter?: number
+    ignoreRange?: boolean
+    spoil?: boolean
+  } = {}
+  const server = createServer((req, res) => {
+    const name = path.basename(req.url!) as keyof typeof files
+    const range = req.headers.range
+    asked.push({ name, range })
+    const whole = files[name]
+    const from = range && !faults.ignoreRange ? Number(/^bytes=(\d+)-$/.exec(range)![1]) : 0
+    const rest = Buffer.from(whole.subarray(from))
+    if (faults.spoil) rest[rest.length - 1] ^= 1
+    res.writeHead(from ? 206 : 200, {
+      'content-length': rest.length,
+      ...(from && { 'content-range': `bytes ${from}-${whole.length - 1}/${whole.length}` }),
+    })
+    const until = faults.breakAfter ?? faults.hangAfter
+    if (until === undefined || until >= rest.length) return res.end(rest)
+    res.write(rest.subarray(0, until), () => {
+      if (faults.breakAfter !== undefined) res.destroy()
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  cleanup.push(() => {
+    server.closeAllConnections()
+    return new Promise<void>((resolve) => server.close(() => resolve()))
+  })
+  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const file = (name: keyof typeof files) => ({
+    name: `${name}.gguf`,
+    url: `${at}/${name}`,
+    bytes: files[name].length,
+    sha256: sha256(files[name]),
+  })
+  const engine: Engine = { id: 'made-up', files: [file('model'), file('sound')], memoryGb: 16 }
+  return { engine, asked, faults, close: () => server.closeAllConnections() }
+}
+
+/**
+ * Stands in for the engine's program: it takes the same options, wants the same key, and answers
+ * with what it was given. `notes` collects one line for each start and each piece.
+ */
+export function standInProgram(folder: string) {
+  const notes = path.join(folder, 'notes')
+  fs.writeFileSync(notes, '')
+  const file = path.join(folder, 'speech-engine')
+  fs.writeFileSync(
+    file,
+    `#!${process.execPath}
+const fs = require('node:fs')
+const { createServer } = require('node:http')
+const option = (name) => process.argv[process.argv.indexOf(name) + 1]
+const note = (line) => fs.appendFileSync(${JSON.stringify(notes)}, line + '\\n')
+if (process.env.BROCREW_END_WITH_INPUT) process.stdin.resume().on('end', () => process.exit(0))
+note('start ' + process.pid + ' ' + fs.existsSync(option('-m')) + ' ' + fs.existsSync(option('--mmproj')))
+let heard = 0
+createServer(async (req, res) => {
+  if (req.url === '/health') return res.end('{}')
+  if (req.headers.authorization !== 'Bearer ' + process.env.LLAMA_API_KEY) return res.writeHead(401).end()
+  let body = ''
+  for await (const part of req) body += part
+  const sound = Buffer.from(JSON.parse(body).messages[1].content[0].input_audio.data, 'base64')
+  const seconds = (sound.length - 44) / 32000
+  note('piece ' + seconds.toFixed(2))
+  await new Promise((resolve) => setTimeout(resolve, Number(process.env.SLOW ?? 50)))
+  res.end(JSON.stringify({ choices: [{ message: { content: 'language Darijapiece ' + ++heard } }] }))
+}).listen(Number(option('--port')), '127.0.0.1')
+`,
+  )
+  return {
+    path: file,
+    sha256: sha256(fs.readFileSync(file)),
+    notes: () => fs.readFileSync(notes, 'utf8').split('\n').filter(Boolean),
+  }
+}
+
+/** The whole plugin on made-up files, spoken to the way the app does. */
+export async function plugin(options: Parameters<typeof startPrivateSpeech>[2] = {}) {
+  const root = temporary()
+  const program = standInProgram(root)
+  const folders = { home: path.join(root, 'home'), bin: '', scratch: '' }
+  folders.bin = path.join(folders.home, 'bin')
+  folders.scratch = path.join(folders.home, 'scratch')
+  for (const folder of Object.values(folders)) fs.mkdirSync(folder, { recursive: true })
+  const running = await startPrivateSpeech({ ...folders, port: 0, token, adminToken }, program, {
+    logger: silentLogger,
+    memory: 32e9,
+    freeBytes: () => 1e12,
+    ...options,
+  })
+  cleanup.push(() => running.close())
+  const at = `http://127.0.0.1:${(running.httpServer.address() as AddressInfo).port}`
+  const headers = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }
+  const send = (route: string, body: unknown, signal?: AbortSignal) =>
+    fetch(at + route, { method: 'POST', headers, body: JSON.stringify(body), signal })
+  const view = async () => (await fetch(`${at}/v1/configuration`, { headers })).json()
+  return {
+    folders,
+    program,
+    close: () => running.close(),
+    view,
+    act: (action: string) => send('/v1/configuration', { configRevision: 0, payload: { action } }),
+    transcribe: (file: string, signal?: AbortSignal) => send('/v1/transcribe', { file }, signal),
+    /** Waits until the engine is in the state, and gives what the page would show. */
+    async until(state: string) {
+      for (let tries = 0; tries < 500; tries++) {
+        const { speech } = await view()
+        if (speech.state === state) return speech
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+      throw new Error(`never ${state}: ${JSON.stringify(await view())}`)
+    },
+  }
+}
