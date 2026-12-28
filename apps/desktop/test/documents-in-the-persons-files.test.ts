@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url'
 import { getTableConfig } from 'drizzle-orm/sqlite-core'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { addServerConnection, anotherConnectionToServer } from '../src/main/connections/records'
+import { disableConnectionRow } from '../src/main/database/sqlite/workspace/provider-connection-rows'
 import { applyMigrations } from '../src/main/db/migrate'
 import { personDocument } from '../src/main/db/schema'
 import { createSessionStore } from '../src/main/db/session-store'
@@ -106,7 +108,12 @@ HOME="${there}" exec sh -c "$command"
   conversationNow = vi.fn((id: string) => (conversations.has(id) ? id : null))
   documents = new PersonDocuments({
     store: () => personDocumentsIn(db),
-    server: (connection) => servers.get(connection) ?? null,
+    server: (connection, shownFile) => {
+      const server = servers.get(connection)
+      if (server !== undefined || !shownFile) return server ?? null
+      const alternative = anotherConnectionToServer(db, connection)
+      return alternative === undefined ? null : (servers.get(alternative.id) ?? null)
+    },
     worksIn: (conversation) => conversations.get(conversation) ?? { cwd: '', server: null },
     idsOf: (id) => [id],
     conversationNow,
@@ -493,6 +500,50 @@ describe('what was shown in a conversation', () => {
     expect(await documents.open(link.id)).toEqual({ ok: false, reason: 'not-here' })
     expect(opened).toEqual([page])
   })
+})
+
+it('keeps the same shown file when its first server connection is removed', async () => {
+  const path = '/bakery/list.md'
+  const text = '# Baking list'
+  const standing = { path, bytes: Buffer.byteLength(text), updatedAt: 0 }
+  const files = {
+    look: async () => [standing],
+    read: async () => ({ ...standing, head: Buffer.from(text) }),
+  }
+  const host = 'baker@oven:2222'
+  const first = addServerConnection(db, { provider: 'claude', name: 'Oven', host })
+  const second = addServerConnection(db, { provider: 'codex', name: 'Oven for Codex', host })
+  const otherUser = addServerConnection(db, {
+    provider: 'claude',
+    name: 'Other user',
+    host: 'other@oven:2222',
+  })
+  const otherPort = addServerConnection(db, {
+    provider: 'codex',
+    name: 'Other port',
+    host: 'baker@oven:2223',
+  })
+  for (const connection of [first, second, otherUser, otherPort])
+    servers.set(connection.id, { host: connection.sshHost!, name: connection.name, files })
+  conversations.set('bread', { cwd: '', server: first.id })
+  conversations.set('rolls', { cwd: '', server: second.id })
+
+  expect(await documents.show('bread', path)).toMatchObject({ did: 'added' })
+  const id = await theFirst()
+  expect(await documents.show('rolls', path)).toMatchObject({ did: 'again' })
+  disableConnectionRow(db, first.id, 'Oven (removed)')
+  servers.delete(first.id)
+
+  const listed = await documents.list()
+  expect(listed).toHaveLength(1)
+  expect(listed[0]).toMatchObject({ id, path, server: 'Oven for Codex' })
+  expect(listed[0]?.conversations).toEqual(expect.arrayContaining(['rolls', 'bread']))
+  expect(await documents.read(id)).toMatchObject({ ok: true, text })
+
+  disableConnectionRow(db, second.id, 'Oven for Codex (removed)')
+  servers.delete(second.id)
+  expect(await documents.list()).toEqual([])
+  expect(await documents.read(id)).toEqual({ ok: false, reason: 'no-such-resource' })
 })
 
 describe.skipIf(process.platform === 'win32')('documents on a server', () => {
