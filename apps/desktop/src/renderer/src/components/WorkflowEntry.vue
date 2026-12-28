@@ -60,8 +60,12 @@ function phaseControl(phase: { agents: unknown[] }): boolean {
 
 const bodyId = computed(() => `workflow-body-${props.run.taskId}`)
 
+const openStep = useOpenStep()
+/** The server's absence, where a run was last reported running. */
+const away = computed(() => (props.run.running ? openStep(props.run.taskId) : null))
+
 const status = computed(() => {
-  if (props.run.running) return 'running'
+  if (props.run.running) return away.value === null ? 'running' : 'away'
   if (props.run.unfinished === true) return 'unfinished'
   return props.run.outcome ?? 'unknown'
 })
@@ -76,9 +80,6 @@ const STATUS_WORD: Record<string, string> = {
   unfinished: 'did not finish',
 }
 
-const openStep = useOpenStep()
-/** The server's absence, where a run or one of its agents was last reported running. */
-const away = computed(() => (props.run.running ? openStep(props.run.taskId) : null))
 const statusWord = computed(() => away.value ?? STATUS_WORD[status.value] ?? status.value)
 
 const phases = computed(() =>
@@ -184,7 +185,7 @@ const outputName = computed(() => {
       @click="!embedded && (open = !open)"
       v-button-keys
     >
-      <span class="wf-dot" :class="away === null ? status : undefined"></span>
+      <span class="wf-dot" :class="status"></span>
       <div class="wf-who">
         <strong data-cy="workflow-name">{{ run.name || 'workflow' }}</strong>
         <MarkdownWords
