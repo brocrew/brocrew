@@ -62,6 +62,16 @@ import { shortFormOf, shortenedIfLong } from './tool-families/long-replies'
 import { refusalIn, refuseTool } from './tool-families/refusals'
 import { themeAgentTools } from '../themes/agent-tools'
 
+/** What the person's assistant uses for most of what it is asked: it has these ready, not to look up. */
+const NEVER_LOOKED_UP_FIRST: ReadonlySet<string> = new Set([
+  'waiting_for_person',
+  'open_in_window',
+  'answer_for_person',
+  'write_for_person',
+  'list_agents',
+  'read_transcript',
+])
+
 export { CONVERSATIONS_LISTED } from './agent-directory'
 export { agentCallerId, sessionSpeakingAs } from './conversation-caller'
 export { AGENT_TOOL_SERVER } from './tool-families/catalog'
@@ -236,9 +246,13 @@ export function agentToolsFor(
             createOpenInWindowTool(askWindow),
             createAnswerForPersonTool(askWindow),
             createWriteForPersonTool(askWindow),
-          ].map((tool) => ({ ...tool, readyFromTheStart: true }))),
+          ]),
     ].map((definition) => {
-      const tool = recordsWhatItRefused(definition)
+      const tool = recordsWhatItRefused(
+        askWindow !== undefined && NEVER_LOOKED_UP_FIRST.has(definition.name)
+          ? { ...definition, readyFromTheStart: true }
+          : definition,
+      )
       if (
         definition.name !== 'read_agent_rules' &&
         definition.name !== 'write_agent_rules' &&

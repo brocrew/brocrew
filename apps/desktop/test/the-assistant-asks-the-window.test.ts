@@ -115,12 +115,19 @@ it.each(['claude', 'codex'] as const)(
     const start = () => opensOne(host, window, provider)
     const last = () => runtime.tools.at(-1)!
     const has = () =>
-      ['waiting_for_person', 'open_in_window', 'answer_for_person', 'write_for_person'].every(
-        (one) => last().tools.some((tool) => tool.name === one && tool.readyFromTheStart),
-      )
+      [
+        'waiting_for_person',
+        'open_in_window',
+        'answer_for_person',
+        'write_for_person',
+        'list_agents',
+        'read_transcript',
+      ].every((one) => last().tools.some((tool) => tool.name === one && tool.readyFromTheStart))
+    const hasNoneReady = () => last().tools.every((tool) => !tool.readyFromTheStart)
     const other = await start()
     const chosen = await start()
     expect(has()).toBe(false)
+    expect(hasNoneReady()).toBe(true)
     expect(host.assistantConversation()).toBeNull()
     expect(host.chooseAssistant('sess_nobody')).toBeNull()
 
@@ -131,6 +138,7 @@ it.each(['claude', 'codex'] as const)(
     await host.close(other, window)
     await host.resumeSession(other, window)
     expect(has()).toBe(false)
+    expect(hasNoneReady()).toBe(true)
     await host.close(chosen, window)
     await host.resumeSession(chosen, window)
     expect(has()).toBe(true)
