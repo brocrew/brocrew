@@ -91,6 +91,8 @@ import type { WorkspaceReading } from '../shared/workspace-reading'
 import type { WhatIsBeingDone } from '../shared/what-is-being-done'
 
 import { forestBridge } from './forest'
+import { onAskedOfWindow } from './asked-of-window'
+import type { AsksWindow } from '../shared/asked-of-window'
 import type { DigestReading } from '../shared/digest'
 import type { RecentActivityReading } from '../shared/recent-activity'
 import { LAST_DRAFT_SAVE_CHANNEL, type SavedDrafts } from '../shared/saved-drafts'
@@ -234,6 +236,9 @@ const runtime: RuntimeBridge = Object.freeze({
 
   interrupt: (input: SessionInput): Promise<void> => command({ kind: 'interrupt', ...input }),
   pause: (act: PauseAct): Promise<boolean> => command({ kind: 'pause', act }),
+  assistantConversation: (): Promise<string | null> => command({ kind: 'assistantConversation' }),
+  chooseAssistant: ({ sessionId }: { sessionId: string | null }): Promise<string | null> =>
+    command({ kind: 'chooseAssistant', sessionId }),
 
   stopBackgroundWork: (input: StopBackgroundWorkInput): Promise<boolean> =>
     command({ kind: 'stopBackgroundWork', ...input }),
@@ -757,6 +762,7 @@ const api = Object.freeze({
       ipcRenderer.off(APP_NAVIGATE_CHANNEL, forward)
     }
   },
+  onAskedOfWindow: (open: AsksWindow): (() => void) => onAskedOfWindow(ipcRenderer, open),
   /** See {@link APP_CLOSING_CHANNEL}. */
   onClosing: (listener: (toUpdate: AfterTheUpdate | false) => void): (() => void) => {
     const forward = (_event: IpcRendererEvent, toUpdate: unknown): void =>

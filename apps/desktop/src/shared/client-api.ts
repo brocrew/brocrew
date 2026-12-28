@@ -19,6 +19,7 @@ import type { SavedDrafts } from './saved-drafts'
 import type { ClientScreenApi } from './client-screen-api'
 import type { PhoneAccessClient } from './phone-access-setting'
 import type { ScheduledOccurrence, ScheduledWorkClient } from './scheduled-work-contract'
+import type { AsksWindow } from './asked-of-window'
 
 export interface ClientDesktopApi {
   chooseBundle(): Promise<string | null>
@@ -29,6 +30,7 @@ export interface ClientDesktopApi {
   onNavigate(listener: (direction: 'back' | 'forward') => void): () => void
   claimDesktopReminderToast?(occurrence: ScheduledOccurrence): Promise<boolean>
   onDesktopAttention?(listener: (targets: readonly DesktopAttentionTarget[]) => void): () => void
+  onAskedOfWindow?(open: AsksWindow): () => void
   readonly waitingCount: WaitingCountBridge
   readonly attentionPreference: {
     read(): Promise<boolean>

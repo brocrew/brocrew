@@ -305,6 +305,8 @@ export interface SendInput {
   sessionId: string
   text: string
   attachments?: HandedPath[]
+  /** For the person's assistant only: what is on their screen, told beside their words. */
+  onScreen?: string
 }
 
 /**

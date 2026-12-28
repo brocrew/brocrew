@@ -97,6 +97,21 @@ export function pauseKeptIn(userData: string): { read(): boolean; write(paused: 
   }
 }
 
+/** The conversation the person chose as their assistant, one for each workspace. */
+export function assistantKeptIn(userData: string): {
+  read(): string | null
+  write(sessionId: string | null): void
+} {
+  const file = join(userData, 'assistant.json')
+  return {
+    read: () => {
+      const { sessionId } = readSettingsObject(file)
+      return typeof sessionId === 'string' ? sessionId : null
+    },
+    write: (sessionId) => writeSettingsObject(file, { sessionId }),
+  }
+}
+
 /** Where deleted conversations may still run. A file that does not read as that is empty. */
 export function leftOnServersKeptIn(userData: string): LeftOnServersKept {
   const file = join(userData, 'left-on-servers.json')

@@ -1,0 +1,318 @@
+import {
+  agentBookAnswers,
+  disposeRuntimeScreenFixture,
+  installRuntimeScreenFixture,
+  runtime,
+  sessions,
+  walk,
+} from './runtime-screen-fixture'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
+import type { AskedOfWindow, AsksWindow } from '../../src/shared/asked-of-window'
+import type { ResumedSession } from '../../src/shared/runtime-ipc'
+import { waitingCardReaders } from './a-waiting-page-with-every-card'
+import { META, mount, permission, windowCleanup, type Mounted } from './harness'
+import { settleFrames as settle } from './settle-dom'
+
+const { default: RuntimeScreen } =
+  await import('../../src/renderer/src/components/RuntimeScreen.vue')
+
+const HERE = 'fictional-market'
+const THERE = 'fictional-harbour'
+
+/** What main holds of the window: it asks, and hears how that ended. */
+let open: AsksWindow | undefined
+const respondUserInput = vi.fn()
+const answerAction = vi.fn()
+const respondPermission = vi.fn()
+const setApprovalMode = vi.fn()
+beforeEach(() => {
+  installRuntimeScreenFixture()
+  for (const door of [respondUserInput, answerAction])
+    door.mockReset().mockResolvedValue({ outcome: 'taken' })
+  for (const door of [respondPermission, setApprovalMode]) door.mockReset()
+  Object.assign(window.api.runtime, {
+    respondUserInput,
+    answerAction,
+    respondPermission,
+    setApprovalMode,
+  })
+  window.api = {
+    ...window.api,
+    onAskedOfWindow: (listener) => {
+      open = listener
+      return () => (open = undefined)
+    },
+  }
+})
+const cleanUp = windowCleanup()
+afterEach(async () => {
+  runtime.listResumable.mockReset().mockResolvedValue([])
+  disposeRuntimeScreenFixture()
+  await cleanUp()
+})
+
+async function screen(): Promise<Mounted> {
+  await page.viewport(1200, 800)
+  const readers = waitingCardReaders()
+  Object.assign(window.api.runtime, { ...readers })
+  runtime.questionsForAPerson.mockImplementation(readers.questionsForAPerson as never)
+  runtime.decisionsForAPerson.mockImplementation(async () => walk())
+  runtime.workIncidentsForAPerson.mockImplementation(readers.workIncidentsForAPerson as never)
+  runtime.attachOpen.mockResolvedValueOnce([
+    {
+      ...META,
+      sessionId: HERE,
+      handover: 'attached',
+      history: {
+        entries: [
+          { ordinal: 0, at: 1, event: { type: 'assistant_message', text: 'A line' } },
+          { ordinal: 1, at: 2, event: permission('req_here') },
+          { ordinal: 2, at: 3, event: { type: 'status', state: 'waiting_permission' } },
+        ],
+        from: 0,
+        hasOlder: false,
+        turnAligned: true,
+      },
+    } as unknown as ResumedSession,
+  ])
+  runtime.listResumable.mockResolvedValue([
+    {
+      sessionId: THERE,
+      provider: META.provider,
+      connectionId: `${META.provider}:sign-in`,
+      state: { is: 'idle' },
+      running: 'unwatched',
+      cwd: '/fictional/work',
+      status: 'idle',
+      named: null,
+      profileId: 'editor',
+      approvalMode: 'ask',
+      model: 'fern-large',
+      reasoningEffort: 'high',
+      planMode: null,
+      adoptedAt: null,
+      hasTranscript: true,
+      child: null,
+      lastEnding: 'completed',
+      updatedAt: 1_800_000_000_000,
+      ref: { provider: META.provider, sessionId: 'thread', cwd: '/fictional/work', rotation: 0 },
+      resumeRefusal: null,
+    },
+  ] as never)
+  await sessions.attachOpen()
+  const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
+  await expect.poll(() => open).toBeDefined()
+  await expect.poll(() => m.all('permission-card').length).toBe(1)
+  await settle()
+  return m
+}
+
+const asks = (kind: 'conversation' | 'question' | 'page', target: string) => open!({ kind, target })
+const answers = (asked: AskedOfWindow) => open!(asked)
+const linkTo = (sessionId: string, title: string) =>
+  runtime.resolveLink.mockResolvedValue({
+    state: 'available',
+    kind: 'conversation',
+    title,
+    status: 'Idle',
+    opens: { sessionId },
+  })
+const pageBox = (m: Mounted) =>
+  m.q('composer-band').querySelector<HTMLTextAreaElement>('[data-cy="prompt-input"]')!
+
+it('opens a page, a conversation and a question, and says so', async () => {
+  const m = await screen()
+  await expect(asks('page', 'files')).resolves.toEqual({ done: true, says: 'Files is open.' })
+  await expect.poll(() => m.all('permission-card').length).toBe(0)
+
+  await expect(asks('question', 'req_here')).resolves.toMatchObject({ done: true })
+  await expect.poll(() => m.all('permission-card').length).toBe(1)
+
+  linkTo(THERE, 'Harbour log')
+  await expect(asks('conversation', 'W3')).resolves.toEqual({
+    done: true,
+    says: 'Harbour log is open.',
+  })
+  expect(runtime.resolveLink).toHaveBeenLastCalledWith('W3')
+  expect(runtime.look.mock.lastCall![0]).toMatchObject({ sessionId: THERE })
+})
+
+it('answers nothing and sends nothing while it opens', async () => {
+  const m = await screen()
+  linkTo(THERE, 'Harbour log')
+  for (const [kind, target] of [
+    ['question', 'req_here'],
+    ['conversation', THERE],
+    ['page', 'Waiting on you'],
+  ] as const)
+    await asks(kind, target)
+  for (const act of [runtime.send, runtime.startAndSend, runtime.interrupt])
+    expect(act).not.toHaveBeenCalled()
+  await asks('question', 'req_here')
+  await expect.poll(() => m.all('permission-card').length).toBe(1)
+})
+
+it('says what is not there, and stays where the person is', async () => {
+  const m = await screen()
+  await expect(asks('page', 'Kitchen')).resolves.toEqual({
+    done: false,
+    says: 'There is no page called Kitchen.',
+  })
+  await expect(asks('question', 'req_gone')).resolves.toMatchObject({ done: false })
+  const gone = { kind: 'piece', title: null, status: null, opens: null } as const
+  runtime.resolveLink.mockResolvedValue({ ...gone, state: 'none' })
+  await expect(asks('conversation', 'W99')).resolves.toEqual({
+    done: false,
+    says: 'Nothing is called W99.',
+  })
+  runtime.resolveLink.mockResolvedValue({ ...gone, kind: 'conversation', state: 'deleted' })
+  await expect(asks('conversation', 'sess_gone')).resolves.toEqual({
+    done: false,
+    says: 'This conversation was deleted.',
+  })
+  linkTo(THERE, 'Harbour log')
+  runtime.look.mockRejectedValueOnce(new Error('a fictional fault'))
+  await expect(asks('conversation', THERE)).resolves.toMatchObject({ done: false })
+  expect(m.all('permission-card')).toHaveLength(1)
+})
+
+it('keeps what is typed in a message box, and the keyboard where it was', async () => {
+  const m = await screen()
+  await userEvent.fill(pageBox(m), 'half a thought')
+  await userEvent.click(m.q('assistant-pill'))
+  const itsBox = document.activeElement as HTMLTextAreaElement
+  expect(m.q('assistant').contains(itsBox)).toBe(true)
+  linkTo(THERE, 'Harbour log')
+  await expect(asks('conversation', THERE)).resolves.toMatchObject({ done: true })
+  await settle()
+  expect(document.activeElement).toBe(itsBox)
+  expect(pageBox(m).value).toBe('')
+  await userEvent.fill(pageBox(m), 'another one')
+  await asks('page', 'Files')
+  await asks('question', 'req_here')
+  await expect.poll(() => pageBox(m)?.value).toBe('half a thought')
+  await asks('conversation', THERE)
+  await expect.poll(() => pageBox(m)?.value).toBe('another one')
+})
+
+it('closes a sheet in front, but not one someone has written in', async () => {
+  const m = await screen()
+  useOverlays().open({ kind: 'newAgent' })
+  await settle()
+  await expect(asks('page', 'Files')).resolves.toMatchObject({ done: true })
+  expect(useOverlays().overlay.value).toBeNull()
+
+  Object.assign(window.api.runtime, agentBookAnswers().book)
+  useOverlays().open({ kind: 'agentProfile', profileSlug: 'editor', section: 'rules' })
+  await expect.poll(() => m.all('own-instructions-edit').length).toBe(1)
+  await userEvent.click(m.q('own-instructions-edit'))
+  await userEvent.type(m.q('own-instructions-text'), 'Always say')
+  await expect(asks('page', 'Team')).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('written in'),
+  })
+  expect((m.q('own-instructions-text') as HTMLTextAreaElement).value).toBe('Always say')
+})
+
+it('gives the person’s answer through their own press, marked, in words or as a choice', async () => {
+  const m = await screen()
+  await expect(
+    answers({ kind: 'answer', target: 'req_q1', words: 'drinks first' }),
+  ).resolves.toEqual({ done: true, says: 'Sent as the person’s answer: Drinks first' })
+  expect(respondUserInput.mock.calls.map(([input]) => input)).toEqual([
+    expect.objectContaining({
+      sessionId: 'sess_ada',
+      requestId: 'req_q1',
+      response: { kind: 'answer', answers: { first: ['Drinks first', 'via assistant'] } },
+    }),
+  ])
+  await expect(answers({ kind: 'answer', target: 'req_q1', words: 'once more' })).resolves.toEqual({
+    done: false,
+    says: 'An answer to that is already on its way.',
+  })
+  expect(respondUserInput).toHaveBeenCalledOnce()
+
+  await expect(
+    answers({ kind: 'to-do', target: 'req_todo', done: true, words: 'easy to read' }),
+  ).resolves.toEqual({ done: true, says: 'Marked as Done.' })
+  expect(answerAction.mock.calls.map(([input]) => input)).toEqual([
+    {
+      sessionId: 'sess_ada',
+      request: 'req_todo',
+      done: true,
+      note: 'easy to read\n\nvia assistant',
+    },
+  ])
+  expect(m.all('permission-card'), 'the page stays').toHaveLength(1)
+})
+
+it('passes on words of the person’s own, and says what BroCrew refused', async () => {
+  await screen()
+  respondUserInput.mockResolvedValue({
+    outcome: 'refused',
+    reason: 'a fictional reason',
+    stillOpen: true,
+  })
+  await expect(answers({ kind: 'answer', target: 'req_q1', words: 'neither' })).resolves.toEqual({
+    done: false,
+    says: 'a fictional reason',
+  })
+  expect(respondUserInput.mock.lastCall![0]).toMatchObject({
+    response: { answers: { first: ['neither\n\nvia assistant'] } },
+  })
+})
+
+it('leaves approvals, and what takes more than one answer, to the person’s press', async () => {
+  const m = await screen()
+  for (const target of ['req_here', 'req_q2'])
+    for (const asked of [
+      { kind: 'answer', target, words: 'yes' },
+      { kind: 'to-do', target, done: true, words: '' },
+    ] as const)
+      await expect(answers(asked), `${asked.kind} ${target}`).resolves.toEqual({
+        done: false,
+        says: 'Only the person can settle that, with a press on its card.',
+      })
+  await expect(answers({ kind: 'answer', target: 'req_gone', words: 'yes' })).resolves.toEqual({
+    done: false,
+    says: 'That is not waiting for the person.',
+  })
+  for (const door of [respondUserInput, answerAction, respondPermission, setApprovalMode])
+    expect(door).not.toHaveBeenCalled()
+  expect(m.all('permission-card')).toHaveLength(1)
+})
+
+it('reads out everything that waits, with ids that can be answered or opened', async () => {
+  await screen()
+  const { done, says } = await answers({ kind: 'waiting' })
+  expect(done).toBe(true)
+  const numbered = says.split('\n').filter((line) => /^\d+\. /.test(line))
+  expect(numbered).toHaveLength(6)
+  expect(numbered.filter((line) => /W5\.1|W6\.1/.test(line))).toHaveLength(2)
+  expect(says).toContain(
+    '(id req_here, conversation fictional-market)\n   It takes the person’s press.',
+  )
+  expect(says).toMatch(
+    /Ada: .*\(id req_q1, conversation sess_ada\)\n {3}In full: The menu page .* before scrolling\?\n {3}Choices: Food first, Drinks first, Hours and prices\n {3}You can pass on their answer\./,
+  )
+  expect(says).toMatch(/\(id req_q2, .*\)\n.*\n {3}It takes the person’s press\./)
+  expect(says).toMatch(/\(id req_todo, .*\)\n {3}You can pass on their answer\./)
+})
+
+it('never says that nothing waits before everything was read', async () => {
+  let answer!: (read: ReturnType<typeof walk>) => void
+  runtime.decisionsForAPerson.mockResolvedValue(walk())
+  runtime.questionsForAPerson.mockReturnValue(new Promise((done) => (answer = done)))
+  mount(RuntimeScreen, {}, { width: 1200, height: 800 })
+  await expect.poll(() => open).toBeDefined()
+  await expect(answers({ kind: 'waiting' })).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('Not everything'),
+  })
+  answer(walk())
+  await expect
+    .poll(async () => (await answers({ kind: 'waiting' })).says)
+    .toBe('Nothing waits for the person.')
+})

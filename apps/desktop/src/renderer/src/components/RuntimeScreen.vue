@@ -72,6 +72,8 @@ import { useWorkspaceLibraries } from '../composables/useWorkspaceLibraries'
 import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReadings'
 import { useDesktopAttentionNavigation } from '../composables/useDesktopAttentionNavigation'
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
+import { useAskedOfWindow } from '../composables/useAskedOfWindow'
+import type { PlaceWord } from '../../../shared/window-places'
 import { provideConversationStars } from '../composables/useConversationStars'
 
 const client = useClientApi()
@@ -204,6 +206,7 @@ function readRailIdentities(input: ConversationIdentityBatchInput) {
 
 let stopHearingNavigate: (() => void) | null = null
 let stopHearingPhoneAccess: (() => void) | undefined
+let stopHearingAsks: (() => void) | undefined
 
 function agentHeadingFor(profileSlug: string): string {
   return agentName(profileSlug, agentStore.identities.value?.identities ?? null)
@@ -474,6 +477,29 @@ async function openWaiting({ opens }: WaitingLine): Promise<boolean> {
   return onScreenNow.value === sessionId
 }
 
+function goToPage(page: PlaceWord): void {
+  if (page === 'new') return openLauncher()
+  linkedIdentity.value = null
+  libraryReveal.value = null
+  if (!openedFromMenu(page, settingsTab.value, openSettings)) place.value = page
+}
+
+const doInWindow = useAskedOfWindow({
+  persons,
+  live: waitingHere,
+  waiting,
+  readWhole: () =>
+    persons.looked.value &&
+    !homeNeedsYou.value.unread &&
+    waiting.value.length >= homeNeedsYou.value.total,
+  goToCard,
+  goToTheWork,
+  onScreenNow,
+  resolveLink: resolveMessageLink,
+  pressLink: pressMessageLink,
+  goToPage,
+})
+
 function onKey(event: KeyboardEvent): void {
   // Back and Forward: ⌘[ and ⌘] on a Mac, Alt+← and Alt+→ elsewhere.
   const step = historyKey(event)
@@ -498,6 +524,7 @@ onMounted(async () => {
     pressed(direction === 'back' ? -1 : 1, 'main'),
   )
   stopHearingPhoneAccess = desktop().phoneAccess?.onShow(() => openSettings('general'))
+  stopHearingAsks = desktop().onAskedOfWindow?.(doInWindow)
   // Not awaited and outside the settled group, so a slow, failed or refused identities read
   // does not delay the other startup reads.
   void agentStore.load()
@@ -528,6 +555,7 @@ onUnmounted(() => {
   window.removeEventListener('mousedown', onSideButton)
   stopHearingNavigate?.()
   stopHearingPhoneAccess?.()
+  stopHearingAsks?.()
 })
 </script>
 
@@ -582,14 +610,7 @@ onUnmounted(() => {
           @read-conversation="(id) => chosen(() => openFoundConversation(id))"
           @read-starred="(entry) => chosen(() => readFromTheLibrary(entry))"
           @reveal-library-entry="revealLibraryEntry"
-          @go="
-            (destination) =>
-              chosen(() => {
-                linkedIdentity = null
-                libraryReveal = null
-                if (!openedFromMenu(destination, settingsTab, openSettings)) place = destination
-              })
-          "
+          @go="(destination) => chosen(() => goToPage(destination))"
           :agents="agentStore.identities.value"
         />
 

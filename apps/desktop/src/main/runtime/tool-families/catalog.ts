@@ -1,4 +1,5 @@
 import { TASK_OUTCOMES } from '../../../shared/task-contracts'
+import { OPENS_IN_WINDOW } from '../../../shared/asked-of-window'
 import { PAST_WORK_TRANSCRIPT_INPUT } from '../../../shared/past-work-search'
 import type { QuestionRecipient } from '../../../shared/question-contracts'
 import {
@@ -88,7 +89,9 @@ export const TOOL_NAMES = [
   'find_shown',
 ] as const
 
-export type ToolName = (typeof TOOL_NAMES)[number]
+/** Beside those offered to everyone, those only the person's assistant has. */
+export type ToolName =
+  (typeof TOOL_NAMES)[number] | 'waiting_for_person' | 'open_in_window' | 'answer_for_person'
 
 /**
  * The sentences record is keyed by the members, so a member without a sentence is a compile error.
@@ -145,6 +148,12 @@ const TASK_OUTCOME_INPUT = toolInputVocabulary(TASK_OUTCOMES, {
   done: "'done' says the work was completed.",
   blocked: "'blocked' says the work is not complete and somebody else may be able to unblock it.",
   failed: "'failed' says the work is not complete and the agent has nothing further to try.",
+})
+
+export const OPENS_IN_WINDOW_INPUT = toolInputVocabulary(OPENS_IN_WINDOW, {
+  conversation: "'conversation' also opens an archived one, to read.",
+  question: "'question' is anything that still waits for the person's answer or approval.",
+  page: "'page' is one of the window's own pages.",
 })
 
 /**

@@ -45,6 +45,9 @@ const WHAT_IT_DOES: Readonly<Record<string, readonly [what: string, done: string
   // A file, a folder or a web address: what was shown stands in the answer.
   show_to_person: ['', 'shown'],
   find_shown: ['shown files', 'searched'],
+  waiting_for_person: ['what waits', 'read'],
+  open_in_window: ['', 'opened'],
+  answer_for_person: ['answer', 'sent'],
 }
 /** A tool an older version had. */
 const ANY_CALL = ['call', 'done'] as const
