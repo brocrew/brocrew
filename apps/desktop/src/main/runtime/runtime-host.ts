@@ -3664,10 +3664,7 @@ export class RuntimeHost implements LiveHost {
     if (this.deps.windowReader === undefined)
       return (unread) => this.perAnswerReads.oneWaitReadPerAnswer(unread)
     const ids = [...new Set(owners.flatMap((id) => this.deliveryAndWindow.theIdsItStandsFor(id)))]
-    const fact =
-      ids.length === 0
-        ? null
-        : await this.givenWorkInReader(ids).catch(() => null)
+    const fact = ids.length === 0 ? null : await this.givenWorkInReader(ids).catch(() => null)
     return (unread) => {
       const given = fact === null ? null : withoutBrief(readWindowFact(fact, unread))
       const workOut = oncePerAnswer((id) =>
