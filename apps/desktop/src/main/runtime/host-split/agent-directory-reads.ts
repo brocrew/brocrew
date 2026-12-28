@@ -208,14 +208,19 @@ export class AgentDirectoryReads {
     const current = new Map(ids.map((id) => [id, this.host.theOneInItsPlace(id)]))
     const given = await this.host.openWorkOfEach([...new Set(current.values())])
     const reads = { ...this.host.cardReads(), given }
-    return new Map([...current].map(([id, sessionId]) => {
-      const slot = this.host.slots().get(sessionId)
-      const stopped = slot === undefined ? this.host.startable(sessionId) : null
-      const card = slot !== undefined
-        ? this.host.cardFor(slot, reads)
-        : stopped === null ? null : this.host.stoppedCard(stopped, reads)
-      return [id, card]
-    }))
+    return new Map(
+      [...current].map(([id, sessionId]) => {
+        const slot = this.host.slots().get(sessionId)
+        const stopped = slot === undefined ? this.host.startable(sessionId) : null
+        const card =
+          slot !== undefined
+            ? this.host.cardFor(slot, reads)
+            : stopped === null
+              ? null
+              : this.host.stoppedCard(stopped, reads)
+        return [id, card]
+      }),
+    )
   }
 
   /**

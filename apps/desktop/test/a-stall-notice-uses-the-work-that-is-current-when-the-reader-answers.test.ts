@@ -17,18 +17,42 @@ async function aDelayedRead() {
   const runtime = new FakeRuntime('codex')
   const engine = new WindowReadEngine(f.file)
   for (const id of ['fictional-giver', 'fictional-holder'])
-    f.store.create({ id, provider: 'codex', model: 'fake-codex-a', profileId: 'fictional-profile', cwd: f.directory, approvalMode: 'ask' })
+    f.store.create({
+      id,
+      provider: 'codex',
+      model: 'fake-codex-a',
+      profileId: 'fictional-profile',
+      cwd: f.directory,
+      approvalMode: 'ask',
+    })
   const root = f.store.ensurePersonalRoot('fictional-giver', 1)
-  const piece = { piece: 'fictional-piece', parent: root.piece, givenBy: 'fictional-giver', title: 'Fictional work', brief: 'Return a fictional result.' }
+  const piece = {
+    piece: 'fictional-piece',
+    parent: root.piece,
+    givenBy: 'fictional-giver',
+    title: 'Fictional work',
+    brief: 'Return a fictional result.',
+  }
   for (const id of ['fictional-giver', 'fictional-holder']) {
-    const issued = await runtime.start({ providerHome: f.directory, cwd: f.directory, approvalMode: 'ask', model: 'fake-codex-a' })
-    f.store.append(id, f.store.nextOrdinal(id), { type: 'session', state: 'started', ref: issued.ref }, 3)
+    const issued = await runtime.start({
+      providerHome: f.directory,
+      cwd: f.directory,
+      approvalMode: 'ask',
+      model: 'fake-codex-a',
+    })
+    f.store.append(
+      id,
+      f.store.nextOrdinal(id),
+      { type: 'session', state: 'started', ref: issued.ref },
+      3,
+    )
     await issued.close()
   }
   const announced: { what: string }[] = []
   const host = aLibraryHost(f.directory, {
     announce: (message) => announced.push(message),
-    store: f.store, createRuntime: () => runtime,
+    store: f.store,
+    createRuntime: () => runtime,
     afterFirstWindowLoad: new Promise<void>(() => {}),
     windowWriterStamp: windowWriterSampler(f.db, () => true),
     windowReader: { read: async (query) => engine.read(query), close: async () => {} },
@@ -37,15 +61,33 @@ async function aDelayedRead() {
   await host.resumeSession('fictional-holder', new RecordingSink('fictional-holder-window'))
   const parent = host['slots'].get('fictional-giver')!.session!
   const holder = host['slots'].get('fictional-holder')!.session!
-  f.store.recordGive({ ...piece, owner: 'fictional-holder', number: 1, folder: null, inputs: [] }, f.store.nextOrdinal('fictional-holder'), { ...piece, type: 'work_given', label: root.label + '.1' }, 2)
+  f.store.recordGive(
+    { ...piece, owner: 'fictional-holder', number: 1, folder: null, inputs: [] },
+    f.store.nextOrdinal('fictional-holder'),
+    { ...piece, type: 'work_given', label: root.label + '.1' },
+    2,
+  )
   await new Promise<void>((resolve) => setImmediate(resolve))
   await parent.telling
   const original = f.store.piecesOwnedBy.bind(f.store)
-  let held: readonly PieceRow[] = original('fictional-holder').map((row) => ({ ...row, state: 'stalled', stalledBecause: 'turn_interrupted', stalledAt: Date.now() + 10 }))
-  const heldRead = vi.spyOn(f.store, 'piecesOwnedBy').mockImplementation((id, ...rest) => id === 'fictional-holder' ? [...held] : original(id, ...rest))
+  let held: readonly PieceRow[] = original('fictional-holder').map((row) => ({
+    ...row,
+    state: 'stalled',
+    stalledBecause: 'turn_interrupted',
+    stalledAt: Date.now() + 10,
+  }))
+  const heldRead = vi
+    .spyOn(f.store, 'piecesOwnedBy')
+    .mockImplementation((id, ...rest) =>
+      id === 'fictional-holder' ? [...held] : original(id, ...rest),
+    )
   const reads: { resolve: (work: WorkOutOf) => void; reject: (error: unknown) => void }[] = []
-  const workerReads = vi.spyOn(host, 'openWorkOfEach').mockImplementation(() => new Promise((resolve, reject) => reads.push({ resolve, reject })))
-  const queued = vi.spyOn(host, 'queueMessage').mockResolvedValue({ outcome: 'queued', messageId: 'fictional-notice' })
+  const workerReads = vi
+    .spyOn(host, 'openWorkOfEach')
+    .mockImplementation(() => new Promise((resolve, reject) => reads.push({ resolve, reject })))
+  const queued = vi
+    .spyOn(host, 'queueMessage')
+    .mockResolvedValue({ outcome: 'queued', messageId: 'fictional-notice' })
   const foldStacks: string[] = []
   const given = f.store.piecesGivenBy.bind(f.store)
   const folded = vi.spyOn(f.store, 'piecesGivenBy').mockImplementation((...args) => {
@@ -53,35 +95,53 @@ async function aDelayedRead() {
     return given(...args)
   })
   return {
-    host, reads, queued, folded, foldStacks, parent, holder, announced,
+    host,
+    reads,
+    queued,
+    folded,
+    foldStacks,
+    parent,
+    holder,
+    announced,
     restoreHeldRead: () => heldRead.mockRestore(),
     notices: host['stallNotices'],
-    move(state: 'working' | 'answered') { held = held.map((row) => ({ ...row, state, stalledBecause: null, stalledAt: null })) },
-    answer(index: number) { reads[index]!.resolve(() => []) },
+    move(state: 'working' | 'answered') {
+      held = held.map((row) => ({ ...row, state, stalledBecause: null, stalledAt: null }))
+    },
+    answer(index: number) {
+      reads[index]!.resolve(() => [])
+    },
     async close() {
       workerReads.mockRestore()
       for (const read of reads) read.resolve(() => [])
       await host.closeAll()
       await parent.telling
-      engine.close(); vi.restoreAllMocks(); f.close()
+      engine.close()
+      vi.restoreAllMocks()
+      f.close()
       Error.stackTraceLimit = stackLimit
     },
   }
 }
 
-it.each(['working', 'answered'] as const)('a delayed reply does not report work that is now %s', async (state) => {
-  const f = await aDelayedRead()
-  try {
-    const reading = f.notices.tellWhoeverGaveTheWork('fictional-holder')
-    expect(f.reads).toHaveLength(1)
-    f.move(state)
-    f.answer(0)
-    await reading
-    await f.parent.telling
-    expect(f.queued).not.toHaveBeenCalled()
-    expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
-  } finally { await f.close() }
-})
+it.each(['working', 'answered'] as const)(
+  'a delayed reply does not report work that is now %s',
+  async (state) => {
+    const f = await aDelayedRead()
+    try {
+      const reading = f.notices.tellWhoeverGaveTheWork('fictional-holder')
+      expect(f.reads).toHaveLength(1)
+      f.move(state)
+      f.answer(0)
+      await reading
+      await f.parent.telling
+      expect(f.queued).not.toHaveBeenCalled()
+      expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
+    } finally {
+      await f.close()
+    }
+  },
+)
 
 it('replies arriving in reverse order deliver one notice', async () => {
   const f = await aDelayedRead()
@@ -96,7 +156,9 @@ it('replies arriving in reverse order deliver one notice', async () => {
     await f.parent.telling
     expect(f.queued).toHaveBeenCalledTimes(1)
     expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })
 
 it('a final notice completes after its holder has released its slot', async () => {
@@ -111,7 +173,9 @@ it('a final notice completes after its holder has released its slot', async () =
     await reading
     await f.parent.telling
     expect(f.queued).toHaveBeenCalledTimes(1)
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })
 
 it('a failed reader leaves the notice available for the next read without a main fold', async () => {
@@ -129,7 +193,9 @@ it('a failed reader leaves the notice available for the next read without a main
     expect(f.queued).toHaveBeenCalledTimes(1)
     expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
     expect(warning).toHaveBeenCalledTimes(1)
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })
 
 it('a reply after the app closes neither reads the store nor tells a giver', async () => {
@@ -144,7 +210,9 @@ it('a reply after the app closes neither reads the store nor tells a giver', asy
     await closing
     expect(owned).not.toHaveBeenCalled()
     expect(f.queued).not.toHaveBeenCalled()
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })
 
 it('sixty registration baselines issue no reads, refreshes or agent messages', async () => {
@@ -155,7 +223,9 @@ it('sixty registration baselines issue no reads, refreshes or agent messages', a
     expect(f.reads).toHaveLength(0)
     expect(f.announced).toHaveLength(0)
     expect(f.queued).not.toHaveBeenCalled()
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })
 
 it('sixty first status reads can each refresh work, but send no giver message', async () => {
@@ -166,7 +236,16 @@ it('sixty first status reads can each refresh work, but send no giver message', 
     const row = before('fictional-holder')[0]!
     vi.spyOn(store, 'piecesOwnedBy').mockImplementation((id, ...rest) =>
       id.startsWith('fictional-returning-')
-        ? [{ ...row, owner: id, piece: id + '-work', state: 'working', stalledBecause: null, stalledAt: null }]
+        ? [
+            {
+              ...row,
+              owner: id,
+              piece: id + '-work',
+              state: 'working',
+              stalledBecause: null,
+              stalledAt: null,
+            },
+          ]
         : before(id, ...rest),
     )
     f.announced.length = 0
@@ -181,7 +260,9 @@ it('sixty first status reads can each refresh work, but send no giver message', 
     expect(f.announced.filter(({ what }) => what === 'work')).toHaveLength(60)
     expect(f.queued).not.toHaveBeenCalled()
     expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })
 
 it('held words that start the next life do not send a false stall notice', async () => {
@@ -192,7 +273,9 @@ it('held words that start the next life do not send a false stall notice', async
     const queued = vi.spyOn(f.host, 'queueMessage')
     const window = new RecordingSink('fictional-holder-window')
     await f.host.send(f.holder.id, 'Fictional work before the close.', window)
-    expect(await f.host.queueMessage(f.holder.id, 'Fictional words after the close.', window)).toMatchObject({ outcome: 'queued' })
+    expect(
+      await f.host.queueMessage(f.holder.id, 'Fictional words after the close.', window),
+    ).toMatchObject({ outcome: 'queued' })
     const reading = f.notices.tellWhoeverGaveTheWork(f.holder.id)
     await f.host.close(f.holder.id, THE_APP_ITSELF)
     await waitFor(() => {
@@ -204,5 +287,7 @@ it('held words that start the next life do not send a false stall notice', async
     await f.parent.telling
     expect(queued.mock.calls.filter(([target]) => target === f.parent.id)).toHaveLength(0)
     expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })

@@ -82,9 +82,14 @@ it.each(['board', 'piece', 'invalid wait'] as const)(
       expect(after).toEqual(before)
       expect(folded.mock.calls.map(([giver]) => giver)).not.toContain('coordinator')
       const ids = ['coordinator', 'giver', 'worker', 'absent']
-      expect(await worker.agentCards(ids)).toEqual(new Map(ids.map((id) => [
-        id, main.agentCard(id, { ownerId: agentCallerId('coordinator') }, 'coordinator'),
-      ])))
+      expect(await worker.agentCards(ids)).toEqual(
+        new Map(
+          ids.map((id) => [
+            id,
+            main.agentCard(id, { ownerId: agentCallerId('coordinator') }, 'coordinator'),
+          ]),
+        ),
+      )
     } finally {
       for (const host of hosts) await host.closeAll()
       engine.close()
@@ -94,7 +99,6 @@ it.each(['board', 'piece', 'invalid wait'] as const)(
   },
 )
 
-
 it.each(['given', 'board', 'piece'] as const)(
   '%s leaves an unavailable worker read unavailable instead of folding on main',
   async (read) => {
@@ -102,7 +106,13 @@ it.each(['given', 'board', 'piece'] as const)(
     f.owner('fictional-giver')
     const root = f.store.ensurePersonalRoot('fictional-giver', 1)
     f.owner('fictional-holder')
-    const piece = { piece: 'fictional-child', parent: root.piece, givenBy: 'fictional-giver', title: 'Fictional child', brief: 'Return a fictional result.' }
+    const piece = {
+      piece: 'fictional-child',
+      parent: root.piece,
+      givenBy: 'fictional-giver',
+      title: 'Fictional child',
+      brief: 'Return a fictional result.',
+    }
     f.store.recordGive(
       { ...piece, owner: 'fictional-holder', number: 1, folder: null, inputs: [] },
       1,
@@ -114,17 +124,20 @@ it.each(['given', 'board', 'piece'] as const)(
       windowWriterStamp: windowWriterSampler(f.db, () => true),
       afterFirstWindowLoad: new Promise<void>(() => {}),
       windowReader: {
-        read: async () => { throw new WindowReadUnavailable('busy') },
+        read: async () => {
+          throw new WindowReadUnavailable('busy')
+        },
         close: async () => {},
       },
     })
     try {
       const folded = vi.spyOn(f.store, 'piecesGivenBy')
-      const answer = read === 'given'
-        ? host.openWorkGivenBy(['fictional-giver'])
-        : read === 'board'
-          ? host.listedBoard('fictional-giver', { listing: 'open', limit: 50 }, new Set())
-          : host.pieceRecordForRead('fictional-giver', root.label)
+      const answer =
+        read === 'given'
+          ? host.openWorkGivenBy(['fictional-giver'])
+          : read === 'board'
+            ? host.listedBoard('fictional-giver', { listing: 'open', limit: 50 }, new Set())
+            : host.pieceRecordForRead('fictional-giver', root.label)
       await expect(answer).rejects.toBeInstanceOf(WindowReadUnavailable)
       expect(folded).not.toHaveBeenCalled()
     } finally {
@@ -135,7 +148,6 @@ it.each(['given', 'board', 'piece'] as const)(
   },
 )
 
-
 it('resumes and accepts its first message without folding its given work on main', async () => {
   const f = filesLibraryFixture()
   const engine = new WindowReadEngine(f.file)
@@ -144,18 +156,46 @@ it('resumes and accepts its first message without folding its given work on main
   try {
     f.owner('fictional-parent')
     f.owner('fictional-helper')
-    f.store.create({ id: 'fictional-giver', provider: 'codex', model: 'fake-codex-a', profileId: 'fictional-profile', cwd: f.directory, approvalMode: 'ask' })
+    f.store.create({
+      id: 'fictional-giver',
+      provider: 'codex',
+      model: 'fake-codex-a',
+      profileId: 'fictional-profile',
+      cwd: f.directory,
+      approvalMode: 'ask',
+    })
     const root = f.store.ensurePersonalRoot('fictional-giver', 1)
     const parent = f.store.ensurePersonalRoot('fictional-parent', 1)
     for (const [owner, giver, under, piece] of [
       ['fictional-giver', 'fictional-parent', parent.piece, 'fictional-assignment'],
       ['fictional-helper', 'fictional-giver', root.piece, 'fictional-child'],
     ]) {
-      const work = { piece: piece!, parent: under!, givenBy: giver!, title: 'Fictional work', brief: 'Return a fictional result.' }
-      f.store.recordGive({ ...work, owner: owner!, number: 1, folder: null, inputs: [] }, f.store.nextOrdinal(owner!), { ...work, type: 'work_given', label: piece! }, 2)
+      const work = {
+        piece: piece!,
+        parent: under!,
+        givenBy: giver!,
+        title: 'Fictional work',
+        brief: 'Return a fictional result.',
+      }
+      f.store.recordGive(
+        { ...work, owner: owner!, number: 1, folder: null, inputs: [] },
+        f.store.nextOrdinal(owner!),
+        { ...work, type: 'work_given', label: piece! },
+        2,
+      )
     }
-    const issued = await runtime.start({ providerHome: f.directory, cwd: f.directory, approvalMode: 'ask', model: 'fake-codex-a' })
-    f.store.append('fictional-giver', f.store.nextOrdinal('fictional-giver'), { type: 'session', state: 'started', ref: issued.ref }, 3)
+    const issued = await runtime.start({
+      providerHome: f.directory,
+      cwd: f.directory,
+      approvalMode: 'ask',
+      model: 'fake-codex-a',
+    })
+    f.store.append(
+      'fictional-giver',
+      f.store.nextOrdinal('fictional-giver'),
+      { type: 'session', state: 'started', ref: issued.ref },
+      3,
+    )
     await issued.close()
     host = aLibraryHost(f.directory, {
       store: f.store,
