@@ -1,0 +1,565 @@
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { computed, defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
+import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
+import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
+import { providePlaceNavigator } from '../../src/renderer/src/composables/usePlaceNavigator'
+import { dropTheirDrafts } from '../../src/renderer/src/lib/archive-and-delete'
+import { createDraftBook, draftedConversations, draftKey } from '../../src/renderer/src/lib/drafts'
+import { keepDraftsOnDisk } from '../../src/renderer/src/lib/kept-drafts'
+import type { ClientComposerApi } from '../../src/shared/client-composer-api'
+import type { SavedDrafts } from '../../src/shared/saved-drafts'
+import type { DictationClient, DictationResult, DictationState } from '../../src/shared/dictation'
+import { desktopClient } from '../lib/desktop-client'
+import { inertVoice } from '../lib/inert-window-api'
+import { mount, unmountAll } from './harness'
+
+const SPEECH = {
+  id: 'fictional-speech',
+  name: 'Fictional Speech',
+  note: 'Recordings go to a fictional service, which forgets them.',
+}
+afterEach(() => {
+  unmountAll()
+  vi.restoreAllMocks()
+})
+
+/** Real sound from this page, in place of a microphone. */
+function microphone() {
+  const audio = new AudioContext()
+  const tone = audio.createOscillator()
+  const out = audio.createMediaStreamDestination()
+  tone.connect(out)
+  tone.start()
+  const asked = vi
+    .spyOn(navigator.mediaDevices, 'getUserMedia')
+    .mockImplementation(async () => out.stream.clone())
+  return { asked, stream: out.stream }
+}
+
+function client(state: DictationState, supported = false) {
+  let changed: (() => void) | undefined
+  const answers: ((result: DictationResult) => void)[] = []
+  const dictation = {
+    read: vi.fn(async () => state),
+    choose: vi.fn(async (id: string | null) => {
+      state = { ...state, chosen: state.plugins?.find((one) => one.id === id) ?? null }
+      return state
+    }),
+    onChanged: (listener: () => void) => {
+      changed = listener
+      return () => {
+        changed = undefined
+      }
+    },
+    microphone: vi.fn(async () => true),
+    transcribe: vi.fn<DictationClient['transcribe']>(
+      () => new Promise((resolve) => answers.push(resolve)),
+    ),
+    cancel: vi.fn(async () => {}),
+  } satisfies DictationClient
+  const unused = (): never => {
+    throw new Error('Unexpected attachment')
+  }
+  const voice = { ...inertVoice, supported, openSettings: vi.fn(async () => {}) }
+  const composer: ClientComposerApi = {
+    voice,
+    dictation,
+    chooseAttachment: unused,
+    pathForDroppedFile: unused,
+    handDroppedPaths: unused,
+    pasteImage: unused,
+  }
+  const api = desktopClient(
+    unused,
+    () => undefined,
+    undefined,
+    undefined,
+    () => composer,
+  )
+  return {
+    api,
+    dictation,
+    voice,
+    /** Chosen in another BroCrew on this computer, which doesn't tell this one. */
+    quietly: (next: DictationState) => {
+      state = next
+    },
+    say: async (next: DictationState) => {
+      state = next
+      changed?.()
+      await nextTick()
+      await nextTick()
+    },
+    answer: async (result: DictationResult) => {
+      answers.shift()!(result)
+      await nextTick()
+      await nextTick()
+    },
+  }
+}
+
+/** A window with one message box, over the draft of the conversation on screen. */
+async function messageBox(
+  state: DictationState = { chosen: SPEECH, plugins: [SPEECH] },
+  own = false,
+  room = 250,
+  boxOf = (draft: string) => draft,
+) {
+  const c = client(state, own)
+  const openPlugins = vi.fn()
+  const drafts = createDraftBook()
+  drafts.write('first', 'Keep my draft')
+  const on = ref<string | null>('first')
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, c.api)
+        const nowhere = computed(() => null)
+        const [back, forward] = [vi.fn(), vi.fn()]
+        providePlaceNavigator({
+          backTo: nowhere,
+          forwardTo: nowhere,
+          back,
+          forward,
+          openPlugins,
+        })
+        // Room above, where the menu opens.
+        return () =>
+          h('div', { style: { paddingTop: `${room}px` } }, [
+            on.value &&
+              h(PromptComposer as Component, {
+                key: boxOf(on.value),
+                state: 'idle',
+                draft: drafts.read(on.value),
+                handing: drafts.paths.handing(on.value),
+                'onUpdate:draft': (text: string) => drafts.write(on.value!, text),
+              }),
+          ])
+      },
+    }),
+    {},
+    { width: 700, height: 500 },
+  )
+  await nextTick()
+  await nextTick()
+  const mic = () => m.q('voice-mic') as HTMLButtonElement
+  const press = async (cy: string) => {
+    m.q(cy).click()
+    await nextTick()
+  }
+  return {
+    ...c,
+    m,
+    openPlugins,
+    drafts,
+    on,
+    mic,
+    press,
+    menuIsOpen: () => m.q('dictation-menu').matches(':popover-open'),
+    who: () => m.all('dictation-who').map((one) => one.textContent!.trim()),
+    marked: () =>
+      [...m.q('dictation-menu').querySelectorAll<HTMLElement>('[aria-pressed]')]
+        .filter((one) => one.ariaPressed === 'true')
+        .map((one) => one.dataset.cy),
+    async speak() {
+      await press('voice-mic')
+      await expect.poll(() => mic().ariaLabel).toBe('Stop recording')
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      await press('voice-mic')
+      await expect.poll(() => c.dictation.transcribe.mock.calls.length).toBeGreaterThan(0)
+    },
+    fix: (label: string) =>
+      m.all('notice-fix').find((one) => one.textContent?.trim() === label) as HTMLButtonElement,
+  }
+}
+
+it('shows on a Mac only the microphone until there are two to choose from, then who it is', async () => {
+  const b = await messageBox({ chosen: null, plugins: [] }, true)
+  expect(b.mic().title).toBe('Speech becomes text on this Mac.')
+  expect(b.who()).toEqual([])
+  await b.say({ chosen: null, plugins: [SPEECH] })
+  expect(b.who()).toEqual(['This Mac'])
+  await b.press('dictation-who')
+  await expect.poll(b.menuIsOpen).toBe(true)
+  const words = b.m.q('dictation-menu').textContent
+  for (const said of ['Dictation on this computer', 'This Mac', SPEECH.name, SPEECH.note])
+    expect(words).toContain(said)
+  expect(b.marked()).toEqual(['dictation-choose-own'])
+  const menu = b.m.q('dictation-menu').getBoundingClientRect()
+  const above = b.mic().getBoundingClientRect().top - menu.bottom
+  expect(above).toBeGreaterThanOrEqual(0)
+  expect(above).toBeLessThan(20)
+  await b.press(`dictation-choose-${SPEECH.id}`)
+  expect(b.dictation.choose).toHaveBeenCalledExactlyOnceWith(SPEECH.id)
+  await expect.poll(b.who).toEqual([SPEECH.name])
+  expect(b.menuIsOpen()).toBe(false)
+  expect(b.mic().title).toBe(SPEECH.note)
+  await b.press('dictation-who')
+  await b.press('dictation-choose-own')
+  await expect.poll(b.who).toEqual(['This Mac'])
+  expect(b.dictation.choose).toHaveBeenLastCalledWith(null)
+})
+
+it('opens the menu without recording on the first press where the computer has no way of its own', async () => {
+  const { asked } = microphone()
+  const b = await messageBox({ chosen: null, plugins: [SPEECH] })
+  expect(b.who()).toEqual([])
+  await b.press('voice-mic')
+  await expect.poll(b.menuIsOpen).toBe(true)
+  expect(b.marked()).toEqual([])
+  await b.press(`dictation-choose-${SPEECH.id}`)
+  await expect.poll(() => b.mic().title).toBe(SPEECH.note)
+  expect(asked).not.toHaveBeenCalled()
+  // One choice, and it is made: just the microphone.
+  expect(b.who()).toEqual([])
+  await b.press('voice-mic')
+  await expect.poll(() => asked.mock.calls.length).toBe(1)
+  expect(b.menuIsOpen()).toBe(false)
+})
+
+describe('a choice another BroCrew on this computer has made meanwhile', () => {
+  const own: DictationState = { chosen: null, plugins: [SPEECH] }
+  async function chosenElsewhere(boxOf?: (draft: string) => string) {
+    const { asked } = microphone()
+    const b = await messageBox({ chosen: SPEECH, plugins: [SPEECH] }, true, 250, boxOf)
+    b.quietly(own)
+    return { ...b, asked, start: vi.spyOn(b.voice, 'start') }
+  }
+  /** The next question to main, which it answers when it is told to. */
+  function held(read: Mock<DictationClient['read']>) {
+    let answer: (state: DictationState) => void = () => {}
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    return (state: DictationState) => answer(state)
+  }
+
+  it('is the one the microphone records for', async () => {
+    const b = await chosenElsewhere()
+    await b.press('voice-mic')
+    await expect.poll(() => b.start.mock.calls.length).toBe(1)
+    expect(b.asked).not.toHaveBeenCalled()
+    expect(b.who()).toEqual(['This Mac'])
+  })
+
+  it('leaves this Mac to dictate, and offers no choice, where no plugin turns speech into text', async () => {
+    const { asked } = microphone()
+    const b = await messageBox({ chosen: null, plugins: [] }, true)
+    const start = vi.spyOn(b.voice, 'start')
+    expect(b.who()).toEqual([])
+    await b.press('voice-mic')
+    await expect.poll(() => start.mock.calls.length).toBe(1)
+    expect(b.menuIsOpen()).toBe(false)
+    expect(asked).not.toHaveBeenCalled()
+    expect(b.dictation.transcribe).not.toHaveBeenCalled()
+    expect(b.dictation.choose).not.toHaveBeenCalled()
+  })
+
+  it('counts also when main tells of a change before it has answered', async () => {
+    const b = await chosenElsewhere()
+    const [first, second] = [held(b.dictation.read), held(b.dictation.read)]
+    await b.press('voice-mic')
+    await b.say(own)
+    first({ chosen: SPEECH, plugins: [SPEECH] })
+    await nextTick()
+    expect(b.asked).not.toHaveBeenCalled()
+    second(own)
+    await expect.poll(() => b.start.mock.calls.length).toBe(1)
+    expect(b.asked).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['is gone', null, undefined],
+    ['holds another draft', 'second', () => 'the same box'],
+  ])('starts no microphone once its message box %s', async (_, on, boxOf) => {
+    const b = await chosenElsewhere(boxOf)
+    const answer = held(b.dictation.read)
+    await b.press('voice-mic')
+    b.on.value = on
+    await nextTick()
+    answer(own)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(b.start).not.toHaveBeenCalled()
+    expect(b.asked).not.toHaveBeenCalled()
+  })
+})
+
+it('keeps its menu whole where there is little room above', async () => {
+  const other = { id: 'fictional-other', name: 'Fictional Other', note: SPEECH.note.repeat(6) }
+  const b = await messageBox({ chosen: null, plugins: [SPEECH, other] }, true, 120)
+  await b.press('dictation-who')
+  await expect.poll(b.menuIsOpen).toBe(true)
+  const menu = b.m.q('dictation-menu')
+  const at = menu.getBoundingClientRect()
+  expect(at.top).toBeGreaterThanOrEqual(0)
+  expect(at.bottom).toBeLessThanOrEqual(b.mic().getBoundingClientRect().top)
+  expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight)
+})
+
+it('stops and keeps the recording although its plugin was removed while speaking', async () => {
+  microphone()
+  const b = await messageBox()
+  await b.press('voice-mic')
+  await expect.poll(() => b.mic().ariaLabel).toBe('Stop recording')
+  await b.say({ chosen: null, plugins: [] })
+  await b.press('voice-mic')
+  expect(b.menuIsOpen()).toBe(false)
+  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(1)
+  await b.answer({ ok: false, error: null })
+  expect(b.m.q('recording-kept').textContent).toContain(`Couldn't reach ${SPEECH.name}.`)
+})
+
+it('leads to the plugins where dictation needs one', async () => {
+  const b = await messageBox({ chosen: null, plugins: [] })
+  await b.press('voice-mic')
+  await expect.poll(b.menuIsOpen).toBe(true)
+  expect(b.m.q('dictation-menu').textContent).toContain(
+    'Needs a plugin that turns speech into text.',
+  )
+  await b.press('dictation-open-plugins')
+  expect(b.openPlugins).toHaveBeenCalledOnce()
+  expect(b.menuIsOpen()).toBe(false)
+})
+
+it('says nothing about plugins before they have answered, and asks when the menu opens', async () => {
+  const b = await messageBox({ chosen: null, plugins: null })
+  const asked = b.dictation.read.mock.calls.length
+  await b.press('voice-mic')
+  await expect.poll(() => b.dictation.read.mock.calls.length).toBe(asked + 1)
+  expect(b.m.q('dictation-menu').textContent).not.toContain('Needs a plugin')
+  // They may never answer; their own page says why.
+  await b.press('dictation-open-plugins')
+  expect(b.openPlugins).toHaveBeenCalledOnce()
+})
+
+it('offers every plugin of this kind by its own name and sentence', async () => {
+  const other = { id: 'fictional-other', name: 'Fictional Other', note: 'It keeps recordings.' }
+  const b = await messageBox({ chosen: other, plugins: [SPEECH, other] })
+  expect(b.who()).toEqual([other.name])
+  const words = b.m.q('dictation-menu').textContent
+  for (const one of [SPEECH, other]) {
+    expect(words).toContain(one.name)
+    expect(words).toContain(one.note)
+  }
+  expect(b.marked()).toEqual([`dictation-choose-${other.id}`])
+})
+
+it('locks the choice while speaking and keeps a recording with the plugin it was made for', async () => {
+  microphone()
+  const other = { id: 'fictional-other', name: 'Fictional Other', note: 'It keeps recordings.' }
+  const b = await messageBox({ chosen: SPEECH, plugins: [SPEECH, other] })
+  const locked = () => (b.m.q('dictation-who') as HTMLButtonElement).disabled
+  expect(locked()).toBe(false)
+  await b.press('voice-mic')
+  await expect.poll(() => b.mic().ariaLabel).toBe('Stop recording')
+  expect(locked()).toBe(true)
+  await b.press('voice-mic')
+  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(1)
+  expect(locked()).toBe(true)
+  await b.answer({ ok: false, error: 'Fictional trouble.' })
+  expect(locked()).toBe(true)
+  // Another conversation or window can choose anew meanwhile.
+  await b.say({ chosen: other, plugins: [SPEECH, other] })
+  b.fix('Try again').click()
+  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(2)
+  expect(b.dictation.transcribe.mock.calls.map((call) => call[1])).toEqual([SPEECH.id, SPEECH.id])
+  await b.answer({ ok: true, text: 'Purple robot.' })
+  expect(locked()).toBe(false)
+})
+
+it('lets go of a recording whose plugin was removed meanwhile, and of the choice with it', async () => {
+  microphone()
+  const other = { id: 'fictional-other', name: 'Fictional Other', note: 'It keeps recordings.' }
+  const b = await messageBox({ chosen: SPEECH, plugins: [SPEECH] }, true)
+  await b.speak()
+  await b.answer({ ok: false, error: 'Fictional trouble.' })
+  await b.say({ chosen: null, plugins: [other] })
+  b.fix('Try again').click()
+  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(2)
+  await b.answer({ ok: false, error: null })
+  expect(b.m.q('recording-kept').textContent).toContain(`Couldn't reach ${SPEECH.name}.`)
+  b.fix('Discard').click()
+  await nextTick()
+  expect(b.m.all('recording-kept')).toHaveLength(0)
+  expect(b.mic().disabled).toBe(false)
+  expect(b.who()).toEqual(['This Mac'])
+  expect((b.m.q('dictation-who') as HTMLButtonElement).disabled).toBe(false)
+})
+
+it('records, hands the sound to the plugin and puts its text into the draft', async () => {
+  const { stream } = microphone()
+  const b = await messageBox()
+  await b.speak()
+  const [, plugin, sound] = b.dictation.transcribe.mock.calls[0]!
+  expect(plugin).toBe(SPEECH.id)
+  // Every WebM file begins with these four bytes.
+  expect([...new Uint8Array(sound).slice(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3])
+  expect(stream.active).toBe(true)
+  expect(b.m.q('voice-status').textContent).toContain('Transcribing')
+  expect(b.mic().disabled).toBe(true)
+  await b.answer({ ok: true, text: 'Purple robot.' })
+  expect(b.drafts.read('first')).toBe('Keep my draft Purple robot.')
+  expect(b.m.all('voice-status')).toHaveLength(0)
+  expect(b.mic().disabled).toBe(false)
+})
+
+it('keeps the recording after a failure, through a trip elsewhere, until it is text', async () => {
+  microphone()
+  const b = await messageBox()
+  await b.speak()
+  await b.answer({ ok: false, error: 'Add your fictional key in Settings → Plugins.' })
+  expect(b.m.q('recording-kept').textContent).toContain('Add your fictional key')
+  expect(b.mic().disabled).toBe(true)
+  b.on.value = null
+  await nextTick()
+  b.on.value = 'first'
+  await nextTick()
+  expect(b.m.q('recording-kept').textContent).toContain('Add your fictional key')
+  b.fix('Try again').click()
+  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(2)
+  const [first, second] = b.dictation.transcribe.mock.calls
+  expect(new Uint8Array(second![2])).toEqual(new Uint8Array(first![2]))
+  b.on.value = 'second'
+  await nextTick()
+  await b.answer({ ok: true, text: 'Purple robot.' })
+  expect(b.drafts.read('first')).toBe('Keep my draft Purple robot.')
+  expect(b.drafts.read('second')).toBe('')
+})
+
+it('says which plugin gave no answer, and forgets the recording on Discard', async () => {
+  microphone()
+  const b = await messageBox()
+  await b.speak()
+  await b.answer({ ok: false, error: null })
+  expect(b.m.q('recording-kept').textContent).toContain(
+    "Couldn't reach Fictional Speech. Try again.",
+  )
+  b.fix('Discard').click()
+  await nextTick()
+  expect(b.m.all('recording-kept')).toHaveLength(0)
+  expect(b.mic().disabled).toBe(false)
+})
+
+it('cancels while the plugin works, and a late text joins nothing', async () => {
+  microphone()
+  const b = await messageBox()
+  await b.speak()
+  await b.press('voice-cancel')
+  expect(b.dictation.cancel).toHaveBeenCalledExactlyOnceWith(
+    b.dictation.transcribe.mock.calls[0]![0],
+  )
+  await b.answer({ ok: true, text: 'too late' })
+  expect(b.drafts.read('first')).toBe('Keep my draft')
+})
+
+it('lets nothing go out when Cancel comes before the sound was read', async () => {
+  microphone()
+  const b = await messageBox()
+  let read!: () => void
+  const reading = vi
+    .spyOn(Blob.prototype, 'arrayBuffer')
+    .mockImplementation(() => new Promise((done) => (read = () => done(new ArrayBuffer(8)))))
+  await b.press('voice-mic')
+  await expect.poll(() => b.mic().ariaLabel).toBe('Stop recording')
+  await b.press('voice-mic')
+  await expect.poll(() => reading.mock.calls.length).toBe(1)
+  await b.press('voice-cancel')
+  read()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(b.dictation.transcribe).not.toHaveBeenCalled()
+  expect(b.m.all('recording-kept')).toHaveLength(0)
+})
+
+it('waits for the answer about the microphone before it records', async () => {
+  const { asked } = microphone()
+  const b = await messageBox()
+  const answers: ((allowed: boolean) => void)[] = []
+  b.dictation.microphone.mockImplementation(() => new Promise((done) => answers.push(done)))
+  await b.press('voice-mic')
+  await expect.poll(() => answers.length).toBe(1)
+  expect(asked).not.toHaveBeenCalled()
+  expect(b.mic().ariaLabel).toBe('Dictate')
+  await b.press('voice-cancel')
+  answers.shift()!(true)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(asked).not.toHaveBeenCalled()
+  await b.press('voice-mic')
+  await expect.poll(() => answers.length).toBe(1)
+  answers.shift()!(false)
+  await expect.poll(() => b.m.all('voice-error').length).toBe(1)
+  expect(asked).not.toHaveBeenCalled()
+  expect(b.dictation.transcribe).not.toHaveBeenCalled()
+})
+
+it('forgets the recording of a deleted conversation, also one on its way', async () => {
+  microphone()
+  const b = await messageBox()
+  const slot = draftKey('sess_fictional')
+  b.on.value = slot
+  await nextTick()
+  await b.speak()
+  // What a window asks about when a conversation is deleted in another one.
+  expect(draftedConversations(b.drafts)).toEqual(['sess_fictional'])
+  dropTheirDrafts(b.drafts, ['sess_fictional'])
+  expect(draftedConversations(b.drafts)).toEqual([])
+  expect(b.dictation.cancel).toHaveBeenCalledOnce()
+  expect(b.drafts.paths.recorded()).toEqual([])
+  await b.answer({ ok: true, text: 'too late' })
+  expect(b.drafts.read(slot)).toBe('')
+})
+
+it('saves words that were sent as gone, although a recording is still kept there', async () => {
+  microphone()
+  const b = await messageBox()
+  const saves: SavedDrafts[] = []
+  const keeper = keepDraftsOnDisk(b.drafts, (saved) => void saves.push(saved), {
+    closing: () => false,
+    delayMs: 1,
+  })
+  await b.speak()
+  await b.answer({ ok: false, error: 'Fictional trouble.' })
+  b.drafts.write('first', '')
+  await nextTick()
+  b.drafts.write('second', 'other words')
+  await expect
+    .poll(() => saves.flatMap((one) => one.drafts).map((one) => one.slot))
+    .toContain('second')
+  keeper.flush()
+  keeper.stop()
+  expect(saves.flatMap((one) => one.cleared ?? [])).toContain('first')
+  expect(saves.flatMap((one) => one.drafts).filter((one) => one.slot === 'first')).toEqual([])
+  expect(b.m.all('recording-kept')).toHaveLength(1)
+})
+
+it('forgets a recording whose conversation is gone', async () => {
+  microphone()
+  const b = await messageBox()
+  await b.speak()
+  b.drafts.keepOnly([])
+  expect(b.dictation.cancel).toHaveBeenCalledOnce()
+  await b.answer({ ok: true, text: 'too late' })
+  expect(b.drafts.read('first')).toBe('')
+})
+
+it('sends nothing when the person cancels or leaves while speaking', async () => {
+  microphone()
+  const b = await messageBox()
+  for (const end of [() => b.press('voice-cancel'), async () => void (b.on.value = 'second')]) {
+    await b.press('voice-mic')
+    await expect.poll(() => b.mic().ariaLabel).toBe('Stop recording')
+    await end()
+    await nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(b.dictation.transcribe).not.toHaveBeenCalled()
+  }
+})
+
+it('says when the microphone is not allowed, and leads to where it is', async () => {
+  vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockRejectedValue(
+    new DOMException('fictional refusal', 'NotAllowedError'),
+  )
+  const b = await messageBox()
+  await b.press('voice-mic')
+  await expect.poll(() => b.m.all('voice-error').length).toBe(1)
+  expect(b.m.q('voice-error').textContent).toContain('Microphone not allowed.')
+  await b.press('notice-fix')
+  expect(b.voice.openSettings).toHaveBeenCalledWith('microphone')
+})

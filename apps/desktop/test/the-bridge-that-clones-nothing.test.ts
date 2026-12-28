@@ -456,6 +456,16 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
 
 /* ------------------------------------------- §3 · the exempt roster comes from the preload itself */
 
+/** The members of a bridge that a preload file of its own returns frozen. */
+const frozenBridge = (name: string): Map<string, string> =>
+  membersOf(
+    withoutProse(source(`src/preload/${name}.ts`))
+      .split('return Object.freeze({')[1]!
+      .replace(/^ {4}(?=\w)/gm, '  '),
+  )
+
+const namesOf = (bridge: Map<string, string>): string => [...bridge.keys()].sort().join(' ')
+
 function preloadSurface(): Map<string, string> {
   const preload = withoutProse(source('src/preload/index.ts'))
   const runtimeAt = preload.indexOf('const runtime: RuntimeBridge = Object.freeze({')
@@ -516,11 +526,7 @@ function preloadSurface(): Map<string, string> {
     surface.set(name, body.replace('ipc.invoke', 'ipcRenderer.invoke'))
   expect(surface.get('storage')).toMatch(/^ {2}storage: storageBridge\(ipcRenderer\),/)
   surface.delete('storage')
-  const storage = membersOf(
-    withoutProse(source('src/preload/storage.ts'))
-      .split('return Object.freeze({')[1]!
-      .replace(/^ {4}(?=\w)/gm, '  '),
-  )
+  const storage = frozenBridge('storage')
   expect([...storage.keys()].sort()).toEqual([
     'checkOwnFolders',
     'children',
@@ -538,19 +544,16 @@ function preloadSurface(): Map<string, string> {
     surface.set(`storage.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
   expect(surface.get('voice')).toMatch(/^ {2}voice: voiceBridge\(ipcRenderer, process.platform\),/)
   surface.delete('voice')
-  const voice = membersOf(
-    withoutProse(source('src/preload/voice.ts'))
-      .split('return Object.freeze({')[1]!
-      .replace(/^ {4}(?=\w)/gm, '  '),
-  )
-  expect([...voice.keys()].sort()).toEqual([
-    'cancel',
-    'onState',
-    'openSettings',
-    'start',
-    'stop',
-    'supported',
-  ])
+  const voice = frozenBridge('voice')
+  expect(namesOf(voice)).toBe('cancel onState openSettings start stop supported')
+  expect(surface.get('dictation')).toMatch(/^ {2}dictation: dictationBridge\(ipcRenderer\),/)
+  surface.delete('dictation')
+  const dictation = frozenBridge('dictation')
+  expect(namesOf(dictation)).toBe('cancel choose microphone onChanged read transcribe')
+  expect(dictation.get('onChanged')).not.toContain('ipc.invoke')
+  dictation.delete('onChanged')
+  for (const [name, body] of dictation)
+    surface.set(`dictation.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
   expect(voice.get('supported')).toContain("platform === 'darwin'")
   expect(voice.get('onState')).toContain('ipc.on(VOICE_CHANNELS.state, receive)')
   expect(voice.get('onState')).toContain('ipc.removeListener(VOICE_CHANNELS.state, receive)')
