@@ -1,8 +1,9 @@
-import { nextTick, watchPostEffect } from 'vue'
+import { nextTick, provide, watchPostEffect } from 'vue'
+import { uncoverTheBox } from './useMessageBoxOnScreen'
 
 /**
  * A column the floating panel covers takes no Tab, as it takes no press. A resize can leave
- * the caret where it was, but a new conversation uncovers its message box before focusing it.
+ * the caret where it was, but whoever is taken to the message box finds it uncovered.
  */
 export function useCoveredColumn(
   column: () => HTMLElement | undefined,
@@ -51,6 +52,7 @@ export function useCoveredColumn(
     if (within) void nextTick(() => toggle()?.focus({ preventScroll: true }))
     return true
   }
+  provide(uncoverTheBox, uncover)
 
   return { keepOut, keyInColumn, uncover }
 }

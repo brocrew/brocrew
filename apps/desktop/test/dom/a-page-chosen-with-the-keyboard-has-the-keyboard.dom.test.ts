@@ -5,7 +5,8 @@ import {
   sessions,
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
+import GoToTheMessage from '../../src/renderer/src/components/GoToTheMessage.vue'
 import type { LibraryEntry, ResumedSession, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { cmdK, currentRow, need } from './drive-the-palette'
 import { META, mount } from './harness'
@@ -33,7 +34,7 @@ afterEach(() => {
 
 const SEEDS = 'fictional-seeds'
 
-async function screen() {
+async function screen(width = 1200) {
   const attached = (sessionId: string, title: string): ResumedSession => ({
     ...META,
     sessionId,
@@ -59,7 +60,7 @@ async function screen() {
     attached(SEEDS, 'Seed list'),
   ])
   await sessions.attachOpen()
-  const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
+  const m = mount(RuntimeScreen, {}, { width, height: 800 })
   await expect.poll(() => m.all('rail-files').length).toBe(1)
   await settle()
   const main = m.host.querySelector<HTMLElement>('main.main')!
@@ -208,3 +209,31 @@ it('takes the keyboard from nobody who types meanwhile, while a conversation is 
   expect(on()).toBe(need('palette-search'))
   expect((need('palette-search') as HTMLInputElement).value).toBe('Market')
 })
+
+it.each(['the menu', 'Go to the message'])(
+  'finds the message box uncovered by a floating panel, from %s, and sends from it',
+  async (way) => {
+    await page.viewport(800, 900)
+    const { m, enter, row } = await screen(800)
+    await enter(m.q('rail-files'))
+    // With the mouse the panel stays open over the conversation.
+    await userEvent.click(row(SEEDS))
+    await expect.poll(() => m.all('session-drawer').length).toBe(1)
+    expect(m.q('session-drawer').dataset.fit).toBe('overlay')
+    if (way === 'the menu') {
+      await enter(m.q('rail-files'))
+      await enter(row(SEEDS))
+    } else {
+      const stop = mount(GoToTheMessage, {})
+      await expect.poll(() => stop.all('go-to-message').length).toBe(1)
+      await enter(stop.q('go-to-message'))
+    }
+    await expect.poll(on).toBe(m.q('prompt-input'))
+    expect(m.all('session-drawer')).toHaveLength(0)
+    const send = vi.spyOn(sessions, 'send').mockResolvedValue(true)
+    await userEvent.keyboard('Hello')
+    await userEvent.keyboard('{Meta>}{Enter}{/Meta}')
+    await expect.poll(() => send.mock.calls.length).toBe(1)
+    expect(send.mock.calls[0]!.slice(0, 2)).toEqual([SEEDS, 'Hello'])
+  },
+)
