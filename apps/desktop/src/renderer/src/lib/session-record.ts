@@ -541,7 +541,12 @@ export function prependOlder(record: SessionRecord, page: HistoryWindow): void {
   if (record.tail === null) record.control = record.transcript
 }
 
-export function reopenAtLatest(record: SessionRecord, page: HistoryWindow): void {
+/** `heard`: the next ordinal expected as the page was asked for; what came since is at or after it. */
+export function reopenAtLatest(
+  record: SessionRecord,
+  page: HistoryWindow,
+  heard = record.nextOrdinal,
+): void {
   // Read BEFORE `openAt` replaces the window, and from `control` rather than `transcript`: the two
   // have been apart for the whole excursion, and the one that knows what the session is is the one
   // that went on folding the tail.
@@ -551,7 +556,12 @@ export function reopenAtLatest(record: SessionRecord, page: HistoryWindow): void
   const last = page.entries.at(-1)
   const liveIsNewer = last !== undefined && last.ordinal + 1 < record.nextOrdinal
   // What was said while the page was on its way is not in it. A phone hears it before the page lands.
-  const since = record.tail?.entries.filter((entry) => last && entry.ordinal > last.ordinal) ?? []
+  // A live conversation may also hold rows whose saving failed; a recorded one is its saved history.
+  const recorded = record.phase === 'recorded'
+  const since =
+    record.tail?.entries.filter(
+      ({ ordinal }) => last && ordinal > last.ordinal && (!recorded || ordinal >= heard),
+    ) ?? []
   openAt(record.window, page, record.sessionId)
   for (const message of since) appendLive(record.window, message)
   // ⚑ **D-035** — the window now begins where this page does, so its tools there go in first.
@@ -561,11 +571,15 @@ export function reopenAtLatest(record: SessionRecord, page: HistoryWindow): void
     carryForward(carry, record.window.entries, true),
     page.toolsInForce ?? null,
   )
-  if (page.humanAnswers !== undefined && since.length === 0)
+  const told = page.humanAnswers
+  if (told !== undefined && since.length === 0) {
+    // Saving the newest answer may have failed too, so a live conversation keeps the one it heard.
+    const believed = recorded && told.lastFinal !== undefined
     record.transcript.humanAnswers = copyHumanAnswers(
-      page.humanAnswers,
-      record.transcript.humanAnswers.lastFinal,
+      told,
+      believed ? null : record.transcript.humanAnswers.lastFinal,
     )
+  }
   if (liveIsNewer) record.transcript.status = carry.status
   // Back on the tail, so the two projections are ONE object again and the separate tail goes.
   record.control = record.transcript
