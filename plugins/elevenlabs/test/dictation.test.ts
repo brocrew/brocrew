@@ -14,7 +14,7 @@ const transcribe = (f: Booted, file: unknown = recording()) =>
   f.request('/v1/transcribe', adminToken, { file })
 
 it('offers dictation to the app, with the sentence about where recordings go', () => {
-  expect(manifest.hooks).toEqual([
+  expect(manifest.hooks.filter(({ kind }) => kind === 'speech.transcribe')).toEqual([
     { id: 'dictation', kind: 'speech.transcribe', api: 1, optional: true, inputs: ['audio'] },
   ])
   const note = manifest.ui.texts.find(({ id }) => id === 'dictation-note')!.text

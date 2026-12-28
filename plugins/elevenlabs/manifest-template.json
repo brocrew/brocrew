@@ -289,13 +289,17 @@
         "text": "Plugin unavailable. Try again."
       },
       {
+        "id": "read-aloud-note",
+        "text": "Text goes to ElevenLabs and uses your credits. Each agent has its own voice."
+      },
+      {
         "id": "dictation-note",
         "text": "Your recordings and your agents', including other people's voices, go to your ElevenLabs account, which keeps them and the text by default."
       }
     ]
   },
   "permissions": {
-    "description": "Text agents send goes to ElevenLabs to make speech, and recordings you dictate or your agents transcribe go there to become text. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
+    "description": "Text agents send, and answers you have read aloud, go to ElevenLabs to make speech, and recordings you dictate or your agents transcribe go there to become text. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
     "resources": [
       {
         "id": "elevenlabs",
@@ -327,6 +331,13 @@
       "api": 1,
       "optional": true,
       "inputs": ["audio"]
+    },
+    {
+      "id": "read-aloud",
+      "kind": "speech.speak",
+      "api": 1,
+      "optional": true,
+      "inputs": []
     }
   ]
 }

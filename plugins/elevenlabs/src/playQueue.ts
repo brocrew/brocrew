@@ -4,10 +4,15 @@ import type { Logger } from '../../shared/logger.js'
 import { SpeechError } from './elevenlabs.js'
 import type { systemPlayer } from './player.js'
 
-interface Message {
-  audio: Buffer
-  intro?: string
-}
+/** Speech to play, made of one part or more, or words for the computer's own voice. */
+type Message =
+  | {
+      audio: Buffer
+      intro?: string
+      /** The part after the last one, or none. A long text comes in parts, one place in line. */
+      more?: () => Promise<Buffer | undefined>
+    }
+  | { aloud: string }
 /** How a message that was played to its end went. */
 export interface Played {
   introFailed: boolean
@@ -16,6 +21,8 @@ interface Slot {
   message?: Message
   /** Aborted when the call that asked for the message is stopped. */
   stopped: AbortSignal
+  /** Told when its turn comes. */
+  began?: () => void
   done: (outcome: Played) => void
   failed: (error: SpeechError) => void
 }
@@ -43,22 +50,44 @@ export function playQueue(
   const file = join(home, 'playing.mp3')
   let playing: Promise<void> | undefined
 
-  async function play({ stopped }: Slot, { audio, intro }: Message): Promise<Played> {
+  async function play({ stopped, began }: Slot, message: Message): Promise<Played> {
     const stop = AbortSignal.any([signal, stopped])
     const why = () => (signal.aborted ? CLOSED : CALL_STOPPED)
-    let introFailed = false
-    if (intro !== undefined) {
-      const limit = AbortSignal.timeout(spareMs + intro.length * INTRO_MS_PER_CHARACTER)
+    /** The computer's own voice; false when it failed. A stop throws. */
+    async function say(words: string) {
+      const limit = AbortSignal.timeout(spareMs + words.length * INTRO_MS_PER_CHARACTER)
+      let failed = false
       try {
-        await player.intro(intro, AbortSignal.any([stop, limit]))
+        await player.intro(words, AbortSignal.any([stop, limit]))
+        limit.throwIfAborted()
       } catch {
-        if (!stop.aborted) {
-          introFailed = true
-          logger.warn('Built-in intro failed.')
-        }
+        failed = true
       }
+      if (stop.aborted) throw new SpeechError(`Not played to the end: ${why()}`)
+      return !failed
+    }
+    began?.()
+    if ('aloud' in message) {
+      if (await say(message.aloud)) return { introFailed: false }
+      logger.warn('The built-in voice failed.')
+      throw new SpeechError('Not played: the computer’s built-in voice failed.')
+    }
+    let introFailed = false
+    if (message.intro !== undefined && !(await say(message.intro))) {
+      introFailed = true
+      logger.warn('Built-in intro failed.')
     }
     if (stop.aborted) throw new SpeechError(`Not played: ${why()}`)
+    let audio: Buffer | undefined = message.audio
+    while (audio) {
+      await playPart(audio, stop, why)
+      audio = await message.more?.()
+      if (stop.aborted) throw new SpeechError(`Not played to the end: ${why()}`)
+    }
+    return { introFailed }
+  }
+
+  async function playPart(audio: Buffer, stop: AbortSignal, why: () => string) {
     let limit: AbortSignal | undefined
     try {
       await writeFile(file, audio, { mode: 0o600 })
@@ -68,7 +97,6 @@ export function playQueue(
       // A player that was told to stop may still end without an error.
       stop.throwIfAborted()
       limit.throwIfAborted()
-      return { introFailed }
     } catch {
       if (stop.aborted) throw new SpeechError(`Not played to the end: ${why()}`)
       logger.warn('Speech playback failed.')
@@ -110,9 +138,13 @@ export function playQueue(
      * Holds a place in line while the message is prepared. `outcome` settles when the message has
      * been played to its end, or says why it was not; aborting `stopped` drops the message.
      */
-    async enqueue(prepare: () => Promise<Message>, stopped = new AbortController().signal) {
+    async enqueue(
+      prepare: () => Promise<Message>,
+      stopped = new AbortController().signal,
+      began?: () => void,
+    ) {
       signal.throwIfAborted()
-      const slot = { stopped } as Slot
+      const slot = { stopped, began } as Slot
       const outcome = new Promise<Played>((resolve, reject) => {
         slot.done = resolve
         slot.failed = reject
