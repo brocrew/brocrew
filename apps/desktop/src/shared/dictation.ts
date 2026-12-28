@@ -1,12 +1,6 @@
+import type { SpeechChoice } from './speech-choice'
 import { isVoiceId } from './voice'
 
-/** A plugin that turns speech into text, by the name and the sentence it brings itself. */
-export interface DictationPlugin {
-  readonly id: string
-  readonly name: string
-  /** What happens to recordings, in the plugin's words. */
-  readonly note: string
-}
 /**
  * How the plugin gets a piece of a recording going on: a WAV file of 16 bit, one channel, 16,000 a
  * second, with this ending. A whole recording ends in `.webm`.
@@ -16,12 +10,7 @@ export const DICTATION_PIECE = '.wav'
 export const DICTATION_TEXT = '.txt'
 
 /** What turns speech into text on this computer. */
-export interface DictationState {
-  /** The plugin a person chose, or null for this computer's own way, where it has one. */
-  readonly chosen: DictationPlugin | null
-  /** The plugins there are to choose from, or null while that is not known. */
-  readonly plugins: readonly DictationPlugin[] | null
-}
+export type DictationState = SpeechChoice
 /**
  * `error` is the plugin's own sentence, or null when it gave no answer at all; `off`: because it
  * was not running, so it was given nothing.

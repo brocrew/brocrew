@@ -57,6 +57,7 @@ import TaskTree from './TaskTree.vue'
 import TranscriptView from './TranscriptView.vue'
 import { onAServer } from '@brobot2/shared'
 import { FILE_PANEL, useClientMessagePaths, type FilePanel } from '../composables/useMessagePaths'
+import { provideReadAloud } from '../composables/useReadAloud'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import { useConversationSignIn } from '../composables/useConversationSignIn'
 import { useConversationOverlays } from '../composables/useConversationOverlays'
@@ -335,6 +336,7 @@ if (props.desktopActions !== false) {
   )
 }
 
+provideReadAloud(() => props.record, ownAgent)
 const shownHere = provideShownFiles(
   props,
   computed(() => (preview.available.value ? preview : null)),

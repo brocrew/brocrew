@@ -294,6 +294,29 @@ function plainChatWords(source: string): string {
   return words.join('').replace(/\s+/g, ' ').trim()
 }
 
+/** What a voice reads of a text, by paragraph: code blocks, tables and pictures are left out. */
+export function spokenParagraphs(source: string): string[] {
+  const said: string[] = []
+  let words = ''
+  let table = false
+  const walk = (tokens: ReturnType<typeof chatRenderer.parse>): void => {
+    for (const { type, content, children } of tokens) {
+      if (type === 'table_open' || type === 'table_close') table = type === 'table_open'
+      if (table) continue
+      if (type === 'inline') {
+        walk(children ?? [])
+        said.push(words)
+        words = ''
+      } else if (type === 'text' || type === 'code_inline') words += content
+      else if (type === 'softbreak' || type === 'hardbreak') words += ' '
+    }
+  }
+  walk(chatRenderer.parse(source, {}))
+  return said
+    .map((one) => one.replace(/\s+/g, ' ').trim())
+    .filter((one) => /[\p{L}\p{N}]/u.test(one))
+}
+
 export function hasChatWords(source: string): boolean {
   return plainChatWords(source).length > 0
 }
