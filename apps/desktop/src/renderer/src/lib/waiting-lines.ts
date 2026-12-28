@@ -26,6 +26,8 @@ export interface WaitingLine {
   /** The rest of the sentence, with what joins it to the name. */
   readonly rest: string
   readonly opens: WaitingLineOpens
+  /** It asks for an answer, not for an approval or a decision. */
+  readonly question?: true
 }
 
 interface TimedLine extends WaitingLine {
@@ -47,6 +49,10 @@ function askedOf(row: PersonsQueueRow): string {
     (row.liveCard?.kind === 'userInput' ? row.liveCard.request.questions[0]?.prompt : undefined)
   return prompt ? says(prompt) : ' has a question'
 }
+
+/** A provider's card with no questions on it asks to approve something, such as a plan. */
+const questionOn = (card: AttentionRequest['card']): { readonly question?: true } =>
+  card?.kind === 'userInput' && card.request.questions.length > 0 ? { question: true } : {}
 
 /** A sentence about a piece of work starts with the piece: "W3.1 with Ada stopped." */
 function ofWork(sentence: string): Pick<WaitingLine, 'name' | 'rest'> {
@@ -76,6 +82,7 @@ export function waitingLines(
           name,
           rest: one.kind === 'permission' ? wants(one.card, name) : says(one.asked),
           opens: { sessionId: one.sessionId, requestId: one.requestId },
+          ...questionOn(one.card),
           at: one.at,
         }
       }),
@@ -88,6 +95,9 @@ export function waitingLines(
           name,
           rest: isAnApproval(row) ? wants(row.liveCard, name) : askedOf(row),
           opens: { sessionId: row.sessionId, requestId: row.requestId },
+          ...(row.question?.words && !row.question.words.move
+            ? { question: true as const }
+            : questionOn(row.liveCard)),
           at: row.blockedSince,
         }
       }),
