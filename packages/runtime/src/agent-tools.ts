@@ -22,6 +22,8 @@ export interface AgentToolDefinition {
   readonly input: ZodRawShape
   /** Missing declared fields reach this tool's own validator, with its typed schema still advertised. */
   readonly handlerOwnsMissingInput?: boolean
+  /** In front of the model from the start, where a provider otherwise has it look a tool up first. */
+  readonly readyFromTheStart?: boolean
   /** Must not throw; see AgentToolAnswer. */
   readonly call: (args: Record<string, unknown>) => Promise<AgentToolAnswer>
 }
