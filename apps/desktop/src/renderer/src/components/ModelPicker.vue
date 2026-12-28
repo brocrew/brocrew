@@ -124,6 +124,8 @@ function thePickItsRowsHold(provider: Provider): PickedModel | null {
 /** One being asked for the first time is being checked; any other says what is known of it. */
 function says(provider: Provider, connection: OfferedConnection): string {
   const { id, auth } = connection
+  if (store.value.isBeingChecked(provider, props.profileId, id, readConnection(provider)))
+    return 'Checking…'
   const asked =
     id === props.checkingConnection ||
     (id === readConnection(provider) &&
