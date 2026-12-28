@@ -320,6 +320,14 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
     expect(sorted(asked.at(-1) ?? [])).toEqual([4101, 4102])
     expect(keyed(before)).toEqual({ [closing]: 300 * MiB, [running]: 1536 * MiB })
 
+    // The listing captures both PIDs but answers after one starts closing.
+    const listing = deferred()
+    reader = async (pids) => {
+      await listing.promise
+      return recording(pids)
+    }
+    const inFlight = host.processMemory()
+
     // Close the first and hold its teardown open once the provider has announced its ending.
     const ending = host.close(closing, THE_APP_ITSELF)
     await waitFor(
@@ -327,6 +335,11 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
       'the provider to announce its ending while the teardown is parked',
     )
     expect(host.sessionIds).toContain(closing)
+    listing.release()
+    expect(keyed(await inFlight)).toEqual({ [running]: 1536 * MiB })
+    expect(sorted(asked.at(-1) ?? [])).toEqual([4101, 4102])
+    reader = recording
+
     const whileClosing = await host.processMemory()
     expect(asked.at(-1)).toEqual([4102])
     expect(keyed(whileClosing)).toEqual({ [running]: 1536 * MiB })
@@ -543,24 +556,20 @@ describe('§4 · where the read is made, asked for and drawn', () => {
 
   it('§4 · a read that did not answer draws no figure, and the screen empties the figures when it goes', () => {
     const reading = sliceOf(
-      'async function readProcessMemory(): Promise<void> {',
-      '\n}',
+      'const readProcessMemory = oneReadAtATime(async () => {',
+      '\n})',
       'useRuntimeScreenReadings.ts',
       screen,
     )
-    // It really does the read and draws from it …
     expect(reading).toContain('await store.processMemory()')
-    // (an unchanged read keeps the last map, which holds the same figures)
-    expect(reading).toMatch(/processMemory: keptIfSame\(\s*cast\.processMemory\.value,\s*new Map\(/)
+    // An unanswered read contributes an empty map, so the screen cannot keep old figures.
     expect(reading).toContain('held?.conversations ?? []')
-    // … and a refusal draws nothing: an early return on the answer would keep the last figures,
-    // and a kept figure could belong to a process that has since stopped. The one guard compares
-    // tickets only: an ask a newer one replaced, or one the screen retired as it went, writes nothing.
-    const newest = 'if (mine !== memoryRead) return'
-    expect(reading).toContain(newest)
-    const drawn = reading.replace(newest, '')
-    expect(drawn).not.toMatch(/\breturn\b/)
-    expect(drawn).not.toMatch(/\bif\s*\(/)
+    expect(reading).toContain(
+      'processMemory: keptIfSame(cast.processMemory.value, runningMeasurements(measured))',
+    )
+    const guard = 'if (memoryClosed || !canSeeMemory()) return'
+    expect(reading.split(guard)).toHaveLength(3)
+    expect(reading.replaceAll(guard, '')).not.toMatch(/\bif\s*\(|\breturn\b/)
 
     // The figures go when the screen goes: its `onUnmounted` callback releases the screen's handle
     // on the cast, and releasing it resets the figures.
