@@ -161,10 +161,21 @@ it('cancels when a reused composer gets another draft', async () => {
   expect(c.bridge.cancel).toHaveBeenCalledOnce()
   expect(c.draft.value).toBe('Other conversation')
 })
-it('cancels on unmount and when typing freezes', async () => {
+it('goes on when an approval comes, and its words join the draft', async () => {
   const c = composer()
   await click(c.m.q('voice-mic'))
+  await c.phase('listening')
   c.state.value = 'frozen'
+  await nextTick()
+  expect(c.bridge.cancel).not.toHaveBeenCalled()
+  await c.finish({ ok: true, text: 'and what I said' })
+  expect(c.draft.value).toBe('Keep my draft and what I said')
+  expect(c.send).not.toHaveBeenCalled()
+})
+it('cancels on unmount and when the box closes', async () => {
+  const c = composer()
+  await click(c.m.q('voice-mic'))
+  c.state.value = 'starting'
   await nextTick()
   expect(c.bridge.cancel).toHaveBeenCalledOnce()
   await c.finish({ ok: false, error: 'cancelled' })

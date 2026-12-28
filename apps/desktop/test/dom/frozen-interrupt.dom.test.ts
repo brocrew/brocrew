@@ -58,17 +58,17 @@ describe('a card is waiting on you, and you are allowed to stop the turn instead
 
   it('and so does Escape — the binding that was gated on `busy` alone', () => {
     const { m, interrupts } = pane()
-    expect(m.q('prompt-input').hasAttribute('disabled'), 'positive: still frozen').toBe(true)
+    expect(m.all('send-prompt'), 'positive: still frozen').toHaveLength(0)
     esc()
     expect(interrupts()).toBe(1)
   })
 
-  it('⚠️ 034 holds: the field is still locked and no send control exists', () => {
+  it('⚠️ 034 holds: words can be written, and nothing exists to send them', () => {
     // **The rule that must not regress.** 034 says a typed message must never become the answer to
     // a card — which is about the MESSAGE. Removing the stop button was never what enforced it, and
     // this asserts the enforcement is still where it always was.
     const { m } = pane({ draft: 'let me just say something instead' })
-    expect(m.q('prompt-input').hasAttribute('disabled')).toBe(true)
+    expect(m.q('prompt-input').hasAttribute('disabled')).toBe(false)
     expect(m.all('send-prompt')).toHaveLength(0)
     expect(m.all('queue-prompt')).toHaveLength(0)
     expect(m.all('interrupt-send-prompt')).toHaveLength(0)
@@ -115,9 +115,7 @@ describe('a card is waiting on you, and you are allowed to stop the turn instead
       record: record([asked, { type: 'status', state: 'waiting_permission' } as never]),
     })
     expect(m.all('user-input-card'), 'positive: the question really is on screen').toHaveLength(1)
-    expect(m.q('prompt-input').hasAttribute('disabled'), 'positive: frozen on a question').toBe(
-      true,
-    )
+    expect(m.all('send-prompt'), 'positive: frozen on a question').toHaveLength(0)
     m.q('interrupt-session').click()
     expect(interrupts()).toBe(1)
     esc()
