@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect
 import type { PermissionDecision, UserInputResponse } from '../../../shared/runtime-ipc'
 import type { AssistantConversation } from '../composables/useAssistantConversation'
 import { useDraggedPlace } from '../composables/useDraggedPlace'
+import { useEscapeClosesFirst } from '../composables/useEscapeClosesFirst'
 import { useHoldToSpeak } from '../composables/useHoldToSpeak'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
 import { joiningTheBox } from '../lib/drafts'
@@ -61,9 +62,9 @@ const { isHeld, press, release, endsAHold } = useHoldToSpeak({
   begin() {
     isEarly.value = false
     letBe()
-    void openUp().then(() => {
-      if (hearing.value?.ready && !box.value?.hearing.active) void box.value?.dictate()
-    })
+    // The keyboard stays where it is: the person may be in the middle of a sentence there.
+    isOpen.value = true
+    if (hearing.value?.ready && !hearing.value.active) void box.value?.dictate()
   },
   end() {
     // Let go before it listened: nothing was said yet.
@@ -136,10 +137,14 @@ const glow = computed(() => {
   return { '--inner': 1.09 + now! * 0.42, '--outer': 1.09 + slow * 0.86 }
 })
 
+/** Where the keyboard was before it came into the window. */
 let cameFrom: HTMLElement | null = null
+function keyboardComes({ relatedTarget }: FocusEvent): void {
+  if (!popup.value?.contains(relatedTarget as Node | null))
+    cameFrom = relatedTarget as HTMLElement | null
+}
 
 async function openUp(): Promise<void> {
-  if (!isOpen.value) cameFrom = document.activeElement as HTMLElement | null
   isOpen.value = true
   await nextTick()
   box.value?.focus()
@@ -150,15 +155,17 @@ function shutMicrophone(): void {
   if (look.value !== 'writing') box.value?.dropDictation()
 }
 
-async function close(event: MouseEvent | KeyboardEvent): Promise<void> {
+async function close(byMouse: boolean): Promise<void> {
+  const hadKeyboard = popup.value?.contains(document.activeElement)
   shutMicrophone()
   isOpen.value = false
   await nextTick()
-  if (cameFrom?.isConnected && cameFrom !== document.body && cameFrom.checkVisibility())
-    cameFrom.focus()
+  if (!hadKeyboard) return
+  if (cameFrom?.isConnected && cameFrom.checkVisibility()) cameFrom.focus()
   // A hand at the mouse needs no ring around the button.
-  else if (event.detail === 0) button.value?.focus()
+  else if (!byMouse) button.value?.focus()
 }
+useEscapeClosesFirst(isOpen, popup, () => void close(false))
 
 /** It comes out of its button, wherever that stands. */
 function fromItsButton(): void {
@@ -169,8 +176,13 @@ function fromItsButton(): void {
 
 watch(isMoving, (moving) => moving && release())
 /** The microphone in the window is held the same way; a short press there starts and stops. */
+const isMicrophone = (event: MouseEvent): boolean =>
+  (event.target as Element).closest('[data-cy="voice-mic"]') !== null
 function pressIn(event: PointerEvent): void {
-  if (!isHearing.value && (event.target as Element).closest('[data-cy="voice-mic"]')) press(event)
+  if (!isHearing.value && isMicrophone(event)) press(event)
+}
+function keepKeyboard(event: MouseEvent): void {
+  if (isMicrophone(event)) event.preventDefault()
 }
 function clickIn(event: MouseEvent): void {
   if (!endsAHold(event)) return
@@ -238,7 +250,7 @@ const chord = chordSaid(platformHere(), 'J')
       v-bind="grip"
       @pointerdown="press"
       @mousedown.prevent
-      @click="endsADrag($event) || endsAHold($event) || (isOpen ? close($event) : openUp())"
+      @click="endsADrag($event) || endsAHold($event) || (isOpen ? close($event.detail > 0) : openUp())"
     >
       <svg class="sign" viewBox="-28 -28 56 56" aria-hidden="true">
         <rect x="-3.6" y="-12.5" width="7.2" height="14.5" rx="3.6" />
@@ -255,8 +267,9 @@ const chord = chordSaid(platformHere(), 'J')
       aria-label="Assistant"
       data-cy="assistant"
       data-chat-theme="light"
-      @keydown.esc.stop.prevent="close"
+      @focusin="keyboardComes"
       @pointerdown="pressIn"
+      @mousedown="keepKeyboard"
       @click.capture="clickIn"
       @input="typed"
     >
@@ -266,7 +279,7 @@ const chord = chordSaid(platformHere(), 'J')
         aria-label="Close"
         title="Close (Esc)"
         data-cy="assistant-close"
-        @click="close"
+        @click="close($event.detail > 0)"
       >
         <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
       </button>

@@ -10,7 +10,7 @@ import { page, userEvent } from 'vitest/browser'
 import { messageBoxOnScreen } from '../../src/renderer/src/composables/useMessageBoxOnScreen'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
-import { META, mount, permission, windowCleanup, type Mounted } from './harness'
+import { META, mount, permission, visible, windowCleanup, type Mounted } from './harness'
 import { settleFrames as settle } from './settle-dom'
 
 const { default: RuntimeScreen } =
@@ -367,6 +367,43 @@ it('closes on Escape: the sheet under it stays, and so does an agent at work', a
   expect(useOverlays().overlay.value).toMatchObject({ kind: 'newAgent' })
   expect(runtime.interrupt).not.toHaveBeenCalled()
 })
+
+it('takes the first Escape from the page, and leaves it the second', async () => {
+  const { m } = await screen(1200, false)
+  const [hear] = runtime.onEvent.mock.lastCall as unknown as [(message: unknown) => void]
+  hear({ sessionId: HERE, ordinal: 40, at: 50, event: { type: 'status', state: 'working' } })
+  await openIt(m)
+  const pageBox = m.q('composer-band').querySelector<HTMLElement>('[data-cy="prompt-input"]')!
+  await userEvent.click(pageBox)
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => isOpen(m)).toBe(false)
+  expect(runtime.interrupt).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(pageBox)
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => runtime.interrupt.mock.calls.length).toBe(1)
+})
+
+it.each(['a sheet', 'the workspaces', 'a menu'])(
+  'leaves Escape to %s that opened in front of it',
+  async (what) => {
+    const { m } = await screen()
+    await openIt(m)
+    const press = { 'the workspaces': 'rail-workspace', 'a menu': 'conversation-more' }[what]
+    const isInFront = (): boolean =>
+      what === 'a sheet'
+        ? useOverlays().overlay.value !== null
+        : m.all(what === 'a menu' ? 'conversation-more-menu' : 'workspace-menu').some(visible)
+    if (press) await userEvent.click(m.q(press))
+    else useOverlays().open({ kind: 'newAgent' })
+    await expect.poll(isInFront).toBe(true)
+    await settle()
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(isInFront).toBe(false)
+    expect(isOpen(m)).toBe(true)
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => isOpen(m)).toBe(false)
+  },
+)
 
 it('is chosen and given back in the conversation’s own menu', async () => {
   const { m } = await screen()
