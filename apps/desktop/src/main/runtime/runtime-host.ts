@@ -2860,10 +2860,7 @@ export class RuntimeHost implements LiveHost {
         if (result.kind !== 'board-given') throw new WindowReadUnavailable()
         return result.given
       })
-      .catch((error: unknown) => {
-        if (windowReadWasBusy(error)) throw error
-        return undefined
-      })
+      .catch(() => undefined)
     if (given === undefined) return onMain()
     const waits = await this.prepareWorkWaits([
       sessionId,
@@ -3301,7 +3298,7 @@ export class RuntimeHost implements LiveHost {
     theExchangeShownWith: (piece) => this.serviceStarts.theExchangeShownWith(piece),
     theIdsItStandsFor: (sessionId) => this.deliveryAndWindow.theIdsItStandsFor(sessionId),
     openWorkGivenBy: (givers) => this.openWorkGivenBy(givers),
-    openWorkOfEach: (conversations) => this.openWorkOfEach(conversations),
+    openWorkOfEach: (conversations, onBusy) => this.openWorkOfEach(conversations, onBusy),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     theResetItWaitsFor: (provider, account) => this.limitHold.theResetItWaitsFor(provider, account),
     theWorldMoved: (what) => this.theWorldMoved(what),
@@ -3641,14 +3638,17 @@ export class RuntimeHost implements LiveHost {
    * a window worker it is folded there, and comes back without briefs (reading one throws, as an
    * incident read's does); without one, here and at once.
    */
-  openWorkGivenBy(givers: readonly string[]): readonly PieceRow[] | Promise<readonly PieceRow[]> {
+  openWorkGivenBy(
+    givers: readonly string[],
+    onBusy?: 'throw',
+  ): readonly PieceRow[] | Promise<readonly PieceRow[]> {
     const here = () =>
       givers.flatMap((giver) => this.deps.store.piecesGivenBy(giver, undefined, 'open'))
     if (this.deps.windowReader === undefined || givers.length === 0) return here()
     return this.givenWorkInReader(givers)
       .then((fact) => withoutBrief(readWindowFact(fact)))
       .catch((error: unknown) => {
-        if (windowReadWasBusy(error)) throw error
+        if (onBusy === 'throw' && windowReadWasBusy(error)) throw error
         return here()
       })
   }
@@ -3667,10 +3667,7 @@ export class RuntimeHost implements LiveHost {
     const fact =
       ids.length === 0
         ? null
-        : await this.givenWorkInReader(ids).catch((error: unknown) => {
-            if (windowReadWasBusy(error)) throw error
-            return null
-          })
+        : await this.givenWorkInReader(ids).catch(() => null)
     return (unread) => {
       const given = fact === null ? null : withoutBrief(readWindowFact(fact, unread))
       const workOut = oncePerAnswer((id) =>
@@ -3688,9 +3685,9 @@ export class RuntimeHost implements LiveHost {
    * What each of `conversations` gave that is still open, as a wait read takes it: one read of
    * every id each stands for, in the window worker when there is one.
    */
-  async openWorkOfEach(conversations: readonly string[]): Promise<WorkOutOf> {
+  async openWorkOfEach(conversations: readonly string[], onBusy?: 'throw'): Promise<WorkOutOf> {
     const ids = (id: string) => this.deliveryAndWindow.theIdsItStandsFor(id)
-    const given = await this.openWorkGivenBy([...new Set(conversations.flatMap(ids))])
+    const given = await this.openWorkGivenBy([...new Set(conversations.flatMap(ids))], onBusy)
     return (id) => openGivenWork(ids(id), (one) => given.filter((piece) => piece.giver === one))
   }
 
