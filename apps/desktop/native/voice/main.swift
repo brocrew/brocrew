@@ -12,8 +12,9 @@ final class LocalVoice {
     private var ended = false
     private var finalLimit: DispatchWorkItem?
     private var transcript = Transcript()
+    private var toldSoFar = ""
 
-    private func emit(_ object: [String: String]) {
+    private func emit(_ object: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: object),
               data.count <= 16384 else { exit(1) }
         FileHandle.standardOutput.write(data)
@@ -37,6 +38,14 @@ final class LocalVoice {
                 text.utf8.count <= 8192 { emit(["text": text]) }
         else { emit(["error": "empty"]) }
         exit(0)
+    }
+
+    /// All the words so far, whenever they changed.
+    private func tellSoFar() {
+        let text = transcript.text
+        guard listening, text != toldSoFar, text.utf8.count <= 8192 else { return }
+        toldSoFar = text
+        emit(["heard": text])
     }
 
     /// Ends with the words heard so far, or with `error` when nothing was heard.
@@ -82,6 +91,7 @@ final class LocalVoice {
                         from: segments.first?.timestamp ?? 0,
                         to: segments.last.map { $0.timestamp + $0.duration } ?? 0,
                         closesUtterance: result.isFinal || result.speechRecognitionMetadata != nil)
+                    self.tellSoFar()
                 }
                 if let result, result.isFinal {
                     self.finish(text: self.transcript.text)
@@ -101,8 +111,15 @@ final class LocalVoice {
         let input = audio.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { finish(error: "audio"); return }
+        var loudness = Loudness()
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
             request.append(buffer)
+            guard let samples = buffer.floatChannelData?[0],
+                  let level = loudness.hear(
+                    UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength)),
+                    rate: format.sampleRate)
+            else { return }
+            DispatchQueue.main.async { if self.listening { self.emit(["level": level]) } }
         }
         tapped = true
         do {

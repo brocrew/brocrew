@@ -86,6 +86,8 @@ describe('the native pipe', () => {
     })
     frame({ state: 'permission' })
     frame({ state: 'listening' })
+    frame({ level: 0.4 })
+    frame({ heard: 'Purple' })
     session.stop()
     expect(child.stdin.read().toString()).toBe('stop\n')
     frame({ state: 'transcribing' })
@@ -94,11 +96,30 @@ describe('the native pipe', () => {
     expect(settled).toBe(false)
     child.emit('close', 0)
     expect(await session.result).toEqual({ ok: true, text: 'Purple robot.' })
-    expect(states.mock.calls.map(([phase]) => phase)).toEqual([
-      'permission',
-      'listening',
-      'transcribing',
+    expect(states.mock.calls.map(([news]) => news)).toEqual([
+      { phase: 'permission' },
+      { phase: 'listening' },
+      { phase: 'listening', level: 0.4 },
+      { phase: 'listening', heard: 'Purple' },
+      { phase: 'transcribing' },
     ])
+  })
+  it('lets a long recording tell how loud it is for as long as it lasts', async () => {
+    const { child, session, frame, states } = fakeChild()
+    frame({ state: 'listening' })
+    for (let i = 0; i < 6_000; i++) frame({ level: 0.5 })
+    frame({ text: 'Purple robot.' })
+    child.emit('close', 0)
+    expect(await session.result).toEqual({ ok: true, text: 'Purple robot.' })
+    expect(states).toHaveBeenCalledTimes(6_001)
+  })
+  it.each([{ level: 0.4 }, { heard: 'Purple' }])('takes no %o before it listens', async (early) => {
+    const { child, session, frame, states } = fakeChild()
+    frame({ state: 'permission' })
+    frame(early)
+    child.emit('close', null)
+    expect(await session.result).toEqual({ ok: false, error: 'protocol' })
+    expect(states).toHaveBeenCalledExactlyOnceWith({ phase: 'permission' })
   })
   it.each(['microphone', 'speech', 'local', 'dictation', 'empty', 'recognition'] as const)(
     'keeps %s refusal plain',
@@ -193,8 +214,8 @@ process.stdin.once('data', () => { process.stdout.write('{"state":"transcribing"
   try {
     session = runVoiceHelper(
       binary,
-      (state) => {
-        if (state === 'listening') session.stop()
+      ({ phase }) => {
+        if (phase === 'listening') session.stop()
       },
       () => spawn(process.execPath, [binary], { stdio: ['pipe', 'pipe', 'pipe'] }),
     )

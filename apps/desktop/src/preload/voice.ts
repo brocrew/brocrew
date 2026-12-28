@@ -30,7 +30,12 @@ export function voiceBridge(
         if (!value || typeof value !== 'object') return
         const item = value as Record<string, unknown>
         if (isVoiceId(item.id) && isVoicePhase(item.phase))
-          listener({ id: item.id, phase: item.phase })
+          listener({
+            id: item.id,
+            phase: item.phase,
+            ...(typeof item.level === 'number' && { level: item.level }),
+            ...(typeof item.heard === 'string' && { heard: item.heard }),
+          })
       }
       ipc.on(VOICE_CHANNELS.state, receive)
       return () => {

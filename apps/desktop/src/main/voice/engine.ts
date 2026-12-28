@@ -5,6 +5,7 @@ import {
   type VoiceError,
   type VoicePhase,
   type VoiceResult,
+  type VoiceState,
 } from '../../shared/voice'
 
 export interface VoiceSession {
@@ -12,12 +13,20 @@ export interface VoiceSession {
   stop(): void
   cancel(): void
 }
-export type VoiceEngine = (state: (phase: VoicePhase) => void) => VoiceSession
+/** What one recording tells as it goes. */
+export type VoiceNews = Omit<VoiceState, 'id'>
+export type VoiceEngine = (state: (news: VoiceNews) => void) => VoiceSession
 
-/** The child pipe carries bounded status and final text, never framework diagnostics. */
+/** The most one message of the helper, or all of its diagnostics, may hold. */
+const MOST = 32_768
+
+/**
+ * The child pipe carries status, how loud the voice is, the words so far and the final text, never
+ * framework diagnostics.
+ */
 export function runVoiceHelper(
   binary: string,
-  state: (phase: VoicePhase) => void,
+  state: (news: VoiceNews) => void,
   launch: (binary: string) => ChildProcessWithoutNullStreams = (binary) =>
     spawn(binary, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }),
 ): VoiceSession {
@@ -29,7 +38,7 @@ export function runVoiceHelper(
   let phase: VoicePhase = 'permission'
   let announced = false
   let stopRequested = false
-  let bytes = 0
+  let diagnostics = 0
   let buffer = ''
   let deadline: ReturnType<typeof setTimeout>
   let reap: ReturnType<typeof setTimeout> | undefined
@@ -55,17 +64,12 @@ export function runVoiceHelper(
   bound(120_000)
   child.stdin.on('error', () => fail('protocol'))
   child.stderr.on('data', (chunk: Buffer) => {
-    bytes += chunk.length
-    if (bytes > 32_768) fail('protocol')
+    diagnostics += chunk.length
+    if (diagnostics > MOST) fail('protocol')
   })
   child.stdout.setEncoding('utf8')
   child.stdout.on('data', (chunk: string) => {
     if (terminal) return
-    bytes += Buffer.byteLength(chunk)
-    if (bytes > 32_768) {
-      fail('protocol')
-      return
-    }
     buffer += chunk
     while (buffer.includes('\n') && !terminal) {
       const at = buffer.indexOf('\n')
@@ -94,7 +98,20 @@ export function runVoiceHelper(
           // Listening lasts until the person stops or cancels; only waits on the system are bounded.
           if (next === 'listening') clearTimeout(deadline)
           else bound(next === 'permission' ? 120_000 : 15_000)
-          state(next)
+          state({ phase })
+        } else if (
+          phase === 'listening' &&
+          typeof value.level === 'number' &&
+          value.level >= 0 &&
+          value.level <= 1
+        ) {
+          state({ phase, level: value.level })
+        } else if (
+          phase === 'listening' &&
+          typeof value.heard === 'string' &&
+          value.heard.length <= 8_192
+        ) {
+          state({ phase, heard: value.heard })
         } else if (
           typeof value.text === 'string' &&
           value.text.length <= 8_192 &&
@@ -115,6 +132,7 @@ export function runVoiceHelper(
         fail('protocol')
       }
     }
+    if (buffer.length > MOST) fail('protocol')
   })
   child.once('error', () => {
     if (answer?.ok !== true) answer = { ok: false, error: 'unavailable' }
