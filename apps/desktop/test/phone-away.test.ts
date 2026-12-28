@@ -352,6 +352,27 @@ withBrowser(
 )
 
 withBrowser(
+  'a phone whose first link is lost while the computer falls asleep links once that is awake',
+  async () => {
+    const mac = await aMacWithOneApproval(60_000)
+    const browser = await aBrowser()
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    mac.access.endLinks()
+    await page.goto(mac.access.scanUrl)
+    await page.getByText('Not connected. Trying again…').waitFor()
+    let attempts = 0
+    page.on('websocket', () => (attempts += 1))
+    await expect.poll(() => attempts, { timeout: 5_000 }).toBeGreaterThanOrEqual(1)
+    expect(await page.getByText('scan the QR code again').count()).toBe(0)
+    mac.access.wake()
+    await page
+      .getByTitle('Computer · Connected', { exact: true })
+      .waitFor({ state: 'attached', timeout: 8_000 })
+  },
+  30_000,
+)
+
+withBrowser(
   'a press held across a restart is refused and the card asked again stays waiting',
   async () => {
     const mac = await aMacWithOneApproval(60_000)
