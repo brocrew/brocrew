@@ -12,11 +12,13 @@ import type {
   ModelList,
   WhatAPickBecame,
 } from '../../../shared/model-choice-contracts'
+import { onAServer } from '@brobot2/shared'
 import { shallowRef } from 'vue'
 import type { EffortChoice, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 import {
+  judgeAgainstTheList,
   sameModel,
   theEffortLadder,
   theEffortWhenNoneIsNamed,
@@ -68,7 +70,11 @@ type HeldList =
       readonly state: 'answered'
       readonly list: ModelList
       readonly connections?: ProviderLaunchChoices['connections']
-      readonly refreshing?: boolean
+      /**
+       * Read again, with what is held in doubt until the answer: all of it, or only the connections
+       * on a sign-in.
+       */
+      readonly refreshing?: boolean | 'sign-ins'
       readonly why?: string
     }
   | { readonly state: 'unread'; readonly why: string }
@@ -82,12 +88,23 @@ export interface ModelLists {
     connectionId?: string,
   ): ProviderLaunchChoices | null
   readiness(provider: Provider, profileId?: string, connectionId?: string): ProviderReadiness
+  /**
+   * Whether a changed sign-in leaves a connection in doubt until it is read. Its own list says so
+   * where it is held; else the one shown, for `shownFor`, or the one read with none named.
+   */
+  isBeingChecked(
+    provider: Provider,
+    profileId: string | undefined,
+    connectionId: string,
+    shownFor: string | undefined,
+  ): boolean
   resolve(input: ResolveProviderLaunchInput): Promise<ResolvedProviderLaunch>
   /**
    * Read one list. ⚑ Joins a read already out, and never re-asks a list the provider answered.
    * `once` (a screen warming up) re-asks nothing already held; without it (a person opening the
-   * picker) a failed list is asked again. `afresh` asks this one again whatever is held, and
-   * `quiet` shows and judges by the answer held until the new one is here.
+   * picker) a failed list is asked again. `afresh` asks this one again whatever is held. What is
+   * known stays usable until the new answer; only what is not ready is being checked until then,
+   * unless asked `quiet`.
    */
   read(
     provider: Provider,
@@ -105,17 +122,32 @@ export interface ModelLists {
    * not, and a failed re-read keeps the answer it had. With a provider named, what moved may be its
    * connections: a list without the provider's own models is read again for those it can offer, and
    * the provider is asked for its models once more. So is one still being read, which may bring what
-   * was true before the move.
+   * was true before the move. What is held stays usable until the answer.
+   *
+   * With `leavingServers`, a server's own list is read only where `forget` put it in doubt: a
+   * sign-in here is not its own, and asking it can take long. A list on a server is never waited for.
    */
-  reread(provider?: Provider): Promise<void>
+  reread(provider?: Provider, options?: { readonly leavingServers?: boolean }): Promise<void>
   /**
    * Retire outstanding catalogue reads after a credential gesture. A forced reread can retain
    * successful rows for display while launch readiness waits for the current account's answer.
+   * What `changed` is every profile's: the `connections`, or the provider's sign-ins alone, where
+   * what is on a saved key or a server stays usable.
    */
   forget(
     profileId: string,
-    options?: { readonly retainAnswered?: boolean; readonly provider?: Provider },
+    options?: {
+      readonly retainAnswered?: boolean
+      readonly provider?: Provider
+      readonly changed?: 'sign-ins' | 'connections'
+    },
   ): void
+  /**
+   * A person's pick became the last one: the lists of its connection start on it at once, where they
+   * hold it, and the list read with none named moves to that connection. A read under way that can
+   * be from before does not take it back.
+   */
+  picked(pick: PickedModel): void
   /** ⚑ Add a model to a provider's list by hand — `null`, or the door's words. */
   add(provider: Provider, model: string): Promise<string | null>
   /** ⚑ Take a hand-added model off a provider's list — `null`, or the door's words. */
@@ -138,6 +170,8 @@ export function createModelLists(
   /** Whether a connection is one of its provider's built-in ones, which share one catalogue. */
   isBuiltIn: (provider: Provider, connectionId: string) => boolean,
   signInOf: SignInFacts = ownSignInFacts(),
+  /** Whether a connection runs on the program's own sign-in here; undefined until known. */
+  signsIn: (provider: Provider, connectionId: string) => boolean | undefined = () => undefined,
 ): ModelLists {
   const lists = shallowRef<Readonly<Record<string, HeldList>>>({})
   /** What each read supplied, and the sign-in ticket it was asked under. */
@@ -151,6 +185,8 @@ export function createModelLists(
   >()
   const asked = new Map<string, ProviderModelReadInput>()
   const inFlight = new Map<string, Promise<void>>()
+  /** Where a pick moved a list read with no connection named, until an answer says the same. */
+  const movedTo = new Map<string, string>()
   // A sign-in change invalidates outstanding reads for the affected connection.
   const tickets = new Map<string, number>()
 
@@ -167,6 +203,28 @@ export function createModelLists(
     const own =
       connectionId === undefined || isBuiltIn(provider, connectionId) ? undefined : connectionId
     return own === undefined ? provider : JSON.stringify([provider, own])
+  }
+
+  /** Whether a connection is a server, as any list that names it says. */
+  function isAServer(connectionId: string | undefined): boolean {
+    return Object.values(lists.value).some(
+      (held) =>
+        held.state === 'answered' &&
+        onAServer(held.connections?.find(({ id }) => id === connectionId)),
+    )
+  }
+
+  /** Whether a changed sign-in leaves this connection in doubt until the held list is read again. */
+  function isInDoubt(
+    provider: Provider,
+    held: HeldList | null,
+    connectionId: string | undefined,
+  ): boolean {
+    return (
+      held?.state === 'answered' &&
+      held.refreshing === 'sign-ins' &&
+      (connectionId === undefined || signsIn(provider, connectionId) !== false)
+    )
   }
 
   function put(key: string, next: HeldList): void {
@@ -204,8 +262,15 @@ export function createModelLists(
     // Keep the last answer visible while its replacement is pending.
     const previous = lists.value[slot]
     if (previous?.state !== 'answered') put(slot, { state: 'asking' })
-    else if (!quiet) lists.value = { ...lists.value, [slot]: { ...previous, refreshing: true } }
+    else if (!quiet) {
+      const now = standingNow(provider, profileId, previous.list, connectionId)
+      if (now === null || previous.why !== undefined) put(slot, { ...previous, refreshing: true })
+      else if (now.ready === false)
+        put(slot, { ...previous, refreshing: previous.refreshing || 'sign-ins' })
+    }
     const read = async (): Promise<void> => {
+      const before = lists.value[slot]
+      const pickBefore = before?.state === 'answered' ? before.list.lastPicked : null
       try {
         const resolved = await bridge().providerLaunchChoices({
           provider,
@@ -213,7 +278,16 @@ export function createModelLists(
           ...(connectionId === undefined ? {} : { connectionId }),
         })
         if (ours()) {
-          const { list, connections, ...facts } = resolved
+          const expected = movedTo.get(key)
+          movedTo.delete(key)
+          // Can be from before the pick that moved this list: asked once more, then taken as it is.
+          if (expected !== undefined && resolved.defaultConnectionId !== expected)
+            return await read()
+          const { connections, ...facts } = resolved
+          const now = lists.value[slot]
+          const pickNow = now?.state === 'answered' ? now.list.lastPicked : pickBefore
+          const list =
+            pickNow === pickBefore ? resolved.list : { ...resolved.list, lastPicked: pickNow }
           const answeredRoute = connectionId ?? resolved.defaultConnectionId
           const answeredAuth =
             connectionId === undefined
@@ -295,7 +369,7 @@ export function createModelLists(
   ): Promise<void> {
     const key = keyOf(provider, profileId, connectionId)
     await inFlight.get(key)
-    if (asked.has(key)) await ask(provider, profileId, connectionId)
+    if (asked.has(key)) await ask(provider, profileId, connectionId, true)
   }
 
   /** ⚑ Every held list of one provider, read again — hand-added models are per provider. */
@@ -317,7 +391,8 @@ export function createModelLists(
       if (
         held === undefined ||
         held.state === 'asking' ||
-        (held.state === 'answered' && held.refreshing)
+        (held.state === 'answered' && held.refreshing === true) ||
+        isInDoubt(provider, held, connectionId ?? choices.get(key)?.connectionId)
       )
         return { state: 'pending' }
       if (held.state === 'unread' || held.why !== undefined)
@@ -326,28 +401,43 @@ export function createModelLists(
       if (now === null) return { state: 'settled', ready: null, reason: null }
       return { state: 'settled', ready: now.ready, reason: now.reason ?? null }
     },
+    isBeingChecked(provider, profileId, connectionId, shownFor) {
+      const own = heldFor(provider, profileId, connectionId)
+      const read =
+        own?.state === 'answered'
+          ? [own]
+          : [heldFor(provider, profileId, shownFor), heldFor(provider, profileId)]
+      return read.some((held) => isInDoubt(provider, held, connectionId))
+    },
     resolve(input) {
       return bridge().resolveProviderLaunch(input)
     },
     choices(provider, profileId, connectionId) {
       const held = heldFor(provider, profileId, connectionId)
-      const facts =
-        held?.state === 'answered' && !held.refreshing
-          ? standingNow(provider, profileId, held.list, connectionId)
-          : null
-      return facts === null
-        ? null
-        : {
-            ...facts,
-            ...(held?.state === 'answered' && held.connections !== undefined
-              ? { connections: held.connections }
-              : {}),
-          }
+      if (held?.state !== 'answered' || held.refreshing === true) return null
+      const facts = standingNow(provider, profileId, held.list, connectionId)
+      if (facts === null) return null
+      return {
+        ...facts,
+        ...(isInDoubt(provider, held, connectionId ?? facts.defaultConnectionId)
+          ? { ready: null, reason: undefined }
+          : {}),
+        ...(held.connections === undefined ? {} : { connections: held.connections }),
+      }
     },
     read(provider, profileId, options) {
       const connectionId = options?.connectionId
       const key = keyOf(provider, profileId, connectionId)
       const running = inFlight.get(key)
+      const held = heldFor(provider, profileId, connectionId)
+      // What is known is enough, though it is being read again.
+      if (
+        options?.once === true &&
+        options.afresh !== true &&
+        held?.state === 'answered' &&
+        held.refreshing !== true
+      )
+        return Promise.resolve()
       if (running !== undefined) return running
       if (options?.afresh === true) return ask(provider, profileId, connectionId, options.quiet)
       const now = heldFor(provider, profileId, connectionId)
@@ -361,12 +451,19 @@ export function createModelLists(
       if (options?.once === true && now !== null) return Promise.resolve()
       return ask(provider, profileId, connectionId)
     },
-    async reread(provider) {
+    async reread(provider, options) {
       await Promise.all(
         [...asked.values()]
           .filter((parts) => {
             if (provider !== undefined && parts.provider !== provider) return false
             const held = heldFor(parts.provider, parts.profileId, parts.connectionId)
+            if (
+              options?.leavingServers &&
+              held?.state === 'answered' &&
+              !held.refreshing &&
+              isAServer(parts.connectionId)
+            )
+              return false
             return held?.state === 'asking'
               ? provider !== undefined || held.refreshing === true
               : held?.state === 'answered' &&
@@ -374,29 +471,38 @@ export function createModelLists(
                     (held.why === undefined &&
                       (provider !== undefined || held.list.notAsked === null)))
           })
-          .map(({ provider, profileId, connectionId }) =>
-            askAfresh(provider, profileId, connectionId),
-          ),
+          .map((parts) => {
+            const { provider, profileId, connectionId } = parts
+            const going = askAfresh(provider, profileId, connectionId)
+            const route =
+              connectionId ?? choices.get(keyOf(provider, profileId, connectionId))?.connectionId
+            return isAServer(route) ? undefined : going
+          }),
       )
     },
     forget(profileId, options) {
+      const reached = [...asked].filter(
+        ([, parts]) =>
+          (options?.provider === undefined || options.provider === parts.provider) &&
+          !(options?.changed === 'sign-ins' && isAServer(parts.connectionId)),
+      )
       for (const scope of new Set(
-        [...asked.values()]
-          .filter((parts) => options?.provider === undefined || options.provider === parts.provider)
-          .map((parts) => catalogueKey(parts.provider, parts.connectionId)),
+        reached.map(([, parts]) => catalogueKey(parts.provider, parts.connectionId)),
       )) {
         tickets.set(scope, (tickets.get(scope) ?? 0) + 1)
       }
-      for (const [key, parts] of asked)
-        if (options?.provider === undefined || options.provider === parts.provider)
-          inFlight.delete(key)
+      for (const [key] of reached) inFlight.delete(key)
       const next = { ...lists.value }
-      for (const [key, parts] of asked) {
-        if (options?.provider !== undefined && options.provider !== parts.provider) continue
+      for (const [key, parts] of reached) {
         const slot = key
         const held = next[slot]
+        if (options?.changed !== undefined && held?.state === 'answered') {
+          const all = options.changed === 'connections' || held.refreshing === true
+          next[slot] = { ...held, refreshing: all || 'sign-ins' }
+          continue
+        }
         if (profileOf(parts.profileId) !== profileId && held?.state !== 'asking') {
-          if (held?.state === 'answered' && held.refreshing)
+          if (held?.state === 'answered' && held.refreshing === true)
             next[slot] = { ...held, refreshing: false }
           continue
         }
@@ -416,6 +522,46 @@ export function createModelLists(
         asked.delete(key)
       }
       lists.value = next
+    },
+    picked(pick) {
+      const { provider, connectionId, model, effort } = pick
+      if (connectionId === undefined) return
+      const lastPicked = { model, effort }
+      const next = { ...lists.value }
+      const on = [...asked].filter(([, parts]) => parts.provider === provider)
+      for (const [key, parts] of on) {
+        const held = next[key]
+        if (
+          (parts.connectionId ?? choices.get(key)?.connectionId) === connectionId &&
+          held?.state === 'answered' &&
+          judgeAgainstTheList(held.list.models, lastPicked) === null
+        )
+          next[key] = { ...held, list: { ...held.list, lastPicked } }
+      }
+      for (const [key, parts] of on) {
+        const held = next[key]
+        if (parts.connectionId !== undefined || held?.state !== 'answered') continue
+        if (choices.get(key)?.connectionId === connectionId) continue
+        movedTo.set(key, connectionId)
+        const named = keyOf(provider, parts.profileId, connectionId)
+        const there = next[named]
+        const supplied = choices.get(named)
+        if (there?.state === 'answered' && supplied !== undefined) {
+          next[key] = there
+          choices.set(key, supplied)
+        } else {
+          // Its models are not known here: nothing is started on it until they are read.
+          next[key] = { ...held, refreshing: true }
+          choices.delete(key)
+        }
+      }
+      lists.value = next
+      // A list that waits for an answer has one on its way.
+      for (const [key, { profileId }] of on) {
+        const held = next[key]
+        if (movedTo.has(key) && held?.state === 'answered' && held.refreshing && !inFlight.has(key))
+          void ask(provider, profileId, undefined, true)
+      }
     },
     async add(provider, model) {
       try {
@@ -565,11 +711,13 @@ export function theFormSends(
  *
  * ⚑ **D-048 · it answers what the pick became** — `undefined` where nothing answered.
  */
-export function pickInAConversation(
+export async function pickInAConversation(
   store: Pick<SessionStore, 'setSessionSetting'>,
   sessionId: string,
   pick: PickedModel,
   refusals: 'record' | 'throw' = 'record',
+  /** Told of a pick that became the last one, so that the next conversation starts on it. */
+  lists?: Pick<ModelLists, 'picked'>,
 ): Promise<WhatAPickBecame | null | undefined> {
   const body = {
     kind: 'model',
@@ -578,10 +726,11 @@ export function pickInAConversation(
     ...(pick.connectionId === undefined ? {} : { connectionId: pick.connectionId }),
   } as const
   // 'throw' asks the store to throw this call's refusal; 'record' leaves it on the record.
-  return refusals === 'throw'
+  const became = await (refusals === 'throw'
     ? store.setSessionSetting(sessionId, body, 'throw')
-    : store.setSessionSetting(sessionId, body)
+    : store.setSessionSetting(sessionId, body))
+  if (became?.theLastPick === true) lists?.picked(pick)
+  return became
 }
-
 /** What a person's pick in a conversation changed: this conversation, and nothing else of the agent. */
 export const WHAT_A_PICK_CHANGED = 'This conversation only.'
