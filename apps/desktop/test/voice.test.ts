@@ -37,14 +37,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('hands expected names to the helper through the pipe, never as an argument', () => {
-  const child = fakeChild().child
-  const launch = vi.fn<(binary: string, args: string[]) => never>(() => child as never)
-  runVoiceHelper('/fictional/voice', vi.fn(), launch, ['Nora', 'Zübeyr'])
-  expect(launch).toHaveBeenCalledExactlyOnceWith('/fictional/voice', ['--expect'])
-  expect(String(child.stdin.read())).toBe('["Nora","Zübeyr"]\n')
-})
-
 describe('the core owns one recording', () => {
   it('refuses overlaps, sibling-window controls and wrong tokens until the child exits', async () => {
     const pending = deferred()

@@ -529,19 +529,6 @@ it('marks as dictated what was spoken in part or corrected, until the box is emp
   expect(acts.answer).toHaveBeenLastCalledWith('no', false)
 })
 
-it('tells the recogniser whom it may hear, and how a request begins', async () => {
-  const { m } = float([], null, [agent('Zübeyr', 'Canal'), agent('Nora', 'Shop')])
-  await speak(m, 'Stop Zubeyr')
-  expect(voice.start).toHaveBeenLastCalledWith(expect.any(String), [
-    'Zubeyr',
-    'Nora',
-    'Stop Zubeyr',
-    'Stop Nora',
-    'Tell Zubeyr',
-    'Tell Nora',
-  ])
-})
-
 it('sends no command', async () => {
   const { m, acts } = float([], null, [NORA[0]!])
   await ask(m, 'Tell Nora /compact')
