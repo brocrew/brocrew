@@ -53,7 +53,7 @@ export async function startPrivateSpeech(
       registerAdminRoutes(app, {
         store,
         memory,
-        memoryGb: engine.memoryGb,
+        needs: engine.memory,
         letGo: running.stop,
         transcribe: transcriber(running, scratch),
         version: manifest.version,

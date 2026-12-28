@@ -10,8 +10,8 @@ export interface Engine {
   /** Names its folder. A changed engine gets a new id, so the old one stays until the new one is checked. */
   id: string
   files: readonly [model: EngineFile, sound: EngineFile]
-  /** The least memory a computer needs, in GB as it is sold. */
-  memoryGb: number
+  /** A computer's memory in GB as it is sold: with less than `least` it can't run, below `easy` it is tight. */
+  memory: { least: number; easy: number }
 }
 
 /** Our own release, never replaced or deleted: older versions of this plugin still point at it. */
@@ -35,5 +35,5 @@ export const FIHRIA: Engine = {
       sha256: '63be5803069b43c290e03b78833e81c2343c75cde5969c6370b826a3341fd65a',
     },
   ],
-  memoryGb: 16,
+  memory: { least: 8, easy: 16 },
 }

@@ -71,6 +71,10 @@
         "mime": "text/css"
       },
       {
+        "path": "ui/settings.css",
+        "mime": "text/css"
+      },
+      {
         "path": "ui/rpc.js",
         "mime": "text/javascript"
       },

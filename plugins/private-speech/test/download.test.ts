@@ -93,7 +93,7 @@ describe('the download', () => {
     let free = 1000
     const one = await plugin({ engine, freeBytes: () => free })
     await one.act('download')
-    await one.until('no-room')
+    expect(await one.until('no-room')).toEqual({ state: 'no-room', missing: 4e8, total: 500_000 })
     expect(asked).toEqual([])
     free = 1e12
     await one.act('download')
@@ -102,10 +102,17 @@ describe('the download', () => {
 
   it('is not offered on a computer with too little memory', async () => {
     const { engine, asked } = await downloadServer()
-    const one = await plugin({ engine, memory: 8 * 2 ** 30 })
-    expect((await one.view()).memory).toEqual({ needed: 16, here: 8 })
+    const one = await plugin({ engine, memory: 4 * 2 ** 30 })
+    expect((await one.view()).memory).toEqual({ enough: false, needed: 8, here: 4 })
     expect((await one.act('download')).status).toBe(400)
     expect(asked).toEqual([])
+  })
+
+  it('is offered with a word of warning where memory is short', async () => {
+    const { engine } = await downloadServer()
+    const one = await plugin({ engine, memory: 12 * 2 ** 30 })
+    expect((await one.view()).memory).toEqual({ enough: true, needed: 8, here: 12 })
+    expect((await one.act('download')).status).toBe(200)
   })
 
   it('deletes everything, a half download too', async () => {

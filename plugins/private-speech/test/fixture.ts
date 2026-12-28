@@ -60,7 +60,11 @@ export async function downloadServer() {
     bytes: files[name].length,
     sha256: sha256(files[name]),
   })
-  const engine: Engine = { id: 'made-up', files: [file('model'), file('sound')], memoryGb: 16 }
+  const engine: Engine = {
+    id: 'made-up',
+    files: [file('model'), file('sound')],
+    memory: { least: 8, easy: 16 },
+  }
   return { engine, asked, faults, close: () => server.closeAllConnections() }
 }
 

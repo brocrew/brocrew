@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Private Speech</title>
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="settings.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Private Speech</h1>
+      <p id="status" role="status" aria-busy="true">Loading…</p>
+      <div id="settings" data-settings-content hidden>
+        <p>Recordings become text on this computer and never leave it.</p>
+        <section aria-labelledby="speech-heading">
+          <h2 id="speech-heading">Speech to text</h2>
+          <div id="says" role="status"></div>
+          <progress id="bar" aria-labelledby="speech-heading" hidden></progress>
+          <div class="controls" id="buttons"></div>
+        </section>
+      </div>
+    </main>
+    <script src="settings-load-state.js"></script>
+    <script src="rpc.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

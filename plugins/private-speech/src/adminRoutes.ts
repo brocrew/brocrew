@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import type { Express } from 'express'
 import type { engineStore } from './download.js'
+import type { Engine } from './engine.js'
 import { Unreadable } from './recording.js'
 import type { transcriber } from './transcriber.js'
 
@@ -12,27 +13,32 @@ export function registerAdminRoutes(
   {
     store,
     memory,
-    memoryGb,
+    needs,
     letGo,
     transcribe,
     version,
   }: {
     store: ReturnType<typeof engineStore>
     memory: number
-    memoryGb: number
+    needs: Engine['memory']
     /** Ends the engine's program, so that its files can be deleted. */
     letGo: () => Promise<void>
     transcribe: ReturnType<typeof transcriber>
     version: string
   },
 ) {
-  const tooSmall = !enough(memory, memoryGb)
+  const tooSmall = !enough(memory, needs.least)
+  const tight = !enough(memory, needs.easy)
   app.get('/healthz', (_req, res) => res.json({ ok: true, version }))
   app.get('/v1/configuration', (_req, res) =>
     res.json({
       speech: { ...store.state(), total: store.total },
-      // The page says how much memory it takes and how much there is.
-      ...(tooSmall && { memory: { needed: memoryGb, here: Math.round(memory / 2 ** 30) } }),
+      // Without a graphics chip to work on, the engine takes more.
+      uses: process.platform === 'darwin' ? 3 : 4.5,
+      // Said only where memory is short.
+      ...(tight && {
+        memory: { enough: !tooSmall, needed: needs.least, here: Math.round(memory / 2 ** 30) },
+      }),
     }),
   )
   app.post('/v1/configuration', async (req, res) => {

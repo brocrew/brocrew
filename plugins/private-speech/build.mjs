@@ -9,7 +9,7 @@ import {
 } from '../shared/package-archive.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
-const supportFiles = ['base.css', 'rpc.js', 'settings-load-state.js']
+const supportFiles = ['base.css', 'settings.css', 'rpc.js', 'settings-load-state.js']
 
 function copyNotices(destination, packages) {
   fs.mkdirSync(destination)

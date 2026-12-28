@@ -1,0 +1,11 @@
+/* As the app's own progress bar, which shows an installation the same way. */
+progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-block: 8px;
+  accent-color: light-dark(#2852ad, #9cb4ff);
+}
+.controls:not(:empty) {
+  margin-top: 10px;
+}

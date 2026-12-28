@@ -7,7 +7,9 @@ import type { Engine, EngineFile } from './engine.js'
 
 /** What the settings page shows of an engine. Bytes are of the whole engine. */
 export type EngineState =
-  | { state: 'none' | 'ready' | 'damaged' | 'no-room' | 'checking' | 'deleting' }
+  | { state: 'none' | 'ready' | 'damaged' | 'checking' | 'deleting' }
+  /** `missing` is what has to be freed on the disk. */
+  | { state: 'no-room'; missing: number }
   | { state: 'downloading'; done: number }
   /** Broken off: by the person, a lost connection, or because BroCrew closed. */
   | { state: 'stopped'; done: number; lost: boolean }
@@ -49,6 +51,8 @@ export function engineStore(
       (sum, file) => sum + (isWhole(file) ? file.bytes : Math.min(size(partial(file)), file.bytes)),
       0,
     )
+
+  const missing = () => total - arrived() + SPARE_BYTES - freeBytes(folder)
 
   let running: { stop: AbortController; done: Promise<void> } | undefined
   let checking = false
@@ -110,7 +114,7 @@ export function engineStore(
   async function bring(stop: AbortSignal) {
     try {
       fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
-      if (freeBytes(folder) < total - arrived() + SPARE_BYTES) throw new NoRoom()
+      if (missing() > 0) throw new NoRoom()
       for (const file of engine.files) if (!isWhole(file)) await fetchFile(file, stop)
       checking = true
       for (const file of engine.files) if (!isWhole(file)) await checkFile(file, stop)
@@ -140,7 +144,10 @@ export function engineStore(
       if (checking) return { state: 'checking' }
       if (running) return { state: 'downloading', done: arrived() }
       if (isReady()) return { state: 'ready' }
-      if (ended === 'damaged' || ended === 'no-room') return { state: ended }
+      if (ended === 'damaged') return { state: ended }
+      // Rounded up to the next tenth of a GB, as the page shows it.
+      if (ended === 'no-room')
+        return { state: ended, missing: Math.ceil(Math.max(missing(), 1) / 1e8) * 1e8 }
       const done = arrived()
       return done || ended ? { state: 'stopped', done, lost: ended === 'lost' } : { state: 'none' }
     },
