@@ -123,6 +123,25 @@ async function head(response: Response, limit = 2000) {
  */
 const TRANSCRIBE_MS = 290_000
 
+/** The samples of a WAV file that holds 16 kHz, 16 bit, one channel; undefined for any other. */
+export function rawSound(file: Buffer): Buffer | undefined {
+  if (file.toString('latin1', 0, 4) !== 'RIFF' || file.toString('latin1', 8, 12) !== 'WAVE') return
+  let plain = false
+  for (let at = 12; at + 8 <= file.length;) {
+    const name = file.toString('latin1', at, at + 4)
+    const size = file.readUInt32LE(at + 4)
+    const start = at + 8
+    if (name === 'fmt ' && size >= 16 && start + 16 <= file.length)
+      plain =
+        file.readUInt16LE(start) === 1 &&
+        file.readUInt16LE(start + 2) === 1 &&
+        file.readUInt32LE(start + 4) === 16_000 &&
+        file.readUInt16LE(start + 14) === 16
+    if (name === 'data') return plain ? file.subarray(start, start + size) : undefined
+    at = start + size + (size % 2)
+  }
+}
+
 export function elevenLabs(
   base = 'https://api.elevenlabs.io',
   request = fetch,
@@ -215,10 +234,20 @@ export function elevenLabs(
       form.set('model_id', 'scribe_v2')
       // No "(laughter)" or "(background noise)" in somebody's message.
       form.set('tag_audio_events', 'false')
-      // Raw sound has no header, so ElevenLabs is told what it is: 16 kHz, 16 bit, one channel.
-      const raw = recording.type === 'audio/pcm'
+      // A piece of a recording that is still being made comes as WAV. ElevenLabs gets its sound
+      // without the header, and is told what it is.
+      const raw =
+        recording.type === 'audio/wav'
+          ? rawSound(Buffer.from(await recording.arrayBuffer()))
+          : undefined
+      // Less than a tenth of a second is refused, and has no words.
+      if (raw && raw.length < 3200) return ''
       if (raw) form.set('file_format', 'pcm_s16le_16')
-      form.set('file', recording, raw ? 'recording.pcm' : 'recording.webm')
+      form.set(
+        'file',
+        raw ? new Blob([new Uint8Array(raw)]) : recording,
+        raw ? 'recording.pcm' : recording.type === 'audio/wav' ? 'recording.wav' : 'recording.webm',
+      )
       // Sent as one block: a fetch that fails while it streams a form throws an error nothing
       // can catch (ReadableStream is already closed), which would stop the plugin.
       const encoded = new Response(form)
