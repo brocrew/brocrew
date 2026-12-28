@@ -138,7 +138,7 @@ import { AskRecording } from './host-split/ask-recording'
 import { QuitRecord } from './host-split/quit-record'
 import { WorkReply } from './host-split/work-reply'
 import { PerAnswerReads } from './host-split/per-answer-reads'
-import { WorkReads } from './work-reads'
+import { WorkReads, type WaitReadForAnswer } from './work-reads'
 import { ReconciliationNotices } from './host-split/reconciliation-notices'
 import { QueuedDeliveries } from './host-split/queued-deliveries'
 import {
@@ -428,6 +428,7 @@ import type { ReplyOutcome } from './reply-rails'
 import { composeWhatEachPieceIsWaitingOn } from '../../shared/task-wait-vocabulary'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
 import type { AgentMessageKind, WaitOn } from '../../shared/task-contracts'
+import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import type {
   PieceRow,
   WhatAConversationIsWaitingOn,
@@ -1108,6 +1109,7 @@ export class RuntimeHost implements LiveHost {
       },
     })
     this.workReads = new WorkReads({
+      prepareWaits: (owners) => this.prepareWorkWaits(owners),
       currentStore: () => this.deps.store,
       checkCommitted: () => this.deps.store.checkCommitted(),
       idsForTurnRead: (id) => this.deliveryAndWindow.theIdsItStandsFor(id),
@@ -2824,8 +2826,8 @@ export class RuntimeHost implements LiveHost {
 
   // ── the pieces a conversation holds and gave, taking one back, and replies (393, S2 + S3) ───────
 
-  pieceBoard(sessionId: string, given?: (unread: RowsUnread) => readonly PieceRow[]): PieceBoard {
-    return this.workReads.pieceBoard(sessionId, given)
+  pieceBoard(sessionId: string, given?: (unread: RowsUnread) => readonly PieceRow[], waits?: WaitReadForAnswer): PieceBoard {
+    return this.workReads.pieceBoard(sessionId, given, waits)
   }
 
   /**
@@ -2847,14 +2849,21 @@ export class RuntimeHost implements LiveHost {
       })
       .catch(() => undefined)
     if (given === undefined) return onMain()
+    const waits = await this.prepareWorkWaits([
+      sessionId, ...given.value.rows.filter((row) => TASK_IS_OPEN[row.state]).map((row) => row.owner),
+    ])
     return {
-      board: this.pieceBoard(sessionId, (unread) => readWindowFact(given, unread).rows),
+      board: this.pieceBoard(sessionId, (unread) => readWindowFact(given, unread).rows, waits),
       endedNotListed: given.value.rest,
     }
   }
 
   pieceRecord(sessionId: string, spelled: string, selection?: TaskRecordSelection): PieceRecord {
     return this.workReads.pieceRecord(sessionId, spelled, selection)
+  }
+
+  pieceRecordForRead(sessionId: string, spelled: string, selection?: TaskRecordSelection): Promise<PieceRecord> {
+    return this.workReads.pieceRecordForRead(sessionId, spelled, selection)
   }
 
   pieceIdForAddress(spelled: string): string | null {
@@ -3618,12 +3627,37 @@ export class RuntimeHost implements LiveHost {
     const here = () =>
       givers.flatMap((giver) => this.deps.store.piecesGivenBy(giver, undefined, 'open'))
     if (this.deps.windowReader === undefined || givers.length === 0) return here()
-    return this.windowReads
-      .query({ kind: 'pieces-given', givers: [...givers] }, (result) => {
-        if (result.kind !== 'pieces-given') throw new WindowReadUnavailable()
-        return withoutBrief(readWindowFact(result.pieces))
-      })
+    return this.givenWorkInReader(givers)
+      .then((fact) => withoutBrief(readWindowFact(fact)))
       .catch(here)
+  }
+
+  private givenWorkInReader(givers: readonly string[]) {
+    return this.windowReads.query({ kind: 'pieces-given', givers: [...givers] }, (result) => {
+      if (result.kind !== 'pieces-given') throw new WindowReadUnavailable()
+      return result.pieces
+    })
+  }
+
+  private async prepareWorkWaits(owners: readonly string[]): Promise<WaitReadForAnswer> {
+    if (this.deps.windowReader === undefined) return (unread) => this.perAnswerReads.oneWaitReadPerAnswer(unread)
+    const ids = [...new Set(owners.flatMap((id) => this.deliveryAndWindow.theIdsItStandsFor(id)))]
+    const facts = new Map(await Promise.all(ids.map(async (id) => {
+      try { return [id, await this.givenWorkInReader([id])] as const }
+      catch { return [id, null] as const }
+    })))
+    return (unread) => {
+      const workOut = oncePerAnswer((id) => openGivenWork(
+        this.deliveryAndWindow.theIdsItStandsFor(id),
+        (one) => {
+          const fact = facts.get(one)
+          return fact == null
+            ? this.deps.store.piecesGivenBy(one, unread, 'open')
+            : withoutBrief(readWindowFact(fact, unread))
+        },
+      ))
+      return this.perAnswerReads.oneWaitReadPerAnswer(unread, undefined, workOut)
+    }
   }
 
   /**
@@ -4903,6 +4937,7 @@ export class RuntimeHost implements LiveHost {
 
   private makeGivenWork(): GivenWork {
     return new GivenWork({
+      openWorkGivenBy: (givers) => this.openWorkGivenBy(givers),
       whatACardSaysItRunsOn: (...args) => this.workCardReads.whatACardSaysItRunsOn(...args),
       theProviderOfConversation: (...args) => this.giveWorkDoors.theProviderOfConversation(...args),
       slots: () => this.slots,
