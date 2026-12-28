@@ -48,15 +48,3 @@ export type ResourceRevealer = (resourceId: string) => Promise<ResourceReveal>
 export function aSurfaceMayOpenADocument(read: ResourceReader | undefined): read is ResourceReader {
   return read !== undefined
 }
-
-const A_MOMENT_MS = 500
-
-/** Whether a file was not there, which one that is written anew is not for a moment. */
-export const wasAway = (said: { readonly ok: boolean; readonly reason?: string }): boolean =>
-  !said.ok && said.reason === 'gone'
-
-/** The second look for a file that {@link wasAway}; one that is there waits for nothing. */
-export async function afterAMoment<Said>(ask: () => Promise<Said>): Promise<Said> {
-  await new Promise((later) => setTimeout(later, A_MOMENT_MS))
-  return ask()
-}

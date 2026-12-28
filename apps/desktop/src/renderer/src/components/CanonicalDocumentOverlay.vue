@@ -16,10 +16,10 @@ const props = defineProps<{
   reveal?: ResourceRevealer
 }>()
 
-const { showing, now, renew, open, openOrSay, close } = useOpenDocument(props)
+const { showing, now, renew, pressed, open, openOrSay, close } = useOpenDocument(props)
 const here = inject(SHOWN_FILES, null)
 
-defineExpose({ open, openOrSay })
+defineExpose({ open, openOrSay, pressed })
 </script>
 
 <template>

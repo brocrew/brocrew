@@ -1,11 +1,6 @@
 import { onMounted, onUnmounted, provide, reactive, ref, type Ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
-import {
-  afterAMoment,
-  wasAway,
-  type ResourceReader,
-  type ResourceRevealer,
-} from '../lib/opening-a-document'
+import type { ResourceReader, ResourceRevealer } from '../lib/opening-a-document'
 import {
   isForTheAgent,
   SHOWN_FILES,
@@ -18,7 +13,10 @@ import { usePersonDocuments } from './usePersonDocuments'
 export function provideShownFiles(
   doors: { readonly onReadResource?: ResourceReader; readonly onRevealResource?: ResourceRevealer },
   viewer: Readonly<
-    Ref<{ openOrSay(id: string, title: string): Promise<ShownFailure | null> } | null>
+    Ref<{
+      openOrSay(id: string, title: string): Promise<ShownFailure | null>
+      pressed(): unknown
+    } | null>
   >,
 ): ShownFilesHere {
   const { sessions } = useClientApi()
@@ -31,6 +29,7 @@ export function provideShownFiles(
   async function pressed(id: string, go: () => Promise<ShownFailure | null>): Promise<void> {
     const mine = (presses.get(id) ?? 0) + 1
     presses.set(id, mine)
+    viewer.value?.pressed()
     opening.value = id
     const failed = await go().catch((): ShownFailure => 'failed')
     if (presses.get(id) !== mine) return
@@ -40,18 +39,14 @@ export function provideShownFiles(
   }
 
   async function openInBrowser(id: string): Promise<ShownFailure | null> {
-    const ask = () => sessions.openDocument({ id }).catch(() => null)
-    let opened = await ask()
-    if (opened !== null && wasAway(opened)) opened = await afterAMoment(ask)
+    const opened = await sessions.openDocument({ id }).catch(() => null)
     if (opened === null) return 'failed'
     return opened.ok ? null : opened.reason === 'gone' ? 'gone' : 'failed'
   }
 
   async function inItsFolder(id: string): Promise<ShownFailure | null> {
     const at = Date.now()
-    const reveal = doors.onRevealResource
-    let said = await reveal?.(id)
-    if (reveal && said && wasAway(said)) said = await afterAMoment(() => reveal(id))
+    const said = await doors.onRevealResource?.(id)
     if (
       said?.ok &&
       documents?.documents.value?.some((file) => file.id === id && file.opens === 'folder')

@@ -253,7 +253,9 @@ async function showInFinder(): Promise<void> {
   const press = ++presses
   const said = await reveal(asked)
   if (press !== presses) return
-  revealSaid.value = said.ok ? null : REVEAL_SAYS[said.reason]
+  // BroCrew keeps no copy of a file an agent showed, so its row and this say the same of it.
+  const isGone = !said.ok && said.reason === 'gone' && namesADocument(asked)
+  revealSaid.value = said.ok ? null : isGone ? SHOWN_FAILURE_SAYS.gone : REVEAL_SAYS[said.reason]
 }
 
 async function openInBrowser(): Promise<void> {

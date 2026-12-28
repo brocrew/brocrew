@@ -203,16 +203,32 @@ it('does not count the clock ticking on an open, unattended Files list as anothe
   ])
 })
 
-it.each([
-  { person: 'stayed on the Files page', leaves: false, seen: 1 },
-  { person: 'left it before', leaves: true, seen: 0 },
-])('takes the mark of a file read late only where the person $person', async ({ leaves, seen }) => {
+const NOTES: ResourceReading = {
+  ok: true,
+  resourceId: fresh.id,
+  name: 'notes.md',
+  path: '/fictional/notes.md',
+  text: '# Bakery notes',
+  form: 'markdown',
+  bytes: 14,
+}
+
+/** The doors of the Files page, whose reads are answered as the test says. */
+function slowDoors() {
   const answers: ((reading: ResourceReading) => void)[] = []
   const store = {
     readResource: () => new Promise<ResourceReading>((done) => answers.push(done)),
     drawResource: vi.fn(),
-    revealResource: vi.fn(),
+    revealResource: vi.fn(async () => ({ ok: true }) as const),
   }
+  return { answers, store }
+}
+
+it.each([
+  { person: 'stayed on the Files page', leaves: false, seen: 1 },
+  { person: 'left it before', leaves: true, seen: 0 },
+])('takes the mark of a file read late only where the person $person', async ({ leaves, seen }) => {
+  const { answers, store } = slowDoors()
   const shown = ref(true)
   const { Host, documents } = withDocuments(
     () => (shown.value ? h(FilesPage, { store }) : null),
@@ -226,15 +242,57 @@ it.each([
   await expect.poll(() => answers.length).toBe(1)
   shown.value = !leaves
   await nextTick()
-  answers[0]!({
-    ok: true,
-    resourceId: fresh.id,
-    name: 'notes.md',
-    path: '/fictional/notes.md',
-    text: '# Bakery notes',
-    form: 'markdown',
-    bytes: 14,
-  })
+  answers[0]!(NOTES)
   await new Promise((later) => setTimeout(later, 50))
   expect(opened).toHaveBeenCalledTimes(seen)
+})
+
+it('keeps the mark of a file nothing of which can be shown', async () => {
+  let text: string | null = null
+  const w = windowWithFiles(
+    () => [fresh],
+    vi.fn(async (resourceId) => ({
+      ok: true,
+      resourceId,
+      name: 'notes.md',
+      path: '/fictional/notes.md',
+      text,
+      form: 'markdown',
+      bytes: 1_048_577,
+    })),
+  )
+  const opened = vi.spyOn(w.documents().attention, 'opened')
+  w.enter()
+  await expect.poll(() => w.rows().length).toBe(1)
+  w.rows()[0]!.click()
+  await expect.poll(() => w.m.all('canonical-document-not-drawn').length).toBe(1)
+  expect(opened).not.toHaveBeenCalled()
+  text = ''
+  w.rows()[0]!.click()
+  await expect.poll(() => opened.mock.calls.map(([id]) => id)).toEqual([fresh.id])
+})
+
+it('opens nothing over a folder that was pressed after it', async () => {
+  const { answers, store } = slowDoors()
+  const photos = aDocument({ id: 'doc_photos', title: 'Photos', form: 'folder', opens: 'folder' })
+  const { Host, documents } = withDocuments(
+    FilesPage,
+    () => ({ store }),
+    // The row of a server's file says that it opens.
+    async () => [{ ...fresh, server: 'Studio' }, photos],
+  )
+  const m = mount(Host, {}, { width: 1000, height: 700 })
+  const opened = vi.spyOn(documents().attention, 'opened')
+  await expect.poll(() => m.all('document-row').length).toBe(2)
+  const [notes, folder] = m.all('document-row')
+  notes!.click()
+  await expect.poll(() => answers.length).toBe(1)
+  await expect.poll(() => m.all('document-opening').length).toBe(1)
+  folder!.click()
+  await expect.poll(() => store.revealResource.mock.calls).toEqual([['doc_photos']])
+  await expect.poll(() => m.all('document-opening').length).toBe(0)
+  answers[0]!(NOTES)
+  await new Promise((later) => setTimeout(later, 50))
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+  expect(opened.mock.calls.map(([id]) => id)).toEqual(['doc_photos'])
 })

@@ -32,8 +32,8 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   let fromLibrary = false
   let pending = false
   let asked = 0
-  /** A shown file's row waits, over whatever is open. */
-  let rowWaits = false
+  /** The last press was on a file of this conversation, and what is open stays while it waits. */
+  let waitsHere = false
 
   function begin(opener?: HTMLElement | null) {
     const target = opener ?? document.activeElement
@@ -44,8 +44,16 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     documentView.close()
     picture.value = null
     pending = true
-    rowWaits = false
+    waitsHere = false
     asked++
+  }
+
+  /** A press on a file that is not read here, or not yet; says later whether it is still the last. */
+  function pressed(): () => boolean {
+    asked++
+    pending = false
+    waitsHere = true
+    return documentView.pressed()
   }
 
   async function open(resourceId: string, row: KeptFile | null, opener?: HTMLElement | null) {
@@ -65,13 +73,13 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
       opener instanceof HTMLElement && !opener.closest('[data-cy="panel-preview"]') ? opener : null
     if (!active.value) openedFrom(back)
     const mine = ++asked
-    pending = rowWaits = true
+    pending = waitsHere = true
     let failed: ShownFailure | null
     try {
       failed = await documentView.openOrSay(id, title)
     } finally {
       // A later press is still waiting for its own file.
-      if (mine === asked) pending = rowWaits = false
+      if (mine === asked) pending = waitsHere = false
     }
     if (failed !== null || mine !== asked || showing.value?.resourceId !== id) return failed
     if (back) openedFrom(back)
@@ -139,13 +147,26 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   watch(
     () => props.record.sessionId,
     () => {
+      if (waitsHere) documentView.pressed()
       if (!fromLibrary) close(false)
-      else if (rowWaits) documentView.takeBack()
     },
     { flush: 'sync' },
   )
   watch(available, () => close(false))
   onScopeDispose(() => close(false))
   const { now, renew } = documentView
-  return { available, active, picture, showing, now, renew, library, open, openOrSay, image, close }
+  return {
+    available,
+    active,
+    picture,
+    showing,
+    now,
+    renew,
+    library,
+    pressed,
+    open,
+    openOrSay,
+    image,
+    close,
+  }
 }

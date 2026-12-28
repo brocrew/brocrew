@@ -335,6 +335,9 @@ const ANSWERED_DURING_A_QUIT: ReadonlySet<RuntimeCommandKind> = new Set([
 
 const KINDS = Object.keys(SAMPLES) as RuntimeCommandKind[]
 
+/** The boundary reads these answers: a file that was not there is asked for once more. */
+const PRESSES_ON_A_FILE = new Set(['openDocument', 'openMessagePath', 'revealMessagePath'])
+
 /** A Proxy records any method the boundary reaches; a hand-written stub could miss one. */
 function recordingHost(closing: boolean): { host: RuntimeHost; touched: string[] } {
   const touched: string[] = []
@@ -344,9 +347,9 @@ function recordingHost(closing: boolean): { host: RuntimeHost; touched: string[]
       get(_target, property) {
         if (property === 'closing') return closing
         if (typeof property !== 'string') return undefined
-        return (): undefined => {
+        return (): unknown => {
           touched.push(property)
-          return undefined
+          return PRESSES_ON_A_FILE.has(property) ? { ok: true } : undefined
         }
       },
     },
