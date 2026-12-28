@@ -112,6 +112,8 @@ export function useAssistantConversation(options: {
   const sending = ref(false)
   /** The person ended its work here and has said nothing to it since. */
   const isStopped = ref(false)
+  /** The last time the person began to speak, it was at work. */
+  const wasAtWork = ref(false)
 
   watch(
     () => !isRead.value && (record.value?.meta ?? null) !== null,
@@ -210,7 +212,8 @@ export function useAssistantConversation(options: {
     answer,
     cards,
     trouble,
-    hasStopped: computed(() => isStopped.value && !working.value),
+    /** What the person says now, or said last, ended its work. */
+    hasStopped: computed(() => isStopped.value && wasAtWork.value && !working.value),
     /** The documents its links may open, as in the conversation itself. */
     documents: computed(() => everyResourceAReportNames(items.value, true)),
 
@@ -244,6 +247,7 @@ export function useAssistantConversation(options: {
     },
     /** Ends its turn, so that it hears what comes next at once; a card that waits stays. */
     async stop(): Promise<void> {
+      wasAtWork.value = working.value
       if (sessionId.value === null || !working.value) return
       isStopped.value = true
       await options.stopIt(sessionId.value)

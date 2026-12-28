@@ -5,13 +5,14 @@ import {
   runtime,
   sessions,
 } from './runtime-screen-fixture'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { messageBoxOnScreen } from '../../src/renderer/src/composables/useMessageBoxOnScreen'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
 import { META, mount, permission, visible, windowCleanup, type Mounted } from './harness'
 import { settleFrames as settle } from './settle-dom'
+import { inertVoice } from '../lib/inert-window-api'
 
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
@@ -308,6 +309,29 @@ it('answers its own card there', async () => {
     { sessionId: DESK, requestId: 'req_desk' },
   ])
   expect(document.activeElement, 'its button goes away with the card').toBe(box(m))
+})
+
+it('says that it stopped only when it was at work', async () => {
+  const start = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    return { ok: false, error: 'empty' } as const
+  }
+  const before = window.api
+  onTestFinished(() => void (window.api = before))
+  window.api = { ...before, voice: { ...inertVoice, supported: true, start } }
+  const { m, tells } = await screen(1200, false)
+  await openIt(m)
+  const speak = () => userEvent.click(m.q('assistant').querySelector('[data-cy="voice-mic"]')!)
+  const says = (words: string) => expect.poll(() => m.q('assistant-doing').textContent).toBe(words)
+  tells({ type: 'user_turn', text: 'What is on?' }, { type: 'status', state: 'working' })
+  await expect.poll(() => m.q('assistant-button').dataset.look).toBe('working')
+  await speak()
+  await expect.poll(() => runtime.interrupt.mock.calls.length).toBe(1)
+  tells({ type: 'status', state: 'idle' })
+  await says('Stopped. I heard nothing.')
+  await speak()
+  await says('I heard nothing.')
+  expect(runtime.interrupt).toHaveBeenCalledOnce()
 })
 
 it('stays open with its words while pages change', async () => {
