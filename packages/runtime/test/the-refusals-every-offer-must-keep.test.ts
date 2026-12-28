@@ -1,6 +1,6 @@
 import { CLAUDE_IMPLEMENTATION } from './fixtures/claude-implementation'
-import { CODEX_IMPLEMENTATION } from './fixtures/codex-implementation'
-import { readdirSync, readFileSync } from 'node:fs'
+import { CODEX_IMPLEMENTATION, codexImplementationLeaves } from './fixtures/codex-implementation'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -210,16 +210,7 @@ describe('§2 · no producer in this package states the floor in its own words',
   }
 
   it('censuses every owned Codex implementation leaf', () => {
-    const leaves = readdirSync(join(here, '../src/codex/runtime-parts'))
-    expect(
-      [
-        'next-turn.ts',
-        'codex/codex-runtime.ts',
-        'codex/codex-session-settings.ts',
-        'codex/codex-transport.ts',
-        ...leaves.map((leaf) => `codex/runtime-parts/${leaf}`),
-      ].sort(),
-    ).toEqual([...CODEX_IMPLEMENTATION].sort())
+    expect(codexImplementationLeaves()).toEqual([...CODEX_IMPLEMENTATION].sort())
   })
 
   it('🔴 every `availableDecisions` assignment goes through `publishedOffer`', () => {
