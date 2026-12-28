@@ -378,8 +378,9 @@ it('closes on Escape: the sheet under it stays, and so does an agent at work', a
 it('takes the first Escape from the page, and leaves it the second', async () => {
   // Wide enough that the agent's panel stands beside the conversation: over it, it goes first too.
   const { m } = await screen(1800, false)
-  const [hear] = runtime.onEvent.mock.lastCall as unknown as [(message: unknown) => void]
-  hear({ sessionId: HERE, ordinal: 30, at: 50, event: { type: 'status', state: 'working' } })
+  const listeners = runtime.onEvent.mock.calls as unknown as [(message: unknown) => void][]
+  for (const [hear] of listeners)
+    hear({ sessionId: HERE, ordinal: 30, at: 50, event: { type: 'status', state: 'working' } })
   await expect.poll(() => sessions.get(HERE)?.control.status).toBe('working')
   await openIt(m)
   const pageBox = m.q('composer-band').querySelector<HTMLElement>('[data-cy="prompt-input"]')!
