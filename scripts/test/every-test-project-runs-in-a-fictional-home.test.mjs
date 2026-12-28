@@ -68,6 +68,7 @@ describe('every test project runs in a fictional home', () => {
       'plugins/whatsapp/vitest.config.ts',
       'plugins/google/vitest.config.ts',
       'plugins/elevenlabs/vitest.config.ts',
+      'plugins/private-speech/vitest.config.ts',
     ]) {
       const config = codeOf(read(path))
       expect(config, path).toContain('env: theTestsEnv(),')
@@ -138,6 +139,7 @@ describe('every test project runs in a fictional home', () => {
       'plugins/whatsapp/vitest.config.ts',
       'plugins/google/vitest.config.ts',
       'plugins/elevenlabs/vitest.config.ts',
+      'plugins/private-speech/vitest.config.ts',
       'vitest.agent-processes.config.ts',
       'vitest.config.ts',
       'vitest.gate-only.config.ts',

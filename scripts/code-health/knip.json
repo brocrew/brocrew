@@ -175,6 +175,17 @@
       "project": ["**/*.{ts,js,mjs,cjs,html}"],
       "entry": ["src/index.ts", "build.mjs", "ui/index.html", "ui/app.js", "test/**/*.test.ts"]
     },
+    "plugins/private-speech": {
+      "project": ["**/*.{ts,js,mjs,cjs,html}"],
+      "entry": [
+        "src/index.ts",
+        "build.mjs",
+        "program/build.mjs",
+        "ui/index.html",
+        "ui/app.js",
+        "test/**/*.test.ts"
+      ]
+    },
     "plugins/google": {
       "project": ["**/*.{ts,js,mjs,cjs,html}"],
       "entry": ["src/index.ts", "build.mjs", "ui/index.html", "ui/app.js", "test/**/*.test.ts"]
