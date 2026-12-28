@@ -44,7 +44,7 @@ const doorId = computed(() => (props.inContext ? 'compact' : 'card-compact'))
 function press(): void {
   if (!offer.value.offered) return
   confirming.value = props.inContext || !confirming.value
-  if (props.inContext) void nextTick(() => theDoor.value?.scrollIntoView({ block: 'nearest' }))
+  void nextTick(() => theDoor.value?.scrollIntoView({ block: 'nearest' }))
 }
 
 const why = computed(() => {
