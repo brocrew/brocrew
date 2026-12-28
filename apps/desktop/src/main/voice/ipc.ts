@@ -1,7 +1,7 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron'
 import {
   VOICE_CHANNELS,
-  expectedNames,
+  expectedWords,
   isVoiceId,
   isVoiceSettingsPane,
   type VoiceResult,
@@ -39,7 +39,7 @@ export function registerVoiceIpc(
           (phase) => {
             if (!sender.isDestroyed()) sender.send(VOICE_CHANNELS.state, { id, phase })
           },
-          expectedNames(expected),
+          expectedWords(expected),
         )
       } finally {
         sender.removeListener('did-navigate', abort)

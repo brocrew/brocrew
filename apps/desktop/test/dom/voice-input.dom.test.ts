@@ -14,7 +14,7 @@ afterEach(() => {
   delete (window as unknown as { api?: unknown }).api
 })
 
-function composer(supported = true, expectedNames?: readonly string[]) {
+function composer(supported = true, expectedWords?: readonly string[]) {
   let resolve!: (value: VoiceResult) => void
   let listener: ((value: VoiceState) => void) | undefined
   let id = ''
@@ -83,7 +83,7 @@ function composer(supported = true, expectedNames?: readonly string[]) {
             draft.value = value
           },
           onSend: send,
-          expectedNames,
+          expectedWords,
           onDictated: dictated,
         })
     },

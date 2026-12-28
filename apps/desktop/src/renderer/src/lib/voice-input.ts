@@ -13,7 +13,7 @@ export function useVoiceInput(options: {
   draft: Ref<string>
   identity: () => object
   allowed: () => boolean
-  /** Names that may be said into this box. */
+  /** Words that may well be said into this box. */
   expected?: () => readonly string[]
   /** Spoken words now stand in the draft. */
   heard?: () => void

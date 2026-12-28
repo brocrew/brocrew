@@ -4,6 +4,7 @@ import type {} from '@vitest/browser-playwright'
 import { defineComponent, h, ref } from 'vue'
 import AssistantFloat from '../../src/renderer/src/components/AssistantFloat.vue'
 import type { AssistantActs, Reachable } from '../../src/renderer/src/composables/useAssistantActs'
+import type { VoiceResult } from '../../src/shared/voice'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { waitingLines, type WaitingLine } from '../../src/renderer/src/lib/waiting-lines'
 import { aWaitingPageWithEveryCard } from './a-waiting-page-with-every-card'
@@ -36,7 +37,10 @@ const SAMIR = line('Samir', ': Hang up the opening hours')
 const heard = { words: '' }
 const voice = {
   supported: true,
-  start: async () => ({ ok: true as const, text: heard.words }),
+  start: vi.fn<(id: string, expected?: readonly string[]) => Promise<VoiceResult>>(async () => ({
+    ok: true,
+    text: heard.words,
+  })),
   stop: async () => {},
   cancel: async () => {},
   openSettings: async () => {},
@@ -455,6 +459,19 @@ it('marks as dictated what was spoken, also in part or corrected, until the box 
   await userEvent.clear(box(m))
   await ask(m, 'Answer no')
   expect(acts.answer).toHaveBeenLastCalledWith('no', false)
+})
+
+it('tells the recogniser whom it may hear, and how a request begins', async () => {
+  const { m } = float([], null, [agent('Zübeyr', 'Canal'), agent('Nora', 'Shop')])
+  await speak(m, 'Stop Zubeyr')
+  expect(voice.start).toHaveBeenLastCalledWith(expect.any(String), [
+    'Zubeyr',
+    'Nora',
+    'Stop Zubeyr',
+    'Stop Nora',
+    'Tell Zubeyr',
+    'Tell Nora',
+  ])
 })
 
 it('keeps that mark while it asks to whom', async () => {
