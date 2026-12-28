@@ -28,12 +28,12 @@ function marksWordsInIt(): boolean {
 /**
  * Asks after the file that is open, and after nothing while none is. One that changed is read
  * again; a page or a PDF would begin at its start, so for those it is only said. `readAgain`
- * answers whether it could be read.
+ * answers why it left what was shown, and asks `kept` just before it shows anything else.
  */
 export function useFollowedFile<T extends Open>(
   open: Readonly<Ref<T | null>>,
   look: ((id: string) => Promise<DocumentNow>) | undefined,
-  readAgain: () => Promise<boolean>,
+  readAgain: (kept: () => boolean) => Promise<'unreadable' | 'changed' | null>,
 ): { readonly now: Readonly<Ref<FileNow | null>>; renew(): Promise<void> } {
   const now = shallowRef<FileNow | null>(null)
   let timer: ReturnType<typeof setInterval> | undefined
@@ -47,9 +47,11 @@ export function useFollowedFile<T extends Open>(
   /** The look that found it changed when it then could not be read. */
   let unreadAt: number | null = null
 
-  async function renew(): Promise<void> {
+  /** A person's press shows what is in the file now, whatever is marked in it. */
+  async function renew(kept = () => false): Promise<void> {
     const file = open.value
-    if (!(await readAgain()) && open.value === file) now.value = { is: 'unreadable' }
+    const left = await readAgain(kept)
+    if (left !== null && open.value === file) now.value = { is: left }
   }
 
   async function ask(): Promise<void> {
@@ -74,7 +76,7 @@ export function useFollowedFile<T extends Open>(
         now.value = { is: 'changed' }
       else if (said.at !== unreadAt) {
         unreadAt = said.at
-        await renew()
+        await renew(marksWordsInIt)
       }
     } catch {
       // The next look asks again.
@@ -100,5 +102,5 @@ export function useFollowedFile<T extends Open>(
     }
   })
   onScopeDispose(stop)
-  return { now, renew }
+  return { now, renew: () => renew() }
 }
