@@ -537,7 +537,17 @@ function toggle(conversation: string): void {
   >
     <div class="graph-toolbar" data-cy="forest-toolbar">
       <slot name="filters" />
+      <!-- Beside the cards that stay: a line above them would move them. -->
       <span
+        v-if="props.error && props.view"
+        class="compact-count failed"
+        role="status"
+        data-cy="forest-error"
+      >
+        {{ props.error }} <button type="button" @click="emit('retry')">Try again</button>
+      </span>
+      <span
+        v-else
         class="compact-count"
         :role="props.pending ? 'status' : undefined"
         :data-cy="!props.pending && count !== null ? 'forest-drawn' : undefined"
@@ -579,7 +589,7 @@ function toggle(conversation: string): void {
       </div>
     </div>
 
-    <p v-if="props.error" class="quiet" role="status" data-cy="forest-error">
+    <p v-if="props.error && !props.view" class="quiet" role="status" data-cy="forest-error">
       {{ props.error }} <button type="button" @click="emit('retry')">Try again</button>
     </p>
     <LoadingCards
@@ -708,6 +718,12 @@ function toggle(conversation: string): void {
   color: var(--faint);
   font-size: var(--type-caption);
   white-space: nowrap;
+}
+
+.compact-count.failed {
+  color: var(--muted);
+  text-align: right;
+  white-space: normal;
 }
 
 .context-parent {

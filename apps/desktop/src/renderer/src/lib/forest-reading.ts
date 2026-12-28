@@ -37,6 +37,17 @@ export function aWholeGraphStands(shown: ForestSnapshot | null, scope: ForestSco
   return of.window === scope.window && conversation(of) === conversation(scope)
 }
 
+/** A refresh that fails is tried once more by itself. When that fails too, the graph says so. */
+export function oneQuietRetry(): { mayTryAgain(): boolean; reset(): void } {
+  let failed = 0
+  return {
+    mayTryAgain: () => (failed += 1) === 1,
+    reset: () => {
+      failed = 0
+    },
+  }
+}
+
 /** Publish each page with its original membership and clock; stop asking when the view moves. */
 export async function readForestPages(
   reader: ForestReader,

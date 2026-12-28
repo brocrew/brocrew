@@ -93,6 +93,37 @@ describe.each([
     },
   )
 
+  it(
+    'says so when a refresh fails again, keeps its cards, and reads again on Try again',
+    { timeout: 20_000 },
+    async () => {
+      const m = await shownWhole()
+      const top = () => m.q(`forest-row-${ROOT}`).getBoundingClientRect().top
+      const before = top()
+      runtime.forestReading.mockRejectedValue(new Error('The work ledger is unavailable'))
+      await changedInItsTurn({ what: 'work' })
+      const said = () => m.all('forest-error').map((one) => one.textContent?.trim())
+      await expect
+        .poll(said, { timeout: 9_000 })
+        .toEqual(['Could not finish reading the graph. Try again'])
+      expect(cards(m)).toEqual([ROOT, 'first-helper'])
+      expect(top()).toBe(before)
+      // An agent at work has it read again. That fails too, and it goes on saying so.
+      const reads = runtime.forestReading.mock.calls.length
+      await changedInItsTurn({ what: 'work' })
+      await expect.poll(() => runtime.forestReading.mock.calls.length).toBeGreaterThan(reads)
+      expect(said()).toHaveLength(1)
+
+      const page = nextPageWaits('second-helper')
+      m.q('forest-error').querySelector('button')!.click()
+      await expect.poll(said).toEqual([])
+      expect(cards(m)).toEqual([ROOT, 'first-helper'])
+      page.resolve(pageOf('second-helper'))
+      await expect.poll(() => cards(m)).toEqual([ROOT, 'second-helper'])
+      expect(m.all('forest-drawn')).toHaveLength(1)
+    },
+  )
+
   it('shows a time window the person chooses page by page, at once', async () => {
     const m = await shownWhole()
     const page = nextPageWaits('second-helper')
