@@ -201,6 +201,11 @@ function typed(event: Event): void {
   if (isHearing.value && (event.target as Element).matches('[data-cy="prompt-input"]'))
     shutMicrophone()
 }
+/** The pressed button goes away with its card, so the keyboard returns to the field. */
+function answered(tell: () => void): void {
+  tell()
+  box.value?.focus()
+}
 /** What the answer leads to opens on the page, so nothing may stand in front of that. */
 function pressedInAnswer(event: MouseEvent): void {
   if ((event.target as Element).closest('a, button')) void leaveEverySheet()
@@ -308,7 +313,7 @@ const chord = chordSaid(platformHere(), 'J')
           :own-agent="who"
           :provider="record?.meta?.provider ?? null"
           :paths="paths"
-          @decide="(id, decision) => emit('decide', id, decision, card.ordinal)"
+          @decide="(id, decision) => answered(() => emit('decide', id, decision, card.ordinal))"
         />
         <QuestionCard
           v-else
@@ -317,7 +322,7 @@ const chord = chordSaid(platformHere(), 'J')
           :draft="requestDraft(record!, card.request.id)"
           :own-agent="who"
           :paths="paths"
-          @respond="(id, response) => emit('respond', id, response, card.ordinal)"
+          @respond="(id, response) => answered(() => emit('respond', id, response, card.ordinal))"
         />
       </template>
       <PromptComposer
