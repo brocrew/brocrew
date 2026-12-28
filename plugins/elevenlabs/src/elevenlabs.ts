@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createReadStream } from 'node:fs'
+import { open } from 'node:fs/promises'
 import http from 'node:http'
 import https from 'node:https'
 import { extname } from 'node:path'
@@ -146,6 +147,35 @@ const TYPES: Record<string, string> = {
   '.mov': 'video/quicktime',
 }
 
+/** Where the samples lie in a WAV file of 16 kHz, 16 bit, one channel; undefined for any other. */
+async function rawSoundIn(path: string) {
+  const file = await open(path)
+  try {
+    const { size } = await file.stat()
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(4096), 0, 4096, 0)
+    const head = buffer.subarray(0, bytesRead)
+    if (head.toString('latin1', 0, 4) !== 'RIFF' || head.toString('latin1', 8, 12) !== 'WAVE')
+      return
+    let plain = false
+    for (let at = 12; at + 8 <= head.length;) {
+      const name = head.toString('latin1', at, at + 4)
+      const length = head.readUInt32LE(at + 4)
+      const start = at + 8
+      if (name === 'fmt ' && length >= 16 && start + 16 <= head.length)
+        plain =
+          head.readUInt16LE(start) === 1 &&
+          head.readUInt16LE(start + 2) === 1 &&
+          head.readUInt32LE(start + 4) === 16_000 &&
+          head.readUInt16LE(start + 14) === 16
+      if (name === 'data')
+        return plain ? { start, length: Math.min(length, size - start) } : undefined
+      at = start + length + (length % 2)
+    }
+  } finally {
+    await file.close()
+  }
+}
+
 /**
  * Posts a file as a form, read from disk as it goes so that a long video never sits in memory.
  * Not `fetch`: it gives up after 300 s without an answer, and a failure while it streams a form
@@ -160,13 +190,18 @@ async function postRecording(
   const boundary = randomUUID()
   const field = (name: string, value: string) =>
     `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
-  const ending = extname(recording.path).toLowerCase()
+  const own = extname(recording.path).toLowerCase()
+  // A WAV of 16 kHz, 16 bit, one channel goes on without its header, named as raw sound: so comes a
+  // piece of a recording that is still being made.
+  const samples = own === '.wav' ? await rawSoundIn(recording.path) : undefined
+  const ending = samples ? '.pcm' : own
   const before = Buffer.from(
     field('model_id', 'scribe_v2') +
       // No "(laughter)" or "(background noise)" in somebody's message.
       field('tag_audio_events', 'false') +
+      (samples ? field('file_format', 'pcm_s16le_16') : '') +
       `--${boundary}\r\nContent-Disposition: form-data; name="file"; ` +
-      `filename="recording${TYPES[ending] ? ending : ''}"\r\n` +
+      `filename="recording${TYPES[ending] || samples ? ending : ''}"\r\n` +
       `Content-Type: ${TYPES[ending] ?? 'application/octet-stream'}\r\n\r\n`,
   )
   const after = Buffer.from(`\r\n--${boundary}--\r\n`)
@@ -175,7 +210,7 @@ async function postRecording(
     headers: {
       'xi-api-key': key,
       'content-type': `multipart/form-data; boundary=${boundary}`,
-      'content-length': before.length + recording.bytes + after.length,
+      'content-length': before.length + (samples?.length ?? recording.bytes) + after.length,
     },
     signal,
   })
@@ -183,7 +218,12 @@ async function postRecording(
   // A refusal can come before the whole file is sent; the answer says it, not the sending.
   const sending = pipeline(async function* () {
     yield before
-    yield* createReadStream(recording.path)
+    if (!samples) yield* createReadStream(recording.path)
+    else if (samples.length)
+      yield* createReadStream(recording.path, {
+        start: samples.start,
+        end: samples.start + samples.length - 1,
+      })
     yield after
   }, request).catch(() => undefined)
   const [response] = await answered
@@ -289,6 +329,12 @@ export function elevenLabs(
     },
     /** The words in a recording, in whatever language they were spoken. */
     async transcribe(key: string, recording: { path: string; bytes: number }, signal: AbortSignal) {
+      // Less than a tenth of a second is refused, and has no words: no error, which would end the
+      // tries for the words so far.
+      if (extname(recording.path).toLowerCase() === '.wav') {
+        const samples = await rawSoundIn(recording.path)
+        if (samples && samples.length < 3200) return ''
+      }
       const deadline = AbortSignal.timeout(transcribeMs)
       try {
         const answer = await postRecording(

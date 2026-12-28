@@ -57,6 +57,58 @@ it.each([
   ])
 })
 
+/** A WAV file as the app makes a piece: 44 bytes of header, then the samples. */
+function wav(samples: Buffer, rate = 16_000) {
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0)
+  head.writeUInt32LE(36 + samples.length, 4)
+  head.write('WAVEfmt ', 8)
+  head.writeUInt32LE(16, 16)
+  head.writeUInt16LE(1, 20)
+  head.writeUInt16LE(1, 22)
+  head.writeUInt32LE(rate, 24)
+  head.writeUInt32LE(rate * 2, 28)
+  head.writeUInt16LE(2, 32)
+  head.writeUInt16LE(16, 34)
+  head.write('data', 36)
+  head.writeUInt32LE(samples.length, 40)
+  return Buffer.concat([head, samples])
+}
+
+it('sends a piece that comes as WAV on as raw sound, and another WAV as it is', async () => {
+  const f = await boot()
+  const put = (bytes: Buffer) => {
+    const file = join(temporary(), 'piece.wav')
+    writeFileSync(file, bytes)
+    return file
+  }
+  const samples = Buffer.from('s'.repeat(400_000))
+  expect((await transcribe(f, put(wav(samples)))).status).toBe(200)
+  const other = wav(Buffer.from('o'.repeat(4000)), 44_100)
+  expect((await transcribe(f, put(other))).status).toBe(200)
+  expect(await transcribe(f, put(wav(Buffer.alloc(100))))).toMatchObject({
+    status: 200,
+    body: { text: '' },
+  })
+  expect(f.provider.recordings).toEqual([
+    {
+      model: 'scribe_v2',
+      events: 'false',
+      name: 'recording.pcm',
+      type: 'application/octet-stream',
+      format: 'pcm_s16le_16',
+      bytes: samples.toString(),
+    },
+    {
+      model: 'scribe_v2',
+      events: 'false',
+      name: 'recording.wav',
+      type: 'audio/wav',
+      bytes: other.toString(),
+    },
+  ])
+})
+
 it('is for the app alone', async () => {
   const f = await boot()
   expect((await f.request('/v1/transcribe', undefined, { file: recording() })).status).toBe(401)
