@@ -968,6 +968,8 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   private async doClose(): Promise<void> {
+    // A turn Codex has ended completes first: cut now, it would be recorded as interrupted.
+    if (this.ending.pendingCompletion !== null) await this.ending.pendingCompletion
     this.managedPluginReadiness.cancel()
     this.outputs.clear()
     this.backgroundTerminals.close()
