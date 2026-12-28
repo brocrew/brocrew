@@ -52,7 +52,7 @@ You can also run BroCrew from its source code. See the repository's README. A Br
   - Then press **Update now** and confirm. BroCrew saves your drafts, stops your agents, installs the update and opens again, with all your open workspaces. The agents stop at once, so first answer their permission requests, and let waiting messages go or cancel them.
 - **If you had BroBot or BroBot2** in Applications, move it to the Trash once BroCrew works, and take it out of the Dock if you kept it there. They use the same data, and an old copy opened by mistake would run old code on it.
 - **To remove BroCrew:**
-  1. If you use the WhatsApp or Google plugin, uninstall it first in BroCrew's **Settings → Plugins**. That unlinks your phone and disconnects your Google accounts. It also deletes the files agents saved with it, so copy those first.
+  1. If you use the WhatsApp or Google plugin, uninstall it first under **Plugins** in BroCrew's left rail. That unlinks your phone and disconnects your Google accounts. It also deletes the files agents saved with it, so copy those first.
   2. Quit BroCrew and drag it from Applications to the Trash.
   3. Your conversations, settings, keys and plugins stay in `~/Library/Application Support/@brobot2`, and so do files agents made in conversations where you chose no folder (look in `desktop/brobot-workspace` and `desktop/provider-homes`). To delete all of it, copy the files you want to keep, then delete that folder.
   4. Workspaces you added are in `BroBot workspaces` in your home folder, or where you put them. Each has its own conversations and keys.

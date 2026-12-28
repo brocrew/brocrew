@@ -34,13 +34,13 @@ Approval behaviour depends on the provider. In Ask mode, Claude asks when its pe
 
 ![An approval request for a command, with Approve, Deny and Stop the agent among its buttons.](docs/images/approval.png)
 
-**4. Read the result.** A finished piece of work comes back with its outcome, what was checked, what wasn't, and the files it shows you right under the answer. Click one to open it beside the conversation.
+**4. Read the result.** A finished piece of work comes back with its outcome, what was checked, what wasn't, and the files it shows you right under the answer. Press **Preview** to open one beside the conversation.
 
 ![A project manager's report: result, checks, what wasn't checked, and two files under the answer.](docs/images/result.png)
 
 ## Not just code
 
-Ask for any kind of project in the same conversation. You can ask for a manager and a crew for each new project, and the Graph grows as they are recruited, with Claude and Codex agents side by side.
+Ask for any kind of project in the same conversation. You can ask for a manager and a crew for each new project, and the Graph grows as they are recruited. Claude and Codex agents can work side by side.
 
 ![The Graph growing as a second project is recruited.](docs/images/growing-graph.gif)
 
