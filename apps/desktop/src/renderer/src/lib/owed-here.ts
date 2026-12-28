@@ -205,7 +205,8 @@ export function conversationAndHelpers(
   return new Set([conversation, ...(read?.underItsOpenWork ?? [])])
 }
 
-const answeredHere = (row: PersonsQueueRow): boolean =>
+/** Whether this window has answered it, though the list may hold it until it is next read. */
+export const answeredHere = (row: PersonsQueueRow): boolean =>
   row.noAnswerHere === 'no-longer-waiting' ||
   row.noAnswerHere === 'answer-sent' ||
   row.question?.sent === true

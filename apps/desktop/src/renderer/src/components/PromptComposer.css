@@ -508,3 +508,24 @@
     max-height: calc(4 * var(--line) + 2 * var(--pad-block));
   }
 }
+
+/* The assistant's box: the page's own keeps the anchor, and the buttons stay beside the text. */
+.composer-wrap.aside {
+  anchor-name: none;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.composer-wrap.aside .composer {
+  box-shadow: none;
+}
+
+.composer-wrap.aside .composer > textarea {
+  min-width: var(--space-28);
+  flex: 1 1 0;
+}
+
+.composer-wrap.aside .composer > .actions {
+  flex: 0 0 auto;
+}

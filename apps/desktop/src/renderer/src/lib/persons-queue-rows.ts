@@ -191,7 +191,7 @@ export function namesakesIn(rows: readonly PersonsQueueRow[]): ReadonlyMap<strin
   return namesakes
 }
 
-const ORDINALS = [
+export const ORDINALS = [
   'first',
   'second',
   'third',

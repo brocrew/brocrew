@@ -110,32 +110,33 @@ export function useRuntimeQueueActions({
     lastJump++
   })
 
-  async function goToCard(sessionId: string, target: TranscriptTarget): Promise<void> {
+  async function goToCard(sessionId: string, target: TranscriptTarget): Promise<boolean> {
     const key = jumpKey(sessionId, target)
-    if (pendingJumps.has(key)) return
+    if (pendingJumps.has(key)) return false
     const jump = ++lastJump
     destinationLoad.value = null
     pendingJumps.add(key)
     try {
       const opensConversation = onScreenNow.value !== sessionId || pane.value === null
       if (opensConversation) {
-        if (!(await conversationOpenerFromHere()(sessionId, () => jump === lastJump))) return
+        if (!(await conversationOpenerFromHere()(sessionId, () => jump === lastJump))) return false
       }
-      if (jump !== lastJump || onScreenNow.value !== sessionId) return
+      if (jump !== lastJump || onScreenNow.value !== sessionId) return false
       const stillHere = stayAtThisNavigation()
       const current = () => jump === lastJump && stillHere()
       if (opensConversation) destinationLoad.value = { sessionId, kind: target.kind, current }
       const result = await store.ensureTargetWindow(sessionId, target, current)
-      if (result === null || !current()) return
+      if (result === null || !current()) return false
       await nextTick()
-      if (!current()) return
-      if (typeof result === 'object' && pane.value?.focus(result.itemId, 'instant')) return
+      if (!current()) return false
+      if (typeof result === 'object' && pane.value?.focus(result.itemId, 'instant')) return true
       if (result === 'read-failed') {
         const card = target.kind === 'brief' ? 'brief' : 'question'
         say(`Couldn’t load that ${card}.`)
       } else {
         say(target.kind === 'brief' ? OPEN_BRIEF_MISSED : OPEN_REQUEST_MISSED)
       }
+      return false
     } finally {
       pendingJumps.delete(key)
       if (jump === lastJump) destinationLoad.value = null
@@ -243,6 +244,7 @@ export function useRuntimeQueueActions({
   }
 
   return {
+    goToCard,
     goToTheWork,
     openRequest,
     decideFromOverview,

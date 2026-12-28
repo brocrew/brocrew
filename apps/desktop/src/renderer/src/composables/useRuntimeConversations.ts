@@ -294,11 +294,10 @@ export function useRuntimeConversations({
     if (sessionId) void store.compact(sessionId)
   }
 
-  function stopIt(): void {
-    const sessionId = activeId.value
+  async function stopIt(sessionId = activeId.value): Promise<void> {
     if (!sessionId) return
-    if (store.isLaunching(sessionId)) void store.cancelLaunch(sessionId)
-    else void store.interrupt(sessionId)
+    if (store.isLaunching(sessionId)) await store.cancelLaunch(sessionId)
+    else await store.interrupt(sessionId)
   }
 
   function cancelQueued(messageId: string): void {
@@ -410,6 +409,7 @@ export function useRuntimeConversations({
     reopenSignIn,
     compactNow,
     stopIt,
+    submitTo,
     cancelQueued,
     stopQueued,
   }
