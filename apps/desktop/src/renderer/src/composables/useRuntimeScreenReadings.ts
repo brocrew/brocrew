@@ -386,7 +386,6 @@ export function useRuntimeScreenReadings({
   let castAnsweredAt = 0
 
   async function readTheCast(): Promise<void> {
-    void readProcessMemory()
     const asked = surface.value === 'conversation' ? activeId.value : null
     if (asked === null) return
     castRead += 1
@@ -446,27 +445,39 @@ export function useRuntimeScreenReadings({
    */
   const rereadTheCast = oneReadAtATime(readTheCast)
 
-  watch(activeId, () => void readTheCast())
-  watch(surface, () => void readTheCast())
+  watch([activeId, surface], () => void readTheCast())
 
-  /**
-   * Read apart from the card aggregate, which would otherwise wait on the process listing. A read
-   * that did not answer clears the figures: a kept one could belong to a process that has stopped.
-   */
-  let memoryRead = 0
-  async function readProcessMemory(): Promise<void> {
-    const mine = ++memoryRead
+  const canSeeMemory = () =>
+    !appClosing.value && document.visibilityState === 'visible' && document.hasFocus()
+  let memoryClosed = false
+
+  function runningMeasurements(measured: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
+    const running = cast.runningConversations.value
+    if (running === null) return measured
+    const ids = new Set(running.map((row) => row.sessionId))
+    return new Map([...measured].filter(([conversation]) => ids.has(conversation)))
+  }
+
+  // The title bar shows the total on every page. The drawer can ask immediately for its own
+  // figures; a task notice does not call this. A concurrent glance uses the sample already started.
+  const readProcessMemory = oneReadAtATime(async () => {
+    if (memoryClosed || !canSeeMemory()) return
     const held = await store.processMemory()
-    // A newer ask, or this screen going, retires this one.
-    if (mine !== memoryRead) return
+    if (memoryClosed || !canSeeMemory()) return
+    const measured = new Map(
+      (held?.conversations ?? []).map(({ conversation, bytes }) => [conversation, bytes] as const),
+    )
     castFacts.update({
-      processMemory: keptIfSame(
-        cast.processMemory.value,
-        new Map((held?.conversations ?? []).map((one) => [one.conversation, one.bytes])),
-      ),
+      processMemory: keptIfSame(cast.processMemory.value, runningMeasurements(measured)),
       memoryUnmeasured: held?.unmeasured ?? null,
     })
-  }
+  })
+
+  watch(cast.runningConversations, () => {
+    const kept = cast.processMemory.value
+    const measured = runningMeasurements(kept)
+    if (measured.size !== kept.size) castFacts.update({ processMemory: measured })
+  })
 
   /**
    * Reads what no push carries (what each agent is doing, process memory) and retries
@@ -479,7 +490,7 @@ export function useRuntimeScreenReadings({
     if (document.visibilityState !== 'visible' || !document.hasFocus()) return
     glanceRead += 1
     const mine = glanceRead
-    void readProcessMemory()
+    void readProcessMemory('scheduled')
     if (surface.value === 'team') {
       // The Team graph's time window rolls, so it is re-read on this clock.
       void readWhoIsWorking(true)
@@ -814,7 +825,7 @@ export function useRuntimeScreenReadings({
       void lookForWhatIsYours(true)
       void readWhatIsWaiting()
     }, LOOK_EVERY_MS)
-    void readProcessMemory()
+    void readProcessMemory('scheduled')
     void readActivity()
     readingActivity = setInterval(() => void readActivity(), ACTIVITY_READ_EVERY_MS)
     glancing = setInterval(() => void glance(), ROSTER_EVERY_MS)
@@ -822,6 +833,7 @@ export function useRuntimeScreenReadings({
     document.addEventListener('visibilitychange', glanceOnReturn)
     castFacts.update({
       heldMessages: store.heldMessages,
+      readProcessMemory: () => void readProcessMemory('scheduled'),
       goTo: async (conversation, tab) => {
         if ((await openConversation(conversation)) && tab !== undefined) mainTab.value = tab
       },
@@ -857,7 +869,7 @@ export function useRuntimeScreenReadings({
     castRead++
     forestEpoch++
     ownForestEpoch++
-    memoryRead++
+    memoryClosed = true
     filesClosed = true
     glanceRead++
     workClosed = true

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { profileItRunsAs, whoIsIn } from '../lib/session-record'
-import { computed, useId } from 'vue'
+import { computed, useId, watch } from 'vue'
 import type {
   AgentIdentity,
   CreatedSession,
@@ -91,6 +91,13 @@ const who = computed(() => whoIsIn(props.session, props.identities))
 
 /** Read from a window-level ref the screen writes, not a prop; nothing here polls. */
 const cast = useWhoCalledWhom()
+watch(
+  [selected, () => props.session.sessionId, cast.readProcessMemory],
+  ([tab, , read]) => {
+    if (tab === 'info' || tab === 'work') read?.()
+  },
+  { immediate: true },
+)
 
 const working = computed(() => workView.value?.openCount ?? null)
 
