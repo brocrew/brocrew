@@ -346,7 +346,7 @@ describe('F084 · a Codex stop ends the commands its turn started', () => {
     answer()
     await closed
     await s.consumer
-    expect(endingsIn(s.events)).toMatchObject([{ outcome: 'completed' }])
+    expect(endingsIn(s.events)).toMatchObject([{ state: 'completed' }])
     // The app may close the program at a turn's end: by then it knows that a command runs.
     const said = s.events.flatMap((event) => {
       if (event.type === 'turn') return ['the turn ended']
