@@ -442,31 +442,39 @@ export function useRuntimeScreenReadings({
     !appClosing.value && document.visibilityState === 'visible' && document.hasFocus()
   let memoryClosed = false
 
-  function runningMeasurements(measured: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
-    const running = cast.runningConversations.value
-    if (running === null) return measured
-    const ids = new Set(running.map((row) => row.sessionId))
-    return new Map([...measured].filter(([conversation]) => ids.has(conversation)))
-  }
+  let stoppedDuringSample: Set<string> | null = null
 
   // The title bar shows the total on every page. The drawer can ask immediately for its own
   // figures; a task notice does not call this. A concurrent glance uses the sample already started.
   const readProcessMemory = oneReadAtATime(async () => {
     if (memoryClosed || !canSeeMemory()) return
-    const held = await store.processMemory()
+    const stopped = new Set<string>()
+    stoppedDuringSample = stopped
+    const held = await store.processMemory().finally(() => (stoppedDuringSample = null))
     if (memoryClosed || !canSeeMemory()) return
     const measured = new Map(
-      (held?.conversations ?? []).map(({ conversation, bytes }) => [conversation, bytes] as const),
+      (held?.conversations ?? []).flatMap(({ conversation, bytes }) =>
+        stopped.has(conversation) ? [] : [[conversation, bytes] as const],
+      ),
     )
     castFacts.update({
-      processMemory: keptIfSame(cast.processMemory.value, runningMeasurements(measured)),
+      processMemory: keptIfSame(cast.processMemory.value, measured),
       memoryUnmeasured: held?.unmeasured ?? null,
     })
   })
 
-  watch(cast.runningConversations, () => {
+  watch(cast.runningConversations, (running, before) => {
+    if (before === null || running === null) return
+    // The process sample can know about a start before the rail does. Retire only agents this
+    // list has actually seen leave, including from a sample that has yet to reach the window.
+    const ids = new Set(running.map((row) => row.sessionId))
     const kept = cast.processMemory.value
-    const measured = runningMeasurements(kept)
+    const measured = new Map(kept)
+    for (const { sessionId } of before) {
+      if (ids.has(sessionId)) continue
+      stoppedDuringSample?.add(sessionId)
+      measured.delete(sessionId)
+    }
     if (measured.size !== kept.size) castFacts.update({ processMemory: measured })
   })
 
