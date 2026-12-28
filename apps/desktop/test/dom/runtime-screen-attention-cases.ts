@@ -99,7 +99,9 @@ export function registerRootAttentionCases(RuntimeScreen: Component) {
       input.dispatchEvent(new Event('input', { bubbles: true }))
       const result = `[data-cy="palette-row-open-${archive}"]`
       await expect.poll(() => document.querySelector(result)).not.toBeNull()
-      document.querySelector<HTMLElement>(result)!.click()
+      document
+        .querySelector<HTMLElement>(result)!
+        .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
       await expect.poll(() => screen.all('linked-history').length).toBe(1)
       expect(screen.all('waiting-on-you')).toHaveLength(0)
       expect(clicked).toBeDefined()
