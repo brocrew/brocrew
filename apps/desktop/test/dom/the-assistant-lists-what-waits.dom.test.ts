@@ -14,6 +14,7 @@ const cleanUp = windowCleanup()
 beforeEach(async () => {
   localStorage.clear()
   await page.viewport(1200, 800)
+  window.api = { ...window.api, voice }
 })
 afterEach(async () => {
   usePersonsQueue().forget()
@@ -30,6 +31,17 @@ const line = (name: string, rest: string): WaitingLine => ({
 const IDA = line('Ida', ': Which photo goes on the menu?')
 const EMIL = line('Emil', ' wants to run a command')
 const SAMIR = line('Samir', ': Hang up the opening hours')
+
+/** What a stand-in for the Mac's recogniser hears next. */
+const heard = { words: '' }
+const voice = {
+  supported: true,
+  start: async () => ({ ok: true as const, text: heard.words }),
+  stop: async () => {},
+  cancel: async () => {},
+  openSettings: async () => {},
+  onState: () => () => {},
+}
 
 /** The assistant over a page of its own, in the corner the window gives it. */
 function float(
@@ -363,14 +375,14 @@ it.each(['Stop', 'Stop Nora when he’s done', 'Don’t stop Nora', 'Stop Nara',
 it('passes the words on as they were said, also after asking to whom', async () => {
   const { m, acts } = float([], null, [...NORA, agent('Emil', 'Shop', false)])
   await ask(m, 'Tell Emil to stop ordering')
-  expect(acts.tell.mock.calls).toEqual([['Shop', 'to stop ordering']])
+  expect(acts.tell.mock.calls).toEqual([['Shop', 'to stop ordering', false]])
   expect(acts.stop).not.toHaveBeenCalled()
   expect(said(m)).toBe('Sent to Emil.')
 
   await ask(m, 'Tell Nora we take the canal one')
   expect(said(m)).toBe('Which one?')
   await ask(m, 'The third')
-  expect(acts.tell).toHaveBeenLastCalledWith('Old', 'we take the canal one')
+  expect(acts.tell).toHaveBeenLastCalledWith('Old', 'we take the canal one', false)
 })
 
 it('says how many more there are than it shows', async () => {
@@ -412,6 +424,46 @@ it('loses neither the words that were refused nor those typed meanwhile', async 
   refuse('failed')
   await expect.poll(() => said(m)).toBe('That didn’t work. Try again.')
   expect(box(m).value).toBe('Tell Nora yes and hurry')
+})
+
+/** Speaks into its box: the words come from a stand-in for the Mac's recogniser. */
+async function speak(m: Mounted, words: string): Promise<void> {
+  if (m.all('assistant-pill').length > 0) await userEvent.click(m.q('assistant-pill'))
+  heard.words = words
+  await userEvent.click(m.q('voice-mic'))
+  await expect.poll(() => box(m).value).toContain(words)
+}
+
+it('marks as dictated what was spoken, also in part or corrected, until the box is empty', async () => {
+  const { m, acts } = float([], null, [NORA[0]!])
+  await speak(m, 'Tell Nora')
+  await userEvent.fill(box(m), 'Tell Nora we take nine')
+  await userEvent.click(m.q('send-prompt'))
+  await settle()
+  expect(acts.tell).toHaveBeenLastCalledWith('Canal', 'we take nine', true)
+
+  await ask(m, 'Tell Nora typed')
+  expect(acts.tell).toHaveBeenLastCalledWith('Canal', 'typed', false)
+
+  await speak(m, 'Answer yes')
+  await userEvent.fill(box(m), 'Answer no')
+  await userEvent.click(m.q('send-prompt'))
+  await settle()
+  expect(acts.answer).toHaveBeenLastCalledWith('no', true)
+
+  await speak(m, 'Answer yes')
+  await userEvent.clear(box(m))
+  await ask(m, 'Answer no')
+  expect(acts.answer).toHaveBeenLastCalledWith('no', false)
+})
+
+it('keeps that mark while it asks to whom', async () => {
+  const { m, acts } = float([], null, NORA)
+  await speak(m, 'Tell Nora yes')
+  await userEvent.click(m.q('send-prompt'))
+  await settle()
+  await ask(m, 'The first')
+  expect(acts.tell).toHaveBeenLastCalledWith('Canal', 'yes', true)
 })
 
 it('sends no command', async () => {

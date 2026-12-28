@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import type { AssistantActs } from '../composables/useAssistantActs'
 import { useAssistantAnswers } from '../composables/useAssistantAnswers'
 import { useDraggedPlace } from '../composables/useDraggedPlace'
@@ -32,7 +32,10 @@ const underTheTitleBar = (): number =>
   parseFloat(getComputedStyle(root.value!).getPropertyValue('--titlebar-h')) || 0
 const { place, grip, endsADrag } = useDraggedPlace(root, 'brobot2.assistantPlace', underTheTitleBar)
 
-const { list, said, ask, pick, showListAgain } = useAssistantAnswers(draft, {
+/** Whether any of what stands in the box was spoken, however much was typed since. */
+const isDictated = ref(false)
+watch(draft, (text) => text === '' && (isDictated.value = false), { flush: 'sync' })
+const { list, said, ask, pick, showListAgain } = useAssistantAnswers(draft, isDictated, {
   waiting: () => props.waiting,
   short: () => props.short,
   open: (line) => props.open(line),
@@ -211,6 +214,7 @@ const chord = chordSaid(platformHere(), 'J')
         placeholder="Ask the assistant…"
         aside
         :expected-names="names"
+        @dictated="isDictated = true"
         :submit="(text) => keepTheCaret(ask(text))"
       />
     </div>

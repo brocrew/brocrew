@@ -14,7 +14,10 @@ interface Shown {
 }
 
 /** What goes on once a conversation is chosen from the list. */
-type Then = { readonly is: 'stop' } | { readonly is: 'tell'; readonly words: string } | null
+type Then =
+  | { readonly is: 'stop' }
+  | { readonly is: 'tell'; readonly words: string; readonly dictated: boolean }
+  | null
 
 const lineOf = ({ sessionId, name, title }: Reachable): WaitingLine => ({
   key: sessionId,
@@ -29,6 +32,8 @@ const lineOf = ({ sessionId, name, title }: Reachable): WaitingLine => ({
  */
 export function useAssistantAnswers(
   draft: Ref<string>,
+  /** Whether some of the draft was spoken; the words it stands for keep it with them. */
+  isDictated: Ref<boolean>,
   given: {
     readonly waiting: () => readonly WaitingLine[]
     readonly short: () => string | null
@@ -126,11 +131,11 @@ export function useAssistantAnswers(
   }
 
   /** Whether the words went. */
-  async function tell(one: One, words: string): Promise<boolean> {
+  async function tell(one: One, words: string, dictated: boolean): Promise<boolean> {
     if (isElsewhere(one)) say(`${one.name} is open in another window. Write there.`)
-    else if (words.startsWith('/')) say(`Write a command in ${one.name}’s own message box.`)
+    else if (words.startsWith('/')) say(`Write commands in ${one.name}’s own box.`)
     else if (await theWayIsClear()) {
-      const did = await acts.tell(one.sessionId, words)
+      const did = await acts.tell(one.sessionId, words, dictated)
       if (did === 'sent') say(`Sent to ${one.name}.`)
       else if (did === 'queued') say(`${one.name} gets it next.`)
       else notDone(one.name, did)
@@ -150,7 +155,7 @@ export function useAssistantAnswers(
   async function answer(words: string, asked: string): Promise<void> {
     if (words === '') return say('Write: Answer, then your words.')
     if (!(await theWayIsClear())) return
-    const did = await acts.answer(words)
+    const did = await acts.answer(words, isDictated.value)
     if (typeof did === 'object') {
       if ('because' in did) return say(`Not sent. ${did.because}`)
       takeOut(asked)
@@ -172,8 +177,10 @@ export function useAssistantAnswers(
     const next = endTheChoice()!
     const one = { sessionId: line.opens.sessionId, name: line.name }
     if (next.is === 'stop') await stop(one)
-    else if (!(await tell(one, next.words)))
+    else if (!(await tell(one, next.words, next.dictated))) {
       draft.value = joiningTheBox(draft.value, `Tell ${one.name} ${next.words}`)
+      isDictated.value ||= next.dictated
+    }
   }
 
   async function ask(text: string): Promise<void> {
@@ -227,11 +234,12 @@ export function useAssistantAnswers(
       case 'tell': {
         const fit = everyone.value.filter((one) => isNamed(one.name, request.name))
         if (fit.length === 1) {
-          if (await tell(fit[0]!, request.words)) takeOut(text)
+          if (await tell(fit[0]!, request.words, isDictated.value)) takeOut(text)
           return
         }
+        const dictated = isDictated.value
         takeOut(text)
-        return which('Which one?', fit, { is: 'tell', words: request.words })
+        return which('Which one?', fit, { is: 'tell', words: request.words, dictated })
       }
       case 'answer':
         return answer(request.words, text)

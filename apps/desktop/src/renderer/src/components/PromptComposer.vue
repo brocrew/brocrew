@@ -139,6 +139,8 @@ const emit = defineEmits<{
   /** Stops the turn when busy or frozen, the launch when starting. */
   interrupt: []
   'update:draft': [text: string]
+  /** Spoken words now stand in the draft. */
+  dictated: []
 }>()
 
 const text = computed({
@@ -156,6 +158,7 @@ const voice = useVoiceInput({
   identity: () => props.handing,
   allowed: () => canType.value,
   expected: () => props.expectedNames,
+  heard: () => emit('dictated'),
 })
 const voiceActive = voice.active
 const voicePhase = voice.phase

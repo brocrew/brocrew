@@ -15,6 +15,8 @@ export function useVoiceInput(options: {
   allowed: () => boolean
   /** Names that may be said into this box. */
   expected?: () => readonly string[]
+  /** Spoken words now stand in the draft. */
+  heard?: () => void
 }) {
   const phase = ref<VoicePhase | 'idle' | 'error'>('idle')
   const failure = ref<VoiceError | null>(null)
@@ -52,6 +54,7 @@ export function useVoiceInput(options: {
         return
       if (result.ok) {
         options.draft.value = appendDictation(options.draft.value, result.text)
+        options.heard?.()
         phase.value = 'idle'
       } else {
         failure.value = Object.hasOwn(VOICE_ERRORS, result.error) ? result.error : 'protocol'

@@ -29,10 +29,16 @@ export interface AssistantActs {
   /** The newest first; null until the list was read. */
   readonly reachable: Readonly<Ref<readonly Reachable[] | null>>
   readonly stop: (sessionId: string) => Promise<'stopping' | 'not-working' | NotDone>
-  readonly tell: (sessionId: string, words: string) => Promise<'sent' | 'queued' | NotDone>
+  /** `dictated`: some of the words were spoken, so a name or a number may be misheard. */
+  readonly tell: (
+    sessionId: string,
+    words: string,
+    dictated: boolean,
+  ) => Promise<'sent' | 'queued' | NotDone>
   /** Answers the one question open in the conversation on screen, where it takes only words. */
   readonly answer: (
     words: string,
+    dictated: boolean,
   ) => Promise<
     | { readonly answered: string }
     | 'no-question'
@@ -45,7 +51,8 @@ export interface AssistantActs {
 
 /** Stands under the words the assistant passes on, for the person and for the agent. */
 const VIA_ASSISTANT = 'via assistant'
-const marked = (words: string): string => `${words}\n\n${VIA_ASSISTANT}`
+const marked = (words: string, dictated: boolean): string =>
+  `${words}\n\n${VIA_ASSISTANT}${dictated ? ', dictated' : ''}`
 
 /**
  * What the assistant does in a conversation. It goes there first and then does only what that page's
@@ -110,17 +117,17 @@ export function useAssistantActs(options: {
       return store.get(sessionId)?.error ? 'failed' : 'stopping'
     },
 
-    async tell(sessionId, words) {
+    async tell(sessionId, words, dictated) {
       const box = await boxOf(sessionId)
       if (box === null) return 'not-opened'
       if (aCardWaits(sessionId, box) || !takesAMessage(box.state)) return 'waits-for-you'
       if (box.blocked !== null) return { because: box.blocked }
       const intent = sendIntentFor(box.state, false)
-      if (!(await submitTo(sessionId, marked(words), intent))) return 'failed'
+      if (!(await submitTo(sessionId, marked(words, dictated), intent))) return 'failed'
       return intent === 'queue' ? 'queued' : 'sent'
     },
 
-    async answer(words) {
+    async answer(words, dictated) {
       const here = shown.value
       const asked = (persons.view.value?.rows ?? []).filter(
         (row) =>
@@ -141,7 +148,7 @@ export function useAssistantActs(options: {
         return 'choices'
       if ([...persons.typedAnswers(row.requestId).values()].flat().join('').trim() !== '')
         return 'begun'
-      await persons.answer(row, oneAnswer(part, marked(words)))
+      await persons.answer(row, oneAnswer(part, marked(words, dictated)))
       const press = persons.presses.get(row.key)
       if (press?.is === 'refused') return { because: press.said }
       return { answered: row.chain[0]?.name ?? THE_AGENT }
