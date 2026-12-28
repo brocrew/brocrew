@@ -93,7 +93,8 @@ function reconciliationWorkFromOpenPieces(
 type BoundRead = <T>(read: () => T) => { readonly value: T; readonly deps?: readonly string[] }
 
 /**
- * A read that throws is left out of `all`, and the host makes it itself. With `bound` noting what
+ * A read that throws is left out of `all`. A missing given-work fact makes the host defer the
+ * reconciliation group; other missing facts may be read locally. With `bound` noting what
  * each read read, it carries those ids, for the host to judge it again after a write.
  */
 function recordReconciliationReads(

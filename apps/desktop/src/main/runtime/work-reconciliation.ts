@@ -149,9 +149,9 @@ export interface ReconciliationReads {
   prepareHolders?(): Promise<(() => readonly string[] | undefined) | undefined>
   providerFailures?(holders: ReadonlySet<string>): void
   /**
-   * The returned step runs right after the await. When it answers `undefined`, it has settled
-   * no provider failures, so they are settled here. With `partly`, a reply that writes overtook
-   * still answers what they left alone.
+   * The returned step runs right after the await. An unavailable or overtaken answer is asked
+   * once more, then left to the next pass; it is never replaced by a full read here. With
+   * `partly`, a reply that writes overtook still answers what they left alone.
    */
   preparePieces?(
     holders: ReadonlySet<string>,
@@ -316,27 +316,33 @@ export class WorkReconciler {
   private async walk(holders?: ReadonlySet<string>): Promise<void> {
     if (holders === undefined) {
       this.checkScheduledWork()
-      this.watching.clear()
       const prepared =
         this.reads.prepareHolders === undefined ? undefined : await this.reads.prepareHolders()
       if (this.closed) return
       const all = prepared?.() ?? this.reads.holders()
       const swept: ReconciliationPiece[] = []
       const held: ReconciliationPiece[] = []
+      let complete = true
       for (let at = 0; at < all.length; at += HOLDERS_READ_AT_ONCE) {
         if (at > 0) await new Promise((resolve) => setImmediate(resolve))
         if (this.closed) return
         const group = new Set(all.slice(at, at + HOLDERS_READ_AT_ONCE))
-        swept.push(...(await this.walkHolders(group, held)))
+        const read = await this.walkHolders(group, held)
+        if (read === undefined) complete = false
+        else swept.push(...read)
       }
-      if (!this.closed) this.settle(this.judgeTheCircles(swept, held), 'judged')
+      if (!this.closed && complete) {
+        const present = new Set(all)
+        this.forgetWatches(
+          new Set(
+            [...this.watching.values()]
+              .flatMap((owners) => [...owners])
+              .filter((owner) => !present.has(owner)),
+          ),
+        )
+        this.settle(this.judgeTheCircles(swept, held), 'judged')
+      }
       return
-    }
-    for (const holder of holders) {
-      for (const [target, owners] of this.watching) {
-        owners.delete(holder)
-        if (owners.size === 0) this.watching.delete(target)
-      }
     }
     await this.walkHolders(holders)
   }
@@ -345,21 +351,24 @@ export class WorkReconciler {
   private async walkHolders(
     holders: ReadonlySet<string>,
     held?: ReconciliationPiece[],
-  ): Promise<readonly ReconciliationPiece[]> {
+  ): Promise<readonly ReconciliationPiece[] | undefined> {
     const prepared =
       this.reads.preparePieces === undefined ? undefined : await this.reads.preparePieces(holders)
     if (this.closed) return []
     let read = prepared?.()
-    // Overtaken by writes: asked once more, and what those writes touched is read here.
-    if (read === undefined && prepared !== undefined) {
+    // Missing or overtaken worker facts get one more preparation, then the next pass.
+    if (read === undefined && this.reads.preparePieces !== undefined) {
       const again = await this.reads.preparePieces?.(holders, true)
       if (this.closed) return []
       read = again?.()
     }
     if (read === undefined) {
+      if (this.reads.preparePieces !== undefined) return undefined
       this.reads.providerFailures?.(holders)
       read = this.reads.pieces(holders)
     }
+    this.invalidateDisprovedCircles(read)
+    this.forgetWatches(holders)
     const pieces = read.filter(
       (one) => one.disposition !== 'ended' && one.disposition !== 'unknown',
     )
@@ -367,6 +376,28 @@ export class WorkReconciler {
       for (const target of piece.waitsFor ?? []) this.watch(piece.holder, target)
     this.settle(pieces, held)
     return read
+  }
+
+  private invalidateDisprovedCircles(read: readonly ReconciliationPiece[]): void {
+    let moved = false
+    for (const current of read) {
+      const circle = this.circles.get(current.piece)
+      if (circle === undefined || current.disposition === 'unknown') continue
+      const sameLink =
+        circle.through === 'its-wait'
+          ? current.links?.waitsOnPiece === circle.waitsOn
+          : current.links?.waitsOnChildren?.includes(circle.waitsOn)
+      if (sameLink && itCarries(current.links, circle.waitKey)) continue
+      for (const member of circle.keys.keys()) if (this.judged.delete(member)) moved = true
+    }
+    if (moved) this.reads.verdictsMoved?.()
+  }
+
+  private forgetWatches(holders: ReadonlySet<string>): void {
+    for (const [target, owners] of this.watching) {
+      for (const holder of holders) owners.delete(holder)
+      if (owners.size === 0) this.watching.delete(target)
+    }
   }
 
   /**

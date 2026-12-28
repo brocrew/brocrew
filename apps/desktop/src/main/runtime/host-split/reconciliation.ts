@@ -1,3 +1,5 @@
+import { recordedReadKey } from '../../database/window-read-protocol'
+import { WindowReadUnavailable } from '../../database/window-reads'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { PerAnswerReads } from './per-answer-reads'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -153,7 +155,7 @@ export class Reconciliation {
     )
       return undefined
     // What of the reply is still current: all of it, or with `partly` the reads no write touched
-    // since; the rest is read here.
+    // since; missing given-work facts require another preparation.
     const current = () => {
       if (read.unmoved()) return result
       return partly ? read.untouched() : undefined
@@ -163,14 +165,25 @@ export class Reconciliation {
       if (this.host.launches().closed) return []
       const before = current()
       if (before === undefined) return undefined
-      this.host
-        .windowReading()
-        .incidents.run(() => this.reconcileProviderFailureNotices(holders), before)
-      // A failure notice recorded just now moves the writer, so what it touched is read here.
-      const after = current()
-      return after === undefined
-        ? this.reconciliationPiecesForHolders(holders)
-        : this.reconciliationPiecesForHolders(holders, after)
+      // Do not write notices before knowing the expensive given-work facts are present.
+      const recorded = new Set(before.reads?.map((one) => one.key))
+      if (
+        [...holders].some(
+          (holder) => !recorded.has(recordedReadKey(['piecesGivenBy', holder, 'open'])),
+        )
+      )
+        return undefined
+      try {
+        this.host
+          .windowReading()
+          .incidents.run(() => this.reconcileProviderFailureNotices(holders), before)
+        // A recorded failure notice may move the writer. Never replace its missing facts here.
+        const after = current()
+        return after === undefined ? undefined : this.reconciliationPiecesForHolders(holders, after)
+      } catch (error) {
+        if (error instanceof WindowReadUnavailable) return undefined
+        throw error
+      }
     }
   }
 
@@ -460,6 +473,7 @@ export class Reconciliation {
           })
         }
       } catch (error) {
+        if (error instanceof WindowReadUnavailable) throw error
         skipTheLedger(owner, error, note)
       }
     }

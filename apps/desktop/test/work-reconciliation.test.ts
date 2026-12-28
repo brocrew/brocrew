@@ -1,5 +1,5 @@
 import type { ReconciliationReceipt } from '../src/shared/reconciliation-contracts'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   WorkReconciler,
   unresolved,
@@ -75,11 +75,156 @@ async function flush(machine: WorkReconciler) {
   for (let at = 0; at < 4; at++) await new Promise((resolve) => setImmediate(resolve))
 }
 
+function aCircleAcrossGroups() {
+  const f = fixture()
+  const held = deferred()
+  f.gate(held.promise)
+  const holders = Array.from({ length: 101 }, (_, at) => `holder-${at}`)
+  const rows: ReconciliationPiece[] = holders.map((holder, at) => ({
+    piece: `piece-${at}`,
+    label: `W1.${at + 1}`,
+    holder,
+    giver: 'giver',
+    disposition: 'waiting',
+    issue: null,
+    ...(at === 0 || at === 100
+      ? {
+          links: {
+            driving: false,
+            waitsOnPiece: at === 0 ? 'piece-100' : 'piece-0',
+            line: { key: `wait-${at}`, at: 1 },
+            childKeyStem: `child-${at}:`,
+          },
+        }
+      : {}),
+  }))
+  f.pieces(rows)
+  return { f, held, holders, rows }
+}
+
 describe('ordinary reconciliation with worker preparation', () => {
+  it.each(['unavailable', 'moved'] as const)(
+    'defers an %s preparation without reading or settling on main, then tells once',
+    async (why) => {
+      const f = fixture()
+      let ready = false
+      let mainReads = 0
+      const machine = new WorkReconciler({
+        ...f.reads,
+        preparePieces: async (holders) =>
+          ready ? () => f.reads.pieces(holders) : why === 'moved' ? () => undefined : undefined,
+        pieces: (holders) => {
+          mainReads++
+          return f.reads.pieces(holders)
+        },
+      })
+      try {
+        await machine.run(new Set(['holder']))
+        expect(mainReads).toBe(0)
+        expect(f.receipts).toEqual([])
+        expect(f.deliveries).toEqual([])
+        ready = true
+        await flush(machine)
+        expect(f.deliveries.map((one) => one.target)).toEqual(['holder'])
+        await flush(machine)
+        expect(f.deliveries.map((one) => one.target)).toEqual(['holder'])
+        expect(mainReads).toBe(0)
+      } finally {
+        machine.close()
+      }
+    },
+  )
+
+  it('defers an incomplete full sweep without forgetting a standing circle', async () => {
+    const { f, held } = aCircleAcrossGroups()
+    let incomplete = false
+    let mainReads = 0
+    const machine = new WorkReconciler({
+      ...f.reads,
+      preparePieces: async (group) => () =>
+        incomplete && group.has('holder-100') ? undefined : f.reads.pieces(group),
+      pieces: () => {
+        mainReads++
+        return []
+      },
+    })
+    try {
+      await machine.run()
+      await machine.run()
+      for (let at = 0; at < 4; at++) await new Promise((resolve) => setImmediate(resolve))
+      expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
+      const before = [...f.receipts]
+      incomplete = true
+      await machine.run()
+      expect(mainReads).toBe(0)
+      expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
+      expect(f.receipts).toEqual(before)
+    } finally {
+      machine.close()
+      held.resolve()
+    }
+  })
+
+  it.each(['key', 'link', 'unknown'] as const)(
+    'applies a readable %s change without judging an unread group',
+    async (change) => {
+      const { f, held, rows } = aCircleAcrossGroups()
+      let incomplete = false
+      const read: string[] = []
+      const moved = vi.fn()
+      const machine = new WorkReconciler({
+        ...f.reads,
+        verdictsMoved: moved,
+        preparePieces: async (group) => () => {
+          if (incomplete && group.has('holder-100')) return undefined
+          read.push(...group)
+          return f.reads.pieces(group)
+        },
+        pieces: () => {
+          throw new Error('a missing preparation must not read on main')
+        },
+      })
+      try {
+        await flush(machine)
+        await flush(machine)
+        expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
+        expect(machine.howItStands('piece-100', 'wait-100')).toBe('standing')
+        const before = [...f.receipts]
+        moved.mockClear()
+        rows[0] = {
+          ...rows[0]!,
+          ...(change === 'unknown' ? { disposition: 'unknown' } : {}),
+          links:
+            change === 'link'
+              ? { ...rows[0]!.links!, waitsOnPiece: 'unrelated-piece' }
+              : {
+                  driving: false,
+                  line: { key: 'unrelated-wait', at: 200 },
+                  childKeyStem: 'new-child:',
+                },
+        }
+        f.pieces(rows)
+        incomplete = true
+        read.length = 0
+        await flush(machine)
+        expect(read).toContain('holder-0')
+        expect(read).not.toContain('holder-100')
+        const verdict = change === 'unknown' ? 'standing' : 'broken'
+        expect(machine.howItStands('piece-0', 'wait-0')).toBe(verdict)
+        expect(machine.howItStands('piece-100', 'wait-100')).toBe(verdict)
+        expect(moved).toHaveBeenCalledTimes(change === 'unknown' ? 0 : 1)
+        expect(f.receipts).toEqual(before)
+      } finally {
+        machine.close()
+        held.resolve()
+      }
+    },
+  )
+
   it.each([
-    ['a busy reply', 'busy', ['worker']],
+    ['a busy reply', 'busy', ['worker', 'worker partly']],
     ['two moved replies', 'moved', ['worker', 'worker partly']],
-  ] as const)('falls back once after %s and rebuilds its watches', async (_, why, asked) => {
+  ] as const)('defers after %s without using main', async (_, why, asked) => {
     const f = fixture()
     const calls: string[] = []
     f.piece({ disposition: 'waiting', issue: null, waitsFor: ['dependency'] })
@@ -98,15 +243,8 @@ describe('ordinary reconciliation with worker preparation', () => {
 
     await machine.run(new Set(['holder']))
     await machine.run(new Set(['dependency']))
-    // The group's provider failures are settled after the worker's reply, before its pieces.
-    expect(calls).toEqual([
-      ...asked,
-      'provider',
-      'holder',
-      ...asked,
-      'provider',
-      'dependency,holder',
-    ])
+    // Unread work supplies neither a disposition nor dependency watches.
+    expect(calls).toEqual([...asked, ...asked])
   })
 
   it('asks once more after a moved reply, and takes what the second reply answers', async () => {
@@ -163,7 +301,7 @@ describe('ordinary reconciliation with worker preparation', () => {
       preparePieces: async (group, partly) => {
         const first = [...group][0]!
         asked.push(`${first}${partly === true ? ' partly' : ''}`)
-        // The first group's replies are both overtaken; the main thread reads it.
+        // The first group's replies are both overtaken; it waits for the next pass.
         if (first === 'holder-0') return () => undefined
         return () => {
           answered.push(...group)
@@ -178,11 +316,11 @@ describe('ordinary reconciliation with worker preparation', () => {
 
     await machine.run()
     expect(asked).toEqual(['holder-0', 'holder-0 partly', 'holder-100', 'holder-200'])
-    expect(answered).toEqual(holders)
-    // Every group's watches were rebuilt: a change in what they wait for walks them all again.
+    expect(answered).toEqual(holders.slice(100))
+    // Read groups rebuild their watches, while the deferred group stays unread.
     answered.length = 0
     await machine.run(new Set(['dependency']))
-    expect(new Set(answered)).toEqual(new Set(['dependency', ...holders]))
+    expect(new Set(answered)).toEqual(new Set(['dependency', ...holders.slice(100)]))
   })
 
   it('a usable prepared step settles the failures and answers the pieces itself', async () => {

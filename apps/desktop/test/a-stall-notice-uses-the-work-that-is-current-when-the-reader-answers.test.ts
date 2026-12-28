@@ -362,11 +362,7 @@ it('held words that start the next life do not send a false stall notice', async
     await reading
     await f.parent.telling
     expect(queued.mock.calls.filter(([target]) => target === f.parent.id)).toHaveLength(0)
-    // Partial reconciliation snapshots still use the existing main read; that is a separate fix.
-    expect(
-      f.foldStacks.every((stack) => stack.includes('Reconciliation.reconciliationReading')),
-      f.foldStacks.join('\n'),
-    ).toBe(true)
+    expect(f.foldStacks, f.foldStacks.join('\n')).toEqual([])
   } finally {
     await f.close()
   }
