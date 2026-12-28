@@ -567,15 +567,21 @@ it.each(['after both shows', 'before the second show', 'before the second show i
     expect(await documents.read(id)).toMatchObject({ ok: true, text })
 
     if (removed === 'before the second show in an older app') {
-      const newerId = personDocumentsIn(db).all().find((row) => row.connection === second.id)!.id
-      expect(
-        await documents.show('rolls', path, { title: 'Final baking list' }),
-      ).toMatchObject({ did: 'again' })
+      const newerId = personDocumentsIn(db)
+        .all()
+        .find((row) => row.connection === second.id)!.id
+      expect(await documents.show('rolls', path, { title: 'Final baking list' })).toMatchObject({
+        did: 'again',
+      })
       expect(personDocumentsIn(db).find(id)?.connection).toBe(first.id)
       expect(personDocumentsIn(db).find(newerId)?.title).toBe('Final baking list')
       expect(await documents.lately('rolls')).toMatchObject([{ title: 'Final baking list', path }])
       expect(await documents.list()).toMatchObject([
-        { id, title: 'Final baking list', conversations: expect.arrayContaining(['rolls', 'bread']) },
+        {
+          id,
+          title: 'Final baking list',
+          conversations: expect.arrayContaining(['rolls', 'bread']),
+        },
       ])
       equivalentServers = false
       expect(await documents.list()).toMatchObject([
