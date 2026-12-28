@@ -84,6 +84,15 @@ it('sends a piece that comes as WAV on as raw sound, and another WAV as it is', 
   }
   const samples = Buffer.from('s'.repeat(400_000))
   expect((await transcribe(f, put(wav(samples)))).status).toBe(200)
+  // Words about the recording, longer than any first read, before the sound.
+  const note = Buffer.alloc(8 + 6000)
+  note.write('LIST', 0)
+  note.writeUInt32LE(6000, 4)
+  const plain = wav(samples)
+  expect(
+    (await transcribe(f, put(Buffer.concat([plain.subarray(0, 36), note, plain.subarray(36)]))))
+      .status,
+  ).toBe(200)
   const other = wav(Buffer.from('o'.repeat(4000)), 44_100)
   expect((await transcribe(f, put(other))).status).toBe(200)
   expect(await transcribe(f, put(wav(Buffer.alloc(100))))).toMatchObject({
@@ -99,6 +108,7 @@ it('sends a piece that comes as WAV on as raw sound, and another WAV as it is', 
       format: 'pcm_s16le_16',
       bytes: samples.toString(),
     },
+    expect.objectContaining({ name: 'recording.pcm', bytes: samples.toString() }),
     {
       model: 'scribe_v2',
       events: 'false',

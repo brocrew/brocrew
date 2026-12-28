@@ -152,24 +152,30 @@ async function rawSoundIn(path: string) {
   const file = await open(path)
   try {
     const { size } = await file.stat()
-    const { buffer, bytesRead } = await file.read(Buffer.alloc(4096), 0, 4096, 0)
-    const head = buffer.subarray(0, bytesRead)
-    if (head.toString('latin1', 0, 4) !== 'RIFF' || head.toString('latin1', 8, 12) !== 'WAVE')
-      return
+    const at = async (offset: number, length: number) => {
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, offset)
+      return buffer.subarray(0, bytesRead)
+    }
+    const top = await at(0, 12)
+    if (top.toString('latin1', 0, 4) !== 'RIFF' || top.toString('latin1', 8) !== 'WAVE') return
     let plain = false
-    for (let at = 12; at + 8 <= head.length;) {
-      const name = head.toString('latin1', at, at + 4)
-      const length = head.readUInt32LE(at + 4)
-      const start = at + 8
-      if (name === 'fmt ' && length >= 16 && start + 16 <= head.length)
+    // Chunk by chunk: whatever a file carries before its sound is stepped over.
+    for (let offset = 12; offset + 8 <= size;) {
+      const head = await at(offset, 8)
+      const name = head.toString('latin1', 0, 4)
+      const length = head.readUInt32LE(4)
+      const start = offset + 8
+      if (name === 'fmt ' && length >= 16 && start + 16 <= size) {
+        const format = await at(start, 16)
         plain =
-          head.readUInt16LE(start) === 1 &&
-          head.readUInt16LE(start + 2) === 1 &&
-          head.readUInt32LE(start + 4) === 16_000 &&
-          head.readUInt16LE(start + 14) === 16
+          format.readUInt16LE(0) === 1 &&
+          format.readUInt16LE(2) === 1 &&
+          format.readUInt32LE(4) === 16_000 &&
+          format.readUInt16LE(14) === 16
+      }
       if (name === 'data')
         return plain ? { start, length: Math.min(length, size - start) } : undefined
-      at = start + length + (length % 2)
+      offset = start + length + (length % 2)
     }
   } finally {
     await file.close()
@@ -186,15 +192,13 @@ async function postRecording(
   key: string,
   recording: { path: string; bytes: number },
   signal: AbortSignal,
+  /** The samples to send as raw sound, instead of the file as it is. */
+  samples?: { start: number; length: number },
 ) {
   const boundary = randomUUID()
   const field = (name: string, value: string) =>
     `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
-  const own = extname(recording.path).toLowerCase()
-  // A WAV of 16 kHz, 16 bit, one channel goes on without its header, named as raw sound: so comes a
-  // piece of a recording that is still being made.
-  const samples = own === '.wav' ? await rawSoundIn(recording.path) : undefined
-  const ending = samples ? '.pcm' : own
+  const ending = samples ? '.pcm' : extname(recording.path).toLowerCase()
   const before = Buffer.from(
     field('model_id', 'scribe_v2') +
       // No "(laughter)" or "(background noise)" in somebody's message.
@@ -329,12 +333,13 @@ export function elevenLabs(
     },
     /** The words in a recording, in whatever language they were spoken. */
     async transcribe(key: string, recording: { path: string; bytes: number }, signal: AbortSignal) {
+      // A WAV of 16 kHz, 16 bit, one channel goes on without its header, named as raw sound: so
+      // comes a piece of a recording that is still being made.
+      const wav = extname(recording.path).toLowerCase() === '.wav'
+      const samples = wav ? await rawSoundIn(recording.path) : undefined
       // Less than a tenth of a second is refused, and has no words: no error, which would end the
       // tries for the words so far.
-      if (extname(recording.path).toLowerCase() === '.wav') {
-        const samples = await rawSoundIn(recording.path)
-        if (samples && samples.length < 3200) return ''
-      }
+      if (samples && samples.length < 3200) return ''
       const deadline = AbortSignal.timeout(transcribeMs)
       try {
         const answer = await postRecording(
@@ -342,6 +347,7 @@ export function elevenLabs(
           key,
           recording,
           AbortSignal.any([signal, deadline]),
+          samples,
         )
         if (!answer.ok) throw refusedBy(answer.status, answer.body.slice(0, 2000), false)
         try {
