@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { computed, defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -80,6 +80,10 @@ function client(state: DictationState, supported = false) {
     api,
     dictation,
     voice,
+    /** Chosen in another BroCrew on this computer, which doesn't tell this one. */
+    quietly: (next: DictationState) => {
+      state = next
+    },
     say: async (next: DictationState) => {
       state = next
       changed?.()
@@ -99,6 +103,7 @@ async function messageBox(
   state: DictationState = { chosen: SPEECH, plugins: [SPEECH] },
   own = false,
   room = 250,
+  boxOf = (draft: string) => draft,
 ) {
   const c = client(state, own)
   const openPlugins = vi.fn()
@@ -123,7 +128,7 @@ async function messageBox(
           h('div', { style: { paddingTop: `${room}px` } }, [
             on.value &&
               h(PromptComposer as Component, {
-                key: on.value,
+                key: boxOf(on.value),
                 state: 'idle',
                 draft: drafts.read(on.value),
                 handing: drafts.paths.handing(on.value),
@@ -208,6 +213,58 @@ it('opens the menu without recording on the first press where the computer has n
   await b.press('voice-mic')
   await expect.poll(() => asked.mock.calls.length).toBe(1)
   expect(b.menuIsOpen()).toBe(false)
+})
+
+describe('a choice another BroCrew on this computer has made meanwhile', () => {
+  const own: DictationState = { chosen: null, plugins: [SPEECH] }
+  async function chosenElsewhere(boxOf?: (draft: string) => string) {
+    const { asked } = microphone()
+    const b = await messageBox({ chosen: SPEECH, plugins: [SPEECH] }, true, 250, boxOf)
+    b.quietly(own)
+    return { ...b, asked, start: vi.spyOn(b.voice, 'start') }
+  }
+  /** The next question to main, which it answers when it is told to. */
+  function held(read: Mock<DictationClient['read']>) {
+    let answer: (state: DictationState) => void = () => {}
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    return (state: DictationState) => answer(state)
+  }
+
+  it('is the one the microphone records for', async () => {
+    const b = await chosenElsewhere()
+    await b.press('voice-mic')
+    await expect.poll(() => b.start.mock.calls.length).toBe(1)
+    expect(b.asked).not.toHaveBeenCalled()
+    expect(b.who()).toEqual(['This Mac'])
+  })
+
+  it('counts also when main tells of a change before it has answered', async () => {
+    const b = await chosenElsewhere()
+    const [first, second] = [held(b.dictation.read), held(b.dictation.read)]
+    await b.press('voice-mic')
+    await b.say(own)
+    first({ chosen: SPEECH, plugins: [SPEECH] })
+    await nextTick()
+    expect(b.asked).not.toHaveBeenCalled()
+    second(own)
+    await expect.poll(() => b.start.mock.calls.length).toBe(1)
+    expect(b.asked).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['is gone', null, undefined],
+    ['holds another draft', 'second', () => 'the same box'],
+  ])('starts no microphone once its message box %s', async (_, on, boxOf) => {
+    const b = await chosenElsewhere(boxOf)
+    const answer = held(b.dictation.read)
+    await b.press('voice-mic')
+    b.on.value = on
+    await nextTick()
+    answer(own)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(b.start).not.toHaveBeenCalled()
+    expect(b.asked).not.toHaveBeenCalled()
+  })
 })
 
 it('keeps its menu whole where there is little room above', async () => {
