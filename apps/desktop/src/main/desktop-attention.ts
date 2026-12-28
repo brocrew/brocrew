@@ -98,23 +98,24 @@ export class DesktopAttention {
       const [first, ...rest] = accepted
       if (first === undefined) return
       this.dismiss()
-      this.show(new Set(accepted.map(desktopAttentionKey)), first, rest.length)
+      this.show(first, rest)
     } catch {
       console.warn('Could not show a desktop notification.')
     }
   }
 
-  private show(keys: ReadonlySet<string>, first: DesktopAttentionTarget, others: number): void {
-    const single = others === 0 ? this.effects.describe(first) : null
+  private show(first: DesktopAttentionTarget, rest: readonly DesktopAttentionTarget[]): void {
+    const announced = [first, ...rest]
+    const keys = new Set(announced.map(desktopAttentionKey))
+    const single = rest.length === 0 ? this.effects.describe(first) : null
     this.lastShow = this.now()
     const close = this.effects.show(
       single?.title ?? 'BroCrew',
-      single === null ? `${others + 1} items need you.` : words(single),
+      single === null ? `${announced.length} items need you.` : words(single),
       () => {
-        if (this.notice?.keys !== keys) return
-        const targets = this.standing(keys)
-        this.clear()
-        if (targets.length > 0) this.effects.open(targets)
+        if (this.notice?.keys === keys) this.clear()
+        // The window opens even when the notification was dismissed as the item settled.
+        this.effects.open(announced)
       },
       () => {
         if (this.notice?.keys !== keys) return
