@@ -333,6 +333,15 @@ it('keeps a notice in sight above it, also where it was moved by hand', async ()
   expect(hit?.closest('[data-cy="toast"]')).not.toBeNull()
 })
 
+it('has a bright edge around the box while the keyboard is in it', async () => {
+  const { m } = await screen()
+  await openIt(m)
+  const edge = (): string => getComputedStyle(box(m)).borderColor
+  const bright = edge()
+  box(m).blur()
+  await expect.poll(edge).not.toBe(bright)
+})
+
 it('stays whole in the window from every corner', async () => {
   for (const place of ['0 0', '1 0', '0 1', '1 1', '0 0.55', '0.5 0.5']) {
     localStorage.setItem('brobot2.assistantPlace', place)
@@ -340,9 +349,10 @@ it('stays whole in the window from every corner', async () => {
     await openIt(m)
     const { left, top, right, bottom, width } = m.q('assistant').getBoundingClientRect()
     expect(width, place).toBeCloseTo(380, 0)
-    expect(Math.min(left, top), place).toBeGreaterThanOrEqual(0)
-    expect(right, place).toBeLessThanOrEqual(820)
-    expect(bottom, place).toBeLessThanOrEqual(800)
+    // Rounded, because a share of the room need not be a whole pixel.
+    expect(Math.round(Math.min(left, top)), place).toBeGreaterThanOrEqual(18)
+    expect(Math.round(right), place).toBeLessThanOrEqual(820 - 18)
+    expect(Math.round(bottom), place).toBeLessThanOrEqual(800 - 18)
     m.unmount()
   }
 })

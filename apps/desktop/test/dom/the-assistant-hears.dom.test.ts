@@ -191,15 +191,18 @@ it('forgets a hold that ended before it listened, and says when it heard nothing
 })
 
 it('is moved by a drag, which neither speaks nor opens it', async () => {
+  localStorage.setItem('brobot2.assistantPlace', '0.5 0.5')
   const f = floating()
+  const { left } = f.button().getBoundingClientRect()
   f.down()
   f.move(-60)
   await nextTick()
+  expect(f.button().getBoundingClientRect().left - left, 'under the hand').toBeCloseTo(-60, 0)
   await new Promise((resolve) => setTimeout(resolve, 450))
   f.up()
   expect(f.voice.start).not.toHaveBeenCalled()
   expect(f.isOpen()).toBe(false)
-  await expect.poll(() => localStorage.getItem('brobot2.assistantPlace')).not.toBeNull()
+  await expect.poll(() => localStorage.getItem('brobot2.assistantPlace')).not.toBe('0.5 0.5')
 })
 
 it('records from the press, and says so once it is held', async () => {

@@ -513,7 +513,7 @@
   min-width: 0;
   flex: 1 1 0;
   padding: 0 var(--space-6);
-  border: var(--border-width) solid var(--line-strong);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-card);
   background: var(--panel-2);
   line-height: 38px;

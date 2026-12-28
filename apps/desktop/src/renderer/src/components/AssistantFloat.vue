@@ -33,12 +33,15 @@ const root = ref<HTMLElement | null>(null)
 const button = ref<HTMLButtonElement | null>(null)
 const popup = ref<HTMLElement | null>(null)
 const box = ref<InstanceType<typeof PromptComposer> | null>(null)
-const underTheTitleBar = (): number =>
-  parseFloat(getComputedStyle(root.value!).getPropertyValue('--titlebar-h')) || 0
+function room(): { top: number; gap: number } {
+  const style = getComputedStyle(root.value!)
+  const length = (name: string): number => parseFloat(style.getPropertyValue(name)) || 0
+  return { top: length('--titlebar-h'), gap: length('--space-9') }
+}
 const { place, grip, letBe, isMoving, endsADrag } = useDraggedPlace(
   root,
   'brobot2.assistantPlace',
-  underTheTitleBar,
+  room,
 )
 
 const hearing = computed(() => box.value?.hearing ?? null)
@@ -352,8 +355,11 @@ const chord = chordSaid(platformHere(), 'J')
 /* A share of the room left, across and down: whole in the window, whatever its size. */
 .stand.by-hand {
   position: fixed;
-  top: calc(var(--titlebar-h) + var(--down) * (100vh - var(--titlebar-h) - 56px));
-  left: calc(var(--across) * (100vw - 56px));
+  top: calc(
+    var(--titlebar-h) + var(--space-9) + var(--down) *
+      (100vh - var(--titlebar-h) - 56px - 2 * var(--space-9))
+  );
+  left: calc(var(--space-9) + var(--across) * (100vw - 56px - 2 * var(--space-9)));
 }
 
 .round-button {
@@ -431,16 +437,16 @@ const chord = chordSaid(platformHere(), 'J')
   position: fixed;
   display: flex;
   /* Never less for want of room on one side of the button: it opens to the other. */
-  width: min(380px, 100vw);
+  width: min(380px, 100vw - 2 * var(--space-9));
   /* Clear of its button and of the title bar. */
-  max-height: calc(100% - 2 * 18px - var(--titlebar-h));
+  max-height: calc(100% - 2 * var(--space-9) - var(--titlebar-h));
   box-sizing: border-box;
   flex-direction: column;
   flex-shrink: 0;
   padding: 16px 18px 14px;
   border: var(--border-width) solid var(--line-strong);
   border-radius: 18px;
-  margin-block: 18px;
+  margin-block: var(--space-9);
   background: var(--panel);
   box-shadow: 0 18px 50px rgb(0 0 0 / 30%);
   color: var(--text);
