@@ -93,33 +93,9 @@ export class WorkspaceReads {
     return { recorded, noRecordLeft }
   }
 
-  private lastContextOf(conversation: string): LastReported['context'] {
-    const through = this.host.deps().store.nextOrdinal(conversation)
-    const kept = this.host.contextAsLastRead().get(conversation)
-    if (kept !== undefined && kept.through === through) return kept.context
-    const floor = Math.max(0, through - CONTEXT_LOOKBACK_ROWS)
-    const since =
-      kept !== undefined && kept.through < through && kept.through >= floor ? kept : null
-    const row =
-      this.host
-        .deps()
-        .store.newestOfType?.(
-          conversation,
-          'context_reading',
-          Number.MAX_SAFE_INTEGER,
-          since?.through ?? floor,
-        ) ?? null
-    const context =
-      row?.event.type === 'context_reading'
-        ? { reading: row.event.reading, at: row.at }
-        : (since?.context ?? null)
-    this.host.contextAsLastRead().set(conversation, { through, context })
-    return context
-  }
-
   contextSizeOf(conversation: string): AgentCard['context'] {
     try {
-      const reading = this.lastContextOf(conversation)?.reading
+      const reading = this.lastReportedOf([conversation])[conversation]?.context?.reading
       if (reading?.kind === 'proportional') {
         return {
           used: reading.used,
