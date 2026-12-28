@@ -7,6 +7,7 @@ import {
   acceptEvent,
   createSessionRecord,
   openWindow,
+  prependOlder,
   reopenAtLatest,
 } from '../src/renderer/src/lib/session-record'
 
@@ -268,12 +269,76 @@ describe('human turns keep their own final answers', () => {
       humanAnswers: { latest: older, active: null },
     })
     expect(record.control.humanAnswers.lastFinal?.final?.text).toBe('A1')
-    reopenAtLatest(record, {
-      ...page,
-      entries: entries.slice(3),
-      humanAnswers: { ...humanAnswers, lastFinal: null },
+  })
+
+  it('keeps an answer it heard but that was never saved, while the conversation is live', () => {
+    const entries = [human('Q1'), final('A1'), ended, human('Q2')].map((event, ordinal) => ({
+      event,
+      ordinal: ordinal + 5,
+      at: 2000 + ordinal,
+      sessionId: 's',
+    }))
+    const waiting = { promptOrdinal: 8, prompt: 'Q2' }
+    const older = { promptOrdinal: 0, prompt: 'Q0', final: { ordinal: 1, text: 'A0', at: null } }
+    const page = (lastFinal: typeof older | null, from = entries.slice(3)) => ({
+      entries: from,
+      from: from[0]!.ordinal,
+      hasOlder: true,
+      turnAligned: true,
+      humanAnswers: { latest: { ...waiting, final: null }, active: waiting, lastFinal },
     })
-    expect(record.control.humanAnswers.lastFinal).toBeNull()
+    const heard = () => {
+      const record = createSessionRecord('s')
+      openWindow(record, page(null, entries))
+      entries.forEach((row) => acceptEvent(record, row))
+      return record
+    }
+    // The history names none, where A1 was the first answer, or the one before it.
+    for (const saved of [null, older]) {
+      const live = heard()
+      reopenAtLatest(live, page(saved))
+      expect(live.control.humanAnswers.lastFinal).toMatchObject({
+        prompt: 'Q1',
+        final: { text: 'A1' },
+      })
+
+      const recorded = heard()
+      recorded.phase = 'recorded'
+      reopenAtLatest(recorded, page(saved))
+      expect(recorded.control.humanAnswers.lastFinal).toEqual(saved)
+
+      // Rows held from before the page was asked for are not news to a recorded conversation.
+      for (const event of [ended, final('A2')]) {
+        const held = heard()
+        held.window.atTail = false
+        acceptEvent(held, { ...entries[2]!, event, ordinal: 9 })
+        held.phase = 'recorded'
+        expect(held.tail?.entries).toHaveLength(1)
+        expect(held.control.humanAnswers.lastFinal).not.toEqual(saved)
+        reopenAtLatest(held, page(saved))
+        expect(held.control.humanAnswers.lastFinal).toEqual(saved)
+        // Nor do they come back as somebody reads further up.
+        prependOlder(held, { ...page(saved, entries.slice(2, 3)), hasOlder: false })
+        expect(held.window.entries.map((row) => row.ordinal)).toEqual([7, 8])
+        expect(held.control.humanAnswers.lastFinal).toEqual(saved)
+      }
+
+      // An answer that came while the page was on its way is.
+      const answered = heard()
+      const asked = answered.nextOrdinal
+      answered.window.atTail = false
+      acceptEvent(answered, { ...entries[1]!, event: final('A2'), ordinal: 9 })
+      answered.phase = 'recorded'
+      reopenAtLatest(answered, page(saved), asked)
+      const arrived = { prompt: 'Q2', final: { text: 'A2' } }
+      expect(answered.control.humanAnswers.lastFinal).toMatchObject(arrived)
+      prependOlder(answered, { ...page(saved, entries.slice(2, 3)), hasOlder: false })
+      expect(answered.control.humanAnswers.lastFinal).toMatchObject(arrived)
+
+      const opened = heard()
+      openWindow(opened, page(saved))
+      expect(opened.control.humanAnswers.lastFinal).toEqual(saved)
+    }
   })
 
   it('does not pair a page-leading old final with a later human prompt from the context', () => {
