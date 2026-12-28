@@ -201,6 +201,20 @@ it('is moved by a drag, which neither speaks nor opens it', async () => {
   await expect.poll(() => localStorage.getItem('brobot2.assistantPlace')).not.toBeNull()
 })
 
+it('stays where it is while the hand that holds it moves, and still ends at letting go', async () => {
+  const f = floating()
+  f.down()
+  await isSpokenTo(f)
+  await f.tell({ phase: 'listening' })
+  f.move(-60)
+  await nextTick()
+  f.up()
+  expect(f.voice.stop).toHaveBeenCalledOnce()
+  await f.finish({ ok: true, text: 'What is on the menu?' })
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('What is on the menu?')
+  expect(localStorage.getItem('brobot2.assistantPlace')).toBeNull()
+})
+
 it.each(['typing', 'closing'])('stops listening at %s, and sends nothing', async (how) => {
   const f = floating()
   await userEvent.click(f.button())

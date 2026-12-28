@@ -15,6 +15,9 @@
 /** Past this many UTF-16 units, a text is kept as a file and the message holds its start. */
 export const INLINE_TEXT_CHARS = 2_000
 
+/** What is on the person's screen, told to their assistant beside their words. */
+export const ON_SCREEN_CHARS = 6_000
+
 /** What a tool's description says about {@link INLINE_TEXT_CHARS}. */
 export const LONG_TEXT_SAID = `Anything over ${INLINE_TEXT_CHARS.toLocaleString('en-US')} characters arrives as a file the reader is pointed to.`
 

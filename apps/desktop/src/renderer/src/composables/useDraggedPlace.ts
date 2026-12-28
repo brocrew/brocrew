@@ -62,6 +62,10 @@ export function useDraggedPlace(thing: Ref<HTMLElement | null>, key: string, top
     place,
     /** For whatever it is dragged by. */
     grip: { onPointerdown, onPointermove, onPointerup, onPointercancel: onPointerup },
+    /** What is held stays where it is from now on, wherever the hand goes. */
+    letBe(): void {
+      held = null
+    },
     isMoving: computed(() => moving.value !== null),
     /** Whether this click ends a drag. One from the keyboard never does. */
     endsADrag: (click: MouseEvent): boolean => dragged && click.detail > 0,
