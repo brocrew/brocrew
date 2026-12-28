@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
-import { readdir, stat, readFile } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { strictPluginJson } from '../strict-json'
 import { PluginTarget, PluginAuthors, parsePluginCatalogue } from '../package-schema'
@@ -167,12 +168,10 @@ export async function loadRepoPluginList(options: {
  */
 async function withPrivate(root: string, input: Uint8Array): Promise<Uint8Array> {
   const folder = join(root, 'private-plugins')
-  const own = await readFile(join(folder, 'catalogue.json'), 'utf8').catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return undefined
-      throw error
-    },
-  )
+  const file = join(folder, 'catalogue.json')
+  const own = existsSync(file)
+    ? (await sourceBytes(file, PLUGIN_LIMITS.catalogueBytes)).toString('utf8')
+    : undefined
   if (own === undefined) return input
   type Entry = { id: string; targets: Array<{ url: string; sha256: string }> }
   const theirs = JSON.parse(Buffer.from(input).toString('utf8')) as { entries: Entry[] }
