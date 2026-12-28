@@ -13,7 +13,7 @@ jobs:
     runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
     timeout-minutes: 45
     concurrency:
-      group: plugin-packaged-${{ github.ref }}
+      group: plugin-packaged-${{ github.run_attempt == 1 && format('latest-{0}', github.ref) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
       cancel-in-progress: true
     steps:
       - name: Refuse self-hosted runners

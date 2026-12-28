@@ -36,9 +36,11 @@ permissions:
 concurrency:
   group: >-
     coverage-${{
-      (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main') && github.ref ||
-      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && !inputs.commit) &&
-        format('manual-{0}-{1}', github.ref, github.sha) ||
+      (github.run_attempt == 1 && (
+        (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main') && format('latest-{0}', github.ref) ||
+        (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && !inputs.commit) &&
+          format('manual-{0}-{1}', github.ref, github.sha)
+      )) ||
       format('run-{0}-{1}', github.run_id, github.run_attempt)
     }}
   cancel-in-progress: true
