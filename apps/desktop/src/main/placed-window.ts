@@ -8,5 +8,8 @@ export function createPlacedWindow(
   const place = windowPlaceOf(app, screen, hidden)
   const window = new BrowserWindow({ ...place.bounds, ...options() })
   place.follow(window)
+  window.on('ready-to-show', () => {
+    if (!hidden) place.show(window)
+  })
   return window
 }
