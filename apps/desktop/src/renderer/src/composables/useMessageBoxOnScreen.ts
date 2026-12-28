@@ -31,6 +31,9 @@ export function useMessageBoxOnScreen(
     watching?.disconnect()
     drop(was ?? null)
     if (!el || typeof IntersectionObserver === 'undefined') return
+    // The observer first answers some frames on; whoever opened the page is there before.
+    seen = el.checkVisibility()
+    say()
     watching = new IntersectionObserver((entries) => {
       seen = entries.at(-1)!.isIntersecting
       say()

@@ -27,7 +27,7 @@ const { default: RuntimeScreen } =
 
 beforeEach(installRuntimeScreenFixture)
 afterEach(() => {
-  runtime.look.mockReset()
+  vi.unstubAllGlobals()
   disposeRuntimeScreenFixture()
 })
 
@@ -89,7 +89,7 @@ it.each([
   expect(on().textContent?.trim()).toBe(title)
   expect(main.contains(on())).toBe(true)
   expect(on().matches(':focus-visible')).toBe(true)
-  expect(getComputedStyle(on()).outlineStyle).not.toBe('none')
+  expect(getComputedStyle(on()).outlineStyle).toBe('solid')
 })
 
 it('reaches the first file in a few presses', async () => {
@@ -117,6 +117,21 @@ it('leads to the message box of a conversation, from the menu', async () => {
   await enter(m.q('rail-files'))
   await enter(row(SEEDS))
   await expect.poll(on).toBe(m.q('prompt-input'))
+})
+
+it('leads there also before the window has been told what is on screen', async () => {
+  const { m, enter, row } = await screen()
+  await enter(m.q('rail-files'))
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  )
+  await enter(row(SEEDS))
+  expect(on()).toBe(m.q('prompt-input'))
 })
 
 it('leads there from its search too, so that one can write at once', async () => {
