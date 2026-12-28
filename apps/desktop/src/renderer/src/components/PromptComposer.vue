@@ -525,8 +525,15 @@ defineExpose({
     box.value?.focus()
   },
   dictate,
+  /** Records before it is certain that the person wants to speak, where that asks them nothing. */
+  async dictateEarly(isStillWanted: () => boolean): Promise<void> {
+    const bridge = speechPlugin.value ? recorder : composer.voice
+    if (!voiceActive.value && (await bridge.isAllowed?.()) && isStillWanted()) await dictate()
+  },
   /** Ends the recording and has it written down. */
   stopDictating: () => voice.stop(),
+  /** Ends it and forgets what was said; what an earlier one ended with still stands. */
+  cancelDictating: () => cancelVoice(),
   /** Ends it and forgets what was said. */
   dropDictation(): void {
     cancelVoice()

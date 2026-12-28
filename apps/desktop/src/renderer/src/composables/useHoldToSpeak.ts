@@ -3,9 +3,21 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 /** Held still this long, a press speaks; before that it can still become a drag or a click. */
 const HELD_STILL = 333
 
-/** A button that is held to speak: `begin` once it was held still for a moment, `end` at letting go. */
-export function useHoldToSpeak(options: { begin: () => void; end: () => void; drop: () => void }) {
+/**
+ * A button that is held to speak: `press` as it goes down, then `begin` once it was held still for
+ * a moment, or `noHold` where it became a click or a drag. `end` at letting go, `drop` where it was
+ * lost.
+ */
+export function useHoldToSpeak(options: {
+  press: () => void
+  noHold: () => void
+  begin: () => void
+  end: () => void
+  drop: () => void
+}) {
   const isHeld = ref(false)
+  /** Pressed, and not known yet whether to speak. */
+  let isOpen = false
   let timer: ReturnType<typeof setTimeout> | undefined
   /** The click that comes with letting go. */
   let endsAHold = false
@@ -19,6 +31,9 @@ export function useHoldToSpeak(options: { begin: () => void; end: () => void; dr
   function release(): void {
     clearTimeout(timer)
     listen(false)
+    if (!isOpen) return
+    isOpen = false
+    options.noHold()
   }
   function over(ending: () => void): void {
     release()
@@ -43,7 +58,10 @@ export function useHoldToSpeak(options: { begin: () => void; end: () => void; dr
       if (event.button !== 0) return
       release()
       listen(true)
+      isOpen = true
+      options.press()
       timer = setTimeout(() => {
+        isOpen = false
         isHeld.value = true
         options.begin()
       }, HELD_STILL)
