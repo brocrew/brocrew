@@ -44,7 +44,7 @@ export interface AssistantActs {
 }
 
 /** Stands under the words the assistant passes on, for the person and for the agent. */
-export const VIA_ASSISTANT = 'via assistant'
+const VIA_ASSISTANT = 'via assistant'
 const marked = (words: string): string => `${words}\n\n${VIA_ASSISTANT}`
 
 /**

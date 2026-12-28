@@ -16,7 +16,7 @@ export const COULD_NOT_READ_ALL = "Couldn't read everything waiting. Trying agai
 export const STILL_READING = 'Still reading what waits. Ask again in a moment.'
 
 /** What a line leads to: a card in a conversation, a conversation, or an agent's settings. */
-export type WaitingLineOpens =
+type WaitingLineOpens =
   { readonly sessionId: string; readonly requestId?: string } | { readonly settingsOf: string }
 
 /** One thing that waits for the person, in one sentence that starts with a name to press. */
