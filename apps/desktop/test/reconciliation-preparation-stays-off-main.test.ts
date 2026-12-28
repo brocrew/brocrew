@@ -75,7 +75,9 @@ describe('reconciliation preparation stays off main', () => {
         }
         return originalGiven(...args)
       })
-      const providerNotices = vi.spyOn(host['reconciliation'], 'reconcileProviderFailureNotices')
+      const failureNotices: Pick<typeof host['reconciliation'], 'reconcileProviderFailureNotices'> =
+        host['reconciliation']
+      const providerNotices = vi.spyOn(failureNotices, 'reconcileProviderFailureNotices')
       loaded()
       await settle()
       await host['workReconciler']?.currentPass()
@@ -109,7 +111,8 @@ describe('reconciliation preparation stays off main', () => {
       .events(owner)
       .filter(({ event }) => event.type === 'status' && event.state === 'idle').length
     let written = false
-    const effects = vi.spyOn(check, 'reconcileProviderFailureNotices').mockImplementation(() => {
+    const failureNotices: Pick<typeof check, 'reconcileProviderFailureNotices'> = check
+    const effects = vi.spyOn(failureNotices, 'reconcileProviderFailureNotices').mockImplementation(() => {
       if (written) return
       written = true
       store.append(
