@@ -332,6 +332,8 @@ function fakeBridge() {
       return { outcome: 'taken' as const }
     },
     interrupt: async ({ sessionId }) => void calls.push(`interrupt:${sessionId}`),
+    assistantConversation: async () => null,
+    chooseAssistant: async ({ sessionId }) => sessionId,
     pause: async (act) => {
       calls.push(`pause:${act}`)
       return false

@@ -90,6 +90,7 @@ import { LocationAccess } from './host-split/location-access'
 import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
+import { TheAssistant } from './the-assistant'
 import { catalogueMoves, ModelCatalogues } from '../models/catalogues'
 import type { ALaunch, PickAsked } from '../models/model-picks'
 import { ModelProbe } from './host-split/model-probe'
@@ -4462,6 +4463,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly turnWords: TurnWords = new TurnWords(() => this.deps, {
+    onScreenFor: (conversation) => this.assistant.onScreenFor(conversation),
     archived: () => this.archived,
     replacedBy: () => this.replacedBy,
     slots: () => this.slots,
@@ -6551,6 +6553,15 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
   })
 
+  readonly assistant = new TheAssistant({
+    kept: () => this.deps.assistant,
+    now: (conversation) => {
+      const now = this.deliveryAndWindow.theOneInItsPlace(conversation)
+      return this.deps.store.recordedOne(now) === null ? null : now
+    },
+    stopNowIfIdle: (...asked) => this.conversationIdle.stopNow(...asked),
+  })
+
   private agentToolsForSession(sessionId: string): AgentToolset {
     return agentToolsFor(
       this,
@@ -6558,6 +6569,7 @@ export class RuntimeHost implements LiveHost {
       this.agentBookAndModels.theListsAsLastRead(sessionId),
       () => this.agentBookAndModels.connectionsForAgents(sessionId),
       (one) => this.modelCatalogues.theListsAsLastRead(one.provider, one.id)[one.provider],
+      this.assistant.isIt(sessionId) ? this.deps.askWindow : undefined,
     )
   }
 

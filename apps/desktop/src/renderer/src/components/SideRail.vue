@@ -19,7 +19,7 @@ import {
 } from '../../../shared/conversation-title'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import type { PaletteAgent, PaletteNavigation } from '../lib/command-palette'
-import { WINDOW_PLACES, type MenuPlace, type PlaceWord } from '../lib/window-places'
+import { WINDOW_PLACES, type MenuPlace, type PlaceWord } from '../../../shared/window-places'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 import { providerStopNotice } from '../lib/live-signal'
 import WaitingBadge from './WaitingBadge.vue'

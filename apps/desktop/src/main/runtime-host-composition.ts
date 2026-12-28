@@ -22,6 +22,8 @@ import { changeNotices } from './runtime/change-notices'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { app, BrowserWindow, shell } from 'electron'
+import { ipcMain } from './app-ipc'
+import { asksTheWindow } from './ask-the-window'
 import { onAServer, providerRecord, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import { withDeadline } from '@brobot2/runtime'
 import { PROVIDERS_CHANGED_CHANNEL, RUNTIME_STATES_CHANNEL } from '../shared/runtime-ipc'
@@ -122,7 +124,7 @@ import { agentFolder, dropUnusedFolder, resolveSessionCwd } from './runtime/scra
 import { resourcesRoot } from './resources/resources'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
-import { leftOnServersKeptIn, pauseKeptIn } from './update-settings'
+import { assistantKeptIn, leftOnServersKeptIn, pauseKeptIn } from './update-settings'
 import { askingAs } from './window-read-askers'
 
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
@@ -553,6 +555,8 @@ export async function composeRuntimeHost(
       )
       wiring.phoneNotices?.providersMoved(message)
     },
+    askWindow: asksTheWindow(() => BrowserWindow.getAllWindows(), ipcMain),
+    assistant: assistantKeptIn(userData),
     openExternal: (url) => shell.openExternal(url),
     revealPath: (path) => shell.showItemInFolder(path),
     openPath: (path) => shell.openPath(path),

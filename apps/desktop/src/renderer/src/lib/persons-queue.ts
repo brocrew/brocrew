@@ -450,7 +450,7 @@ export function createPersonsQueue(): PersonsQueue {
     workWaits,
     attentionReady,
     todoCards,
-    answerTodo(row, done, note) {
+    async answerTodo(row, done, note) {
       const door = doors?.answerTodo
       if (door === undefined || answeringTodo.has(row.key)) return
       const press = ++todoPresses
@@ -458,7 +458,7 @@ export function createPersonsQueue(): PersonsQueue {
         row,
         press,
       })
-      void door(row.sessionId, row.key, done, note.trim())
+      await door(row.sessionId, row.key, done, note.trim())
         .then((answer) => {
           if (!stillMine()) return
           const refused = typeof answer === 'string' ? answer : null

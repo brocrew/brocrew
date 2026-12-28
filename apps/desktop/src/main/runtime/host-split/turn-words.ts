@@ -91,6 +91,7 @@ interface TurnWordsHost {
   whatToCallTheConversation(conversation: string): string
   upcomingScheduledWork(conversation: string): readonly ScheduledWorkRow[]
   dueReminders(conversation: string): readonly DueReminder[]
+  onScreenFor(conversation: string): string | null
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   theWorkThatNamesUnder(conversation: string, piece: string | null): WorkThatNamesIt | null
 }
@@ -164,6 +165,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
           : facts.waiting,
       extra: {
         ...changed.extra,
+        onScreen: this.host.onScreenFor(session.id),
         openHeldCount: facts.openHeldCount,
         currentRules: currentRulesIn(this.deps.store, session.id),
         currentContext: this.host.contextSizeOf(session.id)?.percentUsed ?? null,
