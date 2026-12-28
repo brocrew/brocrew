@@ -30,9 +30,10 @@ async function readOnce(named: readonly string[] = [SUBSCRIPTION.id, KEY.id]) {
       ? new Promise((resolve) => setTimeout(resolve, A_SLOW_CHECK_MS))
       : undefined,
   )
+  const asks = vi.fn(read)
   const lists = createModelLists(
     () =>
-      ({ providerLaunchChoices: read }) as unknown as ReturnType<
+      ({ providerLaunchChoices: asks }) as unknown as ReturnType<
         Parameters<typeof createModelLists>[0]
       >,
   )
@@ -47,6 +48,7 @@ async function readOnce(named: readonly string[] = [SUBSCRIPTION.id, KEY.id]) {
     stands,
     kept,
     quick,
+    asks,
     moved: (what: ProvidersChangedMessage['what']) => tell({ what, provider: 'claude' }),
     /** Where each connection stands for an agent, and the model a conversation there starts on. */
     says: (profile = DEFAULT_PROFILE_ID) =>
@@ -238,3 +240,16 @@ it('takes nothing known away where somebody only asks again', async () => {
   await vi.advanceTimersByTimeAsync(A_SLOW_CHECK_MS)
   expect(says()).toEqual(before)
 })
+
+it.each(['usage', 'previous-account'] as const)(
+  'keeps everything usable, and asks nothing, where %s is all that moved',
+  async (what) => {
+    const { moved, says, asks } = await readOnce()
+    const before = says()
+    asks.mockClear()
+    moved(what)
+    await vi.advanceTimersByTimeAsync(A_SLOW_CHECK_MS)
+    expect(says()).toEqual(before)
+    expect(asks).not.toHaveBeenCalled()
+  },
+)
