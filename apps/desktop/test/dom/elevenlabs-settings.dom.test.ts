@@ -3,6 +3,7 @@ import page from '../../../../plugins/elevenlabs/ui/index.html?raw'
 import app from '../../../../plugins/elevenlabs/ui/app.js?raw'
 import styles from '../../../../plugins/elevenlabs/ui/style.css?raw'
 import base from '../../../../plugins/shared/ui/base.css?raw'
+import settings from '../../../../plugins/shared/ui/settings.css?raw'
 import loadState from '../../../../plugins/shared/ui/settings-load-state.js?raw'
 import rpc from '../../../../plugins/shared/ui/rpc.js?raw'
 
@@ -138,6 +139,7 @@ async function openPage() {
   ])
   const source = page
     .replace('<link rel="stylesheet" href="base.css" />', `<style>${base}</style>`)
+    .replace('<link rel="stylesheet" href="settings.css" />', `<style>${settings}</style>`)
     .replace('<link rel="stylesheet" href="style.css" />', `<style>${styles}</style>`)
     .replace(/<script[^>]*src="([^"]+)"><\/script>/g, (_, file: string) =>
       [
