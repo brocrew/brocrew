@@ -1,6 +1,7 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron'
 import {
   VOICE_CHANNELS,
+  expectedNames,
   isVoiceId,
   isVoiceSettingsPane,
   type VoiceResult,
@@ -21,23 +22,32 @@ export function registerVoiceIpc(
   openSettings: (url: string) => Promise<void>,
 ): () => void {
   let closed = false
-  ipc.handle(VOICE_CHANNELS.start, async (event, id: unknown): Promise<VoiceResult> => {
-    if (closed || !isAppWindow(event) || !isVoiceId(id)) return { ok: false, error: 'unavailable' }
-    const sender = event.sender
-    const abort = (): void => service.cancel(sender, id)
-    sender.on('did-navigate', abort)
-    sender.on('render-process-gone', abort)
-    sender.on('destroyed', abort)
-    try {
-      return await service.start(sender, id, (phase) => {
-        if (!sender.isDestroyed()) sender.send(VOICE_CHANNELS.state, { id, phase })
-      })
-    } finally {
-      sender.removeListener('did-navigate', abort)
-      sender.removeListener('render-process-gone', abort)
-      sender.removeListener('destroyed', abort)
-    }
-  })
+  ipc.handle(
+    VOICE_CHANNELS.start,
+    async (event, id: unknown, expected: unknown): Promise<VoiceResult> => {
+      if (closed || !isAppWindow(event) || !isVoiceId(id))
+        return { ok: false, error: 'unavailable' }
+      const sender = event.sender
+      const abort = (): void => service.cancel(sender, id)
+      sender.on('did-navigate', abort)
+      sender.on('render-process-gone', abort)
+      sender.on('destroyed', abort)
+      try {
+        return await service.start(
+          sender,
+          id,
+          (phase) => {
+            if (!sender.isDestroyed()) sender.send(VOICE_CHANNELS.state, { id, phase })
+          },
+          expectedNames(expected),
+        )
+      } finally {
+        sender.removeListener('did-navigate', abort)
+        sender.removeListener('render-process-gone', abort)
+        sender.removeListener('destroyed', abort)
+      }
+    },
+  )
   ipc.handle(VOICE_CHANNELS.stop, (event, id: unknown) => {
     if (!closed && isAppWindow(event) && isVoiceId(id)) service.stop(event.sender, id)
   })

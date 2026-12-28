@@ -106,6 +106,8 @@ const props = withDefaults(
     compact?: boolean
     /** Another box than the page's own, in a narrow window over it: one line, and nothing around it. */
     aside?: boolean
+    /** Names that may be dictated into it. */
+    expectedNames?: readonly string[]
     sendLabel?: string
     reserveNotice?: boolean
     /** The drop look is shown elsewhere (over the conversation), so the box keeps its own plain. */
@@ -125,6 +127,7 @@ const props = withDefaults(
     touch: false,
     compact: false,
     aside: false,
+    expectedNames: () => [],
     sendLabel: 'Send',
     reserveNotice: false,
   },
@@ -152,6 +155,7 @@ const voice = useVoiceInput({
   draft: text,
   identity: () => props.handing,
   allowed: () => canType.value,
+  expected: () => props.expectedNames,
 })
 const voiceActive = voice.active
 const voicePhase = voice.phase

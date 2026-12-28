@@ -34,7 +34,8 @@ export interface VoiceState {
 }
 export interface VoiceBridge {
   readonly supported: boolean
-  start(id: string): Promise<VoiceResult>
+  /** `expected`: names that may be said, for this one listening on this Mac. */
+  start(id: string, expected?: readonly string[]): Promise<VoiceResult>
   stop(id: string): Promise<void>
   cancel(id: string): Promise<void>
   openSettings(pane: VoiceSettingsPane): Promise<void>
@@ -42,6 +43,13 @@ export interface VoiceBridge {
 }
 export function isVoiceId(id: unknown): id is string {
   return typeof id === 'string' && /^[a-zA-Z0-9-]{16,64}$/.test(id)
+}
+/** The names to listen for, as many and as long as the Mac's recogniser takes them. */
+export function expectedNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((name): name is string => typeof name === 'string' && /^[^\p{Cc}]{1,60}$/u.test(name))
+    .slice(0, 100)
 }
 export function isVoicePhase(value: unknown): value is VoicePhase {
   return value === 'permission' || value === 'listening' || value === 'transcribing'

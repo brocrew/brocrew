@@ -14,7 +14,7 @@ afterEach(() => {
   delete (window as unknown as { api?: unknown }).api
 })
 
-function composer(supported = true) {
+function composer(supported = true, expectedNames?: readonly string[]) {
   let resolve!: (value: VoiceResult) => void
   let listener: ((value: VoiceState) => void) | undefined
   let id = ''
@@ -82,6 +82,7 @@ function composer(supported = true) {
             draft.value = value
           },
           onSend: send,
+          expectedNames,
         })
     },
   })
@@ -111,6 +112,16 @@ async function click(el: HTMLElement) {
   el.click()
   await nextTick()
 }
+
+it('hands on the names it was given, and only then', async () => {
+  const page = composer()
+  await click(page.m.q('voice-mic'))
+  expect(page.bridge.start).toHaveBeenCalledExactlyOnceWith(expect.any(String))
+  unmountAll()
+  const named = composer(true, ['Nora'])
+  await click(named.m.q('voice-mic'))
+  expect(named.bridge.start).toHaveBeenCalledExactlyOnceWith(expect.any(String), ['Nora'])
+})
 
 it('records, preserves live edits and requires a fresh Send', async () => {
   const c = composer()

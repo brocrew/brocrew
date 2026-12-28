@@ -126,6 +126,8 @@ onBeforeUnmount(() => {
   for (const one of [ROOM, HELD_AT]) document.documentElement.style.removeProperty(one)
 })
 
+/** Whom the person may name, those of the newest conversations first. */
+const names = computed(() => [...new Set(props.acts.reachable.value.map((one) => one.name))])
 const chord = chordSaid(platformHere(), 'J')
 </script>
 
@@ -206,6 +208,7 @@ const chord = chordSaid(platformHere(), 'J')
         state="idle"
         placeholder="Ask the assistant…"
         aside
+        :expected-names="names"
         :submit="(text) => keepTheCaret(ask(text))"
       />
     </div>
