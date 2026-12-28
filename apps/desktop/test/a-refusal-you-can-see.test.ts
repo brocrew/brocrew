@@ -186,6 +186,7 @@ describe('405 · a refusal you can see', () => {
     archivedVisibleTo: (...args) => host.archivedVisibleTo(...args),
     whenItWasArchived: (...args) => host.whenItWasArchived(...args),
     profilesVisibleTo: (...args) => host.profilesVisibleTo(...args),
+    profilesCalled: (...args) => host.profilesCalled(...args),
     agentRecord: (...args) => host.agentRecord(...args),
     agentCard: (...args) => host.agentCard(...args),
     agentStatus: (...args) => host.agentStatus(...args),

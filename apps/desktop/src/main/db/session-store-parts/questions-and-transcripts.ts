@@ -217,7 +217,9 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       ORDER BY ordinal DESC LIMIT 1`,
   )
   const selectNewestAnswerAfter = db.prepare(
-    `SELECT type, CASE WHEN json_valid(payload) THEN payload END AS payload, ordinal FROM events
+    `SELECT type, CASE WHEN json_valid(payload) THEN payload END AS payload, ordinal,
+            created_at AS at
+       FROM events
       WHERE session_id = ? AND generation = ? AND ordinal > ? AND ${MAIN_THREAD_WORDS}
       ORDER BY ordinal DESC LIMIT 1`,
   )
@@ -597,6 +599,17 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
   function transcriptOf(sessionId: string, read: TranscriptRead): TranscriptPage {
     checkTranscriptCancelled?.()
     const generation = activeGeneration(sessionId)
+    if (read.lastAnswer === true) {
+      const said = selectNewestAnswerAfter.get(sessionId, generation, -1) as
+        (ExchangeRow & { readonly at: number }) | undefined
+      return {
+        turns: [],
+        older: false,
+        matched: 0,
+        lastAnswer:
+          said === undefined ? null : { words: wordsOf(sessionId, said, Infinity), at: said.at },
+      }
+    }
     const back = Math.max(1, Math.floor(read.back))
     const end = Number.MAX_SAFE_INTEGER
     const nextStart = (after: number): number =>

@@ -2755,6 +2755,10 @@ export class RuntimeHost implements LiveHost {
     return this.agentDirectoryReads.profilesVisibleTo(after)
   }
 
+  profilesCalled(called: string): readonly string[] {
+    return this.agentDirectoryReads.profilesCalled(called)
+  }
+
   /** Read an agent’s conversations and work; keep the existing standing-rules check. */
   agentRecord(profile: string, by: Caller, me: string | null): AgentRecordReading {
     const identity = this.deps.store.agentIdentityOf(profile)

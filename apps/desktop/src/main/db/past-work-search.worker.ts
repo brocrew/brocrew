@@ -61,6 +61,7 @@ const transcript = z
         before: z.number().optional(),
         about: z.string().optional(),
         kind: z.enum(['received', 'answers']).optional(),
+        lastAnswer: z.literal(true).optional(),
       })
       .strict(),
   })
