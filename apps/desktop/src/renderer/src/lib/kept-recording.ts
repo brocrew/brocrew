@@ -25,23 +25,24 @@ interface Held {
 }
 
 /**
- * The words in the beginning of a recording still going on, or null: never its text, and silent
- * when it fails. `signal` cancels it.
+ * The words in a piece of a recording going on, '' for none: never its text. Null when it gave its
+ * place to a whole recording or was cancelled; it throws when the plugin could not hear it.
+ * `signal` cancels it.
  */
 export async function wordsSoFar(
-  recording: Blob,
+  sound: ArrayBuffer,
   plugin: DictationPlugin,
   client: DictationClient,
   signal: AbortSignal,
 ): Promise<string | null> {
-  const sound = await recording.arrayBuffer()
   if (signal.aborted) return null
   const id = crypto.randomUUID()
   const cancel = (): void => void client.cancel(id).catch(() => undefined)
   signal.addEventListener('abort', cancel, { once: true })
   try {
     const result = await client.transcribe(id, plugin.id, sound, true)
-    return result.ok && !signal.aborted ? result.text.trim() || null : null
+    if (!result.ok && result.error !== null) throw new Error(result.error)
+    return result.ok && !signal.aborted ? result.text.trim() : null
   } finally {
     signal.removeEventListener('abort', cancel)
   }

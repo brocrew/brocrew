@@ -26,8 +26,10 @@ const cut = (words: string, longest: number): string =>
 
 /**
  * What a plugin says happens to recordings, or null when it does not turn speech into text.
- * `speech.transcribe` in its first version takes one WebM file with Opus sound. It is asked of the
- * plugin's own server, and needs this sentence, which a person reads before choosing it.
+ * `speech.transcribe` in its first version takes one WebM file with Opus sound, or, while one still
+ * speaks, a WAV file of 16 bit, one channel, 16,000 a second: the file's ending tells which. It is
+ * asked of the plugin's own server, and needs this sentence, which a person reads before choosing
+ * it.
  */
 export function dictationNote(manifest: PluginManifest): string | null {
   const offered = manifest.hooks?.some(

@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
+  DICTATION_PIECE,
   DICTATION_TEXT,
   type DictationPlugin,
   type DictationResult,
@@ -109,8 +110,8 @@ export class DictationService {
   }
 
   /**
-   * `soFar`: the beginning of a recording still going on, for the words while one speaks. It goes
-   * only when nothing else is on its way, and a whole recording takes its place at once.
+   * `soFar`: a piece of a recording still going on, as a WAV file, for the words while one speaks.
+   * It goes only when nothing else is on its way, and a whole recording takes its place at once.
    */
   async transcribe(
     id: string,
@@ -132,15 +133,17 @@ export class DictationService {
     try {
       mkdirSync(this.folder, { recursive: true, mode: 0o700 })
       folder = await mkdtemp(join(this.folder, 'recording-'))
-      const file = join(folder, 'recording.webm')
+      const file = join(folder, soFar ? `recording${DICTATION_PIECE}` : 'recording.webm')
       await writeFile(file, recording, { mode: 0o600 })
       if (!this.plugins.transcribe) return { ok: false, error: null }
       const { error } = await this.plugins.transcribe(plugin, file, abort.signal)
       if (error !== null) return { ok: false, error }
       return { ok: true, text: (await readFile(file + DICTATION_TEXT, 'utf8')).trim() }
     } catch (error) {
-      if (!abort.signal.aborted) console.warn(`Dictation through ${plugin} failed.`, error)
-      return { ok: false, error: null }
+      if (abort.signal.aborted) return { ok: false, error: null }
+      console.warn(`Dictation through ${plugin} failed.`, error)
+      // The window asks for no more pieces of this recording; nobody reads the sentence.
+      return { ok: false, error: soFar ? 'The plugin did not answer the piece.' : null }
     } finally {
       if (this.running.get(id) === abort) this.running.delete(id)
       this.soFar.delete(id)

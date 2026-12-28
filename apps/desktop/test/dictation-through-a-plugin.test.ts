@@ -209,7 +209,24 @@ it('treats every plugin that offers this alike, by what it brings itself', async
   }
 })
 
-it('lets the beginning of a recording go only alone, and gives its place to every whole one', async () => {
+it('gives a piece the plugin could not hear a sentence, so that no more go, and a whole recording none', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const s = service({
+    transcribe: async () => {
+      throw new Error('The fictional plugin is not running.')
+    },
+  })
+  expect(await s.service.transcribe('fictional-piece-one', SPEECH.id, sound, true)).toEqual({
+    ok: false,
+    error: expect.any(String),
+  })
+  expect(await s.service.transcribe('fictional-whole-one', SPEECH.id, sound)).toEqual({
+    ok: false,
+    error: null,
+  })
+})
+
+it('lets a piece of a recording going on go only alone, as a WAV file, and gives its place to every whole one', async () => {
   const s = service({
     transcribe: (_id, _file, signal) =>
       new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
@@ -220,11 +237,13 @@ it('lets the beginning of a recording go only alone, and gives its place to ever
     ok: false,
     error: null,
   })
-  const [, , soFar] = s.transcribe.mock.calls[0]!
+  const [, piece, soFar] = s.transcribe.mock.calls[0]!
+  expect(piece).toMatch(/recording\.wav$/)
   const whole = ['a', 'b', 'c', 'd'].map((id) => s.service.transcribe(id, SPEECH.id, sound))
   expect(soFar.aborted).toBe(true)
   expect(await early).toEqual({ ok: false, error: null })
   await vi.waitFor(() => expect(s.transcribe).toHaveBeenCalledTimes(5))
+  for (const [, file] of s.transcribe.mock.calls.slice(1)) expect(file).toMatch(/recording\.webm$/)
   expect(await s.service.transcribe('late-early', SPEECH.id, sound, true)).toEqual({
     ok: false,
     error: null,
@@ -319,7 +338,7 @@ it('ends a recording’s way when the person cancels, and only for the app’s o
   expect(s.handlers.size).toBe(0)
 })
 
-it('tells the beginning of a recording from a whole one only by a plain yes', async () => {
+it('tells a piece of a recording going on from a whole one only by a plain yes', async () => {
   const s = overTheBridge()
   const early = s.ask(
     DICTATION_CHANNELS.transcribe,
