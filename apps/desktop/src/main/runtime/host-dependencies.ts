@@ -312,7 +312,12 @@ export interface RuntimeHostDeps {
   /** Absent: kept nowhere, so what a delete leaves on an away server is not closed there. */
   leftOnServers?: LeftOnServersKept
   /** Tells the composition root how much waits on a person (count, unread). */
-  waitingCountMoved?: (count: number, unread: number, byConversation: WaitingByConversation) => void
+  waitingCountMoved?: (
+    count: number,
+    unread: number,
+    byConversation: WaitingByConversation,
+    asked: number,
+  ) => void
   /**
    * Tells every window the states that moved and the files kept; `moved` may be empty
    * when only files changed. Absent: no state is published.

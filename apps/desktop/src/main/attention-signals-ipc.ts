@@ -19,7 +19,7 @@ import {
 
 export interface AttentionDriver {
   /** How much waits on the person changed: the badge, the bounce and every window follow. */
-  counted(count: number, unread: number, byConversation: WaitingByConversation): void
+  counted(count: number, unread: number, byConversation: WaitingByConversation, asked: number): void
   /** The number last counted, or `null` before the first count. */
   current(): number | null
 }
@@ -30,8 +30,9 @@ export function attentionCounted(
   count: number,
   unread: number,
   byConversation: WaitingByConversation,
+  asked: number,
 ): void {
-  driver?.counted(count, unread, byConversation)
+  driver?.counted(count, unread, byConversation, asked)
 }
 
 /**
@@ -106,9 +107,9 @@ function driveAttentionSignals(preference: {
     return signals
   })
   return {
-    counted(count, unread, byConversation) {
+    counted(count, unread, byConversation, asked) {
       waiting = { count, byConversation }
-      attention.counted(count, on, unread)
+      attention.counted(count, on, unread, asked)
       for (const window of windows())
         window.webContents.send(WAITING_COUNT_CHANNEL, count, byConversation)
     },

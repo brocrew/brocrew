@@ -135,7 +135,12 @@ export interface RuntimeHostWiring {
   pluginRoot?: () => string | null
   windowChangeNotices: ReturnType<typeof changeNotices>
   phoneNotices?: Pick<ReturnType<typeof desktopPhoneAccess>, 'providersMoved' | 'statesMoved'>
-  waitingCountMoved: (count: number, unread: number, byConversation: WaitingByConversation) => void
+  waitingCountMoved: (
+    count: number,
+    unread: number,
+    byConversation: WaitingByConversation,
+    asked: number,
+  ) => void
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
   soleAtThisLaunch: () => boolean
