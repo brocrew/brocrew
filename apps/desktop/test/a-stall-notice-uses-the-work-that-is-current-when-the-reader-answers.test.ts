@@ -37,7 +37,7 @@ async function aDelayedRead() {
   let held: readonly PieceRow[] = original('fictional-holder').map((row) => ({ ...row, state: 'stalled', stalledBecause: 'turn_interrupted', stalledAt: Date.now() + 10 }))
   vi.spyOn(f.store, 'piecesOwnedBy').mockImplementation((id, ...rest) => id === 'fictional-holder' ? [...held] : original(id, ...rest))
   const reads: { resolve: (work: WorkOutOf) => void; reject: (error: unknown) => void }[] = []
-  vi.spyOn(host, 'openWorkOfEach').mockImplementation(() => new Promise((resolve, reject) => reads.push({ resolve, reject })))
+  const workerReads = vi.spyOn(host, 'openWorkOfEach').mockImplementation(() => new Promise((resolve, reject) => reads.push({ resolve, reject })))
   const queued = vi.spyOn(host, 'queueMessage').mockResolvedValue({ outcome: 'queued', messageId: 'fictional-notice' })
   const folded = vi.spyOn(f.store, 'piecesGivenBy')
   return {
@@ -45,7 +45,13 @@ async function aDelayedRead() {
     notices: host['stallNotices'],
     move(state: 'working' | 'answered') { held = held.map((row) => ({ ...row, state, stalledBecause: null, stalledAt: null })) },
     answer(index: number) { reads[index]!.resolve(() => []) },
-    async close() { await host.closeAll(); engine.close(); vi.restoreAllMocks(); f.close() },
+    async close() {
+      workerReads.mockRestore()
+      for (const read of reads) read.resolve(() => [])
+      await host.closeAll()
+      await parent.telling
+      engine.close(); vi.restoreAllMocks(); f.close()
+    },
   }
 }
 
@@ -116,11 +122,12 @@ it('a reply after the app closes neither reads the store nor tells a giver', asy
   const f = await aDelayedRead()
   try {
     const reading = f.notices.tellWhoeverGaveTheWork('fictional-holder')
-    await f.host.closeAll()
+    const closing = f.host.closeAll()
     const owned = vi.spyOn(f.host['deps'].store, 'piecesOwnedBy')
     owned.mockClear()
     f.answer(0)
     await reading
+    await closing
     expect(owned).not.toHaveBeenCalled()
     expect(f.queued).not.toHaveBeenCalled()
   } finally { await f.close() }
